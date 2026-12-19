@@ -2,7 +2,7 @@
 id: SPRINT-060
 title: "Works assignable to agents: person plus optional agent, and a claim with a lease"
 slug: works-assignable-to-agents
-status: queue
+status: running
 priority: 90
 created_at: 2026-12-19
 depends_on: []
@@ -135,3 +135,5 @@ cd tejente && mix format --check-formatted && scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-19T22:19:08+01:00
+- Branch: sprint/sprint-060-works-assignable-to-agents
