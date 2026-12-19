@@ -117,3 +117,5 @@ scripts/verify.sh
 - Start: 2026-12-19T23:09:54+01:00
 - Verification: `mix format --check-formatted && scripts/verify.sh` -> `verify: all green` (web 474 + 958, core 1492, 0 failures).
 - Branch: sprint/sprint-061-workflow-templates
+- Review: first pass 1 blocker (unapproved name served after archive); fixed in 65f2159 and checked by the orchestrator; verify.sh all green.
+- Decisions (brain-fra): the executor's seven judgement calls are kept; existing full keys and OAuth read/write connections gain the workflow permissions, as with pointers.
