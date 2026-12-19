@@ -22,7 +22,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   @impl true
   def events,
     do:
-      ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed) ++
+      ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed WorkOverdue) ++
         Handoff.events()
 
   @impl true
@@ -37,15 +37,22 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
     Enum.map(works, &item(&1, q, Map.get(handoffs, &1.id, [])))
   end
 
-  # A lease lapses by the clock: the work comes back to the other keys then.
+  # A lease lapses by the clock, when the work comes back to the other keys; and a phase work gets late.
   @impl true
   def next_change(d, q) do
     for work <- works(d, q, :all),
         Work.assignee?(work, q.actor.id) or work.role in q.actor.roles,
-        claim = Work.live_claim(work, q.now, q.actor.id, q.available) do
-      claim.expires_at
+        at <- changes_at(work, q) do
+      at
     end
     |> Enum.min(DateTime, fn -> nil end)
+  end
+
+  defp changes_at(work, q) do
+    claim = Work.live_claim(work, q.now, q.actor.id, q.available)
+    due = work.expected_at
+    ahead = due && DateTime.compare(due, q.now) == :gt
+    Enum.reject([claim && claim.expires_at, if(ahead, do: due)], &is_nil/1)
   end
 
   defp mine?(work, q),
@@ -89,16 +96,24 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
     assignment = Enum.find(work.assignees, &(&1.id == q.actor.id))
     mine = Enum.filter(handoffs, &assigned_by?(&1, work, q.actor.id, assignment))
 
+    # late is more urgent than the rest, but not than what blocks others (WF28)
+    late? = mine == [] and Work.late?(work, q.now)
+
     %Item{
       type: :work,
       id: work.id,
       area: work.area,
       since: if(assignment, do: assignment.at, else: work.created_at),
-      urgency: if(mine == [], do: :normal, else: :blocks),
+      urgency: urgency(mine, late?),
+      expires_at: if(late?, do: work.expected_at || work.late_at),
       covers: Enum.map(mine, &{:handoff, &1.id}),
       raw: {work, List.first(mine)}
     }
   end
+
+  defp urgency([], true), do: :expires
+  defp urgency([], false), do: :normal
+  defp urgency(_handoffs, _late), do: :blocks
 
   defp assigned_by?(handoff, work, _to, nil), do: Work.role_assignment?(handoff, work)
 
@@ -108,10 +123,15 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   @impl true
   def present(_d, q, items) do
     for %{raw: {work, handoff}} = item <- items do
+      {label, line} =
+        if Work.late?(work, q.now),
+          do: {:late_work, "Overdue: #{work.title}"},
+          else: {:work, work.title}
+
       %{
         item
-        | summary: PendingSource.line(work.title),
-          view: %{label: :work, text: work.title, open: {:work, work.id}},
+        | summary: PendingSource.line(line),
+          view: %{label: label, text: work.title, open: {:work, work.id}},
           closes_with: closes(work, handoff, Work.assignee?(work, q.actor.id))
       }
     end

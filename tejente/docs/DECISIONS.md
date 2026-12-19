@@ -2490,3 +2490,23 @@ closed `rejected` or `obsolete`, has no way on yet but `case-cancel`. Migrations
 release ignores the columns and the table and loads phase works as plain works (role works as unassigned);
 their history kind `approved` shows there as a generic change.
 
+## ADR-082: A late or blocked phase work has a route, and one sweep finds the late ones
+
+**Context.** ADR-081 advances a case only by closing works. A phase nobody finishes, or one that is blocked, stayed
+where it was with nothing to say so.
+
+**Decision.** The work of a phase copies `expected_time` and keeps `expected_at` (set when it is taken) and
+`late_at` (the due instant already told) in columns beside `data`, like the case key (ADR-081). One scheduler
+process, `case_overdue` (`Cases.Application.SweepLate`), marks the late ones; the template chooses `onOverdue`:
+`notify` or, for a role phase, `reopen`. Late is read by the clock, so `pending` and `case-get` do not wait for the
+sweep. A blocked phase takes one of two routes: `blockedExit`, a phase (rescue or an earlier one), which closes the
+blocked work as `obsolete` and opens the target as a new visit in the transaction of the update; or
+`blockedHandoff`, a person or role, which leaves the work blocked and sends a handoff. A separate field, so
+`blockedExit` keeps its type. Leaving an approval phase by its exit is closing its work, so it needs
+`knowledge.claim.decide` as any close of it does (WF16). The work port of ADR-081 (`CaseClosing`) gains the block.
+
+**Consequences.** `work update` to `blocked` can refuse (`approval_required`) and can end the work it blocks. A
+phase without a route just stays blocked. Migrations are additive: an earlier release ignores the columns. A
+template version saved with `onOverdue: reopen` or `blockedHandoff` does not load in an earlier release (the codec
+refuses unknown fields), so the store writes those two fields only when set.
+

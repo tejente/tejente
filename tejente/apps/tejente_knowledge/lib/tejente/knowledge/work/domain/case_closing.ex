@@ -43,12 +43,30 @@ defmodule Tejente.Knowledge.Work.Domain.CaseClosing do
             ) ::
               map() | nil
 
-  @doc "After the closing is saved: tells the owner of a case that did not advance."
+  @doc "Before a phase work is blocked: refuses (raising) a route the key may not take (ADR-082)."
+  @callback check_block!(deps :: term(), work :: struct(), opts :: map()) :: :ok
+
+  @doc """
+  Inside the blocking unit of work, with the work already saved as blocked: takes the route of its phase. `nil`
+  when it has none; otherwise as `advance/5`, with `escalate` when a handoff has to be sent.
+  """
+  @callback blocked(
+              deps :: term(),
+              ctx :: term(),
+              tx :: term(),
+              work :: struct(),
+              reason :: String.t()
+            ) :: map() | nil
+
+  @doc """
+  After the closing or the block is saved: tells the owner of a case that did not advance, or whoever the phase
+  hands a block to. Answers `[%{to, status}]` for the handoffs of a block.
+  """
   @callback after_close(
               deps :: term(),
               actor_id :: String.t(),
               result :: map(),
               request_id :: String.t(),
               opts :: map()
-            ) :: :ok
+            ) :: [map()]
 end

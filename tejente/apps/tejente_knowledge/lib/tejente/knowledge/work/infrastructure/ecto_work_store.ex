@@ -1,14 +1,14 @@
 defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
   @moduledoc """
-  Work: the object in `data`, the area and the state beside it to filter. What links it to a case (`case_id`,
-  `phase`, `visit`, `role`) is only in columns (ADR-081).
+  Work: the object in `data`, the area and the state beside it to filter. What links it to a case and its
+  timing (`Work.detached_fields/0`) is only in columns (ADR-081, ADR-082).
   """
   @behaviour Tejente.Knowledge.Work.Domain.WorkStore
 
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
   alias Tejente.Knowledge.Work.Domain.Work
 
-  @select "SELECT data, case_id, phase, visit, role FROM knowledge.work_items"
+  @select "SELECT data, case_id, phase, visit, role, expected_time, expected_at, late_at FROM knowledge.work_items"
 
   @impl true
   def get(reader, id) do
@@ -49,10 +49,12 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
   def save(tx, work) do
     Sql.run(
       """
-      INSERT INTO knowledge.work_items (network_id, id, area, state, data, case_id, phase, visit, role)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+      INSERT INTO knowledge.work_items
+        (network_id, id, area, state, data, case_id, phase, visit, role, expected_time, expected_at, late_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
       ON CONFLICT (network_id, id)
-      DO UPDATE SET area = $3, state = $4, data = $5, case_id = $6, phase = $7, visit = $8, role = $9
+      DO UPDATE SET area = $3, state = $4, data = $5, case_id = $6, phase = $7, visit = $8, role = $9,
+        expected_time = $10, expected_at = $11, late_at = $12
       """,
       [
         Sql.network(tx),
@@ -63,7 +65,10 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
         work.case_id,
         work.phase,
         work.visit,
-        work.role
+        work.role,
+        work.expected_time,
+        work.expected_at,
+        work.late_at
       ]
     )
 
@@ -71,8 +76,8 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
   end
 
   defp load(sql, params) do
-    for [data, case_id, phase, visit, role] <- Sql.rows(sql, params) do
-      %{Codec.decode(data) | case_id: case_id, phase: phase, visit: visit, role: role}
+    for [data | beside] <- Sql.rows(sql, params) do
+      struct!(Codec.decode(data), Enum.zip(Work.detached_fields(), beside))
     end
   end
 end

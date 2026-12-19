@@ -68,6 +68,14 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     end
   end
 
+  @doc "Who a blocked phase hands to: who the template names while they see the area, else its owner (WF30)."
+  def escalation(%Deps{} = d, area, handoff) do
+    case responsible(d, area, handoff) do
+      {:ok, {_kind, to}} -> to
+      {:error, _} -> Context.must_area(d, area).owner
+    end
+  end
+
   @doc """
   Creates the work of `phase` for the case, inside the unit of work, and moves the case to it. `by` is who
   made it happen: who assigns, and who sends the handoff. Returns `{case, work, notify}`.
@@ -95,6 +103,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
         phase: phase.name,
         visit: Case.next_visit(c, phase.name),
         role: role,
+        expected_time: phase.expected_time,
         at: now
       })
 
@@ -140,8 +149,45 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
   # ── how a case is shown ─────────────────────────────────────────────────────
 
-  @doc "A case in a list: where it stands."
-  def summary(%Case{} = c) do
+  @doc "A case in a list: where it stands, whether late or blocked and who it waits for (WF31)."
+  def summary(%Deps{} = d, %Case{} = c), do: Map.merge(summary_of(c), standing(d, c))
+
+  defp standing(d, %Case{state: :open, stalled: nil} = c) do
+    with %{work_id: id} <- List.last(c.steps),
+         %Work{} = work <- d.work.get(d.scope, id) do
+      %{
+        delayed: Work.late?(work, Context.now(d)) || nil,
+        blocked: work.state == :blocked || nil,
+        waits_for: waits_for(d, c, work)
+      }
+      |> Context.compact()
+    else
+      _ -> %{}
+    end
+  end
+
+  defp standing(d, %Case{state: :open} = c),
+    do: %{waits_for: holder(Context.must_area(d, c.area).owner)}
+
+  defp standing(_d, %Case{}), do: %{}
+
+  # a blocked phase with a handoff waits for who got it
+  defp waits_for(d, c, %{state: :blocked} = work) do
+    case phase(d, d.scope, c, work.phase) do
+      %{blocked_handoff: %{} = handoff} -> holder(escalation(d, c.area, handoff))
+      _ -> holders_of(work)
+    end
+  end
+
+  defp waits_for(_d, _c, work), do: holders_of(work)
+
+  defp holders_of(%{assignees: [], role: role}) when is_binary(role), do: %{role: role}
+  defp holders_of(%{assignees: assignees}), do: %{people: Enum.map(assignees, & &1.id)}
+
+  defp holder("role:" <> _ = role), do: %{role: role}
+  defp holder(id), do: %{people: [id]}
+
+  defp summary_of(%Case{} = c) do
     c
     |> Map.take([:id, :area, :workflow_id, :version, :name, :state, :phase, :stalled])
     |> Map.merge(%{author: c.author, created_at: c.created_at, ended_at: c.ended_at})
@@ -156,13 +202,28 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     works = Map.new(d.work.get_many(d.scope, Enum.map(c.steps, & &1.work_id)), &{&1.id, &1})
     now = Context.now(d)
 
-    Map.merge(summary(c), %{
+    Map.merge(summary(d, c), %{
       reason: c.reason,
       steps: Enum.map(c.steps, &step_view(d, actor, &1, works[&1.work_id], now, c)),
       attachments: Enum.filter(c.attachments, &sees?(d, actor, &1.type, &1.id)),
       history: Enum.filter(c.history, &history_seen?(d, actor, &1))
     })
     |> Context.compact()
+  end
+
+  @doc "The phases of the version the case was born with, for a screen to draw them (WF32)."
+  def diagram(%Deps{} = d, %Case{version_id: id}) do
+    version = d.workflows.get_version(d.scope, id)
+
+    %{
+      name: version.name,
+      phases:
+        Enum.map(version.phases, fn phase ->
+          phase
+          |> Map.take([:name, :next, :branches, :blocked_exit, :blocked_handoff, :responsible])
+          |> Context.compact()
+        end)
+    }
   end
 
   defp history_seen?(d, actor, %{kind: :attached, detail: %{type: type, id: id}}),
@@ -177,6 +238,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     step
     |> Map.merge(work_facts(d, actor, work))
     |> Map.put(:duration_seconds, DateTime.diff(until, step.opened_at))
+    |> Map.put(:late, (work && Work.was_late?(work, now)) || nil)
     |> Context.compact()
   end
 

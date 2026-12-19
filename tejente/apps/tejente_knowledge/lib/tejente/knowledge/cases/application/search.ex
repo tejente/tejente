@@ -33,7 +33,7 @@ defmodule Tejente.Knowledge.Cases.Application.Search do
       matching |> Enum.filter(&(is_nil(from) or key(&1) > from)) |> Enum.split(limit)
 
     %{
-      cases: Enum.map(shown, &Support.summary/1),
+      cases: Enum.map(shown, &Support.summary(d, &1)),
       total: length(matching),
       next_cursor: if(more != [], do: encode(key(List.last(shown))))
     }

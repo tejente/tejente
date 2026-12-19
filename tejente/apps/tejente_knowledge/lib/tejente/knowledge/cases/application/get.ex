@@ -13,6 +13,11 @@ defmodule Tejente.Knowledge.Cases.Application.Get do
 
   defp get(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
-    Support.view(d, actor, Support.visible!(d, actor, cmd[:id], d.scope))
+    c = Support.visible!(d, actor, cmd[:id], d.scope)
+    view = Support.view(d, actor, c)
+
+    if cmd[:with_diagram],
+      do: Map.put(view, :diagram, Support.diagram(d, c)),
+      else: view
   end
 end
