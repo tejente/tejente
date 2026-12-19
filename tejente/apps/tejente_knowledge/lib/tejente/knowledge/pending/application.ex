@@ -26,6 +26,7 @@ defmodule Tejente.Knowledge.Pending.Application do
       Tejente.Knowledge.Pointers.Application,
       Tejente.Knowledge.Pointers.Domain,
       Tejente.Knowledge.Pending.Domain,
+      Tejente.Knowledge.Workflows.Domain,
       Tejente.KnowledgeContracts
     ],
     exports: :all

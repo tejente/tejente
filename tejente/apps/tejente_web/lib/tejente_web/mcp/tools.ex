@@ -33,6 +33,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Skill
   alias TejenteWeb.Mcp.ToolKit
   alias TejenteWeb.Mcp.Work
+  alias TejenteWeb.Mcp.Workflow
 
   alias Tejente.Networks.Memberships.Application.ListMembers
 
@@ -123,6 +124,7 @@ defmodule TejenteWeb.Mcp.Tools do
   def access(args, session), do: Access.call(args, session)
   def entity(args, session), do: Entity.call(args, session)
   def pointer(args, session), do: Pointer.call(args, session)
+  def workflow(args, session), do: Workflow.call(args, session)
   def handoff(args, session), do: Handoff.call(args, session)
   def role(args, session), do: Role.call(args, session)
 

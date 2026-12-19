@@ -1,0 +1,171 @@
+defmodule Tejente.Knowledge.Workflows.Application.Support do
+  @moduledoc false
+  # What the use cases of workflows share (ADR-080): who sees one (its area and, until a version was
+  # approved, being who wrote it or who approves), the check of the phases and the shape shown.
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Workflows.Domain.{Phases, Workflow, WorkflowVersion}
+
+  @doc "The area when the actor sees it; the same `area_not_found` for a missing area and a hidden one."
+  def area!(%Deps{} = d, actor, id) do
+    if !id or !Context.can_see_area?(d, actor, id),
+      do: Context.fail!(:area_not_found, "Area #{id} not found")
+
+    Context.must_area(d, id)
+  end
+
+  @doc "Whether the actor approves in the area: the owner, or a delegate with that action."
+  def approver?(%Deps{} = d, actor, area),
+    do: d.access.can_decide?(d.scope, actor, area, "approve")
+
+  @doc "Who sees a version that is not approved: its author and who approves in the area."
+  def reviewer?(%Deps{} = d, actor, %{author: author, area: area}),
+    do: author == actor.id or approver?(d, actor, area)
+
+  @doc """
+  The workflow and its versions when the actor knows it exists (WF5): they see its area and either
+  a version of it was approved or they are who may see what is not; else nil.
+  """
+  def seen(%Deps{} = d, actor, id, reader) do
+    with %Workflow{} = workflow <- id && d.workflows.get(reader, id),
+         true <- Context.can_see_area?(d, actor, workflow.area),
+         versions = d.workflows.versions(reader, workflow.id),
+         true <- public?(versions) or Enum.any?(versions, &reviewer?(d, actor, &1)) do
+      {workflow, versions}
+    else
+      _ -> nil
+    end
+  end
+
+  defp public?(versions), do: WorkflowVersion.live(versions) != nil
+
+  def visible!(%Deps{} = d, actor, id, reader),
+    do: seen(d, actor, id, reader) || Context.fail!(:not_found, "Workflow #{id} not found")
+
+  @doc "WF3: the phases, checked; raises naming the phase at fault."
+  def phases!(%Deps{} = d, raw), do: Context.ok!(Phases.validate(raw, &responsible(d, &1)))
+
+  defp responsible(d, %{role: role}) do
+    if d.access.role?(d.scope, role),
+      do: :ok,
+      else: {:error, "#{role} does not exist in this network"}
+  end
+
+  defp responsible(d, responsible) do
+    id = responsible[:person] || responsible[:agent_of]
+
+    case Context.resolve(d, id) do
+      nil -> {:error, "#{id} is not a member of this network"}
+      %{kind: :person} -> :ok
+      _ -> {:error, "#{id} is not a person"}
+    end
+  end
+
+  @doc "Refuses a text that carries what the area does not keep (WF9), saying which kind."
+  def forbidden!(%Deps{} = d, area, %WorkflowVersion{} = version) do
+    text = version |> WorkflowVersion.texts() |> Enum.reject(&is_nil/1) |> Enum.join("\n")
+
+    case d.forbidden.detect(text, area.policy.forbidden_data) do
+      [] ->
+        :ok
+
+      [f | _] ->
+        Context.fail!(
+          :forbidden_data,
+          ~s|Forbidden data (#{f.rule}): "#{f.match}". Area #{area.id} does not keep it: take it out of the workflow|
+        )
+    end
+  end
+
+  def emit(ctx, tx, type, %Workflow{} = workflow, data),
+    do: Context.emit(ctx, tx, type, "workflow:#{workflow.id}", workflow.area, data)
+
+  # ── how it is shown ─────────────────────────────────────────────────────────
+
+  @doc """
+  The template as the actor may see it (WF1, WF2): `version` and `phases` are the approved ones, only
+  while it is `active`; `pending` is what waits, only for its author and who approves.
+  """
+  def view(%Deps{} = d, actor, %Workflow{} = w, versions) do
+    approved = WorkflowVersion.live(versions)
+    live = if w.state == :active, do: approved
+    pending = waiting(d, actor, w, versions)
+    last = List.last(versions)
+
+    %{
+      id: w.id,
+      area: w.area,
+      owner: owner(d, w.area),
+      state: w.state,
+      # never a version that was not approved, but for who may see it (WF5): a workflow that never
+      # had one is seen only by them
+      name: (approved || pending || last).name,
+      author: w.author,
+      created_at: w.created_at,
+      updated_at: w.updated_at,
+      reason: reason(w, last),
+      pending: pending && pending_view(pending)
+    }
+    |> Map.merge(live_view(live))
+    |> Context.compact()
+  end
+
+  # what waits, when the actor may see it
+  defp waiting(d, actor, workflow, versions) do
+    with true <- Workflow.open?(workflow),
+         %WorkflowVersion{} = pending <- WorkflowVersion.pending(versions),
+         true <- reviewer?(d, actor, pending) do
+      pending
+    else
+      _ -> nil
+    end
+  end
+
+  # why it is closed: the archive's reason, or that of the rejected first version
+  defp reason(%Workflow{state: :rejected}, last), do: last.reason
+  defp reason(%Workflow{reason: reason}, _last), do: reason
+
+  defp live_view(nil), do: %{}
+
+  defp live_view(live),
+    do: %{
+      description: live.description,
+      version: live.number,
+      version_id: live.id,
+      approved_by: live.decided_by,
+      approved_at: live.decided_at,
+      phases: Enum.map(live.phases, &phase/1)
+    }
+
+  defp pending_view(v),
+    do:
+      Context.compact(%{
+        version_id: v.id,
+        version: v.number,
+        name: v.name,
+        description: v.description,
+        author: v.author,
+        created_at: v.created_at,
+        phases: Enum.map(v.phases, &phase/1)
+      })
+
+  defp phase(phase), do: phase |> Map.from_struct() |> Context.compact()
+
+  @doc "A workflow in a list: no phases, only how many."
+  def summary(%Deps{} = d, actor, %Workflow{} = w, versions) do
+    view = view(d, actor, w, versions)
+
+    view
+    |> Map.take([:id, :area, :owner, :state, :name, :version])
+    |> Map.merge(
+      Context.compact(%{
+        phases: view[:phases] && length(view.phases),
+        pending_version_id: view[:pending] && view.pending.version_id
+      })
+    )
+  end
+
+  defp owner(d, area_id) do
+    area = d.areas.get(d.scope, area_id)
+    area && area.owner
+  end
+end

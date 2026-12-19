@@ -73,7 +73,7 @@ defmodule TejenteWeb.Mcp.Router do
         "acknowledged, proposals " <>
         "and disputes you decide, gaps of your areas, works assigned to you, documents you have not " <>
         "downloaded, claims about to expire, skills you carry in an old version, access requests of your " <>
-        "areas, and pointers to approve or mend. Call it when you connect, with summary: true (only " <>
+        "areas, pointers to approve or mend and workflow versions to approve. Call it when you connect, with summary: true (only " <>
         "counts, and the oldest and next to expire of each type). Without it, items grouped by type, what " <>
         "blocks others first, then what expires, then by age, at most 20 a page: pass nextCursor as " <>
         "cursor. Each item says in closesWith the tool and arguments that close it, and needs what you " <>
@@ -277,7 +277,7 @@ defmodule TejenteWeb.Mcp.Router do
 
   tool(:decide, Tools,
     description:
-      "As an owner (or with a delegation): approve, reject, renew, archive or merge claims, resolve disputes (approve = the claim stands, archive = the dispute is right) and close gaps, and approve or reject (with a reason) a skill version, whose id is skillv_… (see explore to_review, skillVersions; download it for review with the skill tool first), a pointer (pointer_…), an access request (areq_…, one by one: approve, with validUntil for temporary access, or reject with a reason; see explore to_review, access) or a change of the instructions of one (ptrr_…; see explore to_review, pointers and pointerRevisions; read it with the pointer tool, get). ids is a list of ids, e.g. [\"claim_…\"]: to decide one, a list of one. Approving several at once only takes new claims nothing depends on: approve a change, a move, a dispute, a skill version, a pointer, an access request or a change of a pointer's instructions one by one, or the whole batch is refused. Approving a skill version sends a handoff from the network (not from you, and it does not use your handoff limit) to each agent on an older one; any that fail (for example a person who no longer sees the area) are listed in effects and are not retried by themselves: the approval stands and the sending can be run again safely. See explore to_review, where each proposal lists its suggested links; to approve a proposal without some of them pass dropLinks (the ids they point to) with a single id: the links are dropped first and stay dropped if the approval is then refused. Ask the person before deciding in their name.",
+      "As an owner (or with a delegation): approve, reject, renew, archive or merge claims, resolve disputes (approve = the claim stands, archive = the dispute is right) and close gaps, and approve or reject (with a reason) a skill version, whose id is skillv_… (see explore to_review, skillVersions; download it for review with the skill tool first), a pointer (pointer_…), a workflow version (wfv_…, one by one; read it with the workflow tool, get), an access request (areq_…, one by one: approve, with validUntil for temporary access, or reject with a reason; see explore to_review, access) or a change of the instructions of one (ptrr_…; see explore to_review, pointers and pointerRevisions; read it with the pointer tool, get). ids is a list of ids, e.g. [\"claim_…\"]: to decide one, a list of one. Approving several at once only takes new claims nothing depends on: approve a change, a move, a dispute, a skill version, a pointer, a workflow version, an access request or a change of a pointer's instructions one by one, or the whole batch is refused. Approving a skill version sends a handoff from the network (not from you, and it does not use your handoff limit) to each agent on an older one; any that fail (for example a person who no longer sees the area) are listed in effects and are not retried by themselves: the approval stands and the sending can be run again safely. See explore to_review, where each proposal lists its suggested links; to approve a proposal without some of them pass dropLinks (the ids they point to) with a single id: the links are dropped first and stay dropped if the approval is then refused. Ask the person before deciding in their name.",
     input_schema: Schemas.decide(),
     read_only: false,
     destructive: true,
@@ -425,6 +425,25 @@ defmodule TejenteWeb.Mcp.Router do
         "outcome ok or broken, reason when broken), for whoever writes in the area, records whether the pointer " <>
         "still resolves: never use a broken one nor invent its value.",
     input_schema: Schemas.pointer(),
+    read_only: false,
+    destructive: true,
+    open_world: false
+  )
+
+  tool(:workflow, Tools,
+    description:
+      "The workflow of an area: its phases, who answers each one and what each asks to close. An area has " <>
+        "one; two ways of working are two subareas. Actions: list (area, archived), get (id or area: the " <>
+        "approved version with its phases; the version that waits only if you wrote it or can approve), " <>
+        "create (requestId, area, name, phases), update (requestId, id and name, description or the whole " <>
+        "list of phases) and archive (requestId, id, reason: only the owner of the area). create and update " <>
+        "leave a pending version (wfv_ id) that serves nobody until the owner of the area approves it with " <>
+        "decide; the approved one rules meanwhile. Each phase: name, responsible (exactly one of person, " <>
+        "agentOf or role), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
+        "no), expectedTime (P2D), blockedExit (the only way back to an earlier phase) and requiresApproval. " <>
+        "The first phase is the start. A refusal names the phase. The phases are instructions for agents: " <>
+        "weigh them with your person, and never put secrets in them.",
+    input_schema: Schemas.workflow(),
     read_only: false,
     destructive: true,
     open_world: false

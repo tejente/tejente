@@ -5,6 +5,7 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
   the caller already resolved the membership); never exposes the encryption key.
   `defaults` is what the whole network fixes for the core to resolve (escalation, expiry notice; NS3).
   `matrix` is what the roles add to the areas: their cells and the visibility set by hand (ADR-065).
+  `roles` are the ids of the roles of the catalog that are not archived (ADR-080).
   """
   alias Tejente.Networks.Memberships.Domain.Membership
   alias Tejente.Networks.Networks.Application.Lifecycle
@@ -35,6 +36,7 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
          areas: settings.areas,
          actors: actors,
          matrix: matrix(deps, id.value, settings.areas),
+         roles: catalog(deps, id.value),
          version: settings.version,
          defaults: NetworkDefaults.config(settings)
        }}
@@ -51,6 +53,10 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
       "closed" => Matrix.closed(visibility)
     }
   end
+
+  # the roles of the catalog that can be named (ADR-080)
+  defp catalog(deps, network),
+    do: for(role <- deps.roles.list(network), role.state == :active, do: role.id)
 
   defp deps, do: Tejente.Shared.Deps.fetch(:tejente_networks, Tejente.Networks.Networks)
 end

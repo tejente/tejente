@@ -39,6 +39,14 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessControl do
   def actors(scope), do: Map.values(Env.net(scope).actors)
 
   @impl true
+  def role?(scope, role) do
+    net = Env.net(scope)
+
+    Enum.any?(net.actors, fn {_id, actor} -> role in actor.roles end) or
+      Enum.any?(net.areas, fn {_id, area} -> role == area.owner end)
+  end
+
+  @impl true
   def can_see?(scope, actor, item) do
     case AreaRegistry.get(scope, item.area) do
       nil ->

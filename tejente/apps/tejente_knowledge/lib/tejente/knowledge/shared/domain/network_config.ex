@@ -26,12 +26,14 @@ defmodule Tejente.Knowledge.Shared.Domain.NetworkConfig do
   # `closed_areas`: the areas closed by hand (`invisible` or `discoverable` of their own), where a grant above
   # does not reach (ADR-069); `grants`: per actor, the access grants in force (`%{id, area, level, until,
   # granted_by, request}`); `clock`: the clock of the network the end of a grant is compared with
+  # `role_catalog`: the ids of the roles of the network's catalog that are not archived (ADR-080); set at the edge
   # `key_ceilings`: per actor, the most the key behind this request allows (ADR-065); set at the edge
   defstruct areas: [],
             role_cells: %{},
             area_visibility: %{},
             closed_areas: [],
             grants: %{},
+            role_catalog: [],
             clock: nil,
             key_ceilings: %{},
             actors: %{},
@@ -47,6 +49,7 @@ defmodule Tejente.Knowledge.Shared.Domain.NetworkConfig do
           area_visibility: %{String.t() => :invisible | :discoverable | :open},
           closed_areas: [String.t()],
           grants: %{String.t() => [map()]},
+          role_catalog: [String.t()],
           clock: module() | nil,
           key_ceilings: %{String.t() => :read | :propose | :write | :decide | :owner},
           expiry_warning: String.t() | nil,

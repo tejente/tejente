@@ -65,7 +65,7 @@ defmodule TejenteWeb.Mcp.ReadToolsTest do
     %{message: %{"result" => %{"tools" => tools}}} = rpc(port, pedro, network, "tools/list")
 
     assert tools |> Enum.map(& &1["name"]) |> Enum.reject(&(&1 == "whoami")) |> Enum.sort() ==
-             ~w(access admin_log agent_key custody decide dispute entity expect_questions explore get_claim handoff help history ingest link list_areas list_claims list_imports list_subscriptions listen manage_areas member move_claim neighbours paths pending pointer propose report_gap search skill subscribe trace update_gap work)
+             ~w(access admin_log agent_key custody decide dispute entity expect_questions explore get_claim handoff help history ingest link list_areas list_claims list_imports list_subscriptions listen manage_areas member move_claim neighbours paths pending pointer propose report_gap search skill subscribe trace update_gap work workflow)
 
     assert Enum.all?(tools, &(&1["inputSchema"]["additionalProperties"] == false))
 

@@ -40,6 +40,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
   @entity_trust Permissions.fetch!("knowledge.entity.trust")
   @pointer_read Permissions.fetch!("knowledge.pointer.read")
   @pointer_write Permissions.fetch!("knowledge.pointer.write")
+  @workflow_read Permissions.fetch!("knowledge.workflow.read")
+  @workflow_write Permissions.fetch!("knowledge.workflow.write")
   @access_read Permissions.fetch!("knowledge.access.read")
   @access_write Permissions.fetch!("knowledge.access.write")
   @skill_read Permissions.fetch!("knowledge.skill.read")
@@ -72,7 +74,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
     @entity_read,
     @pointer_read,
     @access_read,
-    @pending_read
+    @pending_read,
+    @workflow_read
   ]
 
   @write @read ++
@@ -89,7 +92,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
              @skill_write,
              @entity_write,
              @pointer_write,
-             @access_write
+             @access_write,
+             @workflow_write
            ]
 
   # The administrator's: only picked one by one, in the custom profile, like `decide` and `audit`; the key screen
@@ -130,7 +134,9 @@ defmodule TejenteWeb.ApiKeyProfiles do
       @pointer_write => gettext("Manage pointers"),
       @access_read => gettext("View access requests"),
       @access_write => gettext("Ask for access"),
-      @pending_read => gettext("View what is pending")
+      @pending_read => gettext("View what is pending"),
+      @workflow_read => gettext("View workflows"),
+      @workflow_write => gettext("Manage workflows")
     }
   end
 
@@ -153,6 +159,7 @@ defmodule TejenteWeb.ApiKeyProfiles do
       {gettext("Documents"), [@document_read, @document_write]},
       {gettext("Handoffs"), [@handoff_read, @handoff_write]},
       {gettext("Work"), [@work_read, @work_write]},
+      {gettext("Workflows"), [@workflow_read, @workflow_write]},
       {gettext("Skills"), [@skill_read, @skill_write]},
       {gettext("Entities"), [@entity_read, @entity_write, @entity_trust]},
       {gettext("Pointers"), [@pointer_read, @pointer_write]},

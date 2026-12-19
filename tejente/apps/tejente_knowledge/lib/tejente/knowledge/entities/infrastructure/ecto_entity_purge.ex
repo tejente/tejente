@@ -73,6 +73,8 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "event_subscriptions" => {:none, "webhooks of agents: cursor and address, no text"},
     "skills" => {:none, "skills of the library: their own text, not derived from claims"},
     "skill_versions" => {:none, "versions of skills: their own text"},
+    "workflows" => {:none, "the workflow of an area: ids and state, no entity data"},
+    "workflow_versions" => {:none, "phases of a workflow: the owner's own text"},
     "skill_installs" => {:none, "who installed which skill"},
     "pending_trays" =>
       {:none, "whose tray each one is: ids, key names and permissions, no claim text"},

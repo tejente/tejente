@@ -134,6 +134,7 @@ defmodule TejenteWeb.TodayLive do
   defp heading(:skill_update), do: gettext("Outdated skills")
   defp heading(:access), do: gettext("Access requests")
   defp heading(:pointer), do: gettext("Pointers")
+  defp heading(:workflow), do: gettext("Workflows")
 
   defp name(names, id), do: Map.get(names, id, id)
 
@@ -149,6 +150,8 @@ defmodule TejenteWeb.TodayLive do
   defp title(%{label: :pointer_change}, _), do: gettext("Change of pointer instructions")
   defp title(%{label: :pointer_broken}, _), do: gettext("Broken pointer")
   defp title(%{label: :pointer_stale}, _), do: gettext("Pointer not verified in time")
+  defp title(%{label: :workflow_proposal}, _), do: gettext("Workflow proposal")
+  defp title(%{label: :workflow_change}, _), do: gettext("Change of workflow")
 
   defp title(%{label: :handoff, by: by}, names),
     do: gettext("Handoff from %{name}", name: name(names, by))

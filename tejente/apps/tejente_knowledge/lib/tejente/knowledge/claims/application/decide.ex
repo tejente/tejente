@@ -19,6 +19,8 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   A skill version (`skillv_…`, ADR-058) is one more thing to decide: `approve` makes it `approved`, `reject`
   (with a reason) `rejected`, both with the policy of its area; it is decided one by one, never in a batch.
 
+  A version of a workflow template (`wfv_…`, ADR-080) is decided the same way, one by one, by the owner of the area.
+
   An access request (`areq_…`, ADR-069) is one more thing to decide, one by one and never in a batch: `approve`
   creates the grant (`valid_until` sets its end), `reject` needs a reason; who asked never decides it.
 
@@ -35,6 +37,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   alias Tejente.Knowledge.Skills.Application.Rollout
   alias Tejente.Knowledge.Skills.Application.Support, as: SkillSupport
   alias Tejente.Knowledge.Skills.Domain.{Skill, SkillVersion}
+  alias Tejente.Knowledge.Workflows.Application.Decision, as: WorkflowDecision
 
   @spec run(Deps.t(), String.t(), map(), map()) ::
           {:ok, %{results: [map()]}} | {:error, DomainError.t()}
@@ -170,6 +173,8 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
          do: {found.area, &PointerSupport.visible?(d, &1, found, d.scope)}
   end
 
+  defp target(d, :workflow_version, id), do: WorkflowDecision.target(d, id)
+
   defp target(d, :skill_version, id) do
     with %{area: area} <- d.skills.get_version(d.scope, id),
          do: {area, &Context.can_see_area?(d, &1, area)}
@@ -192,6 +197,9 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   # a pointer is a channel of instructions for agents, and a change of them too: one by one (PT13)
   defp one_by_one?(d, :pointer, id), do: d.pointers.get(d.scope, id) != nil
   defp one_by_one?(d, :pointer_revision, id), do: d.pointers.get_revision(d.scope, id) != nil
+
+  # a workflow is instructions for agents too (ADR-080)
+  defp one_by_one?(d, :workflow_version, id), do: d.workflows.get_version(d.scope, id) != nil
 
   defp one_by_one?(d, :claim, id) do
     case d.claims.get(d.scope, id) do
@@ -244,7 +252,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       :skill_version ->
         on_skill_version(d, ctx, cmd, id)
 
-      kind when kind in [:pointer, :pointer_revision, :access_request] ->
+      kind when kind in [:pointer, :pointer_revision, :access_request, :workflow_version] ->
         decision(kind).run(d, ctx, cmd, id)
 
       nil ->
@@ -258,6 +266,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
 
   # What has its own module to be decided with.
   defp decision(:access_request), do: AccessDecision
+  defp decision(:workflow_version), do: WorkflowDecision
   defp decision(_pointer), do: PointerDecision
 
   defp require_open(dispute) do

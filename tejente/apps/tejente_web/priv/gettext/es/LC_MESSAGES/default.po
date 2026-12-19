@@ -8245,3 +8245,29 @@ msgstr "agente %{agent}"
 #, elixir-autogen, elixir-format
 msgid "lease"
 msgstr "plazo de reclamo"
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change of workflow"
+msgstr "Cambio de flujo de trabajo"
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "Manage workflows"
+msgstr "Gestionar flujos de trabajo"
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "View workflows"
+msgstr "Ver flujos de trabajo"
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Workflow proposal"
+msgstr "Propuesta de flujo de trabajo"
+
+#: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Workflows"
+msgstr "Flujos de trabajo"

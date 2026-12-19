@@ -2,7 +2,7 @@
 id: SPRINT-061
 title: "Workflow templates: the phases of an area, approved by its owner"
 slug: workflow-templates
-status: running
+status: done
 priority: 80
 created_at: 2026-12-19
 depends_on: [SPRINT-060]
@@ -67,11 +67,20 @@ A workflow chains plain works; it does not replace them. A template is a channel
 
 ## Criterios de aceptación
 
-- [ ] A `create` leaves a pending version that `get` does not serve as live until the owner approves it — test.
-- [ ] An `update` keeps the previous version live until approval; a rejection leaves it unchanged — test.
-- [ ] Each validation rule refuses the template with a message naming the phase — domain tests.
-- [ ] A second workflow in the same area is refused — test.
-- [ ] A member who cannot see the area does not learn the workflow exists — no-leak test green.
+- [x] A `create` leaves a pending version that `get` does not serve as live until the owner approves it — test.
+  - Evidence: `workflows_test.exs` "WF1 a create leaves a pending version that get does not serve as live" and "WF1 once the owner approves it …".
+  - Evidence: `workflow_tools_test.exs` "WF1 an agent creates the four-phase proposal, the owner approves, get returns it" (over MCP).
+- [x] An `update` keeps the previous version live until approval; a rejection leaves it unchanged — test.
+  - Evidence: `workflows_test.exs` "WF2 an update keeps the previous version live …" and "WF2 a rejection leaves the live version unchanged".
+  - Evidence: `workflow_tools_test.exs` "WF2 an update waits and a rejection leaves the live version".
+- [x] Each validation rule refuses the template with a message naming the phase — domain tests.
+  - Evidence: `workflow_phases_test.exs` (12 `WF3` tests: unknown, unreachable, cycle, blocked exit, more than two branches, responsible).
+- [x] A second workflow in the same area is refused — test.
+  - Evidence: `workflows_test.exs` "WF4 a second workflow in the same area is refused, proposed or active".
+  - Evidence: `workflow_store_test.exs` "WF4 the database holds one open workflow per area …" (partial unique index).
+- [x] A member who cannot see the area does not learn the workflow exists — no-leak test green.
+  - Evidence: `mcp/no_leak_test.exs` green with `workflow` reads, writes and `decide wfv_` in `NoLeakWorld.calls/1`.
+  - Evidence: `workflows_test.exs` and `workflow_tools_test.exs` "WF5 who does not see the area …".
 
 ## Verificación
 
@@ -83,6 +92,7 @@ scripts/verify.sh
 
 - What to test by hand / with the agent: on a simulation network, create the four-phase proposal example with an agent and approve it
 - Expected result: `workflow get` returns the four phases, the branch and version 1
+- Done by automated test, not by hand: `mcp/workflow_tools_test.exs` "WF1 an agent creates the four-phase proposal …" runs it over MCP on a simulation network the test creates.
 
 ## Riesgos y límites
 
@@ -105,4 +115,9 @@ scripts/verify.sh
 - End:
 - Notes / blockers:
 - Start: 2026-12-19T23:09:54+01:00
+- Verification: `mix format --check-formatted && scripts/verify.sh` -> `verify: all green` (web 474 + 958, core 1492, 0 failures).
 - Branch: sprint/sprint-061-workflow-templates
+- Review: first pass 1 blocker (unapproved name served after archive); fixed in 65f2159 and checked by the orchestrator; verify.sh all green.
+- Decisions (brain-fra): the executor's seven judgement calls are kept; existing full keys and OAuth read/write connections gain the workflow permissions, as with pointers.
+- PR: https://github.com/tejente/tejente/pull/2
+- End: 2026-12-19T23:48:10+01:00

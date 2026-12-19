@@ -1479,3 +1479,48 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessStore do
   def save_grant(tx, grant),
     do: Env.update_db(tx, &%{&1 | access_grants: OMap.put(&1.access_grants, grant.id, grant)})
 end
+
+defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Workflows.Domain.WorkflowStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).workflows, id)
+
+  @impl true
+  def list(r, filter), do: Env.db(r).workflows |> OMap.values() |> where(filter)
+
+  @impl true
+  def save(tx, workflow),
+    do: Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
+
+  @impl true
+  def get_version(r, id), do: OMap.get(Env.db(r).workflow_versions, id)
+
+  @impl true
+  def versions(r, workflow_id) do
+    Env.db(r).workflow_versions
+    |> OMap.values()
+    |> Enum.filter(&(&1.workflow_id == workflow_id))
+    |> Enum.sort_by(& &1.number)
+  end
+
+  @impl true
+  def list_versions(r, filter), do: Env.db(r).workflow_versions |> OMap.values() |> where(filter)
+
+  @impl true
+  def save_version(tx, version),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | workflow_versions: OMap.put(&1.workflow_versions, version.id, version)}
+      )
+
+  defp where(items, filter),
+    do:
+      Enum.filter(items, fn item ->
+        (is_nil(filter[:areas]) or item.area in filter.areas) and
+          (is_nil(filter[:states]) or item.state in filter.states)
+      end)
+end

@@ -2444,3 +2444,26 @@ read again. A claim that changes no state leaves a `WorkClaimed` note in the que
 A work saved with these fields does not load in an earlier release: the codec refuses unknown fields of a
 struct, so going back needs those fields removed from `knowledge.work_items.data`.
 
+
+## ADR-080: The workflow of an area is its own aggregate, a versioned matrix of phases its owner approves
+
+**Context.** Work that repeats in an area goes through the same steps and hands. Agents need to read those steps,
+and what they read is followed, so a template is a channel of instructions for them (like a pointer or a skill).
+
+**Decision.** A module `workflows` of `knowledge` with `Workflow` (one per area: proposed or active) and
+`WorkflowVersion` (the whole template: name, description, phases). Not an entity type: it needs versions and
+approval. Every change is a whole new version, `pending` until `decide` (`wfv_…`) by the owner of the area, one
+by one; the highest approved version rules and one waits at a time, as with pointer revisions (ADR-061). The
+phases form a graph from the first one: `next` or a yes/no branch, no cycles; only a `blockedExit` goes back,
+to a phase that leads to it. Phases point at each other by name, unique in a version. Validation is pure
+(`Workflows.Domain.Phases`); whether a person or role exists is asked through `AccessControl` (`role?/2`: in the
+catalog, held by a member or named by an area), with the catalog of the network carried in `NetworkConfig`. The
+tool is `workflow` (`list`, `get`, `create`, `update`, `archive`), with its own capabilities, and `pending` gains
+a source. A workflow chains plain works and does not replace them: cases, works and the advance are SPRINT-062.
+
+**Consequences.** The two capabilities are implicit for every person and part of the `read` and `write` presets
+(`workflow.read` in both, `workflow.write` in `write`): a stored API key keeps its list and does not gain them, while a
+`full` key and an existing OAuth `read` or `write` connection do, with no new consent. Two ways of working in an
+area need two subareas. A version already approved is not checked
+again: a responsible who later leaves stays named until the next version, which is refused until it is fixed.
+Events carry the name and the version number, never the phases.

@@ -42,6 +42,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       work: M.WorkStore,
       skills: M.SkillStore,
       pointers: M.PointerStore,
+      workflows: M.WorkflowStore,
       entities: M.EntityStore,
       purge: M.EntityPurge,
       destinations: Tejente.Knowledge.Pointers.Application.DestinationPurge,

@@ -9,9 +9,10 @@ defmodule Tejente.Knowledge.Pending.Application.Sources do
     Handoff,
     Pointer,
     SkillUpdate,
-    Work
+    Work,
+    Workflow
   }
 
   def all,
-    do: [Decision, Handoff, Expiring, Gap, Work, Document, SkillUpdate, Access, Pointer]
+    do: [Decision, Handoff, Expiring, Gap, Work, Document, SkillUpdate, Access, Pointer, Workflow]
 end

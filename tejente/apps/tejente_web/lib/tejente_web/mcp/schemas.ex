@@ -1064,11 +1064,75 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
+  @doc "One tool, one intention: the workflow template of an area (ADR-080). `action` says which."
+  def workflow do
+    obj(
+      %{
+        action: enum(~w(create get list update archive)),
+        requestId: request_id(),
+        id: Map.put(id(), :description, "get, update, archive: the workflow, workflow_<id>."),
+        area:
+          Map.put(
+            id(),
+            :description,
+            "create: the area of the workflow. get: instead of id. list: only this area."
+          ),
+        name: text(200),
+        description: text(1000),
+        phases:
+          list(workflow_phase(), 30)
+          |> Map.put(
+            :description,
+            "create, update: every phase of the workflow, in order; a case starts at the first one. update replaces the whole list."
+          ),
+        reason: Map.put(text(1000), :description, "archive: why."),
+        archived: Map.put(bool(), :description, "list: true lists the archived ones instead.")
+      },
+      ["action"]
+    )
+  end
+
+  defp workflow_phase do
+    obj(%{
+      name: Map.put(text(100), :description, "Unique in the workflow: others point at it."),
+      responsible:
+        obj(%{person: id(), agentOf: id(), role: id()})
+        |> Map.put(
+          :description,
+          "Exactly one: person (actor id), agentOf (an agent of that person) or role (role:<slug>)."
+        ),
+      closes: Map.put(text(2000), :description, "What the phase asks to close."),
+      workTitle: Map.put(text(200), :description, "Template of the title of the work."),
+      workDescription:
+        Map.put(text(4000), :description, "Template of the description of the work."),
+      next: Map.put(text(100), :description, "Name of the next phase. Not with branches."),
+      branches: %{
+        type: "array",
+        description:
+          "A yes/no question instead of next: one branch with answer yes and one with answer no; without to, the workflow ends there.",
+        items: obj(%{answer: enum(~w(yes no)), to: text(100)})
+      },
+      expectedTime: Map.put(text(20), :description, "ISO 8601 date duration, e.g. P2D or P1W."),
+      blockedExit:
+        Map.put(
+          text(100),
+          :description,
+          "Name of the phase it goes to when blocked. The only way back to an earlier phase."
+        ),
+      requiresApproval: bool()
+    })
+  end
+
   def pending do
     obj(%{
       summary: bool(),
       types:
-        list(enum(~w(decision handoff expiring gap work document skill_update access pointer)), 9),
+        list(
+          enum(
+            ~w(decision handoff expiring gap work document skill_update access pointer workflow)
+          ),
+          10
+        ),
       area: id(),
       limit: int(1, 20),
       cursor: str()
@@ -1107,6 +1171,7 @@ defmodule TejenteWeb.Mcp.Schemas do
     skill: :skill,
     entity: :entity,
     pointer: :pointer,
+    workflow: :workflow,
     access: :access,
     member: :member,
     agent_key: :agent_key,

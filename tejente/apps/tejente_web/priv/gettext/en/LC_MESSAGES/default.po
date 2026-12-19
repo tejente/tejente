@@ -8245,3 +8245,29 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "lease"
 msgstr ""
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change of workflow"
+msgstr ""
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "Manage workflows"
+msgstr ""
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "View workflows"
+msgstr ""
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Workflow proposal"
+msgstr ""
+
+#: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Workflows"
+msgstr ""

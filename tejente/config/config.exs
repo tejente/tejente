@@ -209,6 +209,8 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     knowledge.skill.write
     knowledge.work.read
     knowledge.work.write
+    knowledge.workflow.read
+    knowledge.workflow.write
     networks.area.manage
     networks.member.manage
     networks.member.read
