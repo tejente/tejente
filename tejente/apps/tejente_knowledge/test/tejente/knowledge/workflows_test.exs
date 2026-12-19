@@ -371,6 +371,35 @@ defmodule Tejente.Knowledge.WorkflowsTest do
       assert "WorkflowArchived" in Fixture.event_types(w)
     end
 
+    test "WF5 an archived one shows the last approved name, never that of a version not approved" do
+      # one change rejected before archiving, another still waiting when it is archived
+      for reject? <- [true, false] do
+        w = world()
+        %{workflow_id: id} = approved!(w)
+        {:ok, %{version_id: v2}} = revise(w, "pedro", id, %{name: "Never approved"})
+
+        if reject?,
+          do: assert(%{ok: true} = decide(w, "marta", v2, :reject, %{reason: "No"}))
+
+        assert {:ok, _} = Archive.run(w.d, "marta", archive_cmd(id))
+
+        view = get!(w, "ana", id)
+        assert view.name == "Proposals"
+        refute inspect(view) =~ "Never approved"
+        assert [%{name: "Proposals"}] = list!(w, "ana", %{archived: true})
+      end
+    end
+
+    test "WF5 a workflow closed without an approved version exists only for author and approver" do
+      w = world()
+      created = create!(w)
+      assert {:ok, _} = Archive.run(w.d, "marta", archive_cmd(created.workflow_id))
+
+      assert code(Get.run(w.d, "ana", %{id: created.workflow_id})) == :not_found
+      assert list!(w, "ana", %{archived: true}) == []
+      assert get!(w, "pedro", created.workflow_id).name == "Proposals"
+    end
+
     test "WF7 the version that waited of an archived one is no longer decided" do
       w = world()
       created = create!(w)

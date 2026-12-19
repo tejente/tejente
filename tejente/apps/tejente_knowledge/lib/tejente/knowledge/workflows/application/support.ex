@@ -86,7 +86,8 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
   while it is `active`; `pending` is what waits, only for its author and who approves.
   """
   def view(%Deps{} = d, actor, %Workflow{} = w, versions) do
-    live = if w.state == :active, do: WorkflowVersion.live(versions)
+    approved = WorkflowVersion.live(versions)
+    live = if w.state == :active, do: approved
     pending = waiting(d, actor, w, versions)
     last = List.last(versions)
 
@@ -95,7 +96,9 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
       area: w.area,
       owner: owner(d, w.area),
       state: w.state,
-      name: (live || pending || last).name,
+      # never a version that was not approved, but for who may see it (WF5): a workflow that never
+      # had one is seen only by them
+      name: (approved || pending || last).name,
       author: w.author,
       created_at: w.created_at,
       updated_at: w.updated_at,
