@@ -123,3 +123,5 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-19T23:56:13+01:00
 - Branch: sprint/sprint-062-workflow-cases-and-advance
+- Review: first pass 1 blocker (ack took a role work from another key's live lease); fixed in 1149771 and checked by the orchestrator; verify.sh all green.
+- Decisions (brain-fra): no case-resume action in this sprint (a stalled or rejected case can only be cancelled); status stays as counts per workflow.
