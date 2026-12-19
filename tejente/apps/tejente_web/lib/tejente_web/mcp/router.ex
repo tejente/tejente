@@ -440,7 +440,9 @@ defmodule TejenteWeb.Mcp.Router do
         "leave a pending version (wfv_ id) that serves nobody until the owner of the area approves it with " <>
         "decide; the approved one rules meanwhile. Each phase: name, responsible (exactly one of person, " <>
         "agentOf or role), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
-        "no), expectedTime (P2D), blockedExit (the only way back to an earlier phase) and requiresApproval. " <>
+        "no), expectedTime (P2D, from when the work is taken), onOverdue (notify, or reopen for a role " <>
+        "phase), blockedExit (the only way back to an earlier phase) or blockedHandoff (person or role) and " <>
+        "requiresApproval. Blocking a phase work with work update takes that route. " <>
         "The first phase is the start. A refusal names the phase. A case is one run of the workflow: " <>
         "case-start (requestId, area or id, name) creates the work of its first phase, and closing each phase " <>
         "work with work close creates the next one with its handoff (branch yes or no where the phase asks; a " <>

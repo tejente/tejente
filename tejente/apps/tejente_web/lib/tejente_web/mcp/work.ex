@@ -64,7 +64,8 @@ defmodule TejenteWeb.Mcp.Work do
     end
   end
 
-  # Closing a phase that needs approval asks whether this key may decide (ADR-081).
+  # Closing a phase that needs approval, or leaving it blocked by its exit, asks whether this key may decide
+  # (ADR-081, ADR-082).
   defp options(session, Close, _cmd),
     do:
       Map.put(
@@ -92,6 +93,9 @@ defmodule TejenteWeb.Mcp.Work do
         options
     end
   end
+
+  defp options(session, Update, %{state: state}) when state in [:blocked, "blocked"],
+    do: options(session, Close, %{})
 
   defp options(session, _use_case, _cmd), do: Handoff.options(session)
 
