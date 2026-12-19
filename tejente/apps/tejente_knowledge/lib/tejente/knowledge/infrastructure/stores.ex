@@ -24,6 +24,8 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       skills: Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore,
       pointers: Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore,
       workflows: Tejente.Knowledge.Workflows.Infrastructure.EctoWorkflowStore,
+      cases: Tejente.Knowledge.Cases.Infrastructure.EctoCaseStore,
+      closing: Tejente.Knowledge.Cases.Application.Closing,
       entities: Tejente.Knowledge.Entities.Infrastructure.EctoEntityStore,
       purge: Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge,
       destinations: Tejente.Knowledge.Pointers.Application.DestinationPurge,

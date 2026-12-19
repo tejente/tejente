@@ -7,7 +7,8 @@ defmodule Tejente.Knowledge.Entities.Infrastructure do
       Tejente.Knowledge.Shared.Domain,
       Tejente.Knowledge.Shared.Infrastructure,
       Tejente.Knowledge.Entities.Domain,
-      Tejente.Knowledge.Entities.Application
+      Tejente.Knowledge.Entities.Application,
+      Tejente.Knowledge.Work.Domain
     ],
     exports: :all
 end

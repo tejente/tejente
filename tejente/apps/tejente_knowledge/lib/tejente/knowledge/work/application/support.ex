@@ -263,6 +263,9 @@ defmodule Tejente.Knowledge.Work.Application.Support do
       result: work.result
     }
 
+    base =
+      Map.merge(base, Context.compact(Map.take(work, Work.detached_fields())))
+
     if opts[:history], do: Map.put(base, :history, work.history), else: base
   end
 

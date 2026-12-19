@@ -3,7 +3,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   The standing works assigned to the actor in the areas it sees that this key can take: not held by another key
   and not given to another agent (WK21). The handoff that assigning sent, while this
   key has not acknowledged it, is the same matter (PN6): the work covers it, blocks and is closed by
-  acknowledging it, which starts the work.
+  acknowledging it, which starts the work. A role work (WF15) also waits for every holder who may take it.
   """
   @behaviour Tejente.Knowledge.Pending.Application.PendingSource
 
@@ -30,8 +30,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
     works =
       Enum.filter(
         works(d, q, only),
-        &(Work.assignee?(&1, q.actor.id) and
-            Work.may_take?(&1, q.actor.id, q.key, q.now, q.available))
+        &(mine?(&1, q) or takeable?(&1, q))
       )
 
     handoffs = assignment_handoffs(d, q, only)
@@ -42,12 +41,20 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   @impl true
   def next_change(d, q) do
     for work <- works(d, q, :all),
-        Work.assignee?(work, q.actor.id),
+        Work.assignee?(work, q.actor.id) or work.role in q.actor.roles,
         claim = Work.live_claim(work, q.now, q.actor.id, q.available) do
       claim.expires_at
     end
     |> Enum.min(DateTime, fn -> nil end)
   end
+
+  defp mine?(work, q),
+    do:
+      Work.assignee?(work, q.actor.id) and
+        Work.may_take?(work, q.actor.id, q.key, q.now, q.available)
+
+  defp takeable?(work, q),
+    do: Work.role_takeable?(work, q.actor.id, q.actor.roles, q.now, q.available)
 
   defp works(d, q, :all),
     do: d.work.list(d.scope, %{areas: q.areas, states: Work.standing()})
@@ -80,40 +87,46 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   # Only the handoff that assigning sent: what the same sender writes afterwards is another matter.
   defp item(work, q, handoffs) do
     assignment = Enum.find(work.assignees, &(&1.id == q.actor.id))
-    mine = Enum.filter(handoffs, &Notify.assignment?(&1, work.id, q.actor.id, assignment))
+    mine = Enum.filter(handoffs, &assigned_by?(&1, work, q.actor.id, assignment))
 
     %Item{
       type: :work,
       id: work.id,
       area: work.area,
-      since: assignment.at,
+      since: if(assignment, do: assignment.at, else: work.created_at),
       urgency: if(mine == [], do: :normal, else: :blocks),
       covers: Enum.map(mine, &{:handoff, &1.id}),
       raw: {work, List.first(mine)}
     }
   end
 
+  defp assigned_by?(handoff, work, _to, nil), do: Work.role_assignment?(handoff, work)
+
+  defp assigned_by?(handoff, work, to, assignment),
+    do: Notify.assignment?(handoff, work.id, to, assignment)
+
   @impl true
-  def present(_d, _q, items) do
+  def present(_d, q, items) do
     for %{raw: {work, handoff}} = item <- items do
       %{
         item
         | summary: PendingSource.line(work.title),
           view: %{label: :work, text: work.title, open: {:work, work.id}},
-          closes_with: closes(work, handoff)
+          closes_with: closes(work, handoff, Work.assignee?(work, q.actor.id))
       }
     end
   end
 
-  defp closes(_work, %{id: handoff}),
+  defp closes(_work, %{id: handoff}, _assigned?),
     do: PendingSource.closes("handoff", "ack", %{"handoffId" => handoff}, ["requestId"])
 
-  defp closes(%{state: :open, id: id}, nil),
+  # a role work to take, also one whose taker let the lease lapse
+  defp closes(%{state: state, id: id}, nil, assigned?) when state == :open or not assigned?,
     do:
       PendingSource.closes("work", "update", %{"id" => id, "state" => "in_progress"}, [
         "requestId"
       ])
 
-  defp closes(%{id: id}, nil),
+  defp closes(%{id: id}, nil, _assigned?),
     do: PendingSource.closes("work", "close", %{"id" => id}, ["requestId", "outcome", "reason"])
 end

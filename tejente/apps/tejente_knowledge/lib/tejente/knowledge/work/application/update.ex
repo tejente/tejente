@@ -16,6 +16,9 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   holds the work is refused, also when the same call releases that claim; asking for `in_progress` takes it; any
   update of the holder renews the lease while it lasts (WK19, WK20). `offered` (the agents the assignees offer)
   lets a revoked agent stop restricting who is not assigned.
+
+  A holder of the role of a role work (ADR-081) who asks for `in_progress` takes it and becomes its assignee
+  (WF15), while nobody has it or the lease of whoever took it lapsed.
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -49,7 +52,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     seen = Support.visible!(d, actor, cmd[:id], d.scope)
     area = Context.must_area(d, seen.area)
     :ok = Context.writable_area!(d, area)
-    :ok = Support.require_manager!(d, actor, seen)
+    :ok = may_change!(d, actor, seen, cmd, Support.key(opts), Support.available(opts))
 
     :ok = may_assign!(d, actor, seen, cmd)
     changes = changes!(d, actor, area, cmd)
@@ -65,6 +68,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       now = Context.now(d)
       reason = Support.reason!(cmd[:reason], false)
 
+      :ok = may_change!(d, actor, work, cmd, caller, available)
       before = work
       {work, changed} = Work.edit(work, changes, actor.id, now)
       {work, removed} = Work.unassign(work, List.wrap(cmd[:unassign]), actor.id, now)
@@ -74,6 +78,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       # against the claim as it was: a key that does not hold it cannot release and take it in one call
       if cmd[:state], do: :ok = Support.free!(before, actor.id, caller, now, available)
+      {work, taken?} = take_role(work, actor, cmd[:state], now, available)
       {work, moved?} = move(work, cmd[:state], actor.id, now, reason)
       held = work.claim
       take? = to_string(cmd[:state]) == "in_progress"
@@ -90,6 +95,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
           changed ++
             if(relinked?, do: [:links], else: []) ++
             if(moved?, do: [:state], else: []) ++
+            if(taken?, do: [:assignees], else: []) ++
             if(reassigned != [], do: [:agent], else: []) ++
             if(not moved? and new_claim?(held, work.claim, now), do: [:claim], else: []),
         added: added,
@@ -101,6 +107,49 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       :ok = d.idempotency.save(tx, key, result)
       result
     end)
+  end
+
+  # Who manages the work, and a holder of its role taking it: only that, nothing else in the call.
+  defp may_change!(d, actor, work, cmd, caller, available) do
+    if Support.manager?(d, actor, work) or not taking_role?(actor, work, cmd),
+      do: Support.require_manager!(d, actor, work),
+      else: may_take_role!(d, actor, work, cmd, caller, available)
+  end
+
+  defp taking_role?(actor, work, cmd),
+    do: work.role in actor.roles and to_string(cmd[:state]) == "in_progress"
+
+  defp may_take_role!(d, actor, work, cmd, caller, available) do
+    now = Context.now(d)
+
+    cond do
+      Work.role_takeable?(work, actor.id, actor.roles, now, available) ->
+        only_taking!(cmd)
+
+      work.state in [:open, :in_progress] ->
+        :ok = Support.free!(work, actor.id, caller, now, available)
+
+        Context.fail!(
+          :work_reserved,
+          "Work #{work.id} was taken by #{Enum.map_join(work.assignees, ", ", & &1.id)}"
+        )
+
+      true ->
+        Support.require_manager!(d, actor, work)
+    end
+  end
+
+  defp only_taking!(cmd) do
+    if Map.keys(Map.drop(cmd, [:request_id, :id, :state, :reason])) != [],
+      do: Context.fail!(:forbidden, "Take the work first: send only id and state"),
+      else: :ok
+  end
+
+  defp take_role(work, actor, state, now, available) do
+    if to_string(state) == "in_progress" and
+         Work.role_takeable?(work, actor.id, actor.roles, now, available),
+       do: {Work.take_role(work, actor.id, now), true},
+       else: {work, false}
   end
 
   defp may_assign!(d, actor, work, cmd) do

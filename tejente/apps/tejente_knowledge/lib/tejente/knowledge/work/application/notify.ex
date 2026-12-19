@@ -8,10 +8,13 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
   not told. The `request_id` of each handoff comes from the request that assigned, so repeating the request
   sends nothing twice.
 
+  The work of a phase for a role (ADR-081) sends one handoff to the role, when somebody holding it sees the
+  area.
+
   Returns `[%{to, status}]` with status `:sent`, `:self` or `{:failed, code}`.
   """
   alias Tejente.Knowledge.Handoffs.Application.Send
-  alias Tejente.Knowledge.Shared.Application.Deps
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Work.Domain.Work
 
   @max_text 2000
@@ -28,7 +31,29 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
 
   defp send_one(_d, actor_id, _work, actor_id, _request_id, _opts), do: :self
 
-  defp send_one(d, actor_id, work, to, request_id, opts) do
+  defp send_one(d, actor_id, work, "role:" <> _ = role, request_id, opts),
+    do:
+      deliver(
+        d,
+        actor_id,
+        work,
+        role,
+        request_id,
+        Map.put(opts, :members, holders(d, role, work))
+      )
+
+  defp send_one(d, actor_id, work, to, request_id, opts),
+    do: deliver(d, actor_id, work, to, request_id, opts)
+
+  @doc "The members holding `role` who see the area of the work."
+  def holders(%Deps{} = d, role, work) do
+    for actor <- d.access.actors(d.scope),
+        role in actor.roles,
+        Context.can_see_area?(d, actor, work.area),
+        do: actor.id
+  end
+
+  defp deliver(d, actor_id, work, to, request_id, opts) do
     cmd = %{
       request_id: "#{request_id}:handoff:#{to}",
       to: to,
