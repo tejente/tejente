@@ -20,6 +20,9 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Retention** | Deliberate storage of files that the write policy declares retainable, without extracting claims. | Custodia |
 | **Admin log** | What was done to the people of a network (who, when, what, on whom, why), written with each action of administration; only its admin reads it and nothing edits it (ADR-078). Not the event log. | Registro de administración |
 | **Pointer** | A claim that says where live data lives and how to read it. Live data is never copied. | Puntero |
+| **Workflow** | The phases an area follows, as one template per area that its owner approves version by version. Two ways of working are two subareas. | Flujo de trabajo |
+| **Phase** | A step of a workflow: who answers it, what it asks to close and where it goes next. | Fase |
+| **Blocked exit** | The phase a blocked one goes to; the only way back to an earlier phase. | Salida de bloqueo |
 | **Work claim** | Who holds a work: one agent key, for its `lease_minutes`, renewed by its updates. While it lasts no other agent moves, closes or takes the work (ADR-079). Not a **Claim**. | Reclamo |
 | **Gap** | A question without a current answer. `predicted` (from `explore`) or real (`open` → `proposed` → `resolved`, or `closed` with a reason). | Hueco |
 | **Dispute** | A signal that a claim is doubtful, contradicts another or is a duplicate. Escalates to the parent area's owner after a deadline. | Disputa |
@@ -55,5 +58,6 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 - `propose` types: `new` · `change` · `note` · `translation` · `pointer`
 - `ingest` modes: `once` · `continuous` · `pre_extracted`
 - `dispute` types: `contradiction` · `doubtful` · `duplicate`
+- `workflow` actions: `list` · `get` · `create` · `update` · `archive`
 - `decide` actions: `approve` · `reject` · `renew` · `archive` · `merge` · `close_gap`
 - `close_gap` reasons: `not_applicable` · `live_data` · `not_covered` · `duplicate`
