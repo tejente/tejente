@@ -767,6 +767,9 @@ defmodule TejenteWeb.WorkLive do
   defp assignees(%{assignees: []}), do: "—"
   defp assignees(%{assignees: ids}), do: Enum.join(ids, ", ")
 
+  defp agent_name(work, actor_id),
+    do: Enum.find_value(work.assignee_agents, &(&1.assignee == actor_id && &1.agent.name))
+
   defp short(id), do: id |> String.replace_prefix("work_", "") |> String.slice(0, 8)
 
   defp detail(assigns) do
@@ -883,8 +886,18 @@ defmodule TejenteWeb.WorkLive do
         <section class="cj-card" id="work-assignees">
           <h2 class="cj-w-sec">{gettext("Assignees")}</h2>
           <div :if={@work.assignees == []} class="cj-pad">{gettext("Nobody yet.")}</div>
+          <div :if={@work.claim} id="work-claim" class="cj-pad">
+            {gettext("Held by agent %{agent} (%{name}) until %{until}",
+              agent: @work.claim.agent,
+              name: @work.claim.by,
+              until: WorkView.date(@work.claim.expires_at, true)
+            )}
+          </div>
           <div :for={a <- @work.assignees} class="cj-w-who" data-assignee={a}>
             <strong>{a}</strong>
+            <span :if={agent_name(@work, a)} class="cj-w-sub" data-agent>
+              {gettext("agent %{agent}", agent: agent_name(@work, a))}
+            </span>
             <span :if={Map.get(@handoffs, a) == false} class="cj-mark cj-warn">! {gettext(
               "not acknowledged"
             )}</span>

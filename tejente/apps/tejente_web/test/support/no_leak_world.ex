@@ -596,6 +596,17 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          "title" => "A task",
          "links" => [%{"type" => "document", "id" => id.("doc")}]
        })},
+      {"work create for agent #{area}", "work",
+       w.(%{
+         "action" => "create",
+         "area" => area,
+         "title" => "A task",
+         "assignees" => ["asker"],
+         "agent" => "nobody",
+         "leaseMinutes" => 30
+       })},
+      {"work take #{area}", "work",
+       w.(%{"action" => "update", "id" => id.("work"), "state" => "in_progress"})},
       {"work update #{area}", "work",
        w.(%{"action" => "update", "id" => id.("work"), "title" => "Renamed"})},
       {"work close #{area}", "work",

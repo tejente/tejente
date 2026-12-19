@@ -12,6 +12,7 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
   """
   alias Tejente.Knowledge.Handoffs.Application.Send
   alias Tejente.Knowledge.Shared.Application.Deps
+  alias Tejente.Knowledge.Work.Domain.Work
 
   @max_text 2000
   @opening "Te han asignado un trabajo: "
@@ -39,6 +40,7 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
     cmd = %{
       request_id: "#{request_id}:handoff:#{to}",
       to: to,
+      agent: Work.agent_of(work, to),
       work_id: work.id,
       text: text(work)
     }

@@ -20,6 +20,7 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Retention** | Deliberate storage of files that the write policy declares retainable, without extracting claims. | Custodia |
 | **Admin log** | What was done to the people of a network (who, when, what, on whom, why), written with each action of administration; only its admin reads it and nothing edits it (ADR-078). Not the event log. | Registro de administración |
 | **Pointer** | A claim that says where live data lives and how to read it. Live data is never copied. | Puntero |
+| **Work claim** | Who holds a work: one agent key, for its `lease_minutes`, renewed by its updates. While it lasts no other agent moves, closes or takes the work (ADR-079). Not a **Claim**. | Reclamo |
 | **Gap** | A question without a current answer. `predicted` (from `explore`) or real (`open` → `proposed` → `resolved`, or `closed` with a reason). | Hueco |
 | **Dispute** | A signal that a claim is doubtful, contradicts another or is a duplicate. Escalates to the parent area's owner after a deadline. | Disputa |
 | **Suspicion cascade** | Propagation of `suspect` state to dependent claims. A claim returns to `active` only when all its suspicion causes are gone. | Cascada de sospecha |

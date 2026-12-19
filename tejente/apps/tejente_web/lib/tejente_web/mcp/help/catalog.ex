@@ -998,7 +998,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           "create",
           "Create a work in an area.",
           ~w(action requestId area title),
-          ~w(description acceptance priority dueAt assignees links),
+          ~w(description acceptance priority dueAt assignees agent leaseMinutes links),
           %{
             "action" => "create",
             "requestId" => @rid,
@@ -1021,7 +1021,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           "update",
           "Change state, assignees, fields or links.",
           ~w(action requestId id),
-          ~w(state reason assign unassign title description acceptance priority dueAt clearDue addLinks removeLinks),
+          ~w(state reason assign unassign agent leaseMinutes title description acceptance priority dueAt clearDue addLinks removeLinks),
           %{
             "action" => "update",
             "requestId" => @rid,
@@ -1043,7 +1043,13 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           }
         )
       ],
-      rules: ["state blocked needs a reason.", "Never put secrets in a work."],
+      rules: [
+        "state blocked needs a reason.",
+        "agent (name or id, see member list) needs exactly one assignee in the call; a new agent sends a new handoff.",
+        "state in_progress (or acknowledging the assignment) claims the work for your key for leaseMinutes; your updates renew it.",
+        "While another key holds it you cannot change its state, close it or take it: the refusal says who and until when.",
+        "Never put secrets in a work."
+      ],
       errors: [
         {"Sending workId", "id names the work."},
         {"Sending status", "Use state or outcome."}

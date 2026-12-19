@@ -3,12 +3,18 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   work update (request 17, WK2, WK3, WK6): change a work and leave the trace of who, when and why.
 
   `cmd`: `request_id`, `id` and any of `title`, `description`, `acceptance`, `priority`, `due_at` (or
-  `clear_due: true`), `assign` and `unassign` (members), `add_links` and `remove_links`, `state` (`open`,
+  `clear_due: true`), `lease_minutes`, `assign` and `unassign` (members), `agent` (`%{id, name}`, with exactly one
+  in `assign`: a new one gets it, one already there changes to it), `add_links` and `remove_links`, `state` (`open`,
   `in_progress` or `blocked`; closing is `close`) and `reason`.
 
   The author, an assignee and the owner of the area change a work and its state; only the author and the
   owner assign or unassign. Blocking needs a reason. Returns `{:ok, %{work_id, changed, added, removed}}`:
-  `added` is who was assigned now and `handoffs` whether each got their handoff (`Notify`).
+  `added` is who was assigned now, `reassigned` (when any) whose agent changed, and `handoffs` whether each got
+  their handoff (`Notify`).
+
+  The calling key comes in `opts` (`key`, `key_id`, `available`): an agent key that asks for `state` while another
+  holds the work is refused; asking for `in_progress` takes it; any update of the holder renews the lease (WK19,
+  WK20).
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -26,16 +32,17 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
     result =
       case d.idempotency.get(d.scope, key) do
-        nil -> update_new(d, actor_id, cmd, key)
+        nil -> update_new(d, actor_id, cmd, key, opts)
         previous -> previous
       end
 
     # Who is new on the work gets the handoff, after it is saved; a repeated request sends none twice.
     work = d.work.get(d.scope, result.work_id)
-    Map.put(result, :handoffs, Notify.run(d, actor_id, work, result.added, cmd.request_id, opts))
+    to_tell = result.added ++ Map.get(result, :reassigned, [])
+    Map.put(result, :handoffs, Notify.run(d, actor_id, work, to_tell, cmd.request_id, opts))
   end
 
-  defp update_new(d, actor_id, cmd, key) do
+  defp update_new(d, actor_id, cmd, key, opts) do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     seen = Support.visible!(d, actor, cmd[:id], d.scope)
@@ -50,6 +57,9 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
     changes = changes!(d, actor, area, cmd)
     assign = Support.assignees!(d, cmd[:assign])
+    agent = Support.agent!(cmd[:agent], assign)
+    caller = Support.key(opts)
+    available = Support.available(opts)
     add = Support.links!(d, actor, cmd[:add_links])
     ctx = Context.new(d, actor)
 
@@ -60,25 +70,59 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       {work, changed} = Work.edit(work, changes, actor.id, now)
       {work, removed} = Work.unassign(work, List.wrap(cmd[:unassign]), actor.id, now)
-      {work, added} = Work.assign(work, assign, actor.id, now)
+      {work, added} = Work.assign(work, assign, actor.id, now, agent)
+      {work, reassigned} = reassign(work, assign -- added, agent, actor.id, now)
       {work, relinked?} = Work.relink(work, add, List.wrap(cmd[:remove_links]), actor.id, now)
+
+      # after unassigning: who took the holder off the work released it
+      if cmd[:state], do: :ok = Support.free!(work, actor.id, caller, now, available)
       {work, moved?} = move(work, cmd[:state], actor.id, now, reason)
+      held = work.claim
+
+      work =
+        if to_string(cmd[:state]) == "in_progress" do
+          :ok = Support.not_reserved!(work, actor.id, caller, available)
+          Work.claim(work, actor.id, caller, now)
+        else
+          Work.renew(work, caller, now)
+        end
 
       :ok = d.work.save(tx, work)
+      if work.claim != seen.claim, do: :ok = Support.claim_changed(d, tx)
       events(ctx, tx, work, %{added: added, removed: removed, moved?: moved?, reason: reason})
 
       result = %{
         work_id: work.id,
         changed:
-          changed ++ if(relinked?, do: [:links], else: []) ++ if(moved?, do: [:state], else: []),
+          changed ++
+            if(relinked?, do: [:links], else: []) ++
+            if(moved?, do: [:state], else: []) ++
+            if(reassigned != [], do: [:agent], else: []) ++
+            if(new_holder?(held, work.claim), do: [:claim], else: []),
         added: added,
         removed: removed
       }
+
+      result = if reassigned == [], do: result, else: Map.put(result, :reassigned, reassigned)
 
       :ok = d.idempotency.save(tx, key, result)
       result
     end)
   end
+
+  defp reassign(work, _ids, nil, _by, _at), do: {work, []}
+  defp reassign(work, [], _agent, _by, _at), do: {work, []}
+
+  defp reassign(work, [id], agent, by, at) do
+    case Work.set_agent(work, id, agent, by, at) do
+      {work, true} -> {work, [id]}
+      {work, false} -> {work, []}
+    end
+  end
+
+  defp new_holder?(_before, nil), do: false
+  defp new_holder?(nil, _claim), do: true
+  defp new_holder?(before, claim), do: before.key_id != claim.key_id
 
   defp changes!(d, actor, area, cmd) do
     changes =
@@ -88,6 +132,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       |> put_if(cmd, :acceptance, &Support.acceptance!/1)
       |> put_if(cmd, :priority, &Support.priority!/1)
       |> put_if(cmd, :due_at, &Create.due!/1)
+      |> put_if(cmd, :lease_minutes, &Support.lease!/1)
 
     changes = if cmd[:clear_due], do: Map.put(changes, :due_at, nil), else: changes
 

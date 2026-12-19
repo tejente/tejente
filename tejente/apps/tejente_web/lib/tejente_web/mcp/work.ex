@@ -3,10 +3,13 @@ defmodule TejenteWeb.Mcp.Work do
   The `work` tool (request 17): each action is one use case of `Tejente.Knowledge.Work`. Reading needs
   `knowledge.work.read` and changing `knowledge.work.write`; the area's visibility and the rules of who may
   change what stay in the use cases. The calling key is given to them so the handoffs that assigning sends
-  go out as that key.
+  go out as that key. `agent`, a name or an id, becomes the agent the assignee offers here, as for a handoff:
+  the knowledge context never calls the identity one.
   """
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
+  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias TejenteWeb.Directory
   alias TejenteWeb.Mcp.{Handoff, ToolKit}
 
   @read Permissions.fetch!("knowledge.work.read")
@@ -55,8 +58,41 @@ defmodule TejenteWeb.Mcp.Work do
 
   defp run(session, use_case) do
     fn d, actor, cmd ->
-      with {:ok, result} <- use_case.run(d, actor, cmd, Handoff.options(session)),
+      with {:ok, cmd} <- agent(session, cmd),
+           {:ok, result} <- use_case.run(d, actor, cmd, Handoff.options(session)),
            do: {:ok, readable(result)}
+    end
+  end
+
+  # Resolved only when it names the one assignee of the call; otherwise the use case says what is wrong.
+  defp agent(%{assigns: %{actor: key, network: network}}, %{agent: wanted} = cmd) do
+    with [actor_id] <- Enum.uniq(cmd[:assignees] || cmd[:assign] || []),
+         {:ok, members} <- Directory.members(key, network),
+         %{} = member <- Enum.find(members, &(&1.actor_id == actor_id)) do
+      offered = Map.get(Directory.agents(network, [member]), member.user_id, [])
+      resolve(cmd, offered, wanted)
+    else
+      {:error, _} = error -> error
+      _ -> {:ok, cmd}
+    end
+  end
+
+  defp agent(_session, cmd), do: {:ok, cmd}
+
+  defp resolve(cmd, offered, wanted) do
+    case Enum.find(offered, &(&1.id == wanted)) ||
+           Enum.find(offered, &(String.downcase(&1.name) == String.downcase(wanted))) do
+      nil ->
+        names = Enum.map_join(offered, ", ", & &1.name)
+
+        {:error,
+         DomainError.new(
+           :unknown_agent,
+           "No agent #{wanted} there. Offered: #{if names == "", do: "none", else: names}"
+         )}
+
+      found ->
+        {:ok, %{cmd | agent: found}}
     end
   end
 

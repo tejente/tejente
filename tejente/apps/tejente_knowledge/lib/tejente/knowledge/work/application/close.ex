@@ -8,7 +8,8 @@ defmodule Tejente.Knowledge.Work.Application.Close do
   work links exactly one open gap, the proposed claim resolves it (WK9). A claim that cannot be proposed
   refuses the closing and the work stays as it was.
 
-  The author, an assignee and the owner of the area close it. A closed work is final.
+  The author, an assignee and the owner of the area close it. A closed work is final. An agent key other than the
+  one that holds it is refused (WK20); closing releases the claim.
   Returns `{:ok, %{work_id, state, claim_id, claim_status}}` (`published` or `queued` for a proposed claim).
   """
   alias Tejente.Knowledge.Claims.Application.Propose
@@ -37,6 +38,10 @@ defmodule Tejente.Knowledge.Work.Application.Close do
     area = Context.must_area(d, seen.area)
     :ok = Context.writable_area!(d, area)
     :ok = Support.require_manager!(d, actor, seen)
+    caller = Support.key(opts)
+    available = Support.available(opts)
+    # before a claim is proposed for a work that may not be closed
+    :ok = Support.free!(seen, actor.id, caller, Context.now(d), available)
     outcome = outcome!(cmd[:outcome])
     reason = Support.reason!(cmd[:reason], true)
     :ok = Support.forbidden!(d, area, [reason])
@@ -46,6 +51,7 @@ defmodule Tejente.Knowledge.Work.Application.Close do
     d.uow.in_area(d.scope, area.id, fn tx ->
       work = Support.visible!(d, actor, seen.id, tx)
       now = Context.now(d)
+      :ok = Support.free!(work, actor.id, caller, now, available)
       extra = if claim_id, do: %{claim_id: claim_id, claim_status: claim_status}, else: %{}
       closed = Context.ok!(Work.close(work, outcome, reason, actor.id, now, extra))
 

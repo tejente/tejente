@@ -2,7 +2,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   @moduledoc """
   The handoffs that wait for this key (HO4, as `inbox` and `whoami` count them): those received and the
   replies to those sent, not acknowledged. One whose anchor the actor does not see is not here. A handoff
-  near its end stays one item, with its date.
+  near its end stays one item, with its date. The handoff of an assignment is not here for a key that cannot
+  take the work (WK21).
   """
   @behaviour Tejente.Knowledge.Pending.Application.PendingSource
 
@@ -11,6 +12,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
   alias Tejente.Knowledge.Pending.Application.PendingSource
   alias Tejente.Knowledge.Pending.Domain.Item
+  alias Tejente.Knowledge.Work.Application.Notify
+  alias Tejente.Knowledge.Work.Domain.Work
 
   @permission "knowledge.handoff.read"
 
@@ -31,7 +34,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
     document: ~w(DocumentDeposited DocumentShared DocumentRetired),
     gap: ~w(GapRegistered GapRepeated GapPredicted GapPromoted GapAssigned GapProposed GapResolved
             GapClosed GapReopened),
-    work: ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed),
+    work: ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed),
     skill: ~w(SkillVersionPublished SkillVersionApproved SkillVersionRejected SkillVersionRetired
               SkillArchived SkillReactivated),
     area: ~w(AreaCreated AreaPolicyChanged AreaRetired),
@@ -47,8 +50,34 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
     for h <- handoffs,
         not Handoff.expired?(h, q.now),
         Handoff.pending?(h, q.actor, q.key, q.available),
+        not withheld?(d, q, h),
         area = Support.anchor_area(d, q.actor, h.anchor),
         do: {h, area}
+  end
+
+  # The work of an assignment this key cannot take: nil for anything else.
+  defp assigned_work(d, q, %{anchor: %{type: :work, id: id}} = h) do
+    with %Work{} = work <- d.work.get(d.scope, id),
+         true <- Notify.assignment?(h, id, q.actor.id, %{by: h.sender, at: h.created_at}),
+         do: work,
+         else: (_ -> nil)
+  end
+
+  defp assigned_work(_d, _q, _handoff), do: nil
+
+  defp withheld?(d, q, h) do
+    work = assigned_work(d, q, h)
+
+    work != nil and Work.open?(work) and
+      not Work.may_take?(work, q.actor.id, q.key, q.now, q.available)
+  end
+
+  # When a lease that withholds a handoff lapses.
+  defp lease_end(d, q, h) do
+    with %Work{} = work <- assigned_work(d, q, h),
+         %{expires_at: at} <- Work.live_claim(work, q.now, q.actor.id, q.available),
+         do: [at],
+         else: (_ -> [])
   end
 
   @doc "The handoffs of `ids` that exist."
@@ -76,9 +105,12 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   # also when the share that showed the document ends.
   @impl true
   def next_change(d, q) do
+    all = d.handoffs.list(d.scope)
+
     d
-    |> waiting(q, d.handoffs.list(d.scope))
+    |> waiting(q, all)
     |> Enum.flat_map(fn {h, _} -> [h.expires_at | share_end(d, q, h.anchor)] end)
+    |> Enum.concat(Enum.flat_map(all, &lease_end(d, q, &1)))
     |> Enum.reject(&is_nil/1)
     |> Enum.min(DateTime, fn -> nil end)
   end

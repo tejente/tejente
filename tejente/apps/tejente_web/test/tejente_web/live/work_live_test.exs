@@ -3,7 +3,7 @@ defmodule TejenteWeb.WorkLiveTest do
   use TejenteWeb.Test.ConnCase, async: false
 
   alias Tejente.Knowledge.Handoffs.Application.{Inbox, Reply, Send}
-  alias Tejente.Knowledge.Work.Application.Create
+  alias Tejente.Knowledge.Work.Application.{Create, Update}
   alias TejenteWeb.Test.WebHelpers
 
   setup %{conn: conn} do
@@ -454,6 +454,48 @@ defmodule TejenteWeb.WorkLiveTest do
       send(view.pid, {:network_changed, "estudio"})
 
       assert render(view) =~ "Llegó después" or has_element?(view, ~s([data-work="#{other}"]))
+    end
+  end
+
+  describe "agents and claims (WK20, WK22)" do
+    @agent %{id: "k-a", name: "agent-a"}
+    @key %{key: "agent-a", key_id: "k-a", available: ["k-a"]}
+
+    defp claimed do
+      id = work("marta", %{assignees: ["ana"], agent: @agent})
+
+      {:ok, _} =
+        Update.run(
+          WebHelpers.deps("estudio"),
+          "ana",
+          %{request_id: "claim-" <> id, id: id, state: :in_progress},
+          @key
+        )
+
+      id
+    end
+
+    test "WK22 the page shows the assigned agent and who holds the claim", %{conn: conn} do
+      id = claimed()
+
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      assert has_element?(view, ~s([data-assignee="ana"] [data-agent]), "agente agent-a")
+      assert has_element?(view, "#work-claim", "Lo tiene el agente agent-a (ana) hasta")
+    end
+
+    test "WK20 a person on the web moves and closes a claimed work", %{conn: conn} do
+      id = claimed()
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+
+      render_click(view, "move", %{"to" => "open"})
+      assert has_element?(view, ~s([data-work-state="open"]))
+      refute has_element?(view, "#work-claim")
+
+      id = claimed()
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      render_submit(view, "close", %{"close" => %{"outcome" => "done", "reason" => "Hecho"}})
+      assert has_element?(view, ~s([data-work-state="done"]))
+      refute has_element?(view, "#work-claim")
     end
   end
 end
