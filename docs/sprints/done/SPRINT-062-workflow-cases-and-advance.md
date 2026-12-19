@@ -2,7 +2,7 @@
 id: SPRINT-062
 title: "Workflow cases: start a case and advance phase by phase on close"
 slug: workflow-cases-and-advance
-status: running
+status: done
 priority: 79
 created_at: 2026-12-19
 depends_on: [SPRINT-061]
@@ -125,3 +125,5 @@ scripts/verify.sh
 - Branch: sprint/sprint-062-workflow-cases-and-advance
 - Review: first pass 1 blocker (ack took a role work from another key's live lease); fixed in 1149771 and checked by the orchestrator; verify.sh all green.
 - Decisions (brain-fra): no case-resume action in this sprint (a stalled or rejected case can only be cancelled); status stays as counts per workflow.
+- PR: https://github.com/tejente/tejente/pull/3
+- End: 2026-12-20T00:38:39+01:00
