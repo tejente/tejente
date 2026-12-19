@@ -148,17 +148,25 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   # ── role works (WF15) ──────────────────────────────────────────────────────────────────────
 
   @doc """
-  Whether a holder of the role of the work may take it now: nobody has it, or whoever took it let the lease
-  lapse (or no longer offers the key that took it). A blocked or closed work is not taken.
+  Whether a holder of the role of the work may take it now with `key`: no other key holds it, and nobody has it
+  or whoever took it let the lease lapse (or no longer offers the key that took it). The lease of another key
+  counts also while the work is unassigned: whoever does not hold the role may have started it. A blocked or
+  closed work is not taken.
   """
-  def role_takeable?(%__MODULE__{role: nil}, _actor_id, _roles, _now, _available), do: false
+  def role_takeable?(%__MODULE__{role: nil}, _actor_id, _roles, _key, _now, _available), do: false
 
-  def role_takeable?(%__MODULE__{} = work, actor_id, roles, now, available) do
+  def role_takeable?(%__MODULE__{} = work, actor_id, roles, key, now, available) do
+    claim = live_claim(work, now, actor_id, available)
+
     work.role in roles and work.state in [:open, :in_progress] and
       not assignee?(work, actor_id) and
-      (work.assignees == [] or
-         (not is_nil(work.claim) and is_nil(live_claim(work, now, actor_id, available))))
+      free_for?(claim, key) and
+      (work.assignees == [] or (not is_nil(work.claim) and is_nil(claim)))
   end
+
+  defp free_for?(nil, _key), do: true
+  defp free_for?(%{key_id: id}, %{id: id}), do: true
+  defp free_for?(_claim, _key), do: false
 
   @doc "The holder becomes the assignee of a role work; whoever had taken it before stops being it."
   def take_role(%__MODULE__{} = work, actor_id, at) do

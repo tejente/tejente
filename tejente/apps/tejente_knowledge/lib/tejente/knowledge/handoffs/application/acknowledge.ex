@@ -56,7 +56,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
     now = Context.now(d)
 
     with %Work{} = work <- d.work.get(tx, id),
-         {:ok, mine} <- as_assignee(work, actor, handoff, now, offered),
+         {:ok, mine} <- as_assignee(work, actor, handoff, key, now, offered),
          true <- Work.may_take?(mine, actor.id, key, now, offered),
          {:ok, moved} <- progressed(mine, actor, handoff, now) do
       claimed = claimed(moved, actor, handoff, key, now, offered, moved.state != work.state)
@@ -80,13 +80,13 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
   defp progress_work(_d, _ctx, _tx, _actor, _handoff, _key, _offered), do: :ok
 
   # An assignee, or a holder taking the role work whose handoff to the role this is (WF15).
-  defp as_assignee(work, actor, handoff, now, offered) do
+  defp as_assignee(work, actor, handoff, key, now, offered) do
     cond do
       Work.assignee?(work, actor.id) ->
         {:ok, work}
 
       Work.role_assignment?(handoff, work) and
-          Work.role_takeable?(work, actor.id, actor.roles, now, offered) ->
+          Work.role_takeable?(work, actor.id, actor.roles, key, now, offered) ->
         {:ok, Work.take_role(work, actor.id, now)}
 
       true ->

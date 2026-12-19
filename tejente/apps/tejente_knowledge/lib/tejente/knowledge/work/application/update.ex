@@ -78,7 +78,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       # against the claim as it was: a key that does not hold it cannot release and take it in one call
       if cmd[:state], do: :ok = Support.free!(before, actor.id, caller, now, available)
-      {work, taken?} = take_role(work, actor, cmd[:state], now, available)
+      {work, taken?} = take_role(work, actor, cmd[:state], caller, now, available)
       {work, moved?} = move(work, cmd[:state], actor.id, now, reason)
       held = work.claim
       take? = to_string(cmd[:state]) == "in_progress"
@@ -123,21 +123,22 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     now = Context.now(d)
 
     cond do
-      Work.role_takeable?(work, actor.id, actor.roles, now, available) ->
+      Work.role_takeable?(work, actor.id, actor.roles, caller, now, available) ->
         only_taking!(cmd)
 
       work.state in [:open, :in_progress] ->
         :ok = Support.free!(work, actor.id, caller, now, available)
 
-        Context.fail!(
-          :work_reserved,
-          "Work #{work.id} was taken by #{Enum.map_join(work.assignees, ", ", & &1.id)}"
-        )
+        Context.fail!(:work_reserved, "Work #{work.id} was taken by #{taker(work)}")
 
       true ->
         Support.require_manager!(d, actor, work)
     end
   end
+
+  # from the web, which no lease refuses, an unassigned work may still be held by an agent
+  defp taker(%Work{assignees: [], claim: %{actor_id: id}}), do: id
+  defp taker(%Work{assignees: assignees}), do: Enum.map_join(assignees, ", ", & &1.id)
 
   defp only_taking!(cmd) do
     if Map.keys(Map.drop(cmd, [:request_id, :id, :state, :reason])) != [],
@@ -145,9 +146,9 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       else: :ok
   end
 
-  defp take_role(work, actor, state, now, available) do
+  defp take_role(work, actor, state, caller, now, available) do
     if to_string(state) == "in_progress" and
-         Work.role_takeable?(work, actor.id, actor.roles, now, available),
+         Work.role_takeable?(work, actor.id, actor.roles, caller, now, available),
        do: {Work.take_role(work, actor.id, now), true},
        else: {work, false}
   end

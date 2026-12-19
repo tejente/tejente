@@ -54,7 +54,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
         Work.may_take?(work, q.actor.id, q.key, q.now, q.available)
 
   defp takeable?(work, q),
-    do: Work.role_takeable?(work, q.actor.id, q.actor.roles, q.now, q.available)
+    do: Work.role_takeable?(work, q.actor.id, q.actor.roles, q.key, q.now, q.available)
 
   defp works(d, q, :all),
     do: d.work.list(d.scope, %{areas: q.areas, states: Work.standing()})

@@ -436,6 +436,57 @@ defmodule Tejente.Knowledge.CasesTest do
     end
   end
 
+  describe "a role work started by who does not hold the role" do
+    # the area owner moves it to `in_progress`: unassigned, but held by her key
+    defp held_unassigned(w) do
+      workflow!(w)
+      started = start!(w)
+      %{case: %{next_work_id: review}} = close!(w, "pedro", started.work_id)
+      {:ok, _} = take(w, "marta", review)
+      assert %{assignees: [], claim: %{by: "marta"}} = work!(w, "marta", review)
+      review
+    end
+
+    defp ack(w, who, review) do
+      [handoff] = handoffs(w, review)
+
+      Acknowledge.run(w.d, who, %{request_id: req(), handoff_id: handoff.id}, key(who))
+    end
+
+    test "WF15 `update` does not take it from the live claim" do
+      w = world()
+      review = held_unassigned(w)
+
+      assert {:error, %{code: :work_claimed}} = take(w, "lead", review)
+      assert %{assignees: [], claim: %{by: "marta"}} = work!(w, "lead", review)
+    end
+
+    test "WF15 acknowledging the handoff leaves it as it is" do
+      w = world()
+      review = held_unassigned(w)
+
+      assert {:ok, _} = ack(w, "lead", review)
+      assert %{assignees: [], claim: %{by: "marta"}} = work!(w, "lead", review)
+    end
+
+    test "WF15 `pending` does not offer it" do
+      w = world()
+      review = held_unassigned(w)
+
+      refute review in pending_works(w, "lead")
+    end
+
+    test "WF15 once the lease lapses it is offered and taken again" do
+      w = world()
+      review = held_unassigned(w)
+      Env.update(w.env, &Map.update!(&1, :clock, fn at -> DateTime.add(at, 3601) end))
+
+      assert review in pending_works(w, "lead")
+      assert {:ok, _} = ack(w, "lead", review)
+      assert %{assignees: ["lead"], claim: %{by: "lead"}} = work!(w, "lead", review)
+    end
+  end
+
   describe "approval" do
     test "WF16 a key without decide cannot close the phase, whatever the outcome" do
       w = world()
