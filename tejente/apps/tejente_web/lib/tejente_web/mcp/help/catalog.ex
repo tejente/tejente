@@ -254,7 +254,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       decide:
         many(
-          "Decide, as an owner or delegate, on claims, proposals, disputes, gaps, skill versions and access requests.",
+          "Decide, as an owner or delegate, on claims, proposals, disputes, gaps, skill versions, workflow versions and access requests.",
           "action",
           [
             decide(
@@ -270,6 +270,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           ],
           rules: [
             "ids is always a list, also for one.",
+            "A workflow version (wfv_<id>) is approved or rejected one by one: read it with workflow get first.",
             "An access request (areq_<id>) is approved or rejected alone, never in a batch: approve takes validUntil (without it the end asked rules, and with none the access has no end), reject needs a reason. You cannot decide your own.",
             "Ask the person before deciding in their name.",
             "Read what is pending with explore mode to_review.",
@@ -332,6 +333,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       work: work(),
       entity: entity(),
       pointer: pointer(),
+      workflow: workflow(),
       access: access(),
       skill: skill(),
       listen: listen(),
@@ -378,7 +380,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "Close an item with the tool in its closesWith, adding what needs lists (requestId is yours); pending never runs it.",
         "otherActions are the other ways to close it; reject and archive also need reason.",
         "A work with its assignment handoff is one item: acknowledging the handoff starts the work.",
-        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas.",
+        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas. workflow: workflow versions of your areas.",
         "The notice the network sent about an outdated skill or a broken pointer is the same item, not a second one.",
         "Each type needs the permission of what it lists; one your key lacks is not listed or counted."
       ],
@@ -743,6 +745,105 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
          "The owner uses decide with ids [\"pointer_<id>\"] or [\"ptrr_<id>\"]."}
       ],
       see_also: ["decide", "entity", "skill", "explore"]
+    )
+  end
+
+  defp workflow do
+    phases = [
+      %{
+        "name" => "Draft",
+        "responsible" => %{"agentOf" => "ana"},
+        "closes" => "A draft of the offer",
+        "workTitle" => "Draft the offer for {case}",
+        "next" => "Review"
+      },
+      %{
+        "name" => "Review",
+        "responsible" => %{"role" => "role:sales-lead"},
+        "closes" => "Is it good to send?",
+        "workTitle" => "Review the offer for {case}",
+        "branches" => [%{"answer" => "yes"}, %{"answer" => "no", "to" => "Rework"}]
+      },
+      %{
+        "name" => "Rework",
+        "responsible" => %{"person" => "ana"},
+        "closes" => "The offer fixed and sent",
+        "workTitle" => "Rework the offer for {case}",
+        "blockedExit" => "Review"
+      }
+    ]
+
+    many(
+      "Workflows: the phases an area follows, one template per area, approved by its owner.",
+      "action",
+      [
+        act(
+          "create",
+          "Propose the workflow of an area that has none. It is pending until the owner approves its version with decide (id wfv_…).",
+          ~w(action requestId area name phases),
+          ~w(description),
+          %{
+            "action" => "create",
+            "requestId" => @rid,
+            "area" => "sales",
+            "name" => "Proposals",
+            "phases" => phases
+          }
+        ),
+        act(
+          "get",
+          "One workflow, by id or by area: the approved version and, for who wrote it or approves, the one that waits.",
+          ~w(action),
+          ~w(id area),
+          %{"action" => "get", "area" => "sales"}
+        ),
+        act(
+          "list",
+          "The workflows of the areas you see.",
+          ["action"],
+          ~w(area archived),
+          %{"action" => "list"}
+        ),
+        act(
+          "update",
+          "Propose a new version: send what changes. phases replaces the whole list. The approved one rules until the owner approves.",
+          ~w(action requestId id),
+          ~w(name description phases),
+          %{
+            "action" => "update",
+            "requestId" => @rid,
+            "id" => "workflow_<id>",
+            "phases" => phases
+          }
+        ),
+        act(
+          "archive",
+          "The owner of the area puts the workflow away, with a reason. The area is free for another one.",
+          ~w(action requestId id reason),
+          [],
+          %{
+            "action" => "archive",
+            "requestId" => @rid,
+            "id" => "workflow_<id>",
+            "reason" => "We work differently now."
+          }
+        )
+      ],
+      rules: [
+        "One workflow per area: two ways of working are two subareas.",
+        "The first phase is where a case starts; every phase is reached from it.",
+        "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
+        "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
+        "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
+        "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
+        "Only one version waits at a time.",
+        "A workflow of an area you do not see does not exist for you."
+      ],
+      errors: [
+        {"Approving with workflow", "The owner uses decide with ids [\"wfv_<id>\"]."},
+        {"Sending one phase to update", "phases is the whole list."}
+      ],
+      see_also: ["decide", "work", "pending"]
     )
   end
 

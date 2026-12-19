@@ -34,7 +34,8 @@ defmodule TejenteWeb.Mcp.ToolKit do
            deadline compatibility agents requires has archived
            aliases external_id responsible webhook_url trusted person_kind member_id document_kind type_name alias op into
            mcp destination params skill procedure access_note contact use_note template matrix set
-           unset change summary revoke_agents event lease_minutes)a
+           unset change summary revoke_agents event lease_minutes phases closes work_title work_description
+           next branches answer expected_time blocked_exit requires_approval agent_of person role)a
   @atom_values ~w(type mode direction action close_reason claim_type document_state kind list priority state outcome level channel person_kind document_kind)a
   @atom_list_values ~w(states types events)a
   @default_dates ~w(valid_until at until effective_date due_at due_before)a
@@ -84,12 +85,14 @@ defmodule TejenteWeb.Mcp.ToolKit do
               :audience,
               :compatibility,
               :mcp,
-              :skill
+              :skill,
+              :responsible
             ],
        do: convert_in(map, dates)
 
   defp value(key, list, dates)
-       when key in [:claims, :links, :add_links, :remove_links] and is_list(list),
+       when key in [:claims, :links, :add_links, :remove_links, :phases, :branches] and
+              is_list(list),
        do: Enum.map(list, &convert_in(&1, dates))
 
   defp value(key, v, _dates) when key in @atom_values and is_binary(v), do: atom(key, v)
@@ -136,7 +139,7 @@ defmodule TejenteWeb.Mcp.ToolKit do
                archived settings deposit get share send inbox reply ack open low normal high urgent in_progress blocked done
                rejected obsolete claim document gap work publish skill_versions optional recommended required
                install report stable beta generic system external member custody proposed retired ok broken
-              handoff expiring reset_password key connection),
+              handoff expiring reset_password key connection workflow),
             &{&1, String.to_atom(&1)}
           )
 
