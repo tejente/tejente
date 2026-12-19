@@ -325,6 +325,18 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-split-invite strong { color: #fff; font-size: 15px; }
 .cj-register-note { background: var(--cj-info); color: var(--cj-info-ink); padding: 10px 12px; font-size: 13px; font-weight: 700; }
 .cj-muted { margin: 0; color: var(--cj-muted); }
+/* Cases (SPRINT-063): the list and the diagram of the phases. */
+.cj-case-list { list-style: none; margin: 0; padding: 0; }
+.cj-case-list p { margin: 0; }
+.cj-case-list a { display: inline-flex; align-items: center; min-height: 44px; }
+.cj-diagram { display: block; max-width: 640px; margin: 0 auto; }
+.cj-diagram text { font-size: 13px; fill: var(--cj-ink); }
+.cj-diagram marker path { fill: var(--cj-ink); }
+.cj-node rect { fill: #fff; stroke: var(--cj-ink); stroke-width: 2; }
+.cj-node-current rect { fill: #e2e8fb; stroke-width: 4; }
+.cj-node-current text { font-weight: 700; }
+.cj-edge path { fill: none; stroke: var(--cj-ink); stroke-width: 1.5; }
+.cj-edge-blocked path { stroke-dasharray: 6 4; }
 .cj-small { margin: 0; font-size: 13px; color: var(--cj-muted); }
 
 /* Small metric blocks for counts and status. */

@@ -6,7 +6,8 @@ defmodule TejenteWeb.Mcp.CaseToolsTest do
   import TejenteWeb.Test.McpHelpers
 
   @areas [
-    %{"id" => "offers", "owner" => "role:partner", "policy" => %{"level" => "open"}}
+    %{"id" => "offers", "owner" => "role:partner", "policy" => %{"level" => "open"}},
+    %{"id" => "ops", "owner" => "role:partner", "policy" => %{"level" => "open"}}
   ]
 
   setup_all do
@@ -275,5 +276,100 @@ defmodule TejenteWeb.Mcp.CaseToolsTest do
       assert error["code"] == "forbidden"
       assert error["message"] =~ permission
     end
+  end
+
+  test "WF29 WF30 WF31 blocking over MCP takes the route of the phase", %{tool: tool} do
+    phases = [
+      %{
+        "name" => "Ask",
+        "responsible" => %{"person" => "pedro"},
+        "closes" => "c",
+        "workTitle" => "Ask {case}",
+        "expectedTime" => "P0D",
+        "blockedHandoff" => %{"person" => "marta"},
+        "next" => "Check"
+      },
+      %{
+        "name" => "Check",
+        "responsible" => %{"role" => "role:sales-lead"},
+        "closes" => "c",
+        "workTitle" => "Check {case}",
+        "expectedTime" => "P1D",
+        "onOverdue" => "reopen",
+        "requiresApproval" => true,
+        "blockedExit" => "Ask"
+      }
+    ]
+
+    created =
+      ok(
+        tool.("marta", "workflow", %{
+          "action" => "create",
+          "requestId" => unique("w"),
+          "area" => "ops",
+          "name" => "Checks",
+          "phases" => phases
+        })
+      )
+
+    ok(
+      tool.("marta", "decide", %{
+        "requestId" => unique("d"),
+        "ids" => [created["versionId"]],
+        "action" => "approve"
+      })
+    )
+
+    view = ok(tool.("pedro", "workflow", %{"action" => "get", "area" => "ops"}))
+    assert [%{"blockedHandoff" => %{"person" => "marta"}}, check] = view["phases"]
+    assert check["onOverdue"] == "reopen"
+
+    started =
+      ok(
+        tool.("marta", "workflow", %{
+          "action" => "case-start",
+          "requestId" => unique("s"),
+          "area" => "ops",
+          "name" => "Acme"
+        })
+      )
+
+    block = fn who, id ->
+      tool.(who, "work", %{
+        "action" => "update",
+        "requestId" => unique("b"),
+        "id" => id,
+        "state" => "blocked",
+        "reason" => "No data."
+      })
+    end
+
+    ok(take(tool, "pedro", started["workId"]))
+    late = case_get(tool, "pedro", started["caseId"])
+    assert late["delayed"]
+
+    blocked = ok(block.("pedro", started["workId"]))
+    assert [%{"to" => "marta", "status" => "sent"}] = blocked["handoffs"]
+    assert case_get(tool, "pedro", started["caseId"])["waitsFor"] == %{"people" => ["marta"]}
+
+    first = ok(close(tool, "pedro", started["workId"]))
+    check_id = first["case"]["nextWorkId"]
+    ok(take(tool, "lead2", check_id))
+    assert %{"code" => "approval_required"} = refused(block.("lead2", check_id))
+
+    ok(
+      tool.("lead2", "work", %{
+        "action" => "update",
+        "requestId" => unique("o"),
+        "id" => check_id,
+        "state" => "open"
+      })
+    )
+
+    # a key with `decide` leaves the approval phase by its exit
+    ok(take(tool, "lead", check_id))
+    back = ok(block.("lead", check_id))
+    assert back["case"]["phase"] == "Ask"
+    assert case_get(tool, "pedro", started["caseId"])["phase"] == "Ask"
   end
 end

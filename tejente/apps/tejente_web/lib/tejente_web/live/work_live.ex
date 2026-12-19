@@ -486,6 +486,7 @@ defmodule TejenteWeb.WorkLive do
       }
     >
       <:actions>
+        <.link id="work-cases" navigate={~p"/n/#{@network}/cases"}>{gettext("Cases")}</.link>
         <Cajetin.button :if={@can_write && !@creating} id="work-new" phx-click="new">
           {gettext("+ New work")}
         </Cajetin.button>

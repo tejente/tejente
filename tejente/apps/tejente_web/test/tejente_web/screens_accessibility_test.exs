@@ -316,6 +316,59 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
           do: assert_accessible(conn, path)
     end
 
+    test "AX2 Cases: the list and one late, blocked case", %{ana: conn} do
+      deps = WebHelpers.deps("estudio")
+
+      {:ok, %{version_id: version}} =
+        Tejente.Knowledge.Workflows.Application.Propose.run(deps, "ana", %{
+          request_id: "ax-flow",
+          area: "projects",
+          name: "Offers",
+          phases: [
+            %{
+              name: "Draft",
+              responsible: %{person: "ana"},
+              closes: "A draft",
+              work_title: "Draft {case}",
+              expected_time: "P0D",
+              blocked_handoff: %{person: "ana"},
+              branches: [%{answer: "yes"}, %{answer: "no", to: "Fix"}]
+            },
+            %{
+              name: "Fix",
+              responsible: %{person: "ana"},
+              closes: "Fixed",
+              work_title: "Fix {case}",
+              blocked_exit: "Draft"
+            }
+          ]
+        })
+
+      {:ok, %{results: [%{ok: true}]}} =
+        Tejente.Knowledge.Claims.Application.Decide.run(deps, "ana", %{
+          request_id: "ax-flow-ok",
+          ids: [version],
+          action: :approve
+        })
+
+      {:ok, %{case_id: id, work_id: work}} =
+        Tejente.Knowledge.Cases.Application.Start.run(deps, "ana", %{
+          request_id: "ax-case",
+          area: "projects",
+          name: "Acme"
+        })
+
+      {:ok, _} =
+        Tejente.Knowledge.Work.Application.Update.run(deps, "ana", %{
+          request_id: "ax-take",
+          id: work,
+          state: :in_progress
+        })
+
+      for path <- ["/n/estudio/cases", "/n/estudio/cases/#{id}"],
+          do: assert_accessible(conn, path)
+    end
+
     test "AX2 Skills, for who decides and for who only reads the catalog", %{ana: conn} do
       deps = WebHelpers.deps("estudio")
       file = %{content: "PK-skill", name: "p.zip", media_type: "application/zip"}
