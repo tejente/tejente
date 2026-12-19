@@ -171,18 +171,26 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   defp history_seen?(_d, _actor, _entry), do: true
 
   defp step_view(d, actor, step, work, now, c) do
-    claim = work && work.result && work.result[:claim_id]
     # a step still open counts up to now, or to when the case ended
     until = step.closed_at || c.ended_at || now
 
     step
-    |> Map.merge(%{
-      state: work && work.state,
-      assignees: work && Enum.map(work.assignees, & &1.id),
-      role: work && work.role,
-      claim_id: if(claim && sees?(d, actor, :claim, claim), do: claim),
-      duration_seconds: DateTime.diff(until, step.opened_at)
-    })
+    |> Map.merge(work_facts(d, actor, work))
+    |> Map.put(:duration_seconds, DateTime.diff(until, step.opened_at))
     |> Context.compact()
   end
+
+  # what the step reads from its work: where it is, who has it and the claim it left
+  defp work_facts(_d, _actor, nil), do: %{}
+
+  defp work_facts(d, actor, work),
+    do: %{
+      state: work.state,
+      assignees: Enum.map(work.assignees, & &1.id),
+      role: work.role,
+      claim_id: seen_claim(d, actor, work.result)
+    }
+
+  defp seen_claim(d, actor, %{claim_id: id}), do: if(sees?(d, actor, :claim, id), do: id)
+  defp seen_claim(_d, _actor, _result), do: nil
 end

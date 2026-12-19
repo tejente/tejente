@@ -528,6 +528,17 @@ defmodule Tejente.Knowledge.CasesTest do
     assert work!(w, "pedro", start!(w).work_id).title == "New"
   end
 
+  test "WF18 a running case goes on after its workflow is archived" do
+    w = world()
+    created = workflow!(w)
+    started = start!(w)
+
+    {:ok, _} =
+      Archive.run(w.d, "marta", %{request_id: req(), id: created.workflow_id, reason: "Old"})
+
+    assert %{case: %{phase: "Review"}} = close!(w, "pedro", started.work_id)
+  end
+
   describe "attach" do
     test "WF19 hangs what the actor sees, once, and shows each reader only what they see" do
       w = world()
