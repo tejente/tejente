@@ -2,7 +2,7 @@
 id: SPRINT-062
 title: "Workflow cases: start a case and advance phase by phase on close"
 slug: workflow-cases-and-advance
-status: queue
+status: running
 priority: 79
 created_at: 2026-12-19
 depends_on: [SPRINT-061]
@@ -113,3 +113,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-19T23:56:13+01:00
+- Branch: sprint/sprint-062-workflow-cases-and-advance
