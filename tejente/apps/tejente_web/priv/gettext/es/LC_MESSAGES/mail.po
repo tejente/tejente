@@ -1,0 +1,239 @@
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+#: lib/tejente_web/mail/document_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{by} shared a document with you in %{network}"
+msgstr "%{by} te ha compartido un documento en %{network}"
+
+#: lib/tejente_web/mail/document_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{by} shared “%{title}” (area %{area}) with you in the network “%{network}”."
+msgstr "%{by} te ha compartido «%{title}» (área %{area}) en la red «%{network}»."
+
+#: lib/tejente_web/mail/document_mail.ex
+#, elixir-autogen, elixir-format
+msgid "<strong>%{by}</strong> shared <strong>%{title}</strong> (area %{area}) with you in the network “%{network}”."
+msgstr "<strong>%{by}</strong> te ha compartido <strong>%{title}</strong> (área %{area}) en la red «%{network}»."
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "An agent that <strong>says it is “%{client}”</strong> wants to connect to the network <strong>%{network}</strong> as you."
+msgstr "Un agente que <strong>dice ser «%{client}»</strong> quiere conectarse a la red <strong>%{network}</strong> como tú."
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "An agent that says it is “%{client}” wants to connect to the network “%{network}” as you."
+msgstr "Un agente que dice ser «%{client}» quiere conectarse a la red «%{network}» como tú."
+
+#: lib/tejente_web/mail/recovery_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Choose a new password"
+msgstr "Elige una contraseña nueva"
+
+#: lib/tejente_web/mail/login_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you did not ask for it, <strong>ignore this e-mail</strong>: without the code nobody can enter your account."
+msgstr "Si no lo has pedido tú, <strong>ignora este correo</strong>: sin el código nadie puede entrar en tu cuenta."
+
+#: lib/tejente_web/mail/recovery_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you did not ask for it, <strong>ignore this e-mail</strong>: without the link nobody can change your password."
+msgstr "Si no lo has pedido tú, <strong>ignora este correo</strong>: sin el enlace nadie puede cambiar tu contraseña."
+
+#: lib/tejente_web/mail/login_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you did not ask for it, ignore this e-mail: without the code nobody can enter your account."
+msgstr "Si no lo has pedido tú, ignora este correo: sin el código nadie puede entrar en tu cuenta."
+
+#: lib/tejente_web/mail/recovery_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you did not ask for it, ignore this e-mail: without the link nobody can change your password."
+msgstr "Si no lo has pedido tú, ignora este correo: sin el enlace nadie puede cambiar tu contraseña."
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you did not start this connection, <strong>ignore this e-mail</strong>: without the PIN nobody can complete it."
+msgstr "Si no has iniciado tú esta conexión, <strong>ignora este correo</strong>: sin el PIN nadie puede completarla."
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you did not start this connection, ignore this e-mail: without the PIN nobody can complete it."
+msgstr "Si no has iniciado tú esta conexión, ignora este correo: sin el PIN nadie puede completarla."
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you were not expecting this invitation, ignore this message."
+msgstr "Si no esperabas esta invitación, ignora este mensaje."
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "Join the network"
+msgstr "Unirme a la red"
+
+#: lib/tejente_web/mail/document_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Open it here after signing in:"
+msgstr "Ábrelo aquí después de entrar:"
+
+#: lib/tejente_web/mail/recovery_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Open this link to choose it (it expires in an hour and works once):"
+msgstr "Abre este enlace para elegirla (caduca en una hora y es de un solo uso):"
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "Open this link to join (it works once and expires on %{day}):"
+msgstr "Abre este enlace para unirte (es de un solo uso y caduca el %{day}):"
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Permissions it asks for: %{permissions}."
+msgstr "Permisos que pide: %{permissions}."
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The agent declared its own name; nobody has checked it."
+msgstr "El nombre del agente lo ha declarado él mismo; nadie lo ha comprobado."
+
+#: lib/tejente_web/mail/recovery_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The link expires in an hour and works once. When you save it your other sessions will be closed; your connected agents will keep working."
+msgstr "El enlace caduca en una hora y es de un solo uso. Al guardarla se cerrarán tus otras sesiones; tus agentes conectados seguirán funcionando."
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "The link works once and expires on %{day}. If you were not expecting this invitation, ignore this message."
+msgstr "El enlace es de un solo uso y caduca el %{day}. Si no esperabas esta invitación, ignora este mensaje."
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Type it on the connection page within the next %{count} minute. It works once."
+msgid_plural "Type it on the connection page within the next %{count} minutes. It works once."
+msgstr[0] "Escríbelo en la página de conexión en el próximo %{count} minuto. Vale una sola vez."
+msgstr[1] "Escríbelo en la página de conexión en los próximos %{count} minutos. Vale una sola vez."
+
+#: lib/tejente_web/mail/login_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Type it on the sign-in page within the next 10 minutes. It works once."
+msgstr "Escríbelo en la página de acceso en los próximos 10 minutos. Vale una sola vez."
+
+#: lib/tejente_web/mail/document_mail.ex
+#, elixir-autogen, elixir-format
+msgid "View the document"
+msgstr "Ver el documento"
+
+#: lib/tejente_web/mail/recovery_mail.ex
+#, elixir-autogen, elixir-format
+msgid "When you save it your other sessions will be closed. Your connected agents will keep working."
+msgstr "Al guardarla se cerrarán tus otras sesiones. Tus agentes conectados seguirán funcionando."
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "You are invited to %{network}"
+msgstr "Te invitan a %{network}"
+
+#: lib/tejente_web/mail/recovery_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You asked to choose a new password for your account."
+msgstr "Has pedido elegir una contraseña nueva para tu cuenta."
+
+#: lib/tejente_web/mail/login_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You asked to sign in with a code."
+msgstr "Has pedido entrar con un código."
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "You have been invited to the Tejente network <strong>%{network}</strong> as <strong>%{actor}</strong>."
+msgstr "Te han invitado a la red <strong>%{network}</strong> de Tejente como <strong>%{actor}</strong>."
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "You have been invited to the Tejente network “%{network}” as “%{actor}”."
+msgstr "Te han invitado a la red «%{network}» de Tejente como «%{actor}»."
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your PIN to connect an agent to %{network}"
+msgstr "Tu PIN para conectar un agente a %{network}"
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your PIN: %{pin}"
+msgstr "Tu PIN: %{pin}"
+
+#: lib/tejente_web/mail/login_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your code to sign in: %{code}"
+msgstr "Tu código para entrar: %{code}"
+
+#: lib/tejente_web/mail/login_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your code: %{code}"
+msgstr "Tu código: %{code}"
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "administer the network"
+msgstr "administrar la red"
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "approve, reject and archive"
+msgstr "aprobar, rechazar y archivar"
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "propose, link, dispute, ingest and report gaps"
+msgstr "proponer, enlazar, disputar, ingerir y registrar huecos"
+
+#: lib/tejente_web/mail/pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "read"
+msgstr "leer"
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "If it was not you, ask whoever administers your network to reset it."
+msgstr "Si no has sido tú, pide a quien administra tu red que la restablezca."
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "You have changed your password"
+msgstr "Has cambiado tu contraseña"
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your Tejente password has been changed."
+msgstr "Tu contraseña de Tejente se ha cambiado."
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your Tejente password has been changed. If it was not you, ask whoever administers your network to reset it."
+msgstr "Tu contraseña de Tejente se ha cambiado. Si no has sido tú, pide a quien administra tu red que la restablezca."
+
+#: lib/tejente_web/mail/role_expired_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your role %{role} has expired in %{network}"
+msgstr "Tu rol %{role} ha caducado en %{network}"
+
+#: lib/tejente_web/mail/role_expired_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your role <strong>%{role}</strong> has expired in the network “%{network}”: it no longer applies. If you need it back, ask an admin to grant it again."
+msgstr "Tu rol <strong>%{role}</strong> ha caducado en la red «%{network}»: ya no se aplica. Si lo necesitas de nuevo, pide a un administrador que te lo conceda."
+
+#: lib/tejente_web/mail/role_expired_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your role “%{role}” has expired in the network “%{network}”: it no longer applies. If you need it back, ask an admin to grant it again."
+msgstr "Tu rol «%{role}» ha caducado en la red «%{network}»: ya no se aplica. Si lo necesitas de nuevo, pide a un administrador que te lo conceda."

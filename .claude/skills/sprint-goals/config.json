@@ -1,0 +1,19 @@
+{
+  "max_sprints_per_chain": 3,
+  "goal_token_budget": null,
+  "base_branch": "dev",
+  "stop_on_blocked": true,
+  "stop_on_auto_merge_false": true,
+  "stop_on_empty_queue": true,
+  "preflight": {
+    "allow_untracked": false,
+    "untracked_warn_prefixes": [".claude/"]
+  },
+  "watchdog": {
+    "enabled": true,
+    "interval_minutes": 15,
+    "resume_paused_goal": true,
+    "stale_after_minutes": 30,
+    "auto_schedule": false
+  }
+}

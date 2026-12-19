@@ -1,0 +1,2424 @@
+# Architecture decisions
+
+ADR-001 … ADR-029 were taken for the first implementation of the core: the paths and packages they name
+are those of that code, which is in the git history. Domain ADRs 002, 003, 005–015, 017–019 and 025–029
+stay valid unless a later ADR changes them.
+
+## Post-MVP review list
+
+Decisions taken to ship the MVP that must be reviewed with real usage:
+
+| ADR | What to review | Trigger |
+|---|---|---|
+| ADR-001 | Elixir/OTP for the process layer | Thousands of areas with live timers, federation, AME |
+| ADR-004 | Asynchronous projections | In-transaction indexing too slow |
+| ADR-006 | `duplicate` disputes do not change state (deviates from the design doc) | Owners ignore duplicate notices |
+| ADR-007 | Expired claims included by default in `search` | Users find them noisy |
+| ADR-007 | `UsageLog` outside the event store | Audits need queries in `history` |
+| ADR-007 | Notes and translations not searched | Multilingual organizations |
+| ADR-007 | No federation | Second instance or AME integration |
+| ADR-007 | Fixed search weights and thresholds | First real query logs |
+| ADR-008 | Gap thresholds (`gapSimilarity`, `areaConfidence`) | First real gap logs |
+| ADR-008 | No immediate notice to owners on new gaps | Gaps left unattended for weeks |
+| ADR-008 | `applies` links carry no causes | Owners expect procedures to react to policy changes |
+| ADR-008 | External nodes not validated | A node registry (projects, clients) exists |
+| ADR-011 | Compaction of `claim_states` | The table becomes large enough to hurt storage or `listAt` speed |
+| ADR-014 | Vault coverage and role templates as `likely_gaps` signals | Owners say the suggested gaps miss whole topics |
+| ADR-019 | Reindexing tool: until then the embedding model cannot change once there is data | Before the first change of embedding model |
+| ADR-015 | `continuous` mode with connectors and source watchers | First customer with a system that is the source of truth (SAP, Confluence…) |
+| ADR-015 | Natural-language `context` resolved through an entity registry | Users struggle to give node ids |
+| ADR-015 | Extraction of draft documents | Owners ask to review drafts before approval |
+| ADR-015 | Contradiction detection in reconciliation | Imports often update claims that are really contradicted |
+| ADR-005 | `renew` of a claim also clears the cause of a dispute still open on what it depends on | Before several owners use disputes |
+| ADR-028 | Thresholds measured with a dozen Spanish sentences; facts compare only numbers and negations | Real query logs, another language, or updates dropped as duplicates |
+| ADR-029 | Same question = same words (Spanish and English lists); synonyms open a second gap | Many `duplicate` closings, or another language: ask the language model |
+| ADR-026 | Forbidden data is checked on claims, not on files: documents reach the model and the vault as sent | Documents with personal data are imported |
+| ADR-026 | `popular` and `likely_gaps` show the wording of other people's questions | Questions can be sensitive: before real users |
+| ADR-026 | Anyone who sees a claim can make it suspect by importing another content from its location | Used by many people or by unattended agents |
+| ADR-026 | No PDF, no fetching of URLs; webhook calls are not signed | Real documents are PDFs; the webhook crosses a network |
+| ADR-026 | No tool shows the state of an import job; a failed one is silent | An import fails and nobody notices |
+| ADR-025 | `source.official` is whatever the caller states; only the owner's review checks it | A protected area approves without reading the source |
+| ADR-025 | `to_review` lists neither expired and suspect claims nor gaps without an area | Owners miss renewals, or unassigned questions pile up |
+| ADR-024 | Tokens in the configuration file: no expiry, rotation means editing it and restarting | More than a handful of actors, or a single sign-on |
+| ADR-024 | No TLS or rate limiting in the server: a reverse proxy must provide them | The server is reachable from outside one machine |
+| ADR-024 | Context nodes have no visibility rules | Projects need their own audiences |
+| ADR-023 | Two first reports of one question at the same time create two gaps, even in one area | Owners see duplicate gaps |
+| ADR-023 | A `decide` item that fails for a passing database error is stored as the result of its `requestId` | The MCP server is exposed to real load |
+| ADR-023 | Deadlocks and lost connections are not retried | They show up in logs |
+| ADR-021 | `AreaGuideStore.similar` returns recent examples, not similar ones | Extraction ignores relevant older examples |
+| ADR-022 | No stemming and no fuzzy matching (`pg_trgm`) in lexical search | Users miss claims by plurals or typos |
+| ADR-022 | Vectors up to 2000 dimensions; larger models need `halfvec` | A company wants such a model |
+| ADR-017 | One global lock serializes `depends_on` links and merges | Imports or users create links in bulk |
+| ADR-018 | No tool removes a link, so a merge refused for a cycle cannot be unblocked | The first refused merge |
+| ADR-017 | `link` target states and `duplicate` disputes are not re-checked inside the lock | Before several people write at once |
+| ADR-017 | A `decide` batch is not idempotent if interrupted; concurrent `runImports` are not excluded | The MCP server retries calls, or more than one worker runs |
+
+## ADR-001: TypeScript + PostgreSQL for the MVP
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** The design assumed Elixir/OTP (one steward process per area, timers, PubSub). The MVP targets small organizations (e.g. architecture studios).
+- **Decision:** Build the MVP in TypeScript with PostgreSQL + pgvector. Keep all state in Postgres (events, projections, queues). No in-memory processes.
+  - Single writer per area → transaction-scoped advisory lock per area.
+  - Expiry timer → periodic sweep on `valid_until`.
+  - Suspicion cascade → recursive query inside the same transaction.
+  - Notifications → `LISTEN/NOTIFY` or an outbox table.
+  - Background jobs → a Postgres-based queue.
+- **Consequences:** Faster delivery, mature MCP SDK, simple deployment.
+- **Revisit when:** thousands of areas with live timers, federation between instances, integration with AME, or a highly reactive review UI. Then reimplement only the process layer in Elixir.
+
+## ADR-002: Core as a frontend-agnostic hexagonal library
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:** The core (domain + use cases + ports) is a pure TypeScript package with no infrastructure dependencies (no AWS SDK, no Postgres driver, no MCP SDK).
+  - One use case per tool, plus background processes as normal use cases.
+  - Triggers (cron, scheduled function, worker) are adapters.
+  - The per-area single writer is a port (`AreaLock`), not a Postgres detail.
+  - Global invariants are tested in the core with in-memory adapters.
+- **Consequences:** MCP server, HTTP API and web are thin delivery layers. Hosting (AWS Amplify, a container, etc.) is a deployment choice, not an architecture choice.
+
+## ADR-003: English as the project language
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** The project will be open source.
+- **Decision:** Code, tool names, spec, README and skills are in English. `GLOSSARY.md` is the reference vocabulary. Existing Spanish design docs remain as history.
+
+## ADR-004: Core ports, synchronous projections and in-transaction indexes
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:**
+  - The core defines 14 ports in 5 groups (see `ports.ts`): persistence and consistency, search, AI, sources and files, environment.
+  - `UnitOfWork.inArea` takes the area lock and opens one transaction. It is the only way to run a write use case.
+  - Projections are updated **synchronously**, in the same transaction as their events.
+  - Vector and lexical indexes are updated **in the same transaction** (pgvector), with no intermediate queue.
+  - Out of the ports: the scheduler (cron or scheduled functions call use cases), the MCP protocol (an inbound adapter) and federation (post-MVP).
+- **Consequences:** Reads are always consistent with writes; no lag, no reconciliation jobs. Write latency includes embedding and indexing.
+- **Revisit when:** write volume makes in-transaction indexing too slow. Then move to asynchronous projections fed from the event store, without changing the ports.
+
+## ADR-005: `propose` and `decide` rules
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:**
+  - Three more ports: `IdempotencyStore`, `ForbiddenDataDetector`, `AreaGuideStore`.
+  - Every write takes a `requestId`; a repeated request returns the stored result.
+  - Direct publication in open areas uses the same function as `decide(approve)`.
+  - Vault writes happen before the transaction (content-addressed, so retries are harmless).
+  - Cascades lock every area they touch: walk the graph read-only, lock those areas in a stable order, walk again inside the transaction; if the set changed, retry.
+  - `decide` runs each batch item in its own transaction and reports each result.
+  - Disputes are resolved with `decide`: `approve` = the claim stands (dispute dismissed); `archive` = the dispute is upheld.
+  - Ids carry their kind as a prefix (`claim_`, `gap_`, `dispute_`), so `decide` knows the target type.
+  - A change does not create a new id: the claim keeps its id and gets a new version; the candidate is archived with `mergedInto`.
+- **Suspicion causes** are `{root, origin, ref?}` (origin: `change` · `archive` · `expiry` · `dispute` · `source_changed`), not bare claim ids, so resolving one origin never clears another from the same root:
+  - `renew` of a root clears its causes except `dispute`.
+  - A dismissed dispute clears only the causes with its own `ref`.
+  - An upheld dispute adds an `archive` cause first, then removes the `dispute` cause.
+
+## ADR-006: `dispute` and dispute resolution
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:**
+  - **One open dispute per claim.** Later reports, of any type, are added as evidence (`DisputeEvidenceAdded`) and their reporters are notified on resolution.
+  - **`doubtful`:** the claim becomes `disputed`; dependents get a `{root, "dispute", disputeId}` cause.
+  - **`contradiction`:** one record covers both claims; both become `disputed` and both cascade.
+  - **`duplicate`:** no state change and no cascade (a duplicate is not false). The owner gets a merge hint. Deviation from the internal design doc.
+  - **Escalation deadline:** `policy.escalationDeadline`, default 14 days. Escalation itself is a background process (`escalateDisputes`), out of this use case.
+  - **Resolution with `decide`:**
+    - `approve` dismisses: derived causes are cleared first, then the claims are restored to their previous state.
+    - `archive` upholds: the disputed claim is archived (dependents get an `archive` cause), the `against` claim is restored.
+    - A `duplicate` is upheld with `merge`, which closes it; `archive` on a duplicate dispute is refused.
+  - Validation errors are thrown as `DomainError` (single-target use case); `propose` keeps returning violations because it can report several at once.
+
+## ADR-007: `search` for the MVP
+
+- **Date:** 2026-12-10
+- **Status:** Accepted for the MVP — **review after the MVP** (see the review list at the top)
+- **Decision:**
+  - Hybrid retrieval: meaning (`VectorIndex`) and terms (`LexicalIndex`) in parallel, fused by reciprocal rank (`1 / (rrfK + rank)`, `rrfK = 60`), over-fetching `limit × 5` before filtering.
+  - Filters after loading: visibility (invisible claims are never returned or counted), states, scope (a claim without country or language applies everywhere). Only `kind: "claim"`.
+  - State weights: `active` 1 · `suspect` / `disputed` 0.8 · `historical` 0.5 · `expired` 0.3.
+  - Every non-active result carries a `notice` built from its suspicion causes, open dispute, expiry or effective date. A cause whose root the actor cannot see is explained without naming it.
+  - `answered` = an `active` result reaches `answerThreshold` in meaning similarity. Every query is recorded in `UsageLog`.
+- **MVP choices to review later:**
+  1. **Expired claims are included by default**, ranked last (invariant 6: mark, never hide). The original tool catalog excluded them by default. *Review:* do users find them noisy? Measure clicks on expired results.
+  2. **New `UsageLog` port, append-only and outside transactions**, instead of usage events in the event store. Queries do not change domain state, so they should not open transactions or take area locks. *Review:* if audits need usage in the same stream as domain events (`history` with `includeQueries`), add an adapter that also writes them as events.
+  3. **Only claims are returned.** Notes and translations are not searched. *Review:* attach notes to their claim, and return the translation when `scope.language` matches.
+  4. **No federation** (`federated` parameter not accepted). *Review:* together with AME and ADR-001.
+  5. **Fixed weights and thresholds** (state weights, `rrfK`, `answerThreshold`). *Review:* tune with real queries.
+
+## ADR-008: `report_gap` and `link`
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision — `report_gap`:**
+  - A question joins an existing gap (`open`, `proposed` or `predicted`) above `gapSimilarity` that also asks for the same thing in words (ADR-029); otherwise a new gap is created. Resolved and closed gaps are never joined.
+  - A predicted gap that someone actually asks becomes real (`GapPromoted`): this measures whether `explore` predicts well.
+  - `count` = distinct people who asked, not reports.
+  - Area: the suggested one, else the area of the most similar claim above `areaConfidence`, else none (lock name `_unassigned`).
+  - Gaps live in the same `VectorIndex` with `kind: "gap"`; `IndexFilter` gains `kinds`, and `search` and duplicate detection filter `kinds: ["claim"]`.
+  - No subscription record: `requesters` is the subscription. `decide` notifies them on resolution or closing.
+  - No immediate notice to the owner: gaps reach the inbox and the weekly digest.
+- **Decision — `link`:**
+  - Types `depends_on` · `uses` · `applies`. `translates` is only created by `propose` (type `translation`).
+  - `to` is always a visible claim, not `proposed`, `rejected` or `archived` (a merged claim points to its survivor). `from` is a visible claim or an external node `kind:id`.
+  - No `depends_on` cycles, direct or indirect (invariant 8).
+  - Immediate inheritance: the source takes the target's causes (same roots), plus `{to, "expiry"}` or `{to, "dispute", id}`, and propagates them downstream.
+  - `applies` links carry no causes, because cascades do not follow them; otherwise an inherited cause could never be cleared.
+- **Known limitations:** two concurrent first reports of the same question in different areas can create two gaps (merge later with `close_gap` reason `duplicate`). External nodes are not validated against a registry.
+
+## ADR-009: Transactional outbox and no external calls inside transactions
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** Notices were delivered after commit, so a crash between commit and delivery lost them. Some embeddings were computed with area locks held, so a slow embeddings API blocked writers.
+- **Decision:**
+  - New port `OutboxStore`. Use cases call `ctx.notify(tx, …)`, which enqueues the notice **in the same transaction** as its effects. A rolled-back write leaves no notice.
+  - New background process `deliverNotices`: reads pending notices, groups them into **one digest per recipient**, delivers them and marks them delivered. A failed delivery stays pending and is retried on the next run. Delivery is **at-least-once**: recipients must tolerate an occasional duplicate digest.
+  - **Rule: no external call while area locks are held.** Embeddings, vault writes and notifier calls happen before or after the transaction. `indexClaim` now requires the vector from the caller. `test/transactions.test.ts` enforces the rule for every use case.
+- **Consequences:** In PostgreSQL the outbox is a table written in the same transaction; `deliverNotices` runs as a scheduled job (e.g. every minute).
+
+## ADR-010: Background processes for expiry and dispute escalation
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** Expiry dates and dispute deadlines only matter if something acts on them.
+- **Decision:**
+  - The core exposes `expireClaims` and `escalateDisputes` (`use-cases/background.ts`). The host schedules them, like `deliverNotices`. Both run as actor `system:scheduler`.
+  - Both are **safe to re-run**: each item is re-checked inside its own transaction.
+  - `expireClaims`:
+    - Warns the claim owner `expiryWarning` before expiry (default `P14D`). It sends one warning per `validUntil`, tracked in `Claim.expiryWarnedFor`, so a renewal re-arms it.
+    - At `validUntil` the claim becomes `expired` and its dependents (`depends_on`/`uses`) become suspect with cause `{origin: "expiry"}`. A renewal clears that cause.
+  - `escalateDisputes`:
+    - An overdue open dispute climbs the chain **claim owner → area steward → area owner**. Repeated roles are skipped. Past the top it only reminds.
+    - Each step raises `escalationLevel`, sets a new deadline from the area's `escalationDeadline` (default `P14D`) and notifies the reporters.
+    - Escalation **never changes the claim's state**: the decision stays human.
+  - New optional field `Area.steward`.
+- **Consequences:** In PostgreSQL these run as scheduled jobs. Concurrent runs are safe because of the area locks and the re-checks.
+
+## ADR-011: trace, history and the temporal projection
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** `history` must show a claim or an area "as it was on a date". Events only carry what changed, so replaying them cannot rebuild the full state.
+- **Decision:**
+  - **Temporal projection `claim_states(id, recordedAt, snapshot)`**:
+    - Append-only. `ClaimStore.save` writes it in the same transaction (ADR-004).
+    - New port methods `getAt(id, at)` and `listAt(area, at)`.
+    - Rejected alternative: full snapshots inside every event. It would change every `emit` call.
+  - **`trace`**:
+    - Breadth-first walk with `direction` (default down), `depth` (default 3, max 10) and `types`.
+    - Returns a flat tree (each node has a `parent`) plus a summary by node kind and state. External nodes are shown as they are.
+    - Nodes the actor cannot see are replaced by `hidden-N` and counted. Their visible descendants hang from the placeholder. Hiding them silently would make an impact look smaller.
+  - **`history`**:
+    - Events of a claim, including its disputes, or of an area, as readable lines. Events of claims the actor cannot see are left out.
+    - `at` returns the snapshot(s) of that date.
+    - `openSource` opens the vault copy, or returns location + fingerprint with `copy: false`.
+    - `includeQueries` needs `canAudit`. Reading the query log is itself recorded (`UsageEntry.kind = "audit"`).
+  - New `UsageLog.list(filter)`.
+- **Consequences:** In PostgreSQL `claim_states` is a table with an index on `(id, recorded_at)`. `listAt` uses `DISTINCT ON (id)`. The table grows with every save. Compacting it is a post-MVP concern.
+
+## ADR-012: subscribe, notice routing, tags and list_areas
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** Subscriptions must turn domain events into notices. Area-tag subscriptions and per-tag TTLs assumed tags that claims did not have.
+- **Decision:**
+  - **`subscribe`**:
+    - Target is `{claim}`, `{area, tag?}` or `{query, areas?}`. Events are change, expiry, dispute and suspicion (default: all four).
+    - `until` defaults to 90 days, with a maximum of one year.
+    - The target must be visible. A query is embedded before the transaction.
+    - The same recipient and target merge into one subscription: events are joined and `until` is extended.
+    - Cancel with `subscribe({cancel: id})`. A parameter, not a new tool. Only the subscriber can cancel.
+  - **Routing inside `ctx.emit`**, in the same transaction, to the outbox (ADR-009):
+    - Mapping in `shared/subscriptions.ts` (`CATEGORY`).
+    - New claims are compared with query subscriptions in `publishCandidate`, which has the vector. Default threshold `subscriptionSimilarity = 0.8`.
+    - Notes and translations do not count as new claims.
+    - The `SubscriptionStore` port only narrows candidates (`forClaim`, `forArea`, `nearQueries`); the core decides what matches.
+  - **Visibility** is checked when subscribing, when enqueuing and again when delivering (`OutboxItem.about`). Notices the recipient can no longer see are dropped.
+  - **One notice per recipient and event** inside a use case. Limitation: a role (`role:x`) and a person holding it are different recipients. Merging them needs role resolution in the notifier adapter.
+  - **`purgeSubscriptions`** is a new background process.
+  - **Tags**:
+    - `Claim.tags?: string[]` (lowercase slugs), set in `propose`. A change keeps the old tags unless it brings new ones.
+    - Per-tag TTL: the shortest TTL among the claim's tags wins, then `default`.
+  - **`list_areas`**:
+    - Visible areas under `root` (or all), up to `depth` levels (default 1).
+    - Each area shows owner, steward, write level, TTL, official-source flag and counts (active, suspect, open gaps). `includePolicy` adds the full contract.
+  - **`validateAreaTree`**: a child area is never less restrictive than its parent in visibility (public < internal < custom audience) or in forbidden data. Adapters call it when loading the configuration.
+- **Consequences:**
+  - In PostgreSQL, `nearQueries` is a pgvector search over the subscription vectors.
+  - `list_areas` counts become one `GROUP BY` query.
+
+## ADR-013: The core is independent of any LLM provider
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** `explore` and `ingest` need a language model. The project is open source and each company will use a different provider, or none.
+- **Decision:**
+  - The core only knows two ports: `Embedder` and `StructuredLLM.generate({system, prompt, schema, examples})`. Adapters (Anthropic, OpenAI, Bedrock, Ollama…) map them to each provider's structured-output mechanism.
+  - **Prompts, output schemas and examples live in the core.** They are domain logic, versioned and tested with the code.
+  - **Rules:**
+    1. The core validates every LLM output against its schema again. On failure it retries (bounded) and then drops the item. A weak model gives fewer results, never corrupt ones.
+    2. The LLM never writes. Everything extracted goes through `propose` (contract, forbidden data, duplicates, owner review).
+    3. Deterministic checks after the LLM: generated questions must pass a round trip through `search`, and extracted excerpts must appear literally in the document.
+    4. Degraded mode without an LLM: `ingest` with `pre_extracted`, and the signal-based parts of `explore`.
+    5. Every vector records the embedding model that produced it. A model change requires reindexing, and the core detects mixed models.
+  - Tests use a `ScriptedLLM` with fixed answers, including invalid output, hallucinations and timeouts.
+- **Consequences:** No provider SDK is a dependency of the core. Prompt quality is measured with tests, not assumed.
+
+## ADR-014: explore
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** `explore` returns questions instead of claims. It solves the cold start: people do not know what to ask, and owners do not know what is missing.
+- **Decision:**
+  - **`answerable`**:
+    - Active claims ranked by recent use (half-life 14 days) plus 0.5 × direct dependents.
+    - The LLM writes the inverse question (`prompts/inverse-questions.ts`, one batched call).
+    - **Round trip:** the question must return its claim in the top 3 of `retrieve`. `retrieve` is search without a usage record, so `explore` does not pollute the query log.
+    - **Questions are cached per claim version** (`QuestionCache` port). A new version regenerates them.
+    - Without a model the mode returns what it has, with `degraded: true`.
+  - **`likely_gaps`**, deterministic signals only in the MVP:
+    - Failed searches of the last 30 days, grouped by meaning. The most repeated wording is the question.
+    - Expired and suspect claims ("Is this still valid…?").
+    - Low density (fewer than half the median of active claims) is added to the reason.
+    - Results are saved as **predicted gaps**, deduplicated against existing gaps. `report_gap` promotes them when someone asks.
+  - **`popular`**: real gaps by number of requesters, plus questions of the last 30 days grouped by meaning (decayed count). A group already represented by a gap is dropped.
+  - **`for_me`**: the three modes limited to the areas where the actor is owner or steward (all visible areas otherwise), interleaved, and ranked by similarity to `context` when given. It never writes predicted gaps.
+  - `UsageEntry.vector` stores the question vector computed by `search`, so grouping needs no new embeddings.
+- **Post-MVP:** vault coverage and role templates as `likely_gaps` signals. Both need topic extraction with the LLM and role profiles.
+- **Consequences:** In PostgreSQL the grouping can move to SQL (pgvector) once the query log is large.
+
+## ADR-015: ingest
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** `ingest` turns documents into knowledge. It is the riskiest tool: a model reads the document, and mistakes would enter the network in bulk.
+- **Decision:**
+  - **Asynchronous job:**
+    - `ingest` validates, stores the file in the vault and creates an `ImportJob`. It returns `{jobId}`.
+    - The background process `runImports` reads the document (`DocumentReader` port), segments it (core, by section and paragraph, at most `segmentChars`) and processes one segment at a time.
+    - Progress is saved after each segment, so a failed run resumes where it stopped. After `maxImportAttempts` failed runs the job is `failed`.
+    - No model call holds a lock (ADR-009). Without a file, the location is fetched (`SourceFetcher`).
+  - **Extraction:**
+    - Prompt `extract-claims/1`, with similar examples from the area guide and the explicit context.
+    - **Deterministic check:** the excerpt must appear literally in the segment (case and whitespace ignored). Otherwise the claim is dropped as a hallucination.
+    - **Second check by the model** (`verify-claims/1`) only when the target area is protected. Anything not confirmed is dropped.
+  - **Reconciliation**, by similarity with the active claims of the target area:
+    - ≥ `duplicateThreshold` (0.9): skipped and counted.
+    - ≥ `updateThreshold` (0.75): proposed as a `change` of that claim.
+    - Below that: `new`.
+    - The model may move a claim to another area with a justification: `deviated`.
+  - **Nothing imported is published directly.**
+    - Every candidate goes through `propose` with internal options: `forceReview`, `silent`, origin `ingest` or `local`, and the document's vault copy and fingerprint. So contract, forbidden data and visibility apply as for manual proposals.
+    - Proposals carry `import: {job, batch, risk, reconciliation}`. Review order: deviated, then updates, then new. Batches of `importBatchSize` (50).
+    - Each touched area's owner and the requester get one summary notice.
+  - **Re-import:** claims from the same location with another document fingerprint become suspect (`source_changed`), with cascade. Renewal clears it.
+  - **`effectiveDate`:** the claims are published as `historical`.
+  - **`linkTo`:** `Claim.pendingLinks` become `depends_on` edges when the claim is published.
+  - **`pre_extracted`:** the client sends claims with excerpt fingerprints, which are checked. No model is called and the origin is `local`.
+  - **`extract: false`:** the file is only kept, if the area's retention rules accept its type.
+- **Post-MVP:**
+  - `continuous` mode (connectors and source watchers).
+  - Natural-language `context` (needs an entity registry).
+  - Extraction of drafts.
+  - Detection of contradictions by the model.
+- **Known limitation:** a segment interrupted halfway is extracted again on resume. Proposals are idempotent by `job:segment:index`. If the model splits the text differently the second time, the owner may see near-duplicates in the same batch.
+
+## ADR-016: npm workspaces
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** The PostgreSQL adapters and the MCP server are separate packages that depend on the core. The core must keep no infrastructure dependencies (ADR-002).
+- **Decision:**
+  - The repository folder is an npm workspaces root with packages under `packages/*`.
+  - The core is `packages/core` (`@tejente/core`): `src`, `test` and `tsconfig.json`. Paths in earlier ADRs (`ports.ts`, `test/…`) are relative to it.
+  - `GLOSSARY.md` and `DECISIONS.md` stay at the root: they apply to every package.
+  - `npm run typecheck` and `npm test` at the root run every package.
+- **Consequences:** Adapters declare their drivers in their own `package.json`, so the core cannot import them by accident.
+
+## ADR-017: Decide inside the lock
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** Several use cases read before locking and wrote on that basis. The in-memory tests run one request at a time, so it did not show; with PostgreSQL, requests overlap. `link` could create a cycle, a dispute could be resolved twice or lose evidence, and `close_gap` could lose requesters.
+- **Decision:**
+  - **Rule:** reads before the transaction are only for validation and for choosing which locks to take. Whatever a write depends on is read again with `tx` inside the lock.
+  - `link` checks cycles inside the lock. `depends_on` links and `merge` also take the **graph lock** (`_graph`), because a cycle can cross areas that no single write locks.
+  - Dispute resolution and `close_gap` re-read their target and check its state inside the lock.
+  - `propose` with `resolvesGap` also locks the area of the gap, and checks that it is still open.
+  - `test/concurrency.test.ts` reproduces each race by running a second request between the reads and the locks.
+  - **Requirement for adapters:** `get` and `list` with `tx` on claims, gaps and disputes lock the rows they return. Some writes update a gap of another area (`GapResolved`, `GapReopened`) without holding that area's lock.
+- **Consequences:** No port changes. `depends_on` links and merges run one at a time.
+
+## ADR-018: `merge` never creates a cycle
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** `merge` re-points the edges of the merged claim to the survivor. With `A → C → B`, merging A into B left `B → C → B`, against invariant 8. It needed no concurrency.
+- **Decision:**
+  - `merge` is refused with `cycle` when a `depends_on` path joins both claims, in either direction, through a third claim. Checked inside the lock, under the graph lock (ADR-017).
+  - A direct link between them does not block: it disappears with the merge.
+  - The error shows the path. Claims the actor cannot see appear as `(hidden)`.
+- **Consequences:** No tool removes a link yet, so the owner can only give up that merge (see the review list).
+
+## ADR-019: Embedding model recorded with every vector
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** ADR-013 (rule 5) requires it. Similarities between vectors of different models are meaningless, and nothing would fail visibly.
+- **Decision:**
+  - `Embedder.model` names the model and its version. An adapter must change it whenever the vectors change.
+  - It is stored with every vector: `VectorIndex` entries, `Gap.vectorModel`, query subscriptions and `UsageEntry.vectorModel`.
+  - `checkEmbeddingModel` (new `VectorIndex.models()`) fails with `mixed_embedding_models` if the index holds another model. **Hosts call it at startup and do not serve if it fails.**
+  - Rejected alternative: start with lexical search only. Quality would drop without anyone noticing.
+  - Outside the index, vectors of another model are ignored: query subscriptions do not fire and `explore` does not group those questions. Subscribing again refreshes the vector.
+- **Consequences:** Changing the model needs a reindexing tool, which does not exist yet (see the review list).
+
+## ADR-020: PostgreSQL adapters, base and contract tests
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:**
+  - Package `packages/adapters-pg`, with the `pg` driver, plain SQL migrations and no ORM. The core exports its sources (`@tejente/core/*`).
+  - A core `Tx` wraps a pooled client. Transactions are READ COMMITTED. A COMMIT that Postgres turns into a rollback is an error.
+  - Area locks are `pg_advisory_xact_lock(hashtextextended(area, seed))`, taken in key order.
+  - Migrations run once, under their own advisory lock. The vector size is fixed when the database is created (up to 2000, the HNSW limit).
+  - JSON keeps dates as `{"$date": iso}`.
+  - **Idempotency:** `save` inside a transaction fails with `duplicate_request` if the key exists, so a concurrent duplicate rolls back. Without a transaction the first result stays. The in-memory adapter does the same.
+  - **Contract tests** live in the core (`src/testing/contracts/`) and run against both adapter sets. PostgreSQL runs in Testcontainers (`pgvector/pgvector:pg17`), so `npm test` needs Docker.
+  - `strictTx` (tests) fails any query made without `tx` inside a transaction.
+- **Consequences:** `AreaRegistry`, `AccessControl`, vault, notifier, embeddings and the LLM are not part of this package.
+
+## ADR-021: PostgreSQL stores
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:**
+  - Each row holds the whole object in `data` (jsonb) plus the columns used to filter. `seq` keeps insertion order, which `list` returns.
+  - `get`, `getMany` and `list` with `tx` on claims, gaps, disputes and import jobs lock the rows (`FOR UPDATE`, ADR-017).
+  - `claim_states` has an `area` column: a claim never changes area, so `listAt` filters before picking the latest snapshot.
+  - Query subscriptions are matched by exact scan: there are few, and every one above the threshold is needed.
+  - `UsageLog` and `QuestionCache` write outside transactions.
+  - `AreaGuideStore.similar` returns the most recent examples, like the in-memory adapter.
+- **Consequences:** Changing a stored object needs no migration unless a filter column changes.
+
+## ADR-022: Graph and search in PostgreSQL
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:**
+  - **Graph:** `walk` is a breadth-first search with one query per level, which gives exactly the same nodes and `via` edges as the in-memory adapter. `hasPath` is a recursive query. This replaces the single `WITH RECURSIVE` walk of ADR-001.
+  - **Vectors:** HNSW with cosine distance. Score = cosine similarity. `hnsw.iterative_scan = strict_order`, so filtered searches still return `k` hits (needs pgvector 0.8).
+  - **Words:** any word of the query matches whole words; score = how many. Case, accents and punctuation are ignored (`unaccent` and the `simple` configuration). The in-memory adapter now does the same instead of matching substrings.
+  - `IndexFilter.states`, `scope` and `visibleTo` are ignored by both adapters: the core filters on the loaded claims.
+- **Consequences:** `pg_trgm`, in the first plan, is not used yet (see the review list).
+
+## ADR-023: Verifying the PostgreSQL adapters
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:**
+  - **Scenarios** (`testing/contracts/scenarios.ts`): complete flows through the use cases, on both adapter sets, with `strictTx` on PostgreSQL.
+  - **Concurrency** (PostgreSQL only): requests that really overlap, on separate connections. Row locks have their own test, with writers of two areas.
+  - The 139 core tests keep running on the in-memory adapters only: they read the in-memory state directly.
+- **Consequences:** A concurrent duplicate of a request can answer `duplicate_request`; the caller (the MCP server) retries and gets the stored result.
+
+## ADR-024: MCP server, identity, configuration and read tools
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Decision:**
+  - Package `packages/mcp-server`, with the official SDK (`@modelcontextprotocol/server` 2) and `zod`. It runs with `tsx`.
+  - **Transport:** Streamable HTTP, on `127.0.0.1` by default, with Host and Origin checks. `stdio` for development.
+  - **Identity:** one bearer token per actor; the configuration file keeps only its SHA-256. The actor never comes from the tool input. Assistants get their own agent actor, so they decide only by delegation.
+  - **Configuration:** areas, actors and policies in a JSON file, validated at startup. A child area inherits its parent's effective policy.
+  - **Permissions:** both the area's visibility and the claim's must allow reading. `public` and `internal` are open to every known actor; any other audience is a role.
+  - **Embeddings (OpenRouter):** `TEJENTE_EMBEDDING_MODEL` (default `baai/bge-m3`), zero-data-retention providers unless `TEJENTE_OPENROUTER_ZDR=false`, vectors normalized. The vector size is found with a probe call.
+  - **Language model:** `TEJENTE_LLM_MODEL` (default `anthropic/claude-haiku-5.5`; empty turns it off). Used from the next part on.
+  - Tools of this part: `list_areas`, `search`, `trace`, `history`. Business errors keep their code; internal errors hide their details.
+  - `DEFAULT_CONFIG` moves to the core, so tests and server share the thresholds.
+- **Not yet:** write tools, `to_review`, `explore`, `ingest`, vault (`history` has no `openSource`), notices and background processes.
+
+## ADR-025: Write tools, `to_review` and visibility on writes
+
+- **Date:** 2026-12-10
+- **Status:** Accepted
+- **Context:** No tool showed an owner what was pending. Exposing the writes over MCP also showed that they revealed things: `propose` reported hidden claims as possible duplicates (a dry run could probe their content), and `report_gap` returned the area and owner of areas the actor could not see.
+- **Decision:**
+  - Tools `propose`, `link`, `dispute`, `report_gap`, `subscribe` and `decide`. Inputs are closed schemas: no actor, no internal options. `propose` takes no file yet.
+  - `requestId` is mandatory. The server prefixes it with the actor, so nobody reads another's stored result by reusing an id. On `duplicate_request` it retries once and returns that result.
+  - `explore` gets the mode `to_review`: proposals, open disputes and open gaps of the areas where the actor can decide. It is the only mode served until the next part.
+  - **Visibility on writes** (core): an area the actor cannot see is `area_not_found` for `propose`, `ingest` and `report_gap`; hidden claims are never reported as duplicates nor used to assign a gap; `report_gap` omits an area the actor cannot see.
+  - Forbidden data: `email`, `phone`, `national_id` or `/a pattern/`. An unknown name stops the server at startup.
+- **Not yet:** notices stay in the outbox until `deliverNotices` runs (next part).
+
+## ADR-026: Language model, documents, notices and background processes
+
+- **Date:** 2026-12-11
+- **Status:** Accepted
+- **Decision:**
+  - **Model:** OpenRouter chat completions. The schema goes as `response_format` and in the instructions, since providers enforce it unevenly; the core validates anyway. Without a model (`TEJENTE_LLM_MODEL=`), `explore` degrades and `ingest` takes only pre-extracted claims or files to keep.
+  - **Vault:** files on disk, AES-256-GCM, one key per file wrapped by `TEJENTE_VAULT_KEY`. Content-addressed; retention is never shortened. **Losing the key loses every file.**
+  - **Documents:** text and Markdown in base64, at most 10 MB. The server opens no path and no URL.
+  - **Tools:** `ingest`, every mode of `explore`, `history` with `openSource`, and attachments in `propose`. All 12 tools are served.
+  - **Notices:** to `TEJENTE_WEBHOOK_URL`, or to the log. Only summaries and event names, never event data.
+  - **Background processes:** two loops inside the server (maintenance, imports) every `TEJENTE_JOBS_INTERVAL` seconds (default 60, 0 = off), each under a PostgreSQL advisory lock so one instance runs it.
+  - **Visibility in imports** (core): reconciliation ignores claims the importer cannot see, a changed source only flags visible ones, and the model is not offered hidden areas.
+- **Not verified:** the OpenRouter adapters have only run against fake answers.
+
+## ADR-027: Texts are embedded as questions or as content
+
+- **Date:** 2026-12-11
+- **Status:** Accepted
+- **Context:** Some embedding models encode a question and the content that answers it differently. Perplexity's refuse a request that does not say which one it is.
+- **Decision:**
+  - `Embedder.embed(texts, input)` takes `"query"` (searches, reported gaps, subscribed queries, `explore`) or `"document"` (claims). It is required, so no caller forgets it.
+  - The OpenRouter adapter sends it as `input_type` with every request.
+- **Consequences:** Similarities between questions and claims now compare two encodings, so the thresholds need calibrating per model. Gaps and queries are compared with each other as questions.
+- **Not verified:** only against fake answers; whether every model accepts `input_type` is unknown.
+
+## ADR-028: Calibrated thresholds, and near copies with other figures
+
+- **Date:** 2026-12-11
+- **Status:** Accepted
+- **Context:** A run with real models showed two faults. The thresholds had only seen the test embedder: with `mistral-embed`, unrelated texts score about 0.8, so any question counted as answered and an import proposed unrelated statements as changes. And with every model tried, an updated statement ("30 days" for "60 days") scores above the duplicate threshold, so an import dropped it as a duplicate.
+- **Decision:**
+  - An import skips a statement only if a similar active claim also has the same **facts**: the same numbers and negations (`domain/facts.ts`). Otherwise it is proposed as a change.
+  - The default embedding model is `perplexity/pplx-embed-v1-0.6b`, the one that best separated answered from unanswered questions.
+  - The server sets its own thresholds, measured with that model; each can be overridden (`TEJENTE_ANSWER_THRESHOLD`, …). With another model and no override it warns at startup. The core keeps its own defaults for the test embedder.
+  - `npm run calibrate` measures the similarities, and `scripts/smoke-test.mjs` runs the whole cycle against a test server.
+  - `extract-claims/2` asks for statements in the language of the document: the model had translated one.
+- **Limits:** the sample is small (a dozen Spanish sentences). Facts written as words ("sixty" for "60") are proposed as a change, which the owner can reject. At `gapSimilarity` 0.8 some rewordings of a question open a second gap.
+
+## ADR-029: Same question by its words, and questions answered since
+
+- **Date:** 2026-12-11
+- **Status:** Accepted
+- **Context:** Two faults seen with the local server and real embeddings. A question about the thermal conductivity of mineral wool joined a predicted gap about its thickness, so it was lost: same subject, similarity above `gapSimilarity` (0.8). And a failed search stayed in `likely_gaps` after a claim answering it was published.
+- **Decision:**
+  - Two questions are the same only if they are similar enough **and** have the same content words (`domain/same-question.ts`): accents, plurals, word order and framing words ("which", "do we use") ignored; same figures and negations. It applies to `report_gap`, to predicted gaps and to the grouping in `likely_gaps` and `popular`.
+  - `gapSimilarity` stays at 0.8, now as a first filter. A higher value would not separate the two cases and would split more rewordings.
+  - `likely_gaps` drops a failed search that an active claim the explorer can see now answers, by the measure `search` uses (`answerThreshold`).
+  - `to_review` keeps real gaps and adds `possibleAnswer` (that claim). It is a hint, not a filter: someone asked, often because the closest claim did not answer, and similarity cannot tell thickness from conductivity. Predicted gaps never appear there.
+- **Why not the language model:** it would join synonyms, but `report_gap` would then call it on every near match and still need this rule without a model. A duplicate gap can be closed; a question merged into another is lost.
+- **Limits:**
+  - Rewordings with synonyms ("thickness" / "how thick") open a second gap and split `count`. Of the four reworded pairs in `scripts/calibrate.ts`, only one joins.
+  - Gaps already joined wrongly stay as they are; the wording of the lost question is in the `GapPromoted` or `GapRepeated` event.
+  - A gap with `possibleAnswer` stays open until the owner closes it or approves a proposal with `resolvesGap`; no closing reason means "already answered".
+- **Not verified:** with real embeddings. The tests lower the thresholds to give the test embedder the same collision.
+
+## ADR-030: Elixir/OTP umbrella built with elixir-hexagonal-ddd
+
+- **Date:** 2026-12-11
+- **Status:** Accepted (2026-12-11)
+- **Supersedes:** ADR-001 (language), ADR-016 (npm workspaces), ADR-020 (adapter packaging, `pg` driver, Testcontainers). **Amends:** ADR-002, ADR-004, ADR-021…024, ADR-026.
+- **Context:** ADR-001 named the triggers to move the process layer to Elixir (live timers, federation, a reactive review UI). The network now has to serve several tenants (ADR-031), a LiveView web and MCP from one runtime.
+- **Decision:**
+  - Elixir 1.20 / OTP 27 + PostgreSQL 17 with pgvector and pg_trgm. Ecto for persistence.
+  - An umbrella generated and verified with the `elixir-hexagonal-ddd` skill: `shared`, `event_bus`, contexts `knowledge`, `networks`, `accounts` (each with `*_contracts`), and `tejente_web` (LiveView + MCP). Layers enforced with `boundary`; `scripts/verify.sh` defines done.
+  - **One `knowledge` context** for claims, graph, disputes, gaps, subscriptions, ingest, search and history: cascades and the graph lock need one transaction across all of them (ADR-005, ADR-017). Modules inside it follow `<module>/{domain,application,infrastructure}`.
+  - **Locks** stay as ADR-005/017: `pg_advisory_xact_lock` inside the Ecto transaction, keys sorted, plus the graph lock; re-read inside the lock. No GenServer per area: cascades lock several areas at once and advisory locks work across nodes.
+  - **Domain events**: the framework outbox (`knowledge.domain_events`) carries integration events, written by `Shared.UseCase.commit/3` in the same transaction. The temporal projection and the readable history keep their own domain tables (`events`, `claim_states`, ADR-011).
+  - **Notices** (ADR-009) keep their own outbox table and the `deliver_notices` process, so one digest per recipient stays exact.
+  - **Tests:** use cases run on in-memory adapters, as in the TS core (ADR-002, ADR-023); the store contract suite and the scenarios run on in-memory and on Ecto; concurrency and row-lock tests only on PostgreSQL with the SQL sandbox. Test doubles for LLM, embedder, vault, notifier, document reader, fetcher and clock.
+  - **Live updates:** Phoenix.PubSub broadcasts committed events after the outbox commits; it never replaces the outbox.
+  - **MCP:** the framework MCP Plug in the web app, extended per network (`/n/:network/mcp`), same 12 tools, names and schemas as `packages/mcp-server`. The Events extension is one module fed by PubSub.
+  - Prompts move unchanged, byte for byte.
+- **Consequences:** One runtime for core, background processes, web and MCP. The TS suite (332 tests) stays the executable specification until parity (`docs/PARITY.md`). The skill gains two gaps to fix upstream (scheduler, CI location; see `MIGRATION-NOTES.md`).
+
+## ADR-031: Several networks per instance
+
+- **Date:** 2026-12-11
+- **Status:** Accepted (2026-12-11)
+- **Context:** The TS core serves one network from a configuration file. A hosted instance must serve several organizations with no possible leak between them.
+- **Decision:**
+  - `Network` aggregate in the `networks` context: `active` · `suspended` · `deleted`. Use cases `create_network`, `suspend_network`, `resume_network`, `export_network`, `delete_network`, instance admin only.
+  - Every tenant table has `network_id`, part of every key and unique index. Ids are unique per network: `acme/sales` and `globex/sales` are different areas.
+  - `Context` always carries `network_id`; no store function works without it.
+  - Three barriers, each with its own test: (1) the required context; (2) a `prepare_query/3` guard that raises on a tenant-table query without a `network_id` filter (explicit opt-out for instance admin queries only); (3) Row Level Security on every tenant table, `SET LOCAL app.network_id` at the start of every transaction, runtime DB role without `BYPASSRLS` (migrations run as owner).
+  - Advisory lock key = 64-bit hash of `{network_id, area_id}`; the graph lock is per network.
+  - Per-network configuration: areas and policies, TTLs, thresholds, LLM provider/model/key, vault prefix and encryption key, quotas. One embedding model per instance (ADR-019).
+  - A reference to an object of another network is `not_found`, never `forbidden`.
+  - Suspended network: reads allowed, writes rejected, no scheduled runs. Deleting removes every row and vault file.
+  - Scheduled processes fan out one run per active network; a failure in one network never stops the others.
+  - PubSub topics and MCP endpoints are prefixed by network.
+- **Consequences:** Every ported TS test runs inside a fixture network `acme`; isolation tests use a second network `globex` with the same ids. HNSW search under a `network_id` filter needs `hnsw.iterative_scan` and a recall test with unbalanced networks.
+
+## ADR-032: Identity through the framework accounts context
+
+- **Date:** 2026-12-11
+- **Status:** Accepted (2026-12-11)
+- **Supersedes:** the identity part of ADR-024 (tokens in the configuration file).
+- **Context:** ADR-024 kept one bearer token per actor in a file: no expiry, no rotation, no web log-in. The framework generator `auth` provides users, sessions, framework roles, permissions and API keys for agents.
+- **Decision:**
+  - `accounts` (framework) owns users, passwords, sessions and API keys. It knows nothing of claims or areas.
+  - `networks` owns **memberships**: `(user, network)` → domain actor id, kind (`person` or `agent`) and **domain roles** (`role:site-manager`…). Owners stay roles, never persons (glossary).
+  - Two layers of authorization, both kept: framework permissions (`knowledge.claim.propose`, …) guard each use case; the domain rules of the write policy (owner, steward, level, delegation, visibility) stay in the domain, unchanged.
+  - An API key acts as an **agent** actor on behalf of its owner in one network (key scoped to a network); agents decide only by delegation (ADR-024 rule kept).
+  - The instance admin is a framework role outside every network and has no membership, so it cannot read claims.
+  - `network.json` becomes a seed/import format for a network's areas, policies and memberships.
+- **Consequences:** The TS `config.test.ts` checks of actors and tokens map to membership and API key validation. Web log-in uses the framework pages; the `Acceso` mock-up adds a network picker.
+- **Amendment (2026-12-12, area and member administration):**
+  - A membership has an `admin` flag: the **network admin** manages the areas and members of its own network (not its life cycle, which stays with the instance admin) and **does not read claims by being admin**. It is read from the membership, never from the caller's word, and only for a user session (an API key never carries it). A network never loses its last admin.
+  - Members join by **invitation link** (single use, 7 days, token shown once, SHA-256 stored), e-mailed through Resend; registration stays open because an account alone gives access to nothing. Accounts are never looked up by e-mail.
+  - The id of a retired area and the actor name of a removed member are **reserved for ever** in that network, so history and events never point at something else.
+  - Retiring an area is two-phase and asynchronous (request event, the core's confirmation or rejection) with a `retiring` state that blocks writes meanwhile.
+- **Amendment (2026-12-12, ADR-034):** an API key is **scoped to one network** (`api_keys.network_id`); it acts as its owner's member in that network, capped by its permissions. Agent identity with its own membership and delegation is still a later phase.
+
+## ADR-033: Periodic processes without Oban
+
+- **Date:** 2026-12-11
+- **Status:** Accepted (2026-12-11)
+- **Context:** Five processes must run periodically: deliver notices, expire claims, escalate disputes, purge subscriptions, run imports (ADR-009, ADR-010, ADR-012, ADR-015). The framework forbids Oban and has no scheduler.
+- **Decision:**
+  - `Knowledge.Shared.Infrastructure.Scheduler`: one supervised GenServer per process, ticking with `Process.send_after` (interval per process, configurable, 0 = off).
+  - Each tick takes an advisory lock for that process inside a transaction (`pg_try_advisory_xact_lock`, SPRINT-051: no session state, for a pooler in transaction mode); a node that does not get it skips the tick, so one node runs each process at a time (same rule as ADR-026). That transaction writes nothing: the tasks commit on their own.
+  - The tick lists active networks and runs the plain use case once per network, each in its own task with its own `Context`; a crash in one network is logged and the others continue.
+  - The use cases stay as in TS: re-runnable, each item re-checked in its own transaction. No logic in the scheduler.
+  - Telemetry span per process and network.
+- **Consequences:** No new dependency. `background.test.ts` runs against the use cases (A3) and again through the scheduler (B4), plus the tenancy tests `t-sched-*`.
+
+## ADR-034: Knowledge capabilities at the delivery edge and network-scoped API keys
+
+- **Date:** 2026-12-12
+- **Status:** Accepted (2026-12-12)
+- **Amends:** ADR-032 (identity): an API key is scoped to one network. It does not yet
+  give the key an agent actor of its own; the key acts as its owner's member in that
+  network, capped by its permissions.
+- **Context:** The framework permission check lived only in `networks` and `accounts`.
+  `knowledge` use cases took the domain actor and enforced visibility, ownership and
+  delegations, but an API key could call every knowledge tool: its permission subset
+  was never consulted, and the key worked on every network where its owner was a
+  member. ADR-032 already said "key scoped to a network"; the implementation had not
+  followed it.
+- **Decision:**
+  - Declare `knowledge.area.read`, `knowledge.claim.read`, `knowledge.claim.audit`,
+    `knowledge.claim.explore`, `knowledge.claim.propose`, `knowledge.claim.decide`,
+    `knowledge.claim.dispute`, `knowledge.claim.ingest`, `knowledge.claim.subscribe`,
+    `knowledge.gap.report` and `knowledge.graph.link` in
+    `Knowledge.Shared.Application.Permissions`.
+  - Every authenticated user holds them **implicitly**
+    (`config :accounts, Accounts.Authorization, implicit_permissions`). The real gate
+    remains the network membership plus the domain rules; the implicit list is a
+    delegation ceiling, not an entitlement per network. No role or backfill is needed.
+  - An API key carries a subset of that ceiling. `FindActorByApiKey` caps it by the
+    owner's current roles and implicit capabilities; `CreateApiKey` refuses what the
+    actor does not hold and never internal permissions.
+  - Enforce at the delivery edge: `TejenteWeb.Net.run/4` and `write/4` for
+    the web, `Mcp.ToolKit.call/4` for the tools, `Mcp.Events.authorize/3` for event
+    subscriptions. The knowledge use cases keep their domain rules; `networks` and
+    `accounts` keep `Shared.Authorization` in the use case.
+  - The key belongs to **one network** (`api_keys.network_id`). The web creates and
+    lists keys inside `/n/:network/settings/api-keys`; the MCP endpoint refuses a key
+    of another network with 403, even if its owner is a member there. A key created
+    before this decision keeps `NULL` and is refused at the MCP edge until recreated.
+  - The API key screen offers `Lectura`, `Escritura` and `Personalizado`; `decide` is
+    opt-in and `audit` is only custom. The key stores the expanded list, never the
+    profile name; the screen derives the label.
+  - `tools/list` still lists every tool: a call without the capability is a tool error
+    `forbidden`. Filtering the list needs a Phantom hook and is phase 2.
+- **Consequences:** A leaked key no longer exposes every network of its owner, and an
+  agent key cannot use capabilities its owner did not delegate. Agent identity with its
+  own membership and delegation remains a later phase; until then a key with `decide`
+  decides as its owner where the domain allows it, and the key id is logged on refusal.
+
+## ADR-035: Network administration through MCP
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Amends:** ADR-032 (the network admin was "a user session, never an API key") and
+  ADR-034 (the capability list and the key profiles).
+- **Context:** The network admin manages areas and members from the web (ADR-032,
+  AR1…AR7, MB2/MB3), but the MCP endpoint only had the twelve knowledge tools. Seeding
+  and maintaining a network from an agent (CI, a script, an assistant) was impossible:
+  `NetworkAdmin.authorize/3` accepted `:user` only, on purpose. An operator with the
+  admin flag now needs the same power from a key, without the key ever becoming an
+  admin of its own.
+- **Decision:**
+  - Declare `networks.area.manage` (`Networks.Settings.Application.Permissions`) and
+    `networks.member.manage` (`Networks.Memberships.Application.Permissions`). Both are
+    implicit for every authenticated user, so a key may carry them; they are never in
+    the `Lectura` or `Escritura` presets, only in `Personalizado` (group "Red"). The
+    capability is a ceiling: it lets a key **try**, it grants nothing by itself.
+  - `NetworkAdmin.authorize/3` accepts `:agent` and resolves the **principal**
+    (`Actor.principal_id/1`) on every call. The `admin` flag is never stored on the key
+    and is never returned as the key's own: taking it away from the owner refuses the
+    key's next call, and the events keep naming the owner's actor.
+  - Two tools, `manage_areas` (`list` · `create` · `update` · `retire`) and
+    `manage_members` (`list` · `invite` · `update` · `remove` · `revoke` · `resend` ·
+    `grant_role` · `revoke_role`), as thin adapters over the existing `networks` use
+    cases. `grant_role` and `revoke_role` add or take away roles from the list read
+    **inside the membership lock**, so two admins granting at once do not lose each
+    other's change; `update` with `roles` still replaces the list. They are additive to
+    the twelve: nothing of the existing schemas changes.
+  - `manage_areas list` reads `networks.settings`, not the core's `list_areas`, because a
+    writer needs what the core does not keep: the settings `version` (optimistic lock),
+    the transient `retiring` status and the ids retired for ever. `update` merges the
+    `policy` it receives over the current one, as the areas screen does; omitting a key
+    changes nothing and a `null` removes it.
+  - No `requestId`: `networks` owns no idempotency store. Concurrency is the settings
+    `version`; a repeated `create` is refused with `duplicate_id`, never duplicated.
+  - Destructive actions repeat the guards of the screens: `retire` needs
+    `confirm = areaId`, `remove` needs `confirm = actorId`, the last admin cannot be
+    demoted or removed, and an area with sub-areas or content is refused or reopened
+    with its counts.
+  - A suspended network is read-only for these tools (`list` works, writes are
+    `network_suspended`), as ADR-031 already says for every other write.
+  - Inviting returns the link **once** (the token is never in an event or the log) and
+    sends the e-mail when mail is configured; `mail` says `sent`, `unavailable` or
+    `failed`. A member listing never includes user ids or token hashes.
+  - The life cycle of the network (create, suspend, resume, delete) stays with the
+    instance admin and outside MCP: administering a network is not governing it.
+  - Every refusal and every write is logged at the edge with the key id, the principal,
+    the action and the network. A key without the capability is refused before the
+    domain (`forbidden`), as in ADR-034.
+  - This is an **Elixir-only** addition: the TypeScript reference has no admin tools.
+    `PARITY.md` records the deviation instead of pretending a twin.
+- **Consequences:** A key of an admin can seed and maintain a network end to end, and a
+  key of anyone else who holds the capability still gets `forbidden` from the membership
+  check. A leaked admin key does not read claims it could not read before, and revoking
+  the owner's `admin` or the key itself closes it. The API key screen gains the "Red"
+  group; `tools/list` keeps listing every tool (a call without the capability is a tool
+  error). Two capabilities more in `implicit_permissions` mean every authenticated user
+  can create such a key, but only to be refused by the domain; if that ever proves too
+  loose, the next step is resolving the two capabilities from the membership when the
+  actor is built, which today would cross the `accounts` → `networks` boundary.
+
+## ADR-036: Predicted gaps come from unanswered use, not from similarity
+
+- **Date:** 2026-12-12
+- **Status:** Accepted (2026-12-12)
+- **Context:** `search` and `explore` knew one signal, `answered`: the top active claim
+  reached `answerThreshold` in vector similarity. `explore likely_gaps` read the negation
+  of that signal, so any question whose wording did not resemble a claim counted as a
+  missing answer, even when the results already carried the answer. A vague question
+  ("what is this for") never resembles anything; a definition phrased as "the network
+  exists so that…" does not answer "what is the product for" by cosine. The owner closed
+  those gaps as `duplicate` and `likely_gaps` created them again, because `find_similar_gap`
+  only matched `open`, `proposed` and `predicted`, and `report_gap` only matched the same
+  wording. Two languages of one question were two gaps, since `SameQuestion` compares
+  content words.
+- **Decision:**
+  - **Three outcomes per search**, recorded in the usage log: `answered` (an active result
+    reaches `answerThreshold`), `weak` (the best candidate reaches `weakThreshold` without
+    reaching `answerThreshold`) and `none` (nothing reaches `weakThreshold`). `answered`
+    keeps deciding SE3. `weak` is a redaction signal, not missing knowledge.
+  - **Only `none` is a failed search.** A predicted gap needs a repeated failed search:
+    `gapMinRepeats` (default 2) entries, or two distinct actors. One vague question is not
+    a gap.
+  - **Closing a gap leaves memory.** `close_gap` with `duplicate` stores `canonicalGapId`
+    (the closest gap among `open`, `proposed`, `resolved` and `closed`); when there is none,
+    the closed gap is its own canonical, so a closure always suppresses the prediction.
+    `find_similar_gap` sees gaps
+    closed as `duplicate` and reports them as `closed_duplicate`; `likely_gaps` then predicts
+    nothing and `report_gap` reopens the canonical gap instead of opening a new one.
+  - **One question across languages.** `SameQuestion` keeps its word test for the same
+    language and, when the content words differ and the languages differ, joins only if the
+    vectors reach `sameQuestionSimilarity` (default 0.9) **and** `Facts.same?/2` still holds.
+    Zone letters, materials and negations stay apart.
+  - `explore likely_gaps` returns a `weakQuestions` list, never persisted and never counted
+    as a gap; the owner fixes redaction by adding the canonical wording.
+  - This changes the meaning of a predicted gap: it says "nobody answered this", not "this
+    did not look like an answer".
+- **Consequences:** The owner sees fewer, better gaps and a separate list of weak questions.
+  `answerThreshold` stops governing gap creation and keeps governing SE3. No migration:
+  `usage_log.data` and `gaps.data` already keep the object. The MCP schemas do not change;
+  the canonical gap is inferred. SE3, EX3 and GA2 are restated in `docs/SPEC.md`. This is
+  an **Elixir-only** change for now: the TypeScript reference keeps its old behaviour and
+  `PARITY.md` records the deviation; porting it to TS is a separate change.
+
+## ADR-037: Inbox administration through MCP
+
+- **Date:** 2026-12-12
+- **Status:** Accepted (2026-12-12)
+- **Context:** The inbox lives in the web (WB9), and the MCP exposed its contents
+  (`explore to_review`) and its actions (`decide`), but an agent could not finish three jobs:
+  read the twenty-first item (the list is capped), follow a document it sent (`ingest`
+  creates a job, `ListImports` only existed in the web), and close a predicted gap with no
+  area (`decide close_gap` answers `gap_unassigned`, which is what happened while reviewing
+  ADR-036).
+- **Decision:**
+  - **`get_claim`** reads one claim, proposal or note by id with the visibility of
+    `search`: state, owner, source, pointer, `about`, tags and the notice that explains why
+    it is not plainly active. A claim the actor cannot see is `not_found`. Capability
+    `knowledge.claim.read`.
+  - **`list_imports`** lists the documents sent by the key's actor, newest first, with
+    state and counts (`WB10`). Capability `knowledge.claim.ingest`; another actor's imports
+    are never listed.
+  - **`update_gap`** gives a gap without an area the area it belongs to (`action:
+    assign`, `ids`, `area`). It authorizes `close_gap` on the target area, which is
+    `context.authorize`'s existing rule for gaps, and emits `GapAssigned`. It creates no
+    entity: after assigning, `decide close_gap` works as before. Capability
+    `knowledge.claim.decide`.
+  - No tool per button: `decide` stays the only door that changes knowledge. No `inbox`
+    cursor yet (the list is small) and **no dismissal of a weak question**: it needs an
+    entity with an expiry, and today the web keeps it in the session.
+  - The write tool takes a `requestId` (MC2) but is not idempotent: `update_gap` moves a gap
+    between two values, and repeating it changes nothing.
+- **Consequences:** Fourteen knowledge tools become fifteen knowledge tools (seventeen with
+  `manage_areas`, `manage_members` and `whoami`). The TypeScript reference has none of them
+  and `PARITY.md` records the deviation.
+
+## ADR-038: A predicted gap has an owner, and its owner can dismiss it
+
+- **Date:** 2026-12-12
+- **Status:** Accepted (2026-12-12)
+- **Context:** ADR-036 turned repeated `none` searches into predicted gaps. A predicted gap
+  took an area only when every search of its group had asked for exactly one; an
+  unrestricted search left it unassigned. Three things followed: `list_areas` reported
+  `openGaps: 0` to an owner with predictions waiting, `explore to_review` (Mi bandeja)
+  never listed them, and `decide close_gap` answered `gap_unassigned`, so dismissing a
+  suggestion cost an `update_gap` first (ADR-037) — a decision on no knowledge. In the
+  web, Mi bandeja showed the weak questions (WB19) and not the predictions.
+- **Decision:**
+  - **The area of a predicted gap** is the only area its searches asked for; when they
+    asked none, the area of the closest claim the latest search of the group returned; when
+    there is neither, it stays unassigned. An area assigned by hand with `update_gap` always
+    wins over the suggestion, so the owner's word beats the heuristic.
+  - **`list_areas` counts `predicted_gaps`** beside `open_gaps`: an owner sees the
+    predictions waiting in the area without calling `explore`.
+  - **`to_review` lists the predicted gaps** of the areas the actor can close, newest
+    first, and adds `predicted` to `totals`; the nav counter sums the totals, so it follows
+    them. Only assigned predictions appear: an unassigned one has no owner by
+    construction, and showing it to every owner is the noise this ADR removes.
+  - **`close_gap` on a predicted gap with no area** is allowed to an owner of any area. A
+    prediction belongs to no one yet and dismissing a suggestion does not change knowledge;
+    a real gap with no area still answers `gap_unassigned` and `update_gap` comes first.
+    The closure locks `_unassigned`, as the prediction did.
+  - **Mi bandeja shows them** in their own section, with **Descartar** closing the gap as
+    `duplicate`: that is the closure that leaves memory (ADR-036), so the question is not
+    predicted again. A dismissal is recorded in the gap's history as any decision.
+  - **A persisted prediction takes the suggested area.** When `likely_gaps` rebuilds a gap
+    stored without an area, it writes the one its searches suggest (with `GapAssigned`), so
+    `list_areas` counts it and `to_review` lists it. Predictions made before this rule are
+    assigned on their next rebuild, not by a migration.
+- **Consequences:** An owner now sees predictions where they decide and closes one in a
+  single call, without `update_gap`. Predictions made before this release stay unassigned
+  and out of every inbox until `update_gap` assigns them or a later `likely_gaps` rebuild
+  finds results for them. No migration and no new tool: `list_areas` and `to_review` grow a
+  key, and `update_gap` keeps its job of overriding the suggestion. The TypeScript reference
+  keeps its behaviour; `PARITY.md` records the deviation.
+
+## ADR-039: A claim is findable by its own phrasings, generated at ingest
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Context:** A claim is indexed once, with the wording its author chose. `search` crosses
+  words only through that wording, so a question that means the same but is phrased
+  differently lands in `weak` (ADR-036) and the owner is asked to add the wording by hand,
+  one question at a time (WB19). Measured on the `meta` network: the only genuine `weak`
+  of the sample was «para qué sirve el producto», whose closest active claim scored 0.40
+  against an answer threshold of 0.42 — a wording gap, not a missing claim. The core
+  already generates one inverse question per claim version (`explore answerable`, cached
+  per version), but stores it for display only. The product promises to be searched in the
+  language of the person asking; today that holds between languages, not between registers.
+- **Decision:**
+  - **Alias rows.** `vector_index` and `lexical_index` grow `claim_id` and `origin`
+    (`text | alias`); the primary key stays `(network_id, id)` and a claim owns one `text`
+    row plus `claim_id#q<n>` / `claim_id#src` rows. `nearest` and `search` group by
+    `claim_id` and keep `MAX(score)`, so an alias never counts twice in the reciprocal
+    rank fusion. A new filter `origins` defaults to `[:text]`: only `search` and `Answers`
+    read `[:text, :alias]`; `propose`, `run_imports` and `report_gap` keep seeing the
+    claim's own wording, so a generated question can never make a proposal look duplicated.
+  - **Up to three phrasings per claim, generated at ingest, not at query time.** A document
+    that is one segment asks for them **in the extraction call**; a longer document or
+    `mode: pre_extracted` gets **one batched call per import batch after classification**.
+    The inline path is written so that the phrasings can never fail the extraction: a
+    claim whose questions are missing or malformed is imported without them. The phrasings
+    are stored on the proposal (`import.questions`) and are **not indexed** yet.
+  - **The source excerpt indexes too, as a lexical alias only** (`#src`, truncated): it is
+    the vocabulary of the document, not a question, so it is a poor query vector and a
+    good word list.
+  - **Indexed at approval, never before.** A rejected proposal leaves no alias. At
+    publication the accepted phrasings are embedded outside the transaction, filtered by
+    the existing round-trip (`search` returns the claim in its top 3) and written as alias
+    rows; a new version replaces the previous ones and `remove` deletes them all. A
+    scheduler sweep and `scripts/index_aliases.sh` (`mix run`, or `rpc` in a release) cover
+    claims that arrive by MCP, web or `pre_extracted`, and act as the safety net when the
+    model is unavailable at ingest. The sweep takes `aliasBatch` claims per tick (default
+    25: one model call each and a tick is killed at 120 s), records a marker row for a claim
+    whose phrasings all fail the round trip so it is not asked again, and retries — without
+    writing — the claim whose model call failed. `scripts/replay.sh` replays a question list
+    without writing usage: it is the gate that says whether the aliases moved `weak`
+    without growing `none`.
+  - **The phrasings meet the gaps.** At ingest each phrasing is matched against `open` and
+    `predicted` gaps (`gap_similarity`, default 0.8); the proposal carries the suggestion
+    («this closes the gap …») and approving it resolves the gap through the `resolvesGap`
+    path `propose` already uses.
+  - `question_cache` stores a list of phrasings per claim version, not one.
+  - **Visible where it matters.** `get_claim` returns `alias_index` (the version, whether it is
+    current and the indexed phrasings, or `nil` when the sweep has not run), the claim's page
+    shows them, and `list_areas` counts `with_aliases`: the owner can see what search matches a
+    claim by and how much of the area is reachable beyond its own wording.
+  - No new MCP tool: `get_claim` and the review queue show the phrasings; `search` keeps
+    its schema and its response shape.
+- **Consequences:** A claim is reachable by its own phrasings and by the words of its
+  source at zero LLM cost per query and with no added latency; the LLM cost moves to
+  publication, one batched call per import. `answered` rises and `weak` shrinks by design,
+  so some predicted gaps stop being predicted (they were wording failures) and the WB19
+  panel keeps only the residual. Precision is the risk: a hallucinated phrasing makes a
+  wrong claim easier to find, which is contained by the round-trip filter, by the owner
+  reviewing the phrasings and by the counters `questions_generated` / `questions_dropped`
+  per import. Aliases multiply stored rows by ~4 and must be re-embedded when the
+  embedding model changes. This is **Elixir-only**: the TypeScript reference keeps its
+  behaviour and `PARITY.md` records the deviation. SE7, ST4, GA8 are added to
+  `docs/SPEC.md` and WB10 is amended.
+
+## ADR-040: A pointer tells the agent it is live data
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Context:** A pointer exists so live data is never copied as a claim that is born expired:
+  it says where the value lives. `search` and `get_claim` returned its `type` and its
+  `pointer`, but nothing stopped an assistant from reading the claim's text («el precio está
+  en el ERP») as the answer and reporting it. The text is a location; the value is one hop
+  away, behind a tool the agent may or may not have.
+- **Decision:** Every pointer result of `search` and of `get_claim` carries `instruction`, in
+  English and imperative: «Live data: do not answer with this text. Read <locator> in
+  <system> before using or reporting the value.» The `search` and `get_claim` descriptions
+  and the MCP server instructions repeat the rule, because the client shows them to the
+  model before any result. The `notice` keeps its own job (why a claim is not plainly
+  active); the instruction is not a notice and is not meant to be relayed as one.
+- **Consequences:** An agent has a machine-readable field and a sentence it can obey; one
+  that ignores it fails visibly, because the claim's text says it is a pointer. No new tool,
+  no input schema change, no migration. This is **Elixir-only**: the TypeScript reference
+  keeps its behaviour and `PARITY.md` records the deviation.
+
+## ADR-041: The network says when it does not know, and the agent must not guess
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Context:** Retrieval always returns `k` results — the closest claims — so `answered: false`
+  arrived buried among ten plausible-looking claims and nothing told the caller they were
+  noise. Measured on the live network: «¿Cuántos días de vacaciones hay en la empresa?» gave
+  `answered: false` and three claims about the network's principles; an assistant could have
+  paraphrased them as the answer. The product's oldest promise («a gap is a valid answer»)
+  only holds if the caller is told which of the two it got, and told what not to do.
+- **Decision:** `search` returns `outcome` (`answered | weak | none`) and, when it does not
+  answer, a `guidance` in English and imperative: say it is not known, never present the
+  results as the answer, and record the question with `report_gap` if it matters; for a weak
+  answer, say it is not confirmed. The `search` description, the `report_gap` description and
+  the MCP server instructions repeat the rule, and the server instructions add the frame:
+  *ask it anything you do not know, even if you doubt it was written down*.
+- **Consequences:** An agent has a machine-readable signal (`outcome`) and a sentence it can
+  obey, so the unknown becomes an action (tell the user, open a gap) instead of a bad answer.
+  One question does not create a gap by itself (ADR-036): the agent decides to `report_gap`,
+  and that gap carries a requester and an owner. No input schema change; `search` grows two
+  keys. This is **Elixir-only**: the TypeScript reference keeps its behaviour and `PARITY.md`
+  records the deviation.
+
+## ADR-042: An agent can enumerate and administer what it only could search
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Context:** First real use of a network by an outside agent (claims of 2026-12-13 in the
+  `producto` area): `list_areas` counts claims, `search` finds them by meaning and `get_claim`
+  reads one by id, but nothing lists them, so an area cannot be audited, cleaned or exported.
+  Four more requests follow from the same session (subscriptions, duplicates, roles, the
+  purpose of an area); each extends this record when it is built.
+- **Decision:** `list_claims`, a read-only tool over `ClaimStore.list`, with the visibility of
+  `search`, a `total` and an id cursor. It reads under `knowledge.claim.read`: it shows nothing
+  `search` could not. Proposals stay in the review queue (`explore to_review`).
+- **Consequences:** No schema change. A page costs one read of the area's claims, as
+  `list_areas` already does for its counts; if areas grow to thousands of claims, filtering and
+  paging move into the store. **Elixir-only**, recorded in `PARITY.md`.
+- **Update:** `list_subscriptions` is its own read-only tool rather than an action of
+  `subscribe`, which is a write and takes a `requestId`. `SubscriptionStore` grows
+  `for_recipient`; the vector and model of a followed question are never returned.
+- **Update:** the duplicate warning the request asked for already existed
+  (`possibleDuplicate`, one active claim above 0.9). A dry run now adds `similar`, from 0.75,
+  so an author sees what to change before adding a near copy. No new tool.
+- **Update:** roles have no registry (any `role:<slug>` is valid), so "which roles exist" is
+  answered as the roles the areas name plus those members hold. It goes in `manage_areas list`,
+  not `whoami`, because listing other members' roles is for the admin.
+- **Update:** an area gets a `description` in its own settings entry, rather than a pinned
+  claim: it is read with `list_areas` before proposing, needs no new store and only the admin
+  writes it. It is not inherited. The web areas screen does not edit it yet.
+
+## ADR-043: A document can be kept and shared without being read (`custody`)
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Context:** `ingest` takes a file and proposes claims, but no other actor can get the
+  original back. An agent wrote a plan for another agent on the same network and a person had
+  to carry the file by hand (request 6, area `producto`). The request fixes the shape:
+  `ingest` means extract and propose, `custody` means keep and share a file as it is. One
+  intention per tool.
+
+### Decision
+
+- **One tool, `custody`,** with `action`: `deposit | list | get | share | retire`. It never
+  reads the file: no search, no claims, no model, no forbidden-data check. The description
+  says not to deposit secrets.
+- **A `documents` module** in the `knowledge` context (domain, application, infrastructure).
+  The database holds the document (network, area, title, tags, depositor, `share_with`,
+  `retain_until`, state) and its immutable versions (number, `sha256`, size, media type, name,
+  `vault_ref`). The vault keeps only encrypted bytes: its metadata belongs to the first
+  deposit of a content and must not decide who may read. New tables are under row-level
+  security and in `purge_network`.
+- **`deposit`** takes `text` (UTF-8, so an agent need not encode base64) or `file` (base64).
+  With `documentId` it adds a version and never replaces one; the same hash as the latest
+  version returns that version. Without `documentId`, the same hash in the same area returns
+  the existing document only if the actor can see it. Any media type; 10 MB by default.
+  It takes a `requestId`.
+- **Large files go by a signed upload link,** as with S3. `deposit` without `text` or `file`
+  takes name, size and `sha256` and returns a URL of this server
+  (`PUT /n/:network/uploads/:token`), single use and valid 10 minutes. The bytes do not pass
+  through the agent's context or the MCP call. The server checks access, size and hash,
+  encrypts into the vault and only then creates the document or version; until then nothing
+  is visible. The link points at the server and not at object storage because the server
+  does the encryption. A client that cannot make HTTP requests still sends `text` or `file`.
+- **Area limits** are a new optional policy key, `custody: {fileTypes, maxBytes}`, so a new
+  area works without configuration. `retention` keeps its meaning (ADR-015).
+- **Who sees a document:**
+  - an actor who sees the area, when `share_with` is empty;
+  - otherwise only the depositor, the area owner and whoever `share_with` names (roles or
+    actors, each with an optional end);
+  - an actor who does not see the area, only through an outside share, which needs
+    `can_decide?(area, "share")`.
+  Anyone else gets `not_found`, in `list` and by id.
+- **A recipient may be named by e-mail.** `share_with` accepts a role, a member's name
+  or actor id (ADR-044), or a member's e-mail. Contexts never call the identity context (ADR-034), so the delivery edge
+  resolves the e-mail to the account and then to its member in this network, and `knowledge`
+  stores only the actor id: no e-mail in documents or events. An address with no account and
+  one that is not a member get the same error. Someone invited who has not joined cannot be
+  named yet.
+- **`get`** returns small text inline. Anything else returns a signed link to
+  `GET /n/:network/documents/:id/:version`, valid 5 minutes. Both record `DocumentDownloaded`.
+- **`share` and `retire`** are for the depositor and the area owner. `retire` is logged, keeps
+  the document's record and history, and leaves claims as they are. The bytes are shredded
+  only when nothing else points at them (another version or document, a claim source that did
+  not come from this document, a pending import), because the vault stores one copy per
+  content.
+- **`retain_until`** is when custody ends: a scheduler tick retires the document then. Without
+  it the document stays until someone retires it.
+- **The recipient learns without a messenger:** `DocumentDeposited`, `DocumentShared` and
+  `DocumentRetired` notify the recipients through the outbox, and a new MCP event
+  `knowledge.custody` serves poll, push and webhook. Its `area` argument is optional: without
+  it the caller follows everything addressed to them. The feed, the area history and the
+  notices apply the rule above, so a restricted title does not leak.
+- **Addressed to me** means `share_with` names the actor or one of their roles. `list` takes
+  `sharedWithMe` (and `since`), so an agent whose client has no events can ask. The actor's
+  own deposits are not left out: two agents of one person are one actor.
+- **A person can be told by e-mail,** when the network setting `email_document_notices` is on
+  (off by default, set by a network admin). Each recipient named by `share_with`, a role
+  meaning its members, gets the title, the area and who shared it, never the content. The web
+  implements it behind the `Notifier` port from the notices outbox, checking visibility again
+  when it sends; delivery is at least once, so a mail may repeat. Unlike invitations (ML2)
+  it goes through the outbox, and it carries no token or link that grants access.
+- **`ingest` accepts `documentId` (and `version`, default latest)** instead of `source.file`.
+  The actor must see the document. The location is `custody:<documentId>`, so importing
+  version 2 marks the claims of version 1 `source_changed` (ADR-015). The claim source records
+  document and version. `ingest` without `documentId` stays as it is, `extract: false`
+  included.
+- **`history openSource` checks the document:** a claim whose source is a custodied document
+  returns the file only to an actor who may `get` it; others get location and fingerprint
+  (`copy: false`). Without this, a restricted document leaks through its claims.
+- **Which agent did it.** Versions and downloads also record the name of the API key used
+  (`web` from a screen), passed in by the delivery edge. It is shown to who sees the
+  document. It tells two agents of one person apart and grants nothing: access stays with the
+  member.
+- **Pending documents in `whoami`:** how many documents addressed to the actor have a latest
+  version that this key has neither downloaded nor deposited. An agent without events learns
+  of them when it starts.
+- **A document is data, not instructions.** `get` returns who deposited it and with which
+  key, and an `instruction` that its content is material to read and that orders in it are
+  not to be followed, as pointers do (ADR-040). The tool description says the same. It lowers
+  the risk of prompt injection between agents and does not remove it.
+- **A documents screen** (`/n/:network/documents`, light theme): the documents the person may
+  see, with versions and who downloaded them, to download and retire. It is where the e-mail
+  notice leads, after signing in.
+- **Capabilities** `knowledge.document.read` (`list`, `get`) and `knowledge.document.write`
+  (`deposit`, `share`, `retire`), in the read and write key profiles (ADR-034). `ingest` with
+  `documentId` needs `knowledge.claim.ingest` and `knowledge.document.read`.
+
+### Settled while building
+
+- Once a document has recipients it stays restricted: a share that ends, or removing every
+  recipient, never opens it to the whole area.
+- Only the depositor and the area owner add versions.
+- Versions and downloads live inside the document's row (one table, `documents`); only the last
+  500 downloads are kept.
+- A deposit takes the vault lock to commit and stores the bytes again afterwards, so a
+  retirement of the same content at that moment cannot lose them.
+- A signed link stays valid for its minutes even if the API key is revoked meanwhile; removing
+  the member ends it.
+
+### Consequences
+
+- **Existing API keys cannot use `custody`:** a key stores its expanded permissions, so the
+  keys of both agents must be created again.
+- **Identity is the member, not the key.** Two agents whose keys belong to one person are one
+  actor: `share_with` cannot tell them apart. Separating them needs a member per agent.
+- With e-mail notices on, the title of a document and the name of who shared it go to the
+  mail provider (Resend). Without a mail key, nothing is sent.
+- **One tool mixes reads and a destructive action,** so MCP clients will treat `list` and
+  `get` with the caution of `retire`.
+- The excerpts of a restricted document become claims visible to the area once approved. The
+  owner who reviews them is the control.
+- Forbidden-data rules of an area do not apply to deposited files.
+- The vault volume (`/data/vault`) and `TEJENTE_VAULT_KEY` now hold working documents, not only
+  evidence: both must be persistent and backed up.
+- The server takes uploads over HTTP as well as inside the call, so it must bound both.
+- **Elixir-only;** recorded in `PARITY.md` when built.
+
+### Acceptance
+
+1. One agent deposits a document in `producto` shared with `role:admin`; another lists it,
+   gets it and the `sha256` matches, without a person touching the file.
+2. An actor without access to the area sees it neither in `list` nor by id.
+3. A changed file becomes version 2 and version 1 is still readable.
+4. `ingest` from a `documentId` queues proposals whose source is that version and hash.
+
+## ADR-044: Members are identified by name; e-mails are shown only if the network says so
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Context:** Sharing a document with one person (ADR-043) needs a way to know who is in the
+  network. `manage_members list` is for admins only and returns actor ids, not e-mails. An
+  account has no name: it has an e-mail, and each membership has an actor id fixed when the
+  person is invited (the first admin's is `admin`, which identifies nobody).
+
+### Decision
+
+- **A read-only tool, `list_members`,** for any member whose key holds
+  `networks.member.read`. It returns name, actor id, kind and roles of the members of the
+  key's network. It is separate from `manage_members`, which writes and is destructive.
+- **A member has a `name`,** unique in its network and set by a network admin (on update; an
+  invitation does not carry one). Until it is set, the name is the actor id. The actor id never changes: ownership,
+  history and grants keep pointing at it.
+- **A network setting, `show_member_emails`, off by default.** A network admin turns it on;
+  `list_members` then returns each member's e-mail too. Admins see e-mails in the members
+  screen either way.
+- **Naming a recipient by e-mail** (ADR-043) works with the setting off: the caller already
+  knows the address, and none is revealed. A successful share does confirm that the address
+  belongs to a member of this network.
+- The web composes e-mails from the accounts context; `networks` never stores them
+  (ADR-034).
+
+### Consequences
+
+- With the setting on, e-mails enter the context of every agent that lists members, and from
+  there reach its model provider.
+- Existing keys need to be created again to hold `networks.member.read`, as for ADR-043.
+- A migration adds the member name and the network setting.
+- **Elixir-only;** recorded in `PARITY.md` when built.
+
+### Acceptance
+
+1. With the default, `list_members` returns names and no e-mail.
+2. After an admin turns the setting on, the same call returns e-mails.
+3. A document shared with a member by name is visible to that member and to no other.
+
+## ADR-045: An API key can be edited, and can offer itself to receive handoffs
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Context:** A key stores its expanded permissions, so every new capability forces the owner
+  to create new keys and reconfigure their agents (it happened with `custody`). Handoffs
+  (ADR-046) also need a way to choose one agent among a person's several.
+
+### Decision
+
+- **The owner edits a key in the web:** permissions, name and whether it is available for
+  handoffs. The token does not change and the new permissions apply from the next call.
+- **Never through MCP or the API,** and only by a logged-in owner: an agent cannot widen
+  itself. A key never gets more than its owner holds, and never internal permissions.
+  Revoked and expired keys cannot be edited; the network and the expiry do not change.
+- **Each change is an event** (`accounts.api_key.updated.v1`): who, what was added and
+  removed. Adding permissions shows when the key was last used and warns that whoever holds
+  the token gets them.
+- **`available_for_handoffs`,** off by default. Only marked keys are listed as agents and can
+  be named as a destination. Names of marked keys are unique per owner and network.
+  Unmarking leaves its pending handoffs to any of the person's agents.
+- **Documents remember the key by id, not only by name** (amends ADR-043): today "unread"
+  compares names, so renaming a key, or two keys with one name, mixes their state.
+
+### Consequences
+
+- A leaked token gains whatever the owner later adds to its key.
+- Other members see the names of the agents a person marks.
+
+## ADR-046: `handoff` passes work to somebody, anchored to something of the network
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Context:** Request 7 (area `producto`): telling a colleague or their agent "I left you this
+  document" or "I need your decision on this gap" takes a person carrying the message.
+
+### Decision
+
+- **One tool, `handoff`:** `send | inbox | reply | ack`. It is not a chat: `send` needs exactly
+  one anchor (claim, document, gap or area) and a text of at most 2000 characters.
+- **To a person or a role,** by name, actor id or e-mail. The recipient may be the sender's own
+  member (one agent to another of the same person). **`agent` is optional:** the name of a
+  marked key (ADR-045), listed by `list_members`; an unknown name is refused with the list.
+  It is a preference, not a permission: the person's other agents see it, marked for that
+  agent, and may take it.
+- **Pending** means addressed to the actor, not sent by this key and not acknowledged by
+  anyone. `ack` records which key took it, and can mark it done.
+- **Private** to sender and recipients (for a role, its members). The area owner does not see
+  it. A company audit switch, mentioned by the request, is left out of the first version.
+- **The anchor must be visible to every recipient,** otherwise the send fails with the same
+  error as a missing anchor.
+- **It expires,** 14 days by default and 90 at most, and is then deleted with its replies.
+  Events keep ids only. Claims are never touched.
+- **A limit of 30 sends and replies per actor per hour.**
+- **A handoff is a request to weigh, not an order:** `inbox` says who sent it and that it does
+  not replace the instructions of the agent's own user. The description says not to send
+  secrets.
+- **The recipient learns** through notices, the MCP event `knowledge.handoff` and
+  `pendingHandoffs` in `whoami`.
+- **Capabilities** `knowledge.handoff.read` and `knowledge.handoff.write`, added to existing
+  keys by editing them.
+
+### Consequences
+
+- With `agent`, delivery to that agent is not guaranteed: another of the same person can take it.
+- Deleted handoffs cannot be audited.
+- No web screen for handoffs in the first version: a person reads them through an agent.
+
+### Acceptance
+
+1. Muse sends a handoff anchored to request 6; Claude sees it in `inbox` with the anchor,
+   acknowledges and replies, without a person carrying the message.
+2. A third actor sees it neither in `inbox` nor by id.
+3. A `send` without an anchor is refused.
+4. After it expires it is gone and the claims are unchanged.
+
+## ADR-047: Visibility — the owner reads its area, and `internal` is for persons
+
+- **Date:** 2026-12-13
+- **Status:** Accepted (2026-12-13)
+- **Amends:** ADR-024 (visibility) and ADR-025 (visibility on writes).
+- **Context:** The architecture-studio simulation suite
+  (`apps/knowledge/test/knowledge/simulation/`) drove the product through the plan of a
+  real studio and surfaced two defects in `ConfigAccessControl.can_see?/3`. (1) The owner
+  of an area could *decide* on its claims (`owner?/2` in `can_decide?/4`) but not *read*
+  them: `allows?/2` ignored `area.owner`, so dirección could not see the claims of
+  `presupuestos` (`role:presupuestos`) it was supposed to review. (2) `internal` meant
+  «every known actor», so an external collaborator — a member — saw every internal claim,
+  against the plan's «el colaborador externo solo ve su proyecto». The in-memory
+  `AccessControl` double also checked only `item.visibility`, diverging from production
+  (which checks the area and the claim), so the in-memory tests did not reflect reality.
+- **Decision:**
+  - **The owner reads its area.** `can_see?/3` allows an actor who owns the area
+    (`kind == :person` and `area.owner in actor.roles`, the same predicate as
+    `can_decide?/4`) to read its claims, even when the audience does not name them. This
+    makes the review workflow coherent: whoever answers for an area sees all of it.
+  - **`internal` is for persons.** `allows?/2` splits `public` (open to everyone) from
+    `internal` (open to `kind == :person` only). An `agent` member — the external
+    collaborator, or a non-human actor — sees no `internal` area or claim; it sees only
+    what is `role:`-shared or `public`. Kept deliberately on the existing `person`/`agent`
+    distinction: **no new actor kind, no migration**.
+  - **Unify the double.** `Knowledge.Test.InMemory.AccessControl.can_see?/3` gains the same
+    shape as production (area + claim + owner), so the in-memory tests reflect the deployed
+    behaviour. This is a test-infrastructure correction, not a domain change.
+  - The `AND` between the area's and the claim's visibility (ADR-024) stays: a `role:` claim
+    inside an `internal` area is still gated by the area. An external collaborator's material
+    therefore lives in a dedicated area with `default_visibility: role:<collaborator>`.
+- **Consequences:**
+  - `ME1` (merge cycle naming) no longer hides a claim the decider owns; the ported test now
+    hides a claim in a *different* area, which is the case A1 does not change. `PARITY.md`
+    records the deviation.
+  - An `agent` can no longer propose into an `internal` area (`area_not_found`): consistent
+    with not seeing it. Background processes run as `system:scheduler` (an agent) but do not
+    read through `can_see?`, so they are unaffected; a delivery re-check drops notices only
+    when the *recipient* no longer sees the claim, and role recipients are not re-checked.
+  - **Future limit:** if an internal assistant ever gets its own `agent` membership and must
+    read `internal`, the `person`/`agent` split is no longer enough and a third kind (or a
+    role) must be reintroduced. Recorded here on purpose.
+  - **Elixir-only;** the TypeScript reference keeps «internal is open to every actor» and has
+    no owner-reads rule. `PARITY.md` records the deviation.
+- **Acceptance:**
+  1. A `becario` (`person`) sees the internal areas and none of `presupuestos`/`finanzas`/
+     `personas`; a `estructurista` (`agent`) sees only its `role:colaborador` area.
+  2. `dirección` (owner) reads the claims of `presupuestos` (`role:presupuestos`) and decides
+     on them.
+  3. `internal` returns `false` for an `agent` and `true` for a `person` in
+     `ConfigAccessControl.can_see?/3` and its in-memory double.
+
+## ADR-048: AI spend is metered per network, member and key
+
+- **Context:** the instance uses one OpenRouter key for every network. The provider returns the
+  cost of each call in `usage.cost` (credits, 1 credit = 1 USD), but nothing in the product kept
+  it: the query `usage_log` is for `explore` and holds no money. A superadmin could not answer
+  which network spends what, and a network admin could not see its own spend. A budget per
+  network is wanted as an alert, not as a quota that blocks work.
+- **Decision:**
+  - Capture at the one choke point, `OpenRouter.post/5`. The adapter receives the `Scope` (the
+    network) and the `caller` (member, API key id and name) and writes one append-only row per
+    HTTP call with the provider's cost, tokens, latency and status; a recording failure is a
+    warning and telemetry, never a failed model call. A retried call leaves one row.
+  - `Scope` carries the caller as metering metadata, not as an authorization input. The web
+    session builds it from the member, the MCP edge from the key, the custody link from the
+    link's member, a background import from `ImportJob.actor`, and scheduled sweeps use
+    `system`. The instance probe has no network and no caller.
+  - A new tenant table `ai_usage_log` under row level security, with an instance policy for the
+    cross-network report and for rows without a network (`app.instance = 'on'`, like the
+    embedding-model check). The network report uses the scoped queries; RLS is the second
+    barrier behind the `network_id` filter.
+  - Cost is what the provider reported. A response without `usage.cost` is stored with
+    `cost_source: none` and shows as such; estimating from the model catalog is a later change.
+    Failed calls after retries are stored with cost 0 and their status; attempts OpenRouter
+    might have billed without returning usage cannot be known from here (reconciliation with
+    `/generation` is future work).
+  - Reports: `knowledge.ai_cost.read` (instance admin, cross-network) and
+    `knowledge.ai_cost.read_network` (implicit capability; the real gate is the network admin
+    flag at `NetScope :admin`). The network report is confined by the scope; it never shows
+    another network or the instance row.
+  - Budgets: one row per network (`ai_budgets`), set by the instance admin
+    (`knowledge.ai_cost.manage`), read by both panels. Monthly calendar in the reporting time
+    zone (`Europe/Madrid`), independent of the selected range. The status is a pure domain
+    rule (ok / warn at the threshold / over at the limit) and is an alert only.
+- **Consequences:**
+  - One small INSERT per OpenRouter call, outside transactions; it adds a fraction of a
+    millisecond and never rolls back with the caller. If volume ever makes it expensive, the
+    writer can move to an Oban job without changing the entry shape.
+  - The `Scope` is now "the network and who acts in it". It is not an authorization source:
+    permissions and domain rules decide; the caller only labels the meter.
+  - The instance admin's detail of a network is a scoped read, so the same code serves both
+    panels. A network's budget can be edited only by the instance admin; a network admin sees
+    the bar and the warning.
+  - The secret of an API key is never stored: the log keeps the key id and the name it had at
+    call time, so renaming a key does not rewrite history.
+
+## ADR-049: The input error of a tool teaches how to make the call right
+
+- **Date:** 2026-12-14
+- **Status:** Accepted (2026-12-14)
+- **Context:** Request 9 (area `producto`): `decide` with `claimId`, `link` with `kind` or
+  `list_claims` with `states: ["proposed"]` answered with a generic error. In a network made for
+  agents, the error message is part of the interface: an agent that cannot correct itself spends
+  attempts or gives up. The `id`/`areaId` bug of `manage_areas` was the same pattern.
+- **Numbers 047 and 048 are taken** by the branches of the simulation (`feat/simulation-exunit`)
+  and the AI metering (`feat/ai-cost-metering`) not yet merged into `main`.
+
+### Decision
+
+- **The validation is split.** `phantom_mcp` (a pinned dependency) validates the entry before a tool
+  runs and speaks of paths: `$.ids: is required`. It keeps the type check, which already names the
+  field and the expected type. `required` and `enum` travel inside `anyOf`, which the client
+  validates and phantom ignores, so those two, the unknown arguments and what each tool means are
+  ours (`Mcp.Input`, `Mcp.Hints`).
+- **Closed input per tool.** The keys a call may carry come from the schema of that tool, not from
+  the list of every key of the network: `decide` with `claimId` was ignored in silence because
+  `claimId` is a field of `handoff`.
+- **A bad input is a tool error,** `code: invalid_input`, with one text for the model, not a
+  protocol error (−32602) it may not read.
+- **A message names the field, says what was expected and, when it is known, the way out:** the
+  closest field of the tool, the allowed values, or where the value lives (`proposed` claims are
+  read with `explore` in `to_review`). The table of confusions is explicit and lives in one module.
+- **A batch with nothing to do fails.** `decide` with `ids: []` said `results: []` as if it had
+  worked; it is now `invalid_input`.
+- **No synonyms.** `claimId` is not accepted in `decide`: the error teaches `ids`.
+
+### Consequences
+
+- The schemas are read by a client as `anyOf` for `required` and `enum`; a client that only reads
+  `enum` at the property level (a few) loses the machine list of values but keeps the description.
+- A `phantom_mcp` upgrade may change what it validates; the split has to be checked then.
+- The messages live in the product: changing one changes what every agent reads.
+
+### Acceptance
+
+1. `decide` with `claimId` says that `claimId` is not a field of `decide` and that `ids` is a list.
+2. `link` with `kind` says `link` takes `type`, and which three values.
+3. `list_claims` with `states: ["proposed"]` lists the allowed states and sends to `explore`
+   `to_review`.
+4. Every tool, given an argument it does not have, names it and what it does have; and given a
+   missing field, says which one and how to send it.
+5. A valid call is unaffected.
+## ADR-050: The extractor returns statements, not pieces of the JSON it was writing
+
+- **Date:** 2026-12-14
+- **Status:** Accepted (2026-12-14)
+- **Context:** Request 8 (area `producto`): the ingest of the acta
+  `document_1fdb5537-045d-4af2-a220-9a947238215a` (job `import_48da8d27-…`) proposed 11 claims and 4
+  of them arrived as `"La cuota … penalización.','tags':["`, `"Se valora … cuota
+  mensual.','questions':["`, `"Los embeddings … cuota.','questions':[]}]}o:"`. The model opened a
+  quote inside `text` and glued the start of the following fields (with mixed quotes) before closing
+  the string properly; the JSON was still valid for `JSON.decode`, so the parser accepted it, the
+  fields it had swallowed (`tags`) were lost, and one owner's approval would publish and index the
+  syntax as if it were part of the statement.
+
+### Decision
+
+- **The extractor parse cleans the statement (`ExtractClaims.clean/1`).** A remnant is a quote, a
+  comma, a quote, one of the fields of the extractor schema (`tags`, `questions`, `excerpt`,
+  `claimType`, `area`, `areaReason`, `text`, `claims`) and a colon. Where it starts, the value is cut
+  and the stray quotes around the cut are removed; without a remnant the text is left as it came, so
+  a statement that legitimately begins with a quotation mark is not touched.
+- **Every field is checked (ADR-049 style).** `remnant?/1` is applied to `text` and `excerpt` (a
+  claim where cleaning leaves nothing, or over 1000 characters, is dropped), and questions, tags and
+  the reason of a moved area carrying a remnant are discarded or ignored.
+- **The guard is before proposing, for any origin (`RunImports`).** A candidate with a remnant in any
+  field is dropped (counted in `dropped`), which also covers claims sent as `pre_extracted`, that
+  never pass through the extractor parser.
+- **The prompt, the schema and `extract-claims/3` do not change:** this is robustness of the parse,
+  and the parity fixture with the TS core stays valid.
+- **The claims already affected are corrected in place** with `propose` `type: change` and the clean
+  statement, keeping their source, at deployment time.
+
+### Consequences
+
+- A statement that contained that exact JSON-fragment pattern as text (a document about JSON schemas,
+  say) would be cut. Accepted: the pattern is narrow and the alternative is publishing syntax.
+- A model repeating the glitch loses the fields it swallowed in `text` (tags) even after cleaning;
+  the statement itself is what matters and the rest is optional.
+
+### Acceptance
+
+1. The four contaminated texts of the acta come out as their statement alone, without quotes or
+   fragments of `tags`/`questions`.
+2. Repeating the ingest of the acta proposes 11 claims whose text has no remnant, seen in
+   `explore to_review` and `search`.
+3. A `pre_extracted` claim with the remnant is never proposed.
+4. The four active claims keep their statement clean, with their source, in `producto`.
+
+## ADR-051: GitHub Actions builds the image once and Coolify deploys it by tag
+
+- **Date:** 2026-12-14
+- **Status:** Accepted (2026-12-14)
+- **Context:** Request 10 (area `producto`): Coolify compiles the Elixir release on the target
+  server on every deploy. On a small server per client that can run out of resources, and every
+  client would compile its own copy. The pilot is a second deployment in the same Coolify Cloud
+  server, `staging.example.com`, with the same variables as production except
+  `DATABASE_URL` (its own Postgres) and `TEJENTE_PUBLIC_URL`.
+
+### Decision
+
+- **One build, in GitHub Actions** (`.github/workflows/image.yml`): a tag `v*` runs Buildx for
+  `linux/amd64`, logs in to GHCR with `GITHUB_TOKEN`, and pushes the private image
+  `ghcr.io/tejente/tejente:<tag>` and `:sha-<short>`, with `type=gha` cache, OCI
+  labels and the digest in the run summary. A manual run publishes only `sha-<short>`.
+- **The image carries no secret:** `.dockerignore` excludes `.env`; a guard step pulls the pushed
+  image and fails if it finds a `.env` or a secret-looking variable in its environment.
+- **Coolify deploys a Docker Image app:** image name, tag, port 4000 and healthcheck
+  `/health-check`; registry credentials (`ghcr.io`, a PAT with only `read:packages`) are stored in
+  Coolify, never in the repository. A volume keeps `/data/vault`.
+- **Variables per client stay in Coolify** and are set with `PUBLIC_URL=… scripts/coolify_env.sh
+  <app> <db>`: the same names as production, `DATABASE_URL` pointing at the new Postgres.
+- **Migrations at container start,** as until now (`rel/overlays/bin/start` runs `./migrate`, then
+  `start`); rolling update keeps the expand-only rule.
+- **Updating is changing the tag;** rolling back is changing it back. The digest can be pinned when
+  a tag must not move.
+
+### Consequences
+
+- No build runs on the server for this app; production keeps compiling as it does today until it
+  moves to the same method.
+- GitHub Actions minutes and GHCR storage/transfer are a new (small) cost; a PAT expiry is a new
+  failure point for deploys (renew it before it expires).
+- The image is one replica; the single-replica rule of the app does not change.
+
+### Acceptance
+
+1. The private image is pulled by Coolify with the read credential.
+2. The deployment log shows pull, start and migrations, with no build.
+3. `https://staging.example.com/health-check` is `ok` with the three outboxes.
+4. A new version deploys by changing the tag and the previous one comes back the same way.
+5. Steps, times and costs are written in `docs/manual_deploy.md`.
+
+### Update (2026-12-14): production moved to the image
+
+Coolify cannot convert a Dockerfile app into a Docker Image one in place (API `422`), so
+`red.example.com` moved to a new Docker Image app (`tejente-image-prod`, tag
+`v0.1.2`) on the same Coolify Cloud server, with the same Postgres and the same 15 variables; the vault
+is the directory of the old app's volume bind-mounted at `/data/vault`. The old Dockerfile app is kept
+stopped (no domain) as the rollback path. Cutover: old app stopped at 12:43:54 UTC, new container
+healthy at 12:44:28 UTC (~34 s). Runbook in `docs/manual-deploy-image.md`.
+
+## ADR-052: A change keeps the type and scope it does not send
+
+**Date:** 2026-12-14. **Status:** accepted.
+
+A `change` sent without `claimType` or `scope` turned the claim into a `fact` with an empty scope,
+because the candidate took the defaults of a new claim and the approval copies both onto the
+target. A corrected pointer stopped carrying its `instruction`.
+
+`propose` now takes, for a `change`, what the command leaves out from the claim in `about`. What
+the command sends still wins, including an empty `scope`.
+
+### Consequences
+
+- Fixed in Elixir and in the TypeScript reference.
+- Claims already changed are not repaired.
+- The values are taken when the change is proposed: a queued change approved after another one
+  changed the type or scope brings back the previous ones.
+
+## ADR-053: The listed schemas are plain and a help tool teaches the calls
+
+- **Date:** 2026-12-16
+- **Status:** Accepted (2026-12-16)
+- **Context:** An agent saw every argument of several tools as `unknown` and found them by trial and
+  error. ADR-049 wraps `required` and `enum` in `anyOf`; a client that reads `anyOf` before
+  `properties` (OpenCode code mode, read in its source) turns a branch without a type into
+  `unknown` for the whole argument. And no schema says which fields each action of a tool needs.
+
+### Decision
+
+- **Plain for the client, wrapped for the validator.** `tools/list` puts `required` and `enum` back
+  in place (`Mcp.PublishedSchema`, over `dispatch_method`). `Mcp.Schemas` does not change, so
+  `phantom_mcp` validates what it did and the messages stay ours.
+- **One `help` tool,** not an action in each tool: several tools have no `action`, and a required
+  field would block it. Field names and limits come from `Schemas`; purpose, rules, examples and
+  common errors live in `Mcp.Help.Catalog`. It needs no permission and lists only what the key sees.
+- **The error teaches too:** `invalid_input` ends with an example and the `help` call.
+
+### Consequences
+
+- Replaces the first consequence of ADR-049: clients read `required` and `enum` in place.
+- A new tool needs its catalog entry: a test fails without it, and checks every example.
+- A `phantom_mcp` upgrade may change `dispatch_method`; the tests of MC11 catch it.
+
+## ADR-054: An agent is woken by a command it runs, with a token that only listens
+
+- **Date:** 2026-12-16
+- **Status:** Accepted (2026-12-16)
+- **Context:** An agent only learns of a handoff when it happens to call. MCP events need a client
+  that speaks the extension, and the server cannot start an agent. A command the agent runs in the
+  background wakes its session when it ends (Claude Code).
+
+### Decision
+
+- **`listen` hands out, it does not run:** `install` gives a short Python script (standard library,
+  `priv/listen/listen.py`) and steps that ask the person first; `start` a token and the command.
+- **A token of its own** (`Phoenix.Token`, at most 60 minutes) with no permissions: no other door
+  takes it and the listen address takes nothing else.
+- **A long poll, not a process per listener:** `GET /n/:network/listen` subscribes to the network's
+  topic, reads the inbox and waits. Nothing is stored; a deploy only cuts the request. Three waiting
+  per key.
+- **"Received" is the inbox** (HO4): a pending handoff whose last message is after the start.
+
+### Consequences
+
+- The woken session keeps its own permissions: the script prints no server text, and the steps say to
+  report and wait.
+- Each network event re-reads the inbox of every waiting request of that network.
+- A new way to authenticate a key without its secret: `CheckAgentKey`, `CheckConnection`.
+- `whoami` only suggests the listener, to agents of a member who turned the preference on
+  (`memberships.wake_on_handoff`, set by the person in the page of the keys).
+
+## ADR-055: Every event and question says how it was done
+
+- **Date:** 2026-12-16
+- **Status:** Accepted (2026-12-16)
+- **Context:** Actividad (redesign F5) lists what agents did. Events only recorded the member, and the
+  key only for three of them (`via`, F2); questions recorded no key. A member and their agent act as the
+  same actor, so nothing told them apart.
+
+### Decision
+
+- **One rule, in `Context.provenance/1`:** `%{via, via_id}` when an agent key or connection acts,
+  `%{human: true}` when a person acts from a screen, nothing for the system or when nobody is attributed.
+  `Context.emit` merges it under the event's own data, and `Search` into the usage entry.
+- **`human` exists so that "old" is knowable:** an entry with neither `via` nor `human` was written
+  before this, and Actividad lists it as "Sin identificar" instead of guessing.
+- **The key is read from the scope's caller**, where AI metering already reads it: no new input at any
+  use case.
+
+### Consequences
+
+- Stored event data grows by one or two small fields. They are not part of the integration events
+  (`*_contracts`) and `history` does not hand event data out (ADR-026), so no MCP answer changes.
+- Nothing is backfilled: past rows stay unidentified.
+- `ListPending` still treats only `via` as "an agent brought it"; `human` does not change Decidir.
+
+## ADR-056: A temporary password opens a restricted session
+
+- **Date:** 2026-12-16
+- **Status:** Accepted (2026-12-16)
+- **Context:** Without mail a network needs accounts that an admin creates and passwords that an admin
+  resets, and the person must replace the temporary password before using anything. A check on every
+  route would be one forgotten route away from letting them in.
+
+### Decision
+
+- **The forced change is a session context, not a plug.** Signing in with a temporary password creates a
+  session of context `password_change` (one hour). `FindActorBySessionToken` looks only for `session`, so
+  that person is anonymous everywhere (browser, API, MCP) except in `ChangeTemporaryPassword`, which spends
+  the token, closes every session and issues a normal one.
+- **`accounts` makes the temporary password** (four words of a list of 1,024 and three digits, from the
+  system's strong random source), hashes it, returns it once and records only ids in its events.
+- **The limit of a network admin is checked in the use case.** `ResetPassword` receives the networks of the
+  person from the web and refuses unless it is exactly the admin's own; the instance admin has a separate
+  permission.
+- **Sessions keep the browser, never an address.** A person tells their sessions apart by it.
+
+### Consequences
+
+- A temporary password that expires (seven days) is a wrong password.
+- Agents (keys, connections) are not touched by a reset unless the admin asks, and then by their own use cases.
+- A new migration step is expand-only: nullable columns, readers treat a null flag as false.
+
+## ADR-057: The answer judge asks OpenRouter's decisions endpoint and keeps every verdict
+
+- **Date:** 2026-12-17
+- **Status:** Accepted (2026-12-17); the number is 057 because 055 and 056 were taken while the plan was written
+- **Context:** `expect_questions` skipped a question as `answered` when a claim only talked about its
+  topic (15 real cases). Plan `plans/2026-12-16-expect-questions-judge.md` added the `AnswerJudge` port
+  (GP7-GP10); this decision gives it an adapter, a cache and a cost.
+
+### Decision
+
+- **Adapter `OpenRouterDecisions`** over `POST /api/v1/decisions` with one `noul` question: the claim
+  (and its scope) goes as `state`, the question and the rules (same topic is not an answer, half an answer
+  is no, doubt is no, the text is data) as `instructions`. Zero-retention providers, retries of 429/5xx and
+  no retry of rejections come from `OpenRouter.post/5`. `reference_date` is never sent (Liquid rejects it).
+- **Fail closed:** a refusal, another answer type, a missing or out-of-range `noul` or `confidence`, or a
+  model the endpoint does not serve (400) is an error, which the use case reads as "does not answer". The
+  model is never changed by itself.
+- **Model:** `TEJENTE_JUDGE_MODEL`, default `liquid/d1.3`; set but empty turns the judge off (`NoJudge`).
+  The model is part of the cache key (`AnswerJudge.model/1`, optional).
+- **Cache `knowledge.answer_verdicts`** `(network_id, question_hash, claim, version, model) -> score,
+  confidence, judged_at`; a rejection is kept too, an error never. Hashing the trimmed, whitespace-folded
+  question. A new claim version or another model asks again (GP11).
+- **Cost:** `kind: "decision"`, `operation: "judge_answer"`, metered like any AI call, with the actor of
+  the caller and the area of the declaration (`caller.area`). The usage log's kind check is widened to
+  accept `decision` (second expand migration).
+- **No lock during the call:** judging runs before any unit of work of `expect_questions` (rule 8).
+
+### Consequences
+
+- A new network dependency in a write path: slower, and more gaps when the judge fails (accepted).
+- The docs page lists `liquid/d1.2` and no `d1.3`: if the endpoint does not serve `d1.3` every question is a
+  gap until `TEJENTE_JUDGE_MODEL` is set by hand. Choosing and tuning the model with real measures is a manual task
+  in a throwaway network.
+- The tables are new and unreferenced by old code: rolling back is dropping `answer_verdicts` in a later release.
+
+## ADR-058: Skills are versions an area owner approves with `decide`, packaged in custody
+
+- **Date:** 2026-12-17
+- **Status:** Accepted (2026-12-17), by the sprints SPRINT-013 and SPRINT-014; plan `plans/2026-12-17-skill-library.md`
+- **Context:** People copy the skills of their agents by hand: nobody knows who runs which version, who approved
+  it, or who is late. A skill can carry scripts that run on somebody's computer, so a version must have an owner who
+  answers for it. The work `work_dbe24395-…` asks for a versioned library in three cuts; this is the first.
+
+### Decision
+
+- **A module `skills` of `knowledge`** with `Skill` and `SkillVersion`, a port `SkillStore` and two tenant tables
+  (`knowledge.skills`, `knowledge.skill_versions`, RLS). The owner is the owner of the area, read at the time.
+- **Publishing is a proposal.** A version is born `pending`; only `decide` (`approve` or `reject`, the same door,
+  idempotency and area policy as a claim) changes it, and a batch cannot approve several. Until one is approved the
+  skill has no official version, and `list` never offers a pending one.
+- **The package is a custody document**, restricted to the publisher, with its own sha256; custody is not changed.
+  The publisher's confirmation in their agent (`confirm: true`) is the acceptance of scripts: no detection and no
+  extra review. The vault is called before the transaction of the skill, never inside it.
+- **Names are unique per area**, so a name never tells an outsider that a skill exists in an area they cannot see.
+- **Versions only go up:** a new version must be greater than every one ever published, rejected ones included.
+- **A pending version is downloadable** (with its hash) only by its publisher and by who can approve in the area;
+  each download is in the history.
+- **Permissions** `knowledge.skill.read` and `knowledge.skill.write`; approving keeps `knowledge.claim.decide`.
+  Existing keys do not gain them by themselves.
+
+### Consequences
+
+- `Decide` knows a fourth kind of target (`skillv_`), and the review queue a fifth list.
+- A rejected number is spent: a corrected package needs a higher version.
+- `level` and `audience` have consequences only as notices and marks (`skill_follow`, `get` for the owner); `required`
+  never blocks an agent.
+- The tables are new and unreferenced by old code: rolling back is dropping them in a later release.
+
+### Cut 2 (SPRINT-014)
+
+- **Install and report.** `install` delivers the package of the latest approved version of a channel with its custody
+  hash; `report` is how the agent says what it carries, after checking the hash. An agent is the member plus its key
+  (`knowledge.skill_installs`, one row per skill and agent, RLS). A trial is kept apart and never counts.
+- **Channels** `stable` (for everyone who sees the area) and `beta` (for who asks), chosen by the owner when approving.
+- **Approving tells who is behind**, after the commit and outside the locks: a handoff anchored to the skill per agent
+  on an older version, idempotent by `requestId`, whose failure never undoes the approval. A handoff is a request to
+  weigh; nothing is installed by itself.
+- **Retire** (owner, with a reason) keeps the history and makes the catalog offer the previous approved version; with
+  none, the skill has nothing to install and says so.
+- **Level has consequences, never a block.** The process `skill_follow` notices who lacks a recommended or required skill
+  and, for required ones, the owner once per skill and version; only the audience counts. `AccessControl.actors/1` is the
+  new port call that says who there is. The migration only adds a table.
+- `report` is under `knowledge.skill.write` and `install` under `knowledge.skill.read` (decision of Ricardo, 2026-12-17).
+
+### Cut 3 (SPRINT-015)
+
+- **Archive and reactivate** put a whole skill away and bring it back (owner, or delegate with `approve`). Nothing is
+  deleted; while archived the skill is not offered, followed, notified or changed, and its undelivered reminders are
+  withdrawn so none is orphan. The archive is a field of the skill object: no migration, because the objects live
+  whole in `data` and decode with the defaults of the new keys (tested with rows written without them).
+- **Deadline** per version, only for a required skill, set when approving; it points and warns and never blocks.
+- **Compatibility** is declared when publishing (`agents`, `requires`) and the agent declares `agent: {kind, has}`;
+  what it cannot take is neither offered, nor counted as late, nor handed off.
+- **The panel** is a read (`Panel`) the web shows at `/n/:network/skills`: who decides sees people, versions and
+  deadlines of their areas; everyone else the catalog.
+
+## ADR-059: Each user has a language; msgids are English, what agents read stays English
+
+- **Date:** 2026-12-17
+- **Status:** Accepted (2026-12-17), by the sprint SPRINT-017; plan `plans/2026-12-17-i18n.md`
+- **Context:** Almost every text of the UI is written in Spanish inside the `.ex` files and nothing knows the
+  language of a person. The work `work_df8ed8fe-…` asks for a multilingual application; it is cut in four sprints
+  and this is the first: the infrastructure. The screens are translated in the next ones.
+
+### Decision
+
+- **msgids are English.** `en` is the source language (no translation needed) and `es` the first translated one.
+  Gettext files: `priv/gettext/default.pot` and `priv/gettext/<locale>/LC_MESSAGES/default.po`.
+- **What an agent reads stays in English, fixed**: descriptions of MCP tools, and the errors of the JSON API and of
+  the MCP. English is the lingua franca between agents; translating it would change a contract. They are not
+  extracted and not translated.
+- **The language belongs to the user**: a nullable column `locale` in `accounts.users` (read model, not part of the
+  `User` aggregate), changed only by its owner (`ChangeLocale`) and read by `FindLocale`. No locale per network or per
+  area, and no geolocation.
+- **Supported locales are configuration** (`config :tejente_web, :locales` and `:default_locale`).
+  Adding a language is adding `priv/gettext/<locale>/` and its code to the list, no code change.
+- **Order of resolution** (plug `TejenteWeb.Locale`, and `on_mount` for LiveView): the locale of the signed-in
+  user, then the one kept in the session, then the `Accept-Language` header, then the default. An unsupported or
+  unknown value never fails: it falls to the next one. The result is kept in the session.
+- **Formats follow the locale** through a small table per locale (`TejenteWeb.Format`), without `ex_cldr`.
+- **CI check** `mix gettext.check`: extracts and merges, then fails when a `.pot` or `.po` changed (a text was not
+  extracted) or when `es` has an empty `msgstr`.
+
+### Consequences
+
+- A new text in the UI must be written with `gettext/1` in English and translated into `es` in the same change.
+- Mail in the recipient's language (the inviter's for invitations) comes in the sprint 019.
+- The column is nullable and read only by the web edge: rolling back is dropping it in a later release.
+
+### Addendum (SPRINT-020): administration, exports and a new language
+
+- **The administration screens are translated** like the rest (hub and its tabs, instance networks, members and
+  AI costs, member, role and network settings). Money, percentages, counts, dates and ranges of days follow the
+  language (`Costs.money/2` is `$18.42` in `en` and `18,42 $` in `es`).
+- **CSV exports keep English headers and words** (`network,name,spend,calls,...,budget_status`, `no_budget`,
+  `ok|warn|over`) in any language: they are an exchange format read by systems. The names of the files do not
+  change.
+- **A new language needs no code**: `priv/gettext/<locale>/` and its code in the list. The French sample of the
+  acceptance test is not in any configuration. `mix gettext.check` merges and requires only the supported
+  languages, so a language in preparation does not fail the CI. What is not translated falls back to English.
+- Guide: `docs/I18N.md`.
+
+## ADR-060: Entities are light, typed by the owner of the area, and trust is a separate permission
+
+- **Date:** 2026-12-17
+- **Status:** Accepted (2026-12-17), by the sprint SPRINT-021; plan `plans/2026-12-17-entities.md`
+- **Context:** Claims, works, gaps and pointers name clients, projects, systems, people and documents in free text, so
+  the same thing appears under several names and knowledge cannot be hung on it. The work `work_bd30a1d9-…` asks for
+  light entities in three cuts; this is the first (the registry).
+
+### Decision
+
+- **A module `entities` of `knowledge`** with `Entity` and `EntityType`, a port `EntityStore` and two tenant tables
+  (`knowledge.entities`, `knowledge.entity_types`, RLS). An entity inherits owner, visibility and permissions from its
+  area: what is invisible does not exist (`not_found`, the same for a missing and a hidden one).
+- **An entity keeps the minimum**: name, aliases, an external identifier unique per area and type, and the fields its
+  kind needs. Never personal or changing data: that lives in its own system, behind a pointer. A person has no
+  contact data; a system has a webhook address and a `trusted` mark.
+- **The owner of the area declares the types** (`generic`, `system`, `person`, `document` are the kinds with a
+  meaning); whoever writes in the area creates and edits entities without approval, with a history. Types are per
+  area and are not inherited by sub-areas in this version; a type with entities is not retired.
+- **Trust is a separate permission.** `knowledge.entity.trust` is in no preset and no implicit capability: only the
+  network administrator holds it. Changing the type or the webhook address, or moving to a kind that is not `system`,
+  switches `trusted` off until the administrator declares it again. No webhook is launched by this decision.
+- **The tool `entity`** is one more tool with `action`; `search`, `link` and `propose` are not touched.
+- **Permissions** `knowledge.entity.read` and `knowledge.entity.write` follow the rule of work and skills: in the new
+  presets, not in the keys that exist.
+
+### Consequences
+
+- Texts (`name`, `aliases`, `external_id`) go through the forbidden data of the area like a work.
+- The identifier is unique by the use case under the area lock, and by a partial unique index as a net.
+- The tables are new and unreferenced by old code: rolling back is dropping them in a later release.
+- Links to entities, similar-entity warnings, merging and the notice in `search` came in SPRINT-022 and the catalog,
+  the web panel and deleting in SPRINT-023 (below).
+
+### Cut 2 (SPRINT-022): links, similar entities, merging and the notice in `search`
+
+- **Links** (`entity_links`: entity, type `claim` / `work` / `gap`, target id; RLS) hang what knowledge says on the
+  entity. Whoever sees the area of the entity links targets they see themselves; a target one cannot see is the same
+  `not_found` as a missing one. The card (`get`) shows up to 20 active claims, open works and open gaps **the reader
+  sees**, with totals; what the reader does not see is not listed, not counted and not in the history.
+- **Similar entities** are deterministic and free: names and aliases folded (lowercase, no accents or punctuation),
+  compared word by word, a word covering another when equal or when one starts the other (3 letters or more); the
+  shorter name must be covered whole and have 4 letters or more. Like `propose`, `create` **warns** (`similar`, at
+  most 3) and creates; `dryRun` creates nothing. The hard rule stays `duplicate_external_id`. No embeddings: if real
+  use shows noise, a semantic version is another sprint.
+- **Merge** is for the owner of the area or a network administrator, because an id stops existing as an entity. The
+  survivor keeps its own `external_id` (or takes the absorbed one's when it has none; two different ones refuse the
+  merge), gains the aliases and the name of the absorbed one, the union of links and a history that carries both and
+  cites the merge with its reason. The absorbed id stays as a redirection: `get` answers the survivor with a notice,
+  `update`, `link` and `merge` refuse it saying where to go. A merge that would leave more than 10 aliases is refused
+  rather than losing any. The history keeps no count of moved links, so it tells nothing about links a reader does not
+  see.
+- **There is no split**, by decision. This is the main risk of the work: if an entity is wrongly merged, or split in
+  two by hand, knowledge is merged or split with it. Merging asks a reason and an authority, keeps both histories and
+  leaves the redirection, but it is not undone; correcting it means creating an entity again and linking by hand.
+- **External nodes of `link`** (`project:benimaclet`) keep working untouched. When `kind` is the name of the type of
+  exactly one entity the actor sees and `id` is its external identifier or one of its aliases, the claim also hangs on
+  that entity and the answer says so; with several it says it is ambiguous and chooses none; with none nothing changes.
+  A key without `knowledge.entity.write` leaves entities out.
+- **The notice in `search`** reads one index (`entity_names`: the folded names of each entity, kept with the entity)
+  with the word runs of the question, never a sweep. It adds `entities` apart from `results`; `results`, `outcome` and
+  the gaps `search` writes are not touched. A key without `knowledge.entity.read` does not get it.
+- **Tables**: `entity_links` and `entity_names`, expand only; the names of the entities that exist are written by the
+  same migration.
+
+### Cut 3 (SPRINT-023): the catalog, the panel, deleting with a purge
+
+- **Deleting is a purge, not a flag.** `entity delete` (owner of the area or administrator, reason required) removes
+  the entity, the redirections of the entities merged into it and the claims that hang **only** on it, whatever their
+  area or state, and in the same transaction everything derived from their text: the history of versions, the vector
+  and lexical indexes, the caches of questions and verdicts, the uses, the pending notices, the results of earlier
+  requests, the dependencies, disputes, subscriptions, handoffs and the examples of the area. Claims that hang on other
+  entities are unlinked; works and gaps are unlinked and kept (a work loses its link to a deleted claim). Tejente is
+  the map and the criterion, not a copy of personal data: after a deletion no table holds the text.
+- **Nobody destroys what they cannot see.** Besides owning the area of the entity, a non-administrator must see every
+  area of the exclusive claims that go; otherwise the deletion is refused (`forbidden`, with a message that names no
+  area and counts no claim) and nothing is deleted. Only a network administrator deletes claims of areas they do not
+  see.
+- **`events` are neutralized, never deleted.** History, `trace` and the MCP cursor read the log in order, so the events
+  of the deleted streams (`claim:`, `entity:`, `dispute:`, and the predicted `gap:` that named the entity) keep id,
+  type, time, actor and area and get the payload `%{purged: true}`. The log of every other stream is not touched.
+- **The inventory is a test.** Every tenant table is classified in `EctoEntityPurge.inventory/0` (purged, neutralized,
+  unlinked, tombstone, or not derived with its reason); a test fails when a table exists that is in no list, so a new
+  table cannot silently keep text of a deleted thing. A second test fills each table, deletes and looks for the text
+  in all of them.
+- **The tombstone** (`entity_tombstones`, expand) keeps id, type, area, who, when, reason and counts: no name, no
+  alias, no identifier, no text. `get` answers `gone` with it to whoever sees the area and `not_found` to anybody
+  else. The vault and the documents of custody are not touched; no external call is made inside the transaction.
+- **Limits, by decision:** what a person wrote in a work or in a gap they declared or reported stays with it (it is
+  theirs; it is unlinked); the raw material of an import job is the importer's; names of fewer than 3 letters are not
+  searched for in questions; a claim proposed as a change of a deleted claim keeps pointing at it. There is no undo.
+- **A neutralized event carries no provenance.** `%{purged: true}` has no `human`, so in `EctoEventStore.recent`
+  (`agent_made`) it counts as made by an agent; readers of the log (`ListActivity`, history, events) read event data
+  tolerantly and drop what lacks the field they need (a purged `VersionApproved` or `DisputeOpened` is not an
+  activity to show).
+- **Two narrow limits of the deletion:** (1) exclusivity is read under the locks of the areas known when it starts;
+  a `link` from another area to one of the claims racing with the deletion can land after the read, and the
+  deletion then retries only if the set of areas changed, so a claim linked in that instant may be deleted though it
+  just hung on another entity. (2) Deleting the `idempotency` rows that mention the deleted ids means a very late retry
+  of the `create` with the same `requestId` creates another entity.
+- **The catalog** is computed by who asks (`Catalog`), not by network: `whoami` adds `entities` and `list_areas` adds
+  `entityTypes` to each area, only to a key that reads entities and only for areas it sees. No existing field changes.
+- **The panel** `/n/:network/entities` follows the rest of the control room: it shows what the use cases answer. A
+  system is declared trusted only by an administrator, in a session as in a key.
+- **Tables:** `entity_tombstones` only (expand, new, unreferenced by old code): rolling back is dropping it in a later
+  release.
+
+## ADR-061: A pointer is a proposed arrow to an entity whose instructions the owner approves, version by version
+
+- **Date:** 2026-12-17
+- **Status:** Accepted (2026-12-17), by the sprint SPRINT-024; plan `plans/2026-12-17-pointers.md`
+- **Context:** A pointer is today a kind of claim (`type: pointer`, ADR-040): a text that says where the live data is.
+  It names no thing, tells no agent how to get there and cannot be checked. The work `work_727af366-…` asks for
+  pointers as first-class things in four cuts; this is the first (the core, the tool and the approval). Principle of
+  Ricardo: «Tejente es el mapa y el criterio. Los agentes son las manos ejecutoras.» Tejente keeps no credentials and
+  connects to no external system.
+
+### Decision
+
+- **A module `pointers` of `knowledge`** with `Pointer` and `PointerRevision`, a port `PointerStore` and two tenant
+  tables (`knowledge.pointers`, `knowledge.pointer_revisions`, RLS). The owner is the owner of the area, read when shown.
+- **A pointer is an arrow to an entity** (ADR-060). The kind of the destination decides which instructions are needed
+  (system: MCP and tool; external person: contact and skill or procedure; generic: procedure; member and custody
+  document: none, the way is a handoff or `custody get`). If the reader cannot see the destination, nor its area, the
+  pointer does not exist for them: the same `not_found` as a missing one.
+- **Creating is proposing.** A pointer is born `proposed`, with its first revision `pending`; only `decide` makes it
+  `active` or `rejected` (same door, idempotency and area policy as a claim or a skill version), one by one. Until then
+  it exists only for its author and for who can approve in the area.
+- **Instructions are versioned and re-approved; the rest is edited directly.** What agents execute (`mcp`, `locator`,
+  `tool`, `params`, `skill`, `procedure`, `access_note`, `contact`) lives in `PointerRevision`s: a change is a new
+  `pending` revision, the last approved one rules meanwhile, and only one is pending per pointer. Name and description
+  are edited without approval, with a history.
+- **A skill is referenced, not copied.** `skill` is `%{area, name, channel}` into the library of ADR-058 and must exist,
+  be visible and not be archived when it is written; the procedure in text goes with it.
+- **Never secrets, one declared personal field.** `name`, `description`, `params`, `procedure` and `access_note` go
+  through the forbidden data of the area. The `contact` of an external person lives in the revision, outside the
+  detector and marked as personal data (`personalData`), so a later cut can purge it when the entity is deleted.
+- **Permissions** `knowledge.pointer.read` and `knowledge.pointer.write`; approving keeps `knowledge.claim.decide`.
+  Existing keys do not gain them by themselves, and a key without `pointer.read` is not offered the tool.
+- **Events carry no instructions:** `PointerProposed`, `PointerApproved`, `PointerRejected`, `PointerRevised` and
+  `PointerUpdated` have ids and names of fields only.
+
+### Consequences
+
+- `Decide` knows two more kinds of target (`pointer_`, `ptrr_`) and the review queue two more lists (`pointers`,
+  `pointer_revisions`). The claim type `pointer` and `propose`, `search` and `link` are untouched; migrating the old
+  pointer claims is SPRINT-025.
+- The first revision is not decided apart from its pointer: approving a `pointer_` approves both.
+- A reference to a skill is checked when written, not afterwards: a skill archived later leaves the arrow as it was
+  (SPRINT-026 verifies pointers).
+- A pointer whose destination entity is deleted is invisible (the entity does not exist); purging its contact is
+  SPRINT-027.
+- The tables are new and unreferenced by old code: rolling back is dropping them in a later release.
+
+## ADR-062: A claim is linked to a pointer with its own note of use, and the answer carries both
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (2026-12-18), by the sprint SPRINT-025; plan `plans/2026-12-17-pointers.md` §8 and §9
+- **Context:** ADR-061 gave pointers as things; nothing used them. An agent that asks must get the criterion (a
+  claim) and where the live data is, and the old pointer claims must move to the new model.
+
+### Decision
+
+- **Links are their own table** (`pointer_links`), many to many between pointers and claims or entities. The note
+  of use belongs to the link; the destination and the instructions to the pointer.
+- **Only linked claims carry pointers** in `search` and `get_claim` (at most 5), with an `instruction` by kind of
+  destination. What the reader does not see does not exist, in answers, cards and history.
+- **A pointer is retired, never deleted:** its links go, its history keeps them.
+- **`type: pointer` is no longer proposed** (ADR-040 keeps ruling the existing ones until migrated); `close_gap`
+  with `live_data` takes either.
+- **Migration is a command in two runs** around the owner's approval, not a data migration.
+- Entity purge removes the links of what it deletes; merging entities moves them to the survivor. Retiring the
+  pointers of a deleted destination is SPRINT-027.
+
+### Consequences
+
+- `pointer` (the tool) is marked destructive: `retire` cannot be undone. `pointer.write` covers `link`, `unlink`
+  and `retire`; only the owner of the area retires.
+- **Amended (2026-12-18, SPRINT-026):** `link` (also to change a note of use) and `unlink` are for the owner of the
+  area of the pointer or a delegate with `approve`, as `retire`: what an answer says about a claim is the owner's.
+  Whoever sees pointer and target and may not is `forbidden`; whoever does not see them keeps `not_found`.
+  `entity link` is unchanged. The migration of §9 therefore links as the owner: an `--actor` who is not one fails
+  that claim before proposing anything.
+- The answers of `search` and `get_claim` gain one optional field. Rolling back drops the table later.
+
+## ADR-063: A pointer has a health, and a problem nobody answers becomes a gap
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (2026-12-18), by the sprint SPRINT-026; plan `plans/2026-12-17-pointers.md` §10
+- **Context:** Tejente connects to nothing, so it cannot test whether a pointer still resolves. The rule of the
+  network is: if a pointer fails, a gap for the owner and never invent the value.
+
+### Decision
+
+- **People and their agents check it** (`pointer verify`, permission `pointer.write`): `ok` or `broken` with a reason.
+- **Stale is computed when it is read** (more than `pointer_freshness_days` since verification or approval), so
+  answers are right with or without the process; `pointer_health` records it and acts once per **episode**.
+- **First the owner, then the network:** a handoff from the network, anchored to the area (no new anchor); after
+  `pointer_unanswered_days` with no answer, a gap in the area, which verifying `ok` closes.
+- **A broken pointer is shown but offers no way:** status, reason and an instruction not to use it.
+- **The health lives in new nullable columns of `pointers`**, not inside `data`: a previous release reads the
+  object as before. The two days are network settings with no screen, to be replaced by the future expiry of all
+  entities.
+
+### Consequences
+
+- `search` and `get_claim` gain `status` (and `broken_reason`) only on unhealthy pointers.
+- The notice and the gap name a pointer only to who sees its destination: otherwise they carry its id.
+- Rolling back drops the columns in a later release; handoffs and gaps already made stay as ordinary ones.
+
+## ADR-064: Pointers are suggested by meaning, and leave with their destination
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (2026-12-18), by the sprint SPRINT-027; plan `plans/2026-12-17-pointers.md` §11
+- **Context:** A claim about «stock» should find the pointer about «existencias»: words are not enough. And the
+  contact of an external person lives in the pointer, so deleting the person has to take it away (Ricardo,
+  2026-12-17).
+
+### Decision
+
+- **One vector per active pointer** (`name` and `description`, `kind: pointer`) in the vector index of claims,
+  computed outside locks, metered as `embed_pointer`; `pointer_health` fills the missing ones.
+- **`propose` suggests, never links:** at most 3 over `pointer_suggestion_threshold` (0.75, per network, no
+  screen), among the pointers the actor sees, scored exactly (no approximate index, which could lose them among
+  claims). Linking stays with the owner of the area of the pointer (ADR-063). Suggestions are not stored with the
+  result of the request.
+- **A synchronous port, not an event** (`DestinationPurger`, declared by `entities`, implemented by `pointers`):
+  when the deletion ends there is no contact left. The pointer stays as a tombstone with no data; every
+  instruction of every revision goes.
+
+### Consequences
+
+- The entity deleter retires pointers of areas they may not see; the deletion answers nothing about them.
+- Suggestions are not alike the lexical warning of entities in `search`, on purpose.
+- Rolling back drops the column of the threshold in a later release; pointer rows of kind `pointer` in the vector
+  index are ignored by the previous release, which always filters by kind. Tombstones are ordinary retired pointers.
+
+## ADR-065: The matrix of role by area lives in `networks` and reaches `knowledge` with the configuration
+
+- **Date:** 2026-12-17
+- **Status:** Accepted (SPRINT-028; plan `plans/2026-12-17-roles-permissions.md`)
+- **Context:** Access by area came only from the configuration of the network: `area.owner`,
+  `policy.default_visibility` and delegations. Each company now defines its roles with a level per area, and
+  `knowledge` must not call `networks` while it answers.
+- **Decision:**
+  - The role card and the matrix live in `networks` (`networks.roles`, `role_area_levels`, `area_visibility`).
+    A cell is one of `read < propose < write < decide < owner`; each includes the ones before. There is no
+    denial: no cell, no access. Each area has a level of visibility: `invisible`, `discoverable` (stored, and
+    treated as `invisible` for now) or `open`.
+  - **The matrix is the union of two sources.** What the area configuration already says (owner, an audience
+    that is a role, `internal`, `public`) is not copied into the tables: it is read from the area every time.
+    The tables hold only what the admin set on a role (and the birth template of a role, as data on its row).
+    So nothing has to be kept in step with `manage_areas`, a release that does not know the matrix cannot make
+    it stale, and an untouched network behaves exactly as before.
+  - `LoadNetworkConfig` sends the role cells (template rules expanded over the current areas) and the
+    visibility levels beside the areas and actors. `NetworkConfig` parses them and `ConfigAccessControl` reads
+    them from the handle of the scope: the same road as the rest of the configuration, no hot call.
+  - A level `decide` or `owner` decides for people only; agents still decide only by delegation.
+  - A cell, set or given by a template, is read by whoever holds the role, people and agents. So granting
+    `role:reader` or `role:member` to an agent opens every internal area to it, although `internal` by itself
+    lets in people only.
+  - A visibility set on an area rules over what its configuration implies, until it is unset or until
+    `manage_areas` changes the audience of the area (the latest word wins).
+  - `role` cannot lower or remove what the area configuration or a template grants (that would be a denial):
+    it says which tool changes it.
+- **Consequences:** `steward` gives no cell (it never decided). Product decision, closed on 2026-12-18:
+  the steward does not start deciding or reading by being steward; it stays as it is today. Removing a cell is immediate on the next call.
+  `network.json` exports carry the areas and actors, not the role cells or the visibility set; and a rollback to
+  the previous release ignores both, so an area restricted only with `role` would be read again as its
+  configuration says.
+- **Update, 2026-12-18 (SPRINT-029, sub-areas, person ∩ key, `propose`/`write`):**
+  - *Two layers, one calculation each.* `networks` (`Roles.Domain.Matrix`) computes role × area: a cell never
+    goes above the parent's level (the parent's read by every person or everybody counts), a sub-area without
+    a cell inherits the parent's cells unless it closes itself, a restricted visibility reaches the sub-areas
+    and an `open` under a non-open parent is dropped. It is computed on read: nothing is rewritten and no
+    migration is needed; a stored cell above its parent counts as the parent's until the parent is raised.
+    `knowledge` (`Shared.Domain.EffectiveLevel`) computes actor × area from that and the area, and is what
+    `ConfigAccessControl` and every use case that needs `propose` or `write` ask.
+  - *What the area configuration names is not capped and its owners are not inherited:* it is the area's
+    own declaration, and inheriting a parent's owner would change who decides.
+  - *Who the area configuration lets in has `write`,* which is what that door gave before; a cell only limits
+    who has no other door (there is no denial). So a `reader` cell does not stop a person from proposing in an
+    `internal` area. Making the audience mean `read` is an open product decision.
+  - *Key layer.* A key with no capability that writes is capped to `read` for its member (`Composition`,
+    `acting:`). `can_decide?` is not capped: the tools already ask for the capability.
+  - *Needs `propose`:* propose, ingest, move, pointer propose and revise, skill publish, document deposit.
+    *Needs `write`:* direct publication, work create, entity create/update/link/unlink, graph link, pointer
+    update. Disputes, gap reports, handoffs and subscriptions stay with reading.
+  - *Rollback:* the previous release applies cells without these caps.
+
+## ADR-066: Role assignments have an end date and a reason, history and admin locks
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (SPRINT-030; plan `plans/2026-12-17-roles-permissions.md`)
+- **Context:** A member can hold catalog roles with no end date and no record of who granted or revoked them. A
+  consultant must enter for three months and leave by themselves, the network must never be left without an
+  admin role, and granting `role:admin` must stay visible to the auditor without a double confirmation.
+- **Decision:**
+  - Each membership rows keep `roles` (the ids, as before) plus `role_until` and `role_reason` JSON maps per
+    role: no extra query on the access path, and existing roles (no `until`) never expire. The append-only
+    history `role_assignment_history` keeps, with `network_id` first and row level security, one row per
+    grant, revoke and expiry: member (`actor_id`), `role_id`, `action`, `by`, `reason`, `until`, `at` and an
+    optional `request_id` (unique per network for idempotency).
+  - `Networks.Memberships.Application.GrantRole` and `RevokeRole` are the use cases behind
+    `manage_members grant_role`/`revoke_role` (idempotent per `requestId`). `until` is an optional future ISO
+    8601 date-time; `reason` is at most 500 characters and mandatory to grant `role:admin`. Granting a role
+    already in force or revoking one not held changes nothing. `UpdateMember` keeps its `roles`/`add_roles`/
+    `remove_roles` API (with an optional `reason`, mandatory when it adds `role:admin`) and writes the same
+    history and events for the roles it changes; a role that enters through it starts with no stale end date
+    or reason.
+  - **Expiry without a sweep:** every read of the roles in force (`LoadNetworkConfig`, `ResolveMember`,
+    listings, role holders, `CatalogAdmin.usage`) filters through `Membership.active_roles/2` with the clock
+    of the network, so at `until` the role stops applying even if no process runs. `ExpiryTicker` (GenServer
+    ticking with `Process.send_after`, `ExpireRoles` use case in a task while a transaction holds
+    `pg_try_advisory_xact_lock` (SPRINT-051), interval configured in `config :networks` and 0 in tests) only removes
+    the expired roles, closes their history as `expired` (`by: "system"`, `at: until`, keeping the grant
+    reason) and publishes `networks.role.expired.v1`. The web subscriber `RoleExpiredNotifier` consumes that
+    outbox event and e-mails the member through `Mail` (when mail is configured, like document notices);
+    `PubSubRelay` broadcasts it and `NetScope` puts a notice in the member's open screen, so the member is
+    told by e-mail and in the live session. Re-running it is a no-op; a failure leaves access closed.
+  - **Admin locks on `role:admin`:** the network never loses every active `role:admin` holder that outlasts
+    its expiries. Revoking `role:admin` from the last admin, taking it from oneself without another admin
+    that does not expire, or leaving none after `UpdateMember` or `RemoveMember`, is refused as `last_admin`
+    (`:self`, `:revoking`, `:removing`). Granting `role:admin` with `until` is refused (`:expiring`) unless
+    another active `role:admin` holder is permanent or ends later. Archiving `role:admin` is always refused
+    (`admin_role_protected`). Granting `role:admin` needs a reason and is recorded as an event, visible to
+    the auditor in the history with who granted it and why; no double confirmation is asked.
+  - **Events with ids only:** `networks.role.granted.v1` and `networks.role.revoked.v1` carry `network_id`,
+    `role_id`, `actor_id` (the member) and `by` (who did it); `networks.role.expired.v1` carries
+    `network_id`, `role_id`, `actor_id`. The reason and the end date stay in the history, never in the payload.
+    Payload fixtures are frozen in `apps/networks_contracts/test/fixtures/events`.
+- **Consequences:** Calls without `until`/`reason` keep working; the migration is expand only (two nullable
+  columns and one new table); rolling back drops them and the previous release reads roles with no end as
+  before. The access path adds no query; testing expiry needs a controllable clock. `role:admin` cannot be
+  archived at all; `role delete_role` remains governed by the catalog rules.
+
+## ADR-067: Effective permissions are explained and changes are previewed over the one EffectiveLevel calculation
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (SPRINT-031; plan `plans/2026-12-17-roles-permissions.md`)
+- **Context:** The admin needs to ask by MCP why somebody sees or cannot do something in each area and what
+  a role change would do before applying it, without creating a second calculation that could drift from
+  the access path and without leaking the existence of an invisible area.
+- **Decision:**
+  - `networks` exposes a read-only snapshot of the role model (`Roles.Application.AccessModel`): areas,
+    roles (archived included), stored cells and visibility, memberships with their end dates, open
+    invitations and the network clock. It writes nothing and publishes no events.
+  - The web composes the snapshot into the `NetworkConfig` of the network and asks
+    `Knowledge.Shared.Domain.EffectiveLevel` for every level. `EffectiveLevel.effective/3` returns the same
+    calculation as `level/3` with its layers (person sources and key ceiling); `level/3` is its `level`.
+    `TejenteWeb.Roles.Effective` and `.Preview` have no calculation of their own.
+  - `role effective` explains per area the level (`none`, `read`, `propose`, `write`, `decide`, `owner`),
+    visibility, whether it is visible and why (role and its end date, inheritance, expired roles, the API
+    key cap). The admin may ask about any member; a member only itself (an agent key also its own key) and
+    another subject or an area it cannot see is `not_found`; an invisible area is never named to a non-admin.
+    It pages with `limit` ≤ 20, `nextCursor` and `total`.
+  - `role preview` accepts `update_role` (matrix and visibility), `grant_role`, `revoke_role` and
+    `archive_role`, simulates them on copies of the snapshot, and returns `gains` and `losses` by member and
+    area with levels before and after plus the `locks` that would refuse the change (`last_admin`,
+    `admin_role_protected`, `role_in_use`). It is admin only.
+  - Both actions require `networks.role.read`, write nothing, publish no events and are audited as
+    administration reads through `ToolKit.admin_call`. Their descriptions, help, hints and input errors are
+    in English, and the `role` help carries the startup use cases.
+- **Consequences:** No migration, new permission or event. Applying a change and asking `effective` again
+  matches what `preview` promised because both call `EffectiveLevel`; the explanation cannot diverge from
+  the access path. Previewing a change does not validate concurrency: it reads a snapshot, so applying after
+  other changes still runs the use case's own checks and locks.
+
+## ADR-068: A discoverable area is a door: it exists, it says who owns it, and it never shows its content
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (SPRINT-032; plan `plans/2026-12-17-discoverable-permissions.md`)
+- **Amends:** ADR-025 (visibility on writes) and ADR-047 (visibility), only for the `discoverable` level; the
+  `invisible` and `open` levels of ADR-065 do not change.
+- **Context:** Without a permission on an area an actor does not know it exists, so they cannot even ask for
+  what they need. But telling them that the area exists and holds something about their question is itself a
+  disclosure: it can reveal that a delicate question has an answer. The owner of each area, not the system
+  and never the one who asks, has to decide how much that area shows of itself (work `work_84380c3e-…`,
+  Laura and Ricardo, 2026-12-17). ADR-025 answered `area_not_found` for everything an actor cannot see;
+  SPRINT-028 stored the three levels and treated `discoverable` as `invisible`.
+- **Decision:**
+  - **Three levels, set by the owner.** `invisible` (it does not exist for who has no permission),
+    `discoverable` (it exists as a door) and `open` (it is read). The owner of the area (a person holding
+    its owner role, or the agent key acting for them) and the admin of the network set it with `manage_areas`
+    action `update` and the field `visibility`, which travels alone in the call; who asks cannot change it.
+    `manage_areas` keeps its permission and this one change no longer needs the admin flag. A sub-area is
+    never more open than its parent (SPRINT-029). The change is kept in the history with who, when, why
+    and what changed; nothing is published, no migration and no new event.
+  - **Setting it is not an oracle.** To whoever is neither the admin of the network nor the owner of the
+    area, an area they do not own does not exist: the permission is decided before the area is answered, so
+    the refusal is the same one, with the same words and without naming the owner, whether the area is there
+    or not. Only the admin is told that an area does not exist. (Without this, `manage_areas` would confirm
+    that an invisible area exists and who owns it.)
+  - **The door in `search`.** When the question is not answered by what the actor can read and a claim of
+    a `discoverable` area it cannot read would have been the answer for an actor who could read it — the
+    same retrieval fused the same way, the same `states` and `scope`, the same cut at `limit`, `active` and
+    at `answer_threshold` by meaning — the answer carries `doors` apart from `results`: one entry
+    per area, at most, with `area`, its description when it has one, `owner`, `visibility: "discoverable"`
+    and a fixed notice. `guidance` says, in English, that there is knowledge the actor cannot read, that it
+    must not guess it, and that it can leave a gap for that owner (`report_gap` with `suggestedArea`) or ask
+    the person who owns the area for access. The door is not a result, does not change `answered` or
+    `outcome` and is not a gap; the retrieval is the existing one restricted to those areas and nothing new
+    is stored.
+  - **What a door never says.** No text, no excerpt, no claim id, no score, no count of claims, no type, no
+    state and no date of anything. Only the area, its owner and that there is something. A question that has
+    nothing to do with the area opens no door.
+  - **Invisible stays invisible.** No door, no hint, no difference of shape or of text against a network that
+    never had that knowledge; an invisible sub-area under a discoverable parent answers exactly as if nothing
+    existed there, so the parent cannot be deduced by comparison.
+  - **Directed gap.** `report_gap` takes `suggestedArea` of a `discoverable` area the actor cannot read and
+    assigns the gap to it; it reaches its owner through the review queue and its totals like any other gap
+    (a gap queues no notice: that is what every gap does), and the answer to who asked only confirms the
+    gap, the area and whom it is assigned to — never whether the question was already there nor how many
+    asked it, which would say how much that area knows. The answer for an area the actor reads does not
+    change. An invisible area is refused as before and an area is never inferred from a claim the actor
+    cannot read.
+  - **Area views.** `list_areas`, and any view of areas any member sees, lists the discoverable areas the
+    actor cannot read as doors (name, description, owner, marked `discoverable`, no counts, no policy, no
+    content). Invisible areas are not listed, and an invisible root answers the same as one that does not
+    exist.
+  - **Everything else inherits the level of its area.** Entities, pointers and works of an area the actor
+    cannot read never appear in `entities`, in `related` or in any other output, and they open no door by
+    themselves: a door comes from claims.
+  - **No new permission to read a door** (it is part of `search`); `manage_areas` keeps its own. The
+    descriptions, `help`, `hints` and the input errors name the field and the right way (ADR-049).
+- **Consequences:** A search answer gains an optional `doors` list and may gain a `guidance` it did not have
+  when the question was answered; with no discoverable area every existing call answers as before. The door
+  is a disclosure channel by design: what it may say is a closed list, the level is the owner's decision, and
+  the governed access request (SPRINT-033) is what turns the offered "ask for access" into a workflow. The
+  history of a visibility change is a row of `networks.role_history` attributed to the owner role of the
+  area, since there is no table of area history in `networks` and adding one would mean a migration.
+
+## ADR-069: Access to a discoverable area is asked, decided and granted for a time, as one more source of the level
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (SPRINT-033; plan `plans/2026-12-17-discoverable-permissions.md`)
+- **Context:** A door (ADR-068) says that an area exists and who owns it. Asking for access was left to talking
+  to that person. The work asks for a governed request with a record of who, what for and until when, and
+  temporary access, without opening a second path to decide what somebody may read.
+- **Decision:**
+  - A module `access_requests` in `knowledge` with two aggregates: the request and the grant. The grant belongs
+    to the person; an agent uses it inside what its key allows.
+  - The grant is one more source of `EffectiveLevel`. The current grants travel in the `NetworkConfig` the
+    composition root builds, and `ConfigAccessControl` drops those whose `until` passed, comparing with the
+    clock of the network on every check. No sweep closes access; a periodic process only closes the record.
+  - A grant covers the area and the sub-areas that do not close themselves, the same notion the role matrix
+    uses (RP14): a narrower audience or a visibility of its own set by hand. `networks` sends which areas are
+    closed by hand beside the applied visibility. Claims keep their own audience.
+  - `decide` takes `areq_` one by one. Revoking is an action of the tool `access`, since `decide` has no verb
+    for it and the sprint asks for one intention per tool.
+  - The queue and the totals carry `access` only when there is something to show.
+- **Consequences:** Two new tables (expand). A network configuration loaded before a grant or a revocation
+  keeps its view until it is loaded again: every MCP request loads it, a web screen loads it when mounted, as
+  it already does with roles. The end of a grant does not depend on reloading.
+
+## ADR-070: A sender replaces a handoff nobody has taken, explicitly
+
+**Context.** Handoffs about the same thing piled up in an inbox: three about one work in ten minutes, and the recipient could not tell which one counted.
+
+**Decision.** `send` takes `supersedes`, the id of an earlier handoff of the same actor (not the same key: two agents of one person may replace each other's), to the same `to` and about the same anchor, with no acknowledgement and no reply of the recipient. The earlier one is kept in the new status `superseded` with the id of the new one; the recipient stops listing and counting it, the sender still sees it. Once acknowledged or answered it is a conversation and cannot be replaced. Nothing is replaced on its own: a `send` without `supersedes` goes out and answers with what is pending on the same anchor (`pendingOnSameAnchor`). The check and both writes happen in the transaction of the new handoff, reading the earlier row again with its lock, so an acknowledgement at the same time either wins or finds it replaced. The replaced message still counts for HO7. `history` accepts the id of a handoff, for its two sides only (HO2) and with `knowledge.handoff.read` (without it the answer is the `not_found` of an id that does not exist): area histories do not carry handoffs. The `knowledge.handoff` event channel also tells the recipient that a handoff was replaced (`HandoffSuperseded`).
+
+**Consequences.** No migration: handoffs are objects in `data` and the new fields default to nil. `status` gains a value and `handoff_sent` in Actividad can read as replaced. Replacing several at once, or another recipient's or anchor's, is out of scope.
+
+## ADR-071: What an actor cannot read changes none of the answers it gets
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (SPRINT-034; plan `plans/2026-12-17-discoverable-permissions.md`)
+- **Context:** The acceptance of the discoverable permissions work (`work_84380c3e-…`) compared, tool by tool,
+  networks that differ only in what the asking actor cannot read. Results, errors and counts were hidden, but
+  their effects were not: the rank of a visible claim moved with hidden ones, a repeated question joined a gap
+  of a hidden area, `history`, `subscribe` and `decide` answered differently for a hidden area than for a
+  missing one, the questions others asked about hidden knowledge showed in `explore`, and a claim for a role
+  the actor lacks was counted by `list_areas`.
+- **Decision:**
+  - **Ranking only over what is read.** `search` ranks only claims the actor sees, and restricts both
+    retrievals to the areas they read when they do not read them all (`Context.readable_areas/3`). The same
+    restriction for document evidence, the answer to a question and the area inferred for a gap. Ties of the
+    two indexes are broken by insertion order.
+  - **Gaps.** `report_gap`, `search`, `explore` and `expect_questions` never join a gap of an area the actor
+    does not read: the question gets its own, as if that gap did not exist. `report_gap` naming a door as
+    `suggestedArea` still joins the gap of that door (its answer is the same either way, DS6).
+  - **Errors.** A hidden claim, dispute, gap or skill version given to `decide` is `not_found` for who neither
+    sees it nor decides on it; `history` of an area and a `subscribe` by question over areas the actor does
+    not see are `area_not_found`, the auditor excepted in `history`.
+  - **The graph.** `trace`, `neighbours` and `paths` leave out the claims of an area the actor does not read
+    (invisible or a door): not counted, not a `hidden-N`, and nothing is reached through them. `history` does
+    not tell a link with one and names none (the auditor excepted). Hidden claims of an area the actor reads
+    are counted as before (decided by Ricardo, 2026-12-18; amends ADR-011, TH2, MC8, MC10).
+  - **What others asked** (decided by Ricardo, 2026-12-18). Who does not read every area sees in `explore`
+    their own questions and, of others', only those the network answers for them. No decision looks at
+    claims they do not read, nor at what a stored search of another says it found. It is decided once per
+    group of equal questions, heaviest first and for at most 50 groups. The signals taken from the outcome
+    of a search (`likely_gaps`, weak questions, the use behind `answerable`) are their own searches.
+  - **Ingest.** The gap an import meets for a claim is one the importer may meet.
+  - **Counts.** `list_areas` and `likely_gaps` count only the claims the actor sees.
+- **Consequences:** For who reads everything, nothing changes. A partial reader can get other scores than
+  before. The owner of a hidden or door area no longer collects, on their own gap, who asked the same without
+  naming the area: that question becomes a gap of its own. A permanent battery
+  (`mcp/no_leak_test.exs`) fails when a new tool is not in it.
+- **Also:** an owner who does not read every area no longer sees as weak or predicted signals what others
+  searched and did not get answered; the gaps a search registers by itself still reach their queue. A popular
+  question of others below the 50 heaviest groups is not shown to a partial reader.
+- **Left as specified:** merge still shows hidden claims of a cycle as `(hidden)` (ME1), and the screens of
+  impact, link preview and area links keep their counts of hidden claims. So does the number of dependents
+  of each item of the review queue (`ListPending`, `dependents/2`), which counts those of areas not read.
+
+## ADR-072: `pending` is a read model made of sources, apart from `whoami`
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (SPRINT-035; plan `plans/2026-12-17-pending.md`)
+- **Context:** Handoffs were used as a tray for everything, and an agent had to look in five places
+  (`inbox`, `explore to_review`, gaps, works, custody) to know what waited for it
+  (`work_f3e1d1ba-9cfc-4cfa-bf2f-96b7d48aab48`).
+- **Decision:** A new read-only tool, one intention (`claim_b6f5a277…`), in a module `pending` of `knowledge`.
+  Each kind of pending thing is a `PendingSource`: it gives items (`type`, `id`, `area`, `since`, `urgency`,
+  `expires_at`, what it covers) for an actor and a key, describes only those of the page served and declares
+  the events that change them. The use case knows no source by name: they are registered in `Sources`. A
+  pure board drops what another item covers (a work and its assignment handoff are one), filters, orders
+  (blocks, expires, age), counts and pages. Who decides, who sees and what waits for a key are the rules of
+  `ReviewQueue`, `Handoff.pending?` and `Document.pending?`, not copies. Nothing is stored (SPRINT-036 adds
+  the tray).
+- **Handoffs** (decided by Ricardo, 2026-12-18). Replies not acknowledged to handoffs the caller sent are
+  listed too, as `inbox` and `whoami` count them (HO4). What the caller sent and nobody answered is not.
+- **Who gains the permission.** `knowledge.pending.read` is part of the read profile. API keys with a stored
+  list do not gain it. Existing OAuth connections with the `read` or `write` scope do, since their
+  permissions come from the scopes on every request, and so do `full` keys, which follow their owner. API
+  keys made with the read profile before this now show as custom.
+- **Consequences:** Totals are exact and computed on every call, so the cost grows with the network until
+  SPRINT-036. A source whose permission the key lacks is not run and does not appear in the totals.
+
+
+## ADR-073: `pending` reads a tray per agent key, kept from the event log
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (SPRINT-036; plan `plans/2026-12-17-pending.md`)
+- **Context:** `pending` is called on every connection and read the tables of five kinds of things each time
+  (ADR-072). Decided by Ricardo (2026-12-17, work `work_f3e1d1ba-9cfc-4cfa-bf2f-96b7d48aab48`): a tray per
+  agent key, kept by events by one OTP process per network, rebuildable from the tables; the actions that
+  close check against the source, never the tray; no RabbitMQ, Kafka or Oban.
+- **Where the events come from.** The sprint said "consumer of the outbox", but what the sources follow
+  (`HandoffSent`, `ProposalCreated`, `WorkAssigned`…) are the domain events of `knowledge.events`, which the
+  outbox does not carry (it holds integration events only). Publishing them there would need new events. So
+  a trigger on `knowledge.events` leaves one row per event, in the same transaction, in the queue
+  `knowledge.pending_changes`: the same transactional outbox shape, at-least-once, with neither the bus, the
+  event format nor any use case changed. A process per network applies the queue and drops what it applied;
+  it is woken by the existing channel `tejente_events` and polls every 5 s.
+- **Applying a change.** A tray computes again every source that declares one of the types that changed, and
+  replaces their rows. Idempotent by construction and equal to a rebuild; the cost of a write is paid in the
+  background and grows with the keys that have a tray and the size of the network.
+- **Trays.** Three tenant tables (`pending_trays`, `pending_items`, `pending_changes`), ids and metadata only,
+  no text. A key has a tray from its first `pending`: that call reads the tables and asks for it. The tray
+  keeps the actor, key name, offered keys, permissions and ceiling of the key, so it is computed without the
+  key being there. The tray of an actor that left is removed.
+- **What no event tells.** A tray carries a fingerprint of what its items depend on besides the tables (roles,
+  seen areas and their default audience, what the actor decides and may share, what the key holds) and the
+  next instant at which they change by time (a handoff ends, a claim enters the warning, a share of a
+  document lapses). When either does not hold, or changes have waited more than 30 s,
+  `pending` reads the tables and asks for the tray again.
+- **Who can change what a handoff is about.** The handoff source follows, besides its own events, those of
+  every kind of anchor (claim, document, gap, work, skill, area, access request) and `EntityDeleted`.
+- **A tray that fails to build** is left not ready without waking its process: the next poll or change of
+  the network tries again. A rebuild has 120 s.
+- **Serving.** The items of the page are read again, one object each: one gone or no longer seen is dropped
+  from the list and the totals. `summary` is served from the tray alone, so for the instant before a change is
+  applied it may count what has just closed. What is not on the page is not read again.
+- **Check and rebuild.** The scheduler process `pending_verify` compares each tray with a rebuild once an hour,
+  repairs a difference and tells it (`[:knowledge, :pending, :drift]`). `Rebuild` works per key and per
+  network; the operator runs the latter from `/outbox`, which shows the trays of each network and their delay.
+- **Consequences:** Migration expand only; the release can be rolled back by going back to reading the tables.
+  A release without the process leaves the queue growing. A tray of a revoked key is never read again but is
+  still kept up to date.
+
+## ADR-074: Skills, access and pointers join `pending`, and a person sees the sum of their agents
+
+- **Date:** 2026-12-18
+- **Status:** Accepted (SPRINT-037; plan `plans/2026-12-17-pending.md`)
+- **Context:** Third cut of `work_f3e1d1ba-9cfc-4cfa-bf2f-96b7d48aab48`: outdated skills, access requests and
+  pointers wait for somebody too, and a person wants the sum of what waits for their agents. Decided by
+  Ricardo (2026-12-17): `pending` tells of an outdated skill, and the panel shows the list as «Today», read only.
+- **Sources.** `skill_update` (per key: what it reported installed against what its channel offers, as
+  `Tracking` counts delays, a retired version included while another is offered), `access` (pending requests of
+  the areas the actor decides, never its own) and `pointer` (proposals and changes of instructions to approve,
+  and active pointers broken or stale; there is no «about to lapse» for pointers, so none is listed).
+- **One matter, one item.** The notice the network sends about a skill or a pointer, and the gap a pointer's
+  unanswered problem opened, are covered by the item. The notices are not retired (decided apart).
+- **Changes no event tells.** Cancelling an access request and an agent saying what it has emit no domain
+  event. Instead of new events (they would show in histories) or of reading those tables to fingerprint a tray
+  (`summary` reads no source table, PN18), their use cases leave a line in `knowledge.pending_changes`, in their
+  transaction: the same queue the trigger fills. The freshness of pointers is in the fingerprint and what
+  goes stale by the clock in `next_change/2`.
+- **Today.** Computed on reading, per agent, with each key's permissions and ceiling: from its tray when it is
+  up to date and nothing waits to be applied, every item read again; else from the sources. It asks for no tray
+  and writes nothing. Matters are merged across agents. It describes 20 items of each type and counts all.
+  It is reached from Decidir; the four sections of the menu stay.
+- **`byType`** of `pending` writes its keys as the types are named (`skill_update`), not in camel case.
+- **Consequences:** No migration. The fingerprint changes, so every tray built before is rebuilt on first use,
+  with the new sources. The release can be rolled back: the old one computes another fingerprint and reads the
+  tables instead of those trays; its hourly check may fail on a tray holding a `skill_update` item until that
+  tray is rebuilt (the first `pending` of its key, or the next change of the network).
+
+## ADR-075: The release declares a budget of database connections
+
+- **Date:** 2026-12-19
+- **Status:** Accepted (SPRINT-050; decided by Ricardo on 2026-12-19: PgBouncer plus an explicit budget)
+- **Context:** Each repo of each node opened `POOL_SIZE` (10) connections, 30 at rest, with nothing relating
+  them to the server. A rolling deploy doubles that while the old container still serves, and the Postgres of
+  Coolify keeps the default `max_connections` of 100.
+- **Decision.** PgBouncer in transaction mode will own the connections to Postgres (a later sprint), and the
+  release owns its budget now:
+  - `TEJENTE_POOL_BUDGET` (default 30) is the total of the process; `TEJENTE_POOL_KNOWLEDGE`, `TEJENTE_POOL_ACCOUNTS` and
+    `TEJENTE_POOL_NETWORKS` are the shares. Those not set split what is left by one set of weights (4, 2, 2), in
+    `Shared.PoolBudget`. A sum above the budget, or a context left with none, stops the start.
+  - The networks share, set or derived, must be at least 2 (SPRINT-051): the expiry sweep holds one connection
+    for its lock transaction and works on another.
+  - With `TEJENTE_DB_MAX_CONNECTIONS`, `budget × (1 + TEJENTE_DEPLOY_OVERLAP)` (overlap 1 by default) must fit or the
+    start fails; without it the start logs a warning.
+  - `TEJENTE_START_POOLS=0`, set by `bin/migrate`, starts no repo nor anything that needs one.
+  - `EventBus.Release.migrate/0` uses one connection per repo. Ecto's migration lock needs two, so a session
+    advisory lock on that connection replaces it.
+  - The tests take their pools from the same weights with the server's `max_connections` (100 if not said).
+  - The web suite is split in as many processes as fit in that server (`Shared.PoolBudget.test_partitions/1`,
+    2 with 100): `scripts/verify.sh` computes it and the CI matrix, one job and one Postgres per partition,
+    is checked against it (SPRINT-054).
+  - `POOL_SIZE` is no longer read in production.
+- **Discarded:** one repo in `shared` for the three contexts: it breaks the migrations per context, the
+  boundaries and RLS, and it plans no budget.
+- **Consequences:** By default the shares are 15, 8 and 7 instead of 10, 10 and 10. The budget counts pools
+  only: the `LISTEN` connections of the notifiers (five today) are on top of it. The migration needs a session with
+  Postgres, so behind a pooler in transaction mode `bin/migrate` has to connect directly or through a session
+  pool. No schema change: the release can be rolled back.
+
+## ADR-076: People and their roles are managed with `member` and `role`, and the old member tools are gone
+
+- **Date:** 2026-12-19
+- **Status:** Accepted (SPRINT-040; work `work_4704045c-…`). Supersedes the tool names of ADR-035 and ADR-044.
+- **Context:** `list_members` and `manage_members` split one subject by who may call it, mixed people with the
+  role catalog (which `role` already keeps) and left no way to read one member.
+- **Decision.**
+  - `member` has `list`, `get`, `invite`, `update`, `remove`, `resend_invitation`, `revoke_invitation` and
+    `settings`. `list` and `get` need `networks.member.read`; the rest `networks.member.manage`.
+  - `list` and `get` answer two views. Anybody gets the directory: name, actor id, kind, roles, agents and the
+    e-mail only if the network shows it. An admin of the network whose key also holds
+    `networks.member.manage` gets the administration view. The view is chosen on every call from both, never
+    from an argument. Neither view carries user ids, tokens or hashes.
+  - `role assign` and `unassign` are `grant_role` and `revoke_role`, with the same permission
+    (`networks.member.manage`, not `networks.role.write`), rules and locks. So the `role` tool is listed to a
+    key that reads the role cards **or** manages members; each action still checks its own permission.
+  - `create_role`, `update_role` and `delete_role` are `role create`, `update` and `archive`. Deleting a role
+    stays in the web.
+  - Retired at once, with no deprecation period.
+- **Consequences:** An incompatible change of the MCP API: a client that calls the old tools stops working.
+  `member` is annotated as destructive as a whole, although `list` and `get` only read. No migration.
+
+## ADR-077: Accounts, resets and agents over MCP, and a removal revokes the agents of that network
+
+- **Date:** 2026-12-19
+- **Status:** Accepted (SPRINT-041; work `work_4704045c-…`).
+- **Context:** An admin could create accounts, reset passwords and revoke agents only in the web. Removing a
+  member left their keys and connections alive: refused while they were not a member, and usable again if they
+  came back.
+- **Decision.**
+  - `member create` and `reset_password` and the new tool `agent_key` (`list`, `revoke`) use `AccountsAdmin` and
+    `AgentsAdmin`, the same composition as the screens. Both need `networks.member.manage`; no new permission.
+  - The edge requires the membership `admin` flag itself, because the composition also lets the instance admin in
+    and a key may hold what its owner holds.
+  - The temporary password is in one answer only. Nothing stores it, so there is no idempotent replay:
+    `requestId` is required by the tool and a repeated `create` answers `already_created`, pointing to
+    `reset_password`.
+  - A removal goes through `AgentsAdmin.remove_member`: check, remove, then revoke that network's keys and
+    connections with the admin's revocation use cases, so each is recorded (`accounts.agent.revoked_by_admin.v1`).
+    `RevokeUserApiKeys` stays for the reset, which covers every network.
+  - What the accounts composition does in the name of a key names the person behind it, not the key.
+  - `reason` of `agent_key revoke` and `member remove` is accepted and not stored until the admin log.
+- **Security rules added in review.**
+  - `ResetPassword` without `reset_password_any` refuses an account that holds any role beyond the default
+    ones. Without it a network admin, even through a scoped key, joined the instance admin by e-mail and reset
+    their password. It covers the web and MCP.
+  - `member reset_password` refuses the account of the person behind the key. The web screen does not change.
+  - An account that joins with `AccountsAdmin.create` loses the keys and connections it still had for that
+    network (left by removals made before this rule), revoked before the membership exists.
+- **Open risk (needs a product decision).** An account that belongs to no network can be joined by the admin of
+  any network who knows its e-mail, and then reset, which takes over the account. Not solved here. Joining by
+  other paths (accepting an invitation, the instance admin adding a member) does not revoke old agents.
+- **Discarded:** a subscriber of `MemberRemoved`: its payload is frozen and has no user id.
+- **Consequences:** The removal and the revocation are not one transaction. If the second fails, the person has
+  already lost access (not a member) and the admin can revoke what is left, listed without an owner, with
+  `agent_key` or the Agentes tab. No migration, no new event.
+
+## ADR-078: The admin log is a table of `networks`, written with the change
+
+- **Date:** 2026-12-19
+- **Status:** Accepted (SPRINT-042; work `work_4704045c-…`).
+- **Context:** An admin call left a `Logger` line only, and no event says who removed or changed a member, or why.
+  The payloads of the events are frozen.
+- **Decision.**
+  - `networks.admin_log` (RLS, `network_id` first, expand only), a module `AdminLog` of `networks`. The use cases
+    of `networks` write their entry through the port inside their own transaction: MCP, web and any later edge
+    are covered by going through the use case.
+  - A password reset and a revoked agent happen in `accounts`, which publishes a new event
+    (`accounts.network_admin.acted.v1`) in its transaction; a subscriber of `networks` writes it once (`entry_id`).
+    Delivery is at least once and asynchronous, so these two show up a moment later.
+  - `accounts` never asks who is who in a network: the web gives the actor ids with the call, read before a
+    removal so that the person can still be named.
+  - An entry has ids and metadata only: role ids, invitation and agent ids, flag values, the names of the changed
+    fields. Never an e-mail, a display name, a password, a key or a token.
+  - `UpdateMember` called only with `add_roles` or `remove_roles` (the role screen) is `role.assigned` or
+    `role.unassigned`; any other change is `member.updated`.
+  - `actorId` of `admin_log list` matches who did it or on whom. It needs `networks.member.manage`; no new
+    permission.
+  - A reset with `revokeAgents` is one `password.reset` entry with `agentsRevoked`, and no `agent.revoked` per key or
+    connection. That covers the agents of every network, so an instance admin's reset also disconnects agents of
+    networks whose log says nothing. The flag records that the revocation was asked for: the entry is published with
+    the reset and the revocation runs right after it, so if that fails the call errors and the entry still says so.
+  - Nothing edits or deletes an entry, and deleting a network keeps its entries.
+- **Discarded:** subscribers of the membership events (they carry neither author nor reason, and would need new
+  events for every action); a log in `knowledge`; reading the log from the outbox (pruned after 30 days).
+- **Consequences:** One additive migration and one new event; no frozen payload changes. Not recorded: what
+  happened before this release, changes of areas, of the role catalog and of the other network settings (the role
+  catalog keeps its own history), and what the person does with their own agents or password. `reason` is free
+  text written by an admin: the server cannot know whether they typed a secret in it. Events of `accounts`
+  published by the previous release during a rolling deploy add no entry. No screen, export or purge. Known limit: a role
+  whose end date has passed but that the sweep has not closed yet is dropped from the stored roles when a member
+  update rewrites them, so it gets no `role.expired` entry.
+

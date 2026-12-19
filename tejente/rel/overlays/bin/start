@@ -1,0 +1,6 @@
+#!/bin/sh
+# Entry point of the container: migrates every context, then starts the release in the foreground.
+set -eu
+cd -P -- "$(dirname -- "$0")"
+./migrate
+exec ./tejente start

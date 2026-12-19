@@ -1,0 +1,1032 @@
+defmodule TejenteWeb.WorkLive do
+  @moduledoc """
+  Trabajo (request 17, WK13–WK15, mock-up `design/work-mockup.html`): the list and the board of the works of
+  the areas the member sees, and the detail of one work with its actions. Everything goes through the
+  `work` use cases, the same ones the MCP tool uses, so the rules (who changes, who assigns, forbidden data,
+  suspended network) are those of the core; the buttons only follow them to be shown when they will work.
+  """
+  use TejenteWeb, :live_view
+
+  alias Tejente.Knowledge.Handoffs.Application.Inbox
+  alias Tejente.Knowledge.Subscriptions.Application.ListAreas
+  alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
+  alias Tejente.Networks.Memberships.Application.ListDirectory
+  alias TejenteWeb.{Cajetin, Format, Net, WorkView}
+
+  @filters ~w(q area estado quien prio vista)
+  @page 20
+
+  @impl true
+  def mount(%{"network" => network}, _session, socket) do
+    {:ok,
+     socket
+     |> assign(
+       page_title: gettext("Work"),
+       base: "/n/#{network}/work",
+       dialog: nil,
+       error: nil,
+       info: nil,
+       work: nil,
+       handoffs: %{},
+       works: [],
+       total: 0,
+       overdue: 0,
+       cursor: nil,
+       board: %{},
+       creating: false,
+       created: nil,
+       form: blank_form(),
+       errors: %{},
+       names: %{},
+       open: nil,
+       now: DateTime.utc_now(),
+       areas: areas(socket),
+       filters: %{},
+       can_write: writable?(socket)
+     )
+     |> people()}
+  end
+
+  @impl true
+  def handle_params(%{"id" => id}, _uri, socket),
+    do: {:noreply, socket |> assign(dialog: nil, error: nil, info: nil) |> load_detail(id)}
+
+  def handle_params(params, _uri, socket) do
+    filters = params |> Map.take(@filters) |> Map.reject(fn {_, v} -> v in [nil, ""] end)
+    creating = socket.assigns.can_write and (params["nuevo"] == "1" or socket.assigns.creating)
+
+    socket =
+      assign(socket,
+        filters: filters,
+        work: nil,
+        open: nil,
+        error: nil,
+        info: nil,
+        created: nil,
+        creating: creating
+      )
+
+    {:noreply, load_list(socket)}
+  end
+
+  @impl true
+  def handle_info({:network_changed, _}, socket), do: {:noreply, reload(socket)}
+  def handle_info(_message, socket), do: {:noreply, socket}
+
+  defp reload(%{assigns: %{work: %{id: id}}} = socket), do: load_detail(socket, id)
+  defp reload(socket), do: load_list(socket)
+
+  # Who can be assigned: the members of the network, by name.
+  defp people(socket) do
+    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
+
+    case ListDirectory.run(input) do
+      {:ok, %{members: members}} ->
+        assign(socket, names: members |> Map.new(&{&1.actor_id, &1.name}))
+
+      _ ->
+        socket
+    end
+  end
+
+  # ---------------------------------------------------------------- list and board
+
+  defp load_list(socket) do
+    if socket.assigns.filters["vista"] == "tablero",
+      do: load_board(socket),
+      else: load_page(socket, nil)
+  end
+
+  defp load_page(socket, cursor) do
+    cmd = search_cmd(socket.assigns.filters, socket.assigns.member.id)
+    cmd = if cursor, do: Map.put(cmd, :cursor, cursor), else: cmd
+
+    case Net.run(socket, :work_read, &Search.run/3, cmd) do
+      {:ok, %{works: works, total: total, overdue: overdue} = result} ->
+        next = result[:next_cursor]
+
+        shown = if cursor, do: socket.assigns.works ++ works, else: works
+
+        assign(socket,
+          works: shown,
+          total: total,
+          overdue: overdue,
+          cursor: next,
+          now: DateTime.utc_now()
+        )
+
+      {:error, error} ->
+        assign(socket, works: [], total: 0, overdue: 0, cursor: nil, error: Net.message(error))
+    end
+  end
+
+  defp load_board(socket) do
+    base = search_cmd(socket.assigns.filters, socket.assigns.member.id)
+
+    board =
+      for {key, states} <- [
+            open: [:open],
+            in_progress: [:in_progress],
+            blocked: [:blocked],
+            closed: WorkView.closed()
+          ],
+          into: %{} do
+        case Net.run(socket, :work_read, &Search.run/3, Map.put(base, :states, states)) do
+          {:ok, %{works: works, total: total}} -> {key, %{works: works, total: total}}
+          _ -> {key, %{works: [], total: 0}}
+        end
+      end
+
+    assign(socket, board: board, now: DateTime.utc_now())
+  end
+
+  defp search_cmd(filters, me) do
+    %{limit: @page, states: states(filters["estado"]), sort: :due, with_overdue: true}
+    |> put(:text, filters["q"])
+    |> put(:areas, filters["area"] && [filters["area"]])
+    |> put(:assignee, filters["quien"] == "yo" && "me")
+    |> put(:author, filters["quien"] == "mios" && me)
+    |> put(:unassigned, filters["quien"] == "nadie")
+    |> put(:priority, filters["prio"] && String.to_existing_atom(filters["prio"]))
+  end
+
+  defp put(cmd, _key, value) when value in [nil, false, ""], do: cmd
+  defp put(cmd, key, value), do: Map.put(cmd, key, value)
+
+  defp states(nil), do: WorkView.standing()
+  defp states("todos"), do: WorkView.states()
+  defp states(state), do: [String.to_existing_atom(state)]
+
+  defp areas(socket) do
+    case Net.run(socket, :area_read, &ListAreas.run/3, %{depth: 5}) do
+      {:ok, areas} -> flatten(areas)
+      _ -> []
+    end
+  end
+
+  defp flatten(areas),
+    do: Enum.flat_map(areas, &[&1.id | flatten(Map.get(&1, :children) || [])])
+
+  # ---------------------------------------------------------------- detail
+
+  defp load_detail(socket, id) do
+    case Net.run(socket, :work_read, &Get.run/3, %{id: id}) do
+      {:ok, work} ->
+        assign(socket,
+          work: work,
+          handoffs: handoffs(socket, id),
+          now: DateTime.utc_now(),
+          page_title: work.title
+        )
+
+      {:error, error} ->
+        socket
+        |> assign(work: nil, error: Net.message(error))
+        |> push_patch(to: socket.assigns.base)
+    end
+  end
+
+  # What each assignee did with the handoff of this work: only what the member took part in.
+  defp handoffs(socket, id) do
+    case Inbox.run(socket.assigns.deps, socket.assigns.member.id, %{limit: 50}) do
+      {:ok, %{handoffs: handoffs}} ->
+        for %{anchor: %{id: ^id}, to: to, pending: pending, status: status} <- handoffs,
+            # a replaced one says nothing about whether the assignee took it (HO11)
+            status != :superseded,
+            into: %{},
+            do: {to, pending}
+
+      _ ->
+        %{}
+    end
+  end
+
+  defp writable?(socket), do: Net.can?(socket, :work_write) and not socket.assigns.read_only
+
+  defp owner?(socket, work), do: work.area in socket.assigns.me.decides
+
+  defp manager?(socket, work),
+    do:
+      writable?(socket) and
+        (work.author == socket.assigns.member.id or socket.assigns.member.id in work.assignees or
+           owner?(socket, work))
+
+  defp assigner?(socket, work),
+    do: writable?(socket) and (work.author == socket.assigns.member.id or owner?(socket, work))
+
+  # ---------------------------------------------------------------- events
+
+  @impl true
+  def handle_event("filter", %{"f" => params}, socket) do
+    query = params |> Map.take(@filters) |> Map.reject(fn {_, v} -> v in [nil, ""] end)
+    {:noreply, push_patch(socket, to: socket.assigns.base <> query_string(query))}
+  end
+
+  def handle_event("view", %{"vista" => vista}, socket) do
+    query = Map.put(socket.assigns.filters, "vista", vista)
+    {:noreply, push_patch(socket, to: socket.assigns.base <> query_string(query))}
+  end
+
+  def handle_event("toggle", %{"id" => id}, socket),
+    do: {:noreply, assign(socket, open: if(socket.assigns.open != id, do: id))}
+
+  def handle_event("more", _params, socket),
+    do: {:noreply, load_page(socket, socket.assigns.cursor)}
+
+  def handle_event("new", _params, socket),
+    do: {:noreply, assign(socket, creating: socket.assigns.can_write, created: nil, errors: %{})}
+
+  def handle_event("new_cancel", _params, socket),
+    do: {:noreply, assign(socket, creating: false, errors: %{}, form: blank_form())}
+
+  def handle_event("create", %{"w" => form}, socket) do
+    socket = assign(socket, form: form, errors: %{}, error: nil)
+
+    with :ok <- required(form),
+         {:ok, due} <- due(form["due"]) do
+      create(socket, form, due)
+    else
+      {:error, errors} -> {:noreply, assign(socket, errors: errors)}
+    end
+  end
+
+  def handle_event("dialog", %{"d" => d}, socket),
+    do: {:noreply, assign(socket, dialog: String.to_existing_atom(d), error: nil)}
+
+  def handle_event("dialog_close", _params, socket),
+    do: {:noreply, assign(socket, dialog: nil, error: nil)}
+
+  def handle_event("move", %{"to" => to}, socket),
+    do: change(socket, %{state: String.to_existing_atom(to)}, gettext("Done."))
+
+  def handle_event("block", %{"block" => %{"reason" => reason}}, socket),
+    do: change(socket, %{state: :blocked, reason: String.trim(reason)}, gettext("Blocked."))
+
+  def handle_event("assign", %{"assign" => %{"add" => add}}, socket) do
+    ids = add |> String.split([",", " "], trim: true)
+    change(socket, %{assign: ids}, gettext("Assigned."))
+  end
+
+  def handle_event("unassign", %{"id" => id}, socket),
+    do: change(socket, %{unassign: [id]}, gettext("Removed."))
+
+  def handle_event("close", %{"close" => form}, socket) do
+    cmd =
+      %{
+        id: socket.assigns.work.id,
+        outcome: String.to_existing_atom(form["outcome"]),
+        reason: String.trim(form["reason"] || "")
+      }
+      |> put(:claim, claim(form))
+
+    case Net.write(socket, :work_write, &Close.run/3, cmd) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> assign(dialog: nil, error: nil, info: gettext("Closed."))
+         |> load_detail(cmd.id)}
+
+      {:error, error} ->
+        {:noreply, assign(socket, error: Net.message(error))}
+    end
+  end
+
+  defp claim(%{"claim_text" => text} = form) when text not in [nil, ""],
+    do: %{
+      text: String.trim(text),
+      source: %{location: String.trim(form["claim_source"] || ""), excerpt: String.trim(text)}
+    }
+
+  defp claim(_form), do: nil
+
+  defp change(socket, changes, info) do
+    cmd = Map.put(changes, :id, socket.assigns.work.id)
+
+    case Net.write(socket, :work_write, &Update.run/3, cmd) do
+      {:ok, result} ->
+        {:noreply,
+         socket
+         |> assign(dialog: nil, error: nil, info: info <> failed_handoffs(result))
+         |> load_detail(cmd.id)}
+
+      {:error, error} ->
+        {:noreply, assign(socket, error: Net.message(error))}
+    end
+  end
+
+  # ---------------------------------------------------------------- creating on the page (FT3)
+
+  defp blank_form,
+    do: %{
+      "title" => "",
+      "area" => "",
+      "acceptance" => "",
+      "assignee" => "",
+      "priority" => "normal",
+      "due" => ""
+    }
+
+  defp required(form) do
+    errors =
+      %{}
+      |> put_error(
+        "title",
+        String.trim(form["title"] || "") == "",
+        gettext("Write what has to be done.")
+      )
+      |> put_error("area", form["area"] in [nil, ""], gettext("Choose an area."))
+
+    if errors == %{}, do: :ok, else: {:error, errors}
+  end
+
+  defp put_error(errors, key, true, text), do: Map.put(errors, key, text)
+  defp put_error(errors, _key, false, _text), do: errors
+
+  defp due(value) do
+    case WorkView.parse_due(value) do
+      :error -> {:error, %{"due" => gettext("The date is not valid.")}}
+      at -> {:ok, at}
+    end
+  end
+
+  defp create(socket, form, due) do
+    cmd =
+      %{
+        area: form["area"],
+        title: String.trim(form["title"]),
+        priority: String.to_existing_atom(form["priority"]),
+        assignees: if(form["assignee"] in [nil, ""], do: [], else: [form["assignee"]])
+      }
+      |> put(:acceptance, String.trim(form["acceptance"] || ""))
+      |> put(:due_at, due)
+
+    case Net.write(socket, :work_write, &Create.run/3, cmd) do
+      {:ok, result} ->
+        {:noreply,
+         socket
+         |> assign(
+           creating: false,
+           form: blank_form(),
+           created: gettext("Work created.") <> relay(result)
+         )
+         |> load_list()}
+
+      {:error, error} ->
+        {:noreply, fail(socket, error, form)}
+    end
+  end
+
+  # Whoever could be warned gets a handoff; whoever could not is named (WK6).
+  defp relay(%{assigned: [_ | _]} = result) do
+    case failed_handoffs(result) do
+      "" -> " " <> gettext("Whoever is assigned receives a handoff.")
+      failed -> failed
+    end
+  end
+
+  defp relay(_result), do: ""
+
+  # A refusal goes beside the field it is about.
+  defp fail(socket, %{code: :forbidden_data} = error, form),
+    do: assign(socket, errors: %{field_of(error, form) => Net.message(error)})
+
+  defp fail(socket, %{code: :area_not_found} = error, _form),
+    do: assign(socket, errors: %{"area" => Net.message(error)})
+
+  defp fail(socket, %{code: :unknown_assignee} = error, _form),
+    do: assign(socket, errors: %{"assignee" => Net.message(error)})
+
+  defp fail(socket, error, _form), do: assign(socket, error: Net.message(error))
+
+  # The message quotes what was refused: the field that holds it is the one to mark.
+  defp field_of(%{message: message}, form) do
+    with [_, match] <- Regex.run(~r/: "(.*)"\./, message || ""),
+         field when not is_nil(field) <-
+           Enum.find(~w(title acceptance), &String.contains?(form[&1] || "", match)) do
+      field
+    else
+      _ -> "title"
+    end
+  end
+
+  # The assignment stands even when the handoff could not be sent: say so (WK6).
+  defp failed_handoffs(%{handoffs: handoffs}) do
+    case for(%{to: to, status: {:failed, _}} <- handoffs, do: to) do
+      [] ->
+        ""
+
+      to ->
+        " " <>
+          gettext("Could not notify %{names} (they cannot see the area).",
+            names: Enum.join(to, ", ")
+          )
+    end
+  end
+
+  defp failed_handoffs(_), do: ""
+
+  # The filters in words, each with the list without it (UX2).
+  defp chips(base, filters) do
+    for key <- ~w(q area estado quien prio), value = filters[key] do
+      %{label: chip_label(key, value), path: base <> query_string(Map.delete(filters, key))}
+    end
+  end
+
+  defp chip_label("q", words), do: gettext("“%{words}”", words: words)
+  defp chip_label("area", area), do: area
+  defp chip_label("estado", "todos"), do: gettext("All states")
+
+  defp chip_label("estado", state),
+    do: state |> states() |> hd() |> WorkView.state_label() |> String.capitalize()
+
+  defp chip_label("quien", who),
+    do: Enum.find_value(who(), who, fn {key, _, chip} -> key == who && chip end)
+
+  defp chip_label("prio", priority),
+    do:
+      gettext("Priority %{priority}",
+        priority: WorkView.priority_label(String.to_existing_atom(priority))
+      )
+
+  defp query_string(query) when map_size(query) == 0, do: ""
+  defp query_string(query), do: "?" <> URI.encode_query(query)
+
+  # ---------------------------------------------------------------- render
+
+  @impl true
+  def render(assigns), do: render_page(assigns)
+
+  defp render_page(assigns) do
+    ~H"""
+    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+      <%= if @work do %>
+        {detail(assigns)}
+      <% else %>
+        {index(assigns)}
+      <% end %>
+    </Layouts.net>
+    """
+  end
+
+  defp index(assigns) do
+    ~H"""
+    <Cajetin.page_header
+      title={gettext("Work")}
+      intro={
+        gettext(
+          "What has to be done, who carries it and where it stands. It is not knowledge: it does not come out when asking."
+        )
+      }
+    >
+      <:actions>
+        <Cajetin.button :if={@can_write && !@creating} id="work-new" phx-click="new">
+          {gettext("+ New work")}
+        </Cajetin.button>
+      </:actions>
+    </Cajetin.page_header>
+    <Cajetin.notice :if={@error} kind={:error}>{@error}</Cajetin.notice>
+    <div :if={@created} id="work-created">
+      <Cajetin.notice kind={:ok}>✓ {@created}</Cajetin.notice>
+    </div>
+    <.new_form
+      :if={@creating}
+      form={@form}
+      errors={@errors}
+      areas={@areas}
+      names={@names}
+      me={@member.id}
+    />
+    <form id="work-filters" class="cj-list-filters" phx-change="filter" phx-submit="filter">
+      <Cajetin.search_box
+        id="f-q"
+        name="f[q]"
+        label={gettext("Search work by words")}
+        value={@filters["q"]}
+        placeholder={gettext("Words of the title or the description")}
+      />
+      <Cajetin.filter_bar>
+        <div class="cj-field">
+          <label for="f-area">{gettext("Area")}</label>
+          <select id="f-area" name="f[area]">
+            <option value="">{gettext("All areas")}</option>
+            <option :for={a <- @areas} value={a} selected={@filters["area"] == a}>{a}</option>
+          </select>
+        </div>
+        <div class="cj-field">
+          <label for="f-estado">{gettext("State")}</label>
+          <select id="f-estado" name="f[estado]">
+            <option value="">{gettext("Open and in progress")}</option>
+            <option value="todos" selected={@filters["estado"] == "todos"}>
+              {gettext("All")}
+            </option>
+            <option
+              :for={s <- WorkView.states()}
+              value={s}
+              selected={@filters["estado"] == to_string(s)}
+            >
+              {s |> WorkView.state_label() |> String.capitalize()}
+            </option>
+          </select>
+        </div>
+        <div class="cj-field">
+          <label for="f-quien">{gettext("Whose")}</label>
+          <select id="f-quien" name="f[quien]">
+            <option value="">{gettext("Any")}</option>
+            <option :for={{key, text, _} <- who()} value={key} selected={@filters["quien"] == key}>
+              {text}
+            </option>
+          </select>
+        </div>
+        <div class="cj-field">
+          <label for="f-prio">{gettext("Priority")}</label>
+          <select id="f-prio" name="f[prio]">
+            <option value="">{gettext("Any")}</option>
+            <option
+              :for={p <- ~w(urgent high normal low)a}
+              value={p}
+              selected={@filters["prio"] == to_string(p)}
+            >
+              {p |> WorkView.priority_label() |> String.capitalize()}
+            </option>
+          </select>
+        </div>
+      </Cajetin.filter_bar>
+      <input type="hidden" name="f[vista]" value={@filters["vista"]} />
+    </form>
+    <div class="cj-row" role="group" aria-label={gettext("View")}>
+      <button
+        class="cj-w-seg"
+        phx-click="view"
+        phx-value-vista="lista"
+        aria-pressed={to_string(@filters["vista"] != "tablero")}
+      >
+        {gettext("List")}
+      </button>
+      <button
+        class="cj-w-seg"
+        phx-click="view"
+        phx-value-vista="tablero"
+        aria-pressed={to_string(@filters["vista"] == "tablero")}
+      >
+        {gettext("Board")}
+      </button>
+    </div>
+    <%= if @filters["vista"] == "tablero" do %>
+      <div class="cj-w-board" id="work-board">
+        <section
+          :for={
+            {key, title} <- [
+              open: gettext("Open"),
+              in_progress: gettext("In progress"),
+              blocked: gettext("Blocked"),
+              closed: gettext("Closed")
+            ]
+          }
+          class="cj-card"
+          data-column={key}
+        >
+          <h2 class="cj-w-colhead">{title} <span class="cj-w-chip">{@board[key].total}</span></h2>
+          <.link
+            :for={w <- @board[key].works}
+            navigate={"#{@base}/#{w.id}"}
+            class="cj-w-tile"
+            data-work={w.id}
+          >
+            <span class="cj-w-id">{short(w.id)}</span>
+            <strong>{w.title}</strong>
+            <span class="cj-w-sub">
+              {Enum.join(w.assignees, ", ")}
+              <WorkView.state_mark :if={key == :closed} state={w.state} />
+            </span>
+          </.link>
+        </section>
+      </div>
+    <% else %>
+      <Cajetin.count_line
+        id="work-count"
+        text={count_text(@total)}
+        chips={chips(@base, @filters)}
+        clear_path={@base <> query_string(Map.take(@filters, ["vista"]))}
+      >
+        <:extra>
+          <span :if={@overdue > 0} class="cj-mark cj-warn" id="work-overdue">
+            {overdue_text(@overdue)}
+          </span>
+        </:extra>
+      </Cajetin.count_line>
+      <Cajetin.empty :if={@works == []}>
+        {gettext("There is no work with those filters.")}
+      </Cajetin.empty>
+      <div :if={@works != []} class="cj-card" id="work-list">
+        <div class="cj-w-head cj-label" aria-hidden="true">
+          <span>{gettext("Id")}</span><span>{gettext("Work")}</span><span>{gettext("State")}</span><span>{gettext(
+            "Assigned"
+          )}</span><span>{gettext("Due")}</span>
+        </div>
+        <Cajetin.list_row :for={w <- @works} id={w.id} open={@open == w.id} data-work={w.id}>
+          <:summary>
+            <span class="cj-w-row">
+              <span class="cj-w-id">{short(w.id)}</span>
+              <span>
+                <strong class="cj-w-title">{w.title}</strong>
+                <span class="cj-w-sub">
+                  {w.area} · <WorkView.priority_mark priority={w.priority} />
+                </span>
+              </span>
+              <span><WorkView.state_mark state={w.state} /></span>
+              <span>{assignees(w)}</span>
+              <span><WorkView.due_mark work={w} now={@now} /></span>
+            </span>
+          </:summary>
+          <div class="cj-strip">
+            <Cajetin.strip_cell label={gettext("State")}>
+              <WorkView.state_mark state={w.state} />
+            </Cajetin.strip_cell>
+            <Cajetin.strip_cell label={gettext("Area")}>{w.area}</Cajetin.strip_cell>
+            <Cajetin.strip_cell label={gettext("Assigned")} grow={2}>
+              {assignees(w)}
+            </Cajetin.strip_cell>
+            <Cajetin.strip_cell label={gettext("Due")}>
+              <WorkView.due_mark work={w} now={@now} />
+            </Cajetin.strip_cell>
+            <Cajetin.strip_cell label={gettext("Priority")}>
+              <WorkView.priority_mark priority={w.priority} />
+            </Cajetin.strip_cell>
+          </div>
+          <div>
+            <Cajetin.button navigate={"#{@base}/#{w.id}"}>{gettext("Open work →")}</Cajetin.button>
+          </div>
+        </Cajetin.list_row>
+      </div>
+      <Cajetin.more_button
+        :if={@works != []}
+        id="work-more"
+        shown={length(@works)}
+        total={@total}
+        more={@cursor != nil}
+      />
+    <% end %>
+    """
+  end
+
+  defp who do
+    [
+      {"yo", gettext("Assigned to me"), pgettext("work filter chip", "Assigned to me")},
+      {"mios", gettext("Created by me"), pgettext("work filter chip", "Created by me")},
+      {"nadie", gettext("Unassigned"), gettext("Unassigned")}
+    ]
+  end
+
+  defp count_text(total),
+    do: ngettext("%{shown} work", "%{shown} works", total, shown: Format.number(total))
+
+  defp overdue_text(n),
+    do: "! " <> ngettext("%{count} overdue", "%{count} overdue", n)
+
+  defp new_form(assigns) do
+    ~H"""
+    <form id="work-new-form" class="cj-card cj-pad cj-w-form" phx-submit="create">
+      <div class="cj-w-formrow">
+        <Cajetin.field
+          id="w-title"
+          name="w[title]"
+          label={gettext("What has to be done")}
+          value={@form["title"]}
+          error={@errors["title"]}
+          maxlength="200"
+          placeholder={gettext("Review the 2027 allowance table")}
+        />
+        <div class="cj-field">
+          <label for="w-area">{gettext("Area")}</label>
+          <select id="w-area" name="w[area]" aria-invalid={@errors["area"] && "true"}>
+            <option value="">{gettext("Choose an area")}</option>
+            <option :for={a <- @areas} value={a} selected={@form["area"] == a}>{a}</option>
+          </select>
+          <div :if={@errors["area"]} class="cj-notice cj-error" role="alert">! {@errors["area"]}</div>
+        </div>
+      </div>
+      <div class="cj-w-formrow">
+        <Cajetin.field
+          id="w-acceptance"
+          name="w[acceptance]"
+          label={gettext("When it is done")}
+          value={@form["acceptance"]}
+          error={@errors["acceptance"]}
+          placeholder={gettext("The table published as a claim of the area")}
+        />
+        <div class="cj-field">
+          <label for="w-assignee">{gettext("Assign to")}</label>
+          <select id="w-assignee" name="w[assignee]">
+            <option value="">{gettext("Nobody yet")}</option>
+            <option
+              :for={{id, name} <- Enum.sort_by(@names, &elem(&1, 1))}
+              value={id}
+              selected={@form["assignee"] == id}
+            >
+              {if id == @me, do: gettext("Me (%{name})", name: name), else: name}
+            </option>
+          </select>
+          <div :if={@errors["assignee"]} class="cj-notice cj-error" role="alert">
+            ! {@errors["assignee"]}
+          </div>
+        </div>
+        <div class="cj-field">
+          <label for="w-priority">{gettext("Priority")}</label>
+          <select id="w-priority" name="w[priority]">
+            <option
+              :for={p <- ~w(normal high urgent low)a}
+              value={p}
+              selected={@form["priority"] == to_string(p)}
+            >
+              {p |> WorkView.priority_label() |> String.capitalize()}
+            </option>
+          </select>
+        </div>
+        <Cajetin.field
+          id="w-due"
+          name="w[due]"
+          type="date"
+          label={gettext("Due")}
+          value={@form["due"]}
+          error={@errors["due"]}
+        />
+      </div>
+      <p class="cj-hint">
+        {gettext("Do not put passwords or personal data: the whole area sees the work.")}
+      </p>
+      <div class="cj-row">
+        <Cajetin.button type="submit">{gettext("Create")}</Cajetin.button>
+        <Cajetin.button type="button" quiet id="work-new-cancel" phx-click="new_cancel">
+          {gettext("Cancel")}
+        </Cajetin.button>
+      </div>
+    </form>
+    """
+  end
+
+  defp assignees(%{assignees: []}), do: "—"
+  defp assignees(%{assignees: ids}), do: Enum.join(ids, ", ")
+
+  defp short(id), do: id |> String.replace_prefix("work_", "") |> String.slice(0, 8)
+
+  defp detail(assigns) do
+    w = assigns.work
+    socket = %{assigns: assigns}
+
+    assigns =
+      assign(assigns,
+        manager: manager?(socket, w) and w.state in WorkView.standing(),
+        assigner: assigner?(socket, w) and w.state in WorkView.standing(),
+        standing: w.state in WorkView.standing()
+      )
+
+    ~H"""
+    <div class="cj-row">
+      <.link navigate={@base}>← {gettext("Work")}</.link>
+      <span class="cj-label">{short(@work.id)} · {@work.area}</span>
+    </div>
+    <Cajetin.notice :if={@info} kind={:ok}>{@info}</Cajetin.notice>
+    <Cajetin.notice :if={@error && @dialog == nil} kind={:error}>{@error}</Cajetin.notice>
+    <article class="cj-card" id="work-detail">
+      <h1 class="cj-statement">{@work.title}</h1>
+      <div class="cj-strip">
+        <Cajetin.strip_cell label={gettext("State")}>
+          <WorkView.state_mark state={@work.state} />
+        </Cajetin.strip_cell>
+        <Cajetin.strip_cell label={gettext("Responsible")}>
+          {if @work.assignees == [],
+            do: gettext("unassigned"),
+            else: Enum.join(@work.assignees, ", ")}
+        </Cajetin.strip_cell>
+        <Cajetin.strip_cell label={gettext("Priority")}>
+          <WorkView.priority_mark priority={@work.priority} />
+        </Cajetin.strip_cell>
+        <Cajetin.strip_cell label={gettext("Due")}>
+          <WorkView.due_mark work={@work} now={@now} />
+        </Cajetin.strip_cell>
+        <Cajetin.strip_cell label={gettext("Author and area")}>
+          {@work.author} · {@work.area}
+        </Cajetin.strip_cell>
+      </div>
+    </article>
+    <div class="cj-row" id="work-actions">
+      <Cajetin.button
+        :if={@manager and @work.state == :open}
+        phx-click="move"
+        phx-value-to="in_progress"
+      >
+        ▶ {gettext("Start")}
+      </Cajetin.button>
+      <Cajetin.button
+        :if={@manager and @work.state == :blocked}
+        phx-click="move"
+        phx-value-to="in_progress"
+      >
+        ▶ {gettext("Resume")}
+      </Cajetin.button>
+      <Cajetin.button
+        :if={@manager and @work.state == :in_progress}
+        class="cj-w-line"
+        phx-click="dialog"
+        phx-value-d="block"
+      >
+        ! {gettext("Block…")}
+      </Cajetin.button>
+      <Cajetin.button
+        :if={@manager and @work.state == :in_progress}
+        class="cj-w-line"
+        phx-click="move"
+        phx-value-to="open"
+      >
+        {gettext("Return to open")}
+      </Cajetin.button>
+      <Cajetin.button :if={@assigner} class="cj-w-line" phx-click="dialog" phx-value-d="assign">{gettext(
+        "Reassign…"
+      )}</Cajetin.button>
+      <Cajetin.button :if={@manager} class="cj-w-line" navigate={"#{@base}/#{@work.id}/edit"}>{gettext(
+        "Edit"
+      )}</Cajetin.button>
+      <Cajetin.button :if={@manager} danger phx-click="dialog" phx-value-d="close">{gettext("Close…")}</Cajetin.button>
+    </div>
+    <div class="cj-w-cols">
+      <div class="cj-w-stack">
+        <section class="cj-card">
+          <h2 class="cj-w-sec">{gettext("Description")}</h2>
+          <div class="cj-pad">{@work.description || gettext("No description.")}</div>
+          <h2 class="cj-w-sec">{gettext("Acceptance criterion")}</h2>
+          <div class="cj-pad">{@work.acceptance || gettext("No criterion.")}</div>
+        </section>
+        <section class="cj-card" id="work-links">
+          <h2 class="cj-w-sec">{gettext("Links")}</h2>
+          <div :if={@work.links == []} class="cj-pad">{gettext("No links.")}</div>
+          <div :for={l <- @work.links} class="cj-w-link">
+            <span class="cj-mark cj-expired">{WorkView.link_word(l)}</span>
+            <%= if path = WorkView.link_path(@network, l) do %>
+              <.link navigate={path}>{l.id}</.link>
+            <% else %>
+              <span>{l.id}</span>
+            <% end %>
+          </div>
+        </section>
+        <section class="cj-card" id="work-history">
+          <h2 class="cj-w-sec">{gettext("History")}</h2>
+          <ul class="cj-w-tl">
+            <li :for={h <- Enum.reverse(@work.history)}>
+              <strong>{WorkView.entry_text(h)}</strong>
+              {gettext("by %{name}", name: h.by)} · {WorkView.date(h.at, true)}
+              <span :if={h.reason} class="cj-w-sub">{gettext("“%{text}”", text: h.reason)}</span>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div class="cj-w-stack">
+        <section class="cj-card" id="work-assignees">
+          <h2 class="cj-w-sec">{gettext("Assignees")}</h2>
+          <div :if={@work.assignees == []} class="cj-pad">{gettext("Nobody yet.")}</div>
+          <div :for={a <- @work.assignees} class="cj-w-who" data-assignee={a}>
+            <strong>{a}</strong>
+            <span :if={Map.get(@handoffs, a) == false} class="cj-mark cj-warn">! {gettext(
+              "not acknowledged"
+            )}</span>
+            <span :if={Map.get(@handoffs, a) == true} class="cj-mark cj-active">✓ {gettext(
+              "acknowledged"
+            )}</span>
+            <button :if={@assigner} class="cj-btn cj-btn-quiet" phx-click="unassign" phx-value-id={a}>
+              {gettext("Remove")}
+            </button>
+          </div>
+        </section>
+        <Cajetin.notice kind={:info}>
+          {gettext(
+            "When assigning, each new person or agent receives a handoff anchored to this work. On acknowledging it, the work moves to “in progress” by itself."
+          )}
+        </Cajetin.notice>
+        <section :if={@work.result} class="cj-card" id="work-result">
+          <h2 class="cj-w-sec">{gettext("Result")}</h2>
+          <div class="cj-pad">
+            <.link
+              :if={@work.result[:claim_id]}
+              navigate={"/n/#{@network}/claims/#{@work.result.claim_id}"}
+            >
+              {gettext("Claim it leaves: %{id}", id: @work.result.claim_id)}
+            </.link>
+          </div>
+        </section>
+      </div>
+    </div>
+    {dialogs(assigns)}
+    """
+  end
+
+  defp dialogs(assigns) do
+    ~H"""
+    <div
+      :if={@dialog}
+      class="cj-w-dialog-wrap"
+      id="work-dialog"
+      phx-window-keydown="dialog_close"
+      phx-key="Escape"
+    >
+      <div class="cj-card cj-w-dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
+        <%= case @dialog do %>
+          <% :block -> %>
+            <form phx-submit="block" class="cj-pad cj-w-form">
+              <h2 id="dlg-title">{gettext("Block the work")}</h2>
+              <Cajetin.notice :if={@error} kind={:error}>{@error}</Cajetin.notice>
+              <Cajetin.field
+                id="block-reason"
+                name="block[reason]"
+                type="textarea"
+                label={gettext("Reason (required)")}
+                value=""
+                required
+              />
+              <div class="cj-row">
+                <Cajetin.button type="submit">! {gettext("Block")}</Cajetin.button>
+                <Cajetin.button type="button" quiet phx-click="dialog_close">
+                  {gettext("Cancel")}
+                </Cajetin.button>
+              </div>
+            </form>
+          <% :assign -> %>
+            <form phx-submit="assign" class="cj-pad cj-w-form">
+              <h2 id="dlg-title">{gettext("Assign to")}</h2>
+              <Cajetin.notice :if={@error} kind={:error}>{@error}</Cajetin.notice>
+              <Cajetin.field
+                id="assign-add"
+                name="assign[add]"
+                label={gettext("People or agents (ids, separated by commas)")}
+                value=""
+                required
+              />
+              <p class="cj-hint">
+                {gettext("Each new assignee receives a handoff anchored to the work.")}
+              </p>
+              <div class="cj-row">
+                <Cajetin.button type="submit">{gettext("Assign")}</Cajetin.button>
+                <Cajetin.button type="button" quiet phx-click="dialog_close">
+                  {gettext("Cancel")}
+                </Cajetin.button>
+              </div>
+            </form>
+          <% :close -> %>
+            <form phx-submit="close" class="cj-pad cj-w-form" id="close-form">
+              <h2 id="dlg-title">{gettext("Close the work")}</h2>
+              <Cajetin.notice :if={@error} kind={:error}>{@error}</Cajetin.notice>
+              <fieldset class="cj-choice-group">
+                <legend>{gettext("How it ends")}</legend>
+                <label
+                  :for={
+                    {o, text} <- [
+                      done: pgettext("work outcome", "Done"),
+                      rejected: pgettext("work outcome", "Rejected"),
+                      obsolete: pgettext("work outcome", "Obsolete")
+                    ]
+                  }
+                  class="cj-choice"
+                >
+                  <input type="radio" name="close[outcome]" value={o} checked={o == :done} /> {text}
+                </label>
+              </fieldset>
+              <Cajetin.field
+                id="close-reason"
+                name="close[reason]"
+                type="textarea"
+                label={gettext("Reason or result (required)")}
+                value=""
+                required
+              />
+              <details>
+                <summary>{gettext("Leave a claim as the result (only if it is done)")}</summary>
+                <Cajetin.field
+                  id="close-claim"
+                  name="close[claim_text]"
+                  type="textarea"
+                  label={gettext("Claim")}
+                  value=""
+                />
+                <Cajetin.field
+                  id="close-source"
+                  name="close[claim_source]"
+                  label={gettext("Source (where it is recorded)")}
+                  value=""
+                />
+                <p class="cj-hint">
+                  {gettext(
+                    "It is proposed in the area of the work: its policy decides whether it is published or waits for the owner."
+                  )}
+                </p>
+              </details>
+              <div class="cj-row">
+                <Cajetin.button type="submit" danger>{gettext("Close")}</Cajetin.button>
+                <Cajetin.button type="button" quiet phx-click="dialog_close">
+                  {gettext("Cancel")}
+                </Cajetin.button>
+              </div>
+            </form>
+        <% end %>
+      </div>
+    </div>
+    """
+  end
+end

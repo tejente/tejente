@@ -1,0 +1,104 @@
+defmodule Tejente.Knowledge.Work.Application.Create do
+  @moduledoc """
+  work create (request 17, WK1, WK12): a new work in an area the actor sees. `cmd`: `request_id`, `area`,
+  `title`, `description`, `acceptance`, `priority` (`low`, `normal`, `high`, `urgent`), `due_at`,
+  `assignees` (members: people or agents) and `links` (`%{type, id}` to claims, documents, gaps and works
+  the actor sees).
+
+  The title, the description and the criterion go through the forbidden data of the area, like a claim.
+  Returns `{:ok, %{work_id, assigned, handoffs}}`: `assigned` is who got it and `handoffs` says, for each, whether
+  the handoff anchored to the work was sent (`Notify`).
+  """
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Work.Application.{Notify, Support}
+  alias Tejente.Knowledge.Work.Domain.Work
+
+  @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
+  def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
+    do: Context.run(fn -> create(d, actor_id, cmd, opts) end)
+
+  defp create(d, actor_id, cmd, opts) do
+    key = Context.idempotency_key("work_create", cmd.request_id)
+
+    result =
+      case d.idempotency.get(d.scope, key) do
+        nil -> create_new(d, actor_id, cmd, key)
+        previous -> previous
+      end
+
+    # The handoffs go after the work is saved, and repeating the request sends none twice (WK6).
+    work = d.work.get(d.scope, result.work_id)
+
+    Map.put(
+      result,
+      :handoffs,
+      Notify.run(d, actor_id, work, result.assigned, cmd.request_id, opts)
+    )
+  end
+
+  defp create_new(d, actor_id, cmd, key) do
+    actor = Context.resolve!(d, actor_id)
+    :ok = Context.writable!(d)
+
+    if !cmd[:area] or !Context.can_see_area?(d, actor, cmd.area),
+      do: Context.fail!(:area_not_found, "Area #{cmd[:area]} not found")
+
+    area = Context.must_area(d, cmd.area)
+    :ok = Context.writable_area!(d, area)
+    :ok = Context.require_level!(d, actor, area.id, :write)
+
+    title = Support.title!(cmd[:title])
+    description = Support.description!(cmd[:description])
+    acceptance = Support.acceptance!(cmd[:acceptance])
+    :ok = Support.forbidden!(d, area, [title, description, acceptance])
+    due_at = due!(cmd[:due_at])
+    assignees = Support.assignees!(d, cmd[:assignees])
+    links = Support.links!(d, actor, cmd[:links])
+    ctx = Context.new(d, actor)
+
+    d.uow.in_area(d.scope, area.id, fn tx ->
+      work =
+        Work.create(%{
+          id: Context.next_id(d, "work"),
+          area: area.id,
+          title: title,
+          description: description,
+          acceptance: acceptance,
+          priority: Support.priority!(cmd[:priority]),
+          due_at: due_at,
+          author: actor.id,
+          assignees: assignees,
+          links: links,
+          at: Context.now(d)
+        })
+
+      :ok = d.work.save(tx, work)
+
+      Context.emit(ctx, tx, "WorkCreated", "work:#{work.id}", area.id, %{
+        title: work.title,
+        priority: work.priority
+      })
+
+      if assignees != [],
+        do: Context.emit(ctx, tx, "WorkAssigned", "work:#{work.id}", area.id, %{to: assignees})
+
+      result = %{work_id: work.id, assigned: assignees}
+      :ok = d.idempotency.save(tx, key, result)
+      result
+    end)
+  end
+
+  @doc false
+  def due!(nil), do: nil
+  def due!(%DateTime{} = at), do: at
+
+  def due!(value) when is_binary(value) do
+    case DateTime.from_iso8601(value) do
+      {:ok, at, _} -> at
+      _ -> Context.fail!(:invalid_input, "due_at is an ISO 8601 date-time")
+    end
+  end
+
+  def due!(_value), do: Context.fail!(:invalid_input, "due_at is an ISO 8601 date-time")
+end

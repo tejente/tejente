@@ -1,0 +1,524 @@
+defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
+  @moduledoc """
+  What the actor has pending to decide: proposals, open disputes, open gaps and
+  the gaps the use predicted for their areas (ADR-038) of the areas where they
+  can decide (ADR-025). Served by `explore` mode
+  `:to_review`.
+
+  `access` are the pending access requests of the areas where the actor decides (ADR-069), oldest first: who,
+  through which agent, what for, at which level and until when; decided with `decide` by their `areq_` ids.
+  The list, its total and its cursor are there only when there are requests (or `list` asks for them).
+
+  Returns `%{proposals, disputes, gaps, predicted, skill_versions, totals}`: proposals riskiest
+  import first, disputes closest deadline first, gaps and predicted gaps most asked
+  for first (distinct roles, then askers), each list cut at `limit`; `totals` counts before
+  the cut. A predicted gap carries the area that makes it decidable, so the owner
+  can close it in one step.
+
+  Paging (RQ2–RQ4): with `list` (`:proposals`, `:disputes`, `:gaps` or `:predicted`) and `cursor`
+  the answer carries only that list, one page of `limit`. Every list that has more than it shows
+  names where to resume in `next_cursor`. The cursor holds the sort key of the last item shown, so
+  items decided between two pages do not break it; predicted gaps have no sort key and resume by id.
+
+  `skill_versions` are the versions of skills waiting for approval in the areas where the actor may approve
+  (ADR-058, SK12), oldest first: they are decided with `decide` like a proposal.
+
+  `pointers` are the proposed pointers of those areas and `pointer_revisions` the proposals to change the instructions
+  of an active one (ADR-061, PT13), oldest first, each with the instructions the owner decides on; only those whose
+  area and destination the actor sees. They are decided with `decide` by their `pointer_…` and `ptrr_…` ids.
+  """
+  alias Tejente.Knowledge.Claims.Domain.Claim
+  alias Tejente.Knowledge.Pointers.Domain.PointerRevision
+  alias Tejente.Knowledge.Shared.Application.{Answers, Cascade, Context, Deps}
+  alias Tejente.Knowledge.Shared.Domain.IsoDuration
+
+  # Later than any deadline: `list_due` then returns every open dispute.
+  @forever ~U[9999-12-31 00:00:00Z]
+
+  @doc "Review order for an import: highest risk first, then batch."
+  def review_order(claims),
+    do: Enum.sort_by(claims, &{-risk(&1), batch(&1)})
+
+  defp risk(c), do: (c.import && c.import[:risk]) || 0
+  defp batch(c), do: (c.import && c.import[:batch]) || 0
+
+  @lists ~w(proposals disputes gaps predicted skill_versions pointers pointer_revisions access)a
+
+  def lists, do: @lists
+
+  def build(%Deps{} = d, actor, areas, limit, opts \\ %{}) do
+    {list, from} = resume!(opts[:list], opts[:cursor])
+    approves = may(d, actor, areas, "approve")
+    closes = may(d, actor, areas, "close_gap")
+    visible = &visible(d, actor, &1)
+
+    pending = open_proposals(d, actor, approves)
+
+    open =
+      for {x, claim} <- open_disputes(d, actor, approves), do: dispute(x, claim, visible)
+
+    asked = open_gaps(d, closes, [:open])
+
+    # What the use predicted for these areas: a suggestion the owner decides on with the
+    # same door as an open gap, most asked first. Only assigned ones have an owner (ADR-038).
+    predicted = open_gaps(d, closes, [:predicted])
+
+    waiting =
+      for v <- d.skills.list_versions(d.scope, %{areas: approves, states: [:pending]}),
+          Context.can_see_area?(d, actor, v.area),
+          do: v
+
+    waiting_pointers = waiting_pointers(d, actor, approves)
+    waiting_revisions = waiting_revisions(d, actor, approves)
+    waiting_access = waiting_access(d, actor, approves)
+
+    pages = [
+      proposals: page(:proposals, pending, &{-risk(&1), batch(&1), &1.id}, list, from, limit),
+      disputes: page(:disputes, open, &{iso(&1.escalates_at), &1.id}, list, from, limit),
+      gaps: page(:gaps, asked, &gap_key/1, list, from, limit),
+      predicted: page(:predicted, predicted, &gap_key/1, list, from, limit),
+      skill_versions:
+        page(:skill_versions, waiting, &{iso(&1.published_at), &1.id}, list, from, limit),
+      pointers:
+        page(:pointers, waiting_pointers, &{iso(&1.created_at), &1.id}, list, from, limit),
+      pointer_revisions:
+        page(
+          :pointer_revisions,
+          waiting_revisions,
+          &{iso(&1.created_at), &1.id},
+          list,
+          from,
+          limit
+        ),
+      access: page(:access, waiting_access, &{iso(&1.created_at), &1.id}, list, from, limit)
+    ]
+
+    more = for {name, {_shown, next}} <- pages, next, into: %{}, do: {name, next}
+
+    result = %{
+      proposals: pages[:proposals] |> shown() |> proposals(d, visible),
+      disputes: shown(pages[:disputes]),
+      gaps: pages[:gaps] |> shown() |> Enum.map(&gap(d, actor, &1)),
+      predicted: pages[:predicted] |> shown() |> Enum.map(&gap(d, actor, &1)),
+      skill_versions: pages[:skill_versions] |> shown() |> Enum.map(&skill_version(d, &1)),
+      pointers: pages[:pointers] |> shown() |> Enum.map(&pointer(d, &1)),
+      pointer_revisions:
+        pages[:pointer_revisions] |> shown() |> Enum.map(&pointer_revision(d, &1)),
+      totals: %{
+        proposals: length(pending),
+        disputes: length(open),
+        gaps: length(asked),
+        predicted: length(predicted),
+        skill_versions: length(waiting),
+        pointers: length(waiting_pointers),
+        pointer_revisions: length(waiting_revisions)
+      }
+    }
+
+    result = with_access(result, waiting_access, pages[:access], list)
+
+    if map_size(more) == 0, do: result, else: Map.put(result, :next_cursor, more)
+  end
+
+  @doc "The proposals waiting in `areas` that the actor sees, area by area."
+  def open_proposals(d, actor, areas) do
+    for area <- areas,
+        c <- d.claims.list(d.scope, %{area: area, states: [:proposed]}),
+        Context.can_see?(d, actor, c),
+        do: c
+  end
+
+  @doc "`{dispute, claim}` of the open disputes about claims of `areas` that the actor sees."
+  def open_disputes(d, actor, areas) do
+    for x <- d.disputes.list_due(d.scope, @forever),
+        claim = visible(d, actor, x.claim),
+        claim && claim.area in areas,
+        do: {x, claim}
+  end
+
+  @doc "The gaps of `areas` in any of `states`, area by area."
+  def open_gaps(d, areas, states),
+    do: Enum.flat_map(areas, &d.gaps.list(d.scope, %{area: &1, states: states}))
+
+  @expiring_states [:active, :suspect, :expired]
+
+  @doc "The claims of `areas` that expired, or expire within the network's warning, that the actor sees."
+  def expiring_claims(d, actor, areas, now),
+    do: expiring_of(d, actor, areas, now, listed(d, areas, @expiring_states))
+
+  @doc "Those of `claims` that `expiring_claims/4` would list."
+  def expiring_of(d, actor, areas, now, claims) do
+    horizon = horizon(d, now)
+
+    for c <- claims,
+        c.area in areas and c.state in @expiring_states,
+        c.kind == :claim and expiring?(c, horizon) and Context.can_see?(d, actor, c),
+        do: c
+  end
+
+  @doc "The next instant at which a claim of `areas` that the actor sees enters the warning, or nil."
+  def next_expiring(d, actor, areas, now) do
+    horizon = horizon(d, now)
+
+    for c <- listed(d, areas, [:active, :suspect]),
+        c.kind == :claim and c.valid_until != nil and not expiring?(c, horizon),
+        Context.can_see?(d, actor, c) do
+      DateTime.add(c.valid_until, -warning_span(d, c.valid_until), :microsecond)
+    end
+    |> Enum.min(DateTime, fn -> nil end)
+  end
+
+  defp listed(d, areas, states),
+    do: Enum.flat_map(areas, &d.claims.list(d.scope, %{area: &1, states: states}))
+
+  defp horizon(d, now), do: IsoDuration.add(now, IsoDuration.new!(d.config.expiry_warning))
+
+  defp warning_span(d, until) do
+    warning = IsoDuration.new!(d.config.expiry_warning)
+    DateTime.diff(IsoDuration.add(until, warning), until, :microsecond)
+  end
+
+  defp expiring?(%{state: :expired}, _horizon), do: true
+  defp expiring?(%{valid_until: nil}, _horizon), do: false
+  defp expiring?(c, horizon), do: DateTime.compare(c.valid_until, horizon) != :gt
+
+  @doc """
+  Since when a claim near its end waits: since it entered the warning (or since it expired), never since
+  before its first event (`event`, nil when unknown).
+  """
+  def expiry_since(_d, %{valid_until: nil}, _event), do: nil
+
+  def expiry_since(_d, %{state: :expired, valid_until: until}, event), do: later(until, event)
+
+  def expiry_since(d, %{valid_until: until}, event),
+    do: later(DateTime.add(until, -warning_span(d, until), :microsecond), event)
+
+  defp later(since, nil), do: since
+  defp later(since, %{at: at}), do: if(DateTime.compare(at, since) == :gt, do: at, else: since)
+
+  defp shown({items, _next}), do: items
+
+  # Networks without requests answer as before (ADR-069).
+  defp with_access(result, [], _page, list) when list != :access, do: result
+
+  defp with_access(result, waiting, page, _list) do
+    result
+    |> Map.put(:access, page |> shown() |> Enum.map(&access_view/1))
+    |> put_in([:totals, :access], length(waiting))
+  end
+
+  @doc "A pending access request as its decider sees it."
+  def access_view(r),
+    do:
+      Context.compact(%{
+        id: r.id,
+        area: r.area,
+        requester: r.requester,
+        agent: r.agent && r.agent.name,
+        reason: r.reason,
+        level: r.level,
+        until: r.until,
+        requested_at: r.created_at
+      })
+
+  @doc "The pending access requests of `areas`, never the actor's own."
+  def waiting_access(_d, _actor, []), do: []
+
+  def waiting_access(d, actor, areas) do
+    for r <- d.access_requests.list_requests(d.scope, %{areas: areas, states: [:pending]}),
+        r.requester != actor.id,
+        do: r
+  end
+
+  # Without `list` or `cursor`: the first page of every list, as always.
+  defp resume!(nil, nil), do: {nil, nil}
+
+  defp resume!(list, cursor) do
+    list = list || :proposals
+
+    if list not in @lists,
+      do:
+        Context.fail!(
+          :invalid_input,
+          "list is proposals, disputes, gaps, predicted, skill_versions, pointers, pointer_revisions or access"
+        )
+
+    {list, cursor && decode!(list, cursor)}
+  end
+
+  # Sorted by a total key; the page is what sorts after the key of the last item seen.
+  defp page(name, items, key, list, from, limit) do
+    sorted = Enum.sort_by(items, key)
+
+    if list && list != name do
+      {[], nil}
+    else
+      cut(name, Enum.filter(sorted, &(is_nil(from) or key.(&1) > from)), key, limit)
+    end
+  end
+
+  defp cut(name, rest, key, limit) do
+    {shown, more} = Enum.split(rest, limit)
+    {shown, if(more != [], do: encode(name, key.(List.last(shown))))}
+  end
+
+  # What the use asks for most first (GP3): the most distinct roles, then the most askers.
+  defp gap_key(g), do: {-length(g.roles), -g.count, g.id}
+
+  defp iso(%DateTime{} = at), do: DateTime.to_iso8601(at)
+
+  defp encode(list, key),
+    do: Base.url_encode64(:erlang.term_to_binary({list, key}), padding: false)
+
+  defp decode!(list, cursor) do
+    with true <- is_binary(cursor),
+         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
+         {^list, key} <- safe_term(bin) do
+      key
+    else
+      _ -> invalid_cursor!()
+    end
+  end
+
+  defp safe_term(bin) do
+    :erlang.binary_to_term(bin, [:safe])
+  rescue
+    ArgumentError -> :error
+  end
+
+  defp invalid_cursor!,
+    do: Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
+
+  @doc "The areas among `areas` where the actor may take `action`."
+  def may(d, actor, areas, action),
+    do: for(a <- areas, d.access.can_decide?(d.scope, actor, a.id, action), do: a.id)
+
+  @doc "The claim `id` when the actor can see it."
+  def visible(d, actor, id) do
+    c = d.claims.get(d.scope, id)
+    if c && Context.can_see?(d, actor, c), do: c
+  end
+
+  @doc "The suggested links of one proposal, as the review queue shows them (IN16)."
+  def links_of(%Deps{} = d, actor, %{state: :proposed} = c) do
+    visible = &visible(d, actor, &1)
+    key = {c.import && c.import[:job], c.import && c.import[:ref]}
+    from_import = d |> import_links_for(c, visible) |> Map.get(key, [])
+    from_import ++ network_links(d, c, visible)
+  end
+
+  def links_of(_d, _actor, _claim), do: []
+
+  defp import_links_for(d, c, visible), do: import_links([c.import && c.import[:job]], d, visible)
+
+  @doc "Proposals as the review shows them: current text, suggested links, the gap they close."
+  def proposal_views(d, actor, claims), do: proposals(claims, d, &visible(d, actor, &1))
+
+  @doc "A dispute of `claim` as the review shows it."
+  def dispute_view(d, actor, x, claim), do: dispute(x, claim, &visible(d, actor, &1))
+
+  @doc "A gap as the review shows it, with the claim that may answer it."
+  def gap_view(d, actor, g), do: gap(d, actor, g)
+
+  # Each import is read once for all its proposals on the page.
+  defp proposals(claims, d, visible) do
+    links =
+      claims
+      |> Enum.map(&(&1.import && &1.import[:job]))
+      |> Enum.uniq()
+      |> import_links(d, visible)
+
+    Enum.map(claims, &proposal(d, &1, visible, links))
+  end
+
+  # A map `{job, ref}` → the links that leave that proposal: the other end, why, and whether
+  # approving would pass a doubt on (IN16). A link to a claim nobody can see, or one that was
+  # rejected, is not shown.
+  defp import_links(job_ids, d, visible) do
+    job_ids
+    |> Enum.filter(&is_binary/1)
+    |> Enum.map(&d.imports.get(d.scope, &1))
+    |> Enum.filter(&(&1 && (&1.links || []) != []))
+    |> Enum.reduce(%{}, &Map.merge(&2, job_links(d, &1, visible)))
+  end
+
+  defp job_links(d, job, visible) do
+    ends =
+      d.claims.list(d.scope, %{
+        source_location: job.location,
+        states: [:proposed, :active, :suspect, :disputed, :expired, :historical]
+      })
+      |> Enum.filter(&(&1.import && &1.import[:job] == job.id && &1.import[:ref]))
+      |> Map.new(&{&1.import[:ref], &1})
+
+    job.links
+    |> Enum.group_by(& &1.from)
+    |> Map.new(fn {from, mine} ->
+      shown = for l <- mine, to = ends[l.to], to = visible.(to.id), do: link_view(d, l, to)
+      {{job.id, from}, shown}
+    end)
+  end
+
+  # What the proposal itself carries: a link to a claim of the network suggested by an ingest, or
+  # named by hand (`link_to`, a bare id: `depends_on`, with no reason).
+  defp network_links(d, c, visible) do
+    for l <- c.pending_links || [],
+        link = Claim.pending_link(l),
+        to = visible.(link.to),
+        do: link_view(d, link, to)
+  end
+
+  defp link_view(d, l, to) do
+    %{
+      to: to.id,
+      text: to.text,
+      type: l.type,
+      confidence: l[:confidence],
+      reason: l[:reason],
+      inherits_doubt: Cascade.causes_of(d, to, d.scope) != []
+    }
+  end
+
+  defp proposal(d, c, visible, links) do
+    current = c.about && visible.(c.about)
+    import = c.import || %{}
+    gap = import[:gap] && d.gaps.get(d.scope, import[:gap])
+
+    %{
+      id: c.id,
+      area: c.area,
+      kind: c.kind,
+      type: c.type,
+      text: c.text,
+      excerpt: c.source[:excerpt],
+      location: c.source.location,
+      author: c.author,
+      about: c.about,
+      current_text: current && current.text,
+      moves_from: moves_from(c, current),
+      source_excerpt: c.source[:excerpt],
+      questions: import[:questions] || [],
+      links: Map.get(links, {import[:job], import[:ref]}, []) ++ network_links(d, c, visible),
+      gap: gap && %{id: gap.id, question: gap.question},
+      import: c.import
+    }
+  end
+
+  # Where a claim asked to move comes from (request 11).
+  defp moves_from(%{kind: :move}, current), do: current && current.area
+  defp moves_from(_proposal, _current), do: nil
+
+  # A skill version waiting for its owner: what the review needs to decide, and the id `decide` takes.
+  defp skill_version(d, v) do
+    skill = d.skills.get(d.scope, v.skill_id)
+
+    %{
+      id: v.id,
+      skill_id: v.skill_id,
+      name: skill && skill.name,
+      area: v.area,
+      version: v.version,
+      notes: v.notes,
+      published_by: v.publisher,
+      published_at: v.published_at,
+      sha256: v.package.sha256,
+      size: v.package.size,
+      package_name: v.package.name
+    }
+  end
+
+  # Proposed pointers of the areas the actor approves in, whose destination they also see (PT9).
+  defp waiting_pointers(d, actor, areas) do
+    for p <- d.pointers.list(d.scope, %{areas: areas, states: [:proposed]}),
+        destination_visible?(d, actor, p),
+        do: p
+  end
+
+  # Pending changes of the instructions of an active pointer (the first revision travels with its pointer).
+  defp waiting_revisions(d, actor, areas) do
+    for r <- d.pointers.list_revisions(d.scope, %{areas: areas, states: [:pending]}),
+        p = d.pointers.get(d.scope, r.pointer_id),
+        p.state == :active,
+        destination_visible?(d, actor, p),
+        do: r
+  end
+
+  defp destination_visible?(d, actor, pointer) do
+    case d.entities.get(d.scope, pointer.destination) do
+      nil -> false
+      entity -> Context.can_see_area?(d, actor, entity.area)
+    end
+  end
+
+  # A proposed pointer waiting for its owner: what it is and the instructions it brings.
+  defp pointer(d, p) do
+    first = p.id |> then(&d.pointers.revisions(d.scope, &1)) |> PointerRevision.pending()
+
+    Context.compact(%{
+      id: p.id,
+      area: p.area,
+      name: p.name,
+      description: p.description,
+      destination: p.destination,
+      author: p.proposer,
+      created_at: p.created_at,
+      instructions: first && PointerRevision.view(first)
+    })
+  end
+
+  # A change of instructions waiting for its owner: the proposal, and what rules now to compare.
+  defp pointer_revision(d, r) do
+    p = d.pointers.get(d.scope, r.pointer_id)
+    current = d.pointers.revisions(d.scope, p.id) |> PointerRevision.current()
+
+    Context.compact(%{
+      id: r.id,
+      pointer_id: p.id,
+      area: r.area,
+      name: p.name,
+      author: r.author,
+      created_at: r.created_at,
+      changed:
+        PointerRevision.diff(
+          PointerRevision.instructions(current),
+          PointerRevision.instructions(r)
+        ),
+      instructions: PointerRevision.view(r),
+      current: current && PointerRevision.view(current)
+    })
+  end
+
+  defp dispute(x, claim, visible) do
+    against = x.against && visible.(x.against)
+
+    %{
+      id: x.id,
+      area: claim.area,
+      type: x.type,
+      claim: x.claim,
+      text: claim.text,
+      against: x.against,
+      against_text: against && against.text,
+      reasons: x.reasons,
+      escalates_at: x.escalates_at
+    }
+  end
+
+  defp gap(d, actor, g) do
+    answer =
+      if g.vector_model == d.embedder.model(d.scope),
+        do: Answers.answering_claim(d, actor, g.vector)
+
+    Context.compact(%{
+      id: g.id,
+      kind: g.kind,
+      area: g.area,
+      question: g.question,
+      count: g.count,
+      roles: length(g.roles),
+      origin: Tejente.Knowledge.Gaps.Domain.Gap.origin(g),
+      possible_evidence: g.possible_evidence,
+      possible_answer: answer && %{claim_id: answer.id, text: answer.text}
+    })
+  end
+end

@@ -1,0 +1,37 @@
+defmodule Tejente.Knowledge.Shared.Domain.Ports.UsageLog do
+  @moduledoc """
+  Append-only query log, written outside transactions (ADR-007/011/014). Entries keep the question vector and
+  its model.
+  """
+  alias Tejente.Knowledge.Shared.Domain.Scope
+
+  @type entry :: map()
+  @type filter :: %{
+          optional(:area) => String.t(),
+          optional(:claim) => String.t(),
+          optional(:from) => DateTime.t(),
+          optional(:until) => DateTime.t()
+        }
+
+  @doc "Records an entry."
+  @callback record(Scope.t(), entry()) :: :ok
+
+  @doc "Entries whose areas include `area` or whose results include `claim`."
+  @callback list(Scope.t(), filter()) :: [entry()]
+
+  @doc """
+  The newest entries since `from`, newest first, at most `limit`, each with its position and without
+  the vector and the candidates, which Activity does not need and which weigh the most (AC2).
+  """
+  @callback activity(Scope.t(), %{
+              required(:from) => DateTime.t(),
+              required(:limit) => pos_integer(),
+              optional(:actor) => String.t(),
+              optional(:agent_made) => boolean()
+            }) :: [
+              %{seq: pos_integer(), entry: entry()}
+            ]
+
+  @doc "How many answered questions each claim was part of since `since`; audit entries do not count."
+  @callback answer_counts(Scope.t(), since :: DateTime.t()) :: %{String.t() => pos_integer()}
+end

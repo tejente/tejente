@@ -1,0 +1,1 @@
+{"entry_id": "9f2c4b7a1d3e5f60718293a4b5c6d7e8", "network_id": "acme", "event": "agent.revoked", "by": "ana", "on": "luis", "reason": "lost laptop", "detail": {"agentId": "2b7e1516-28ae-4d2a-8f3c-abf715880901", "agentKind": "key"}, "at": "2026-12-19T10:00:00.000000Z"}

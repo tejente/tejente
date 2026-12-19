@@ -1,0 +1,225 @@
+defmodule TejenteWeb.Router do
+  use TejenteWeb, :router
+  # hex:router_imports
+  import TejenteWeb.Auth, only: [fetch_current_actor: 2]
+
+  pipeline :browser do
+    plug :accepts, ["html"]
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :put_root_layout, html: {TejenteWeb.Layouts, :root}
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+    # hex:browser_plugs
+    plug :fetch_current_actor
+    # I18N2: after the actor (the user's own language comes first) and the session
+    plug TejenteWeb.Locale
+  end
+
+  pipeline :api do
+    plug :accepts, ["json"]
+    # hex:api_plugs
+    # API key → agent actor; an MCP (HTTP) endpoint mounted here is identified too
+    plug TejenteWeb.ApiAuth
+  end
+
+  # PWR1, CL1: without mail configured the doors by e-mail (recovery link, sign-in code) do not exist
+  pipeline :recovery do
+    plug TejenteWeb.RequireMail
+  end
+
+  scope "/password", TejenteWeb do
+    pipe_through [:browser, :recovery]
+
+    get "/recover", PasswordRecoveryController, :new
+    post "/recover", PasswordRecoveryController, :create
+    get "/reset", PasswordRecoveryController, :edit
+    post "/reset", PasswordRecoveryController, :update
+  end
+
+  scope "/log-in/code", TejenteWeb do
+    pipe_through [:browser, :recovery]
+
+    get "/", LoginCodeController, :new
+    post "/", LoginCodeController, :create
+    post "/verify", LoginCodeController, :verify
+  end
+
+  scope "/", TejenteWeb do
+    pipe_through :browser
+
+    get "/", HomeController, :index
+    get "/register", UserRegistrationController, :new
+    post "/register", UserRegistrationController, :create
+    get "/log-in", UserSessionController, :new
+    post "/log-in", UserSessionController, :create
+    delete "/log-out", UserSessionController, :delete
+    get "/legal/terms", LegalController, :terms
+    get "/legal/privacy", LegalController, :privacy
+    get "/change-password", PasswordChangeController, :new
+    post "/change-password", PasswordChangeController, :create
+
+    # Old addresses of screens that moved (UX1).
+    get "/n/:network/inbox", LegacyRedirectController, :decide
+    get "/n/:network/settings/api-keys", LegacyRedirectController, :connect
+    get "/settings/api-keys", LegacyRedirectController, :connect_global
+
+    # The Mapa was retired (F8a): its addresses lead to Explorar.
+    get "/n/:network/map", LegacyRedirectController, :explore
+    get "/n/:network/map/areas/:area", LegacyRedirectController, :explore
+    get "/n/:network/map/claims/:id", LegacyRedirectController, :explore
+    get "/n/:network/map/path", LegacyRedirectController, :explore
+
+    # The administration moved into one hub with tabs (AH2).
+    get "/n/:network/areas", LegacyRedirectController, :admin_areas
+    get "/n/:network/members", LegacyRedirectController, :admin_members
+    get "/n/:network/roles", LegacyRedirectController, :admin_roles
+    get "/n/:network/costs", LegacyRedirectController, :admin_costs
+
+    live_session :authenticated,
+      on_mount: [
+        {TejenteWeb.Auth, :require_authenticated},
+        {TejenteWeb.Locale, :default}
+      ] do
+      live "/settings", SettingsLive
+      live "/networks", NetworksLive
+    end
+
+    live_session :network,
+      on_mount: [{TejenteWeb.NetScope, :network}, {TejenteWeb.Locale, :default}] do
+      live "/n/:network", InboxLive
+      live "/n/:network/today", TodayLive
+      live "/n/:network/explore", AskLive
+      live "/n/:network/activity", ActivityLive
+      live "/n/:network/connect", ConnectLive
+      live "/n/:network/claims", ClaimsLive
+      live "/n/:network/claims/:id", ClaimLive
+      live "/n/:network/contribute", ContributeLive
+      live "/n/:network/documents", DocumentsLive
+      live "/n/:network/documents/:id", DocumentsLive
+      live "/n/:network/work", WorkLive
+      live "/n/:network/work/new", WorkFormLive
+      live "/n/:network/work/:id/edit", WorkFormLive
+      live "/n/:network/work/:id", WorkLive
+      live "/n/:network/skills", SkillsLive
+      live "/n/:network/entities", EntitiesLive, :index
+      live "/n/:network/entities/new", EntitiesLive, :new
+      live "/n/:network/entities/:id", EntitiesLive, :show
+      live "/n/:network/entities/:id/edit", EntitiesLive, :edit
+      live "/n/:network/pointers", PointersLive, :index
+      live "/n/:network/pointers/:id", PointersLive, :show
+    end
+
+    live_session :network_admin,
+      on_mount: [
+        {TejenteWeb.NetScope, :network},
+        {TejenteWeb.NetScope, :admin},
+        {TejenteWeb.Locale, :default}
+      ] do
+      live "/n/:network/admin", AdminHubLive
+      live "/n/:network/admin/areas/new", AreaLive, :new
+      live "/n/:network/admin/areas/:area", AreaLive, :edit
+      live "/n/:network/admin/members/:actor", MemberLive
+      live "/n/:network/roles/:slug", RoleLive
+      live "/n/:network/settings/network", NetworkSettingsLive
+      live "/n/:network/members/new-account", AccountNewLive
+      live "/n/:network/members/:actor/reset", PasswordResetLive
+    end
+
+    get "/invitations/:token", InvitationController, :show
+    post "/invitations/:token/accept", InvitationController, :accept
+
+    live_session :admin,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.network.list"}},
+        {TejenteWeb.Locale, :default}
+      ] do
+      live "/admin/networks", AdminNetworksLive
+      live "/admin/networks/:network/members", AdminMembersLive
+      live "/admin/networks/:network/accounts/new", AccountNewLive
+      live "/admin/networks/:network/members/:actor/reset", PasswordResetLive
+    end
+
+    live_session :instance_costs,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "knowledge.ai_cost.read"}},
+        {TejenteWeb.Locale, :default}
+      ] do
+      live "/admin/ai-costs", AdminAiCostsLive
+    end
+
+    get "/admin/networks/:id/export", NetworkExportController, :show
+    get "/admin/ai-costs.csv", AiCostsExportController, :show
+
+    live_session :ops,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "ops.outbox.manage"}},
+        {TejenteWeb.Locale, :default}
+      ] do
+      live "/outbox", OutboxLive
+    end
+  end
+
+  scope "/api", TejenteWeb do
+    pipe_through :api
+
+    # hex:api
+    get "/me", MeController, :show
+  end
+
+  scope "/", TejenteWeb do
+    pipe_through :api
+
+    get "/health-check", HealthCheckController, :show
+  end
+
+  # The OAuth door of the MCP (request 12): off unless a network is in the pilot (O10).
+  pipeline :oauth_json do
+    plug :accepts, ["json"]
+    plug TejenteWeb.OAuth.RequirePilot
+  end
+
+  pipeline :oauth_page do
+    plug :accepts, ["html"]
+    plug TejenteWeb.OAuth.RequirePilot
+    plug :fetch_session
+    plug TejenteWeb.Locale
+    plug :protect_from_forgery
+  end
+
+  scope "/", TejenteWeb.OAuth do
+    pipe_through :oauth_json
+
+    get "/.well-known/oauth-authorization-server", MetadataController, :authorization_server
+
+    get "/.well-known/oauth-protected-resource/n/:network/mcp",
+        MetadataController,
+        :protected_resource
+
+    post "/oauth/register", RegistrationController, :create
+    post "/oauth/token", TokenController, :token
+    post "/oauth/revoke", TokenController, :revoke
+  end
+
+  scope "/oauth", TejenteWeb.OAuth do
+    pipe_through :oauth_page
+
+    get "/authorize", AuthorizeController, :show
+    post "/authorize/email", AuthorizeController, :email
+    post "/authorize/pin", AuthorizeController, :pin
+    post "/authorize/consent", AuthorizeController, :consent
+  end
+
+  # MCP (ADR-024, ADR-031): one endpoint per network, served by phantom_mcp.
+  pipeline :mcp do
+    plug :accepts, ["json", "sse"]
+    plug TejenteWeb.ApiAuth
+  end
+
+  # Phoenix cannot `forward` to a dynamic path, so the route is a plug that hands over to Phantom.
+  scope "/n/:network", TejenteWeb do
+    pipe_through :mcp
+
+    match :*, "/mcp", McpPlug, :mcp
+  end
+end

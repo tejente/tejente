@@ -1,0 +1,55 @@
+defmodule Tejente.Knowledge.Disputes.Infrastructure.EctoDisputeStore do
+  @moduledoc "Disputes: open ones are found by either claim or by deadline."
+  @behaviour Tejente.Knowledge.Disputes.Domain.DisputeStore
+
+  alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
+
+  @impl true
+  def get(reader, id) do
+    case Sql.objects(
+           "SELECT data FROM knowledge.disputes WHERE network_id = $1 AND id = $2" <>
+             Sql.for_update(reader),
+           [Sql.network(reader), id]
+         ) do
+      [dispute] -> dispute
+      [] -> nil
+    end
+  end
+
+  @impl true
+  def find_open_involving(reader, claim) do
+    Sql.objects(
+      """
+      SELECT data FROM knowledge.disputes
+      WHERE network_id = $1 AND open AND (claim = $2 OR against = $2) ORDER BY seq
+      """ <> Sql.for_update(reader),
+      [Sql.network(reader), claim]
+    )
+  end
+
+  @impl true
+  def list_due(reader, now) do
+    Sql.objects(
+      """
+      SELECT data FROM knowledge.disputes
+      WHERE network_id = $1 AND open AND escalates_at <= $2 ORDER BY seq
+      """ <> Sql.for_update(reader),
+      [Sql.network(reader), now]
+    )
+  end
+
+  @impl true
+  def save(tx, d) do
+    Sql.run(
+      """
+      INSERT INTO knowledge.disputes (network_id, id, claim, against, open, escalates_at, data)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      ON CONFLICT (network_id, id) DO UPDATE
+      SET claim = $3, against = $4, open = $5, escalates_at = $6, data = $7
+      """,
+      [Sql.network(tx), d.id, d.claim, d.against, d.open, d.escalates_at, Codec.encode(d)]
+    )
+
+    :ok
+  end
+end

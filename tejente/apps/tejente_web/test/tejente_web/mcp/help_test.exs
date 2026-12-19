@@ -1,0 +1,142 @@
+defmodule TejenteWeb.Mcp.HelpTest do
+  # What a client needs to call a tool right the first time: a schema it can render (ADR-049) and the
+  # `help` tool (ADR-053), over HTTP.
+  use ExUnit.Case, async: false
+
+  import TejenteWeb.Test.McpHelpers
+
+  alias Phantom.Tool.JSONSchema
+  alias TejenteWeb.Mcp.{Help, Input, Schemas}
+
+  setup_all do
+    real_connections()
+    start_server()
+  end
+
+  setup %{port: port} do
+    network = create_network(unique("h"))
+    owner = member(network, "ana", :person, ["role:manager"])
+    call = fn name, args -> call(port, owner, network, name, args) end
+    list = fn -> rpc(port, owner, network, "tools/list").message["result"]["tools"] end
+    {:ok, call: call, list: list}
+  end
+
+  defp published(list, name), do: Enum.find(list.(), &(&1["name"] == name))
+
+  defp hidden_keywords(%{} = node) do
+    wrapped =
+      for %{} = branch <- List.wrap(node["anyOf"]),
+          Map.has_key?(branch, "required") or Map.has_key?(branch, "enum"),
+          do: branch
+
+    wrapped ++ Enum.flat_map(Map.values(node), &hidden_keywords/1)
+  end
+
+  defp hidden_keywords(list) when is_list(list), do: Enum.flat_map(list, &hidden_keywords/1)
+  defp hidden_keywords(_value), do: []
+
+  test "MC11 the listed schemas carry a plain required and enum", %{list: list} do
+    for tool <- list.() do
+      assert hidden_keywords(tool["inputSchema"]) == [], tool["name"]
+    end
+
+    explore = published(list, "explore")["inputSchema"]
+    assert explore["required"] == ["mode"]
+    assert "to_review" in explore["properties"]["mode"]["enum"]
+
+    assert published(list, "work")["inputSchema"]["properties"]["claim"]["required"] == [
+             "text",
+             "source"
+           ]
+  end
+
+  test "MC12 the descriptions name the fields a call needs", %{list: list} do
+    for {tool, fields} <- [
+          {"explore", ["mode"]},
+          {"custody", ["action", "requestId", "area", "base64"]},
+          {"handoff", ["action", "requestId", "text"]},
+          {"work", ["action", "requestId"]}
+        ],
+        field <- fields do
+      assert published(list, tool)["description"] =~ field, "#{tool} does not say #{field}"
+    end
+  end
+
+  test "MC12 a deposit without area says to send it", %{call: call} do
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_input", "message" => text}}} =
+             call.("custody", %{
+               "action" => "deposit",
+               "requestId" => "request-no-area",
+               "name" => "a.md",
+               "text" => "x"
+             })
+
+    assert text =~ "deposit needs area"
+    assert text =~ "list_areas"
+  end
+
+  test "MC13 help lists the tools the key can use", %{call: call, list: list} do
+    assert %{error?: false, body: %{"tools" => tools, "conventions" => [_ | _]}} =
+             call.("help", %{})
+
+    assert Enum.sort(Enum.map(tools, & &1["tool"])) == Enum.sort(Enum.map(list.(), & &1["name"]))
+  end
+
+  test "MC13 help explains a tool and one of its actions", %{call: call} do
+    assert %{error?: false, body: %{"actions" => actions, "fields" => fields}} =
+             call.("help", %{"tool" => "custody"})
+
+    assert Enum.map(actions, & &1["name"]) == ~w(deposit list get share retire)
+    assert Map.has_key?(fields, "requestId")
+
+    assert %{error?: false, body: %{"actions" => [%{"name" => "deposit", "example" => example}]}} =
+             call.("help", %{"tool" => "custody", "action" => "deposit"})
+
+    assert example["action"] == "deposit"
+  end
+
+  test "MC13 an unknown tool or action answers with the valid names", %{call: call} do
+    assert %{error?: true, body: %{"error" => %{"message" => tool}}} =
+             call.("help", %{"tool" => "nope"})
+
+    assert tool =~ "custody"
+
+    assert %{error?: true, body: %{"error" => %{"message" => action}}} =
+             call.("help", %{"tool" => "work", "action" => "nope"})
+
+    assert action =~ "create, search, get, update, close"
+  end
+
+  test "MC13 every tool has help, and every example is a valid call of it" do
+    for tool <- Schemas.tools() do
+      entry = Help.entry(tool)
+      assert entry, "no help for #{tool}"
+      properties = Map.keys(Schemas.input(tool).properties) |> Enum.map(&to_string/1)
+
+      for action <- entry.actions, example <- action.examples do
+        assert Input.check(tool, example) == :ok, "#{tool} #{inspect(example)}"
+        assert JSONSchema.validate_json(Schemas.input(tool), example) == []
+        assert action.required -- Map.keys(example) == [], "#{tool} #{inspect(example)}"
+        assert (action.required ++ action.optional) -- properties == [], "#{tool}"
+      end
+    end
+  end
+
+  test "MC13 the actions of help are the values the schema allows" do
+    for tool <- Schemas.tools(), entry = Help.entry(tool), entry.selector do
+      properties = Schemas.input(tool).properties
+      field = Map.fetch!(properties, String.to_existing_atom(entry.selector))
+      [%{enum: values}] = field.anyOf
+      assert Enum.map(entry.actions, & &1.name) == values, "#{tool}"
+    end
+  end
+
+  test "MC14 an invalid call answers with an example that works", %{call: call} do
+    assert %{error?: true, body: %{"error" => %{"message" => text}}} =
+             call.("handoff", %{"action" => "send", "message" => "hi"})
+
+    assert text =~ ~s(help {"tool": "handoff", "action": "send"})
+    assert [_, json] = Regex.run(~r/Example: (\{.*\})\. See help/, text)
+    assert :ok = Input.check(:handoff, JSON.decode!(json))
+  end
+end

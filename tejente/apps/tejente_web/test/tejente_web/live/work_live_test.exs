@@ -1,0 +1,459 @@
+defmodule TejenteWeb.WorkLiveTest do
+  # WK13–WK15 (request 17, mock-up design/work-mockup.html): the web of the work.
+  use TejenteWeb.Test.ConnCase, async: false
+
+  alias Tejente.Knowledge.Handoffs.Application.{Inbox, Reply, Send}
+  alias Tejente.Knowledge.Work.Application.Create
+  alias TejenteWeb.Test.WebHelpers
+
+  setup %{conn: conn} do
+    ctx = WebHelpers.network_with_members(conn, "estudio")
+    Map.put(ctx, :owner, WebHelpers.owner_conn("estudio", "marta"))
+  end
+
+  defp work(actor, fields \\ %{}) do
+    cmd =
+      Map.merge(
+        %{
+          request_id: "w-" <> Integer.to_string(System.unique_integer([:positive])),
+          area: "projects",
+          title: "Probar OAuth con Muse"
+        },
+        fields
+      )
+
+    {:ok, %{work_id: id}} = Create.run(WebHelpers.deps("estudio"), actor, cmd)
+    id
+  end
+
+  describe "list and board (WK13)" do
+    test "WK13 the list shows the works of the areas the member sees, with the nav counter", %{
+      conn: conn
+    } do
+      id = work("marta", %{description: "Con correo y PIN"})
+
+      {:ok, view, html} = live(conn, "/n/estudio/work")
+      assert html =~ "Trabajo"
+      assert has_element?(view, ~s([data-work="#{id}"]), "Probar OAuth con Muse")
+      assert has_element?(view, ~s([data-work="#{id}"] [data-work-state="open"]), "abierto")
+    end
+
+    test "WK13 filters by text, state and assignee", %{conn: conn} do
+      one = work("marta", %{title: "Detalle de fachada"})
+      two = work("marta", %{title: "Revisar la cubierta", assignees: ["ana"]})
+
+      {:ok, view, _} = live(conn, "/n/estudio/work")
+      view |> form("#work-filters", f: %{q: "fachada"}) |> render_change()
+      assert_patch(view)
+      assert has_element?(view, ~s([data-work="#{one}"]))
+      refute has_element?(view, ~s([data-work="#{two}"]))
+
+      {:ok, view, _} = live(conn, "/n/estudio/work?quien=yo")
+      assert has_element?(view, ~s([data-work="#{two}"]))
+      refute has_element?(view, ~s([data-work="#{one}"]))
+    end
+
+    test "WK13 loads more pages without losing or repeating any", %{conn: conn} do
+      ids = for i <- 1..23, do: work("marta", %{title: "Trabajo #{i}"})
+
+      {:ok, view, _} = live(conn, "/n/estudio/work")
+      assert has_element?(view, "#work-more")
+      assert has_element?(view, "#work-count", "23 trabajos")
+      assert has_element?(view, "#work-more", "Ver 20 más")
+      assert render(view) =~ "Mostrando 20 de 23"
+
+      view |> element("#work-more") |> render_click()
+      refute has_element?(view, "#work-more")
+      for id <- ids, do: assert(has_element?(view, ~s([data-work="#{id}"])))
+    end
+
+    test "UX2 each filter is a chip that can be removed on its own", %{conn: conn} do
+      {:ok, view, _} = live(conn, "/n/estudio/work?q=fachada&prio=high")
+
+      assert has_element?(view, "#work-count a[aria-label='Quitar el filtro «fachada»']")
+      assert has_element?(view, "#work-count a[aria-label='Quitar el filtro Prioridad alta']")
+
+      view |> element("#work-count a[aria-label='Quitar el filtro «fachada»']") |> render_click()
+      assert_patch(view, "/n/estudio/work?prio=high")
+
+      view |> element("#work-count a", "Quitar filtros") |> render_click()
+      assert_patch(view, "/n/estudio/work")
+    end
+
+    test "UX2 a row opens in place, one at a time, and leads to the work", %{conn: conn} do
+      one = work("marta", %{title: "Detalle de fachada", assignees: ["ana"]})
+      two = work("marta", %{title: "Revisar la cubierta"})
+
+      {:ok, view, _} = live(conn, "/n/estudio/work")
+      refute has_element?(view, ~s([data-work="#{one}"] a))
+
+      view |> element(~s([data-work="#{one}"] button)) |> render_click()
+      assert has_element?(view, ~s([data-work="#{one}"] button[aria-expanded="true"]))
+      assert has_element?(view, ~s([data-work="#{one}"] a[href="/n/estudio/work/#{one}"]))
+
+      view |> element(~s([data-work="#{two}"] button)) |> render_click()
+      refute has_element?(view, ~s([data-work="#{one}"] a))
+      assert has_element?(view, ~s([data-work="#{two}"] a), "Abrir trabajo")
+
+      view |> element(~s([data-work="#{two}"] button)) |> render_click()
+      refute has_element?(view, ~s([data-work="#{two}"] a))
+    end
+
+    test "WK13 the board has one column per state", %{conn: conn} do
+      open = work("marta", %{title: "Abierto uno"})
+      started = work("marta", %{title: "En curso uno"})
+
+      {:ok, _} =
+        Tejente.Knowledge.Work.Application.Update.run(WebHelpers.deps("estudio"), "marta", %{
+          request_id: "mv-1-aaaa",
+          id: started,
+          state: :in_progress
+        })
+
+      {:ok, view, _} = live(conn, "/n/estudio/work?vista=tablero")
+      assert has_element?(view, ~s([data-column="open"] [data-work="#{open}"]))
+      assert has_element?(view, ~s([data-column="in_progress"] [data-work="#{started}"]))
+    end
+  end
+
+  describe "order, overdue and who (FT1, FT2, FT6)" do
+    defp titles(html),
+      do:
+        ~r/class="cj-w-title">([^<]+)</
+        |> Regex.scan(html, capture: :all_but_first)
+        |> List.flatten()
+
+    test "FT1 the list and each board column follow the due date, with no date last", %{
+      conn: conn
+    } do
+      work("marta", %{title: "Sin fecha"})
+      work("marta", %{title: "Tarde", due_at: "2028-03-01T10:00:00Z"})
+      work("marta", %{title: "Pronto", due_at: "2027-01-01T10:00:00Z"})
+
+      {:ok, _view, html} = live(conn, "/n/estudio/work")
+      assert titles(html) == ["Pronto", "Tarde", "Sin fecha"]
+
+      {:ok, view, _} = live(conn, "/n/estudio/work?vista=tablero")
+
+      column = view |> element(~s([data-column="open"])) |> render()
+
+      assert ~r/<strong[^>]*>([^<]+)</
+             |> Regex.scan(column, capture: :all_but_first)
+             |> List.flatten() == ["Pronto", "Tarde", "Sin fecha"]
+    end
+
+    test "FT1 more pages keep the due order without repeating", %{conn: conn} do
+      for i <- 1..22 do
+        day = String.pad_leading("#{rem(i, 28) + 1}", 2, "0")
+        work("marta", %{title: "T#{i}", due_at: "2027-01-#{day}T10:00:00Z"})
+      end
+
+      {:ok, view, _} = live(conn, "/n/estudio/work")
+      view |> element("#work-more") |> render_click()
+      html = render(view)
+      assert length(titles(html)) == 22
+      assert titles(html) == Enum.uniq(titles(html))
+    end
+
+    test "FT2 the count line says how many standing works are overdue, whatever the page", %{
+      conn: conn
+    } do
+      work("marta", %{title: "Vencido uno", due_at: "2020-01-01T10:00:00Z"})
+      done = work("marta", %{title: "Vencido y hecho", due_at: "2020-01-01T10:00:00Z"})
+      work("marta", %{title: "A tiempo", due_at: "2090-01-01T10:00:00Z"})
+
+      {:ok, view, _} = live(conn, "/n/estudio/work")
+      assert has_element?(view, "#work-count", "2 vencidos")
+
+      {:ok, _} =
+        Tejente.Knowledge.Work.Application.Close.run(WebHelpers.deps("estudio"), "marta", %{
+          request_id: "c-1-aaaa",
+          id: done,
+          outcome: :done,
+          reason: "hecho"
+        })
+
+      {:ok, view, _} = live(conn, "/n/estudio/work?estado=todos")
+      assert has_element?(view, "#work-count", "3 trabajos")
+      assert has_element?(view, "#work-count", "1 vencido")
+
+      for i <- 1..21, do: work("marta", %{title: "Tarde #{i}", due_at: "2020-02-01T10:00:00Z"})
+      {:ok, view, _} = live(conn, "/n/estudio/work")
+      assert has_element?(view, "#work-count", "22 vencidos")
+
+      {:ok, view, _} = live(conn, "/n/estudio/work?q=a+tiempo")
+      refute has_element?(view, "#work-count", "vencido")
+    end
+
+    test "FT6 asignado a mí, creado por mí and sin asignar are filters with their chips", %{
+      conn: conn
+    } do
+      mine = work("ana", %{title: "Lo creé yo"})
+      assigned = work("marta", %{title: "Me lo asignan", assignees: ["ana"]})
+      nobody = work("marta", %{title: "No lo tiene nadie"})
+
+      {:ok, view, _} = live(conn, "/n/estudio/work?quien=mios")
+      assert has_element?(view, ~s([data-work="#{mine}"]))
+      refute has_element?(view, ~s([data-work="#{assigned}"]))
+      assert has_element?(view, "#work-count a[aria-label='Quitar el filtro Creados por mí']")
+
+      {:ok, view, _} = live(conn, "/n/estudio/work?quien=nadie")
+      assert has_element?(view, ~s([data-work="#{nobody}"]))
+      assert has_element?(view, ~s([data-work="#{mine}"]))
+      refute has_element?(view, ~s([data-work="#{assigned}"]))
+      assert has_element?(view, "#work-count a[aria-label='Quitar el filtro Sin asignar']")
+
+      {:ok, view, _} = live(conn, "/n/estudio/work?quien=yo")
+      assert has_element?(view, ~s([data-work="#{assigned}"]))
+      refute has_element?(view, ~s([data-work="#{nobody}"]))
+    end
+  end
+
+  describe "detail (WK13)" do
+    test "WK13 shows the strip, description, criterion, links, assignees with their handoff and history",
+         %{conn: conn, owner: owner} do
+      claim =
+        WebHelpers.propose("estudio", "marta", "projects", "Facades use 8 cm of mineral wool.").claim_id
+
+      id =
+        work("marta", %{
+          description: "Son 8 cm de lana",
+          acceptance: "El plano dice 8 cm",
+          assignees: ["ana"],
+          priority: :urgent,
+          links: [%{type: :claim, id: claim}]
+        })
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      assert has_element?(view, "#work-detail", "Probar OAuth con Muse")
+      assert has_element?(view, "#work-detail [data-work-priority=urgent]", "urgente")
+      assert has_element?(view, "#work-assignees [data-assignee=ana]", "sin acusar")
+      assert has_element?(view, "#work-links a", claim)
+      assert render(view) =~ "Son 8 cm de lana"
+      assert render(view) =~ "El plano dice 8 cm"
+      assert has_element?(view, "#work-history", "Creado")
+
+      # the assignee acknowledges: the web follows the work
+      {:ok, view2, _} = live(conn, "/n/estudio/work/#{id}")
+      assert has_element?(view2, "#work-assignees [data-assignee=ana]")
+    end
+
+    test "HO11 a replaced handoff does not hide what happened with the one that replaced it", %{
+      owner: owner
+    } do
+      id = work("marta", %{assignees: ["ana"]})
+      d = WebHelpers.deps("estudio")
+
+      {:ok, %{handoffs: [%{handoff_id: old}]}} = Inbox.run(d, "marta", %{})
+      cmd = %{request_id: "again", to: "ana", work_id: id, text: "This one.", supersedes: old}
+      {:ok, %{handoff_id: new}} = Send.run(d, "marta", cmd)
+      {:ok, _} = Reply.run(d, "ana", %{request_id: "answer", handoff_id: new, text: "Got it."})
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      refute has_element?(view, "#work-assignees [data-assignee=ana]", "sin acusar")
+    end
+
+    test "WK13 a work of an area the member cannot see is not there", %{conn: conn} do
+      {:ok, _view, html} = live(conn, "/n/estudio/work")
+      refute html =~ "Probar OAuth"
+
+      assert {:error, {:live_redirect, %{to: "/n/estudio/work"}}} =
+               live(conn, "/n/estudio/work/work_no-existe")
+               |> then(fn
+                 {:ok, _, _} = ok -> ok
+                 other -> other
+               end)
+    end
+  end
+
+  describe "writing (WK14)" do
+    test "FT3 creates a work on the list page and says who gets a handoff", %{conn: conn} do
+      {:ok, view, html} = live(conn, "/n/estudio/work")
+      refute html =~ "work-new-form"
+
+      view |> element("#work-new") |> render_click()
+      assert has_element?(view, "#work-new-form")
+
+      view
+      |> form("#work-new-form",
+        w: %{
+          title: "Revisar la cubierta",
+          area: "projects",
+          acceptance: "Plano firmado",
+          assignee: "marta",
+          priority: "high",
+          due: "2027-01-10"
+        }
+      )
+      |> render_submit()
+
+      refute has_element?(view, "#work-new-form")
+      assert has_element?(view, "#work-created", "Trabajo creado")
+      assert has_element?(view, "#work-created", "relevo")
+      assert has_element?(view, "#work-count", "1 trabajo")
+      assert has_element?(view, ~s(#work-list [data-work]), "Revisar la cubierta")
+    end
+
+    test "FT3 the form opens from the address, and /work/new leads there", %{conn: conn} do
+      {:ok, view, _} = live(conn, "/n/estudio/work?nuevo=1")
+      assert has_element?(view, "#work-new-form")
+
+      assert {:error, {:live_redirect, %{to: "/n/estudio/work?nuevo=1"}}} =
+               live(conn, "/n/estudio/work/new")
+    end
+
+    test "FT3 a refusal is shown beside its field and what was typed stays", %{conn: conn} do
+      {:ok, view, _} = live(conn, "/n/estudio/work?nuevo=1")
+
+      html =
+        view
+        |> form("#work-new-form",
+          w: %{title: "Escribir", area: "projects", acceptance: "Escribir a laura@example.com"}
+        )
+        |> render_submit()
+
+      assert html =~ "w-acceptance-error"
+      assert html =~ "Escribir a laura@example.com"
+      assert has_element?(view, "#work-new-form")
+      refute has_element?(view, "#work-created")
+
+      html =
+        view
+        |> form("#work-new-form", w: %{title: "  ", area: "projects"})
+        |> render_submit()
+
+      assert html =~ "w-title-error"
+      assert has_element?(view, "#work-count", "0 trabajos")
+    end
+
+    test "FT3 cancelling closes the form and creates nothing", %{conn: conn} do
+      {:ok, view, _} = live(conn, "/n/estudio/work?nuevo=1")
+      view |> element("#work-new-cancel") |> render_click()
+      refute has_element?(view, "#work-new-form")
+      assert has_element?(view, "#work-count", "0 trabajos")
+    end
+
+    test "WK14 edits a work", %{owner: owner} do
+      id = work("marta")
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}/edit")
+      view |> form("#work-form", w: %{title: "Título nuevo", priority: "low"}) |> render_submit()
+      assert_redirect(view, "/n/estudio/work/#{id}")
+
+      {:ok, _, html} = live(owner, "/n/estudio/work/#{id}")
+      assert html =~ "Título nuevo"
+      assert html =~ "baja"
+    end
+
+    test "WK14 starts, blocks (with a reason) and closes a work, leaving the history", %{
+      owner: owner
+    } do
+      id = work("marta")
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+
+      view |> element("#work-actions button", "Empezar") |> render_click()
+      assert has_element?(view, "#work-detail [data-work-state=in_progress]")
+
+      view |> element("#work-actions button", "Bloquear") |> render_click()
+
+      view
+      |> form("#work-dialog form", block: %{reason: "Espera el visto bueno"})
+      |> render_submit()
+
+      assert has_element?(view, "#work-detail [data-work-state=blocked]")
+      assert has_element?(view, "#work-history", "Espera el visto bueno")
+
+      view |> element("#work-actions button", "Reanudar") |> render_click()
+      view |> element("#work-actions button", "Cerrar") |> render_click()
+
+      view
+      |> form("#close-form",
+        close: %{outcome: "done", reason: "Hecho y probado", claim_text: "", claim_source: ""}
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#work-detail [data-work-state=done]")
+      refute has_element?(view, "#work-actions button", "Cerrar")
+    end
+
+    test "WK14 closing with a claim leaves it linked, and an empty reason is refused in the dialog",
+         %{owner: owner} do
+      id = work("marta")
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      view |> element("#work-actions button", "Cerrar") |> render_click()
+
+      html =
+        view
+        |> form("#close-form",
+          close: %{outcome: "done", reason: "", claim_text: "", claim_source: ""}
+        )
+        |> render_submit()
+
+      assert html =~ "motivo"
+      assert has_element?(view, "#work-dialog")
+
+      view
+      |> form("#close-form",
+        close: %{
+          outcome: "done",
+          reason: "Hecho",
+          claim_text: "Las cubiertas planas llevan 12 cm de aislante.",
+          claim_source: "drive://obra"
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#work-result a", "claim_")
+    end
+  end
+
+  describe "who sees which button, read-only, nav (WK15)" do
+    test "WK15 only whoever may change a work sees the buttons", %{conn: conn, owner: owner} do
+      id = work("marta", %{assignees: ["marta"]})
+
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      refute has_element?(view, "#work-actions button")
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      assert has_element?(view, "#work-actions button", "Cerrar")
+    end
+
+    test "WK15 an assignee changes the state but does not reassign", %{conn: conn} do
+      id = work("marta", %{assignees: ["ana"]})
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      assert has_element?(view, "#work-actions button", "Empezar")
+      refute has_element?(view, "#work-actions button", "Reasignar")
+    end
+
+    test "WK15 a suspended network is read-only", %{owner: owner} do
+      id = work("marta")
+
+      {:ok, _} =
+        Tejente.Networks.Networks.Application.SuspendNetwork.run(%{
+          actor: Tejente.Shared.Actor.system(),
+          id: "estudio"
+        })
+
+      {:ok, view, html} = live(owner, "/n/estudio/work/#{id}")
+      assert html =~ "suspendida"
+      refute has_element?(view, "#work-actions button")
+
+      {:ok, _view, html} = live(owner, "/n/estudio/work")
+      refute html =~ "+ Nuevo trabajo"
+
+      {:ok, view, _} = live(owner, "/n/estudio/work?nuevo=1")
+      refute has_element?(view, "#work-new-form")
+    end
+
+    test "WK15 refreshes when the work changes", %{conn: conn} do
+      id = work("marta")
+      {:ok, view, _} = live(conn, "/n/estudio/work")
+      assert has_element?(view, ~s([data-work="#{id}"]))
+
+      other = work("marta", %{title: "Llegó después"})
+
+      send(view.pid, {:network_changed, "estudio"})
+
+      assert render(view) =~ "Llegó después" or has_element?(view, ~s([data-work="#{other}"]))
+    end
+  end
+end

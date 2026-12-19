@@ -1,0 +1,5 @@
+defmodule Tejente.Networks.Networks.Application.Permissions do
+  @moduledoc "Network lifecycle: only the instance admin (TN6)."
+  use Tejente.Shared.Permissions,
+      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list)
+end

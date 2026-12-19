@@ -1,0 +1,43 @@
+defmodule Tejente.Knowledge.Test.Postgres do
+  @moduledoc """
+  The Ecto adapters in a test world: real
+  connections (no sandbox, so locks and transactions behave as in production)
+  and every table emptied before each test. The doubles that are not
+  persistence (LLM, embedder, vault, notifier, clock…) stay the in-memory ones.
+  """
+  alias Ecto.Adapters.SQL.Sandbox
+  alias Tejente.Knowledge.Shared.Infrastructure.Repo
+
+  @tables ~w(events idempotency claims claim_states gaps disputes subscriptions import_jobs
+             guide_examples usage_log question_cache edges vector_index lexical_index notice_outbox
+             network_status event_subscriptions ai_usage_log ai_budgets document_fragments claim_fragments work_items skills skill_versions skill_installs pointers pointer_revisions pointer_links answer_verdicts entities entity_types entity_links entity_names entity_tombstones handoffs access_requests access_grants pending_trays pending_items pending_changes)
+
+  @doc "Use in `setup_all`: real connections for this (non-async) module, sandbox again afterwards."
+  def real_connections do
+    Sandbox.mode(Repo, :auto)
+    ExUnit.Callbacks.on_exit(fn -> Sandbox.mode(Repo, :manual) end)
+    :ok
+  end
+
+  @doc "Empties every table of the Knowledge schema."
+  def empty! do
+    tables = Enum.map_join(@tables, ", ", &"knowledge.#{&1}")
+    Repo.query!("TRUNCATE #{tables} RESTART IDENTITY")
+    :ok
+  end
+
+  @doc "The Ecto adapters, keyed by `Deps` field; the clock stays the world's."
+  def stores, do: Map.delete(Tejente.Knowledge.Infrastructure.Stores.postgres(), :clock)
+
+  @doc "A fresh in-memory world (areas, actors, doubles) over empty Ecto stores: its deps and env."
+  def world(opts \\ []) do
+    w = Tejente.Knowledge.Test.Fixture.setup(opts)
+    %{w | d: struct!(w.d, empty_stores())}
+  end
+
+  @doc "Empties the tables and returns the stores: what the scenarios put over the in-memory ones."
+  def empty_stores do
+    empty!()
+    stores()
+  end
+end

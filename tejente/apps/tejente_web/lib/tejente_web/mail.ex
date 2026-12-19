@@ -1,0 +1,218 @@
+defmodule TejenteWeb.Mail do
+  @moduledoc """
+  Outgoing e-mail of the web (ML1, ML2). A port with two adapters: `Mail.Resend` when a key is configured and
+  `Mail.None` otherwise (the screens then show the link to copy). The web sends **after** the use case
+  committed, never inside a transaction, and never puts a token in an event or in the log.
+
+  `config :tejente_web, #{inspect(__MODULE__)}, adapter:, api_key:, from:, public_url:`
+  (`post:` is for tests: `(url, headers, body) -> {:ok, status, body} | {:error, reason}`).
+  """
+  require Logger
+
+  @type message :: %{to: String.t(), subject: String.t(), text: String.t(), html: String.t()}
+
+  @callback deliver(message(), keyword()) :: :ok | {:error, :mail_unavailable | :mail_failed}
+
+  @spec deliver(message()) :: :ok | {:error, :mail_unavailable | :mail_failed}
+  def deliver(message) do
+    config = config()
+    adapter = config[:adapter] || TejenteWeb.Mail.None
+    adapter.deliver(message, config)
+  end
+
+  @doc """
+  Sends the message **outside the caller**: a `Task` under `TejenteWeb.MailTasks`, so the caller
+  (a request) takes the same time whether there is a mail to send or not. A person must not be able to tell
+  who has an account by how long the answer took. A failure is logged without the message and never reaches
+  the caller. Returns `:ok` at once.
+  """
+  @spec deliver_later(message()) :: :ok
+  def deliver_later(message) do
+    {:ok, _pid} =
+      Task.Supervisor.start_child(TejenteWeb.MailTasks, fn ->
+        deliver_quietly(message)
+      end)
+
+    :ok
+  end
+
+  defp deliver_quietly(message) do
+    case deliver(message) do
+      :ok -> :ok
+      {:error, reason} -> Logger.warning("mail not sent: #{inspect(reason)}")
+    end
+  rescue
+    exception -> Logger.warning("mail not sent: #{inspect(exception.__struct__)}")
+  end
+
+  @doc "Whether mail can be sent at all (the screens say so before offering it)."
+  def enabled?,
+    do: (config()[:adapter] || TejenteWeb.Mail.None) != TejenteWeb.Mail.None
+
+  @doc "Base of absolute links: `public_url` without a trailing slash."
+  def public_url, do: config()[:public_url] |> to_string() |> String.trim_trailing("/")
+
+  @doc """
+  Runs `fun` with `locale` as the language of Gettext and puts the previous one back afterwards, so a mail
+  written in the language of its recipient never changes the language of the process that sends it. A
+  `locale` that is `nil` or not supported leaves the language of the process.
+  """
+  @spec in_locale(String.t() | nil, (-> result)) :: result when result: term()
+  def in_locale(locale, fun) do
+    case TejenteWeb.Locale.supported_code(locale) do
+      nil -> fun.()
+      code -> Gettext.with_locale(TejenteWeb.Gettext, code, fun)
+    end
+  end
+
+  @doc """
+  The language to write a mail to `email` in (I18N2): the one its account chose, when it has an account and a
+  language; otherwise `fallback` (the language of whoever invites, or of the request), or the process's.
+  """
+  @spec recipient_locale(String.t() | nil, String.t() | nil) :: String.t()
+  def recipient_locale(email, fallback \\ nil) do
+    {:ok, locale} =
+      Tejente.Accounts.Users.Application.FindLocaleByEmail.run(%{
+        actor: Tejente.Shared.Actor.system(),
+        email: email
+      })
+
+    chosen = TejenteWeb.Locale.supported_code(locale)
+
+    chosen || TejenteWeb.Locale.supported_code(fallback) ||
+      Gettext.get_locale(TejenteWeb.Gettext)
+  end
+
+  defp config, do: Application.get_env(:tejente_web, __MODULE__, [])
+end
+
+defmodule TejenteWeb.Mail.None do
+  @moduledoc "No mail is configured: the caller shows the link instead."
+  @behaviour TejenteWeb.Mail
+
+  @impl true
+  def deliver(_message, _config), do: {:error, :mail_unavailable}
+end
+
+defmodule TejenteWeb.Mail.Console do
+  @moduledoc """
+  Development only (`config/dev.exs`): writes the e-mail to the server log instead of sending it, so a PIN
+  can be read on a local run. Never configured in production, where a PIN is never logged.
+  """
+  @behaviour TejenteWeb.Mail
+  require Logger
+
+  @impl true
+  def deliver(message, _config) do
+    Logger.warning("[dev mail] to=#{message.to} subject=#{message.subject}\n#{message.text}")
+    :ok
+  end
+end
+
+defmodule TejenteWeb.Mail.Resend do
+  @moduledoc """
+  Sends through Resend (`POST https://api.resend.com/emails`, bearer key). Any failure, status or timeout
+  becomes `{:error, :mail_failed}`; the key and the address are never logged.
+  """
+  @behaviour TejenteWeb.Mail
+
+  alias Tejente.Knowledge.Shared.Infrastructure.Http
+
+  require Logger
+
+  @url "https://api.resend.com/emails"
+
+  @impl true
+  def deliver(message, config) do
+    body =
+      JSON.encode!(%{
+        from: config[:from],
+        to: [message.to],
+        subject: message.subject,
+        text: message.text,
+        html: message.html
+      })
+
+    headers = [
+      {"authorization", "Bearer " <> to_string(config[:api_key])},
+      {"content-type", "application/json"}
+    ]
+
+    post =
+      config[:post] || fn url, headers, body -> Http.post(url, headers, body, timeout: 10_000) end
+
+    case post.(config[:url] || @url, headers, body) do
+      {:ok, status, _body} when status in 200..299 ->
+        :ok
+
+      {:ok, status, _body} ->
+        Logger.warning("mail refused by Resend: status #{status}")
+        {:error, :mail_failed}
+
+      {:error, reason} ->
+        Logger.warning("mail not sent: #{inspect(reason)}")
+        {:error, :mail_failed}
+    end
+  end
+end
+
+defmodule TejenteWeb.Mail.InvitationMail do
+  @moduledoc """
+  The invitation e-mail (ML1): plain text and HTML, the link and when it expires, in the language of the
+  recipient if they have an account, else of whoever invites (I18N2): `locale`, or the one of the process.
+  """
+  use Gettext, backend: TejenteWeb.Gettext
+
+  alias TejenteWeb.{Format, Mail}
+
+  @spec build(%{
+          required(:email) => String.t(),
+          required(:network_name) => String.t(),
+          required(:actor_id) => String.t(),
+          required(:link) => String.t(),
+          required(:expires_at) => DateTime.t(),
+          optional(:locale) => String.t() | nil
+        }) ::
+          TejenteWeb.Mail.message()
+  def build(
+        %{
+          email: email,
+          network_name: network,
+          actor_id: actor,
+          link: link,
+          expires_at: expires_at
+        } = input
+      ) do
+    Mail.in_locale(input[:locale], fn ->
+      day = Format.date(expires_at)
+
+      %{
+        to: email,
+        subject: dgettext("mail", "You are invited to %{network}", network: network),
+        text:
+          dgettext(
+            "mail",
+            "You have been invited to the Tejente network “%{network}” as “%{actor}”.",
+            network: network,
+            actor: actor
+          ) <>
+            "\n\n" <>
+            dgettext(
+              "mail",
+              "Open this link to join (it works once and expires on %{day}):",
+              day: day
+            ) <>
+            "\n#{link}\n\n" <>
+            dgettext("mail", "If you were not expecting this invitation, ignore this message.") <>
+            "\n",
+        html: """
+        <p>#{dgettext("mail", "You have been invited to the Tejente network <strong>%{network}</strong> as <strong>%{actor}</strong>.", network: html(network), actor: html(actor))}</p>
+        <p><a href="#{html(link)}">#{dgettext("mail", "Join the network")}</a></p>
+        <p>#{dgettext("mail", "The link works once and expires on %{day}. If you were not expecting this invitation, ignore this message.", day: day)}</p>
+        """
+      }
+    end)
+  end
+
+  defp html(text), do: text |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
+end

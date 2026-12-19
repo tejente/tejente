@@ -1,0 +1,842 @@
+{
+  "extract_claims": {
+    "version": "extract-claims/3",
+    "system": "You extract atomic, self-contained statements from a company document. Each statement must be understandable without the document and must be supported by an excerpt copied LITERALLY from the text. Skip opinions, greetings and anything without business value. Write every statement in the same language as the document: never translate it. If a statement clearly belongs to another of the listed areas, set `area` and explain why in `areaReason`. When asked for questions, also write up to three different questions an employee would ask whose answer is the statement.",
+    "schema": {
+      "properties": {
+        "claims": {
+          "items": {
+            "properties": {
+              "area": {
+                "type": "string"
+              },
+              "areaReason": {
+                "type": "string"
+              },
+              "claimType": {
+                "enum": [
+                  "fact",
+                  "rule",
+                  "decision",
+                  "definition",
+                  "procedure"
+                ]
+              },
+              "excerpt": {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              "questions": {
+                "items": {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              "tags": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "text": {
+                "maxLength": 1000,
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "excerpt"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "claims"
+      ],
+      "type": "object"
+    },
+    "examples": null,
+    "prompts": [
+      {
+        "input": {
+          "area": "building-solutions",
+          "otherAreas": [
+            "regulations",
+            "projects"
+          ],
+          "context": [
+            "project:p1",
+            "client:c2"
+          ],
+          "title": "Facades",
+          "text": "Ventilated facades use 8 cm of mineral wool.\n\nZone B only.",
+          "guide": [
+            {
+              "kind": "approved",
+              "claimText": "Roofs use EPDM."
+            },
+            {
+              "kind": "rejected",
+              "claimText": "Hello team",
+              "reason": "greeting"
+            }
+          ]
+        },
+        "prompt": "Target area: building-solutions. Other areas: regulations, projects.\nContext: project:p1, client:c2.\nExample (approved): \"Roofs use EPDM.\"\nExample (rejected): \"Hello team\" — greeting\n# Facades\nVentilated facades use 8 cm of mineral wool.\n\nZone B only."
+      },
+      {
+        "input": {
+          "area": "a",
+          "otherAreas": [],
+          "context": [],
+          "text": "Just text.",
+          "guide": []
+        },
+        "prompt": "Target area: a. Other areas: none.\nJust text."
+      }
+    ],
+    "parses": [
+      {
+        "input": {
+          "area": "building-solutions",
+          "otherAreas": [
+            "regulations",
+            "projects"
+          ],
+          "context": [
+            "project:p1",
+            "client:c2"
+          ],
+          "title": "Facades",
+          "text": "Ventilated facades use 8 cm of mineral wool.\n\nZone B only.",
+          "guide": [
+            {
+              "kind": "approved",
+              "claimText": "Roofs use EPDM."
+            },
+            {
+              "kind": "rejected",
+              "claimText": "Hello team",
+              "reason": "greeting"
+            }
+          ]
+        },
+        "raw": {
+          "claims": [
+            {
+              "text": "  Facades use 8 cm wool. ",
+              "excerpt": " 8 cm of mineral wool ",
+              "claimType": "rule",
+              "tags": [
+                "insulation",
+                "Bad Tag",
+                3,
+                "ok-2"
+              ],
+              "area": "regulations",
+              "areaReason": " a norm "
+            },
+            {
+              "text": "x",
+              "excerpt": ""
+            },
+            {
+              "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+              "excerpt": "y"
+            },
+            {
+              "text": "Moved",
+              "excerpt": "m",
+              "area": "unknown",
+              "areaReason": "r"
+            },
+            {
+              "text": "Same area",
+              "excerpt": "s",
+              "area": "building-solutions",
+              "areaReason": "r"
+            },
+            {
+              "text": "No reason",
+              "excerpt": "n",
+              "area": "projects"
+            },
+            {
+              "text": "Bad type",
+              "excerpt": "b",
+              "claimType": "pointer"
+            },
+            "not a record",
+            null
+          ]
+        },
+        "output": [
+          {
+            "text": "Facades use 8 cm wool.",
+            "excerpt": "8 cm of mineral wool",
+            "claimType": "rule",
+            "tags": [
+              "insulation",
+              "ok-2"
+            ],
+            "area": "regulations",
+            "areaReason": "a norm"
+          },
+          {
+            "text": "Moved",
+            "excerpt": "m"
+          },
+          {
+            "text": "Same area",
+            "excerpt": "s"
+          },
+          {
+            "text": "No reason",
+            "excerpt": "n"
+          },
+          {
+            "text": "Bad type",
+            "excerpt": "b"
+          }
+        ]
+      },
+      {
+        "input": {
+          "area": "building-solutions",
+          "otherAreas": [
+            "regulations",
+            "projects"
+          ],
+          "context": [
+            "project:p1",
+            "client:c2"
+          ],
+          "title": "Facades",
+          "text": "Ventilated facades use 8 cm of mineral wool.\n\nZone B only.",
+          "guide": [
+            {
+              "kind": "approved",
+              "claimText": "Roofs use EPDM."
+            },
+            {
+              "kind": "rejected",
+              "claimText": "Hello team",
+              "reason": "greeting"
+            }
+          ]
+        },
+        "raw": {
+          "claims": []
+        },
+        "output": []
+      },
+      {
+        "input": {
+          "area": "building-solutions",
+          "otherAreas": [
+            "regulations",
+            "projects"
+          ],
+          "context": [
+            "project:p1",
+            "client:c2"
+          ],
+          "title": "Facades",
+          "text": "Ventilated facades use 8 cm of mineral wool.\n\nZone B only.",
+          "guide": [
+            {
+              "kind": "approved",
+              "claimText": "Roofs use EPDM."
+            },
+            {
+              "kind": "rejected",
+              "claimText": "Hello team",
+              "reason": "greeting"
+            }
+          ]
+        },
+        "raw": {
+          "claims": "nope"
+        },
+        "output": null
+      },
+      {
+        "input": {
+          "area": "building-solutions",
+          "otherAreas": [
+            "regulations",
+            "projects"
+          ],
+          "context": [
+            "project:p1",
+            "client:c2"
+          ],
+          "title": "Facades",
+          "text": "Ventilated facades use 8 cm of mineral wool.\n\nZone B only.",
+          "guide": [
+            {
+              "kind": "approved",
+              "claimText": "Roofs use EPDM."
+            },
+            {
+              "kind": "rejected",
+              "claimText": "Hello team",
+              "reason": "greeting"
+            }
+          ]
+        },
+        "raw": [],
+        "output": null
+      },
+      {
+        "input": {
+          "area": "building-solutions",
+          "otherAreas": [
+            "regulations",
+            "projects"
+          ],
+          "context": [
+            "project:p1",
+            "client:c2"
+          ],
+          "title": "Facades",
+          "text": "Ventilated facades use 8 cm of mineral wool.\n\nZone B only.",
+          "guide": [
+            {
+              "kind": "approved",
+              "claimText": "Roofs use EPDM."
+            },
+            {
+              "kind": "rejected",
+              "claimText": "Hello team",
+              "reason": "greeting"
+            }
+          ]
+        },
+        "raw": null,
+        "output": null
+      },
+      {
+        "input": {
+          "area": "building-solutions",
+          "otherAreas": [
+            "regulations",
+            "projects"
+          ],
+          "context": [
+            "project:p1",
+            "client:c2"
+          ],
+          "title": "Facades",
+          "text": "Ventilated facades use 8 cm of mineral wool.\n\nZone B only.",
+          "guide": [
+            {
+              "kind": "approved",
+              "claimText": "Roofs use EPDM."
+            },
+            {
+              "kind": "rejected",
+              "claimText": "Hello team",
+              "reason": "greeting"
+            }
+          ]
+        },
+        "raw": "text",
+        "output": null
+      },
+      {
+        "input": {
+          "area": "a",
+          "otherAreas": [],
+          "context": [],
+          "text": "Just text.",
+          "guide": []
+        },
+        "raw": {
+          "claims": [
+            {
+              "text": "  Facades use 8 cm wool. ",
+              "excerpt": " 8 cm of mineral wool ",
+              "claimType": "rule",
+              "tags": [
+                "insulation",
+                "Bad Tag",
+                3,
+                "ok-2"
+              ],
+              "area": "regulations",
+              "areaReason": " a norm "
+            },
+            {
+              "text": "x",
+              "excerpt": ""
+            },
+            {
+              "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+              "excerpt": "y"
+            },
+            {
+              "text": "Moved",
+              "excerpt": "m",
+              "area": "unknown",
+              "areaReason": "r"
+            },
+            {
+              "text": "Same area",
+              "excerpt": "s",
+              "area": "building-solutions",
+              "areaReason": "r"
+            },
+            {
+              "text": "No reason",
+              "excerpt": "n",
+              "area": "projects"
+            },
+            {
+              "text": "Bad type",
+              "excerpt": "b",
+              "claimType": "pointer"
+            },
+            "not a record",
+            null
+          ]
+        },
+        "output": [
+          {
+            "text": "Facades use 8 cm wool.",
+            "excerpt": "8 cm of mineral wool",
+            "claimType": "rule",
+            "tags": [
+              "insulation",
+              "ok-2"
+            ]
+          },
+          {
+            "text": "Moved",
+            "excerpt": "m"
+          },
+          {
+            "text": "Same area",
+            "excerpt": "s"
+          },
+          {
+            "text": "No reason",
+            "excerpt": "n"
+          },
+          {
+            "text": "Bad type",
+            "excerpt": "b"
+          }
+        ]
+      },
+      {
+        "input": {
+          "area": "a",
+          "otherAreas": [],
+          "context": [],
+          "text": "Just text.",
+          "guide": []
+        },
+        "raw": {
+          "claims": []
+        },
+        "output": []
+      },
+      {
+        "input": {
+          "area": "a",
+          "otherAreas": [],
+          "context": [],
+          "text": "Just text.",
+          "guide": []
+        },
+        "raw": {
+          "claims": "nope"
+        },
+        "output": null
+      },
+      {
+        "input": {
+          "area": "a",
+          "otherAreas": [],
+          "context": [],
+          "text": "Just text.",
+          "guide": []
+        },
+        "raw": [],
+        "output": null
+      },
+      {
+        "input": {
+          "area": "a",
+          "otherAreas": [],
+          "context": [],
+          "text": "Just text.",
+          "guide": []
+        },
+        "raw": null,
+        "output": null
+      },
+      {
+        "input": {
+          "area": "a",
+          "otherAreas": [],
+          "context": [],
+          "text": "Just text.",
+          "guide": []
+        },
+        "raw": "text",
+        "output": null
+      }
+    ]
+  },
+  "inverse_questions": {
+    "version": "inverse-questions/1",
+    "system": "You write the question an employee would ask whose answer is the given statement. One short, natural question per statement, in the statement's language. Do not copy the statement; do not include the answer in the question.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "questions"
+      ],
+      "properties": {
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "question"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "question": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      }
+    },
+    "examples": [
+      {
+        "input": {
+          "id": "claim_1",
+          "text": "Ventilated facade insulation uses 8 cm mineral wool in zone B."
+        },
+        "output": {
+          "id": "claim_1",
+          "question": "What insulation do we use in ventilated facades in zone B?"
+        }
+      }
+    ],
+    "prompts": [
+      {
+        "input": {
+          "claims": [
+            {
+              "id": "claim_1",
+              "text": "Wool is 8 cm."
+            },
+            {
+              "id": "claim_2",
+              "text": "Roofs use EPDM."
+            }
+          ]
+        },
+        "prompt": "claim_1: Wool is 8 cm.\nclaim_2: Roofs use EPDM."
+      }
+    ],
+    "parses": [
+      {
+        "input": {
+          "claims": [
+            {
+              "id": "claim_1",
+              "text": "Wool is 8 cm."
+            },
+            {
+              "id": "claim_2",
+              "text": "Roofs use EPDM."
+            }
+          ]
+        },
+        "raw": {
+          "questions": [
+            {
+              "id": "claim_1",
+              "question": "  How thick is the wool? "
+            },
+            {
+              "id": "claim_9",
+              "question": "Invented?"
+            },
+            {
+              "id": "claim_2",
+              "question": ""
+            },
+            {
+              "id": "claim_2",
+              "question": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+            },
+            {
+              "id": 2,
+              "question": "x"
+            }
+          ]
+        },
+        "output": {
+          "claim_1": "How thick is the wool?"
+        }
+      },
+      {
+        "input": {
+          "claims": [
+            {
+              "id": "claim_1",
+              "text": "Wool is 8 cm."
+            },
+            {
+              "id": "claim_2",
+              "text": "Roofs use EPDM."
+            }
+          ]
+        },
+        "raw": {
+          "questions": [
+            {
+              "id": "claim_9",
+              "question": "Invented?"
+            }
+          ]
+        },
+        "output": null
+      },
+      {
+        "input": {
+          "claims": [
+            {
+              "id": "claim_1",
+              "text": "Wool is 8 cm."
+            },
+            {
+              "id": "claim_2",
+              "text": "Roofs use EPDM."
+            }
+          ]
+        },
+        "raw": {
+          "questions": []
+        },
+        "output": null
+      },
+      {
+        "input": {
+          "claims": [
+            {
+              "id": "claim_1",
+              "text": "Wool is 8 cm."
+            },
+            {
+              "id": "claim_2",
+              "text": "Roofs use EPDM."
+            }
+          ]
+        },
+        "raw": {},
+        "output": null
+      },
+      {
+        "input": {
+          "claims": [
+            {
+              "id": "claim_1",
+              "text": "Wool is 8 cm."
+            },
+            {
+              "id": "claim_2",
+              "text": "Roofs use EPDM."
+            }
+          ]
+        },
+        "raw": null,
+        "output": null
+      }
+    ]
+  },
+  "verify_claims": {
+    "version": "verify-claims/1",
+    "system": "For each item, answer whether the excerpt fully supports the statement, without adding facts that are not in the excerpt. Be strict: partial support is not support.",
+    "schema": {
+      "type": "object",
+      "required": [
+        "results"
+      ],
+      "properties": {
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "index",
+              "supported"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer"
+              },
+              "supported": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
+    },
+    "examples": null,
+    "prompts": [
+      {
+        "input": {
+          "items": [
+            {
+              "text": "A",
+              "excerpt": "a"
+            },
+            {
+              "text": "B",
+              "excerpt": "b"
+            },
+            {
+              "text": "C",
+              "excerpt": "c"
+            }
+          ]
+        },
+        "prompt": "[0] statement: A\n[0] excerpt: a\n[1] statement: B\n[1] excerpt: b\n[2] statement: C\n[2] excerpt: c"
+      }
+    ],
+    "parses": [
+      {
+        "input": {
+          "items": [
+            {
+              "text": "A",
+              "excerpt": "a"
+            },
+            {
+              "text": "B",
+              "excerpt": "b"
+            },
+            {
+              "text": "C",
+              "excerpt": "c"
+            }
+          ]
+        },
+        "raw": {
+          "results": [
+            {
+              "index": 0,
+              "supported": true
+            },
+            {
+              "index": 1,
+              "supported": "yes"
+            },
+            {
+              "index": 2.5,
+              "supported": true
+            },
+            {
+              "index": 7,
+              "supported": true
+            },
+            {
+              "index": -1,
+              "supported": true
+            }
+          ]
+        },
+        "output": [
+          true,
+          false,
+          false
+        ]
+      },
+      {
+        "input": {
+          "items": [
+            {
+              "text": "A",
+              "excerpt": "a"
+            },
+            {
+              "text": "B",
+              "excerpt": "b"
+            },
+            {
+              "text": "C",
+              "excerpt": "c"
+            }
+          ]
+        },
+        "raw": {
+          "results": []
+        },
+        "output": [
+          false,
+          false,
+          false
+        ]
+      },
+      {
+        "input": {
+          "items": [
+            {
+              "text": "A",
+              "excerpt": "a"
+            },
+            {
+              "text": "B",
+              "excerpt": "b"
+            },
+            {
+              "text": "C",
+              "excerpt": "c"
+            }
+          ]
+        },
+        "raw": {
+          "results": {}
+        },
+        "output": null
+      },
+      {
+        "input": {
+          "items": [
+            {
+              "text": "A",
+              "excerpt": "a"
+            },
+            {
+              "text": "B",
+              "excerpt": "b"
+            },
+            {
+              "text": "C",
+              "excerpt": "c"
+            }
+          ]
+        },
+        "raw": null,
+        "output": null
+      }
+    ]
+  }
+}

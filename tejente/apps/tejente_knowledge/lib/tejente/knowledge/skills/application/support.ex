@@ -1,0 +1,291 @@
+defmodule Tejente.Knowledge.Skills.Application.Support do
+  @moduledoc false
+  # What the use cases of the skill library share (ADR-058): who sees a skill, who may review a version
+  # that is not approved, and the shape a skill and its versions are shown in.
+  alias Tejente.Knowledge.Documents.Domain.Document
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Domain.TargetKind
+  alias Tejente.Knowledge.Skills.Domain.{AgentProfile, Skill, SkillInstall, SkillVersion}
+
+  @max_notes 2000
+
+  @doc "Whether the actor may approve in the area: the owner, or a delegate with that action."
+  def approver?(%Deps{} = d, actor, area),
+    do: d.access.can_decide?(d.scope, actor, area, "approve")
+
+  @doc """
+  Whether the actor may see a version that is not approved (SK7): who published it and who can approve in
+  its area. Nobody else, whatever they see of the area.
+  """
+  def reviewer?(%Deps{} = d, actor, %SkillVersion{} = version),
+    do: version.publisher == actor.id or approver?(d, actor, version.area)
+
+  @doc "The skill, if the actor sees its area; `not_found` for a missing one and a hidden one alike."
+  def visible_skill!(%Deps{} = d, actor, cmd, reader) do
+    skill = find(d, cmd, reader)
+
+    if skill && Context.can_see_area?(d, actor, skill.area),
+      do: skill,
+      else: Context.fail!(:not_found, "Skill #{label(cmd)} not found")
+  end
+
+  @doc """
+  Like `visible_skill!`, and refuses an archived skill (SK26): it is no longer offered, followed or changed,
+  so an agent that asks for it is told why instead of finding nothing. Reactivating brings it back.
+  """
+  def active_skill!(%Deps{} = d, actor, cmd, reader) do
+    skill = visible_skill!(d, actor, cmd, reader)
+
+    if Skill.archived?(skill),
+      do: archived!(skill),
+      else: skill
+  end
+
+  def archived!(%Skill{} = skill) do
+    Context.fail!(
+      :skill_archived,
+      "Skill #{skill.name} is archived: it is not offered or followed. Its owner can reactivate it"
+    )
+  end
+
+  @doc """
+  What the agent is: the profile it declared in this call, else the one it declared before for this skill
+  (`report` and `install` keep it), else an agent that declares nothing and has nothing (SK28).
+  """
+  def profile!(%Deps{} = d, reader, skill, actor, agent, declared) do
+    case declared do
+      nil ->
+        case d.skills.get_install(reader, skill.id, actor.id, agent.id) do
+          %SkillInstall{} = install -> SkillInstall.profile_of(install)
+          nil -> %AgentProfile{}
+        end
+
+      given ->
+        Context.ok!(AgentProfile.parse(given))
+    end
+  end
+
+  defp find(d, %{id: id}, reader) when is_binary(id), do: d.skills.get(reader, id)
+
+  defp find(d, %{area: area, name: name}, reader) when is_binary(area) and is_binary(name),
+    do: d.skills.find(reader, area, name)
+
+  defp find(_d, _cmd, _reader),
+    do: Context.fail!(:invalid_input, "Name the skill with id, or with area and name")
+
+  defp label(%{id: id}) when is_binary(id), do: id
+  defp label(cmd), do: "#{cmd[:area]}/#{cmd[:name]}"
+
+  @doc "Whether everybody who sees the area knows of the version: it is or was approved (a retired one too)."
+  def public?(%SkillVersion{state: state}), do: state in [:approved, :retired]
+
+  @doc "The versions of a skill the actor may know of: the approved and retired ones, and the others if they review them."
+  def readable_versions(%Deps{} = d, actor, skill, reader) do
+    for v <- d.skills.versions(reader, skill.id),
+        public?(v) or reviewer?(d, actor, v),
+        do: v
+  end
+
+  @doc """
+  The agent that is calling (SK14): the key it acts through, as the edge gives it (`opts.key`, `opts.key_id`).
+  A caller with no key (a screen) is `web`.
+  """
+  def agent(opts) do
+    name = Map.get(opts, :key) || "web"
+    %{id: Map.get(opts, :key_id) || name, name: name}
+  end
+
+  @doc "`stable` or `beta` (default `stable`)."
+  def channel!(nil), do: :stable
+  def channel!(channel) when channel in [:stable, :beta], do: channel
+  def channel!("stable"), do: :stable
+  def channel!("beta"), do: :beta
+  def channel!(_other), do: Context.fail!(:invalid_input, "channel is stable or beta")
+
+  @doc "What this agent carries of the skill, or a new empty record (it is saved by the caller)."
+  def install_of(%Deps{} = d, reader, skill, actor, agent) do
+    d.skills.get_install(reader, skill.id, actor.id, agent.id) ||
+      SkillInstall.new(%{
+        id: Context.next_id(d, "skillinst"),
+        skill_id: skill.id,
+        area: skill.area,
+        actor: actor.id,
+        key_id: agent.id,
+        key_name: agent.name,
+        at: Context.now(d)
+      })
+  end
+
+  @doc "`level` and `audience` as the owner gave them, checked; the people of the audience must be members."
+  def definition!(%Deps{} = d, given) do
+    definition = Context.ok!(Skill.definition(Map.take(given, [:level, :audience])))
+
+    for person <- get_in(definition, [:audience, :people]) || [],
+        is_nil(Context.resolve(d, person)),
+        do: Context.fail!(:unknown_member, "#{person} is not a member of this network")
+
+    definition
+  end
+
+  @doc "A version by its number among the given ones, or `not_found`."
+  def version!(versions, skill, number) do
+    Enum.find(versions, &(&1.version == number)) ||
+      Context.fail!(:not_found, "Skill #{skill.name} has no version #{number}")
+  end
+
+  @doc """
+  The package of a version, read from the vault and checked against the sha256 custody keeps (SK8). The vault
+  is never called with locks held: use it before the transaction.
+  """
+  def package!(%Deps{} = d, %SkillVersion{package: pkg}) do
+    with %Document{} = document <- d.documents.get(d.scope, pkg.document_id),
+         %{vault_ref: ref} <- Document.version(document, pkg.document_version),
+         %{content: content} <- d.vault.get(d.scope, ref),
+         true <- TargetKind.fingerprint(content) == pkg.sha256 do
+      %{
+        name: pkg.name,
+        media_type: pkg.media_type,
+        size: byte_size(content),
+        sha256: pkg.sha256,
+        encoding: "base64",
+        content: Base.encode64(content)
+      }
+    else
+      _ -> Context.fail!(:content_unavailable, "The package of this version cannot be read")
+    end
+  end
+
+  @doc "A text of the person: trimmed, at most `max`, nil when empty."
+  def notes!(value) do
+    text = String.trim(to_string(value || ""))
+
+    cond do
+      text == "" ->
+        nil
+
+      String.length(text) > @max_notes ->
+        Context.fail!(:invalid_input, "notes has at most #{@max_notes} characters")
+
+      true ->
+        text
+    end
+  end
+
+  @doc "Refuses a text that carries what the area does not keep, saying which kind."
+  def forbidden!(%Deps{} = d, area, text) do
+    case d.forbidden.detect(text || "", area.policy.forbidden_data) do
+      [] ->
+        :ok
+
+      [f | _] ->
+        Context.fail!(
+          :forbidden_data,
+          ~s|Forbidden data (#{f.rule}): "#{f.match}". Area #{area.id} does not keep it: take it out of the notes|
+        )
+    end
+  end
+
+  # ── how a skill and its versions are shown ───────────────────────────────────────────────────
+
+  @doc "A skill as it is listed or opened: the owner is the area's now, `latest` the greatest approved version."
+  def skill_view(%Deps{} = d, %Skill{} = skill, versions, profile \\ nil) do
+    area = d.areas.get(d.scope, skill.area)
+
+    Context.compact(%{
+      id: skill.id,
+      name: skill.name,
+      area: skill.area,
+      owner: area && area.owner,
+      level: skill.level,
+      audience: audience(skill),
+      archived: if(Skill.archived?(skill), do: true),
+      latest: latest(skill, versions, profile),
+      beta: beta(skill, versions, profile),
+      note: note(versions, profile)
+    })
+  end
+
+  @doc "How many agents carry each version (SK22): only for who can approve in the area, nothing for anyone else."
+  def with_installs(%Deps{} = d, actor, skill, view) do
+    if approver?(d, actor, skill.area) do
+      counts =
+        d.skills.installs(d.scope, skill.id)
+        |> Enum.filter(& &1.version)
+        |> Enum.frequencies_by(& &1.version)
+
+      Map.put(view, :installs, counts)
+    else
+      view
+    end
+  end
+
+  def audience(%Skill{} = skill), do: Map.put(skill.audience, :all, Skill.audience_all?(skill))
+
+  # what a stable agent is offered (the greatest version it can take, SK28)
+  defp latest(skill, versions, profile) do
+    case SkillVersion.latest_approved(versions, :stable, profile) do
+      nil -> nil
+      v -> version_view(v, skill)
+    end
+  end
+
+  # what an agent that asks for beta is offered, when it is not the stable one (SK13)
+  defp beta(skill, versions, profile) do
+    with %{id: id} = top <- SkillVersion.latest_approved(versions, :beta, profile),
+         false <- match?(%{id: ^id}, SkillVersion.latest_approved(versions, :stable, profile)) do
+      version_view(top, skill)
+    else
+      _ -> nil
+    end
+  end
+
+  # a skill whose approved versions were all retired says so (SK17); one whose versions this agent cannot take, too
+  defp note(versions, profile) do
+    cond do
+      Enum.any?(versions, &(&1.state == :retired)) and
+          not Enum.any?(versions, &(&1.state == :approved)) ->
+        "No approved version is offered: every approved version was retired"
+
+      profile != nil and Enum.any?(versions, &(&1.state == :approved)) and
+          SkillVersion.latest_approved(versions, :beta, profile) == nil ->
+        "No approved version suits this agent: see compatibility of each version"
+
+      true ->
+        nil
+    end
+  end
+
+  @doc """
+  A version without its package or history. With its `skill`, the deadline is shown only while the skill is
+  `required` (SK27): a deadline of a skill that stopped being required says nothing.
+  """
+  def version_view(%SkillVersion{} = v, skill \\ nil) do
+    Context.compact(%{
+      id: v.id,
+      version: v.version,
+      state: v.state,
+      notes: v.notes,
+      published_by: v.publisher,
+      published_at: v.published_at,
+      decided_by: v.decided_by,
+      decided_at: v.decided_at,
+      reason: v.reason,
+      channel: if(v.state in [:approved, :retired], do: v.channel),
+      retired_by: v.retired_by,
+      retired_at: v.retired_at,
+      deadline: if(skill == nil or skill.level == :required, do: v.deadline),
+      compatibility: if(v.compatibility != %{agents: [], requires: []}, do: v.compatibility),
+      sha256: v.package.sha256,
+      size: v.package.size,
+      package_name: v.package.name
+    })
+  end
+
+  @doc "The history of the versions, in order; the downloads for review only for who reviews."
+  def history(versions, reviewer?) do
+    for v <- versions,
+        e <- v.history,
+        reviewer? or e.kind != :downloaded_for_review,
+        do: Map.put(e, :version, v.version)
+  end
+end

@@ -1,0 +1,882 @@
+defmodule Tejente.Knowledge.Claims.Application.Decide do
+  @moduledoc """
+  decide: the only use case that makes something active or stops it being active
+  (besides direct publication in open areas, timers and cascades).
+
+  Batches are not all-or-nothing: each item runs in its own transaction, and
+  its result says whether it applied (`ok`), what it did (`effects`) or why it
+  failed (`error: %{code, message}`; any non-domain failure is `:internal_error`).
+
+  `cmd` (snake_case): `request_id`, `ids`, `except`,
+  `action` (`:approve | :reject | :renew | :archive | :merge | :close_gap`),
+  `reason` (required for reject, archive and close_gap), `valid_until`,
+  `close_reason`, `pointer` (active pointer claim, required when `close_reason`
+  is `:live_data`) and `merge_into` (surviving claim, required for merge).
+
+  A pointer (`pointer_…`) and a change of the instructions of one (`ptrr_…`, ADR-061) are decided the same way,
+  one by one, by the owner of the area, and found only by whoever sees the area and the destination of the pointer.
+
+  A skill version (`skillv_…`, ADR-058) is one more thing to decide: `approve` makes it `approved`, `reject`
+  (with a reason) `rejected`, both with the policy of its area; it is decided one by one, never in a batch.
+
+  An access request (`areq_…`, ADR-069) is one more thing to decide, one by one and never in a batch: `approve`
+  creates the grant (`valid_until` sets its end), `reject` needs a reason; who asked never decides it.
+
+  Returns `{:ok, %{results: [item]}}`, or `{:error, %DomainError{}}` for an
+  unknown actor.
+  """
+  alias Tejente.Knowledge.AccessRequests.Application.Decision, as: AccessDecision
+  alias Tejente.Knowledge.Claims.Domain.Claim
+  alias Tejente.Knowledge.Pointers.Application.Decision, as: PointerDecision
+  alias Tejente.Knowledge.Pointers.Application.Support, as: PointerSupport
+  alias Tejente.Knowledge.Pointers.Domain.Pointer
+  alias Tejente.Knowledge.Shared.Application.{Cascade, Context, Deps, Publish, SimilarGaps}
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, SuspicionCause, TargetKind, TtlPolicy}
+  alias Tejente.Knowledge.Skills.Application.Rollout
+  alias Tejente.Knowledge.Skills.Application.Support, as: SkillSupport
+  alias Tejente.Knowledge.Skills.Domain.{Skill, SkillVersion}
+
+  @spec run(Deps.t(), String.t(), map(), map()) ::
+          {:ok, %{results: [map()]}} | {:error, DomainError.t()}
+  def run(%Deps{} = d, actor_id, cmd, _opts \\ %{}),
+    do: Context.run(fn -> decide(d, actor_id, cmd) end)
+
+  @doc "DQ4: whether the proposal `id` may be approved together with others."
+  def batchable?(%Deps{} = d, id),
+    do: not one_by_one?(d, TargetKind.kind_of(id), id)
+
+  defp decide(d, actor_id, cmd) do
+    key = Context.idempotency_key("decide", cmd.request_id)
+
+    case d.idempotency.get(d.scope, key) do
+      nil -> decide_new(d, actor_id, cmd, key)
+      previous -> previous
+    end
+  end
+
+  defp decide_new(d, actor_id, cmd, key) do
+    actor = Context.resolve!(d, actor_id)
+    :ok = Context.writable!(d)
+    ids!(cmd)
+    ids = Enum.reject(cmd.ids, &(&1 in (cmd[:except] || [])))
+    batch!(d, actor, cmd.action, Enum.uniq(ids))
+    results = for id <- ids, do: decide_item(d, actor, cmd, id)
+    result = %{results: results}
+    :ok = d.idempotency.save(d.scope, key, result)
+    result
+  end
+
+  # A batch with nothing to decide is not a success: it is a call that forgot the list (ADR-049).
+  defp ids!(cmd) do
+    ids = cmd[:ids]
+
+    if not is_list(ids) or ids == [] do
+      Context.fail!(
+        :invalid_input,
+        ~s(decide needs ids: send ids: ["claim_…"], a list; for one claim, a list of one)
+      )
+    end
+  end
+
+  # DQ4: several approvals at once are only for new claims nothing depends on. A change, a move or a
+  # dispute is decided one by one. What cannot be approved anyway keeps its own error.
+  # AR4: an access is given or refused one at a time, whatever the action.
+  defp batch!(d, actor, action, [_, _ | _] = ids) do
+    case Enum.filter(ids, &(TargetKind.kind_of(&1) == :access_request)) do
+      [] ->
+        approvals!(d, actor, action, ids)
+
+      requests ->
+        Context.fail!(
+          :invalid_input,
+          "Access requests are decided one by one. Decide alone: #{Enum.join(requests, ", ")}"
+        )
+    end
+  end
+
+  defp batch!(_d, _actor, _action, _ids), do: :ok
+
+  defp approvals!(d, actor, :approve, ids) do
+    case Enum.filter(
+           ids,
+           &(not hidden?(d, actor, &1, :approve) and one_by_one?(d, TargetKind.kind_of(&1), &1))
+         ) do
+      [] ->
+        :ok
+
+      refused ->
+        Context.fail!(
+          :invalid_input,
+          "A batch approval only takes new claims that nothing depends on. " <>
+            "Approve one by one: #{Enum.join(refused, ", ")}"
+        )
+    end
+  end
+
+  defp approvals!(_d, _actor, _action, _ids), do: :ok
+
+  # A pointer and an access request are hidden by their own modules.
+  defp refuse_hidden!(d, actor, action, id) do
+    kind = TargetKind.kind_of(id)
+
+    if kind in [:claim, :dispute, :gap, :skill_version] and hidden?(d, actor, id, action),
+      do: not_found!(kind, id)
+  end
+
+  # What nobody sees does not exist (ADR-025, SPRINT-034): a target of an area that the actor neither sees,
+  # nor decides in, nor is named by (its owner role or a delegation) answers `not_found`, as a missing one.
+  # Who the area names knows it is there and is told that they may not.
+  defp hidden?(d, actor, id, action) do
+    case target(d, TargetKind.kind_of(id), id) do
+      nil ->
+        false
+
+      {area, seen} ->
+        not (seen.(actor) or d.access.can_decide?(d.scope, actor, area, Atom.to_string(action)) or
+               named?(d, actor, area))
+    end
+  end
+
+  defp named?(d, actor, area_id) do
+    case d.areas.get(d.scope, area_id) do
+      nil ->
+        false
+
+      area ->
+        area.owner in actor.roles or Enum.any?(area.policy.delegations, &(&1.to == actor.id))
+    end
+  end
+
+  # `{area, seen?}` of a target that exists and belongs to an area, else nil.
+  defp target(d, :claim, id) do
+    with %{} = claim <- d.claims.get(d.scope, id),
+         do: {claim.area, &Context.can_see?(d, &1, claim)}
+  end
+
+  defp target(d, :dispute, id) do
+    with %{} = dispute <- d.disputes.get(d.scope, id), do: target(d, :claim, dispute.claim)
+  end
+
+  defp target(d, :gap, id) do
+    case d.gaps.get(d.scope, id) do
+      %{area: area} when is_binary(area) -> {area, &Context.can_see_area?(d, &1, area)}
+      _none_or_unassigned -> nil
+    end
+  end
+
+  # only for the batch check: a hidden one is not named there; alone, its module answers
+  defp target(d, kind, id) when kind in [:pointer, :pointer_revision] do
+    with %{} = found <- pointer_of(d, kind, id),
+         do: {found.area, &PointerSupport.visible?(d, &1, found, d.scope)}
+  end
+
+  defp target(d, :skill_version, id) do
+    with %{area: area} <- d.skills.get_version(d.scope, id),
+         do: {area, &Context.can_see_area?(d, &1, area)}
+  end
+
+  defp target(_d, _kind, _id), do: nil
+
+  defp pointer_of(d, :pointer, id), do: d.pointers.get(d.scope, id)
+
+  defp pointer_of(d, :pointer_revision, id) do
+    with %{pointer_id: pointer} <- d.pointers.get_revision(d.scope, id),
+         do: d.pointers.get(d.scope, pointer)
+  end
+
+  defp one_by_one?(d, :dispute, id), do: d.disputes.get(d.scope, id) != nil
+
+  # a skill carries code: nobody approves it by the dozen (SK5)
+  defp one_by_one?(d, :skill_version, id), do: d.skills.get_version(d.scope, id) != nil
+
+  # a pointer is a channel of instructions for agents, and a change of them too: one by one (PT13)
+  defp one_by_one?(d, :pointer, id), do: d.pointers.get(d.scope, id) != nil
+  defp one_by_one?(d, :pointer_revision, id), do: d.pointers.get_revision(d.scope, id) != nil
+
+  defp one_by_one?(d, :claim, id) do
+    case d.claims.get(d.scope, id) do
+      %{state: :proposed, kind: kind} when kind in [:change, :move] -> true
+      %{state: :proposed} -> depended_on?(d, id)
+      _ -> false
+    end
+  end
+
+  defp one_by_one?(_d, _kind, _id), do: false
+
+  defp depended_on?(d, id) do
+    walk = %{direction: :down, depth: 1, types: [:depends_on, :uses]}
+    d.graph.walk(d.scope, id, walk) != []
+  end
+
+  defp decide_item(d, actor, cmd, id) do
+    effects = decide_one(d, Context.new(d, actor), cmd, id)
+    %{id: id, ok: true, effects: effects}
+  rescue
+    e in DomainError ->
+      %{id: id, ok: false, effects: [], error: %{code: e.code, message: e.message}}
+
+    e ->
+      %{
+        id: id,
+        ok: false,
+        effects: [],
+        error: %{code: :internal_error, message: Exception.message(e)}
+      }
+  end
+
+  defp decide_one(d, ctx, cmd, id) do
+    refuse_hidden!(d, ctx.actor, cmd.action, id)
+
+    case TargetKind.kind_of(id) do
+      :claim ->
+        on_claim(d, ctx, cmd, Context.must_claim(d, id))
+
+      :dispute ->
+        dispute =
+          d.disputes.get(d.scope, id) || not_found!(:dispute, id)
+
+        on_dispute(d, ctx, cmd, dispute)
+
+      :gap ->
+        gap = d.gaps.get(d.scope, id) || not_found!(:gap, id)
+        on_gap(d, ctx, cmd, gap)
+
+      :skill_version ->
+        on_skill_version(d, ctx, cmd, id)
+
+      kind when kind in [:pointer, :pointer_revision, :access_request] ->
+        decision(kind).run(d, ctx, cmd, id)
+
+      nil ->
+        Context.fail!(:unknown_target, "Cannot decide on #{id}")
+    end
+  end
+
+  @names %{claim: "Claim", dispute: "Dispute", gap: "Gap", skill_version: "Skill version"}
+
+  defp not_found!(kind, id), do: Context.fail!(:not_found, "#{@names[kind]} #{id} not found")
+
+  # What has its own module to be decided with.
+  defp decision(:access_request), do: AccessDecision
+  defp decision(_pointer), do: PointerDecision
+
+  defp require_open(dispute) do
+    if dispute.open,
+      do: dispute,
+      else: Context.fail!(:dispute_closed, "Dispute #{dispute.id} is already resolved")
+  end
+
+  defp require_closable(gap) do
+    if gap.state not in [:open, :predicted],
+      do: Context.fail!(:invalid_transition, "Gap #{gap.id} is #{gap.state}")
+  end
+
+  defp require_reason(cmd) do
+    if String.trim(cmd[:reason] || "") == "",
+      do: Context.fail!(:reason_required, ~s("#{cmd.action}" requires a reason)),
+      else: cmd.reason
+  end
+
+  defp authorize(d, ctx, area, action),
+    do: Context.authorize(d, ctx.actor, area, Atom.to_string(action))
+
+  # ───────────────────────────── Claims ─────────────────────────────
+
+  defp on_claim(d, ctx, cmd, claim) do
+    area = Context.must_area(d, claim.area)
+    authorize(d, ctx, area.id, cmd.action)
+    claim_action(cmd.action, d, ctx, cmd, claim, area)
+  end
+
+  defp claim_action(:approve, d, ctx, cmd, claim, area) do
+    if claim.state != :proposed,
+      do:
+        Context.fail!(
+          :invalid_transition,
+          "Claim #{claim.id} is #{claim.state}, not proposed"
+        )
+
+    root = if claim.kind == :change, do: claim.about
+    # a move holds the area the claim leaves as well (request 11)
+    extra = if claim.kind == :move, do: [Context.must_claim(d, claim.about).area], else: []
+    # before locking (ADR-009)
+    [vector] = Context.embed!(d, [claim.text], :document)
+
+    Cascade.with_lock(
+      d,
+      area.id,
+      root,
+      fn tx, locked ->
+        fresh = Context.must_claim(d, claim.id, tx)
+
+        published =
+          Publish.publish_candidate(ctx, tx, fresh, area, locked, %{
+            vector: vector,
+            valid_until: cmd[:valid_until]
+          })
+
+        if fresh.origin != :manual,
+          do:
+            :ok =
+              d.guides.add_example(tx, area.id, %{
+                kind: :approved,
+                claim_text: published.text,
+                excerpt: published.source[:excerpt]
+              })
+
+        ["#{published.id} active (v#{published.version})"]
+      end,
+      extra
+    )
+  end
+
+  defp claim_action(:reject, d, ctx, cmd, claim, area) do
+    reason = require_reason(cmd)
+
+    Cascade.with_lock(d, area.id, nil, fn tx, _locked ->
+      rejected = Context.ok!(Claim.reject(Context.must_claim(d, claim.id, tx)))
+      :ok = d.claims.save(tx, rejected)
+      ev = Context.emit(ctx, tx, "ClaimRejected", "claim:#{claim.id}", area.id, %{reason: reason})
+
+      Context.notify(
+        ctx,
+        tx,
+        rejected.author,
+        ev,
+        "Your proposal #{claim.id} was rejected: #{reason}"
+      )
+
+      for gap <- d.gaps.list(tx, %{proposal: claim.id, states: [:proposed]}) do
+        :ok = d.gaps.save(tx, %{gap | state: :open, proposal: nil})
+        Context.emit(ctx, tx, "GapReopened", "gap:#{gap.id}", gap.area, %{rejected: claim.id})
+      end
+
+      if rejected.origin != :manual,
+        do:
+          :ok =
+            d.guides.add_example(tx, area.id, %{
+              kind: :rejected,
+              claim_text: rejected.text,
+              excerpt: rejected.source[:excerpt],
+              reason: reason
+            })
+
+      ["#{claim.id} rejected"]
+    end)
+  end
+
+  defp claim_action(:renew, d, ctx, cmd, claim, area) do
+    Cascade.with_lock(d, area.id, claim.id, fn tx, locked ->
+      until =
+        cmd[:valid_until] ||
+          TtlPolicy.default_valid_until(area.policy, Context.now(d), claim.tags || [])
+
+      renewed = Context.ok!(Claim.renew(Context.must_claim(d, claim.id, tx), until))
+      :ok = d.claims.save(tx, renewed)
+      Context.emit(ctx, tx, "ClaimRenewed", "claim:#{claim.id}", area.id, %{valid_until: until})
+
+      cleared =
+        Cascade.clear_dependents(ctx, tx, claim.id, locked, SuspicionCause.renewal_of(claim.id))
+
+      ["#{claim.id} active until #{if until, do: DateTime.to_iso8601(until), else: "no expiry"}"] ++
+        Enum.map(cleared, &"#{&1} cause removed")
+    end)
+  end
+
+  defp claim_action(:archive, d, ctx, cmd, claim, area) do
+    reason = require_reason(cmd)
+
+    Cascade.with_lock(d, area.id, claim.id, fn tx, locked ->
+      archived = Context.ok!(Claim.archive(Context.must_claim(d, claim.id, tx)))
+      :ok = d.claims.save(tx, archived)
+      Context.unindex_claim(d, tx, claim.id)
+      Context.emit(ctx, tx, "ClaimArchived", "claim:#{claim.id}", area.id, %{reason: reason})
+      suspect = Cascade.mark_dependents_suspect(ctx, tx, archived, locked, :archive)
+      ["#{claim.id} archived" | Enum.map(suspect, &"#{&1} suspect")]
+    end)
+  end
+
+  defp claim_action(:merge, d, ctx, cmd, claim, area) do
+    into = cmd[:merge_into]
+
+    if !into or into == claim.id,
+      do: Context.fail!(:merge_target_required, "merge needs a different mergeInto claim")
+
+    survivor = Context.must_claim(d, into)
+    authorize(d, ctx, survivor.area, :merge)
+
+    # repoint reshapes the graph (ADR-017)
+    Cascade.with_lock(
+      d,
+      area.id,
+      nil,
+      fn tx, _locked -> merge(d, ctx, tx, claim, area, into) end,
+      [survivor.area, Context.graph_lock()]
+    )
+  end
+
+  defp claim_action(action, _d, _ctx, _cmd, _claim, _area),
+    do: Context.fail!(:invalid_action, ~s("#{action}" does not apply to a claim))
+
+  defp merge(d, ctx, tx, claim, area, into) do
+    target = Context.must_claim(d, into, tx)
+
+    if target.state not in [:active, :suspect, :expired],
+      do: Context.fail!(:invalid_target, "Cannot merge into a #{target.state} claim")
+
+    merged = Context.ok!(Claim.archive(Context.must_claim(d, claim.id, tx), into))
+    refuse_cycle(d, tx, ctx.actor, claim.id, into)
+    :ok = d.claims.save(tx, merged)
+    Context.unindex_claim(d, tx, claim.id)
+    :ok = d.graph.repoint(tx, claim.id, into)
+    Context.emit(ctx, tx, "ClaimsMerged", "claim:#{claim.id}", area.id, %{into: into})
+
+    Context.emit(ctx, tx, "LinkRepointed", "claim:#{claim.id}", area.id, %{
+      from: claim.id,
+      to: into
+    })
+
+    closed =
+      for dup <- d.disputes.find_open_involving(tx, claim.id), dup.type == :duplicate do
+        :ok = d.disputes.save(tx, %{dup | open: false})
+
+        ev =
+          Context.emit(ctx, tx, "DisputeResolved", "dispute:#{dup.id}", area.id, %{
+            outcome: :merged,
+            into: into
+          })
+
+        for reporter <- dup.reporters,
+            do:
+              Context.notify(
+                ctx,
+                tx,
+                reporter,
+                ev,
+                "Duplicate #{claim.id} was merged into #{into}"
+              )
+
+        "#{dup.id} closed (merged)"
+      end
+
+    ["#{claim.id} merged into #{into}" | closed]
+  end
+
+  # Merging turns both claims into one node, so a `depends_on` path between them
+  # through a third claim would become a cycle (invariant 8). A direct link just
+  # disappears (ADR-018).
+  defp refuse_cycle(d, tx, actor, merged, into) do
+    case indirect_path(d, tx, merged, into) || indirect_path(d, tx, into, merged) do
+      nil ->
+        :ok
+
+      path ->
+        names = Enum.map(path, &visible_name(d, tx, actor, &1))
+
+        Context.fail!(
+          :cycle,
+          "Merging would create a depends_on cycle: #{Enum.join(names, " → ")}"
+        )
+    end
+  end
+
+  defp visible_name(d, tx, actor, id) do
+    node = d.claims.get(tx, id)
+    if node && !Context.can_see?(d, actor, node), do: "(hidden)", else: id
+  end
+
+  # A `depends_on` path from `from` to `to` with at least one claim in between, or nil.
+  # Walks from each direct successor: a walk from `from` would hide longer paths
+  # behind a direct link.
+  defp indirect_path(d, tx, from, to) do
+    up = %{direction: :up, types: [:depends_on]}
+
+    d.graph.walk(tx, from, Map.put(up, :depth, 1))
+    |> Enum.map(& &1.node)
+    |> Enum.reject(&(&1 == to))
+    |> Enum.find_value(fn first ->
+      reached = d.graph.walk(tx, first, Map.put(up, :depth, 1000))
+      previous = Map.new(reached, &{&1.node, &1.via.from})
+      if Map.has_key?(previous, to), do: [from | back_to(previous, first, [to])]
+    end)
+  end
+
+  defp back_to(_previous, first, [first | _] = path), do: path
+
+  defp back_to(previous, first, [node | _] = path),
+    do: back_to(previous, first, [previous[node] | path])
+
+  # ──────────────────────────── Disputes ────────────────────────────
+  # approve = the claim stands (dispute dismissed); archive = the dispute is upheld
+  # and the disputed claim is archived. A contradiction's `against` claim is restored
+  # in both cases. A duplicate is upheld with `merge` on the claim, which closes it.
+
+  defp on_dispute(d, ctx, cmd, dispute) do
+    require_open(dispute)
+    claim = Context.must_claim(d, dispute.claim)
+    area = Context.must_area(d, claim.area)
+    authorize(d, ctx, area.id, cmd.action)
+
+    if cmd.action == :archive and dispute.type == :duplicate,
+      do: Context.fail!(:invalid_action, "To uphold a duplicate, merge the claims")
+
+    if cmd.action not in [:approve, :archive],
+      do:
+        Context.fail!(
+          :invalid_action,
+          ~s["#{cmd.action}" does not apply to a dispute (use approve or archive)]
+        )
+
+    other = if dispute.type == :contradiction, do: dispute.against
+    roots = if dispute.type == :duplicate, do: [], else: Enum.reject([claim.id, other], &is_nil/1)
+    extra = if dispute.against, do: [Context.must_claim(d, dispute.against).area], else: []
+
+    w = %{
+      ctx: ctx,
+      dispute: dispute,
+      claim: claim,
+      area: area,
+      other: other,
+      roots: roots,
+      match: SuspicionCause.dispute_of(dispute.id)
+    }
+
+    Cascade.with_lock(
+      d,
+      area.id,
+      roots,
+      fn tx, locked -> resolve(cmd.action, d, tx, locked, w, cmd) end,
+      extra
+    )
+  end
+
+  defp resolve(:approve, d, tx, locked, w, cmd) do
+    current = still_open(d, tx, w.dispute)
+    # Clear dependents first: a disputed claim may itself depend on the other one.
+    cleared = clear_all(d, tx, locked, w)
+
+    restored =
+      if(w.dispute.type != :duplicate,
+        do: [restore(d, tx, w, w.claim.id, w.dispute.previous_state)],
+        else: []
+      ) ++
+        if(w.other,
+          do: [restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)],
+          else: []
+        )
+
+    close(d, tx, w, current, :dismissed, cmd[:reason])
+    ["#{w.dispute.id} dismissed"] ++ restored ++ Enum.map(cleared, &"#{&1} cause removed")
+  end
+
+  defp resolve(:archive, d, tx, locked, w, cmd) do
+    reason = require_reason(cmd)
+    current = still_open(d, tx, w.dispute)
+    archived = Context.ok!(Claim.archive(Context.must_claim(d, w.claim.id, tx)))
+    :ok = d.claims.save(tx, archived)
+    Context.unindex_claim(d, tx, w.claim.id)
+    close(d, tx, w, current, :upheld, reason)
+
+    Context.emit(w.ctx, tx, "ClaimArchived", "claim:#{w.claim.id}", w.area.id, %{
+      reason: reason,
+      dispute: w.dispute.id
+    })
+
+    # The dispute cause becomes an archive cause: add first, then remove, so
+    # dependents never look clean.
+    suspect = Cascade.mark_dependents_suspect(w.ctx, tx, archived, locked, :archive)
+    clear_all(d, tx, locked, w)
+
+    ["#{w.dispute.id} upheld", "#{w.claim.id} archived"] ++
+      Enum.map(suspect, &"#{&1} suspect") ++
+      if w.other,
+        do: [restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)],
+        else: []
+  end
+
+  defp clear_all(_d, tx, locked, w),
+    do: Enum.flat_map(w.roots, &Cascade.clear_dependents(w.ctx, tx, &1, locked, w.match))
+
+  defp restore(d, tx, w, id, previous) do
+    restored =
+      Context.must_claim(d, id, tx)
+      |> Claim.clear_suspicion(w.match)
+      |> Claim.resolve_dispute(previous)
+      |> Context.ok!()
+
+    :ok = d.claims.save(tx, restored)
+    "#{id} #{restored.state}"
+  end
+
+  # Read again inside the lock: it may have been resolved, or got more evidence (ADR-017).
+  defp still_open(d, tx, dispute), do: require_open(d.disputes.get(tx, dispute.id))
+
+  defp close(d, tx, w, current, outcome, reason) do
+    :ok = d.disputes.save(tx, %{current | open: false})
+
+    ev =
+      Context.emit(w.ctx, tx, "DisputeResolved", "dispute:#{w.dispute.id}", w.area.id, %{
+        outcome: outcome,
+        reason: reason
+      })
+
+    suffix = if reason, do: ": #{reason}", else: ""
+
+    for reporter <- current.reporters,
+        do:
+          Context.notify(
+            w.ctx,
+            tx,
+            reporter,
+            ev,
+            "Your dispute #{w.dispute.id} about #{w.claim.id} was #{outcome}#{suffix}"
+          )
+  end
+
+  # ──────────────────────────── Skill versions ────────────────────────────
+  # The same door as a claim: the area's policy decides who may, one transaction under the area lock.
+
+  defp on_skill_version(d, ctx, cmd, id) do
+    version = d.skills.get_version(d.scope, id) || not_found!(:skill_version, id)
+    authorize(d, ctx, version.area, cmd.action)
+    skill_version_action(cmd.action, d, ctx, cmd, version)
+  end
+
+  # The owner chooses the channel (stable by default) and may define level and audience (SK13, SK19). Once the
+  # approval is committed, and outside its locks, who carries an older version is told (SK18): a handoff that
+  # fails never undoes the approval, the effects say which.
+  defp skill_version_action(:approve, d, ctx, cmd, version) do
+    channel = SkillSupport.channel!(cmd[:channel])
+    definition = SkillSupport.definition!(d, cmd)
+    deadline = deadline!(d, version, definition, cmd[:deadline])
+
+    effects =
+      d.uow.in_area(d.scope, version.area, fn tx ->
+        current = d.skills.get_version(tx, version.id)
+        if Skill.archived?(d.skills.get(tx, version.skill_id)), do: archived!(d, version)
+
+        approved =
+          Context.ok!(
+            SkillVersion.approve(current, ctx.actor.id, Context.now(d), channel, deadline)
+          )
+
+        :ok = d.skills.save_version(tx, approved)
+        define_skill(d, tx, approved, definition)
+
+        ev =
+          emit_skill(
+            d,
+            ctx,
+            tx,
+            "SkillVersionApproved",
+            approved,
+            Context.compact(%{channel: channel, deadline: deadline})
+          )
+
+        Context.notify(
+          ctx,
+          tx,
+          approved.publisher,
+          ev,
+          "Your skill version #{skill_name(d, tx, approved)} #{approved.version} was approved"
+        )
+
+        [
+          "#{approved.id} approved (#{skill_name(d, tx, approved)} #{approved.version}, #{channel})"
+        ]
+      end)
+
+    effects ++ rollout_effects(d, ctx, version.id)
+  end
+
+  defp skill_version_action(:reject, d, ctx, cmd, version) do
+    reason = require_reason(cmd)
+
+    d.uow.in_area(d.scope, version.area, fn tx ->
+      current = d.skills.get_version(tx, version.id)
+      rejected = Context.ok!(SkillVersion.reject(current, ctx.actor.id, Context.now(d), reason))
+      :ok = d.skills.save_version(tx, rejected)
+      ev = emit_skill(d, ctx, tx, "SkillVersionRejected", rejected, %{reason: reason})
+
+      Context.notify(
+        ctx,
+        tx,
+        rejected.publisher,
+        ev,
+        "Your skill version #{skill_name(d, tx, rejected)} #{rejected.version} was rejected: #{reason}"
+      )
+
+      ["#{rejected.id} rejected (#{skill_name(d, tx, rejected)} #{rejected.version})"]
+    end)
+  end
+
+  defp skill_version_action(action, _d, _ctx, _cmd, _version),
+    do:
+      Context.fail!(
+        :invalid_action,
+        ~s["#{action}" does not apply to a skill version (use approve or reject)]
+      )
+
+  # SK27: only a required skill (as it will be once this approval defines it) takes a deadline
+  defp deadline!(_d, _version, _definition, nil), do: nil
+
+  defp deadline!(d, version, definition, given) do
+    level = definition[:level] || d.skills.get(d.scope, version.skill_id).level
+    today = d |> Context.now() |> DateTime.to_date()
+    Context.ok!(SkillVersion.deadline(given, level, today))
+  end
+
+  defp archived!(d, version), do: SkillSupport.archived!(d.skills.get(d.scope, version.skill_id))
+
+  defp define_skill(_d, _tx, _version, definition) when definition == %{}, do: :ok
+
+  defp define_skill(d, tx, version, definition) do
+    skill = Context.ok!(Skill.define(d.skills.get(tx, version.skill_id), definition))
+    :ok = d.skills.save(tx, skill)
+  end
+
+  # The approval is already committed: whatever the rollout raises is listed, never turned into an error that
+  # would be stored as the answer of the approval. The update handoffs go out as the network (SK32), with no
+  # limit; one that fails (a recipient who no longer sees the area) is not retried by itself; running `Rollout.run/4` again is safe, the requestIds stop duplicates.
+  defp rollout_effects(d, ctx, version_id) do
+    do_rollout_effects(Rollout.run(d, ctx.actor.id, version_id, caller(d)))
+  rescue
+    e -> ["Update handoffs were not sent: #{Exception.message(e)}"]
+  end
+
+  defp do_rollout_effects(results) do
+    sent = Enum.count(results, &(&1.status == :sent))
+
+    failed =
+      for %{status: {:failed, code}} = r <- results,
+          do: "Handoff to #{r.to} (agent #{r.agent}) was not sent: #{code}"
+
+    if(sent > 0, do: ["#{sent} update handoffs sent to agents on an older version"], else: []) ++
+      failed
+  end
+
+  # the key the approval came through, for the handoffs it sends
+  defp caller(d) do
+    via = Context.provenance(d)
+    Map.reject(%{key: via[:via], key_id: via[:via_id]}, fn {_k, v} -> is_nil(v) end)
+  end
+
+  defp emit_skill(d, ctx, tx, type, version, extra) do
+    Context.emit(
+      ctx,
+      tx,
+      type,
+      "skill:#{version.skill_id}",
+      version.area,
+      Map.merge(
+        %{skill: skill_name(d, tx, version), version: version.version, version_id: version.id},
+        extra
+      )
+    )
+  end
+
+  defp skill_name(d, tx, version), do: d.skills.get(tx, version.skill_id).name
+
+  # ────────────────────────────── Gaps ──────────────────────────────
+
+  defp on_gap(d, ctx, cmd, gap) do
+    if cmd.action != :close_gap,
+      do: Context.fail!(:invalid_action, ~s("#{cmd.action}" does not apply to a gap))
+
+    # A gap with no area has no owner: assigning comes first (ADR-037). A predicted one
+    # is a suggestion built from anonymous searches, so any owner may dismiss it, and
+    # the lock is the unassigned one it was created with (ADR-038).
+    lock = close_lock(d, ctx, gap)
+
+    close_reason =
+      cmd[:close_reason] || Context.fail!(:reason_required, "close_gap requires closeReason")
+
+    require_closable(gap)
+    if close_reason == :live_data, do: require_pointer(d, ctx.actor, cmd[:pointer])
+
+    # Closing as duplicate leaves memory: the canonical gap this one restates (ADR-036).
+    canonical = if close_reason == :duplicate, do: SimilarGaps.find_canonical(d, gap, ctx.actor)
+
+    d.uow.in_area(d.scope, lock, fn tx ->
+      # Read again inside the lock: requesters or a proposal may have arrived meanwhile (ADR-017).
+      current = d.gaps.get(tx, gap.id)
+      require_closable(current)
+
+      :ok =
+        d.gaps.save(tx, %{
+          current
+          | state: :closed,
+            close_reason: close_reason,
+            proposal: cmd[:pointer],
+            canonical_gap_id: canonical && canonical.id,
+            closed_at: Context.now(d)
+        })
+
+      ev =
+        Context.emit(ctx, tx, "GapClosed", "gap:#{gap.id}", gap.area, %{
+          reason: close_reason,
+          pointer: cmd[:pointer]
+        })
+
+      for requester <- current.requesters,
+          do:
+            Context.notify(
+              ctx,
+              tx,
+              requester,
+              ev,
+              ~s(Your question "#{current.question}" was closed: #{close_reason})
+            )
+
+      ["#{gap.id} closed (#{close_reason})"]
+    end)
+  end
+
+  # DE7, PT24: a pointer the actor sees and that is active, or (until they are migrated) an old pointer claim.
+  defp require_pointer(d, actor, "pointer_" <> _ = id) do
+    with %Pointer{state: :active} = pointer <- d.pointers.get(d.scope, id),
+         true <- PointerSupport.visible?(d, actor, pointer, d.scope),
+         # a broken pointer is no way to the data (PT31)
+         false <- PointerSupport.health(d, pointer) == :broken do
+      :ok
+    else
+      _ -> pointer_required!()
+    end
+  end
+
+  defp require_pointer(d, actor, pointer_id) do
+    pointer = if pointer_id, do: d.claims.get(d.scope, pointer_id)
+
+    if !pointer or pointer.type != :pointer or pointer.state != :active or
+         not Context.can_see?(d, actor, pointer),
+       do: pointer_required!()
+  end
+
+  defp pointer_required! do
+    Context.fail!(
+      :pointer_required,
+      ~s|closeReason "live_data" requires an active pointer that is not broken: the id of one (pointer_…, see the pointer tool)|
+    )
+  end
+
+  # The area a gap's closure locks, authorizing first: an assigned gap needs its owner
+  # (ADR-037); an unassigned prediction is dismissed by an owner of any area, because it
+  # belongs to no one yet and it is a suggestion, not knowledge (ADR-038).
+  defp close_lock(d, ctx, %{area: area}) when is_binary(area) do
+    authorize(d, ctx, area, :close_gap)
+    area
+  end
+
+  defp close_lock(d, ctx, gap) do
+    if gap.kind == :predicted and decides_anywhere?(d, ctx.actor),
+      do: SimilarGaps.unassigned(),
+      else: Context.fail!(:gap_unassigned, "Gap #{gap.id} has no area yet")
+  end
+
+  defp decides_anywhere?(d, actor) do
+    Enum.any?(
+      d.areas.tree(d.scope, nil),
+      &d.access.can_decide?(d.scope, actor, &1.id, "close_gap")
+    )
+  end
+end

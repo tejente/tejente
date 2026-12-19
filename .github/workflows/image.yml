@@ -1,0 +1,101 @@
+name: Image
+
+# Builds the release image once and publishes it privately to GHCR (ADR-051).
+# Coolify then deploys a Docker Image app from a tag: no build happens on the server.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/tejente/tejente
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A tag vX.Y.Z publishes vX.Y.Z and sha-<short>; a manual run on a branch publishes only sha-<short>.
+      - name: Tags of the image
+        id: tags
+        env:
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          short="${SHORT_SHA::7}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "tags=${IMAGE}:${GITHUB_REF_NAME},${IMAGE}:sha-${short}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=sha-${short}" >> "$GITHUB_OUTPUT"
+            echo "tags=${IMAGE}:sha-${short}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: tejente
+          platforms: linux/amd64
+          # shown by the panel and by whoami as version+build.N
+          build-args: |
+            BUILD_NUMBER=${{ github.run_number }}
+            GIT_COMMIT=${{ github.sha }}
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.tags.outputs.version }}
+            org.opencontainers.image.title=Tejente
+
+      # The image carries no secret: variables are given by Coolify at runtime (ADR-051).
+      - name: The image carries no secret nor .env
+        id: guard
+        env:
+          VERSION: ${{ steps.tags.outputs.version }}
+        run: |
+          ref="${IMAGE}:${VERSION}"
+          docker pull "$ref"
+          size=$(docker image inspect "$ref" --format '{{.Size}}')
+          echo "size_mb=$((size / 1024 / 1024))" >> "$GITHUB_OUTPUT"
+          if docker run --rm --entrypoint sh "$ref" -c 'ls -a /app /data/vault 2>/dev/null' | grep -q '\.env'; then
+            echo "::error::the image contains a .env file"; exit 1
+          fi
+          if docker image inspect "$ref" --format '{{range .Config.Env}}{{println .}}{{end}}' \
+            | grep -Ei 'SECRET|PASSWORD|DATABASE_URL|OPENROUTER|VAULT_KEY|RESEND'; then
+            echo "::error::the image bakes a secret variable"; exit 1
+          fi
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.tags.outputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SIZE_MB: ${{ steps.guard.outputs.size_mb }}
+        run: |
+          {
+            echo "## Image published to GHCR"
+            echo ""
+            echo "- Version: \`${VERSION}\`"
+            echo "- Tags: \`${IMAGE}:${VERSION}\`$([ "${VERSION}" != "sha-${GITHUB_SHA::7}" ] && echo ", \`${IMAGE}:sha-${GITHUB_SHA::7}\`")"
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Size: ~${SIZE_MB} MB"
+            echo "- Coolify (Docker Image app): pull \`${IMAGE}\` with tag \`${VERSION}\` and redeploy."
+          } >> "$GITHUB_STEP_SUMMARY"

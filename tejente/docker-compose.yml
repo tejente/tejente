@@ -1,0 +1,21 @@
+name: tejente
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: tejente-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    # the Postgres default, as in production: scripts/verify.sh fits its test partitions in it (ADR-075)
+    command: ["postgres", "-c", "max_connections=100"]
+    ports:
+      - "5436:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

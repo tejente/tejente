@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the migrations of every bounded context (Tejente.EventBus.Release.migrate/0).
+# Zero-downtime deploys: run it before starting the new version.
+set -eu
+cd -P -- "$(dirname -- "$0")"
+# no pools (ADR-075): the migration opens one connection per context and nothing else
+export TEJENTE_START_POOLS=0
+exec ./tejente eval "Tejente.EventBus.Release.migrate()"

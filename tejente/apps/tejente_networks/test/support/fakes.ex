@@ -1,0 +1,465 @@
+defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
+  @moduledoc "In-memory `NetworkRepository` (process dictionary: async-safe)."
+  @behaviour Tejente.Networks.Networks.Domain.NetworkRepository
+  @key {__MODULE__, :networks}
+
+  @impl true
+  def save(network) do
+    Process.put(@key, Map.put(Process.get(@key, %{}), network.id.value, network))
+    :ok
+  end
+
+  @impl true
+  def search(id), do: Map.get(Process.get(@key, %{}), id.value)
+
+  @impl true
+  def list, do: @key |> Process.get(%{}) |> Map.values() |> Enum.sort_by(& &1.id.value)
+end
+
+defmodule Tejente.Networks.Test.InMemoryMembershipRepository do
+  @moduledoc "In-memory `MembershipRepository`."
+  @behaviour Tejente.Networks.Memberships.Domain.MembershipRepository
+  @key {__MODULE__, :memberships}
+
+  @impl true
+  def save(m) do
+    Process.put(@key, Process.get(@key, []) ++ [m])
+    :ok
+  end
+
+  @impl true
+  def search(user_id, network_id),
+    do: Enum.find(all(), &(&1.user_id == user_id and &1.network_id == network_id))
+
+  @impl true
+  def search_actor(network_id, actor_id),
+    do: Enum.find(all(), &(&1.network_id == network_id and &1.actor_id == actor_id))
+
+  @impl true
+  def list(network_id), do: Enum.filter(all(), &(&1.network_id == network_id))
+
+  @impl true
+  def list_for_user(user_id), do: Enum.filter(all(), &(&1.user_id == user_id))
+
+  @impl true
+  def update(m) do
+    if search(m.user_id, m.network_id) do
+      Process.put(
+        @key,
+        Enum.map(
+          all(),
+          &if(&1.user_id == m.user_id and &1.network_id == m.network_id, do: m, else: &1)
+        )
+      )
+
+      :ok
+    else
+      {:error, :not_found}
+    end
+  end
+
+  @impl true
+  def set_wake(network_id, user_id, wake) do
+    case search(user_id, network_id) do
+      nil -> {:error, :not_found}
+      m -> update(%{m | wake_on_handoff: wake})
+    end
+  end
+
+  @impl true
+  def list_locked(network_id), do: list(network_id)
+
+  @impl true
+  def delete(network_id, user_id) do
+    if search(user_id, network_id) do
+      Process.put(
+        @key,
+        Enum.reject(all(), &(&1.user_id == user_id and &1.network_id == network_id))
+      )
+
+      :ok
+    else
+      {:error, :not_found}
+    end
+  end
+
+  @impl true
+  def reserve_actor(network_id, actor_id) do
+    Process.put({__MODULE__, :reserved}, MapSet.put(reserved(), {network_id, actor_id}))
+    :ok
+  end
+
+  @impl true
+  def actor_reserved?(network_id, actor_id),
+    do: MapSet.member?(reserved(), {network_id, actor_id})
+
+  defp reserved, do: Process.get({__MODULE__, :reserved}, MapSet.new())
+
+  @impl true
+  def delete_all(network_id) do
+    Process.put(@key, Enum.reject(all(), &(&1.network_id == network_id)))
+
+    put_history(
+      Map.reject(stored_history(), fn {_id, entry} -> entry.network_id == network_id end)
+    )
+
+    :ok
+  end
+
+  @impl true
+  def record_assignment(entry) do
+    if entry[:request_id] && assignment_request(entry.network_id, entry.request_id) do
+      {:error, :duplicate_request}
+    else
+      id = map_size(stored_history()) + 1
+      put_history(Map.put(stored_history(), id, Map.put(entry, :id, id)))
+      :ok
+    end
+  end
+
+  @impl true
+  def assignment_request(network_id, request_id) do
+    Enum.find_value(stored_history(), fn {_id, entry} ->
+      (entry.network_id == network_id and entry[:request_id] == request_id) && entry
+    end)
+  end
+
+  @impl true
+  def assignment_history(network_id, filters \\ []) do
+    stored_history()
+    |> Enum.sort_by(fn {id, _} -> id end, :desc)
+    |> Enum.map(&elem(&1, 1))
+    |> Enum.filter(fn entry ->
+      entry.network_id == network_id and
+        (is_nil(filters[:actor_id]) or entry.actor_id == filters[:actor_id]) and
+        (is_nil(filters[:role_id]) or entry.role_id == filters[:role_id])
+    end)
+    |> then(&if(filters[:limit], do: Enum.take(&1, filters[:limit]), else: &1))
+  end
+
+  defp stored_history, do: Process.get({__MODULE__, :assignment_history}, %{})
+  defp put_history(map), do: Process.put({__MODULE__, :assignment_history}, map)
+
+  defp all, do: Process.get(@key, [])
+end
+
+defmodule Tejente.Networks.Test.InMemoryAdminLog do
+  @moduledoc "In-memory `AdminLogRepository`."
+  @behaviour Tejente.Networks.AdminLog.Domain.AdminLogRepository
+  @key {__MODULE__, :entries}
+
+  @impl true
+  def record(entry) do
+    source = entry.source_id
+
+    if is_nil(source) or
+         not Enum.any?(all(), &(&1.network_id == entry.network_id and &1.source_id == source)) do
+      Process.put(@key, [Map.put(entry, :id, length(all()) + 1) | all()])
+    end
+
+    :ok
+  end
+
+  @impl true
+  def get(network_id, id), do: Enum.find(all(), &(&1.network_id == network_id and &1.id == id))
+
+  @impl true
+  def list(network_id, filters) do
+    all()
+    |> Enum.filter(fn e ->
+      e.network_id == network_id and Enum.all?(filters, &matches?(e, &1))
+    end)
+    |> Enum.sort(&(not older?(&1, &2)))
+    |> Enum.take(filters[:limit])
+  end
+
+  defp matches?(_e, {:limit, _}), do: true
+  defp matches?(_e, {_filter, nil}), do: true
+  defp matches?(e, {:actor_id, actor}), do: actor in [e.by, e.on]
+  defp matches?(e, {:event, event}), do: e.event == event
+  defp matches?(e, {:from, at}), do: DateTime.compare(e.at, at) != :lt
+  defp matches?(e, {:until, at}), do: DateTime.compare(e.at, at) != :gt
+  defp matches?(e, {:before, mark}), do: older?(e, mark)
+
+  defp older?(a, b) do
+    case DateTime.compare(a.at, b.at) do
+      :eq -> a.id < b.id
+      order -> order == :lt
+    end
+  end
+
+  defp all, do: Process.get(@key, [])
+end
+
+defmodule Tejente.Networks.Test.InMemoryInvitationRepository do
+  @moduledoc "In-memory `InvitationRepository`."
+  @behaviour Tejente.Networks.Memberships.Domain.InvitationRepository
+  @key {__MODULE__, :invitations}
+
+  @impl true
+  def save(i) do
+    Process.put(@key, [i | all()])
+    :ok
+  end
+
+  @impl true
+  def update(i) do
+    if Enum.any?(all(), &(&1.id == i.id)) do
+      Process.put(@key, Enum.map(all(), &if(&1.id == i.id, do: i, else: &1)))
+      :ok
+    else
+      {:error, :not_found}
+    end
+  end
+
+  @impl true
+  def search_by_hash(hash), do: Enum.find(all(), &(&1.token_hash == hash))
+
+  @impl true
+  def get(network_id, id), do: Enum.find(all(), &(&1.id == id and &1.network_id == network_id))
+
+  @impl true
+  def list(network_id), do: Enum.filter(all(), &(&1.network_id == network_id))
+
+  @impl true
+  def get_locked(hash), do: search_by_hash(hash)
+
+  @impl true
+  def delete_all(network_id) do
+    Process.put(@key, Enum.reject(all(), &(&1.network_id == network_id)))
+    :ok
+  end
+
+  defp all, do: Process.get(@key, [])
+end
+
+defmodule Tejente.Networks.Test.InMemorySettingsRepository do
+  @moduledoc "In-memory `SettingsRepository`."
+  @behaviour Tejente.Networks.Settings.Domain.SettingsRepository
+  @key {__MODULE__, :settings}
+
+  @impl true
+  def save(settings) do
+    Process.put(@key, Map.put(Process.get(@key, %{}), settings.network_id, settings))
+    :ok
+  end
+
+  @impl true
+  def search(network_id), do: Map.get(Process.get(@key, %{}), network_id)
+
+  @impl true
+  def update_if_version(settings, expected) do
+    case search(settings.network_id) do
+      %{version: ^expected} = current ->
+        save(%{
+          current
+          | areas: settings.areas,
+            retired_area_ids: settings.retired_area_ids,
+            version: expected + 1
+        })
+
+      _ ->
+        {:error, :stale_settings}
+    end
+  end
+
+  @impl true
+  def update_sharing(network_id, flags) do
+    if current = search(network_id), do: save(struct!(current, flags))
+    :ok
+  end
+
+  @impl true
+  def update_network_settings(network_id, changes) do
+    if current = search(network_id), do: save(struct!(current, changes))
+    :ok
+  end
+
+  @impl true
+  def delete(network_id) do
+    Process.put(@key, Map.delete(Process.get(@key, %{}), network_id))
+    :ok
+  end
+end
+
+defmodule Tejente.Networks.Test.InMemoryRoleRepository do
+  @moduledoc "In-memory `RoleRepository`."
+  @behaviour Tejente.Networks.Roles.Domain.RoleRepository
+  @key {__MODULE__, :roles}
+
+  @impl true
+  def save(role) do
+    if get(role.network_id, role.id) do
+      {:error, {:already_exists, Tejente.Networks.Roles.Domain.Role, role.id}}
+    else
+      Process.put(@key, [role | all()])
+      :ok
+    end
+  end
+
+  @impl true
+  def update(role) do
+    if get(role.network_id, role.id) do
+      Process.put(
+        @key,
+        Enum.map(
+          all(),
+          &if(&1.network_id == role.network_id and &1.id == role.id, do: role, else: &1)
+        )
+      )
+
+      :ok
+    else
+      {:error, :not_found}
+    end
+  end
+
+  @impl true
+  def get(network_id, id), do: Enum.find(all(), &(&1.network_id == network_id and &1.id == id))
+
+  @impl true
+  def get_locked(network_id, id), do: get(network_id, id)
+
+  @impl true
+  def list(network_id),
+    do: all() |> Enum.filter(&(&1.network_id == network_id)) |> Enum.sort_by(& &1.name)
+
+  @impl true
+  def delete(network_id, id) do
+    if get(network_id, id) do
+      Process.put(@key, Enum.reject(all(), &(&1.network_id == network_id and &1.id == id)))
+
+      put(
+        :cells,
+        Map.reject(stored(:cells), fn {{n, r, _}, _} -> n == network_id and r == id end)
+      )
+
+      :ok
+    else
+      {:error, :not_found}
+    end
+  end
+
+  @impl true
+  def delete_all(network_id) do
+    Process.put(@key, Enum.reject(all(), &(&1.network_id == network_id)))
+    put(:cells, Map.reject(stored(:cells), fn {{n, _, _}, _} -> n == network_id end))
+    put(:visibility, Map.reject(stored(:visibility), fn {{n, _}, _} -> n == network_id end))
+    put(:history, Map.reject(stored(:history), fn {_, e} -> e.network_id == network_id end))
+    :ok
+  end
+
+  @impl true
+  def cells(network_id),
+    do: for({{^network_id, r, a}, level} <- stored(:cells), into: %{}, do: {{r, a}, level})
+
+  @impl true
+  def put_cell(network_id, role_id, area_id, level),
+    do: put_value(:cells, {network_id, role_id, area_id}, level)
+
+  @impl true
+  def visibility(network_id),
+    do: for({{^network_id, a}, v} <- stored(:visibility), into: %{}, do: {a, v})
+
+  @impl true
+  def put_visibility(network_id, area_id, value),
+    do: put_value(:visibility, {network_id, area_id}, value)
+
+  @impl true
+  def record(entry) do
+    if entry.request_id && request(entry.network_id, entry.request_id) do
+      {:error, :duplicate_request}
+    else
+      put_value(:history, map_size(stored(:history)), entry)
+    end
+  end
+
+  @impl true
+  def request(network_id, request_id),
+    do:
+      Enum.find_value(stored(:history), fn {_, e} ->
+        (e.network_id == network_id and e.request_id == request_id) && e
+      end)
+
+  @impl true
+  def history(network_id, role_id, limit) do
+    stored(:history)
+    |> Enum.sort_by(&elem(&1, 0), :desc)
+    |> Enum.map(&elem(&1, 1))
+    |> Enum.filter(&(&1.network_id == network_id and &1.role_id == role_id))
+    |> Enum.take(limit)
+  end
+
+  defp stored(kind), do: Process.get({__MODULE__, kind}, %{})
+  defp put(kind, map), do: Process.put({__MODULE__, kind}, map)
+
+  defp put_value(kind, key, nil) do
+    put(kind, Map.delete(stored(kind), key))
+    :ok
+  end
+
+  defp put_value(kind, key, value) do
+    put(kind, Map.put(stored(kind), key, value))
+    :ok
+  end
+
+  defp all, do: Process.get(@key, [])
+end
+
+defmodule Tejente.Networks.Test.FixedClock do
+  @moduledoc "A clock a test moves: `advance_days/1` (process dictionary, async-safe)."
+  @behaviour Tejente.Shared.Clock
+
+  @impl true
+  def utc_now,
+    do: DateTime.add(~U[2026-12-12 10:00:00Z], Process.get({__MODULE__, :days}, 0) * 86_400)
+
+  def advance_days(days),
+    do: Process.put({__MODULE__, :days}, Process.get({__MODULE__, :days}, 0) + days)
+end
+
+defmodule Tejente.Networks.Test.AreaValidator do
+  @moduledoc "Accepts every area list, unless the test says otherwise with `reject_areas/1`."
+  @behaviour Tejente.Networks.Settings.Domain.AreaConfigValidator
+
+  @impl true
+  def validate(_areas), do: Process.get({__MODULE__, :reject}, :ok)
+
+  def reject_areas(problems), do: Process.put({__MODULE__, :reject}, {:error, problems})
+end
+
+defmodule Tejente.Networks.Test.Deps do
+  @moduledoc "In-memory ports of the networks use cases."
+  def networks,
+    do: %{
+      repository: Tejente.Networks.Test.InMemoryNetworkRepository,
+      memberships: Tejente.Networks.Test.InMemoryMembershipRepository,
+      invitations: Tejente.Networks.Test.InMemoryInvitationRepository,
+      admin_log: Tejente.Networks.Test.InMemoryAdminLog,
+      clock: Tejente.Networks.Test.FixedClock,
+      area_validator: Tejente.Networks.Test.AreaValidator,
+      settings: Tejente.Networks.Test.InMemorySettingsRepository,
+      roles: Tejente.Networks.Test.InMemoryRoleRepository,
+      event_bus: Tejente.EventBus.InMemory,
+      transaction: Tejente.Shared.InMemoryTransaction
+    }
+end
+
+defmodule Tejente.Networks.Test.Catalog do
+  @moduledoc "Puts roles in the catalog of a network, as the admin screens would have."
+  alias Tejente.Networks.Roles.Domain.Role
+
+  def seed(deps, network, ids) do
+    for id <- ids, deps.roles.get(network, id) == nil do
+      :ok =
+        deps.roles.save(%Role{
+          network_id: network,
+          id: id,
+          name: id |> String.replace_prefix("role:", "") |> String.replace("-", " "),
+          description: nil
+        })
+    end
+
+    :ok
+  end
+end

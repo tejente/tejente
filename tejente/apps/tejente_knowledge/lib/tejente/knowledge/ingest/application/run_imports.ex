@@ -1,0 +1,765 @@
+defmodule Tejente.Knowledge.Ingest.Application.RunImports do
+  @moduledoc """
+  run_imports: background process of `ingest` (ADR-015). Processes pending jobs segment by segment: reads and
+  segments the document, flags claims from an older version of it, extracts with the model, drops excerpts
+  that are not literally in the segment, verifies protected areas, reconciles with visible active claims and
+  proposes for review.
+
+  Safe to re-run: a job resumes from its last saved segment, and proposals use
+  deterministic request ids. Returns `{:ok, %{finished, failed, pending}}`.
+  """
+  alias Tejente.Knowledge.Claims.Application.Propose
+  alias Tejente.Knowledge.Claims.Domain.Claim
+  alias Tejente.Knowledge.Documents.Application.IndexFragments
+  alias Tejente.Knowledge.Shared.Application.{AskLlm, Cascade, Context, Deps, SimilarGaps}
+
+  alias Tejente.Knowledge.Shared.Application.Prompts.{
+    ClaimQuestions,
+    ExtractClaims,
+    SuggestLinks,
+    VerifyClaims
+  }
+
+  alias Tejente.Knowledge.Shared.Domain.{Facts, SuspicionCause, TargetKind}
+
+  @risk %{deviated: 3, updates: 2, new: 1}
+
+  @spec run(Deps.t(), map()) ::
+          {:ok, %{finished: [String.t()], failed: [String.t()], pending: [String.t()]}}
+  def run(%Deps{} = d, _opts \\ %{}) do
+    result =
+      Enum.reduce(d.imports.runnable(d.scope), %{finished: [], failed: [], pending: []}, fn job,
+                                                                                            acc ->
+        case run_job(d, job) do
+          {:finished, id} -> %{acc | finished: acc.finished ++ [id]}
+          {:failed, id} -> %{acc | failed: acc.failed ++ [id]}
+          {:pending, id} -> %{acc | pending: acc.pending ++ [id]}
+        end
+      end)
+
+    {:ok, result}
+  end
+
+  defp run_job(d, queued) do
+    with {:ok, job} <- attempt(queued, fn -> load(d, queued) end),
+         d = with_caller(d, job),
+         {:ok, job} <- process_segments(d, job, segment_count(job)),
+         {:ok, done} <- attempt(job, fn -> complete(d, job) end) do
+      {:finished, done.id}
+    else
+      {:error, job, message} -> fail(d, job, message)
+    end
+  end
+
+  # The cost of the model calls of an import is charged to whoever asked for it, even when the
+  # job runs minutes later (ADR-048).
+  # Every call of the job also says which document, version, job and area it is for (AI7).
+  defp with_caller(d, job) do
+    caller = %{
+      actor: job.actor || "system",
+      document_id: job.document_id,
+      document_version: job.document_version,
+      job_id: job.id,
+      area: job.area
+    }
+
+    %{d | scope: %{d.scope | caller: caller}}
+  end
+
+  # Runs a step; on failure keeps the last saved state of the job.
+  defp attempt(job, fun) do
+    {:ok, fun.()}
+  rescue
+    e -> {:error, job, Exception.message(e)}
+  end
+
+  defp fail(d, job, message) do
+    attempts = job.attempts + 1
+    failed = attempts >= d.config.max_import_attempts
+
+    save_job(d, %{
+      job
+      | attempts: attempts,
+        error: message,
+        status: if(failed, do: :failed, else: :running)
+    })
+
+    {if(failed, do: :failed, else: :pending), job.id}
+  end
+
+  defp segment_count(%{mode: :pre_extracted}), do: 1
+  defp segment_count(job), do: length(job.segments)
+
+  defp process_segments(_d, job, segments) when job.next_segment >= segments, do: {:ok, job}
+
+  defp process_segments(d, job, segments) do
+    case attempt(job, fn -> process_segment(d, job, job.next_segment) end) do
+      {:ok, {counts, links}} ->
+        job = %{
+          job
+          | next_segment: job.next_segment + 1,
+            counts: counts,
+            links: (job.links || []) ++ links,
+            status: :running
+        }
+
+        save_job(d, job)
+        process_segments(d, job, segments)
+
+      error ->
+        error
+    end
+  end
+
+  defp save_job(d, job), do: d.uow.in_area(d.scope, job.area, &d.imports.save(&1, job))
+
+  # First run: read and segment the document, and flag claims from an older version of it.
+  defp load(_d, %{mode: :pre_extracted} = job), do: job
+  defp load(_d, %{segments: segments} = job) when is_list(segments), do: job
+
+  defp load(d, job) do
+    {content, media_type} = content_of(d, job)
+
+    sections =
+      case d.reader.read(content, media_type) do
+        {:ok, sections} -> sections
+        {:error, reason} -> raise "The document could not be read: #{reason}"
+      end
+
+    loaded = %{
+      job
+      | status: :running,
+        media_type: media_type,
+        document_fingerprint: job.document_fingerprint || TargetKind.fingerprint(content),
+        segments: segment(sections, d.config.segment_chars)
+    }
+
+    flag_changed_source(d, loaded)
+
+    # The literal text stays as evidence next to the claims (request 13). It runs before the job is
+    # saved, so a failed embedding retries the whole load.
+    IndexFragments.run(d, loaded, loaded.document_version, loaded.segments)
+    save_job(d, loaded)
+    loaded
+  end
+
+  defp content_of(d, %{vault_ref: ref} = job) when is_binary(ref) do
+    case d.vault.get(d.scope, ref) do
+      nil -> raise "Vault file #{ref} is missing"
+      stored -> {stored.content, job.media_type || "application/octet-stream"}
+    end
+  end
+
+  defp content_of(d, job) do
+    case d.fetcher.fetch(d.scope, job.location) do
+      {:ok, fetched} -> {fetched.content, fetched.media_type}
+      {:unreachable, reason} -> raise "Source unreachable: #{reason}"
+    end
+  end
+
+  @doc "Sections split at paragraph boundaries, each piece at most `max` characters."
+  def segment(sections, max), do: Enum.flat_map(sections, &segment_section(&1, max))
+
+  defp segment_section(s, max) do
+    {out, current} =
+      s.text
+      |> String.split(~r/\n\s*\n/)
+      |> Enum.flat_map(&pieces(&1, max))
+      |> Enum.reduce({[], ""}, &add_piece(&1, &2, s, max))
+
+    {out, _} = push(out, current, s)
+    out
+  end
+
+  defp add_piece(piece, {out, current}, s, max) do
+    {out, current} =
+      if current != "" and String.length(current) + String.length(piece) + 2 > max,
+        do: push(out, current, s),
+        else: {out, current}
+
+    {out, if(current == "", do: piece, else: current <> "\n\n" <> piece)}
+  end
+
+  defp pieces("", _max), do: []
+
+  defp pieces(para, max),
+    do: para |> String.graphemes() |> Enum.chunk_every(max) |> Enum.map(&Enum.join/1)
+
+  defp push(out, current, s) do
+    case String.trim(current) do
+      "" -> {out, ""}
+      text -> {out ++ [Context.compact(%{title: s[:title], text: text})], ""}
+    end
+  end
+
+  # Claims imported from this location with another document fingerprint become
+  # suspect (origin source_changed).
+  defp flag_changed_source(d, job) do
+    actor = Context.resolve!(d, job.actor)
+    ctx = Context.new(d, actor)
+
+    stale =
+      d.claims.list(d.scope, %{source_location: job.location, states: [:active, :suspect]})
+      |> Enum.filter(fn c ->
+        fp = c.source[:document_fingerprint]
+        fp && fp != job.document_fingerprint
+      end)
+
+    # Whoever imports may only cast doubt on what they can see (ADR-026).
+    for c <- stale, Context.can_see?(d, actor, c), do: flag(d, ctx, c, job)
+  end
+
+  defp flag(d, ctx, c, job) do
+    Cascade.with_lock(d, c.area, c.id, fn tx, locked ->
+      fresh = Context.must_claim(d, c.id, tx)
+      cause = SuspicionCause.new(c.id, :source_changed)
+
+      unless Enum.any?(
+               fresh.suspicion_causes,
+               &(&1.root == c.id and &1.origin == :source_changed)
+             ) do
+        :ok = d.claims.save(tx, Claim.add_suspicion(fresh, cause))
+        ev = Context.emit(ctx, tx, "ClaimMarkedSuspect", "claim:#{c.id}", c.area, %{cause: cause})
+
+        Context.notify(
+          ctx,
+          tx,
+          c.owner,
+          ev,
+          "The source of #{c.id} changed (#{job.location}). Check it or renew it.",
+          c.id
+        )
+
+        Cascade.mark_dependents_suspect(ctx, tx, fresh, locked, :source_changed)
+      end
+    end)
+  end
+
+  defp process_segment(d, job, index) do
+    area = Context.must_area(d, job.area)
+
+    {candidates, counts} =
+      d |> candidates(job, area, index) |> reject_remnants()
+
+    if candidates == [] do
+      {counts, []}
+    else
+      vectors = Context.embed!(d, Enum.map(candidates, & &1.text), :document)
+      actor = Context.resolve!(d, job.actor)
+
+      # Classify first: the phrasings are generated only for what becomes a proposal (ADR-039).
+      segment = %{actor: actor, job: job, index: index}
+
+      {pending, counts} =
+        candidates
+        |> Enum.zip(vectors)
+        |> Enum.with_index()
+        |> Enum.reduce({[], counts}, fn {{c, vector}, n}, {acc, counts} ->
+          classify(d, segment, n, c, vector, acc, counts)
+        end)
+
+      mode = questions_mode(d.config[:questions_inline], job)
+
+      # The links are asked for next to the phrasings, never before them, and never fail the
+      # import (IN14, IN18). The call runs outside any transaction (rule 8).
+      links_call = Task.async(fn -> ask_links(d, job, pending) end)
+      phrasings = phrasings(d, job, pending, mode)
+
+      %{within: links, existing: existing, dropped: dropped, failed: failed} =
+        await_links(links_call)
+
+      suggested = length(links) + (existing |> Map.values() |> Enum.map(&length/1) |> Enum.sum())
+      gaps = suggested_gaps(d, job, phrasings)
+
+      counts =
+        counts
+        |> Map.put(:questions_mode, mode)
+        |> Map.update(:phrasings, generated(phrasings), &(&1 + generated(phrasings)))
+        |> Map.update(:links_suggested, suggested, &(&1 + suggested))
+        |> Map.update(:links_dropped, dropped, &(&1 + dropped))
+        |> links_failure(failed)
+
+      counts =
+        pending
+        |> Enum.with_index()
+        |> Enum.reduce(counts, fn {p, k}, counts ->
+          p = Map.put(p, :suggested, Map.get(existing, ref(p), []))
+          status = propose(d, job, p, Enum.at(phrasings, k), Enum.at(gaps, k), counts)
+          count(counts, status, p.reconciliation)
+        end)
+
+      {counts, links}
+    end
+  end
+
+  # A field that carries the tail of the model's JSON is never proposed, whatever its origin: the
+  # extractor cleans it (ExtractClaims) and this catches claims sent as `pre_extracted` too (ADR-050).
+  defp reject_remnants({candidates, counts}) do
+    {clean, dirty} = Enum.split_with(candidates, &no_remnant?/1)
+    {clean, %{counts | dropped: counts.dropped + length(dirty)}}
+  end
+
+  defp no_remnant?(c) do
+    fields = [c[:text], c[:excerpt], c[:area_reason]] ++ (c[:tags] || []) ++ (c[:questions] || [])
+    not Enum.any?(fields, &ExtractClaims.remnant?/1)
+  end
+
+  defp classify(d, segment, n, c, vector, acc, counts) do
+    %{actor: actor, job: job, index: index} = segment
+    target = c[:area] || job.area
+    similar = similar_active(d, actor, target, vector)
+
+    if Enum.any?(
+         similar,
+         &(&1.score >= d.config.duplicate_threshold and Facts.same?(&1.text, c.text))
+       ) do
+      {acc, %{counts | duplicates: counts.duplicates + 1}}
+    else
+      # A near copy with other figures or negations is an update, not a duplicate (ADR-028).
+      nearest = List.first(similar)
+
+      near =
+        nearest && nearest.score >= min(d.config.update_threshold, d.config.duplicate_threshold)
+
+      reconciliation =
+        cond do
+          c[:area] -> :deviated
+          near -> :updates
+          true -> :new
+        end
+
+      entry = %{
+        index: index,
+        n: n,
+        c: c,
+        vector: vector,
+        target: target,
+        nearest: nearest,
+        reconciliation: reconciliation
+      }
+
+      {acc ++ [entry], counts}
+    end
+  end
+
+  # A one-segment document asks for the phrasings in the extraction call itself: the model
+  # has the whole document in front of it (ADR-039). Anything longer, or a pre-extracted
+  # import, gets one batched call after classification, so only survivors are paid for.
+  # A pre-extracted import may run with no model at all (ADR-015): the sweep adds the
+  # phrasings later if the claim is published (ADR-039).
+  defp questions_mode(_config, %{mode: :pre_extracted}), do: "none"
+
+  defp questions_mode(:always, _job), do: "inline"
+  defp questions_mode(:never, _job), do: "batched"
+
+  defp questions_mode(_auto, job) do
+    if length(job.segments || []) <= 1, do: "inline", else: "batched"
+  end
+
+  defp phrasings(_d, _job, [], _mode), do: []
+
+  defp phrasings(d, _job, pending, "inline") do
+    Enum.map(pending, &Enum.take(&1.c[:questions] || [], d.config.claim_questions))
+  end
+
+  defp phrasings(d, _job, pending, "batched"), do: batched_phrasings(d, pending)
+  defp phrasings(_d, _job, pending, _none), do: Enum.map(pending, fn _ -> [] end)
+
+  defp batched_phrasings(d, pending) do
+    asked =
+      pending
+      |> Enum.map(fn p -> %{id: "#{p.index}:#{p.n}", text: p.c.text} end)
+      |> Enum.chunk_every(d.config.import_batch_size)
+      |> Enum.flat_map(fn batch ->
+        case AskLlm.ask(d, ClaimQuestions, %{claims: batch}) do
+          nil -> Enum.map(batch, &{&1.id, []})
+          answered -> Enum.map(batch, &{&1.id, Map.get(answered, &1.id, []) || []})
+        end
+      end)
+      |> Map.new()
+
+    Enum.map(pending, fn p ->
+      asked |> Map.get("#{p.index}:#{p.n}", []) |> Enum.take(d.config.claim_questions)
+    end)
+  end
+
+  # What the model suggests for the claims of one segment (L1), cut down to the few likely ones
+  # (L5). With `suggest_links: :document` the targets are the segment's own claims; with
+  # `:network` they also include the active claims the importer can see (L4). Returns
+  # `%{within: [link], existing: %{ref => [link]}, dropped: n}`: links between claims of this
+  # import wait in the job; links to claims already in the network travel as the proposal's
+  # `pending_links`. Anything that goes wrong is no links at all (IN14), with `failed` saying why.
+  @links_timeout :timer.seconds(60)
+  @none %{within: [], existing: %{}, dropped: 0, failed: nil}
+  @targets_per_claim 8
+  @max_targets 40
+
+  # A proposal that updates a claim is absorbed into it when approved, so a link to or from it
+  # would never be created: it is neither suggested nor offered as a target.
+  defp ask_links(d, job, pending),
+    do: links_for(d, job, Enum.reject(pending, &(&1.reconciliation == :updates)))
+
+  # A `pre_extracted` import brings its own links: no model, no switch (L10, IN17).
+  defp links_for(_d, %{mode: :pre_extracted}, pending), do: client_links(pending)
+
+  defp links_for(d, job, pending) do
+    mode = d.config[:suggest_links]
+
+    if mode in [:document, :network] do
+      targets = if mode == :network, do: link_targets(d, job, pending), else: []
+
+      if length(pending) >= 2 or targets != [],
+        do: ask_model_for_links(d, pending, targets),
+        else: @none
+    else
+      @none
+    end
+  rescue
+    e -> %{@none | failed: Exception.message(e)}
+  catch
+    kind, reason -> %{@none | failed: inspect({kind, reason})}
+  end
+
+  defp client_links(pending) do
+    by_position = Map.new(pending, &{&1.c[:idx], &1})
+
+    Enum.reduce(pending, @none, fn p, acc ->
+      Enum.reduce(p.c[:links] || [], acc, &client_link(&1, p, by_position, &2))
+    end)
+  end
+
+  defp client_link(%{to: to} = l, p, by_position, acc) when is_integer(to) do
+    case by_position[to] do
+      nil ->
+        %{acc | dropped: acc.dropped + 1}
+
+      q ->
+        link = %{from: ref(p), to: ref(q), type: link_type(l.type), reason: l[:reason]}
+        %{acc | within: acc.within ++ [link]}
+    end
+  end
+
+  defp client_link(%{to: to} = l, p, _by_position, acc) when is_binary(to) do
+    link = %{to: to, type: link_type(l.type), reason: l[:reason]}
+    update_in(acc.existing[ref(p)], &((&1 || []) ++ [link]))
+  end
+
+  defp link_type(type) when is_atom(type), do: type
+  defp link_type(type) when is_binary(type), do: String.to_existing_atom(type)
+
+  defp ask_model_for_links(d, pending, targets) do
+    claims = Enum.map(pending, &%{id: ref(&1), text: &1.c.text})
+    named = targets |> Enum.with_index() |> Enum.map(fn {t, i} -> {"t#{i}", t} end)
+    offered = Enum.map(named, fn {id, t} -> %{id: id, text: t.text} end)
+
+    case AskLlm.ask(d, SuggestLinks, %{claims: claims, targets: offered}) do
+      by_claim when is_map(by_claim) ->
+        keep_links(d, by_claim, Map.new(named, fn {id, t} -> {id, t.id} end))
+
+      _ ->
+        %{@none | failed: "the model gave no usable answer"}
+    end
+  end
+
+  # Active claims of the areas the importer can see that mean something like what is proposed:
+  # the nearest few of each claim, with nothing the importer cannot see (VI1).
+  defp link_targets(d, job, pending) do
+    actor = Context.resolve!(d, job.actor)
+
+    areas =
+      for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a.id
+
+    pending
+    |> Enum.flat_map(&nearest_visible(d, actor, areas, &1))
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.take(@max_targets)
+  end
+
+  defp nearest_visible(_d, _actor, [], _p), do: []
+
+  defp nearest_visible(d, actor, areas, p) do
+    hits =
+      d.vectors.nearest(d.scope, p.vector, @targets_per_claim, %{areas: areas, kinds: [:claim]})
+
+    claims = d.claims.get_many(d.scope, Enum.map(hits, & &1.id)) |> Map.new(&{&1.id, &1})
+
+    # Only what means something like the claim: the nearest few of an unrelated network are noise.
+    for hit <- hits,
+        hit.score >= d.config.weak_threshold,
+        c = claims[hit.id],
+        c.kind == :claim and c.state == :active and Context.can_see?(d, actor, c),
+        do: %{id: c.id, text: c.text}
+  end
+
+  defp keep_links(d, by_claim, targets) do
+    threshold = d.config.link_threshold
+    max = d.config.max_links_per_claim
+
+    Enum.reduce(by_claim, @none, fn {from, found}, acc ->
+      likely = Enum.filter(found, &(&1.confidence >= threshold))
+
+      top = Enum.take(likely, max)
+      acc = %{acc | dropped: acc.dropped + length(found) - length(top)}
+      Enum.reduce(top, acc, &place(&1, from, targets, &2))
+    end)
+  end
+
+  defp place(%{to: to} = link, from, targets, acc) do
+    case targets[to] do
+      nil -> %{acc | within: acc.within ++ [Map.put(link, :from, from)]}
+      id -> update_in(acc.existing[from], &((&1 || []) ++ [%{link | to: id}]))
+    end
+  end
+
+  defp await_links(task) do
+    case Task.yield(task, @links_timeout) || Task.shutdown(task) do
+      {:ok, result} -> result
+      _ -> %{@none | failed: "the call did not answer in time"}
+    end
+  end
+
+  # The links the caller named by hand (`link_to`) and the ones suggested for a claim of the network.
+  defp pending_links(job, p) do
+    case List.wrap(job.link_to) ++ (p[:suggested] || []) do
+      [] -> nil
+      links -> links
+    end
+  end
+
+  # A failed or late call leaves the segment with no links and says so in the job (IN14); the
+  # application layer has no logger, so the job is where the reason is kept.
+  defp links_failure(counts, nil), do: counts
+
+  defp links_failure(counts, reason),
+    do: counts |> Map.update(:links_failed, 1, &(&1 + 1)) |> Map.put(:links_error, reason)
+
+  defp ref(%{index: index, n: n}), do: "#{index}:#{n}"
+
+  defp generated(phrasings), do: phrasings |> Enum.map(&length/1) |> Enum.sum()
+
+  # The phrasings also meet the gaps the use predicted (ADR-039): a document that answers a
+  # recorded question proposes closing it. Best effort: without embeddings, no suggestion.
+  defp suggested_gaps(_d, _job, []), do: []
+
+  # Only a gap the importer may meet: a hidden one would travel in the proposal, which is then
+  # refused naming it (ADR-071).
+  defp suggested_gaps(d, job, phrasings) do
+    if d.config[:gap_crosscheck] do
+      match_gaps(d, Context.resolve!(d, job.actor), phrasings)
+    else
+      Enum.map(phrasings, fn _ -> nil end)
+    end
+  end
+
+  defp match_gaps(d, actor, phrasings) do
+    entries = for {qs, i} <- Enum.with_index(phrasings), q <- qs, do: {i, q}
+
+    if entries == [],
+      do: none(phrasings),
+      else: entries |> match(d, actor) |> by_phrase(phrasings)
+  rescue
+    # A missing model or a failing embedder never fails the import: it only loses the hint.
+    _ -> none(phrasings)
+  end
+
+  defp none(phrasings), do: Enum.map(phrasings, fn _ -> nil end)
+
+  defp match(entries, d, actor) do
+    vectors = Context.embed!(d, Enum.map(entries, &elem(&1, 1)), :query)
+
+    entries
+    |> Enum.zip(vectors)
+    |> Enum.reduce(%{}, fn entry, acc -> one_match(d, actor, entry, acc) end)
+  end
+
+  defp one_match(d, actor, {{i, q}, vector}, acc) do
+    if Map.has_key?(acc, i),
+      do: acc,
+      else: put_match(acc, i, q, vector, SimilarGaps.find_similar_gap(d, q, vector, actor))
+  end
+
+  defp put_match(acc, _i, _q, _vector, nil), do: acc
+  defp put_match(acc, i, _q, _vector, gap), do: Map.put(acc, i, gap.id)
+
+  defp by_phrase(found, phrasings),
+    do: Enum.with_index(phrasings, fn _qs, i -> Map.get(found, i) end)
+
+  defp propose(d, job, p, questions, gap, counts) do
+    %{index: index, n: n, c: c, vector: vector, target: target, nearest: nearest} = p
+
+    cmd =
+      Context.compact(%{
+        request_id: "#{job.id}:#{index}:#{n}",
+        type: if(p.reconciliation == :updates, do: :change, else: :new),
+        about: if(p.reconciliation == :updates, do: nearest.id),
+        area: target,
+        text: c.text,
+        claim_type: c[:claim_type],
+        tags: c[:tags],
+        context: job.context,
+        resolves_gap: gap,
+        source: %{location: job.location, excerpt: c.excerpt, official: job.official}
+      })
+
+    opts = %{
+      force_review: true,
+      silent: true,
+      origin: if(job.mode == :pre_extracted, do: :local, else: :ingest),
+      vector: vector,
+      vault_ref: job.vault_ref,
+      document: job.document_id && {job.document_id, job.document_version},
+      document_fingerprint: job.document_fingerprint,
+      effective_date: job.effective_date,
+      pending_links: pending_links(job, p),
+      import:
+        Context.compact(%{
+          job: job.id,
+          batch: div(counts.proposed, d.config.import_batch_size),
+          ref: ref(p),
+          risk: @risk[p.reconciliation],
+          reconciliation: p.reconciliation,
+          questions: if(questions in [nil, []], do: nil, else: questions),
+          gap: gap
+        })
+    }
+
+    case Propose.run(d, job.actor, cmd, opts) do
+      {:ok, r} ->
+        link_evidence(d, job, index, r)
+        r.status
+
+      {:error, e} ->
+        raise e
+    end
+  end
+
+  # The claim keeps the way back to the text it was taken from (EV5): the fragment at the
+  # position of its segment. Without fragments (pre-extracted, or no evidence kept) it has none.
+  defp link_evidence(d, %{document_id: document_id, document_version: version} = job, index, %{
+         claim_id: claim_id
+       })
+       when is_binary(document_id) and is_integer(version) and is_binary(claim_id) do
+    fragment_id = "#{document_id}:v#{version}:#{index}"
+
+    if d.fragments.get_many(d.scope, [fragment_id]) != [] do
+      d.uow.in_area(d.scope, job.area, &d.fragments.link(&1, claim_id, fragment_id))
+    end
+
+    :ok
+  end
+
+  defp link_evidence(_d, _job, _index, _result), do: :ok
+
+  # Each claim keeps its position in the call: the links it brings name others by it (L10).
+  defp candidates(_d, %{mode: :pre_extracted} = job, _area, _index),
+    do: {Enum.with_index(job.pre_extracted, &Map.put(&1, :idx, &2)), job.counts}
+
+  defp candidates(d, job, area, index) do
+    seg = Enum.at(job.segments, index)
+    actor = Context.resolve!(d, job.actor)
+
+    other_areas =
+      for a <- d.areas.tree(d.scope, nil),
+          # only where the importer may propose, so a claim is never sent where it would be refused
+          a.id != job.area and Context.can_see_area?(d, actor, a.id) and
+            Context.level?(d, actor, a.id, :propose),
+          do: a.id
+
+    guide = d.guides.similar(d.scope, job.area, String.slice(seg.text, 0, 1000), 5)
+
+    extracted =
+      AskLlm.ask(d, ExtractClaims, %{
+        area: job.area,
+        other_areas: other_areas,
+        context: job.context,
+        title: seg[:title],
+        text: seg.text,
+        guide: guide,
+        questions: questions_mode(d.config[:questions_inline], job) == "inline"
+      }) || raise "The model could not extract segment #{index}"
+
+    # Deterministic check: the excerpt must appear literally in the segment.
+    haystack = normalize(seg.text)
+    literal = Enum.filter(extracted, &String.contains?(haystack, normalize(&1.excerpt)))
+    counts = %{job.counts | dropped: job.counts.dropped + length(extracted) - length(literal)}
+    verify_if_protected(d, area, literal, counts)
+  end
+
+  # Protected areas get a second opinion from the model; anything it does not confirm is dropped.
+  defp verify_if_protected(d, area, items, counts) do
+    to_verify = Enum.filter(items, &protected_target?(d, area, &1))
+
+    if to_verify == [] do
+      {items, counts}
+    else
+      verdicts =
+        AskLlm.ask(d, VerifyClaims, %{
+          items: Enum.map(to_verify, &%{text: &1.text, excerpt: &1.excerpt})
+        }) || raise "The model could not verify the extracted claims"
+
+      rejected = for {c, false} <- Enum.zip(to_verify, verdicts), do: c
+      {items -- rejected, %{counts | dropped: counts.dropped + length(rejected)}}
+    end
+  end
+
+  defp protected_target?(d, area, c) do
+    level = if c[:area], do: Context.must_area(d, c.area).policy.level, else: area.policy.level
+    level == :protected
+  end
+
+  defp count(counts, :queued, reconciliation) do
+    counts = %{counts | proposed: counts.proposed + 1}
+
+    case reconciliation do
+      :updates -> %{counts | updates: counts.updates + 1}
+      :deviated -> %{counts | deviated: counts.deviated + 1}
+      :new -> counts
+    end
+  end
+
+  defp count(counts, _status, _reconciliation), do: %{counts | dropped: counts.dropped + 1}
+
+  # Active claims of the area that the importer can see, most similar first.
+  defp similar_active(d, actor, area, vector) do
+    hits = d.vectors.nearest(d.scope, vector, 5, %{areas: [area], kinds: [:claim]})
+    claims = d.claims.get_many(d.scope, Enum.map(hits, & &1.id)) |> Map.new(&{&1.id, &1})
+
+    for hit <- hits,
+        c = claims[hit.id],
+        c && c.kind == :claim && c.state == :active && Context.can_see?(d, actor, c),
+        do: %{id: hit.id, score: hit.score, text: c.text}
+  end
+
+  defp complete(d, job) do
+    ctx = Context.new(d, Context.resolve!(d, job.actor))
+    done = %{job | status: :done, finished_at: Context.now(d), error: nil}
+
+    areas =
+      d.claims.list(d.scope, %{states: [:proposed]})
+      |> Enum.filter(&(&1.import && &1.import.job == job.id))
+      |> Enum.map(& &1.area)
+      |> then(&Enum.uniq([job.area | &1]))
+
+    d.uow.in_areas(d.scope, areas, fn tx ->
+      :ok = d.imports.save(tx, done)
+
+      ev =
+        Context.emit(ctx, tx, "ImportCompleted", "import:#{job.id}", job.area, %{
+          counts: job.counts
+        })
+
+      k = job.counts
+
+      summary =
+        "Import of #{job.location}: #{k.proposed} proposal(s) to review (#{k.updates} update(s), " <>
+          "#{k.deviated} moved to another area), #{k.duplicates} duplicate(s) skipped, #{k.dropped} dropped."
+
+      for a <- areas, do: Context.notify(ctx, tx, Context.must_area(d, a).owner, ev, summary)
+      Context.notify(ctx, tx, job.actor, ev, summary)
+    end)
+
+    done
+  end
+
+  defp normalize(s), do: s |> String.downcase() |> String.replace(~r/\s+/u, " ") |> String.trim()
+end

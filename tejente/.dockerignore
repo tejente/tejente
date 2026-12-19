@@ -1,0 +1,9 @@
+_build
+deps
+.env
+.env.*
+vault
+**/erl_crash.dump
+boundary_violations
+**/priv/static/assets
+**/priv/static/cache_manifest.json

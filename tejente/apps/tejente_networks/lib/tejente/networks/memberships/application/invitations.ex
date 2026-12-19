@@ -1,0 +1,130 @@
+defmodule Tejente.Networks.Memberships.Application.Invitations do
+  @moduledoc false
+  # Shared steps of the invitation use cases (IV1..IV4).
+  alias Tejente.Networks.AdminLog.Domain, as: AdminLog
+  alias Tejente.Networks.Memberships.Application.{NetworkAdmin, Permissions}
+  alias Tejente.Networks.Memberships.Domain.{Invitation, Membership}
+  alias Tejente.Networks.Networks.Application.Lifecycle
+  alias Tejente.Networks.Roles.Domain.Catalog
+  alias Tejente.Shared.Authorization
+
+  @add Permissions.fetch!("networks.membership.add")
+  @instance_admin "instance-admin"
+
+  @doc """
+  Who acts on a network's members: its admin, as its actor, or the instance admin, who has no membership
+  and acts as `instance-admin`. `{:ok, network, who}`, or `{:error, {:forbidden, :network_admin}}`.
+  """
+  def inviter(input, deps) do
+    case admin_of(input, deps) do
+      {:ok, network, caller} ->
+        {:ok, network, caller.actor_id}
+
+      {:error, {:forbidden, :network_admin}} = denied ->
+        if Authorization.allowed?(input[:actor], @add),
+          do: instance_network(input, deps),
+          else: denied
+
+      error ->
+        error
+    end
+  end
+
+  defp instance_network(input, deps) do
+    with {:ok, id} <- Lifecycle.parse_id(input[:network]),
+         {:ok, network} <- Lifecycle.find(deps, id),
+         :ok <- not_deleted(network) do
+      {:ok, network, @instance_admin}
+    end
+  end
+
+  @doc """
+  The actor id the admin log names `actor` by in `network`: their membership's, `system`, or `instance-admin`.
+  """
+  def who(%{kind: :system}, _network, _deps), do: "system"
+
+  def who(actor, network, deps) do
+    case deps.memberships.search(Tejente.Shared.Actor.principal_id(actor), network) do
+      %{actor_id: actor_id} -> actor_id
+      nil -> @instance_admin
+    end
+  end
+
+  @doc "Writes one entry of the admin log, stamped now unless `attrs` says when."
+  def log(deps, network, attrs),
+    do: AdminLog.record(deps, network, Map.put_new_lazy(attrs, :at, fn -> now(deps) end))
+
+  @doc "The entry of an invitation: who was invited, as what. Never the e-mail or the token."
+  def log_invitation(deps, event, invitation, by) do
+    log(deps, invitation.network_id, %{
+      event: event,
+      by: by,
+      on: invitation.actor_id,
+      detail: %{
+        "invitationId" => invitation.id,
+        "kind" => to_string(invitation.kind),
+        "roles" => invitation.roles || [],
+        "admin" => invitation.admin == true
+      }
+    })
+  end
+
+  @doc "The admin's network, loaded and not deleted, and the admin's membership."
+  def admin_of(input, deps) do
+    with {:ok, id} <- Lifecycle.parse_id(input[:network]),
+         {:ok, network} <- Lifecycle.find(deps, id),
+         :ok <- not_deleted(network),
+         {:ok, caller} <- NetworkAdmin.authorize(input[:actor], id.value, deps) do
+      {:ok, network, caller}
+    end
+  end
+
+  def not_deleted(%{status: :deleted, id: id}), do: {:error, {:network_deleted, id.value}}
+  def not_deleted(_network), do: :ok
+
+  def now(deps), do: deps.clock.utc_now()
+
+  @doc "Whether `actor_id` can still be given in `network`: not taken, not reserved, not promised."
+  def actor_free?(deps, network, actor_id, except_invitation \\ nil) do
+    now = now(deps)
+
+    cond do
+      deps.memberships.search_actor(network, actor_id) ->
+        {:error, :actor_taken}
+
+      Enum.any?(deps.memberships.list(network), &Membership.called?(&1, actor_id)) ->
+        {:error, :actor_taken}
+
+      deps.memberships.actor_reserved?(network, actor_id) ->
+        {:error, :actor_reserved}
+
+      promised?(deps, network, actor_id, except_invitation, now) ->
+        {:error, :actor_taken}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp promised?(deps, network, actor_id, except, now) do
+    Enum.any?(deps.invitations.list(network), fn i ->
+      i.actor_id == actor_id and i.id != except and Invitation.open?(i, now)
+    end)
+  end
+
+  @doc """
+  Validates actor name, kind and roles with the membership rules, and that every role is in the network's
+  catalog (RO3): `{:error, {:role_not_in_catalog, roles}}`.
+  """
+  def valid_member_fields(deps, network, fields) do
+    with {:ok, _} <-
+           Membership.new(%{
+             user_id: "-",
+             network_id: network,
+             actor_id: fields[:actor_id],
+             kind: fields[:kind],
+             roles: fields[:roles] || []
+           }),
+         do: Catalog.ensure(deps, network, fields[:roles] || [])
+  end
+end

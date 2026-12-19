@@ -1,0 +1,66 @@
+defmodule TejenteWeb.Application do
+  # See https://elixir.hexdocs.pm/Application.html
+  # for more information on OTP Applications
+  @moduledoc false
+
+  use Application
+
+  @impl true
+  def start(_type, _args) do
+    # TEJENTE_START_POOLS=0 (ADR-075): without repos there is nothing to check at boot nor to serve
+    if Application.get_env(:tejente_web, :start_pools, true),
+      do: start_web(),
+      else: Supervisor.start_link([], strategy: :one_for_one, name: TejenteWeb.Supervisor)
+  end
+
+  defp start_web do
+    # hex:boot
+    # MC6: refuse to serve with another embedding model than the index was built with
+    if Application.get_env(:tejente_web, :check_embedding_model, false),
+      do: TejenteWeb.Boot.check_embedding_model!()
+
+    # the network status projection the scheduler reads at every start (idempotent)
+    TejenteWeb.Boot.ensure_network_status!()
+
+    # the first instance admin from TEJENTE_ADMIN_EMAIL / TEJENTE_ADMIN_PASSWORD (idempotent)
+    TejenteWeb.Boot.ensure_instance_admin!()
+
+    # composition root: every role must grant only permissions some context declares
+    Tejente.Accounts.Users.Application.Roles.validate!()
+
+    children = [
+      TejenteWeb.Telemetry,
+      {Phoenix.PubSub, name: TejenteWeb.PubSub},
+      {Registry, keys: :duplicate, name: TejenteWeb.ListenWaits},
+      # mail goes out of the request (a code must not make an answer slower for the accounts that exist)
+      {Task.Supervisor, name: TejenteWeb.MailTasks},
+      # Start a worker by calling: TejenteWeb.Worker.start_link(arg)
+      # {TejenteWeb.Worker, arg},
+      # Start to serve requests, typically the last entry
+      TejenteWeb.Endpoint
+    ]
+
+    # MCP events: start delivering the webhook subscriptions kept in the database (MC7),
+    # once the endpoint is up. Not in tests, which own their connections.
+    children =
+      if Application.get_env(:tejente_web, :restore_webhooks, true),
+        do: children ++ [Supervisor.child_spec({Task, &restore_webhooks/0}, restart: :temporary)],
+        else: children
+
+    # See https://elixir.hexdocs.pm/Supervisor.html
+    # for other strategies and supported options
+    opts = [strategy: :one_for_one, name: TejenteWeb.Supervisor]
+    Supervisor.start_link(children, opts)
+  end
+
+  @doc false
+  def restore_webhooks, do: Phantom.Event.Webhook.restore(TejenteWeb.Mcp.Router)
+
+  # Tell Phoenix to update the endpoint configuration
+  # whenever the application is updated.
+  @impl true
+  def config_change(changed, _new, removed) do
+    TejenteWeb.Endpoint.config_change(changed, removed)
+    :ok
+  end
+end

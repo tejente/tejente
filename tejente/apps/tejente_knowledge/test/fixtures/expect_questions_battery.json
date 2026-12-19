@@ -1,0 +1,26 @@
+{
+  "note": "The 15 real false positives of expect_questions, rebuilt: 2 of `coordinacion` (2026-12-15) and 13 of `contexto` (2026-12-16). Each question was skipped as answered by a claim that only talks about its topic (`generic_claim`). `answer_terms` are the facts a claim must state to really answer it; the in-memory judge of the battery says yes only when all of them are present. The controls are questions with a claim that does answer them.",
+  "cases": [
+    {"id": "C1", "area": "coordinacion", "date": "2026-12-15", "question": "How does custody work when a document is ingested?", "generic_claim": "Custody and ingest are two tools of the network that agents use to deposit documents.", "answer_terms": ["custody", "sha-256", "vault"]},
+    {"id": "C2", "area": "coordinacion", "date": "2026-12-15", "question": "How does a handoff pass work from one agent to another?", "generic_claim": "Handoff and work are the tools agents use to pass work between them.", "answer_terms": ["handoff", "accepts", "work item"]},
+    {"id": "X1", "area": "contexto", "date": "2026-12-16", "question": "Which repository holds the code of the network?", "generic_claim": "The code of the network lives in a repository that the team maintains.", "answer_terms": ["github.com"]},
+    {"id": "X2", "area": "contexto", "date": "2026-12-16", "question": "Which technology stack does the network use?", "generic_claim": "The network uses a modern technology stack chosen by the team.", "answer_terms": ["elixir", "phoenix", "postgres"]},
+    {"id": "X3", "area": "contexto", "date": "2026-12-16", "question": "Where are the architecture decision records kept?", "generic_claim": "Architecture decisions are recorded as decision records by the team.", "answer_terms": ["docs/adr"]},
+    {"id": "X4", "area": "contexto", "date": "2026-12-16", "question": "How are the tests of the project run?", "generic_claim": "The tests of the project are part of the quality process of the team.", "answer_terms": ["mix test"]},
+    {"id": "X5", "area": "contexto", "date": "2026-12-16", "question": "Which licence does the code of the project carry?", "generic_claim": "The licence of the code of the project is an open question for the team.", "answer_terms": ["licence file", "mit"]},
+    {"id": "X6", "area": "contexto", "date": "2026-12-16", "question": "How is the project deployed to production?", "generic_claim": "The project is deployed to production by the team when a release is ready.", "answer_terms": ["coolify", "tag"]},
+    {"id": "X7", "area": "contexto", "date": "2026-12-16", "question": "Which database does the project use?", "generic_claim": "The project uses a database to keep the data of the network.", "answer_terms": ["postgres", "pgvector"]},
+    {"id": "X8", "area": "contexto", "date": "2026-12-16", "question": "How does the continuous integration of the project work?", "generic_claim": "The continuous integration of the project checks every change of the team.", "answer_terms": ["github actions", "verify.sh"]},
+    {"id": "X9", "area": "contexto", "date": "2026-12-16", "question": "What are the code conventions of the project?", "generic_claim": "The code of the project follows conventions agreed by the team.", "answer_terms": ["conventional commits", "english"]},
+    {"id": "X10", "area": "contexto", "date": "2026-12-16", "question": "How are database migrations made in the project?", "generic_claim": "Database migrations of the project are made with care by the team.", "answer_terms": ["expand", "contract"]},
+    {"id": "X11", "area": "contexto", "date": "2026-12-16", "question": "How does a new member get access to the network?", "generic_claim": "A new member gets access to the network through the owners of the team.", "answer_terms": ["invitation", "link"]},
+    {"id": "X12", "area": "contexto", "date": "2026-12-16", "question": "Which model computes the embeddings of the project?", "generic_claim": "The embeddings of the project are computed by a model that the team chose.", "answer_terms": ["pplx-embed"]},
+    {"id": "X13", "area": "contexto", "date": "2026-12-16", "question": "Who owns the architecture documentation of the project?", "generic_claim": "The architecture documentation of the project has an owner in the team.", "answer_terms": ["owner", "docs/context_map"]}
+  ],
+  "controls": [
+    {"id": "K1", "question": "Which repository holds the code of the network?", "claim": "The code of the network lives in the repository github.com/tejente/tejente, maintained by the team.", "answer_terms": ["github.com"]},
+    {"id": "K2", "question": "Which technology stack does the network use?", "claim": "The network uses Elixir with Phoenix LiveView on Postgres, chosen by the team.", "answer_terms": ["elixir", "phoenix", "postgres"]},
+    {"id": "K3", "question": "How are the tests of the project run?", "claim": "The tests of the project run with mix test from the umbrella root, as the team does before each commit.", "answer_terms": ["mix test"]},
+    {"id": "K4", "question": "Which licence does the code of the project carry?", "claim": "The code of the project carries the MIT licence, stated in the licence file at the root.", "answer_terms": ["licence file", "mit"]}
+  ]
+}

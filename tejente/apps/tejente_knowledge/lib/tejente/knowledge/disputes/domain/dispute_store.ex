@@ -1,0 +1,20 @@
+defmodule Tejente.Knowledge.Disputes.Domain.DisputeStore do
+  @moduledoc """
+  Disputes (ADR-006). Reads with a `Tx` lock the rows (ADR-017).
+  """
+  alias Tejente.Knowledge.Shared.Domain.Tx
+
+  @type dispute :: Tejente.Knowledge.Disputes.Domain.Dispute.t()
+
+  @doc "The dispute, or nil."
+  @callback get(Tx.reader(), id :: String.t()) :: dispute() | nil
+
+  @doc "Open disputes where the claim is the target or the `against` claim."
+  @callback find_open_involving(Tx.reader(), claim_id :: String.t()) :: [dispute()]
+
+  @doc "Open disputes past their deadline at `now` (escalation)."
+  @callback list_due(Tx.reader(), now :: DateTime.t()) :: [dispute()]
+
+  @doc "Stores or replaces the dispute."
+  @callback save(Tx.t(), dispute()) :: :ok
+end

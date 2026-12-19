@@ -1,0 +1,66 @@
+## PARTIAL SAMPLE of French, for the acceptance test of "add a language" (test/tejente_web/i18n_new_language_test.exs).
+## "fr" is not in config :tejente_web, :locales, so it is not offered and `mix gettext.check` does not require it.
+##
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n>1);\n"
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Language"
+msgstr "Langue"
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Language of the application"
+msgstr "Langue de l'application"
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Language saved."
+msgstr "Langue enregistrée."
+
+#: lib/tejente_web/controllers/login_code_html.ex
+#: lib/tejente_web/controllers/password_change_html.ex
+#: lib/tejente_web/controllers/password_recovery_html.ex
+#: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/account_new_live.ex
+#: lib/tejente_web/live/admin_hub/members_tab.ex
+#: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail"
+msgstr "Adresse e-mail"
+
+#: lib/tejente_web/controllers/user_html.ex
+#, elixir-autogen, elixir-format
+msgid "Forgot it?"
+msgstr "Mot de passe oublié ?"
+
+#: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Password"
+msgstr "Mot de passe"
+
+#: lib/tejente_web/controllers/home_controller.ex
+#: lib/tejente_web/controllers/login_code_html.ex
+#: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/controllers/user_session_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Sign in"
+msgstr "Se connecter"
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open sessions"
+msgstr "Sessions ouvertes"

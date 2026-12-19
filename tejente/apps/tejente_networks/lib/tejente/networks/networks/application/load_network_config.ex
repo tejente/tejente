@@ -1,0 +1,56 @@
+defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
+  @moduledoc """
+  What the edge needs to serve a request in a network: the `network.json` shape of its areas and
+  its members as actors (ADR-031/032), and the network status. Internal to the web (no permission:
+  the caller already resolved the membership); never exposes the encryption key.
+  `defaults` is what the whole network fixes for the core to resolve (escalation, expiry notice; NS3).
+  `matrix` is what the roles add to the areas: their cells and the visibility set by hand (ADR-065).
+  """
+  alias Tejente.Networks.Memberships.Domain.Membership
+  alias Tejente.Networks.Networks.Application.Lifecycle
+  alias Tejente.Networks.Roles.Domain.Matrix
+  alias Tejente.Networks.Settings.Domain.{NetworkDefaults, Settings}
+
+  @spec run(String.t(), map()) :: {:ok, map()} | {:error, term()}
+  def run(network_id, deps \\ deps()) do
+    with {:ok, id} <- Lifecycle.parse_id(network_id),
+         {:ok, network} <- Lifecycle.find(deps, id) do
+      settings = deps.settings.search(id.value) || Settings.new(id.value, %{})
+      now = deps.clock.utc_now()
+
+      # SPRINT-030: an assignment whose `until` was reached no longer applies, with no sweep needed. The
+      # memberships are read once (no extra query on the access path).
+      actors =
+        for m <- deps.memberships.list(id.value),
+            do: %{
+              "id" => m.actor_id,
+              "kind" => Atom.to_string(m.kind),
+              "roles" => Membership.active_roles(m, now)
+            }
+
+      {:ok,
+       %{
+         name: network.name,
+         status: network.status,
+         areas: settings.areas,
+         actors: actors,
+         matrix: matrix(deps, id.value, settings.areas),
+         version: settings.version,
+         defaults: NetworkDefaults.config(settings)
+       }}
+    end
+  end
+
+  defp matrix(deps, network, areas) do
+    visibility = deps.roles.visibility(network)
+    cells = deps.roles.cells(network)
+
+    %{
+      "cells" => Matrix.role_cells(areas, deps.roles.list(network), cells, visibility),
+      "visibility" => Matrix.restricted(areas, visibility),
+      "closed" => Matrix.closed(visibility)
+    }
+  end
+
+  defp deps, do: Tejente.Shared.Deps.fetch(:tejente_networks, Tejente.Networks.Networks)
+end

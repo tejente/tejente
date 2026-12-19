@@ -1,0 +1,21 @@
+defmodule Tejente.Knowledge.Work.Domain.WorkStore do
+  @moduledoc "Work (request 17). Reads with a `Tx` lock the rows (ADR-017)."
+  alias Tejente.Knowledge.Shared.Domain.Tx
+
+  @type work :: Tejente.Knowledge.Work.Domain.Work.t()
+
+  @doc "The work, or nil."
+  @callback get(Tx.reader(), id :: String.t()) :: work() | nil
+
+  @doc "The works among `ids` that exist, in no particular order (one read, for lists)."
+  @callback get_many(Tx.reader(), ids :: [String.t()]) :: [work()]
+
+  @doc "Work of the given areas (`nil` = every area) and states (`nil` = every state), in creation order."
+  @callback list(Tx.reader(), %{
+              optional(:areas) => [String.t()] | nil,
+              optional(:states) => [atom()] | nil
+            }) :: [work()]
+
+  @doc "Stores or replaces the work."
+  @callback save(Tx.t(), work()) :: :ok
+end

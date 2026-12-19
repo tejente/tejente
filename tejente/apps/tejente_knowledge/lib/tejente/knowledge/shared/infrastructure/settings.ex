@@ -1,0 +1,153 @@
+defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
+  @moduledoc """
+  Everything the process reads from the environment for the core (ID4): the
+  OpenRouter key and models (an empty `TEJENTE_LLM_MODEL` turns the language model off), the
+  thresholds (`TEJENTE_*_THRESHOLD`, measured with the default model, so another model without any
+  tuning is `uncalibrated`), the vault, the notice webhook and where HTTP listens. A pure function
+  of the environment map: `read/1` answers `{:ok, settings}` or `{:error, message}` naming the
+  variable. The Ecto repo (`DATABASE_URL`) and the network settings (in the database) are not here.
+  """
+
+  @default_embedding_model "perplexity/pplx-embed-v1-0.6b"
+  @default_llm_model "anthropic/claude-haiku-5.5"
+  @default_judge_model "liquid/d1.3"
+
+  # Measured with the default embedding model and Spanish text (ADR-028).
+  @thresholds [
+    answer: {"TEJENTE_ANSWER_THRESHOLD", 0.42},
+    weak: {"TEJENTE_WEAK_THRESHOLD", 0.35},
+    same_question: {"TEJENTE_SAME_QUESTION_SIMILARITY", 0.9},
+    duplicate: {"TEJENTE_DUPLICATE_THRESHOLD", 0.87},
+    update: {"TEJENTE_UPDATE_THRESHOLD", 0.75},
+    gap_similarity: {"TEJENTE_GAP_SIMILARITY", 0.8},
+    area_confidence: {"TEJENTE_AREA_CONFIDENCE", 0.42},
+    subscription_similarity: {"TEJENTE_SUBSCRIPTION_SIMILARITY", 0.45}
+  ]
+
+  def default_embedding_model, do: @default_embedding_model
+  def default_llm_model, do: @default_llm_model
+  def default_judge_model, do: @default_judge_model
+
+  @spec read(%{optional(String.t()) => String.t()}) :: {:ok, map()} | {:error, String.t()}
+  def read(env) do
+    with {:ok, api_key} <- required(env, "OPENROUTER_API_KEY"),
+         {:ok, vault_dir} <- required(env, "TEJENTE_VAULT_DIR"),
+         {:ok, vault_key} <- vault_key(env),
+         {:ok, webhook} <- webhook(env),
+         {:ok, port} <- port(env),
+         {:ok, interval} <- interval(env),
+         {:ok, handoff_limit} <- handoff_limit(env),
+         {:ok, thresholds, tuned?} <- thresholds(env) do
+      embedding = env["TEJENTE_EMBEDDING_MODEL"] |> blank() |> Kernel.||(@default_embedding_model)
+
+      {:ok,
+       %{
+         thresholds: thresholds,
+         uncalibrated: not tuned? and embedding != @default_embedding_model,
+         open_router: %{
+           api_key: api_key,
+           embedding_model: embedding,
+           llm_model: llm_model(env),
+           judge_model: judge_model(env),
+           zero_retention: env["TEJENTE_OPENROUTER_ZDR"] != "false"
+         },
+         vault: %{dir: vault_dir, key: vault_key},
+         webhook_url: webhook,
+         jobs_interval: interval,
+         handoff_limit_per_hour: handoff_limit,
+         http: %{host: blank(env["TEJENTE_HOST"]) || "127.0.0.1", port: port}
+       }}
+    end
+  end
+
+  defp blank(nil), do: nil
+  defp blank(value), do: if(String.trim(value) == "", do: nil, else: String.trim(value))
+
+  defp required(env, name) do
+    case blank(env[name]) do
+      nil -> {:error, "Set the environment variable #{name}"}
+      value -> {:ok, value}
+    end
+  end
+
+  defp vault_key(env) do
+    with {:ok, encoded} <- required(env, "TEJENTE_VAULT_KEY"),
+         {:ok, key} when byte_size(key) == 32 <- Base.decode64(encoded) do
+      {:ok, key}
+    else
+      {:error, _} = missing ->
+        missing
+
+      _ ->
+        {:error, "TEJENTE_VAULT_KEY must be 32 random bytes in base64 (openssl rand -base64 32)"}
+    end
+  end
+
+  defp webhook(env) do
+    case blank(env["TEJENTE_WEBHOOK_URL"]) do
+      nil ->
+        {:ok, nil}
+
+      url ->
+        if url =~ ~r{^https?://},
+          do: {:ok, url},
+          else: {:error, "TEJENTE_WEBHOOK_URL must be an http(s) URL"}
+    end
+  end
+
+  defp port(env) do
+    case Integer.parse(blank(env["TEJENTE_PORT"]) || "3333") do
+      {port, ""} when port in 0..65_535 -> {:ok, port}
+      _ -> {:error, "TEJENTE_PORT must be a port number"}
+    end
+  end
+
+  defp interval(env) do
+    case Float.parse(blank(env["TEJENTE_JOBS_INTERVAL"]) || "60") do
+      {seconds, ""} when seconds >= 0 -> {:ok, seconds}
+      _ -> {:error, "TEJENTE_JOBS_INTERVAL must be a number of seconds"}
+    end
+  end
+
+  # HO7: handoffs and replies an actor may write per hour. Unset or empty is the default (30); anything that is
+  # not a positive whole number is refused at start: it never turns the limit off.
+  defp handoff_limit(env) do
+    case Integer.parse(blank(env["TEJENTE_HANDOFF_LIMIT_PER_HOUR"]) || "30") do
+      {n, ""} when n > 0 -> {:ok, n}
+      _ -> {:error, "TEJENTE_HANDOFF_LIMIT_PER_HOUR must be a positive whole number"}
+    end
+  end
+
+  # Set but empty turns the language model off.
+  defp llm_model(env) do
+    case Map.fetch(env, "TEJENTE_LLM_MODEL") do
+      :error -> @default_llm_model
+      {:ok, value} -> blank(value)
+    end
+  end
+
+  # The model of the answer judge (GP7); set but empty turns the judge off: no `answered` at all.
+  defp judge_model(env) do
+    case Map.fetch(env, "TEJENTE_JUDGE_MODEL") do
+      :error -> @default_judge_model
+      {:ok, value} -> blank(value)
+    end
+  end
+
+  defp thresholds(env) do
+    Enum.reduce_while(@thresholds, {:ok, %{}, false}, fn {key, {name, default}},
+                                                         {:ok, acc, tuned?} ->
+      case blank(env[name]) do
+        nil -> {:cont, {:ok, Map.put(acc, key, default), tuned?}}
+        value -> threshold(acc, key, name, value, tuned?)
+      end
+    end)
+  end
+
+  defp threshold(acc, key, name, value, _tuned?) do
+    case Float.parse(value) do
+      {n, ""} when n >= 0 and n <= 1 -> {:cont, {:ok, Map.put(acc, key, n), true}}
+      _ -> {:halt, {:error, "#{name} must be a number between 0 and 1"}}
+    end
+  end
+end

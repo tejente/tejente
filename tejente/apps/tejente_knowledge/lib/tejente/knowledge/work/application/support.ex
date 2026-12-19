@@ -1,0 +1,192 @@
+defmodule Tejente.Knowledge.Work.Application.Support do
+  @moduledoc false
+  # What the use cases of work share (request 17): who sees a work and who may change it, the checks of
+  # what a person writes, the links, and the shape a work is shown in.
+  alias Tejente.Knowledge.Documents.Application.Source
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Work.Domain.Work
+
+  @max_title 200
+  @max_text 4000
+  @max_criterion 2000
+  @max_reason 1000
+  @max_assignees 10
+  @max_links 20
+
+  def max_assignees, do: @max_assignees
+
+  @doc "The work, if the actor sees its area; `not_found` for a missing one and a hidden one alike (WK5)."
+  def visible!(%Deps{} = d, actor, id, reader) do
+    with %Work{} = work <- id && d.work.get(reader, id),
+         true <- Context.can_see_area?(d, actor, work.area) do
+      work
+    else
+      _ -> Context.fail!(:not_found, "Work #{id} not found")
+    end
+  end
+
+  @doc "Whether the area's owner. Owning an area is the right to approve in it."
+  def owner?(%Deps{} = d, actor, area), do: d.access.can_decide?(d.scope, actor, area, "approve")
+
+  @doc "The author, an assignee and the owner of the area may change a work (WK2)."
+  def manager?(%Deps{} = d, actor, %Work{} = work),
+    do: work.author == actor.id or Work.assignee?(work, actor.id) or owner?(d, actor, work.area)
+
+  @doc "Only the author and the owner assign."
+  def assigner?(%Deps{} = d, actor, %Work{} = work),
+    do: work.author == actor.id or owner?(d, actor, work.area)
+
+  def require_manager!(d, actor, work) do
+    if manager?(d, actor, work),
+      do: :ok,
+      else: Context.fail!(:forbidden, "#{actor.id} cannot change work #{work.id}")
+  end
+
+  # ── what a person writes ─────────────────────────────────────────────────────────────────────
+
+  def text!(value, field, max, required?) do
+    text = String.trim(to_string(value || ""))
+
+    cond do
+      required? and text == "" ->
+        Context.fail!(:invalid_input, "#{field} is required")
+
+      String.length(text) > max ->
+        Context.fail!(:invalid_input, "#{field} has at most #{max} characters")
+
+      text == "" ->
+        nil
+
+      true ->
+        text
+    end
+  end
+
+  def title!(value), do: text!(value, "title", @max_title, true)
+  def description!(value), do: text!(value, "description", @max_text, false)
+  def acceptance!(value), do: text!(value, "acceptance", @max_criterion, false)
+
+  def reason!(value, required?) do
+    if required? and String.trim(to_string(value || "")) == "",
+      do: Context.fail!(:reason_required, "A reason is required"),
+      else: text!(value, "reason", @max_reason, false)
+  end
+
+  def priority!(nil), do: :normal
+
+  def priority!(value) do
+    if value in Work.priorities(),
+      do: value,
+      else: Context.fail!(:invalid_input, "priority is #{Enum.join(Work.priorities(), ", ")}")
+  end
+
+  @doc "Refuses a text that carries what the area does not keep (WK12), saying which kind."
+  def forbidden!(%Deps{} = d, area, texts) do
+    found =
+      d.forbidden.detect(
+        texts |> Enum.reject(&is_nil/1) |> Enum.join("\n"),
+        area.policy.forbidden_data
+      )
+
+    if found != [] do
+      [f | _] = found
+
+      Context.fail!(
+        :forbidden_data,
+        ~s|Forbidden data (#{f.rule}): "#{f.match}". Area #{area.id} does not keep it: take it out of the work|
+      )
+    end
+
+    :ok
+  end
+
+  # ── assignees and links ─────────────────────────────────────────────────────────────────────
+
+  @doc "Assignees are members of the network (people or agents), at most 10."
+  def assignees!(%Deps{} = d, ids) do
+    ids = ids |> List.wrap() |> Enum.map(&to_string/1) |> Enum.uniq()
+
+    if length(ids) > @max_assignees,
+      do: Context.fail!(:invalid_input, "At most #{@max_assignees} people or agents per work")
+
+    for id <- ids,
+        is_nil(Context.resolve(d, id)),
+        do: Context.fail!(:unknown_assignee, "#{id} is not a member of this network")
+
+    ids
+  end
+
+  @doc "Links to what the actor sees, at most 20; the same answer for a missing and a hidden target."
+  def links!(%Deps{} = d, actor, links) do
+    links = links |> List.wrap() |> Enum.map(&normalize_link/1) |> Enum.uniq()
+
+    if length(links) > @max_links,
+      do: Context.fail!(:invalid_input, "At most #{@max_links} links per work")
+
+    for link <- links,
+        not link_visible?(d, actor, link),
+        do: Context.fail!(:link_not_found, "#{link.type} #{link.id} not found")
+
+    links
+  end
+
+  defp normalize_link(%{type: type, id: id}) when is_binary(id) and id != "" do
+    type = if is_binary(type), do: String.to_existing_atom(type), else: type
+
+    if type in Work.link_types(),
+      do: %{type: type, id: id},
+      else: Context.fail!(:invalid_input, "A link is a claim, a document, a gap or a work")
+  rescue
+    ArgumentError ->
+      Context.fail!(:invalid_input, "A link is a claim, a document, a gap or a work")
+  end
+
+  defp normalize_link(_other), do: Context.fail!(:invalid_input, "A link has a type and an id")
+
+  defp link_visible?(d, actor, %{type: :claim, id: id}) do
+    case d.claims.get(d.scope, id) do
+      nil -> false
+      claim -> Context.can_see?(d, actor, claim)
+    end
+  end
+
+  defp link_visible?(d, actor, %{type: :document, id: id}), do: Source.readable?(d, actor, id)
+
+  defp link_visible?(d, actor, %{type: :gap, id: id}) do
+    case d.gaps.get(d.scope, id) do
+      nil -> false
+      %{area: nil} -> true
+      gap -> Context.can_see_area?(d, actor, gap.area)
+    end
+  end
+
+  defp link_visible?(d, actor, %{type: :work, id: id}) do
+    match?(%Work{}, d.work.get(d.scope, id)) and
+      Context.can_see_area?(d, actor, d.work.get(d.scope, id).area)
+  end
+
+  # ── how a work is shown ─────────────────────────────────────────────────────────────────────
+
+  @doc "A work as the reader may see it: the links to what they cannot see are left out, without a trace."
+  def view(%Deps{} = d, actor, %Work{} = work, opts \\ []) do
+    base = %{
+      id: work.id,
+      area: work.area,
+      title: work.title,
+      description: work.description,
+      acceptance: work.acceptance,
+      state: work.state,
+      priority: work.priority,
+      due_at: work.due_at,
+      author: work.author,
+      assignees: Enum.map(work.assignees, & &1.id),
+      links: Enum.filter(work.links, &link_visible?(d, actor, &1)),
+      created_at: work.created_at,
+      updated_at: work.updated_at,
+      closed_at: work.closed_at,
+      result: work.result
+    }
+
+    if opts[:history], do: Map.put(base, :history, work.history), else: base
+  end
+end

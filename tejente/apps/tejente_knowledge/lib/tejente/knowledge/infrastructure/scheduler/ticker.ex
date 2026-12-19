@@ -1,0 +1,34 @@
+defmodule Tejente.Knowledge.Infrastructure.Scheduler.Ticker do
+  @moduledoc "Ticks one process of the scheduler every `interval` ms (`Process.send_after`)."
+  use GenServer
+
+  require Logger
+
+  alias Tejente.Knowledge.Infrastructure.Scheduler
+
+  def start_link({process, interval, opts}),
+    do: GenServer.start_link(__MODULE__, {process, interval, opts}, name: name(process))
+
+  def name(process),
+    do: Module.concat(__MODULE__, process |> Atom.to_string() |> Macro.camelize())
+
+  @impl true
+  def init({process, interval, opts}) do
+    schedule(interval)
+    {:ok, %{process: process, interval: interval, opts: opts}}
+  end
+
+  @impl true
+  def handle_info(:tick, %{process: process, interval: interval, opts: opts} = state) do
+    result = Scheduler.tick(process, opts)
+
+    for {network, {:error, reason}} <- result.networks do
+      Logger.error("scheduler #{process} failed for network #{network}: #{inspect(reason)}")
+    end
+
+    schedule(interval)
+    {:noreply, state}
+  end
+
+  defp schedule(interval), do: Process.send_after(self(), :tick, interval)
+end

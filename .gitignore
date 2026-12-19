@@ -1,0 +1,15 @@
+# OS and editors
+.DS_Store
+.elixir_ls/
+
+# Secrets: only the example is versioned
+.env
+.env.*
+!.env.example
+vault/
+.claude/settings.local.json
+.claude/worktrees
+
+# Local state of the sprint tooling
+.sprint-goals-state.json
+.sprint-goals-history.jsonl

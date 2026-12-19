@@ -1,0 +1,155 @@
+defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
+  @moduledoc """
+  Vectors of claims and gaps in pgvector with an HNSW index on cosine distance
+  (ADR-019/022). Score = cosine similarity. Of the filter
+  `areas`, `kinds` and `origins` apply; the core filters the rest on the loaded claims.
+
+  A claim owns one row per phrasing (ADR-039): `id = claim_id#q<n>`; retrieval overfetches
+  by distance and groups by `claim_id` with `MAX(score)`, so a claim with several phrasings
+  never weighs more than a claim with one.
+  """
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.VectorIndex
+
+  alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
+
+  # A claim owns its text row plus up to three phrasings and the excerpt: 4 rows per claim.
+  @overfetch 4
+
+  @impl true
+  def upsert(tx, id, vector, meta) do
+    Sql.run(
+      """
+      INSERT INTO knowledge.vector_index
+        (network_id, id, claim_id, origin, area, kind, meta, model, embedding)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::vector)
+      ON CONFLICT (network_id, id) DO UPDATE
+      SET claim_id = $3, origin = $4, area = $5, kind = $6, meta = $7, model = $8,
+          embedding = $9::text::vector
+      """,
+      [
+        Sql.network(tx),
+        id,
+        meta[:claim_id] || id,
+        Atom.to_string(meta[:origin] || :text),
+        meta[:area],
+        meta[:kind] && Atom.to_string(meta.kind),
+        Codec.encode(meta),
+        meta.model,
+        Sql.vector(vector)
+      ]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def remove(tx, id) do
+    Sql.run(
+      "DELETE FROM knowledge.vector_index WHERE network_id = $1 AND (claim_id = $2 OR id = $2)",
+      [Sql.network(tx), id]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def remove_aliases(tx, claim_id) do
+    Sql.run(
+      "DELETE FROM knowledge.vector_index WHERE network_id = $1 AND claim_id = $2 AND origin = 'alias'",
+      [Sql.network(tx), claim_id]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def set_area(tx, claim_id, area, version) do
+    Sql.run(
+      """
+      UPDATE knowledge.vector_index
+      SET area = $3, meta = jsonb_set(meta, '{"$am","version"}', to_jsonb($4::int))
+      WHERE network_id = $1 AND (claim_id = $2 OR id = $2)
+      """,
+      [Sql.network(tx), claim_id, area, version]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def indexed(_scope, []), do: []
+
+  def indexed(scope, ids) do
+    "SELECT id FROM knowledge.vector_index WHERE network_id = $1 AND id = ANY($2)"
+    |> Sql.rows([Sql.network(scope), ids])
+    |> List.flatten()
+  end
+
+  # The rows are picked first (by primary key) and only then ordered: the approximate index filters after it
+  # searches, so it could lose a handful of pointers among many claims.
+  @impl true
+  def nearest(scope, vector, k, %{ids: ids} = filter) do
+    """
+    WITH picked AS MATERIALIZED (
+      SELECT COALESCE(claim_id, id) AS claim_id, embedding
+      FROM knowledge.vector_index
+      WHERE network_id = $1 AND id = ANY($3) AND ($4::text[] IS NULL OR kind = ANY($4))
+    )
+    SELECT claim_id, max(1 - (embedding <=> $2::text::vector)) AS score
+    FROM picked
+    GROUP BY claim_id
+    ORDER BY score DESC
+    LIMIT $5
+    """
+    |> Sql.rows([
+      Sql.network(scope),
+      Sql.vector(vector),
+      ids,
+      filter[:kinds] && Enum.map(filter.kinds, &Atom.to_string/1),
+      k
+    ])
+    |> Enum.map(fn [id, score] -> %{id: id, score: score} end)
+  end
+
+  def nearest(scope, vector, k, filter) do
+    """
+    SELECT claim_id, max(score) AS score FROM (
+      SELECT COALESCE(claim_id, id) AS claim_id, seq, 1 - (embedding <=> $2::text::vector) AS score
+      FROM knowledge.vector_index
+      WHERE network_id = $1
+        AND ($3::text[] IS NULL OR area = ANY($3))
+        AND ($4::text[] IS NULL OR kind = ANY($4))
+        AND COALESCE(origin, 'text') = ANY($5::text[])
+      ORDER BY embedding <=> $2::text::vector
+      LIMIT $6
+    ) hits
+    GROUP BY claim_id
+    ORDER BY score DESC, min(seq)
+    LIMIT $7
+    """
+    |> Sql.rows([
+      Sql.network(scope),
+      Sql.vector(vector),
+      filter[:areas],
+      filter[:kinds] && Enum.map(filter.kinds, &Atom.to_string/1),
+      origins(filter),
+      k * @overfetch,
+      k
+    ])
+    |> Enum.map(fn [id, score] -> %{id: id, score: score} end)
+  end
+
+  @impl true
+  def models(_scope) do
+    "SELECT DISTINCT model FROM knowledge.vector_index ORDER BY model"
+    |> Sql.instance_rows([])
+    |> List.flatten()
+  end
+
+  defp origins(filter) do
+    case filter[:origins] do
+      nil -> ["text"]
+      origins -> Enum.map(origins, &Atom.to_string/1)
+    end
+  end
+end

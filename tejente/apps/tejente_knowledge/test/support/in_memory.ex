@@ -1,0 +1,55 @@
+defmodule Tejente.Knowledge.Test.InMemory do
+  @moduledoc "Builds the deps of a test world."
+  alias Tejente.Knowledge.Shared.Application.Deps
+  alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Test.InMemory, as: M
+
+  @doc "Deps on the in-memory adapters for `network` of the world `env`."
+  def deps(env, network, config \\ %{}) do
+    %Deps{
+      scope: Scope.new(network, env),
+      uow: M.UnitOfWork,
+      events: M.EventStore,
+      claims: M.ClaimStore,
+      gaps: M.GapStore,
+      disputes: M.DisputeStore,
+      areas: M.AreaRegistry,
+      graph: M.Graph,
+      embedder: M.HashingEmbedder,
+      vectors: M.VectorIndex,
+      lexical: M.LexicalIndex,
+      vault: M.Vault,
+      access: M.AccessControl,
+      notifier: M.Notifier,
+      clock: M.Clock,
+      ids: M.Ids,
+      idempotency: M.Idempotency,
+      forbidden: M.PatternDetector,
+      guides: M.Guides,
+      usage: M.UsageLog,
+      ai_usage: M.AiUsage,
+      outbox: M.Outbox,
+      subscriptions: M.SubscriptionStore,
+      llm: M.ScriptedLlm,
+      judge: M.ScriptedJudge,
+      questions: M.QuestionCache,
+      verdicts: M.AnswerVerdicts,
+      reader: M.PlainTextReader,
+      fetcher: M.Fetcher,
+      imports: M.ImportJobStore,
+      documents: M.DocumentStore,
+      fragments: M.FragmentStore,
+      work: M.WorkStore,
+      skills: M.SkillStore,
+      pointers: M.PointerStore,
+      entities: M.EntityStore,
+      purge: M.EntityPurge,
+      destinations: Tejente.Knowledge.Pointers.Application.DestinationPurge,
+      handoffs: M.HandoffStore,
+      access_requests: M.AccessStore,
+      network_status: M.NetworkStatus,
+      network_data: M.NetworkData,
+      config: Map.merge(Deps.default_config(), config)
+    }
+  end
+end

@@ -1,0 +1,58 @@
+# Glossary (ubiquitous language)
+
+Use these terms in code, tools, specs and docs. Do not invent synonyms.
+
+## Core concepts
+
+| Term | Definition | Former (ES) |
+|---|---|---|
+| **Claim** | The smallest unit of knowledge that can be true or false on its own, with one owner and one validity period. Test: "if one part expires, does all of it expire?" | Afirmación |
+| **Claim type** | `fact` · `rule` · `decision` · `definition` · `procedure` · `pointer` | Tipo |
+| **Area** | A jurisdiction of knowledge. Areas form a tree; child areas inherit the parent's write policy. | Área |
+| **Steward** | The single writer of an area. Applies the write policy, runs timers, notifies the owner. A logical role, not necessarily a process. | Custodio |
+| **Write policy** | The rules of an area: level, TTL, required fields, official source, forbidden data, retention types, delegations, default visibility. | Contrato de escritura |
+| **Policy level** | `open` (published directly) · `reviewed` (owner approves) · `protected` (official source + owner approval) | Abierta / revisada / protegida |
+| **Owner** | The role that answers for an area or a claim. Always a role, never a person. | Dueño |
+| **Source** | Where a claim comes from. Modes: `copy` · `reference` · `hybrid` (default: excerpt + location + fingerprint). Sources are stored or referenced, never governed. | Fuente |
+| **Excerpt** | The literal fragment of the source that backs a claim. | Fragmento |
+| **Fingerprint** | Hash of the excerpt (or file). If it changes, the claim becomes `suspect`. | Huella |
+| **Vault** | Immutable, content-addressed file store: cited source versions and retained files. Never the current source; only evidence. | Vault |
+| **Retention** | Deliberate storage of files that the write policy declares retainable, without extracting claims. | Custodia |
+| **Admin log** | What was done to the people of a network (who, when, what, on whom, why), written with each action of administration; only its admin reads it and nothing edits it (ADR-078). Not the event log. | Registro de administración |
+| **Pointer** | A claim that says where live data lives and how to read it. Live data is never copied. | Puntero |
+| **Gap** | A question without a current answer. `predicted` (from `explore`) or real (`open` → `proposed` → `resolved`, or `closed` with a reason). | Hueco |
+| **Dispute** | A signal that a claim is doubtful, contradicts another or is a duplicate. Escalates to the parent area's owner after a deadline. | Disputa |
+| **Suspicion cascade** | Propagation of `suspect` state to dependent claims. A claim returns to `active` only when all its suspicion causes are gone. | Cascada de sospecha |
+| **Suspicion cause** | Why a claim is suspect: `{root, origin, ref?}`. Origins: `change` · `archive` · `expiry` · `dispute` · `source_changed`. Each origin is resolved on its own. | Causa de sospecha |
+| **Tag** | Lowercase label on a claim (e.g. `prices`). Selects per-tag TTLs and area-tag subscriptions. | Etiqueta |
+| **Import job** | Background work of `ingest`: reads, segments, extracts, verifies and proposes, resuming after failures. | Trabajo de importación |
+| **Outbox** | Queue of notices written in the same transaction as their effects, delivered later as one digest per recipient. | Cola de avisos |
+| **Graph lock** | Single lock (`_graph`) taken by writes that reshape `depends_on` links between claims, so they cannot form a cycle together. | Bloqueo del grafo |
+| **Embedding model** | Name and version of what turns text into vectors. Vectors of different models are never compared. | Modelo de embeddings |
+| **Event** | Every change is an immutable event. Current state is a projection of events. | Evento |
+| **Projection** | A view derived from events (current claims, gaps, review queue, stats). | Proyección |
+| **Delegation** | Permission for an agent or person to `decide` on behalf of an owner, for specific actions. | Delegación |
+
+## Claim states
+
+`proposed` · `active` · `disputed` · `suspect` · `expired` · `archived` · `rejected` · `historical`
+
+## Link types
+
+`depends_on` · `uses` · `applies` · `translates`
+
+## Tools (MCP)
+
+| Verb | Tools |
+|---|---|
+| Discover and read | `list_areas` · `explore` · `search` · `trace` · `history` |
+| Propose | `propose` · `ingest` · `link` |
+| Signal | `dispute` · `report_gap` |
+| Observe and decide | `subscribe` · `decide` |
+
+- `explore` modes: `answerable` · `predicted_gaps` · `popular` · `for_me`
+- `propose` types: `new` · `change` · `note` · `translation` · `pointer`
+- `ingest` modes: `once` · `continuous` · `pre_extracted`
+- `dispute` types: `contradiction` · `doubtful` · `duplicate`
+- `decide` actions: `approve` · `reject` · `renew` · `archive` · `merge` · `close_gap`
+- `close_gap` reasons: `not_applicable` · `live_data` · `not_covered` · `duplicate`

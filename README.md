@@ -1,0 +1,104 @@
+<div align="center">
+
+<img src="docs/icons/tejente-banner.png" alt="Tejente" width="520">
+
+**A governed company brain for your people's AI agents.**
+
+*Tejente is the map and the criterion. Your agents are the hands.*
+
+![Status: beta](https://img.shields.io/badge/status-beta-17999a)
+![License: BSL 1.1](https://img.shields.io/badge/license-BSL%201.1-17999a)
+![Interface: MCP](https://img.shields.io/badge/interface-MCP-17999a)
+![Elixir + Phoenix](https://img.shields.io/badge/Elixir-Phoenix-4B275F?logo=elixir&logoColor=white)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL%2017-pgvector-4169E1?logo=postgresql&logoColor=white)
+
+[Why](#why) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Documentation](#documentation) · [License](#license)
+
+</div>
+
+---
+
+## Why
+
+Every company already knows how it works, but that knowledge is scattered
+across people, emails and documents. AI agents work fast and know none of
+it: they invent, or someone has to explain everything again every time.
+
+Tejente is where a company keeps what it knows, governed: every fact has an
+owner, a validity and permissions. Each employee's agents check Tejente
+before answering, and when something is missing or expired **they say so
+instead of inventing**.
+
+## What it does
+
+| | |
+|---|---|
+| 📚 **Governed knowledge** | Claims with owner, state, expiry, disputes and full traceability. Search returns what the company affirms today. |
+| 📥 **Pending** | One tray per agent: decisions, handoffs, gaps and works waiting for you, nothing blocking in silence. |
+| 🤝 **Works and handoffs** | Work passes from person to agent and back, with acknowledgement and closure in the same session. |
+| 🧭 **Pointers and entities** | Tejente never connects to your systems or holds their credentials. It tells each agent where to look; agents connect with their person's identity. |
+| 🔁 **Workflows** | One template per area; each phase creates its work and closing it weaves the next one automatically. Every case is a living file. |
+| 🧩 **Skills library** | The network teaches agents how to work in it, installed per agent with their person's permission. |
+| 🔌 **Everything through MCP** | Including administration. The web is a reading panel, never a requirement. |
+
+## Self-hosted, your data at home
+
+Tejente installs on your own server. Your data stays on it: governance-first,
+built in Europe, GDPR-friendly by design.
+
+> [!NOTE]
+> Models run through [OpenRouter](https://openrouter.ai), with zero data retention on by default.
+> A one-command install is coming with the first public release.
+
+## Quick start
+
+You need Elixir, Docker and an OpenRouter API key.
+
+```bash
+cd tejente
+```
+
+```bash
+make init
+```
+
+Set `OPENROUTER_API_KEY` and the first administrator in `.env`, then:
+
+```bash
+make up
+```
+
+The web is at `http://localhost:4000`. Deployment and backups: [`tejente/README.md`](tejente/README.md).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [Specification](tejente/docs/SPEC.md) | What the system must do |
+| [Context map](tejente/docs/CONTEXT_MAP.md) | Bounded contexts and how they relate |
+| [Decisions](tejente/docs/DECISIONS.md) | Why it is built this way |
+| [Glossary](tejente/docs/GLOSSARY.md) | The vocabulary |
+| [Contributing](CONTRIBUTING.md) | How to send changes |
+
+## License
+
+[Business Source License 1.1](LICENSE). Each version becomes Apache 2.0 four years after its release.
+
+| Use | Price |
+|---|---|
+| Internal use, organizations under US$100,000 of annual revenue | Free |
+| Personal use, non-profits and public administrations | Free |
+| Internal use from US$100,000 of annual revenue | US$999 / year |
+| Offering Tejente to third parties as a hosted service | US$9,999 / year |
+
+No limits on members or networks for internal use. The [license text](LICENSE) is what counts.
+
+## Support
+
+Tejente is provided as is, without warranty of any kind. Community support
+happens in GitHub issues; there is no guaranteed response time. Paid
+deployment and maintenance are available separately.
+
+<div align="center">
+<sub>Version 0.x, moving fast, built in the open.</sub>
+</div>

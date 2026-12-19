@@ -1,0 +1,557 @@
+defmodule Tejente.Knowledge.Test.InMemory.AreaRegistry do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.AreaRegistry
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def get(scope, id), do: Map.get(Env.net(scope).areas, id)
+
+  @impl true
+  def tree(scope, root) do
+    net = Env.net(scope)
+    areas = Enum.map(net.area_ids, &Map.fetch!(net.areas, &1))
+    if root, do: visit(areas, root), else: areas
+  end
+
+  defp visit(areas, id) do
+    case Enum.find(areas, &(&1.id == id)) do
+      nil -> []
+      a -> [a | Enum.flat_map(Enum.filter(areas, &(&1.parent == id)), &visit(areas, &1.id))]
+    end
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.AccessControl do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.AccessControl
+  alias Tejente.Knowledge.Shared.Domain.{EffectiveLevel, GrantScope}
+  alias Tejente.Knowledge.Test.InMemory.{AccessStore, AreaRegistry, Clock, Env}
+
+  @impl true
+  def resolve(scope, id) do
+    case Map.get(Env.net(scope).actors, id) do
+      nil -> {:error, :unknown_actor}
+      actor -> {:ok, actor}
+    end
+  end
+
+  @impl true
+  def actors(scope), do: Map.values(Env.net(scope).actors)
+
+  @impl true
+  def can_see?(scope, actor, item) do
+    case AreaRegistry.get(scope, item.area) do
+      nil ->
+        false
+
+      area ->
+        owner?(actor, area) or
+          (allows?(actor, area.policy.default_visibility) and allows?(actor, item.visibility)) or
+          (granted(scope, actor, area) != nil and
+             (item.visibility == area.policy.default_visibility or
+                allows?(actor, item.visibility)))
+    end
+  end
+
+  # The highest level a grant in force gives the actor in the area (ADR-069).
+  defp granted(scope, actor, area) do
+    areas = Map.new(Env.net(scope).areas)
+    now = Clock.now(scope)
+
+    scope
+    |> AccessStore.list_grants(%{beneficiary: actor.id, states: [:active]})
+    |> Enum.filter(&Tejente.Knowledge.AccessRequests.Domain.AccessGrant.current?(&1, now))
+    |> then(&GrantScope.covering(areas, [], &1, area.id))
+    |> Enum.map(& &1.level)
+    |> Enum.max_by(&EffectiveLevel.rank/1, fn -> nil end)
+  end
+
+  @impl true
+  def can_decide?(scope, actor, area_id, action) do
+    case AreaRegistry.get(scope, area_id) do
+      nil ->
+        false
+
+      area ->
+        # Agents never decide as owners: only through an explicit delegation.
+        now = Clock.now(scope)
+
+        owner?(actor, area) or
+          Enum.any?(area.policy.delegations, fn d ->
+            d.to == actor.id and action in d.actions and
+              (d[:until] == nil or DateTime.compare(d.until, now) == :gt)
+          end)
+    end
+  end
+
+  @impl true
+  def level(scope, actor, area_id) do
+    case AreaRegistry.get(scope, area_id) do
+      nil ->
+        nil
+
+      area ->
+        cond do
+          owner?(actor, area) -> :owner
+          allows?(actor, area.policy.default_visibility) -> :write
+          true -> granted(scope, actor, area)
+        end
+    end
+  end
+
+  @impl true
+  def can_audit?(_scope, actor), do: "role:auditor" in actor.roles
+
+  # The in-memory world has no matrix and no visibility levels (SPRINT-028 left them out of the double),
+  # so no area is ever a door here: the doors are exercised with the real configuration, over MCP.
+  @impl true
+  def door?(_scope, _actor, _area_id), do: false
+
+  # Mirrors `ConfigAccessControl`: `public` is open, `internal` is for persons only.
+  defp allows?(_actor, "public"), do: true
+  defp allows?(%{kind: :person}, "internal"), do: true
+  defp allows?(_actor, "internal"), do: false
+  defp allows?(actor, visibility), do: visibility in actor.roles
+
+  defp owner?(actor, area), do: actor.kind == :person and area.owner in actor.roles
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.Clock do
+  @moduledoc "Fixed clock of the world."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def now(scope), do: Env.get(scope.handle, & &1.clock)
+
+  def advance_days(env, days),
+    do: Env.update(env, &%{&1 | clock: DateTime.add(&1.clock, days * 86_400_000, :millisecond)})
+
+  def set(env, at), do: Env.update(env, &%{&1 | clock: at})
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.Ids do
+  @moduledoc "Sequential ids, one counter for every prefix."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.IdGenerator
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def next(scope, prefix),
+    do: Env.get_and_update(scope.handle, &{"#{prefix}_#{&1.ids + 1}", %{&1 | ids: &1.ids + 1}})
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.HashingEmbedder do
+  @moduledoc """
+  Deterministic bag-of-words embedding: identical texts score 1.0.
+  Same hash, buckets and normalisation as `Tejente.Knowledge.Shared.Infrastructure.HashingEmbedder`.
+  """
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.Embedder
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def model(scope), do: Env.get(scope.handle, & &1.embedder_model)
+
+  @impl true
+  def embed(_scope, texts, _input), do: {:ok, Enum.map(texts, &vector/1)}
+
+  def vector(text) do
+    counts =
+      text
+      |> String.downcase()
+      |> then(&Regex.split(~r/[^\p{L}\p{N}]+/u, &1, trim: true))
+      |> Enum.map(&bucket/1)
+      |> Enum.frequencies()
+
+    v = for i <- 0..63, do: Map.get(counts, i, 0) * 1.0
+    norm = :math.sqrt(Enum.reduce(v, 0.0, &(&1 * &1 + &2)))
+    norm = if norm == 0.0, do: 1.0, else: norm
+    Enum.map(v, &(&1 / norm))
+  end
+
+  defp bucket(word) do
+    word |> String.to_charlist() |> Enum.reduce(0, &rem(&2 * 31 + &1, 4_294_967_296)) |> rem(64)
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.Vault do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.Vault
+  alias Tejente.Knowledge.Shared.Domain.TargetKind
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def put(scope, content, meta) do
+    fp = TargetKind.fingerprint(content)
+    ref = "vault_" <> String.slice(fp, 7, 12)
+
+    Env.update_net(
+      scope,
+      &put_in(&1, [:vault, ref], %{content: content, meta: Map.put(meta, :fingerprint, fp)})
+    )
+
+    {:ok, %{ref: ref, fingerprint: fp}}
+  end
+
+  @impl true
+  def get(scope, ref), do: Map.get(Env.net(scope).vault, ref)
+
+  @impl true
+  def shred(scope, ref), do: Env.update_net(scope, &%{&1 | vault: Map.delete(&1.vault, ref)})
+
+  @impl true
+  def list_expired(_scope, _now), do: []
+
+  @impl true
+  def purge(scope), do: Env.update_net(scope, &%{&1 | vault: %{}})
+
+  def files(scope), do: Env.net(scope).vault
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.Notifier do
+  @moduledoc "Records every digest; `fail/2` makes deliveries fail."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.Notifier
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def deliver(scope, recipient, notice) do
+    Env.get_and_update(scope.handle, fn s ->
+      if s.notifier_fails,
+        do: {{:error, :unreachable}, s},
+        else:
+          {:ok,
+           %{
+             s
+             | deliveries:
+                 s.deliveries ++
+                   [%{network: scope.network_id, recipient: recipient, notice: notice}]
+           }}
+    end)
+  end
+
+  def fail(env, fails?), do: Env.update(env, &%{&1 | notifier_fails: fails?})
+  def deliveries(env), do: Env.get(env, & &1.deliveries)
+  def to(env, recipient), do: env |> deliveries() |> Enum.filter(&(&1.recipient == recipient))
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.UsageLog do
+  @moduledoc "Outside the transactional state on purpose: usage is never rolled back."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.UsageLog
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def record(scope, entry), do: Env.update_net(scope, &%{&1 | usage: &1.usage ++ [entry]})
+
+  @impl true
+  def list(scope, f) do
+    scope
+    |> entries()
+    |> Enum.filter(fn e ->
+      (!f[:area] or f[:area] in (e[:areas] || [])) and (!f[:claim] or f[:claim] in e.result_ids) and
+        (!f[:from] or DateTime.compare(e.at, f[:from]) != :lt) and
+        (!f[:until] or DateTime.compare(e.at, f[:until]) != :gt)
+    end)
+  end
+
+  @impl true
+  def activity(scope, %{from: from, limit: limit} = f) do
+    scope
+    |> entries()
+    |> Enum.with_index(1)
+    |> Enum.filter(fn {e, _seq} ->
+      DateTime.compare(e.at, from) != :lt and (!f[:actor] or e.actor == f.actor) and
+        (f[:agent_made] != true or e[:human] != true)
+    end)
+    |> Enum.reverse()
+    |> Enum.take(limit)
+    |> Enum.map(fn {e, seq} -> %{seq: seq, entry: Map.drop(e, [:vector, :candidates])} end)
+  end
+
+  @impl true
+  def answer_counts(scope, since) do
+    scope
+    |> entries()
+    |> Enum.filter(
+      &(&1[:answered] && &1[:kind] != :audit && DateTime.compare(&1.at, since) != :lt)
+    )
+    |> Enum.flat_map(& &1.result_ids)
+    |> Enum.frequencies()
+  end
+
+  def entries(scope), do: Env.net(scope).usage
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.AiUsage do
+  @moduledoc "What the model calls of a world cost; a test seeds it with `record/2`."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.AiUsage
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def record(scope, entry), do: Env.update_net(scope, &%{&1 | ai_usage: &1.ai_usage ++ [entry]})
+
+  @impl true
+  def total(scope, %{from: from, to: to} = f) do
+    scope
+    |> Env.net()
+    |> Map.fetch!(:ai_usage)
+    |> Enum.filter(fn e ->
+      DateTime.compare(e.at, from) != :lt and DateTime.compare(e.at, to) != :gt and
+        (!f[:actor_id] or e[:actor_id] == f.actor_id)
+    end)
+    |> sum()
+  end
+
+  @impl true
+  def cost_of(scope, column, ids) do
+    scope
+    |> Env.net()
+    |> Map.fetch!(:ai_usage)
+    |> Enum.filter(&(&1[column] in ids))
+    |> Enum.group_by(& &1[column])
+    |> Map.new(fn {id, rows} -> {id, sum(rows)} end)
+  end
+
+  defp sum(rows), do: rows |> Enum.map(& &1.cost) |> Enum.reduce(Decimal.new(0), &Decimal.add/2)
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.QuestionCache do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.QuestionCache
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def get(scope, claim, version), do: Map.get(Env.net(scope).questions, "#{claim}@#{version}")
+
+  @impl true
+  def save(scope, claim, version, questions),
+    do: Env.update_net(scope, &put_in(&1, [:questions, "#{claim}@#{version}"], questions))
+
+  def entries(scope), do: Env.net(scope).questions
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.AnswerVerdicts do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.AnswerVerdicts
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def get(scope, question_hash, claim, version, model),
+    do: Map.get(Env.net(scope).verdicts, {question_hash, claim, version, model})
+
+  @impl true
+  def save(scope, question_hash, claim, version, model, verdict),
+    do:
+      Env.update_net(
+        scope,
+        &put_in(
+          &1,
+          [:verdicts, {question_hash, claim, version, model}],
+          Map.take(verdict, [:score, :confidence])
+        )
+      )
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.ScriptedLlm do
+  @moduledoc """
+  Test double for the language model (ADR-013): answers come
+  from a handler set by each test, which may raise to simulate errors or timeouts.
+  """
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.StructuredLlm
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def generate(scope, req) do
+    handler =
+      Env.get_and_update(
+        scope.handle,
+        &{&1.llm.handler,
+         &1
+         |> update_in([:llm, :calls], fn c -> c ++ [req] end)
+         |> update_in([:llm, :scopes], fn c -> c ++ [scope] end)}
+      )
+
+    try do
+      {:ok, handler.(req)}
+    rescue
+      e -> {:error, Exception.message(e)}
+    end
+  end
+
+  def respond(env, handler), do: Env.update(env, &put_in(&1, [:llm, :handler], handler))
+  def calls(env), do: Env.get(env, & &1.llm.calls)
+  def scopes(env), do: Env.get(env, & &1.llm.scopes)
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.ScriptedJudge do
+  @moduledoc """
+  Test double for the answer judge (GP7–GP10): a handler set by each test decides, per
+  `(question, claim)`, the verdict or an error; every call is recorded. By default nothing answers.
+  """
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.AnswerJudge
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def judge(scope, question, claim) do
+    handler =
+      Env.get_and_update(
+        scope.handle,
+        &{&1.judge.handler,
+         update_in(&1, [:judge, :calls], fn c ->
+           c ++
+             [
+               %{
+                 question: question,
+                 claim: claim.id,
+                 area: Tejente.Knowledge.Shared.Domain.Scope.caller(scope)[:area]
+               }
+             ]
+         end)}
+      )
+
+    try do
+      handler.(question, claim)
+    rescue
+      e -> {:error, Exception.message(e)}
+    end
+  end
+
+  def respond(env, handler), do: Env.update(env, &put_in(&1, [:judge, :handler], handler))
+  def calls(env), do: Env.get(env, & &1.judge.calls)
+
+  @doc "A verdict of the double: `answers?` with a probability and a confidence."
+  def verdict(answers?, score, opts \\ []) do
+    {:ok,
+     %{
+       answers?: answers?,
+       score: score,
+       confidence: opts[:confidence] || score,
+       model: opts[:model] || "in-memory-judge",
+       cached?: false
+     }}
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.PlainTextReader do
+  @moduledoc "Plain text and markdown: a line starting with \"# \" opens a section."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
+
+  @impl true
+  def read(content, media_type) do
+    if String.starts_with?(media_type, "text/"),
+      do: {:ok, sections(content)},
+      else: {:error, "Unsupported media type #{media_type}"}
+  end
+
+  defp sections(content) do
+    {done, current} =
+      content
+      |> String.split("\n")
+      |> Enum.reduce({[], %{title: nil, lines: []}}, fn
+        "# " <> title, {done, current} ->
+          {flush(done, current), %{title: String.trim(title), lines: []}}
+
+        line, {done, current} ->
+          {done, %{current | lines: current.lines ++ [line]}}
+      end)
+
+    flush(done, current)
+  end
+
+  defp flush(done, current) do
+    case current.lines |> Enum.join("\n") |> String.trim() do
+      "" ->
+        done
+
+      text ->
+        done ++ [if(current.title, do: %{title: current.title, text: text}, else: %{text: text})]
+    end
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.Fetcher do
+  @moduledoc "Serves documents registered by the test."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.SourceFetcher
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def fetch(scope, location) do
+    case Env.get(scope.handle, &Map.get(&1.fetcher, location)) do
+      nil -> {:unreachable, "not found"}
+      doc -> {:ok, doc}
+    end
+  end
+
+  def register(env, location, content, media_type),
+    do:
+      Env.update(
+        env,
+        &put_in(&1, [:fetcher, location], %{content: content, media_type: media_type})
+      )
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.PatternDetector do
+  @moduledoc "Forbidden data by pattern."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.ForbiddenDataDetector
+
+  @patterns %{
+    "email" => ~r/[A-Za-z0-9_.+-]+@[A-Za-z0-9_-]+\.[A-Za-z0-9_.]+/,
+    "phone" => ~r/\+?[0-9][0-9 ]{8,}[0-9]/,
+    "national_id" => ~r/\b[0-9]{8}[A-Z]\b/
+  }
+
+  @impl true
+  def detect(text, rules) do
+    Enum.flat_map(rules, fn rule ->
+      pattern = Map.get_lazy(@patterns, rule, fn -> Regex.compile!(rule) end)
+      pattern |> Regex.scan(text) |> Enum.map(fn [m | _] -> %{rule: rule, match: m} end)
+    end)
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.NetworkStatus do
+  @moduledoc "The networks projection of the world: one status per network (default `:active`)."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def status(scope), do: Env.net(scope).status
+
+  @impl true
+  def record(scope, status), do: Env.update_net(scope, &%{&1 | status: status})
+
+  @impl true
+  def active_networks(scope) do
+    Env.get(scope.handle, fn s ->
+      for {id, %{status: :active}} <- s.networks, do: id
+    end)
+    |> Enum.sort()
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.NetworkData do
+  @moduledoc "Empties the transactional state of one network (not its status, areas or actors)."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.NetworkData
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def purge(scope),
+    do: Env.update_net(scope, &%{&1 | db: Env.empty_db(), usage: [], questions: %{}})
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.SynonymEmbedder do
+  @moduledoc """
+  `HashingEmbedder` that knows that "stock" and "existencias" are the same word: what a real embedding model
+  does with synonyms and a lexical one does not (SPRINT-027).
+  """
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.Embedder
+
+  alias Tejente.Knowledge.Test.InMemory.HashingEmbedder
+
+  @impl true
+  def model(scope), do: HashingEmbedder.model(scope)
+
+  @impl true
+  def embed(scope, texts, input),
+    do: HashingEmbedder.embed(scope, Enum.map(texts, &synonyms/1), input)
+
+  defp synonyms(text), do: String.replace(text, ~r/stock/iu, "existencias")
+end

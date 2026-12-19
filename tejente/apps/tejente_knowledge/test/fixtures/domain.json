@@ -1,0 +1,1056 @@
+{
+  "add_duration": [
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P1D",
+      "result": "2026-02-01T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P14D",
+      "result": "2026-02-14T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P2W",
+      "result": "2026-02-14T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P1M",
+      "result": "2026-03-03T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P6M",
+      "result": "2026-07-31T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P13M",
+      "result": "2027-03-03T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P1Y",
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P1Y1M1D",
+      "result": "2027-03-04T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P1Y2M3W4D",
+      "result": "2027-04-25T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P0D",
+      "result": "2026-01-31T10:00:00.000Z"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "PT1H",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P1.5D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-01-31T10:00:00.000Z",
+      "iso": "P-1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P1D",
+      "result": "2024-03-01T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P14D",
+      "result": "2024-03-14T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P2W",
+      "result": "2024-03-14T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P1M",
+      "result": "2024-03-29T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P6M",
+      "result": "2024-08-29T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P13M",
+      "result": "2025-03-29T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P1Y",
+      "result": "2025-03-01T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P1Y1M1D",
+      "result": "2025-04-02T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P1Y2M3W4D",
+      "result": "2025-05-26T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P0D",
+      "result": "2024-02-29T00:00:00.000Z"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "PT1H",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P1.5D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2024-02-29T00:00:00.000Z",
+      "iso": "P-1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P1D",
+      "result": "2027-01-01T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P14D",
+      "result": "2027-01-14T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P2W",
+      "result": "2027-01-14T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P1M",
+      "result": "2027-01-31T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P6M",
+      "result": "2027-07-01T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P13M",
+      "result": "2028-01-31T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P1Y",
+      "result": "2027-12-31T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P1Y1M1D",
+      "result": "2028-02-01T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P1Y2M3W4D",
+      "result": "2028-03-27T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P0D",
+      "result": "2026-12-31T23:59:59.999Z"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "PT1H",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P1.5D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-12-31T23:59:59.999Z",
+      "iso": "P-1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P1D",
+      "result": "2026-03-16T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P14D",
+      "result": "2026-03-29T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P2W",
+      "result": "2026-03-29T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P1M",
+      "result": "2026-04-15T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P6M",
+      "result": "2026-09-15T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P13M",
+      "result": "2027-04-15T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P1Y",
+      "result": "2027-03-15T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P1Y1M1D",
+      "result": "2027-04-16T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P1Y2M3W4D",
+      "result": "2027-06-09T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P0D",
+      "result": "2026-03-15T12:30:00.000Z"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "PT1H",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P1.5D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2026-03-15T12:30:00.000Z",
+      "iso": "P-1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P1D",
+      "result": "2025-09-01T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P14D",
+      "result": "2025-09-14T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P2W",
+      "result": "2025-09-14T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P1M",
+      "result": "2025-10-01T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P6M",
+      "result": "2026-03-03T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P13M",
+      "result": "2026-10-01T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P1Y",
+      "result": "2026-08-31T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P1Y1M1D",
+      "result": "2026-10-02T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P1Y2M3W4D",
+      "result": "2026-11-25T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P0D",
+      "result": "2025-08-31T00:00:00.000Z"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "PT1H",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "1D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P1.5D",
+      "error": "invalid_duration"
+    },
+    {
+      "from": "2025-08-31T00:00:00.000Z",
+      "iso": "P-1D",
+      "error": "invalid_duration"
+    }
+  ],
+  "default_valid_until": [
+    {
+      "ttl": null,
+      "tags": [],
+      "result": null
+    },
+    {
+      "ttl": null,
+      "tags": [
+        "prices"
+      ],
+      "result": null
+    },
+    {
+      "ttl": null,
+      "tags": [
+        "legal"
+      ],
+      "result": null
+    },
+    {
+      "ttl": null,
+      "tags": [
+        "prices",
+        "legal"
+      ],
+      "result": null
+    },
+    {
+      "ttl": null,
+      "tags": [
+        "other"
+      ],
+      "result": null
+    },
+    {
+      "ttl": "P6M",
+      "tags": [],
+      "result": "2026-07-31T10:00:00.000Z"
+    },
+    {
+      "ttl": "P6M",
+      "tags": [
+        "prices"
+      ],
+      "result": "2026-07-31T10:00:00.000Z"
+    },
+    {
+      "ttl": "P6M",
+      "tags": [
+        "legal"
+      ],
+      "result": "2026-07-31T10:00:00.000Z"
+    },
+    {
+      "ttl": "P6M",
+      "tags": [
+        "prices",
+        "legal"
+      ],
+      "result": "2026-07-31T10:00:00.000Z"
+    },
+    {
+      "ttl": "P6M",
+      "tags": [
+        "other"
+      ],
+      "result": "2026-07-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "default": "P1Y"
+      },
+      "tags": [],
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "default": "P1Y"
+      },
+      "tags": [
+        "prices"
+      ],
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "default": "P1Y"
+      },
+      "tags": [
+        "legal"
+      ],
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "default": "P1Y"
+      },
+      "tags": [
+        "prices",
+        "legal"
+      ],
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "default": "P1Y"
+      },
+      "tags": [
+        "other"
+      ],
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "default": "P1Y"
+      },
+      "tags": [],
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "default": "P1Y"
+      },
+      "tags": [
+        "prices"
+      ],
+      "result": "2026-03-03T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "default": "P1Y"
+      },
+      "tags": [
+        "legal"
+      ],
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "default": "P1Y"
+      },
+      "tags": [
+        "prices",
+        "legal"
+      ],
+      "result": "2026-03-03T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "default": "P1Y"
+      },
+      "tags": [
+        "other"
+      ],
+      "result": "2027-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "legal": "P2Y"
+      },
+      "tags": [],
+      "result": null
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "legal": "P2Y"
+      },
+      "tags": [
+        "prices"
+      ],
+      "result": "2026-03-03T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "legal": "P2Y"
+      },
+      "tags": [
+        "legal"
+      ],
+      "result": "2028-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "legal": "P2Y"
+      },
+      "tags": [
+        "prices",
+        "legal"
+      ],
+      "result": "2026-03-03T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "prices": "P1M",
+        "legal": "P2Y"
+      },
+      "tags": [
+        "other"
+      ],
+      "result": null
+    },
+    {
+      "ttl": {
+        "legal": "P2Y",
+        "default": "P1M"
+      },
+      "tags": [],
+      "result": "2026-03-03T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "legal": "P2Y",
+        "default": "P1M"
+      },
+      "tags": [
+        "prices"
+      ],
+      "result": "2026-03-03T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "legal": "P2Y",
+        "default": "P1M"
+      },
+      "tags": [
+        "legal"
+      ],
+      "result": "2028-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "legal": "P2Y",
+        "default": "P1M"
+      },
+      "tags": [
+        "prices",
+        "legal"
+      ],
+      "result": "2028-01-31T10:00:00.000Z"
+    },
+    {
+      "ttl": {
+        "legal": "P2Y",
+        "default": "P1M"
+      },
+      "tags": [
+        "other"
+      ],
+      "result": "2026-03-03T10:00:00.000Z"
+    }
+  ],
+  "same_facts": [
+    {
+      "a": "Use 60 days.",
+      "b": "Use 30 days.",
+      "result": false
+    },
+    {
+      "a": "Use 60 days.",
+      "b": "We use sixty days, 60.",
+      "result": true
+    },
+    {
+      "a": "3,5 cm",
+      "b": "3.5 cm",
+      "result": true
+    },
+    {
+      "a": "8 cm and 10 cm",
+      "b": "10 cm and 8 cm",
+      "result": true
+    },
+    {
+      "a": "No smoking.",
+      "b": "Smoking.",
+      "result": false
+    },
+    {
+      "a": "Nunca fumar",
+      "b": "nunca fumar ya",
+      "result": true
+    },
+    {
+      "a": "Without permit",
+      "b": "with permit",
+      "result": false
+    },
+    {
+      "a": "El nº 1.000,5",
+      "b": "1.000.5",
+      "result": true
+    },
+    {
+      "a": "notable",
+      "b": "not able",
+      "result": false
+    },
+    {
+      "a": "sin",
+      "b": "Sinusoidal",
+      "result": false
+    },
+    {
+      "a": "NO",
+      "b": "no",
+      "result": true
+    }
+  ],
+  "same_question": [
+    {
+      "a": "Which insulation do we use?",
+      "b": "What insulation do we use?",
+      "result": true
+    },
+    {
+      "a": "¿Qué espesor tiene la lana mineral?",
+      "b": "¿Qué conductividad tiene la lana mineral?",
+      "result": false
+    },
+    {
+      "a": "Which thickness of mineral wool in zone A?",
+      "b": "Which thickness of mineral wool in zone B?",
+      "result": false
+    },
+    {
+      "a": "Which thickness of mineral wool?",
+      "b": "Mineral wool thickness",
+      "result": true
+    },
+    {
+      "a": "¿Cuál es el espesor de las lanas minerales?",
+      "b": "espesor lana mineral",
+      "result": true
+    },
+    {
+      "a": "Do we use mineral wool?",
+      "b": "Don't we use mineral wool?",
+      "result": false
+    },
+    {
+      "a": "Do we use mineral wool?",
+      "b": "We do not use mineral wool?",
+      "result": false
+    },
+    {
+      "a": "Is it 8 cm?",
+      "b": "Is it 10 cm?",
+      "result": false
+    },
+    {
+      "a": "a zone",
+      "b": "A zone",
+      "result": true
+    },
+    {
+      "a": "Zone A",
+      "b": "zone a",
+      "result": false
+    },
+    {
+      "a": "insulations",
+      "b": "insulation",
+      "result": true
+    },
+    {
+      "a": "Café de la oficina",
+      "b": "cafe oficina",
+      "result": true
+    },
+    {
+      "a": "the houses",
+      "b": "house",
+      "result": true
+    },
+    {
+      "a": "boxes",
+      "b": "box",
+      "result": true
+    }
+  ],
+  "kind_of": [
+    {
+      "id": "claim_1",
+      "result": "claim"
+    },
+    {
+      "id": "gap_x",
+      "result": "gap"
+    },
+    {
+      "id": "dispute_9",
+      "result": "dispute"
+    },
+    {
+      "id": "claims_1",
+      "result": null
+    },
+    {
+      "id": "event_1",
+      "result": null
+    },
+    {
+      "id": "claim",
+      "result": "claim"
+    },
+    {
+      "id": "",
+      "result": null
+    },
+    {
+      "id": "gap",
+      "result": "gap"
+    }
+  ],
+  "describe_cause": [
+    {
+      "cause": {
+        "root": "claim_9",
+        "origin": "change",
+        "ref": "v2"
+      },
+      "result": "depends on claim_9, which changed (v2)"
+    },
+    {
+      "cause": {
+        "root": "claim_9",
+        "origin": "change"
+      },
+      "result": "depends on claim_9, which changed"
+    },
+    {
+      "cause": {
+        "root": "claim_8",
+        "origin": "archive",
+        "ref": "x"
+      },
+      "result": "depends on claim_8, which was archived"
+    },
+    {
+      "cause": {
+        "root": "claim_7",
+        "origin": "expiry"
+      },
+      "result": "depends on claim_7, which expired"
+    },
+    {
+      "cause": {
+        "root": "claim_6",
+        "origin": "dispute",
+        "ref": "dispute_1"
+      },
+      "result": "depends on claim_6, which is disputed"
+    },
+    {
+      "cause": {
+        "root": "claim_5",
+        "origin": "source_changed",
+        "ref": "sha256:1"
+      },
+      "result": "depends on claim_5, which has a changed source"
+    }
+  ],
+  "validate_area_tree": [
+    {
+      "areas": [
+        {
+          "id": "a",
+          "policy": {
+            "defaultVisibility": "internal",
+            "forbiddenData": [
+              "email"
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "parent": "a",
+          "policy": {
+            "defaultVisibility": "public",
+            "forbiddenData": []
+          }
+        }
+      ],
+      "result": [
+        {
+          "area": "b",
+          "message": "visibility \"public\" is less restrictive than parent's \"internal\""
+        },
+        {
+          "area": "b",
+          "message": "must also forbid email"
+        }
+      ]
+    },
+    {
+      "areas": [
+        {
+          "id": "a",
+          "policy": {
+            "defaultVisibility": "partners",
+            "forbiddenData": []
+          }
+        },
+        {
+          "id": "b",
+          "parent": "a",
+          "policy": {
+            "defaultVisibility": "clients",
+            "forbiddenData": []
+          }
+        }
+      ],
+      "result": [
+        {
+          "area": "b",
+          "message": "visibility \"clients\" is less restrictive than parent's \"partners\""
+        }
+      ]
+    },
+    {
+      "areas": [
+        {
+          "id": "a",
+          "policy": {
+            "defaultVisibility": "partners",
+            "forbiddenData": []
+          }
+        },
+        {
+          "id": "b",
+          "parent": "a",
+          "policy": {
+            "defaultVisibility": "partners",
+            "forbiddenData": []
+          }
+        }
+      ],
+      "result": []
+    },
+    {
+      "areas": [
+        {
+          "id": "a",
+          "policy": {
+            "defaultVisibility": "internal",
+            "forbiddenData": []
+          }
+        },
+        {
+          "id": "b",
+          "parent": "a",
+          "policy": {
+            "defaultVisibility": "partners",
+            "forbiddenData": []
+          }
+        }
+      ],
+      "result": []
+    },
+    {
+      "areas": [
+        {
+          "id": "b",
+          "parent": "zz",
+          "policy": {
+            "defaultVisibility": "internal",
+            "forbiddenData": []
+          }
+        }
+      ],
+      "result": [
+        {
+          "area": "b",
+          "message": "unknown parent zz"
+        }
+      ]
+    },
+    {
+      "areas": [
+        {
+          "id": "a",
+          "parent": "b",
+          "policy": {
+            "defaultVisibility": "internal",
+            "forbiddenData": []
+          }
+        },
+        {
+          "id": "b",
+          "parent": "a",
+          "policy": {
+            "defaultVisibility": "internal",
+            "forbiddenData": []
+          }
+        }
+      ],
+      "result": [
+        {
+          "area": "a",
+          "message": "cycle in the area tree"
+        },
+        {
+          "area": "b",
+          "message": "cycle in the area tree"
+        }
+      ]
+    },
+    {
+      "areas": [
+        {
+          "id": "a",
+          "parent": "a",
+          "policy": {
+            "defaultVisibility": "internal",
+            "forbiddenData": []
+          }
+        }
+      ],
+      "result": [
+        {
+          "area": "a",
+          "message": "cycle in the area tree"
+        }
+      ]
+    },
+    {
+      "areas": [
+        {
+          "id": "r",
+          "policy": {
+            "defaultVisibility": "public",
+            "forbiddenData": [
+              "email",
+              "phone"
+            ]
+          }
+        },
+        {
+          "id": "c",
+          "parent": "r",
+          "policy": {
+            "defaultVisibility": "internal",
+            "forbiddenData": [
+              "phone"
+            ]
+          }
+        },
+        {
+          "id": "g",
+          "parent": "c",
+          "policy": {
+            "defaultVisibility": "internal",
+            "forbiddenData": [
+              "phone",
+              "email"
+            ]
+          }
+        }
+      ],
+      "result": [
+        {
+          "area": "c",
+          "message": "must also forbid email"
+        }
+      ]
+    }
+  ]
+}

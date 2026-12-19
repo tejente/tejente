@@ -1,0 +1,522 @@
+defmodule TejenteWeb.ScreensAccessibilityTest do
+  # F8b: the rendered HTML of every screen of the redesign keeps the basics of WCAG 2.1 AA that a test can see:
+  # `lang`, one `h1`, headings without gaps, a name for every field, button and link, `alt` on images and
+  # roles on the notices. The contrast, the targets, the focus and the motion live in `contrast_test.exs`.
+  use TejenteWeb.Test.ConnCase, async: false
+
+  alias Tejente.Knowledge.Documents.Application.Deposit
+  alias Tejente.Knowledge.Work.Application.Create
+  alias Tejente.Networks.Memberships.Application.CreateInvitation
+  alias TejenteWeb.Composition
+  alias TejenteWeb.Test.{McpHelpers, WebHelpers}
+
+  @void_inputs ~w(hidden submit button reset image)
+
+  # ── the audit ────────────────────────────────────────────────────────────────────────────────
+
+  # Every element of the document as `%{tag, attrs, text, label?, ancestors}`, in document order.
+  defp elements(html) do
+    html |> LazyHTML.from_document() |> LazyHTML.to_tree() |> Enum.flat_map(&walk(&1, false))
+  end
+
+  defp walk({tag, attrs, children}, in_label) when is_binary(tag) do
+    attrs = Map.new(attrs)
+    in_label = in_label or tag == "label"
+
+    me = %{
+      tag: tag,
+      attrs: attrs,
+      text: text_of(children),
+      in_label: in_label,
+      img_alt: Enum.any?(children, &named_image?/1)
+    }
+
+    [me | Enum.flat_map(children, &walk(&1, in_label))]
+  end
+
+  defp walk(_other, _in_label), do: []
+
+  defp named_image?({"img", attrs, _}), do: String.trim(Map.new(attrs)["alt"] || "") != ""
+
+  defp named_image?({_, attrs, children}) when is_list(children),
+    do:
+      String.trim(Map.new(attrs)["aria-label"] || "") != "" or
+        Enum.any?(children, &named_image?/1)
+
+  defp named_image?(_), do: false
+
+  defp text_of(children) do
+    children
+    |> Enum.map_join(" ", fn
+      text when is_binary(text) -> text
+      {_tag, _attrs, kids} -> text_of(kids)
+      _ -> ""
+    end)
+    |> String.trim()
+  end
+
+  defp blank?(nil), do: true
+  defp blank?(value), do: String.trim(value) == ""
+
+  # the problems of one document, as strings
+  defp audit(html) do
+    els = elements(html)
+    label_for = for %{tag: "label", attrs: %{"for" => id}} <- els, into: MapSet.new(), do: id
+    ids = for %{attrs: %{"id" => id}} <- els, into: MapSet.new(), do: id
+
+    []
+    |> check_lang(els)
+    |> check_h1(els)
+    |> check_headings(els)
+    |> check_fields(els, label_for)
+    |> check_names(els, ids)
+    |> check_images(els)
+    |> check_notices(els)
+    |> Enum.reverse()
+  end
+
+  defp check_lang(acc, els) do
+    case Enum.find(els, &(&1.tag == "html")) do
+      %{attrs: %{"lang" => lang}} ->
+        if lang in TejenteWeb.Locale.supported(),
+          do: acc,
+          else: ["the page has lang=#{inspect(lang)}, which is not a supported language" | acc]
+
+      _ ->
+        ["the page has no lang" | acc]
+    end
+  end
+
+  defp check_h1(acc, els) do
+    case Enum.count(els, &(&1.tag == "h1")) do
+      1 -> acc
+      n -> ["#{n} h1 elements, expected exactly one" | acc]
+    end
+  end
+
+  defp check_headings(acc, els) do
+    levels =
+      for %{tag: "h" <> n} <- els, n in ~w(1 2 3 4 5 6), do: String.to_integer(n)
+
+    levels
+    |> Enum.reduce({0, acc}, fn level, {prev, acc} ->
+      if level > prev + 1,
+        do: {level, ["heading h#{level} follows h#{prev}" | acc]},
+        else: {level, acc}
+    end)
+    |> elem(1)
+  end
+
+  defp check_fields(acc, els, label_for) do
+    Enum.reduce(els, acc, fn
+      %{tag: tag, attrs: attrs} = el, acc when tag in ~w(input select textarea) ->
+        cond do
+          tag == "input" and attrs["type"] in @void_inputs -> acc
+          not blank?(attrs["aria-label"]) or not blank?(attrs["aria-labelledby"]) -> acc
+          el.in_label -> acc
+          attrs["id"] && attrs["id"] in label_for -> acc
+          true -> ["field without a label: #{describe(el)}" | acc]
+        end
+
+      _, acc ->
+        acc
+    end)
+  end
+
+  defp check_names(acc, els, ids) do
+    Enum.reduce(els, acc, fn
+      %{tag: tag} = el, acc when tag in ~w(button a summary) ->
+        a = el.attrs
+
+        named? =
+          not blank?(el.text) or not blank?(a["aria-label"]) or el.img_alt or
+            (not blank?(a["aria-labelledby"]) and a["aria-labelledby"] in ids)
+
+        cond do
+          tag == "a" and not Map.has_key?(a, "href") -> acc
+          named? -> acc
+          true -> ["#{tag} without an accessible name: #{describe(el)}" | acc]
+        end
+
+      _, acc ->
+        acc
+    end)
+  end
+
+  defp check_images(acc, els) do
+    Enum.reduce(els, acc, fn
+      %{tag: "img", attrs: attrs} = el, acc ->
+        if Map.has_key?(attrs, "alt"), do: acc, else: ["img without alt: #{describe(el)}" | acc]
+
+      _, acc ->
+        acc
+    end)
+  end
+
+  # a notice that reports an error or a result is announced: it carries a role
+  defp check_notices(acc, els) do
+    Enum.reduce(els, acc, fn %{attrs: attrs} = el, acc ->
+      classes = String.split(attrs["class"] || "")
+
+      if "cj-notice" in classes and "cj-error" in classes and
+           attrs["role"] not in ~w(alert status),
+         do: ["notice without a role: #{describe(el)}" | acc],
+         else: acc
+    end)
+  end
+
+  defp describe(%{tag: tag, attrs: attrs, text: text}) do
+    keys = Map.take(attrs, ~w(id name class type href))
+    "<#{tag} #{inspect(keys)}> #{String.slice(text, 0, 40)}"
+  end
+
+  # Loads `path`, audits the document of the first render (full page) and the connected one.
+  defp assert_accessible(conn, path) do
+    {html, rendered} =
+      case live(conn, path) do
+        {:ok, view, html} -> {html, render(view)}
+        {:error, other} -> flunk("#{path} did not mount: #{inspect(other)}")
+      end
+
+    problems = tag("first render", audit(html)) ++ tag("connected", audit_connected(rendered))
+    assert problems == [], "#{path}:\n  " <> Enum.join(Enum.uniq(problems), "\n  ")
+  end
+
+  # the connected render of a LiveView has no <html> nor <head>: audit all but `lang`
+  defp audit_connected(rendered), do: audit("<html lang=\"es\">" <> rendered)
+
+  defp tag(label, problems), do: Enum.map(problems, &"[#{label}] #{&1}")
+
+  defp assert_static_accessible(conn, path, status \\ 200) do
+    html = conn |> get(path) |> html_response(status)
+    problems = audit(html)
+    assert problems == [], "#{path}:\n  " <> Enum.join(Enum.uniq(problems), "\n  ")
+  end
+
+  # ── fixtures ─────────────────────────────────────────────────────────────────────────────────
+
+  setup %{conn: conn} do
+    McpHelpers.use_disk_vault()
+
+    McpHelpers.create_network("estudio", [
+      %{"id" => "projects", "owner" => "role:partner", "policy" => %{"level" => "open"}},
+      %{"id" => "rules", "owner" => "role:partner", "policy" => %{"level" => "reviewed"}}
+    ])
+
+    McpHelpers.seed_roles("estudio", ["role:site-manager"])
+
+    {ana_conn, ana} = log_in(conn)
+    McpHelpers.add_member("estudio", ana, "ana", ["role:partner"], true)
+
+    %{claim_id: claim} =
+      WebHelpers.propose(
+        "estudio",
+        "ana",
+        "projects",
+        "Facade insulation uses 8 cm mineral wool."
+      )
+
+    deps = WebHelpers.deps("estudio")
+
+    {:ok, %{work_id: work}} =
+      Create.run(deps, "ana", %{
+        request_id: "w-#{System.unique_integer([:positive])}",
+        area: "projects",
+        title: "Review the facade detail"
+      })
+
+    {:ok, %{document_id: doc}} =
+      Deposit.run(
+        Composition.scheduled_deps("estudio"),
+        "ana",
+        %{
+          request_id: "d-#{System.unique_integer([:positive])}",
+          area: "projects",
+          title: "Site plan",
+          text: "# Plan"
+        },
+        %{key: "muse"}
+      )
+
+    {:ok, %{token: token}} =
+      CreateInvitation.run(%{
+        actor: Tejente.Shared.Actor.user(ana.id, []),
+        network: "estudio",
+        email: "nuria@estudio.es",
+        actor_id: "nuria",
+        kind: :person,
+        roles: ["role:site-manager"],
+        admin: false
+      })
+
+    %{ana: ana_conn, claim: claim, work: work, doc: doc, token: token}
+  end
+
+  # ── the screens ──────────────────────────────────────────────────────────────────────────────
+
+  describe "before signing in" do
+    test "AX2 access, registration, invitation and legal pages", %{conn: conn, token: token} do
+      assert_static_accessible(conn, "/log-in")
+      assert_static_accessible(conn, "/legal/terms")
+      assert_static_accessible(conn, "/legal/privacy")
+      assert_static_accessible(conn, "/invitations/#{token}")
+      assert_static_accessible(conn, "/invitations/inv_nope_nope", 404)
+
+      {invited, _token} = invited(build_conn())
+      assert_static_accessible(invited, "/register")
+    end
+
+    test "AX2 the public page", %{conn: conn} do
+      assert_static_accessible(conn, "/")
+    end
+
+    test "AX2 recover the password and choose another one", %{conn: conn} do
+      previous = Application.get_env(:tejente_web, TejenteWeb.Mail)
+
+      Application.put_env(:tejente_web, TejenteWeb.Mail,
+        adapter: TejenteWeb.Test.MailCapture,
+        notify: self(),
+        public_url: "http://localhost"
+      )
+
+      on_exit(fn ->
+        if previous,
+          do: Application.put_env(:tejente_web, TejenteWeb.Mail, previous),
+          else: Application.delete_env(:tejente_web, TejenteWeb.Mail)
+      end)
+
+      assert_static_accessible(conn, "/password/recover")
+      assert_static_accessible(conn, "/password/reset?token=nope", 410)
+      assert_static_accessible(conn, "/log-in/code")
+    end
+  end
+
+  describe "a member" do
+    test "AX2 Decidir, Explorar, Aportar and Conectar", %{ana: conn} do
+      for path <- ~w(/n/estudio /n/estudio/explore /n/estudio/contribute /n/estudio/connect),
+          do: assert_accessible(conn, path)
+    end
+
+    test "AX2 Fichas and one ficha", %{ana: conn, claim: claim} do
+      assert_accessible(conn, "/n/estudio/claims")
+      assert_accessible(conn, "/n/estudio/claims/#{claim}")
+    end
+
+    test "AX2 Documentos, Trabajo and Actividad", %{ana: conn, work: work, doc: doc} do
+      for path <- [
+            "/n/estudio/documents",
+            "/n/estudio/documents/#{doc}",
+            "/n/estudio/work",
+            "/n/estudio/work?vista=tablero",
+            "/n/estudio/work/#{work}",
+            "/n/estudio/work?nuevo=1",
+            "/n/estudio/work/#{work}/edit",
+            "/n/estudio/activity"
+          ],
+          do: assert_accessible(conn, path)
+    end
+
+    test "AX2 Skills, for who decides and for who only reads the catalog", %{ana: conn} do
+      deps = WebHelpers.deps("estudio")
+      file = %{content: "PK-skill", name: "p.zip", media_type: "application/zip"}
+
+      publish = fn version ->
+        {:ok, r} =
+          Tejente.Knowledge.Skills.Application.Publish.run(
+            deps,
+            "ana",
+            %{
+              request_id: "ax-#{version}",
+              area: "projects",
+              name: "review-plans",
+              version: version,
+              file: file,
+              confirm: true
+            },
+            %{key: "claude-code", key_id: "key_ax"}
+          )
+
+        r
+      end
+
+      first = publish.("1.0.0")
+
+      {:ok, %{results: [%{ok: true}]}} =
+        Tejente.Knowledge.Claims.Application.Decide.run(deps, "ana", %{
+          request_id: "ax-d1",
+          ids: [first.version_id],
+          action: :approve,
+          level: :required,
+          deadline: Date.to_iso8601(Date.utc_today())
+        })
+
+      publish.("2.0.0")
+
+      # the decider sees the whole panel (a skill, who carries it, who is missing, one pending)
+      assert_accessible(conn, "/n/estudio/skills")
+
+      # a member who cannot decide sees the catalog
+      {reader, user} = log_in(build_conn())
+      McpHelpers.add_member("estudio", user, "lector", [], false)
+      assert_accessible(reader, "/n/estudio/skills")
+    end
+
+    test "AX2 Entities: the tree, the form, the card and its edit", %{ana: conn} do
+      deps = WebHelpers.deps("estudio")
+
+      {:ok, _} =
+        Tejente.Knowledge.Entities.Application.DeclareType.run(deps, "ana", %{
+          request_id: "ax-type",
+          area: "projects",
+          name: "cliente",
+          kind: :generic
+        })
+
+      {:ok, %{entity_id: id}} =
+        Tejente.Knowledge.Entities.Application.Create.run(deps, "ana", %{
+          request_id: "ax-entity",
+          area: "projects",
+          type: "cliente",
+          name: "Residencial Benimaclet",
+          aliases: ["Benimaclet SL"]
+        })
+
+      for path <- [
+            "/n/estudio/entities",
+            "/n/estudio/entities?q=benimaclet",
+            "/n/estudio/entities/new",
+            "/n/estudio/entities/#{id}",
+            "/n/estudio/entities/#{id}/edit"
+          ],
+          do: assert_accessible(conn, path)
+    end
+
+    test "AX2 pointers: the list and the card", %{ana: conn} do
+      deps = WebHelpers.deps("estudio")
+
+      {:ok, _} =
+        Tejente.Knowledge.Entities.Application.DeclareType.run(deps, "ana", %{
+          request_id: "ax-ptr-type",
+          area: "projects",
+          name: "sistema",
+          kind: :system
+        })
+
+      {:ok, %{entity_id: entity}} =
+        Tejente.Knowledge.Entities.Application.Create.run(deps, "ana", %{
+          request_id: "ax-ptr-entity",
+          area: "projects",
+          type: "sistema",
+          name: "ERP"
+        })
+
+      {:ok, %{pointer_id: id}} =
+        Tejente.Knowledge.Pointers.Application.Propose.run(deps, "ana", %{
+          request_id: "ax-ptr",
+          area: "projects",
+          name: "ERP clients",
+          description: "Billing",
+          destination: entity,
+          mcp: %{name: "erp-mcp"},
+          tool: "get_client"
+        })
+
+      {:ok, _} =
+        Tejente.Knowledge.Claims.Application.Decide.run(deps, "ana", %{
+          request_id: "ax-ptr-ok",
+          ids: [id],
+          action: :approve
+        })
+
+      for path <- ["/n/estudio/pointers", "/n/estudio/pointers/#{id}"],
+          do: assert_accessible(conn, path)
+    end
+
+    test "AX2 the account: Ajustes, Redes and the change of password", %{ana: conn} do
+      assert_accessible(conn, "/settings")
+      assert_accessible(conn, "/networks?todas=1")
+    end
+  end
+
+  describe "a person with a temporary password" do
+    test "AX2 the page that replaces it", %{conn: conn} do
+      email = "temp-#{System.unique_integer([:positive])}@example.com"
+
+      {:ok, %{temporary_password: password}} =
+        Tejente.Accounts.Users.Application.CreateTemporaryUser.run(%{
+          actor:
+            Tejente.Shared.Actor.user(Ecto.UUID.generate(), ["accounts.user.create_temporary"]),
+          id: Ecto.UUID.generate(),
+          email: email
+        })
+
+      conn = post(conn, ~p"/log-in", %{user: %{email: email, password: password}})
+      assert redirected_to(conn) == "/change-password"
+      assert_static_accessible(recycle(conn), "/change-password")
+    end
+  end
+
+  describe "a network admin" do
+    test "AX2 the hub and its tabs", %{ana: conn} do
+      for tab <- ~w(areas members roles agents costs),
+          do: assert_accessible(conn, "/n/estudio/admin?tab=#{tab}")
+    end
+
+    test "AX2 areas, members, roles and the network settings", %{ana: conn} do
+      for path <- [
+            "/n/estudio/admin/areas/new",
+            "/n/estudio/admin/areas/projects",
+            "/n/estudio/admin/members/ana",
+            "/n/estudio/roles/site-manager",
+            "/n/estudio/settings/network",
+            "/n/estudio/members/new-account",
+            "/n/estudio/members/ana/reset"
+          ],
+          do: assert_accessible(conn, path)
+    end
+  end
+
+  describe "the instance admin and the operator" do
+    test "AX2 networks, members, costs and the outbox", %{conn: conn} do
+      {conn, _} = log_in(conn, ["instance_admin", "operator"])
+
+      for path <- [
+            "/admin/networks",
+            "/admin/networks/estudio/members",
+            "/admin/networks/estudio/accounts/new",
+            "/admin/ai-costs",
+            "/outbox"
+          ],
+          do: assert_accessible(conn, path)
+    end
+  end
+
+  describe "the OAuth door" do
+    alias TejenteWeb.OAuth.Pages
+
+    test "AX2 every page of the authorisation flow has lang, one h1 and a name for every field" do
+      req = %{
+        client_name: "Muse",
+        network: "estudio",
+        client_id: "c1",
+        redirect_uri: "http://localhost/cb",
+        code_challenge: "abc",
+        scopes: ["read", "write", "full", "admin"],
+        state: "s",
+        email: "ana@example.com"
+      }
+
+      pages = [
+        Pages.email(req, "signed", "csrf"),
+        Pages.email(req, "signed", "csrf", "Algo ha fallado."),
+        Pages.pin(req, "signed", "r1", "csrf"),
+        Pages.consent(req, "grant", "csrf"),
+        Pages.error("Cliente desconocido.")
+      ]
+
+      for html <- pages do
+        assert audit(html) == [], html
+      end
+    end
+  end
+end

@@ -1,0 +1,56 @@
+defmodule Tejente.Knowledge.Work.Application.Notify do
+  @moduledoc """
+  Assigning sends the handoff (request 17, WK6): each person or agent that is new on a work gets a handoff
+  anchored to it, from whoever assigned, once and after the work is saved. Nobody has to remember.
+
+  A handoff that cannot be sent — the assignee does not see the area, the sender is out of handoffs for the
+  hour — never undoes the assignment: the answer says which failed and why. Whoever assigns themselves is
+  not told. The `request_id` of each handoff comes from the request that assigned, so repeating the request
+  sends nothing twice.
+
+  Returns `[%{to, status}]` with status `:sent`, `:self` or `{:failed, code}`.
+  """
+  alias Tejente.Knowledge.Handoffs.Application.Send
+  alias Tejente.Knowledge.Shared.Application.Deps
+
+  @max_text 2000
+  @opening "Te han asignado un trabajo: "
+
+  @doc """
+  Whether `handoff` is the one `run/6` sent to `to` for the assignment `%{by, at}` of the work `work_id`, and
+  not another one the same sender wrote about it.
+  """
+  def assignment?(handoff, work_id, to, %{by: by, at: at}) do
+    match?(%{anchor: %{type: :work, id: ^work_id}, to: ^to, sender: ^by}, handoff) and
+      DateTime.compare(handoff.created_at, at) != :lt and
+      String.starts_with?(hd(handoff.messages).text, @opening)
+  end
+
+  @spec run(Deps.t(), String.t(), map(), [String.t()], String.t(), map()) :: [map()]
+  def run(%Deps{} = d, actor_id, work, assignees, request_id, opts \\ %{}) do
+    for to <- assignees do
+      %{to: to, status: send_one(d, actor_id, work, to, request_id, opts)}
+    end
+  end
+
+  defp send_one(_d, actor_id, _work, actor_id, _request_id, _opts), do: :self
+
+  defp send_one(d, actor_id, work, to, request_id, opts) do
+    cmd = %{
+      request_id: "#{request_id}:handoff:#{to}",
+      to: to,
+      work_id: work.id,
+      text: text(work)
+    }
+
+    case Send.run(d, actor_id, cmd, opts) do
+      {:ok, _sent} -> :sent
+      {:error, %{code: code}} -> {:failed, code}
+    end
+  end
+
+  defp text(work) do
+    criterion = if work.acceptance, do: "\n\nCriterio de aceptación: #{work.acceptance}", else: ""
+    String.slice("#{@opening}#{work.title}#{criterion}", 0, @max_text)
+  end
+end

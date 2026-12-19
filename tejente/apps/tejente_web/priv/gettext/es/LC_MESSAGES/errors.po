@@ -1,0 +1,424 @@
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "can't be blank"
+msgstr "no puede estar en blanco"
+
+msgid "has already been taken"
+msgstr "ya está en uso"
+
+msgid "is invalid"
+msgstr "no es válido"
+
+msgid "must be accepted"
+msgstr "debe ser aceptado"
+
+msgid "has invalid format"
+msgstr "tiene un formato no válido"
+
+msgid "has an invalid entry"
+msgstr "tiene un elemento no válido"
+
+msgid "is reserved"
+msgstr "está reservado"
+
+msgid "does not match confirmation"
+msgstr "no coincide con la confirmación"
+
+msgid "is still associated with this entry"
+msgstr "todavía está asociado a este elemento"
+
+msgid "are still associated with this entry"
+msgstr "todavía están asociados a este elemento"
+
+msgid "should have %{count} item(s)"
+msgid_plural "should have %{count} item(s)"
+msgstr[0] "debe tener %{count} elemento"
+msgstr[1] "debe tener %{count} elementos"
+
+msgid "should be %{count} character(s)"
+msgid_plural "should be %{count} character(s)"
+msgstr[0] "debe tener %{count} carácter"
+msgstr[1] "debe tener %{count} caracteres"
+
+msgid "should be %{count} byte(s)"
+msgid_plural "should be %{count} byte(s)"
+msgstr[0] "debe tener %{count} byte"
+msgstr[1] "debe tener %{count} bytes"
+
+msgid "should have at least %{count} item(s)"
+msgid_plural "should have at least %{count} item(s)"
+msgstr[0] "debe tener al menos %{count} elemento"
+msgstr[1] "debe tener al menos %{count} elementos"
+
+msgid "should be at least %{count} character(s)"
+msgid_plural "should be at least %{count} character(s)"
+msgstr[0] "debe tener al menos %{count} carácter"
+msgstr[1] "debe tener al menos %{count} caracteres"
+
+msgid "should be at least %{count} byte(s)"
+msgid_plural "should be at least %{count} byte(s)"
+msgstr[0] "debe tener al menos %{count} byte"
+msgstr[1] "debe tener al menos %{count} bytes"
+
+msgid "should have at most %{count} item(s)"
+msgid_plural "should have at most %{count} item(s)"
+msgstr[0] "debe tener como máximo %{count} elemento"
+msgstr[1] "debe tener como máximo %{count} elementos"
+
+msgid "should be at most %{count} character(s)"
+msgid_plural "should be at most %{count} character(s)"
+msgstr[0] "debe tener como máximo %{count} carácter"
+msgstr[1] "debe tener como máximo %{count} caracteres"
+
+msgid "should be at most %{count} byte(s)"
+msgid_plural "should be at most %{count} byte(s)"
+msgstr[0] "debe tener como máximo %{count} byte"
+msgstr[1] "debe tener como máximo %{count} bytes"
+
+msgid "must be less than %{number}"
+msgstr "debe ser menor que %{number}"
+
+msgid "must be greater than %{number}"
+msgstr "debe ser mayor que %{number}"
+
+msgid "must be less than or equal to %{number}"
+msgstr "debe ser menor o igual que %{number}"
+
+msgid "must be greater than or equal to %{number}"
+msgstr "debe ser mayor o igual que %{number}"
+
+msgid "must be equal to %{number}"
+msgstr "debe ser igual a %{number}"
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "%{id} does not exist"
+msgstr "%{id} no existe"
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "%{roles} is not in the role catalog. Create it first in Administer · Roles."
+msgstr "%{roles} no está en el catálogo de roles. Créalo antes en Administrar · Roles."
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "Another member already has that name."
+msgstr "Otro miembro ya se llama así."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "Check the data of the form."
+msgstr "Revisa los datos del formulario."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "Choose the other statement."
+msgstr "Elige la otra afirmación."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "Held by %{names}."
+msgstr "Lo tienen %{names}."
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "Internal permissions cannot be delegated: %{list}"
+msgstr "Los permisos internos no se pueden delegar: %{list}"
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "Invalid email or password."
+msgstr "Correo o contraseña incorrectos."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "It cannot be deleted: it is still in use."
+msgstr "No se puede borrar: lo siguen usando."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "It cannot be done with a card in that state."
+msgstr "No se puede hacer con una ficha en ese estado."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "It is in open invitations of %{names}."
+msgstr "Está en invitaciones abiertas de %{names}."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "It would create a cycle of dependencies."
+msgstr "Crearía un ciclo de dependencias."
+
+#: lib/tejente_web/member_errors.ex
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "Not found."
+msgstr "No se ha encontrado."
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "Only its owner can do that."
+msgstr "Solo su propietario puede hacerlo."
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "Pick at least one permission."
+msgstr "Elige al menos un permiso."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "Remove it first."
+msgstr "Quítaselo antes."
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "Roles must look like “role:site-manager”."
+msgstr "Los roles deben parecerse a «role:jefatura-de-obra»."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "That action had already been sent."
+msgstr "Esa acción ya se había enviado."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "That can no longer be done: someone changed it before."
+msgstr "Eso ya no se puede hacer: alguien lo ha cambiado antes."
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "That invitation is no longer pending."
+msgstr "Esa invitación ya no está pendiente."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "That person or agent is not in the network."
+msgstr "Esa persona o agente no está en la red."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "That role is not in the catalog."
+msgstr "Ese rol no está en el catálogo."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "That skill is archived."
+msgstr "Esa skill está archivada."
+
+#: lib/tejente_web/member_errors.ex
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The action could not be completed."
+msgstr "No se ha podido completar la acción."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The area is being retired: it can only be read."
+msgstr "El área se está retirando: solo se puede leer."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The area was not found."
+msgstr "No se ha encontrado el área."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The areas that answer to it: %{names}."
+msgstr "Responden a él las áreas %{names}."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The description allows at most 500 characters."
+msgstr "La descripción admite como mucho 500 caracteres."
+
+#: lib/tejente_web/live/account_new_live.ex
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail is not valid."
+msgstr "El correo no es válido."
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The kind must be person or agent."
+msgstr "El tipo debe ser persona o agente."
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The name has at most 60 characters, no “@” and cannot start with “role:”."
+msgstr "El nombre tiene como mucho 60 caracteres, sin «@» y sin empezar por «role:»."
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The name in the network only allows lowercase letters, numbers, hyphens and colons."
+msgstr "El nombre en la red solo admite minúsculas, números, guiones y dos puntos."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The name needs between 1 and 60 characters and some letter or number: the identifier comes from it."
+msgstr "El nombre necesita entre 1 y 60 caracteres y alguna letra o número: de él sale el identificador."
+
+#: lib/tejente_web/member_errors.ex
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The network cannot be left without administrators: appoint someone else first."
+msgstr "La red no puede quedarse sin administradores: nombra antes a otra persona."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The network is suspended: it can only be read."
+msgstr "La red está suspendida: solo se puede leer."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The server could not complete the action."
+msgstr "El servidor no ha podido completar la acción."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The text contains data that the area does not allow."
+msgstr "El texto contiene datos que el área no admite."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "There is already a role with that name."
+msgstr "Ya hay un rol con ese nombre."
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "Unexpected error: %{error}"
+msgstr "Error inesperado: %{error}"
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "Write the question."
+msgstr "Escribe la pregunta."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "Write the reason."
+msgstr "Escribe el motivo."
+
+#: lib/tejente_web/live/account_new_live.ex
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "You are not allowed to administer this network."
+msgstr "No tienes permiso para administrar esta red."
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "You are not allowed to do that (%{permission})."
+msgstr "No tienes permiso para hacerlo (%{permission})."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "You are not allowed to do that."
+msgstr "No tienes permiso para hacerlo."
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "You do not hold: %{list}"
+msgstr "No tienes: %{list}"
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "contains invalid characters"
+msgstr "contiene caracteres no válidos"
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "has an invalid format"
+msgstr "tiene un formato no válido"
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "is already registered"
+msgstr "ya está registrado"
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "is required"
+msgstr "es obligatorio"
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "must have between 1 and 255 characters"
+msgstr "debe tener entre 1 y 255 caracteres"
+
+#: lib/tejente_web/domain_error_translator.ex
+#, elixir-autogen, elixir-format
+msgid "must have between 12 and 72 characters"
+msgstr "debe tener entre 12 y 72 caracteres"
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "“%{id}” belonged to someone who left the network and cannot be reused."
+msgstr "«%{id}» perteneció a alguien que se fue de la red y no se puede reutilizar."
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "“%{id}” is already in use in this network. Choose another name."
+msgstr "«%{id}» ya está en uso en esta red. Elige otro nombre."
+
+#: lib/tejente_web/net_scope.ex
+#, elixir-autogen, elixir-format
+msgid "Only the administrators of the network can enter there."
+msgstr "Solo los administradores de la red pueden entrar ahí."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "Another entity of that type already has that identifier."
+msgstr "Otra entidad de ese tipo ya tiene ese identificador."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "That entity was deleted."
+msgstr "Esa entidad fue borrada."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "That entity was merged into another one."
+msgstr "Esa entidad se fusionó en otra."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "That type is not declared in the area."
+msgstr "Ese tipo no está declarado en el área."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The type still has entities: it cannot be retired."
+msgstr "El tipo aún tiene entidades: no se puede retirar."
+
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "%{roles} is archived: it cannot be given or changed."
+msgstr "%{roles} está archivado: no se puede conceder ni cambiar."
+
+#: lib/tejente_web/member_errors.ex
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "The admin role can never be archived."
+msgstr "El rol de administración no se puede archivar nunca."
+
+#: lib/tejente_web/member_errors.ex
+#: lib/tejente_web/role_errors.ex
+#, elixir-autogen, elixir-format
+msgid "To grant role:admin a reason is needed: use role assign."
+msgstr "Para conceder role:admin hace falta un motivo: usa role assign."
+
+#: lib/tejente_web/net_scope.ex
+#, elixir-autogen, elixir-format
+msgid "Your role %{role} has expired in this network."
+msgstr "Tu rol %{role} ha caducado en esta red."

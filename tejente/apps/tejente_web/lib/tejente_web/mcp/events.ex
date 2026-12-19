@@ -1,0 +1,201 @@
+defmodule TejenteWeb.Mcp.Events do
+  @moduledoc """
+  The event types of the MCP Events extension (MC7, ADR-012 categories) and who may follow them:
+  one per kind of notice, over `Tejente.Knowledge.History.Application.ListEvents`, so the same feed serves
+  poll, push and webhooks. The cursor is the position in the network's event store.
+
+  `knowledge.custody` (ADR-043) follows documents: `area` is optional, and without it everything
+  addressed to the caller; it needs `knowledge.document.read`.
+
+  `knowledge.work` (request 17) follows work: `area` is optional, and without it the work that is the caller's
+  (as author or assignee); it needs `knowledge.work.read`.
+
+  `knowledge.handoff` (ADR-046) takes no argument: what is handed to the caller; it needs
+  `knowledge.handoff.read`.
+
+  Arguments (`inputSchema`): exactly one of `claim` or `area`. Payload: `{type, area, claim,
+  summary}`, never the event data; the client reads the claim with `search` or `history`.
+  """
+  alias Phantom.Event
+  alias Tejente.Knowledge.History.Application.ListEvents
+  alias Tejente.Knowledge.Shared.Application.Permissions
+  alias Tejente.Shared.Authorization
+
+  @permission Permissions.fetch!("knowledge.claim.subscribe")
+
+  @kinds %{
+    "knowledge.change" => :change,
+    "knowledge.expiry" => :expiry,
+    "knowledge.dispute" => :dispute,
+    "knowledge.suspicion" => :suspicion
+  }
+
+  @document_permission Permissions.fetch!("knowledge.document.read")
+  @handoff_permission Permissions.fetch!("knowledge.handoff.read")
+  @work_permission Permissions.fetch!("knowledge.work.read")
+
+  def kinds, do: @kinds
+
+  @doc "JSON Schema of the arguments of every event type."
+  def input_schema do
+    %{
+      type: "object",
+      properties: %{
+        claim: %{type: "string", description: "Follow one claim."},
+        area: %{type: "string", description: "Follow an area."}
+      },
+      additionalProperties: false
+    }
+  end
+
+  @doc "JSON Schema of `data` of every event."
+  def payload_schema do
+    %{
+      type: "object",
+      properties: %{
+        type: %{type: "string"},
+        area: %{type: "string"},
+        claim: %{type: "string"},
+        document: %{type: "string"},
+        handoff: %{type: "string"},
+        work: %{type: "string"},
+        summary: %{type: "string"}
+      }
+    }
+  end
+
+  def knowledge_change(args, cursor, session), do: feed(:change, args, cursor, session)
+  def knowledge_expiry(args, cursor, session), do: feed(:expiry, args, cursor, session)
+  def knowledge_dispute(args, cursor, session), do: feed(:dispute, args, cursor, session)
+  def knowledge_suspicion(args, cursor, session), do: feed(:suspicion, args, cursor, session)
+  def knowledge_custody(args, cursor, session), do: feed(:custody, args, cursor, session)
+  def knowledge_handoff(args, cursor, session), do: feed(:handoff, args, cursor, session)
+  def knowledge_work(args, cursor, session), do: feed(:work, args, cursor, session)
+
+  defp feed(kind, args, cursor, session) do
+    with {:ok, target} <- target(kind, args),
+         {:ok, position} <- position(cursor),
+         {:ok, %{events: events, cursor: next}} <-
+           ListEvents.run(session.assigns.deps, session.assigns.member.id, %{
+             kind: kind,
+             target: target,
+             cursor: position
+           }) do
+      {:ok, Event.batch(Enum.map(events, &occurrence/1), cursor: to_string(next))}
+    else
+      {:error, %{code: _} = error}
+      when is_map_key(error, :message) and not is_map_key(error, :__struct__) ->
+        {:error, error}
+
+      {:error, %Tejente.Knowledge.Shared.Domain.DomainError{message: message}} ->
+        {:error, Phantom.Request.invalid_params(%{message: message})}
+
+      {:error, error} ->
+        {:error, error}
+    end
+  end
+
+  defp occurrence(e) do
+    [
+      event_id: e.event_id,
+      cursor: to_string(e.seq),
+      data:
+        Map.reject(
+          %{
+            type: e.type,
+            area: e.area,
+            claim: e.claim,
+            document: e[:document],
+            handoff: e[:handoff],
+            work: e[:work],
+            summary: e.summary
+          },
+          fn {_k, v} -> is_nil(v) end
+        )
+    ]
+  end
+
+  defp target(:custody, %{"area" => id}) when is_binary(id), do: {:ok, %{area: id}}
+  defp target(:custody, args) when map_size(args) == 0, do: {:ok, %{addressed: true}}
+  defp target(:custody, _args), do: target(nil, %{})
+  defp target(:work, %{"area" => id}) when is_binary(id), do: {:ok, %{area: id}}
+  defp target(:work, args) when map_size(args) == 0, do: {:ok, %{addressed: true}}
+  defp target(:work, _args), do: target(nil, %{})
+  defp target(:handoff, args) when map_size(args) == 0, do: {:ok, %{addressed: true}}
+  defp target(:handoff, _args), do: target(nil, %{})
+  defp target(_kind, args), do: target(args)
+
+  defp target(%{"claim" => id}) when is_binary(id), do: {:ok, %{claim: id}}
+  defp target(%{"area" => id}) when is_binary(id), do: {:ok, %{area: id}}
+  defp target(_), do: {:error, Phantom.Request.invalid_params(%{message: "give claim or area"})}
+
+  defp position(nil), do: {:ok, nil}
+
+  defp position(cursor) do
+    case Integer.parse(cursor) do
+      {n, ""} when n >= 0 ->
+        {:ok, n}
+
+      _ ->
+        {:error, Phantom.Request.invalid_params(%{cursor: "is not a position of this network"})}
+    end
+  end
+
+  @doc """
+  Visibility at subscribe time and before every delivery: the claim or the area must be one the
+  caller can see; otherwise it is as if it did not exist. The key must also carry
+  `knowledge.claim.subscribe` (ADR-034).
+  """
+  def authorize(name, args, session) do
+    permission =
+      case name do
+        "knowledge.custody" -> @document_permission
+        "knowledge.handoff" -> @handoff_permission
+        "knowledge.work" -> @work_permission
+        _ -> @permission
+      end
+
+    if key_allowed?(session, permission),
+      do: visible?(args, session),
+      else: {:error, "This API key does not hold the permission #{permission}"}
+  end
+
+  # A webhook delivery rebuilds the session from the stored subscription: it has no
+  # key actor left, and it was authorized when the subscription was created.
+  defp key_allowed?(%{assigns: %{actor: actor}}, permission) when not is_nil(actor),
+    do: Authorization.allowed?(actor, permission)
+
+  defp key_allowed?(_session, _permission), do: true
+
+  defp visible?(args, _session)
+       when not is_map_key(args, "claim") and not is_map_key(args, "area"),
+       do: :ok
+
+  defp visible?(args, session) do
+    d = session.assigns.deps
+
+    with {:ok, actor} <- d.access.resolve(d.scope, session.assigns.member.id),
+         {:ok, item} <- item(d, args),
+         true <- d.access.can_see?(d.scope, actor, item) do
+      :ok
+    else
+      _ -> {:error, "No access to this claim or area"}
+    end
+  end
+
+  defp item(d, %{"claim" => id}) do
+    case d.claims.get(d.scope, id) do
+      nil -> :error
+      claim -> {:ok, %{area: claim.area, context: claim.context, visibility: claim.visibility}}
+    end
+  end
+
+  defp item(d, %{"area" => id}) do
+    case d.areas.get(d.scope, id) do
+      nil -> :error
+      area -> {:ok, %{area: area.id, context: [], visibility: "internal"}}
+    end
+  end
+
+  defp item(_d, _args), do: :error
+end

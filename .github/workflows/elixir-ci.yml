@@ -1,0 +1,237 @@
+name: Elixir CI
+
+# Pull requests are validated; direct pushes do not run CI. `dev` is the workshop
+# and `main` is the release showcase (see docs/release-methodology.md).
+on:
+  # no paths filter: every pull request is checked, or a green one could never merge itself
+  pull_request:
+    branches: [main, dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# a new push to a pull request cancels the run of the older commit
+concurrency:
+  group: elixir-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MIX_ENV: test
+
+defaults:
+  run:
+    working-directory: tejente
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5436:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.20"
+          otp-version: "27"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            tejente/deps
+            tejente/_build
+          key: mix-${{ runner.os }}-${{ hashFiles('tejente/mix.lock') }}
+          restore-keys: mix-${{ runner.os }}-
+
+      # ADR-075: the pools of the tests come from the max_connections of this job's server
+      - name: Connection budget fits in the database service
+        run: |
+          max="$(PGPASSWORD=postgres psql -h localhost -p 5436 -U postgres -tAc 'show max_connections')"
+          echo "TEJENTE_DB_MAX_CONNECTIONS=$max" >> "$GITHUB_ENV"
+          TEJENTE_DB_MAX_CONNECTIONS="$max" elixir -r apps/tejente_shared/lib/tejente/shared/pool_budget.ex scripts/test_partitions.exs
+
+      - run: mix deps.get
+      - run: mix format --check-formatted
+      - run: mix compile --force --warnings-as-errors
+      - run: mix credo --strict
+      - name: Gettext texts extracted, merged and translated
+        run: mix gettext.check
+      # the test database must exist and be migrated before anything starts the applications
+      - name: Create and migrate the test database
+        run: mix ecto.create && mix ecto.migrate
+      # the web suite runs in the `web-test` matrix; every other app, whatever its name, runs here
+      - name: Tests of every app but the web one (including the non-sandbox outbox suite)
+        run: |
+          apps=""
+          for app in apps/*/; do
+            app="$(basename "$app")"
+            [ "$app" = tejente_web ] || apps="$apps --app $app"
+          done
+          mix do $apps test --include outbox_e2e
+      - name: Migrations, schema drift and event payloads between versions
+        run: mix ddd.check_migrations
+      - name: Migrations roll back and apply again
+        run: mix ecto.rollback --all && mix ecto.migrate
+
+  # The web tests are almost all synchronous, so they are split in partitions, each in its own job with its
+  # own Postgres and database. The number of partitions is what `Tejente.Shared.PoolBudget.test_partitions/1` gives
+  # for the max_connections of the service (100, the default of the image: not raised), as in
+  # `scripts/verify.sh`; the budget step fails if the matrix is wider than that.
+  web-test:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # `--partitions` is the size of this list: its values must be 1 to that size
+        partition: [1, 2]
+
+    env:
+      MIX_TEST_PARTITION: ${{ matrix.partition }}
+
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5436:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s --health-timeout 5s --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.20"
+          otp-version: "27"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            tejente/deps
+            tejente/_build
+          key: mix-${{ runner.os }}-${{ hashFiles('tejente/mix.lock') }}
+          restore-keys: mix-${{ runner.os }}-
+
+      - name: Connection budget fits in the database service
+        run: |
+          max="$(PGPASSWORD=postgres psql -h localhost -p 5436 -U postgres -tAc 'show max_connections')"
+          echo "TEJENTE_DB_MAX_CONNECTIONS=$max" >> "$GITHUB_ENV"
+          TEJENTE_DB_MAX_CONNECTIONS="$max" elixir -r apps/tejente_shared/lib/tejente/shared/pool_budget.ex \
+            scripts/test_partitions.exs ${{ strategy.job-total }}
+
+      - run: mix deps.get
+      - name: Create and migrate the test database
+        run: mix ecto.create && mix ecto.migrate
+      - name: Web tests, this partition (including the non-sandbox outbox suite)
+        run: >-
+          mix do --app tejente_web test --include outbox_e2e
+          --partitions ${{ strategy.job-total }}
+
+  architecture:
+    runs-on: ubuntu-latest
+    env:
+      MIX_ENV: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.20"
+          otp-version: "27"
+      - run: mix deps.get
+      - name: Forbidden dependencies must break compilation (R9)
+        run: scripts/verify_boundaries.sh
+
+  # Conventional commit rules for PR titles and commit subjects (CONTRIBUTING.md).
+  # The rules live in commitlint.config.cjs; this job is independent from the
+  # Elixir test job so a bad title fails fast with a clear English error.
+  commitlint:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history is needed to check every commit of the change.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate pull request title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ -z "$PR_TITLE" ]; then
+            echo "::error::The pull request has no title to validate. Give it a conventional title such as 'feat(scope): add a capability' (see CONTRIBUTING.md)."
+            exit 1
+          fi
+          if ! printf '%s' "$PR_TITLE" \
+            | npx -y -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint --verbose; then
+            echo "::error::The pull request title is not a conventional commit subject: '$PR_TITLE'. Use '<type>(<optional scope>): <description>' with a lowercase English description, e.g. 'fix(mcp): tolerate purged events' (see CONTRIBUTING.md)."
+            exit 1
+          fi
+
+      - name: Validate commit subjects
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Merge commits carry the GitHub default "Merge pull request #N" subject
+          # and are not authored by us; validate only the conventional subjects.
+          # --first-parent skips the whole history a merge commit drags in (for
+          # example when a release PR brings dev into main).
+          log_args=(--first-parent --no-merges "${BASE_SHA}..${HEAD_SHA}")
+          failed=0
+          while read -r sha subject; do
+            [ -z "$sha" ] && continue
+            echo "Checking $sha: $subject"
+            if ! printf '%s' "$subject" \
+              | npx -y -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint --verbose; then
+              echo "::error::Commit $sha has a non-conventional subject: '$subject'. Use '<type>(<optional scope>): <description>' with a lowercase English description (see CONTRIBUTING.md)."
+              failed=1
+            fi
+          done < <(git log "${log_args[@]}" --format='%H %s')
+          exit "$failed"
+
+  # The repository owner's pull requests to dev merge themselves once every check above is green.
+  # A draft stays open; releases to main are merged by hand.
+  automerge:
+    # every test job must be listed here (a matrix counts with all its legs): an unlisted one would not
+    # stop the merge of a red PR
+    needs: [test, web-test, architecture, commitlint]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.base_ref == 'dev' &&
+      github.event.pull_request.author_association == 'OWNER' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Squash-merge the pull request and delete its branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # only the commit these checks ran on: a later push is left to its own run
+        run: >-
+          gh pr merge "${{ github.event.pull_request.html_url }}" --squash --delete-branch
+          --match-head-commit "${{ github.event.pull_request.head.sha }}"

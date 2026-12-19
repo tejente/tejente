@@ -1,0 +1,38 @@
+defmodule Tejente.Networks.Memberships.Domain.MembershipRepository do
+  @moduledoc "Port for memberships: one per (user, network) and one per (network, actor id)."
+  alias Tejente.Networks.Memberships.Domain.Membership
+
+  @callback save(Membership.t()) :: :ok | {:error, term()}
+  @callback search(user_id :: String.t(), network_id :: String.t()) :: Membership.t() | nil
+  @callback search_actor(network_id :: String.t(), actor_id :: String.t()) :: Membership.t() | nil
+  @callback list(network_id :: String.t()) :: [Membership.t()]
+  @callback delete_all(network_id :: String.t()) :: :ok
+  @callback list_for_user(user_id :: String.t()) :: [Membership.t()]
+
+  @doc "Changes kind, roles and admin of the membership of `{network_id, user_id}`."
+  @callback update(Membership.t()) :: :ok | {:error, :not_found}
+
+  @doc "The memberships of a network with their rows locked until the transaction ends (admin changes)."
+  @callback list_locked(network_id :: String.t()) :: [Membership.t()]
+
+  @doc "Changes only the wake preference of the membership (MC19)."
+  @callback set_wake(network_id :: String.t(), user_id :: String.t(), boolean()) ::
+              :ok | {:error, :not_found}
+
+  @doc "Removes the membership of `{network_id, user_id}`."
+  @callback delete(network_id :: String.t(), user_id :: String.t()) :: :ok | {:error, :not_found}
+
+  @doc "An actor name that left the network: never usable again there (history and events point at it)."
+  @callback reserve_actor(network_id :: String.t(), actor_id :: String.t()) :: :ok
+  @callback actor_reserved?(network_id :: String.t(), actor_id :: String.t()) :: boolean()
+
+  # -- assignment history (SPRINT-030, ADR-066) ---------------------------------
+  @doc """
+  Keeps one assignment change (granted, revoked or expired) with who, when, why and until when. A repeated
+  `request_id` is `{:error, :duplicate_request}`.
+  """
+  @callback record_assignment(entry :: map()) :: :ok | {:error, :duplicate_request}
+  @callback assignment_request(network_id :: String.t(), request_id :: String.t()) :: map() | nil
+  @doc "The assignment history of a network, newest first, filtered by `:actor_id` and `:role_id`, up to `:limit`."
+  @callback assignment_history(network_id :: String.t(), filters :: keyword()) :: [map()]
+end

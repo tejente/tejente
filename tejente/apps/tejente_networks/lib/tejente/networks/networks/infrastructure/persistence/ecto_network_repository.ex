@@ -1,0 +1,30 @@
+defmodule Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkRepository do
+  @moduledoc "Ecto adapter of `NetworkRepository`."
+  @behaviour Tejente.Networks.Networks.Domain.NetworkRepository
+
+  alias Tejente.Networks.Networks.Infrastructure.Persistence.NetworkSchema
+  alias Tejente.Networks.Shared.Infrastructure.Repo
+
+  @impl true
+  def save(network) do
+    network
+    |> NetworkSchema.changeset()
+    |> Repo.insert(on_conflict: {:replace, [:name, :status, :updated_at]}, conflict_target: :id)
+    |> case do
+      {:ok, _} -> :ok
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  @impl true
+  def search(id), do: NetworkSchema |> Repo.get(id.value) |> to_domain()
+
+  @impl true
+  def list do
+    import Ecto.Query, only: [from: 2]
+    from(n in NetworkSchema, order_by: n.id) |> Repo.all() |> Enum.map(&NetworkSchema.to_domain/1)
+  end
+
+  defp to_domain(nil), do: nil
+  defp to_domain(row), do: NetworkSchema.to_domain(row)
+end

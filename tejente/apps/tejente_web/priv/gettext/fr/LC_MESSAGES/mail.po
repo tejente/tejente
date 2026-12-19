@@ -1,0 +1,35 @@
+## PARTIAL SAMPLE of French, for the acceptance test of "add a language" (test/tejente_web/i18n_new_language_test.exs).
+## "fr" is not in config :tejente_web, :locales, so it is not offered and `mix gettext.check` does not require it.
+##
+## "msgid"s in this file come from POT (.pot) files.
+###
+### Do not add, change, or remove "msgid"s manually here as
+### they're tied to the ones in the corresponding POT file
+### (with the same domain).
+###
+### Use "mix gettext.extract --merge" or "mix gettext.merge"
+### to merge POT files into PO files.
+msgid ""
+msgstr ""
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n>1);\n"
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "Join the network"
+msgstr "Rejoindre le réseau"
+
+#: lib/tejente_web/mail.ex
+#, elixir-autogen, elixir-format
+msgid "You are invited to %{network}"
+msgstr "Vous êtes invité à %{network}"
+
+#: lib/tejente_web/mail/login_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You asked to sign in with a code."
+msgstr "Vous avez demandé à vous connecter avec un code."
+
+#: lib/tejente_web/mail/login_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your code to sign in: %{code}"
+msgstr "Votre code de connexion : %{code}"

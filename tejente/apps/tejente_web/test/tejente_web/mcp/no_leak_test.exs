@@ -1,0 +1,312 @@
+defmodule TejenteWeb.Mcp.NoLeakTest do
+  # SPRINT-034: the no-leak battery, over MCP, in networks of simulation made by this test (never Laura's).
+  use ExUnit.Case, async: false
+
+  import TejenteWeb.Test.McpHelpers
+  alias TejenteWeb.Composition
+  alias TejenteWeb.Test.NoLeakWorld, as: World
+
+  defmodule ControlledClock do
+    @moduledoc false
+    @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
+    @key {__MODULE__, :now}
+
+    @impl true
+    def now(_scope), do: :persistent_term.get(@key)
+
+    def set(now), do: :persistent_term.put(@key, now)
+  end
+
+  @now ~U[2026-12-18 10:00:00Z]
+
+  @all ~w(publica comercial nominas direccion finanzas)
+  @without_hidden ~w(publica comercial direccion)
+  @hidden %{"finanzas" => "invisible", "nominas" => "invisible"}
+
+  setup_all do
+    real_connections()
+    use_disk_vault()
+    start_server()
+  end
+
+  setup do
+    original = Application.get_env(:tejente_web, Composition)
+    ControlledClock.set(@now)
+
+    Application.put_env(
+      :tejente_web,
+      Composition,
+      Keyword.put(original || [], :clock, ControlledClock)
+    )
+
+    on_exit(fn -> Application.put_env(:tejente_web, Composition, original || []) end)
+  end
+
+  defp report([]), do: ""
+
+  # each differing answer as the paths that differ, so a leak is read at a glance
+  defp report(differences) do
+    Enum.map_join(differences, "\n", fn {label, a, b} ->
+      "== #{label}\n" <> Enum.map_join(paths(a, b, "") |> Enum.take(6), "\n", &("    " <> &1))
+    end) <> "\n\ndiffering: " <> Enum.map_join(differences, ", ", &elem(&1, 0))
+  end
+
+  defp paths(a, a, _at), do: []
+
+  defp paths(%{} = a, %{} = b, at),
+    do:
+      (Map.keys(a) ++ Map.keys(b))
+      |> Enum.uniq()
+      |> Enum.flat_map(&paths(a[&1], b[&1], "#{at}.#{&1}"))
+
+  defp paths(a, b, at) when is_list(a) and is_list(b) and length(a) == length(b),
+    do:
+      Enum.zip(a, b)
+      |> Enum.with_index()
+      |> Enum.flat_map(fn {{x, y}, i} -> paths(x, y, "#{at}[#{i}]") end)
+
+  defp paths(a, b, at), do: ["#{at}: #{brief(a)} | #{brief(b)}"]
+
+  defp brief(v), do: inspect(v, limit: 6, printable_limit: 90) |> String.slice(0, 220)
+
+  defp same!(a, b) do
+    differences = World.differences(a, b)
+    assert differences == [], report(differences)
+  end
+
+  test "every tool of the server is in the battery", %{port: port} do
+    w = World.build(port, areas: ["publica"])
+
+    %{message: %{"result" => %{"tools" => tools}}} =
+      rpc(port, w.tokens["boss"], w.network, "tools/list")
+
+    served = MapSet.new(tools, & &1["name"])
+    called = w |> World.refs() |> World.calls() |> MapSet.new(&elem(&1, 1))
+    assert MapSet.difference(served, called) == MapSet.new()
+  end
+
+  test "NL1 with and without a claim in an invisible area the answers are identical", %{
+    port: port
+  } do
+    base = %{pub: :full, com: :full, dir: :claim}
+
+    # the owner asks about `finanzas` in both (with its claim he is answered), and a chain of links goes
+    # through it: `publica` depends on it and it depends on another claim of `publica`
+    opts = [
+      areas: @all,
+      visibility: Map.put(@hidden, "comercial", "discoverable"),
+      asked: [:fin],
+      links: [pub: :fin, fin: :far]
+    ]
+
+    base = Map.put(base, :far, :claim)
+
+    with_claim = World.build(port, [content: Map.put(base, :fin, :claim)] ++ opts)
+    without = World.build(port, [content: base] ++ opts)
+
+    # the chain is there for who reads it, and not even a count of it for who does not
+    args = %{"from" => with_claim.ids["pub_claim"], "to" => with_claim.ids["far_claim"]}
+    assert [_] = World.ok(World.as(with_claim, "boss", "paths", args))["paths"]
+
+    assert %{"paths" => [], "hiddenPaths" => 0} =
+             World.ok(World.as(with_claim, "asker", "paths", args))
+
+    same!(World.run(with_claim), World.run(without))
+  end
+
+  test "NL2 an invisible area with everything in it answers as an area that was never there", %{
+    port: port
+  } do
+    content = %{pub: :full, com: :full, dir: :claim, fin: :full, nom: :full}
+    visibility = Map.put(@hidden, "comercial", "discoverable")
+
+    opts = [content: content, visibility: visibility, asked: [:pub, :com, :dir, :fin, :nom]]
+    hidden = World.build(port, [areas: @all] ++ opts)
+    absent = World.build(port, [areas: @without_hidden] ++ opts)
+
+    same!(World.run(hidden), World.run(absent))
+  end
+
+  # the only answers where being a door may show. A sub-area with no visibility of its own takes the level of
+  # its parent (RP14), so `direccion`, under `comercial`, is a door too.
+  @doors [
+    "list_areas",
+    "list_areas root comercial",
+    "list_areas root direccion",
+    "report_gap suggested comercial",
+    "report_gap same as gap comercial",
+    "report_gap same as claim comercial",
+    "report_gap suggested direccion",
+    "report_gap same as gap direccion",
+    "report_gap same as claim direccion",
+    "access request direccion"
+  ]
+
+  # a search may show a door where it would not without one; its results and outcome do not change
+  defp only_a_door?(label, %{"body" => a} = x, %{"body" => b} = y),
+    do:
+      label =~ "search" and is_list(a["results"]) and x["error?"] == y["error?"] and
+        Map.drop(a, ["doors", "guidance"]) == Map.drop(b, ["doors", "guidance"]) and
+        Enum.all?(a["doors"] || [], &(&1["area"] in ~w(comercial direccion)))
+
+  test "NL3 a discoverable area shows its door and nothing else", %{port: port} do
+    content = %{pub: :full, com: :full, dir: :claim}
+
+    build =
+      &World.build(port,
+        areas: @all,
+        content: Map.put(content, :far, :claim),
+        visibility: Map.put(@hidden, "comercial", &1),
+        asked: [:pub, :com, :dir],
+        links: [pub: :com, com: :far]
+      )
+
+    door = World.run(build.("discoverable"))
+    invisible = World.run(build.("invisible"))
+
+    differences = World.differences(door, invisible)
+
+    unexpected =
+      Enum.reject(differences, fn {label, a, b} ->
+        label in @doors or only_a_door?(label, a, b)
+      end)
+
+    assert unexpected == [], report(unexpected)
+
+    # and what shows in those is the area, its owner and that there is something
+    for {label, answer} <- door do
+      text = JSON.encode!(answer)
+
+      refute text =~ "<com_claim>" and not (label =~ "comercial"),
+             "#{label} names a claim: #{text}"
+
+      for d <- answer["body"]["doors"] || [] do
+        assert Map.keys(d) -- ~w(area description notice owner visibility) == [], label
+      end
+
+      if label == "list_areas" do
+        entry = Enum.find(answer["body"]["areas"], &(&1["id"] == "comercial"))
+        assert Map.keys(entry) -- ~w(id parent level owner description visibility) == []
+      end
+    end
+  end
+
+  test "NL4 what a discoverable area holds changes nothing but the door", %{port: port} do
+    visibility = Map.put(@hidden, "comercial", "discoverable")
+
+    build =
+      &World.build(port,
+        areas: @all,
+        content: Map.put(&1, :far, :claim),
+        visibility: visibility,
+        asked: [:pub, :com],
+        links: [pub: :com, com: :far]
+      )
+
+    full = World.run(build.(%{pub: :full, com: :full}))
+    empty = World.run(build.(%{pub: :full}))
+
+    differences = World.differences(full, empty)
+
+    # a door appears only where something would answer (DS4): the rest of the answer is the same
+    unexpected = Enum.reject(differences, fn {label, a, b} -> only_a_door?(label, a, b) end)
+
+    assert unexpected == [], report(unexpected)
+  end
+
+  # What a concession on `comercial` must not open: an invisible sub-area, one of a narrower audience and a
+  # claim for a role the actor does not have. The sub-area of a narrower audience takes the level of its
+  # parent (RP14), so it stays a door: its search may say that something is there, and nothing else.
+  test "NL5 with access to comercial nothing of what stays closed below it shows", %{port: port} do
+    visibility = Map.put(@hidden, "comercial", "discoverable")
+    areas = ~w(publica comercial ofertas nominas direccion)
+    open = %{pub: :full, com: :full, ofe: :full, far: :claim}
+    closed = %{nom: :full, dir: :full, res: :claim}
+
+    build = fn content ->
+      w =
+        World.build(port,
+          areas: areas,
+          content: content,
+          visibility: visibility,
+          asked: [:pub, :com, :ofe, :nom, :dir, :res],
+          links: [pub: :dir, dir: :far]
+        )
+
+      World.grant(w, "comercial")
+      w
+    end
+
+    with_closed = build.(Map.merge(open, closed))
+    without = build.(open)
+
+    # the concession does read what it covers, the open sub-area included
+    for zone <- [:com, :ofe] do
+      id = with_closed.ids["#{zone}_claim"]
+      assert %{error?: false} = World.as(with_closed, "asker", "get_claim", %{"id" => id})
+    end
+
+    for zone <- [:nom, :dir, :res] do
+      id = with_closed.ids["#{zone}_claim"]
+      assert %{error?: true} = World.as(with_closed, "asker", "get_claim", %{"id" => id})
+    end
+
+    differences = World.differences(World.run(with_closed), World.run(without))
+    unexpected = Enum.reject(differences, fn {label, a, b} -> only_a_door?(label, a, b) end)
+    assert unexpected == [], report(unexpected)
+  end
+
+  # A concession leaves its own trace (the request, its grant and the notice to who asked); everything
+  # else must be again what it was for whom never had it.
+  @trace_of_a_grant ["whoami", "handoff inbox", "access list", "access list comercial"]
+
+  defp take_grant_handoffs(w) do
+    %{"handoffs" => handoffs} =
+      World.ok(World.as(w, "asker", "handoff", %{"action" => "inbox"}))
+
+    assert [_ | _] = handoffs
+
+    for handoff <- handoffs do
+      assert %{"anchor" => %{"type" => "access_request"}} = handoff
+
+      World.ok(
+        World.as(w, "asker", "handoff", %{
+          "action" => "ack",
+          "requestId" => unique("req"),
+          "handoffId" => handoff["handoffId"]
+        })
+      )
+    end
+  end
+
+  test "NL6 once the concession expires the battery without access holds again", %{port: port} do
+    visibility = Map.put(@hidden, "comercial", "discoverable")
+    content = %{pub: :full, com: :full, ofe: :full, nom: :claim, dir: :claim}
+    areas = ~w(publica comercial ofertas nominas direccion finanzas)
+
+    build = fn ->
+      World.build(port,
+        areas: areas,
+        content: content,
+        visibility: visibility,
+        asked: [:pub, :com, :ofe, :nom, :dir]
+      )
+    end
+
+    never = build.()
+    expired = build.()
+    World.grant(expired, "comercial", DateTime.add(@now, 3600))
+    claim = %{"id" => expired.ids["com_claim"]}
+    assert %{error?: false} = World.as(expired, "asker", "get_claim", claim)
+
+    ControlledClock.set(DateTime.add(@now, 3601))
+    assert %{error?: true} = World.as(expired, "asker", "get_claim", claim)
+
+    # the handoff the network sent about the grant is its trace: taken, `pending` answers as to who never had it
+    take_grant_handoffs(expired)
+
+    differences = World.differences(World.run(expired), World.run(never))
+    unexpected = Enum.reject(differences, fn {label, _, _} -> label in @trace_of_a_grant end)
+    assert unexpected == [], report(unexpected)
+  end
+end
