@@ -7,6 +7,10 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   States: `open ⇄ in_progress ⇄ blocked`, and it ends as `done`, `rejected` or `obsolete`, which are
   final. Blocking and closing need a reason. Reopening is a new work linked to the old one.
 
+  Each assignee is `%{id, at, by}` and, optionally, `agent` (`%{id, name}`): the key of that person the work
+  is for. A work is claimed by one key under a lease (`claim`, `lease_minutes`; WK19, ADR-079): a key is
+  `%{id, name}`, and the web (`id: "web"`) is the person, who is never refused and claims nothing.
+
   `links` are `%{type, id}` with type `:claim`, `:document`, `:gap` or `:work`. `history` entries are
   `%{at, by, kind, detail, reason}`.
   """
@@ -26,6 +30,8 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
     :closed_at,
     :result,
     :overdue_notified_at,
+    :claim,
+    lease_minutes: 60,
     priority: :normal,
     state: :open,
     assignees: [],
@@ -40,6 +46,13 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @closed [:done, :rejected, :obsolete]
   @moves %{open: [:in_progress], in_progress: [:open, :blocked], blocked: [:in_progress]}
   @link_types [:claim, :document, :gap, :work]
+  @default_lease 60
+  @lease_range 5..10_080
+  @web "web"
+  @assignment "Te han asignado un trabajo: "
+
+  def default_lease, do: @default_lease
+  def lease_range, do: @lease_range
 
   def priorities, do: @priorities
   def states, do: @standing ++ @closed
@@ -63,16 +76,157 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
       author: attrs.author,
       created_at: now,
       updated_at: now,
-      assignees: Enum.map(attrs[:assignees] || [], &%{id: &1, at: now, by: attrs.author}),
+      lease_minutes: attrs[:lease_minutes] || @default_lease,
+      assignees:
+        Enum.map(attrs[:assignees] || [], &assignment(&1, attrs[:agent], attrs.author, now)),
       links: attrs[:links] || [],
       history:
         [entry(now, attrs.author, :created, %{priority: attrs[:priority] || :normal}, nil)] ++
-          assigned_entry(attrs[:assignees] || [], attrs.author, now)
+          assigned_entry(attrs[:assignees] || [], attrs[:agent], attrs.author, now)
     }
   end
 
-  defp assigned_entry([], _by, _at), do: []
-  defp assigned_entry(ids, by, at), do: [entry(at, by, :assigned, %{to: ids}, nil)]
+  defp assignment(id, nil, by, at), do: %{id: id, at: at, by: by}
+  defp assignment(id, agent, by, at), do: %{id: id, at: at, by: by, agent: agent}
+
+  defp assigned_entry([], _agent, _by, _at), do: []
+
+  defp assigned_entry(ids, agent, by, at),
+    do: [entry(at, by, :assigned, assigned_detail(ids, agent), nil)]
+
+  defp assigned_detail(ids, nil), do: %{to: ids}
+  defp assigned_detail(ids, agent), do: %{to: ids, agent: agent.name}
+
+  @doc "The agent the assignment of `actor_id` names, or nil."
+  @spec agent_of(t(), String.t()) :: map() | nil
+  def agent_of(%__MODULE__{assignees: assignees}, actor_id),
+    do: Enum.find_value(assignees, &(&1.id == actor_id && Map.get(&1, :agent)))
+
+  # ── the handoff of an assignment (WK6) ───────────────────────────────────────────────────────
+
+  @doc "How the text of the handoff that assigning sends begins."
+  def assignment_opening, do: @assignment
+
+  @doc """
+  Whether `handoff` is the one sent to `to` for the assignment `%{by, at}` of the work `work_id`, and not
+  another one the same sender wrote about it.
+  """
+  def assignment?(handoff, work_id, to, %{by: by, at: at}) do
+    match?(%{anchor: %{type: :work, id: ^work_id}, to: ^to, sender: ^by}, handoff) and
+      DateTime.compare(handoff.created_at, at) != :lt and
+      String.starts_with?(hd(handoff.messages).text, @assignment)
+  end
+
+  # ── the claim (WK19–WK21) ──────────────────────────────────────────────────────────────────
+
+  @doc "Whether the key is the person on the web."
+  def web?(%{id: id}), do: id == @web
+
+  @doc """
+  The claim that still holds, or nil: not expired and not revoked. It is revoked when the key was offered as it
+  took the work and the asking actor, whose claim it is, no longer offers it (`available`). A key that was never
+  offered is not one that is no longer offered.
+  """
+  @spec live_claim(t(), DateTime.t(), String.t() | nil, [String.t()]) :: map() | nil
+  def live_claim(%__MODULE__{claim: nil}, _now, _actor_id, _available), do: nil
+
+  def live_claim(%__MODULE__{claim: claim}, now, actor_id, available) do
+    revoked? = claim.offered and claim.actor_id == actor_id and claim.key_id not in available
+
+    if not lapsed?(claim, now) and not revoked?, do: claim
+  end
+
+  @doc "Whether the lease of a claim is over."
+  def lapsed?(%{expires_at: at}, now), do: DateTime.compare(at, now) != :gt
+
+  @doc "The live claim of another key, which this one has to respect; nil for the holder and the web."
+  def held_by_other(%__MODULE__{} = work, actor_id, key, now, available) do
+    claim = live_claim(work, now, actor_id, available)
+    if claim && not web?(key) && claim.key_id != key.id, do: claim
+  end
+
+  @doc """
+  The agent the work is for, when this key may not start it; nil when it may. An agent no longer offered
+  restricts nothing, as for a handoff (HO4). Who is not assigned may not start a work given to an agent:
+  `available` says nothing of the agents of other people, so `offered` are the ids their owners offer (nil when
+  the caller does not know, and then the agent restricts).
+  """
+  def reserved_for(%__MODULE__{} = work, actor_id, key, available, offered \\ nil) do
+    cond do
+      web?(key) -> nil
+      assignee?(work, actor_id) -> other_agent(agent_of(work, actor_id), key, available)
+      true -> others_agent(work, offered)
+    end
+  end
+
+  defp other_agent(nil, _key, _available), do: nil
+
+  defp other_agent(agent, key, available),
+    do: if(agent.id != key.id and agent.id in available, do: agent)
+
+  # the agent of another person's assignment
+  defp others_agent(work, offered) do
+    work.assignees
+    |> Enum.map(&Map.get(&1, :agent))
+    |> Enum.find(&(&1 && (is_nil(offered) or &1.id in offered)))
+  end
+
+  @doc "Whether this key may take the work now."
+  def may_take?(%__MODULE__{} = work, actor_id, key, now, available),
+    do:
+      is_nil(held_by_other(work, actor_id, key, now, available)) and
+        is_nil(reserved_for(work, actor_id, key, available))
+
+  @doc """
+  The key takes the work, or renews what it holds while the lease lasts; after it, taking it is a new claim.
+  The claim records whether the key was offered (`available`) as it took it. The caller has checked
+  `may_take?/5`. A new claim is written in the history, unless it takes it by moving it (`moved?`): the change of state says who and when.
+  """
+  @spec claim(t(), String.t(), map(), DateTime.t(), [String.t()], boolean()) :: t()
+  def claim(%__MODULE__{} = work, actor_id, key, now, available, moved? \\ false) do
+    cond do
+      web?(key) ->
+        work
+
+      holds?(work, key, now) ->
+        renew(work, key, now)
+
+      true ->
+        expires_at = expiry(work, now)
+
+        claim = %{
+          actor_id: actor_id,
+          key_id: key.id,
+          key: key.name,
+          offered: key.id in available,
+          expires_at: expires_at
+        }
+
+        taken(%{work | claim: claim}, moved?, actor_id, now)
+    end
+  end
+
+  defp taken(work, true, _actor_id, now), do: %{work | updated_at: now}
+
+  defp taken(work, false, actor_id, now) do
+    detail = %{key: work.claim.key, until: work.claim.expires_at}
+    touch(work, now, entry(now, actor_id, :claimed, detail, nil))
+  end
+
+  @doc """
+  Moves the expiry forward when this key is the holder and the lease still lasts. Leaves no trace: nothing of
+  the work changed.
+  """
+  def renew(%__MODULE__{} = work, key, now) do
+    if holds?(work, key, now),
+      do: %{work | claim: %{work.claim | expires_at: expiry(work, now)}},
+      else: work
+  end
+
+  defp holds?(%{claim: %{key_id: id} = claim}, %{id: id}, now), do: not lapsed?(claim, now)
+  defp holds?(_work, _key, _now), do: false
+
+  defp expiry(work, now), do: DateTime.add(now, work.lease_minutes * 60, :second)
 
   @spec open?(t()) :: boolean()
   def open?(%__MODULE__{state: state}), do: state in @standing
@@ -95,8 +249,14 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
         {:error, DomainError.new(:reason_required, "Blocking a work needs a reason")}
 
       true ->
+        claim = if to == :in_progress, do: work.claim
+
         {:ok,
-         touch(%{work | state: to}, at, entry(at, by, :state, %{from: from, to: to}, reason))}
+         touch(
+           %{work | state: to, claim: claim},
+           at,
+           entry(at, by, :state, %{from: from, to: to}, reason)
+         )}
     end
   end
 
@@ -119,7 +279,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
         {:ok,
          touch(
-           %{work | state: outcome, closed_at: at, result: result},
+           %{work | state: outcome, closed_at: at, result: result, claim: nil},
            at,
            entry(at, by, :state, %{from: from, to: outcome}, reason)
          )}
@@ -137,21 +297,52 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @spec notified_overdue(t(), DateTime.t()) :: t()
   def notified_overdue(%__MODULE__{} = work, at), do: %{work | overdue_notified_at: at}
 
-  @doc "Adds assignees; returns the work and who is new (nobody twice)."
-  @spec assign(t(), [String.t()], String.t(), DateTime.t()) :: {t(), [String.t()]}
-  def assign(%__MODULE__{} = work, ids, by, at) do
+  @doc "Adds assignees, each with `agent` if given; returns the work and who is new (nobody twice)."
+  @spec assign(t(), [String.t()], String.t(), DateTime.t(), map() | nil) :: {t(), [String.t()]}
+  def assign(%__MODULE__{} = work, ids, by, at, agent \\ nil) do
     added = ids |> Enum.uniq() |> Enum.reject(&assignee?(work, &1))
 
     if added == [] do
       {work, []}
     else
-      new = Enum.map(added, &%{id: &1, at: at, by: by})
+      new = Enum.map(added, &assignment(&1, agent, by, at))
 
       {touch(
          %{work | assignees: work.assignees ++ new},
          at,
-         entry(at, by, :assigned, %{to: added}, nil)
+         entry(at, by, :assigned, assigned_detail(added, agent), nil)
        ), added}
+    end
+  end
+
+  @doc """
+  Gives the assignment of `id` to another agent; `changed?` says whether it was another one. The assignment
+  is dated again, since its handoff is sent again, and a claim of that person with another key is released.
+  """
+  @spec set_agent(t(), String.t(), map(), String.t(), DateTime.t()) :: {t(), boolean()}
+  def set_agent(%__MODULE__{} = work, id, agent, by, at) do
+    current = agent_of(work, id)
+
+    if not assignee?(work, id) or (current && current.id == agent.id) do
+      {work, false}
+    else
+      assignees =
+        Enum.map(work.assignees, fn
+          %{id: ^id} -> assignment(id, agent, by, at)
+          other -> other
+        end)
+
+      claim =
+        case work.claim do
+          %{actor_id: ^id, key_id: key_id} when key_id != agent.id -> nil
+          claim -> claim
+        end
+
+      {touch(
+         %{work | assignees: assignees, claim: claim},
+         at,
+         entry(at, by, :agent_assigned, %{to: id, agent: agent.name}, nil)
+       ), true}
     end
   end
 
@@ -164,16 +355,20 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
       {work, []}
     else
       kept = Enum.reject(work.assignees, &(&1.id in removed))
+      claim = if work.claim && work.claim.actor_id in removed, do: nil, else: work.claim
 
-      {touch(%{work | assignees: kept}, at, entry(at, by, :unassigned, %{from: removed}, nil)),
-       removed}
+      {touch(
+         %{work | assignees: kept, claim: claim},
+         at,
+         entry(at, by, :unassigned, %{from: removed}, nil)
+       ), removed}
     end
   end
 
-  @doc "Changes title, description, acceptance, priority and due date; one history entry names what."
+  @doc "Changes title, description, acceptance, priority, due date and lease; one history entry names what."
   @spec edit(t(), map(), String.t(), DateTime.t()) :: {t(), [atom()]}
   def edit(%__MODULE__{} = work, changes, by, at) do
-    fields = [:title, :description, :acceptance, :priority, :due_at]
+    fields = [:title, :description, :acceptance, :priority, :due_at, :lease_minutes]
 
     changed =
       for f <- fields, Map.has_key?(changes, f), Map.get(work, f) != Map.get(changes, f), do: f

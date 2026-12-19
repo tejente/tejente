@@ -12,19 +12,12 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
   """
   alias Tejente.Knowledge.Handoffs.Application.Send
   alias Tejente.Knowledge.Shared.Application.Deps
+  alias Tejente.Knowledge.Work.Domain.Work
 
   @max_text 2000
-  @opening "Te han asignado un trabajo: "
 
-  @doc """
-  Whether `handoff` is the one `run/6` sent to `to` for the assignment `%{by, at}` of the work `work_id`, and
-  not another one the same sender wrote about it.
-  """
-  def assignment?(handoff, work_id, to, %{by: by, at: at}) do
-    match?(%{anchor: %{type: :work, id: ^work_id}, to: ^to, sender: ^by}, handoff) and
-      DateTime.compare(handoff.created_at, at) != :lt and
-      String.starts_with?(hd(handoff.messages).text, @opening)
-  end
+  @doc "Whether `handoff` is the one `run/6` sent for that assignment (`Work.assignment?/4`)."
+  defdelegate assignment?(handoff, work_id, to, assignment), to: Work
 
   @spec run(Deps.t(), String.t(), map(), [String.t()], String.t(), map()) :: [map()]
   def run(%Deps{} = d, actor_id, work, assignees, request_id, opts \\ %{}) do
@@ -39,6 +32,7 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
     cmd = %{
       request_id: "#{request_id}:handoff:#{to}",
       to: to,
+      agent: Work.agent_of(work, to),
       work_id: work.id,
       text: text(work)
     }
@@ -51,6 +45,6 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
 
   defp text(work) do
     criterion = if work.acceptance, do: "\n\nCriterio de aceptación: #{work.acceptance}", else: ""
-    String.slice("#{@opening}#{work.title}#{criterion}", 0, @max_text)
+    String.slice("#{Work.assignment_opening()}#{work.title}#{criterion}", 0, @max_text)
   end
 end

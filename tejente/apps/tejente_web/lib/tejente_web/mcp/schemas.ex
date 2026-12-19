@@ -417,6 +417,18 @@ defmodule TejenteWeb.Mcp.Schemas do
         links: list(link, 20),
         addLinks: list(link, 20),
         removeLinks: list(link, 20),
+        agent:
+          str(%{
+            maxLength: 80,
+            description:
+              "create, update: the agent of the assignee, by name or id (member list, agentRefs). The call names exactly one assignee."
+          }),
+        leaseMinutes:
+          Map.put(
+            int(5, 10_080),
+            :description,
+            "create, update: how long an agent holds the work after taking or updating it. 60 by default."
+          ),
         state: enum(~w(open in_progress blocked)),
         outcome: enum(~w(done rejected obsolete)),
         reason: %{type: "string", maxLength: 1000},

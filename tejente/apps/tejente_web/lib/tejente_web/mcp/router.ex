@@ -366,7 +366,10 @@ defmodule TejenteWeb.Mcp.Router do
         "link; pages of at most 20 with total and nextCursor), get (with history), update (state open/in_progress/" <>
         "blocked with a reason to block, assign, unassign, edit, links) and close (outcome done, rejected or " <>
         "obsolete, always with a reason; done may link claimId, or propose claim (text, source): it is proposed in the area, so its policy decides, and it resolves the gap the work is about). Assigning sends each new " <>
-        "assignee a handoff anchored to the work, and acknowledging it starts the work. Never put secrets in a work. " <>
+        "assignee a handoff anchored to the work, and acknowledging it starts the work. With one assignee, agent names which " <>
+        "of their agents it is for. Taking a work (state in_progress or that ack) claims it for your key for leaseMinutes " <>
+        "(60 by default), renewed by your updates: meanwhile other agents cannot change its state, close or take it. " <>
+        "Never put secrets in a work. " <>
         "Every call needs action; create, update and close need requestId (a new UUID).",
     input_schema: Schemas.work(),
     read_only: false,
@@ -523,7 +526,7 @@ defmodule TejenteWeb.Mcp.Router do
   tool(:member, Tools,
     description:
       "The people and agents of this network. Actions: list and get (actorId), the directory any member " <>
-        "reads: name, actorId, kind, roles, agents (the ones that can receive a handoff) and the e-mail " <>
+        "reads: name, actorId, kind, roles, agents (the ones that can receive a handoff; agentRefs adds their ids) and the e-mail " <>
         "only if the network shows them. For an admin of the network, with a key that may manage " <>
         "members, they also give e-mails, the admin flag and when each joined; list adds the " <>
         "invitations, the settings, the catalog of roles and the role assignment history (who granted, " <>

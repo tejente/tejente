@@ -34,7 +34,7 @@ defmodule TejenteWeb.Mcp.ToolKit do
            deadline compatibility agents requires has archived
            aliases external_id responsible webhook_url trusted person_kind member_id document_kind type_name alias op into
            mcp destination params skill procedure access_note contact use_note template matrix set
-           unset change summary revoke_agents event)a
+           unset change summary revoke_agents event lease_minutes)a
   @atom_values ~w(type mode direction action close_reason claim_type document_state kind list priority state outcome level channel person_kind document_kind)a
   @atom_list_values ~w(states types events)a
   @default_dates ~w(valid_until at until effective_date due_at due_before)a

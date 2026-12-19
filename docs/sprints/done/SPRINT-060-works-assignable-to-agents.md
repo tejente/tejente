@@ -2,7 +2,7 @@
 id: SPRINT-060
 title: "Works assignable to agents: person plus optional agent, and a claim with a lease"
 slug: works-assignable-to-agents
-status: running
+status: done
 priority: 90
 created_at: 2026-12-19
 depends_on: []
@@ -88,22 +88,22 @@ Today an assignee is a member (`Work.Domain.Work`, `assignees: [%{id, at, by}]`)
 
 ## Criterios de aceptación
 
-- [ ] With two keys A and B of one person, a work created with `agent: A` is in A's `pending` and not in
+- [x] With two keys A and B of one person, a work created with `agent: A` is in A's `pending` and not in
       B's; `work get` with B shows the assignee with agent A — MCP test.
-- [ ] B's `work update state=in_progress` and `work close` on that work are refused while A holds it, naming
+- [x] B's `work update state=in_progress` and `work close` on that work are refused while A holds it, naming
       A and the expiry — MCP test.
-- [ ] With no agent assigned, the first of A or B to start the work claims it; it leaves the other's
+- [x] With no agent assigned, the first of A or B to start the work claims it; it leaves the other's
       `pending` and the other is refused — MCP test.
-- [ ] After the lease expires (test clock) the work returns to the other eligible key's `pending`, both from
+- [x] After the lease expires (test clock) the work returns to the other eligible key's `pending`, both from
       the prepared tray and from a direct read, and that key can claim it — tests.
-- [ ] Acknowledging the assignment handoff claims the work for the acknowledging key — test.
-- [ ] An update by the holder moves the expiry forward; `open`, `blocked`, close and unassign clear the
+- [x] Acknowledging the assignment handoff claims the work for the acknowledging key — test.
+- [x] An update by the holder moves the expiry forward; `open`, `blocked`, close and unassign clear the
       claim — domain tests.
-- [ ] `leaseMinutes` defaults to 60, is honoured when set and is refused outside 5..10080 — test.
-- [ ] The assignment handoff waits only for the assigned agent — test.
-- [ ] `member get` answers `agentRefs` whose ids are accepted as `agent` — test.
-- [ ] A work stored before this sprint loads, lists and can be claimed — test.
-- [ ] A person on the web can move or close a claimed work — LiveView test.
+- [x] `leaseMinutes` defaults to 60, is honoured when set and is refused outside 5..10080 — test.
+- [x] The assignment handoff waits only for the assigned agent — test.
+- [x] `member get` answers `agentRefs` whose ids are accepted as `agent` — test.
+- [x] A work stored before this sprint loads, lists and can be claimed — test.
+- [x] A person on the web can move or close a claimed work — LiveView test.
 
 ## Verificación
 
@@ -119,7 +119,9 @@ cd tejente && mix format --check-formatted && scripts/verify.sh
   already claimed by another key (it acknowledges and leaves the work as it is).
 - What must not be touched under any circumstances: production, deployment configuration, real networks.
 - Migrations, schema or public API changes: no database migration expected (works are stored as data);
-  MCP gains optional fields only. Rollback: revert the PR; the extra data is ignored.
+  MCP gains optional fields only. Rollback: the previous release decodes works with `struct!`, which refuses
+  unknown keys. Stop the new release, remove `claim` and `lease_minutes` from `knowledge.work_items.data`, and only
+  then start the old one.
 
 ## Registro de ejecución
 
@@ -137,3 +139,7 @@ cd tejente && mix format --check-formatted && scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-19T22:19:08+01:00
 - Branch: sprint/sprint-060-works-assignable-to-agents
+- Review: first pass 1 blocker (claim of a never-offered key); fixed in a88c402; second pass no blockers.
+- Decisions (brain-fra): a non-holder agent cannot reassign and take in one call; an expired lease is not revived by an edit; only the assignment handoff claims on ack.
+- PR: https://github.com/tejente/tejente/pull/1
+- End: 2026-12-19T23:04:28+01:00

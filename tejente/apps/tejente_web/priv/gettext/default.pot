@@ -8220,3 +8220,28 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Only whoever administers the instance can reset this person's password: the account has a role on the instance."
 msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Agent %{agent} assigned to %{name}"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Claimed by agent %{agent}"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Held by agent %{agent} (%{name}) until %{until}"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "agent %{agent}"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "lease"
+msgstr ""

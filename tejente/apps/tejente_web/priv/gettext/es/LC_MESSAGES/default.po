@@ -8220,3 +8220,28 @@ msgstr "Commit"
 #, elixir-autogen, elixir-format
 msgid "Only whoever administers the instance can reset this person's password: the account has a role on the instance."
 msgstr "Solo quien administra la instancia puede restablecer la contraseña de esta persona: su cuenta tiene un rol en la instancia."
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Agent %{agent} assigned to %{name}"
+msgstr "Agente %{agent} asignado a %{name}"
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Claimed by agent %{agent}"
+msgstr "Reclamado por el agente %{agent}"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Held by agent %{agent} (%{name}) until %{until}"
+msgstr "Lo tiene el agente %{agent} (%{name}) hasta %{until}"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "agent %{agent}"
+msgstr "agente %{agent}"
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "lease"
+msgstr "plazo de reclamo"

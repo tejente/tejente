@@ -1,6 +1,7 @@
 defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   @moduledoc """
-  The standing works assigned to the actor in the areas it sees. The handoff that assigning sent, while this
+  The standing works assigned to the actor in the areas it sees that this key can take: not held by another key
+  and not given to another agent (WK21). The handoff that assigning sent, while this
   key has not acknowledged it, is the same matter (PN6): the work covers it, blocks and is closed by
   acknowledging it, which starts the work.
   """
@@ -21,13 +22,31 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   @impl true
   def events,
     do:
-      ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed) ++ Handoff.events()
+      ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed) ++
+        Handoff.events()
 
   @impl true
   def items(d, q, only) do
-    works = Enum.filter(works(d, q, only), &Work.assignee?(&1, q.actor.id))
+    works =
+      Enum.filter(
+        works(d, q, only),
+        &(Work.assignee?(&1, q.actor.id) and
+            Work.may_take?(&1, q.actor.id, q.key, q.now, q.available))
+      )
+
     handoffs = assignment_handoffs(d, q, only)
     Enum.map(works, &item(&1, q, Map.get(handoffs, &1.id, [])))
+  end
+
+  # A lease lapses by the clock: the work comes back to the other keys then.
+  @impl true
+  def next_change(d, q) do
+    for work <- works(d, q, :all),
+        Work.assignee?(work, q.actor.id),
+        claim = Work.live_claim(work, q.now, q.actor.id, q.available) do
+      claim.expires_at
+    end
+    |> Enum.min(DateTime, fn -> nil end)
   end
 
   defp works(d, q, :all),
