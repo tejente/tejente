@@ -2467,3 +2467,26 @@ a source. A workflow chains plain works and does not replace them: cases, works 
 area need two subareas. A version already approved is not checked
 again: a responsible who later leaves stays named until the next version, which is refused until it is fixed.
 Events carry the name and the version number, never the phases.
+
+## ADR-081: A case is its own aggregate; a phase is a plain work and closing it advances the case
+
+**Context.** ADR-080 left templates. A run of one needs to create the work of each phase and hand it on without
+a scheduler, and agents already work with `work`, its claims (ADR-079) and handoffs.
+
+**Decision.** A module `cases` of `knowledge` with `Case` (name, workflow, the version it was born with, current
+phase, steps, attachments, history). The next phase is a pure function (`Cases.Domain.Flow`) of the phases of
+that version, the outcome and the yes/no answer. `work close` asks a port of the work domain (`CaseClosing`,
+implemented by `cases`) before doing anything and advances inside its unit of work, so the work, the case and
+the next work are one transaction; a unique key on case, phase and visit backs it. Handoffs go after it, as
+for any assignment, from whoever closed. A phase work is a plain work: its case, phase, visit and role are
+columns beside `data`, not fields of it. A role work is assigned to whoever takes it. Approval is the
+capability `knowledge.claim.decide` of the key, told to the use case by the edge and refused by default. A
+responsible that no longer exists or cannot see the area stalls the case and the owner of the area is told; an
+approval of a template does not check responsibles again, so this is where it is caught.
+
+**Consequences.** `work close` of a phase work can refuse (`approval_required`, `branch_required`). The starter
+is the author of every phase work, so may close and reassign them. A stalled case, or one whose phase was
+closed `rejected` or `obsolete`, has no way on yet but `case-cancel`. Migrations are additive: an earlier
+release ignores the columns and the table and loads phase works as plain works (role works as unassigned);
+their history kind `approved` shows there as a generic change.
+

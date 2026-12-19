@@ -5,7 +5,12 @@ defmodule TejenteWeb.Mcp.Workflow do
   `archive` (only the owner of the area) need `knowledge.workflow.write`. The visibility of the area, who may
   see a version that is not approved and the rules of the phases stay in the use cases. Approving or rejecting
   a version is not here: it is `decide`, with the id of the version (`wfv_…`).
+
+  The `case-*` actions and `status` (ADR-081) run `Tejente.Knowledge.Cases`: they also show or create works, so
+  they need `knowledge.work.read` or `knowledge.work.write` besides `knowledge.workflow.read`.
   """
+  alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Search, Start, Status}
+  alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
   alias Tejente.Knowledge.Shared.Application.Permissions
 
   alias Tejente.Knowledge.Workflows.Application.{
@@ -16,10 +21,23 @@ defmodule TejenteWeb.Mcp.Workflow do
     Revise
   }
 
-  alias TejenteWeb.Mcp.ToolKit
+  alias TejenteWeb.Mcp.{Handoff, ToolKit}
 
   @read Permissions.fetch!("knowledge.workflow.read")
   @write Permissions.fetch!("knowledge.workflow.write")
+
+  @work_read Permissions.fetch!("knowledge.work.read")
+  @work_write Permissions.fetch!("knowledge.work.write")
+
+  # {use case, permissions, write?, the fields the action needs}
+  @cases %{
+    "case-start" => {Start, [@read, @work_write], true, ["requestId", "name"]},
+    "case-attach" => {Attach, [@read, @work_write], true, ["requestId", "id", "target"]},
+    "case-cancel" => {Cancel, [@read, @work_write], true, ["requestId", "id", "reason"]},
+    "case-get" => {CaseGet, [@read, @work_read], false, ["id"]},
+    "case-search" => {Search, [@read, @work_read], false, []},
+    "status" => {Status, [@read, @work_read], false, []}
+  }
 
   # {use case, permission, write?, the fields the action needs}
   @actions %{
@@ -32,6 +50,9 @@ defmodule TejenteWeb.Mcp.Workflow do
 
   def read_permission, do: @read
 
+  def call(%{"action" => action} = args, session) when is_map_key(@cases, action),
+    do: case_call(args, session, action, Map.fetch!(@cases, action))
+
   def call(%{"action" => action} = args, session) do
     case Map.fetch(@actions, action) do
       {:ok, spec} ->
@@ -41,12 +62,50 @@ defmodule TejenteWeb.Mcp.Workflow do
         ToolKit.failed(
           session,
           "invalid_input",
-          ~s(workflow has no action "#{action}": action is list, get, create, update or archive.)
+          ~s(workflow has no action "#{action}": action is list, get, create, update, archive, ) <>
+            "case-start, case-search, case-get, case-attach, case-cancel or status."
         )
     end
   end
 
   def call(_args, session), do: ToolKit.missing(session, :workflow, "workflow", ["action"])
+
+  defp case_call(args, session, name, {use_case, permissions, write?, required}) do
+    missing = Enum.reject(required, &Map.has_key?(args, &1))
+
+    cond do
+      permission = Enum.find(permissions, &(not ToolKit.allowed?(session, &1))) ->
+        ToolKit.forbidden(session, permission)
+
+      missing != [] ->
+        ToolKit.missing(session, :workflow, name, missing)
+
+      true ->
+        ToolKit.call(session, Map.delete(args, "action"), run(session, use_case),
+          write: write?,
+          tool: :workflow,
+          input: args
+        )
+    end
+  end
+
+  # the handoff of the first work goes out as the calling key
+  defp run(session, Start),
+    do: fn d, actor, cmd -> readable(Start.run(d, actor, cmd, Handoff.options(session))) end
+
+  defp run(_session, use_case), do: &use_case.run/3
+
+  defp readable({:ok, %{handoffs: handoffs} = result}) do
+    handoffs =
+      Enum.map(handoffs, fn
+        %{to: to, status: {:failed, code}} -> %{to: to, status: :failed, error: code}
+        handoff -> handoff
+      end)
+
+    {:ok, %{result | handoffs: handoffs}}
+  end
+
+  defp readable(error), do: error
 
   defp dispatch(args, session, name, {use_case, permission, write?, required}) do
     case Enum.reject(required, &Map.has_key?(args, &1)) do

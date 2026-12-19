@@ -17,6 +17,7 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
   @min_name 3
 
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
+  alias Tejente.Knowledge.Work.Domain.Work
 
   # `table => {what the purge does, why}`. `:purged` removes rows, `:neutralized` replaces the payload,
   # `:unlinked` removes the reference and keeps the row, `:tombstone` is the record of the deletion itself
@@ -75,6 +76,9 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "skill_versions" => {:none, "versions of skills: their own text"},
     "workflows" => {:none, "the workflow of an area: ids and state, no entity data"},
     "workflow_versions" => {:none, "phases of a workflow: the owner's own text"},
+    "cases" =>
+      {:none,
+       "a case of a workflow: its name is what its starter wrote, as the title of a work, and it keeps ids only of what hangs from it"},
     "skill_installs" => {:none, "who installed which skill"},
     "pending_trays" =>
       {:none, "whose tray each one is: ids, key names and permissions, no claim text"},
@@ -324,7 +328,7 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
           Sql.run("UPDATE knowledge.work_items SET data = $3 WHERE network_id = $1 AND id = $2", [
             network,
             id,
-            Codec.encode(%{work | links: links})
+            Codec.encode_without(%{work | links: links}, Work.detached_fields())
           ])
 
           count + 1

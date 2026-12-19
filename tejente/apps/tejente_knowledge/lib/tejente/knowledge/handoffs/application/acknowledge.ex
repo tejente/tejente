@@ -56,9 +56,9 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
     now = Context.now(d)
 
     with %Work{} = work <- d.work.get(tx, id),
-         true <- Work.assignee?(work, actor.id),
-         true <- Work.may_take?(work, actor.id, key, now, offered),
-         {:ok, moved} <- progressed(work, actor, handoff, now) do
+         {:ok, mine} <- as_assignee(work, actor, handoff, key, now, offered),
+         true <- Work.may_take?(mine, actor.id, key, now, offered),
+         {:ok, moved} <- progressed(mine, actor, handoff, now) do
       claimed = claimed(moved, actor, handoff, key, now, offered, moved.state != work.state)
 
       if claimed != work do
@@ -79,6 +79,21 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
 
   defp progress_work(_d, _ctx, _tx, _actor, _handoff, _key, _offered), do: :ok
 
+  # An assignee, or a holder taking the role work whose handoff to the role this is (WF15).
+  defp as_assignee(work, actor, handoff, key, now, offered) do
+    cond do
+      Work.assignee?(work, actor.id) ->
+        {:ok, work}
+
+      Work.role_assignment?(handoff, work) and
+          Work.role_takeable?(work, actor.id, actor.roles, key, now, offered) ->
+        {:ok, Work.take_role(work, actor.id, now)}
+
+      true ->
+        :unrelated
+    end
+  end
+
   defp progressed(%Work{state: :open} = work, actor, handoff, now),
     do:
       Work.move(
@@ -96,9 +111,10 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
   defp claimed(work, actor, handoff, key, now, offered, moved?) do
     assignment = Enum.find(work.assignees, &(&1.id == actor.id))
 
-    if Work.assignment?(handoff, work.id, actor.id, assignment),
-      do: Work.claim(work, actor.id, key, now, offered, moved?),
-      else: work
+    if Work.assignment?(handoff, work.id, actor.id, assignment) or
+         Work.role_assignment?(handoff, work),
+       do: Work.claim(work, actor.id, key, now, offered, moved?),
+       else: work
   end
 
   # A claim changes what keys may take: told to the prepared trays (PN20).

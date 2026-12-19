@@ -2,7 +2,7 @@
 id: SPRINT-062
 title: "Workflow cases: start a case and advance phase by phase on close"
 slug: workflow-cases-and-advance
-status: running
+status: done
 priority: 79
 created_at: 2026-12-19
 depends_on: [SPRINT-061]
@@ -74,13 +74,20 @@ A case is a light living file: name, workflow and the version it was born with, 
 
 ## Criterios de aceptación
 
-- [ ] The four-phase example runs start to end; each phase sends its handoff to the right responsible — acceptance test.
-- [ ] Closing twice, or two concurrent closes, create one next work — concurrency test.
-- [ ] `accepts` and `does not accept` lead to two different works — test.
-- [ ] A role phase is taken by one holder; a second agent is refused while the lease lives — test.
-- [ ] A key without `decide` cannot close a `requires_approval` phase; the approver is in the history — test.
-- [ ] A case keeps its version after the template changes — test.
-- [ ] Cancelling leaves no open work of the case — test.
+- [x] The four-phase example runs start to end; each phase sends its handoff to the right responsible — acceptance test.
+  - Evidence: `cases › WF13 WF14 the four phases run to the end, each with its handoff` and `case tools › WF13 WF14 WF15 WF16 WF21 a case runs to the end with two agents`; `scripts/verify.sh` green.
+- [x] Closing twice, or two concurrent closes, create one next work — concurrency test.
+  - Evidence: `cases › WF13 closing again…`, `…closings at the same time…`, `case tools › WF13 two closings at the same time…` (PostgreSQL), `case store › WF13` (unique key); `scripts/verify.sh` green.
+- [x] `accepts` and `does not accept` lead to two different works — test.
+  - Evidence: `cases › WF14 yes and no lead to two different works`, `case flow › WF14`; `scripts/verify.sh` green.
+- [x] A role phase is taken by one holder; a second agent is refused while the lease lives — test.
+  - Evidence: `cases › WF15` (three tests), `case tools`; `scripts/verify.sh` green.
+- [x] A key without `decide` cannot close a `requires_approval` phase; the approver is in the history — test.
+  - Evidence: `cases › WF16` (two tests), `case tools › WF16`, `work live › WF14 WF16`; `scripts/verify.sh` green.
+- [x] A case keeps its version after the template changes — test.
+  - Evidence: `cases › WF18` (new version and archived); `scripts/verify.sh` green.
+- [x] Cancelling leaves no open work of the case — test.
+  - Evidence: `cases › WF20`, `case tools › WF19 WF20`; `scripts/verify.sh` green.
 
 ## Verificación
 
@@ -92,6 +99,7 @@ scripts/verify.sh
 
 - What to test by hand / with the agent: start a case on a simulation network and close its phases with two agents
 - Expected result: the case ends and `case-get` shows each phase, who did it and how long it took
+  - Covered by the automated acceptance `apps/tejente_web/test/tejente_web/mcp/case_tools_test.exs` (MCP over HTTP, a network of simulation, two agent keys of different members); not run by hand.
 
 ## Riesgos y límites
 
@@ -115,3 +123,7 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-19T23:56:13+01:00
 - Branch: sprint/sprint-062-workflow-cases-and-advance
+- Review: first pass 1 blocker (ack took a role work from another key's live lease); fixed in 1149771 and checked by the orchestrator; verify.sh all green.
+- Decisions (brain-fra): no case-resume action in this sprint (a stalled or rejected case can only be cancelled); status stays as counts per workflow.
+- PR: https://github.com/tejente/tejente/pull/3
+- End: 2026-12-20T00:38:39+01:00

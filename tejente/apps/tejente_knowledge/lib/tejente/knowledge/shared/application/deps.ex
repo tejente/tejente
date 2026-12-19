@@ -126,6 +126,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :skills,
     :pointers,
     :workflows,
+    :cases,
+    :closing,
     :entities,
     :purge,
     :destinations,

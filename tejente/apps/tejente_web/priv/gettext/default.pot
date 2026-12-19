@@ -8271,3 +8271,23 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Workflows"
 msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Answer of the phase (only if it is done)"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "No"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Yes"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "for %{role}"
+msgstr ""

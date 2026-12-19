@@ -10,12 +10,17 @@ defmodule Tejente.Knowledge.Work.Application.Close do
 
   The author, an assignee and the owner of the area close it. A closed work is final. An agent key other than the
   one that holds it is refused (WK20); closing releases the claim.
+  The work of a phase of a case (ADR-081) also takes `branch` (`yes` or `no`) where the phase asks a question,
+  and `opts[:decide]`, set by the edge when the key holds `knowledge.claim.decide`, where it needs approval.
+  Closing it advances the case in the same transaction; `case` in the result says where it stands and `handoffs`
+  whether the next one was told.
+
   Returns `{:ok, %{work_id, state, claim_id, claim_status}}` (`published` or `queued` for a proposed claim).
   """
   alias Tejente.Knowledge.Claims.Application.Propose
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.Support
+  alias Tejente.Knowledge.Work.Application.{Notify, Support}
   alias Tejente.Knowledge.Work.Domain.Work
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
@@ -25,10 +30,34 @@ defmodule Tejente.Knowledge.Work.Application.Close do
   defp close(d, actor_id, cmd, opts) do
     key = Context.idempotency_key("work_close", cmd.request_id)
 
-    case d.idempotency.get(d.scope, key) do
-      nil -> close_new(d, actor_id, cmd, key, opts)
-      previous -> previous
-    end
+    result =
+      case d.idempotency.get(d.scope, key) do
+        nil -> close_new(d, actor_id, cmd, key, opts)
+        previous -> previous
+      end
+
+    told(d, actor_id, result, cmd.request_id, opts)
+  end
+
+  # The handoffs of an advance go after it is saved; a repeated request sends none twice.
+  defp told(_d, _actor_id, result, _request_id, _opts) when not is_map_key(result, :case),
+    do: result
+
+  defp told(d, actor_id, %{case: advance} = result, request_id, opts) do
+    handoffs =
+      case advance do
+        %{next_work_id: id, notify: to} when is_binary(id) ->
+          Notify.run(d, actor_id, d.work.get(d.scope, id), [to], request_id, opts)
+
+        _ ->
+          []
+      end
+
+    :ok = d.closing.after_close(d, actor_id, result, request_id, opts)
+
+    result
+    |> Map.put(:case, Map.delete(advance, :notify))
+    |> Map.put(:handoffs, handoffs)
   end
 
   defp close_new(d, actor_id, cmd, key, opts) do
@@ -45,6 +74,7 @@ defmodule Tejente.Knowledge.Work.Application.Close do
     outcome = outcome!(cmd[:outcome])
     reason = Support.reason!(cmd[:reason], true)
     :ok = Support.forbidden!(d, area, [reason])
+    :ok = d.closing.check!(d, seen, outcome, cmd, opts)
     {claim_id, claim_status} = claim!(d, actor, seen, outcome, cmd, opts)
     ctx = Context.new(d, actor)
 
@@ -53,6 +83,8 @@ defmodule Tejente.Knowledge.Work.Application.Close do
       now = Context.now(d)
       :ok = Support.free!(work, actor.id, caller, now, available)
       extra = if claim_id, do: %{claim_id: claim_id, claim_status: claim_status}, else: %{}
+      {work, recorded} = d.closing.record(d, work, outcome, actor.id, now)
+      extra = Map.merge(extra, recorded)
       closed = Context.ok!(Work.close(work, outcome, reason, actor.id, now, extra))
 
       closed =
@@ -85,7 +117,8 @@ defmodule Tejente.Knowledge.Work.Application.Close do
           work_id: work.id,
           state: outcome,
           claim_id: claim_id,
-          claim_status: claim_status
+          claim_status: claim_status,
+          case: d.closing.advance(d, ctx, tx, closed, Map.put(cmd, :outcome, outcome))
         })
 
       :ok = d.idempotency.save(tx, key, result)

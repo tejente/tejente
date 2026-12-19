@@ -76,6 +76,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       pointer_revisions: OMap.new(),
       workflows: OMap.new(),
       workflow_versions: OMap.new(),
+      cases: OMap.new(),
       entities: OMap.new(),
       entity_types: OMap.new(),
       entity_links: [],

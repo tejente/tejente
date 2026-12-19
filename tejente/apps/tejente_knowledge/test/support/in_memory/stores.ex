@@ -1524,3 +1524,26 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
           (is_nil(filter[:states]) or item.state in filter.states)
       end)
 end
+
+defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Cases.Domain.CaseStore
+
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).cases, id)
+
+  @impl true
+  def list(r, filter) do
+    Env.db(r).cases
+    |> OMap.values()
+    |> Enum.filter(fn c ->
+      (is_nil(filter[:areas]) or c.area in filter[:areas]) and
+        (is_nil(filter[:states]) or c.state in filter[:states])
+    end)
+  end
+
+  @impl true
+  def save(tx, c), do: Env.update_db(tx, &%{&1 | cases: OMap.put(&1.cases, c.id, c)})
+end

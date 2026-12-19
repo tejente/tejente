@@ -11,6 +11,11 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   is for. A work is claimed by one key under a lease (`claim`, `lease_minutes`; WK19, ADR-079): a key is
   `%{id, name}`, and the web (`id: "web"`) is the person, who is never refused and claims nothing.
 
+  The work of a phase of a case (ADR-081) also names it (`case_id`, `phase`, `visit`) and, when the phase is
+  for a role, the `role`: born unassigned, a holder takes it and becomes its assignee (`via_role`), and going
+  back to `open` gives it back to the role. These four are kept beside the stored work, not inside it
+  (`detached_fields/0`).
+
   `links` are `%{type, id}` with type `:claim`, `:document`, `:gap` or `:work`. `history` entries are
   `%{at, by, kind, detail, reason}`.
   """
@@ -31,6 +36,10 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
     :result,
     :overdue_notified_at,
     :claim,
+    :case_id,
+    :phase,
+    :visit,
+    :role,
     lease_minutes: 60,
     priority: :normal,
     state: :open,
@@ -51,6 +60,11 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @web "web"
   @assignment "Te han asignado un trabajo: "
 
+  @detached [:case_id, :phase, :visit, :role]
+
+  @doc "What a store keeps beside the work, so that a release that does not know it still loads the work."
+  def detached_fields, do: @detached
+
   def default_lease, do: @default_lease
   def lease_range, do: @lease_range
 
@@ -65,6 +79,9 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   def create(attrs) do
     now = attrs.at
 
+    # who made the assignment, which is whoever sends its handoff; the author unless a case advanced
+    by = attrs[:by] || attrs.author
+
     %__MODULE__{
       id: attrs.id,
       area: attrs.area,
@@ -77,12 +94,15 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
       created_at: now,
       updated_at: now,
       lease_minutes: attrs[:lease_minutes] || @default_lease,
-      assignees:
-        Enum.map(attrs[:assignees] || [], &assignment(&1, attrs[:agent], attrs.author, now)),
+      assignees: Enum.map(attrs[:assignees] || [], &assignment(&1, attrs[:agent], by, now)),
       links: attrs[:links] || [],
+      case_id: attrs[:case_id],
+      phase: attrs[:phase],
+      visit: attrs[:visit],
+      role: attrs[:role],
       history:
-        [entry(now, attrs.author, :created, %{priority: attrs[:priority] || :normal}, nil)] ++
-          assigned_entry(attrs[:assignees] || [], attrs[:agent], attrs.author, now)
+        [entry(now, by, :created, %{priority: attrs[:priority] || :normal}, nil)] ++
+          assigned_entry(attrs[:assignees] || [], attrs[:agent], by, now)
     }
   end
 
@@ -116,6 +136,59 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
       DateTime.compare(handoff.created_at, at) != :lt and
       String.starts_with?(hd(handoff.messages).text, @assignment)
   end
+
+  @doc "`assignment?/4` for the handoff that a phase for a role sends, to the role (WF15)."
+  def role_assignment?(handoff, %__MODULE__{role: role, id: id}) when is_binary(role) do
+    match?(%{anchor: %{type: :work, id: ^id}, to: ^role}, handoff) and
+      String.starts_with?(hd(handoff.messages).text, @assignment)
+  end
+
+  def role_assignment?(_handoff, _work), do: false
+
+  # ── role works (WF15) ──────────────────────────────────────────────────────────────────────
+
+  @doc """
+  Whether a holder of the role of the work may take it now with `key`: no other key holds it, and nobody has it
+  or whoever took it let the lease lapse (or no longer offers the key that took it). The lease of another key
+  counts also while the work is unassigned: whoever does not hold the role may have started it. A blocked or
+  closed work is not taken.
+  """
+  def role_takeable?(%__MODULE__{role: nil}, _actor_id, _roles, _key, _now, _available), do: false
+
+  def role_takeable?(%__MODULE__{} = work, actor_id, roles, key, now, available) do
+    claim = live_claim(work, now, actor_id, available)
+
+    work.role in roles and work.state in [:open, :in_progress] and
+      not assignee?(work, actor_id) and
+      free_for?(claim, key) and
+      (work.assignees == [] or (not is_nil(work.claim) and is_nil(claim)))
+  end
+
+  defp free_for?(nil, _key), do: true
+  defp free_for?(%{key_id: id}, %{id: id}), do: true
+  defp free_for?(_claim, _key), do: false
+
+  @doc "The holder becomes the assignee of a role work; whoever had taken it before stops being it."
+  def take_role(%__MODULE__{} = work, actor_id, at) do
+    kept = Enum.reject(work.assignees, &Map.get(&1, :via_role))
+    taken = %{id: actor_id, at: at, by: actor_id, via_role: true}
+
+    touch(
+      %{work | assignees: kept ++ [taken], claim: nil},
+      at,
+      entry(at, actor_id, :assigned, %{to: [actor_id], role: work.role}, nil)
+    )
+  end
+
+  # back to `open`, a role work is for its role again
+  defp release_role(%__MODULE__{role: role} = work, :open) when is_binary(role),
+    do: %{work | assignees: Enum.reject(work.assignees, &Map.get(&1, :via_role))}
+
+  defp release_role(work, _to), do: work
+
+  @doc "Notes in the history that a phase work was approved (WF16)."
+  def approve(%__MODULE__{} = work, by, at),
+    do: touch(work, at, entry(at, by, :approved, %{}, nil))
 
   # ── the claim (WK19–WK21) ──────────────────────────────────────────────────────────────────
 
@@ -253,7 +326,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
         {:ok,
          touch(
-           %{work | state: to, claim: claim},
+           release_role(%{work | state: to, claim: claim}, to),
            at,
            entry(at, by, :state, %{from: from, to: to}, reason)
          )}

@@ -431,6 +431,12 @@ defmodule TejenteWeb.Mcp.Schemas do
           ),
         state: enum(~w(open in_progress blocked)),
         outcome: enum(~w(done rejected obsolete)),
+        branch:
+          Map.put(
+            enum(~w(yes no)),
+            :description,
+            "close: the answer of a phase of a case that asks a yes/no question."
+          ),
         reason: %{type: "string", maxLength: 1000},
         claimId: id(),
         claim:
@@ -1068,16 +1074,20 @@ defmodule TejenteWeb.Mcp.Schemas do
   def workflow do
     obj(
       %{
-        action: enum(~w(create get list update archive)),
+        action:
+          enum(
+            ~w(create get list update archive case-start case-get case-search status case-attach case-cancel)
+          ),
         requestId: request_id(),
         id: Map.put(id(), :description, "get, update, archive: the workflow, workflow_<id>."),
         area:
           Map.put(
             id(),
             :description,
-            "create: the area of the workflow. get: instead of id. list: only this area."
+            "create: the area of the workflow. get, case-start: instead of id. list, case-search, status: only this area."
           ),
-        name: text(200),
+        name:
+          Map.put(text(200), :description, "create, update: the workflow. case-start: the case."),
         description: text(1000),
         phases:
           list(workflow_phase(), 30)
@@ -1085,7 +1095,19 @@ defmodule TejenteWeb.Mcp.Schemas do
             :description,
             "create, update: every phase of the workflow, in order; a case starts at the first one. update replaces the whole list."
           ),
-        reason: Map.put(text(1000), :description, "archive: why."),
+        reason: Map.put(text(1000), :description, "archive, case-cancel: why."),
+        target:
+          obj(%{type: enum(~w(claim document pointer)), id: id()}, ["type", "id"])
+          |> Map.put(:description, "case-attach: what to hang from the case."),
+        states:
+          Map.put(
+            list(enum(~w(open done cancelled)), 3),
+            :description,
+            "case-search: only cases in these states."
+          ),
+        text: Map.put(text(200), :description, "case-search: words in the name of the case."),
+        limit: int(1, 20),
+        cursor: str(%{maxLength: 200}),
         archived: Map.put(bool(), :description, "list: true lists the archived ones instead.")
       },
       ["action"]

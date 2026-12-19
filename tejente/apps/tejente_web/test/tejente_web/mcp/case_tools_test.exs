@@ -1,0 +1,279 @@
+defmodule TejenteWeb.Mcp.CaseToolsTest do
+  # The acceptance of SPRINT-062 as two agents use it, over MCP, in a network of simulation this test creates
+  # (WF12–WF24, ADR-081). It stands for the manual check of the sprint.
+  use ExUnit.Case, async: false
+
+  import TejenteWeb.Test.McpHelpers
+
+  @areas [
+    %{"id" => "offers", "owner" => "role:partner", "policy" => %{"level" => "open"}}
+  ]
+
+  setup_all do
+    real_connections()
+    start_server()
+  end
+
+  setup %{port: port} do
+    network = create_network(unique("case"), @areas)
+    seed_roles(network, ["role:sales-lead"])
+
+    writer = [
+      "knowledge.claim.read",
+      "knowledge.work.read",
+      "knowledge.work.write",
+      "knowledge.workflow.read",
+      "knowledge.handoff.read",
+      "knowledge.handoff.write",
+      "knowledge.pending.read"
+    ]
+
+    tokens = %{
+      "marta" => member(network, "marta", :person, ["role:partner"]),
+      # two agents of different people: one drafts, one reviews
+      "pedro" => member(network, "pedro", :person, ["role:employee"], writer),
+      "lead" =>
+        member(
+          network,
+          "lead",
+          :person,
+          ["role:sales-lead"],
+          writer ++ ["knowledge.claim.decide"]
+        ),
+      "lead2" => member(network, "lead2", :person, ["role:sales-lead"], writer),
+      "old" => member(network, "old", :person, ["role:employee"], ["knowledge.work.read"])
+    }
+
+    tool = fn who, name, args -> call(port, Map.fetch!(tokens, who), network, name, args) end
+    workflow!(tool)
+    {:ok, tool: tool}
+  end
+
+  defp workflow!(tool) do
+    phases = [
+      %{
+        "name" => "Draft",
+        "responsible" => %{"person" => "marta"},
+        "closes" => "A draft of the offer",
+        "workTitle" => "Draft the offer for {case}",
+        "next" => "Review"
+      },
+      %{
+        "name" => "Review",
+        "responsible" => %{"role" => "role:sales-lead"},
+        "closes" => "Is it good to send?",
+        "workTitle" => "Review the offer for {case}",
+        "requiresApproval" => true,
+        "branches" => [
+          %{"answer" => "yes", "to" => "Send"},
+          %{"answer" => "no", "to" => "Rework"}
+        ]
+      },
+      %{
+        "name" => "Rework",
+        "responsible" => %{"person" => "marta"},
+        "closes" => "The fixes",
+        "workTitle" => "Rework the offer for {case}",
+        "next" => "Send"
+      },
+      %{
+        "name" => "Send",
+        "responsible" => %{"person" => "marta"},
+        "closes" => "Sent to the client",
+        "workTitle" => "Send the offer to {case}"
+      }
+    ]
+
+    created =
+      ok(
+        tool.("marta", "workflow", %{
+          "action" => "create",
+          "requestId" => unique("w"),
+          "area" => "offers",
+          "name" => "Proposals",
+          "phases" => phases
+        })
+      )
+
+    ok(
+      tool.("marta", "decide", %{
+        "requestId" => unique("d"),
+        "ids" => [created["versionId"]],
+        "action" => "approve"
+      })
+    )
+  end
+
+  defp ok(result) do
+    assert %{error?: false, body: body} = result
+    body
+  end
+
+  defp refused(result) do
+    assert %{error?: true, body: %{"error" => error}} = result
+    error
+  end
+
+  defp start(tool, who \\ "pedro", name \\ "Acme") do
+    ok(
+      tool.(who, "workflow", %{
+        "action" => "case-start",
+        "requestId" => unique("s"),
+        "area" => "offers",
+        "name" => name
+      })
+    )
+  end
+
+  defp close(tool, who, id, extra \\ %{}) do
+    tool.(
+      who,
+      "work",
+      Map.merge(
+        %{
+          "action" => "close",
+          "requestId" => unique("x"),
+          "id" => id,
+          "outcome" => "done",
+          "reason" => "Ready."
+        },
+        extra
+      )
+    )
+  end
+
+  defp take(tool, who, id),
+    do:
+      tool.(who, "work", %{
+        "action" => "update",
+        "requestId" => unique("t"),
+        "id" => id,
+        "state" => "in_progress"
+      })
+
+  defp case_get(tool, who, id),
+    do: ok(tool.(who, "workflow", %{"action" => "case-get", "id" => id}))
+
+  defp work_ids(tool, who) do
+    ok(tool.(who, "pending", %{"types" => ["work"]}))
+    |> Map.get("groups", [])
+    |> Enum.flat_map(& &1["items"])
+    |> Enum.map(& &1["id"])
+  end
+
+  test "WF13 WF14 WF15 WF16 WF21 a case runs to the end with two agents", %{tool: tool} do
+    started = start(tool)
+    assert %{"phase" => "Draft", "version" => 1} = started
+    assert [%{"to" => "marta", "status" => "sent"}] = started["handoffs"]
+
+    first = ok(close(tool, "marta", started["workId"]))
+    assert %{"phase" => "Review", "nextWorkId" => review} = first["case"]
+    assert [%{"to" => "role:sales-lead", "status" => "sent"}] = first["handoffs"]
+    assert review in work_ids(tool, "lead")
+    assert review in work_ids(tool, "lead2")
+
+    ok(take(tool, "lead", review))
+    assert %{"code" => "work_claimed"} = refused(take(tool, "lead2", review))
+    refute review in work_ids(tool, "lead2")
+
+    asks = ok(tool.("lead", "work", %{"action" => "get", "id" => review}))["case"]
+    assert asks["branches"] == ["yes", "no"]
+    assert asks["requiresApproval"]
+
+    assert %{"code" => "branch_required"} = refused(close(tool, "lead", review))
+
+    second = ok(close(tool, "lead", review, %{"branch" => "yes"}))
+    assert %{"phase" => "Send", "nextWorkId" => send_id} = second["case"]
+    assert ok(close(tool, "marta", send_id))["case"]["state"] == "done"
+
+    done = case_get(tool, "pedro", started["caseId"])
+    assert done["state"] == "done"
+
+    assert Enum.map(done["steps"], &{&1["phase"], &1["closedBy"]}) == [
+             {"Draft", "marta"},
+             {"Review", "lead"},
+             {"Send", "marta"}
+           ]
+
+    assert Enum.all?(done["steps"], &is_integer(&1["durationSeconds"]))
+    assert Enum.at(done["steps"], 1)["approvedBy"] == "lead"
+    assert Enum.at(done["steps"], 1)["approvedAt"]
+
+    assert %{"workflows" => [%{"done" => 1, "open" => 0}]} =
+             ok(tool.("pedro", "workflow", %{"action" => "status"}))
+
+    assert %{"total" => 1} =
+             ok(tool.("pedro", "workflow", %{"action" => "case-search", "states" => ["done"]}))
+  end
+
+  test "WF16 a key that may not decide cannot close an approval phase", %{tool: tool} do
+    started = start(tool)
+    %{"case" => %{"nextWorkId" => review}} = ok(close(tool, "marta", started["workId"]))
+    ok(take(tool, "lead2", review))
+
+    assert %{"code" => "approval_required"} =
+             refused(close(tool, "lead2", review, %{"branch" => "yes"}))
+
+    assert case_get(tool, "marta", started["caseId"])["phase"] == "Review"
+  end
+
+  test "WF13 two closings at the same time create one next work", %{tool: tool} do
+    for n <- 1..5 do
+      started = start(tool, "pedro", "Acme #{n}")
+
+      results =
+        1..3
+        |> Task.async_stream(fn _ -> close(tool, "marta", started["workId"]) end,
+          max_concurrency: 3,
+          timeout: 30_000
+        )
+        |> Enum.map(fn {:ok, result} -> result end)
+
+      assert Enum.count(results, &(not &1.error?)) == 1
+      assert [_, _] = case_get(tool, "marta", started["caseId"])["steps"]
+    end
+
+    works = ok(tool.("marta", "work", %{"action" => "search"}))
+    assert works["total"] == 10
+  end
+
+  test "WF19 WF20 attach and cancel", %{tool: tool} do
+    started = start(tool)
+
+    assert %{"code" => "link_not_found"} =
+             refused(
+               tool.("pedro", "workflow", %{
+                 "action" => "case-attach",
+                 "requestId" => unique("a"),
+                 "id" => started["caseId"],
+                 "target" => %{"type" => "claim", "id" => "claim_missing"}
+               })
+             )
+
+    cancelled =
+      ok(
+        tool.("marta", "workflow", %{
+          "action" => "case-cancel",
+          "requestId" => unique("k"),
+          "id" => started["caseId"],
+          "reason" => "The client left."
+        })
+      )
+
+    assert cancelled["closed"] == [started["workId"]]
+
+    assert %{"state" => "obsolete"} =
+             ok(tool.("marta", "work", %{"action" => "get", "id" => started["workId"]}))
+  end
+
+  test "WF24 the case actions need the work capabilities too", %{tool: tool} do
+    for {action, permission} <- [
+          {"case-search", "knowledge.workflow.read"},
+          {"case-start", "knowledge.workflow.read"}
+        ] do
+      error = refused(tool.("old", "workflow", %{"action" => action}))
+      assert error["code"] == "forbidden"
+      assert error["message"] =~ permission
+    end
+  end
+end
