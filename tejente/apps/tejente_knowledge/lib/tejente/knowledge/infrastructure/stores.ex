@@ -23,6 +23,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       work: Tejente.Knowledge.Work.Infrastructure.EctoWorkStore,
       skills: Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore,
       pointers: Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore,
+      workflows: Tejente.Knowledge.Workflows.Infrastructure.EctoWorkflowStore,
       entities: Tejente.Knowledge.Entities.Infrastructure.EctoEntityStore,
       purge: Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge,
       destinations: Tejente.Knowledge.Pointers.Application.DestinationPurge,

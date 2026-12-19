@@ -34,4 +34,6 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.AccessControl do
   that does not exist.
   """
   @callback door?(Scope.t(), actor(), area :: String.t()) :: boolean()
+  @doc "Whether the network has the role: in its catalog, held by somebody or named by an area (ADR-080)."
+  @callback role?(Scope.t(), role :: String.t()) :: boolean()
 end

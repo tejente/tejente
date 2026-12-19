@@ -43,5 +43,7 @@ defmodule Tejente.Knowledge.Shared.Application.Permissions do
       knowledge.skill.write
       knowledge.work.read
       knowledge.work.write
+      knowledge.workflow.read
+      knowledge.workflow.write
     )
 end

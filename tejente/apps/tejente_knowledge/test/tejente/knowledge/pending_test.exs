@@ -104,7 +104,8 @@ defmodule Tejente.Knowledge.PendingTest do
              expiring: 0,
              skill_update: 0,
              access: 0,
-             pointer: 0
+             pointer: 0,
+             workflow: 0
            }
 
     refute Map.has_key?(result, :next_cursor)
