@@ -13,8 +13,9 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   their handoff (`Notify`).
 
   The calling key comes in `opts` (`key`, `key_id`, `available`): an agent key that asks for `state` while another
-  holds the work is refused; asking for `in_progress` takes it; any update of the holder renews the lease (WK19,
-  WK20).
+  holds the work is refused, also when the same call releases that claim; asking for `in_progress` takes it; any
+  update of the holder renews the lease while it lasts (WK19, WK20). `offered` (the agents the assignees offer)
+  lets a revoked agent stop restricting who is not assigned.
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -64,18 +65,20 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       now = Context.now(d)
       reason = Support.reason!(cmd[:reason], false)
 
+      before = work
       {work, changed} = Work.edit(work, changes, actor.id, now)
       {work, removed} = Work.unassign(work, List.wrap(cmd[:unassign]), actor.id, now)
       {work, added} = Work.assign(work, assign, actor.id, now, agent)
       {work, reassigned} = reassign(work, assign -- added, agent, actor.id, now)
       {work, relinked?} = Work.relink(work, add, List.wrap(cmd[:remove_links]), actor.id, now)
 
-      # after unassigning: who took the holder off the work released it
-      if cmd[:state], do: :ok = Support.free!(work, actor.id, caller, now, available)
+      # against the claim as it was: a key that does not hold it cannot release and take it in one call
+      if cmd[:state], do: :ok = Support.free!(before, actor.id, caller, now, available)
       {work, moved?} = move(work, cmd[:state], actor.id, now, reason)
       held = work.claim
       take? = to_string(cmd[:state]) == "in_progress"
-      work = hold(work, actor.id, caller, now, %{take?: take?, moved?: moved?, keys: available})
+      ask = %{take?: take?, moved?: moved?, keys: available, offered: Support.offered(opts)}
+      work = hold(work, actor.id, caller, now, ask)
 
       :ok = d.work.save(tx, work)
       :ok = tell_claim(d, tx, seen.claim, work.claim)
@@ -88,7 +91,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
             if(relinked?, do: [:links], else: []) ++
             if(moved?, do: [:state], else: []) ++
             if(reassigned != [], do: [:agent], else: []) ++
-            if(not moved? and new_holder?(held, work.claim), do: [:claim], else: []),
+            if(not moved? and new_claim?(held, work.claim, now), do: [:claim], else: []),
         added: added,
         removed: removed
       }
@@ -116,8 +119,8 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
   # Asking for `in_progress` takes the work; any other update of the holder renews its lease.
   defp hold(work, actor_id, caller, now, %{take?: true} = ask) do
-    :ok = Support.not_reserved!(work, actor_id, caller, ask.keys)
-    Work.claim(work, actor_id, caller, now, ask.moved?)
+    :ok = Support.not_reserved!(work, actor_id, caller, ask.keys, ask.offered)
+    Work.claim(work, actor_id, caller, now, ask.keys, ask.moved?)
   end
 
   defp hold(work, _actor_id, caller, now, _ask), do: Work.renew(work, caller, now)
@@ -132,9 +135,12 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     end
   end
 
-  defp new_holder?(_before, nil), do: false
-  defp new_holder?(nil, _claim), do: true
-  defp new_holder?(before, claim), do: before.key_id != claim.key_id
+  # Another holder, or the same one taking it again after its lease.
+  defp new_claim?(_before, nil, _now), do: false
+  defp new_claim?(nil, _claim, _now), do: true
+
+  defp new_claim?(before, claim, now),
+    do: before.key_id != claim.key_id or (Work.lapsed?(before, now) and before != claim)
 
   defp changes!(d, actor, area, cmd) do
     changes =

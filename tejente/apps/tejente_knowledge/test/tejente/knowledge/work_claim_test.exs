@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.WorkClaimTest do
 
   import Tejente.Knowledge.Test.Fixture
 
-  alias Tejente.Knowledge.Handoffs.Application.{Acknowledge, Inbox}
+  alias Tejente.Knowledge.Handoffs.Application.{Acknowledge, Inbox, Send}
   alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, Sources}
   alias Tejente.Knowledge.Test.InMemory.{Env, TrayStore}
   alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
@@ -268,6 +268,101 @@ defmodule Tejente.Knowledge.WorkClaimTest do
     end
   end
 
+  describe "keys never offered, lapsed leases and reassignments (WK19, WK20)" do
+    @hidden %{key: "hidden", key_id: "k-hidden", available: ["k-a", "k-b"]}
+
+    test "WK20 the claim of a key never offered holds against the offered ones" do
+      w = world()
+      id = created(w)
+      {:ok, _} = start(w, id, @hidden)
+
+      assert {:error, %{code: :work_claimed, message: message}} = start(w, id, @b)
+      assert message =~ "hidden"
+      assert works_pending(w, @b) == []
+      assert works_pending(w, @hidden) == [id]
+    end
+
+    test "WK20 the claim of a key offered when it took it, and no longer, holds nothing" do
+      w = world()
+      id = created(w)
+      {:ok, _} = start(w, id, @a)
+      only_b = %{@b | available: ["k-b"]}
+
+      assert works_pending(w, only_b) == [id]
+      assert {:ok, %{changed: [:claim]}} = start(w, id, only_b)
+    end
+
+    test "WK20 a revoked agent does not keep another person from starting the work" do
+      w = world()
+      id = created(w, %{agent: @agent_a})
+      pedro = fn offered -> Map.put(@muse, :offered, offered) end
+      take = &update(w, id, %{state: :in_progress}, &1, "pedro")
+
+      assert {:error, %{code: :work_reserved}} = take.(pedro.(["k-a"]))
+      assert {:ok, _} = take.(pedro.(["k-b"]))
+    end
+
+    test "WK19 an update after the lease lapsed does not revive it" do
+      w = world()
+      id = created(w)
+      {:ok, _} = start(w, id, @a)
+      expired = stored(w, id).claim.expires_at
+      later(w, 61)
+
+      {:ok, _} = update(w, id, %{title: "Sigo"}, @a)
+      assert stored(w, id).claim.expires_at == expired
+      assert get(w, id).claim == nil
+      assert works_pending(w, @b) == [id]
+
+      assert {:ok, %{changed: [:claim]}} = start(w, id, @a)
+      assert get(w, id).claim.agent == "agent-a"
+      assert [%{detail: %{key: "agent-a"}}] = claims_in_history(w, id)
+    end
+
+    test "WK20 another key cannot reassign the holder and take the work in one call" do
+      w = world()
+
+      {:ok, %{work_id: id}} =
+        Create.run(
+          w.d,
+          "ana",
+          %{request_id: req(), area: "projects", title: "Mía", assignees: ["ana"]},
+          @a
+        )
+
+      {:ok, _} = start(w, id, @a)
+      before = stored(w, id)
+
+      for change <- [%{assign: ["ana"], agent: @agent_b}, %{unassign: ["ana"]}] do
+        attempt = update(w, id, Map.put(change, :state, :in_progress), @b)
+        assert {:error, %{code: :work_claimed}} = attempt
+      end
+
+      assert stored(w, id) == before
+
+      assert {:ok, _} = update(w, id, %{unassign: ["ana"]}, @b)
+      assert stored(w, id).claim == nil
+    end
+
+    test "WK19 only the handoff of the assignment claims the work" do
+      w = world()
+      id = created(w)
+
+      {:ok, %{handoff_id: other}} =
+        Send.run(
+          w.d,
+          "pedro",
+          %{request_id: req(), to: "ana", work_id: id, text: "Mira esto"},
+          @muse
+        )
+
+      assert {:ok, _} = ack(w, other, @a)
+      assert %{state: :in_progress, claim: nil} = get(w, id)
+      assert {:ok, _} = ack(w, other_handoff(w, id), @b)
+      assert %{claim: nil} = get(w, id)
+    end
+  end
+
   describe "pending (WK21)" do
     test "WK21 the first to start it takes it off the other's pending, from the tray too" do
       w = world()
@@ -340,6 +435,13 @@ defmodule Tejente.Knowledge.WorkClaimTest do
   end
 
   defp codec, do: Tejente.Knowledge.Shared.Infrastructure.Codec
+
+  # a second handoff about the work, sent once it is already in progress
+  defp other_handoff(w, id) do
+    cmd = %{request_id: req(), to: "ana", work_id: id, text: "Otra cosa"}
+    {:ok, %{handoff_id: handoff}} = Send.run(w.d, "pedro", cmd, @muse)
+    handoff
+  end
 
   defp claims_in_history(w, id),
     do: w |> get(id) |> Map.fetch!(:history) |> Enum.filter(&(&1.kind == :claimed))

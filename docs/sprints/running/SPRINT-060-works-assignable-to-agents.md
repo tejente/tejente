@@ -119,7 +119,9 @@ cd tejente && mix format --check-formatted && scripts/verify.sh
   already claimed by another key (it acknowledges and leaves the work as it is).
 - What must not be touched under any circumstances: production, deployment configuration, real networks.
 - Migrations, schema or public API changes: no database migration expected (works are stored as data);
-  MCP gains optional fields only. Rollback: revert the PR; the extra data is ignored.
+  MCP gains optional fields only. Rollback: the previous release decodes works with `struct!`, which refuses
+  unknown fields, so first remove `claim` and `lease_minutes` from `knowledge.work_items.data`, then revert
+  the PR.
 
 ## Registro de ejecución
 

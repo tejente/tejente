@@ -49,6 +49,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @default_lease 60
   @lease_range 5..10_080
   @web "web"
+  @assignment "Te han asignado un trabajo: "
 
   def default_lease, do: @default_lease
   def lease_range, do: @lease_range
@@ -101,24 +102,42 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   def agent_of(%__MODULE__{assignees: assignees}, actor_id),
     do: Enum.find_value(assignees, &(&1.id == actor_id && Map.get(&1, :agent)))
 
+  # ── the handoff of an assignment (WK6) ───────────────────────────────────────────────────────
+
+  @doc "How the text of the handoff that assigning sends begins."
+  def assignment_opening, do: @assignment
+
+  @doc """
+  Whether `handoff` is the one sent to `to` for the assignment `%{by, at}` of the work `work_id`, and not
+  another one the same sender wrote about it.
+  """
+  def assignment?(handoff, work_id, to, %{by: by, at: at}) do
+    match?(%{anchor: %{type: :work, id: ^work_id}, to: ^to, sender: ^by}, handoff) and
+      DateTime.compare(handoff.created_at, at) != :lt and
+      String.starts_with?(hd(handoff.messages).text, @assignment)
+  end
+
   # ── the claim (WK19–WK21) ──────────────────────────────────────────────────────────────────
 
   @doc "Whether the key is the person on the web."
   def web?(%{id: id}), do: id == @web
 
   @doc """
-  The claim that still holds, or nil: not expired and, when it is of the asking actor, of a key it still
-  offers (`available`; empty says nothing about it).
+  The claim that still holds, or nil: not expired and not revoked. It is revoked when the key was offered as it
+  took the work and the asking actor, whose claim it is, no longer offers it (`available`). A key that was never
+  offered is not one that is no longer offered.
   """
   @spec live_claim(t(), DateTime.t(), String.t() | nil, [String.t()]) :: map() | nil
   def live_claim(%__MODULE__{claim: nil}, _now, _actor_id, _available), do: nil
 
   def live_claim(%__MODULE__{claim: claim}, now, actor_id, available) do
-    revoked? =
-      claim.actor_id == actor_id and available != [] and claim.key_id not in available
+    revoked? = claim.offered and claim.actor_id == actor_id and claim.key_id not in available
 
-    if DateTime.compare(claim.expires_at, now) == :gt and not revoked?, do: claim
+    if not lapsed?(claim, now) and not revoked?, do: claim
   end
+
+  @doc "Whether the lease of a claim is over."
+  def lapsed?(%{expires_at: at}, now), do: DateTime.compare(at, now) != :gt
 
   @doc "The live claim of another key, which this one has to respect; nil for the holder and the web."
   def held_by_other(%__MODULE__{} = work, actor_id, key, now, available) do
@@ -128,20 +147,28 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
   @doc """
   The agent the work is for, when this key may not start it; nil when it may. An agent no longer offered
-  restricts nothing, as for a handoff (HO4). Who is not assigned may not start a work given to an agent.
+  restricts nothing, as for a handoff (HO4). Who is not assigned may not start a work given to an agent:
+  `available` says nothing of the agents of other people, so `offered` are the ids their owners offer (nil when
+  the caller does not know, and then the agent restricts).
   """
-  def reserved_for(%__MODULE__{} = work, actor_id, key, available) do
+  def reserved_for(%__MODULE__{} = work, actor_id, key, available, offered \\ nil) do
     cond do
-      web?(key) ->
-        nil
-
-      assignee?(work, actor_id) ->
-        agent = agent_of(work, actor_id)
-        if agent && agent.id != key.id && agent.id in available, do: agent
-
-      true ->
-        Enum.find_value(work.assignees, &Map.get(&1, :agent))
+      web?(key) -> nil
+      assignee?(work, actor_id) -> other_agent(agent_of(work, actor_id), key, available)
+      true -> others_agent(work, offered)
     end
+  end
+
+  defp other_agent(nil, _key, _available), do: nil
+
+  defp other_agent(agent, key, available),
+    do: if(agent.id != key.id and agent.id in available, do: agent)
+
+  # the agent of another person's assignment
+  defp others_agent(work, offered) do
+    work.assignees
+    |> Enum.map(&Map.get(&1, :agent))
+    |> Enum.find(&(&1 && (is_nil(offered) or &1.id in offered)))
   end
 
   @doc "Whether this key may take the work now."
@@ -151,16 +178,17 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
         is_nil(reserved_for(work, actor_id, key, available))
 
   @doc """
-  The key takes the work, or renews what it holds. The caller has checked `may_take?/5`. A new holder is
-  written in the history, unless it takes it by moving it (`moved?`): the change of state says who and when.
+  The key takes the work, or renews what it holds while the lease lasts; after it, taking it is a new claim.
+  The claim records whether the key was offered (`available`) as it took it. The caller has checked
+  `may_take?/5`. A new claim is written in the history, unless it takes it by moving it (`moved?`): the change of state says who and when.
   """
-  @spec claim(t(), String.t(), map(), DateTime.t(), boolean()) :: t()
-  def claim(%__MODULE__{} = work, actor_id, key, now, moved? \\ false) do
+  @spec claim(t(), String.t(), map(), DateTime.t(), [String.t()], boolean()) :: t()
+  def claim(%__MODULE__{} = work, actor_id, key, now, available, moved? \\ false) do
     cond do
       web?(key) ->
         work
 
-      match?(%{key_id: id} when id == key.id, work.claim) ->
+      holds?(work, key, now) ->
         renew(work, key, now)
 
       true ->
@@ -170,6 +198,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
           actor_id: actor_id,
           key_id: key.id,
           key: key.name,
+          offered: key.id in available,
           expires_at: expires_at
         }
 
@@ -184,11 +213,18 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
     touch(work, now, entry(now, actor_id, :claimed, detail, nil))
   end
 
-  @doc "Moves the expiry forward when this key is the holder. Leaves no trace: nothing of the work changed."
-  def renew(%__MODULE__{claim: %{key_id: id} = claim} = work, %{id: id}, now),
-    do: %{work | claim: %{claim | expires_at: expiry(work, now)}}
+  @doc """
+  Moves the expiry forward when this key is the holder and the lease still lasts. Leaves no trace: nothing of
+  the work changed.
+  """
+  def renew(%__MODULE__{} = work, key, now) do
+    if holds?(work, key, now),
+      do: %{work | claim: %{work.claim | expires_at: expiry(work, now)}},
+      else: work
+  end
 
-  def renew(%__MODULE__{} = work, _key, _now), do: work
+  defp holds?(%{claim: %{key_id: id} = claim}, %{id: id}, now), do: not lapsed?(claim, now)
+  defp holds?(_work, _key, _now), do: false
 
   defp expiry(work, now), do: DateTime.add(now, work.lease_minutes * 60, :second)
 

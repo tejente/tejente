@@ -110,6 +110,9 @@ defmodule Tejente.Knowledge.Work.Application.Support do
 
   def available(opts), do: Map.get(opts, :available, [])
 
+  @doc "The ids of the agents the assignees offer, when the edge says (nil otherwise)."
+  def offered(opts), do: Map.get(opts, :offered)
+
   @doc "WK20: refuses when another key holds the work, naming who and until when."
   def free!(%Work{} = work, actor_id, key, now, available) do
     case Work.held_by_other(work, actor_id, key, now, available) do
@@ -126,8 +129,8 @@ defmodule Tejente.Knowledge.Work.Application.Support do
   end
 
   @doc "WK20: refuses to start a work given to another agent."
-  def not_reserved!(%Work{} = work, actor_id, key, available) do
-    case Work.reserved_for(work, actor_id, key, available) do
+  def not_reserved!(%Work{} = work, actor_id, key, available, offered) do
+    case Work.reserved_for(work, actor_id, key, available, offered) do
       nil ->
         :ok
 

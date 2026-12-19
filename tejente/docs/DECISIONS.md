@@ -2430,7 +2430,12 @@ in a loop could take the same work.
 **Decision.** Each assignment may name an agent (`%{id, name}`), with the rule of the handoffs (ADR-046): it
 restricts which key starts the work while that agent is offered. A work keeps a claim (`actor`, key, expiry) and
 its `lease_minutes` (5 to 10080, 60 by default) in the data of the work, so no migration is needed. A key claims
-by moving the work to `in_progress` or by acknowledging its assignment handoff; its updates renew the lease. The
+by moving the work to `in_progress` or by acknowledging its assignment handoff (no other handoff claims); its
+updates renew the lease while it lasts, and after it the key takes the work again. A claim records whether its key
+was offered when it took the work: it is revoked only if it was and is not now, since a key never offered is not
+one that is no longer offered. A call that asks for a state is checked against the claim as it was, so a key that
+does not hold the work cannot release and take it at once. Who is not assigned is held by the agent of the work
+only while its owner offers it (the edge passes what the members offer). The
 web is the person: it is never refused and takes no claim. Expiry is read, not written: no scheduler job moves
 the work back to `open`; `pending` names the expiry as its next change (`next_change/2`) so the prepared tray is
 read again. A claim that changes no state leaves a `WorkClaimed` note in the queue of the trays, not an event.

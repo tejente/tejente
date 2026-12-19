@@ -59,10 +59,32 @@ defmodule TejenteWeb.Mcp.Work do
   defp run(session, use_case) do
     fn d, actor, cmd ->
       with {:ok, cmd} <- agent(session, cmd),
-           {:ok, result} <- use_case.run(d, actor, cmd, Handoff.options(session)),
+           {:ok, result} <- use_case.run(d, actor, cmd, options(session, use_case, cmd)),
            do: {:ok, readable(result)}
     end
   end
+
+  # Starting a work given to an agent asks whether that agent is still offered, also when the caller is another
+  # person: the ids every member offers.
+  defp options(
+         %{assigns: %{actor: key, network: network}} = session,
+         Update,
+         %{state: state}
+       )
+       when state in [:in_progress, "in_progress"] do
+    options = Handoff.options(session)
+
+    case Directory.members(key, network) do
+      {:ok, members} ->
+        offered = network |> Directory.agents(members) |> Map.values() |> Enum.concat()
+        Map.put(options, :offered, Enum.map(offered, & &1.id))
+
+      {:error, _} ->
+        options
+    end
+  end
+
+  defp options(session, _use_case, _cmd), do: Handoff.options(session)
 
   # Resolved only when it names the one assignee of the call; otherwise the use case says what is wrong.
   defp agent(%{assigns: %{actor: key, network: network}}, %{agent: wanted} = cmd) do

@@ -4,7 +4,7 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
 
   import TejenteWeb.Test.McpHelpers
 
-  alias Tejente.Accounts.ApiKeys.Application.CreateApiKey
+  alias Tejente.Accounts.ApiKeys.Application.{CreateApiKey, RevokeApiKey}
   alias Tejente.Knowledge.Shared.Application.Permissions
 
   @areas [%{"id" => "producto", "owner" => "role:partner", "policy" => %{"level" => "open"}}]
@@ -19,9 +19,12 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
     user = TejenteWeb.Test.AuthHelpers.create_user(["admin"])
     add_member(network, user, "ana", ["role:partner"])
 
+    {agent_a, token_a} = key(network, user, "agent-a")
+    {_agent_b, token_b} = key(network, user, "agent-b")
+
     tokens = %{
-      "a" => key(network, user, "agent-a"),
-      "b" => key(network, user, "agent-b"),
+      "a" => token_a,
+      "b" => token_b,
       "pedro" =>
         member(
           network,
@@ -33,13 +36,16 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
     }
 
     tool = fn who, name, args -> call(port, Map.fetch!(tokens, who), network, name, args) end
-    {:ok, tool: tool}
+    revoke_a = fn -> :ok = RevokeApiKey.run(%{id: agent_a, actor: user.actor}) end
+    {:ok, tool: tool, revoke_a: revoke_a}
   end
 
   defp key(network, user, name) do
+    id = Ecto.UUID.generate()
+
     {:ok, %{token: token}} =
       CreateApiKey.run(%{
-        id: Ecto.UUID.generate(),
+        id: id,
         name: name,
         permissions: Permissions.permissions(),
         network: network,
@@ -47,7 +53,7 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
         available_for_handoffs: true
       })
 
-    token
+    {id, token}
   end
 
   defp ok(result) do
@@ -154,6 +160,15 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
     assert pending_ids(tool, "a") == []
     assert {"work", id} in pending_ids(tool, "b")
     assert refused(start(tool, "a", id)) =~ "agent-b"
+  end
+
+  test "WK20 once agent A is revoked, the author may start the work given to it",
+       %{tool: tool, revoke_a: revoke_a} do
+    %{"workId" => id} = ok(create(tool, %{"agent" => "agent-a"}))
+    assert refused(start(tool, "pedro", id)) =~ "work_reserved"
+
+    revoke_a.()
+    ok(start(tool, "pedro", id))
   end
 
   test "WK17 an agent nobody offers and an agent for two assignees are refused", %{tool: tool} do

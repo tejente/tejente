@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
   @moduledoc """
   HO5: records who took it. `cmd`: `request_id`, `handoff_id`, `done`. Taking a handoff anchored to a work moves
   it from `open` to `in_progress` when the one who takes it is an assignee (WK8), and the key that takes it claims
-  the work (WK19). A work another key holds, or given to another agent, is left as it is (WK21). `opts`: `key`,
+  the work when the handoff is that of its assignment (WK19). A work another key holds, or given to another agent, is left as it is (WK21). `opts`: `key`,
   `key_id` and `available`.
   """
   alias Tejente.Knowledge.Handoffs.Application.Support
@@ -50,8 +50,8 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
   end
 
   # Taking a handoff anchored to a work moves it from `open` to `in_progress` when the one who takes it is
-  # an assignee (WK8, request 17), and the key claims it (WK19). The handoff of the assignment also claims a
-  # work already in progress that nobody holds. Nothing else changes: not another state, not another person.
+  # an assignee (WK8, request 17). With the handoff of the assignment, the key also claims it (WK19), also
+  # when it is already in progress. Nothing else changes: not another state, not another person.
   defp progress_work(d, ctx, tx, actor, %{anchor: %{type: :work, id: id}} = handoff, key, offered) do
     now = Context.now(d)
 
@@ -59,7 +59,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
          true <- Work.assignee?(work, actor.id),
          true <- Work.may_take?(work, actor.id, key, now, offered),
          {:ok, moved} <- progressed(work, actor, handoff, now) do
-      claimed = Work.claim(moved, actor.id, key, now, moved.state != work.state)
+      claimed = claimed(moved, actor, handoff, key, now, offered, moved.state != work.state)
 
       if claimed != work do
         :ok = d.work.save(tx, claimed)
@@ -89,16 +89,17 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
         "Acuse de recibo del handoff #{handoff.id}"
       )
 
-  defp progressed(%Work{state: :in_progress} = work, actor, handoff, _now) do
-    assignment = Enum.find(work.assignees, &(&1.id == actor.id))
-
-    if handoff.sender == assignment.by and
-         DateTime.compare(handoff.created_at, assignment.at) != :lt,
-       do: {:ok, work},
-       else: :unrelated
-  end
+  defp progressed(%Work{state: :in_progress} = work, _actor, _handoff, _now), do: {:ok, work}
 
   defp progressed(_work, _actor, _handoff, _now), do: :unrelated
+
+  defp claimed(work, actor, handoff, key, now, offered, moved?) do
+    assignment = Enum.find(work.assignees, &(&1.id == actor.id))
+
+    if Work.assignment?(handoff, work.id, actor.id, assignment),
+      do: Work.claim(work, actor.id, key, now, offered, moved?),
+      else: work
+  end
 
   # A claim changes what keys may take: told to the prepared trays (PN20).
   defp claim_changed(%{trays: trays}, tx, %{claim: before}, %{claim: claim})
