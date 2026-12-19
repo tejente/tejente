@@ -279,7 +279,11 @@ defmodule TejenteWeb.WorkLive do
       }
       |> put(:claim, claim(form))
 
-    case Net.write(socket, :work_write, &Close.run/3, cmd) do
+    opts = %{decide: Net.can?(socket, :claim_decide)}
+    close = &Close.run(&1, &2, &3, opts)
+    cmd = put(cmd, :branch, form["branch"])
+
+    case Net.write(socket, :work_write, close, cmd) do
       {:ok, _} ->
         {:noreply,
          socket
@@ -797,9 +801,11 @@ defmodule TejenteWeb.WorkLive do
           <WorkView.state_mark state={@work.state} />
         </Cajetin.strip_cell>
         <Cajetin.strip_cell label={gettext("Responsible")}>
-          {if @work.assignees == [],
-            do: gettext("unassigned"),
-            else: Enum.join(@work.assignees, ", ")}
+          {cond do
+            @work.assignees != [] -> Enum.join(@work.assignees, ", ")
+            @work[:role] -> gettext("for %{role}", role: @work.role)
+            true -> gettext("unassigned")
+          end}
         </Cajetin.strip_cell>
         <Cajetin.strip_cell label={gettext("Priority")}>
           <WorkView.priority_mark priority={@work.priority} />
@@ -999,6 +1005,19 @@ defmodule TejenteWeb.WorkLive do
                   class="cj-choice"
                 >
                   <input type="radio" name="close[outcome]" value={o} checked={o == :done} /> {text}
+                </label>
+              </fieldset>
+              <fieldset
+                :if={@work[:case] && @work.case.branches != []}
+                class="cj-choice-group"
+                id="close-branch"
+              >
+                <legend>{gettext("Answer of the phase (only if it is done)")}</legend>
+                <label
+                  :for={{b, text} <- [yes: gettext("Yes"), no: gettext("No")]}
+                  class="cj-choice"
+                >
+                  <input type="radio" name="close[branch]" value={b} /> {text}
                 </label>
               </fieldset>
               <Cajetin.field

@@ -64,6 +64,15 @@ defmodule TejenteWeb.Mcp.Work do
     end
   end
 
+  # Closing a phase that needs approval asks whether this key may decide (ADR-081).
+  defp options(session, Close, _cmd),
+    do:
+      Map.put(
+        Handoff.options(session),
+        :decide,
+        ToolKit.allowed?(session, "knowledge.claim.decide")
+      )
+
   # Starting a work given to an agent asks whether that agent is still offered, also when the caller is another
   # person: the ids every member offers.
   defp options(

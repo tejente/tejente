@@ -2,8 +2,11 @@ defmodule TejenteWeb.WorkLiveTest do
   # WK13–WK15 (request 17, mock-up design/work-mockup.html): the web of the work.
   use TejenteWeb.Test.ConnCase, async: false
 
+  alias Tejente.Knowledge.Cases.Application.{Get, Start}
+  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Handoffs.Application.{Inbox, Reply, Send}
   alias Tejente.Knowledge.Work.Application.{Create, Update}
+  alias Tejente.Knowledge.Workflows.Application.Propose
   alias TejenteWeb.Test.WebHelpers
 
   setup %{conn: conn} do
@@ -342,6 +345,62 @@ defmodule TejenteWeb.WorkLiveTest do
       {:ok, _, html} = live(owner, "/n/estudio/work/#{id}")
       assert html =~ "Título nuevo"
       assert html =~ "baja"
+    end
+
+    test "WF14 WF16 the web closes an approval phase of a case with its answer", %{owner: owner} do
+      deps = WebHelpers.deps("estudio")
+
+      {:ok, created} =
+        Propose.run(deps, "marta", %{
+          request_id: "wf-web",
+          area: "projects",
+          name: "Ofertas",
+          phases: [
+            %{
+              name: "Review",
+              responsible: %{person: "marta"},
+              closes: "Is it good?",
+              work_title: "Review {case}",
+              requires_approval: true,
+              branches: [%{answer: "yes"}, %{answer: "no"}]
+            }
+          ]
+        })
+
+      {:ok, _} =
+        Decide.run(deps, "marta", %{
+          request_id: "dec-web",
+          ids: [created.version_id],
+          action: :approve
+        })
+
+      {:ok, %{work_id: id, case_id: case_id}} =
+        Start.run(WebHelpers.deps("estudio"), "marta", %{
+          request_id: "case-web",
+          area: "projects",
+          name: "Acme"
+        })
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      view |> element("#work-actions button", "Cerrar") |> render_click()
+      assert has_element?(view, "#close-branch", "Sí")
+
+      view
+      |> form("#close-form",
+        close: %{
+          outcome: "done",
+          branch: "yes",
+          reason: "Vale",
+          claim_text: "",
+          claim_source: ""
+        }
+      )
+      |> render_submit()
+
+      assert has_element?(view, "#work-detail [data-work-state=done]")
+
+      assert {:ok, %{state: :done, steps: [%{approved_by: "marta"}]}} =
+               Get.run(WebHelpers.deps("estudio"), "marta", %{id: case_id})
     end
 
     test "WK14 starts, blocks (with a reason) and closes a work, leaving the history", %{

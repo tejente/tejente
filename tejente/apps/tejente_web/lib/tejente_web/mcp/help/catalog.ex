@@ -827,6 +827,58 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
             "id" => "workflow_<id>",
             "reason" => "We work differently now."
           }
+        ),
+        act(
+          "case-start",
+          "Start a case on the approved workflow of an area (area or id): it creates the work of the first phase. {case} in the titles is its name.",
+          ~w(action requestId name),
+          ~w(area id),
+          %{"action" => "case-start", "requestId" => @rid, "area" => "sales", "name" => "Acme"}
+        ),
+        act(
+          "case-get",
+          "One case: every phase it reached, its work, who has it, who closed and approved it and how long it took.",
+          ~w(action id),
+          [],
+          %{"action" => "case-get", "id" => "case_<id>"}
+        ),
+        act(
+          "case-search",
+          "The cases of the areas you see, newest first.",
+          ["action"],
+          ~w(area id states text limit cursor),
+          %{"action" => "case-search", "states" => ["open"]}
+        ),
+        act(
+          "status",
+          "Where the cases of each workflow stand: open, done, cancelled, stalled and the open ones by phase.",
+          ["action"],
+          ~w(area),
+          %{"action" => "status"}
+        ),
+        act(
+          "case-attach",
+          "Hang a claim, custody document or pointer you see from an open case.",
+          ~w(action requestId id target),
+          [],
+          %{
+            "action" => "case-attach",
+            "requestId" => @rid,
+            "id" => "case_<id>",
+            "target" => %{"type" => "claim", "id" => "claim_<id>"}
+          }
+        ),
+        act(
+          "case-cancel",
+          "Who started the case or the owner of the area ends it, with a reason: its open works are closed.",
+          ~w(action requestId id reason),
+          [],
+          %{
+            "action" => "case-cancel",
+            "requestId" => @rid,
+            "id" => "case_<id>",
+            "reason" => "The client left."
+          }
         )
       ],
       rules: [
@@ -837,7 +889,11 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
         "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
         "Only one version waits at a time.",
-        "A workflow of an area you do not see does not exist for you."
+        "A workflow of an area you do not see does not exist for you.",
+        "A case follows the version it was born with. Close each phase with work close (branch yes or no where it asks); rejected or obsolete leaves the case on that phase.",
+        "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
+        "If the next responsible cannot see the area, the case is stalled and the owner of the area is told: it can only be cancelled.",
+        "case-start, case-attach and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
       ],
       errors: [
         {"Approving with workflow", "The owner uses decide with ids [\"wfv_<id>\"]."},
@@ -1134,7 +1190,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           "close",
           "Close as done, rejected or obsolete.",
           ~w(action requestId id outcome reason),
-          ~w(claimId claim),
+          ~w(claimId claim branch),
           %{
             "action" => "close",
             "requestId" => @rid,
@@ -1149,7 +1205,9 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "agent (name or id, see member list) needs exactly one assignee in the call; a new agent sends a new handoff.",
         "state in_progress (or acknowledging the assignment) claims the work for your key for leaseMinutes; your updates renew it.",
         "While another key holds it you cannot change its state, close it or take it: the refusal says who and until when.",
-        "Never put secrets in a work."
+        "Never put secrets in a work.",
+        "A work of a case (see workflow) closes its phase: give branch yes or no when work get says case.branches, and use a key that may decide when it says requiresApproval.",
+        "A work for a role has no assignee: a holder of the role takes it with update state in_progress, and open gives it back to the role."
       ],
       errors: [
         {"Sending workId", "id names the work."},

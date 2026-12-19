@@ -2,7 +2,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   @moduledoc """
   The networks of simulation of the no-leak battery (SPRINT-034), made by the test that uses them, never a real
   one: the areas, what is in each of them (claims, entity, pointer, work, gaps, document, skill, handoff,
-  subscription, workflow, questions asked) and every call of every MCP tool an actor without access makes against them.
+  subscription, workflow, case, questions asked) and every call of every MCP tool an actor without access makes against them.
 
   A new tool of the server has to be added to `calls/1`: the battery compares its list with `tools/list`.
   """
@@ -297,6 +297,14 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       "action" => "approve"
     })
 
+    a_case =
+      boss.("workflow", %{
+        "action" => "case-start",
+        "requestId" => rid(),
+        "area" => area,
+        "name" => "#{word} client"
+      })
+
     # a disputed claim would open no door, so only the hidden zones hold a dispute
     w =
       if zone in [:fin, :nom] do
@@ -325,6 +333,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> put(zone, "sub", subscription["subscriptionId"])
     |> put(zone, "workflow", workflow["workflowId"])
     |> put(zone, "wfv", workflow["versionId"])
+    |> put(zone, "case", a_case["caseId"])
+    |> put(zone, "casework", a_case["workId"])
   end
 
   # --- what an actor without access calls ---------------------------------------
@@ -342,7 +352,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "sub" => "subscription",
     "dispute" => "dispute",
     "workflow" => "workflow",
-    "wfv" => "wfv"
+    "wfv" => "wfv",
+    "case" => "case",
+    "casework" => "work"
   }
 
   @doc """
@@ -469,6 +481,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow get #{area}", "workflow", %{"action" => "get", "id" => id.("workflow")}},
       {"workflow get area #{area}", "workflow", %{"action" => "get", "area" => area}},
       {"workflow list #{area}", "workflow", %{"action" => "list", "area" => area}},
+      {"workflow case-get #{area}", "workflow", %{"action" => "case-get", "id" => id.("case")}},
+      {"workflow case-search #{area}", "workflow", %{"action" => "case-search", "area" => area}},
+      {"workflow case-search of #{area}", "workflow",
+       %{"action" => "case-search", "id" => id.("workflow")}},
+      {"workflow status #{area}", "workflow", %{"action" => "status", "area" => area}},
+      {"work get phase #{area}", "work", %{"action" => "get", "id" => id.("casework")}},
       {"skill list #{area}", "skill", %{"action" => "list", "area" => area}},
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
       {"skill install #{area}", "skill",
@@ -727,6 +745,26 @@ defmodule TejenteWeb.Test.NoLeakWorld do
        w.(%{"action" => "archive", "id" => id.("workflow"), "reason" => "Gone."})},
       {"decide workflow #{area}", "decide", w.(%{"ids" => [id.("wfv")], "action" => "approve"})},
       {"history workflow #{area}", "history", %{"id" => id.("workflow")}},
+      {"history case #{area}", "history", %{"id" => id.("case")}},
+      {"workflow case-start in #{area}", "workflow",
+       w.(%{"action" => "case-start", "area" => area, "name" => "n"})},
+      {"workflow case-start of #{area}", "workflow",
+       w.(%{"action" => "case-start", "id" => id.("workflow"), "name" => "n"})},
+      {"workflow case-attach #{area}", "workflow",
+       w.(%{
+         "action" => "case-attach",
+         "id" => id.("case"),
+         "target" => %{"type" => "claim", "id" => id.("claim")}
+       })},
+      {"workflow case-cancel #{area}", "workflow",
+       w.(%{"action" => "case-cancel", "id" => id.("case"), "reason" => "Gone."})},
+      {"work close phase #{area}", "work",
+       w.(%{
+         "action" => "close",
+         "id" => id.("casework"),
+         "outcome" => "done",
+         "reason" => "Done."
+       })},
       {"custody deposit into #{area}", "custody",
        w.(%{"action" => "deposit", "area" => area, "name" => "a.md", "text" => "hello"})},
       {"custody share #{area}", "custody",

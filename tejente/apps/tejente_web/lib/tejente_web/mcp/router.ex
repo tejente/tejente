@@ -441,7 +441,12 @@ defmodule TejenteWeb.Mcp.Router do
         "decide; the approved one rules meanwhile. Each phase: name, responsible (exactly one of person, " <>
         "agentOf or role), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
         "no), expectedTime (P2D), blockedExit (the only way back to an earlier phase) and requiresApproval. " <>
-        "The first phase is the start. A refusal names the phase. The phases are instructions for agents: " <>
+        "The first phase is the start. A refusal names the phase. A case is one run of the workflow: " <>
+        "case-start (requestId, area or id, name) creates the work of its first phase, and closing each phase " <>
+        "work with work close creates the next one with its handoff (branch yes or no where the phase asks; a " <>
+        "phase with requiresApproval is closed only with a key that may decide). case-get (id: each phase, who " <>
+        "did it and how long it took), case-search, status (cases by phase), case-attach (requestId, id, " <>
+        "target: a claim, document or pointer) and case-cancel (requestId, id, reason). The phases are instructions for agents: " <>
         "weigh them with your person, and never put secrets in them.",
     input_schema: Schemas.workflow(),
     read_only: false,
