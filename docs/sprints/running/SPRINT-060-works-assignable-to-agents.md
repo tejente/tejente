@@ -120,8 +120,8 @@ cd tejente && mix format --check-formatted && scripts/verify.sh
 - What must not be touched under any circumstances: production, deployment configuration, real networks.
 - Migrations, schema or public API changes: no database migration expected (works are stored as data);
   MCP gains optional fields only. Rollback: the previous release decodes works with `struct!`, which refuses
-  unknown fields, so first remove `claim` and `lease_minutes` from `knowledge.work_items.data`, then revert
-  the PR.
+  unknown keys. Stop the new release, remove `claim` and `lease_minutes` from `knowledge.work_items.data`, and only
+  then start the old one.
 
 ## Registro de ejecución
 
@@ -139,3 +139,5 @@ cd tejente && mix format --check-formatted && scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-19T22:19:08+01:00
 - Branch: sprint/sprint-060-works-assignable-to-agents
+- Review: first pass 1 blocker (claim of a never-offered key); fixed in a88c402; second pass no blockers.
+- Decisions (brain-fra): a non-holder agent cannot reassign and take in one call; an expired lease is not revived by an edit; only the assignment handoff claims on ack.
