@@ -50,11 +50,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     :ok = Context.writable_area!(d, area)
     :ok = Support.require_manager!(d, actor, seen)
 
-    assigning = List.wrap(cmd[:assign]) ++ List.wrap(cmd[:unassign]) != []
-
-    if assigning and not Support.assigner?(d, actor, seen),
-      do: Context.fail!(:forbidden, "Only the author and the owner of the area assign work")
-
+    :ok = may_assign!(d, actor, seen, cmd)
     changes = changes!(d, actor, area, cmd)
     assign = Support.assignees!(d, cmd[:assign])
     agent = Support.agent!(cmd[:agent], assign)
@@ -78,17 +74,11 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       if cmd[:state], do: :ok = Support.free!(work, actor.id, caller, now, available)
       {work, moved?} = move(work, cmd[:state], actor.id, now, reason)
       held = work.claim
-
-      work =
-        if to_string(cmd[:state]) == "in_progress" do
-          :ok = Support.not_reserved!(work, actor.id, caller, available)
-          Work.claim(work, actor.id, caller, now)
-        else
-          Work.renew(work, caller, now)
-        end
+      take? = to_string(cmd[:state]) == "in_progress"
+      work = hold(work, actor.id, caller, now, %{take?: take?, moved?: moved?, keys: available})
 
       :ok = d.work.save(tx, work)
-      if work.claim != seen.claim, do: :ok = Support.claim_changed(d, tx)
+      :ok = tell_claim(d, tx, seen.claim, work.claim)
       events(ctx, tx, work, %{added: added, removed: removed, moved?: moved?, reason: reason})
 
       result = %{
@@ -98,17 +88,39 @@ defmodule Tejente.Knowledge.Work.Application.Update do
             if(relinked?, do: [:links], else: []) ++
             if(moved?, do: [:state], else: []) ++
             if(reassigned != [], do: [:agent], else: []) ++
-            if(new_holder?(held, work.claim), do: [:claim], else: []),
+            if(not moved? and new_holder?(held, work.claim), do: [:claim], else: []),
         added: added,
         removed: removed
       }
 
-      result = if reassigned == [], do: result, else: Map.put(result, :reassigned, reassigned)
+      result = with_reassigned(result, reassigned)
 
       :ok = d.idempotency.save(tx, key, result)
       result
     end)
   end
+
+  defp may_assign!(d, actor, work, cmd) do
+    assigning = List.wrap(cmd[:assign]) ++ List.wrap(cmd[:unassign]) != []
+
+    if assigning and not Support.assigner?(d, actor, work),
+      do: Context.fail!(:forbidden, "Only the author and the owner of the area assign work"),
+      else: :ok
+  end
+
+  defp tell_claim(_d, _tx, claim, claim), do: :ok
+  defp tell_claim(d, tx, _before, _after), do: Support.claim_changed(d, tx)
+
+  defp with_reassigned(result, []), do: result
+  defp with_reassigned(result, reassigned), do: Map.put(result, :reassigned, reassigned)
+
+  # Asking for `in_progress` takes the work; any other update of the holder renews its lease.
+  defp hold(work, actor_id, caller, now, %{take?: true} = ask) do
+    :ok = Support.not_reserved!(work, actor_id, caller, ask.keys)
+    Work.claim(work, actor_id, caller, now, ask.moved?)
+  end
+
+  defp hold(work, _actor_id, caller, now, _ask), do: Work.renew(work, caller, now)
 
   defp reassign(work, _ids, nil, _by, _at), do: {work, []}
   defp reassign(work, [], _agent, _by, _at), do: {work, []}

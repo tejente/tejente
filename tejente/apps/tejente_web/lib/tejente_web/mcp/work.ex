@@ -7,8 +7,8 @@ defmodule TejenteWeb.Mcp.Work do
   the knowledge context never calls the identity one.
   """
   alias Tejente.Knowledge.Shared.Application.Permissions
-  alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
   alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
   alias TejenteWeb.Directory
   alias TejenteWeb.Mcp.{Handoff, ToolKit}
 

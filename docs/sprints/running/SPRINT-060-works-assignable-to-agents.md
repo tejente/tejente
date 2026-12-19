@@ -88,22 +88,22 @@ Today an assignee is a member (`Work.Domain.Work`, `assignees: [%{id, at, by}]`)
 
 ## Criterios de aceptación
 
-- [ ] With two keys A and B of one person, a work created with `agent: A` is in A's `pending` and not in
+- [x] With two keys A and B of one person, a work created with `agent: A` is in A's `pending` and not in
       B's; `work get` with B shows the assignee with agent A — MCP test.
-- [ ] B's `work update state=in_progress` and `work close` on that work are refused while A holds it, naming
+- [x] B's `work update state=in_progress` and `work close` on that work are refused while A holds it, naming
       A and the expiry — MCP test.
-- [ ] With no agent assigned, the first of A or B to start the work claims it; it leaves the other's
+- [x] With no agent assigned, the first of A or B to start the work claims it; it leaves the other's
       `pending` and the other is refused — MCP test.
-- [ ] After the lease expires (test clock) the work returns to the other eligible key's `pending`, both from
+- [x] After the lease expires (test clock) the work returns to the other eligible key's `pending`, both from
       the prepared tray and from a direct read, and that key can claim it — tests.
-- [ ] Acknowledging the assignment handoff claims the work for the acknowledging key — test.
-- [ ] An update by the holder moves the expiry forward; `open`, `blocked`, close and unassign clear the
+- [x] Acknowledging the assignment handoff claims the work for the acknowledging key — test.
+- [x] An update by the holder moves the expiry forward; `open`, `blocked`, close and unassign clear the
       claim — domain tests.
-- [ ] `leaseMinutes` defaults to 60, is honoured when set and is refused outside 5..10080 — test.
-- [ ] The assignment handoff waits only for the assigned agent — test.
-- [ ] `member get` answers `agentRefs` whose ids are accepted as `agent` — test.
-- [ ] A work stored before this sprint loads, lists and can be claimed — test.
-- [ ] A person on the web can move or close a claimed work — LiveView test.
+- [x] `leaseMinutes` defaults to 60, is honoured when set and is refused outside 5..10080 — test.
+- [x] The assignment handoff waits only for the assigned agent — test.
+- [x] `member get` answers `agentRefs` whose ids are accepted as `agent` — test.
+- [x] A work stored before this sprint loads, lists and can be claimed — test.
+- [x] A person on the web can move or close a claimed work — LiveView test.
 
 ## Verificación
 

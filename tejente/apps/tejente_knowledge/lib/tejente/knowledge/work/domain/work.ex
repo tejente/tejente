@@ -151,11 +151,11 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
         is_nil(reserved_for(work, actor_id, key, available))
 
   @doc """
-  The key takes the work, or renews what it holds. The caller has checked `may_take?/5`. Only a new holder
-  is written in the history.
+  The key takes the work, or renews what it holds. The caller has checked `may_take?/5`. A new holder is
+  written in the history, unless it takes it by moving it (`moved?`): the change of state says who and when.
   """
-  @spec claim(t(), String.t(), map(), DateTime.t()) :: t()
-  def claim(%__MODULE__{} = work, actor_id, key, now) do
+  @spec claim(t(), String.t(), map(), DateTime.t(), boolean()) :: t()
+  def claim(%__MODULE__{} = work, actor_id, key, now, moved? \\ false) do
     cond do
       web?(key) ->
         work
@@ -173,9 +173,15 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
           expires_at: expires_at
         }
 
-        detail = %{key: key.name, until: expires_at}
-        touch(%{work | claim: claim}, now, entry(now, actor_id, :claimed, detail, nil))
+        taken(%{work | claim: claim}, moved?, actor_id, now)
     end
+  end
+
+  defp taken(work, true, _actor_id, now), do: %{work | updated_at: now}
+
+  defp taken(work, false, actor_id, now) do
+    detail = %{key: work.claim.key, until: work.claim.expires_at}
+    touch(work, now, entry(now, actor_id, :claimed, detail, nil))
   end
 
   @doc "Moves the expiry forward when this key is the holder. Leaves no trace: nothing of the work changed."

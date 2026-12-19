@@ -24,7 +24,7 @@ defmodule TejenteWeb.Mcp.MemberToolTest do
   @cards ~w(networks.role.read networks.role.write)
   @now ~U[2026-12-18 10:00:00Z]
 
-  @directory_keys ~w(actorId agents kind name roles)
+  @directory_keys ~w(actorId agentRefs agents kind name roles)
   @secret ~r/userId|user_id|tokenHash|token_hash|passwordHash|"token"|"hash"/
 
   @admin_only [

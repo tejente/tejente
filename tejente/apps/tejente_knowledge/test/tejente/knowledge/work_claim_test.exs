@@ -160,7 +160,7 @@ defmodule Tejente.Knowledge.WorkClaimTest do
     test "WK20 the holder is named to the others, who cannot move or close it; editing text is free" do
       w = world()
       id = created(w)
-      assert {:ok, %{changed: [:state, :claim]}} = start(w, id, @a)
+      assert {:ok, %{changed: [:state]}} = start(w, id, @a)
 
       for attempt <- [start(w, id, @b), update(w, id, %{state: :open}, @b), close(w, id, @b)] do
         assert {:error, %{code: :work_claimed, message: message}} = attempt
@@ -170,7 +170,8 @@ defmodule Tejente.Knowledge.WorkClaimTest do
 
       assert {:ok, _} = update(w, id, %{title: "Otro texto"}, @b)
       assert %{claim: %{agent: "agent-a", by: "ana"}, state: :in_progress} = get(w, id)
-      assert [%{kind: :claimed, detail: %{key: "agent-a"}} | _] = claims_in_history(w, id)
+      # the change of state says who took it
+      assert claims_in_history(w, id) == []
     end
 
     test "WK19 an update of the holder moves the expiry forward, the others' do not" do
@@ -304,6 +305,7 @@ defmodule Tejente.Knowledge.WorkClaimTest do
       assert {:work, id} in tray(w, @b)
 
       assert {:ok, %{changed: [:claim]}} = start(w, id, @b)
+      assert [%{detail: %{key: "agent-b"}}] = claims_in_history(w, id)
       assert get(w, id).claim.agent == "agent-b"
       assert {:error, %{code: :work_claimed}} = start(w, id, @a)
     end

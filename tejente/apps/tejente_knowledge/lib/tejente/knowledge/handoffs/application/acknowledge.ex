@@ -59,7 +59,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
          true <- Work.assignee?(work, actor.id),
          true <- Work.may_take?(work, actor.id, key, now, offered),
          {:ok, moved} <- progressed(work, actor, handoff, now) do
-      claimed = Work.claim(moved, actor.id, key, now)
+      claimed = Work.claim(moved, actor.id, key, now, moved.state != work.state)
 
       if claimed != work do
         :ok = d.work.save(tx, claimed)
