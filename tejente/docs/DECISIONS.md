@@ -2461,6 +2461,9 @@ catalog, held by a member or named by an area), with the catalog of the network 
 tool is `workflow` (`list`, `get`, `create`, `update`, `archive`), with its own capabilities, and `pending` gains
 a source. A workflow chains plain works and does not replace them: cases, works and the advance are SPRINT-062.
 
-**Consequences.** Two ways of working in an area need two subareas. A version already approved is not checked
+**Consequences.** The two capabilities are implicit for every person and part of the `read` and `write` presets
+(`workflow.read` in both, `workflow.write` in `write`): a stored API key keeps its list and does not gain them, while a
+`full` key and an existing OAuth `read` or `write` connection do, with no new consent. Two ways of working in an
+area need two subareas. A version already approved is not checked
 again: a responsible who later leaves stays named until the next version, which is refused until it is fixed.
 Events carry the name and the version number, never the phases.
