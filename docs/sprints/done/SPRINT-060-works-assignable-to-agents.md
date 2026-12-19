@@ -2,7 +2,7 @@
 id: SPRINT-060
 title: "Works assignable to agents: person plus optional agent, and a claim with a lease"
 slug: works-assignable-to-agents
-status: running
+status: done
 priority: 90
 created_at: 2026-12-19
 depends_on: []
@@ -141,3 +141,5 @@ cd tejente && mix format --check-formatted && scripts/verify.sh
 - Branch: sprint/sprint-060-works-assignable-to-agents
 - Review: first pass 1 blocker (claim of a never-offered key); fixed in a88c402; second pass no blockers.
 - Decisions (brain-fra): a non-holder agent cannot reassign and take in one call; an expired lease is not revived by an edit; only the assignment handoff claims on ack.
+- PR: https://github.com/tejente/tejente/pull/1
+- End: 2026-12-19T23:04:28+01:00
