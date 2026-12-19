@@ -6,6 +6,13 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  # Release Please calls this when it creates a release: a tag made with GITHUB_TOKEN triggers no workflow.
+  workflow_call:
+    inputs:
+      version:
+        description: "Release tag (vX.Y.Z)"
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -37,9 +44,13 @@ jobs:
         id: tags
         env:
           SHORT_SHA: ${{ github.sha }}
+          RELEASE: ${{ inputs.version }}
         run: |
           short="${SHORT_SHA::7}"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+          if [ -n "$RELEASE" ]; then
+            echo "version=${RELEASE}" >> "$GITHUB_OUTPUT"
+            echo "tags=${IMAGE}:${RELEASE},${IMAGE}:latest,${IMAGE}:sha-${short}" >> "$GITHUB_OUTPUT"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
             echo "tags=${IMAGE}:${GITHUB_REF_NAME},${IMAGE}:sha-${short}" >> "$GITHUB_OUTPUT"
           else

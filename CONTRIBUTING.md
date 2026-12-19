@@ -8,7 +8,7 @@ The application lives in `tejente/`. Architecture and Elixir conventions are in
 | Branch | Role |
 | ------ | ---- |
 | `dev`  | Integration branch. Branch from `origin/dev` and merge back through a pull request. |
-| `main` | Release branch. It only moves through the release pull request `dev → main`, managed by Release Please. |
+| `main` | Release branch. It only receives pull requests from `dev` and the release pull request of Release Please ([how to release](docs/release-methodology.md)). |
 
 Name branches `feat/<topic>`, `fix/<topic>` or `docs/<topic>`; sprint branches are `sprint/<id>-<slug>`.
 Before opening a pull request, run `scripts/verify.sh` inside `tejente/` with the database up.
