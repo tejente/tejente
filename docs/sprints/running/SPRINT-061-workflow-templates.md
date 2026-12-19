@@ -2,7 +2,7 @@
 id: SPRINT-061
 title: "Workflow templates: the phases of an area, approved by its owner"
 slug: workflow-templates
-status: queue
+status: running
 priority: 80
 created_at: 2026-12-19
 depends_on: [SPRINT-060]
@@ -104,3 +104,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-19T23:09:54+01:00
+- Branch: sprint/sprint-061-workflow-templates
