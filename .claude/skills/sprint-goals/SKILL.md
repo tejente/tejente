@@ -295,15 +295,18 @@ orphaned.
      `sprint.py finish <id> --pr <url>` and commit/push that move in the same
      PR.
   2. Wait for CI to be green again.
-  3. Enable the merge: `gh pr merge --auto --squash --delete-branch`.
-  4. Wait for the PR to be merged (`gh pr view <url> --json state,mergeCommit`).
+  3. Merge it yourself:
+     `gh pr merge <url> --squash --delete-branch --match-head-commit <sha>`.
+     Do not use `--auto` (not available in this repository) nor `--admin`, and
+     never merge with a failed, pending or missing check.
+  4. Check that the PR is merged (`gh pr view <url> --json state,mergeCommit`).
   5. Remove the worktree (only if it is clean; if it has uncommitted changes,
      do not delete it), update the base branch by fast-forward and check that
      the sprint is in `docs/sprints/done/` on the base branch.
 - If `auto_merge: false`: move the sprint to `done/` on the sprint branch and
   commit/push in the PR, leave the PR open and green, close the chain with
   `sprint_goals.py close --reason "auto_merge_false: PR <url> ready for human review"`
-  and finish by telling the user. Do not enable the merge.
+  and finish by telling the user. Do not merge it.
 - Always paste the evidence: output of `gh pr view ...` and of
   `sprint.py status` showing the sprint in `done/`.
 
