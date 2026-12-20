@@ -25,13 +25,17 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
   ]
 
   @mb 1_000_000
-  # until custody takes a file in chunks (SPRINT-074)
-  @custody_ceiling_mb 100
+  # a file above the part size goes in parts (ADR-092); a part is one request, and Cloudflare takes 100 MB
+  @custody_ceiling_mb 1024
+  @chunk_ceiling_mb 100
   @custody [
     default_mb: {"TEJENTE_CUSTODY_DEFAULT_MB", 25},
     max_mb: {"TEJENTE_CUSTODY_MAX_MB", 25},
     upload_link_seconds: {"TEJENTE_UPLOAD_LINK_SECONDS", 1800},
-    download_link_seconds: {"TEJENTE_DOWNLOAD_LINK_SECONDS", 900}
+    download_link_seconds: {"TEJENTE_DOWNLOAD_LINK_SECONDS", 900},
+    chunk_mb: {"TEJENTE_CUSTODY_CHUNK_MB", 25},
+    concurrent_transfers: {"TEJENTE_CUSTODY_CONCURRENT_TRANSFERS", 2},
+    chunked_link_seconds: {"TEJENTE_CHUNKED_LINK_SECONDS", 7200}
   ]
 
   @doc "The variables `custody/1` reads."
@@ -46,13 +50,17 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
   def custody(env) do
     with {:ok, values} <- positive_numbers(env),
          :ok <- within_ceiling(values.max_mb),
+         :ok <- chunk_within_ceiling(values.chunk_mb),
          :ok <- default_within_max(values.default_mb, values.max_mb) do
       {:ok,
        %{
          default_bytes: values.default_mb * @mb,
          max_bytes: values.max_mb * @mb,
          upload_link_seconds: values.upload_link_seconds,
-         download_link_seconds: values.download_link_seconds
+         download_link_seconds: values.download_link_seconds,
+         chunk_bytes: values.chunk_mb * @mb,
+         concurrent_transfers: values.concurrent_transfers,
+         chunked_link_seconds: values.chunked_link_seconds
        }}
     end
   end
@@ -70,6 +78,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
 
   defp within_ceiling(_max_mb),
     do: {:error, "TEJENTE_CUSTODY_MAX_MB must be at most #{@custody_ceiling_mb}"}
+
+  defp chunk_within_ceiling(chunk_mb) when chunk_mb <= @chunk_ceiling_mb, do: :ok
+
+  defp chunk_within_ceiling(_chunk_mb),
+    do: {:error, "TEJENTE_CUSTODY_CHUNK_MB must be at most #{@chunk_ceiling_mb}"}
 
   defp default_within_max(default_mb, max_mb) when default_mb <= max_mb, do: :ok
 

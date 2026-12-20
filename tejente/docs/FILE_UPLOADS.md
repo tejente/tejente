@@ -33,9 +33,12 @@ a default above the maximum, and says which variable it is.
 | Variable | Default | What it sets |
 |---|---|---|
 | `TEJENTE_CUSTODY_DEFAULT_MB` | 25 | Largest file, in MB, of an area that states no limit |
-| `TEJENTE_CUSTODY_MAX_MB` | 25 | Largest file, in MB, of any area (at most 100) |
+| `TEJENTE_CUSTODY_MAX_MB` | 25 | Largest file, in MB, of any area (at most 1024) |
 | `TEJENTE_UPLOAD_LINK_SECONDS` | 1800 | Life of an upload link |
 | `TEJENTE_DOWNLOAD_LINK_SECONDS` | 900 | Life of a download link |
+| `TEJENTE_CUSTODY_CHUNK_MB` | 25 | Part size, in MB (at most 100): a file above it goes up in parts |
+| `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` | 2 | Large transfers (parts, completions, large downloads) at once |
+| `TEJENTE_CHUNKED_LINK_SECONDS` | 7200 | Life of the link of the parts of a file |
 
 Also needed to keep files: `TEJENTE_VAULT_DIR` (where they are written, encrypted), `TEJENTE_VAULT_KEY` (lose it
 and every file is unreadable) and `TEJENTE_PUBLIC_URL` (the address the links are built with).

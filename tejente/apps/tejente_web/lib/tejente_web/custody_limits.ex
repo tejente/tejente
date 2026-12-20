@@ -9,6 +9,14 @@ defmodule TejenteWeb.CustodyLimits do
   @spec max_bytes() :: pos_integer()
   def max_bytes, do: Deps.default_config().custody_max_bytes
 
+  @doc "The part size: a file above it goes in parts (`TEJENTE_CUSTODY_CHUNK_MB`, ADR-092)."
+  @spec chunk_bytes() :: pos_integer()
+  def chunk_bytes, do: Deps.default_config().custody_chunk_bytes
+
+  @doc "How many large transfers may run at once (`TEJENTE_CUSTODY_CONCURRENT_TRANSFERS`)."
+  @spec concurrent_transfers() :: pos_integer()
+  def concurrent_transfers, do: Deps.default_config().custody_concurrent_transfers
+
   @doc "How to get an upload link, to end a refusal with."
   @spec by_link() :: String.t()
   def by_link do

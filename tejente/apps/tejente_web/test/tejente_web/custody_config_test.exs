@@ -39,11 +39,14 @@ defmodule TejenteWeb.CustodyConfigTest do
     links = config[:tejente_web][SignedLinks]
 
     {overrides[:custody_default_bytes], overrides[:custody_max_bytes], links[:upload_seconds],
-     links[:download_seconds]}
+     links[:download_seconds], overrides[:custody_chunk_bytes],
+     overrides[:custody_concurrent_transfers], links[:chunked_seconds],
+     overrides[:custody_stage_seconds]}
   end
 
   test "CU10 CU13 CU6 a start with no variables takes the defaults" do
-    assert custody(start(%{}, :dev)) == {25_000_000, 25_000_000, 1800, 900}
+    assert custody(start(%{}, :dev)) ==
+             {25_000_000, 25_000_000, 1800, 900, 25_000_000, 2, 7200, 7200}
   end
 
   test "CU10 CU13 CU6 each variable changes its value at start, in development and in a release" do
@@ -51,12 +54,16 @@ defmodule TejenteWeb.CustodyConfigTest do
       "TEJENTE_CUSTODY_DEFAULT_MB" => "7",
       "TEJENTE_CUSTODY_MAX_MB" => "90",
       "TEJENTE_UPLOAD_LINK_SECONDS" => "61",
-      "TEJENTE_DOWNLOAD_LINK_SECONDS" => "62"
+      "TEJENTE_DOWNLOAD_LINK_SECONDS" => "62",
+      "TEJENTE_CUSTODY_CHUNK_MB" => "9",
+      "TEJENTE_CUSTODY_CONCURRENT_TRANSFERS" => "3",
+      "TEJENTE_CHUNKED_LINK_SECONDS" => "63"
     }
 
-    assert custody(start(vars, :dev)) == {7_000_000, 90_000_000, 61, 62}
+    expected = {7_000_000, 90_000_000, 61, 62, 9_000_000, 3, 63, 63}
+    assert custody(start(vars, :dev)) == expected
     release = start(vars, :prod)
-    assert custody(release) == {7_000_000, 90_000_000, 61, 62}
+    assert custody(release) == expected
     # the other overrides of a release are still there
     assert release[:tejente_knowledge][:overrides][:handoff_per_hour] == 30
   end
@@ -68,7 +75,7 @@ defmodule TejenteWeb.CustodyConfigTest do
     end
 
     for vars <- [
-          %{"TEJENTE_CUSTODY_MAX_MB" => "101"},
+          %{"TEJENTE_CUSTODY_MAX_MB" => "1025"},
           %{"TEJENTE_CUSTODY_DEFAULT_MB" => "26"}
         ] do
       [name] = Map.keys(vars)
@@ -90,8 +97,15 @@ defmodule TejenteWeb.CustodyConfigTest do
     assert SignedLinks.age(:upload) == 1800
     assert SignedLinks.age(:download) == 900
     assert SignedLinks.age(:diagram) == 300
+    assert SignedLinks.age(:chunked) == 7200
 
-    Application.put_env(:tejente_web, SignedLinks, upload_seconds: 1, download_seconds: 1000)
+    Application.put_env(:tejente_web, SignedLinks,
+      upload_seconds: 1,
+      download_seconds: 1000,
+      chunked_seconds: 5000
+    )
+
+    assert SignedLinks.age(:chunked) == 5000
     assert SignedLinks.age(:upload) == 1
     token = fn kind -> SignedLinks.url(kind, "acme", %{}) |> String.split("/") |> List.last() end
     upload = token.(:upload)

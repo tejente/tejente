@@ -87,7 +87,14 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     # custody (CU10, ADR-091): what an area keeps unless it says otherwise, and what none goes above;
     # `TEJENTE_CUSTODY_DEFAULT_MB` and `TEJENTE_CUSTODY_MAX_MB`, in bytes
     custody_default_bytes: 25_000_000,
-    custody_max_bytes: 25_000_000
+    custody_max_bytes: 25_000_000,
+    # ADR-092: the part size (`TEJENTE_CUSTODY_CHUNK_MB`), how many large transfers run at once
+    # (`TEJENTE_CUSTODY_CONCURRENT_TRANSFERS`), how long staged parts live (`TEJENTE_CHUNKED_LINK_SECONDS`)
+    # and the largest stored file `ingest` reads into memory
+    custody_chunk_bytes: 25_000_000,
+    custody_concurrent_transfers: 2,
+    custody_stage_seconds: 7200,
+    ingest_max_bytes: 25_000_000
   }
 
   @enforce_keys [:scope]
