@@ -31,6 +31,11 @@ back to these defaults):
 - `base_branch`: base branch (default `dev`).
 - `stop_on_blocked`, `stop_on_auto_merge_false`, `stop_on_empty_queue`: stop
   conditions.
+- `dispatch_mode`: `inline` (default) makes the session that runs `start` the
+  autonomous orchestrator of the whole chain; `goal` opens one Goal Mode
+  session per sprint.
+- `on_doubt`: `brain-fra` (default) settles doubts with that skill; `block`
+  blocks the sprint.
 - `preflight`: `allow_untracked` and untracked prefixes that only warn
   (`.claude/` by default).
 - `watchdog`: `enabled`, `interval_minutes` (15), `resume_paused_goal`,
@@ -58,7 +63,7 @@ back to these defaults):
 - Before the first commit, check that `git config --get core.hooksPath` prints
   `.githooks`; if not, run `git config core.hooksPath .githooks`. The hook runs
   the same commitlint as CI: fix the subject, never use `--no-verify`.
-- When a product decision is unresolved, do not invent it: block the sprint.
+- When a product decision is unresolved, do not invent it: see "Doubts".
 - The preflight (`sprint_goals.py preflight`) is the source of truth about the
   working tree: it blocks the wrong branch, tracked changes and untracked files
   outside `preflight.untracked_warn_prefixes`; warned untracked files do not
@@ -71,6 +76,47 @@ back to these defaults):
   `max_fix_rounds` is exhausted, `auto_merge` is `false` or the queue has no
   eligible sprint.
 - Never delete a worktree with uncommitted changes.
+- Never leave a blocked background process: see "Waiting".
+
+## Inline orchestrator mode (`dispatch_mode: inline`)
+
+The default. Do not look for `openchamber` and do not print a `/goal` block:
+this session runs every sprint of the chain.
+
+1. After `start`, `resume` or `handoff` returns `dispatch: true`, register
+   yourself with `sprint_goals.py session inline` and follow "Running a sprint
+   inside a goal" with the returned `objective`.
+2. Use a new `sprint-executor` and a new `sprint-reviewer` for each sprint, and
+   put in the next brief the findings carried over from the previous review.
+3. After a successful sprint run `handoff`; while it returns `dispatch: true`,
+   continue with the next one without asking the user.
+4. Stop only for the reasons in "Block and stop", `auto_merge: false` or
+   `handoff` returning `dispatch: false`.
+
+Wherever this file says "dispatch the objective in a new session", in this mode
+it means "continue here".
+
+## Doubts
+
+With `on_doubt: brain-fra`, run the `brain-fra` skill, choose the narrowest and
+most reversible option, record the doubt, the decision and why in the sprint
+file (and in an ADR if it changes behaviour), continue, and list every such
+decision in the final report.
+
+Block instead, whatever `on_doubt` says, when the decision could destroy or
+rewrite data irreversibly, changes authorization, permissions or another
+security control beyond what the sprint states, or when `brain-fra` finds no
+clear option.
+
+## Waiting
+
+- Never wait with `pgrep -f` or `ps | grep` loops: the loop matches its own
+  command line and never ends.
+- Run a check in the foreground; if it takes longer than the tool allows, run it
+  as a background command and wait for its notification, or wait on its exact
+  PID. Every wait loop has a time limit.
+- Put these rules in every executor and reviewer brief.
+- Before closing a sprint, check that no process of yours is still waiting.
 
 ## `/sprint-goals start [id]`
 
@@ -117,7 +163,7 @@ stalls, budget). It does not claim another one.
 
 ## Dispatch a goal
 
-With the `objective` text already generated (always < 4000 characters):
+Only with `dispatch_mode: goal`. With the `objective` text already generated (always < 4000 characters):
 
 1. **If you have the `openchamber` tool** (action `session.create`): call it
    with `prompt: <objective>`, `goal: true`, `directory: <repo root>` and, if
@@ -290,6 +336,8 @@ orphaned.
   never leave it in a long background shell.
 - If CI fails, pass the logs to the executor to fix, counting towards
   `max_fix_rounds`. If the budget runs out, block the sprint.
+- Merge it yourself: do not count on the `automerge` job of the CI, which is
+  skipped unless the PR author is the repository `OWNER`.
 - If CI passes and `auto_merge: true`:
   1. In the sprint worktree move the file to `done/`:
      `sprint.py finish <id> --pr <url>` and commit/push that move in the same
@@ -301,8 +349,13 @@ orphaned.
      never merge with a failed, pending or missing check.
   4. Check that the PR is merged (`gh pr view <url> --json state,mergeCommit`).
   5. Remove the worktree (only if it is clean; if it has uncommitted changes,
-     do not delete it), update the base branch by fast-forward and check that
-     the sprint is in `docs/sprints/done/` on the base branch.
+     do not delete it), then delete the sprint branch locally
+     (`git branch -D <branch>`; `--delete-branch` fails while the worktree
+     holds it) and on the remote if it is still there
+     (`git push origin --delete <branch>`). Check with `git branch` and
+     `git ls-remote --heads origin` that both are gone.
+  6. Update the base branch by fast-forward and check that the sprint is in
+     `docs/sprints/done/` on the base branch.
 - If `auto_merge: false`: move the sprint to `done/` on the sprint branch and
   commit/push in the PR, leave the PR open and green, close the chain with
   `sprint_goals.py close --reason "auto_merge_false: PR <url> ready for human review"`
