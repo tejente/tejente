@@ -2543,3 +2543,38 @@ refuses unknown fields), so the store writes those two fields only when set.
 - Rolling back to a release without this leaves the column unused. Once a network has a system skill (SPRINT-066),
   a release older than this one cannot read its row in the follow-up pass, which reads every area.
 
+## ADR-084: The network skill is born with the network and follows the core of the release
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-066; builds on ADR-083
+- **Context:** Every network, new or existing, needs its `<network>-net` skill without anyone publishing it, a
+  release that improves the text must reach every network, and what a network wrote for itself (house rules,
+  SPRINT-067) must survive that.
+
+### Decision
+
+- **The core is a file of the release** (`apps/tejente_knowledge/priv/skills/network_skill_core.md`, the draft in
+  custody `document_f1ef3b30-…` copied byte for byte), embedded when compiling, with a **core number** and an
+  **`important` flag** per core in `Skills.Domain.NetworkSkill`. Changing the template means a new number: the
+  byte fixture fails until then.
+- **The version keeps `core` and `house_rules`** in its package beside the text. The next one takes the rules of
+  the offered version, so a release never overwrites them.
+- **One use case, `EnsureSystemSkill`**: render and publish an `approved` version only when the text differs from
+  the offered one. It takes the lock of `{network, _network}`, so two nodes publish one version. A new core bumps
+  the minor, anything else the patch. It runs on `NetworkCreated` (`TejenteWeb.NetworkSkillSubscriber`) and, for
+  every active network, in a task at boot after the endpoint is up (the address may come from it). Nothing is
+  called outside the database inside the transaction, and a failure is logged and never stops the node.
+- **The name** is `<network id>-net`, cut to 64 characters. When an area skill already holds it, the system skill
+  is `<network id>-net-2` (the next free number) and the area skill is left as it is. Once created it never changes.
+- **What a release does not undo:** an archived skill gets no version; a release with an older core than one
+  published writes nothing (rolling deploys do not flap); a core the administrator retired is not published
+  again; when every version is retired only a new core publishes one.
+
+### Consequences
+
+- A rename or a new description reaches the text the next time the skill is ensured (the next boot; SPRINT-067
+  also renders when it edits the house rules), not at once.
+- A suspended network is skipped (TN5) and gets the skill at the first boot after it resumes.
+- **Deploy order:** the SPRINT-065 release must be fully deployed, every node, before the release with this one
+  creates system skills, and **rolling back past SPRINT-065 is unsafe** once a network has one.
+

@@ -53,7 +53,7 @@ that is why they are modules of one context, not contexts (plan D4).
 | `accounts.user.code_login.v1` | accounts | — |
 | `accounts.api_key.created.v1` / `updated.v1` / `revoked.v1` | accounts | — |
 | `accounts.agent.revoked_by_admin.v1` | accounts | — (a record of who revoked a key or connection) |
-| `networks.network.created.v1` | networks (`Network.create`) | knowledge `NetworkStatusSubscriber` (status `active`) |
+| `networks.network.created.v1` | networks (`Network.create`) | knowledge `NetworkStatusSubscriber` (status `active`); web `NetworkSkillSubscriber` (`EnsureSystemSkill`: the network skill, also run for every active network at boot, ADR-084) |
 | `networks.network.suspended.v1` / `resumed.v1` / `deleted.v1` | networks | knowledge `NetworkStatusSubscriber` → network status projection (TN5; listed in the outbox with the Ecto adapters, B2); delete purge in B3 |
 | `networks.areas.changed.v1` | networks (`CreateArea`, `UpdateArea`, confirmed retirement) | knowledge `AreasChangedSubscriber` → area history (`AreaCreated`, `AreaPolicyChanged`, `AreaRetired`); web `PubSubRelay` |
 | `networks.area_retirement.requested.v1` | networks (`RequestAreaRetirement`) | knowledge `AreaRetirementSubscriber` (`AreaUsage`) answers with the next two; web `PubSubRelay` |
