@@ -46,6 +46,30 @@ defmodule TejenteWeb.Boot do
     :ok
   end
 
+  @doc """
+  Gives every active network its skill, made of the core of this release (SS7–SS9, ADR-084). Idempotent,
+  run at every start once the endpoint is up. Never stops the node: what fails is logged.
+  """
+  @spec ensure_system_skills!((String.t() -> term())) :: :ok
+  def ensure_system_skills!(ensure \\ &TejenteWeb.NetworkSkill.ensure/1) do
+    case Tejente.Networks.Networks.Application.ListNetworks.run(%{actor: Actor.system()}) do
+      {:ok, networks} ->
+        for %{status: :active, id: id} <- networks, do: ensure_one(ensure, id)
+
+      {:error, reason} ->
+        Logger.warning("network skills not ensured: #{inspect(reason)}")
+    end
+
+    :ok
+  end
+
+  defp ensure_one(ensure, id) do
+    ensure.(id)
+  rescue
+    exception ->
+      Logger.warning("network skill of #{id} not ensured: #{Exception.message(exception)}")
+  end
+
   # `RecordNetworkStatus` treats a missing row as `:active` and skips the write, which is right
   # for events and wrong for a seed: here we upsert, keeping a deleted network deleted.
   defp seed_status(network) do

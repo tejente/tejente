@@ -259,6 +259,7 @@ config :tejente_networks, Tejente.Networks.Shared.Infrastructure.Outbox,
     Tejente.Knowledge.History.Infrastructure.AreasChangedSubscriber,
     Tejente.Knowledge.Shared.Infrastructure.AreaRetirementSubscriber,
     TejenteWeb.RoleExpiredNotifier,
+    TejenteWeb.NetworkSkillSubscriber,
     TejenteWeb.PubSubRelay
   ]
 
