@@ -2,7 +2,7 @@
 id: SPRINT-072
 title: Diagrams of the area map and of pending
 slug: diagrams-areas-and-pending
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -130,3 +130,5 @@ scripts/verify.sh
   area ids are the names drawn; the pictures of `gettext` `es` reuse existing translations ("Handoff de",
   "Work asignado").
 - Samples: `tejente/docs/diagrams/{areas,areas-es,pending,pending-es}.png` (invented data).
+- PR: https://github.com/tejente/tejente/pull/19
+- End: 2026-12-20T20:25:49+01:00
