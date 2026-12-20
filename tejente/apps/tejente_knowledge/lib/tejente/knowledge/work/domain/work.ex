@@ -182,7 +182,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
     taken = %{id: actor_id, at: at, by: actor_id, via_role: true}
 
     touch(
-      %{work | assignees: kept ++ [taken], claim: nil, expected_at: due(work, at)},
+      %{keep_late(work, at) | assignees: kept ++ [taken], claim: nil, expected_at: due(work, at)},
       at,
       entry(at, actor_id, :assigned, %{to: [actor_id], role: work.role}, nil)
     )
@@ -331,7 +331,8 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
       true ->
         claim = if to == :in_progress, do: work.claim
-        moved = %{work | state: to, claim: claim, expected_at: expected(work, to, at)}
+        kept = if to == :open, do: keep_late(work, at), else: work
+        moved = %{kept | state: to, claim: claim, expected_at: expected(work, to, at)}
 
         {:ok,
          touch(
@@ -347,6 +348,10 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   defp expected(_work, :open, _at), do: nil
   defp expected(%{expected_at: nil} = work, :in_progress, at), do: due(work, at)
   defp expected(work, _to, _at), do: work.expected_at
+
+  # the delay stays when the take that was late ends before the sweep told it
+  defp keep_late(work, at),
+    do: if(passed?(work.expected_at, at), do: told_late(work), else: work)
 
   # counted from a take: nil without an expected time
   defp due(%{expected_time: nil}, _at), do: nil

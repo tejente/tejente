@@ -97,6 +97,12 @@ defmodule Tejente.Knowledge.CaseTimingTest do
   defp later(w, days), do: Clock.advance_days(w.env, days)
   defp sweep!(w), do: w.d |> SweepLate.run() |> then(fn {:ok, r} -> r end)
 
+  defp notices(w, start) do
+    w.d.scope
+    |> w.d.outbox.pending(100)
+    |> Enum.filter(&String.starts_with?(&1.summary, start))
+  end
+
   defp handoffs(w, about),
     do: w.d.scope |> w.d.handoffs.list() |> Enum.filter(&(&1.anchor == %{type: :work, id: about}))
 
@@ -233,6 +239,33 @@ defmodule Tejente.Knowledge.CaseTimingTest do
       assert sweep!(w).late == [id]
     end
 
+    test "WF28 a holder taking over a lapsed lease keeps the case delayed" do
+      w = world()
+      workflow!(w, timed(nil, %{role: "role:lead"}))
+      %{work_id: id, case_id: case_id} = start!(w)
+      take!(w, "lead", id)
+      later(w, 3)
+
+      take!(w, "lead2", id)
+
+      assert work(w, id).assignees |> Enum.map(& &1.id) == ["lead2"]
+      assert case!(w, "marta", case_id).delayed
+      assert sweep!(w).late == []
+      later(w, 3)
+      assert sweep!(w).late == [id]
+    end
+
+    test "WF28 back to open after the due time keeps the case delayed" do
+      w = world()
+      workflow!(w, timed())
+      %{work_id: id, case_id: case_id} = start!(w)
+      take!(w, "pedro", id)
+      later(w, 3)
+      {:ok, _} = update(w, "pedro", id, %{state: :open})
+
+      assert case!(w, "marta", case_id).delayed
+    end
+
     test "WF27 a blocked work is only told, never reopened" do
       w = world()
       workflow!(w, timed("reopen", %{role: "role:lead"}))
@@ -345,15 +378,44 @@ defmodule Tejente.Knowledge.CaseTimingTest do
       assert %{case: %{phase: "Draft"}} = block!(w, "pedro", review, %{decide: true})
     end
 
-    test "WF29 a phase without a route just stays blocked" do
+    test "WF29 a phase without a route stays blocked and the owner of the area is told" do
       w = world()
       workflow!(w, blocking(%{}))
       {case_id, review} = at_review(w)
       result = block!(w, "pedro", review)
 
-      refute Map.has_key?(result, :case)
+      assert %{phase: "Review", next_work_id: nil} = Map.put_new(result.case, :next_work_id, nil)
+      assert %{to: "role:partner", status: :sent} in result.handoffs
       assert work(w, review).state == :blocked
-      assert %{phase: "Review", blocked: true} = case!(w, "marta", case_id)
+
+      assert [%{recipient: "role:partner"}] = notices(w, "Caso bloqueado")
+      assert Enum.any?(handoffs(w, review), &(&1.to == "role:partner"))
+
+      assert %{phase: "Review", blocked: true, waits_for: %{role: "role:partner"}} =
+               case!(w, "marta", case_id)
+    end
+
+    # assigning and blocking in one call sends both handoffs, also to the same person (ADR-082)
+    test "WF29 assigning and blocking in one update tells the next phase too" do
+      w = world()
+
+      workflow!(
+        w,
+        blocking(%{blocked_exit: "Rescue"}) ++
+          [phase("Rescue", %{responsible: %{person: "ana"}})]
+      )
+
+      {_case_id, review} = at_review(w)
+
+      {:ok, result} =
+        update(w, "marta", review, %{assign: ["ana"], state: :blocked, reason: "Help."}, %{
+          key: "pedro",
+          key_id: "pedro",
+          available: ["pedro"]
+        })
+
+      next = result.case.next_work_id
+      assert [%{to: "ana"}] = handoffs(w, next)
     end
 
     test "WF30 a handoff to a person leaves the work blocked" do

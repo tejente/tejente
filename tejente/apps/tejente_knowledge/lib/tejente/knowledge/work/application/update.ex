@@ -50,10 +50,11 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
   # The handoffs of the route of a blocked phase (ADR-082), after it is saved.
   defp routed(d, actor_id, %{case: advance} = result, request_id, opts) do
+    # its own id: the same call may have told the same person about an assignment
     next =
       case advance do
         %{next_work_id: id, notify: to} when is_binary(id) ->
-          Notify.run(d, actor_id, d.work.get(d.scope, id), [to], request_id, opts)
+          Notify.run(d, actor_id, d.work.get(d.scope, id), [to], "#{request_id}:next", opts)
 
         _ ->
           []

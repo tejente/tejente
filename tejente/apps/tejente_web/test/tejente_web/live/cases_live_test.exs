@@ -109,7 +109,7 @@ defmodule TejenteWeb.CasesLiveTest do
 
     blocked_row = ~s([data-case="#{blocked.case_id}"])
     assert has_element?(view, blocked_row <> " [data-mark=blocked]")
-    assert has_element?(view, blocked_row <> " [data-waits]", "ana")
+    assert has_element?(view, blocked_row <> " [data-waits]", "Partner")
   end
 
   test "WF32 the case shows its phases with durations, the history and the diagram", %{conn: conn} do

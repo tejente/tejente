@@ -171,11 +171,11 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
   defp standing(_d, %Case{}), do: %{}
 
-  # a blocked phase with a handoff waits for who got it
+  # a blocked phase waits for who its handoff names, else for the owner of the area
   defp waits_for(d, c, %{state: :blocked} = work) do
     case phase(d, d.scope, c, work.phase) do
       %{blocked_handoff: %{} = handoff} -> holder(escalation(d, c.area, handoff))
-      _ -> holders_of(work)
+      _ -> holder(Context.must_area(d, c.area).owner)
     end
   end
 

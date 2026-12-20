@@ -200,9 +200,22 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
     Map.put(standing(c, nil, nil), :escalate, %{to: to, reason: reason})
   end
 
+  # no route: the owner of the area is noticed with the block, and also sent a handoff about it
   defp route(d, ctx, tx, c, _phase, _work, reason) do
-    :ok = d.cases.save(tx, Case.block(c, nil, reason, ctx.actor.id, Context.now(d)))
-    nil
+    owner = Context.must_area(d, c.area).owner
+    c = Case.block(c, nil, reason, ctx.actor.id, Context.now(d))
+    :ok = d.cases.save(tx, c)
+    event = Support.emit(ctx, tx, "CaseBlocked", c, %{phase: c.phase})
+
+    Context.notify(
+      ctx,
+      tx,
+      owner,
+      event,
+      "Caso bloqueado (#{c.id}): la fase bloqueada no tiene salida"
+    )
+
+    Map.put(standing(c, nil, nil), :escalate, %{to: owner, reason: reason})
   end
 
   # The owner of the area is told with a handoff about the work whose closing could not go on (WF17).
