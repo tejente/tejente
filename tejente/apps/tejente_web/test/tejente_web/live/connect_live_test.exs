@@ -58,6 +58,50 @@ defmodule TejenteWeb.ConnectLiveTest do
     id
   end
 
+  describe "the permission of the house rules" do
+    @govern "knowledge.skill.govern"
+
+    test "SS14 an admin of the network with no role puts it in a custom key and keeps it on edit",
+         %{conn: conn, user: user} do
+      {:ok, view, _html} = live(conn, "/n/estudio/connect")
+
+      view |> form("#key-form", key: %{"profile" => "custom"}) |> render_change()
+
+      create_key(view, %{
+        "name" => "governs",
+        "profile" => "custom",
+        "permissions" => [@govern]
+      })
+
+      assert [%{id: id, permissions: [@govern]}] = keys(user)
+
+      view |> element(~s(button[phx-click="edit"][phx-value-id="#{id}"])) |> render_click()
+
+      view
+      |> form("#edit-form", edit: %{"name" => "governs still", "permissions" => [@govern]})
+      |> render_submit()
+
+      assert [%{name: "governs still", permissions: [@govern]}] = keys(user)
+    end
+
+    test "SS14 a member who is not an admin is not offered it and cannot send it" do
+      {conn, user} = log_in(Phoenix.ConnTest.build_conn())
+      McpHelpers.add_member("estudio", user, "plain", [])
+      {:ok, view, _html} = live(conn, "/n/estudio/connect")
+
+      view |> form("#key-form", key: %{"profile" => "custom"}) |> render_change()
+      refute has_element?(view, ~s(#key-form input[value="#{@govern}"]))
+
+      view
+      |> element("#key-form")
+      |> render_submit(%{
+        "key" => %{"name" => "sneaky", "profile" => "custom", "permissions" => [@govern]}
+      })
+
+      assert keys(user) == []
+    end
+  end
+
   describe "the steps" do
     test "CN1 the screen is the Conectar section, with the three steps", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/n/estudio/connect")

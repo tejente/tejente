@@ -55,6 +55,14 @@ defmodule TejenteWeb.ApiKeyProfilesTest do
     assert permission in ApiKeyProfiles.all()
   end
 
+  test "SS14 only the network skill is governed by a membership admin with no role, and never by full" do
+    permission = "knowledge.skill.govern"
+
+    assert Roles.network_admin_permissions() == [permission]
+    refute permission in Roles.full_permissions([])
+    assert permission in Roles.full_permissions(["admin"])
+  end
+
   test "every profile permission is declared and implicit for users" do
     profiles = (@declared -- @instance) -- @implicit_only
     implicit = (@declared -- @instance) -- @admin_only

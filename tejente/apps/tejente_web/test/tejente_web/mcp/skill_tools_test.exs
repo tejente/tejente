@@ -4,6 +4,8 @@ defmodule TejenteWeb.Mcp.SkillToolsTest do
 
   import TejenteWeb.Test.McpHelpers
 
+  alias Tejente.Accounts.ApiKeys.Application.CreateApiKey
+  alias Tejente.Networks.Memberships.Application.SetNetworkAdmin
   alias TejenteWeb.ApiKeyProfiles
 
   @areas [
@@ -228,6 +230,64 @@ defmodule TejenteWeb.Mcp.SkillToolsTest do
 
       assert %{body: %{"versions" => [_only]}} =
                admin.(%{"action" => "get", "name" => name})
+    end
+
+    test "SS14 an admin of the network with no account role adds the permission to a custom key",
+         %{network: network, port: port} do
+      user = TejenteWeb.Test.AuthHelpers.create_user()
+      add_member(network, user, "owner", [], true)
+
+      assert {:ok, %{token: token}} = create_key(user, network, admin_of: network)
+
+      assert %{error?: false, body: %{"version" => "1.0.1", "published" => true}} =
+               call(port, token, network, "skill", update_args())
+
+      # a full key follows the roles of its owner, and this one has none
+      {:ok, %{token: full}} = create_key(user, network, full: true, admin_of: network)
+
+      assert code(call(port, full, network, "skill", update_args())) == "forbidden"
+
+      # demoted: the key keeps the permission and the use case refuses it
+      second = TejenteWeb.Test.AuthHelpers.create_user()
+      add_member(network, second, "second", [], true)
+
+      {:ok, _} =
+        SetNetworkAdmin.run(%{
+          actor: second.actor,
+          network: network,
+          actor_id: "owner",
+          admin: false
+        })
+
+      refused =
+        call(port, token, network, "skill", update_args(%{"houseRules" => "- Other rules."}))
+
+      assert code(refused) == "forbidden"
+    end
+
+    test "SS14 a member who is not an admin of the network cannot add it to a key",
+         %{network: network} do
+      user = TejenteWeb.Test.AuthHelpers.create_user()
+      add_member(network, user, "plain", [])
+
+      assert {:error, {:permissions_not_held, ["knowledge.skill.govern"]}} =
+               create_key(user, network, [])
+
+      # administering another network does not count
+      assert {:error, {:permissions_not_held, _}} =
+               create_key(user, network, admin_of: "other-network")
+    end
+
+    defp create_key(user, network, extra) do
+      %{
+        id: Ecto.UUID.generate(),
+        name: unique("agent"),
+        permissions: ["knowledge.skill.read", "knowledge.skill.govern"],
+        network: network,
+        actor: user.actor
+      }
+      |> Map.merge(Map.new(extra))
+      |> CreateApiKey.run()
     end
 
     test "SS15 without confirm or with a secret nothing is written", %{admin: admin, name: name} do

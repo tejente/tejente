@@ -11,7 +11,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
   with such a list is labelled custom. `audit` is only available in the custom profile (the
   domain still requires `role:auditor`). Configuring the network (`networks.area.manage`,
   `networks.member.manage`) is only in the custom profile's "Red" group: the domain
-  still checks the membership `admin` flag on every call.
+  still checks the membership `admin` flag on every call. `knowledge.skill.govern` is in no preset either:
+  the custom profile offers it to who holds it by a role and to the admins of the network (SS14).
   """
   use Gettext, backend: TejenteWeb.Gettext
 
@@ -98,7 +99,7 @@ defmodule TejenteWeb.ApiKeyProfiles do
            ]
 
   # The administrator's: only picked one by one, in the custom profile, like `decide` and `audit`; the key screen
-  # offers it only to who holds it (ADR-060).
+  # offers it only to who holds it (ADR-060), and the governing of the network skill also to the network's admins.
   @all Enum.sort(
          @write ++
            [@claim_decide, @claim_audit, @entity_trust, @skill_govern] ++ @network ++ @roles

@@ -2593,10 +2593,16 @@ refuses unknown fields), so the store writes those two fields only when set.
 - **`skill setup-update`** publishes directly, with `confirm: true`, a patch version with the same core and new house
   rules. No second approval (two layers approved: core from the release, rules from the admin); the way back is
   `retire`.
-- **Two gates:** the new permission `knowledge.skill.govern` at the delivery edge (in no preset and no implicit
-  capability, as `knowledge.entity.trust`), and the membership `admin` flag in the use case.
+- **Two gates:** the new permission `knowledge.skill.govern` at the delivery edge (in no `read` or `write` preset
+  and no implicit capability), and the membership `admin` flag in the use case.
+- **A network admin needs no account role to delegate it** (orchestrator, 2026-12-20): in a real deployment only the
+  global role `admin` holds it, so a network admin may add it to a custom key of its network (key screen and key
+  creation, `config :tejente_accounts, ... network_admin_permissions`). The owner's roles do not cap it on a custom
+  key, because the use case checks the membership flag on every call. A `full` key follows the roles only, and OAuth
+  gains nothing. `knowledge.entity.trust` does not change.
 - **The rules are checked** against the union of the forbidden data of every area (they reach everyone) and against
-  patterns of secrets; size and control characters are limited.
+  patterns of secrets; size is limited, and control and invisible characters
+  (zero width, bidi, the Unicode tag block) are refused.
 - **Only the core of the release is rendered:** when the offered version has another core (a newer release, or the
   current core retired) `setup-update` refuses instead of bringing back or dropping a core.
 - **A retired rules change stays retired:** versions made by `setup-update` with other rules are marked

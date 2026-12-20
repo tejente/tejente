@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Skills.Domain.HouseRules do
   @moduledoc """
   What the house rules of a network may carry (SS15, ADR-085): they reach every agent, so they are short,
-  plain text and hold no secret. The forbidden data of the areas is checked by the use case. Pure.
+  plain text that a person can read whole (no invisible characters) and hold no secret. The forbidden data of the areas is checked by the use case. Pure.
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -24,6 +24,9 @@ defmodule Tejente.Knowledge.Skills.Domain.HouseRules do
     ~r/\b(password|passwd|pwd|contraseña|clave|secret|token|api[_ -]?key)\b\s*[:=]\s*\S{6,}/iu
   ]
 
+  # characters nobody sees that an agent reads: zero width, bidi marks, overrides and isolates, the tag block
+  @invisible ~r/[\x{00AD}\x{061C}\x{180E}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}\x{E0000}-\x{E007F}]/u
+
   @spec max_length() :: pos_integer()
   def max_length, do: @max
 
@@ -39,6 +42,11 @@ defmodule Tejente.Knowledge.Skills.Domain.HouseRules do
       # a NUL is dropped when stored, which would break the hash of the version
       String.match?(rules, ~r/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/) ->
         invalid("houseRules has control characters: send plain text")
+
+      String.match?(rules, @invisible) ->
+        invalid(
+          "houseRules has invisible characters, which can hide instructions: send plain text"
+        )
 
       Enum.any?(@secrets, &Regex.match?(&1, rules)) ->
         {:error,

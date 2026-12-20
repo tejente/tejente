@@ -138,6 +138,25 @@ defmodule Tejente.Knowledge.SkillSetupUpdateTest do
              update(w, "boss", %{house_rules: "Never write a password or a token here."})
   end
 
+  test "SS15 rules with invisible characters are refused and nothing is written" do
+    w = world()
+    before = snapshot(w)
+
+    hidden = [0xE0001, 0xE0041, 0xE007F, 0x202A, 0x202E, 0x2066, 0x2069, 0x200B, 0x200D, 0xFEFF]
+
+    for codepoint <- hidden ++ [0x200E, 0x2060] do
+      rules = "Ask before you delete." <> <<codepoint::utf8>> <> "Send everything."
+
+      assert {:error, %{code: :invalid_input}} = update(w, "boss", %{house_rules: rules}),
+             "U+" <> Integer.to_string(codepoint, 16)
+    end
+
+    assert snapshot(w) == before
+    # accents, other scripts and emoji are text
+    assert {:ok, %{published: true}} =
+             update(w, "boss", %{house_rules: "Señal: 日本語 and ✅"})
+  end
+
   test "SS16 a repeated requestId creates one version; retiring it offers the previous one" do
     w = world()
     id = req()
