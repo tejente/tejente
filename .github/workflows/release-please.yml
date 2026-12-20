@@ -20,10 +20,11 @@ concurrency:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    # the package lives in tejente/, not in the root: the action prefixes its outputs with the path
     outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      version: ${{ steps.release.outputs.version }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
+      release_created: ${{ steps.release.outputs['tejente--release_created'] }}
+      version: ${{ steps.release.outputs['tejente--version'] }}
+      tag_name: ${{ steps.release.outputs['tejente--tag_name'] }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v5
