@@ -24,8 +24,13 @@ defmodule Tejente.Knowledge.Skills.Domain.HouseRules do
     ~r/\b(password|passwd|pwd|contraseña|clave|secret|token|api[_ -]?key)\b\s*[:=]\s*\S{6,}/iu
   ]
 
-  # characters nobody sees that an agent reads: zero width, bidi marks, overrides and isolates, the tag block
-  @invisible ~r/[\x{00AD}\x{061C}\x{180E}\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2069}\x{FEFF}\x{E0000}-\x{E007F}]/u
+  # NUL and the other controls of C0 and C1; tab, new line and carriage return are text
+  @control ~r/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x{9F}]/u
+
+  # characters nobody sees that an agent reads: zero width, joiners and fillers, bidi marks, overrides and
+  # isolates, deprecated format characters, line and paragraph separators, interlinear and musical controls,
+  # variation selectors (all but U+FE0F, which ordinary emoji carry) and the tag block
+  @invisible ~r/[\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{180E}\x{200B}-\x{200F}\x{2028}-\x{202E}\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0E}\x{FEFF}\x{FFA0}\x{FFF9}-\x{FFFB}\x{1D173}-\x{1D17A}\x{E0000}-\x{E007F}\x{E0100}-\x{E01EF}]/u
 
   @spec max_length() :: pos_integer()
   def max_length, do: @max
@@ -40,7 +45,7 @@ defmodule Tejente.Knowledge.Skills.Domain.HouseRules do
         invalid("houseRules has at most #{@max} characters")
 
       # a NUL is dropped when stored, which would break the hash of the version
-      String.match?(rules, ~r/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/) ->
+      String.match?(rules, @control) ->
         invalid("houseRules has control characters: send plain text")
 
       String.match?(rules, @invisible) ->
