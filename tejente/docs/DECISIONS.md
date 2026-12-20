@@ -2770,4 +2770,4 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - The link carries the filters of the call (`root`, `depth`, `types`, `area`, `phase`) signed, not encrypted:
   a phase name can be read in it and in the request log, as the ids already are.
 - In a map that does not fit at twice its size, long texts are cut and, at the last step, descriptions and the
-  areas past the first 100 are left out, and the picture says so.
+  areas past the first 90 are left out, and the picture says so.
