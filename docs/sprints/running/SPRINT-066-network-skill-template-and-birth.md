@@ -103,3 +103,16 @@ Manual: on a simulation network (never Laura's), create the network and `skill g
 - Notes / blockers:
 - Start: 2026-12-20T11:09:47+01:00
 - Branch: sprint/sprint-066-network-skill-template-and-birth
+- Executor: template copied from custody and checked against its sha256 `f91ce05f…` (6062 bytes). Spec
+  SS6–SS11 and ADR-084 (083 was taken by SPRINT-065). Commits `1308f3b`, `8c20693`, `ebff82f`, `e09702b`.
+- Verify (`TEST_DB_SUFFIX=_s066 scripts/verify.sh`): `verify: all green (258s)`.
+- Manual (local dev node on a throwaway database `tejente_s066_manual`, dropped afterwards; no production):
+  created network `sim-s066`; MCP `skill get` and `install` of `sim-s066-net` returned 1.0.0 approved, with
+  sha256 `74cd13a5…` matching the decoded text. Booting again with the skill removed recreated it from the
+  boot task, and a further boot kept one version.
+- Decision (orchestrator): an area skill holding `<network>-net` is left alone and the system skill is
+  `<network>-net-2` (next free number), within 64 characters; fixed once created.
+- Deploy: SPRINT-065 must be fully deployed before this release; rolling back past it is unsafe (ADR-084).
+- Open: a rename or new description reaches the text at the next boot, not at once (the sprint names only
+  creation and boot as triggers); a network resumed from suspension gets the skill at the next boot.
+
