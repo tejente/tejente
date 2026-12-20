@@ -234,6 +234,20 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
     assert offered(w).package.house_rules == "old"
   end
 
+  test "SS24 the new core says how to work by phase, keeps the house rules and is not important" do
+    w = world()
+    rules = "- Ask first."
+    seed(w, 1, rules, "1.0.3")
+
+    assert {:ok, %{published: true, version: "1.1.0"}} = ensure(w)
+    %{package: package} = offered(w)
+    assert package.core == 2
+    refute NetworkSkill.important?(2)
+    assert package.house_rules == rules
+    assert package.text =~ "`pending` and `work search` with `phase`"
+    assert package.text =~ "same phase names in every workflow"
+  end
+
   test "SS10 the rendered core is its fixture, byte for byte" do
     assert NetworkSkill.core() == @fixture["core"]
     assert NetworkSkill.important?(NetworkSkill.core()) == @fixture["important"]
