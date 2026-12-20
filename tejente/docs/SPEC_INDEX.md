@@ -84,3 +84,5 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Pending, cut 2: the prepared tray | PN12–25 | 073 | knowledge, web |
 | Admin log | ADM1–6 | 078 | networks, web |
 | Workflow templates | WF1–11 | 080 | knowledge, web |
+| Workflow cases | WF12–24 | 081 | knowledge, web |
+| Workflow timing, blocked routes and the case panel | WF25–32 | 082 | knowledge, web |
