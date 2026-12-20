@@ -15,9 +15,8 @@ defmodule TejenteWeb.Mcp.Custody do
 
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias TejenteWeb.Directory
+  alias TejenteWeb.{CustodyLimits, Directory, SignedLinks}
   alias TejenteWeb.Mcp.ToolKit
-  alias TejenteWeb.{CustodyLimits, SignedLinks}
 
   @read Permissions.fetch!("knowledge.document.read")
   @write Permissions.fetch!("knowledge.document.write")

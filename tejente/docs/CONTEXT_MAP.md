@@ -103,6 +103,7 @@ Terms it does not list:
 |---|---|---|
 | Custody | knowledge | Keeping and sharing a file without reading it or extracting claims (new module `documents` → Document) |
 | Document | knowledge | What is in custody: title, area, recipients, end date and immutable versions |
+| Parts of a file | knowledge | A file above the part size sent as numbered parts, kept encrypted apart (`.stage`) until `CompleteUpload` seals them into the vault in blocks (ADR-092) |
 | Member name | networks | How a member is identified inside one network; unique there |
 
 ### Key editing and handoffs (ADR-045, ADR-046; plan `plans/2026-12-13-key-editing-and-handoff.md`)

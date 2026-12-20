@@ -79,13 +79,17 @@ defmodule TejenteWeb.CustodyPlug do
   defp download(conn, network, token) do
     with {:ok, claims} <- claims(:download, network, token),
          {:ok, deps, actor} <- member(claims) do
-      # only a file above the part size is a large transfer; links made before did not say its size
-      if (claims[:size] || 0) > CustodyLimits.chunk_bytes(),
-        do: gated(conn, fn -> stream_download(conn, deps, actor, claims) end),
-        else: stream_download(conn, deps, actor, claims)
+      serve(conn, deps, actor, claims)
     else
       {:error, status, code, message} -> error(conn, status, code, message)
     end
+  end
+
+  # Only a file above the part size is a large transfer; links made before did not say its size.
+  defp serve(conn, deps, actor, claims) do
+    if (claims[:size] || 0) > CustodyLimits.chunk_bytes(),
+      do: gated(conn, fn -> stream_download(conn, deps, actor, claims) end),
+      else: stream_download(conn, deps, actor, claims)
   end
 
   defp stream_download(conn, deps, actor, claims) do
