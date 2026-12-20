@@ -197,6 +197,184 @@ defmodule TejenteWeb.Mcp.CustodyTest do
     assert {200, ^bytes, _} = http(:get, download)
   end
 
+  defp installation(values) do
+    previous = Application.get_env(:tejente_knowledge, :overrides)
+    Application.put_env(:tejente_knowledge, :overrides, values)
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:tejente_knowledge, :overrides, previous),
+        else: Application.delete_env(:tejente_knowledge, :overrides)
+    end)
+  end
+
+  defp announce(bytes_size, hash \\ "sha256:" <> String.duplicate("0", 64)) do
+    %{
+      "action" => "deposit",
+      "requestId" => uuid(),
+      "area" => "projects",
+      "name" => "big.bin",
+      "size" => bytes_size,
+      "sha256" => hash
+    }
+  end
+
+  defp refusal(%{error?: true, body: %{"error" => %{"code" => code, "message" => message}}}),
+    do: {code, message}
+
+  test "CU10 CU13 25,000,000 bytes go up by link and come back the same, one more is refused", %{
+    call: call
+  } do
+    bytes = :crypto.strong_rand_bytes(25_000_000)
+
+    assert %{error?: false, body: %{"uploadUrl" => url, "expiresInSeconds" => 1800}} =
+             call.("muse", "custody", announce(byte_size(bytes), sha(bytes)))
+
+    assert {201, body, _} = http(:put, url, bytes)
+    assert %{"documentId" => id, "sha256" => hash} = JSON.decode!(body)
+    assert hash == sha(bytes)
+
+    assert %{body: %{"downloadUrl" => download}} =
+             call.("muse", "custody", %{"action" => "get", "documentId" => id})
+
+    assert {200, got, _} = http(:get, download)
+    assert sha(got) == hash
+
+    assert {"file_too_large", message} =
+             refusal(call.("muse", "custody", announce(25_000_001)))
+
+    assert message =~ "at most 25000000 bytes"
+    assert message =~ "upload link"
+  end
+
+  test "CU13 the answer gives the lifetime of the upload link that is configured", %{call: call} do
+    previous = Application.get_env(:tejente_web, TejenteWeb.SignedLinks)
+    Application.put_env(:tejente_web, TejenteWeb.SignedLinks, upload_seconds: 77)
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:tejente_web, TejenteWeb.SignedLinks, previous),
+        else: Application.delete_env(:tejente_web, TejenteWeb.SignedLinks)
+    end)
+
+    assert %{body: %{"expiresInSeconds" => 77}} = call.("muse", "custody", announce(10))
+  end
+
+  test "CU10 the maximum of the installation is the one of the schema, the use case and the upload route",
+       %{call: call, port: port, network: network, tokens: tokens} do
+    size_of_schema = fn ->
+      %{message: %{"result" => %{"tools" => tools}}} =
+        rpc(port, tokens["muse"], network, "tools/list")
+
+      Enum.find(tools, &(&1["name"] == "custody"))["inputSchema"]["properties"]["size"]["maximum"]
+    end
+
+    assert size_of_schema.() == 25_000_000
+    installation(custody_default_bytes: 40_000_000, custody_max_bytes: 40_000_000)
+    assert size_of_schema.() == 40_000_000
+
+    bytes = :crypto.strong_rand_bytes(30_000)
+
+    assert %{body: %{"uploadUrl" => url}} =
+             call.("muse", "custody", announce(byte_size(bytes), sha(bytes)))
+
+    installation(custody_default_bytes: 1_000, custody_max_bytes: 20_000)
+    assert size_of_schema.() == 20_000
+
+    assert {"file_too_large", message} = refusal(call.("muse", "custody", announce(20_001)))
+    assert message =~ "bytes"
+
+    # a link made before the maximum went down takes no more than the maximum
+    assert {413, body, _} = http(:put, url, bytes)
+    assert %{"error" => %{"code" => "file_too_large", "message" => message}} = JSON.decode!(body)
+    assert message =~ "at most 20000 bytes"
+    assert %{body: %{"documents" => []}} = call.("muse", "custody", %{"action" => "list"})
+  end
+
+  defp base64_deposit(bytes) do
+    %{
+      "action" => "deposit",
+      "requestId" => uuid(),
+      "area" => "projects",
+      "file" => %{
+        "content" => Base.encode64(:binary.copy("a", bytes)),
+        "name" => "a.bin",
+        "mediaType" => "application/octet-stream"
+      }
+    }
+  end
+
+  defp by_link?(message),
+    do: message =~ "name, size and sha256" and message =~ "uploadUrl"
+
+  test "CU10 a base64 file over its limit says how to get an upload link", %{call: call} do
+    # over what a call carries (10 MiB): the check of the tool's input
+    assert {:error, message} =
+             TejenteWeb.Mcp.ToolKit.input(
+               base64_deposit(10 * 1024 * 1024 + 1)
+               |> Map.take(["file"])
+             )
+
+    assert message =~ "10485760 bytes"
+    assert by_link?(message)
+
+    # a file too big for the request that carries it (over 1 MiB)
+    assert %{error?: true, body: %{"message" => message}} =
+             call.("muse", "custody", base64_deposit(900_000))
+
+    assert message =~ "1048576 bytes"
+    assert by_link?(message)
+
+    # over what the area keeps
+    installation(custody_default_bytes: 100, custody_max_bytes: 100)
+    assert {"file_too_large", message} = refusal(call.("muse", "custody", base64_deposit(101)))
+    assert message =~ "at most 100 bytes"
+    assert message =~ "upload link"
+    assert by_link?(message)
+  end
+
+  test "CU10 an MCP body over the limit answers the limit and how to get a link", %{
+    port: port,
+    network: network,
+    tokens: tokens
+  } do
+    headers = %{
+      "authorization" => "Bearer " <> tokens["muse"],
+      "content-type" => "application/json",
+      "accept" => "application/json"
+    }
+
+    for size <- [2_000_000, 16_000_000] do
+      assert %{status: 413, message: %{"jsonrpc" => "2.0", "id" => nil, "error" => error}} =
+               post_raw(port, network, JSON.encode!(String.duplicate("x", size)), headers)
+
+      assert error["message"] =~ "1048576 bytes"
+      assert by_link?(error["message"])
+      assert error["message"] =~ "25000000 bytes"
+    end
+  end
+
+  # without a Content-Length only the parser limit stops a body
+  test "CU10 an MCP body over the parser limit answers the same way", %{
+    port: port,
+    network: network
+  } do
+    chunks = fn
+      0 -> :eof
+      n -> {:ok, String.duplicate("x", 1_000_000), n - 1}
+    end
+
+    url = ~c"http://127.0.0.1:#{port}/n/#{network}/mcp"
+    request = {url, [], ~c"application/json", {:chunkify, chunks, 16}}
+
+    assert {:ok, {{_, 413, _}, _, body}} =
+             :httpc.request(:post, request, [], body_format: :binary)
+
+    assert %{"error" => %{"message" => message}} = JSON.decode!(body)
+    assert message =~ "15000000 bytes"
+    assert by_link?(message)
+  end
+
   test "CU8 the recipient follows what is sent to them, and nobody else sees it", ctx do
     %{call: call, port: port, network: network, tokens: tokens} = ctx
 

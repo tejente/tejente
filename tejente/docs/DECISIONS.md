@@ -2793,8 +2793,10 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   `custody` schema in `tools/list` and the messages. That `maximum` is added when the list is answered, because
   the router builds its schemas when it compiles; `custody` itself refuses a larger `size`, with a message that
   says more than a schema error.
-- **The base64 limit of a call (10 MiB) and the MCP body limit (15 MB) do not change.** Both refusals name the
-  limit and the way by link; the 413 is a JSON-RPC error with `id: null`, because the body was not read.
+- **The limits of an MCP call do not change.** A request that announces more than 1 MiB is refused (the default of
+  `Phantom.Plug`, found while implementing: it applies before the 15 MB of the parser and the 10 MiB of a
+  base64 file, so in practice a file in a call is at most about 780 KB). The three refusals name their limit and
+  the way by link; the 413 is a JSON-RPC error with `id: null`, because the body was not read.
 - The network skill core is number 3 (ADR-084): it says to use the link for anything that is not small text.
 
 ### Consequences

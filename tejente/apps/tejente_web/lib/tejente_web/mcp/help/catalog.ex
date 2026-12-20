@@ -425,14 +425,16 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
     }
 
     many(
-      "Keep and share files as they are. The network does not read them (use ingest for that).",
+      "Keep and share files as they are. The network does not read them (use ingest for that). " <>
+        "For anything that is not small text, deposit by upload link (name, size and sha256).",
       "action",
       [
         %{
           name: "deposit",
           does:
-            "Keep a file. Send one of: text (a text file), file (content in base64), or name, size " <>
-              "and sha256 to get an upload_url and PUT the bytes to it: curl -T <file> <upload_url>.",
+            "Keep a file. Send one of: text (a small text file), file (content in base64, for a " <>
+              "small one), or name, size and sha256 to get an uploadUrl and PUT the bytes to it: " <>
+              "curl -T <file> <uploadUrl>. Use the link for anything that is not small text.",
           required: ~w(action requestId area),
           optional:
             ~w(documentId title tags text file name size sha256 shareWith shareUntil retainUntil),

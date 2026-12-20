@@ -10,7 +10,7 @@ defmodule TejenteWeb.CustodyPlug do
 
   alias Tejente.Knowledge.Documents.Application.{Deposit, GetDocument}
   alias Tejente.Networks.Memberships.Application.ResolveMember
-  alias TejenteWeb.{Composition, SignedLinks}
+  alias TejenteWeb.{Composition, CustodyLimits, SignedLinks}
   alias TejenteWeb.Mcp.ToolKit
 
   @impl true
@@ -30,6 +30,7 @@ defmodule TejenteWeb.CustodyPlug do
          {:ok, deps, actor} <- member(claims),
          request_id = "upload:" <> claims.nonce,
          nil <- used(deps, request_id),
+         :ok <- within_maximum(claims.size),
          {:ok, bytes, conn} <- body(conn, claims.size),
          :ok <- announced(bytes, claims) do
       file = %{content: bytes, name: claims.cmd.name, media_type: claims.cmd.media_type}
@@ -103,6 +104,15 @@ defmodule TejenteWeb.CustodyPlug do
       nil -> nil
       previous -> {:used, previous}
     end
+  end
+
+  # A link made before the maximum went down: refused before a byte is read.
+  defp within_maximum(size) do
+    max = CustodyLimits.max_bytes()
+
+    if size <= max,
+      do: :ok,
+      else: {:error, 413, "file_too_large", "This server keeps files of at most #{max} bytes"}
   end
 
   defp body(conn, size) do

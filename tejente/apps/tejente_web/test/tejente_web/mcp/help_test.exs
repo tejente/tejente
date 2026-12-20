@@ -62,6 +62,18 @@ defmodule TejenteWeb.Mcp.HelpTest do
     end
   end
 
+  test "CU10 the custody description and help say when to use the upload link", %{
+    call: call,
+    list: list
+  } do
+    description = published(list, "custody")["description"]
+    assert description =~ "anything that is not small text"
+    assert description =~ "uploadUrl"
+
+    assert %{error?: false, body: body} = call.("help", %{"tool" => "custody"})
+    assert JSON.encode!(body) =~ "anything that is not small text"
+  end
+
   test "MC12 a deposit without area says to send it", %{call: call} do
     assert %{error?: true, body: %{"error" => %{"code" => "invalid_input", "message" => text}}} =
              call.("custody", %{
