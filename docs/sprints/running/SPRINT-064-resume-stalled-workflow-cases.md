@@ -2,7 +2,7 @@
 id: SPRINT-064
 title: Resume a stuck workflow case
 slug: resume-stalled-workflow-cases
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-063]
@@ -117,3 +117,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T13:17:22+01:00
+- Branch: sprint/sprint-064-resume-stalled-workflow-cases
