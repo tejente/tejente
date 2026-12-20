@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Cases.Application.Search do
   @moduledoc """
   workflow case-search (WF21): the cases of the areas the actor sees, newest first. `cmd`: `area`, `states`
-  (`open`, `done`, `cancelled`), `id` (of the workflow), `text` (in the name), `limit` (1–20, default 20) and
+  (`open`, `done`, `cancelled`), `id` (of the workflow), `text` (in the name), `limit` (1–100, default 20) and
   `cursor`. Returns `{:ok, %{cases, total, next_cursor}}`.
   """
   alias Tejente.Knowledge.Cases.Application.Support
@@ -9,7 +9,8 @@ defmodule Tejente.Knowledge.Cases.Application.Search do
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
-  @max 20
+  @default 20
+  @max 100
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),
@@ -42,7 +43,7 @@ defmodule Tejente.Knowledge.Cases.Application.Search do
   defp matches?(_c, nil), do: true
   defp matches?(c, workflow_id), do: c.workflow_id == workflow_id
 
-  defp limit!(nil), do: @max
+  defp limit!(nil), do: @default
   defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
   defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
