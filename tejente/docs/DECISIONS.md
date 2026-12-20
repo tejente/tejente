@@ -2578,3 +2578,33 @@ refuses unknown fields), so the store writes those two fields only when set.
 - **Deploy order:** the SPRINT-065 release must be fully deployed, every node, before the release with this one
   creates system skills, and **rolling back past SPRINT-065 is unsafe** once a network has one.
 
+
+## ADR-085: An agent sets up the network skill by itself, and admins change only its house rules
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-067; builds on ADR-083 and ADR-084
+- **Context:** The house rules are instructions to every agent of the network: the most sensitive channel of the
+  product. An agent that knows nothing must be able to get the skill, and its person must be able to say no.
+
+### Decision
+
+- **`skill setup`** takes no argument, needs `knowledge.skill.read` and delivers the latest approved `stable` version
+  as `install` does, with how to verify and `report` it and a suggested line for `CLAUDE.md` / `AGENTS.md`.
+- **`skill setup-update`** publishes directly, with `confirm: true`, a patch version with the same core and new house
+  rules. No second approval (two layers approved: core from the release, rules from the admin); the way back is
+  `retire`.
+- **Two gates:** the new permission `knowledge.skill.govern` at the delivery edge (in no preset and no implicit
+  capability, as `knowledge.entity.trust`), and the membership `admin` flag in the use case.
+- **The rules are checked** against the union of the forbidden data of every area (they reach everyone) and against
+  patterns of secrets; size and control characters are limited.
+- **Only the core of the release is rendered:** when the offered version has another core (a newer release, or the
+  current core retired) `setup-update` refuses instead of bringing back or dropping a core.
+- **A retired rules change stays retired:** versions made by `setup-update` with other rules are marked
+  `rules_change`; when nothing is offered, a new core takes the newest rules that are not those of a retired change.
+- **A refusal is its own table** (`knowledge.skill_refusals`, one row per skill and agent): an earlier release does
+  not read it, so no stored struct changes shape.
+
+### Consequences
+
+The migration only adds a table. `rules_change` is a key of the package map, which earlier releases read and ignore.
+Audit: the version keeps who published it, its notes name the key, and `SkillVersionApproved` is stored.
