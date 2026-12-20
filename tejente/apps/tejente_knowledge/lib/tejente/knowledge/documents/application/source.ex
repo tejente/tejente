@@ -20,6 +20,14 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
     if version.media_type not in @readable,
       do: Context.fail!(:unsupported_media_type, "Only text and Markdown can be ingested")
 
+    if version.size > d.config.ingest_max_bytes,
+      do:
+        Context.fail!(
+          :file_too_large,
+          "ingest reads files of at most #{d.config.ingest_max_bytes} bytes and this one has " <>
+            "#{version.size}: it stays in custody and can be downloaded"
+        )
+
     stored =
       d.vault.get(d.scope, version.vault_ref) ||
         Context.fail!(:content_unavailable, "The stored file cannot be read")

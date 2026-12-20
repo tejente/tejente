@@ -240,7 +240,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Vault do
   @impl true
   def stage_close(%{scope: scope, upload: upload, number: number, data: data}) do
     content = IO.iodata_to_binary(data)
-    part = %{content: content, at: DateTime.utc_now()}
+    part = %{content: content, at: Tejente.Knowledge.Test.InMemory.Clock.now(scope)}
     Env.update_net(scope, &put_in(&1, [:stage, Access.key(upload, %{}), number], part))
 
     {:ok,
