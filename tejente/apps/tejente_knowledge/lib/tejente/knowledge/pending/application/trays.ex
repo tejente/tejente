@@ -78,6 +78,8 @@ defmodule Tejente.Knowledge.Pending.Application.Trays do
       for(action <- @actions, do: Enum.sort(ReviewQueue.may(d, q.actor, areas, action))),
       # what was written under an audience keeps it: a new default may hide it in an area still seen
       Enum.sort(for a <- areas, a.id in q.areas, do: {a.id, a.policy.default_visibility}),
+      # an area being retired takes no write, and what could not be closed there is not listed (PN26)
+      Enum.sort(for a <- areas, a.id in q.areas, a.status == :retiring, do: a.id),
       d.config.expiry_warning,
       Enum.map(Sources.all(), & &1.type()),
       # when a pointer goes stale (PT34)
