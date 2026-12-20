@@ -513,6 +513,11 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkStore do
   end
 
   @impl true
+  def count_by_area(r, areas, states) do
+    list(r, %{areas: areas, states: states}) |> Enum.frequencies_by(& &1.area)
+  end
+
+  @impl true
   def save(tx, work), do: Env.update_db(tx, &%{&1 | work: OMap.put(&1.work, work.id, work)})
 end
 

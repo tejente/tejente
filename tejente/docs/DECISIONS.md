@@ -2758,3 +2758,16 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - Building the release downloads the NIF from the releases of the package on GitHub, checked against its
   checksum file.
 - Scripts other than Latin do not render.
+
+### Extended by SPRINT-072 (area map and pending)
+
+- The pictures of the map of areas and of pending are not a new tool: `list_areas` and `pending` take
+  `action: "diagram"`, and answer through the same renderer, limiter and signed link (DG13).
+- The open works of the map are counted by the store in one grouped query (`WorkStore.count_by_area/3`), only for
+  the areas the caller reads and only when the key reads works (DG15).
+- The pending picture is drawn from the same `Pending` use case as the tool, with the views of the items so that
+  its labels follow `language`; it is one page of 100 at most (DG16).
+- The link carries the filters of the call (`root`, `depth`, `types`, `area`, `phase`) signed, not encrypted:
+  a phase name can be read in it and in the request log, as the ids already are.
+- In a map that does not fit at twice its size, long texts are cut and, at the last step, descriptions and the
+  areas past the first 100 are left out, and the picture says so.

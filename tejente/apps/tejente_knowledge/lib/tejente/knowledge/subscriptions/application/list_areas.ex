@@ -7,6 +7,9 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
   areas; default 1), `include_policy` and `counts` (`false` leaves them out: a form that only
   chooses an area does not pay for reading every claim).
 
+  `opts`: `works: true` adds `open_works` to the counts (DG15): the standing works (open, in progress,
+  blocked) of each area. The delivery edge asks for it only with a key that reads works.
+
   Returns `{:ok, [summary]}` sorted by level, then id; each summary carries
   `id`, `parent`, `level`, `owner`, `steward`, `write_policy`, `ttl`,
   `official_source`, `description` (only when the area has one), `counts` (`active`, `suspect`, `open_gaps`,
@@ -24,12 +27,13 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
   alias Tejente.Knowledge.Search.Domain.Door
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Work.Domain.Work
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, [map()]} | {:error, DomainError.t()}
-  def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),
-    do: Context.run(fn -> list_areas(d, actor_id, cmd) end)
+  def run(%Deps{} = d, actor_id, cmd \\ %{}, opts \\ %{}),
+    do: Context.run(fn -> list_areas(d, actor_id, cmd, opts) end)
 
-  defp list_areas(d, actor_id, cmd) do
+  defp list_areas(d, actor_id, cmd, opts) do
     actor = Context.resolve!(d, actor_id)
     max_depth = Map.get(cmd, :depth, 1)
 
@@ -50,6 +54,7 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
 
     # `false` leaves the counts out: nothing is read for them
     {held, aliases} = if counts?, do: tallies(d, actor, visible), else: {%{}, %{}}
+    works = if counts? && opts[:works], do: open_works(d, visible)
 
     visible
     |> Enum.map(&{&1, level_of(&1, by_id, root)})
@@ -58,7 +63,12 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
       summary = summary(a, level, cmd[:include_policy])
 
       if counts?,
-        do: Map.put(summary, :counts, counts(d, a, held, Map.get(aliases, a.id, 0))),
+        do:
+          Map.put(
+            summary,
+            :counts,
+            with_works(counts(d, a, held, Map.get(aliases, a.id, 0)), works, a.id)
+          ),
         else: summary
     end)
     |> Kernel.++(
@@ -92,6 +102,14 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
 
     {held, aliases}
   end
+
+  # One read for every area (the map is read often), and only of the areas the actor sees: a work is seen by
+  # who sees its area.
+  defp open_works(d, visible),
+    do: d.work.count_by_area(d.scope, Enum.map(visible, & &1.id), Work.standing())
+
+  defp with_works(counts, nil, _area), do: counts
+  defp with_works(counts, works, area), do: Map.put(counts, :open_works, Map.get(works, area, 0))
 
   defp level_of(a, by_id, root) do
     if (a.id != root and a.parent) && Map.has_key?(by_id, a.parent),

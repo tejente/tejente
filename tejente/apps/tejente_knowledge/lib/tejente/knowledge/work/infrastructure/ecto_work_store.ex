@@ -46,6 +46,23 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
   end
 
   @impl true
+  def count_by_area(_reader, [], _states), do: %{}
+
+  def count_by_area(reader, areas, states) do
+    rows =
+      Sql.rows(
+        """
+        SELECT area, count(*) FROM knowledge.work_items
+         WHERE network_id = $1 AND area = ANY($2) AND state = ANY($3)
+         GROUP BY area
+        """,
+        [Sql.network(reader), areas, Enum.map(states, &Atom.to_string/1)]
+      )
+
+    Map.new(rows, fn [area, count] -> {area, count} end)
+  end
+
+  @impl true
   def save(tx, work) do
     Sql.run(
       """
