@@ -54,7 +54,7 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
 
     # `false` leaves the counts out: nothing is read for them
     {held, aliases} = if counts?, do: tallies(d, actor, visible), else: {%{}, %{}}
-    works = if counts? && opts[:works], do: open_works(d, visible)
+    works = open_works(d, visible, counts? && opts[:works])
 
     visible
     |> Enum.map(&{&1, level_of(&1, by_id, root)})
@@ -105,8 +105,10 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
 
   # One read for every area (the map is read often), and only of the areas the actor sees: a work is seen by
   # who sees its area.
-  defp open_works(d, visible),
+  defp open_works(d, visible, true),
     do: d.work.count_by_area(d.scope, Enum.map(visible, & &1.id), Work.standing())
+
+  defp open_works(_d, _visible, _not_asked), do: nil
 
   defp with_works(counts, nil, _area), do: counts
   defp with_works(counts, works, area), do: Map.put(counts, :open_works, Map.get(works, area, 0))
