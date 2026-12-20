@@ -12,12 +12,13 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillVersion do
   owner when approving; it only points and warns, it never blocks. `compatibility` (SK28) is `%{agents,
   requires}`: the kinds of agent the version is for (empty = every agent) and what an agent must have.
 
-  `package` is `%{document_id, document_version, name, media_type, size, sha256}`. `history` entries are
+  `package` is `%{document_id, document_version, name, media_type, size, sha256}`, or `%{text, name,
+  media_type, size, sha256}` for a version of the system skill, which keeps its text in itself (SS1). `history` entries are
   `%{at, by, kind, detail, reason}` with kind `published`, `approved`, `rejected`, `retired` or
   `downloaded_for_review`.
   """
-  alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Skills.Domain.AgentProfile
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, TargetKind}
+  alias Tejente.Knowledge.Skills.Domain.{AgentProfile, Skill}
 
   @enforce_keys [:id, :skill_id, :area, :version, :package, :publisher, :published_at]
   defstruct [
@@ -68,6 +69,26 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillVersion do
          compatibility: compatibility,
          history: [entry(attrs.at, attrs.by, :published, %{version: attrs.version}, nil)]
        }}
+    end
+  end
+
+  @doc """
+  A version of the system skill (SS1, ADR-083): born `approved` on `stable`, with its `text` kept in the
+  version itself. `attrs`: `id`, `skill_id`, `version`, `notes`, `text`, `by`, `at`.
+  """
+  @spec system_version(map()) :: {:ok, t()} | {:error, DomainError.t()}
+  def system_version(%{text: text} = attrs) do
+    package = %{
+      text: text,
+      name: "SKILL.md",
+      media_type: "text/markdown",
+      size: byte_size(text),
+      sha256: TargetKind.fingerprint(text)
+    }
+
+    with {:ok, version} <-
+           publish(Map.merge(attrs, %{area: Skill.network_area(), package: package})) do
+      approve(version, attrs.by, attrs.at)
     end
   end
 

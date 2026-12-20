@@ -997,8 +997,22 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
       Env.db(r).skills |> OMap.values() |> Enum.filter(&(f[:areas] == nil or &1.area in f.areas))
 
   @impl true
-  def save(tx, skill),
-    do: Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
+  def system(r),
+    do: Env.db(r).skills |> OMap.values() |> Enum.find(&(&1.kind == :system))
+
+  @impl true
+  def save(tx, skill) do
+    case {skill.kind, system(tx)} do
+      {:system, %{id: other}} when other != skill.id ->
+        raise Tejente.Knowledge.Shared.Domain.DomainError.new(
+                :system_skill_exists,
+                "The network already has a system skill"
+              )
+
+      _ ->
+        Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
+    end
+  end
 
   @impl true
   def get_version(r, id), do: OMap.get(Env.db(r).skill_versions, id)

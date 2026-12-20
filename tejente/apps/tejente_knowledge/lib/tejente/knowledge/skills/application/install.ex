@@ -23,7 +23,7 @@ defmodule Tejente.Knowledge.Skills.Application.Install do
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Skills.Application.Support
-  alias Tejente.Knowledge.Skills.Domain.{SkillInstall, SkillVersion}
+  alias Tejente.Knowledge.Skills.Domain.{Skill, SkillInstall, SkillVersion}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -41,16 +41,16 @@ defmodule Tejente.Knowledge.Skills.Application.Install do
     package = Support.package!(d, version)
     deliver(d, actor, skill, version, channel, agent, declared(cmd[:agent], profile))
 
-    %{
+    Context.compact(%{
       skill_id: skill.id,
       name: skill.name,
-      area: skill.area,
+      area: Skill.public_area(skill),
       version: version.version,
       version_id: version.id,
       channel: version.channel,
       sha256: version.package.sha256,
       package: package
-    }
+    })
   end
 
   defp pick!(_d, _actor, skill, versions, nil, channel, profile) do

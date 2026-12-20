@@ -36,7 +36,7 @@ defmodule Tejente.Knowledge.Skills.Application.Archive do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     skill = Support.visible_skill!(d, actor, cmd, d.scope)
-    :ok = Context.authorize(d, actor, skill.area, "approve")
+    :ok = Support.govern!(d, actor, skill)
     ctx = Context.new(d, actor)
 
     archived =
@@ -45,7 +45,9 @@ defmodule Tejente.Knowledge.Skills.Application.Archive do
         archived = Context.ok!(Skill.archive(current, actor.id, Context.now(d), cmd[:reason]))
         :ok = d.skills.save(tx, archived)
 
-        Context.emit(ctx, tx, "SkillArchived", "skill:#{skill.id}", skill.area, %{
+        area = Skill.public_area(skill)
+
+        Context.emit(ctx, tx, "SkillArchived", "skill:#{skill.id}", area, %{
           skill: skill.name,
           reason: archived.archive_reason
         })
@@ -53,13 +55,14 @@ defmodule Tejente.Knowledge.Skills.Application.Archive do
         archived
       end)
 
-    result = %{
-      skill_id: archived.id,
-      name: archived.name,
-      area: archived.area,
-      archived: true,
-      withdrawn: withdraw_reminders(d, archived)
-    }
+    result =
+      Context.compact(%{
+        skill_id: archived.id,
+        name: archived.name,
+        area: Skill.public_area(archived),
+        archived: true,
+        withdrawn: withdraw_reminders(d, archived)
+      })
 
     d.uow.in_area(d.scope, skill.area, fn tx -> :ok = d.idempotency.save(tx, key, result) end)
     result

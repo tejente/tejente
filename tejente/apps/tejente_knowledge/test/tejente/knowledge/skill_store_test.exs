@@ -138,6 +138,53 @@ defmodule Tejente.Knowledge.SkillStoreTest do
     assert Store.list_versions(globex, %{}) == []
   end
 
+  defp system_skill(id, name) do
+    {:ok, s} = Skill.system(%{id: id, name: name, by: "system", at: @at})
+    s
+  end
+
+  test "SS2 a network keeps one system skill: a second is refused, saving the same again is not" do
+    acme = Scope.new("acme")
+    first = system_skill("skill_1", "acme-net")
+    Uow.in_area(acme, first.area, &Store.save(&1, first))
+    Uow.in_area(acme, first.area, &Store.save(&1, first))
+
+    assert_raise Tejente.Knowledge.Shared.Domain.DomainError, ~r/already has/, fn ->
+      Uow.in_area(acme, first.area, &Store.save(&1, system_skill("skill_2", "other-net")))
+    end
+
+    assert ^first = Store.system(acme)
+    assert ["skill_1"] = acme |> Store.list(%{}) |> Enum.map(& &1.id)
+  end
+
+  test "SS5 another network never sees the system skill, and each has its own" do
+    acme = Scope.new("acme")
+    globex = Scope.new("globex")
+    s = system_skill("skill_1", "acme-net")
+    Uow.in_area(acme, s.area, &Store.save(&1, s))
+
+    {:ok, v} =
+      SkillVersion.system_version(%{
+        id: "skillv_1",
+        skill_id: s.id,
+        version: "1.0.0",
+        notes: "Core",
+        text: "# Acme",
+        by: "system",
+        at: @at
+      })
+
+    Uow.in_area(acme, s.area, &Store.save_version(&1, v))
+
+    assert ^v = Store.get_version(acme, "skillv_1")
+    assert Store.system(globex) == nil
+    assert Store.get(globex, "skill_1") == nil
+    assert Store.versions(globex, "skill_1") == []
+
+    Uow.in_area(globex, s.area, &Store.save(&1, system_skill("skill_1", "globex-net")))
+    assert %{name: "globex-net"} = Store.system(globex)
+  end
+
   defp install(id, skill_id, actor, key_id),
     do:
       SkillInstall.new(%{

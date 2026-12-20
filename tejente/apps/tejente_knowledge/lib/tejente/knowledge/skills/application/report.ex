@@ -15,7 +15,7 @@ defmodule Tejente.Knowledge.Skills.Application.Report do
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Skills.Application.Support
-  alias Tejente.Knowledge.Skills.Domain.{AgentProfile, SkillInstall, Tracking}
+  alias Tejente.Knowledge.Skills.Domain.{AgentProfile, Skill, SkillInstall, Tracking}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -107,7 +107,7 @@ defmodule Tejente.Knowledge.Skills.Application.Report do
   defp event(ctx, tx, skill, version, install, state, channel) do
     type = if state == :trial, do: "SkillTrialReported", else: "SkillInstalled"
 
-    Context.emit(ctx, tx, type, "skill:#{skill.id}", skill.area, %{
+    Context.emit(ctx, tx, type, "skill:#{skill.id}", Skill.public_area(skill), %{
       skill: skill.name,
       version: version.version,
       version_id: version.id,

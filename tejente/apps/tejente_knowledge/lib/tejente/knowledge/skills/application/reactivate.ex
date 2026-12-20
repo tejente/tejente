@@ -33,7 +33,7 @@ defmodule Tejente.Knowledge.Skills.Application.Reactivate do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     skill = Support.visible_skill!(d, actor, cmd, d.scope)
-    :ok = Context.authorize(d, actor, skill.area, "approve")
+    :ok = Support.govern!(d, actor, skill)
     ctx = Context.new(d, actor)
 
     d.uow.in_area(d.scope, skill.area, fn tx ->
@@ -42,7 +42,9 @@ defmodule Tejente.Knowledge.Skills.Application.Reactivate do
       :ok = d.skills.save(tx, active)
       offered = SkillVersion.latest_approved(d.skills.versions(tx, skill.id), :stable)
 
-      Context.emit(ctx, tx, "SkillReactivated", "skill:#{skill.id}", skill.area, %{
+      area = Skill.public_area(skill)
+
+      Context.emit(ctx, tx, "SkillReactivated", "skill:#{skill.id}", area, %{
         skill: skill.name,
         offered: offered && offered.version
       })
@@ -50,7 +52,7 @@ defmodule Tejente.Knowledge.Skills.Application.Reactivate do
       result = %{
         skill_id: active.id,
         name: active.name,
-        area: active.area,
+        area: Skill.public_area(active),
         archived: false,
         offered: offered && Support.version_view(offered, active)
       }

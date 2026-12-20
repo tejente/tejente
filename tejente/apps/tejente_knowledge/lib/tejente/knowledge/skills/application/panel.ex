@@ -9,7 +9,8 @@ defmodule Tejente.Knowledge.Skills.Application.Panel do
   installed it, and the versions waiting for approval; and the archived skills of the area. For **everyone
   else** it is the catalog: the skills of the areas they see with their official version and level, and nothing
   about who carries what, nobody's name, pending versions or archived skills. A skill of an area the actor does
-  not see is not in the answer at all.
+  not see is not in the answer at all. The system skill (SS1) has no area: everybody sees it, and only network
+  admins see its detail (SS3).
 
   Returns `{:ok, %{today, decides, skills, pending, archived}}`, `decides` being whether the actor decides in any area they see (an empty area still shows its empty states). Each skill carries `detail: true` when the actor decides
   in its area. `pending` lists the versions waiting to be approved and `archived` the skills put away. A late
@@ -29,15 +30,19 @@ defmodule Tejente.Knowledge.Skills.Application.Panel do
     today = d |> Context.now() |> DateTime.to_date()
     areas = for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a.id
 
+    system = d.skills.system(d.scope)
+
     rows =
-      for skill <- d.skills.list(d.scope, %{areas: areas}),
+      for skill <- d.skills.list(d.scope, %{areas: areas}) ++ Enum.reject([system], &is_nil/1),
           versions = d.skills.versions(d.scope, skill.id),
-          row = row(d, skill, versions, Support.approver?(d, actor, skill.area), today),
+          row = row(d, skill, versions, Support.governs?(d, actor, skill), today),
           do: row
 
     %{
       today: today,
-      decides: Enum.any?(areas, &Support.approver?(d, actor, &1)),
+      decides:
+        (system != nil and Support.admin?(actor)) or
+          Enum.any?(areas, &Support.approver?(d, actor, &1)),
       skills: rows |> Enum.reject(& &1.archived) |> Enum.sort_by(&{&1.area, &1.name}),
       pending:
         rows |> Enum.flat_map(& &1.pending) |> Enum.sort_by(&{&1.area, &1.name, &1.version}),
@@ -62,7 +67,7 @@ defmodule Tejente.Knowledge.Skills.Application.Panel do
   end
 
   defp detail(d, skill, versions, today) do
-    actors = for a <- d.access.actors(d.scope), Context.can_see_area?(d, a, skill.area), do: a
+    actors = Support.holders(d, skill)
     installs = d.skills.installs(d.scope, skill.id)
     archived? = Skill.archived?(skill)
     report = Tracking.report(skill, versions, installs, actors)
@@ -102,7 +107,7 @@ defmodule Tejente.Knowledge.Skills.Application.Panel do
         %{
           skill_id: skill.id,
           name: skill.name,
-          area: skill.area,
+          area: Skill.public_area(skill),
           skill_archived: Skill.archived?(skill)
         },
         Support.version_view(v, skill)
@@ -111,6 +116,7 @@ defmodule Tejente.Knowledge.Skills.Application.Panel do
   defp with_defaults(view) do
     Map.merge(
       %{
+        area: nil,
         latest: nil,
         beta: nil,
         carriers: [],
