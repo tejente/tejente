@@ -150,6 +150,129 @@ defmodule TejenteWeb.Mcp.SkillToolsTest do
              call(port, boss, network, "skill", archive.())
   end
 
+  describe "network skill setup (SPRINT-067)" do
+    # the network with the skill it is born with, and an admin of it
+    setup %{port: port, network: network} do
+      :ok = TejenteWeb.NetworkSkill.ensure(network)
+      boss = member(network, "boss", :person, [], nil, true)
+      admin = fn args -> call(port, boss, network, "skill", args) end
+      {:ok, admin: admin, name: "#{network}-net"}
+    end
+
+    defp update_args(extra \\ %{}),
+      do:
+        Map.merge(
+          %{
+            "action" => "setup-update",
+            "requestId" => unique("req"),
+            "houseRules" => "- Ask before you delete.",
+            "confirm" => true
+          },
+          extra
+        )
+
+    defp code(%{error?: true, body: %{"error" => %{"code" => code}}}), do: code
+
+    test "SS12 an agent key that sees no area gets the package with no argument and reports 1.0.0",
+         %{port: port} do
+      secret = Enum.filter(@areas, &(&1["id"] == "secret"))
+      network = create_network(unique("sk"), secret)
+      :ok = TejenteWeb.NetworkSkill.ensure(network)
+      agent = member(network, "bot", :agent, [])
+      skill = &call(port, agent, network, "skill", &1)
+
+      assert %{error?: false, body: %{"version" => "1.0.0"} = body} =
+               skill.(%{"action" => "setup"})
+
+      assert %{"sha256" => sha, "package" => %{"content" => content}, "report" => report} = body
+      assert sha(Base.decode64!(content)) == sha
+      assert body["suggestedLine"] =~ "#{network}-net"
+
+      assert %{error?: false, body: %{"state" => "installed", "version" => "1.0.0"}} =
+               skill.(report)
+    end
+
+    test "SS13 the key of an admin changes the house rules; a boot keeps them", %{
+      admin: admin,
+      skill: skill,
+      network: network
+    } do
+      assert %{error?: false, body: %{"version" => "1.0.1", "published" => true}} =
+               admin.(update_args())
+
+      :ok = TejenteWeb.NetworkSkill.ensure(network)
+
+      assert %{error?: false, body: %{"version" => "1.0.1", "package" => %{"content" => c}}} =
+               skill.("reader", %{"action" => "setup"})
+
+      assert Base.decode64!(c) =~ "## House rules\n\n- Ask before you delete."
+    end
+
+    test "SS14 a member who is not an admin, and an admin's key without the permission, are refused",
+         %{admin: admin, skill: skill, network: network, port: port, name: name} do
+      assert code(skill.("marta", update_args())) == "forbidden"
+
+      plain =
+        member(
+          network,
+          "chief",
+          :person,
+          [],
+          ["knowledge.skill.read", "knowledge.skill.write"],
+          true
+        )
+
+      refused = call(port, plain, network, "skill", update_args())
+      assert code(refused) == "forbidden"
+      assert refused.body["error"]["message"] =~ "knowledge.skill.govern"
+
+      assert %{body: %{"versions" => [_only]}} =
+               admin.(%{"action" => "get", "name" => name})
+    end
+
+    test "SS15 without confirm or with a secret nothing is written", %{admin: admin, name: name} do
+      assert code(admin.(update_args(%{"confirm" => false}))) == "confirmation_required"
+
+      assert code(admin.(update_args(%{"houseRules" => "password: hunter2hunter2"}))) ==
+               "secret_detected"
+
+      assert %{body: %{"versions" => [_only]}} = admin.(%{"action" => "get", "name" => name})
+    end
+
+    test "SS16 a repeated requestId creates one version; retiring it offers the previous one", %{
+      admin: admin,
+      name: name,
+      network: network
+    } do
+      args = update_args()
+      assert %{error?: false, body: first} = admin.(args)
+      assert %{error?: false, body: ^first} = admin.(args)
+
+      assert %{body: %{"versions" => [_, _]}} = admin.(%{"action" => "get", "name" => name})
+
+      assert %{error?: false, body: %{"offered" => %{"version" => "1.0.0"}}} =
+               admin.(%{
+                 "action" => "retire",
+                 "requestId" => unique("req"),
+                 "name" => name,
+                 "version" => "1.0.1",
+                 "reason" => "Wrong rules"
+               })
+
+      :ok = TejenteWeb.NetworkSkill.ensure(network)
+
+      assert %{body: %{"version" => "1.0.0"}} = admin.(%{"action" => "setup"})
+    end
+
+    test "SS18 declined is recorded and returns no package", %{skill: skill, name: name} do
+      assert %{error?: false, body: body} =
+               skill.("reader", %{"action" => "setup", "declined" => true})
+
+      assert %{"declined" => true, "name" => ^name} = body
+      refute Map.has_key?(body, "package")
+    end
+  end
+
   test "SK3 publish leaves a pending version and no official one; without confirm: true it says why",
        %{
          skill: skill
@@ -403,7 +526,8 @@ defmodule TejenteWeb.Mcp.SkillToolsTest do
     assert "knowledge.skill.read" in all and "knowledge.skill.write" in all
 
     groups = ApiKeyProfiles.groups(all)
-    assert {"Skills", ["knowledge.skill.read", "knowledge.skill.write"]} in groups
+
+    assert {"Skills", ["knowledge.skill.read", "knowledge.skill.write", "knowledge.skill.govern"]} in groups
   end
 
   test "SK12 the owner finds the version in explore to_review", %{skill: skill, call: call} do

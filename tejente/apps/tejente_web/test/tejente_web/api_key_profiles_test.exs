@@ -30,7 +30,7 @@ defmodule TejenteWeb.ApiKeyProfilesTest do
   @instance ~w(knowledge.ai_cost.read knowledge.ai_cost.manage)
   @implicit_only ~w(knowledge.ai_cost.read_network)
   # held by the administrator through its role (`:all`), never implicit and in no preset (EN10)
-  @admin_only ~w(knowledge.entity.trust)
+  @admin_only ~w(knowledge.entity.trust knowledge.skill.govern)
   @declared Permissions.permissions()
 
   test "the read profile is a subset of write; decide and audit are not presets" do
@@ -44,6 +44,15 @@ defmodule TejenteWeb.ApiKeyProfilesTest do
     refute "knowledge.claim.decide" in read
 
     assert "knowledge.claim.decide" in ApiKeyProfiles.permissions("write", true)
+  end
+
+  test "SS14 governing the network skill is in no preset and no implicit capability" do
+    permission = "knowledge.skill.govern"
+
+    refute permission in ApiKeyProfiles.permissions("write", true)
+    refute permission in ApiKeyProfiles.for_scopes(["read", "write", "decide", "admin"])
+    refute permission in Roles.implicit_permissions()
+    assert permission in ApiKeyProfiles.all()
   end
 
   test "every profile permission is declared and implicit for users" do

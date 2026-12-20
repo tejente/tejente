@@ -662,7 +662,8 @@ defmodule TejenteWeb.Mcp.Schemas do
   def skill do
     obj(
       %{
-        action: enum(~w(publish list get install report retire archive reactivate)),
+        action:
+          enum(~w(setup setup-update publish list get install report retire archive reactivate)),
         requestId: request_id(),
         area: id(),
         name:
@@ -720,7 +721,19 @@ defmodule TejenteWeb.Mcp.Schemas do
         },
         confirm: %{
           type: "boolean",
-          description: "publish: true once the person confirmed sending this skill."
+          description:
+            "publish: true once the person confirmed sending this skill. setup-update: true once the person read the exact house rules and confirmed."
+        },
+        houseRules: %{
+          type: "string",
+          maxLength: 8000,
+          description:
+            "setup-update: the whole text of the house rules, which replaces the current one (empty removes it). Every agent of the network reads it: no secrets and no forbidden data."
+        },
+        declined: %{
+          type: "boolean",
+          description:
+            "setup: true when your person says no to the network skill; it is recorded and no package is returned."
         },
         level: enum(~w(optional recommended required)),
         audience:

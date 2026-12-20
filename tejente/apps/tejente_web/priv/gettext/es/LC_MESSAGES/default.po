@@ -8527,3 +8527,8 @@ msgstr "Fin"
 #, elixir-autogen, elixir-format
 msgid "Network-wide"
 msgstr "De toda la red"
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "Change the house rules of the network skill"
+msgstr "Cambiar las normas de la casa de la skill de red"

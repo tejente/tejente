@@ -28,18 +28,28 @@ defmodule TejenteWeb.NetworkSkill do
     kind, reason -> failed(network_id, {kind, reason})
   end
 
+  @doc "What the skill of `network_id` is rendered with: its name, address and description now."
+  @spec render_input(String.t()) :: map()
+  def render_input(network_id) do
+    {:ok, network} = LoadNetworkConfig.run(network_id)
+    render_input(network_id, network)
+  end
+
+  defp render_input(network_id, network),
+    do: %{
+      network_name: network.name,
+      network_url: "#{base_url()}/n/#{network_id}",
+      description: network.description
+    }
+
   @doc "Base of the absolute links: the public URL, else the endpoint's."
   def base_url, do: if(Mail.public_url() == "", do: Endpoint.url(), else: Mail.public_url())
 
   defp publish(network_id, network) do
     deps = Composition.deps(network_id, %NetworkConfig{}, caller: %{actor: "system"})
 
-    EnsureSystemSkill.run(deps, %{
-      actor: Actor.system(),
-      network_name: network.name,
-      network_url: "#{base_url()}/n/#{network_id}",
-      description: network.description
-    })
+    input = Map.put(render_input(network_id, network), :actor, Actor.system())
+    EnsureSystemSkill.run(deps, input)
   end
 
   defp failed(network_id, reason) do

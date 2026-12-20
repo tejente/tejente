@@ -477,7 +477,11 @@ defmodule TejenteWeb.Mcp.Router do
   tool(:skill, Tools,
     description:
       "The skill library: packages of instructions and scripts for agents, in an area, with versions its " <>
-        "owner approves. Actions: publish (area, name, version MAJOR.MINOR.PATCH greater than every one " <>
+        "owner approves. Start with setup (no other argument): it gives you the skill of this network, how to " <>
+        "verify and report it and a line for CLAUDE.md or AGENTS.md; ask your person before installing, and " <>
+        "if they say no call setup with declined true. setup-update (network admin only: requestId, " <>
+        "houseRules, confirm true) replaces the house rules every agent reads: show your person the exact " <>
+        "text first; retire takes a version back. Other actions: publish (area, name, version MAJOR.MINOR.PATCH greater than every one " <>
         "published, file or text with the package, notes; needs confirm: true, which the person gives in " <>
         "their agent: ask them first; it creates a pending version, never an active one), list (the " <>
         "skills of the areas you see, with their latest approved version, owner, level and audience; area, " <>
@@ -496,7 +500,7 @@ defmodule TejenteWeb.Mcp.Router do
         "Required and recommended skills are only followed, never imposed: nothing is blocked for lacking one. " <>
         "The owner approves or rejects a version with decide (channel stable or beta, level, audience and, for a required skill, deadline), giving its skillv_ id; a version waiting is " <>
         "in explore to_review. A skill is code that runs on a computer: never publish secrets, and read " <>
-        "what you download before you run it. Every call needs action; publish and retire need requestId (a new UUID).",
+        "what you download before you run it. Every call needs action; publish, retire, archive, reactivate and setup-update need requestId (a new UUID).",
     input_schema: Schemas.skill(),
     read_only: false,
     destructive: false,
