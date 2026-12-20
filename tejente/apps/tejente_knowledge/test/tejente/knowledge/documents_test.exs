@@ -171,6 +171,57 @@ defmodule Tejente.Knowledge.DocumentsTest do
              deposit(w, "pedro", text: "short", name: "a.txt")
   end
 
+  # the projects area keeps at most `area_max` bytes (nil: what the installation says)
+  defp limited(area_max, config) do
+    areas =
+      Enum.map(areas(), fn
+        %{id: "projects"} = a when area_max != nil ->
+          %{a | policy: %{a.policy | custody: %{max_bytes: area_max}}}
+
+        a ->
+          a
+      end)
+
+    w = Tejente.Knowledge.Test.Fixture.setup(areas: areas)
+    %{w | d: %{w.d | config: Map.merge(w.d.config, config)}}
+  end
+
+  test "CU10 an area that states no limit keeps the default of the installation" do
+    w = limited(nil, %{custody_default_bytes: 10, custody_max_bytes: 20})
+    assert {:ok, _} = deposit(w, "pedro", text: "ten bytes!")
+
+    assert {:error, %{code: :file_too_large, message: message}} =
+             deposit(w, "pedro", text: "eleven byte")
+
+    assert message =~ "at most 10 bytes"
+    assert message =~ "upload link"
+    assert message =~ "name, size and sha256"
+  end
+
+  test "CU10 an area may set a lower or a higher limit than the default, never above the maximum" do
+    w = limited(15, %{custody_default_bytes: 10, custody_max_bytes: 20})
+    assert {:ok, _} = deposit(w, "pedro", text: "fifteen bytes!!")
+
+    # a stored limit above the maximum counts as the maximum
+    w = limited(1_000, %{custody_default_bytes: 10, custody_max_bytes: 20})
+    assert {:ok, _} = deposit(w, "pedro", text: "twenty bytes of text")
+
+    assert {:error, %{code: :file_too_large, message: message}} =
+             deposit(w, "pedro", text: "twenty-one bytes text")
+
+    assert message =~ "at most 20 bytes"
+  end
+
+  test "CU10 by default 25,000,000 bytes are kept and one more is refused naming the limit" do
+    w = setup()
+    assert {:ok, _} = deposit(w, "pedro", text: :binary.copy("a", 25_000_000))
+
+    assert {:error, %{code: :file_too_large, message: message}} =
+             deposit(w, "pedro", text: :binary.copy("a", 25_000_001))
+
+    assert message =~ "25000000"
+  end
+
   test "CU9 ingest from a document points at its version and does not leak it" do
     w = setup()
     line = "Roofs use a 1.5 mm EPDM membrane."

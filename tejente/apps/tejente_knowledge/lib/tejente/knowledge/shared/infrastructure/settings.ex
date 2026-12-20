@@ -24,6 +24,60 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
     subscription_similarity: {"TEJENTE_SUBSCRIPTION_SIMILARITY", 0.45}
   ]
 
+  @mb 1_000_000
+  # until custody takes a file in chunks (SPRINT-074)
+  @custody_ceiling_mb 100
+  @custody [
+    default_mb: {"TEJENTE_CUSTODY_DEFAULT_MB", 25},
+    max_mb: {"TEJENTE_CUSTODY_MAX_MB", 25},
+    upload_link_seconds: {"TEJENTE_UPLOAD_LINK_SECONDS", 1800},
+    download_link_seconds: {"TEJENTE_DOWNLOAD_LINK_SECONDS", 900}
+  ]
+
+  @doc "The variables `custody/1` reads."
+  @spec custody_variables() :: [String.t()]
+  def custody_variables, do: for({_key, {name, _default}} <- @custody, do: name)
+
+  @doc """
+  The custody limits, in bytes (MB of 1,000,000), and the link lifetimes, in seconds (ADR-091). Unset or
+  empty is the default. Apart from `read/1` because they apply in development too.
+  """
+  @spec custody(%{optional(String.t()) => String.t()}) :: {:ok, map()} | {:error, String.t()}
+  def custody(env) do
+    with {:ok, values} <- positive_numbers(env),
+         :ok <- within_ceiling(values.max_mb),
+         :ok <- default_within_max(values.default_mb, values.max_mb) do
+      {:ok,
+       %{
+         default_bytes: values.default_mb * @mb,
+         max_bytes: values.max_mb * @mb,
+         upload_link_seconds: values.upload_link_seconds,
+         download_link_seconds: values.download_link_seconds
+       }}
+    end
+  end
+
+  defp positive_numbers(env) do
+    Enum.reduce_while(@custody, {:ok, %{}}, fn {key, {name, default}}, {:ok, acc} ->
+      case Integer.parse(blank(env[name]) || Integer.to_string(default)) do
+        {n, ""} when n > 0 -> {:cont, {:ok, Map.put(acc, key, n)}}
+        _ -> {:halt, {:error, "#{name} must be a positive whole number"}}
+      end
+    end)
+  end
+
+  defp within_ceiling(max_mb) when max_mb <= @custody_ceiling_mb, do: :ok
+
+  defp within_ceiling(_max_mb),
+    do: {:error, "TEJENTE_CUSTODY_MAX_MB must be at most #{@custody_ceiling_mb}"}
+
+  defp default_within_max(default_mb, max_mb) when default_mb <= max_mb, do: :ok
+
+  defp default_within_max(default_mb, max_mb),
+    do:
+      {:error,
+       "TEJENTE_CUSTODY_DEFAULT_MB (#{default_mb}) must not be above TEJENTE_CUSTODY_MAX_MB (#{max_mb})"}
+
   def default_embedding_model, do: @default_embedding_model
   def default_llm_model, do: @default_llm_model
   def default_judge_model, do: @default_judge_model
