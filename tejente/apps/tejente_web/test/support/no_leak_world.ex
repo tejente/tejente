@@ -305,6 +305,17 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         "name" => "#{word} client"
       })
 
+    # a stuck case (PN26) only where `asker` must see nothing: its phase work closed without advancing
+    if zone in [:fin, :nom] do
+      boss.("work", %{
+        "action" => "close",
+        "requestId" => rid(),
+        "id" => a_case["workId"],
+        "outcome" => "rejected",
+        "reason" => "#{word} declined."
+      })
+    end
+
     # a disputed claim would open no door, so only the hidden zones hold a dispute
     w =
       if zone in [:fin, :nom] do
@@ -497,7 +508,11 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"access get #{area}", "access",
        %{"action" => "get", "id" => "areq_" <> Ecto.UUID.generate()}},
       {"role effective #{area}", "role", %{"action" => "effective", "area" => area}},
-      {"pending area #{area}", "pending", %{"area" => area}}
+      {"pending area #{area}", "pending", %{"area" => area}},
+      {"pending phase #{area}", "pending", %{"phase" => "#{word} draft"}},
+      {"pending summary phase #{area}", "pending",
+       %{"phase" => "#{word} draft", "summary" => true}},
+      {"work search phase #{area}", "work", %{"action" => "search", "phase" => "#{word} draft"}}
     ]
   end
 

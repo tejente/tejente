@@ -72,6 +72,27 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @doc "What a store keeps beside the work, so that a release that does not know it still loads the work."
   def detached_fields, do: @detached
 
+  @doc "A text for matching: lowercase, no accents, no punctuation."
+  def normalize_text(text) do
+    text
+    |> to_string()
+    |> String.downcase()
+    |> :unicode.characters_to_nfd_binary()
+    |> String.replace(~r/\p{Mn}/u, "")
+    |> String.replace(~r/[^[:alnum:]]+/u, " ")
+  end
+
+  @doc """
+  Whether `phase` (nil for a work of no case) is the phase named `wanted`: the whole name, ignoring case and
+  accents (WK23, PN27, ADR-088).
+  """
+  def same_phase?(nil, _wanted), do: false
+
+  def same_phase?(phase, wanted) do
+    name = String.trim(normalize_text(phase))
+    name != "" and name == String.trim(normalize_text(wanted))
+  end
+
   def default_lease, do: @default_lease
   def lease_range, do: @lease_range
 

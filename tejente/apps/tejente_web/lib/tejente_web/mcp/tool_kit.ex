@@ -36,7 +36,7 @@ defmodule TejenteWeb.Mcp.ToolKit do
            mcp destination params skill procedure access_note contact use_note template matrix set
            unset change summary revoke_agents event lease_minutes phases closes work_title work_description
            next branches answer expected_time blocked_exit requires_approval agent_of person role branch on_overdue blocked_handoff
-           house_rules declined)a
+           house_rules declined phase)a
   @atom_values ~w(type mode direction action close_reason claim_type document_state kind list priority state outcome level channel person_kind document_kind)a
   @atom_list_values ~w(states types events)a
   @default_dates ~w(valid_until at until effective_date due_at due_before)a

@@ -454,6 +454,31 @@ defmodule Tejente.Knowledge.PendingTest do
     assert case_items(w, "marta") == []
   end
 
+  test "PN26 a stuck case of an area being retired is not listed: neither call would work" do
+    w = setup()
+    w = %{w | d: %{w.d | trays: TrayStore}}
+    opts = Map.put(@key, :permissions, @all)
+    {stopped, stalled, _} = stuck_cases(w)
+    {:ok, _} = Pending.run(w.d, "marta", %{}, opts)
+    {:ok, _} = ApplyChanges.run(w.d)
+    assert case_items(w, "marta") == Enum.sort([stopped.case_id, stalled.case_id])
+
+    Env.update_net(w.d.scope, fn net -> put_in(net.areas["projects"].status, :retiring) end)
+
+    refused = %{request_id: req(), id: stopped.case_id}
+    assert {:error, %{code: :area_retiring}} = Resume.run(w.d, "marta", refused, @key)
+
+    assert {:error, %{code: :area_retiring}} =
+             Cancel.run(w.d, "marta", Map.put(refused, :reason, "Stop."))
+
+    # the tray built before is not served, and the one built again holds none
+    assert case_items(w, "marta") == []
+    assert {:ok, %{totals: %{by_type: %{case: 0}}}} = pending(w, "marta", %{summary: true})
+    {:ok, _} = ApplyChanges.run(w.d)
+    assert [] == for(%{type: :case} = i <- TrayStore.items(w.d.scope, "k-claude"), do: i)
+    assert case_items(w, "marta") == []
+  end
+
   test "PN26 a tray built before the upgrade lists the stuck cases" do
     w = setup()
     w = %{w | d: %{w.d | trays: TrayStore}}

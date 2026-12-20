@@ -459,6 +459,12 @@ defmodule TejenteWeb.Mcp.Schemas do
         text: %{type: "string", maxLength: 200},
         dueBefore: date,
         link: id(),
+        phase:
+          Map.put(
+            text(100),
+            :description,
+            "search: only the works of this phase of a case (the whole name, case and accents ignored)."
+          ),
         limit: int(1, 20),
         cursor: str(%{maxLength: 200})
       },
@@ -1187,6 +1193,12 @@ defmodule TejenteWeb.Mcp.Schemas do
           11
         ),
       area: id(),
+      phase:
+        Map.put(
+          text(100),
+          :description,
+          "Only the work items of works of this phase of a case (the whole name, case and accents ignored)."
+        ),
       limit: int(1, 20),
       cursor: str()
     })

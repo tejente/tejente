@@ -1,7 +1,8 @@
 defmodule Tejente.Knowledge.Pending.Application.Sources.Case do
   @moduledoc """
   PN26: the stuck cases (`Case.stuck_phase/1`, ADR-087) of the areas the actor decides, closed with
-  `case-resume`. As `case-get`, it needs the key to read workflows and works.
+  `case-resume`. As `case-get`, it needs the key to read workflows and works. An area being retired takes no
+  write, so neither `case-resume` nor `case-cancel` would work: its cases are not listed.
   """
   @behaviour Tejente.Knowledge.Pending.Application.PendingSource
 
@@ -24,7 +25,9 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Case do
   @impl true
   def items(d, q, only) do
     areas =
-      if Query.may?(q, "knowledge.work.read"), do: Query.deciding(d, q, "approve"), else: []
+      if Query.may?(q, "knowledge.work.read"),
+        do: Query.deciding(d, q, "approve") -- retiring(d),
+        else: []
 
     for c <- cases(d, areas, only),
         Context.can_see_area?(d, q.actor, c.area),
@@ -39,6 +42,9 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Case do
       }
     end
   end
+
+  defp retiring(d),
+    do: for(area <- d.areas.tree(d.scope, nil), area.status == :retiring, do: area.id)
 
   defp cases(_d, [], _only), do: []
 

@@ -344,6 +344,34 @@ defmodule TejenteWeb.Mcp.CaseToolsTest do
     assert :case in converted
   end
 
+  test "PN27 WK23 an agent asks by phase for its works, and help explains it", %{tool: tool} do
+    started = start(tool)
+
+    for tool_args <- [
+          {"pending", %{"phase" => "draft"}},
+          {"work", %{"action" => "search", "phase" => "DRAFT"}}
+        ] do
+      {name, args} = tool_args
+      result = ok(tool.("marta", name, args))
+
+      case name do
+        "pending" ->
+          assert %{"totals" => %{"total" => 1, "byType" => %{"work" => 1}}} = result
+          assert [%{"type" => "work", "items" => [%{"id" => id}]}] = result["groups"]
+          assert id == started["workId"]
+
+        "work" ->
+          assert %{"total" => 1, "works" => [%{"id" => id, "phase" => "Draft"}]} = result
+          assert id == started["workId"]
+      end
+    end
+
+    assert %{"totals" => %{"total" => 0}} =
+             ok(tool.("marta", "pending", %{"phase" => "Review", "summary" => true}))
+
+    assert JSON.encode!(ok(tool.("marta", "help", %{"tool" => "pending"}))) =~ "phase"
+  end
+
   test "WF29 WF30 WF31 blocking over MCP takes the route of the phase", %{tool: tool} do
     phases = [
       %{
