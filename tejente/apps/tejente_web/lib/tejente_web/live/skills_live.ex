@@ -6,6 +6,9 @@ defmodule TejenteWeb.SkillsLive do
   versions waiting for approval and the archived skills. For everybody else it is the catalog and nothing more:
   no names, no pending versions, no archived skills. A skill of an area the person does not see is not there.
 
+  The skill of the network (SS1, ADR-083) has no area and is in the catalog of every member; only network admins
+  see its detail.
+
   It only reads: the owner decides with their agent (`decide`, `skill archive`). Everything comes from the
   `Panel` use case, which applies the permissions by area; this screen shows what it answers. A deadline only
   points: nothing here, or anywhere else, blocks anybody for lacking a skill.
@@ -149,7 +152,7 @@ defmodule TejenteWeb.SkillsLive do
               <tr :for={s <- @panel.skills} id={"skill-#{s.id}"} data-skill={s.name}>
                 <td>
                   <strong>{s.name}</strong>
-                  <div class="cj-small">{s.area}</div>
+                  <div class="cj-small">{s.area || gettext("Network-wide")}</div>
                 </td>
                 <td><.level_badge level={s.level} /></td>
                 <td>
@@ -354,7 +357,9 @@ defmodule TejenteWeb.SkillsLive do
               <tbody>
                 <tr :for={s <- @panel.archived} data-skill={s.name}>
                   <td>
-                    <strong>{s.name}</strong><div class="cj-small">{s.area}</div>
+                    <strong>{s.name}</strong><div class="cj-small">
+                      {s.area || gettext("Network-wide")}
+                    </div>
                   </td>
                   <td>{who(@names, s.archived_by)}</td>
                   <td>{date(s.archived_at)}</td>

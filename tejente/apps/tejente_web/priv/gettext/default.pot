@@ -8522,3 +8522,8 @@ msgstr ""
 msgctxt "case diagram"
 msgid "End"
 msgstr ""
+
+#: lib/tejente_web/live/skills_live.ex
+#, elixir-autogen, elixir-format
+msgid "Network-wide"
+msgstr ""
