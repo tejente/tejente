@@ -240,6 +240,20 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       assert File.ls!(Path.join(dir, scope.network_id)) == []
     end
 
+    test "CU23 a record that cannot be written leaves no file of the content behind", %{
+      dir: dir,
+      scope: scope
+    } do
+      fp = fingerprint(source(3_000, 5))
+      ref = "vault_" <> String.replace_prefix(fp, "sha256:", "")
+      # a folder where the record goes: the write fails after the content was sealed
+      File.mkdir_p!(Path.join([dir, scope.network_id, ref <> ".json"]))
+
+      assert {:error, :no_space} = DiskVault.put_stream(scope, source(3_000, 5), meta(), fp)
+      left = File.ls!(Path.join(dir, scope.network_id))
+      assert left == [ref <> ".json"]
+    end
+
     test "CU20 an old file opens through open as well, whole", %{} do
       dir = Path.join(System.tmp_dir!(), "vault-legacy-#{System.unique_integer([:positive])}")
       File.cp_r!(@legacy_dir, dir)
@@ -365,6 +379,24 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       refute File.exists?(stage_dir.(@upload))
       assert DiskVault.stage_drop(scope, @upload) == :ok
       assert DiskVault.stage_sweep(Scope.new("nobody"), DateTime.utc_now()) == []
+    end
+
+    test "CU23 the sweep goes on when something in the stage folder is not what it expects", %{
+      dir: dir,
+      scope: scope
+    } do
+      old = "o" <> String.duplicate("a", 42)
+      stage!(scope, old, 1, source(100, 1))
+      root = Path.join([dir, scope.network_id, ".stage"])
+      # a file where a folder is expected, and a dangling link
+      File.write!(Path.join(root, "stray"), "x")
+      File.ln_s!(Path.join(root, "nowhere"), Path.join(root, "dangling"))
+      long_ago = System.os_time(:second) - 100_000
+      File.touch!(Path.join(root, old), long_ago)
+      File.touch!(Path.join([root, old, "1.part"]), long_ago)
+
+      assert old in DiskVault.stage_sweep(scope, DateTime.add(DateTime.utc_now(), -3_600))
+      refute File.exists?(Path.join(root, old))
     end
 
     test "CU23 a part that cannot be written for lack of room says so and leaves nothing", %{

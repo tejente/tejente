@@ -283,6 +283,39 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
     assert hash == sha(data)
   end
 
+  test "CU19 two members who choose the same requestId do not share parts or the result", %{
+    call: call
+  } do
+    installation(
+      custody_default_bytes: 5_000_000,
+      custody_max_bytes: 5_000_000,
+      custody_chunk_bytes: 1_000
+    )
+
+    one = bytes(1_500)
+    other = bytes(1_500)
+    request = uuid()
+
+    link = fn who, data ->
+      assert %{error?: false, body: link} =
+               call.(who, "custody", announce(1_500, sha(data), %{"requestId" => request}))
+
+      link
+    end
+
+    mine = link.("muse", one)
+    theirs = link.("ana", other)
+    refute mine["completeUrl"] == theirs["completeUrl"]
+
+    send_parts(mine, one, 1_000)
+    send_parts(theirs, other, 1_000)
+    assert {201, a, _} = complete(mine)
+    assert {201, b, _} = complete(theirs)
+    assert JSON.decode!(a)["sha256"] == sha(one)
+    assert JSON.decode!(b)["sha256"] == sha(other)
+    refute JSON.decode!(a)["documentId"] == JSON.decode!(b)["documentId"]
+  end
+
   test "CU19 parts repeated or in another order are not the file", %{call: call} do
     installation(
       custody_default_bytes: 5_000_000,

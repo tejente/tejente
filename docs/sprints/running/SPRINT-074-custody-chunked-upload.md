@@ -115,6 +115,8 @@ scripts/verify.sh
   - Part and completion links are rechecked at every use, including the API key (`Listen.key`), the write permission and the area. The old upload and download links are unchanged and still do not check the key.
   - `ingest` with a `documentId` refuses a file above 25,000,000 bytes (`ingest_max_bytes`), naming the limit.
   - A full disk answers 507 `insufficient_storage`; a busy server answers 503 `busy` with `Retry-After: 5`.
+- Fix round 1: ADR-092 added to DECISIONS.md (it had not landed before) and ADR-091 consequences amended; a record write that fails after the content was renamed now removes the content and answers 507; the stage sweep no longer raises on unreadable entries; the stage folder and idempotency key were already scoped by actor (the tool edge prefixes `requestId` with the actor id), now covered by a test with two members using the same requestId.
+- Known limits (left as they are): stray `.vault_*.tmp` files of a crashed write are not swept; a slow client can hold a transfer slot; downloads have no Content-Length; skill packages above 25,000,000 bytes stored in blocks read as unavailable.
 - Notes / blockers:
 - Start: 2026-12-20T21:07:18+01:00
 - Branch: sprint/sprint-074-custody-chunked-upload

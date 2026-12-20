@@ -74,23 +74,41 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     end
   end
 
-  # The sealed temporary file becomes the file, unless another writer stored the same content first.
+  # The sealed temporary file becomes the file, unless another writer stored the same content first. If the
+  # record cannot be written the content is removed too: a file with no record is unreadable and would be left.
   defp commit_stream(scope, dir, ref, meta, temp, file_key) do
     locked(dir, ref, fn ->
       case read_meta(dir, ref) do
-        nil ->
-          File.chmod!(temp, 0o600)
-          File.rename!(temp, Path.join(dir, ref <> ".bin"))
-          write_record(scope, dir, ref, meta, nil, file_key, @blocks)
-
-        previous ->
-          File.rm(temp)
-          write_record(scope, dir, ref, meta, previous, unwrap(scope, previous, ref), nil)
+        nil -> commit_new(scope, dir, ref, meta, temp, file_key)
+        previous -> commit_known(scope, dir, ref, meta, temp, previous)
       end
-
-      {:ok, %{ref: ref, fingerprint: "sha256:" <> String.replace_prefix(ref, "vault_", "")}}
     end)
   end
+
+  defp commit_new(scope, dir, ref, meta, temp, file_key) do
+    bin = Path.join(dir, ref <> ".bin")
+
+    try do
+      File.chmod!(temp, 0o600)
+      File.rename!(temp, bin)
+      write_record(scope, dir, ref, meta, nil, file_key, @blocks)
+      {:ok, stored(ref)}
+    rescue
+      _ ->
+        File.rm(temp)
+        File.rm(bin)
+        {:error, :no_space}
+    end
+  end
+
+  defp commit_known(scope, dir, ref, meta, temp, previous) do
+    File.rm(temp)
+    write_record(scope, dir, ref, meta, previous, unwrap(scope, previous, ref), nil)
+    {:ok, stored(ref)}
+  end
+
+  defp stored(ref),
+    do: %{ref: ref, fingerprint: "sha256:" <> String.replace_prefix(ref, "vault_", "")}
 
   defp hash_of("sha256:" <> hash) when byte_size(hash) == 64 do
     if hash =~ ~r/^[0-9a-f]{64}$/, do: {:ok, hash}, else: {:error, :invalid_fingerprint}
@@ -376,7 +394,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     case File.ls(root) do
       {:ok, names} ->
         for name <- Enum.sort(names), last_write(Path.join(root, name)) < cutoff do
-          File.rm_rf!(Path.join(root, name))
+          File.rm_rf(Path.join(root, name))
           name
         end
 
@@ -385,9 +403,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     end
   end
 
-  # The most recent change of a folder or of anything in it: a part being written counts.
+  # The most recent change of a folder or of anything in it: a part being written counts. Whatever cannot be
+  # read (an entry that vanished meanwhile, a file where a folder should be) does not count and does not stop
+  # the sweep of the others; a folder with nothing readable is as old as it can be.
   defp last_write(dir) do
-    names = File.ls!(dir)
+    names =
+      case File.ls(dir) do
+        {:ok, names} -> names
+        _ -> []
+      end
 
     [dir | Enum.map(names, &Path.join(dir, &1))]
     |> Enum.flat_map(fn path ->
@@ -396,7 +420,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
         _ -> []
       end
     end)
-    |> Enum.max()
+    |> Enum.max(fn -> 0 end)
   end
 
   defp stage_dir(scope, upload), do: Path.join([network_dir(scope), @stage, to_string(upload)])
@@ -427,9 +451,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   defp write(dir, name, data) do
     temp = Path.join(dir, ".#{name}.#{Base.encode16(:crypto.strong_rand_bytes(6))}")
-    File.write!(temp, data, [:binary])
-    File.chmod!(temp, 0o600)
-    File.rename!(temp, Path.join(dir, name))
+
+    try do
+      File.write!(temp, data, [:binary])
+      File.chmod!(temp, 0o600)
+      File.rename!(temp, Path.join(dir, name))
+    rescue
+      error ->
+        File.rm(temp)
+        reraise error, __STACKTRACE__
+    end
   end
 
   defp public(meta) do
