@@ -2675,3 +2675,26 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   the keys they serve; they are derived copies.
 - The case keeps its version and responsible: if a named person left for good, it can only be cancelled.
 
+## ADR-088: Phase works are filtered by the phase name of the template, on the work and not on the handoff
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-069
+- **Context:** A specialised agent (planner, implementer) needs only the works of its phase. The handoff of a
+  phase is not a reliable mark: none is sent when who closed the previous phase is responsible for the next one,
+  and its sender can reply in the thread. A phase work already keeps `phase` beside it, written only by the system.
+
+### Decision
+
+- **`work search` and `pending` take `phase`** and filter works, never handoffs. In `pending` only `work` items
+  can have a phase, so no other type is listed.
+- **The phase name of the approved template is the contract**: the whole name, ignoring case and accents, with
+  the normalisation of the text of `work search` (`Work.same_phase?/2`). There is no label field and no filter
+  by template: there is one workflow per area, so area and phase identify it.
+- **`pending` resolves the works of the phase when it is read** and filters where types and area are filtered,
+  so a stored tray and the direct read agree. No column and no migration.
+
+### Consequences
+
+- Renaming a phase in a new version stops matching the old name, with no error, and open cases keep the old one.
+- `pending` with `phase` reads the standing works of the areas the actor sees, also when it answers from a tray.
+- The network skill core says it (core 2, not `important`).
