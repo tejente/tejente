@@ -2,7 +2,7 @@
 id: SPRINT-073
 title: "Custody: configurable limits, teaching errors and upload guide"
 slug: custody-configurable-limits
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -124,3 +124,5 @@ scripts/verify.sh
 - Risks: links live longer and a key revoked after a link was made can still use it (the membership is checked,
   the key is not); `docker-compose.yml` and deployment configuration were not touched, so check that the four
   variables reach the container; the guide is not measured.
+- PR: https://github.com/tejente/tejente/pull/20
+- End: 2026-12-20T20:58:03+01:00
