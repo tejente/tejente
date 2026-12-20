@@ -5,6 +5,7 @@ defmodule Tejente.Knowledge.SkillStoreTest do
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.EctoUnitOfWork, as: Uow
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
+  alias Tejente.Knowledge.Skills.Application.EnsureSystemSkill
   alias Tejente.Knowledge.Skills.Domain.{Skill, SkillInstall, SkillVersion}
   alias Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore, as: Store
   alias Tejente.Knowledge.Test.Postgres
@@ -369,5 +370,25 @@ defmodule Tejente.Knowledge.SkillStoreTest do
 
     assert %{deadline: nil, compatibility: %{agents: [], requires: []}} =
              Store.get_version(acme, "skillv_1")
+  end
+
+  test "SS7 two nodes booting at once publish one version" do
+    w = Postgres.world()
+
+    input = %{
+      actor: Tejente.Shared.Actor.system(),
+      network_name: "Acme",
+      network_url: "https://tejente.example/n/acme",
+      description: nil
+    }
+
+    results =
+      1..4
+      |> Task.async_stream(fn _ -> EnsureSystemSkill.run(w.d, input) end, max_concurrency: 4)
+      |> Enum.map(fn {:ok, {:ok, result}} -> result.published end)
+
+    assert Enum.sort(results) == [false, false, false, true]
+    skill = Store.system(w.d.scope)
+    assert [%{version: "1.0.0", state: :approved}] = Store.versions(w.d.scope, skill.id)
   end
 end

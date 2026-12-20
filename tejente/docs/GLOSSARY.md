@@ -34,6 +34,8 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Graph lock** | Single lock (`_graph`) taken by writes that reshape `depends_on` links between claims, so they cannot form a cycle together. | Bloqueo del grafo |
 | **Embedding model** | Name and version of what turns text into vectors. Vectors of different models are never compared. | Modelo de embeddings |
 | **Network skill** | The one skill of kind `system` of a network: no area, no owner, no level or audience; every member sees it and only a network admin governs it (ADR-083). | Skill de la red |
+| **Core** | The part of the network skill that comes with the release, numbered, with an `important` flag per number (ADR-084). | Núcleo |
+| **House rules** | The part of the network skill that belongs to the network; a release never overwrites it (ADR-084). | Reglas de la casa |
 | **Event** | Every change is an immutable event. Current state is a projection of events. | Evento |
 | **Projection** | A view derived from events (current claims, gaps, review queue, stats). | Proyección |
 | **Delegation** | Permission for an agent or person to `decide` on behalf of an owner, for specific actions. | Delegación |

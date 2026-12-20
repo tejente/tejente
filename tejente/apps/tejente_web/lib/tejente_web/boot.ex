@@ -7,6 +7,7 @@ defmodule TejenteWeb.Boot do
   alias Tejente.Accounts.Users.Application.{GrantRoleByEmail, RegisterUser}
   alias Tejente.Knowledge.Search.Application.CheckEmbeddingModel
   alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
+  alias Tejente.Networks.Networks.Application.ListNetworks
   alias TejenteWeb.{Composition, Uuid}
 
   require Logger
@@ -31,7 +32,7 @@ defmodule TejenteWeb.Boot do
   """
   @spec ensure_network_status!() :: :ok
   def ensure_network_status! do
-    case Tejente.Networks.Networks.Application.ListNetworks.run(%{
+    case ListNetworks.run(%{
            actor: Actor.system()
          }) do
       {:ok, networks} ->
@@ -44,6 +45,30 @@ defmodule TejenteWeb.Boot do
     end
 
     :ok
+  end
+
+  @doc """
+  Gives every active network its skill, made of the core of this release (SS7–SS9, ADR-084). Idempotent,
+  run at every start once the endpoint is up. Never stops the node: what fails is logged.
+  """
+  @spec ensure_system_skills!((String.t() -> term())) :: :ok
+  def ensure_system_skills!(ensure \\ &TejenteWeb.NetworkSkill.ensure/1) do
+    case ListNetworks.run(%{actor: Actor.system()}) do
+      {:ok, networks} ->
+        for %{status: :active, id: id} <- networks, do: ensure_one(ensure, id)
+
+      {:error, reason} ->
+        Logger.warning("network skills not ensured: #{inspect(reason)}")
+    end
+
+    :ok
+  end
+
+  defp ensure_one(ensure, id) do
+    ensure.(id)
+  rescue
+    exception ->
+      Logger.warning("network skill of #{id} not ensured: #{Exception.message(exception)}")
   end
 
   # `RecordNetworkStatus` treats a missing row as `:active` and skips the write, which is right

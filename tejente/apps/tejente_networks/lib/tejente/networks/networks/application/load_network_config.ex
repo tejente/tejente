@@ -6,6 +6,7 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
   `defaults` is what the whole network fixes for the core to resolve (escalation, expiry notice; NS3).
   `matrix` is what the roles add to the areas: their cells and the visibility set by hand (ADR-065).
   `roles` are the ids of the roles of the catalog that are not archived (ADR-080).
+  `description` is the network's own (NS1), for the text of its skill (ADR-084).
   """
   alias Tejente.Networks.Memberships.Domain.Membership
   alias Tejente.Networks.Networks.Application.Lifecycle
@@ -27,6 +28,7 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
       {:ok,
        %{
          name: network.name,
+         description: settings.description,
          status: network.status,
          areas: settings.areas,
          actors: actors,
