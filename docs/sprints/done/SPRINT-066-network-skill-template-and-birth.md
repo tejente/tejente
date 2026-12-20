@@ -2,7 +2,7 @@
 id: SPRINT-066
 title: "Network skill 2/4: core template, birth with the network and upgrades"
 slug: network-skill-template-and-birth
-status: running
+status: done
 priority: 69
 created_at: 2026-12-20
 depends_on: [SPRINT-065]
@@ -115,4 +115,5 @@ Manual: on a simulation network (never Laura's), create the network and `skill g
 - Deploy: SPRINT-065 must be fully deployed before this release; rolling back past it is unsafe (ADR-084).
 - Open: a rename or new description reaches the text at the next boot, not at once (the sprint names only
   creation and boot as triggers); a network resumed from suspension gets the skill at the next boot.
-
+- PR: https://github.com/tejente/tejente/pull/8
+- End: 2026-12-20T11:32:52+01:00
