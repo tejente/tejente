@@ -118,6 +118,24 @@ clear option.
 - Put these rules in every executor and reviewer brief.
 - Before closing a sprint, check that no process of yours is still waiting.
 
+## Close finished cases
+
+A case of the sprint workflow of the muse network stays in `implementacion` until its work is closed.
+Run this at the start of `start` and `resume` (before the script), and after a sprint reaches `done/` on
+the base branch. It also catches sprints a person merged by hand (`auto_merge: false`).
+
+1. With the tools of the `knowledge-network-muse` server: `work search`, area `sprints`, phase
+   `implementacion`, states open and in_progress.
+2. For each work, `workflow case-get` of its case, then `work get` of the work of its `planificacion`
+   phase: the `Sprint: SPRINT-0NN` lines of its description are the sprints of the case.
+3. When every one of them is in `docs/sprints/done/` on the base branch, close the implementation work
+   (`work close`, outcome `done`, the sprint ids and PRs as reason). No question is needed. Say which case
+   was closed.
+4. Close nothing when a sprint of the case is anywhere else, when one was cancelled or when the case has no
+   `Sprint:` lines; report the last two to the user.
+
+If the network is not reachable, say so and go on with the chain: the next run closes them.
+
 ## `/sprint-goals start [id]`
 
 1. Preflight: repo root, clean base branch. The script itself runs the
@@ -356,6 +374,7 @@ orphaned.
      `git ls-remote --heads origin` that both are gone.
   6. Update the base branch by fast-forward and check that the sprint is in
      `docs/sprints/done/` on the base branch.
+  7. Run "Close finished cases".
 - If `auto_merge: false`: move the sprint to `done/` on the sprint branch and
   commit/push in the PR, leave the PR open and green, close the chain with
   `sprint_goals.py close --reason "auto_merge_false: PR <url> ready for human review"`
