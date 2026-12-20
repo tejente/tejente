@@ -2,7 +2,7 @@
 id: SPRINT-066
 title: "Network skill 2/4: core template, birth with the network and upgrades"
 slug: network-skill-template-and-birth
-status: queue
+status: running
 priority: 69
 created_at: 2026-12-20
 depends_on: [SPRINT-065]
@@ -101,3 +101,5 @@ Manual: on a simulation network (never Laura's), create the network and `skill g
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T11:09:47+01:00
+- Branch: sprint/sprint-066-network-skill-template-and-birth
