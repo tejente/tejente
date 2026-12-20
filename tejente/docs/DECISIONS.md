@@ -2614,3 +2614,28 @@ refuses unknown fields), so the store writes those two fields only when set.
 
 The migration only adds a table. `rules_change` is a key of the package map, which earlier releases read and ignore.
 Audit: the version keeps who published it, its notes name the key, and `SkillVersionApproved` is stored.
+
+## ADR-086: `whoami` suggests the network skill and `pending` tells that it is behind
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-068; builds on ADR-083, ADR-084 and ADR-085
+- **Context:** An agent has to learn that the network skill exists, or that it carries an old one, without the
+  network waking anybody and without nagging who said no.
+
+### Decision
+
+- **`whoami` carries `networkSkill`** for a key with `knowledge.skill.read`, read by one read-only use case
+  (`DiscoverSetup`: a few reads, no transaction). The instruction is a suggestion: installing always needs the
+  person's yes. A failure of that read is logged and `whoami` answers without it.
+- **A refusal silences it** until a core marked `important`, newer than the refused one and not newer than the
+  offered one, is offered. House rules change no core.
+- **A later successful `report` of the network skill removes this key's refusal** (orchestrator, 2026-12-20): the
+  agent has it, so the no is over. A `trial` report and `setup` alone do not.
+- **`pending` lists the delay** of the network skill with the other skills, with no area. It states what the key
+  carries, so a refusal does not hide it. No version of the network skill sends handoffs (`SkillStore` events only
+  feed the trays).
+
+### Consequences
+
+No migration and no event payload changes: a refusal is deleted from its own table (ADR-085). A release that
+marks a core `important` marks it in `Skills.Domain.NetworkSkill`.

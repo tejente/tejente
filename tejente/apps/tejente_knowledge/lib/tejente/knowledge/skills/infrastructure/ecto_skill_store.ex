@@ -246,4 +246,17 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
 
     :ok
   end
+
+  @impl true
+  def delete_refusal(tx, skill_id, actor, key_id) do
+    Sql.run(
+      """
+      DELETE FROM knowledge.skill_refusals
+      WHERE network_id = $1 AND skill_id = $2 AND actor = $3 AND key_id = $4
+      """,
+      [Sql.network(tx), skill_id, actor, key_id]
+    )
+
+    :ok
+  end
 end

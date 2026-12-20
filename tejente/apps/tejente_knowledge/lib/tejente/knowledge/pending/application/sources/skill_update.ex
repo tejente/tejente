@@ -3,7 +3,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.SkillUpdate do
   PN19: the skills of the library this key reported installed in a version older than the one its channel
   offers it now, or in a retired one while another is offered (`Tracking`, as the panel of the library counts
   delays). The update notice the network sent this agent about the skill (SK18), while not acknowledged, is
-  the same matter (PN6): the item covers it.
+  the same matter (PN6): the item covers it. The network skill has no area and every member sees it (SS21);
+  no version of it sends notices.
   """
   @behaviour Tejente.Knowledge.Pending.Application.PendingSource
 
@@ -44,7 +45,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.SkillUpdate do
     for install <- installs(d, q, only),
         install.version != nil,
         skill = d.skills.get(d.scope, install.skill_id),
-        skill != nil and not Skill.archived?(skill) and skill.area in q.areas,
+        skill != nil and not Skill.archived?(skill),
+        Skill.system?(skill) or skill.area in q.areas,
         offered = late(d, skill, install),
         do: {skill, install, offered}
   end
@@ -53,7 +55,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.SkillUpdate do
     do: %Item{
       type: :skill_update,
       id: skill.id,
-      area: skill.area,
+      area: Skill.public_area(skill),
       since: offered.decided_at,
       urgency: :normal,
       variant: {install.version, offered.version},

@@ -2,7 +2,7 @@
 id: SPRINT-068
 title: "Network skill 4/4: whoami, pending and full acceptance"
 slug: network-skill-discovery-and-acceptance
-status: running
+status: done
 priority: 67
 created_at: 2026-12-20
 depends_on: [SPRINT-067]
@@ -98,3 +98,10 @@ Manual, after deploy and outside this sprint: two real agents on a simulation ne
 - Notes / blockers:
 - Start: 2026-12-20T12:30:16+01:00
 - Branch: sprint/sprint-068-network-skill-discovery-and-acceptance
+- Worktree: ../tejente-SPRINT-068
+- Executor agent: sprint-executor (SPRINT-068)
+- Changes: SS19–SS23 and ADR-086; use case `DiscoverSetup` and `networkSkill` in `whoami` (with its help rule); `pending` lists the delay of the network skill, with no area and no handoff; a successful non-trial `report` of the network skill removes this key's refusal (`SkillStore.delete_refusal`, no migration); house rules refuse more invisible characters and C1 controls (SS15). `types: ["skill_update"]` was already accepted by `tool_kit.ex`: only its test (SS22) is new.
+- Verification: `TEST_DB_SUFFIX=_s068 scripts/verify.sh` -> `verify: all green (289s)` (web 1005 + 476, knowledge 1607 with 2 excluded, accounts 186, networks 175, event_bus 38, shared 23; `mix ddd.check_migrations` no issues).
+- Notes: SS23 simulates the new core by marking the existing versions as made by an older core, since the core is compiled into the release. `pending` keeps listing the delay after a refusal (ADR-086). No core is `important` yet; SS20 injects one.
+- PR: https://github.com/tejente/tejente/pull/10
+- End: 2026-12-20T12:46:44+01:00
