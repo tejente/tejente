@@ -91,6 +91,12 @@ scripts/verify.sh
 - What must not be touched under any circumstances: real networks and production; tests run on simulation networks.
 - Migrations, schema or public API changes: no migration; public API: one optional argument in two MCP tools, additive.
 
+## Arrastres de la revisión de SPRINT-064
+
+- `pending` no lista los casos atascados de un área en retirada: `case-resume` y `case-cancel` los rechazan con `area_retiring` (PN26, test primero). La huella de la bandeja incluye las áreas en retirada.
+- El mundo de no fuga tiene un caso atascado en cada área oculta, así que `pending case` comprueba algo.
+- PN26 y WF33–WF36 marcados como implementados en `docs/SPEC.md`.
+
 ## Registro de ejecución
 
 > This section is filled by the orchestrator, not by the sprint author.
@@ -107,3 +113,7 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-20T13:44:25+01:00
 - Branch: sprint/sprint-069-filter-works-by-phase
+- Executor agent: sprint-executor
+- Commits: a4bf548 (spec, ADR-088), 4032a54 (PN26 en áreas en retirada), 1193e62 (WK23), 638284d (PN27, MCP, no fuga), 8ededcd (núcleo 2 de la skill)
+- Verification: `TEST_DB_SUFFIX=_s069 scripts/verify.sh` — `verify: all green (291s)`
+- Notes: IDs nuevos WK23, PN27 y SS24. `SS10` (web) acepta `phase` como argumento en marcas de código del núcleo.
