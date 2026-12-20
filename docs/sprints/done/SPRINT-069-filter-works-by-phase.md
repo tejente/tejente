@@ -2,7 +2,7 @@
 id: SPRINT-069
 title: Filter workflow phase works by phase in pending and work search
 slug: filter-works-by-phase
-status: running
+status: done
 priority: 45
 created_at: 2026-12-20
 depends_on: [SPRINT-068]
@@ -117,3 +117,5 @@ scripts/verify.sh
 - Commits: a4bf548 (spec, ADR-088), 4032a54 (PN26 en áreas en retirada), 1193e62 (WK23), 638284d (PN27, MCP, no fuga), 8ededcd (núcleo 2 de la skill)
 - Verification: `TEST_DB_SUFFIX=_s069 scripts/verify.sh` — `verify: all green (291s)`
 - Notes: IDs nuevos WK23, PN27 y SS24. `SS10` (web) acepta `phase` como argumento en marcas de código del núcleo.
+- PR: https://github.com/tejente/tejente/pull/12
+- End: 2026-12-20T14:06:00+01:00
