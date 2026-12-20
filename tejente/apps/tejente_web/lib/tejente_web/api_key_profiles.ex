@@ -11,7 +11,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
   with such a list is labelled custom. `audit` is only available in the custom profile (the
   domain still requires `role:auditor`). Configuring the network (`networks.area.manage`,
   `networks.member.manage`) is only in the custom profile's "Red" group: the domain
-  still checks the membership `admin` flag on every call.
+  still checks the membership `admin` flag on every call. `knowledge.skill.govern` is in no preset either:
+  the custom profile offers it to who holds it by a role and to the admins of the network (SS14).
   """
   use Gettext, backend: TejenteWeb.Gettext
 
@@ -40,10 +41,13 @@ defmodule TejenteWeb.ApiKeyProfiles do
   @entity_trust Permissions.fetch!("knowledge.entity.trust")
   @pointer_read Permissions.fetch!("knowledge.pointer.read")
   @pointer_write Permissions.fetch!("knowledge.pointer.write")
+  @workflow_read Permissions.fetch!("knowledge.workflow.read")
+  @workflow_write Permissions.fetch!("knowledge.workflow.write")
   @access_read Permissions.fetch!("knowledge.access.read")
   @access_write Permissions.fetch!("knowledge.access.write")
   @skill_read Permissions.fetch!("knowledge.skill.read")
   @skill_write Permissions.fetch!("knowledge.skill.write")
+  @skill_govern Permissions.fetch!("knowledge.skill.govern")
   @work_read Permissions.fetch!("knowledge.work.read")
   @work_write Permissions.fetch!("knowledge.work.write")
   @pending_read Permissions.fetch!("knowledge.pending.read")
@@ -72,7 +76,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
     @entity_read,
     @pointer_read,
     @access_read,
-    @pending_read
+    @pending_read,
+    @workflow_read
   ]
 
   @write @read ++
@@ -89,12 +94,16 @@ defmodule TejenteWeb.ApiKeyProfiles do
              @skill_write,
              @entity_write,
              @pointer_write,
-             @access_write
+             @access_write,
+             @workflow_write
            ]
 
   # The administrator's: only picked one by one, in the custom profile, like `decide` and `audit`; the key screen
-  # offers it only to who holds it (ADR-060).
-  @all Enum.sort(@write ++ [@claim_decide, @claim_audit, @entity_trust] ++ @network ++ @roles)
+  # offers it only to who holds it (ADR-060), and the governing of the network skill also to the network's admins.
+  @all Enum.sort(
+         @write ++
+           [@claim_decide, @claim_audit, @entity_trust, @skill_govern] ++ @network ++ @roles
+       )
 
   # The words are written on each call: the language is the one of the process (I18N3).
   defp labels do
@@ -123,6 +132,7 @@ defmodule TejenteWeb.ApiKeyProfiles do
       @work_write => gettext("Manage work"),
       @skill_read => gettext("View skills"),
       @skill_write => gettext("Publish skills"),
+      @skill_govern => gettext("Change the house rules of the network skill"),
       @entity_read => gettext("View entities"),
       @entity_write => gettext("Manage entities"),
       @entity_trust => gettext("Declare trusted systems"),
@@ -130,7 +140,9 @@ defmodule TejenteWeb.ApiKeyProfiles do
       @pointer_write => gettext("Manage pointers"),
       @access_read => gettext("View access requests"),
       @access_write => gettext("Ask for access"),
-      @pending_read => gettext("View what is pending")
+      @pending_read => gettext("View what is pending"),
+      @workflow_read => gettext("View workflows"),
+      @workflow_write => gettext("Manage workflows")
     }
   end
 
@@ -153,7 +165,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
       {gettext("Documents"), [@document_read, @document_write]},
       {gettext("Handoffs"), [@handoff_read, @handoff_write]},
       {gettext("Work"), [@work_read, @work_write]},
-      {gettext("Skills"), [@skill_read, @skill_write]},
+      {gettext("Workflows"), [@workflow_read, @workflow_write]},
+      {gettext("Skills"), [@skill_read, @skill_write, @skill_govern]},
       {gettext("Entities"), [@entity_read, @entity_write, @entity_trust]},
       {gettext("Pointers"), [@pointer_read, @pointer_write]},
       {gettext("Access requests"), [@access_read, @access_write]},

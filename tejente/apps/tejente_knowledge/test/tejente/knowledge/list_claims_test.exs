@@ -140,12 +140,34 @@ defmodule Tejente.Knowledge.ListClaimsTest do
     assert ids(result) == [b, c]
   end
 
+  test "PG1 PG2 list_claims takes up to 100, 20 by default, and walks them all" do
+    w = setup()
+    all = for n <- 1..101, do: active_claim(w, area: "projects", text: "Fact number #{n}.")
+
+    assert {:ok, %{claims: page}} = ListClaims.run(w.d, "marta", %{})
+    assert length(page) == 20
+
+    assert {:ok, %{total: 101, next_cursor: cursor} = first} =
+             ListClaims.run(w.d, "marta", %{limit: 100})
+
+    assert {:ok, %{next_cursor: nil} = rest} =
+             ListClaims.run(w.d, "marta", %{limit: 100, cursor: cursor})
+
+    assert length(ids(first)) == 100
+    assert ids(first) ++ ids(rest) == all
+
+    for bad <- [0, 101] do
+      assert {:error, %{code: :invalid_limit, message: "limit must be between 1 and 100"}} =
+               ListClaims.run(w.d, "marta", %{limit: bad})
+    end
+  end
+
   test "LC2 checks the limit, the cursor and the area" do
     w = setup()
     s = active_claim(w, area: "projects", text: "Partner fact.", visibility: "role:partner")
 
     assert {:error, %{code: :invalid_limit}} = ListClaims.run(w.d, "marta", %{limit: 0})
-    assert {:error, %{code: :invalid_limit}} = ListClaims.run(w.d, "marta", %{limit: 51})
+    assert {:error, %{code: :invalid_limit}} = ListClaims.run(w.d, "marta", %{limit: 101})
     assert {:error, %{code: :invalid_cursor}} = ListClaims.run(w.d, "marta", %{cursor: "nope"})
     # A hidden claim is not a cursor either: it does not exist for this actor.
     assert {:error, %{code: :invalid_cursor}} = ListClaims.run(w.d, "pedro", %{cursor: s})

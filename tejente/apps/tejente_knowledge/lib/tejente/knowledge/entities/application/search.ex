@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
 
   `cmd`: `area` or `areas`, `type`, `name` (exact: the name or any alias is called that), `alias` (exact, an
   alias), `external_id` (exact), `text` (every word, in the name, the aliases or the external identifier),
-  `limit` (1–20, default 20) and `cursor`. Names are compared ignoring case, accents and punctuation; the
+  `limit` (1–100, default 20) and `cursor`. Names are compared ignoring case, accents and punctuation; the
   external identifier is exact.
 
   Returns `{:ok, %{entities, total, next_cursor}}`: `total` counts everything that matches, `next_cursor` is
@@ -18,7 +18,7 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 20
-  @max 20
+  @max 100
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),

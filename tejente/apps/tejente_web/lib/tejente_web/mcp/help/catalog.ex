@@ -63,7 +63,8 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         one(:whoami, "Who your API key is in this network and what it may do.", [], [%{}],
           rules: [
             "When you connect, call pending with summary true to see what waits for you.",
-            "pending, present when something waits, gives only how much and the type of the most urgent: call pending for the list."
+            "pending, present when something waits, gives only how much and the type of the most urgent: call pending for the list.",
+            "networkSkill, for a key that reads skills: name, latestVersion and carriedVersion of the network skill. With an instruction, ask your person before calling skill setup; if they say no, call skill setup with declined: true."
           ],
           see_also: ["pending"]
         ),
@@ -155,7 +156,10 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           [%{"id" => @claim}, %{"area" => "general"}],
           rules: ["Send exactly one of id or area. id also takes a handoff you sent or received."]
         ),
-      list_imports: one(:list_imports, "The documents being turned into proposals.", [], [%{}]),
+      list_imports:
+        one(:list_imports, "The documents being turned into proposals.", [], [%{}],
+          rules: ["10 a page, up to 100 with limit: pass nextCursor as cursor for the next page."]
+        ),
       list_subscriptions:
         one(:list_subscriptions, "What you follow.", [], [%{}], see_also: ["subscribe"])
     }
@@ -254,7 +258,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       decide:
         many(
-          "Decide, as an owner or delegate, on claims, proposals, disputes, gaps, skill versions and access requests.",
+          "Decide, as an owner or delegate, on claims, proposals, disputes, gaps, skill versions, workflow versions and access requests.",
           "action",
           [
             decide(
@@ -270,6 +274,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           ],
           rules: [
             "ids is always a list, also for one.",
+            "A workflow version (wfv_<id>) is approved or rejected one by one: read it with workflow get first.",
             "An access request (areq_<id>) is approved or rejected alone, never in a batch: approve takes validUntil (without it the end asked rules, and with none the access has no end), reject needs a reason. You cannot decide your own.",
             "Ask the person before deciding in their name.",
             "Read what is pending with explore mode to_review.",
@@ -332,6 +337,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       work: work(),
       entity: entity(),
       pointer: pointer(),
+      workflow: workflow(),
       access: access(),
       skill: skill(),
       listen: listen(),
@@ -368,7 +374,8 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       [
         %{"summary" => true},
         %{},
-        %{"types" => ["handoff", "decision"], "limit" => 10}
+        %{"types" => ["handoff", "decision"], "limit" => 10},
+        %{"phase" => "Plan"}
       ],
       rules: [
         "Call it with summary true when you connect; ask for the list, or one type, when you need it.",
@@ -378,7 +385,8 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "Close an item with the tool in its closesWith, adding what needs lists (requestId is yours); pending never runs it.",
         "otherActions are the other ways to close it; reject and archive also need reason.",
         "A work with its assignment handoff is one item: acknowledging the handoff starts the work.",
-        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas.",
+        "phase (the whole phase name of a workflow, case and accents ignored) lists only the work items of that phase: no other type has one. A phase nobody has, or one you do not see, lists nothing.",
+        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas. workflow: workflow versions of your areas. case: stuck cases of your areas, resumed or cancelled with workflow.",
         "The notice the network sent about an outdated skill or a broken pointer is the same item, not a second one.",
         "Each type needs the permission of what it lists; one your key lacks is not listed or counted."
       ],
@@ -489,7 +497,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
             "text" => "Please review this area."
           }
         ),
-        act("inbox", "What you sent and received.", ["action"], ~w(pendingOnly limit), %{
+        act("inbox", "What you sent and received.", ["action"], ~w(pendingOnly limit cursor), %{
           "action" => "inbox"
         }),
         act("reply", "Answer a handoff.", ~w(action requestId handoffId text), [], %{
@@ -531,7 +539,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       [
         act(
           "search",
-          "Find entities by name, alias, external id or words, 20 per page at most.",
+          "Find entities by name, alias, external id or words, 20 per page, up to 100 with limit.",
           ["action"],
           ~w(area areas type name alias externalId text limit cursor),
           %{"action" => "search", "alias" => "Benimaclet"}
@@ -692,7 +700,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
         act(
           "search",
-          "Find the pointers you know of, by name, words of the description, area or state, 20 per page at most.",
+          "Find the pointers you know of, by name, words of the description, area or state, 20 per page, up to 100 with limit.",
           ["action"],
           ~w(area areas state name text limit cursor),
           %{"action" => "search", "text" => "billing"}
@@ -743,6 +751,171 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
          "The owner uses decide with ids [\"pointer_<id>\"] or [\"ptrr_<id>\"]."}
       ],
       see_also: ["decide", "entity", "skill", "explore"]
+    )
+  end
+
+  defp workflow do
+    phases = [
+      %{
+        "name" => "Draft",
+        "responsible" => %{"agentOf" => "ana"},
+        "closes" => "A draft of the offer",
+        "workTitle" => "Draft the offer for {case}",
+        "next" => "Review"
+      },
+      %{
+        "name" => "Review",
+        "responsible" => %{"role" => "role:sales-lead"},
+        "closes" => "Is it good to send?",
+        "workTitle" => "Review the offer for {case}",
+        "branches" => [%{"answer" => "yes"}, %{"answer" => "no", "to" => "Rework"}]
+      },
+      %{
+        "name" => "Rework",
+        "responsible" => %{"person" => "ana"},
+        "closes" => "The offer fixed and sent",
+        "workTitle" => "Rework the offer for {case}",
+        "blockedExit" => "Review"
+      }
+    ]
+
+    many(
+      "Workflows: the phases an area follows, one template per area, approved by its owner.",
+      "action",
+      [
+        act(
+          "create",
+          "Propose the workflow of an area that has none. It is pending until the owner approves its version with decide (id wfv_…).",
+          ~w(action requestId area name phases),
+          ~w(description),
+          %{
+            "action" => "create",
+            "requestId" => @rid,
+            "area" => "sales",
+            "name" => "Proposals",
+            "phases" => phases
+          }
+        ),
+        act(
+          "get",
+          "One workflow, by id or by area: the approved version and, for who wrote it or approves, the one that waits.",
+          ~w(action),
+          ~w(id area),
+          %{"action" => "get", "area" => "sales"}
+        ),
+        act(
+          "list",
+          "The workflows of the areas you see.",
+          ["action"],
+          ~w(area archived),
+          %{"action" => "list"}
+        ),
+        act(
+          "update",
+          "Propose a new version: send what changes. phases replaces the whole list. The approved one rules until the owner approves.",
+          ~w(action requestId id),
+          ~w(name description phases),
+          %{
+            "action" => "update",
+            "requestId" => @rid,
+            "id" => "workflow_<id>",
+            "phases" => phases
+          }
+        ),
+        act(
+          "archive",
+          "The owner of the area puts the workflow away, with a reason. The area is free for another one.",
+          ~w(action requestId id reason),
+          [],
+          %{
+            "action" => "archive",
+            "requestId" => @rid,
+            "id" => "workflow_<id>",
+            "reason" => "We work differently now."
+          }
+        ),
+        act(
+          "case-start",
+          "Start a case on the approved workflow of an area (area or id): it creates the work of the first phase. {case} in the titles is its name.",
+          ~w(action requestId name),
+          ~w(area id),
+          %{"action" => "case-start", "requestId" => @rid, "area" => "sales", "name" => "Acme"}
+        ),
+        act(
+          "case-get",
+          "One case: every phase it reached, its work, who has it, who closed and approved it and how long it took.",
+          ~w(action id),
+          [],
+          %{"action" => "case-get", "id" => "case_<id>"}
+        ),
+        act(
+          "case-search",
+          "The cases of the areas you see, newest first.",
+          ["action"],
+          ~w(area id states text limit cursor),
+          %{"action" => "case-search", "states" => ["open"]}
+        ),
+        act(
+          "status",
+          "Where the cases of each workflow stand: open, done, cancelled, stalled and the open ones by phase.",
+          ["action"],
+          ~w(area),
+          %{"action" => "status"}
+        ),
+        act(
+          "case-attach",
+          "Hang a claim, custody document or pointer you see from an open case.",
+          ~w(action requestId id target),
+          [],
+          %{
+            "action" => "case-attach",
+            "requestId" => @rid,
+            "id" => "case_<id>",
+            "target" => %{"type" => "claim", "id" => "claim_<id>"}
+          }
+        ),
+        act(
+          "case-resume",
+          "Who decides in the area puts a stuck case back to work (stalled, or its phase work closed rejected or obsolete): a new work for the phase, with its handoff.",
+          ~w(action requestId id),
+          [],
+          %{"action" => "case-resume", "requestId" => @rid, "id" => "case_<id>"}
+        ),
+        act(
+          "case-cancel",
+          "Who started the case or the owner of the area ends it, with a reason: its open works are closed.",
+          ~w(action requestId id reason),
+          [],
+          %{
+            "action" => "case-cancel",
+            "requestId" => @rid,
+            "id" => "case_<id>",
+            "reason" => "The client left."
+          }
+        )
+      ],
+      rules: [
+        "One workflow per area: two ways of working are two subareas.",
+        "The first phase is where a case starts; every phase is reached from it.",
+        "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
+        "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
+        "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
+        "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
+        "Only one version waits at a time.",
+        "A workflow of an area you do not see does not exist for you.",
+        "A case follows the version it was born with. Close each phase with work close (branch yes or no where it asks); rejected or obsolete leaves the case on that phase.",
+        "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
+        "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
+        "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
+        "If the next responsible cannot see the area, the case is stalled and the owner of the area is told.",
+        "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, the case can only be cancelled.",
+        "case-start, case-attach, case-resume and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
+      ],
+      errors: [
+        {"Approving with workflow", "The owner uses decide with ids [\"wfv_<id>\"]."},
+        {"Sending one phase to update", "phases is the whole list."}
+      ],
+      see_also: ["decide", "work", "pending"]
     )
   end
 
@@ -870,6 +1043,25 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       "action",
       [
         act(
+          "setup",
+          "Get the skill of this network, with how to verify and report it. declined: true records that your person said no.",
+          ["action"],
+          ~w(declined agent),
+          %{"action" => "setup"}
+        ),
+        act(
+          "setup-update",
+          "A network admin replaces the house rules every agent reads: a new approved version with the same core. Show the person the exact text first; retire takes it back.",
+          ~w(action requestId houseRules),
+          ~w(confirm),
+          %{
+            "action" => "setup-update",
+            "requestId" => @rid,
+            "houseRules" => "- Ask before you delete anything.",
+            "confirm" => true
+          }
+        ),
+        act(
           "publish",
           "Publish a version as a proposal: it stays pending until the area owner approves it with decide.",
           ~w(action requestId area name version),
@@ -978,6 +1170,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "After installing, report the version with the sha256 you received; a trial report does not count as installed.",
         "Say what you are with agent: {kind, has: [\"bash\", ...]}. A version that needs what you do not have is not offered to you (list, install) and does not make you late; saying nothing means you have nothing.",
         "An archived skill answers skill_archived to install and report. A required skill may carry a deadline, set by the owner when approving: it points and warns, nothing is blocked.",
+        "The skill of the network (kind system) has no area: every member gets, installs and reports it by name alone or id; only network admins retire or archive it, and publish refuses its name.",
         "A handoff about a skill is a request to weigh, not an order. Recommended and required skills are followed, never imposed: nothing is blocked for lacking one."
       ],
       errors: [
@@ -998,7 +1191,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           "create",
           "Create a work in an area.",
           ~w(action requestId area title),
-          ~w(description acceptance priority dueAt assignees links),
+          ~w(description acceptance priority dueAt assignees agent leaseMinutes links),
           %{
             "action" => "create",
             "requestId" => @rid,
@@ -1008,9 +1201,9 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
         act(
           "search",
-          "Find works, 20 per page at most.",
+          "Find works, 20 per page, up to 100 with limit.",
           ["action"],
-          ~w(area areas states assignee author priority text dueBefore link limit cursor),
+          ~w(area areas states assignee author priority text dueBefore link phase limit cursor),
           %{"action" => "search", "assignee" => "me"}
         ),
         act("get", "One work with its history.", ~w(action id), [], %{
@@ -1021,7 +1214,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           "update",
           "Change state, assignees, fields or links.",
           ~w(action requestId id),
-          ~w(state reason assign unassign title description acceptance priority dueAt clearDue addLinks removeLinks),
+          ~w(state reason assign unassign agent leaseMinutes title description acceptance priority dueAt clearDue addLinks removeLinks),
           %{
             "action" => "update",
             "requestId" => @rid,
@@ -1033,7 +1226,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           "close",
           "Close as done, rejected or obsolete.",
           ~w(action requestId id outcome reason),
-          ~w(claimId claim),
+          ~w(claimId claim branch),
           %{
             "action" => "close",
             "requestId" => @rid,
@@ -1043,7 +1236,16 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           }
         )
       ],
-      rules: ["state blocked needs a reason.", "Never put secrets in a work."],
+      rules: [
+        "state blocked needs a reason.",
+        "search with phase lists only the works of that phase of a case (the whole name, case and accents ignored); renaming a phase stops matching the old name.",
+        "agent (name or id, see member list) needs exactly one assignee in the call; a new agent sends a new handoff.",
+        "state in_progress (or acknowledging the assignment) claims the work for your key for leaseMinutes; your updates renew it.",
+        "While another key holds it you cannot change its state, close it or take it: the refusal says who and until when.",
+        "Never put secrets in a work.",
+        "A work of a case (see workflow) closes its phase: give branch yes or no when work get says case.branches, and use a key that may decide when it says requiresApproval.",
+        "A work for a role has no assignee: a holder of the role takes it with update state in_progress, and open gives it back to the role."
+      ],
       errors: [
         {"Sending workId", "id names the work."},
         {"Sending status", "Use state or outcome."}

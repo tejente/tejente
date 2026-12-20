@@ -32,6 +32,7 @@ defmodule TejenteWeb.Net do
   @p_document Permissions.fetch!("knowledge.document.read")
   @p_document_write Permissions.fetch!("knowledge.document.write")
   @p_work_read Permissions.fetch!("knowledge.work.read")
+  @p_workflow_read Permissions.fetch!("knowledge.workflow.read")
   @p_work_write Permissions.fetch!("knowledge.work.write")
   @p_skill_read Permissions.fetch!("knowledge.skill.read")
   @p_entity_read Permissions.fetch!("knowledge.entity.read")
@@ -54,6 +55,7 @@ defmodule TejenteWeb.Net do
     document_write: @p_document_write,
     work_read: @p_work_read,
     work_write: @p_work_write,
+    workflow_read: @p_workflow_read,
     skill_read: @p_skill_read,
     entity_read: @p_entity_read,
     entity_write: @p_entity_write,
@@ -76,6 +78,7 @@ defmodule TejenteWeb.Net do
           | :document_write
           | :work_read
           | :work_write
+          | :workflow_read
           | :skill_read
           | :entity_read
           | :entity_write

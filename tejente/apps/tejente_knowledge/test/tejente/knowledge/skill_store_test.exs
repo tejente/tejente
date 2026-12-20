@@ -5,6 +5,7 @@ defmodule Tejente.Knowledge.SkillStoreTest do
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.EctoUnitOfWork, as: Uow
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
+  alias Tejente.Knowledge.Skills.Application.EnsureSystemSkill
   alias Tejente.Knowledge.Skills.Domain.{Skill, SkillInstall, SkillVersion}
   alias Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore, as: Store
   alias Tejente.Knowledge.Test.Postgres
@@ -136,6 +137,107 @@ defmodule Tejente.Knowledge.SkillStoreTest do
     assert Store.get_version(globex, "skillv_1") == nil
     assert Store.list(globex, %{}) == []
     assert Store.list_versions(globex, %{}) == []
+  end
+
+  defp system_skill(id, name) do
+    {:ok, s} = Skill.system(%{id: id, name: name, by: "system", at: @at})
+    s
+  end
+
+  test "SS2 a network keeps one system skill: a second is refused, saving the same again is not" do
+    acme = Scope.new("acme")
+    first = system_skill("skill_1", "acme-net")
+    Uow.in_area(acme, first.area, &Store.save(&1, first))
+    Uow.in_area(acme, first.area, &Store.save(&1, first))
+
+    assert_raise Tejente.Knowledge.Shared.Domain.DomainError, ~r/already has/, fn ->
+      Uow.in_area(acme, first.area, &Store.save(&1, system_skill("skill_2", "other-net")))
+    end
+
+    assert ^first = Store.system(acme)
+    assert ["skill_1"] = acme |> Store.list(%{}) |> Enum.map(& &1.id)
+  end
+
+  test "SS5 another network never sees the system skill, and each has its own" do
+    acme = Scope.new("acme")
+    globex = Scope.new("globex")
+    s = system_skill("skill_1", "acme-net")
+    Uow.in_area(acme, s.area, &Store.save(&1, s))
+
+    {:ok, v} =
+      SkillVersion.system_version(%{
+        id: "skillv_1",
+        skill_id: s.id,
+        version: "1.0.0",
+        notes: "Core",
+        text: "# Acme",
+        by: "system",
+        at: @at
+      })
+
+    Uow.in_area(acme, s.area, &Store.save_version(&1, v))
+
+    assert ^v = Store.get_version(acme, "skillv_1")
+    assert Store.system(globex) == nil
+    assert Store.get(globex, "skill_1") == nil
+    assert Store.versions(globex, "skill_1") == []
+
+    Uow.in_area(globex, s.area, &Store.save(&1, system_skill("skill_1", "globex-net")))
+    assert %{name: "globex-net"} = Store.system(globex)
+  end
+
+  test "SS18 a refusal comes back whole, one per agent, and no other network sees it" do
+    acme = Scope.new("acme")
+    at = ~U[2026-12-20 10:00:00.000000Z]
+    refusal = %{skill_id: "skill_1", actor: "ana", key_id: "key_1", core: 1, at: at}
+
+    for core <- [1, 2],
+        do: Uow.in_area(acme, "_network", &Store.save_refusal(&1, %{refusal | core: core}))
+
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_1") == %{refusal | core: 2}
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_2") == nil
+    assert Store.get_refusal(Scope.new("globex"), "skill_1", "ana", "key_1") == nil
+  end
+
+  test "SS20 removing a refusal takes only that agent's, of that network" do
+    acme = Scope.new("acme")
+    at = ~U[2026-12-20 10:00:00.000000Z]
+    refusal = %{skill_id: "skill_1", actor: "ana", key_id: "key_1", core: 1, at: at}
+    other = %{refusal | key_id: "key_2"}
+
+    for r <- [refusal, other],
+        do: Uow.in_area(acme, "_network", &Store.save_refusal(&1, r))
+
+    Uow.in_area(
+      Scope.new("globex"),
+      "_network",
+      &Store.delete_refusal(&1, "skill_1", "ana", "key_1")
+    )
+
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_1") == refusal
+
+    Uow.in_area(acme, "_network", &Store.delete_refusal(&1, "skill_1", "ana", "key_1"))
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_1") == nil
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_2") == other
+  end
+
+  defp stored_fields(network, id) do
+    %{rows: [[data]]} =
+      Repo.query!("SELECT data FROM knowledge.skills WHERE network_id = $1 AND id = $2", [
+        network,
+        id
+      ])
+
+    data["f"]
+  end
+
+  test "SS5 the data of an area skill has no kind, so the previous release still reads it" do
+    acme = Scope.new("acme")
+    s = skill("skill_1", "projects", "review-plans")
+    Uow.in_area(acme, s.area, &Store.save(&1, s))
+
+    refute Map.has_key?(stored_fields("acme", "skill_1"), "kind")
+    assert ^s = Store.get(acme, "skill_1")
   end
 
   defp install(id, skill_id, actor, key_id),
@@ -303,5 +405,25 @@ defmodule Tejente.Knowledge.SkillStoreTest do
 
     assert %{deadline: nil, compatibility: %{agents: [], requires: []}} =
              Store.get_version(acme, "skillv_1")
+  end
+
+  test "SS7 two nodes booting at once publish one version" do
+    w = Postgres.world()
+
+    input = %{
+      actor: Tejente.Shared.Actor.system(),
+      network_name: "Acme",
+      network_url: "https://tejente.example/n/acme",
+      description: nil
+    }
+
+    results =
+      1..4
+      |> Task.async_stream(fn _ -> EnsureSystemSkill.run(w.d, input) end, max_concurrency: 4)
+      |> Enum.map(fn {:ok, {:ok, result}} -> result.published end)
+
+    assert Enum.sort(results) == [false, false, false, true]
+    skill = Store.system(w.d.scope)
+    assert [%{version: "1.0.0", state: :approved}] = Store.versions(w.d.scope, skill.id)
   end
 end

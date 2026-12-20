@@ -1,6 +1,7 @@
 # Tejente — Hexagonal DDD umbrella (Elixir + Phoenix LiveView)
 
-Built with the `elixir-hexagonal-ddd` skill. Requirements live in `docs/SPEC.md` (R-ids);
+Built with the `elixir-hexagonal-ddd` skill. Requirements live in `docs/SPEC.md` (R-ids), indexed by
+`docs/SPEC_INDEX.md`;
 contexts and events in `docs/CONTEXT_MAP.md`; glossary in `docs/GLOSSARY.md`; decisions in
 `docs/DECISIONS.md`; approved plans in `docs/plans/`.
 Phoenix-specific guidelines: `AGENTS.md`.
@@ -59,7 +60,8 @@ Application -> its Domain; Infrastructure -> its Application/Domain + Ecto + Eve
 9. Done = `scripts/verify.sh` green, real output reported.
 
 ## Session protocol
-1. Read this file and `docs/SPEC.md`.
+1. Read this file and `docs/SPEC_INDEX.md`, then only the sections of `docs/SPEC.md` your task touches
+   (not the whole file).
 2. Propose the file list; wait for "si".
 3. Tests → red → code → green → commit.
 4. End: run the checks, report real output, update `docs/`, give the next step.

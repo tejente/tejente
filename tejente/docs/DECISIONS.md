@@ -2422,3 +2422,304 @@ the command sends still wins, including an empty `scope`.
   whose end date has passed but that the sweep has not closed yet is dropped from the stored roles when a member
   update rewrites them, so it gets no `role.expired` entry.
 
+## ADR-079: A work is claimed by one agent key under a lease
+
+**Context.** A work named only a member, and `in_progress` reserved nothing: two agents of one person running
+in a loop could take the same work.
+
+**Decision.** Each assignment may name an agent (`%{id, name}`), with the rule of the handoffs (ADR-046): it
+restricts which key starts the work while that agent is offered. A work keeps a claim (`actor`, key, expiry) and
+its `lease_minutes` (5 to 10080, 60 by default) in the data of the work, so no migration is needed. A key claims
+by moving the work to `in_progress` or by acknowledging its assignment handoff (no other handoff claims); its
+updates renew the lease while it lasts, and after it the key takes the work again. A claim records whether its key
+was offered when it took the work: it is revoked only if it was and is not now, since a key never offered is not
+one that is no longer offered. A call that asks for a state is checked against the claim as it was, so a key that
+does not hold the work cannot release and take it at once. Who is not assigned is held by the agent of the work
+only while its owner offers it (the edge passes what the members offer). The
+web is the person: it is never refused and takes no claim. Expiry is read, not written: no scheduler job moves
+the work back to `open`; `pending` names the expiry as its next change (`next_change/2`) so the prepared tray is
+read again. A claim that changes no state leaves a `WorkClaimed` note in the queue of the trays, not an event.
+
+**Consequences.** A refusal is possible on `update` and `close` for agent keys (`work_claimed`, `work_reserved`).
+A work saved with these fields does not load in an earlier release: the codec refuses unknown fields of a
+struct, so going back needs those fields removed from `knowledge.work_items.data`.
+
+
+## ADR-080: The workflow of an area is its own aggregate, a versioned matrix of phases its owner approves
+
+**Context.** Work that repeats in an area goes through the same steps and hands. Agents need to read those steps,
+and what they read is followed, so a template is a channel of instructions for them (like a pointer or a skill).
+
+**Decision.** A module `workflows` of `knowledge` with `Workflow` (one per area: proposed or active) and
+`WorkflowVersion` (the whole template: name, description, phases). Not an entity type: it needs versions and
+approval. Every change is a whole new version, `pending` until `decide` (`wfv_…`) by the owner of the area, one
+by one; the highest approved version rules and one waits at a time, as with pointer revisions (ADR-061). The
+phases form a graph from the first one: `next` or a yes/no branch, no cycles; only a `blockedExit` goes back,
+to a phase that leads to it. Phases point at each other by name, unique in a version. Validation is pure
+(`Workflows.Domain.Phases`); whether a person or role exists is asked through `AccessControl` (`role?/2`: in the
+catalog, held by a member or named by an area), with the catalog of the network carried in `NetworkConfig`. The
+tool is `workflow` (`list`, `get`, `create`, `update`, `archive`), with its own capabilities, and `pending` gains
+a source. A workflow chains plain works and does not replace them: cases, works and the advance are SPRINT-062.
+
+**Consequences.** The two capabilities are implicit for every person and part of the `read` and `write` presets
+(`workflow.read` in both, `workflow.write` in `write`): a stored API key keeps its list and does not gain them, while a
+`full` key and an existing OAuth `read` or `write` connection do, with no new consent. Two ways of working in an
+area need two subareas. A version already approved is not checked
+again: a responsible who later leaves stays named until the next version, which is refused until it is fixed.
+Events carry the name and the version number, never the phases.
+
+## ADR-081: A case is its own aggregate; a phase is a plain work and closing it advances the case
+
+**Context.** ADR-080 left templates. A run of one needs to create the work of each phase and hand it on without
+a scheduler, and agents already work with `work`, its claims (ADR-079) and handoffs.
+
+**Decision.** A module `cases` of `knowledge` with `Case` (name, workflow, the version it was born with, current
+phase, steps, attachments, history). The next phase is a pure function (`Cases.Domain.Flow`) of the phases of
+that version, the outcome and the yes/no answer. `work close` asks a port of the work domain (`CaseClosing`,
+implemented by `cases`) before doing anything and advances inside its unit of work, so the work, the case and
+the next work are one transaction; a unique key on case, phase and visit backs it. Handoffs go after it, as
+for any assignment, from whoever closed. A phase work is a plain work: its case, phase, visit and role are
+columns beside `data`, not fields of it. A role work is assigned to whoever takes it. Approval is the
+capability `knowledge.claim.decide` of the key, told to the use case by the edge and refused by default. A
+responsible that no longer exists or cannot see the area stalls the case and the owner of the area is told; an
+approval of a template does not check responsibles again, so this is where it is caught.
+
+**Consequences.** `work close` of a phase work can refuse (`approval_required`, `branch_required`). The starter
+is the author of every phase work, so may close and reassign them. A stalled case, or one whose phase was
+closed `rejected` or `obsolete`, has no way on yet but `case-cancel`. Migrations are additive: an earlier
+release ignores the columns and the table and loads phase works as plain works (role works as unassigned);
+their history kind `approved` shows there as a generic change.
+
+## ADR-082: A late or blocked phase work has a route, and one sweep finds the late ones
+
+**Context.** ADR-081 advances a case only by closing works. A phase nobody finishes, or one that is blocked, stayed
+where it was with nothing to say so.
+
+**Decision.** The work of a phase copies `expected_time` and keeps `expected_at` (set when it is taken) and
+`late_at` (the due instant already told) in columns beside `data`, like the case key (ADR-081). One scheduler
+process, `case_overdue` (`Cases.Application.SweepLate`), marks the late ones; the template chooses `onOverdue`:
+`notify` or, for a role phase, `reopen`. Late is read by the clock, so `pending` and `case-get` do not wait for the
+sweep. A blocked phase takes one of two routes: `blockedExit`, a phase (rescue or an earlier one), which closes the
+blocked work as `obsolete` and opens the target as a new visit in the transaction of the update; or
+`blockedHandoff`, a person or role, which leaves the work blocked and sends a handoff. A separate field, so
+`blockedExit` keeps its type. A phase with neither stays blocked and is the owner's: a notice in the
+transaction of the block (`CaseBlocked`) and a handoff after it. Leaving an approval phase by its exit is closing its work, so it needs
+`knowledge.claim.decide` as any close of it does (WF16). The work port of ADR-081 (`CaseClosing`) gains the block.
+
+**Consequences.** `work update` to `blocked` can refuse (`approval_required`) and can end the work it blocks.
+Migrations are additive: an earlier release ignores the columns. A
+template version saved with `onOverdue: reopen` or `blockedHandoff` does not load in an earlier release (the codec
+refuses unknown fields), so the store writes those two fields only when set.
+
+## ADR-083: The network skill has no area, keeps its text in its versions and is governed by admins
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-065; exception to ADR-058
+- **Context:** Every network needs one skill that teaches its agents to use it, whatever areas they see. ADR-058
+  puts every skill in an area: the owner is the area's, visibility is the area's and the package is a custody
+  document of that area.
+
+### Decision
+
+- **A skill of kind `system`**, at most one per network. It is visible to every member and agent key with
+  `knowledge.skill.read` and it is governed (`retire`, `archive`, `reactivate`, install counts) only by an
+  administrator of the network: the membership `admin` flag, which the edge now carries in the actors of the
+  network configuration. Owners of areas have no say.
+- **A reserved area value `_network`** stands for "no area" in storage and locks. Area ids are slugs that start
+  with a letter or a digit, so no area can take it. Views and events carry no area.
+- **The text lives in the version** (`package.text`, with its sha256), because custody needs an area.
+- **`publish` cannot reach it:** a publication with its name is refused. Versions are born `approved`; who
+  creates them is SPRINT-066 and SPRINT-067.
+- **Storage:** a `kind` column in `knowledge.skills` (default `area`) and a partial unique index over the network
+  for `system` rows. Expand only.
+
+### Consequences
+
+- Readers that filter by area never return it by accident: they ask the store for it (`SkillStore.system/1`).
+- It has no level, audience or follow-up. Handoffs cannot be anchored to it, and `pending` does not list its
+  delays until SPRINT-068.
+- The object of an area skill is stored without `kind` (ADR-081) and takes the default when read, so an earlier
+  release reads it and a rolling deploy is safe.
+- Rolling back to a release without this leaves the column unused. Once a network has a system skill (SPRINT-066),
+  a release older than this one cannot read its row in the follow-up pass, which reads every area.
+
+## ADR-084: The network skill is born with the network and follows the core of the release
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-066; builds on ADR-083
+- **Context:** Every network, new or existing, needs its `<network>-net` skill without anyone publishing it, a
+  release that improves the text must reach every network, and what a network wrote for itself (house rules,
+  SPRINT-067) must survive that.
+
+### Decision
+
+- **The core is a file of the release** (`apps/tejente_knowledge/priv/skills/network_skill_core.md`, the draft in
+  custody `document_f1ef3b30-…` copied byte for byte), embedded when compiling, with a **core number** and an
+  **`important` flag** per core in `Skills.Domain.NetworkSkill`. Changing the template means a new number: the
+  byte fixture fails until then.
+- **The version keeps `core` and `house_rules`** in its package beside the text. The next one takes the rules of
+  the offered version, so a release never overwrites them.
+- **One use case, `EnsureSystemSkill`**: render and publish an `approved` version only when the text differs from
+  the offered one. It takes the lock of `{network, _network}`, so two nodes publish one version. A new core bumps
+  the minor, anything else the patch. It runs on `NetworkCreated` (`TejenteWeb.NetworkSkillSubscriber`) and, for
+  every active network, in a task at boot after the endpoint is up (the address may come from it). Nothing is
+  called outside the database inside the transaction, and a failure is logged and never stops the node.
+- **The name** is `<network id>-net`, cut to 64 characters. When an area skill already holds it, the system skill
+  is `<network id>-net-2` (the next free number) and the area skill is left as it is. Once created it never changes.
+- **What a release does not undo:** an archived skill gets no version; a release with an older core than one
+  published writes nothing (rolling deploys do not flap); a core the administrator retired is not published
+  again; when every version is retired only a new core publishes one.
+
+### Consequences
+
+- A rename or a new description reaches the text the next time the skill is ensured (the next boot; SPRINT-067
+  also renders when it edits the house rules), not at once.
+- A suspended network is skipped (TN5) and gets the skill at the first boot after it resumes.
+- **Deploy order:** the SPRINT-065 release must be fully deployed, every node, before the release with this one
+  creates system skills, and **rolling back past SPRINT-065 is unsafe** once a network has one.
+
+
+## ADR-085: An agent sets up the network skill by itself, and admins change only its house rules
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-067; builds on ADR-083 and ADR-084
+- **Context:** The house rules are instructions to every agent of the network: the most sensitive channel of the
+  product. An agent that knows nothing must be able to get the skill, and its person must be able to say no.
+
+### Decision
+
+- **`skill setup`** takes no argument, needs `knowledge.skill.read` and delivers the latest approved `stable` version
+  as `install` does, with how to verify and `report` it and a suggested line for `CLAUDE.md` / `AGENTS.md`.
+- **`skill setup-update`** publishes directly, with `confirm: true`, a patch version with the same core and new house
+  rules. No second approval (two layers approved: core from the release, rules from the admin); the way back is
+  `retire`.
+- **Two gates:** the new permission `knowledge.skill.govern` at the delivery edge (in no `read` or `write` preset
+  and no implicit capability), and the membership `admin` flag in the use case.
+- **A network admin needs no account role to delegate it** (orchestrator, 2026-12-20): in a real deployment only the
+  global role `admin` holds it, so a network admin may add it to a custom key of its network (key screen and key
+  creation, `config :tejente_accounts, ... network_admin_permissions`). The owner's roles do not cap it on a custom
+  key, because the use case checks the membership flag on every call. A `full` key follows the roles only, and OAuth
+  gains nothing. `knowledge.entity.trust` does not change.
+- **The rules are checked** against the union of the forbidden data of every area (they reach everyone) and against
+  patterns of secrets; size is limited, and control and invisible characters
+  (zero width, bidi, the Unicode tag block) are refused.
+- **Only the core of the release is rendered:** when the offered version has another core (a newer release, or the
+  current core retired) `setup-update` refuses instead of bringing back or dropping a core.
+- **A retired rules change stays retired:** versions made by `setup-update` with other rules are marked
+  `rules_change`; when nothing is offered, a new core takes the newest rules that are not those of a retired change.
+- **A refusal is its own table** (`knowledge.skill_refusals`, one row per skill and agent): an earlier release does
+  not read it, so no stored struct changes shape.
+
+### Consequences
+
+The migration only adds a table. `rules_change` is a key of the package map, which earlier releases read and ignore.
+Audit: the version keeps who published it, its notes name the key, and `SkillVersionApproved` is stored.
+
+## ADR-086: `whoami` suggests the network skill and `pending` tells that it is behind
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-068; builds on ADR-083, ADR-084 and ADR-085
+- **Context:** An agent has to learn that the network skill exists, or that it carries an old one, without the
+  network waking anybody and without nagging who said no.
+
+### Decision
+
+- **`whoami` carries `networkSkill`** for a key with `knowledge.skill.read`, read by one read-only use case
+  (`DiscoverSetup`: a few reads, no transaction). The instruction is a suggestion: installing always needs the
+  person's yes. A failure of that read is logged and `whoami` answers without it.
+- **A refusal silences it** until a core marked `important`, newer than the refused one and not newer than the
+  offered one, is offered. House rules change no core.
+- **A later successful `report` of the network skill removes this key's refusal** (orchestrator, 2026-12-20): the
+  agent has it, so the no is over. A `trial` report and `setup` alone do not.
+- **`pending` lists the delay** of the network skill with the other skills, with no area. It states what the key
+  carries, so a refusal does not hide it. No version of the network skill sends handoffs (`SkillStore` events only
+  feed the trays).
+
+### Consequences
+
+No migration and no event payload changes: a refusal is deleted from its own table (ADR-085). A release that
+marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
+
+## ADR-087: A stuck case is resumed by hand, and `pending` lists it
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-064; ends the "no way on" consequence of ADR-081
+- **Context:** A case stays `open` with nothing to do when the next phase has nobody to do it (stalled) or its
+  phase work was closed `rejected` or `obsolete`. The only way on was `case-cancel`, which loses its history.
+
+### Decision
+
+- **`workflow case-resume`**, by who decides in the area (delegates included, the starter only if they do).
+  It opens a new visit of the stuck phase after checking its responsible again. Resuming is never automatic.
+- **One pure function says what is stuck** (`Case.stuck_phase/1`): an open case that is stalled, or whose last
+  step is closed. `case-resume` and `pending` use it. Every path that closes the current phase work records it
+  on the step (`work close`, a blocked exit); `case-cancel` ends the case.
+- **A second resume is not an error.** The history entry `resumed` keeps the work it opened; while that work is
+  the open one of the case, another request answers `already_resumed` and writes nothing. It is decided on the
+  case re-read under the area lock, so the unique key on case, phase and visit is never reached.
+- **The handoff goes after the transaction** and its request id is the caller's with `:resume`, so it never
+  collides with that of the `case-start` of the same request id.
+- **`pending` lists stuck cases** (type `case`, last in the order) to who decides in the area with a key that
+  reads workflows and works, as `case-get` asks. The handoff that told the owner of a stall stays an item of
+  its own.
+- **The fingerprint of a tray includes the types of the release**, so a tray built by another release is
+  built again instead of being served without the new type.
+
+### Consequences
+
+- No migration. `CaseResumed` is a new event with ids and the phase name.
+- **Earlier releases:** the codec creates atoms from stored names, so they load a case that holds `resumed`;
+  `case-get` returns the entry as it is, the panel shows it as a generic change, and closing the new work
+  advances as usual. A tray with a `case` item is not served by them (its fingerprint differs) and they can
+  read its type (`:case` exists in every release). During a rolling deploy both releases rebuild the trays of
+  the keys they serve; they are derived copies.
+- The case keeps its version and responsible: if a named person left for good, it can only be cancelled.
+
+## ADR-088: Phase works are filtered by the phase name of the template, on the work and not on the handoff
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-069
+- **Context:** A specialised agent (planner, implementer) needs only the works of its phase. The handoff of a
+  phase is not a reliable mark: none is sent when who closed the previous phase is responsible for the next one,
+  and its sender can reply in the thread. A phase work already keeps `phase` beside it, written only by the system.
+
+### Decision
+
+- **`work search` and `pending` take `phase`** and filter works, never handoffs. In `pending` only `work` items
+  can have a phase, so no other type is listed.
+- **The phase name of the approved template is the contract**: the whole name, ignoring case and accents, with
+  the normalisation of the text of `work search` (`Work.same_phase?/2`). There is no label field and no filter
+  by template: there is one workflow per area, so area and phase identify it.
+- **`pending` resolves the works of the phase when it is read** and filters where types and area are filtered,
+  so a stored tray and the direct read agree. No column and no migration.
+
+### Consequences
+
+- Renaming a phase in a new version stops matching the old name, with no error, and open cases keep the old one.
+- `pending` with `phase` reads the standing works of the areas the actor sees, also when it answers from a tray.
+- The network skill core says it (core 2, not `important`).
+
+## ADR-089: Paged lists answer up to 100 per page, and refuse what is out of range
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-070; replaces the page maximums of ADR-042
+  (`list_claims`), the role tool, `pending`, the admin log, the agent keys and custody
+- **Context:** An agent needed many calls to read a list (20 or 50 a page), some lists cut a bigger `limit`
+  without saying so, and two had no cursor nor total.
+
+### Decision
+
+- **Maximum 100 in every paged list** (PG1), `limit` optional, each default unchanged. Out of range is
+  refused naming the range, never cut.
+- **Every paged list answers `total` and `next_cursor`** (PG2). `handoff inbox` and `list_imports` gain a cursor
+  with the sort key of the last item, as `work search` has.
+- **`search` gets no cursor** and stays at 50: it is an answer ranked by relevance, and paging it could skip or
+  repeat results.
+- **`member list` stays without pages** and no network configures the maximum.
+
+### Consequences
+
+- Higher maximums and new fields are additive. A `limit` that was silently cut before is now refused.
+- A page of 100 works carries 100 full descriptions: it happens only when asked.
+- `admin_log` counts its matches with a second query, and `list_imports` reads all the jobs of the network
+  (no longer the last 200). No migration.

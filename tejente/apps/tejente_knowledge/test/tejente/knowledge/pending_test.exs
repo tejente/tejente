@@ -4,6 +4,7 @@ defmodule Tejente.Knowledge.PendingTest do
 
   import Tejente.Knowledge.Test.Fixture
 
+  alias Tejente.Knowledge.Cases.Application.{Cancel, Resume, Start}
   alias Tejente.Knowledge.Claims.Application.{Decide, Propose}
   alias Tejente.Knowledge.Disputes.Application.Dispute
   alias Tejente.Knowledge.Documents.Application.{Deposit, GetDocument}
@@ -11,9 +12,13 @@ defmodule Tejente.Knowledge.PendingTest do
   alias Tejente.Knowledge.Gaps.Domain.Gap
   alias Tejente.Knowledge.Handoffs.Application.{Acknowledge, Reply, Send}
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
-  alias Tejente.Knowledge.Pending.Application.{Pending, PendingSource, Sources}
+  alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, PendingSource, Sources}
+  alias Tejente.Knowledge.Pending.Application.Trays
   alias Tejente.Knowledge.Pending.Domain.Item
-  alias Tejente.Knowledge.Work.Application.Create
+  alias Tejente.Knowledge.Shared.Application.ReviewQueue
+  alias Tejente.Knowledge.Test.InMemory.{Env, TrayStore}
+  alias Tejente.Knowledge.Work.Application.{Close, Create}
+  alias Tejente.Knowledge.Workflows.Application.Propose, as: ProposeWorkflow
 
   @area "building-solutions"
   @key %{key: "claude", key_id: "k-claude"}
@@ -104,7 +109,9 @@ defmodule Tejente.Knowledge.PendingTest do
              expiring: 0,
              skill_update: 0,
              access: 0,
-             pointer: 0
+             pointer: 0,
+             workflow: 0,
+             case: 0
            }
 
     refute Map.has_key?(result, :next_cursor)
@@ -271,9 +278,32 @@ defmodule Tejente.Knowledge.PendingTest do
              pending(w, "ana", %{types: [:nope]})
 
     assert {:error, %{code: :invalid_input, message: "limit" <> _}} =
-             pending(w, "ana", %{limit: 21})
+             pending(w, "ana", %{limit: 101})
 
     assert {:error, %{code: :invalid_cursor}} = pending(w, "ana", %{cursor: "junk"})
+  end
+
+  test "PG1 PG2 pending takes up to 100, 20 by default, and walks them all" do
+    w = setup()
+    ids = for _ <- 1..101, do: work(w, ["ana"])
+
+    assert length(items(w, "ana", %{types: [:work]})) == 20
+
+    assert {:ok, %{totals: %{total: 101}, groups: groups, next_cursor: cursor}} =
+             pending(w, "ana", %{types: [:work], limit: 100})
+
+    first = Enum.flat_map(groups, & &1.items)
+    assert length(first) == 100
+
+    assert {:ok, last} = pending(w, "ana", %{types: [:work], limit: 100, cursor: cursor})
+    refute Map.has_key?(last, :next_cursor)
+    rest = Enum.flat_map(last.groups, & &1.items)
+    assert Enum.sort(Enum.map(first ++ rest, & &1.id)) == Enum.sort(ids)
+
+    for bad <- [0, 101] do
+      assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+               pending(w, "ana", %{limit: bad})
+    end
   end
 
   test "PN1 a duplicate dispute does not offer to archive, which decide refuses" do
@@ -325,6 +355,196 @@ defmodule Tejente.Knowledge.PendingTest do
 
     assert totals.by_type == %{work: 1}
     assert {:ok, %{totals: %{total: 0}, groups: []}} = pending(w, "ana", %{}, %{permissions: []})
+  end
+
+  # ── stuck cases (PN26) ──────────────────────────────────────────────────────
+
+  # two cases of `projects` (owner marta): one closed without advancing and one stalled
+  defp stuck_cases(w) do
+    {:ok, created} =
+      ProposeWorkflow.run(w.d, "pedro", %{
+        request_id: req(),
+        area: "projects",
+        name: "Proposals",
+        phases: [
+          %{
+            name: "Draft",
+            responsible: %{person: "pedro"},
+            closes: "c",
+            work_title: "Draft {case}",
+            next: "Review"
+          },
+          %{name: "Review", responsible: %{person: "luis"}, closes: "c", work_title: "Check"}
+        ]
+      })
+
+    {:ok, %{results: [%{ok: true}]}} =
+      Decide.run(w.d, "marta", %{request_id: req(), ids: [created.version_id], action: :approve})
+
+    start = fn name ->
+      {:ok, started} = Start.run(w.d, "pedro", %{request_id: req(), area: "projects", name: name})
+      started
+    end
+
+    {stopped, stalled} = {start.("Acme"), start.("Globex")}
+    luis = Env.net(w.d.scope).actors["luis"]
+    Env.update_net(w.d.scope, fn net -> update_in(net.actors, &Map.delete(&1, "luis")) end)
+    close_work(w, stalled.work_id, :done)
+    close_work(w, stopped.work_id, :rejected)
+    {stopped, stalled, luis}
+  end
+
+  defp close_work(w, id, outcome) do
+    {:ok, _} =
+      Close.run(
+        w.d,
+        "pedro",
+        %{request_id: req(), id: id, outcome: outcome, reason: "Ready."},
+        %{key: "muse", key_id: "k-muse"}
+      )
+  end
+
+  defp case_items(w, actor, opts \\ %{}),
+    do: items(w, actor, %{types: [:case]}, opts) |> Enum.map(& &1.id) |> Enum.sort()
+
+  test "PN26 each stuck case is one item for who decides in the area, and for nobody else" do
+    w = setup()
+    {stopped, stalled, _} = stuck_cases(w)
+    both = Enum.sort([stopped.case_id, stalled.case_id])
+
+    assert case_items(w, "marta") == both
+    for who <- ~w(pedro ana eva), do: assert(case_items(w, who) == [])
+
+    assert [
+             %{urgency: :blocks, area: "projects", since: %DateTime{}, summary: summary} = item
+             | _
+           ] =
+             items(w, "marta", %{types: [:case]})
+
+    assert summary =~ ~r/Acme|Globex/
+
+    assert %{
+             tool: "workflow",
+             action: "case-resume",
+             arguments: %{"action" => "case-resume", "id" => id},
+             needs: ["requestId"],
+             other_actions: ["case-cancel"]
+           } = item.closes_with
+
+    assert id == item.id
+
+    # a key that cannot read works is not told of cases (as `case-get`)
+    assert case_items(w, "marta", %{permissions: ["knowledge.workflow.read"]}) == []
+
+    Env.update_net(w.d.scope, fn net ->
+      delegate = %{to: "ana", actions: ["approve"]}
+      update_in(net.areas["projects"].policy.delegations, &[delegate | &1])
+    end)
+
+    assert case_items(w, "ana") == both
+  end
+
+  test "PN26 the item leaves when resumed or cancelled and stays while nobody can do it" do
+    w = setup()
+    w = %{w | d: %{w.d | trays: TrayStore}}
+    opts = Map.put(@key, :permissions, @all)
+    {:ok, _} = Pending.run(w.d, "marta", %{}, opts)
+    {:ok, _} = ApplyChanges.run(w.d)
+    {stopped, stalled, luis} = stuck_cases(w)
+    {:ok, _} = ApplyChanges.run(w.d)
+
+    stored = fn ->
+      for %{type: :case, id: id} <- TrayStore.items(w.d.scope, "k-claude"), do: id
+    end
+
+    assert Enum.sort(stored.()) == Enum.sort([stopped.case_id, stalled.case_id])
+
+    resume = fn id -> Resume.run(w.d, "marta", %{request_id: req(), id: id}, @key) end
+    assert {:error, %{code: :responsible_unavailable}} = resume.(stalled.case_id)
+    assert {:ok, _} = resume.(stopped.case_id)
+    {:ok, _} = ApplyChanges.run(w.d)
+    assert stored.() == [stalled.case_id]
+    assert case_items(w, "marta") == [stalled.case_id]
+
+    Env.update_net(w.d.scope, fn net -> put_in(net.actors["luis"], luis) end)
+    assert case_items(w, "marta") == [stalled.case_id]
+
+    {:ok, _} =
+      Cancel.run(w.d, "marta", %{request_id: req(), id: stalled.case_id, reason: "Stop."})
+
+    {:ok, _} = ApplyChanges.run(w.d)
+    assert stored.() == []
+    assert case_items(w, "marta") == []
+  end
+
+  test "PN26 a stuck case of an area being retired is not listed: neither call would work" do
+    w = setup()
+    w = %{w | d: %{w.d | trays: TrayStore}}
+    opts = Map.put(@key, :permissions, @all)
+    {stopped, stalled, _} = stuck_cases(w)
+    {:ok, _} = Pending.run(w.d, "marta", %{}, opts)
+    {:ok, _} = ApplyChanges.run(w.d)
+    assert case_items(w, "marta") == Enum.sort([stopped.case_id, stalled.case_id])
+
+    Env.update_net(w.d.scope, fn net -> put_in(net.areas["projects"].status, :retiring) end)
+
+    refused = %{request_id: req(), id: stopped.case_id}
+    assert {:error, %{code: :area_retiring}} = Resume.run(w.d, "marta", refused, @key)
+
+    assert {:error, %{code: :area_retiring}} =
+             Cancel.run(w.d, "marta", Map.put(refused, :reason, "Stop."))
+
+    # the tray built before is not served, and the one built again holds none
+    assert case_items(w, "marta") == []
+    assert {:ok, %{totals: %{by_type: %{case: 0}}}} = pending(w, "marta", %{summary: true})
+    {:ok, _} = ApplyChanges.run(w.d)
+    assert [] == for(%{type: :case} = i <- TrayStore.items(w.d.scope, "k-claude"), do: i)
+    assert case_items(w, "marta") == []
+  end
+
+  test "PN26 a tray built before the upgrade lists the stuck cases" do
+    w = setup()
+    w = %{w | d: %{w.d | trays: TrayStore}}
+    opts = Map.put(@key, :permissions, @all)
+    {stopped, stalled, _} = stuck_cases(w)
+    {:ok, _} = Pending.run(w.d, "marta", %{}, opts)
+    {:ok, _} = ApplyChanges.run(w.d)
+
+    # as an earlier release left it: no `case` item and the fingerprint it computed
+    q = Trays.query(w.d, "marta", opts)
+    tray = TrayStore.get(w.d.scope, "k-claude")
+
+    :ok =
+      TrayStore.put(
+        w.d.scope,
+        %{tray | fingerprint: earlier_fingerprint(w.d, q)},
+        [],
+        [:case]
+      )
+
+    assert case_items(w, "marta") == Enum.sort([stopped.case_id, stalled.case_id])
+  end
+
+  # `Trays.fingerprint/2` as it was before SPRINT-064
+  defp earlier_fingerprint(d, q) do
+    areas = d.areas.tree(d.scope, nil)
+
+    data = {
+      q.actor.id,
+      q.actor.kind,
+      Enum.sort(q.actor.roles),
+      Trays.profile(d, q),
+      Enum.sort(q.areas),
+      for(
+        action <- ~w(approve close_gap renew share),
+        do: Enum.sort(ReviewQueue.may(d, q.actor, areas, action))
+      ),
+      Enum.sort(for a <- areas, a.id in q.areas, do: {a.id, a.policy.default_visibility}),
+      d.config.expiry_warning,
+      d.config.pointer_freshness_days
+    }
+
+    :sha256 |> :crypto.hash(:erlang.term_to_binary(data, [:deterministic])) |> Base.encode16()
   end
 
   defmodule Extra do

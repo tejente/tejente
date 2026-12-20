@@ -18,14 +18,15 @@ defmodule TejenteWeb.Listen do
   @doc "`{:ok, received?}` for the claims of a verified token, or `:error` when it no longer stands."
   @spec received(map()) :: {:ok, boolean()} | :error
   def received(%{since: since} = claims) do
-    with {:ok, handoffs} <- inbox(claims),
+    # newest last message first, so the newest page holds whatever is newer than `since`
+    with {:ok, %{handoffs: handoffs}} <- inbox(claims),
          do: {:ok, Enum.any?(handoffs, &newer?(&1, since))}
   end
 
   @doc "How many handoffs already wait for this key."
   @spec pending(map()) :: {:ok, non_neg_integer()} | :error
   def pending(claims) do
-    with {:ok, handoffs} <- inbox(claims), do: {:ok, length(handoffs)}
+    with {:ok, %{total: total}} <- inbox(claims), do: {:ok, total}
   end
 
   defp inbox(%{network: network, user_id: user_id, key_id: key_id}) do
@@ -38,8 +39,8 @@ defmodule TejenteWeb.Listen do
              caller: Composition.caller(member, key),
              acting: {member.actor.id, key}
            ),
-         {:ok, %{handoffs: handoffs}} <- pending(deps, member.actor.id, key, network) do
-      {:ok, handoffs}
+         {:ok, page} <- pending(deps, member.actor.id, key, network) do
+      {:ok, page}
     else
       _ -> :error
     end

@@ -270,6 +270,9 @@ defmodule TejenteWeb.AskLive do
         <.link :if={@work_count} navigate={~p"/n/#{@network}/work"}>{gettext("Work (%{count})",
           count: @work_count
         )}</.link>
+        <.link :if={@work_count} id="also-cases" navigate={~p"/n/#{@network}/cases"}>
+          {gettext("Cases")}
+        </.link>
         <.link :if={@skills?} navigate={~p"/n/#{@network}/skills"}>Skills</.link>
         <.link :if={@entities?} id="also-entities" navigate={~p"/n/#{@network}/entities"}>
           {gettext("Entities")}

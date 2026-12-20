@@ -47,11 +47,26 @@ defmodule TejenteWeb.Application do
         do: children ++ [Supervisor.child_spec({Task, &restore_webhooks/0}, restart: :temporary)],
         else: children
 
+    # SS8 (ADR-084): the skill of every network, once the endpoint can say its address. Off in tests.
+    children =
+      if Application.get_env(:tejente_web, :ensure_system_skills, true),
+        do:
+          children ++
+            [
+              Supervisor.child_spec({Task, &ensure_system_skills/0},
+                id: :ensure_system_skills,
+                restart: :temporary
+              )
+            ],
+        else: children
+
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: TejenteWeb.Supervisor]
     Supervisor.start_link(children, opts)
   end
+
+  defp ensure_system_skills, do: TejenteWeb.Boot.ensure_system_skills!()
 
   @doc false
   def restore_webhooks, do: Phantom.Event.Webhook.restore(TejenteWeb.Mcp.Router)

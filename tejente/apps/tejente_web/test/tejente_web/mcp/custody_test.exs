@@ -51,12 +51,15 @@ defmodule TejenteWeb.Mcp.CustodyTest do
     )
   end
 
-  test "FD5 an agent's list says nothing of the totals and types the web asks for", %{call: call} do
+  test "FD5 PG2 an agent's list gives the total, and nothing of the types the web asks for", %{
+    call: call
+  } do
     assert %{error?: false} = deposit(call, %{})
 
     assert %{error?: false, body: body} = call.("muse", "custody", %{"action" => "list"})
     assert [%{"title" => "Plan"}] = body["documents"]
-    assert Map.keys(body) -- ["documents", "nextCursor"] == []
+    assert %{"total" => 1} = body
+    assert Map.keys(body) -- ["documents", "nextCursor", "total"] == []
   end
 
   # the address of the account behind a member, as an admin would know it

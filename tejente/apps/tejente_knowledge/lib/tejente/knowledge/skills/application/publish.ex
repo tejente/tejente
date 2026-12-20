@@ -6,7 +6,8 @@ defmodule Tejente.Knowledge.Skills.Application.Publish do
   (`%{content, name, media_type}`) or `text`, `confirm` (must be `true`), and `level` and `audience`
   (`%{roles, people}`), which only who can approve in the area may give, and `compatibility` (`%{agents,
   requires}`, SK28): the kinds of agent the version is for and what an agent must have to take it. A skill
-  that is archived takes no new version (SK26): its owner reactivates it first.
+  that is archived takes no new version (SK26): its owner reactivates it first. The name of the system skill
+  is refused in every area (SS4).
 
   `confirm: true` says the person confirmed the sending in their agent: that is the acceptance of the scripts
   the package may carry, and nothing reviews the code. The package is kept in custody (`Deposit`), restricted
@@ -47,6 +48,7 @@ defmodule Tejente.Knowledge.Skills.Application.Publish do
     :ok = Context.require_level!(d, actor, area.id, :propose)
 
     name = name!(cmd[:name])
+    :ok = not_system!(d, name)
     version = version!(cmd[:version])
     notes = Support.notes!(cmd[:notes])
     :ok = Support.forbidden!(d, area, notes)
@@ -141,6 +143,20 @@ defmodule Tejente.Knowledge.Skills.Application.Publish do
           :invalid_input,
           "name is a slug of 2 to 64 characters: lowercase letters, digits and hyphens, e.g. review-plans"
         )
+  end
+
+  # SS4: the skill of the network is not published into, and no area skill takes its name
+  defp not_system!(d, name) do
+    case d.skills.system(d.scope) do
+      %{name: ^name} ->
+        Context.fail!(
+          :system_skill,
+          "#{name} is the skill of the network: publish cannot create it or add a version to it. Use another name"
+        )
+
+      _ ->
+        :ok
+    end
   end
 
   defp version!(version) do

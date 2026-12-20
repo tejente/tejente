@@ -4,12 +4,14 @@ defmodule TejenteWeb.Mcp.AgentKey do
   as the Agentes tab does. Both actions need `networks.member.manage` and the `admin` flag of the membership of
   the person behind the key. Never a secret or a hash, and there is no action that creates a key.
   """
+  alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Networks.Memberships.Application.{ListMembers, Permissions}
   alias TejenteWeb.AgentsAdmin
   alias TejenteWeb.Mcp.ToolKit
 
   @manage Permissions.fetch!("networks.member.manage")
   @default_limit 20
+  @max_limit 100
   @fields [
     :id,
     :kind,
@@ -38,9 +40,9 @@ defmodule TejenteWeb.Mcp.AgentKey do
   end
 
   defp act(:list, _session, actor, network, cmd) do
-    with {:ok, agents} <- AgentsAdmin.list(actor, network) do
+    with {:ok, limit} <- limit(cmd),
+         {:ok, agents} <- AgentsAdmin.list(actor, network) do
       matching = Enum.filter(agents, &(is_nil(cmd[:actor_id]) or &1.actor_id == cmd[:actor_id]))
-      limit = cmd[:limit] || @default_limit
       {page, rest} = matching |> after_cursor(cmd[:cursor]) |> Enum.split(limit)
       result = %{agents: Enum.map(page, &row/1), total: length(matching)}
 
@@ -68,6 +70,13 @@ defmodule TejenteWeb.Mcp.AgentKey do
 
   defp act(_action, _session, _actor, _network, _cmd),
     do: {:error, {:invalid, __MODULE__, :action}}
+
+  defp limit(cmd) do
+    case cmd[:limit] || @default_limit do
+      n when n in 1..@max_limit -> {:ok, n}
+      _ -> {:error, DomainError.new(:invalid_input, "limit must be between 1 and #{@max_limit}")}
+    end
+  end
 
   # `inserted_at` goes out as the creation date
   defp row(agent) do

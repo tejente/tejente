@@ -9,13 +9,15 @@ defmodule Tejente.Knowledge.Skills.Application.Report do
   A trial is kept apart: it is not an installation and it is not a delay. Only an approved or retired version
   can be reported as installed. Repeating a report changes nothing and writes nothing.
 
+  Reporting the network skill as installed also removes this agent's refusal of it (SS20): it has the skill.
+
   Returns `{:ok, %{skill_id, name, version, state, behind, offered}}`, `state` being `installed`, `trial` or
   `unchanged`, `behind` whether the agent carries less than its channel offers and `offered` that version.
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Skills.Application.Support
-  alias Tejente.Knowledge.Skills.Domain.{AgentProfile, SkillInstall, Tracking}
+  alias Tejente.Knowledge.Skills.Domain.{AgentProfile, Skill, SkillInstall, Tracking}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -48,6 +50,7 @@ defmodule Tejente.Knowledge.Skills.Application.Report do
           do: :ok = d.trays.note(tx, "SkillAgentDeclared")
 
         if state != :unchanged, do: event(ctx, tx, skill, version, updated, state, channel)
+        if not trial?, do: :ok = accepted(d, tx, skill, actor, agent)
         {state, updated}
       end)
 
@@ -61,6 +64,13 @@ defmodule Tejente.Knowledge.Skills.Application.Report do
       behind: Tracking.standing(install, versions) in [:behind, :retired],
       offered: offered && Support.version_view(offered, skill)
     })
+  end
+
+  # the no to the network skill is over once the agent says it carries it (SS20)
+  defp accepted(d, tx, skill, actor, agent) do
+    if Skill.system?(skill) and d.skills.get_refusal(tx, skill.id, actor.id, agent.id),
+      do: d.skills.delete_refusal(tx, skill.id, actor.id, agent.id),
+      else: :ok
   end
 
   defp declared!(nil), do: nil
@@ -107,7 +117,7 @@ defmodule Tejente.Knowledge.Skills.Application.Report do
   defp event(ctx, tx, skill, version, install, state, channel) do
     type = if state == :trial, do: "SkillTrialReported", else: "SkillInstalled"
 
-    Context.emit(ctx, tx, type, "skill:#{skill.id}", skill.area, %{
+    Context.emit(ctx, tx, type, "skill:#{skill.id}", Skill.public_area(skill), %{
       skill: skill.name,
       version: version.version,
       version_id: version.id,

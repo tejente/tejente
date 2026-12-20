@@ -102,6 +102,79 @@ defmodule Tejente.Knowledge.Work.Application.Support do
 
   # ── assignees and links ─────────────────────────────────────────────────────────────────────
 
+  @doc "The key that calls, from `opts`; without one it is the web."
+  def key(opts) do
+    name = Map.get(opts, :key, "web")
+    %{name: name, id: Map.get(opts, :key_id, name)}
+  end
+
+  def available(opts), do: Map.get(opts, :available, [])
+
+  @doc "The ids of the agents the assignees offer, when the edge says (nil otherwise)."
+  def offered(opts), do: Map.get(opts, :offered)
+
+  @doc "WK20: refuses when another key holds the work, naming who and until when."
+  def free!(%Work{} = work, actor_id, key, now, available) do
+    case Work.held_by_other(work, actor_id, key, now, available) do
+      nil ->
+        :ok
+
+      claim ->
+        Context.fail!(
+          :work_claimed,
+          "Work #{work.id} is held by agent #{claim.key} of #{claim.actor_id} until " <>
+            "#{DateTime.to_iso8601(claim.expires_at)}"
+        )
+    end
+  end
+
+  @doc "WK20: refuses to start a work given to another agent."
+  def not_reserved!(%Work{} = work, actor_id, key, available, offered) do
+    case Work.reserved_for(work, actor_id, key, available, offered) do
+      nil ->
+        :ok
+
+      agent ->
+        Context.fail!(
+          :work_reserved,
+          "Work #{work.id} is assigned to agent #{agent.name}: only that agent or the person starts it"
+        )
+    end
+  end
+
+  @doc "A claim changes what keys may take: told to the prepared trays (PN20)."
+  def claim_changed(%Deps{trays: nil}, _tx), do: :ok
+  def claim_changed(%Deps{} = d, tx), do: d.trays.note(tx, "WorkClaimed")
+
+  # ── the agent and the lease ─────────────────────────────────────────────────────────────────
+
+  @doc "`agent` (`%{id, name}`, resolved by the edge) goes with exactly one assignee (WK17)."
+  def agent!(nil, _assignees), do: nil
+
+  def agent!(agent, assignees) do
+    if length(assignees) != 1,
+      do: Context.fail!(:invalid_input, "agent needs exactly one assignee in the same call")
+
+    case agent do
+      %{id: id, name: name} -> %{id: id, name: name}
+      _ -> Context.fail!(:invalid_input, "agent is one the assignee offers")
+    end
+  end
+
+  def lease!(nil), do: nil
+
+  def lease!(minutes) do
+    range = Work.lease_range()
+
+    if is_integer(minutes) and minutes in range,
+      do: minutes,
+      else:
+        Context.fail!(
+          :invalid_input,
+          "lease_minutes is a number from #{range.first} to #{range.last}"
+        )
+  end
+
   @doc "Assignees are members of the network (people or agents), at most 10."
   def assignees!(%Deps{} = d, ids) do
     ids = ids |> List.wrap() |> Enum.map(&to_string/1) |> Enum.uniq()
@@ -180,6 +253,9 @@ defmodule Tejente.Knowledge.Work.Application.Support do
       due_at: work.due_at,
       author: work.author,
       assignees: Enum.map(work.assignees, & &1.id),
+      assignee_agents: assignee_agents(work),
+      lease_minutes: work.lease_minutes,
+      claim: claim_view(d, work),
       links: Enum.filter(work.links, &link_visible?(d, actor, &1)),
       created_at: work.created_at,
       updated_at: work.updated_at,
@@ -187,6 +263,29 @@ defmodule Tejente.Knowledge.Work.Application.Support do
       result: work.result
     }
 
+    base =
+      Map.merge(base, Context.compact(Map.take(work, Work.detached_fields())))
+
     if opts[:history], do: Map.put(base, :history, work.history), else: base
+  end
+
+  defp assignee_agents(work) do
+    for %{id: id, agent: agent} <- work.assignees, do: %{assignee: id, agent: agent}
+  end
+
+  # Only while the lease lasts: an expired one holds nothing.
+  defp claim_view(d, work) do
+    case Work.live_claim(work, Context.now(d), nil, []) do
+      nil ->
+        nil
+
+      claim ->
+        %{
+          agent: claim.key,
+          key_id: claim.key_id,
+          by: claim.actor_id,
+          expires_at: claim.expires_at
+        }
+    end
   end
 end

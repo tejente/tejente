@@ -17,11 +17,15 @@ defmodule Tejente.Knowledge.Pending.Domain.Board do
     Enum.reject(items, &MapSet.member?(covered, {&1.type, &1.id}))
   end
 
-  @doc "The items of the given types (nil or `[]` = all) and area (nil = all)."
-  def filter(items, types, area) do
+  @doc """
+  The items of the given types (nil or `[]` = all) and area (nil = all). With `works` (a set of work ids,
+  those of one phase, PN27), only the `work` items of those works: no other item has a phase.
+  """
+  def filter(items, types, area, works \\ nil) do
     Enum.filter(
       items,
-      &((types in [nil, []] or &1.type in types) and (is_nil(area) or &1.area == area))
+      &((types in [nil, []] or &1.type in types) and (is_nil(area) or &1.area == area) and
+          (is_nil(works) or (&1.type == :work and MapSet.member?(works, &1.id))))
     )
   end
 

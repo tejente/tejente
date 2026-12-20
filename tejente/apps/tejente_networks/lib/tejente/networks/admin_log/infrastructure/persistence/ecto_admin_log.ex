@@ -28,18 +28,24 @@ defmodule Tejente.Networks.AdminLog.Infrastructure.Persistence.EctoAdminLog do
 
   @impl true
   def list(network_id, filters) do
-    from(e in Schema,
-      where: e.network_id == ^network_id,
+    from(e in matching(network_id, filters),
       order_by: [desc: e.at, desc: e.id],
       limit: ^filters.limit
     )
+    |> older_than(filters[:before])
+    |> Repo.all()
+    |> Enum.map(&Map.take(&1, @fields))
+  end
+
+  @impl true
+  def count(network_id, filters), do: Repo.aggregate(matching(network_id, filters), :count)
+
+  defp matching(network_id, filters) do
+    from(e in Schema, where: e.network_id == ^network_id)
     |> by_actor(filters[:actor_id])
     |> by_event(filters[:event])
     |> since(filters[:from])
     |> up_to(filters[:until])
-    |> older_than(filters[:before])
-    |> Repo.all()
-    |> Enum.map(&Map.take(&1, @fields))
   end
 
   defp by_actor(query, nil), do: query

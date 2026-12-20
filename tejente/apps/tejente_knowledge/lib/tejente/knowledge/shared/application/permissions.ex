@@ -39,9 +39,12 @@ defmodule Tejente.Knowledge.Shared.Application.Permissions do
       knowledge.pending.read
       knowledge.pointer.read
       knowledge.pointer.write
+      knowledge.skill.govern
       knowledge.skill.read
       knowledge.skill.write
       knowledge.work.read
       knowledge.work.write
+      knowledge.workflow.read
+      knowledge.workflow.write
     )
 end

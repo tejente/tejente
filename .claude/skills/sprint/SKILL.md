@@ -129,13 +129,17 @@ You act as the orchestrator; you do not implement code yourself.
 - If CI fails, pass the logs to the executor to fix them, counting towards
   `max_fix_rounds`. If the budget runs out, leave the PR open and block the
   sprint.
-- If CI passes, there are no conflicts and `auto_merge: true`, enable
-  auto-merge with squash and branch deletion
-  (`gh pr merge --auto --squash --delete-branch`). If `auto_merge: false`,
-  leave the PR ready and tell the user to review it.
-- Before considering it done, on the sprint branch move the file to `done/`
-  with `sprint.py finish <id> --pr <url>` and commit that move in the same PR,
-  so the merge closes code and sprint atomically.
+- If CI passes, there are no conflicts and `auto_merge: true`, you do the merge:
+  1. On the sprint branch move the file to `done/` with
+     `sprint.py finish <id> --pr <url>`, commit and push that move to the same
+     PR, so the merge closes code and sprint atomically.
+  2. Wait for CI to be green again on that last commit.
+  3. Merge it yourself:
+     `gh pr merge <url> --squash --delete-branch --match-head-commit <sha>`.
+     Do not use `--auto` (not available in this repository) nor `--admin`, and
+     never merge with a failed, pending or missing check.
+- If `auto_merge: false`, do the same `finish` commit, leave the PR ready and
+  tell the user to review it.
 - Once the PR is merged: remove the worktree, update the base branch and tell
   the user with a summary of at most five lines.
 

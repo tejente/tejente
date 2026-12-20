@@ -114,6 +114,38 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     same!(World.run(with_claim), World.run(without))
   end
 
+  test "NL1 a phase of an area the actor does not see answers as a phase that does not exist", %{
+    port: port
+  } do
+    w =
+      World.build(port,
+        areas: @all,
+        visibility: @hidden,
+        content: %{pub: :full, fin: :full}
+      )
+
+    for {tool, args} <- [
+          {"pending", %{}},
+          {"pending", %{"summary" => true}},
+          {"work", %{"action" => "search"}}
+        ] do
+      ask = fn zone ->
+        World.as(w, "asker", tool, Map.put(args, "phase", "#{World.word(zone)} draft"))
+        |> World.normalize(w)
+      end
+
+      assert ask.(:fin) == ask.(:nom), tool
+    end
+
+    # the world does hold what is hidden: its owner is told of the phase and of the stuck case
+    boss = fn tool, args -> World.ok(World.as(w, "boss", tool, args)) end
+
+    assert %{"total" => 1} =
+             boss.("work", %{"action" => "search", "phase" => "#{World.word(:fin)} draft"})
+
+    assert %{"totals" => %{"total" => 1}} = boss.("pending", %{"types" => ["case"]})
+  end
+
   test "NL2 an invisible area with everything in it answers as an area that was never there", %{
     port: port
   } do
@@ -258,7 +290,13 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
 
   # A concession leaves its own trace (the request, its grant and the notice to who asked); everything
   # else must be again what it was for whom never had it.
-  @trace_of_a_grant ["whoami", "handoff inbox", "access list", "access list comercial"]
+  @trace_of_a_grant [
+    "whoami",
+    "handoff inbox",
+    "handoff inbox page",
+    "access list",
+    "access list comercial"
+  ]
 
   defp take_grant_handoffs(w) do
     %{"handoffs" => handoffs} =

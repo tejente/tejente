@@ -50,6 +50,16 @@ defmodule Tejente.Networks.Postgres.AdminLogTest do
     assert EctoAdminLog.get("globex", removed.id) == nil
   end
 
+  test "PG2 count is what list would give without pages" do
+    record("acme", "member.added", "ana", "luis", 0)
+    record("acme", "role.assigned", "ana", "eva", 60)
+    record("globex", "member.added", "ana", "luis", 0)
+
+    assert EctoAdminLog.count("acme", %{}) == 2
+    assert EctoAdminLog.count("acme", %{event: "member.added", actor_id: "luis"}) == 1
+    assert EctoAdminLog.count("acme", %{from: DateTime.add(@at, 30)}) == 1
+  end
+
   test "ADM5 an event of accounts delivered twice leaves one entry" do
     event = %NetworkAdminActed{
       entry_id: "e1",

@@ -30,6 +30,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ConfigAccessControl do
   def actors(%{handle: config}), do: Map.values(config.actors)
 
   @impl true
+  def role?(%{handle: config}, role) do
+    role in config.role_catalog or
+      Enum.any?(config.actors, fn {_id, actor} -> role in actor.roles end) or
+      Enum.any?(config.areas, &(role in [&1.owner, &1.steward]))
+  end
+
+  @impl true
   def can_see?(scope, actor, item) do
     config = current(scope)
 

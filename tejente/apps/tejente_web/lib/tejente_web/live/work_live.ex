@@ -279,7 +279,11 @@ defmodule TejenteWeb.WorkLive do
       }
       |> put(:claim, claim(form))
 
-    case Net.write(socket, :work_write, &Close.run/3, cmd) do
+    opts = %{decide: Net.can?(socket, :claim_decide)}
+    close = &Close.run(&1, &2, &3, opts)
+    cmd = put(cmd, :branch, form["branch"])
+
+    case Net.write(socket, :work_write, close, cmd) do
       {:ok, _} ->
         {:noreply,
          socket
@@ -301,8 +305,11 @@ defmodule TejenteWeb.WorkLive do
 
   defp change(socket, changes, info) do
     cmd = Map.put(changes, :id, socket.assigns.work.id)
+    # leaving an approval phase by its blocked exit asks for `decide` (ADR-082)
+    opts = %{decide: Net.can?(socket, :claim_decide)}
+    update = &Update.run(&1, &2, &3, opts)
 
-    case Net.write(socket, :work_write, &Update.run/3, cmd) do
+    case Net.write(socket, :work_write, update, cmd) do
       {:ok, result} ->
         {:noreply,
          socket
@@ -479,6 +486,7 @@ defmodule TejenteWeb.WorkLive do
       }
     >
       <:actions>
+        <.link id="work-cases" navigate={~p"/n/#{@network}/cases"}>{gettext("Cases")}</.link>
         <Cajetin.button :if={@can_write && !@creating} id="work-new" phx-click="new">
           {gettext("+ New work")}
         </Cajetin.button>
@@ -767,6 +775,9 @@ defmodule TejenteWeb.WorkLive do
   defp assignees(%{assignees: []}), do: "—"
   defp assignees(%{assignees: ids}), do: Enum.join(ids, ", ")
 
+  defp agent_name(work, actor_id),
+    do: Enum.find_value(work.assignee_agents, &(&1.assignee == actor_id && &1.agent.name))
+
   defp short(id), do: id |> String.replace_prefix("work_", "") |> String.slice(0, 8)
 
   defp detail(assigns) do
@@ -794,9 +805,11 @@ defmodule TejenteWeb.WorkLive do
           <WorkView.state_mark state={@work.state} />
         </Cajetin.strip_cell>
         <Cajetin.strip_cell label={gettext("Responsible")}>
-          {if @work.assignees == [],
-            do: gettext("unassigned"),
-            else: Enum.join(@work.assignees, ", ")}
+          {cond do
+            @work.assignees != [] -> Enum.join(@work.assignees, ", ")
+            @work[:role] -> gettext("for %{role}", role: @work.role)
+            true -> gettext("unassigned")
+          end}
         </Cajetin.strip_cell>
         <Cajetin.strip_cell label={gettext("Priority")}>
           <WorkView.priority_mark priority={@work.priority} />
@@ -883,8 +896,18 @@ defmodule TejenteWeb.WorkLive do
         <section class="cj-card" id="work-assignees">
           <h2 class="cj-w-sec">{gettext("Assignees")}</h2>
           <div :if={@work.assignees == []} class="cj-pad">{gettext("Nobody yet.")}</div>
+          <div :if={@work.claim} id="work-claim" class="cj-pad">
+            {gettext("Held by agent %{agent} (%{name}) until %{until}",
+              agent: @work.claim.agent,
+              name: @work.claim.by,
+              until: WorkView.date(@work.claim.expires_at, true)
+            )}
+          </div>
           <div :for={a <- @work.assignees} class="cj-w-who" data-assignee={a}>
             <strong>{a}</strong>
+            <span :if={agent_name(@work, a)} class="cj-w-sub" data-agent>
+              {gettext("agent %{agent}", agent: agent_name(@work, a))}
+            </span>
             <span :if={Map.get(@handoffs, a) == false} class="cj-mark cj-warn">! {gettext(
               "not acknowledged"
             )}</span>
@@ -986,6 +1009,19 @@ defmodule TejenteWeb.WorkLive do
                   class="cj-choice"
                 >
                   <input type="radio" name="close[outcome]" value={o} checked={o == :done} /> {text}
+                </label>
+              </fieldset>
+              <fieldset
+                :if={@work[:case] && @work.case.branches != []}
+                class="cj-choice-group"
+                id="close-branch"
+              >
+                <legend>{gettext("Answer of the phase (only if it is done)")}</legend>
+                <label
+                  :for={{b, text} <- [yes: gettext("Yes"), no: gettext("No")]}
+                  class="cj-choice"
+                >
+                  <input type="radio" name="close[branch]" value={b} /> {text}
                 </label>
               </fieldset>
               <Cajetin.field

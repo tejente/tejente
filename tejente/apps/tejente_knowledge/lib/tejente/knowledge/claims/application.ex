@@ -27,6 +27,7 @@ defmodule Tejente.Knowledge.Claims.Application do
       Tejente.Knowledge.Pointers.Domain,
       Tejente.Knowledge.Pointers.Application,
       Tejente.Knowledge.AccessRequests.Application,
+      Tejente.Knowledge.Workflows.Application,
       Tejente.KnowledgeContracts
     ],
     exports: :all

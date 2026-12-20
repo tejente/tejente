@@ -4,7 +4,8 @@ defmodule Tejente.Knowledge.Work.Application.Search do
 
   `cmd`: `areas`, `states`, `assignee` (`"me"` or an actor id), `author`, `priority`, `text` (the words of
   the title and the description, ignoring case and accents), `due_before`, `link` (the id of what it links
-  to), `limit` (1–20, default 20) and `cursor`.
+  to), `phase` (WK23: the works of that phase of a case, the whole name ignoring case and accents),
+  `limit` (1–100, default 20) and `cursor`.
 
   Returns `{:ok, %{works, total, next_cursor}}`: `total` counts everything that matches, `next_cursor` is
   there while there is more. The cursor holds the sort key of the last work shown, so works created or
@@ -21,7 +22,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   alias Tejente.Knowledge.Work.Domain.Work
 
   @default 20
-  @max 20
+  @max 100
   @sorts [:created, :due]
   # Sorts after any real instant: what has no date goes last.
   @never 9_999_999_999_999_999
@@ -107,6 +108,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
       words: words(cmd[:text]),
       due_before: cmd[:due_before] && Create.due!(cmd[:due_before]),
       link: cmd[:link],
+      phase: cmd[:phase],
       unassigned: cmd[:unassigned] == true
     }
   end
@@ -135,7 +137,8 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   defp what?(work, f) do
     (is_nil(f.priority) or work.priority == f.priority) and
       (is_nil(f.due_before) or due_before?(work, f.due_before)) and
-      (is_nil(f.link) or Enum.any?(work.links, &(&1.id == f.link)))
+      (is_nil(f.link) or Enum.any?(work.links, &(&1.id == f.link))) and
+      (is_nil(f.phase) or Work.same_phase?(work.phase, f.phase))
   end
 
   defp due_before?(%Work{due_at: nil}, _at), do: false
@@ -144,22 +147,13 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   defp words_in?(_work, []), do: true
 
   defp words_in?(work, words) do
-    haystack = normalize("#{work.title} #{work.description}")
+    haystack = Work.normalize_text("#{work.title} #{work.description}")
     Enum.all?(words, &String.contains?(haystack, &1))
   end
 
   defp words(nil), do: []
-  defp words(text), do: text |> normalize() |> String.split(" ", trim: true)
-
-  # Lowercase, no accents, no punctuation: the same split for the texts and the query.
-  defp normalize(text) do
-    text
-    |> to_string()
-    |> String.downcase()
-    |> :unicode.characters_to_nfd_binary()
-    |> String.replace(~r/\p{Mn}/u, "")
-    |> String.replace(~r/[^[:alnum:]]+/u, " ")
-  end
+  # the same split for the texts and the query
+  defp words(text), do: text |> Work.normalize_text() |> String.split(" ", trim: true)
 
   defp key(%Work{created_at: at, id: id}, :created), do: {-DateTime.to_unix(at, :microsecond), id}
 

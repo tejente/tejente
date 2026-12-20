@@ -248,6 +248,36 @@ defmodule TejenteWeb.SkillsLiveTest do
     end
   end
 
+  test "SS1 the panel shows the network skill to whoever is a member, with no area", %{
+    ana: conn,
+    d: d
+  } do
+    alias Tejente.Knowledge.Skills.Domain.{Skill, SkillVersion}
+    at = DateTime.utc_now()
+    {:ok, skill} = Skill.system(%{id: "skill_net", name: "estudio-net", by: "system", at: at})
+
+    {:ok, version} =
+      SkillVersion.system_version(%{
+        id: "skillv_net",
+        skill_id: skill.id,
+        version: "1.0.0",
+        notes: "Core",
+        text: "# Estudio",
+        by: "system",
+        at: at
+      })
+
+    d.uow.in_area(d.scope, skill.area, fn tx ->
+      :ok = d.skills.save(tx, skill)
+      :ok = d.skills.save_version(tx, version)
+    end)
+
+    {:ok, view, _} = live(conn, "/n/estudio/skills")
+    assert has_element?(view, ~s(tr[data-skill="estudio-net"]), "1.0.0")
+    assert has_element?(view, ~s(tr[data-skill="estudio-net"]), "De toda la red")
+    refute has_element?(view, "#skills-catalog", "_network")
+  end
+
   test "SK29 the page is reachable from Explorar", %{ana: conn} do
     {:ok, view, _} = live(conn, "/n/estudio/explore")
     assert has_element?(view, ~s(#also a[href="/n/estudio/skills"]), "Skills")

@@ -40,7 +40,7 @@ defmodule TejenteWeb.Mcp.ProcessTest do
     %{message: %{"result" => %{"tools" => tools}}} =
       rpc(ctx.port, ctx.marta, ctx.network, "tools/list")
 
-    assert length(tools) == 36
+    assert length(tools) == 37
     assert %{"status" => "published"} = propose(ctx, "process-test-1", @wool)
 
     # a second server on the same database: what the first one wrote is still there

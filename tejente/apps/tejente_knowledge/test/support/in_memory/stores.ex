@@ -386,8 +386,8 @@ defmodule Tejente.Knowledge.Test.InMemory.ImportJobStore do
       Env.db(scope).imports |> OMap.values() |> Enum.filter(&(&1.status in [:pending, :running]))
 
   @impl true
-  def recent(scope, limit),
-    do: Env.db(scope).imports |> OMap.values() |> Enum.reverse() |> Enum.take(limit)
+  def all(scope),
+    do: Env.db(scope).imports |> OMap.values() |> Enum.reverse()
 
   @impl true
   def save(tx, job), do: Env.update_db(tx, &%{&1 | imports: OMap.put(&1.imports, job.id, job)})
@@ -997,8 +997,22 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
       Env.db(r).skills |> OMap.values() |> Enum.filter(&(f[:areas] == nil or &1.area in f.areas))
 
   @impl true
-  def save(tx, skill),
-    do: Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
+  def system(r),
+    do: Env.db(r).skills |> OMap.values() |> Enum.find(&(&1.kind == :system))
+
+  @impl true
+  def save(tx, skill) do
+    case {skill.kind, system(tx)} do
+      {:system, %{id: other}} when other != skill.id ->
+        raise Tejente.Knowledge.Shared.Domain.DomainError.new(
+                :system_skill_exists,
+                "The network already has a system skill"
+              )
+
+      _ ->
+        Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
+    end
+  end
 
   @impl true
   def get_version(r, id), do: OMap.get(Env.db(r).skill_versions, id)
@@ -1049,6 +1063,24 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
         tx,
         &%{&1 | skill_installs: OMap.put(&1.skill_installs, install.id, install)}
       )
+
+  @impl true
+  def get_refusal(r, skill_id, actor, key_id),
+    do: OMap.get(Env.db(r).skill_refusals, {skill_id, actor, key_id})
+
+  @impl true
+  def save_refusal(tx, refusal) do
+    key = {refusal.skill_id, refusal.actor, refusal.key_id}
+    Env.update_db(tx, &%{&1 | skill_refusals: OMap.put(&1.skill_refusals, key, refusal)})
+    :ok
+  end
+
+  @impl true
+  def delete_refusal(tx, skill_id, actor, key_id) do
+    key = {skill_id, actor, key_id}
+    Env.update_db(tx, &%{&1 | skill_refusals: OMap.delete(&1.skill_refusals, key)})
+    :ok
+  end
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
@@ -1478,4 +1510,72 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessStore do
   @impl true
   def save_grant(tx, grant),
     do: Env.update_db(tx, &%{&1 | access_grants: OMap.put(&1.access_grants, grant.id, grant)})
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Workflows.Domain.WorkflowStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).workflows, id)
+
+  @impl true
+  def list(r, filter), do: Env.db(r).workflows |> OMap.values() |> where(filter)
+
+  @impl true
+  def save(tx, workflow),
+    do: Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
+
+  @impl true
+  def get_version(r, id), do: OMap.get(Env.db(r).workflow_versions, id)
+
+  @impl true
+  def versions(r, workflow_id) do
+    Env.db(r).workflow_versions
+    |> OMap.values()
+    |> Enum.filter(&(&1.workflow_id == workflow_id))
+    |> Enum.sort_by(& &1.number)
+  end
+
+  @impl true
+  def list_versions(r, filter), do: Env.db(r).workflow_versions |> OMap.values() |> where(filter)
+
+  @impl true
+  def save_version(tx, version),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | workflow_versions: OMap.put(&1.workflow_versions, version.id, version)}
+      )
+
+  defp where(items, filter),
+    do:
+      Enum.filter(items, fn item ->
+        (is_nil(filter[:areas]) or item.area in filter.areas) and
+          (is_nil(filter[:states]) or item.state in filter.states)
+      end)
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Cases.Domain.CaseStore
+
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).cases, id)
+
+  @impl true
+  def list(r, filter) do
+    Env.db(r).cases
+    |> OMap.values()
+    |> Enum.filter(fn c ->
+      (is_nil(filter[:areas]) or c.area in filter[:areas]) and
+        (is_nil(filter[:states]) or c.state in filter[:states])
+    end)
+  end
+
+  @impl true
+  def save(tx, c), do: Env.update_db(tx, &%{&1 | cases: OMap.put(&1.cases, c.id, c)})
 end

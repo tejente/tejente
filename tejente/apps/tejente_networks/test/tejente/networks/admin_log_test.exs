@@ -285,6 +285,38 @@ defmodule Tejente.Networks.AdminLogTest do
     assert Enum.map(other, & &1.on) == ["otto"]
   end
 
+  test "PG1 PG2 the log takes up to 100 entries, 20 by default, and walks them all with their total" do
+    deps = world()
+
+    for n <- 1..101 do
+      FixedClock.advance_days(1)
+      {:ok, _} = SharingSettings.run(base(%{show_member_emails: rem(n, 2) == 1}), deps)
+    end
+
+    assert {:ok, %{entries: page, total: total}} = ListAdminLog.run(base(%{}), deps)
+    assert length(page) == 20
+    assert total == 103
+
+    assert {:ok, %{entries: first, total: ^total, next_cursor: cursor}} =
+             ListAdminLog.run(base(%{limit: 100}), deps)
+
+    assert length(first) == 100
+
+    assert {:ok, %{entries: rest, total: ^total} = last} =
+             ListAdminLog.run(base(%{limit: 100, cursor: cursor}), deps)
+
+    refute Map.has_key?(last, :next_cursor)
+    assert length(Enum.uniq_by(first ++ rest, & &1.id)) == total
+
+    # the total is of what matches the filters, in this network only
+    assert {:ok, %{total: 101}} = ListAdminLog.run(base(%{event: "settings.changed"}), deps)
+
+    for bad <- [0, 101] do
+      assert {:error, {:invalid, ListAdminLog, :limit}} =
+               ListAdminLog.run(base(%{limit: bad}), deps)
+    end
+  end
+
   test "ADM4 list filters by person, event and dates and pages at most 20" do
     deps = world()
 
@@ -312,7 +344,7 @@ defmodule Tejente.Networks.AdminLogTest do
     assert length(entries(deps, %{from: iso})) == 2
     assert [^second | _] = entries(deps, %{until: iso})
 
-    for bad <- [%{event: "x"}, %{from: "ayer"}, %{cursor: "x"}, %{limit: 21}] do
+    for bad <- [%{event: "x"}, %{from: "ayer"}, %{cursor: "x"}, %{limit: 101}] do
       assert {:error, {:invalid, ListAdminLog, _}} = ListAdminLog.run(base(bad), deps)
     end
   end

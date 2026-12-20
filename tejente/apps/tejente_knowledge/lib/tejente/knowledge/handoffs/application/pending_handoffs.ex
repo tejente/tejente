@@ -6,8 +6,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.PendingHandoffs do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, _cmd, opts \\ %{}) do
-    with {:ok, %{handoffs: handoffs}} <-
-           Inbox.run(d, actor_id, %{pending_only: true, limit: 50}, opts),
-         do: {:ok, %{pending: length(handoffs)}}
+    with {:ok, %{total: total}} <- Inbox.run(d, actor_id, %{pending_only: true, limit: 1}, opts),
+         do: {:ok, %{pending: total}}
   end
 end

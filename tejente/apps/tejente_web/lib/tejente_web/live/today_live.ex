@@ -94,8 +94,11 @@ defmodule TejenteWeb.TodayLive do
               <span :if={item.since}>
                 · {gettext("since %{date}", date: Format.date(item.since))}
               </span>
-              <span :if={item.expires_at}>
+              <span :if={item.expires_at && item.view.label != :late_work}>
                 · {gettext("lapses %{date}", date: Format.date(item.expires_at))}
+              </span>
+              <span :if={item.expires_at && item.view.label == :late_work}>
+                · {gettext("due %{date}", date: Format.date(item.expires_at))}
               </span>
             </p>
             <p class="cj-small">
@@ -123,6 +126,7 @@ defmodule TejenteWeb.TodayLive do
   defp where(network, {:gap, _id}), do: "/n/#{network}?tipo=sin-respuesta"
   defp where(network, {:skill, _id}), do: "/n/#{network}/skills"
   defp where(network, {:access_request, _id}), do: "/n/#{network}"
+  defp where(network, {:case, id}), do: "/n/#{network}/cases/#{id}"
   defp where(network, {:area, _id}), do: "/n/#{network}/explore"
 
   defp heading(:decision), do: gettext("Decisions")
@@ -134,6 +138,8 @@ defmodule TejenteWeb.TodayLive do
   defp heading(:skill_update), do: gettext("Outdated skills")
   defp heading(:access), do: gettext("Access requests")
   defp heading(:pointer), do: gettext("Pointers")
+  defp heading(:workflow), do: gettext("Workflows")
+  defp heading(:case), do: gettext("Stuck cases")
 
   defp name(names, id), do: Map.get(names, id, id)
 
@@ -144,11 +150,16 @@ defmodule TejenteWeb.TodayLive do
   defp title(%{label: :gap}, _), do: gettext("Unanswered question")
   defp title(%{label: :expiring}, _), do: gettext("Expired or about to expire")
   defp title(%{label: :work}, _), do: gettext("Work assigned")
+  defp title(%{label: :late_work}, _), do: gettext("Late work")
   defp title(%{label: :document}, _), do: gettext("Document to download")
   defp title(%{label: :pointer_proposal}, _), do: gettext("Pointer proposal")
   defp title(%{label: :pointer_change}, _), do: gettext("Change of pointer instructions")
   defp title(%{label: :pointer_broken}, _), do: gettext("Broken pointer")
   defp title(%{label: :pointer_stale}, _), do: gettext("Pointer not verified in time")
+  defp title(%{label: :workflow_proposal}, _), do: gettext("Workflow proposal")
+  defp title(%{label: :workflow_change}, _), do: gettext("Change of workflow")
+  defp title(%{label: :case_stalled}, _), do: gettext("Stalled case")
+  defp title(%{label: :case_stopped}, _), do: gettext("Case stopped without advancing")
 
   defp title(%{label: :handoff, by: by}, names),
     do: gettext("Handoff from %{name}", name: name(names, by))

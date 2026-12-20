@@ -48,8 +48,11 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
   defp explore(d, actor_id, cmd) do
     limit = cmd[:limit] || 5
 
-    if not is_integer(limit) or limit < 1 or limit > 20,
-      do: Context.fail!(:invalid_input, "limit must be between 1 and 20")
+    # only the review queue is a list to walk (PG1): the other modes are a sample
+    max = if cmd[:mode] == :to_review, do: 100, else: 20
+
+    if not is_integer(limit) or limit < 1 or limit > max,
+      do: Context.fail!(:invalid_input, "limit must be between 1 and #{max}")
 
     if cmd[:mode] != :to_review and (cmd[:cursor] || cmd[:list]),
       do: Context.fail!(:invalid_input, "cursor and list are only for mode to_review")

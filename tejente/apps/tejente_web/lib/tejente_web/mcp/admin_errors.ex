@@ -209,6 +209,9 @@ defmodule TejenteWeb.Mcp.AdminErrors do
   def render({:not_found, aggregate, id}), do: {"not_found", "There is no #{aggregate} #{id}."}
   def render(:not_found), do: {"not_found", "It does not exist."}
 
+  def render({:invalid, Tejente.Networks.AdminLog.Application.ListAdminLog, :limit}),
+    do: {"invalid_limit", "limit must be between 1 and 100."}
+
   # The code keeps its name; the message names the field as the tool input spells it.
   def render({:invalid, _module, field}),
     do:

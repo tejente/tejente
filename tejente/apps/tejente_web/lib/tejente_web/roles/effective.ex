@@ -7,12 +7,13 @@ defmodule TejenteWeb.Roles.Effective do
   capability; this module enforces who may ask (the admin of the network any member; a member only itself,
   an agent key also its own key) and never names an area an invisible area hides from a non-admin.
   """
-  alias Tejente.Knowledge.Shared.Domain.EffectiveLevel
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, EffectiveLevel}
   alias Tejente.Networks.Memberships.Domain.Membership
   alias Tejente.Networks.Roles.Domain.{Matrix, Role}
   alias TejenteWeb.Roles.Model
 
   @default_limit 20
+  @max_limit 100
   @levels ~w(none read propose write decide owner)
 
   @doc """
@@ -30,13 +31,14 @@ defmodule TejenteWeb.Roles.Effective do
     key? = caller[:key_kind] == :agent and target == caller[:key_id]
     admin? = caller_member != nil and caller_member.admin
 
-    with true <- admin? or target in allowed_subjects(caller),
+    with {:ok, limit} <- limit(input),
+         true <- admin? or target in allowed_subjects(caller),
          {:ok, member} <- target_member(snapshot, caller, target, key?),
          {:ok, config} <- build_config(snapshot, member, key?, caller),
          actor = Map.fetch!(config.actors, member.actor_id),
          entries <- entries(snapshot, config, actor, member, key?),
          {:ok, entries} <- select_area(snapshot, entries, input[:area], admin?) do
-      page(snapshot, input, entries, admin?, target, member, key?, caller)
+      page(snapshot, {input, limit}, entries, admin?, target, member, key?, caller)
     else
       false -> {:error, {:not_found, :member, target}}
       {:error, _} = error -> error
@@ -127,10 +129,10 @@ defmodule TejenteWeb.Roles.Effective do
     end
   end
 
-  defp page(snapshot, input, entries, admin?, target, member, key?, caller) do
+  defp page(snapshot, {input, limit}, entries, admin?, target, member, key?, caller) do
     entries = if admin?, do: entries, else: Enum.filter(entries, & &1.visible)
     total = length(entries)
-    {page, rest} = entries |> after_cursor(input[:cursor]) |> Enum.split(limit(input))
+    {page, rest} = entries |> after_cursor(input[:cursor]) |> Enum.split(limit)
 
     subject = %{
       actor_id: target,
@@ -172,7 +174,12 @@ defmodule TejenteWeb.Roles.Effective do
     end
   end
 
-  defp limit(input), do: (input[:limit] || @default_limit) |> min(@default_limit) |> max(1)
+  defp limit(input) do
+    case input[:limit] || @default_limit do
+      n when n in 1..@max_limit -> {:ok, n}
+      _ -> {:error, DomainError.new(:invalid_input, "limit must be between 1 and #{@max_limit}")}
+    end
+  end
 
   # -- explanations -------------------------------------------------------------
 

@@ -31,6 +31,14 @@ defmodule Tejente.Accounts.Users.Application.Roles do
   @spec implicit_permissions() :: [String.t()]
   def implicit_permissions, do: Keyword.get(config(), :implicit_permissions, [])
 
+  @doc """
+  What an admin of a network may put in a custom key of that network with no role that holds it (SS14). Not
+  implicit and never in a full key. The owner's roles do not cap it on a custom key: the use case of each
+  one checks the membership `admin` flag on every call.
+  """
+  @spec network_admin_permissions() :: [String.t()]
+  def network_admin_permissions, do: Keyword.get(config(), :network_admin_permissions, [])
+
   @spec session_validity_days() :: pos_integer()
   def session_validity_days, do: Keyword.get(config(), :session_validity_days, 14)
 

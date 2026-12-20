@@ -1,13 +1,14 @@
 defmodule Tejente.Knowledge.AccessRequests.Application.List do
   @moduledoc """
   AR2: the requests of the actor (with their grants) and, for who decides in an area, those of that area.
-  `cmd`: `state`, `area`, `limit` (1 to 20), `cursor` (the last id of the page before). Oldest first.
+  `cmd`: `state`, `area`, `limit` (1–100, default 20), `cursor` (the last id of the page before). Oldest first.
   """
   alias Tejente.Knowledge.AccessRequests.Application.Support
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
-  @max 20
+  @default 20
+  @max 100
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),
@@ -15,6 +16,7 @@ defmodule Tejente.Knowledge.AccessRequests.Application.List do
 
   defp list(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
+    limit = limit!(cmd[:limit])
 
     decided =
       for a <- d.areas.tree(d.scope, nil), Support.decides?(d, actor, a.id), into: MapSet.new() do
@@ -33,13 +35,16 @@ defmodule Tejente.Knowledge.AccessRequests.Application.List do
       |> Enum.map(&Support.view(d, &1))
       |> Enum.filter(&(is_nil(cmd[:state]) or &1.state == cmd.state))
 
-    limit = min(max(cmd[:limit] || @max, 1), @max)
     {page, rest} = matching |> after_cursor(cmd[:cursor]) |> Enum.split(limit)
     items = Enum.map(page, &Map.put(&1, :mine, &1.requester == actor.id))
     result = %{requests: items, total: length(matching)}
 
     if rest == [], do: result, else: Map.put(result, :next_cursor, List.last(page).id)
   end
+
+  defp limit!(nil), do: @default
+  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
+  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
   defp after_cursor(items, nil), do: items
 

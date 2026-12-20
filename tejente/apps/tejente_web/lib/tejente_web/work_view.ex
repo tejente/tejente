@@ -116,6 +116,13 @@ defmodule TejenteWeb.WorkView do
     do: gettext("Changed: %{fields}", fields: Enum.map_join(fields, ", ", &field_name/1))
 
   def entry_text(%{kind: :linked}), do: gettext("Links changed")
+
+  def entry_text(%{kind: :claimed, detail: %{key: key}}),
+    do: gettext("Claimed by agent %{agent}", agent: key)
+
+  def entry_text(%{kind: :agent_assigned, detail: %{to: to, agent: agent}}),
+    do: gettext("Agent %{agent} assigned to %{name}", agent: agent, name: to)
+
   def entry_text(_other), do: gettext("Change")
 
   defp field_name(field) do
@@ -125,6 +132,7 @@ defmodule TejenteWeb.WorkView do
       "acceptance" -> gettext("acceptance criterion")
       "priority" -> gettext("priority")
       "due_at" -> gettext("due date")
+      "lease_minutes" -> gettext("lease")
       other -> other
     end
   end

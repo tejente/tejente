@@ -62,7 +62,8 @@ defmodule Tejente.Knowledge.Pending.Application.Trays do
 
   @doc """
   Everything besides the tables that the items depend on: it changes with a role granted, revoked or lapsed,
-  an access that ends, a new owner or delegation, the default audience of an area, and with what the key holds.
+  an access that ends, a new owner or delegation, the default audience of an area, with what the key holds and
+  with the types a release knows, so a tray built by another one is built again.
   """
   def fingerprint(%Deps{} = d, %Query{} = q) do
     # every area, seen or not: who decides an access request is told of it without seeing the area
@@ -77,7 +78,10 @@ defmodule Tejente.Knowledge.Pending.Application.Trays do
       for(action <- @actions, do: Enum.sort(ReviewQueue.may(d, q.actor, areas, action))),
       # what was written under an audience keeps it: a new default may hide it in an area still seen
       Enum.sort(for a <- areas, a.id in q.areas, do: {a.id, a.policy.default_visibility}),
+      # an area being retired takes no write, and what could not be closed there is not listed (PN26)
+      Enum.sort(for a <- areas, a.id in q.areas, a.status == :retiring, do: a.id),
       d.config.expiry_warning,
+      Enum.map(Sources.all(), & &1.type()),
       # when a pointer goes stale (PT34)
       d.config.pointer_freshness_days
     }

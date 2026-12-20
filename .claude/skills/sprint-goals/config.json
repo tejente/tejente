@@ -2,6 +2,8 @@
   "max_sprints_per_chain": 3,
   "goal_token_budget": null,
   "base_branch": "dev",
+  "dispatch_mode": "inline",
+  "on_doubt": "brain-fra",
   "stop_on_blocked": true,
   "stop_on_auto_merge_false": true,
   "stop_on_empty_queue": true,

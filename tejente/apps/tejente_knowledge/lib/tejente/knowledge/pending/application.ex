@@ -22,10 +22,12 @@ defmodule Tejente.Knowledge.Pending.Application do
       Tejente.Knowledge.Documents.Domain,
       Tejente.Knowledge.Skills.Domain,
       Tejente.Knowledge.AccessRequests.Domain,
+      Tejente.Knowledge.Cases.Domain,
       Tejente.Knowledge.AccessRequests.Application,
       Tejente.Knowledge.Pointers.Application,
       Tejente.Knowledge.Pointers.Domain,
       Tejente.Knowledge.Pending.Domain,
+      Tejente.Knowledge.Workflows.Domain,
       Tejente.KnowledgeContracts
     ],
     exports: :all

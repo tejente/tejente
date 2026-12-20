@@ -86,6 +86,8 @@ config :tejente_knowledge, clock: Tejente.Knowledge.Test.InMemory.Clock
 config :tejente_web, allow_private_webhook_urls: true
 config :tejente_web, events_poll_ms: 200
 config :tejente_web, restore_webhooks: false
+# SS8: the tests run the boot step themselves
+config :tejente_web, ensure_system_skills: false
 
 # I18N2: the screens written before the language existed are tested in Spanish, the language their tests
 # assert; a test of the other language sends `accept-language: en` (and the tests of the resolution put

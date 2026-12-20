@@ -23,6 +23,7 @@ defmodule Tejente.Knowledge.Shared.Application do
       Tejente.Knowledge.Handoffs.Domain,
       Tejente.Knowledge.Pointers.Domain,
       Tejente.Knowledge.AccessRequests.Domain,
+      Tejente.Knowledge.Workflows.Domain,
       Tejente.KnowledgeContracts
     ],
     exports: :all

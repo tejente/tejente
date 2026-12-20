@@ -38,11 +38,12 @@ defmodule TejenteWeb.Directory do
   end
 
   defp entry(member, emails, agents) do
-    names = for agent <- Map.get(agents, member.user_id, []), do: agent.name
+    offered = Map.get(agents, member.user_id, [])
 
     member
     |> Map.take([:name, :actor_id, :kind, :roles])
-    |> Map.put(:agents, names)
+    |> Map.put(:agents, Enum.map(offered, & &1.name))
+    |> Map.put(:agent_refs, Enum.map(offered, &Map.take(&1, [:id, :name])))
     |> with_email(emails[member.user_id])
   end
 

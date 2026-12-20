@@ -117,6 +117,28 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
     assert body["results"] == []
   end
 
+  test "WK23 search takes phase, help explains it and create cannot write it", %{
+    call: call,
+    tokens: tokens,
+    network: network,
+    port: port
+  } do
+    %{error?: false, body: %{"workId" => id}} = create(call, "pedro", %{"phase" => "Plan"})
+    assert %{error?: false, body: work} = call.("pedro", %{"action" => "get", "id" => id})
+    refute Map.has_key?(work, "phase")
+
+    assert %{error?: false, body: %{"total" => 0, "works" => []}} =
+             call.("pedro", %{"action" => "search", "phase" => "plan"})
+
+    assert %{error?: false, body: help} =
+             TejenteWeb.Test.McpHelpers.call(port, tokens["pedro"], network, "help", %{
+               "tool" => "work",
+               "action" => "search"
+             })
+
+    assert JSON.encode!(help) =~ "phase"
+  end
+
   test "WK2 WK3 update and close by MCP leave their trace", %{call: call} do
     %{body: %{"workId" => id}} = create(call, "marta")
 
@@ -226,7 +248,7 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
     assert length(rest["works"]) == 2
     assert rest["nextCursor"] == nil
 
-    assert %{error?: true} = call.("pedro", %{"action" => "search", "limit" => 21})
+    assert %{error?: true} = call.("pedro", %{"action" => "search", "limit" => 101})
   end
 
   test "WK4 search filters by assignee: `me` and an actor id", %{call: call} do

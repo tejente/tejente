@@ -34,6 +34,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Codec do
       else: %{"$m" => Enum.map(value, fn {k, v} -> [encode(k), encode(v)] end)}
   end
 
+  @doc "`encode/1` of a struct without `fields`, for what a store keeps beside `data` (ADR-081)."
+  @spec encode_without(struct(), [atom()]) :: map()
+  def encode_without(%_{} = value, fields) do
+    %{"f" => stored} = encoded = encode(value)
+    %{encoded | "f" => Map.drop(stored, Enum.map(fields, &Atom.to_string/1))}
+  end
+
   @spec decode(term()) :: term()
   def decode(value) when is_list(value), do: Enum.map(value, &decode/1)
   def decode(%{"$a" => name}), do: String.to_atom(name)

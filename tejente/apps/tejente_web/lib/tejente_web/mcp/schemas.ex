@@ -76,7 +76,7 @@ defmodule TejenteWeb.Mcp.Schemas do
           mode: enum(~w(answerable likely_gaps popular for_me to_review)),
           areas: ids(),
           context: %{type: "string", maxLength: 500},
-          limit: int(1, 20, %{description: "Default 5."}),
+          limit: int(1, 100, %{description: "Default 5. At most 20; 100 in to_review."}),
           list:
             Map.put(
               enum(
@@ -123,7 +123,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         ),
       from: date(),
       until: date(),
-      limit: int(1, 50, %{description: "Default 20."}),
+      limit: int(1, 100, %{description: "Default 20."}),
       cursor: id()
     })
   end
@@ -417,8 +417,26 @@ defmodule TejenteWeb.Mcp.Schemas do
         links: list(link, 20),
         addLinks: list(link, 20),
         removeLinks: list(link, 20),
+        agent:
+          str(%{
+            maxLength: 80,
+            description:
+              "create, update: the agent of the assignee, by name or id (member list, agentRefs). The call names exactly one assignee."
+          }),
+        leaseMinutes:
+          Map.put(
+            int(5, 10_080),
+            :description,
+            "create, update: how long an agent holds the work after taking or updating it. 60 by default."
+          ),
         state: enum(~w(open in_progress blocked)),
         outcome: enum(~w(done rejected obsolete)),
+        branch:
+          Map.put(
+            enum(~w(yes no)),
+            :description,
+            "close: the answer of a phase of a case that asks a yes/no question."
+          ),
         reason: %{type: "string", maxLength: 1000},
         claimId: id(),
         claim:
@@ -441,7 +459,13 @@ defmodule TejenteWeb.Mcp.Schemas do
         text: %{type: "string", maxLength: 200},
         dueBefore: date,
         link: id(),
-        limit: int(1, 20),
+        phase:
+          Map.put(
+            text(100),
+            :description,
+            "search: only the works of this phase of a case (the whole name, case and accents ignored)."
+          ),
+        limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200})
       },
       ["action"]
@@ -508,7 +532,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         },
         alias: str(%{description: "search: exact alias."}),
         text: %{type: "string", maxLength: 200},
-        limit: int(1, 20),
+        limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200})
       },
       ["action"]
@@ -543,7 +567,7 @@ defmodule TejenteWeb.Mcp.Schemas do
           ),
         id: id(),
         state: enum(~w(pending approved rejected cancelled expired)),
-        limit: int(1, 20, %{description: "list: default 20."}),
+        limit: int(1, 100, %{description: "list: default 20."}),
         cursor: str(%{maxLength: 500})
       },
       ["action"]
@@ -633,7 +657,7 @@ defmodule TejenteWeb.Mcp.Schemas do
           ),
         state: enum(~w(proposed active retired rejected)),
         text: %{type: "string", maxLength: 200},
-        limit: int(1, 20),
+        limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200})
       },
       ["action"]
@@ -644,13 +668,14 @@ defmodule TejenteWeb.Mcp.Schemas do
   def skill do
     obj(
       %{
-        action: enum(~w(publish list get install report retire archive reactivate)),
+        action:
+          enum(~w(setup setup-update publish list get install report retire archive reactivate)),
         requestId: request_id(),
         area: id(),
         name:
           str(%{
             description:
-              "publish, get, install, report, retire, archive, reactivate: the skill, a slug such as review-plans."
+              "publish, get, install, report, retire, archive, reactivate: the skill, a slug such as review-plans. The skill of the network has no area: name it alone (or by id); publish refuses its name."
           }),
         version:
           str(%{
@@ -702,7 +727,19 @@ defmodule TejenteWeb.Mcp.Schemas do
         },
         confirm: %{
           type: "boolean",
-          description: "publish: true once the person confirmed sending this skill."
+          description:
+            "publish: true once the person confirmed sending this skill. setup-update: true once the person read the exact house rules and confirmed."
+        },
+        houseRules: %{
+          type: "string",
+          maxLength: 8000,
+          description:
+            "setup-update: the whole text of the house rules, which replaces the current one (empty removes it). Every agent of the network reads it: no secrets and no forbidden data."
+        },
+        declined: %{
+          type: "boolean",
+          description:
+            "setup: true when your person says no to the network skill; it is recorded and no package is returned."
         },
         level: enum(~w(optional recommended required)),
         audience:
@@ -742,7 +779,13 @@ defmodule TejenteWeb.Mcp.Schemas do
         done: bool(),
         expiresInDays: int(1, 90),
         pendingOnly: bool(),
-        limit: int(1, 50)
+        limit: int(1, 100, %{description: "inbox: default 20."}),
+        cursor:
+          Map.put(
+            str(%{maxLength: 500}),
+            :description,
+            "inbox: the nextCursor of the previous page."
+          )
       },
       ["action"]
     )
@@ -776,7 +819,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         sharedWithMe: bool(),
         since: date(),
         tag: str(%{maxLength: 50}),
-        limit: int(1, 50),
+        limit: int(1, 100, %{description: "list: default 20."}),
         cursor: id()
       },
       ["action"]
@@ -799,7 +842,12 @@ defmodule TejenteWeb.Mcp.Schemas do
       )
 
   def list_imports,
-    do: obj(%{limit: int(1, 50)})
+    do:
+      obj(%{
+        limit: int(1, 100, %{description: "Default 10."}),
+        cursor:
+          Map.put(str(%{maxLength: 500}), :description, "The nextCursor of the previous page.")
+      })
 
   def move_claim do
     obj(
@@ -922,7 +970,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         from: %{type: "string", format: "date-time", description: "Entries at or after it."},
         until: %{type: "string", format: "date-time", description: "Entries at or before it."},
         cursor: Map.put(id(), :description, "The nextCursor of the previous page."),
-        limit: int(1, 20, %{description: "Default 20."})
+        limit: int(1, 100, %{description: "Default 20."})
       },
       ["action"]
     )
@@ -934,7 +982,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         action: enum(~w(list revoke)),
         actorId: Map.put(id(), :description, "list: only the agents of this member."),
         cursor: Map.put(id(), :description, "list: the nextCursor of the previous page."),
-        limit: int(1, 20, %{description: "list: default 20."}),
+        limit: int(1, 100, %{description: "list: default 20."}),
         id: Map.put(id(), :description, "revoke: the id of the agent, from list."),
         kind:
           Map.put(
@@ -1019,7 +1067,7 @@ defmodule TejenteWeb.Mcp.Schemas do
             "update (also preview update_role): what to remove in an area: the role's level (default) or the visibility set."
           ),
         state: enum(~w(active archived)),
-        limit: int(1, 20, %{description: "list and effective: default 20."}),
+        limit: int(1, 100, %{description: "list and effective: default 20."}),
         cursor:
           Map.put(id(), :description, "list and effective: the nextCursor of the previous page."),
         reason:
@@ -1052,13 +1100,117 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
+  @doc "One tool, one intention: the workflow template of an area (ADR-080). `action` says which."
+  def workflow do
+    obj(
+      %{
+        action:
+          enum(
+            ~w(create get list update archive case-start case-get case-search status case-attach case-resume
+               case-cancel)
+          ),
+        requestId: request_id(),
+        id: Map.put(id(), :description, "get, update, archive: the workflow, workflow_<id>."),
+        area:
+          Map.put(
+            id(),
+            :description,
+            "create: the area of the workflow. get, case-start: instead of id. list, case-search, status: only this area."
+          ),
+        name:
+          Map.put(text(200), :description, "create, update: the workflow. case-start: the case."),
+        description: text(1000),
+        phases:
+          list(workflow_phase(), 30)
+          |> Map.put(
+            :description,
+            "create, update: every phase of the workflow, in order; a case starts at the first one. update replaces the whole list."
+          ),
+        reason: Map.put(text(1000), :description, "archive, case-cancel: why."),
+        target:
+          obj(%{type: enum(~w(claim document pointer)), id: id()}, ["type", "id"])
+          |> Map.put(:description, "case-attach: what to hang from the case."),
+        states:
+          Map.put(
+            list(enum(~w(open done cancelled)), 3),
+            :description,
+            "case-search: only cases in these states."
+          ),
+        text: Map.put(text(200), :description, "case-search: words in the name of the case."),
+        limit: int(1, 100, %{description: "Default 20."}),
+        cursor: str(%{maxLength: 200}),
+        archived: Map.put(bool(), :description, "list: true lists the archived ones instead.")
+      },
+      ["action"]
+    )
+  end
+
+  defp workflow_phase do
+    obj(%{
+      name: Map.put(text(100), :description, "Unique in the workflow: others point at it."),
+      responsible:
+        obj(%{person: id(), agentOf: id(), role: id()})
+        |> Map.put(
+          :description,
+          "Exactly one: person (actor id), agentOf (an agent of that person) or role (role:<slug>)."
+        ),
+      closes: Map.put(text(2000), :description, "What the phase asks to close."),
+      workTitle: Map.put(text(200), :description, "Template of the title of the work."),
+      workDescription:
+        Map.put(text(4000), :description, "Template of the description of the work."),
+      next: Map.put(text(100), :description, "Name of the next phase. Not with branches."),
+      branches: %{
+        type: "array",
+        description:
+          "A yes/no question instead of next: one branch with answer yes and one with answer no; without to, the workflow ends there.",
+        items: obj(%{answer: enum(~w(yes no)), to: text(100)})
+      },
+      expectedTime:
+        Map.put(
+          text(20),
+          :description,
+          "ISO 8601 date duration, e.g. P2D or P1W, counted from when the work is taken."
+        ),
+      onOverdue:
+        Map.put(
+          enum(~w(notify reopen)),
+          :description,
+          "With expectedTime, what a late work gets: notify (default), or reopen, only for a role phase, to give it back to the role."
+        ),
+      blockedExit:
+        Map.put(
+          text(100),
+          :description,
+          "Name of the phase it goes to when blocked: a rescue phase or an earlier one. The only way back."
+        ),
+      blockedHandoff:
+        obj(%{person: id(), role: id()})
+        |> Map.put(
+          :description,
+          "Instead of blockedExit: exactly one person or role that gets a handoff when the phase is blocked."
+        ),
+      requiresApproval: bool()
+    })
+  end
+
   def pending do
     obj(%{
       summary: bool(),
       types:
-        list(enum(~w(decision handoff expiring gap work document skill_update access pointer)), 9),
+        list(
+          enum(
+            ~w(decision handoff expiring gap work document skill_update access pointer workflow case)
+          ),
+          11
+        ),
       area: id(),
-      limit: int(1, 20),
+      phase:
+        Map.put(
+          text(100),
+          :description,
+          "Only the work items of works of this phase of a case (the whole name, case and accents ignored)."
+        ),
+      limit: int(1, 100, %{description: "Default 20."}),
       cursor: str()
     })
   end
@@ -1095,6 +1247,7 @@ defmodule TejenteWeb.Mcp.Schemas do
     skill: :skill,
     entity: :entity,
     pointer: :pointer,
+    workflow: :workflow,
     access: :access,
     member: :member,
     agent_key: :agent_key,

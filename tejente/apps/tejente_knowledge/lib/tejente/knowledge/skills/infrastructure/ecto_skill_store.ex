@@ -2,7 +2,9 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
   @moduledoc "Skills and versions: the object in `data`, the area, name, skill and state beside it to filter."
   @behaviour Tejente.Knowledge.Skills.Domain.SkillStore
 
+  alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
+  alias Tejente.Knowledge.Skills.Domain.Skill
 
   @impl true
   def get(reader, id) do
@@ -41,18 +43,57 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
   end
 
   @impl true
+  def system(reader) do
+    case Sql.objects(
+           "SELECT data FROM knowledge.skills WHERE network_id = $1 AND kind = 'system'" <>
+             Sql.for_update(reader),
+           [Sql.network(reader)]
+         ) do
+      [skill] -> skill
+      [] -> nil
+    end
+  end
+
+  @impl true
   def save(tx, skill) do
+    :ok = one_system!(tx, skill)
+
     Sql.run(
       """
-      INSERT INTO knowledge.skills (network_id, id, area, name, data)
-      VALUES ($1, $2, $3, $4, $5)
-      ON CONFLICT (network_id, id) DO UPDATE SET area = $3, name = $4, data = $5
+      INSERT INTO knowledge.skills (network_id, id, area, name, kind, data)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (network_id, id) DO UPDATE SET area = $3, name = $4, data = $6
       """,
-      [Sql.network(tx), skill.id, skill.area, skill.name, Codec.encode(skill)]
+      [
+        Sql.network(tx),
+        skill.id,
+        skill.area,
+        skill.name,
+        Atom.to_string(skill.kind),
+        data(skill)
+      ]
     )
 
     :ok
   end
+
+  # an area skill is stored as before the kind existed, so the previous release reads it (ADR-081);
+  # it decodes with the default
+  defp data(%Skill{kind: :area} = skill), do: Codec.encode_without(skill, [:kind])
+  defp data(skill), do: Codec.encode(skill)
+
+  # SS2: the partial unique index is the net; this says it in the words of the domain
+  defp one_system!(tx, %Skill{kind: :system, id: id}) do
+    case system(tx) do
+      %{id: other} when other != id ->
+        raise DomainError.new(:system_skill_exists, "The network already has a system skill")
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp one_system!(_tx, _skill), do: :ok
 
   @impl true
   def get_version(reader, id) do
@@ -159,6 +200,61 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
         install.key_id,
         Codec.encode(install)
       ]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def get_refusal(reader, skill_id, actor, key_id) do
+    rows =
+      Sql.rows(
+        """
+        SELECT core, refused_at FROM knowledge.skill_refusals
+        WHERE network_id = $1 AND skill_id = $2 AND actor = $3 AND key_id = $4
+        """,
+        [Sql.network(reader), skill_id, actor, key_id]
+      )
+
+    case rows do
+      [[core, at]] ->
+        at = DateTime.from_naive!(at, "Etc/UTC")
+        %{skill_id: skill_id, actor: actor, key_id: key_id, core: core, at: at}
+
+      [] ->
+        nil
+    end
+  end
+
+  @impl true
+  def save_refusal(tx, refusal) do
+    Sql.run(
+      """
+      INSERT INTO knowledge.skill_refusals (network_id, skill_id, actor, key_id, core, refused_at)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (network_id, skill_id, actor, key_id) DO UPDATE SET core = $5, refused_at = $6
+      """,
+      [
+        Sql.network(tx),
+        refusal.skill_id,
+        refusal.actor,
+        refusal.key_id,
+        refusal.core,
+        refusal.at
+      ]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def delete_refusal(tx, skill_id, actor, key_id) do
+    Sql.run(
+      """
+      DELETE FROM knowledge.skill_refusals
+      WHERE network_id = $1 AND skill_id = $2 AND actor = $3 AND key_id = $4
+      """,
+      [Sql.network(tx), skill_id, actor, key_id]
     )
 
     :ok

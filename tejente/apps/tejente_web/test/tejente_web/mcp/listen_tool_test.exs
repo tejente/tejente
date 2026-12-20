@@ -34,9 +34,9 @@ defmodule TejenteWeb.Mcp.ListenToolTest do
 
   defp tool(ctx, token, args), do: call(ctx.port, token, ctx.network, "listen", args)
 
-  defp send_to_ana(ctx) do
+  defp send_to_ana(ctx, sender \\ nil) do
     %{error?: false} =
-      call(ctx.port, ctx.bob, ctx.network, "handoff", %{
+      call(ctx.port, sender || ctx.bob, ctx.network, "handoff", %{
         "action" => "send",
         "requestId" => unique("request"),
         "to" => "ana",
@@ -77,6 +77,15 @@ defmodule TejenteWeb.Mcp.ListenToolTest do
     assert {:ok, claims} = ListenToken.verify(body["token"])
     assert claims.network == ctx.network
     assert_in_delta DateTime.diff(claims.expires_at, DateTime.utc_now()), 300, 5
+  end
+
+  test "PG5 MC16 start counts all that waits, past one page of the inbox", ctx do
+    # a sender may write 30 an hour, so two of them
+    cai = member(ctx.network, "cai", :person, [], @all)
+    for _ <- 1..30, do: send_to_ana(ctx)
+    for _ <- 1..21, do: send_to_ana(ctx, cai)
+
+    assert started(ctx)["pending"] == 51
   end
 
   test "MC16 without the permission to read handoffs, or for too long, it is refused", ctx do

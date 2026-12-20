@@ -11,6 +11,7 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias TejenteWeb.ApiKeyProfiles
   alias TejenteWeb.Composition
+  alias TejenteWeb.Mcp.Schemas
 
   @areas [
     %{
@@ -175,7 +176,9 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
              "expiring" => 0,
              "skill_update" => 0,
              "access" => 0,
-             "pointer" => 0
+             "pointer" => 0,
+             "workflow" => 0,
+             "case" => 0
            }
 
     refute body["nextCursor"]
@@ -396,6 +399,17 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
   end
 
   @tag timeout: 300_000
+  test "PN19 pending filters by every type its schema offers, skill_update included", %{
+    call: call
+  } do
+    [%{enum: types}] = Schemas.pending().properties.types.items.anyOf
+    assert "skill_update" in types
+
+    for type <- types do
+      assert %{error?: false} = call.("marta", "pending", %{"types" => [type]}), type
+    end
+  end
+
   test "PN3 PN5 thousands: exact totals, a summary that does not grow and pages that add up", %{
     call: call,
     network: network

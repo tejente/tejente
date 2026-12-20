@@ -17,6 +17,9 @@ defmodule Tejente.Knowledge.Skills.Application.List do
 
   Returns `{:ok, %{skills, total, next_cursor}}`, ordered by area and name; the cursor holds the last
   `area/name` shown.
+
+  The system skill (SS1) has no area: it is listed for every member unless `area` is given, and its archived
+  form only to network admins (SS3).
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -40,9 +43,9 @@ defmodule Tejente.Knowledge.Skills.Application.List do
     agent = Support.agent(opts)
 
     shown =
-      for skill <- d.skills.list(d.scope, %{areas: areas}),
+      for skill <- candidates(d, areas, cmd[:area]),
           Skill.archived?(skill) == archived?,
-          not archived? or Support.approver?(d, actor, skill.area),
+          not archived? or Support.governs?(d, actor, skill),
           versions = d.skills.versions(d.scope, skill.id),
           profile = Support.profile!(d, d.scope, skill, actor, agent, cmd[:agent]),
           view = view(d, actor, skill, versions, profile),
@@ -59,6 +62,14 @@ defmodule Tejente.Knowledge.Skills.Application.List do
       do: result,
       else: Map.put(result, :next_cursor, encode(elem(List.last(page), 0)))
   end
+
+  # the skill of the network is of no area: asking for one area leaves it out
+  defp candidates(d, areas, nil),
+    do:
+      d.skills.list(d.scope, %{areas: areas}) ++
+        Enum.reject([d.skills.system(d.scope)], &is_nil/1)
+
+  defp candidates(d, areas, _area), do: d.skills.list(d.scope, %{areas: areas})
 
   defp view(d, actor, skill, versions, profile) do
     readable = Enum.filter(versions, &(Support.public?(&1) or Support.reviewer?(d, actor, &1)))

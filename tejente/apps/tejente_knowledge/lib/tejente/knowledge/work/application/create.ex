@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Work.Application.Create do
   @moduledoc """
   work create (request 17, WK1, WK12): a new work in an area the actor sees. `cmd`: `request_id`, `area`,
   `title`, `description`, `acceptance`, `priority` (`low`, `normal`, `high`, `urgent`), `due_at`,
-  `assignees` (members: people or agents) and `links` (`%{type, id}` to claims, documents, gaps and works
+  `assignees` (members: people or agents), `agent` (`%{id, name}`, one assignee only), `lease_minutes` and `links` (`%{type, id}` to claims, documents, gaps and works
   the actor sees).
 
   The title, the description and the criterion go through the forbidden data of the area, like a claim.
@@ -54,6 +54,8 @@ defmodule Tejente.Knowledge.Work.Application.Create do
     :ok = Support.forbidden!(d, area, [title, description, acceptance])
     due_at = due!(cmd[:due_at])
     assignees = Support.assignees!(d, cmd[:assignees])
+    agent = Support.agent!(cmd[:agent], assignees)
+    lease = Support.lease!(cmd[:lease_minutes])
     links = Support.links!(d, actor, cmd[:links])
     ctx = Context.new(d, actor)
 
@@ -69,6 +71,8 @@ defmodule Tejente.Knowledge.Work.Application.Create do
           due_at: due_at,
           author: actor.id,
           assignees: assignees,
+          agent: agent,
+          lease_minutes: lease,
           links: links,
           at: Context.now(d)
         })

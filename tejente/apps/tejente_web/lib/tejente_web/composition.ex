@@ -40,7 +40,7 @@ defmodule TejenteWeb.Composition do
     with {:ok, %{status: status, areas: areas, actors: actors, defaults: defaults} = loaded} <-
            LoadNetworkConfig.run(network_id),
          {:ok, config} <- config(areas, actors, defaults, loaded.matrix) do
-      {:ok, %{config | grants: grants(network_id)}, status}
+      {:ok, %{config | grants: grants(network_id), role_catalog: loaded.roles}, status}
     end
   end
 
@@ -73,7 +73,10 @@ defmodule TejenteWeb.Composition do
         "matrix" => matrix
       })
 
-  defp actor(a), do: %{id: a["id"], kind: String.to_existing_atom(a["kind"]), roles: a["roles"]}
+  defp actor(a) do
+    actor = %{id: a["id"], kind: String.to_existing_atom(a["kind"]), roles: a["roles"]}
+    if a["admin"] == true, do: Map.put(actor, :admin, true), else: actor
+  end
 
   @doc "The deps of a network for a scheduled run (`config :tejente_knowledge, Scheduler, deps: {m, f}`)."
   @spec scheduled_deps(String.t()) :: Deps.t()
@@ -127,7 +130,8 @@ defmodule TejenteWeb.Composition do
   @content_writes Enum.map(
                     ~w(knowledge.claim.propose knowledge.claim.ingest knowledge.claim.decide
                        knowledge.graph.link knowledge.document.write knowledge.work.write
-                       knowledge.skill.write knowledge.entity.write knowledge.pointer.write),
+                       knowledge.skill.write knowledge.entity.write knowledge.pointer.write
+                       knowledge.workflow.write),
                     &Permissions.fetch!/1
                   )
 

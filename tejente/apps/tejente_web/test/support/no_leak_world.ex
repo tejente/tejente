@@ -2,7 +2,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   @moduledoc """
   The networks of simulation of the no-leak battery (SPRINT-034), made by the test that uses them, never a real
   one: the areas, what is in each of them (claims, entity, pointer, work, gaps, document, skill, handoff,
-  subscription, questions asked) and every call of every MCP tool an actor without access makes against them.
+  subscription, workflow, case, questions asked) and every call of every MCP tool an actor without access makes against them.
 
   A new tool of the server has to be added to `calls/1`: the battery compares its list with `tools/list`.
   """
@@ -275,6 +275,47 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     subscription =
       boss.("subscribe", %{"requestId" => rid(), "target" => %{"area" => area}})
 
+    workflow =
+      boss.("workflow", %{
+        "action" => "create",
+        "requestId" => rid(),
+        "area" => area,
+        "name" => "#{word} proposals",
+        "phases" => [
+          %{
+            "name" => "#{word} draft",
+            "responsible" => %{"person" => "boss"},
+            "closes" => "The #{word} draft.",
+            "workTitle" => "Draft the #{word} offer"
+          }
+        ]
+      })
+
+    boss.("decide", %{
+      "requestId" => rid(),
+      "ids" => [workflow["versionId"]],
+      "action" => "approve"
+    })
+
+    a_case =
+      boss.("workflow", %{
+        "action" => "case-start",
+        "requestId" => rid(),
+        "area" => area,
+        "name" => "#{word} client"
+      })
+
+    # a stuck case (PN26) only where `asker` must see nothing: its phase work closed without advancing
+    if zone in [:fin, :nom] do
+      boss.("work", %{
+        "action" => "close",
+        "requestId" => rid(),
+        "id" => a_case["workId"],
+        "outcome" => "rejected",
+        "reason" => "#{word} declined."
+      })
+    end
+
     # a disputed claim would open no door, so only the hidden zones hold a dispute
     w =
       if zone in [:fin, :nom] do
@@ -301,6 +342,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> put(zone, "skillv", skill["versionId"])
     |> put(zone, "handoff", handoff["handoffId"])
     |> put(zone, "sub", subscription["subscriptionId"])
+    |> put(zone, "workflow", workflow["workflowId"])
+    |> put(zone, "wfv", workflow["versionId"])
+    |> put(zone, "case", a_case["caseId"])
+    |> put(zone, "casework", a_case["workId"])
   end
 
   # --- what an actor without access calls ---------------------------------------
@@ -316,7 +361,11 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "skillv" => "skillv",
     "handoff" => "handoff",
     "sub" => "subscription",
-    "dispute" => "dispute"
+    "dispute" => "dispute",
+    "workflow" => "workflow",
+    "wfv" => "wfv",
+    "case" => "case",
+    "casework" => "work"
   }
 
   @doc """
@@ -368,8 +417,15 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"entity search text", "entity", %{"action" => "search", "text" => "Ledger"}},
       {"entity types", "entity", %{"action" => "types", "op" => "list"}},
       {"pointer search", "pointer", %{"action" => "search"}},
+      {"workflow list", "workflow", %{"action" => "list"}},
+      {"workflow list archived", "workflow", %{"action" => "list", "archived" => true}},
       {"handoff inbox", "handoff", %{"action" => "inbox"}},
+      # their totals count only what the actor sees, whatever the page (PG6)
+      {"handoff inbox page", "handoff", %{"action" => "inbox", "limit" => 1}},
+      {"custody list page", "custody", %{"action" => "list", "limit" => 1}},
+      {"list_imports page", "list_imports", %{"limit" => 1}},
       {"skill list", "skill", %{"action" => "list"}},
+      {"skill setup", "skill", %{"action" => "setup"}},
       {"list_subscriptions", "list_subscriptions", %{}},
       {"list_imports", "list_imports", %{}},
       {"member list", "member", %{"action" => "list"}},
@@ -397,7 +453,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"access list", "access", %{"action" => "list"}},
       {"pending", "pending", %{}},
       {"pending summary", "pending", %{"summary" => true}},
-      {"pending new types", "pending", %{"types" => ["skill_update", "access", "pointer"]}}
+      {"pending new types", "pending", %{"types" => ["skill_update", "access", "pointer"]}},
+      {"pending workflow", "pending", %{"types" => ["workflow"]}},
+      {"pending case", "pending", %{"types" => ["case"]}}
     ]
 
     per_zone =
@@ -437,6 +495,15 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"entity types #{area}", "entity", %{"action" => "types", "op" => "list", "area" => area}},
       {"pointer get #{area}", "pointer", %{"action" => "get", "id" => id.("pointer")}},
       {"pointer search #{area}", "pointer", %{"action" => "search", "areas" => [area]}},
+      {"workflow get #{area}", "workflow", %{"action" => "get", "id" => id.("workflow")}},
+      {"workflow get area #{area}", "workflow", %{"action" => "get", "area" => area}},
+      {"workflow list #{area}", "workflow", %{"action" => "list", "area" => area}},
+      {"workflow case-get #{area}", "workflow", %{"action" => "case-get", "id" => id.("case")}},
+      {"workflow case-search #{area}", "workflow", %{"action" => "case-search", "area" => area}},
+      {"workflow case-search of #{area}", "workflow",
+       %{"action" => "case-search", "id" => id.("workflow")}},
+      {"workflow status #{area}", "workflow", %{"action" => "status", "area" => area}},
+      {"work get phase #{area}", "work", %{"action" => "get", "id" => id.("casework")}},
       {"skill list #{area}", "skill", %{"action" => "list", "area" => area}},
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
       {"skill install #{area}", "skill",
@@ -445,7 +512,11 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"access get #{area}", "access",
        %{"action" => "get", "id" => "areq_" <> Ecto.UUID.generate()}},
       {"role effective #{area}", "role", %{"action" => "effective", "area" => area}},
-      {"pending area #{area}", "pending", %{"area" => area}}
+      {"pending area #{area}", "pending", %{"area" => area}},
+      {"pending phase #{area}", "pending", %{"phase" => "#{word} draft"}},
+      {"pending summary phase #{area}", "pending",
+       %{"phase" => "#{word} draft", "summary" => true}},
+      {"work search phase #{area}", "work", %{"action" => "search", "phase" => "#{word} draft"}}
     ]
   end
 
@@ -458,6 +529,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          "ids" => [r["fin_skillv"], r["fin_pointer"], r["fin_dispute"], r["nom_claim"]],
          "action" => "approve"
        })},
+      {"skill setup declined", "skill", %{"action" => "setup", "declined" => true}},
+      {"skill setup-update", "skill",
+       w.(%{"action" => "setup-update", "houseRules" => "Ask first.", "confirm" => true})},
       {"report_gap plain", "report_gap", w.(%{"question" => "Which tide opens the harbour?"})},
       {"link external", "link",
        w.(%{
@@ -596,6 +670,17 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          "title" => "A task",
          "links" => [%{"type" => "document", "id" => id.("doc")}]
        })},
+      {"work create for agent #{area}", "work",
+       w.(%{
+         "action" => "create",
+         "area" => area,
+         "title" => "A task",
+         "assignees" => ["asker"],
+         "agent" => "nobody",
+         "leaseMinutes" => 30
+       })},
+      {"work take #{area}", "work",
+       w.(%{"action" => "update", "id" => id.("work"), "state" => "in_progress"})},
       {"work update #{area}", "work",
        w.(%{"action" => "update", "id" => id.("work"), "title" => "Renamed"})},
       {"work close #{area}", "work",
@@ -664,6 +749,48 @@ defmodule TejenteWeb.Test.NoLeakWorld do
        w.(%{"action" => "revise", "id" => id.("pointer"), "procedure" => "Else."})},
       {"pointer update #{area}", "pointer",
        w.(%{"action" => "update", "id" => id.("pointer"), "name" => "Renamed"})},
+      {"workflow create in #{area}", "workflow",
+       w.(%{
+         "action" => "create",
+         "area" => area,
+         "name" => "n",
+         "phases" => [
+           %{
+             "name" => "p",
+             "responsible" => %{"role" => "role:boss"},
+             "closes" => "c",
+             "workTitle" => "t"
+           }
+         ]
+       })},
+      {"workflow update #{area}", "workflow",
+       w.(%{"action" => "update", "id" => id.("workflow"), "name" => "Renamed"})},
+      {"workflow archive #{area}", "workflow",
+       w.(%{"action" => "archive", "id" => id.("workflow"), "reason" => "Gone."})},
+      {"decide workflow #{area}", "decide", w.(%{"ids" => [id.("wfv")], "action" => "approve"})},
+      {"history workflow #{area}", "history", %{"id" => id.("workflow")}},
+      {"history case #{area}", "history", %{"id" => id.("case")}},
+      {"workflow case-start in #{area}", "workflow",
+       w.(%{"action" => "case-start", "area" => area, "name" => "n"})},
+      {"workflow case-start of #{area}", "workflow",
+       w.(%{"action" => "case-start", "id" => id.("workflow"), "name" => "n"})},
+      {"workflow case-attach #{area}", "workflow",
+       w.(%{
+         "action" => "case-attach",
+         "id" => id.("case"),
+         "target" => %{"type" => "claim", "id" => id.("claim")}
+       })},
+      {"workflow case-resume #{area}", "workflow",
+       w.(%{"action" => "case-resume", "id" => id.("case")})},
+      {"workflow case-cancel #{area}", "workflow",
+       w.(%{"action" => "case-cancel", "id" => id.("case"), "reason" => "Gone."})},
+      {"work close phase #{area}", "work",
+       w.(%{
+         "action" => "close",
+         "id" => id.("casework"),
+         "outcome" => "done",
+         "reason" => "Done."
+       })},
       {"custody deposit into #{area}", "custody",
        w.(%{"action" => "deposit", "area" => area, "name" => "a.md", "text" => "hello"})},
       {"custody share #{area}", "custody",
