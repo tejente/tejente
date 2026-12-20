@@ -75,9 +75,11 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           [],
           [
             %{},
-            %{"depth" => 3}
+            %{"depth" => 3},
+            %{"action" => "diagram", "language" => "es"}
           ],
           rules: [
+            "action diagram answers a PNG of the map (areas and sub-areas with owner, active claims, open gaps and, with knowledge.work.read, open works) and a url that draws it again for 5 minutes. root and depth apply; language: en (default) or es.",
             "An area you cannot read but that is discoverable is listed as a door: id, owner, description and visibility discoverable, with no counts and no content. An invisible area is not there."
           ]
         ),
@@ -375,9 +377,11 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         %{"summary" => true},
         %{},
         %{"types" => ["handoff", "decision"], "limit" => 10},
-        %{"phase" => "Plan"}
+        %{"phase" => "Plan"},
+        %{"action" => "diagram"}
       ],
       rules: [
+        "action diagram answers a PNG of your own tray, grouped by type, what blocks first, and a url that draws it again for 5 minutes. types, area and phase filter it; summary, limit and cursor do not apply; it draws 100 items at most and says how many are left out. language: en (default) or es.",
         "Call it with summary true when you connect; ask for the list, or one type, when you need it.",
         "Order: what blocks others (decisions and handoffs), then what expires, then by age.",
         "totals count everything that matches types and area, not only this page: nothing is cut off.",

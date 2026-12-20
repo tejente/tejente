@@ -3,7 +3,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
   use ExUnit.Case, async: false
 
   import TejenteWeb.Test.McpHelpers
-  alias TejenteWeb.Composition
+  alias Tejente.Networks.Memberships.Application.ResolveMember
+  alias TejenteWeb.{Composition, Diagrams}
   alias TejenteWeb.Test.NoLeakWorld, as: World
 
   defmodule ControlledClock do
@@ -165,6 +166,10 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     "list_areas",
     "list_areas root comercial",
     "list_areas root direccion",
+    # the map as a picture draws the door too (DG14); NL4 holds it identical whatever the area holds
+    "list_areas diagram",
+    "list_areas diagram root comercial",
+    "list_areas diagram root direccion",
     "report_gap suggested comercial",
     "report_gap same as gap comercial",
     "report_gap same as claim comercial",
@@ -246,6 +251,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert unexpected == [], report(unexpected)
   end
 
+  @grant_pictures ["pending diagram", "pending diagram area comercial"]
+
   # What a concession on `comercial` must not open: an invisible sub-area, one of a narrower audience and a
   # claim for a role the actor does not have. The sub-area of a narrower audience takes the level of its
   # parent (RP14), so it stays a door: its search may say that something is there, and nothing else.
@@ -284,8 +291,44 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     end
 
     differences = World.differences(World.run(with_closed), World.run(without))
-    unexpected = Enum.reject(differences, fn {label, a, b} -> only_a_door?(label, a, b) end)
+
+    # The notice of the grant names the request by a random id, so the digest of a picture that draws it
+    # differs between two worlds: for those, the words drawn are compared instead, ids aside (DG16).
+    unexpected =
+      Enum.reject(differences, fn {label, a, b} ->
+        only_a_door?(label, a, b) or label in @grant_pictures
+      end)
+
     assert unexpected == [], report(unexpected)
+
+    for params <- [%{}, %{area: "comercial"}] do
+      drawn = pending_words(with_closed, params)
+      assert drawn =~ "Your access request <areq> to comercial was approved"
+      assert drawn == pending_words(without, params)
+    end
+  end
+
+  # what the pending picture of `asker` writes, with its ids named by their kind
+  defp pending_words(w, params) do
+    %{"id" => key_id} = World.ok(World.as(w, "asker", "whoami", %{}))
+    user = user_id_of(w.network, "asker")
+    {:ok, member} = ResolveMember.run(%{user_id: user, network: w.network})
+    {:ok, key} = TejenteWeb.Listen.key(key_id, user, w.network)
+    {:ok, config, _} = Composition.load_config(w.network)
+
+    deps =
+      Composition.deps(w.network, config,
+        caller: Composition.caller(member, key),
+        acting: {member.actor.id, key}
+      )
+
+    session = %{deps: deps, member_id: member.actor.id, actor: key, network: w.network}
+    {:ok, sheet} = Diagrams.sheet(session, :pending, params, "en")
+
+    ~r|<text[^>]*>(.*?)</text>|s
+    |> Regex.scan(sheet.svg, capture: :all_but_first)
+    |> Enum.map_join(" ", &hd/1)
+    |> String.replace(~r/\b([a-z]+)_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/, "<\\1>")
   end
 
   # A concession leaves its own trace (the request, its grant and the notice to who asked); everything

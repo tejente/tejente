@@ -64,10 +64,28 @@ defmodule TejenteWeb.Mcp.Schemas do
   def list_areas,
     do:
       obj(%{
+        action: diagram_action(),
+        language: diagram_language(),
         root: id(),
         depth: int(0, 10, %{description: "Levels of sub-areas. Default 1."}),
         includePolicy: bool()
       })
+
+  defp diagram_action,
+    do:
+      Map.put(
+        enum(~w(diagram)),
+        :description,
+        "diagram: answer a picture (PNG) and a url that draws it again for 5 minutes."
+      )
+
+  defp diagram_language,
+    do:
+      Map.put(
+        enum(~w(en es)),
+        :description,
+        "diagram only: the language of the labels. Default en; what people wrote is not translated."
+      )
 
   def explore,
     do:
@@ -1206,6 +1224,8 @@ defmodule TejenteWeb.Mcp.Schemas do
 
   def pending do
     obj(%{
+      action: diagram_action(),
+      language: diagram_language(),
       summary: bool(),
       types:
         list(

@@ -29,6 +29,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Listen
   alias TejenteWeb.Mcp.Member
   alias TejenteWeb.Mcp.Pending
+  alias TejenteWeb.Mcp.Picture
   alias TejenteWeb.Mcp.Pointer
   alias TejenteWeb.Mcp.Role
   alias TejenteWeb.Mcp.Skill
@@ -185,6 +186,9 @@ defmodule TejenteWeb.Mcp.Tools do
       _ -> who
     end
   end
+
+  def list_areas(%{"action" => "diagram"} = args, session),
+    do: Picture.call(args, session, :list_areas, :areas)
 
   def list_areas(args, session) do
     ToolKit.call(

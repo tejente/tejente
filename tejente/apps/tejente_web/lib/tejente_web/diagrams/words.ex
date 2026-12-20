@@ -16,6 +16,13 @@ defmodule TejenteWeb.Diagrams.Words do
   def who(%{people: []}, _names), do: gettext("nobody yet")
   def who(%{people: people}, names), do: Enum.map_join(people, ", ", &name(names, &1))
 
+  @doc "An owner as the areas name it: a role or a person."
+  def owner("role:" <> _ = role, _names), do: Layouts.role_label([role])
+  def owner(id, names), do: name(names, id)
+
+  def date(date),
+    do: Calendar.strftime(date, pgettext("diagram date format", "%Y-%m-%d"))
+
   def answer("yes"), do: pgettext("branch answer", "yes")
   def answer("no"), do: pgettext("branch answer", "no")
 
@@ -30,11 +37,7 @@ defmodule TejenteWeb.Diagrams.Words do
         " · "
       )
 
-  def generated(date),
-    do:
-      gettext("Generated on %{date}",
-        date: Calendar.strftime(date, pgettext("diagram date format", "%Y-%m-%d"))
-      )
+  def generated(date), do: gettext("Generated on %{date}", date: date(date))
 
   def cut_notice, do: gettext("Long texts are cut to fit the picture")
 

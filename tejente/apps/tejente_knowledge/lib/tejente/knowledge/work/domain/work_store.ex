@@ -16,6 +16,14 @@ defmodule Tejente.Knowledge.Work.Domain.WorkStore do
               optional(:states) => [atom()] | nil
             }) :: [work()]
 
+  @doc """
+  How many works of each of the given areas are in one of `states`, in one read (DG15). An area with none
+  has no entry.
+  """
+  @callback count_by_area(Tx.reader(), areas :: [String.t()], states :: [atom()]) :: %{
+              String.t() => pos_integer()
+            }
+
   @doc "Stores or replaces the work."
   @callback save(Tx.t(), work()) :: :ok
 end

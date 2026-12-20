@@ -2,7 +2,7 @@
 id: SPRINT-072
 title: Diagrams of the area map and of pending
 slug: diagrams-areas-and-pending
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -98,15 +98,37 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
 - Start: 2026-12-20T19:42:59+01:00
 - Branch: sprint/sprint-072-diagrams-areas-and-pending
+- Worktree: ../tejente-SPRINT-072
+- Executor agent: sprint-executor
+- Commits: 5846511 (works count), ed5516c (pictures), 2da830d (credo).
+- Verification: `scripts/verify.sh` all green (299 s). tejente_web 1008 + 551, tejente_knowledge 1648, networks 177,
+  accounts 186, event_bus 38, shared 23, contracts 1 + 1; 0 failures. An earlier run failed on credo (fixed in
+  2da830d) and one stopped before the tests when dropping the verify database timed out; the rerun was green.
+- Evidence by criterion (tests in `area_diagram_tools_test.exs`, `outline_test.exs` unless said):
+  1. Without `action` as before: DG13 compares both answers; existing tests pass unchanged, except the two no-leak
+     adjustments below.
+  2. PNG with `url` and `expiresAt` over MCP: DG13.
+  3. Owner and the three counts, a new work changes the picture: DG14, DG15; `area_works_count_test.exs`,
+     contract `WorkStore count_by_area` (memory and Postgres).
+  4. Unseen not drawn nor counted, a door is name and owner: DG14 and `no leak` NL1–NL8.
+  5. No works count without `knowledge.work.read`, `forbidden` without the tool's permission: DG15, DG13.
+  6. Same items as `pending` with its filters, what blocks first, left out above 100: DG16.
+  7. Link per person and filters, stops with the key revoked: DG17.
+- Choices made (all reversible):
+  - `list_areas` keeps its default `depth` 1 in the picture.
+  - An area whose parent is not listed starts its own branch, without naming the parent.
+  - The picture also shows the description, suspect claims (when any) and, per pending item, the closing call.
+  - A map that does not fit cuts texts and, at the last step, drops descriptions and the areas past the first 90,
+    and says so.
+  - `Pending` gained the option `views` so the picture's labels follow `language`; the text answer does not change.
+  - `language`, and in `pending` `summary`, `limit` and `cursor`, are ignored where they do not apply.
+- No-leak test changes: the three map pictures joined `@doors` (a door is drawn, as `list_areas` lists it); NL5
+  compares the words of two pending pictures with ids replaced, since the grant notice names a random `areq_` id.
+- Known risks: the signed link carries the filters unencrypted (a phase name can be read in the request log);
+  area ids are the names drawn; the pictures of `gettext` `es` reuse existing translations ("Handoff de",
+  "Work asignado").
+- Samples: `tejente/docs/diagrams/{areas,areas-es,pending,pending-es}.png` (invented data).
+- PR: https://github.com/tejente/tejente/pull/19
+- End: 2026-12-20T20:25:49+01:00

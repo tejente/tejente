@@ -1067,6 +1067,7 @@ msgstr ""
 msgid "Assigned to %{names}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/today_live.ex
 #: lib/tejente_web/work_view.ex
@@ -1255,6 +1256,7 @@ msgid "New version approved (v%{version})"
 msgstr ""
 
 #: lib/tejente_web/claim_history.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Proposal"
@@ -2507,6 +2509,7 @@ msgid "Dismiss"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/claim_live.ex
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/today_live.ex
@@ -2551,6 +2554,7 @@ msgid "Document sent: it is being read."
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/today_live.ex
@@ -2725,6 +2729,7 @@ msgstr ""
 msgid "Expires on %{date}: renew or archive it"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
@@ -2797,6 +2802,7 @@ msgid "Graph"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Handoffs"
@@ -3351,6 +3357,7 @@ msgstr ""
 msgid "Nothing matches the filters."
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
@@ -5913,6 +5920,7 @@ msgstr ""
 msgid "Daily spend of the network"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
@@ -7600,6 +7608,7 @@ msgid "Manage pointers"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/today_live.ex
@@ -8012,6 +8021,7 @@ msgid "%{who} asks for access (%{level})"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Access requests"
@@ -8089,11 +8099,13 @@ msgstr ""
 msgid "Waiting to be built"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{name} asks to propose in the area %{area}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{name} asks to read the area %{area}"
@@ -8111,56 +8123,67 @@ msgid_plural "And %{count} more."
 msgstr[0] ""
 msgstr[1] ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Broken pointer"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Change of pointer instructions"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Document to download"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Expired or about to expire"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Handoff from %{name}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Move"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Outdated skills"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Pointer not verified in time"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Pointer proposal"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Reply from %{name}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Skill %{name}: %{from} installed, %{to} approved"
@@ -8171,11 +8194,13 @@ msgstr ""
 msgid "Today: everything that waits for your agents"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Unanswered question"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Unanswered questions"
@@ -8186,11 +8211,13 @@ msgstr ""
 msgid "What waits for you and your agents. Nothing is decided from here."
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Work assigned"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format, fuzzy
 msgid "Works"
@@ -8206,11 +8233,13 @@ msgstr ""
 msgid "Your agent closes it with %{call}."
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "lapses %{date}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "since %{date}"
@@ -8256,6 +8285,7 @@ msgstr ""
 msgid "lease"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Change of workflow"
@@ -8271,12 +8301,14 @@ msgstr ""
 msgid "View workflows"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Workflow proposal"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Workflows"
@@ -8366,6 +8398,7 @@ msgstr ""
 msgid "In which phase each case stands and who it waits for. Nothing is changed from here."
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Late work"
@@ -8467,6 +8500,7 @@ msgstr ""
 msgid "cancelled"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "due %{date}"
@@ -8551,16 +8585,19 @@ msgstr ""
 msgid "Case resumed on phase %{phase}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Case stopped without advancing"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Stalled case"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Stuck cases"
@@ -8802,3 +8839,105 @@ msgstr ""
 msgctxt "diagram line"
 msgid "blocked"
 msgstr ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} active claim"
+msgid_plural "%{count} active claims"
+msgstr[0] "%{count} active claim"
+msgstr[1] "%{count} active claims"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} area"
+msgid_plural "%{count} areas"
+msgstr[0] "%{count} area"
+msgstr[1] "%{count} areas"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} item"
+msgid_plural "%{count} items"
+msgstr[0] "%{count} item"
+msgstr[1] "%{count} items"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} more area is not shown"
+msgid_plural "%{count} more areas are not shown"
+msgstr[0] "%{count} more area is not shown"
+msgstr[1] "%{count} more areas are not shown"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} more item is not shown"
+msgid_plural "%{count} more items are not shown"
+msgstr[0] "%{count} more item is not shown"
+msgstr[1] "%{count} more items are not shown"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} open gap"
+msgid_plural "%{count} open gaps"
+msgstr[0] "%{count} open gap"
+msgstr[1] "%{count} open gaps"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} open work"
+msgid_plural "%{count} open works"
+msgstr[0] "%{count} open work"
+msgstr[1] "%{count} open works"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} suspect claim"
+msgid_plural "%{count} suspect claims"
+msgstr[0] "%{count} suspect claim"
+msgstr[1] "%{count} suspect claims"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Closes with: %{call}"
+msgstr "Closes with: %{call}"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "From %{area}"
+msgstr "From %{area}"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Map of areas"
+msgstr "Map of areas"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "No areas to show"
+msgstr "No areas to show"
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Owner: %{who}"
+msgstr "Owner: %{who}"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for %{name}"
+msgstr "Waiting for %{name}"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "blocks others"
+msgstr "blocks others"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "expires"
+msgstr "expires"
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "pending diagram"
+msgid "Pending"
+msgstr "Pending"

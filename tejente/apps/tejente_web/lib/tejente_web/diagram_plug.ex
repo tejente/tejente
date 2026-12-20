@@ -26,8 +26,9 @@ defmodule TejenteWeb.DiagramPlug do
     with {:ok, claims} <- claims(network, token),
          {:ok, session} <- session(claims),
          :ok <- permitted(session, claims.kind),
+         params = Map.put(Map.get(claims, :params, %{}), :id, claims.id),
          {:ok, %{png: png}} <-
-           Diagrams.picture(session, claims.kind, %{id: claims.id}, claims.language) do
+           Diagrams.picture(session, claims.kind, params, claims.language) do
       conn
       |> put_resp_header("content-type", "image/png")
       |> put_resp_header("content-disposition", "inline")
@@ -78,7 +79,7 @@ defmodule TejenteWeb.DiagramPlug do
 
   defp invalid, do: {:error, 403, "invalid_link", "This link is not valid or has expired"}
 
-  defp status(:not_found), do: 404
+  defp status(code) when code in [:not_found, :area_not_found], do: 404
   defp status(:render_busy), do: 503
   defp status(_), do: 422
 

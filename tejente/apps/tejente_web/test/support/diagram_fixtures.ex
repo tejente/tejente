@@ -15,6 +15,109 @@ defmodule TejenteWeb.Test.DiagramFixtures do
         extra
       )
 
+  defp area(id, parent, extra),
+    do:
+      Map.merge(
+        %{
+          id: id,
+          parent: parent,
+          level: 0,
+          owner: "role:sales-lead",
+          counts: %{active: 3, suspect: 0, open_gaps: 1, open_works: 2}
+        },
+        extra
+      )
+
+  @doc "A map as `list_areas` answers it: two branches, a door and a child of an area not listed."
+  def area_map do
+    %{
+      id: nil,
+      areas: [
+        area("delivery", nil, %{owner: "ana", description: "How we ship what was sold."}),
+        area("offers", nil, %{description: "Offers to clients and their terms."}),
+        %{
+          id: "payroll",
+          parent: nil,
+          level: 0,
+          owner: "marta",
+          visibility: "discoverable",
+          description: "Never drawn."
+        },
+        area("returns", "delivery", %{
+          counts: %{active: 1, suspect: 2, open_gaps: 0, open_works: 0}
+        }),
+        area("orphan", "secret", %{})
+      ]
+    }
+  end
+
+  @doc "A map of `count` areas with long descriptions."
+  def big_map(count) do
+    description = String.duplicate("What belongs here and what does not. ", 20)
+
+    %{
+      id: nil,
+      areas: for(i <- 1..count, do: area("area-#{i}", nil, %{description: description}))
+    }
+  end
+
+  defp item(type, id, urgency, label, text, extra \\ %{}) do
+    Map.merge(
+      %{
+        type: type,
+        id: id,
+        area: "offers",
+        summary: text,
+        since: ~U[2026-12-12 10:00:00Z],
+        urgency: urgency,
+        closes_with: %{tool: "work", action: "close"},
+        view: %{label: label, text: text}
+      },
+      extra
+    )
+  end
+
+  @doc "A tray as `pending` answers it with the views: what blocks first, then the rest."
+  def tray do
+    handoff =
+      item(:handoff, "handoff_1", :blocks, :handoff, "Look at the Acme offer", %{
+        view: %{label: :handoff, text: "Look at the Acme offer", by: "pedro"},
+        closes_with: %{tool: "handoff", action: "ack"}
+      })
+
+    works = [
+      item(:work, "work_1", :expires, :late_work, "Send the offer", %{
+        expires_at: ~U[2026-12-15 10:00:00Z]
+      }),
+      item(:work, "work_2", :normal, :work, "Draft the terms", %{area: "delivery"})
+    ]
+
+    %{
+      who: "marta",
+      key: "laptop",
+      totals: %{total: 3},
+      groups: [
+        %{type: :handoff, urgency: :blocks, total: 1, items: [handoff]},
+        %{type: :work, urgency: :expires, total: 2, items: [hd(works)]},
+        %{type: :work, urgency: :normal, total: 2, items: tl(works)}
+      ]
+    }
+  end
+
+  @doc "A tray of `total` items of which `shown` are on the page, with long texts."
+  def big_tray(shown, total) do
+    text = String.duplicate("A very long line of work that somebody has to do. ", 12)
+
+    items = for i <- 1..shown, do: item(:work, "work_#{i}", :normal, :work, "#{i} #{text}")
+
+    %{
+      who: "marta",
+      key: "laptop",
+      totals: %{total: total},
+      groups: [%{type: :work, urgency: :normal, total: total, items: items}]
+    }
+  end
+
   @doc "Three phases, one after another."
   def linear do
     workflow("Purchase orders", [
