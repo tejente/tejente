@@ -88,3 +88,4 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Workflow cases | WF12–24 | 081 | knowledge, web |
 | Workflow timing, blocked routes and the case panel | WF25–32 | 082 | knowledge, web |
 | Resuming a stuck case | WF33–36 | 087 | knowledge, web |
+| Lists up to 100 per page | PG1–6 | 089 | knowledge, networks, web |
