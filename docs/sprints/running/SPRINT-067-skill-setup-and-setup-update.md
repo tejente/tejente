@@ -101,3 +101,9 @@ Manual: on a simulation network, `skill setup`, verify the hash, `report`, then 
 - Notes / blockers:
 - Start: 2026-12-20T11:42:27+01:00
 - Branch: sprint/sprint-067-skill-setup-and-setup-update
+- Worktree: ../tejente-SPRINT-067
+- Executor agent: sprint-executor (SPRINT-067)
+- Changes: SS12–SS18 and ADR-085; use cases `Setup` and `SetupUpdate`, `HouseRules`, table `knowledge.skill_refusals` (expand only); permission `knowledge.skill.govern`; `skill setup` / `setup-update` in the MCP tool, schema, help, router and no-leak world. Fixed: a run of `#` cut the frontmatter description.
+- Verification: `TEST_DB_SUFFIX=_s067 scripts/verify.sh` -> `verify: all green (274s)` (web 519 + 951, knowledge 1596, networks 175, accounts 185, event_bus 38, shared 23, contracts 2; `mix ddd.check_migrations` no issues).
+- Manual check: simulation network in the local `_s067` database over HTTP MCP: `setup` (hash matches), `report` installed 1.0.0, `setup-update` 1.0.1, `setup` delivers the new rules.
+- Notes: `knowledge.skill.govern` follows `knowledge.entity.trust`, so a network admin whose account role does not hold it cannot put it in a key (confirm that this is wanted). Forbidden data of every area applies to the house rules. `setup-update` refuses when the offered core is not the release's.
