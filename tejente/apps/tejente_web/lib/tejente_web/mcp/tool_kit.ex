@@ -193,6 +193,7 @@ defmodule TejenteWeb.Mcp.ToolKit do
   * `input: args` checks those arguments instead of the ones converted (a tool that dispatches on
     `action` validates the whole call and converts it without the `action`);
   * `write: true` scopes the `requestId`;
+  * `reply: fun` builds the content of a successful answer instead of the camel case JSON;
   * `permission: "<ctx>.<aggregate>.<verb>"` refuses the call unless the API key
     carries it (ADR-034). `whoami` passes none.
 
@@ -216,7 +217,7 @@ defmodule TejenteWeb.Mcp.ToolKit do
     with :ok <- check(args, opts),
          {:ok, cmd} <- input(args, Keyword.get(opts, :dates, @default_dates)) do
       %{deps: d, member: %{id: actor}} = session.assigns
-      reply(session, run(fun, d, actor, cmd, opts))
+      answer(session, run(fun, d, actor, cmd, opts), opts[:reply])
     else
       {:error, message} -> failed(session, "invalid_input", message)
     end
@@ -366,6 +367,11 @@ defmodule TejenteWeb.Mcp.ToolKit do
       Logger.error("MCP tool failed: " <> Exception.format(:error, e, __STACKTRACE__))
       {:error, :internal}
   end
+
+  defp answer(session, {:ok, result}, build) when is_function(build),
+    do: {:reply, build.(result), session}
+
+  defp answer(session, result, _build), do: reply(session, result)
 
   defp reply(session, {:ok, result}),
     do: {:reply, Phantom.Tool.structured(output(result)), session}

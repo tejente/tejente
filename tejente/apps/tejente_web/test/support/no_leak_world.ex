@@ -499,6 +499,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow get area #{area}", "workflow", %{"action" => "get", "area" => area}},
       {"workflow list #{area}", "workflow", %{"action" => "list", "area" => area}},
       {"workflow case-get #{area}", "workflow", %{"action" => "case-get", "id" => id.("case")}},
+      {"workflow diagram #{area}", "workflow", %{"action" => "diagram", "id" => id.("workflow")}},
+      {"workflow diagram area #{area}", "workflow", %{"action" => "diagram", "area" => area}},
+      {"workflow case-diagram #{area}", "workflow",
+       %{"action" => "case-diagram", "id" => id.("case")}},
       {"workflow case-search #{area}", "workflow", %{"action" => "case-search", "area" => area}},
       {"workflow case-search of #{area}", "workflow",
        %{"action" => "case-search", "id" => id.("workflow")}},
@@ -899,6 +903,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> JSON.encode!()
     |> replace(names)
     |> String.replace(w.network, "<network>")
+    |> String.replace(~r/\/diagrams\/[A-Za-z0-9._-]+/, "/diagrams/<token>")
     |> String.replace(
       ~r/\b([a-z]+)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
       "<\\1>"

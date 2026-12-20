@@ -8,6 +8,9 @@ defmodule TejenteWeb.Mcp.Workflow do
 
   The `case-*` actions and `status` (ADR-081, ADR-087) run `Tejente.Knowledge.Cases`: they also show or create works, so
   they need `knowledge.work.read` or `knowledge.work.write` besides `knowledge.workflow.read`.
+
+  `diagram` and `case-diagram` (ADR-090) answer a picture of a workflow or a case (`TejenteWeb.Diagrams`),
+  with the permissions of `get` and `case-get`.
   """
   alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Resume, Search, Start, Status}
   alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
@@ -21,6 +24,7 @@ defmodule TejenteWeb.Mcp.Workflow do
     Revise
   }
 
+  alias TejenteWeb.Diagrams
   alias TejenteWeb.Mcp.{Handoff, ToolKit}
 
   @read Permissions.fetch!("knowledge.workflow.read")
@@ -49,7 +53,13 @@ defmodule TejenteWeb.Mcp.Workflow do
     "list" => {ListWorkflows, @read, false, []}
   }
 
+  # {kind of picture, the fields the action needs} (DG1, DG2)
+  @diagrams %{"diagram" => {:workflow, []}, "case-diagram" => {:case, ["id"]}}
+
   def read_permission, do: @read
+
+  def call(%{"action" => action} = args, session) when is_map_key(@diagrams, action),
+    do: diagram_call(args, session, action, Map.fetch!(@diagrams, action))
 
   def call(%{"action" => action} = args, session) when is_map_key(@cases, action),
     do: case_call(args, session, action, Map.fetch!(@cases, action))
@@ -64,12 +74,56 @@ defmodule TejenteWeb.Mcp.Workflow do
           session,
           "invalid_input",
           ~s(workflow has no action "#{action}": action is list, get, create, update, archive, ) <>
-            "case-start, case-search, case-get, case-attach, case-resume, case-cancel or status."
+            "case-start, case-search, case-get, case-attach, case-resume, case-cancel, status, " <>
+            "diagram or case-diagram."
         )
     end
   end
 
   def call(_args, session), do: ToolKit.missing(session, :workflow, "workflow", ["action"])
+
+  defp diagram_call(args, session, name, {kind, required}) do
+    missing = Enum.reject(required, &Map.has_key?(args, &1))
+    permissions = Diagrams.permissions(kind)
+
+    cond do
+      permission = Enum.find(permissions, &(not ToolKit.allowed?(session, &1))) ->
+        ToolKit.forbidden(session, permission)
+
+      missing != [] ->
+        ToolKit.missing(session, :workflow, name, missing)
+
+      true ->
+        ToolKit.call(session, Map.delete(args, "action"), &draw(session, kind, &1, &2, &3),
+          tool: :workflow,
+          input: args,
+          reply: &picture/1
+        )
+    end
+  end
+
+  defp draw(session, kind, deps, actor_id, cmd) do
+    %{actor: actor, network: network} = session.assigns
+    drawing = %{deps: deps, member_id: actor_id, actor: actor, network: network}
+    language = Map.get(cmd, :language, "en")
+
+    with {:ok, %{png: png, id: id}} <- Diagrams.picture(drawing, kind, cmd, language) do
+      {url, expires_at} = Diagrams.link(drawing, kind, id, language)
+      {:ok, %{png: png, url: url, expires_at: expires_at}}
+    end
+  end
+
+  # image and link, and no structured content: a client that shows that would leave the image out
+  defp picture(%{png: png, url: url, expires_at: expires_at}) do
+    link = %{url: url, expiresAt: DateTime.to_iso8601(expires_at)}
+
+    %{
+      content: [
+        %{type: :text, text: JSON.encode!(link)},
+        %{type: :image, data: Base.encode64(png), mimeType: "image/png"}
+      ]
+    }
+  end
 
   defp case_call(args, session, name, {use_case, permissions, write?, required}) do
     missing = Enum.reject(required, &Map.has_key?(args, &1))

@@ -54,8 +54,12 @@ defmodule TejenteWeb.Listen do
   defp newer?(handoff, since),
     do: DateTime.compare(List.last(handoff.messages).at, since) == :gt
 
+  @doc """
+  The actor a key or an OAuth connection is now, or `:error` when it no longer stands: what a signed token
+  checks when it is used (the listen token, the link of a picture).
+  """
   # The actor of a token is an API key or an OAuth connection: the id is of one of them.
-  defp key(key_id, user_id, network) do
+  def key(key_id, user_id, network) do
     input = %{actor: Actor.system(), key_id: key_id, owner_id: user_id, network: network}
 
     case CheckAgentKey.run(input) do

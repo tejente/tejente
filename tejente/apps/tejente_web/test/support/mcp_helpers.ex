@@ -208,8 +208,14 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   defp tool_body(%{"structuredContent" => body}), do: body
 
-  defp tool_body(%{"content" => [%{"text" => text} | _]}) do
-    JSON.decode!(text)
+  defp tool_body(%{"content" => [%{"text" => text} | rest]}) do
+    # a picture is compared by its digest: two answers with different drawings differ
+    images = for %{"type" => "image", "data" => data} <- rest, do: :crypto.hash(:sha256, data)
+    body = JSON.decode!(text)
+
+    if images == [],
+      do: body,
+      else: Map.put(body, "imageSha256", Enum.map(images, &Base.encode16/1))
   rescue
     _ -> %{"message" => text}
   end
