@@ -4,6 +4,9 @@ defmodule TejenteWeb.Diagrams.Canvas do
   white, the logo, a large title, a teal divider and thread, numbered circles. It draws what a template
   hands it and knows nothing of workflows or cases; the words it gets are already in the language asked.
 
+  `outline/2` draws what has no flow, a tree of nodes: `%{title, meta, rows, empty}`, `rows` being
+  `%{key, parent, depth, mark: :open | :closed | :group | :item, blocks}` in the order drawn.
+
   A sheet is `%{title, meta, rows, edges, finish, appendix}`: `meta` and `appendix` are blocks, `rows` are
   `%{name, blocks, mark: :plain | :current | :idle}`, `edges` comes from `Layout.edges/1` with a `labels`
   map for the lines. A block is `%{text, style}` and, for a state, a `symbol`.
@@ -83,6 +86,119 @@ defmodule TejenteWeb.Diagrams.Canvas do
       cut?: cut?
     }
   end
+
+  # ── outlines ────────────────────────────────────────────────────────────────
+
+  @indent 32
+  @deepest 8
+
+  @doc "As `draw/2`, for a tree of nodes joined to their parents."
+  def outline(sheet, max_lines \\ nil) do
+    deepest = sheet.rows |> Enum.map(&min(&1.depth, @deepest)) |> Enum.max(fn -> 0 end)
+    width = @margin + 34 + deepest * @indent + @column + @margin
+
+    rows = Enum.map(sheet.rows, &measure_node(&1, max_lines))
+    cut? = sheet[:cut?] == true or Enum.any?(rows, & &1.cut?)
+    header = header(sheet, width, max_lines, cut?)
+
+    {rows, bottom} = Enum.map_reduce(rows, header.height + 24, &place_node/2)
+
+    {body, bottom} =
+      case rows do
+        [] -> empty(sheet.empty, bottom, max_lines)
+        _ -> {[connectors(rows), Enum.map(rows, &node_svg/1)], bottom}
+      end
+
+    {footer, bottom} = footer(sheet[:more], bottom, width, max_lines)
+    height = bottom + 16
+
+    %{
+      svg:
+        IO.iodata_to_binary([
+          ~s|<svg xmlns="http://www.w3.org/2000/svg" width="#{width}" height="#{height}" |,
+          ~s|viewBox="0 0 #{width} #{height}" font-family="Archivo">|,
+          ~s|<rect x="0" y="0" width="#{width}" height="#{height}" fill="#ffffff"/>|,
+          header.svg,
+          body,
+          footer,
+          "</svg>"
+        ]),
+      width: width,
+      height: height,
+      cut?: cut? or header.cut?
+    }
+  end
+
+  defp measure_node(row, max_lines) do
+    depth = min(row.depth, @deepest)
+    measured = measure(row.blocks, @column - 10, max_lines)
+
+    row
+    |> Map.merge(measured)
+    |> Map.put(:x, @margin + 12 + depth * @indent)
+  end
+
+  defp place_node(row, y) do
+    gap = if row.mark == :item, do: 10, else: 14
+    {Map.put(row, :y, y), y + max(row.height, 25) + gap}
+  end
+
+  defp empty(words, y, max_lines) do
+    block = measure([%{text: words, style: :sub}], @column, max_lines)
+    {block_lines(block, @margin, y), y + block.height}
+  end
+
+  defp footer(nil, y, _width, _max_lines), do: {[], y}
+
+  defp footer(words, y, width, max_lines) do
+    block = measure([%{text: words, style: :notice}], width - 2 * @margin, max_lines)
+    {block_lines(block, @margin, y + 8), y + 8 + block.height}
+  end
+
+  # from under the mark of the parent to the mark of each child
+  defp connectors(rows) do
+    {lines, _seen} =
+      Enum.map_reduce(rows, %{}, fn row, seen ->
+        line =
+          case seen[row.parent] do
+            nil ->
+              []
+
+            {x, y} ->
+              ~s|<path d="M #{x} #{y + 9} V #{node_centre(row)} H #{row.x - 9}" fill="none" | <>
+                ~s|stroke="#{@idle}" stroke-width="2"/>|
+          end
+
+        {line, Map.put(seen, row.key, {row.x, node_centre(row)})}
+      end)
+
+    lines
+  end
+
+  # the middle of the first line, which a heading draws lower
+  defp node_centre(%{mark: :group} = row), do: row.y + 17
+  defp node_centre(row), do: row.y + 13
+
+  defp node_svg(row) do
+    parent =
+      if row.parent, do: ~s| data-parent="#{Text.escape(Text.clean(row.parent))}"|, else: ""
+
+    [
+      ~s|<g data-node="#{Text.escape(Text.clean(row.key))}"#{parent}>|,
+      mark(row.mark, row.x, node_centre(row)),
+      block_lines(row, row.x + 22, row.y),
+      "</g>"
+    ]
+  end
+
+  defp mark(:open, x, y), do: circle(x, y, 7, "#ffffff", @teal)
+  defp mark(:closed, x, y), do: circle(x, y, 7, "#ffffff", @idle)
+  defp mark(:group, x, y), do: circle(x, y, 8, @teal, @teal)
+  defp mark(:item, x, y), do: circle(x, y, 4, @secondary, @secondary)
+
+  defp circle(x, y, r, fill, stroke),
+    do:
+      ~s|<circle cx="#{x}" cy="#{y}" r="#{r}" fill="#{fill}" stroke="#{stroke}" stroke-width="2.5"/>|
 
   # ── sizes ───────────────────────────────────────────────────────────────────
 

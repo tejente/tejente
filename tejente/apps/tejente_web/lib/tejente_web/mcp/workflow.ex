@@ -25,7 +25,7 @@ defmodule TejenteWeb.Mcp.Workflow do
   }
 
   alias TejenteWeb.Diagrams
-  alias TejenteWeb.Mcp.{Handoff, ToolKit}
+  alias TejenteWeb.Mcp.{Handoff, Picture, ToolKit}
 
   @read Permissions.fetch!("knowledge.workflow.read")
   @write Permissions.fetch!("knowledge.workflow.write")
@@ -94,35 +94,8 @@ defmodule TejenteWeb.Mcp.Workflow do
         ToolKit.missing(session, :workflow, name, missing)
 
       true ->
-        ToolKit.call(session, Map.delete(args, "action"), &draw(session, kind, &1, &2, &3),
-          tool: :workflow,
-          input: args,
-          reply: &picture/1
-        )
+        Picture.call(args, session, :workflow, kind)
     end
-  end
-
-  defp draw(session, kind, deps, actor_id, cmd) do
-    %{actor: actor, network: network} = session.assigns
-    drawing = %{deps: deps, member_id: actor_id, actor: actor, network: network}
-    language = Map.get(cmd, :language, "en")
-
-    with {:ok, %{png: png, id: id}} <- Diagrams.picture(drawing, kind, cmd, language) do
-      {url, expires_at} = Diagrams.link(drawing, kind, id, language)
-      {:ok, %{png: png, url: url, expires_at: expires_at}}
-    end
-  end
-
-  # image and link, and no structured content: a client that shows that would leave the image out
-  defp picture(%{png: png, url: url, expires_at: expires_at}) do
-    link = %{url: url, expiresAt: DateTime.to_iso8601(expires_at)}
-
-    %{
-      content: [
-        %{type: :text, text: JSON.encode!(link)},
-        %{type: :image, data: Base.encode64(png), mimeType: "image/png"}
-      ]
-    }
   end
 
   defp case_call(args, session, name, {use_case, permissions, write?, required}) do

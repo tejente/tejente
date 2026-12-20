@@ -455,7 +455,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"pending summary", "pending", %{"summary" => true}},
       {"pending new types", "pending", %{"types" => ["skill_update", "access", "pointer"]}},
       {"pending workflow", "pending", %{"types" => ["workflow"]}},
-      {"pending case", "pending", %{"types" => ["case"]}}
+      {"pending case", "pending", %{"types" => ["case"]}},
+      {"list_areas diagram", "list_areas", %{"action" => "diagram", "depth" => 10}},
+      {"pending diagram", "pending", %{"action" => "diagram"}}
     ]
 
     per_zone =
@@ -517,6 +519,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
        %{"action" => "get", "id" => "areq_" <> Ecto.UUID.generate()}},
       {"role effective #{area}", "role", %{"action" => "effective", "area" => area}},
       {"pending area #{area}", "pending", %{"area" => area}},
+      {"list_areas diagram root #{area}", "list_areas", %{"action" => "diagram", "root" => area}},
+      {"pending diagram area #{area}", "pending", %{"action" => "diagram", "area" => area}},
+      {"pending diagram phase #{area}", "pending",
+       %{"action" => "diagram", "phase" => "#{word} draft"}},
       {"pending phase #{area}", "pending", %{"phase" => "#{word} draft"}},
       {"pending summary phase #{area}", "pending",
        %{"phase" => "#{word} draft", "summary" => true}},

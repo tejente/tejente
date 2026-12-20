@@ -1,25 +1,32 @@
 defmodule TejenteWeb.Diagrams do
   @moduledoc """
-  The pictures of a workflow and of a case (DG1–DG12, ADR-090): read with the use cases that answer
-  `workflow get` and `workflow case-get`, drawn from the live data with what the caller may see, and kept
-  nowhere. Both edges use it: the `workflow` tool and the signed link, which calls it again when it is
-  opened.
+  The pictures of a workflow, of a case, of the map of areas and of pending (DG1–DG17, ADR-090): read with
+  the use cases that answer `workflow get`, `workflow case-get`, `list_areas` and `pending`, drawn from the
+  live data with what the caller may see, and kept nowhere. Both edges use it: the tools and the signed
+  link, which calls it again when it is opened.
 
   A session is `%{deps, member_id, actor, network}`: the member of the network and the key behind the call.
   """
   alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Subscriptions.Application.ListAreas
   alias Tejente.Knowledge.Workflows.Application.Get
   alias Tejente.Networks.Memberships.Application.ListDirectory
   alias Tejente.Networks.Memberships.Application.Permissions, as: MemberPermissions
   alias Tejente.Shared.Authorization
-  alias TejenteWeb.Diagrams.{CaseSheet, Renderer, WorkflowSheet}
+  alias TejenteWeb.Diagrams.{AreasSheet, CaseSheet, PendingSheet, Renderer, WorkflowSheet}
+  alias TejenteWeb.Mcp.Pending
   alias TejenteWeb.SignedLinks
 
   @workflow_read Permissions.fetch!("knowledge.workflow.read")
   @work_read Permissions.fetch!("knowledge.work.read")
   @member_read MemberPermissions.fetch!("networks.member.read")
+  @area_read Permissions.fetch!("knowledge.area.read")
+  @pending_read Permissions.fetch!("knowledge.pending.read")
+
+  # the pending picture holds one page, the largest `pending` gives
+  @pending_limit 100
 
   # the title of what hangs from a case takes the permission to read that kind of thing
   @titles [
@@ -28,13 +35,21 @@ defmodule TejenteWeb.Diagrams do
     pointer: Permissions.fetch!("knowledge.pointer.read")
   ]
 
-  @doc "What a key needs for each picture: the same as for `workflow get` and `case-get`."
+  @doc "What a key needs for each picture: the same as for the answer in words."
   def permissions(:workflow), do: [@workflow_read]
   def permissions(:case), do: [@workflow_read, @work_read]
+  def permissions(:areas), do: [@area_read]
+  def permissions(:pending), do: [@pending_read]
+
+  @doc "The arguments of a call that a picture of `kind` takes, and that its link carries."
+  def filters(:areas), do: [:root, :depth]
+  def filters(:pending), do: [:types, :area, :phase]
+  def filters(_kind), do: []
 
   @doc """
-  `{:ok, %{png, id}}`: the picture of the workflow or the case `params` name (`id`, or `area` for a
-  workflow), with its labels in `language`, and the id it is of.
+  `{:ok, %{png, id}}`: the picture of `kind` that `params` name (`id`, or `area` for a workflow; the
+  `filters/1` for a map of areas or a tray), with its labels in `language`, and the id it is of, when it is
+  of one thing.
   """
   def picture(session, kind, params, language) do
     with {:ok, sheet} <- sheet(session, kind, params, language),
@@ -59,6 +74,8 @@ defmodule TejenteWeb.Diagrams do
 
   defp template(:workflow, view, opts), do: WorkflowSheet.svg(view, opts)
   defp template(:case, view, opts), do: CaseSheet.svg(view, opts)
+  defp template(:areas, view, opts), do: AreasSheet.svg(view, opts)
+  defp template(:pending, view, opts), do: PendingSheet.svg(view, opts)
 
   @doc """
   The sheet at twice its size, or less where the cap asks for it; only when not even its natural size
@@ -84,13 +101,14 @@ defmodule TejenteWeb.Diagrams do
   end
 
   @doc "A link that draws the same picture again for five minutes (DG10): `{url, expires_at}`."
-  def link(session, kind, id, language) do
+  def link(session, kind, id, language, params \\ %{}) do
     claims = %{
       user_id: Tejente.Shared.Actor.principal_id(session.actor),
       actor: session.member_id,
       key_id: session.actor.id,
       kind: kind,
       id: id,
+      params: params,
       language: language
     }
 
@@ -125,6 +143,25 @@ defmodule TejenteWeb.Diagrams do
     titles = for {type, permission} <- @titles, allowed?(session, permission), do: type
     cmd = %{id: params[:id], with_diagram: true, with_titles: titles}
     CaseGet.run(session.deps, session.member_id, cmd)
+  end
+
+  defp view(session, :areas, params) do
+    opts = %{works: allowed?(session, @work_read)}
+    cmd = Map.take(params, filters(:areas))
+
+    with {:ok, areas} <- ListAreas.run(session.deps, session.member_id, cmd, opts),
+         do: {:ok, %{id: nil, root: cmd[:root], areas: areas}}
+  end
+
+  # the tool's own answer, as this key reads it, with the views of the items
+  defp view(session, :pending, params) do
+    cmd = params |> Map.take(filters(:pending)) |> Map.put(:limit, @pending_limit)
+    key = %{assigns: %{actor: session.actor, network: session.network}}
+
+    with {:ok, view} <-
+           Pending.read(key, session.deps, session.member_id, cmd, %{views: true}) do
+      {:ok, Map.merge(view, %{id: nil, who: session.member_id, key: session.actor.label})}
+    end
   end
 
   # names are the directory's (`member list`); without that permission the picture says the actor ids
