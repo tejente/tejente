@@ -47,7 +47,7 @@ defmodule TejenteWeb.Mcp.CaseToolsTest do
 
     tool = fn who, name, args -> call(port, Map.fetch!(tokens, who), network, name, args) end
     workflow!(tool)
-    {:ok, tool: tool}
+    {:ok, tool: tool, port: port, network: network}
   end
 
   defp workflow!(tool) do
@@ -276,6 +276,72 @@ defmodule TejenteWeb.Mcp.CaseToolsTest do
       assert error["code"] == "forbidden"
       assert error["message"] =~ permission
     end
+  end
+
+  test "WF36 case-resume over MCP: resumed once, then already resumed, and pending closes with it",
+       %{tool: tool} do
+    started = start(tool)
+    ok(close(tool, "marta", started["workId"], %{"outcome" => "rejected"}))
+    id = started["caseId"]
+
+    listed = fn who -> ok(tool.(who, "pending", %{"types" => ["case"]})) end
+
+    assert %{"groups" => [%{"type" => "case", "items" => [item]}]} = listed.("marta")
+    assert %{"id" => ^id, "urgency" => "blocks", "closesWith" => closes} = item
+    assert %{"tool" => "workflow", "action" => "case-resume"} = closes
+    assert closes["otherActions"] == ["case-cancel"]
+    assert listed.("pedro")["totals"]["total"] == 0
+
+    resume = fn who ->
+      tool.(who, "workflow", Map.put(closes["arguments"], "requestId", unique("r")))
+    end
+
+    assert %{"code" => "forbidden"} = refused(resume.("pedro"))
+
+    resumed = ok(resume.("marta"))
+    assert %{"caseId" => ^id, "phase" => "Draft", "workId" => work} = resumed
+    assert [%{"to" => "marta"}] = resumed["handoffs"]
+
+    assert ok(resume.("marta")) == %{
+             "alreadyResumed" => true,
+             "caseId" => id,
+             "workId" => work,
+             "phase" => "Draft"
+           }
+
+    assert listed.("marta")["totals"]["total"] == 0
+    assert List.last(case_get(tool, "marta", id)["history"])["kind"] == "resumed"
+  end
+
+  test "WF36 case-resume needs both capabilities, is explained and every pending type converts",
+       %{tool: tool, port: port, network: network} do
+    for {held, missing} <- [
+          {["knowledge.work.write"], "knowledge.workflow.read"},
+          {["knowledge.workflow.read"], "knowledge.work.write"}
+        ] do
+      token =
+        member(network, unique("key"), :person, ["role:partner"], ["knowledge.claim.read" | held])
+
+      error =
+        refused(
+          call(port, token, network, "workflow", %{
+            "action" => "case-resume",
+            "requestId" => unique("r"),
+            "id" => "case_missing"
+          })
+        )
+
+      assert error["code"] == "forbidden"
+      assert error["message"] =~ missing
+    end
+
+    assert JSON.encode!(ok(tool.("marta", "help", %{"tool" => "workflow"}))) =~ "case-resume"
+
+    [%{enum: types}] = TejenteWeb.Mcp.Schemas.pending().properties.types.items.anyOf
+    assert "case" in types
+
+    assert {:ok, %{types: converted}} = TejenteWeb.Mcp.ToolKit.input(%{"types" => types})
+    assert :case in converted
   end
 
   test "WF29 WF30 WF31 blocking over MCP takes the route of the phase", %{tool: tool} do

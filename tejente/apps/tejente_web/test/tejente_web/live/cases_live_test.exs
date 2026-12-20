@@ -2,7 +2,7 @@ defmodule TejenteWeb.CasesLiveTest do
   # WF32 (ADR-082): the panel of cases, read only, in a network of simulation this test creates.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias Tejente.Knowledge.Cases.Application.Start
+  alias Tejente.Knowledge.Cases.Application.{Resume, Start}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Work.Application.{Close, Update}
   alias Tejente.Knowledge.Workflows.Application.{Propose, Revise}
@@ -172,6 +172,30 @@ defmodule TejenteWeb.CasesLiveTest do
 
     {:ok, view, _} = live(owner, "/n/estudio/cases")
     assert has_element?(view, ~s([data-case="#{hidden.case_id}"]))
+  end
+
+  test "WF36 the history shows that the case was resumed, in en and es", %{conn: conn} do
+    workflow!("projects", "One", [phase("Only", %{})])
+    started = start!("projects", "Acme")
+
+    {:ok, _} =
+      Close.run(deps(), "ana", %{
+        request_id: req(),
+        id: started.work_id,
+        outcome: :rejected,
+        reason: "No."
+      })
+
+    {:ok, _} = Resume.run(deps(), "marta", %{request_id: req(), id: started.case_id})
+
+    for {locale, text} <- [
+          {"en", "Case resumed on phase Only"},
+          {"es", "Caso reanudado en la fase Only"}
+        ] do
+      conn = Plug.Conn.put_req_header(conn, "accept-language", locale)
+      {:ok, view, _} = live(conn, "/n/estudio/cases/#{started.case_id}")
+      assert has_element?(view, "#case-history", text)
+    end
   end
 
   test "WF32 done cases are listed on demand, and Explore leads to the panel", %{conn: conn} do

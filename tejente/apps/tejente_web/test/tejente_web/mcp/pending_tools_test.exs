@@ -177,7 +177,8 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
              "skill_update" => 0,
              "access" => 0,
              "pointer" => 0,
-             "workflow" => 0
+             "workflow" => 0,
+             "case" => 0
            }
 
     refute body["nextCursor"]

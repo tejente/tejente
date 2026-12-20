@@ -439,7 +439,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"pending", "pending", %{}},
       {"pending summary", "pending", %{"summary" => true}},
       {"pending new types", "pending", %{"types" => ["skill_update", "access", "pointer"]}},
-      {"pending workflow", "pending", %{"types" => ["workflow"]}}
+      {"pending workflow", "pending", %{"types" => ["workflow"]}},
+      {"pending case", "pending", %{"types" => ["case"]}}
     ]
 
     per_zone =
@@ -760,6 +761,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          "id" => id.("case"),
          "target" => %{"type" => "claim", "id" => id.("claim")}
        })},
+      {"workflow case-resume #{area}", "workflow",
+       w.(%{"action" => "case-resume", "id" => id.("case")})},
       {"workflow case-cancel #{area}", "workflow",
        w.(%{"action" => "case-cancel", "id" => id.("case"), "reason" => "Gone."})},
       {"work close phase #{area}", "work",
