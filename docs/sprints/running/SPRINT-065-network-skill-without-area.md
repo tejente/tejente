@@ -2,7 +2,7 @@
 id: SPRINT-065
 title: "Network skill 1/4: a skill with no area, governed by admins"
 slug: network-skill-without-area
-status: queue
+status: running
 priority: 70
 created_at: 2026-12-20
 depends_on: []
@@ -99,3 +99,5 @@ No manual check: there is no way to create the skill from the MCP until SPRINT-0
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T10:24:14+01:00
+- Branch: sprint/sprint-065-network-skill-without-area
