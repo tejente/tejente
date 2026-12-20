@@ -668,7 +668,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         name:
           str(%{
             description:
-              "publish, get, install, report, retire, archive, reactivate: the skill, a slug such as review-plans."
+              "publish, get, install, report, retire, archive, reactivate: the skill, a slug such as review-plans. The skill of the network has no area: name it alone (or by id); publish refuses its name."
           }),
         version:
           str(%{

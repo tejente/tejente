@@ -73,7 +73,10 @@ defmodule TejenteWeb.Composition do
         "matrix" => matrix
       })
 
-  defp actor(a), do: %{id: a["id"], kind: String.to_existing_atom(a["kind"]), roles: a["roles"]}
+  defp actor(a) do
+    actor = %{id: a["id"], kind: String.to_existing_atom(a["kind"]), roles: a["roles"]}
+    if a["admin"] == true, do: Map.put(actor, :admin, true), else: actor
+  end
 
   @doc "The deps of a network for a scheduled run (`config :tejente_knowledge, Scheduler, deps: {m, f}`)."
   @spec scheduled_deps(String.t()) :: Deps.t()

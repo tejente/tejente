@@ -31,7 +31,7 @@ defmodule Tejente.Knowledge.Skills.Application.Get do
     actor = Context.resolve!(d, actor_id)
     skill = Support.visible_skill!(d, actor, cmd, d.scope)
 
-    if Skill.archived?(skill) and not Support.approver?(d, actor, skill.area),
+    if Skill.archived?(skill) and not Support.governs?(d, actor, skill),
       do: Support.archived!(skill)
 
     versions = d.skills.versions(d.scope, skill.id)
@@ -48,7 +48,7 @@ defmodule Tejente.Knowledge.Skills.Application.Get do
   end
 
   defp skill_answer(d, actor, skill, versions, readable, profile) do
-    approver? = Support.approver?(d, actor, skill.area)
+    approver? = Support.governs?(d, actor, skill)
     reviewer? = approver? or Enum.any?(readable, &(not Support.public?(&1)))
 
     skill
@@ -70,7 +70,7 @@ defmodule Tejente.Knowledge.Skills.Application.Get do
   defp tracking(_d, %Skill{archived_at: at}, _versions) when at != nil, do: %{}
 
   defp tracking(d, skill, versions) do
-    actors = for a <- d.access.actors(d.scope), Context.can_see_area?(d, a, skill.area), do: a
+    actors = Support.holders(d, skill)
     report = Tracking.report(skill, versions, d.skills.installs(d.scope, skill.id), actors)
     %{tracking: Map.take(report, [:behind, :missing, :deadline])}
   end
@@ -81,7 +81,12 @@ defmodule Tejente.Knowledge.Skills.Application.Get do
         Context.fail!(:not_found, "Skill #{skill.name} has no version #{number}")
 
     base = Support.version_view(version, skill)
-    shown = Map.merge(base, %{skill_id: skill.id, name: skill.name, area: skill.area})
+
+    shown =
+      Map.merge(
+        base,
+        Context.compact(%{skill_id: skill.id, name: skill.name, area: Skill.public_area(skill)})
+      )
 
     if SkillVersion.reviewable?(version),
       do: download(d, actor, skill, version, shown, opts),
@@ -101,7 +106,9 @@ defmodule Tejente.Knowledge.Skills.Application.Get do
         updated = SkillVersion.downloaded_for_review(current, actor.id, Context.now(d), key)
         :ok = d.skills.save_version(tx, updated)
 
-        Context.emit(ctx, tx, "SkillVersionDownloaded", "skill:#{skill.id}", skill.area, %{
+        area = Skill.public_area(skill)
+
+        Context.emit(ctx, tx, "SkillVersionDownloaded", "skill:#{skill.id}", area, %{
           skill: skill.name,
           version: version.version,
           version_id: version.id

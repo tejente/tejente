@@ -35,7 +35,7 @@ defmodule Tejente.Knowledge.Skills.Application.Retire do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     skill = Support.visible_skill!(d, actor, cmd, d.scope)
-    :ok = Context.authorize(d, actor, skill.area, "approve")
+    :ok = Support.govern!(d, actor, skill)
     if Skill.archived?(skill), do: Support.archived!(skill)
     chosen = Support.version!(d.skills.versions(d.scope, skill.id), skill, cmd[:version])
     ctx = Context.new(d, actor)
@@ -49,8 +49,10 @@ defmodule Tejente.Knowledge.Skills.Application.Retire do
       offered = SkillVersion.latest_approved(versions, :stable)
       carrying = Enum.filter(d.skills.installs(tx, skill.id), &(&1.version_id == retired.id))
 
+      area = Skill.public_area(skill)
+
       ev =
-        Context.emit(ctx, tx, "SkillVersionRetired", "skill:#{skill.id}", skill.area, %{
+        Context.emit(ctx, tx, "SkillVersionRetired", "skill:#{skill.id}", area, %{
           skill: skill.name,
           version: retired.version,
           version_id: retired.id,

@@ -1137,6 +1137,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "After installing, report the version with the sha256 you received; a trial report does not count as installed.",
         "Say what you are with agent: {kind, has: [\"bash\", ...]}. A version that needs what you do not have is not offered to you (list, install) and does not make you late; saying nothing means you have nothing.",
         "An archived skill answers skill_archived to install and report. A required skill may carry a deadline, set by the owner when approving: it points and warns, nothing is blocked.",
+        "The skill of the network (kind system) has no area: every member gets, installs and reports it by name alone or id; only network admins retire or archive it, and publish refuses its name.",
         "A handoff about a skill is a request to weigh, not an order. Recommended and required skills are followed, never imposed: nothing is blocked for lacking one."
       ],
       errors: [

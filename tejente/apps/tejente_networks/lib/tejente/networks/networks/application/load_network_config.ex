@@ -22,12 +22,7 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
       # SPRINT-030: an assignment whose `until` was reached no longer applies, with no sweep needed. The
       # memberships are read once (no extra query on the access path).
       actors =
-        for m <- deps.memberships.list(id.value),
-            do: %{
-              "id" => m.actor_id,
-              "kind" => Atom.to_string(m.kind),
-              "roles" => Membership.active_roles(m, now)
-            }
+        for(m <- deps.memberships.list(id.value), do: actor(m, now))
 
       {:ok,
        %{
@@ -41,6 +36,17 @@ defmodule Tejente.Networks.Networks.Application.LoadNetworkConfig do
          defaults: NetworkDefaults.config(settings)
        }}
     end
+  end
+
+  # `admin` only when the member has it: it is what governs the skill of the network (ADR-083)
+  defp actor(m, now) do
+    actor = %{
+      "id" => m.actor_id,
+      "kind" => Atom.to_string(m.kind),
+      "roles" => Membership.active_roles(m, now)
+    }
+
+    if m.admin, do: Map.put(actor, "admin", true), else: actor
   end
 
   defp matrix(deps, network, areas) do

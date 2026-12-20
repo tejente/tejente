@@ -30,6 +30,8 @@ defmodule Tejente.Knowledge.Skills.Application.Follow do
   defp sweep(d) do
     skills =
       for s <- d.skills.list(d.scope, %{areas: nil}),
+          # the skill of the network has no level: nobody is told about it (SS5)
+          not Skill.system?(s),
           s.level != :optional,
           not Skill.archived?(s),
           do: s

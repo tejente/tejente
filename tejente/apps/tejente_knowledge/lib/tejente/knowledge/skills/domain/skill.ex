@@ -7,6 +7,10 @@ defmodule Tejente.Knowledge.Skills.Domain.Skill do
   at once. The name is a slug, unique in its area. `level` (`optional`, `recommended`, `required`) and
   `audience` (`roles` and `people`, both empty = every agent with access to the area) are defined by the
   owner of the area; they are stored and shown, and have no other effect.
+
+  A network may also hold one skill of kind `:system` (SS1, ADR-083): it has no area, no owner, no level and
+  no audience, every member sees it and only network admins govern it. Its `area` holds the reserved value
+  `network_area/0`, which is no area id, so that locks, versions and installs need no special case.
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -20,6 +24,7 @@ defmodule Tejente.Knowledge.Skills.Domain.Skill do
     :archived_at,
     :archived_by,
     :archive_reason,
+    kind: :area,
     level: :optional,
     audience: %{roles: [], people: []},
     history: []
@@ -32,7 +37,38 @@ defmodule Tejente.Knowledge.Skills.Domain.Skill do
   @role ~r/^role:[a-z0-9][a-z0-9-]*$/
   @max_audience 50
 
+  # area ids are slugs that start with a letter or a digit: none can take this value
+  @network_area "_network"
+
   def levels, do: @levels
+
+  @doc "What stands for \"no area\" in the storage and the locks of the system skill."
+  def network_area, do: @network_area
+
+  @doc "Whether the skill is the one of the network, with no area (SS1)."
+  @spec system?(t()) :: boolean()
+  def system?(%__MODULE__{kind: kind}), do: kind == :system
+
+  @doc "The area to show and to stamp on events: none for the system skill."
+  @spec public_area(t()) :: String.t() | nil
+  def public_area(%__MODULE__{kind: :system}), do: nil
+  def public_area(%__MODULE__{area: area}), do: area
+
+  @doc "A new system skill (SS1). `attrs`: `id`, `name`, `by`, `at`."
+  @spec system(map()) :: {:ok, t()} | {:error, DomainError.t()}
+  def system(attrs) do
+    with :ok <- check_name(attrs[:name]) do
+      {:ok,
+       %__MODULE__{
+         id: attrs.id,
+         kind: :system,
+         area: @network_area,
+         name: attrs.name,
+         created_by: attrs.by,
+         created_at: attrs.at
+       }}
+    end
+  end
 
   @doc "Whether `name` is a valid skill name: a slug of 2 to 64 characters."
   @spec valid_name?(term()) :: boolean()
@@ -59,6 +95,14 @@ defmodule Tejente.Knowledge.Skills.Domain.Skill do
 
   @doc "Defines the level and the audience again (the owner of the area); what is not given stays."
   @spec define(t(), map()) :: {:ok, t()} | {:error, DomainError.t()}
+  def define(%__MODULE__{kind: :system} = skill, _changes),
+    do:
+      {:error,
+       DomainError.new(
+         :system_skill,
+         "Skill #{skill.name} is the skill of the network: it takes no level and no audience"
+       )}
+
   def define(%__MODULE__{} = skill, changes) do
     with {:ok, level} <- level(Map.get(changes, :level, skill.level)),
          {:ok, audience} <- audience(Map.get(changes, :audience, skill.audience)) do

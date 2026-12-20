@@ -41,7 +41,7 @@ that is why they are modules of one context, not contexts (plan D4).
 | `WorkflowStore` | `Tejente.Knowledge.Workflows.Domain` | the workflow of an area (one proposed or active) and its versions (one pending at most); area, state and number are columns, the object is in `data` |
 | `CaseStore` | `Tejente.Knowledge.Cases.Domain` | the cases of an area by state; area, workflow and state are columns, the object is in `data` |
 | `CaseClosing` | `Tejente.Knowledge.Work.Domain` | what closing a phase work means for its case: checks before and advances inside the closing; implemented by `cases` |
-| `SkillStore` | `Tejente.Knowledge.Skills.Domain` | skills (archived or not) and their versions (deadline, compatibility); versions of an area by state for the review queue; what each agent carries (`SkillInstall`) |
+| `SkillStore` | `Tejente.Knowledge.Skills.Domain` | skills (archived or not; at most one `system` skill per network, ADR-083) and their versions (deadline, compatibility); versions of an area by state for the review queue; what each agent carries (`SkillInstall`) |
 | `UnitOfWork`, `EventStore`, `OutboxStore`, `IdempotencyStore`, `AreaRegistry`, `AccessControl`, `IdGenerator`, `VectorIndex`, `LexicalIndex`, `Embedder`, `StructuredLlm`, `Vault`, `SourceFetcher`, `Notifier`, `ForbiddenDataDetector`, `UsageLog`, `AiUsage`, `QuestionCache`, `AreaGuideStore`, `DocumentReader` | `Tejente.Knowledge.Shared.Domain.Ports` | `Clock` is the framework's `Tejente.Shared.Clock` |
 
 ## Events
@@ -232,6 +232,7 @@ Redesign F7d, Agentes tab (AG1-AG6): `accounts` gains `ListNetworkApiKeys` / `Re
 | Term | Context | Meaning |
 |---|---|---|
 | Skill | knowledge | A named package of instructions and scripts an agent loads, in one area (module `skills`); its owner is the owner of the area |
+| System skill | knowledge | The one skill of a network with no area (kind `system`, ADR-083): every member sees it, only network admins govern it, its versions keep their text and are born approved; `publish` cannot reach it |
 | Skill version | knowledge | One semantic version of a skill, with notes, a package in custody (sha256), a channel (`stable` or `beta`) and a state `pending` → `approved` or `rejected`, an approved one later `retired`; `decide` approves or rejects, `retire` retires. Only an approved one is offered |
 | Review download | knowledge | `skill get` of a pending version: gives the package to its publisher and to who can approve in the area, and is recorded in the history |
 | Level, audience | knowledge | `optional` / `recommended` / `required` and who the skill is for; defined by the owner of the area (also when approving). `recommended` and `required` are followed with notices (`skill_follow`), never imposed |

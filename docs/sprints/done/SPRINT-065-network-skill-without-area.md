@@ -2,7 +2,7 @@
 id: SPRINT-065
 title: "Network skill 1/4: a skill with no area, governed by admins"
 slug: network-skill-without-area
-status: running
+status: done
 priority: 70
 created_at: 2026-12-20
 depends_on: []
@@ -92,7 +92,7 @@ No manual check: there is no way to create the skill from the MCP until SPRINT-0
 - Start:
 - Branch:
 - Worktree:
-- Executor agent:
+- Executor agent: sprint-executor (Claude Sonnet 5.5)
 - PR:
 - CI:
 - Review:
@@ -101,3 +101,9 @@ No manual check: there is no way to create the skill from the MCP until SPRINT-0
 - Notes / blockers:
 - Start: 2026-12-20T10:24:14+01:00
 - Branch: sprint/sprint-065-network-skill-without-area
+- Verification: `TEST_DB_SUFFIX=_s065 scripts/verify.sh` -> `verify: all green`. A first run on the default test database failed 5 `accounts` and `networks` integration tests on leftover rows (an interrupted manual `mix test` of the web app); no code changed between the two runs.
+- Choices: reserved area `_network` in storage and locks; "network admin" is the membership `admin` flag, now carried in the actors of the network configuration; a system skill is named by `id` or by `name` alone; `publish` refuses its name in any area (`system_skill`).
+- Left for later sprints: handoffs cannot be anchored to the system skill and `pending` does not list its delays (SPRINT-068).
+- To watch: SPRINT-064 also plans "ADR-083"; this sprint took that number. An area skill that already uses the name `<network>-net` would share it with the system skill (SPRINT-066).
+- PR: https://github.com/tejente/tejente/pull/7
+- End: 2026-12-20T11:03:02+01:00

@@ -5,7 +5,13 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.AccessControl do
   """
   alias Tejente.Knowledge.Shared.Domain.Scope
 
-  @type actor :: %{id: String.t(), kind: :person | :agent, roles: [String.t()]}
+  @type actor :: %{
+          required(:id) => String.t(),
+          required(:kind) => :person | :agent,
+          required(:roles) => [String.t()],
+          # the membership flag of a network administrator (ADR-083); absent means false
+          optional(:admin) => boolean()
+        }
   @type item :: %{area: String.t(), context: [String.t()], visibility: String.t()}
 
   @doc "The actor of the network, or an error for an unknown one."

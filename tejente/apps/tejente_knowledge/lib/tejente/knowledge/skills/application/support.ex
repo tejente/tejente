@@ -17,14 +17,57 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
   Whether the actor may see a version that is not approved (SK7): who published it and who can approve in
   its area. Nobody else, whatever they see of the area.
   """
-  def reviewer?(%Deps{} = d, actor, %SkillVersion{} = version),
-    do: version.publisher == actor.id or approver?(d, actor, version.area)
+  def reviewer?(%Deps{} = d, actor, %SkillVersion{} = version) do
+    version.publisher == actor.id or
+      if version.area == Skill.network_area(),
+        do: admin?(actor),
+        else: approver?(d, actor, version.area)
+  end
 
-  @doc "The skill, if the actor sees its area; `not_found` for a missing one and a hidden one alike."
+  @doc "Whether the actor is an administrator of the network (the membership flag, ADR-083)."
+  def admin?(actor), do: Map.get(actor, :admin, false) == true
+
+  @doc """
+  Whether the actor governs the skill: who can approve in its area, and for the system skill, which has
+  none, only a network admin (SS3).
+  """
+  def governs?(%Deps{} = d, actor, %Skill{} = skill) do
+    if Skill.system?(skill), do: admin?(actor), else: approver?(d, actor, skill.area)
+  end
+
+  @doc "`:ok` when the actor may retire, archive or reactivate the skill; `forbidden` otherwise."
+  def govern!(%Deps{} = d, actor, %Skill{} = skill) do
+    cond do
+      not Skill.system?(skill) ->
+        Context.authorize(d, actor, skill.area, "approve")
+
+      admin?(actor) ->
+        :ok
+
+      true ->
+        Context.fail!(
+          :forbidden,
+          "Only an administrator of the network governs skill #{skill.name}"
+        )
+    end
+  end
+
+  @doc "Whether the actor sees the skill: every member the system one, the others whoever sees their area."
+  def visible?(%Deps{} = d, actor, %Skill{} = skill),
+    do: Skill.system?(skill) or Context.can_see_area?(d, actor, skill.area)
+
+  @doc "The actors the skill is for, before its audience: those who see it."
+  def holders(%Deps{} = d, %Skill{} = skill),
+    do: for(a <- d.access.actors(d.scope), visible?(d, a, skill), do: a)
+
+  @doc """
+  The skill, if the actor sees it (its area, or the system skill); `not_found` for a missing one and a hidden
+  one alike.
+  """
   def visible_skill!(%Deps{} = d, actor, cmd, reader) do
     skill = find(d, cmd, reader)
 
-    if skill && Context.can_see_area?(d, actor, skill.area),
+    if skill && visible?(d, actor, skill),
       do: skill,
       else: Context.fail!(:not_found, "Skill #{label(cmd)} not found")
   end
@@ -70,11 +113,21 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
   defp find(d, %{area: area, name: name}, reader) when is_binary(area) and is_binary(name),
     do: d.skills.find(reader, area, name)
 
-  defp find(_d, _cmd, _reader),
+  # a name with no area names the skill of the network
+  defp find(d, %{name: name} = cmd, reader) when is_binary(name) and not is_map_key(cmd, :area) do
+    case d.skills.system(reader) do
+      %Skill{name: ^name} = skill -> skill
+      _ -> unnamed!()
+    end
+  end
+
+  defp find(_d, _cmd, _reader), do: unnamed!()
+
+  defp unnamed!,
     do: Context.fail!(:invalid_input, "Name the skill with id, or with area and name")
 
   defp label(%{id: id}) when is_binary(id), do: id
-  defp label(cmd), do: "#{cmd[:area]}/#{cmd[:name]}"
+  defp label(cmd), do: Enum.map_join(Enum.reject([cmd[:area], cmd[:name]], &is_nil/1), "/", & &1)
 
   @doc "Whether everybody who sees the area knows of the version: it is or was approved (a retired one too)."
   def public?(%SkillVersion{state: state}), do: state in [:approved, :retired]
@@ -134,26 +187,39 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
   end
 
   @doc """
-  The package of a version, read from the vault and checked against the sha256 custody keeps (SK8). The vault
+  The package of a version. The system skill keeps its text in the version (SS1); any other is read from the
+  vault and checked against the sha256 custody keeps (SK8). The vault
   is never called with locks held: use it before the transaction.
   """
+  def package!(%Deps{}, %SkillVersion{package: %{text: text} = pkg}) do
+    if TargetKind.fingerprint(text) != pkg.sha256, do: unreadable!()
+    encoded(pkg, text)
+  end
+
   def package!(%Deps{} = d, %SkillVersion{package: pkg}) do
     with %Document{} = document <- d.documents.get(d.scope, pkg.document_id),
          %{vault_ref: ref} <- Document.version(document, pkg.document_version),
          %{content: content} <- d.vault.get(d.scope, ref),
          true <- TargetKind.fingerprint(content) == pkg.sha256 do
-      %{
-        name: pkg.name,
-        media_type: pkg.media_type,
-        size: byte_size(content),
-        sha256: pkg.sha256,
-        encoding: "base64",
-        content: Base.encode64(content)
-      }
+      encoded(pkg, content)
     else
-      _ -> Context.fail!(:content_unavailable, "The package of this version cannot be read")
+      _ -> unreadable!()
     end
   end
+
+  defp encoded(pkg, content) do
+    %{
+      name: pkg.name,
+      media_type: pkg.media_type,
+      size: byte_size(content),
+      sha256: pkg.sha256,
+      encoding: "base64",
+      content: Base.encode64(content)
+    }
+  end
+
+  defp unreadable!,
+    do: Context.fail!(:content_unavailable, "The package of this version cannot be read")
 
   @doc "A text of the person: trimmed, at most `max`, nil when empty."
   def notes!(value) do
@@ -189,12 +255,13 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
 
   @doc "A skill as it is listed or opened: the owner is the area's now, `latest` the greatest approved version."
   def skill_view(%Deps{} = d, %Skill{} = skill, versions, profile \\ nil) do
-    area = d.areas.get(d.scope, skill.area)
+    area = if not Skill.system?(skill), do: d.areas.get(d.scope, skill.area)
 
     Context.compact(%{
       id: skill.id,
       name: skill.name,
-      area: skill.area,
+      area: Skill.public_area(skill),
+      kind: if(Skill.system?(skill), do: :system),
       owner: area && area.owner,
       level: skill.level,
       audience: audience(skill),
@@ -207,7 +274,7 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
 
   @doc "How many agents carry each version (SK22): only for who can approve in the area, nothing for anyone else."
   def with_installs(%Deps{} = d, actor, skill, view) do
-    if approver?(d, actor, skill.area) do
+    if governs?(d, actor, skill) do
       counts =
         d.skills.installs(d.scope, skill.id)
         |> Enum.filter(& &1.version)

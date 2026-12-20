@@ -15,7 +15,13 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillStore do
   @doc "Skills of the given areas (`nil` = every area), in creation order."
   @callback list(Tx.reader(), %{optional(:areas) => [String.t()] | nil}) :: [skill()]
 
-  @doc "Stores or replaces the skill."
+  @doc "The system skill of the network (SS1), or nil."
+  @callback system(Tx.reader()) :: skill() | nil
+
+  @doc """
+  Stores or replaces the skill. A network keeps one system skill (SS2): a second one raises a `DomainError`
+  `:system_skill_exists`.
+  """
   @callback save(Tx.t(), skill()) :: :ok
 
   @doc "The version, or nil."

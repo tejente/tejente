@@ -33,6 +33,7 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Outbox** | Queue of notices written in the same transaction as their effects, delivered later as one digest per recipient. | Cola de avisos |
 | **Graph lock** | Single lock (`_graph`) taken by writes that reshape `depends_on` links between claims, so they cannot form a cycle together. | Bloqueo del grafo |
 | **Embedding model** | Name and version of what turns text into vectors. Vectors of different models are never compared. | Modelo de embeddings |
+| **Network skill** | The one skill of kind `system` of a network: no area, no owner, no level or audience; every member sees it and only a network admin governs it (ADR-083). | Skill de la red |
 | **Event** | Every change is an immutable event. Current state is a projection of events. | Evento |
 | **Projection** | A view derived from events (current claims, gaps, review queue, stats). | Proyección |
 | **Delegation** | Permission for an agent or person to `decide` on behalf of an owner, for specific actions. | Delegación |

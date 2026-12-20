@@ -81,6 +81,75 @@ defmodule TejenteWeb.Mcp.SkillToolsTest do
 
   @get %{"action" => "get", "area" => "projects", "name" => "review-plans"}
 
+  # the skill of the network is born by itself from SPRINT-066; until then it is stored by hand
+  defp seed_system_skill(network, name) do
+    alias Tejente.Knowledge.Skills.Domain.{Skill, SkillVersion}
+    d = TejenteWeb.Test.WebHelpers.deps(network)
+    at = DateTime.utc_now()
+
+    {:ok, skill} =
+      Skill.system(%{id: d.ids.next(d.scope, "skill"), name: name, by: "system", at: at})
+
+    {:ok, version} =
+      SkillVersion.system_version(%{
+        id: d.ids.next(d.scope, "skillv"),
+        skill_id: skill.id,
+        version: "1.0.0",
+        notes: "Core",
+        text: "# The network\n",
+        by: "system",
+        at: at
+      })
+
+    d.uow.in_area(d.scope, skill.area, fn tx ->
+      :ok = d.skills.save(tx, skill)
+      :ok = d.skills.save_version(tx, version)
+    end)
+
+    skill
+  end
+
+  test "SS1 an agent lists the network skill and gets and installs it by its name alone", %{
+    skill: skill,
+    network: network
+  } do
+    seed_system_skill(network, "#{network}-net")
+    name = "#{network}-net"
+
+    assert %{error?: false, body: %{"skills" => [listed]}} =
+             skill.("reader", %{"action" => "list"})
+
+    assert %{"name" => ^name, "kind" => "system", "latest" => %{"version" => "1.0.0"}} = listed
+    refute Map.has_key?(listed, "area")
+
+    assert %{error?: false, body: %{"kind" => "system"}} =
+             skill.("reader", %{"action" => "get", "name" => name})
+
+    assert %{error?: false, body: %{"package" => %{"content" => content}}} =
+             skill.("reader", %{"action" => "install", "name" => name})
+
+    assert Base.decode64!(content) == "# The network\n"
+  end
+
+  test "SS3 over MCP only the key of a network admin archives it", %{
+    skill: skill,
+    network: network,
+    port: port
+  } do
+    system = seed_system_skill(network, "#{network}-net")
+    boss = member(network, "boss", :person, [], nil, true)
+
+    archive = fn ->
+      %{"action" => "archive", "requestId" => unique("req"), "id" => system.id}
+    end
+
+    assert %{error?: true, body: %{"error" => %{"code" => "forbidden"}}} =
+             skill.("marta", archive.())
+
+    assert %{error?: false, body: %{"archived" => true}} =
+             call(port, boss, network, "skill", archive.())
+  end
+
   test "SK3 publish leaves a pending version and no official one; without confirm: true it says why",
        %{
          skill: skill
