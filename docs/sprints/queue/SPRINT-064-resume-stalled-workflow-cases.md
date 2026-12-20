@@ -56,7 +56,7 @@ A blocked work is not stuck in this sense (it has its route, WF29 and WF30, and 
 
 ## Plan de implementación
 
-1. Spec first: WF33 to WF36 in `docs/SPEC.md`, a new PN id for the `case` type (and PN10, the order of types), ADR-084 (supersedes the "no way on" consequence of ADR-081), `docs/CONTEXT_MAP.md` if it lists case events.
+1. Spec first: WF33 to WF36 in `docs/SPEC.md`, a new PN id for the `case` type (and PN10, the order of types), the next free ADR (supersedes the "no way on" consequence of ADR-081), `docs/CONTEXT_MAP.md` if it lists case events.
 2. Before the domain change, check every path that closes a phase work and confirm each one records it on the case step; "stuck" is decided from the case, so a path that does not would be missed.
 3. Domain, tests first: a pure function that says which phase is stuck (or why the case cannot resume) and a `resume` mutator that clears `stalled` and notes `resumed`; the new visit uses `Case.next_visit/2`.
 4. Use case `Cases.Application.Resume`: idempotency key `case_resume`, re-read under `uow.in_area`, `Support.responsible/3`, `Support.open_phase/7`, event `CaseResumed` (freeze its payload in `test/fixtures/events/`), then `Notify.run` as `Start` does; the already-resumed answer comes from the history (`resumed` records the work it opened).
@@ -98,7 +98,7 @@ scripts/verify.sh
 
 ## Riesgos y límites
 
-- What could break: `case-get` and the panel on a new history kind. An earlier release may not load a case that holds `resumed`: check how the codec decodes history kinds and write the answer in ADR-084.
+- What could break: `case-get` and the panel on a new history kind. An earlier release may not load a case that holds `resumed`: check how the codec decodes history kinds and write the answer in that ADR.
 - A new source in `pending` runs for every network and every stored tray: it reads only the open cases of the areas the actor decides.
 - What must not be touched under any circumstances: real networks and production; tests run on simulation networks.
 - Migrations, schema or public API changes: no migration expected (the unique key on case, phase and visit already covers the new visit); public API: one new MCP action, the `already_resumed` answer and one new value of `pending` types, all additive.
