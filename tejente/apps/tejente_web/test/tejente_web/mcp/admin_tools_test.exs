@@ -84,6 +84,41 @@ defmodule TejenteWeb.Mcp.AdminToolsTest do
     assert %{"delegated" => 1, "holders" => 2} = by_role["role:owner"]
   end
 
+  test "CU10 manage_areas refuses an area limit above the maximum of the installation", %{
+    call: call
+  } do
+    create = fn id, max ->
+      call.("admin", "manage_areas", %{
+        "action" => "create",
+        "id" => id,
+        "owner" => "role:writer",
+        "policy" => %{"custody" => %{"maxBytes" => max}}
+      })
+    end
+
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_areas", "message" => message}}} =
+             create.("drafts", 25_000_001)
+
+    assert message =~ "25000000"
+    assert message =~ "TEJENTE_CUSTODY_MAX_MB"
+
+    assert %{error?: false} = create.("drafts", 25_000_000)
+
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_areas"}}} =
+             call.("admin", "manage_areas", %{
+               "action" => "update",
+               "id" => "drafts",
+               "policy" => %{"custody" => %{"maxBytes" => 100_000_000}}
+             })
+
+    assert %{error?: false} =
+             call.("admin", "manage_areas", %{
+               "action" => "update",
+               "id" => "drafts",
+               "policy" => %{"custody" => %{"maxBytes" => 1_000}}
+             })
+  end
+
   test "MAN10 a bad owner says how a role is written", %{call: call} do
     assert %{error?: true, body: %{"error" => %{"code" => "invalid_owner", "message" => message}}} =
              call.("admin", "manage_areas", %{

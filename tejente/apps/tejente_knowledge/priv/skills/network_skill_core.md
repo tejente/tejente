@@ -64,6 +64,7 @@ Do not interrupt the work your person brings.
 | A manual, procedure or minutes with decisions | `ingest`, then review the proposals |
 | An email or a chat | Only the decision, as a claim |
 
+- To keep a file that is not small text, use the upload link: `custody deposit` with `name`, `size` and `sha256`, then PUT the bytes to the `uploadUrl`. Do not put it inside the call.
 - Never secrets, credentials or bulk personal data.
 
 ## When nobody knows

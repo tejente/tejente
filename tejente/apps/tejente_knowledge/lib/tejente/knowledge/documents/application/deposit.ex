@@ -27,7 +27,7 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
       _ = target(d, actor, cmd, d.scope)
       viewer = Access.viewer(d, actor, area.id)
       _ = Access.recipients(d, viewer, area.id, cmd[:share_with], cmd[:share_until])
-      :ok = Limits.check!(area, cmd.name, cmd.media_type, cmd.size)
+      :ok = Limits.check!(d.config, area, cmd.name, cmd.media_type, cmd.size)
       %{area: area.id}
     end)
   end
@@ -50,7 +50,7 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
     _ = target(d, actor, cmd, d.scope)
 
     :ok =
-      Limits.check!(area, content.name, content.media_type, byte_size(content.content))
+      Limits.check!(d.config, area, content.name, content.media_type, byte_size(content.content))
 
     stored = store(d, area, content)
     ctx = Context.new(d, actor)

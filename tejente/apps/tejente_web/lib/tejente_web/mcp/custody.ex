@@ -132,7 +132,7 @@ defmodule TejenteWeb.Mcp.Custody do
        %{
          upload_url: link(:upload, claims, actor, session),
          method: "PUT",
-         expires_in_seconds: 600
+         expires_in_seconds: SignedLinks.age(:upload)
        }}
     end
   end

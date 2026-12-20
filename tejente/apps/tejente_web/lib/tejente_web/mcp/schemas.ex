@@ -822,7 +822,8 @@ defmodule TejenteWeb.Mcp.Schemas do
         text: %{type: "string", description: "deposit: the content of a text file."},
         file: file(),
         name: str(%{description: "deposit: the file name, e.g. plan.md."}),
-        size: int(1, 100 * 1024 * 1024),
+        # the maximum is the installation's: `PublishedSchema` adds it, the use case refuses
+        size: %{type: "integer", minimum: 1},
         sha256: str(%{pattern: "^sha256:[0-9a-f]{64}$"}),
         version: int(1, 1_000_000),
         shareWith:

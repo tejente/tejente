@@ -1,16 +1,23 @@
 defmodule TejenteWeb.SignedLinks do
   @moduledoc """
-  Short-lived links to this server for the bytes of a document (ADR-043): an upload (10 minutes,
-  used once) or a download (5 minutes); and for a picture drawn when it is opened (ADR-090, 5 minutes). The token is signed with the endpoint's secret and names
-  the network, the person and what may be done; access is checked again when it is used.
+  Short-lived links to this server for the bytes of a document (ADR-043): an upload (used once, 30
+  minutes) or a download (15 minutes), both set by the installation (`TEJENTE_UPLOAD_LINK_SECONDS`,
+  `TEJENTE_DOWNLOAD_LINK_SECONDS`, ADR-091); and for a picture drawn when it is opened (ADR-090, 5
+  minutes). The token is signed with the endpoint's secret and names the network, the person and
+  what may be done; access is checked again when it is used.
   """
   alias TejenteWeb.{Endpoint, Mail}
 
-  @ages %{upload: 600, download: 300, diagram: 300}
+  @diagram_age 300
   @paths %{upload: "uploads", download: "downloads", diagram: "diagrams"}
 
   @doc "How long a link of `kind` lasts, in seconds."
-  def age(kind), do: Map.fetch!(@ages, kind)
+  def age(:upload), do: configured(:upload_seconds, 1800)
+  def age(:download), do: configured(:download_seconds, 900)
+  def age(:diagram), do: @diagram_age
+
+  defp configured(key, default),
+    do: :tejente_web |> Application.get_env(__MODULE__, []) |> Keyword.get(key, default)
 
   @spec url(:upload | :download | :diagram, String.t(), map()) :: String.t()
   def url(kind, network, claims) do
@@ -20,7 +27,7 @@ defmodule TejenteWeb.SignedLinks do
 
   @spec verify(:upload | :download | :diagram, String.t()) :: {:ok, map()} | {:error, atom()}
   def verify(kind, token),
-    do: Phoenix.Token.verify(Endpoint, salt(kind), token, max_age: @ages[kind])
+    do: Phoenix.Token.verify(Endpoint, salt(kind), token, max_age: age(kind))
 
   defp salt(kind), do: "custody #{kind}"
 

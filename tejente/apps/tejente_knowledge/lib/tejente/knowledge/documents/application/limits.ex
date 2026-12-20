@@ -1,18 +1,23 @@
 defmodule Tejente.Knowledge.Documents.Application.Limits do
   @moduledoc false
-  # What an area keeps (CU10): 10 MB of any type unless its policy says otherwise.
+  # What an area keeps (CU10): any type, and as many bytes as its policy says or the installation's
+  # default, never above the installation's maximum (ADR-091).
   alias Tejente.Knowledge.Shared.Application.Context
 
-  @default_max 10 * 1024 * 1024
+  def max_bytes(config, area) do
+    min(area.policy.custody[:max_bytes] || config.custody_default_bytes, config.custody_max_bytes)
+  end
 
-  def max_bytes(area), do: area.policy.custody[:max_bytes] || @default_max
+  def check!(config, area, name, media_type, size) do
+    max = max_bytes(config, area)
 
-  def check!(area, name, media_type, size) do
-    if size > max_bytes(area),
+    if size > max,
       do:
         Context.fail!(
           :file_too_large,
-          "Area #{area.id} keeps files of at most #{max_bytes(area)} bytes"
+          "Area #{area.id} keeps files of at most #{max} bytes, by any route. Up to that size, a " <>
+            "file that is not small text goes by upload link: call custody deposit with name, size " <>
+            "and sha256 (no text or file), then PUT the bytes to the uploadUrl it answers"
         )
 
     ext = name |> Path.extname() |> String.trim_leading(".") |> String.downcase()

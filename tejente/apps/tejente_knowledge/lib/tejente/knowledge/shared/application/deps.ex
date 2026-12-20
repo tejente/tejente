@@ -83,7 +83,11 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     # PN15: a tray whose changes wait longer than this (seconds) is not served: `pending` reads the tables.
     pending_max_lag_s: 30,
     # PN17: how often (seconds) each tray is compared with what rebuilding it would give.
-    pending_verify_after_s: 3600
+    pending_verify_after_s: 3600,
+    # custody (CU10, ADR-091): what an area keeps unless it says otherwise, and what none goes above;
+    # `TEJENTE_CUSTODY_DEFAULT_MB` and `TEJENTE_CUSTODY_MAX_MB`, in bytes
+    custody_default_bytes: 25_000_000,
+    custody_max_bytes: 25_000_000
   }
 
   @enforce_keys [:scope]

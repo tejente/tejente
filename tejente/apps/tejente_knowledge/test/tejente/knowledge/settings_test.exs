@@ -69,4 +69,54 @@ defmodule Tejente.Knowledge.SettingsTest do
     assert error(%{"TEJENTE_VAULT_KEY" => "c2hvcnQ="}) =~ "32 random bytes"
     assert error(%{"TEJENTE_WEBHOOK_URL" => "ftp://x"}) =~ "http(s)"
   end
+
+  test "CU10 the custody limits and link lifetimes have defaults, the ones of the core" do
+    assert {:ok,
+            %{
+              default_bytes: 25_000_000,
+              max_bytes: 25_000_000,
+              upload_link_seconds: 1800,
+              download_link_seconds: 900
+            }} = Settings.custody(%{})
+
+    assert %{custody_default_bytes: 25_000_000, custody_max_bytes: 25_000_000} =
+             Tejente.Knowledge.Shared.Application.Deps.default_config()
+
+    assert Settings.custody(%{"TEJENTE_CUSTODY_MAX_MB" => " "}) == Settings.custody(%{})
+  end
+
+  test "CU10 CU13 CU6 each variable changes its value, in MB of 1,000,000 bytes and seconds" do
+    assert {:ok,
+            %{
+              default_bytes: 5_000_000,
+              max_bytes: 100_000_000,
+              upload_link_seconds: 60,
+              download_link_seconds: 7200
+            }} =
+             Settings.custody(%{
+               "TEJENTE_CUSTODY_DEFAULT_MB" => "5",
+               "TEJENTE_CUSTODY_MAX_MB" => "100",
+               "TEJENTE_UPLOAD_LINK_SECONDS" => "60",
+               "TEJENTE_DOWNLOAD_LINK_SECONDS" => "7200"
+             })
+  end
+
+  test "CU10 CU13 CU6 a value that is not a positive whole number is refused, naming the variable" do
+    for name <- Settings.custody_variables(), bad <- ["0", "-1", "abc", "2.5", "10MB"] do
+      assert {:error, message} = Settings.custody(%{name => bad})
+      assert message =~ name, "#{name}=#{bad}: #{message}"
+    end
+  end
+
+  test "CU10 a maximum above 100 MB or a default above the maximum is refused, naming it" do
+    assert {:error, message} = Settings.custody(%{"TEJENTE_CUSTODY_MAX_MB" => "101"})
+    assert message =~ "TEJENTE_CUSTODY_MAX_MB" and message =~ "100"
+
+    assert {:error, message} = Settings.custody(%{"TEJENTE_CUSTODY_DEFAULT_MB" => "26"})
+    assert message =~ "TEJENTE_CUSTODY_DEFAULT_MB"
+
+    # the default not set is 25: lowering only the maximum says which two variables disagree
+    assert {:error, message} = Settings.custody(%{"TEJENTE_CUSTODY_MAX_MB" => "10"})
+    assert message =~ "TEJENTE_CUSTODY_DEFAULT_MB" and message =~ "TEJENTE_CUSTODY_MAX_MB"
+  end
 end

@@ -108,6 +108,24 @@ if config_env() == :dev do
     ]
 end
 
+# Custody limits and signed link lifetimes (CU6, CU10, CU13, ADR-091): the start fails on an invalid value,
+# naming it. Tests keep the defaults of the code whatever the shell has.
+if config_env() != :test do
+  custody =
+    case Tejente.Knowledge.Shared.Infrastructure.Settings.custody(System.get_env()) do
+      {:ok, custody} -> custody
+      {:error, message} -> raise message
+    end
+
+  config :tejente_knowledge, :overrides,
+    custody_default_bytes: custody.default_bytes,
+    custody_max_bytes: custody.max_bytes
+
+  config :tejente_web, TejenteWeb.SignedLinks,
+    upload_seconds: custody.upload_link_seconds,
+    download_seconds: custody.download_link_seconds
+end
+
 # `TEJENTE_START_POOLS=0` (ADR-075): no repo nor anything that needs one is started, for a VM that only
 # migrates (`rel/overlays/bin/migrate`), so it does not take a whole budget of connections.
 start_pools? = env.("TEJENTE_START_POOLS") != "0"

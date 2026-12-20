@@ -19,6 +19,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias Tejente.Knowledge.Shared.Infrastructure.NoLlm
   alias Tejente.Knowledge.Skills.Application.DiscoverSetup
   alias Tejente.Knowledge.Subscriptions.Application.{ListAreas, ListSubscriptions, Subscribe}
+  alias TejenteWeb.CustodyLimits
   alias TejenteWeb.Mcp.Access
   alias TejenteWeb.Mcp.AdminLog
   alias TejenteWeb.Mcp.AgentKey
@@ -587,12 +588,31 @@ defmodule TejenteWeb.Mcp.Tools do
   defp area_action(session, actor, network, cmd) do
     case cmd[:action] do
       :list -> list_admin_areas(actor, network)
-      :create -> active(session, fn -> create_area(actor, network, cmd) end)
-      :update -> active(session, fn -> update_area(session, actor, network, cmd) end)
+      :create -> active(session, fn -> capped(cmd, &create_area(actor, network, &1)) end)
+      :update -> active(session, fn -> capped(cmd, &update_area(session, actor, network, &1)) end)
       :retire -> active(session, fn -> retire_area(actor, network, cmd) end)
       _ -> {:error, {:invalid, __MODULE__, :action}}
     end
   end
+
+  # CU10, ADR-091: no area may be set above the maximum of the installation. A limit already stored
+  # stays and counts as the maximum, so this looks only at what the call sets.
+  defp capped(%{policy: %{"custody" => %{"maxBytes" => bytes}}} = cmd, fun)
+       when is_integer(bytes) do
+    max = CustodyLimits.max_bytes()
+
+    if bytes > max,
+      do:
+        {:error,
+         {:invalid_areas,
+          [
+            "custody maxBytes must be at most #{max}, the maximum of this installation " <>
+              "(TEJENTE_CUSTODY_MAX_MB)"
+          ]}},
+      else: fun.(cmd)
+  end
+
+  defp capped(cmd, fun), do: fun.(cmd)
 
   defp active(%{assigns: %{network_status: :active}}, fun), do: fun.()
 

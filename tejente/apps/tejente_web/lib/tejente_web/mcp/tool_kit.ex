@@ -13,6 +13,7 @@ defmodule TejenteWeb.Mcp.ToolKit do
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Shared.Authorization
+  alias TejenteWeb.CustodyLimits
   alias TejenteWeb.Mcp.{AdminErrors, Help, Hints, Input}
 
   require Logger
@@ -117,7 +118,11 @@ defmodule TejenteWeb.Mcp.ToolKit do
         throw({:invalid, "file", "is empty"})
 
       {:ok, content} when byte_size(content) > @max_file ->
-        throw({:invalid, "file", "is too large: files are at most 10 MB"})
+        throw(
+          {:invalid, "file",
+           "is too large: a file sent in the call, in base64, is at most #{@max_file} bytes. " <>
+             "Send a larger one by upload link: #{CustodyLimits.by_link()}"}
+        )
 
       {:ok, content} ->
         %{file | content: content}

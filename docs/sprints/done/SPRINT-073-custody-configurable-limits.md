@@ -2,7 +2,7 @@
 id: SPRINT-073
 title: "Custody: configurable limits, teaching errors and upload guide"
 slug: custody-configurable-limits
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -109,3 +109,20 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-20T20:33:26+01:00
 - Branch: sprint/sprint-073-custody-configurable-limits
+- Executor result: implemented; `scripts/verify.sh` green (291 s): web 565 + 1007, knowledge 1656, accounts 186,
+  networks 177, others 64; credo no issues; boundaries, gettext, migrations ok.
+- Acceptance: (1) 25,000,000 by link and one byte more: `mcp/custody_test.exs`; (2) each variable and invalid value:
+  `custody_config_test.exs`, `settings_test.exs`; (3) area ceiling: `mcp/admin_tools_test.exs`,
+  `documents_test.exs`; (4) base64 and 413: `mcp/custody_test.exs`; (5) description and help: `mcp/help_test.exs`;
+  (6) guide and `.env.example` names: `custody_config_test.exs`.
+- Found (needs a user decision): `Phantom.Plug` already refused any MCP request announcing more than 1 MiB, so a
+  base64 file over about 780 KB never reached the 10 MiB check or the 15 MB parser (probably the reported bare
+  413). The effective limit is unchanged here (raising it is out of scope); the refusal now teaches.
+- Narrow choices: a default above the maximum stops the start even when the default is not set (lowering the
+  maximum below 25 needs both); values are positive whole numbers; `custody` `size` publishes its maximum in
+  `tools/list` only; the network skill core is number 3, not important.
+- Risks: links live longer and a key revoked after a link was made can still use it (the membership is checked,
+  the key is not); `docker-compose.yml` and deployment configuration were not touched, so check that the four
+  variables reach the container; the guide is not measured.
+- PR: https://github.com/tejente/tejente/pull/20
+- End: 2026-12-20T20:58:03+01:00
