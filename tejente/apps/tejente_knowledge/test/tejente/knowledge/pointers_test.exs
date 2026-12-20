@@ -845,9 +845,26 @@ defmodule Tejente.Knowledge.PointersTest do
       refute Map.has_key?(one, :current)
     end
 
-    test "PT10 limit is between 1 and 20 and a cursor must be one of ours" do
+    test "PG1 PG2 pointer search takes up to 100, 20 by default, and walks them all" do
       w = world()
-      assert {:error, %{code: :invalid_input}} = Search.run(w.d, "ana", %{limit: 21})
+      for n <- 1..101, do: active!(w, %{name: "Source #{1000 + n}"})
+
+      assert length(search(w, "ana").pointers) == 20
+      first = search(w, "ana", %{limit: 100})
+      assert %{total: 101, next_cursor: cursor} = first
+      assert length(first.pointers) == 100
+      rest = search(w, "ana", %{limit: 100, cursor: cursor})
+      assert rest.next_cursor == nil
+      assert length(Enum.uniq_by(first.pointers ++ rest.pointers, & &1.id)) == 101
+
+      for bad <- [0, 101] do
+        assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+                 Search.run(w.d, "ana", %{limit: bad})
+      end
+    end
+
+    test "PT10 a limit under 1 is refused and a cursor must be one of ours" do
+      w = world()
       assert {:error, %{code: :invalid_input}} = Search.run(w.d, "ana", %{limit: 0})
       assert {:error, %{code: :invalid_cursor}} = Search.run(w.d, "ana", %{cursor: "nope"})
       assert {:error, %{code: :invalid_input}} = Search.run(w.d, "ana", %{state: :weird})
