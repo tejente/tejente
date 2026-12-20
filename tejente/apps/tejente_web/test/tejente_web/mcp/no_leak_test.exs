@@ -290,7 +290,13 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
 
   # A concession leaves its own trace (the request, its grant and the notice to who asked); everything
   # else must be again what it was for whom never had it.
-  @trace_of_a_grant ["whoami", "handoff inbox", "access list", "access list comercial"]
+  @trace_of_a_grant [
+    "whoami",
+    "handoff inbox",
+    "handoff inbox page",
+    "access list",
+    "access list comercial"
+  ]
 
   defp take_grant_handoffs(w) do
     %{"handoffs" => handoffs} =
