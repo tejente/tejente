@@ -2,7 +2,7 @@
 id: SPRINT-074
 title: "Custody: chunked upload, block encryption and streamed download"
 slug: custody-chunked-upload
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-073]
@@ -120,3 +120,5 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-20T21:07:18+01:00
 - Branch: sprint/sprint-074-custody-chunked-upload
+- PR: https://github.com/tejente/tejente/pull/21
+- End: 2026-12-20T21:54:11+01:00
