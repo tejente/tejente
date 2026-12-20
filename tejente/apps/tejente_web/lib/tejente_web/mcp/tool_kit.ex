@@ -141,7 +141,7 @@ defmodule TejenteWeb.Mcp.ToolKit do
                archived settings deposit get share send inbox reply ack open low normal high urgent in_progress blocked done
                rejected obsolete claim document gap work publish skill_versions optional recommended required
                install report stable beta generic system external member custody proposed retired ok broken
-              handoff expiring reset_password key connection workflow skill_update),
+              handoff expiring reset_password key connection workflow skill_update case),
             &{&1, String.to_atom(&1)}
           )
 

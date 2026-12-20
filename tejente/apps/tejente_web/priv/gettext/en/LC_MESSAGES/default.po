@@ -8532,3 +8532,23 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Change the house rules of the network skill"
 msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Case resumed on phase %{phase}"
+msgstr ""
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Case stopped without advancing"
+msgstr ""
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stalled case"
+msgstr ""
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stuck cases"
+msgstr ""

@@ -6,6 +6,9 @@ defmodule Tejente.Knowledge.Cases.Domain.Case do
   `%{phase, visit, work_id, opened_at, closed_at, closed_by, outcome, branch, approved_by, approved_at}`.
   `phase` is that of the last step. `stalled` (`%{phase, reason, at}`) says that the next phase could not be
   given to anybody, so no work was created for it. `attachments` are `%{type, id, by, at}`.
+
+  An open case is stuck when it is stalled or the work of its phase was closed without advancing
+  (ADR-087): `stuck_phase/1` says so, for `case-resume` and `pending` alike.
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -84,6 +87,44 @@ defmodule Tejente.Knowledge.Cases.Domain.Case do
     do: match?(%{work_id: ^work_id, closed_at: nil}, List.last(steps))
 
   def current?(%__MODULE__{}, _work_id), do: false
+
+  @doc """
+  The phase a stuck case is resumed on, and since when it is stuck: the stalled one, else the one whose work
+  was closed. A case that is final or whose work is open cannot be resumed.
+  """
+  @spec stuck_phase(t()) :: {:ok, String.t(), DateTime.t()} | {:error, DomainError.t()}
+  def stuck_phase(%__MODULE__{state: :open, stalled: %{phase: phase, at: at}}),
+    do: {:ok, phase, at}
+
+  def stuck_phase(%__MODULE__{state: :open, phase: phase, steps: steps} = c) do
+    case List.last(steps) do
+      %{closed_at: %DateTime{} = at} -> {:ok, phase, at}
+      _ -> error(:invalid_transition, "Case #{c.id} is not stuck: the work of #{phase} is open")
+    end
+  end
+
+  def stuck_phase(%__MODULE__{} = c), do: closed(c)
+
+  @doc "The open work of the case when a resume opened it, else nil."
+  def resumed_work(%__MODULE__{state: :open, stalled: nil, steps: steps, history: history}) do
+    with %{closed_at: nil, work_id: id} <- List.last(steps),
+         true <- Enum.any?(history, &match?(%{kind: :resumed, detail: %{work_id: ^id}}, &1)) do
+      id
+    else
+      _ -> nil
+    end
+  end
+
+  def resumed_work(%__MODULE__{}), do: nil
+
+  @doc "A stuck case went back to work: `work_id` is the new visit of `phase` (`open_step/5` added it)."
+  def resume(%__MODULE__{} = c, phase, work_id, by, at),
+    do:
+      touch(
+        %{c | stalled: nil},
+        at,
+        entry(at, by, :resumed, %{phase: phase, work_id: work_id})
+      )
 
   @doc "Records how the work of the current phase was closed. `facts`: `outcome`, `branch`, `by`, `approved`."
   def close_step(%__MODULE__{} = c, work_id, facts, at) do

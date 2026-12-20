@@ -327,6 +327,9 @@ defmodule TejenteWeb.CasesLive do
   defp entry_text(%{kind: :stalled, detail: d}, _),
     do: gettext("Nobody to do phase %{phase}: the case is stalled", phase: d.phase)
 
+  defp entry_text(%{kind: :resumed, detail: d}, _),
+    do: gettext("Case resumed on phase %{phase}", phase: d.phase)
+
   defp entry_text(%{kind: :done}, _), do: gettext("Case finished")
 
   defp entry_text(%{kind: :cancelled, detail: d}, _),

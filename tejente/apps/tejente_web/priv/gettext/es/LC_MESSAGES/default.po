@@ -8532,3 +8532,23 @@ msgstr "De toda la red"
 #, elixir-autogen, elixir-format
 msgid "Change the house rules of the network skill"
 msgstr "Cambiar las normas de la casa de la skill de red"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Case resumed on phase %{phase}"
+msgstr "Caso reanudado en la fase %{phase}"
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Case stopped without advancing"
+msgstr "Caso detenido sin avanzar"
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stalled case"
+msgstr "Caso parado"
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stuck cases"
+msgstr "Casos atascados"

@@ -34,6 +34,7 @@ defmodule Tejente.Knowledge.Pending.Domain.Item do
           | :access
           | :pointer
           | :workflow
+          | :case
   @type urgency :: :blocks | :expires | :normal
   @type t :: %__MODULE__{}
 end

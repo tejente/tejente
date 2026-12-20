@@ -2639,3 +2639,39 @@ Audit: the version keeps who published it, its notes name the key, and `SkillVer
 
 No migration and no event payload changes: a refusal is deleted from its own table (ADR-085). A release that
 marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
+
+## ADR-087: A stuck case is resumed by hand, and `pending` lists it
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-064; ends the "no way on" consequence of ADR-081
+- **Context:** A case stays `open` with nothing to do when the next phase has nobody to do it (stalled) or its
+  phase work was closed `rejected` or `obsolete`. The only way on was `case-cancel`, which loses its history.
+
+### Decision
+
+- **`workflow case-resume`**, by who decides in the area (delegates included, the starter only if they do).
+  It opens a new visit of the stuck phase after checking its responsible again. Resuming is never automatic.
+- **One pure function says what is stuck** (`Case.stuck_phase/1`): an open case that is stalled, or whose last
+  step is closed. `case-resume` and `pending` use it. Every path that closes the current phase work records it
+  on the step (`work close`, a blocked exit); `case-cancel` ends the case.
+- **A second resume is not an error.** The history entry `resumed` keeps the work it opened; while that work is
+  the open one of the case, another request answers `already_resumed` and writes nothing. It is decided on the
+  case re-read under the area lock, so the unique key on case, phase and visit is never reached.
+- **The handoff goes after the transaction** and its request id is the caller's with `:resume`, so it never
+  collides with that of the `case-start` of the same request id.
+- **`pending` lists stuck cases** (type `case`, last in the order) to who decides in the area with a key that
+  reads workflows and works, as `case-get` asks. The handoff that told the owner of a stall stays an item of
+  its own.
+- **The fingerprint of a tray includes the types of the release**, so a tray built by another release is
+  built again instead of being served without the new type.
+
+### Consequences
+
+- No migration. `CaseResumed` is a new event with ids and the phase name.
+- **Earlier releases:** the codec creates atoms from stored names, so they load a case that holds `resumed`;
+  `case-get` returns the entry as it is, the panel shows it as a generic change, and closing the new work
+  advances as usual. A tray with a `case` item is not served by them (its fingerprint differs) and they can
+  read its type (`:case` exists in every release). During a rolling deploy both releases rebuild the trays of
+  the keys they serve; they are derived copies.
+- The case keeps its version and responsible: if a named person left for good, it can only be cancelled.
+

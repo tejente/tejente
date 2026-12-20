@@ -168,7 +168,8 @@ defmodule TejenteWeb.Mcp.PendingAcceptanceTest do
              "skill_update" => 0,
              "access" => 0,
              "pointer" => 0,
-             "workflow" => 0
+             "workflow" => 0,
+             "case" => 0
            }
 
     for group <- body["groups"], do: assert(group["total"] == 1)

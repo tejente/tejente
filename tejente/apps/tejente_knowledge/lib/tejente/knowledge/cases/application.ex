@@ -1,6 +1,6 @@
 defmodule Tejente.Knowledge.Cases.Application do
   @moduledoc """
-  Use cases of cases (ADR-081): start, search, get, attach, cancel and status, and `Closing`, what closing the
+  Use cases of cases (ADR-081, ADR-087): start, search, get, attach, cancel, resume and status, and `Closing`, what closing the
   work of a phase does (the port of the work domain).
   """
   use Boundary,

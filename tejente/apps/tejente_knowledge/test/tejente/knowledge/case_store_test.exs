@@ -2,14 +2,18 @@ defmodule Tejente.Knowledge.CaseStoreTest do
   @moduledoc "WF13, WF23 (ADR-081): cases and the link of a work to its case in PostgreSQL."
   use ExUnit.Case, async: false
 
+  alias Tejente.Knowledge.Cases.Application.{Resume, Start}
   alias Tejente.Knowledge.Cases.Domain.Case
   alias Tejente.Knowledge.Cases.Infrastructure.EctoCaseStore, as: Store
+  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.EctoUnitOfWork, as: Uow
   alias Tejente.Knowledge.Shared.Infrastructure.Sql
   alias Tejente.Knowledge.Test.Postgres
+  alias Tejente.Knowledge.Work.Application.Close
   alias Tejente.Knowledge.Work.Domain.Work
   alias Tejente.Knowledge.Work.Infrastructure.EctoWorkStore, as: Works
+  alias Tejente.Knowledge.Workflows.Application.Propose
 
   @moduletag :postgres
 
@@ -74,6 +78,76 @@ defmodule Tejente.Knowledge.CaseStoreTest do
       Sql.rows("SELECT data FROM knowledge.work_items WHERE network_id = $1", ["acme"])
 
     assert Enum.all?(Work.detached_fields(), &(not is_map_key(data["f"], Atom.to_string(&1))))
+  end
+
+  test "WF35 two resumes at the same time leave one work in PostgreSQL" do
+    w = Postgres.world()
+    started = stopped_case(w)
+
+    results =
+      1..4
+      |> Task.async_stream(
+        fn n ->
+          {:ok, result} =
+            Resume.run(
+              w.d,
+              "marta",
+              %{request_id: "resume-#{n}", id: started.case_id},
+              key("marta")
+            )
+
+          result
+        end,
+        max_concurrency: 4,
+        timeout: 30_000
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    assert [resumed] = Enum.reject(results, & &1[:already_resumed])
+    assert [work_id] = results |> Enum.map(& &1.work_id) |> Enum.uniq()
+    assert work_id == resumed.work_id
+    assert length(Works.list(w.d.scope, %{})) == 2
+
+    assert [:resumed] =
+             for(%{kind: :resumed = k} <- Store.get(w.d.scope, started.case_id).history, do: k)
+
+    assert [_] =
+             w.d.scope |> w.d.handoffs.list() |> Enum.filter(&(&1.anchor.id == work_id))
+  end
+
+  defp key(id), do: %{key: id, key_id: id, available: [id]}
+
+  # a case of `projects` whose only work was closed `rejected`, over the Ecto stores
+  defp stopped_case(w) do
+    {:ok, created} =
+      Propose.run(w.d, "pedro", %{
+        request_id: "propose-1",
+        area: "projects",
+        name: "Proposals",
+        phases: [
+          %{name: "Draft", responsible: %{person: "pedro"}, closes: "c", work_title: "Draft"}
+        ]
+      })
+
+    {:ok, %{results: [%{ok: true}]}} =
+      Decide.run(w.d, "marta", %{
+        request_id: "approve-1",
+        ids: [created.version_id],
+        action: :approve
+      })
+
+    {:ok, started} =
+      Start.run(w.d, "marta", %{request_id: "start-1", area: "projects", name: "Acme"})
+
+    {:ok, _} =
+      Close.run(
+        w.d,
+        "pedro",
+        %{request_id: "close-1", id: started.work_id, outcome: :rejected, reason: "No."},
+        key("pedro")
+      )
+
+    started
   end
 
   test "WF26 the timing of a phase work comes back beside it" do

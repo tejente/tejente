@@ -2,7 +2,7 @@
 id: SPRINT-064
 title: Resume a stuck workflow case
 slug: resume-stalled-workflow-cases
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-063]
@@ -119,3 +119,9 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-20T13:17:22+01:00
 - Branch: sprint/sprint-064-resume-stalled-workflow-cases
+- Executor agent: sprint-executor
+- Commits: 3c472d3 (spec, ADR-087), bbe3b57 (use case), db3ad49 (MCP, pending, panel)
+- Verification: `TEST_DB_SUFFIX=_s064 scripts/verify.sh` — `verify: all green (272s)`
+- Notes: the `case` source of `pending` also asks for `knowledge.work.read` (as `case-get`); `test/fixtures/events` of `tejente_knowledge` is new (the web one is compared as a whole by `AR9`).
+- PR: https://github.com/tejente/tejente/pull/11
+- End: 2026-12-20T13:37:25+01:00

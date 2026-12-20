@@ -126,6 +126,7 @@ defmodule TejenteWeb.TodayLive do
   defp where(network, {:gap, _id}), do: "/n/#{network}?tipo=sin-respuesta"
   defp where(network, {:skill, _id}), do: "/n/#{network}/skills"
   defp where(network, {:access_request, _id}), do: "/n/#{network}"
+  defp where(network, {:case, id}), do: "/n/#{network}/cases/#{id}"
   defp where(network, {:area, _id}), do: "/n/#{network}/explore"
 
   defp heading(:decision), do: gettext("Decisions")
@@ -138,6 +139,7 @@ defmodule TejenteWeb.TodayLive do
   defp heading(:access), do: gettext("Access requests")
   defp heading(:pointer), do: gettext("Pointers")
   defp heading(:workflow), do: gettext("Workflows")
+  defp heading(:case), do: gettext("Stuck cases")
 
   defp name(names, id), do: Map.get(names, id, id)
 
@@ -156,6 +158,8 @@ defmodule TejenteWeb.TodayLive do
   defp title(%{label: :pointer_stale}, _), do: gettext("Pointer not verified in time")
   defp title(%{label: :workflow_proposal}, _), do: gettext("Workflow proposal")
   defp title(%{label: :workflow_change}, _), do: gettext("Change of workflow")
+  defp title(%{label: :case_stalled}, _), do: gettext("Stalled case")
+  defp title(%{label: :case_stopped}, _), do: gettext("Case stopped without advancing")
 
   defp title(%{label: :handoff, by: by}, names),
     do: gettext("Handoff from %{name}", name: name(names, by))

@@ -6,10 +6,10 @@ defmodule TejenteWeb.Mcp.Workflow do
   see a version that is not approved and the rules of the phases stay in the use cases. Approving or rejecting
   a version is not here: it is `decide`, with the id of the version (`wfv_…`).
 
-  The `case-*` actions and `status` (ADR-081) run `Tejente.Knowledge.Cases`: they also show or create works, so
+  The `case-*` actions and `status` (ADR-081, ADR-087) run `Tejente.Knowledge.Cases`: they also show or create works, so
   they need `knowledge.work.read` or `knowledge.work.write` besides `knowledge.workflow.read`.
   """
-  alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Search, Start, Status}
+  alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Resume, Search, Start, Status}
   alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
   alias Tejente.Knowledge.Shared.Application.Permissions
 
@@ -34,6 +34,7 @@ defmodule TejenteWeb.Mcp.Workflow do
     "case-start" => {Start, [@read, @work_write], true, ["requestId", "name"]},
     "case-attach" => {Attach, [@read, @work_write], true, ["requestId", "id", "target"]},
     "case-cancel" => {Cancel, [@read, @work_write], true, ["requestId", "id", "reason"]},
+    "case-resume" => {Resume, [@read, @work_write], true, ["requestId", "id"]},
     "case-get" => {CaseGet, [@read, @work_read], false, ["id"]},
     "case-search" => {Search, [@read, @work_read], false, []},
     "status" => {Status, [@read, @work_read], false, []}
@@ -63,7 +64,7 @@ defmodule TejenteWeb.Mcp.Workflow do
           session,
           "invalid_input",
           ~s(workflow has no action "#{action}": action is list, get, create, update, archive, ) <>
-            "case-start, case-search, case-get, case-attach, case-cancel or status."
+            "case-start, case-search, case-get, case-attach, case-resume, case-cancel or status."
         )
     end
   end
@@ -89,9 +90,9 @@ defmodule TejenteWeb.Mcp.Workflow do
     end
   end
 
-  # the handoff of the first work goes out as the calling key
-  defp run(session, Start),
-    do: fn d, actor, cmd -> readable(Start.run(d, actor, cmd, Handoff.options(session))) end
+  # the handoff of the work they open goes out as the calling key
+  defp run(session, use_case) when use_case in [Start, Resume],
+    do: fn d, actor, cmd -> readable(use_case.run(d, actor, cmd, Handoff.options(session))) end
 
   defp run(_session, use_case), do: &use_case.run/3
 
@@ -105,7 +106,8 @@ defmodule TejenteWeb.Mcp.Workflow do
     {:ok, %{result | handoffs: handoffs}}
   end
 
-  defp readable(error), do: error
+  # an error, or a case already resumed, which sends no handoff
+  defp readable(other), do: other
 
   defp dispatch(args, session, name, {use_case, permission, write?, required}) do
     case Enum.reject(required, &Map.has_key?(args, &1)) do

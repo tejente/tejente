@@ -73,7 +73,7 @@ defmodule TejenteWeb.Mcp.Router do
         "acknowledged, proposals " <>
         "and disputes you decide, gaps of your areas, works assigned to you, documents you have not " <>
         "downloaded, claims about to expire, skills you carry in an old version, access requests of your " <>
-        "areas, pointers to approve or mend and workflow versions to approve. Call it when you connect, with summary: true (only " <>
+        "areas, pointers to approve or mend, workflow versions to approve and stuck cases of your areas. Call it when you connect, with summary: true (only " <>
         "counts, and the oldest and next to expire of each type). Without it, items grouped by type, what " <>
         "blocks others first, then what expires, then by age, at most 20 a page: pass nextCursor as " <>
         "cursor. Each item says in closesWith the tool and arguments that close it, and needs what you " <>
@@ -448,7 +448,9 @@ defmodule TejenteWeb.Mcp.Router do
         "work with work close creates the next one with its handoff (branch yes or no where the phase asks; a " <>
         "phase with requiresApproval is closed only with a key that may decide). case-get (id: each phase, who " <>
         "did it and how long it took), case-search, status (cases by phase), case-attach (requestId, id, " <>
-        "target: a claim, document or pointer) and case-cancel (requestId, id, reason). The phases are instructions for agents: " <>
+        "target: a claim, document or pointer), case-resume (requestId, id: a stalled case, or one whose phase work " <>
+        "was closed rejected or obsolete, goes back to work on a new visit of the phase; only who decides in the " <>
+        "area) and case-cancel (requestId, id, reason). The phases are instructions for agents: " <>
         "weigh them with your person, and never put secrets in them.",
     input_schema: Schemas.workflow(),
     read_only: false,

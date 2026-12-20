@@ -1089,7 +1089,8 @@ defmodule TejenteWeb.Mcp.Schemas do
       %{
         action:
           enum(
-            ~w(create get list update archive case-start case-get case-search status case-attach case-cancel)
+            ~w(create get list update archive case-start case-get case-search status case-attach case-resume
+               case-cancel)
           ),
         requestId: request_id(),
         id: Map.put(id(), :description, "get, update, archive: the workflow, workflow_<id>."),
@@ -1181,9 +1182,9 @@ defmodule TejenteWeb.Mcp.Schemas do
       types:
         list(
           enum(
-            ~w(decision handoff expiring gap work document skill_update access pointer workflow)
+            ~w(decision handoff expiring gap work document skill_update access pointer workflow case)
           ),
-          10
+          11
         ),
       area: id(),
       limit: int(1, 20),

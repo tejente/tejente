@@ -381,7 +381,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "Close an item with the tool in its closesWith, adding what needs lists (requestId is yours); pending never runs it.",
         "otherActions are the other ways to close it; reject and archive also need reason.",
         "A work with its assignment handoff is one item: acknowledging the handoff starts the work.",
-        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas. workflow: workflow versions of your areas.",
+        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas. workflow: workflow versions of your areas. case: stuck cases of your areas, resumed or cancelled with workflow.",
         "The notice the network sent about an outdated skill or a broken pointer is the same item, not a second one.",
         "Each type needs the permission of what it lists; one your key lacks is not listed or counted."
       ],
@@ -870,6 +870,13 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           }
         ),
         act(
+          "case-resume",
+          "Who decides in the area puts a stuck case back to work (stalled, or its phase work closed rejected or obsolete): a new work for the phase, with its handoff.",
+          ~w(action requestId id),
+          [],
+          %{"action" => "case-resume", "requestId" => @rid, "id" => "case_<id>"}
+        ),
+        act(
           "case-cancel",
           "Who started the case or the owner of the area ends it, with a reason: its open works are closed.",
           ~w(action requestId id reason),
@@ -895,8 +902,9 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
         "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
         "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
-        "If the next responsible cannot see the area, the case is stalled and the owner of the area is told: it can only be cancelled.",
-        "case-start, case-attach and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
+        "If the next responsible cannot see the area, the case is stalled and the owner of the area is told.",
+        "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, the case can only be cancelled.",
+        "case-start, case-attach, case-resume and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
       ],
       errors: [
         {"Approving with workflow", "The owner uses decide with ids [\"wfv_<id>\"]."},
