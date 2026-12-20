@@ -28,10 +28,10 @@ defmodule Tejente.Knowledge.Ingest.Infrastructure.EctoImportJobStore do
   end
 
   @impl true
-  def recent(scope, limit) do
+  def all(scope) do
     Sql.objects(
-      "SELECT data FROM knowledge.import_jobs WHERE network_id = $1 ORDER BY seq DESC LIMIT $2",
-      [Sql.network(scope), limit]
+      "SELECT data FROM knowledge.import_jobs WHERE network_id = $1 ORDER BY seq DESC",
+      [Sql.network(scope)]
     )
   end
 
