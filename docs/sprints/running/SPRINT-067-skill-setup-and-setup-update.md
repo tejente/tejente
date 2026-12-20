@@ -2,7 +2,7 @@
 id: SPRINT-067
 title: "Network skill 3/4: skill setup and setup-update"
 slug: skill-setup-and-setup-update
-status: queue
+status: running
 priority: 68
 created_at: 2026-12-20
 depends_on: [SPRINT-066]
@@ -99,3 +99,5 @@ Manual: on a simulation network, `skill setup`, verify the hash, `report`, then 
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T11:42:27+01:00
+- Branch: sprint/sprint-067-skill-setup-and-setup-update
