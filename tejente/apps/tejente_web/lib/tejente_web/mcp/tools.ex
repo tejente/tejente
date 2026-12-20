@@ -4,7 +4,6 @@ defmodule TejenteWeb.Mcp.Tools do
   run as the member of the network of the endpoint. See `ToolKit` for what surrounds the call.
   Declared in `TejenteWeb.Mcp.Router`; the function of a tool is named like it.
   """
-  alias TejenteWeb.CustodyLimits
   alias Tejente.Knowledge.Claims.Application.{Decide, MoveClaim, Propose}
   alias Tejente.Knowledge.Disputes.Application.Dispute
   alias Tejente.Knowledge.Documents.Application.PendingDocuments
@@ -20,6 +19,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias Tejente.Knowledge.Shared.Infrastructure.NoLlm
   alias Tejente.Knowledge.Skills.Application.DiscoverSetup
   alias Tejente.Knowledge.Subscriptions.Application.{ListAreas, ListSubscriptions, Subscribe}
+  alias TejenteWeb.CustodyLimits
   alias TejenteWeb.Mcp.Access
   alias TejenteWeb.Mcp.AdminLog
   alias TejenteWeb.Mcp.AgentKey
