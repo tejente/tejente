@@ -2,7 +2,7 @@
 id: SPRINT-070
 title: Lists up to 100 per page, with total and nextCursor
 slug: list-pages-up-to-100
-status: running
+status: done
 priority: 40
 created_at: 2026-12-20
 depends_on: []
@@ -117,3 +117,5 @@ scripts/verify.sh
 - Merge (commit): pending (orchestrator)
 - End: 2026-12-20T15:53:50+0100 (executor; verify green, 265s)
 - Notes / blockers: no blockers. One usage-limit pause, resumed. Spec ids PG1-PG6 and ADR-089. FD5 changes over MCP: `custody list` now answers `total`. `handoff inbox page` added to the grant-trace exemption of NL6 (same read as `handoff inbox`). Network skill core not changed. No migration.
+- PR: https://github.com/tejente/tejente/pull/13
+- End: 2026-12-20T16:03:23+01:00
