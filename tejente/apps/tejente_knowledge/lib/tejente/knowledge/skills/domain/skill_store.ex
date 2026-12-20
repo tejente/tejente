@@ -74,4 +74,12 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillStore do
 
   @doc "Stores or replaces the refusal (one per skill and agent)."
   @callback save_refusal(Tx.t(), refusal()) :: :ok
+
+  @doc "Removes the refusal of one agent, if any (SS20)."
+  @callback delete_refusal(
+              Tx.t(),
+              skill_id :: String.t(),
+              actor :: String.t(),
+              key_id :: String.t()
+            ) :: :ok
 end

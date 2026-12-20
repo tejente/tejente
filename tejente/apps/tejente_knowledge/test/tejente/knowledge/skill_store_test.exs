@@ -199,6 +199,28 @@ defmodule Tejente.Knowledge.SkillStoreTest do
     assert Store.get_refusal(Scope.new("globex"), "skill_1", "ana", "key_1") == nil
   end
 
+  test "SS20 removing a refusal takes only that agent's, of that network" do
+    acme = Scope.new("acme")
+    at = ~U[2026-12-20 10:00:00.000000Z]
+    refusal = %{skill_id: "skill_1", actor: "ana", key_id: "key_1", core: 1, at: at}
+    other = %{refusal | key_id: "key_2"}
+
+    for r <- [refusal, other],
+        do: Uow.in_area(acme, "_network", &Store.save_refusal(&1, r))
+
+    Uow.in_area(
+      Scope.new("globex"),
+      "_network",
+      &Store.delete_refusal(&1, "skill_1", "ana", "key_1")
+    )
+
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_1") == refusal
+
+    Uow.in_area(acme, "_network", &Store.delete_refusal(&1, "skill_1", "ana", "key_1"))
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_1") == nil
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_2") == other
+  end
+
   defp stored_fields(network, id) do
     %{rows: [[data]]} =
       Repo.query!("SELECT data FROM knowledge.skills WHERE network_id = $1 AND id = $2", [

@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Skills.Domain.NetworkSkill do
   filled, plus the house rules of the network. Pure; the template is embedded when compiling.
 
   `core/0` numbers the template: a new template takes a new number, so a release can tell that it changed.
-  `important?/1` marks a core an agent that declined the skill should be offered again (SPRINT-068).
+  `important?/1` marks a core an agent that declined the skill should be offered again (SS20).
   """
   alias Tejente.Knowledge.Skills.Domain.SkillVersion
 
@@ -29,6 +29,14 @@ defmodule Tejente.Knowledge.Skills.Domain.NetworkSkill do
   @doc "Whether the core `number` is one to offer again to an agent that declined the skill."
   @spec important?(integer()) :: boolean()
   def important?(number), do: match?(%{^number => %{important: true}}, @cores)
+
+  @doc """
+  Whether an agent that declined the core `refused` is offered the skill again now that `offered` is (SS20):
+  an important core is newer than the refused one and not newer than the offered one.
+  """
+  @spec reoffer?(integer(), integer(), (integer() -> boolean())) :: boolean()
+  def reoffer?(refused, offered, important? \\ &important?/1),
+    do: offered > refused and Enum.any?((refused + 1)..offered, important?)
 
   @doc """
   The name of the skill of network `network_id`: `<id>-net`, or `<id>-net-2` (then 3…) when an area skill

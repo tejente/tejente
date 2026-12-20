@@ -1074,6 +1074,13 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
     Env.update_db(tx, &%{&1 | skill_refusals: OMap.put(&1.skill_refusals, key, refusal)})
     :ok
   end
+
+  @impl true
+  def delete_refusal(tx, skill_id, actor, key_id) do
+    key = {skill_id, actor, key_id}
+    Env.update_db(tx, &%{&1 | skill_refusals: OMap.delete(&1.skill_refusals, key)})
+    :ok
+  end
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
