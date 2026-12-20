@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.CasesTest do
 
   import Tejente.Knowledge.Test.Fixture, only: [req: 0]
 
-  alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Get, Search, Start, Status}
+  alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Get, Resume, Search, Start, Status}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Handoffs.Application.Acknowledge
   alias Tejente.Knowledge.Pending.Application.Pending
@@ -650,6 +650,304 @@ defmodule Tejente.Knowledge.CasesTest do
 
       assert {:ok, _} =
                Cancel.run(w.d, "marta", %{request_id: req(), id: started.case_id, reason: "Stop."})
+    end
+  end
+
+  # ── case-resume (SPRINT-064) ────────────────────────────────────────────────
+
+  defp resume(w, who, id, request_id \\ nil),
+    do: Resume.run(w.d, who, %{request_id: request_id || req(), id: id}, key(who))
+
+  defp resume!(w, who, id, request_id \\ nil) do
+    {:ok, result} = resume(w, who, id, request_id)
+    result
+  end
+
+  defp member(w, id), do: Env.net(w.d.scope).actors[id]
+
+  defp leaves(w, id),
+    do: Env.update_net(w.d.scope, fn net -> update_in(net.actors, &Map.delete(&1, id)) end)
+
+  defp returns(w, actor),
+    do: Env.update_net(w.d.scope, fn net -> put_in(net.actors[actor.id], actor) end)
+
+  # Draft done while the responsible of Review is gone: the case is stalled on it
+  defp stalled(w) do
+    workflow!(w, phases(%{person: "lead2"}))
+    started = start!(w)
+    gone = member(w, "lead2")
+    leaves(w, "lead2")
+    close!(w, "pedro", started.work_id)
+    {started, gone}
+  end
+
+  # the work of Draft closed without advancing
+  defp stopped(w, outcome \\ :rejected) do
+    workflow!(w)
+    started = start!(w)
+    close!(w, "pedro", started.work_id, %{outcome: outcome})
+    started
+  end
+
+  # everything a refusal must leave alone
+  defp snapshot(w) do
+    {Enum.sort_by(works(w), & &1.id), w.d.cases.list(w.d.scope, %{}),
+     w.d.scope |> w.d.handoffs.list() |> Enum.sort_by(& &1.id)}
+  end
+
+  describe "case-resume of a stalled case" do
+    test "WF33 opens the stalled phase once its responsible sees the area" do
+      w = world()
+      {started, gone} = stalled(w)
+      returns(w, gone)
+
+      resumed = resume!(w, "marta", started.case_id)
+
+      assert %{phase: "Review", work_id: work_id, handoffs: [%{to: "lead2", status: :sent}]} =
+               resumed
+
+      assert resumed.case_id == started.case_id
+      refute resumed[:already_resumed]
+      assert [%{to: "lead2", sender: "marta"}] = handoffs(w, work_id)
+      assert %{phase: "Review", visit: 1, assignees: ["lead2"]} = work!(w, "lead2", work_id)
+      assert length(works(w)) == 2
+
+      found = case!(w, "marta", started.case_id)
+      assert %{state: :open, phase: "Review"} = found
+      refute found[:stalled]
+
+      assert %{kind: :resumed, by: "marta", detail: %{phase: "Review", work_id: ^work_id}} =
+               List.last(found.history)
+    end
+
+    test "WF33 also after a stall coming from a blocked exit" do
+      w = world()
+
+      workflow!(w, [
+        %{
+          name: "Ask",
+          responsible: %{agent_of: "pedro"},
+          closes: "c",
+          work_title: "Ask {case}",
+          blocked_exit: "Rescue",
+          next: "Rescue"
+        },
+        %{name: "Rescue", responsible: %{person: "lead2"}, closes: "c", work_title: "t"}
+      ])
+
+      started = start!(w)
+      gone = member(w, "lead2")
+      leaves(w, "lead2")
+      {:ok, _} = take(w, "pedro", started.work_id)
+
+      {:ok, _} =
+        Works.Update.run(
+          w.d,
+          "pedro",
+          %{request_id: req(), id: started.work_id, state: :blocked, reason: "No data."},
+          key("pedro")
+        )
+
+      assert case!(w, "marta", started.case_id).stalled.phase == "Rescue"
+      returns(w, gone)
+
+      assert %{phase: "Rescue", handoffs: [%{to: "lead2", status: :sent}]} =
+               resume!(w, "marta", started.case_id)
+
+      refute case!(w, "marta", started.case_id)[:stalled]
+      assert length(works(w)) == 2
+    end
+  end
+
+  test "WF33 the event of a resume carries the ids and the phase name, as frozen" do
+    w = world()
+    started = stopped(w)
+    %{work_id: work_id} = resume!(w, "marta", started.case_id)
+
+    assert [event] =
+             for(
+               %{event: %{type: "CaseResumed"} = e} <- w.d.events.read_after(w.d.scope, 0, 500),
+               do: e
+             )
+
+    assert event.stream == "case:#{started.case_id}"
+    assert event.area == "projects"
+    assert %{phase: "Draft", work_id: ^work_id} = event.data
+
+    frozen =
+      Path.join(__DIR__, "../../fixtures/events/knowledge.case_resumed.json")
+      |> File.read!()
+      |> JSON.decode!()
+
+    # `via` and `viaId` (the key that acted) are on the events of every module
+    keys = event.data |> Map.drop([:via, :via_id, :human]) |> Map.keys()
+    assert Enum.sort(Enum.map(keys, &Atom.to_string/1)) == frozen["data"]
+  end
+
+  describe "case-resume of a case closed without advancing" do
+    test "WF34 opens the same phase again and closing it done advances" do
+      for outcome <- [:rejected, :obsolete] do
+        w = world()
+        started = stopped(w, outcome)
+
+        assert %{phase: "Draft", work_id: work_id} = resume!(w, "marta", started.case_id)
+        refute work_id == started.work_id
+        assert %{phase: "Draft", visit: 2} = work!(w, "pedro", work_id)
+
+        assert %{case: %{phase: "Review", next_work_id: _}} = close!(w, "pedro", work_id)
+      end
+    end
+  end
+
+  describe "case-resume refusals and repeats" do
+    test "WF35 a done or cancelled case and one with its work open are refused" do
+      w = world()
+
+      workflow!(w, [
+        %{name: "Only", responsible: %{agent_of: "pedro"}, closes: "c", work_title: "t"}
+      ])
+
+      open = start!(w)
+      done = start!(w)
+      close!(w, "pedro", done.work_id)
+      cancelled = start!(w)
+
+      {:ok, _} =
+        Cancel.run(w.d, "marta", %{request_id: req(), id: cancelled.case_id, reason: "Stop."})
+
+      before = snapshot(w)
+
+      for started <- [open, done, cancelled] do
+        assert {:error, %{code: :invalid_transition}} = resume(w, "marta", started.case_id)
+      end
+
+      assert snapshot(w) == before
+    end
+
+    test "WF35 while the responsible is unavailable it is refused, naming phase and reason" do
+      w = world()
+      {started, _gone} = stalled(w)
+      before = snapshot(w)
+
+      assert {:error, %{code: :responsible_unavailable, message: message}} =
+               resume(w, "marta", started.case_id)
+
+      assert message =~ "Review"
+      assert message =~ "lead2 is not a person of this network"
+      assert snapshot(w) == before
+    end
+
+    test "WF35 only who decides in the area resumes, a delegate included; not the starter" do
+      w = world()
+      workflow!(w)
+      started = start!(w, "pedro")
+      close!(w, "pedro", started.work_id, %{outcome: :rejected})
+      before = snapshot(w)
+
+      assert {:error, %{code: :forbidden}} = resume(w, "pedro", started.case_id)
+      assert snapshot(w) == before
+
+      delegate = %{to: "ana", actions: ["approve"]}
+
+      Env.update_net(w.d.scope, fn net ->
+        update_in(net.areas["projects"].policy.delegations, &[delegate | &1])
+      end)
+
+      assert {:ok, %{phase: "Draft"}} = resume(w, "ana", started.case_id)
+    end
+
+    test "WF35 who does not see the area gets not_found" do
+      w = world()
+
+      {:ok, created} =
+        Propose.run(w.d, "marta", %{
+          request_id: req(),
+          area: "secret",
+          name: "Hidden",
+          phases: [
+            %{name: "Draft", responsible: %{person: "marta"}, closes: "c", work_title: "t"}
+          ]
+        })
+
+      approve!(w, created.version_id)
+
+      {:ok, started} =
+        Start.run(w.d, "marta", %{request_id: req(), area: "secret", name: "Takeover"})
+
+      close!(w, "marta", started.work_id, %{outcome: :obsolete})
+      before = snapshot(w)
+
+      assert {:error, %{code: :not_found}} = resume(w, "pedro", started.case_id)
+      assert {:error, %{code: :not_found}} = resume(w, "pedro", "case_missing")
+      assert snapshot(w) == before
+    end
+
+    test "WF35 a repeated request answers the same and sends once the handoff that failed" do
+      w = world()
+      started = stopped(w)
+      request = req()
+      muted = %{w | d: %{w.d | config: %{w.d.config | handoff_per_hour: 0}}}
+
+      first = resume!(muted, "marta", started.case_id, request)
+      assert [%{to: "pedro", status: {:failed, :rate_limited}}] = first.handoffs
+      assert handoffs(w, first.work_id) == []
+
+      second = resume!(w, "marta", started.case_id, request)
+      third = resume!(w, "marta", started.case_id, request)
+
+      for again <- [second, third] do
+        assert Map.drop(again, [:handoffs]) == Map.drop(first, [:handoffs])
+        assert [%{to: "pedro", status: :sent}] = again.handoffs
+      end
+
+      assert [_] = handoffs(w, first.work_id)
+      assert length(works(w)) == 2
+    end
+
+    test "WF35 another request after a resume answers already_resumed and writes nothing" do
+      w = world()
+      started = stopped(w)
+      first = resume!(w, "marta", started.case_id)
+      before = snapshot(w)
+
+      assert resume!(w, "marta", started.case_id) == %{
+               already_resumed: true,
+               case_id: started.case_id,
+               work_id: first.work_id,
+               phase: "Draft"
+             }
+
+      assert snapshot(w) == before
+    end
+
+    test "WF35 resumes at the same time open one work" do
+      for _ <- 1..5 do
+        w = world()
+        started = stopped(w)
+
+        results =
+          1..4
+          |> Task.async_stream(fn _ -> resume!(w, "marta", started.case_id) end,
+            max_concurrency: 4
+          )
+          |> Enum.map(fn {:ok, result} -> result end)
+
+        assert [_] = Enum.reject(results, & &1[:already_resumed])
+        assert [_] = results |> Enum.map(& &1.work_id) |> Enum.uniq()
+        assert length(works(w)) == 2
+        assert [_] = handoffs(w, hd(results).work_id)
+      end
+    end
+
+    test "WF35 once the resumed work is closed without advancing it can be resumed again" do
+      w = world()
+      started = stopped(w)
+      first = resume!(w, "marta", started.case_id)
+      close!(w, "pedro", first.work_id, %{outcome: :obsolete})
+
+      second = resume!(w, "marta", started.case_id)
+      refute second[:already_resumed]
+      assert %{visit: 3} = work!(w, "pedro", second.work_id)
     end
   end
 
