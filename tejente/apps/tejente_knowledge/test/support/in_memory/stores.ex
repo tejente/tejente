@@ -386,8 +386,8 @@ defmodule Tejente.Knowledge.Test.InMemory.ImportJobStore do
       Env.db(scope).imports |> OMap.values() |> Enum.filter(&(&1.status in [:pending, :running]))
 
   @impl true
-  def recent(scope, limit),
-    do: Env.db(scope).imports |> OMap.values() |> Enum.reverse() |> Enum.take(limit)
+  def all(scope),
+    do: Env.db(scope).imports |> OMap.values() |> Enum.reverse()
 
   @impl true
   def save(tx, job), do: Env.update_db(tx, &%{&1 | imports: OMap.put(&1.imports, job.id, job)})

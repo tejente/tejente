@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   `cmd`: `areas`, `states`, `assignee` (`"me"` or an actor id), `author`, `priority`, `text` (the words of
   the title and the description, ignoring case and accents), `due_before`, `link` (the id of what it links
   to), `phase` (WK23: the works of that phase of a case, the whole name ignoring case and accents),
-  `limit` (1–20, default 20) and `cursor`.
+  `limit` (1–100, default 20) and `cursor`.
 
   Returns `{:ok, %{works, total, next_cursor}}`: `total` counts everything that matches, `next_cursor` is
   there while there is more. The cursor holds the sort key of the last work shown, so works created or
@@ -22,7 +22,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   alias Tejente.Knowledge.Work.Domain.Work
 
   @default 20
-  @max 20
+  @max 100
   @sorts [:created, :due]
   # Sorts after any real instant: what has no date goes last.
   @never 9_999_999_999_999_999

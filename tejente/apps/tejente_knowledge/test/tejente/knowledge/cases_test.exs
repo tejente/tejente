@@ -952,6 +952,30 @@ defmodule Tejente.Knowledge.CasesTest do
   end
 
   describe "search and status" do
+    test "PG1 PG2 case-search takes up to 100, 20 by default, and walks them all" do
+      w = world()
+      workflow!(w)
+      ids = for n <- 1..101, do: start!(w, "marta", "Client #{n}").case_id
+
+      assert {:ok, %{cases: page}} = Search.run(w.d, "pedro", %{})
+      assert length(page) == 20
+
+      assert {:ok, %{total: 101, cases: first, next_cursor: cursor}} =
+               Search.run(w.d, "pedro", %{limit: 100})
+
+      assert length(first) == 100
+
+      assert {:ok, %{cases: rest, next_cursor: nil}} =
+               Search.run(w.d, "pedro", %{limit: 100, cursor: cursor})
+
+      assert Enum.sort(Enum.map(first ++ rest, & &1.id)) == Enum.sort(ids)
+
+      for bad <- [0, 101] do
+        assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+                 Search.run(w.d, "pedro", %{limit: bad})
+      end
+    end
+
     test "WF21 lists, pages and counts the cases by phase" do
       w = world()
       created = workflow!(w)

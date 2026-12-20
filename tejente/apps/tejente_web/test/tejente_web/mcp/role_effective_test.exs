@@ -267,7 +267,7 @@ defmodule TejenteWeb.Mcp.RoleEffectiveTest do
     assert text =~ "no active role includes it"
   end
 
-  test "effective pages areas with limit up to 20, nextCursor and total", %{mcp: mcp} do
+  test "effective pages areas with limit up to 100, nextCursor and total", %{mcp: mcp} do
     first = ok(role(mcp, "admin", %{"action" => "effective", "actorId" => "luis"}))
 
     # the network has four areas
@@ -292,8 +292,8 @@ defmodule TejenteWeb.Mcp.RoleEffectiveTest do
     assert %{"total" => 4, "areas" => [_, _]} = rest
     refute Map.has_key?(rest, "nextCursor")
 
-    assert length(ok(role(mcp, "admin", %{"action" => "effective", "limit" => 500}))["areas"]) <=
-             20
+    assert %{error?: true, body: %{"error" => %{"message" => "limit must be between 1 and 100"}}} =
+             role(mcp, "admin", %{"action" => "effective", "limit" => 500})
   end
 
   test "an agent key cannot ask about another member", %{network: network, port: port} do

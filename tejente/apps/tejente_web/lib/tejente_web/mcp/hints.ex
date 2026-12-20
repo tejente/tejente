@@ -325,7 +325,7 @@ defmodule TejenteWeb.Mcp.Hints do
     },
     admin_log: %{
       "action" => "action is list; the log cannot be written, edited or deleted",
-      "limit" => "limit is 1 to 20",
+      "limit" => "limit is 1 to 100",
       "event" =>
         "event is one of the names the log shows, such as member.removed or role.assigned"
     },

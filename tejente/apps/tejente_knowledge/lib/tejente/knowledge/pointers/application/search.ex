@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
   by state and health, in pages.
 
   `cmd`: `area` or `areas`, `state` (`proposed`, `active`, `retired` or `rejected`), `health` (`ok`, `broken` or `stale`: only active ones have it), `name` (every word is in the
-  name), `text` (every word is in the name or the description), `limit` (1–20, default 20) and `cursor`. Words are
+  name), `text` (every word is in the name or the description), `limit` (1–100, default 20) and `cursor`. Words are
   compared ignoring case, accents and punctuation.
 
   Returns `{:ok, %{pointers, total, next_cursor}}`: `total` counts everything that matches, `next_cursor` is there
@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 20
-  @max 20
+  @max 100
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),

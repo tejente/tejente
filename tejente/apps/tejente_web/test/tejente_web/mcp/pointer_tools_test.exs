@@ -381,7 +381,7 @@ defmodule TejenteWeb.Mcp.PointerToolsTest do
       assert %{error?: false, body: %{"pointers" => [_], "total" => 21}} =
                call.("ana", %{"action" => "search", "cursor" => cursor})
 
-      assert %{error?: true} = call.("ana", %{"action" => "search", "limit" => 21})
+      assert %{error?: true} = call.("ana", %{"action" => "search", "limit" => 101})
     end
   end
 

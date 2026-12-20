@@ -33,6 +33,36 @@ defmodule Tejente.Knowledge.ListImportsTest do
     assert {:ok, %{imports: []}} = ListImports.run(w.d, "pedro")
   end
 
+  test "PG1 PG2 PG4 takes up to 100, 10 by default, and walks them all with their total" do
+    w = setup()
+    sent = for n <- 1..205, do: send_doc(w, "ana", "building-solutions", "d#{n}")
+
+    assert {:ok, %{imports: page}} = ListImports.run(w.d, "ana")
+    assert length(page) == 10
+
+    walk = fn walk, cursor, acc ->
+      cmd = if cursor, do: %{limit: 100, cursor: cursor}, else: %{limit: 100}
+      {:ok, %{total: 205, imports: jobs} = result} = ListImports.run(w.d, "ana", cmd)
+      acc = acc ++ Enum.map(jobs, & &1.id)
+
+      case result[:next_cursor] do
+        nil -> acc
+        next -> walk.(walk, next, acc)
+      end
+    end
+
+    seen = walk.(walk, nil, [])
+    assert length(seen) == 205
+    assert Enum.sort(seen) == Enum.sort(sent)
+
+    for bad <- [0, 101] do
+      assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+               ListImports.run(w.d, "ana", %{limit: bad})
+    end
+
+    assert {:error, %{code: :invalid_cursor}} = ListImports.run(w.d, "ana", %{cursor: "nope"})
+  end
+
   test "WB10 limit is checked and cuts the list" do
     w = setup()
     for n <- 1..3, do: send_doc(w, "ana", "building-solutions", "d#{n}")

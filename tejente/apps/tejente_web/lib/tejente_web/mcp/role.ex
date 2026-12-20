@@ -6,6 +6,7 @@ defmodule TejenteWeb.Mcp.Role do
   the use cases `GrantRole` and `RevokeRole`), need `networks.member.manage`. The use cases read from the
   membership, on every call, whether the caller administers the network.
   """
+  alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Shared.Domain.NetworkConfig
   alias TejenteWeb.Mcp.ToolKit
   alias TejenteWeb.Roles.{Effective, Preview}
@@ -43,6 +44,7 @@ defmodule TejenteWeb.Mcp.Role do
   }
 
   @default_limit 20
+  @max_limit 100
 
   @doc "The permissions of which a key needs one to see the tool: reading the cards, or giving roles."
   def visible_with, do: [@read, @manage]
@@ -113,10 +115,11 @@ defmodule TejenteWeb.Mcp.Role do
   defp scoped(cmd, _member), do: cmd
 
   defp act("list", base, cmd, _a) do
-    with {:ok, roles} <- ListRoles.run(base) do
+    with {:ok, limit} <- limit(cmd),
+         {:ok, roles} <- ListRoles.run(base) do
       state = cmd[:state]
       matching = Enum.filter(roles, &(is_nil(state) or &1.state == state))
-      {page, rest} = matching |> after_cursor(cmd[:cursor]) |> Enum.split(limit(cmd))
+      {page, rest} = matching |> after_cursor(cmd[:cursor]) |> Enum.split(limit)
 
       result = %{roles: Enum.map(page, &summary/1), total: length(matching)}
 
@@ -240,7 +243,12 @@ defmodule TejenteWeb.Mcp.Role do
     end
   end
 
-  defp limit(cmd), do: (cmd[:limit] || @default_limit) |> min(@default_limit) |> max(1)
+  defp limit(cmd) do
+    case cmd[:limit] || @default_limit do
+      n when n in 1..@max_limit -> {:ok, n}
+      _ -> {:error, DomainError.new(:invalid_input, "limit must be between 1 and #{@max_limit}")}
+    end
+  end
 
   defp put_entries(input, cmd, key) do
     case cmd[key] do

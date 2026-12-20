@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   much (`summary`). Read only: nothing is run, changed or emitted.
 
   `cmd`: `summary`, `headline`, `types` (atoms), `area`, `phase` (PN27: only the `work` items of the works of
-  that phase, ADR-088), `limit` (1–20), `cursor`.
+  that phase, ADR-088), `limit` (1–100, default 20), `cursor`.
   `opts`: `permissions` (required: those of the caller, which pick the sources), `key`, `key_id`,
   `available` (HO4) and `sources` (default `Sources.all/0`).
 
@@ -23,7 +23,8 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Work.Domain.Work
 
-  @max 20
+  @default 20
+  @max 100
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts),
@@ -225,7 +226,7 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
       else: Context.fail!(:area_not_found, "Area #{area} not found")
   end
 
-  defp limit!(nil), do: @max
+  defp limit!(nil), do: @default
   defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
   defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 

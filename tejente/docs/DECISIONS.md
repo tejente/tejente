@@ -2698,3 +2698,28 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - Renaming a phase in a new version stops matching the old name, with no error, and open cases keep the old one.
 - `pending` with `phase` reads the standing works of the areas the actor sees, also when it answers from a tray.
 - The network skill core says it (core 2, not `important`).
+
+## ADR-089: Paged lists answer up to 100 per page, and refuse what is out of range
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-070; replaces the page maximums of ADR-042
+  (`list_claims`), the role tool, `pending`, the admin log, the agent keys and custody
+- **Context:** An agent needed many calls to read a list (20 or 50 a page), some lists cut a bigger `limit`
+  without saying so, and two had no cursor nor total.
+
+### Decision
+
+- **Maximum 100 in every paged list** (PG1), `limit` optional, each default unchanged. Out of range is
+  refused naming the range, never cut.
+- **Every paged list answers `total` and `next_cursor`** (PG2). `handoff inbox` and `list_imports` gain a cursor
+  with the sort key of the last item, as `work search` has.
+- **`search` gets no cursor** and stays at 50: it is an answer ranked by relevance, and paging it could skip or
+  repeat results.
+- **`member list` stays without pages** and no network configures the maximum.
+
+### Consequences
+
+- Higher maximums and new fields are additive. A `limit` that was silently cut before is now refused.
+- A page of 100 works carries 100 full descriptions: it happens only when asked.
+- `admin_log` counts its matches with a second query, and `list_imports` reads all the jobs of the network
+  (no longer the last 200). No migration.

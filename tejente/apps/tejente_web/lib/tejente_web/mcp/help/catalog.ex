@@ -156,7 +156,10 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           [%{"id" => @claim}, %{"area" => "general"}],
           rules: ["Send exactly one of id or area. id also takes a handoff you sent or received."]
         ),
-      list_imports: one(:list_imports, "The documents being turned into proposals.", [], [%{}]),
+      list_imports:
+        one(:list_imports, "The documents being turned into proposals.", [], [%{}],
+          rules: ["10 a page, up to 100 with limit: pass nextCursor as cursor for the next page."]
+        ),
       list_subscriptions:
         one(:list_subscriptions, "What you follow.", [], [%{}], see_also: ["subscribe"])
     }
@@ -494,7 +497,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
             "text" => "Please review this area."
           }
         ),
-        act("inbox", "What you sent and received.", ["action"], ~w(pendingOnly limit), %{
+        act("inbox", "What you sent and received.", ["action"], ~w(pendingOnly limit cursor), %{
           "action" => "inbox"
         }),
         act("reply", "Answer a handoff.", ~w(action requestId handoffId text), [], %{
@@ -536,7 +539,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       [
         act(
           "search",
-          "Find entities by name, alias, external id or words, 20 per page at most.",
+          "Find entities by name, alias, external id or words, 20 per page, up to 100 with limit.",
           ["action"],
           ~w(area areas type name alias externalId text limit cursor),
           %{"action" => "search", "alias" => "Benimaclet"}
@@ -697,7 +700,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
         act(
           "search",
-          "Find the pointers you know of, by name, words of the description, area or state, 20 per page at most.",
+          "Find the pointers you know of, by name, words of the description, area or state, 20 per page, up to 100 with limit.",
           ["action"],
           ~w(area areas state name text limit cursor),
           %{"action" => "search", "text" => "billing"}
@@ -1198,7 +1201,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
         act(
           "search",
-          "Find works, 20 per page at most.",
+          "Find works, 20 per page, up to 100 with limit.",
           ["action"],
           ~w(area areas states assignee author priority text dueBefore link phase limit cursor),
           %{"action" => "search", "assignee" => "me"}

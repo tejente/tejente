@@ -420,6 +420,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow list", "workflow", %{"action" => "list"}},
       {"workflow list archived", "workflow", %{"action" => "list", "archived" => true}},
       {"handoff inbox", "handoff", %{"action" => "inbox"}},
+      # their totals count only what the actor sees, whatever the page (PG6)
+      {"handoff inbox page", "handoff", %{"action" => "inbox", "limit" => 1}},
+      {"custody list page", "custody", %{"action" => "list", "limit" => 1}},
+      {"list_imports page", "list_imports", %{"limit" => 1}},
       {"skill list", "skill", %{"action" => "list"}},
       {"skill setup", "skill", %{"action" => "setup"}},
       {"list_subscriptions", "list_subscriptions", %{}},

@@ -278,9 +278,32 @@ defmodule Tejente.Knowledge.PendingTest do
              pending(w, "ana", %{types: [:nope]})
 
     assert {:error, %{code: :invalid_input, message: "limit" <> _}} =
-             pending(w, "ana", %{limit: 21})
+             pending(w, "ana", %{limit: 101})
 
     assert {:error, %{code: :invalid_cursor}} = pending(w, "ana", %{cursor: "junk"})
+  end
+
+  test "PG1 PG2 pending takes up to 100, 20 by default, and walks them all" do
+    w = setup()
+    ids = for _ <- 1..101, do: work(w, ["ana"])
+
+    assert length(items(w, "ana", %{types: [:work]})) == 20
+
+    assert {:ok, %{totals: %{total: 101}, groups: groups, next_cursor: cursor}} =
+             pending(w, "ana", %{types: [:work], limit: 100})
+
+    first = Enum.flat_map(groups, & &1.items)
+    assert length(first) == 100
+
+    assert {:ok, last} = pending(w, "ana", %{types: [:work], limit: 100, cursor: cursor})
+    refute Map.has_key?(last, :next_cursor)
+    rest = Enum.flat_map(last.groups, & &1.items)
+    assert Enum.sort(Enum.map(first ++ rest, & &1.id)) == Enum.sort(ids)
+
+    for bad <- [0, 101] do
+      assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+               pending(w, "ana", %{limit: bad})
+    end
   end
 
   test "PN1 a duplicate dispute does not offer to archive, which decide refuses" do

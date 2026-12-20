@@ -362,7 +362,7 @@ defmodule TejenteWeb.Mcp.AdminAcceptanceTest do
     assert Enum.map(log(ctx, %{"until" => later, "limit" => 1})["entries"], & &1["id"]) ==
              Enum.map(log(ctx, %{"limit" => 1})["entries"], & &1["id"])
 
-    assert "invalid_limit" == refused(tool(ctx, "admin", "admin_log", "list", %{"limit" => 21}))
+    assert "invalid_limit" == refused(tool(ctx, "admin", "admin_log", "list", %{"limit" => 101}))
 
     assert "invalid_input" ==
              refused(tool(ctx, "admin", "admin_log", "list", %{"event" => "x"}))

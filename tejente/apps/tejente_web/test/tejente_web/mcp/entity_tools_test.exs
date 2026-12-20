@@ -268,7 +268,7 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
       ids = Enum.map(first ++ second ++ [last], & &1["id"])
       assert ids == Enum.uniq(ids) and length(ids) == 5
 
-      assert %{error?: true} = call.("pedro", %{"action" => "search", "limit" => 21})
+      assert %{error?: true} = call.("pedro", %{"action" => "search", "limit" => 101})
     end
 
     test "EN4 a second client with the same external id is refused in the same area, accepted in another",

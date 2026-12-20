@@ -243,6 +243,29 @@ defmodule Tejente.Knowledge.ReviewQueueTest do
       end
     end
 
+    test "PG1 PG2 to_review pages take up to 100, 5 by default, and add up to the total" do
+      w = setup()
+      ids = many_proposals(w, 101)
+
+      assert length(queue(w, "ana").proposals) == 5
+
+      first = queue(w, "ana", %{limit: 100})
+      assert length(first.proposals) == 100
+      assert first.totals.proposals == 101
+      cursor = first.next_cursor.proposals
+      rest = queue(w, "ana", %{list: :proposals, limit: 100, cursor: cursor})
+      refute rest[:next_cursor]
+      assert Enum.sort(Enum.map(first.proposals ++ rest.proposals, & &1.id)) == Enum.sort(ids)
+
+      for bad <- [0, 101] do
+        assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+                 Explore.run(w.d, "ana", %{mode: :to_review, limit: bad})
+      end
+
+      assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 20"}} =
+               Explore.run(w.d, "ana", %{mode: :popular, limit: 21})
+    end
+
     test "RQ3 deciding between pages does not break the next one" do
       w = setup()
       many_proposals(w, 25)

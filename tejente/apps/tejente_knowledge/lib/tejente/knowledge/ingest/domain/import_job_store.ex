@@ -12,8 +12,8 @@ defmodule Tejente.Knowledge.Ingest.Domain.ImportJobStore do
   @doc "Pending and running jobs, oldest first."
   @callback runnable(Scope.t()) :: [job()]
 
-  @doc "The most recent jobs of any status, newest first (the web lists the caller's)."
-  @callback recent(Scope.t(), limit :: pos_integer()) :: [job()]
+  @doc "Every job of any status, newest first (`list_imports` shows the caller's)."
+  @callback all(Scope.t()) :: [job()]
 
   @doc "Stores or replaces the job."
   @callback save(Tx.t(), job()) :: :ok

@@ -248,7 +248,7 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
     assert length(rest["works"]) == 2
     assert rest["nextCursor"] == nil
 
-    assert %{error?: true} = call.("pedro", %{"action" => "search", "limit" => 21})
+    assert %{error?: true} = call.("pedro", %{"action" => "search", "limit" => 101})
   end
 
   test "WK4 search filters by assignee: `me` and an actor id", %{call: call} do

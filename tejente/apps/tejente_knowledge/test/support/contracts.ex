@@ -795,8 +795,8 @@ defmodule Tejente.Knowledge.Test.Contracts.WebReadsContract do
         end
       end
 
-      describe "ImportJobStore recent" do
-        test "WB10 lists the most recent jobs of any status, newest first, up to the limit" do
+      describe "ImportJobStore all" do
+        test "WB10 PG4 lists every job of any status, newest first" do
           a = adapters()
 
           write(a, fn tx ->
@@ -804,8 +804,7 @@ defmodule Tejente.Knowledge.Test.Contracts.WebReadsContract do
                 do: :ok = a.d.imports.save(tx, job(id, status))
           end)
 
-          assert ids(a.d.imports.recent(a.d.scope, 10)) == ["i3", "i2", "i1"]
-          assert ids(a.d.imports.recent(a.d.scope, 2)) == ["i3", "i2"]
+          assert ids(a.d.imports.all(a.d.scope)) == ["i3", "i2", "i1"]
         end
       end
 

@@ -76,7 +76,7 @@ defmodule TejenteWeb.Mcp.Schemas do
           mode: enum(~w(answerable likely_gaps popular for_me to_review)),
           areas: ids(),
           context: %{type: "string", maxLength: 500},
-          limit: int(1, 20, %{description: "Default 5."}),
+          limit: int(1, 100, %{description: "Default 5. At most 20; 100 in to_review."}),
           list:
             Map.put(
               enum(
@@ -123,7 +123,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         ),
       from: date(),
       until: date(),
-      limit: int(1, 50, %{description: "Default 20."}),
+      limit: int(1, 100, %{description: "Default 20."}),
       cursor: id()
     })
   end
@@ -465,7 +465,7 @@ defmodule TejenteWeb.Mcp.Schemas do
             :description,
             "search: only the works of this phase of a case (the whole name, case and accents ignored)."
           ),
-        limit: int(1, 20),
+        limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200})
       },
       ["action"]
@@ -532,7 +532,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         },
         alias: str(%{description: "search: exact alias."}),
         text: %{type: "string", maxLength: 200},
-        limit: int(1, 20),
+        limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200})
       },
       ["action"]
@@ -567,7 +567,7 @@ defmodule TejenteWeb.Mcp.Schemas do
           ),
         id: id(),
         state: enum(~w(pending approved rejected cancelled expired)),
-        limit: int(1, 20, %{description: "list: default 20."}),
+        limit: int(1, 100, %{description: "list: default 20."}),
         cursor: str(%{maxLength: 500})
       },
       ["action"]
@@ -657,7 +657,7 @@ defmodule TejenteWeb.Mcp.Schemas do
           ),
         state: enum(~w(proposed active retired rejected)),
         text: %{type: "string", maxLength: 200},
-        limit: int(1, 20),
+        limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200})
       },
       ["action"]
@@ -779,7 +779,13 @@ defmodule TejenteWeb.Mcp.Schemas do
         done: bool(),
         expiresInDays: int(1, 90),
         pendingOnly: bool(),
-        limit: int(1, 50)
+        limit: int(1, 100, %{description: "inbox: default 20."}),
+        cursor:
+          Map.put(
+            str(%{maxLength: 500}),
+            :description,
+            "inbox: the nextCursor of the previous page."
+          )
       },
       ["action"]
     )
@@ -813,7 +819,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         sharedWithMe: bool(),
         since: date(),
         tag: str(%{maxLength: 50}),
-        limit: int(1, 50),
+        limit: int(1, 100, %{description: "list: default 20."}),
         cursor: id()
       },
       ["action"]
@@ -836,7 +842,12 @@ defmodule TejenteWeb.Mcp.Schemas do
       )
 
   def list_imports,
-    do: obj(%{limit: int(1, 50)})
+    do:
+      obj(%{
+        limit: int(1, 100, %{description: "Default 10."}),
+        cursor:
+          Map.put(str(%{maxLength: 500}), :description, "The nextCursor of the previous page.")
+      })
 
   def move_claim do
     obj(
@@ -959,7 +970,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         from: %{type: "string", format: "date-time", description: "Entries at or after it."},
         until: %{type: "string", format: "date-time", description: "Entries at or before it."},
         cursor: Map.put(id(), :description, "The nextCursor of the previous page."),
-        limit: int(1, 20, %{description: "Default 20."})
+        limit: int(1, 100, %{description: "Default 20."})
       },
       ["action"]
     )
@@ -971,7 +982,7 @@ defmodule TejenteWeb.Mcp.Schemas do
         action: enum(~w(list revoke)),
         actorId: Map.put(id(), :description, "list: only the agents of this member."),
         cursor: Map.put(id(), :description, "list: the nextCursor of the previous page."),
-        limit: int(1, 20, %{description: "list: default 20."}),
+        limit: int(1, 100, %{description: "list: default 20."}),
         id: Map.put(id(), :description, "revoke: the id of the agent, from list."),
         kind:
           Map.put(
@@ -1056,7 +1067,7 @@ defmodule TejenteWeb.Mcp.Schemas do
             "update (also preview update_role): what to remove in an area: the role's level (default) or the visibility set."
           ),
         state: enum(~w(active archived)),
-        limit: int(1, 20, %{description: "list and effective: default 20."}),
+        limit: int(1, 100, %{description: "list and effective: default 20."}),
         cursor:
           Map.put(id(), :description, "list and effective: the nextCursor of the previous page."),
         reason:
@@ -1126,7 +1137,7 @@ defmodule TejenteWeb.Mcp.Schemas do
             "case-search: only cases in these states."
           ),
         text: Map.put(text(200), :description, "case-search: words in the name of the case."),
-        limit: int(1, 20),
+        limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200}),
         archived: Map.put(bool(), :description, "list: true lists the archived ones instead.")
       },
@@ -1199,7 +1210,7 @@ defmodule TejenteWeb.Mcp.Schemas do
           :description,
           "Only the work items of works of this phase of a case (the whole name, case and accents ignored)."
         ),
-      limit: int(1, 20),
+      limit: int(1, 100, %{description: "Default 20."}),
       cursor: str()
     })
   end

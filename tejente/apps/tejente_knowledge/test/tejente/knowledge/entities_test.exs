@@ -492,6 +492,24 @@ defmodule Tejente.Knowledge.EntitiesTest do
       assert %{total: 0} = search(w, "pedro", %{type: "sistema"})
     end
 
+    test "PG1 PG2 entity search takes up to 100, 20 by default, and walks them all" do
+      w = world_with_type()
+      for n <- 1..101, do: create!(w, "pedro", %{name: "Cliente #{1000 + n}"})
+
+      assert length(search(w, "pedro").entities) == 20
+      first = search(w, "pedro", %{limit: 100})
+      assert %{total: 101, next_cursor: cursor} = first
+      assert length(first.entities) == 100
+      rest = search(w, "pedro", %{limit: 100, cursor: cursor})
+      assert rest.next_cursor == nil
+      assert length(Enum.uniq_by(first.entities ++ rest.entities, & &1.id)) == 101
+
+      for bad <- [0, 101] do
+        assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+                 Search.run(w.d, "pedro", %{limit: bad})
+      end
+    end
+
     test "EN8 pages with nextCursor and total, without repeating or hiding any" do
       w = world_with_type()
 
@@ -513,7 +531,6 @@ defmodule Tejente.Knowledge.EntitiesTest do
       names = Enum.map(first.entities ++ second.entities ++ third.entities, & &1.name)
       assert names == Enum.uniq(names)
       assert length(names) == 25
-      assert {:error, %{code: :invalid_input}} = Search.run(w.d, "pedro", %{limit: 21})
       assert {:error, %{code: :invalid_cursor}} = Search.run(w.d, "pedro", %{cursor: "nope"})
     end
   end

@@ -440,10 +440,30 @@ defmodule Tejente.Knowledge.WorkTest do
       assert length(rest.works) == 3
     end
 
+    test "PG1 PG2 a page takes up to 100 works, 20 by default, and refuses what is out of range" do
+      w = world()
+      ids = for i <- 1..105, do: create!(w, "pedro", %{title: "Obra #{i}"})
+
+      assert length(search(w, "pedro").works) == 20
+      assert length(search(w, "pedro", %{limit: 20}).works) == 20
+
+      first = search(w, "pedro", %{limit: 100})
+      assert %{total: 105, next_cursor: cursor} = first
+      assert length(first.works) == 100
+
+      rest = search(w, "pedro", %{limit: 100, cursor: cursor})
+      assert rest.next_cursor == nil
+      assert Enum.sort(Enum.map(first.works ++ rest.works, & &1.id)) == Enum.sort(ids)
+
+      for bad <- [0, 101] do
+        assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+                 Search.run(w.d, "pedro", %{limit: bad})
+      end
+    end
+
     test "WK4 a bad limit, an unreadable cursor, an unknown state or priority are refused" do
       w = world()
       assert {:error, %{code: :invalid_input}} = Search.run(w.d, "pedro", %{limit: 0})
-      assert {:error, %{code: :invalid_input}} = Search.run(w.d, "pedro", %{limit: 21})
       assert {:error, %{code: :invalid_cursor}} = Search.run(w.d, "pedro", %{cursor: "garbage"})
       assert {:error, %{code: :invalid_input}} = Search.run(w.d, "pedro", %{states: [:sleeping]})
       assert {:error, %{code: :invalid_input}} = Search.run(w.d, "pedro", %{priority: :whenever})

@@ -37,6 +37,27 @@ defmodule Tejente.Knowledge.ListDocumentsTest do
     deposit(w, "pedro", title: "Balance", file: file("balance.pdf", "application/pdf", "b"))
   end
 
+  test "PG1 PG2 the list takes up to 100, 20 by default, and walks them all with their total" do
+    w = setup()
+    ids = for n <- 1..101, do: deposit(w, "pedro", title: "Plan #{n}", text: "# Plan #{n}")
+
+    assert length(list(w, "pedro", %{}).documents) == 20
+
+    first = list(w, "pedro", %{limit: 100, with_total: true})
+    assert %{total: 101, next_cursor: cursor} = first
+    assert length(first.documents) == 100
+    rest = list(w, "pedro", %{limit: 100, with_total: true, cursor: cursor})
+    refute Map.has_key?(rest, :next_cursor)
+
+    seen = Enum.map(first.documents ++ rest.documents, & &1.document_id)
+    assert Enum.sort(seen) == Enum.sort(ids)
+
+    for bad <- [0, 101] do
+      assert {:error, %{code: :invalid_input, message: "limit must be between 1 and 100"}} =
+               ListDocuments.run(w.d, "pedro", %{limit: bad}, %{key: "web"})
+    end
+  end
+
   test "FD5 without the new fields the answer is the one of today: newest first, an id as cursor, no extras" do
     w = setup()
     three(w)

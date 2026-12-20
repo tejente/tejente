@@ -108,6 +108,10 @@ defmodule TejenteWeb.Mcp.Custody do
     end
   end
 
+  # agents get how many match too (PG2), which the use case only counts when asked
+  defp perform(ListDocuments, d, actor, cmd, opts, _session),
+    do: ListDocuments.run(d, actor, Map.put(cmd, :with_total, true), opts)
+
   defp perform(use_case, d, actor, cmd, opts, _session), do: use_case.run(d, actor, cmd, opts)
 
   defp upload_link(d, actor, cmd, opts, session) do

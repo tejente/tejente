@@ -176,8 +176,9 @@ defmodule TejenteWeb.Mcp.RoleToolsTest do
     assert length(rest["roles"]) == total - 2
     refute Map.has_key?(rest, "nextCursor")
 
-    # never more than 20 a page, whatever is asked
-    assert length(ok(role(call, %{"action" => "list", "limit" => 500}))["roles"]) <= 20
+    assert {"invalid_input", "limit must be between 1 and 100"} =
+             refused(role(call, %{"action" => "list", "limit" => 500}))
+
     assert %{"total" => 0} = ok(role(call, %{"action" => "list", "state" => "archived"}))
   end
 

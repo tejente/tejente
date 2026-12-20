@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
   queue (`explore :to_review`).
 
   `cmd`: `area`, `states` (default `[:active]`), `claim_type`, `tag`, `keywords`,
-  `from` and `until` (both inclusive, over `valid_from`), `limit` (1–50, default
+  `from` and `until` (both inclusive, over `valid_from`), `limit` (1–100, default
   20) and `cursor` (the `next_cursor` of the previous page). `keywords` are
   literal: every one must appear in the text or in a tag, whatever its case or
   accents, even as part of a word (the `ñ` stays a letter of its own).
@@ -25,7 +25,7 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
 
   @states [:active, :suspect, :disputed, :expired, :historical, :archived]
   @default_limit 20
-  @max_limit 50
+  @max_limit 100
   @year_seconds 365 * 86_400
   # Sorts after any real instant: what has no date goes last.
   @never 9_999_999_999_999_999
