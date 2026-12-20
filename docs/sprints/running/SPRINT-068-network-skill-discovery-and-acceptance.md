@@ -2,7 +2,7 @@
 id: SPRINT-068
 title: "Network skill 4/4: whoami, pending and full acceptance"
 slug: network-skill-discovery-and-acceptance
-status: queue
+status: running
 priority: 67
 created_at: 2026-12-20
 depends_on: [SPRINT-067]
@@ -96,3 +96,5 @@ Manual, after deploy and outside this sprint: two real agents on a simulation ne
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T12:30:16+01:00
+- Branch: sprint/sprint-068-network-skill-discovery-and-acceptance
