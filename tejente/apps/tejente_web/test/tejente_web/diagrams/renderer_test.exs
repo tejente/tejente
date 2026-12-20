@@ -50,6 +50,33 @@ defmodule TejenteWeb.Diagrams.RendererTest do
     assert drawn != png(renamed(" "))
   end
 
+  test "DG6 a running case whose current phase name holds a character XML refuses is drawn" do
+    case_view = F.running_case()
+    name = "Re\u0001view\uFFFF"
+
+    # the name, wherever the template and the steps say it
+    rename = fn rename, value ->
+      case value do
+        "Review" -> name
+        %{__struct__: _} -> value
+        %{} -> Map.new(value, fn {k, v} -> {k, rename.(rename, v)} end)
+        list when is_list(list) -> Enum.map(list, &rename.(rename, &1))
+        other -> other
+      end
+    end
+
+    view = %{
+      case_view
+      | phase: name,
+        diagram: rename.(rename, case_view.diagram),
+        steps: rename.(rename, case_view.steps)
+    }
+
+    sheet = CaseSheet.svg(view, F.opts())
+    assert sheet.svg =~ ~s|data-current="Review"|
+    assert {:ok, <<0x89, "PNG", _::binary>>} = Renderer.render(sheet)
+  end
+
   test "DG7 a picture above the cap is refused by the renderer" do
     assert {:error, %{code: :too_large}} =
              Renderer.render(%{svg: "<svg/>", width: 100_000, height: 100_000})

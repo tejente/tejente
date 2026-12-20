@@ -8,7 +8,7 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
   alias Tejente.Accounts.ApiKeys.Application.RevokeApiKey
   alias Tejente.Accounts.ApiKeys.Application.UpdateApiKey
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
-  alias Tejente.Networks.Memberships.Application.RemoveMember
+  alias Tejente.Networks.Memberships.Application.{RemoveMember, RevokeRole, UpdateMember}
   alias Tejente.Shared.Actor
   alias TejenteWeb.{Composition, Diagrams, Endpoint, SignedLinks}
   alias TejenteWeb.Test.AuthHelpers
@@ -27,6 +27,7 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
 
   setup_all do
     real_connections()
+    use_disk_vault()
     start_server()
   end
 
@@ -196,6 +197,26 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
       assert {:ok, at, 0} = DateTime.from_iso8601(body["expiresAt"])
       assert DateTime.diff(at, DateTime.utc_now()) in 290..300
     end
+  end
+
+  test "DG1 an archived workflow is not drawn, and the answer says it is archived", ctx do
+    id = workflow!(ctx.tool)
+
+    ok(
+      ctx.tool.("marta", "workflow", %{
+        "action" => "archive",
+        "requestId" => unique("x"),
+        "id" => id,
+        "reason" => "We work differently now."
+      })
+    )
+
+    assert %{error?: true, body: %{"error" => error}} =
+             ctx.tool.("marta", "workflow", %{"action" => "diagram", "id" => id})
+
+    assert error["code"] == "not_found"
+    assert error["message"] =~ "is archived"
+    refute error["message"] =~ "no approved version"
   end
 
   test "DG1 a workflow with no approved version is not drawn", ctx do
@@ -375,6 +396,173 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
     assert <<0x89, "PNG", _::binary>> = png
     assert {200, _, linked} = open(ctx, url)
     assert <<0x89, "PNG", _::binary>> = linked
+  end
+
+  # a network admin with every knowledge capability, to set up what the others are shown
+  defp boss(ctx) do
+    token = member(ctx.network, "boss", :person, ["role:partner"], nil, true)
+
+    fn name, args ->
+      ok(call(ctx.port, token, ctx.network, name, Map.put(args, "requestId", unique("b"))))
+    end
+  end
+
+  defp attachments(ctx, case_id) do
+    boss = boss(ctx)
+
+    claim =
+      boss.("propose", %{
+        "type" => "new",
+        "area" => "offers",
+        "text" => "Offers are valid for thirty days.",
+        "source" => %{"location" => "drive://x", "excerpt" => "thirty days"}
+      })["claimId"]
+
+    document =
+      boss.("custody", %{
+        "action" => "deposit",
+        "area" => "offers",
+        "title" => "Price list of the year",
+        "name" => "prices.md",
+        "text" => "Prices."
+      })["documentId"]
+
+    boss.("entity", %{
+      "action" => "types",
+      "op" => "declare",
+      "area" => "offers",
+      "name" => "ledger",
+      "kind" => "generic"
+    })
+
+    entity =
+      boss.("entity", %{
+        "action" => "create",
+        "area" => "offers",
+        "type" => "ledger",
+        "name" => "Offers ledger",
+        "externalId" => "ledger-1"
+      })["entityId"]
+
+    pointer =
+      boss.("pointer", %{
+        "action" => "create",
+        "area" => "offers",
+        "name" => "Balance of offers",
+        "description" => "Where the balance lives.",
+        "destination" => entity,
+        "procedure" => "Open the sheet and read the total."
+      })["pointerId"]
+
+    boss.("decide", %{"ids" => [pointer], "action" => "approve"})
+
+    for {type, id} <- [{"claim", claim}, {"document", document}, {"pointer", pointer}] do
+      boss.("workflow", %{
+        "action" => "case-attach",
+        "id" => case_id,
+        "target" => %{"type" => type, "id" => id}
+      })
+    end
+  end
+
+  test "DG4 the title of an attachment takes the permission to read its kind", ctx do
+    workflow!(ctx.tool)
+    %{"caseId" => case_id} = start!(ctx.tool)
+    attachments(ctx, case_id)
+
+    :ok = update_key(ctx, "pedro", ["knowledge.workflow.read", "knowledge.work.read"])
+    drawn = svg(ctx, "pedro", :case, %{id: case_id})
+    assert drawn =~ "Claim: title not shown to this key"
+    assert drawn =~ "Document: title not shown to this key"
+    assert drawn =~ "Pointer: title not shown to this key"
+
+    reads = %{
+      "knowledge.claim.read" => "Claim: Offers are valid for thirty days.",
+      "knowledge.document.read" => "Document: Price list of the year",
+      "knowledge.pointer.read" => "Pointer: Balance of offers"
+    }
+
+    for {permission, line} <- reads do
+      :ok =
+        update_key(ctx, "pedro", ["knowledge.workflow.read", "knowledge.work.read", permission])
+
+      drawn = svg(ctx, "pedro", :case, %{id: case_id})
+      assert drawn =~ line
+
+      for other <- Map.values(reads) -- [line], do: refute(drawn =~ other)
+    end
+  end
+
+  test "DG4 without networks.member.read people are drawn by actor id", ctx do
+    workflow!(ctx.tool)
+    admin = AuthHelpers.create_user(["admin"])
+    add_member(ctx.network, admin, "root", [], true)
+
+    {:ok, _} =
+      UpdateMember.run(%{
+        actor: admin.actor,
+        network: ctx.network,
+        actor_id: "marta",
+        name: "Marta Vidal"
+      })
+
+    %{"caseId" => case_id} = start!(ctx.tool)
+    assert svg(ctx, "pedro", :workflow, %{area: "offers"}) =~ "Responsible: Marta Vidal"
+    assert svg(ctx, "pedro", :case, %{id: case_id}) =~ "Marta Vidal"
+
+    :ok = update_key(ctx, "pedro", ["knowledge.workflow.read", "knowledge.work.read"])
+
+    for drawn <- [
+          svg(ctx, "pedro", :workflow, %{area: "offers"}),
+          svg(ctx, "pedro", :case, %{id: case_id})
+        ] do
+      assert drawn =~ "Responsible: marta"
+      refute drawn =~ "Marta Vidal"
+    end
+  end
+
+  test "DG10 the link stops serving when its holder loses sight of the area", ctx do
+    id = workflow!(ctx.tool, "secret")
+    lee = person(ctx.network, "lee", ["role:partner"], @all)
+    ctx = put_in(ctx.people["lee"], lee)
+
+    %{"caseId" => case_id} =
+      ok(
+        ctx.tool.("marta", "workflow", %{
+          "action" => "case-start",
+          "requestId" => unique("s"),
+          "area" => "secret",
+          "name" => "Hidden"
+        })
+      )
+
+    call_as_lee = fn name, args -> call(ctx.port, lee.token, ctx.network, name, args) end
+    ctx = %{ctx | tool: fn "lee", name, args -> call_as_lee.(name, args) end}
+
+    {_, %{"url" => url}} = diagram(ctx, "lee", %{"id" => id})
+
+    {_, %{"url" => case_url}} =
+      picture(ctx, "lee", %{"action" => "case-diagram", "id" => case_id})
+
+    assert {200, _, _} = open(ctx, url)
+    assert {200, _, _} = open(ctx, case_url)
+
+    admin = AuthHelpers.create_user(["admin"])
+    add_member(ctx.network, admin, "root", [], true)
+
+    {:ok, _} =
+      RevokeRole.run(%{
+        actor: admin.actor,
+        network: ctx.network,
+        actor_id: "lee",
+        roles: ["role:partner"],
+        request_id: unique("r")
+      })
+
+    for link <- [url, case_url] do
+      assert {404, _, body} = open(ctx, link)
+      assert %{"error" => %{"code" => "not_found"}} = JSON.decode!(body)
+    end
   end
 
   test "DG10 the link serves the PNG inline, never cached", ctx do

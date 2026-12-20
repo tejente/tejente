@@ -105,6 +105,10 @@ defmodule TejenteWeb.Diagrams do
       {:ok, %{phases: _} = view} ->
         {:ok, view}
 
+      {:ok, %{state: :archived} = view} ->
+        {:error,
+         DomainError.new(:not_found, "Workflow #{view.id} is archived: it is no longer drawn")}
+
       {:ok, view} ->
         {:error, DomainError.new(:not_found, "Workflow #{view.id} has no approved version")}
 

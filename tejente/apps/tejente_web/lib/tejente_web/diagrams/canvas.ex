@@ -257,10 +257,11 @@ defmodule TejenteWeb.Diagrams.Canvas do
         :plain -> {"#ffffff", @teal, @ink}
       end
 
-    current = if row.mark == :current, do: ~s| data-current="#{Text.escape(row.key)}"|, else: ""
+    key = Text.escape(Text.clean(row.key))
+    current = if row.mark == :current, do: ~s| data-current="#{key}"|, else: ""
 
     [
-      ~s|<g data-phase="#{Text.escape(Text.clean(row.key))}"#{current}>|,
+      ~s|<g data-phase="#{key}"#{current}>|,
       ~s|<circle cx="#{@thread}" cy="#{centre(row)}" r="#{@radius}" fill="#{fill}" stroke="#{stroke}" |,
       ~s|stroke-width="2.5"/>|,
       text(Integer.to_string(row.index + 1), @thread, centre(row) + 6, 16, 700, colour, "middle"),
