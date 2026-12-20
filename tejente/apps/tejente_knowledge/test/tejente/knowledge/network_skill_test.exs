@@ -100,6 +100,23 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
     assert body =~ "# Acme: Labs One (#{@url})"
   end
 
+  test "SS10 no run of # starts a comment in the frontmatter" do
+    for name <- ["a ##b", "a #b", "#b a", "a ### # b"] do
+      text =
+        NetworkSkill.render(%{
+          name: "acme-net",
+          network_name: name,
+          network_url: @url,
+          description: name <> " ##tail",
+          house_rules: ""
+        })
+
+      [_, front, _] = String.split(text, "---\n", parts: 3)
+      refute front =~ ~r/(^|\s)#/, name
+      assert front =~ "tail."
+    end
+  end
+
   test "SS6 the name is cut to fit 64 characters and gives way to an area skill that holds it" do
     long = String.duplicate("a", 63)
     cut = NetworkSkill.name(long, [])

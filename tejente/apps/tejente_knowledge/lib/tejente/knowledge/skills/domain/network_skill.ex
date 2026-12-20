@@ -91,8 +91,9 @@ defmodule Tejente.Knowledge.Skills.Domain.NetworkSkill do
       |> String.slice(0, max)
       |> String.trim()
 
+  # a `#` that starts the value or follows a space would open a YAML comment
   defp yaml(text),
-    do: text |> String.replace(~r/:(\s|$)/, " -\\1") |> String.replace(" #", " ")
+    do: text |> String.replace(~r/:(\s|$)/, " -\\1") |> String.replace(~r/(^|\s)#+/, "\\1")
 
   defp topic(description) do
     case description |> one_line(@max_topic) |> String.trim_trailing(".") do
@@ -108,7 +109,8 @@ defmodule Tejente.Knowledge.Skills.Domain.NetworkSkill do
   What this release publishes over `versions` of the system skill, given `input` (as `render/1`, without
   `house_rules`): `:keep`, or `{:publish, %{version, text, house_rules}}`.
 
-  The house rules are those of the offered version. It keeps when the text is the offered one, when a
+  The house rules are those of the offered version; with none offered, the newest that are not those of
+  a retired rules change (SS16). It keeps when the text is the offered one, when a
   newer core was already published, when this core was taken out of service, and, with every version
   retired, unless this core is new.
   """
@@ -120,13 +122,59 @@ defmodule Tejente.Knowledge.Skills.Domain.NetworkSkill do
     newest = versions |> Enum.map(&core_of/1) |> Enum.max()
     offered = SkillVersion.latest_approved(versions)
     top = SkillVersion.greatest(versions)
-    rules = Map.get((offered || top).package, :house_rules, "")
+    rules = if offered, do: rules_of(offered), else: rules_left(versions)
 
     cond do
       newest > @core -> :keep
       withdrawn?(versions, offered) -> :keep
       offered != nil and offered.package.text == text(input, rules) -> :keep
       true -> publish(bump(top.version, newest < @core), input, rules)
+    end
+  end
+
+  @doc """
+  What `setup-update` publishes (SS13): the next patch of `versions` with `rules` and the core of the offered
+  version, which must be this release's: no other core can be rendered without bringing one back or
+  dropping one. `:keep` when the text would be the offered one.
+  """
+  @spec amend([SkillVersion.t()], map(), String.t()) ::
+          :keep
+          | {:publish,
+             %{
+               version: String.t(),
+               text: String.t(),
+               house_rules: String.t(),
+               rules_change: boolean()
+             }}
+          | {:error, :no_version | :other_core}
+  def amend(versions, input, rules) do
+    offered = SkillVersion.latest_approved(versions)
+
+    cond do
+      offered == nil -> {:error, :no_version}
+      core_of(offered) != @core -> {:error, :other_core}
+      offered.package.text == text(input, rules) -> :keep
+      true -> amended(versions, input, rules, rules != rules_of(offered))
+    end
+  end
+
+  # only a version that changes the rules is one whose retirement takes them back
+  defp amended(versions, input, rules, changed?) do
+    {:publish, next} = publish(bump(SkillVersion.greatest(versions).version, false), input, rules)
+    {:publish, Map.put(next, :rules_change, changed?)}
+  end
+
+  defp rules_of(version), do: Map.get(version.package, :house_rules, "")
+
+  defp rules_left(versions) do
+    withdrawn =
+      for %{state: :retired, package: %{rules_change: true}} = v <- versions,
+          rules_of(v) != "",
+          do: rules_of(v)
+
+    case Enum.reject(versions, &(rules_of(&1) in withdrawn)) do
+      [] -> ""
+      left -> left |> SkillVersion.greatest() |> rules_of()
     end
   end
 
