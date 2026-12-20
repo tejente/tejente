@@ -34,6 +34,8 @@ defmodule TejenteWeb.Application do
       {Registry, keys: :duplicate, name: TejenteWeb.ListenWaits},
       # mail goes out of the request (a code must not make an answer slower for the accounts that exist)
       {Task.Supervisor, name: TejenteWeb.MailTasks},
+      # at most two pictures drawn at a time (DG8)
+      TejenteWeb.Diagrams.Limiter,
       # Start a worker by calling: TejenteWeb.Worker.start_link(arg)
       # {TejenteWeb.Worker, arg},
       # Start to serve requests, typically the last entry

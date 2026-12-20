@@ -220,11 +220,33 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
       phases:
         Enum.map(version.phases, fn phase ->
           phase
-          |> Map.take([:name, :next, :branches, :blocked_exit, :blocked_handoff, :responsible])
+          |> Map.take([
+            :name,
+            :next,
+            :branches,
+            :blocked_exit,
+            :blocked_handoff,
+            :responsible,
+            :closes,
+            :expected_time,
+            :on_overdue,
+            :requires_approval
+          ])
           |> Context.compact()
         end)
     }
   end
+
+  @doc "The title of each attachment of `types`; only for attachments already filtered by `sees?/4`."
+  def titles(%Deps{} = d, attachments, types) do
+    Enum.map(attachments, fn a ->
+      if a.type in types, do: Map.put(a, :title, title(d, a.type, a.id)), else: a
+    end)
+  end
+
+  defp title(d, :claim, id), do: d.claims.get(d.scope, id).text
+  defp title(d, :document, id), do: d.documents.get(d.scope, id).title
+  defp title(d, :pointer, id), do: d.pointers.get(d.scope, id).name
 
   defp history_seen?(d, actor, %{kind: :attached, detail: %{type: type, id: id}}),
     do: sees?(d, actor, type, id)
