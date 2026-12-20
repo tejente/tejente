@@ -2771,3 +2771,37 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   a phase name can be read in it and in the request log, as the ids already are.
 - In a map that does not fit at twice its size, long texts are cut and, at the last step, descriptions and the
   areas past the first 90 are left out, and the picture says so.
+
+## ADR-091: Custody limits and link lifetimes are the installation's, and a refusal says how to upload
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-073; builds on ADR-043
+- **Context:** The default limit was 10 MB and the link lifetimes were fixed. An agent that sent a file in base64
+  got a bare 413 and did not know that the signed upload link exists.
+
+### Decision
+
+- **Four variables**, read and validated once in `config/runtime.exs` (`Settings.custody/1`), in every
+  environment but `test`: `TEJENTE_CUSTODY_DEFAULT_MB` (25), `TEJENTE_CUSTODY_MAX_MB` (25, at most 100),
+  `TEJENTE_UPLOAD_LINK_SECONDS` (1800) and `TEJENTE_DOWNLOAD_LINK_SECONDS` (900). MB is 1,000,000 bytes. An
+  invalid value stops the start and is named; a default above the maximum is invalid, so lowering the maximum
+  below 25 needs the default too.
+- **The maximum is a ceiling** over every area: the effective limit is the lower of the area's `maxBytes` (or the
+  default) and the maximum. `manage_areas` refuses a higher one at the edge; one already stored stays valid and
+  counts as the maximum.
+- **One source**: the core reads it from `Deps.default_config/0`, and so do the upload route, the `size` of the
+  `custody` schema in `tools/list` and the messages. That `maximum` is added when the list is answered, because
+  the router builds its schemas when it compiles; `custody` itself refuses a larger `size`, with a message that
+  says more than a schema error.
+- **The base64 limit of a call (10 MiB) and the MCP body limit (15 MB) do not change.** Both refusals name the
+  limit and the way by link; the 413 is a JSON-RPC error with `id: null`, because the body was not read.
+- The network skill core is number 3 (ADR-084): it says to use the link for anything that is not small text.
+
+### Consequences
+
+- The default goes from 10 MiB to 25,000,000 bytes, and an area set above the maximum keeps less than it said.
+- A link is checked when its request starts. A longer life means a longer time in which a leaked link, or one of
+  a key revoked after it was made, can be used: membership and permissions of the person are checked again, the
+  key is not.
+- A file is held whole in memory and encrypted there; `docs/FILE_UPLOADS.md` gives the theoretical cost, not
+  measured. Larger files need chunks (SPRINT-074).
