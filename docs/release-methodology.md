@@ -14,6 +14,9 @@ You decide **when** to publish; the version number comes from the commits.
 
 ## Publishing a release
 
+In Claude Code, `/release` runs these steps and asks for confirmation before each merge
+([skill](../.claude/skills/release/SKILL.md)).
+
 1. Open a pull request from `dev` to `main` with a conventional title and wait for CI.
 2. Merge it with a **merge commit**, not squash: Release Please reads each commit, and a squash keeps only the title.
 3. Release Please opens (or updates) `chore(main): release X.Y.Z` against `main`, with the new version and changelog.
@@ -45,7 +48,8 @@ Only commits that touch `tejente/` count. Types and PR titles: [`../CONTRIBUTING
 ## Docker image
 
 Only releases publish: `ghcr.io/tejente/tejente` with the tags `vX.Y.Z`, `latest` and `sha-<short>`.
-Nothing is published from `dev`. `image.yml` can also be run by hand, which publishes `sha-<short>`.
+Nothing is published from `dev`. `image.yml` can also be run by hand: on a branch it publishes `sha-<short>`, and
+on a tag `vX.Y.Z` and `sha-<short>`, never `latest`.
 
 ## Build number
 
