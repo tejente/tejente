@@ -153,3 +153,11 @@ docker build -t tejente-diagrams .
   refusal after 10 s; the image reply carries no `structuredContent`.
 - Not done: the visual examples and brand documents live in the muse network and were not read; the style follows
   the text of this sprint.
+
+#### Fix round 1 (independent review)
+
+- Fixed: `case-diagram` with an XML-invalid character in the current phase name (`data-current` was not cleaned).
+- Fixed: an archived workflow is answered as archived, still `not_found` and not drawn.
+- Tests added: titles without the read capability of each kind, actor ids without `networks.member.read`, a link
+  whose holder loses sight of the area.
+- `scripts/verify.sh`: `verify: all green (289s)`, exit 0. The `docker build` was not run again.
