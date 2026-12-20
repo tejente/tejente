@@ -241,11 +241,25 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
 
     assert {:ok, %{published: true, version: "1.1.0"}} = ensure(w)
     %{package: package} = offered(w)
-    assert package.core == 2
+    assert package.core == NetworkSkill.core()
     refute NetworkSkill.important?(2)
     assert package.house_rules == rules
     assert package.text =~ "`pending` and `work search` with `phase`"
     assert package.text =~ "same phase names in every workflow"
+  end
+
+  test "CU10 the skill says to use the upload link for anything that is not small text" do
+    text =
+      NetworkSkill.render(%{
+        name: "acme-net",
+        network_name: "Acme",
+        network_url: "https://tejente.example/n/acme",
+        house_rules: ""
+      })
+
+    assert text =~ "not small text, use the upload link"
+    assert text =~ "`name`, `size` and `sha256`"
+    refute NetworkSkill.important?(NetworkSkill.core())
   end
 
   test "SS10 the rendered core is its fixture, byte for byte" do
