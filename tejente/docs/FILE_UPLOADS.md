@@ -4,7 +4,7 @@ How big a file Tejente keeps, how it travels, what it costs and what to change. 
 **theoretical**: the figures come from reading how the code holds a file in memory and encrypts it. They are
 **not measured** on any server.
 
-MB means 1,000,000 bytes.
+MB means 1,000,000 bytes. The decisions are in ADR-092 (`docs/DECISIONS.md`) and ADR-091.
 
 ## How a file gets in
 

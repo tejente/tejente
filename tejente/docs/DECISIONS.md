@@ -2806,4 +2806,58 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   a key revoked after it was made, can be used: membership and permissions of the person are checked again, the
   key is not.
 - A file is held whole in memory and encrypted there; `docs/FILE_UPLOADS.md` gives the theoretical cost, not
-  measured. Larger files need chunks (SPRINT-074).
+  measured. Larger files go in parts and are streamed (ADR-092, SPRINT-074); the figures for files up to the
+  part size still hold.
+
+## ADR-092: Large files go up in parts, are sealed in authenticated blocks and are streamed
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-074; builds on ADR-043 and ADR-091
+- **Context:** A file was held whole in memory (read, hashed, sealed, read back), so ADR-091 stopped the maximum
+  at 100 MB, and one request carried it, so the proxy limits of a request (Traefik 60 s, Cloudflare 100 MB)
+  bounded the file.
+
+### Decision
+
+- **Parts.** A `deposit` without content whose `size` is above the part size (`TEJENTE_CUSTODY_CHUNK_MB`, 25, at
+  most 100 because Cloudflare takes 100 MB a request) answers `partUrl`, `completeUrl`, `partSize` and `parts`
+  (`TEJENTE_CHUNKED_LINK_SECONDS`, 7200 s). `PUT .../uploads/<token>/parts/<n>` sends each part (exactly the part
+  size, the last one what is left; a part may be sent again) and `POST .../uploads/<token>/complete` completes.
+  A repeat of the completion answers the same document (200); one at the same time is refused (409). A size up to
+  the part size keeps the single-use link; with the defaults nothing goes in parts. `TEJENTE_CUSTODY_MAX_MB`
+  accepts up to 1024.
+- **Block format of the vault.** Flagged `"format": "blocks-v1"` in the `.json` record; a record without it is the
+  single-block format and is read as before. The `.bin` is the header `"TJVB"`, the version (1) and the block
+  size (4 bytes), then blocks of 1 MiB of plaintext (the last one up to 1 MiB, an empty file is one empty last
+  block): ciphertext and a 16-byte GCM tag. Each file has its own random 256-bit key, wrapped with the key of the
+  network exactly as before. The nonce of a block is its index and the associated data is the ref, the index and
+  one byte that says whether it is the last block: a block moved, repeated, taken from another file or another
+  key does not open, a file that loses its last block or has bytes added does not open. The master key and the
+  derivation of the key of a network are not changed.
+- **`put/3` keeps the single-block format** (text, base64 files, `ingest`): blocks appear only in files that
+  arrived in parts.
+- **Staging.** Each part is written as it arrives to `<network>/.stage/<upload>/<n>.part` in the same block format,
+  with a key derived by HMAC-SHA256 from the network key, the upload, the part number and a random 16-byte salt
+  stored in the file: writing a part again uses another key, so no nonce repeats. The upload id is derived from
+  the network, the acting member and the request id, so two members who choose the same `requestId` do not share
+  parts. Completing reads the parts in order, hashes and seals them into the vault in one pass; if the sha256 is
+  not the announced one nothing is stored and the parts stay. Parts are removed after completing and by a sweep
+  (`expire_documents`, and when a part starts) after the link life plus ten minutes. A failed write (a full disk
+  answers 507) removes what it wrote.
+- **Download** is streamed block by block. The first block is opened before the headers go. `get/2` returns a file
+  of blocks whole only up to 25,000,000 bytes (otherwise nil); `ingest` with a `documentId` refuses a file above
+  25,000,000 bytes (`ingest_max_bytes`) naming the limit.
+- **Concurrency.** At most `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` (2) large transfers (a part, a completion, the
+  download of a file above the part size) run at once; another answers `503 busy` with `Retry-After: 5`, before
+  anything is read or recorded.
+- **The link for parts** is checked at each use: the person is a member, the key is alive and may write documents,
+  the area takes the file and the size is within the maximum. The old links (upload, download) are unchanged.
+
+### Consequences
+
+- **A release without this code cannot open a file stored in blocks**: it reads the whole `.bin` as
+  `iv <> tag <> ciphertext`, fails to authenticate and raises "cannot be opened". Files stored before open in both.
+  Do not roll back past this release while files in blocks exist.
+- Completing needs room for the parts and the sealed file at once (`2 × size`).
+- Memory of a transfer by parts is a few blocks, not the file.
+- A person reviews this before it merges: it changes how files are stored.
