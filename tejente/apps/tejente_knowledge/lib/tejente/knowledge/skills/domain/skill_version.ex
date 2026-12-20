@@ -13,7 +13,7 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillVersion do
   requires}`: the kinds of agent the version is for (empty = every agent) and what an agent must have.
 
   `package` is `%{document_id, document_version, name, media_type, size, sha256}`, or `%{text, name,
-  media_type, size, sha256}` for a version of the system skill, which keeps its text in itself (SS1). `history` entries are
+  media_type, size, sha256, core, house_rules}` for a version of the system skill, which keeps its text in itself (SS1). `history` entries are
   `%{at, by, kind, detail, reason}` with kind `published`, `approved`, `rejected`, `retired` or
   `downloaded_for_review`.
   """
@@ -74,7 +74,8 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillVersion do
 
   @doc """
   A version of the system skill (SS1, ADR-083): born `approved` on `stable`, with its `text` kept in the
-  version itself. `attrs`: `id`, `skill_id`, `version`, `notes`, `text`, `by`, `at`.
+  version itself. `attrs`: `id`, `skill_id`, `version`, `notes`, `text`, `by`, `at`, and `core` and
+  `house_rules`, what the text was made of (ADR-084).
   """
   @spec system_version(map()) :: {:ok, t()} | {:error, DomainError.t()}
   def system_version(%{text: text} = attrs) do
@@ -85,6 +86,8 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillVersion do
       size: byte_size(text),
       sha256: TargetKind.fingerprint(text)
     }
+
+    package = Map.merge(package, Map.take(attrs, [:core, :house_rules]))
 
     with {:ok, version} <-
            publish(Map.merge(attrs, %{area: Skill.network_area(), package: package})) do
