@@ -371,7 +371,8 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       [
         %{"summary" => true},
         %{},
-        %{"types" => ["handoff", "decision"], "limit" => 10}
+        %{"types" => ["handoff", "decision"], "limit" => 10},
+        %{"phase" => "Plan"}
       ],
       rules: [
         "Call it with summary true when you connect; ask for the list, or one type, when you need it.",
@@ -381,6 +382,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "Close an item with the tool in its closesWith, adding what needs lists (requestId is yours); pending never runs it.",
         "otherActions are the other ways to close it; reject and archive also need reason.",
         "A work with its assignment handoff is one item: acknowledging the handoff starts the work.",
+        "phase (the whole phase name of a workflow, case and accents ignored) lists only the work items of that phase: no other type has one. A phase nobody has, or one you do not see, lists nothing.",
         "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas. workflow: workflow versions of your areas. case: stuck cases of your areas, resumed or cancelled with workflow.",
         "The notice the network sent about an outdated skill or a broken pointer is the same item, not a second one.",
         "Each type needs the permission of what it lists; one your key lacks is not listed or counted."
@@ -1198,7 +1200,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           "search",
           "Find works, 20 per page at most.",
           ["action"],
-          ~w(area areas states assignee author priority text dueBefore link limit cursor),
+          ~w(area areas states assignee author priority text dueBefore link phase limit cursor),
           %{"action" => "search", "assignee" => "me"}
         ),
         act("get", "One work with its history.", ~w(action id), [], %{
@@ -1233,6 +1235,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       ],
       rules: [
         "state blocked needs a reason.",
+        "search with phase lists only the works of that phase of a case (the whole name, case and accents ignored); renaming a phase stops matching the old name.",
         "agent (name or id, see member list) needs exactly one assignee in the call; a new agent sends a new handoff.",
         "state in_progress (or acknowledging the assignment) claims the work for your key for leaseMinutes; your updates renew it.",
         "While another key holds it you cannot change its state, close it or take it: the refusal says who and until when.",

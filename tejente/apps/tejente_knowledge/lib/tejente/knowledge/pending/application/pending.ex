@@ -3,7 +3,8 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   PN1–PN7: everything waiting for the actor and the calling key, in one ordered, paged answer, or only how
   much (`summary`). Read only: nothing is run, changed or emitted.
 
-  `cmd`: `summary`, `headline`, `types` (atoms), `area`, `limit` (1–20), `cursor`.
+  `cmd`: `summary`, `headline`, `types` (atoms), `area`, `phase` (PN27: only the `work` items of the works of
+  that phase, ADR-088), `limit` (1–20), `cursor`.
   `opts`: `permissions` (required: those of the caller, which pick the sources), `key`, `key_id`,
   `available` (HO4) and `sources` (default `Sources.all/0`).
 
@@ -20,6 +21,7 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   alias Tejente.Knowledge.Pending.Domain.Board
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Work.Domain.Work
 
   @max 20
 
@@ -41,6 +43,8 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
         {:ok, items} -> {true, items}
         :direct -> {false, direct(d, q, sources)}
       end
+
+    cmd = Map.put(cmd, :phase_works, phase_works(d, q, cmd[:phase]))
 
     listed = if cmd[:types] in [nil, []], do: types, else: Enum.filter(types, &(&1 in cmd.types))
 
@@ -78,7 +82,18 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   defp direct(d, q, sources),
     do: sources |> Enum.flat_map(& &1.items(d, q, :all)) |> Enum.map(&Trays.placed(&1, q))
 
-  defp shaped(items, cmd), do: items |> Board.merge() |> Board.filter(cmd[:types], cmd[:area])
+  defp shaped(items, cmd),
+    do: items |> Board.merge() |> Board.filter(cmd[:types], cmd[:area], cmd.phase_works)
+
+  # Read when asked, whether the items come from a tray or not: the tray keeps no phase.
+  defp phase_works(_d, _q, nil), do: nil
+
+  defp phase_works(d, q, phase) do
+    for work <- d.work.list(d.scope, %{areas: q.areas, states: Work.standing()}),
+        Work.same_phase?(work.phase, phase),
+        into: MapSet.new(),
+        do: work.id
+  end
 
   defp tray(%{trays: nil}, _q, _types, _opts), do: :direct
 
