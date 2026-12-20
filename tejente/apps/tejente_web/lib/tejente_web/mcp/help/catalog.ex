@@ -434,7 +434,11 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           does:
             "Keep a file. Send one of: text (a small text file), file (content in base64, for a " <>
               "small one), or name, size and sha256 to get an uploadUrl and PUT the bytes to it: " <>
-              "curl -T <file> <uploadUrl>. Use the link for anything that is not small text.",
+              "curl -T <file> <uploadUrl>. Use the link for anything that is not small text. A file " <>
+              "above partSize bytes (25 MB unless the server says otherwise) answers partUrl and " <>
+              "completeUrl instead: split -b <partSize> <file> part_, then for each part, numbered from 1, " <>
+              "curl -T part_aa <partUrl with {part} replaced by its number>, then curl -X POST " <>
+              "<completeUrl>. A part may be sent again; if the server is busy (503) retry the same call.",
           required: ~w(action requestId area),
           optional:
             ~w(documentId title tags text file name size sha256 shareWith shareUntil retainUntil),

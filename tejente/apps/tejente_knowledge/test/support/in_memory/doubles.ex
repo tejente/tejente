@@ -201,7 +201,85 @@ defmodule Tejente.Knowledge.Test.InMemory.Vault do
   end
 
   @impl true
+  def put_stream(scope, source, meta, fingerprint) do
+    content = source |> Enum.to_list() |> IO.iodata_to_binary()
+
+    if TargetKind.fingerprint(content) == fingerprint,
+      do: put(scope, content, meta),
+      else: {:error, :hash_mismatch}
+  end
+
+  @impl true
   def get(scope, ref), do: Map.get(Env.net(scope).vault, ref)
+
+  @impl true
+  def open(scope, ref) do
+    case get(scope, ref) do
+      nil ->
+        nil
+
+      %{content: content, meta: meta} ->
+        %{stream: Stream.unfold(content, &chunk/1), size: byte_size(content), meta: meta}
+    end
+  end
+
+  defp chunk(<<>>), do: nil
+  defp chunk(rest) when byte_size(rest) <= 1_000, do: {rest, <<>>}
+  defp chunk(rest), do: :erlang.split_binary(rest, 1_000)
+
+  @impl true
+  def exists?(scope, ref), do: Map.has_key?(Env.net(scope).vault, ref)
+
+  @impl true
+  def stage_open(scope, upload, number),
+    do: {:ok, %{scope: scope, upload: upload, number: number, data: []}}
+
+  @impl true
+  def stage_write(handle, data), do: {:ok, %{handle | data: [handle.data, data]}}
+
+  @impl true
+  def stage_close(%{scope: scope, upload: upload, number: number, data: data}) do
+    content = IO.iodata_to_binary(data)
+    part = %{content: content, at: Tejente.Knowledge.Test.InMemory.Clock.now(scope)}
+    Env.update_net(scope, &put_in(&1, [:stage, Access.key(upload, %{}), number], part))
+
+    {:ok,
+     %{
+       size: byte_size(content),
+       sha256: Base.encode16(:crypto.hash(:sha256, content), case: :lower)
+     }}
+  end
+
+  @impl true
+  def stage_abort(_handle), do: :ok
+
+  @impl true
+  def stage_parts(scope, upload),
+    do:
+      Env.net(scope).stage
+      |> Map.get(upload, %{})
+      |> Map.new(fn {n, p} -> {n, byte_size(p.content)} end)
+
+  @impl true
+  def stage_stream(scope, upload, number),
+    do: [Env.net(scope).stage[upload][number].content]
+
+  @impl true
+  def stage_drop(scope, upload),
+    do: Env.update_net(scope, &%{&1 | stage: Map.delete(&1.stage, upload)})
+
+  @impl true
+  def stage_sweep(scope, older_than) do
+    old =
+      for {upload, parts} <- Env.net(scope).stage,
+          Enum.all?(parts, fn {_, p} -> DateTime.compare(p.at, older_than) == :lt end),
+          do: upload
+
+    for upload <- old, do: stage_drop(scope, upload)
+    Enum.sort(old)
+  end
+
+  def staged(scope), do: Env.net(scope).stage
 
   @impl true
   def shred(scope, ref), do: Env.update_net(scope, &%{&1 | vault: Map.delete(&1.vault, ref)})

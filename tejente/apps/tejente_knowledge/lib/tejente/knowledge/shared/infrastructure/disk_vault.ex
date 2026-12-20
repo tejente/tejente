@@ -7,11 +7,25 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   read another's even by copying files. AES-256-GCM bound to the ref: a file swapped for another
   does not open. Losing the master key loses every file.
 
-  `config :tejente_knowledge, #{inspect(__MODULE__)}, dir: path, key: <<32 bytes>>`.
+  A file that arrives as a stream (`put_stream/4`, a file sent in parts) is sealed in blocks, each
+  authenticated with its place and whether it is the last (`BlockFile`, CU20, ADR-092); its record says
+  `"format": "blocks-v1"`. A file whose record says nothing is the single block `put/3` has always written, and
+  opens as it did. Parts wait encrypted under `<network>/.stage/<upload>/` until the file is completed.
+
+  `config :tejente_knowledge, #{inspect(__MODULE__)}, dir: path, key: <<32 bytes>>`; optional
+  `max_whole_bytes` (what `get/2` holds in memory of a file of blocks, 25,000,000) and `write` (a
+  `fn io, data -> :ok | {:error, reason}`, what the files are written with: tests make the disk fill up).
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Vault
 
+  alias Tejente.Knowledge.Shared.Infrastructure.BlockFile
+
   @ref ~r/^vault_[0-9a-f]{64}$/
+  @upload ~r/^[A-Za-z0-9_-]{16,64}$/
+  @stage ".stage"
+  @blocks "blocks-v1"
+  @max_whole 25_000_000
+  @salt 16
 
   @impl true
   def put(scope, content, meta) do
@@ -21,25 +35,141 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
     hash = :crypto.hash(:sha256, content) |> Base.encode16(case: :lower)
     ref = "vault_" <> hash
-    fingerprint = "sha256:" <> hash
-    previous = read_meta(dir, ref)
-    file_key = if previous, do: unwrap(scope, previous, ref), else: :crypto.strong_rand_bytes(32)
 
-    unless previous, do: write(dir, ref <> ".bin", seal(content, file_key, ref))
+    # one writer of a ref at a time: two that store the same content must not mix their keys
+    locked(dir, ref, fn ->
+      previous = read_meta(dir, ref)
 
+      file_key =
+        if previous, do: unwrap(scope, previous, ref), else: :crypto.strong_rand_bytes(32)
+
+      unless previous, do: write(dir, ref <> ".bin", seal(content, file_key, ref))
+      write_record(scope, dir, ref, meta, previous, file_key, nil)
+      {:ok, %{ref: ref, fingerprint: "sha256:" <> hash}}
+    end)
+  end
+
+  @impl true
+  def put_stream(scope, source, meta, fingerprint) do
+    with {:ok, hash} <- hash_of(fingerprint) do
+      dir = network_dir(scope)
+      File.mkdir_p!(dir)
+      File.chmod!(dir, 0o700)
+
+      ref = "vault_" <> hash
+      file_key = :crypto.strong_rand_bytes(32)
+      temp = Path.join(dir, ".#{ref}.#{Base.encode16(:crypto.strong_rand_bytes(6))}.tmp")
+
+      case seal_stream(temp, file_key, ref, source) do
+        {:ok, %{sha256: ^hash}} ->
+          commit_stream(scope, dir, ref, meta, temp, file_key)
+
+        {:ok, _other} ->
+          File.rm(temp)
+          {:error, :hash_mismatch}
+
+        {:error, reason} ->
+          {:error, reason}
+      end
+    end
+  end
+
+  # The sealed temporary file becomes the file, unless another writer stored the same content first. If the
+  # record cannot be written the content is removed too: a file with no record is unreadable and would be left.
+  defp commit_stream(scope, dir, ref, meta, temp, file_key) do
+    locked(dir, ref, fn ->
+      case read_meta(dir, ref) do
+        nil -> commit_new(scope, dir, ref, meta, temp, file_key)
+        previous -> commit_known(scope, dir, ref, meta, temp, previous)
+      end
+    end)
+  end
+
+  defp commit_new(scope, dir, ref, meta, temp, file_key) do
+    bin = Path.join(dir, ref <> ".bin")
+
+    try do
+      File.chmod!(temp, 0o600)
+      File.rename!(temp, bin)
+      write_record(scope, dir, ref, meta, nil, file_key, @blocks)
+      {:ok, stored(ref)}
+    rescue
+      _ ->
+        File.rm(temp)
+        File.rm(bin)
+        {:error, :no_space}
+    end
+  end
+
+  defp commit_known(scope, dir, ref, meta, temp, previous) do
+    File.rm(temp)
+    write_record(scope, dir, ref, meta, previous, unwrap(scope, previous, ref), nil)
+    {:ok, stored(ref)}
+  end
+
+  defp stored(ref),
+    do: %{ref: ref, fingerprint: "sha256:" <> String.replace_prefix(ref, "vault_", "")}
+
+  defp hash_of("sha256:" <> hash) when byte_size(hash) == 64 do
+    if hash =~ ~r/^[0-9a-f]{64}$/, do: {:ok, hash}, else: {:error, :invalid_fingerprint}
+  end
+
+  defp hash_of(_), do: {:error, :invalid_fingerprint}
+
+  # What an enumerable of binaries becomes sealed in blocks at `path`; nothing is left at `path` if it fails.
+  defp seal_stream(path, key, ref, source) do
+    case BlockFile.create(path, key, object_aad(ref), BlockFile.header(), writer()) do
+      {:ok, file} -> pour(file, source)
+      {:error, reason} -> {:error, reason(reason)}
+    end
+  end
+
+  defp pour(file, source) do
+    source
+    |> Enum.reduce_while({:ok, file}, fn data, {:ok, file} ->
+      case BlockFile.write(file, data) do
+        {:ok, file} -> {:cont, {:ok, file}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, file} ->
+        with {:error, reason} <- BlockFile.finish(file), do: {:error, reason(reason)}
+
+      {:error, reason} ->
+        BlockFile.abort(file)
+        {:error, reason(reason)}
+    end
+  catch
+    kind, error ->
+      BlockFile.abort(file)
+      :erlang.raise(kind, error, __STACKTRACE__)
+  end
+
+  defp write_record(scope, dir, ref, meta, previous, file_key, format) do
     record = %{
       "name" => meta.name,
       "media_type" => meta.media_type,
       "area" => meta.area,
       "visibility" => meta.visibility,
-      "fingerprint" => fingerprint,
+      "fingerprint" => "sha256:" <> String.replace_prefix(ref, "vault_", ""),
       "retain_until" => longest(previous && previous["retain_until"], meta[:retain_until]),
       "key" => Base.encode64(seal(file_key, network_key(scope), ref))
     }
 
+    format = (previous && previous["format"]) || format
+    record = if format, do: Map.put(record, "format", format), else: record
     write(dir, ref <> ".json", JSON.encode!(record))
-    {:ok, %{ref: ref, fingerprint: fingerprint}}
   end
+
+  defp locked(dir, ref, fun),
+    do: :global.trans({{__MODULE__, Path.join(dir, ref)}, self()}, fun, [node()])
+
+  defp reason(:enospc), do: :no_space
+  defp reason(:edquot), do: :no_space
+  defp reason(other), do: other
+
+  defp writer, do: config()[:write] || (&:file.write/2)
 
   @impl true
   def get(scope, ref) do
@@ -47,12 +177,76 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
     with true <- ref_ok?(ref),
          %{} = meta <- read_meta(dir, ref),
-         {:ok, sealed} <- File.read(Path.join(dir, ref <> ".bin")) do
-      %{content: open(sealed, unwrap(scope, meta, ref), ref), meta: public(meta)}
+         {:ok, %{size: size}} <- File.stat(Path.join(dir, ref <> ".bin")) do
+      case meta["format"] do
+        nil -> whole(scope, dir, meta, ref)
+        @blocks -> blocks_whole(scope, dir, meta, ref, size)
+      end
     else
       _ -> nil
     end
   end
+
+  defp whole(scope, dir, meta, ref) do
+    with {:ok, sealed} <- File.read(Path.join(dir, ref <> ".bin")),
+         do: %{content: open(sealed, unwrap(scope, meta, ref), ref), meta: public(meta)}
+  end
+
+  # A file of blocks is read whole only up to what a caller that wants it whole may hold in memory.
+  defp blocks_whole(scope, dir, meta, ref, size) do
+    if BlockFile.plain_size(size, BlockFile.header_size()) <= max_whole(),
+      do: %{content: scope |> block_stream(dir, meta, ref) |> Enum.join(), meta: public(meta)}
+  end
+
+  @impl true
+  def open(scope, ref) do
+    dir = network_dir(scope)
+
+    with true <- ref_ok?(ref),
+         %{} = meta <- read_meta(dir, ref),
+         {:ok, %{size: size}} <- File.stat(Path.join(dir, ref <> ".bin")) do
+      case meta["format"] do
+        nil ->
+          %{
+            stream: Stream.map([:file], fn _ -> whole(scope, dir, meta, ref).content end),
+            size: max(size - 28, 0),
+            meta: public(meta)
+          }
+
+        @blocks ->
+          %{
+            stream: block_stream(scope, dir, meta, ref),
+            size: BlockFile.plain_size(size, BlockFile.header_size()),
+            meta: public(meta)
+          }
+      end
+    else
+      _ -> nil
+    end
+  end
+
+  @impl true
+  def exists?(scope, ref) do
+    dir = network_dir(scope)
+
+    ref_ok?(ref) and File.regular?(Path.join(dir, ref <> ".json")) and
+      File.regular?(Path.join(dir, ref <> ".bin"))
+  end
+
+  defp block_stream(scope, dir, meta, ref) do
+    path = Path.join(dir, ref <> ".bin")
+    header = BlockFile.header()
+    key = unwrap(scope, meta, ref)
+
+    case File.open(path, [:read, :binary], &IO.binread(&1, byte_size(header))) do
+      {:ok, ^header} -> BlockFile.stream(path, key, object_aad(ref), byte_size(header), ref)
+      _ -> raise "vault file #{ref} cannot be opened"
+    end
+  end
+
+  defp object_aad(ref), do: "knowledge-vault:" <> @blocks <> ":" <> ref
+
+  defp max_whole, do: config()[:max_whole_bytes] || @max_whole
 
   # The metadata holds the only copy of the file key: removing it first makes the content unreadable.
   @impl true
@@ -90,6 +284,158 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     :ok
   end
 
+  # -- parts of a file that is being sent (CU19, CU23) ---------------------------------
+
+  @impl true
+  def stage_open(scope, upload, number) when is_integer(number) and number > 0 do
+    if Regex.match?(@upload, upload) do
+      dir = stage_dir(scope, upload)
+      File.mkdir_p!(dir)
+      File.chmod!(Path.dirname(dir), 0o700)
+      File.chmod!(dir, 0o700)
+
+      salt = :crypto.strong_rand_bytes(@salt)
+      temp = Path.join(dir, ".#{number}.#{Base.encode16(:crypto.strong_rand_bytes(6))}.tmp")
+      key = stage_key(scope, upload, number, salt)
+      header = BlockFile.header() <> salt
+
+      case BlockFile.create(temp, key, stage_aad(upload, number), header, writer()) do
+        {:ok, file} -> {:ok, %{file: file, final: Path.join(dir, "#{number}.part"), dir: dir}}
+        {:error, reason} -> {:error, reason(reason)}
+      end
+    else
+      {:error, :invalid_upload}
+    end
+  end
+
+  @impl true
+  def stage_write(%{file: file} = handle, data) do
+    case BlockFile.write(file, data) do
+      {:ok, file} -> {:ok, %{handle | file: file}}
+      {:error, reason} -> {:error, reason(reason)}
+    end
+  end
+
+  @impl true
+  def stage_close(%{file: file, final: final, dir: dir} = handle) do
+    case BlockFile.finish(file) do
+      {:ok, info} ->
+        File.chmod!(file.path, 0o600)
+        File.rename!(file.path, final)
+        {:ok, info}
+
+      {:error, reason} ->
+        stage_abort(handle)
+        _ = File.rmdir(dir)
+        {:error, reason(reason)}
+    end
+  end
+
+  @impl true
+  def stage_abort(%{file: file, dir: dir}) do
+    BlockFile.abort(file)
+    # an upload with no part left leaves no folder
+    _ = File.rmdir(dir)
+    :ok
+  end
+
+  @impl true
+  def stage_parts(scope, upload) do
+    dir = stage_dir(scope, upload)
+
+    with true <- Regex.match?(@upload, upload),
+         {:ok, names} <- File.ls(dir) do
+      for name <- names,
+          {number, ".part"} <- [Integer.parse(name)],
+          {:ok, %{size: size}} <- [File.stat(Path.join(dir, name))],
+          into: %{},
+          do: {number, BlockFile.plain_size(size, BlockFile.header_size() + @salt)}
+    else
+      _ -> %{}
+    end
+  end
+
+  @impl true
+  def stage_stream(scope, upload, number) do
+    path = Path.join(stage_dir(scope, upload), "#{number}.part")
+    header = BlockFile.header()
+    size = byte_size(header)
+
+    with true <- Regex.match?(@upload, upload),
+         {:ok, bytes} when is_binary(bytes) <-
+           File.open(path, [:read, :binary], &IO.binread(&1, size + @salt)),
+         true <- byte_size(bytes) == size + @salt,
+         ^header <- binary_part(bytes, 0, size) do
+      salt = binary_part(bytes, size, @salt)
+
+      BlockFile.stream(
+        path,
+        stage_key(scope, upload, number, salt),
+        stage_aad(upload, number),
+        size + @salt,
+        "part #{number}"
+      )
+    else
+      _ -> raise "vault file part #{number} cannot be opened"
+    end
+  end
+
+  @impl true
+  def stage_drop(scope, upload) do
+    if Regex.match?(@upload, upload), do: File.rm_rf!(stage_dir(scope, upload))
+    :ok
+  end
+
+  @impl true
+  def stage_sweep(scope, older_than) do
+    root = Path.join(network_dir(scope), @stage)
+    cutoff = DateTime.to_unix(older_than)
+
+    case File.ls(root) do
+      {:ok, names} ->
+        for name <- Enum.sort(names), last_write(Path.join(root, name)) < cutoff do
+          File.rm_rf(Path.join(root, name))
+          name
+        end
+
+      _ ->
+        []
+    end
+  end
+
+  # The most recent change of a folder or of anything in it: a part being written counts. Whatever cannot be
+  # read (an entry that vanished meanwhile, a file where a folder should be) does not count and does not stop
+  # the sweep of the others; a folder with nothing readable is as old as it can be.
+  defp last_write(dir) do
+    names =
+      case File.ls(dir) do
+        {:ok, names} -> names
+        _ -> []
+      end
+
+    [dir | Enum.map(names, &Path.join(dir, &1))]
+    |> Enum.flat_map(fn path ->
+      case File.stat(path, time: :posix) do
+        {:ok, %{mtime: mtime}} -> [mtime]
+        _ -> []
+      end
+    end)
+    |> Enum.max(fn -> 0 end)
+  end
+
+  defp stage_dir(scope, upload), do: Path.join([network_dir(scope), @stage, to_string(upload)])
+
+  defp stage_key(scope, upload, number, salt),
+    do:
+      :crypto.mac(
+        :hmac,
+        :sha256,
+        network_key(scope),
+        "knowledge-stage:" <> upload <> ":" <> Integer.to_string(number) <> ":" <> salt
+      )
+
+  defp stage_aad(upload, number), do: "knowledge-stage:#{@blocks}:#{upload}:#{number}"
+
   # -- files -----------------------------------------------------------------------
 
   defp ref_ok?(ref), do: is_binary(ref) and Regex.match?(@ref, ref)
@@ -105,9 +451,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   defp write(dir, name, data) do
     temp = Path.join(dir, ".#{name}.#{Base.encode16(:crypto.strong_rand_bytes(6))}")
-    File.write!(temp, data, [:binary])
-    File.chmod!(temp, 0o600)
-    File.rename!(temp, Path.join(dir, name))
+
+    try do
+      File.write!(temp, data, [:binary])
+      File.chmod!(temp, 0o600)
+      File.rename!(temp, Path.join(dir, name))
+    rescue
+      error ->
+        File.rm(temp)
+        reraise error, __STACKTRACE__
+    end
   end
 
   defp public(meta) do

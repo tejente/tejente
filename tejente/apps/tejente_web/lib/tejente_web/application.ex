@@ -36,6 +36,8 @@ defmodule TejenteWeb.Application do
       {Task.Supervisor, name: TejenteWeb.MailTasks},
       # at most two pictures drawn at a time (DG8)
       TejenteWeb.Diagrams.Limiter,
+      # large transfers of files in custody at once (CU22, ADR-092)
+      TejenteWeb.TransferGate,
       # Start a worker by calling: TejenteWeb.Worker.start_link(arg)
       # {TejenteWeb.Worker, arg},
       # Start to serve requests, typically the last entry

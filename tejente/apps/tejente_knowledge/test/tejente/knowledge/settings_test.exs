@@ -76,11 +76,20 @@ defmodule Tejente.Knowledge.SettingsTest do
               default_bytes: 25_000_000,
               max_bytes: 25_000_000,
               upload_link_seconds: 1800,
-              download_link_seconds: 900
+              download_link_seconds: 900,
+              chunk_bytes: 25_000_000,
+              concurrent_transfers: 2,
+              chunked_link_seconds: 7200
             }} = Settings.custody(%{})
 
-    assert %{custody_default_bytes: 25_000_000, custody_max_bytes: 25_000_000} =
-             Tejente.Knowledge.Shared.Application.Deps.default_config()
+    assert %{
+             custody_default_bytes: 25_000_000,
+             custody_max_bytes: 25_000_000,
+             custody_chunk_bytes: 25_000_000,
+             custody_concurrent_transfers: 2,
+             custody_stage_seconds: 7200,
+             ingest_max_bytes: 25_000_000
+           } = Tejente.Knowledge.Shared.Application.Deps.default_config()
 
     assert Settings.custody(%{"TEJENTE_CUSTODY_MAX_MB" => " "}) == Settings.custody(%{})
   end
@@ -91,14 +100,34 @@ defmodule Tejente.Knowledge.SettingsTest do
               default_bytes: 5_000_000,
               max_bytes: 100_000_000,
               upload_link_seconds: 60,
-              download_link_seconds: 7200
+              download_link_seconds: 7200,
+              chunk_bytes: 10_000_000,
+              concurrent_transfers: 4,
+              chunked_link_seconds: 300
             }} =
              Settings.custody(%{
                "TEJENTE_CUSTODY_DEFAULT_MB" => "5",
                "TEJENTE_CUSTODY_MAX_MB" => "100",
                "TEJENTE_UPLOAD_LINK_SECONDS" => "60",
-               "TEJENTE_DOWNLOAD_LINK_SECONDS" => "7200"
+               "TEJENTE_DOWNLOAD_LINK_SECONDS" => "7200",
+               "TEJENTE_CUSTODY_CHUNK_MB" => "10",
+               "TEJENTE_CUSTODY_CONCURRENT_TRANSFERS" => "4",
+               "TEJENTE_CHUNKED_LINK_SECONDS" => "300"
              })
+  end
+
+  test "CU18 the maximum goes up to 1024 MB and the part size is at most 100 MB" do
+    assert {:ok, %{max_bytes: 1_024_000_000, default_bytes: 25_000_000}} =
+             Settings.custody(%{"TEJENTE_CUSTODY_MAX_MB" => "1024"})
+
+    assert {:error, message} = Settings.custody(%{"TEJENTE_CUSTODY_MAX_MB" => "1025"})
+    assert message =~ "TEJENTE_CUSTODY_MAX_MB" and message =~ "1024"
+
+    assert {:ok, %{chunk_bytes: 100_000_000}} =
+             Settings.custody(%{"TEJENTE_CUSTODY_CHUNK_MB" => "100"})
+
+    assert {:error, message} = Settings.custody(%{"TEJENTE_CUSTODY_CHUNK_MB" => "101"})
+    assert message =~ "TEJENTE_CUSTODY_CHUNK_MB" and message =~ "100"
   end
 
   test "CU10 CU13 CU6 a value that is not a positive whole number is refused, naming the variable" do
@@ -108,9 +137,9 @@ defmodule Tejente.Knowledge.SettingsTest do
     end
   end
 
-  test "CU10 a maximum above 100 MB or a default above the maximum is refused, naming it" do
-    assert {:error, message} = Settings.custody(%{"TEJENTE_CUSTODY_MAX_MB" => "101"})
-    assert message =~ "TEJENTE_CUSTODY_MAX_MB" and message =~ "100"
+  test "CU10 a maximum above 1024 MB or a default above the maximum is refused, naming it" do
+    assert {:error, message} = Settings.custody(%{"TEJENTE_CUSTODY_MAX_MB" => "1025"})
+    assert message =~ "TEJENTE_CUSTODY_MAX_MB" and message =~ "1024"
 
     assert {:error, message} = Settings.custody(%{"TEJENTE_CUSTODY_DEFAULT_MB" => "26"})
     assert message =~ "TEJENTE_CUSTODY_DEFAULT_MB"

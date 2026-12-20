@@ -2,7 +2,7 @@
 id: SPRINT-074
 title: "Custody: chunked upload, block encryption and streamed download"
 slug: custody-chunked-upload
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-073]
@@ -104,6 +104,21 @@ scripts/verify.sh
 - Review:
 - Merge (commit):
 - End:
+- Executor agent: sprint executor (Sonnet 5.5), worktree `/Users/ricardo/Documents/Repos/Tejente/tejente-repos/tejente-SPRINT-074`
+- Commits: fixture of the old format (before any change), spec and ADR-092, variables, vault blocks and staging, use cases, web routes, guide.
+- Verification: `scripts/verify.sh` in `tejente/` (output in the executor report).
+- Decisions taken by the executor (narrowest, reversible; the user may correct them):
+  - Binary `put/3` (text, base64, `ingest`) keeps the single-block format: blocks appear only in files that arrive in parts.
+  - A block is 1 MiB; the format is flagged `"format": "blocks-v1"` in the `.json` record (old records have no flag).
+  - Part size at most 100 MB (Cloudflare limit per request); the maximum accepts up to 1024.
+  - Completing again answers the same document (200) instead of 409; at the same time the second is refused (409 `completing`).
+  - Part and completion links are rechecked at every use, including the API key (`Listen.key`), the write permission and the area. The old upload and download links are unchanged and still do not check the key.
+  - `ingest` with a `documentId` refuses a file above 25,000,000 bytes (`ingest_max_bytes`), naming the limit.
+  - A full disk answers 507 `insufficient_storage`; a busy server answers 503 `busy` with `Retry-After: 5`.
+- Fix round 1: ADR-092 added to DECISIONS.md (it had not landed before) and ADR-091 consequences amended; a record write that fails after the content was renamed now removes the content and answers 507; the stage sweep no longer raises on unreadable entries; the stage folder and idempotency key were already scoped by actor (the tool edge prefixes `requestId` with the actor id), now covered by a test with two members using the same requestId.
+- Known limits (left as they are): stray `.vault_*.tmp` files of a crashed write are not swept; a slow client can hold a transfer slot; downloads have no Content-Length; skill packages above 25,000,000 bytes stored in blocks read as unavailable.
 - Notes / blockers:
 - Start: 2026-12-20T21:07:18+01:00
 - Branch: sprint/sprint-074-custody-chunked-upload
+- PR: https://github.com/tejente/tejente/pull/21
+- End: 2026-12-20T21:54:11+01:00

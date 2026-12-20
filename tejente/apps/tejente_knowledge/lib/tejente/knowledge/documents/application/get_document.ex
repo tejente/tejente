@@ -2,8 +2,9 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
   @moduledoc """
   CU3, CU16: one document with the content of a version (`cmd`: `document_id`, `version`), and the
   download recorded. Small UTF-8 content comes as `text`; anything else is only announced with
-  `download: true`, and the edge gives a link (CU6). With `opts.content: :raw` the bytes come in
-  `raw` and the download is recorded.
+  `download: true`, and the edge gives a link (CU6). With `opts.content: :stream` the content comes as `stream`
+  (an enumerable of binaries, opened as it is read, CU21) and the download is recorded; a file is never held
+  whole for it.
   """
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
@@ -30,10 +31,10 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
         Context.fail!(:not_found, "Document #{document.id} has no version #{cmd[:version]}")
 
     stored =
-      d.vault.get(d.scope, version.vault_ref) ||
+      d.vault.open(d.scope, version.vault_ref) ||
         Context.fail!(:content_unavailable, "The stored file cannot be read")
 
-    body = body(stored.content, opts[:content])
+    body = body(stored, version, opts[:content])
 
     document =
       if body[:download], do: document, else: record(d, actor, document, version, key)
@@ -81,12 +82,16 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
     end)
   end
 
-  defp body(content, :raw), do: %{raw: content}
+  defp body(stored, _version, :stream), do: %{stream: stored.stream}
 
-  defp body(content, _inline) do
-    if byte_size(content) <= @inline_limit and String.valid?(content) and
-         not String.contains?(content, <<0>>),
-       do: %{text: content},
-       else: %{download: true}
+  # What is too big to read in a call is not read at all: the edge gives a link.
+  defp body(stored, _version, _inline) do
+    if stored.size <= @inline_limit, do: inline(Enum.join(stored.stream)), else: %{download: true}
+  end
+
+  defp inline(content) do
+    if String.valid?(content) and not String.contains?(content, <<0>>),
+      do: %{text: content},
+      else: %{download: true}
   end
 end

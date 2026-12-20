@@ -74,6 +74,22 @@ defmodule TejenteWeb.Mcp.HelpTest do
     assert JSON.encode!(body) =~ "anything that is not small text"
   end
 
+  test "CU18 the custody description and help say how a file above the part size is sent in parts",
+       %{
+         call: call,
+         list: list
+       } do
+    description = published(list, "custody")["description"]
+    assert description =~ "partUrl"
+    assert description =~ "completeUrl"
+    assert description =~ "split"
+
+    assert %{error?: false, body: body} = call.("help", %{"tool" => "custody"})
+    help = JSON.encode!(body)
+    assert help =~ "partUrl" and help =~ "completeUrl" and help =~ "split -b"
+    assert help =~ "1 to parts" or help =~ "from 1"
+  end
+
   test "MC12 a deposit without area says to send it", %{call: call} do
     assert %{error?: true, body: %{"error" => %{"code" => "invalid_input", "message" => text}}} =
              call.("custody", %{

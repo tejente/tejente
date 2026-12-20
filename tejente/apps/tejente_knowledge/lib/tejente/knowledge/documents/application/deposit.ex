@@ -53,30 +53,43 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
       Limits.check!(d.config, area, content.name, content.media_type, byte_size(content.content))
 
     stored = store(d, area, content)
-    ctx = Context.new(d, actor)
 
-    result =
-      d.uow.in_areas(d.scope, [area.id, CustodyEnd.vault_lock()], fn tx ->
-        attrs = %{
-          sha256: stored.fingerprint,
-          size: byte_size(content.content),
-          media_type: content.media_type,
-          name: content.name,
-          vault_ref: stored.ref,
-          by: actor.id,
-          key: key.name,
-          key_id: key.id,
-          at: Context.now(d)
-        }
+    attrs = %{
+      name: content.name,
+      media_type: content.media_type,
+      size: byte_size(content.content)
+    }
 
-        result = record(ctx, tx, area, cmd, attrs)
-        :ok = d.idempotency.save(tx, idempotency, result)
-        result
-      end)
+    result = commit(d, actor, area, cmd, key, idempotency, stored, attrs)
 
     # again after committing: a retirement of the same content may have shredded it meanwhile
     _ = store(d, area, content)
     result
+  end
+
+  @doc false
+  # The record of a stored file, in one transaction with the idempotency of the request: what a deposit and the
+  # completion of a file sent in parts (`CompleteUpload`) have in common. `file`: `name`, `media_type`, `size`.
+  def commit(d, actor, area, cmd, key, idempotency, stored, file) do
+    ctx = Context.new(d, actor)
+
+    d.uow.in_areas(d.scope, [area.id, CustodyEnd.vault_lock()], fn tx ->
+      attrs = %{
+        sha256: stored.fingerprint,
+        size: file.size,
+        media_type: file.media_type,
+        name: file.name,
+        vault_ref: stored.ref,
+        by: actor.id,
+        key: key.name,
+        key_id: key.id,
+        at: Context.now(d)
+      }
+
+      result = record(ctx, tx, area, cmd, attrs)
+      :ok = d.idempotency.save(tx, idempotency, result)
+      result
+    end)
   end
 
   defp record(%Context{deps: d, actor: actor} = ctx, tx, area, cmd, attrs) do
@@ -199,15 +212,20 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
     do:
       if(String.ends_with?(String.downcase(name), ".md"), do: "text/markdown", else: "text/plain")
 
-  # Outside the transaction: the vault is content-addressed, so a retry is harmless (ADR-009).
-  defp store(d, area, content) do
-    meta = %{
-      name: content.name,
-      media_type: content.media_type,
+  @doc false
+  def vault_meta(area, name, media_type) do
+    %{
+      name: name,
+      media_type: media_type,
       area: area.id,
       visibility: area.policy.default_visibility,
       retain_until: nil
     }
+  end
+
+  # Outside the transaction: the vault is content-addressed, so a retry is harmless (ADR-009).
+  defp store(d, area, content) do
+    meta = vault_meta(area, content.name, content.media_type)
 
     case d.vault.put(d.scope, content.content, meta) do
       {:ok, stored} -> stored

@@ -119,11 +119,15 @@ if config_env() != :test do
 
   config :tejente_knowledge, :overrides,
     custody_default_bytes: custody.default_bytes,
-    custody_max_bytes: custody.max_bytes
+    custody_max_bytes: custody.max_bytes,
+    custody_chunk_bytes: custody.chunk_bytes,
+    custody_concurrent_transfers: custody.concurrent_transfers,
+    custody_stage_seconds: custody.chunked_link_seconds
 
   config :tejente_web, TejenteWeb.SignedLinks,
     upload_seconds: custody.upload_link_seconds,
-    download_seconds: custody.download_link_seconds
+    download_seconds: custody.download_link_seconds,
+    chunked_seconds: custody.chunked_link_seconds
 end
 
 # `TEJENTE_START_POOLS=0` (ADR-075): no repo nor anything that needs one is started, for a VM that only
