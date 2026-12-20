@@ -2511,3 +2511,33 @@ Migrations are additive: an earlier release ignores the columns. A
 template version saved with `onOverdue: reopen` or `blockedHandoff` does not load in an earlier release (the codec
 refuses unknown fields), so the store writes those two fields only when set.
 
+## ADR-083: The network skill has no area, keeps its text in its versions and is governed by admins
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-065; exception to ADR-058
+- **Context:** Every network needs one skill that teaches its agents to use it, whatever areas they see. ADR-058
+  puts every skill in an area: the owner is the area's, visibility is the area's and the package is a custody
+  document of that area.
+
+### Decision
+
+- **A skill of kind `system`**, at most one per network. It is visible to every member and agent key with
+  `knowledge.skill.read` and it is governed (`retire`, `archive`, `reactivate`, install counts) only by an
+  administrator of the network: the membership `admin` flag, which the edge now carries in the actors of the
+  network configuration. Owners of areas have no say.
+- **A reserved area value `_network`** stands for "no area" in storage and locks. Area ids are slugs that start
+  with a letter or a digit, so no area can take it. Views and events carry no area.
+- **The text lives in the version** (`package.text`, with its sha256), because custody needs an area.
+- **`publish` cannot reach it:** a publication with its name is refused. Versions are born `approved`; who
+  creates them is SPRINT-066 and SPRINT-067.
+- **Storage:** a `kind` column in `knowledge.skills` (default `area`) and a partial unique index over the network
+  for `system` rows. Expand only.
+
+### Consequences
+
+- Readers that filter by area never return it by accident: they ask the store for it (`SkillStore.system/1`).
+- It has no level, audience or follow-up. Handoffs cannot be anchored to it, and `pending` does not list its
+  delays until SPRINT-068.
+- Rolling back to a release without this leaves the column unused. Once a network has a system skill (SPRINT-066),
+  a release older than this one cannot read its row in the follow-up pass, which reads every area.
+
