@@ -1,8 +1,8 @@
 ---
 id: SPRINT-072
-title: "Diagrams of the area map and of pending"
+title: Diagrams of the area map and of pending
 slug: diagrams-areas-and-pending
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -108,3 +108,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T19:42:59+01:00
+- Branch: sprint/sprint-072-diagrams-areas-and-pending
