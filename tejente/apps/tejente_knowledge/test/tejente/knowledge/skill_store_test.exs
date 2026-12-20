@@ -186,6 +186,19 @@ defmodule Tejente.Knowledge.SkillStoreTest do
     assert %{name: "globex-net"} = Store.system(globex)
   end
 
+  test "SS18 a refusal comes back whole, one per agent, and no other network sees it" do
+    acme = Scope.new("acme")
+    at = ~U[2026-12-20 10:00:00.000000Z]
+    refusal = %{skill_id: "skill_1", actor: "ana", key_id: "key_1", core: 1, at: at}
+
+    for core <- [1, 2],
+        do: Uow.in_area(acme, "_network", &Store.save_refusal(&1, %{refusal | core: core}))
+
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_1") == %{refusal | core: 2}
+    assert Store.get_refusal(acme, "skill_1", "ana", "key_2") == nil
+    assert Store.get_refusal(Scope.new("globex"), "skill_1", "ana", "key_1") == nil
+  end
+
   defp stored_fields(network, id) do
     %{rows: [[data]]} =
       Repo.query!("SELECT data FROM knowledge.skills WHERE network_id = $1 AND id = $2", [

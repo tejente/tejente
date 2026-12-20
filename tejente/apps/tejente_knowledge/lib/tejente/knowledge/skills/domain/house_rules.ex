@@ -1,0 +1,56 @@
+defmodule Tejente.Knowledge.Skills.Domain.HouseRules do
+  @moduledoc """
+  What the house rules of a network may carry (SS15, ADR-085): they reach every agent, so they are short,
+  plain text and hold no secret. The forbidden data of the areas is checked by the use case. Pure.
+  """
+  alias Tejente.Knowledge.Shared.Domain.DomainError
+
+  @max 8000
+
+  # what looks like a credential itself, not a sentence about credentials
+  @secrets [
+    ~r/-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+    # our own API keys
+    ~r/\bak_[a-z2-7]{8}_[A-Za-z0-9_-]{20,}/,
+    ~r/\bAKIA[0-9A-Z]{16}\b/,
+    ~r/\bgh[pousr]_[A-Za-z0-9]{20,}/,
+    ~r/\bsk-[A-Za-z0-9_-]{20,}/,
+    ~r/\bxox[abprs]-[A-Za-z0-9-]{10,}/,
+    ~r/\bAIza[0-9A-Za-z_-]{30,}/,
+    ~r/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/,
+    ~r/\bBearer\s+[A-Za-z0-9._~+\/-]{20,}/i,
+    # a user and password inside an address
+    ~r{\b[a-z][a-z0-9+.-]*://[^\s/:@]+:[^\s/@]+@}i,
+    ~r/\b(password|passwd|pwd|contraseña|clave|secret|token|api[_ -]?key)\b\s*[:=]\s*\S{6,}/iu
+  ]
+
+  @spec max_length() :: pos_integer()
+  def max_length, do: @max
+
+  @spec check(term()) :: :ok | {:error, DomainError.t()}
+  def check(rules) do
+    cond do
+      not is_binary(rules) or not String.valid?(rules) ->
+        invalid("houseRules is a text")
+
+      String.length(rules) > @max ->
+        invalid("houseRules has at most #{@max} characters")
+
+      # a NUL is dropped when stored, which would break the hash of the version
+      String.match?(rules, ~r/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/) ->
+        invalid("houseRules has control characters: send plain text")
+
+      Enum.any?(@secrets, &Regex.match?(&1, rules)) ->
+        {:error,
+         DomainError.new(
+           :secret_detected,
+           "houseRules carries what looks like a secret. They reach every agent: take it out"
+         )}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp invalid(message), do: {:error, DomainError.new(:invalid_input, message)}
+end
