@@ -2538,6 +2538,8 @@ refuses unknown fields), so the store writes those two fields only when set.
 - Readers that filter by area never return it by accident: they ask the store for it (`SkillStore.system/1`).
 - It has no level, audience or follow-up. Handoffs cannot be anchored to it, and `pending` does not list its
   delays until SPRINT-068.
+- The object of an area skill is stored without `kind` (ADR-081) and takes the default when read, so an earlier
+  release reads it and a rolling deploy is safe.
 - Rolling back to a release without this leaves the column unused. Once a network has a system skill (SPRINT-066),
   a release older than this one cannot read its row in the follow-up pass, which reads every area.
 

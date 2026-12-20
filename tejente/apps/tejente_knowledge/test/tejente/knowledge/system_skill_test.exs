@@ -208,6 +208,26 @@ defmodule Tejente.Knowledge.SystemSkillTest do
     assert names(List.run(w.d, "agent:guest", %{})) == [@name]
   end
 
+  test "SS3 a network admin retires a version an agent carries: the person is told, the next is offered" do
+    w = Fixture.setup(actors: actors())
+    w = Map.put(w, :system, seed(w.d, @name, ["1.0.0", "1.1.0"]))
+
+    {:ok, _} =
+      Report.run(
+        w.d,
+        "pedro",
+        %{id: w.system.id, version: "1.0.0", sha256: sha(@text <> "1.0.0")},
+        opts()
+      )
+
+    assert {:ok, result} = govern(w, "boss", Retire, %{version: "1.0.0", reason: "Old core"})
+
+    assert %{state: :retired, carrying: 1, notified: ["pedro"], offered: %{version: "1.1.0"}} =
+             result
+
+    assert [%{area: nil}] = Enum.filter(db(w).events, &(&1.type == "SkillVersionRetired"))
+  end
+
   test "SS3 only a network admin sees how many agents carry each version and who" do
     w = world()
 

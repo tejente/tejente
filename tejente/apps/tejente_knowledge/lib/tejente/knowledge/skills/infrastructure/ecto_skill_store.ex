@@ -70,12 +70,17 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
         skill.area,
         skill.name,
         Atom.to_string(skill.kind),
-        Codec.encode(skill)
+        data(skill)
       ]
     )
 
     :ok
   end
+
+  # an area skill is stored as before the kind existed, so the previous release reads it (ADR-081);
+  # it decodes with the default
+  defp data(%Skill{kind: :area} = skill), do: Codec.encode_without(skill, [:kind])
+  defp data(skill), do: Codec.encode(skill)
 
   # SS2: the partial unique index is the net; this says it in the words of the domain
   defp one_system!(tx, %Skill{kind: :system, id: id}) do

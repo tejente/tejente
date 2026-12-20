@@ -185,6 +185,25 @@ defmodule Tejente.Knowledge.SkillStoreTest do
     assert %{name: "globex-net"} = Store.system(globex)
   end
 
+  defp stored_fields(network, id) do
+    %{rows: [[data]]} =
+      Repo.query!("SELECT data FROM knowledge.skills WHERE network_id = $1 AND id = $2", [
+        network,
+        id
+      ])
+
+    data["f"]
+  end
+
+  test "SS5 the data of an area skill has no kind, so the previous release still reads it" do
+    acme = Scope.new("acme")
+    s = skill("skill_1", "projects", "review-plans")
+    Uow.in_area(acme, s.area, &Store.save(&1, s))
+
+    refute Map.has_key?(stored_fields("acme", "skill_1"), "kind")
+    assert ^s = Store.get(acme, "skill_1")
+  end
+
   defp install(id, skill_id, actor, key_id),
     do:
       SkillInstall.new(%{
