@@ -7,6 +7,7 @@ defmodule TejenteWeb.Boot do
   alias Tejente.Accounts.Users.Application.{GrantRoleByEmail, RegisterUser}
   alias Tejente.Knowledge.Search.Application.CheckEmbeddingModel
   alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
+  alias Tejente.Networks.Networks.Application.ListNetworks
   alias TejenteWeb.{Composition, Uuid}
 
   require Logger
@@ -31,7 +32,7 @@ defmodule TejenteWeb.Boot do
   """
   @spec ensure_network_status!() :: :ok
   def ensure_network_status! do
-    case Tejente.Networks.Networks.Application.ListNetworks.run(%{
+    case ListNetworks.run(%{
            actor: Actor.system()
          }) do
       {:ok, networks} ->
@@ -52,7 +53,7 @@ defmodule TejenteWeb.Boot do
   """
   @spec ensure_system_skills!((String.t() -> term())) :: :ok
   def ensure_system_skills!(ensure \\ &TejenteWeb.NetworkSkill.ensure/1) do
-    case Tejente.Networks.Networks.Application.ListNetworks.run(%{actor: Actor.system()}) do
+    case ListNetworks.run(%{actor: Actor.system()}) do
       {:ok, networks} ->
         for %{status: :active, id: id} <- networks, do: ensure_one(ensure, id)
 
