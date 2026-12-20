@@ -2723,3 +2723,38 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - A page of 100 works carries 100 full descriptions: it happens only when asked.
 - `admin_log` counts its matches with a second query, and `list_imports` reads all the jobs of the network
   (no longer the last 200). No migration.
+
+## ADR-090: Pictures of workflows and cases are drawn by the server, on demand, with `resvg`
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-071
+- **Context:** An agent wants to send a person a picture of a workflow or of a case through any channel. Agents
+  draw them badly and differently each time, and the web panel's SVG (WF32) is styled with CSS and needs a
+  session.
+
+### Decision
+
+- **The SVG is written by hand in Elixir** (`TejenteWeb.Diagrams`), no diagram library, styles inline, and turned
+  into PNG by the Hex package `resvg` (`~> 0.6`), a precompiled Rust NIF: no Rust toolchain to build, x86_64 and
+  arm64 artifacts.
+- **Fonts are committed** (Archivo static TTF 400, 500 and 700, OFL, `apps/tejente_web/priv/diagrams/fonts`) and
+  system fonts are skipped. The font database is built once. Their widths are read from the files to wrap text.
+- **The NIF does not run on dirty schedulers**, so at most 2 renders run at a time (DG8) and the size is capped:
+  8000 pixels a side, 16 million pixels (DG7). Measured on an Apple arm64 laptop: a workflow of 30 phases with
+  long texts, 1321×7999 px, about 250 ms; the largest case (the same, every phase reached ten times, 100
+  attachments), 1081×7999 px, about 240 ms.
+- **Nothing is stored or cached.** The link (`GET /n/:network/diagrams/:token`) is signed for 5 minutes and
+  renders on open. The token names network, user, actor, calling key, diagram and language; membership, the key
+  and its current permissions, and what it sees, are checked again (DG10).
+- **The picture never says more than the key may read:** titles of attachments take the read capability of their
+  kind, and names of people `networks.member.read` (DG4).
+- **The image reply carries no structured content**, since a client that shows it may leave the image out.
+
+### Consequences
+
+- A crash in the NIF takes the node down; a render holds a scheduler for up to a few hundred milliseconds.
+- The link is a bearer secret for 5 minutes: whoever has it sees the picture. As the other signed links, its
+  path is in the request log.
+- Building the release downloads the NIF from the releases of the package on GitHub, checked against its
+  checksum file.
+- Scripts other than Latin do not render.

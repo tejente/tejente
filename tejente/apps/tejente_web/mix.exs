@@ -67,7 +67,9 @@ defmodule TejenteWeb.MixProject do
       {:tejente_event_bus, in_umbrella: true},
       {:boundary, "~> 0.12", runtime: false},
       {:jason, "~> 1.2"},
-      {:bandit, "~> 1.5"}
+      {:bandit, "~> 1.5"},
+      # server-rendered diagrams (ADR-090): precompiled NIF, no Rust toolchain needed
+      {:resvg, "~> 0.6"}
     ]
   end
 

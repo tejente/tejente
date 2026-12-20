@@ -988,6 +988,7 @@ msgstr ""
 msgid "Register the account"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/network_options.ex
 #, elixir-autogen, elixir-format
@@ -996,6 +997,7 @@ msgid_plural "%{count} days"
 msgstr[0] ""
 msgstr[1] ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/work_view.ex
 #, elixir-autogen, elixir-format
@@ -2078,6 +2080,7 @@ msgstr ""
 msgid "Block the work"
 msgstr ""
 
+#: lib/tejente_web/diagrams/case_sheet.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Blocked"
@@ -2906,6 +2909,7 @@ msgstr ""
 msgid "In dispute"
 msgstr ""
 
+#: lib/tejente_web/diagrams/case_sheet.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "In progress"
@@ -8298,11 +8302,13 @@ msgstr ""
 msgid "for %{role}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{n} h"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{n} min"
@@ -8440,6 +8446,7 @@ msgstr ""
 msgid "Something attached"
 msgstr ""
 
+#: lib/tejente_web/diagrams/case_sheet.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "Waits for %{who}"
@@ -8485,6 +8492,7 @@ msgstr ""
 msgid "late"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "nobody yet"
@@ -8495,6 +8503,7 @@ msgstr ""
 msgid "stalled"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "the case ends"
@@ -8506,18 +8515,22 @@ msgid "then %{phase}"
 msgstr ""
 
 #: lib/tejente_web/case_diagram.ex
+#: lib/tejente_web/diagrams/words.ex
 #, elixir-autogen, elixir-format
 msgctxt "branch answer"
 msgid "no"
 msgstr ""
 
 #: lib/tejente_web/case_diagram.ex
+#: lib/tejente_web/diagrams/words.ex
 #, elixir-autogen, elixir-format
 msgctxt "branch answer"
 msgid "yes"
 msgstr ""
 
 #: lib/tejente_web/case_diagram.ex
+#: lib/tejente_web/diagrams/case_sheet.ex
+#: lib/tejente_web/diagrams/workflow_sheet.ex
 #, elixir-autogen, elixir-format
 msgctxt "case diagram"
 msgid "End"
@@ -8551,4 +8564,241 @@ msgstr ""
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Stuck cases"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} earlier visit not shown"
+msgid_plural "%{count} earlier visits not shown"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} month"
+msgid_plural "%{count} months"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} phase"
+msgid_plural "%{count} phases"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} week"
+msgid_plural "%{count} weeks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} year"
+msgid_plural "%{count} years"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Approved by %{who}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Attachments"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Blocked: back to %{number}. %{phase}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Blocked: go to %{number}. %{phase}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Blocked: handoff to %{who}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Cancelled: %{reason}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Case of %{workflow}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Done"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Expected time: %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Generated on %{date}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "If late: back to the role"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Late"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Long texts are cut to fit the picture"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Needs approval"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Not reached"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Responsible: %{who}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Stalled: %{reason}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Stalled: nobody to do it"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Stalled: the work of the phase was closed without advancing"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Then: %{route}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "To close: %{closes}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Visit %{n}: %{what}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "agent of %{name}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "and %{count} more"
+msgid_plural "and %{count} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "answer: %{answer}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "blocked, closed by %{who} after %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "closed as obsolete by %{who} after %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "closed by %{who} after %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "go to %{number}. %{phase}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "in progress with %{who}, %{time} so far"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "open with %{who}, %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "rejected by %{who} after %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "template v%{version}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "title not shown to this key"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Claim"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Document"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Pointer"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgctxt "diagram date format"
+msgid "%Y-%m-%d"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgctxt "diagram line"
+msgid "blocked"
 msgstr ""

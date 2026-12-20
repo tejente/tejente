@@ -451,7 +451,10 @@ defmodule TejenteWeb.Mcp.Router do
         "did it and how long it took), case-search, status (cases by phase), case-attach (requestId, id, " <>
         "target: a claim, document or pointer), case-resume (requestId, id: a stalled case, or one whose phase work " <>
         "was closed rejected or obsolete, goes back to work on a new visit of the phase; only who decides in the " <>
-        "area) and case-cancel (requestId, id, reason). The phases are instructions for agents: " <>
+        "area) and case-cancel (requestId, id, reason). diagram (id or area, language) draws the " <>
+        "approved version and case-diagram (id, language) a case as it stands: a PNG with a url that draws " <>
+        "it again for 5 minutes, without any key, so send it only to whoever may see it. The phases are " <>
+        "instructions for agents: " <>
         "weigh them with your person, and never put secrets in them.",
     input_schema: Schemas.workflow(),
     read_only: false,

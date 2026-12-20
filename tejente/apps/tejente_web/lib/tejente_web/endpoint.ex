@@ -41,6 +41,8 @@ defmodule TejenteWeb.Endpoint do
 
   # the bytes of a document, read as they come (before any parser)
   plug TejenteWeb.CustodyPlug
+  # a picture drawn when its signed link is opened (DG10)
+  plug TejenteWeb.DiagramPlug
   # a listener's long poll, with its own token (MC17)
   plug TejenteWeb.ListenPlug
 

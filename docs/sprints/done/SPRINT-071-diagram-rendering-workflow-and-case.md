@@ -2,7 +2,7 @@
 id: SPRINT-071
 title: "Server-rendered diagrams: PNG base, workflow and case"
 slug: diagram-rendering-workflow-and-case
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: []
@@ -136,3 +136,30 @@ docker build -t tejente-diagrams .
 - Notes / blockers:
 - Start: 2026-12-20T18:44:12+01:00
 - Branch: sprint/sprint-071-diagram-rendering-workflow-and-case
+
+### Executor log (2026-12-20)
+
+- Done: R-ids DG1–DG12, ADR-090, `resvg` 0.6.0, Archivo TTF from `Omnibus-Type/Archivo`, renderer, layout,
+  workflow and case templates, signed link and plug, `workflow diagram` and `case-diagram`, help, schema, no-leak.
+- `scripts/verify.sh`: `verify: all green (298s)`, exit 0.
+- `docker build -t tejente-diagrams .` (arm64): exit 0; a diagram rendered inside the image (PNG 1620×800).
+- x86_64: the full image build under emulation stops in `boruta` (`beam_asm`, emulator), after `resvg` was fetched and
+  compiled; in an amd64 Elixir container the precompiled NIF rendered (`x86_64-pc-linux-gnu png 1899 bytes`).
+- Render time: 30 phases 1321×7999 px, about 250 ms; largest case 1081×7999 px, about 240 ms.
+- Sample pictures for the PR: `tejente/docs/diagrams/{linear,branched,case,case-es}.png`.
+- Choices made where the sprint did not say (reversible): attachment titles only for a key that reads that kind;
+  names of people only with `networks.member.read`, else actor ids; a workflow with no approved version and a hidden
+  area answer `not_found`; work title and description templates are not drawn; cap 8000 px a side and 16 Mpx,
+  refusal after 10 s; the image reply carries no `structuredContent`.
+- Not done: the visual examples and brand documents live in the muse network and were not read; the style follows
+  the text of this sprint.
+
+#### Fix round 1 (independent review)
+
+- Fixed: `case-diagram` with an XML-invalid character in the current phase name (`data-current` was not cleaned).
+- Fixed: an archived workflow is answered as archived, still `not_found` and not drawn.
+- Tests added: titles without the read capability of each kind, actor ids without `networks.member.read`, a link
+  whose holder loses sight of the area.
+- `scripts/verify.sh`: `verify: all green (289s)`, exit 0. The `docker build` was not run again.
+- PR: https://github.com/tejente/tejente/pull/18
+- End: 2026-12-20T19:25:35+01:00

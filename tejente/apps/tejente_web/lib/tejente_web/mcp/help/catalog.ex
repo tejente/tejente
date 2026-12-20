@@ -892,6 +892,20 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
             "id" => "case_<id>",
             "reason" => "The client left."
           }
+        ),
+        act(
+          "diagram",
+          "A PNG of the approved version of a workflow (id or area), drawn from the live data, and a url that draws it again for 5 minutes. language: en (default) or es.",
+          ["action"],
+          ~w(id area language),
+          %{"action" => "diagram", "area" => "sales", "language" => "es"}
+        ),
+        act(
+          "case-diagram",
+          "A PNG of a case on the version it was born with: the current phase, who closed each one and how long it took, and the attachments you see. With a url, as diagram.",
+          ~w(action id),
+          ~w(language),
+          %{"action" => "case-diagram", "id" => "case_<id>"}
         )
       ],
       rules: [

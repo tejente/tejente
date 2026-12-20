@@ -1107,15 +1107,20 @@ defmodule TejenteWeb.Mcp.Schemas do
         action:
           enum(
             ~w(create get list update archive case-start case-get case-search status case-attach case-resume
-               case-cancel)
+               case-cancel diagram case-diagram)
           ),
         requestId: request_id(),
-        id: Map.put(id(), :description, "get, update, archive: the workflow, workflow_<id>."),
+        id:
+          Map.put(
+            id(),
+            :description,
+            "get, update, archive, diagram: the workflow, workflow_<id>."
+          ),
         area:
           Map.put(
             id(),
             :description,
-            "create: the area of the workflow. get, case-start: instead of id. list, case-search, status: only this area."
+            "create: the area of the workflow. get, case-start, diagram: instead of id. list, case-search, status: only this area."
           ),
         name:
           Map.put(text(200), :description, "create, update: the workflow. case-start: the case."),
@@ -1139,7 +1144,13 @@ defmodule TejenteWeb.Mcp.Schemas do
         text: Map.put(text(200), :description, "case-search: words in the name of the case."),
         limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200}),
-        archived: Map.put(bool(), :description, "list: true lists the archived ones instead.")
+        archived: Map.put(bool(), :description, "list: true lists the archived ones instead."),
+        language:
+          Map.put(
+            enum(~w(en es)),
+            :description,
+            "diagram, case-diagram: the language of the labels. Default en; what people wrote is not translated."
+          )
       },
       ["action"]
     )
