@@ -2,7 +2,7 @@
 id: SPRINT-071
 title: "Server-rendered diagrams: PNG base, workflow and case"
 slug: diagram-rendering-workflow-and-case
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-20
 depends_on: []
@@ -134,3 +134,5 @@ docker build -t tejente-diagrams .
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T18:44:12+01:00
+- Branch: sprint/sprint-071-diagram-rendering-workflow-and-case
