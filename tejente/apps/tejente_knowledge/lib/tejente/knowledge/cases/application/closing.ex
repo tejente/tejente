@@ -137,6 +137,87 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
         stalled: c.stalled
       })
 
+  # ── a blocked phase (ADR-082) ───────────────────────────────────────────────
+
+  @impl true
+  def check_block!(_d, %{case_id: nil}, _opts), do: :ok
+
+  def check_block!(d, work, opts) do
+    c = d.cases.get(d.scope, work.case_id)
+    phase = Support.phase(d, d.scope, c, work.phase)
+
+    # leaving the phase by its exit closes its work (WF16)
+    if Case.current?(c, work.id) and phase.blocked_exit != nil and phase.requires_approval and
+         opts[:decide] != true,
+       do:
+         Context.fail!(
+           :approval_required,
+           "Phase #{work.phase} needs approval: leaving it by its blocked exit takes a key that holds " <>
+             "knowledge.claim.decide"
+         )
+
+    :ok
+  end
+
+  @impl true
+  def blocked(_d, _ctx, _tx, %{case_id: nil}, _reason), do: nil
+
+  def blocked(d, ctx, tx, work, reason) do
+    c = d.cases.get(tx, work.case_id)
+
+    if Case.current?(c, work.id),
+      do: route(d, ctx, tx, c, Support.phase(d, tx, c, work.phase), work, reason)
+  end
+
+  defp route(d, ctx, tx, c, %{blocked_exit: exit}, work, reason) when is_binary(exit) do
+    now = Context.now(d)
+    by = ctx.actor.id
+    closed = Context.ok!(Work.close(work, :obsolete, reason, by, now))
+    :ok = d.work.save(tx, closed)
+
+    Context.emit(ctx, tx, "WorkClosed", "work:#{work.id}", work.area, %{
+      outcome: :obsolete,
+      reason: reason,
+      claim_id: nil
+    })
+
+    c =
+      c
+      |> Case.block(exit, reason, by, now)
+      |> Case.close_step(work.id, %{outcome: :blocked, by: by}, now)
+
+    {c, next, notify} =
+      follow(d, ctx, tx, c, {:phase, Flow.find(Support.phases(d, tx, c), exit)}, by)
+
+    :ok = d.cases.save(tx, c)
+    standing(c, next, notify)
+  end
+
+  defp route(d, ctx, tx, c, %{blocked_handoff: %{} = handoff}, _work, reason) do
+    to = Support.escalation(d, c.area, handoff)
+    c = Case.block(c, to, reason, ctx.actor.id, Context.now(d))
+    :ok = d.cases.save(tx, c)
+    Map.put(standing(c, nil, nil), :escalate, %{to: to, reason: reason})
+  end
+
+  # no route: the owner of the area is noticed with the block, and also sent a handoff about it
+  defp route(d, ctx, tx, c, _phase, _work, reason) do
+    owner = Context.must_area(d, c.area).owner
+    c = Case.block(c, nil, reason, ctx.actor.id, Context.now(d))
+    :ok = d.cases.save(tx, c)
+    event = Support.emit(ctx, tx, "CaseBlocked", c, %{phase: c.phase})
+
+    Context.notify(
+      ctx,
+      tx,
+      owner,
+      event,
+      "Caso bloqueado (#{c.id}): la fase bloqueada no tiene salida"
+    )
+
+    Map.put(standing(c, nil, nil), :escalate, %{to: owner, reason: reason})
+  end
+
   # The owner of the area is told with a handoff about the work whose closing could not go on (WF17).
   @impl true
   def after_close(
@@ -163,8 +244,39 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
 
     # a handoff that cannot be sent does not undo the closing: the case says it is stalled
     _ = Send.run(d, actor_id, cmd, Map.put(opts, :members, Notify.holders(d, owner, work)))
-    :ok
+    []
   end
 
-  def after_close(_d, _actor_id, _result, _request_id, _opts), do: :ok
+  def after_close(_d, actor_id, %{case: %{escalate: %{to: actor_id}}}, _request_id, _opts),
+    do: [%{to: actor_id, status: :self}]
+
+  def after_close(d, actor_id, %{case: %{escalate: escalate}, work_id: id}, request_id, opts) do
+    work = d.work.get(d.scope, id)
+    c = d.cases.get(d.scope, work.case_id)
+
+    text =
+      "Bloqueada la fase «#{work.phase}» del caso «#{c.name}» (#{c.id}): #{escalate.reason}"
+
+    cmd = %{
+      request_id: "#{request_id}:blocked",
+      to: escalate.to,
+      work_id: id,
+      text: String.slice(text, 0, @max_text)
+    }
+
+    opts =
+      if String.starts_with?(escalate.to, "role:"),
+        do: Map.put(opts, :members, Notify.holders(d, escalate.to, work)),
+        else: opts
+
+    status =
+      case Send.run(d, actor_id, cmd, opts) do
+        {:ok, _} -> :sent
+        {:error, %{code: code}} -> {:failed, code}
+      end
+
+    [%{to: escalate.to, status: status}]
+  end
+
+  def after_close(_d, _actor_id, _result, _request_id, _opts), do: []
 end

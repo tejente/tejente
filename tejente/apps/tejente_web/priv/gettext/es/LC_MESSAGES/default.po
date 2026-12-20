@@ -996,6 +996,7 @@ msgid_plural "%{count} days"
 msgstr[0] "%{count} día"
 msgstr[1] "%{count} días"
 
+#: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/work_view.ex
 #, elixir-autogen, elixir-format
 msgid "%{days} d"
@@ -1064,6 +1065,7 @@ msgstr "Archivada"
 msgid "Assigned to %{names}"
 msgstr "Asignado a %{names}"
 
+#: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/today_live.ex
 #: lib/tejente_web/work_view.ex
 #, elixir-autogen, elixir-format
@@ -2797,6 +2799,7 @@ msgstr "Grafo"
 msgid "Handoffs"
 msgstr "Handoffs"
 
+#: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/claim_live.ex
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/pointers_live.ex
@@ -3673,6 +3676,7 @@ msgid "Reason: %{reasons}"
 msgstr "Motivo: %{reasons}"
 
 #: lib/tejente_web/live/activity_live.ex
+#: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "Reason: %{reason}"
 msgstr "Motivo: %{reason}"
@@ -4811,6 +4815,7 @@ msgstr "Al identificarse, tus agentes reciben la sugerencia de quedarse escuchan
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
+#: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
@@ -5133,6 +5138,7 @@ msgid "disputed"
 msgstr "disputó"
 
 #: lib/tejente_web/live/activity_live.ex
+#: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "done"
 msgstr "hecho"
@@ -8291,3 +8297,228 @@ msgstr "Sí"
 #, elixir-autogen, elixir-format
 msgid "for %{role}"
 msgstr "para %{role}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{n} h"
+msgstr "%{n} h"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{n} min"
+msgstr "%{n} min"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{workflow}, version %{version}, area %{area}"
+msgstr "%{workflow}, versión %{version}, área %{area}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Also closed cases"
+msgstr "Ver también los casos cerrados"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Back to the cases"
+msgstr "Volver a los casos"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Case cancelled: %{reason}"
+msgstr "Caso cancelado: %{reason}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Case finished"
+msgstr "Caso terminado"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Case started"
+msgstr "Caso abierto"
+
+#: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/live/cases_live.ex
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cases"
+msgstr "Casos"
+
+#: lib/tejente_web/case_diagram.ex
+#, elixir-autogen, elixir-format
+msgid "Diagram of the phases of %{name}"
+msgstr "Diagrama de las fases de %{name}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Duration"
+msgstr "Duración"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "In which phase each case stands and who it waits for. Nothing is changed from here."
+msgstr "En qué fase está cada caso y a quién espera. Desde aquí no se cambia nada."
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "Late work"
+msgstr "Trabajo con retraso"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "No cases."
+msgstr "No hay casos."
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nobody to do phase %{phase}: the case is stalled"
+msgstr "Nadie puede hacer la fase %{phase}: el caso está parado"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only open cases"
+msgstr "Solo los casos abiertos"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Outcome"
+msgstr "Resultado"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Phase"
+msgstr "Fase"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Phase %{phase} approved"
+msgstr "Fase %{phase} aprobada"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Phase %{phase} blocked: %{reason}"
+msgstr "Fase %{phase} bloqueada: %{reason}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Phase %{phase} is late"
+msgstr "La fase %{phase} va con retraso"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Phase %{phase} opened"
+msgstr "Fase %{phase} abierta"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Phase: %{phase}"
+msgstr "Fase: %{phase}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Phases of the workflow"
+msgstr "Fases del flujo de trabajo"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Phases reached"
+msgstr "Fases recorridas"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Show more"
+msgstr "Ver más"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Solid arrows: advance. Dashed arrows: blocked."
+msgstr "Flechas continuas: avance. Flechas discontinuas: bloqueo."
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Something attached"
+msgstr "Se adjuntó algo"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waits for %{who}"
+msgstr "Espera a %{who}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Where it stands"
+msgstr "Dónde está"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "blocked"
+msgstr "bloqueado"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "cancelled"
+msgstr "cancelado"
+
+#: lib/tejente_web/live/today_live.ex
+#, elixir-autogen, elixir-format
+msgid "due %{date}"
+msgstr "vencía el %{date}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "if %{answer}, %{phase}"
+msgstr "si %{answer}, %{phase}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "if blocked, %{phase}"
+msgstr "si se bloquea, %{phase}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "if blocked, a handoff to %{who}"
+msgstr "si se bloquea, un relevo a %{who}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "late"
+msgstr "con retraso"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "nobody yet"
+msgstr "nadie todavía"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "stalled"
+msgstr "parado"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "the case ends"
+msgstr "termina el caso"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "then %{phase}"
+msgstr "después, %{phase}"
+
+#: lib/tejente_web/case_diagram.ex
+#, elixir-autogen, elixir-format
+msgctxt "branch answer"
+msgid "no"
+msgstr "no"
+
+#: lib/tejente_web/case_diagram.ex
+#, elixir-autogen, elixir-format
+msgctxt "branch answer"
+msgid "yes"
+msgstr "sí"
+
+#: lib/tejente_web/case_diagram.ex
+#, elixir-autogen, elixir-format
+msgctxt "case diagram"
+msgid "End"
+msgstr "Fin"

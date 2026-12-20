@@ -242,6 +242,13 @@ defmodule Tejente.Knowledge.SchedulerTest do
     refute_receive {:run, :purge_subscriptions, "initech"}
   end
 
+  test "WF27 the sweep of late cases is one process, run once per network", %{w: w} do
+    assert :case_overdue in Scheduler.processes()
+    assert %{status: :ran, networks: networks} = tick(w, :case_overdue)
+    assert Enum.all?(Map.values(networks), &match?({:ok, %{late: [], reopened: []}}, &1))
+    assert map_size(networks) == 3
+  end
+
   test "TN11 an interval of 0 turns a process off" do
     config = [deliver_notices: [interval: 5_000], expire_claims: [interval: 0], run_imports: []]
     assert Scheduler.enabled(config) == [deliver_notices: 5_000]

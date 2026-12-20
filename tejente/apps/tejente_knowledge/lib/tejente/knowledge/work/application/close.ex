@@ -53,7 +53,7 @@ defmodule Tejente.Knowledge.Work.Application.Close do
           []
       end
 
-    :ok = d.closing.after_close(d, actor_id, result, request_id, opts)
+    _ = d.closing.after_close(d, actor_id, result, request_id, opts)
 
     result
     |> Map.put(:case, Map.delete(advance, :notify))

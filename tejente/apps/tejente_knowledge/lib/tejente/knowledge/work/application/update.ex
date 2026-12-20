@@ -43,8 +43,31 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     # Who is new on the work gets the handoff, after it is saved; a repeated request sends none twice.
     work = d.work.get(d.scope, result.work_id)
     to_tell = result.added ++ Map.get(result, :reassigned, [])
-    Map.put(result, :handoffs, Notify.run(d, actor_id, work, to_tell, cmd.request_id, opts))
+    handoffs = Notify.run(d, actor_id, work, to_tell, cmd.request_id, opts)
+
+    routed(d, actor_id, Map.put(result, :handoffs, handoffs), cmd.request_id, opts)
   end
+
+  # The handoffs of the route of a blocked phase (ADR-082), after it is saved.
+  defp routed(d, actor_id, %{case: advance} = result, request_id, opts) do
+    # its own id: the same call may have told the same person about an assignment
+    next =
+      case advance do
+        %{next_work_id: id, notify: to} when is_binary(id) ->
+          Notify.run(d, actor_id, d.work.get(d.scope, id), [to], "#{request_id}:next", opts)
+
+        _ ->
+          []
+      end
+
+    told = d.closing.after_close(d, actor_id, result, request_id, opts)
+
+    result
+    |> Map.put(:case, Map.drop(advance, [:notify, :escalate]))
+    |> Map.update!(:handoffs, &(&1 ++ next ++ told))
+  end
+
+  defp routed(_d, _actor_id, result, _request_id, _opts), do: result
 
   defp update_new(d, actor_id, cmd, key, opts) do
     actor = Context.resolve!(d, actor_id)
@@ -85,6 +108,9 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       ask = %{take?: take?, moved?: moved?, keys: available, offered: Support.offered(opts)}
       work = hold(work, actor.id, caller, now, ask)
 
+      blocking? = moved? and work.state == :blocked
+      :ok = check_block!(d, work, blocking?, opts)
+
       :ok = d.work.save(tx, work)
       :ok = tell_claim(d, tx, seen.claim, work.claim)
       events(ctx, tx, work, %{added: added, removed: removed, moved?: moved?, reason: reason})
@@ -104,9 +130,24 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       result = with_reassigned(result, reassigned)
 
+      result = take_route(d, ctx, tx, work, result, blocking?, reason)
+
       :ok = d.idempotency.save(tx, key, result)
       result
     end)
+  end
+
+  # Blocking a phase work takes the route of its phase (ADR-082).
+  defp check_block!(_d, _work, false, _opts), do: :ok
+  defp check_block!(d, work, true, opts), do: d.closing.check_block!(d, work, opts)
+
+  defp take_route(_d, _ctx, _tx, _work, result, false, _reason), do: result
+
+  defp take_route(d, ctx, tx, work, result, true, reason) do
+    case d.closing.blocked(d, ctx, tx, work, reason) do
+      nil -> result
+      advance -> Map.put(result, :case, advance)
+    end
   end
 
   # Who manages the work, and a holder of its role taking it: only that, nothing else in the call.

@@ -76,6 +76,23 @@ defmodule Tejente.Knowledge.CaseStoreTest do
     assert Enum.all?(Work.detached_fields(), &(not is_map_key(data["f"], Atom.to_string(&1))))
   end
 
+  test "WF26 the timing of a phase work comes back beside it" do
+    acme = Scope.new("acme")
+
+    timed =
+      work("work_1", %{case_id: "case_1", phase: "Draft", visit: 1, expected_time: "P2D"})
+
+    {:ok, taken} = Work.move(timed, :in_progress, "marta", @at, nil)
+    told = Work.told_late(taken)
+    :ok = write(acme, &Works.save(&1, told))
+
+    found = Works.get(acme, "work_1")
+    assert found.expected_time == "P2D"
+    assert DateTime.compare(found.expected_at, ~U[2026-12-21 10:00:00Z]) == :eq
+    assert DateTime.compare(found.late_at, found.expected_at) == :eq
+    refute Work.to_tell_late?(found, ~U[2026-12-30 10:00:00Z])
+  end
+
   test "WF13 the database holds one work per case, phase and visit" do
     acme = Scope.new("acme")
     link = %{case_id: "case_1", phase: "Draft", visit: 1}

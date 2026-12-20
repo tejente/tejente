@@ -94,11 +94,25 @@ defmodule Tejente.Knowledge.Workflows.Infrastructure.EctoWorkflowStore do
         version.number,
         version.area,
         Atom.to_string(version.state),
-        Codec.encode(version)
+        encode_version(version)
       ]
     )
 
     :ok
+  end
+
+  # A field of a phase that is not set is not written, so that an earlier release still loads it (ADR-082).
+  @when_set ~w(on_overdue blocked_handoff)
+
+  defp encode_version(version) do
+    %{"f" => %{"phases" => phases} = fields} = encoded = Codec.encode(version)
+
+    phases =
+      Enum.map(phases, fn %{"f" => phase} = stored ->
+        %{stored | "f" => Map.reject(phase, fn {k, v} -> k in @when_set and is_nil(v) end)}
+      end)
+
+    %{encoded | "f" => %{fields | "phases" => phases}}
   end
 
   defp one(sql, params) do

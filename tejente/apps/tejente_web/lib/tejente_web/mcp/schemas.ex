@@ -1134,12 +1134,29 @@ defmodule TejenteWeb.Mcp.Schemas do
           "A yes/no question instead of next: one branch with answer yes and one with answer no; without to, the workflow ends there.",
         items: obj(%{answer: enum(~w(yes no)), to: text(100)})
       },
-      expectedTime: Map.put(text(20), :description, "ISO 8601 date duration, e.g. P2D or P1W."),
+      expectedTime:
+        Map.put(
+          text(20),
+          :description,
+          "ISO 8601 date duration, e.g. P2D or P1W, counted from when the work is taken."
+        ),
+      onOverdue:
+        Map.put(
+          enum(~w(notify reopen)),
+          :description,
+          "With expectedTime, what a late work gets: notify (default), or reopen, only for a role phase, to give it back to the role."
+        ),
       blockedExit:
         Map.put(
           text(100),
           :description,
-          "Name of the phase it goes to when blocked. The only way back to an earlier phase."
+          "Name of the phase it goes to when blocked: a rescue phase or an earlier one. The only way back."
+        ),
+      blockedHandoff:
+        obj(%{person: id(), role: id()})
+        |> Map.put(
+          :description,
+          "Instead of blockedExit: exactly one person or role that gets a handoff when the phase is blocked."
         ),
       requiresApproval: bool()
     })

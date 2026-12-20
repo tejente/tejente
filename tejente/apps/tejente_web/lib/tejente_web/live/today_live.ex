@@ -94,8 +94,11 @@ defmodule TejenteWeb.TodayLive do
               <span :if={item.since}>
                 · {gettext("since %{date}", date: Format.date(item.since))}
               </span>
-              <span :if={item.expires_at}>
+              <span :if={item.expires_at && item.view.label != :late_work}>
                 · {gettext("lapses %{date}", date: Format.date(item.expires_at))}
+              </span>
+              <span :if={item.expires_at && item.view.label == :late_work}>
+                · {gettext("due %{date}", date: Format.date(item.expires_at))}
               </span>
             </p>
             <p class="cj-small">
@@ -145,6 +148,7 @@ defmodule TejenteWeb.TodayLive do
   defp title(%{label: :gap}, _), do: gettext("Unanswered question")
   defp title(%{label: :expiring}, _), do: gettext("Expired or about to expire")
   defp title(%{label: :work}, _), do: gettext("Work assigned")
+  defp title(%{label: :late_work}, _), do: gettext("Late work")
   defp title(%{label: :document}, _), do: gettext("Document to download")
   defp title(%{label: :pointer_proposal}, _), do: gettext("Pointer proposal")
   defp title(%{label: :pointer_change}, _), do: gettext("Change of pointer instructions")

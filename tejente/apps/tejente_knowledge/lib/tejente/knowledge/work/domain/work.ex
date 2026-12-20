@@ -13,13 +13,17 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
   The work of a phase of a case (ADR-081) also names it (`case_id`, `phase`, `visit`) and, when the phase is
   for a role, the `role`: born unassigned, a holder takes it and becomes its assignee (`via_role`), and going
-  back to `open` gives it back to the role. These four are kept beside the stored work, not inside it
-  (`detached_fields/0`).
+  back to `open` gives it back to the role.
+
+  A phase work with an `expected_time` (ISO 8601, ADR-082) is due that long after it is taken (`expected_at`,
+  cleared by going back to `open`); `late_at` is the due instant already told, and stays.
+
+  The case and timing fields are kept beside the stored work, not inside it (`detached_fields/0`).
 
   `links` are `%{type, id}` with type `:claim`, `:document`, `:gap` or `:work`. `history` entries are
   `%{at, by, kind, detail, reason}`.
   """
-  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, IsoDuration}
 
   @enforce_keys [:id, :area, :title, :author, :created_at]
   defstruct [
@@ -40,6 +44,9 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
     :phase,
     :visit,
     :role,
+    :expected_time,
+    :expected_at,
+    :late_at,
     lease_minutes: 60,
     priority: :normal,
     state: :open,
@@ -60,7 +67,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @web "web"
   @assignment "Te han asignado un trabajo: "
 
-  @detached [:case_id, :phase, :visit, :role]
+  @detached [:case_id, :phase, :visit, :role, :expected_time, :expected_at, :late_at]
 
   @doc "What a store keeps beside the work, so that a release that does not know it still loads the work."
   def detached_fields, do: @detached
@@ -100,6 +107,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
       phase: attrs[:phase],
       visit: attrs[:visit],
       role: attrs[:role],
+      expected_time: attrs[:expected_time],
       history:
         [entry(now, by, :created, %{priority: attrs[:priority] || :normal}, nil)] ++
           assigned_entry(attrs[:assignees] || [], attrs[:agent], by, now)
@@ -174,7 +182,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
     taken = %{id: actor_id, at: at, by: actor_id, via_role: true}
 
     touch(
-      %{work | assignees: kept ++ [taken], claim: nil},
+      %{keep_late(work, at) | assignees: kept ++ [taken], claim: nil, expected_at: due(work, at)},
       at,
       entry(at, actor_id, :assigned, %{to: [actor_id], role: work.role}, nil)
     )
@@ -323,15 +331,54 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
       true ->
         claim = if to == :in_progress, do: work.claim
+        kept = if to == :open, do: keep_late(work, at), else: work
+        moved = %{kept | state: to, claim: claim, expected_at: expected(work, to, at)}
 
         {:ok,
          touch(
-           release_role(%{work | state: to, claim: claim}, to),
+           release_role(moved, to),
            at,
            entry(at, by, :state, %{from: from, to: to}, reason)
          )}
     end
   end
+
+  # ── the expected time (WF26–WF28) ──────────────────────────────────────────────────────────
+
+  defp expected(_work, :open, _at), do: nil
+  defp expected(%{expected_at: nil} = work, :in_progress, at), do: due(work, at)
+  defp expected(work, _to, _at), do: work.expected_at
+
+  # the delay stays when the take that was late ends before the sweep told it
+  defp keep_late(work, at),
+    do: if(passed?(work.expected_at, at), do: told_late(work), else: work)
+
+  # counted from a take: nil without an expected time
+  defp due(%{expected_time: nil}, _at), do: nil
+  defp due(%{expected_time: time}, at), do: IsoDuration.add(at, IsoDuration.new!(time))
+
+  @doc "Whether it is standing and past its expected time, or was already told so."
+  @spec late?(t(), DateTime.t()) :: boolean()
+  def late?(%__MODULE__{} = work, now),
+    do: open?(work) and (not is_nil(work.late_at) or passed?(work.expected_at, now))
+
+  @doc "Whether it was late, also once closed."
+  @spec was_late?(t(), DateTime.t()) :: boolean()
+  def was_late?(%__MODULE__{} = work, now),
+    do: not is_nil(work.late_at) or passed?(work.expected_at, work.closed_at || now)
+
+  @doc "Whether the sweep has to tell it: past the expected time of this take, and not told."
+  @spec to_tell_late?(t(), DateTime.t()) :: boolean()
+  def to_tell_late?(%__MODULE__{} = work, now),
+    do:
+      open?(work) and passed?(work.expected_at, now) and
+        (is_nil(work.late_at) or DateTime.compare(work.late_at, work.expected_at) != :eq)
+
+  @doc "Notes that it was told late."
+  def told_late(%__MODULE__{} = work), do: %{work | late_at: work.expected_at}
+
+  defp passed?(nil, _now), do: false
+  defp passed?(at, now), do: DateTime.compare(at, now) != :gt
 
   @doc "Closes it as `done`, `rejected` or `obsolete`, always with a reason."
   @spec close(t(), atom(), String.t(), String.t(), DateTime.t(), map()) ::

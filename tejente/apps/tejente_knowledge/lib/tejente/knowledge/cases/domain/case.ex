@@ -116,6 +116,14 @@ defmodule Tejente.Knowledge.Cases.Domain.Case do
   def finish(%__MODULE__{} = c, by, at),
     do: touch(%{c | state: :done, ended_at: at}, at, entry(at, by, :done, %{}))
 
+  @doc "The work of the current phase was blocked and the phase has a route for it (ADR-082)."
+  def block(%__MODULE__{} = c, to, reason, by, at),
+    do: touch(c, at, entry(at, by, :blocked, %{phase: c.phase, to: to, reason: reason}))
+
+  @doc "The work of the current phase passed its expected time."
+  def late(%__MODULE__{} = c, by, at),
+    do: touch(c, at, entry(at, by, :late, %{phase: c.phase}))
+
   @doc "The next phase has nobody to do it: the case stays where it is (WF17)."
   def stall(%__MODULE__{} = c, phase, reason, by, at),
     do:

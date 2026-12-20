@@ -48,6 +48,24 @@ defmodule Tejente.Knowledge.WorkflowStoreTest do
 
   defp write(scope, fun), do: Uow.in_areas(scope, ["sales"], fun)
 
+  test "WF25 the fields of a phase an earlier release does not know are written only when set" do
+    acme = Scope.new("acme")
+    plain = version("wfv_1", "workflow_1", 1)
+    :ok = write(acme, &Store.save_version(&1, plain))
+    assert Store.get_version(acme, "wfv_1") == plain
+
+    [[data]] =
+      Tejente.Knowledge.Shared.Infrastructure.Sql.rows(
+        "SELECT data FROM knowledge.workflow_versions WHERE network_id = $1",
+        ["acme"]
+      )
+
+    for %{"f" => phase} <- data["f"]["phases"] do
+      refute Map.has_key?(phase, "on_overdue")
+      refute Map.has_key?(phase, "blocked_handoff")
+    end
+  end
+
   test "WF10 a workflow and its versions come back whole, and only to their network" do
     acme = Scope.new("acme")
     w = workflow("workflow_1", "sales")

@@ -347,6 +347,58 @@ defmodule TejenteWeb.WorkLiveTest do
       assert html =~ "baja"
     end
 
+    test "WF29 the web blocks an approval phase, which leaves by its exit", %{owner: owner} do
+      deps = WebHelpers.deps("estudio")
+      phase = %{responsible: %{person: "marta"}, closes: "c"}
+
+      {:ok, created} =
+        Propose.run(deps, "marta", %{
+          request_id: "wf-block",
+          area: "projects",
+          name: "Ofertas",
+          phases: [
+            Map.merge(phase, %{name: "Draft", work_title: "Draft {case}", next: "Review"}),
+            Map.merge(phase, %{
+              name: "Review",
+              work_title: "Review {case}",
+              requires_approval: true,
+              blocked_exit: "Draft"
+            })
+          ]
+        })
+
+      {:ok, _} =
+        Decide.run(deps, "marta", %{
+          request_id: "dec-block",
+          ids: [created.version_id],
+          action: :approve
+        })
+
+      {:ok, %{work_id: draft, case_id: case_id}} =
+        Start.run(deps, "marta", %{request_id: "case-block", area: "projects", name: "Acme"})
+
+      {:ok, %{case: %{next_work_id: review}}} =
+        Tejente.Knowledge.Work.Application.Close.run(deps, "marta", %{
+          request_id: "close-block",
+          id: draft,
+          outcome: :done,
+          reason: "Ready."
+        })
+
+      {:ok, _} =
+        Update.run(deps, "marta", %{request_id: "take-block", id: review, state: :in_progress})
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{review}")
+      view |> element(~s(#work-actions button[phx-value-d="block"])) |> render_click()
+
+      view
+      |> form(~s(form[phx-submit="block"]), block: %{reason: "Rehacer."})
+      |> render_submit()
+
+      {:ok, found} = Get.run(WebHelpers.deps("estudio"), "marta", %{id: case_id})
+      assert found.phase == "Draft"
+    end
+
     test "WF14 WF16 the web closes an approval phase of a case with its answer", %{owner: owner} do
       deps = WebHelpers.deps("estudio")
 

@@ -305,8 +305,11 @@ defmodule TejenteWeb.WorkLive do
 
   defp change(socket, changes, info) do
     cmd = Map.put(changes, :id, socket.assigns.work.id)
+    # leaving an approval phase by its blocked exit asks for `decide` (ADR-082)
+    opts = %{decide: Net.can?(socket, :claim_decide)}
+    update = &Update.run(&1, &2, &3, opts)
 
-    case Net.write(socket, :work_write, &Update.run/3, cmd) do
+    case Net.write(socket, :work_write, update, cmd) do
       {:ok, result} ->
         {:noreply,
          socket
@@ -483,6 +486,7 @@ defmodule TejenteWeb.WorkLive do
       }
     >
       <:actions>
+        <.link id="work-cases" navigate={~p"/n/#{@network}/cases"}>{gettext("Cases")}</.link>
         <Cajetin.button :if={@can_write && !@creating} id="work-new" phx-click="new">
           {gettext("+ New work")}
         </Cajetin.button>

@@ -174,4 +174,36 @@ defmodule Tejente.Knowledge.WorkflowPhasesTest do
     assert refused([phase("A", %{expected_time: "two days"})]) =~ ~s(Phase "A": expectedTime)
     assert refused(Enum.map(1..31, &phase("P#{&1}"))) =~ "at most 30"
   end
+
+  test "WF25 onOverdue and blockedHandoff are kept, notify being the default" do
+    assert {:ok, [a, b]} =
+             validate([
+               phase("A", %{expected_time: "P1D", on_overdue: "reopen", next: "B"}),
+               phase("B", %{
+                 expected_time: "P1D",
+                 on_overdue: "notify",
+                 blocked_handoff: %{role: "role:partner"}
+               })
+             ])
+
+    assert a.on_overdue == "reopen"
+    assert b.on_overdue == nil
+    assert b.blocked_handoff == %{role: "role:partner"}
+  end
+
+  test "WF25 refusals name the phase" do
+    for fields <- [
+          %{on_overdue: "reopen"},
+          %{expected_time: "P1D", on_overdue: "later"},
+          %{expected_time: "P1D", on_overdue: "reopen", responsible: %{person: "marta"}},
+          %{blocked_handoff: %{person: "ghost"}},
+          %{blocked_handoff: %{person: "marta", role: "role:partner"}},
+          %{blocked_handoff: %{}},
+          %{blocked_handoff: %{agent_of: "marta"}},
+          %{blocked_handoff: %{person: "marta"}, blocked_exit: "B", next: "B"}
+        ] do
+      extra = if fields[:next], do: [phase("B")], else: []
+      assert refused([phase("A", fields) | extra]) =~ ~s(Phase "A")
+    end
+  end
 end

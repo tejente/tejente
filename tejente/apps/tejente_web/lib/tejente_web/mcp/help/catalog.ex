@@ -892,6 +892,8 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         "A workflow of an area you do not see does not exist for you.",
         "A case follows the version it was born with. Close each phase with work close (branch yes or no where it asks); rejected or obsolete leaves the case on that phase.",
         "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
+        "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
+        "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
         "If the next responsible cannot see the area, the case is stalled and the owner of the area is told: it can only be cancelled.",
         "case-start, case-attach and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
       ],

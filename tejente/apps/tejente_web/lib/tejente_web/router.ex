@@ -101,6 +101,8 @@ defmodule TejenteWeb.Router do
       live "/n/:network/work/new", WorkFormLive
       live "/n/:network/work/:id/edit", WorkFormLive
       live "/n/:network/work/:id", WorkLive
+      live "/n/:network/cases", CasesLive
+      live "/n/:network/cases/:id", CasesLive
       live "/n/:network/skills", SkillsLive
       live "/n/:network/entities", EntitiesLive, :index
       live "/n/:network/entities/new", EntitiesLive, :new

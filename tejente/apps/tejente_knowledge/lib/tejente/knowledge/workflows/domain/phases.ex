@@ -49,7 +49,7 @@ defmodule Tejente.Knowledge.Workflows.Domain.Phases do
     if is_nil(name), do: refuse!("Phase #{index} has no name")
     if String.length(name) > @max_name, do: refuse!(name, "name has at most #{@max_name}")
 
-    %Phase{
+    phase = %Phase{
       name: name,
       responsible: responsible!(name, raw[:responsible], check),
       closes: text!(name, "closes", raw[:closes], @max_closes, true),
@@ -62,9 +62,51 @@ defmodule Tejente.Knowledge.Workflows.Domain.Phases do
       blocked_exit: trimmed(raw[:blocked_exit]),
       requires_approval: raw[:requires_approval] == true
     }
+
+    %{
+      phase
+      | on_overdue: on_overdue!(phase, trimmed(raw[:on_overdue])),
+        blocked_handoff: handoff!(phase, raw[:blocked_handoff], check)
+    }
   end
 
   defp phase!({_other, index}, _check), do: refuse!("Phase #{index} is not an object")
+
+  defp on_overdue!(_phase, nil), do: nil
+
+  defp on_overdue!(%{name: name, expected_time: nil}, _value),
+    do: refuse!(name, "onOverdue goes with expectedTime")
+
+  defp on_overdue!(_phase, "notify"), do: nil
+  defp on_overdue!(%{responsible: %{role: _}}, "reopen"), do: "reopen"
+
+  defp on_overdue!(%{name: name}, "reopen"),
+    do: refuse!(name, "onOverdue reopen is only for a phase of a role")
+
+  defp on_overdue!(%{name: name}, _value), do: refuse!(name, "onOverdue is notify or reopen")
+
+  defp handoff!(_phase, nil, _check), do: nil
+
+  defp handoff!(%{name: name, blocked_exit: exit}, _handoff, _check) when not is_nil(exit),
+    do: refuse!(name, "give blockedExit or blockedHandoff, not both")
+
+  defp handoff!(%{name: name}, %{} = handoff, check) do
+    case for key <- [:person, :agent_of, :role], id = trimmed(handoff[key]), do: {key, id} do
+      [{key, id}] when key != :agent_of ->
+        found = %{key => id}
+
+        case check.(found) do
+          :ok -> found
+          {:error, why} -> refuse!(name, "blockedHandoff: #{why}")
+        end
+
+      _ ->
+        refuse!(name, "blockedHandoff is exactly one of person or role")
+    end
+  end
+
+  defp handoff!(%{name: name}, _other, _check),
+    do: refuse!(name, "blockedHandoff is exactly one of person or role")
 
   defp trimmed(value) when is_binary(value) do
     case String.trim(value) do

@@ -2,8 +2,8 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   @moduledoc """
   The periodic processes of the core (ADR-033, TN11): deliver notices, expire
   claims, escalate disputes, purge subscriptions, run imports, index the phrasings
-  of the claims that are missing them (ADR-039) and check the trays of `pending`
-  (ADR-073).
+  of the claims that are missing them (ADR-039), mark the late phases of cases
+  (ADR-082) and check the trays of `pending` (ADR-073).
 
   A tick takes the advisory lock of its process (one node at a time) with
   `pg_try_advisory_xact_lock` inside a transaction, so it needs no session
@@ -31,6 +31,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   projection).
   """
   alias Tejente.Knowledge.AccessRequests.Application.ExpireGrants, as: ExpireAccess
+  alias Tejente.Knowledge.Cases.Application.SweepLate
   alias Tejente.Knowledge.Claims.Application.ExpireClaims
   alias Tejente.Knowledge.Disputes.Application.EscalateDisputes
   alias Tejente.Knowledge.Documents.Application.ExpireDocuments
@@ -55,6 +56,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
     expire_documents: ExpireDocuments,
     expire_handoffs: ExpireHandoffs,
     work_overdue: NotifyOverdue,
+    case_overdue: SweepLate,
     skill_follow: SkillFollow,
     pointer_health: PointerHealth,
     access_expiry: ExpireAccess,
