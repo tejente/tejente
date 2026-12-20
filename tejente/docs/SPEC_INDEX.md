@@ -82,8 +82,9 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Discoverable permissions, cut 2: governed access requests | AR1–9 | 069 | knowledge, knowledge_contracts, networks, web |
 | Discoverable permissions, cut 3: acceptance and no leak | NL1–8 | 071 | knowledge, web |
 | Pending, cut 1: the tool and its sources | PN1–11 | 072 | knowledge, web |
-| Pending, cut 2: the prepared tray | PN12–25 | 073 | knowledge, web |
+| Pending, cut 2: the prepared tray | PN12–26 | 073, 087 | knowledge, web |
 | Admin log | ADM1–6 | 078 | networks, web |
 | Workflow templates | WF1–11 | 080 | knowledge, web |
 | Workflow cases | WF12–24 | 081 | knowledge, web |
 | Workflow timing, blocked routes and the case panel | WF25–32 | 082 | knowledge, web |
+| Resuming a stuck case | WF33–36 | 087 | knowledge, web |
