@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
   @moduledoc """
   CU2, CU11: the documents the actor may see, newest first. `cmd`: `area`, `shared_with_me`,
   `since` (latest version on or after), `tag`, `keywords` (over the title, the tags and the file name,
-  ignoring case and accents; all of them, or any with `match: :any`), `limit` (20, at most 50) and
+  ignoring case and accents; all of them, or any with `match: :any`), `limit` (1–100, default 20) and
   `cursor`.
 
   The web adds (FD1–FD3), all optional; without them the answer is the one agents have always had
@@ -20,6 +20,8 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, Words}
 
+  @default 20
+  @max 100
   @sorts [:recent, :title, :retention]
   # Sorts after any real instant: what has no date goes last.
   @never 9_999_999_999_999_999
@@ -30,6 +32,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
 
   defp list(d, actor_id, cmd, key) do
     sort = sort!(cmd[:sort])
+    limit = limit!(cmd[:limit])
     actor = Context.resolve!(d, actor_id)
 
     in_context =
@@ -38,7 +41,6 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
       |> Enum.filter(fn {document, viewer} -> wanted?(document, viewer, cmd, key) end)
 
     found = Enum.filter(in_context, fn {document, _} -> of_type?(document, cmd[:media_type]) end)
-    limit = min(cmd[:limit] || 20, 50)
     {page, next} = page(found, sort, cmd[:cursor], limit)
 
     Context.compact(%{
@@ -123,6 +125,10 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
     until = document.retain_until && DateTime.to_unix(document.retain_until, :microsecond)
     {until || @never, document.id}
   end
+
+  defp limit!(nil), do: @default
+  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
+  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
   defp sort!(nil), do: nil
   defp sort!(sort) when sort in @sorts, do: sort
