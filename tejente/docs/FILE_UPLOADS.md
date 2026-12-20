@@ -11,23 +11,54 @@ MB means 1,000,000 bytes.
 | Way | For | Limit |
 |---|---|---|
 | `custody deposit` with `text` or `file` (base64) | small text and very small files | one MCP request of 1 MiB (about 780 KB of file in base64) |
-| `custody deposit` with `name`, `size`, `sha256`, then `PUT` to the `uploadUrl` | anything that is not small text | the limit of the area |
+| `custody deposit` with `name`, `size`, `sha256`, then `PUT` to the `uploadUrl` | a file up to the part size (25 MB) | the limit of the area |
+| the same `deposit`, then `PUT` of each part and one `POST` to complete them | a file above the part size, up to 1024 MB | the limit of the area |
 
-The link is signed, works once and is checked when the request starts, not while the bytes travel:
+A link is signed and checked when its request starts, not while the bytes travel. A file up to the part size
+goes in one request and its link works once:
 
 ```bash
 curl -T report.pdf "<uploadUrl>"
 ```
 
-The document exists only if the bytes have the announced size and `sha256`. Downloads use a signed link too.
+A file above the part size (`TEJENTE_CUSTODY_CHUNK_MB`, 25 MB) answers `partUrl`, `completeUrl`, `partSize` and
+`parts` instead. Cut the file in parts of exactly `partSize` bytes (the last one is what is left), send each one,
+numbered from 1, and complete:
+
+```bash
+split -b 25000000 big.iso part_          # part_aa, part_ab, ...
+n=1
+for f in part_*; do
+  curl -T "$f" "${partUrl/\{part\}/$n}"     # retry the same call if it fails or answers 503
+  n=$((n+1))
+done
+curl -X POST "<completeUrl>"             # answers the document, with its sha256
+```
+
+- Each part is its own request, so the proxy limits of a request (Traefik 60 s, Cloudflare 100 MB) bound the
+  part, not the file. A part may be sent again: the last one sent counts. Parts may go in any order and at the
+  same time, but the server takes only `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` large transfers at once and
+  answers `503` with `Retry-After: 5` to the rest: try again.
+- Completing refuses a part that is missing (and says which), a part of another size and a file that is not the
+  announced `sha256` (the parts stay, so one can be sent again). Completing twice answers the same document.
+- The parts wait encrypted on the server disk until the file is completed. They are removed when the link ends
+  (`TEJENTE_CHUNKED_LINK_SECONDS`, 2 hours) plus ten minutes, and when the file is completed.
+- The link for parts is checked at each request: the person must still be a member, the key must be alive and
+  allowed to write documents, and the area must still take the file.
+- A full disk answers `507 insufficient_storage` and leaves nothing of the part that failed.
+- With the defaults (maximum and part both 25 MB) nothing goes in parts.
+
+The document exists only if the bytes have the announced size and `sha256`. Downloads use a signed link too and
+are streamed.
 
 The server also refuses a call without a `Content-Length` above 15 MB and a base64 file above 10 MiB; a normal
-client meets the 1 MiB limit first.
+client meets the 1 MiB limit first. `ingest` does not take these files: it reads a document by `documentId` only
+up to 25,000,000 bytes and says so.
 
 ## Variables
 
 Set them in the environment of the server and restart it (`.env.example` lists them). Unset or empty is the
-default. The server does not start on a value that is not a positive whole number, on a maximum above 100 or on
+default. The server does not start on a value that is not a positive whole number, on a maximum above 1024, on a part above 100 or on
 a default above the maximum, and says which variable it is.
 
 | Variable | Default | What it sets |
@@ -54,38 +85,55 @@ and the proxy first.
 
 ## Cost: memory
 
-A file is held whole in memory, never streamed. For a file of `S` bytes, the peak while it is handled is:
+A file up to the part size is held whole in memory, never streamed. For a file of `S` bytes, the peak while it
+is handled is:
 
 | Operation | Copies in memory | Formula |
 |---|---|---|
-| Upload by link | network chunks, assembled file, ciphertext, sealed file (IV, tag and ciphertext) | `4 × S` |
-| Download by link | sealed file read from disk, decrypted file | `2 × S` |
-| `custody get` of a file that is not small text | the same, only to answer with the link | `2 × S` |
+| Upload by `uploadUrl` | network chunks, assembled file, ciphertext, sealed file (IV, tag and ciphertext) | `4 × S` |
+| Download of a file stored whole (up to the part size) | sealed file read from disk, decrypted file | `2 × S` |
+| `custody get` of a file that is not small text | nothing is read: only the size is looked at | about 0 |
 | File in a call (base64, `S` under 780 KB) | request, decoded file, ciphertext, sealed file | `6 × S`, under 5 MB |
+| A part, its completion, or the download of a file in blocks | a few blocks of 1 MiB at a time | about 5 MB, whatever `S` is |
 
 Formula for the memory that transfers need, on top of what the application uses when idle (which was not
 measured):
 
 ```
-RAM = MAX × (4 × uploads at once + 2 × downloads or gets at once)
+RAM = MIN × (4 × uploads at once + 2 × downloads or gets at once) + 5 MB × TEJENTE_CUSTODY_CONCURRENT_TRANSFERS
 ```
 
-`MAX` is `TEJENTE_CUSTODY_MAX_MB`. **The server does not limit how many transfers run at once**, so the formula is
-yours to check against your use. Memory is freed by the garbage collector after the request, not at the exact
-moment the bytes leave.
+`MIN` is the lower of `TEJENTE_CUSTODY_MAX_MB` and `TEJENTE_CUSTODY_CHUNK_MB`: the biggest file that is held
+whole. **The server limits only the large transfers** (parts, completions and downloads of files above the part
+size) to `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS`; the single-request uploads and downloads up to the part size are
+not limited, so the first term is yours to check against your use. Memory is freed by the garbage collector after
+the request, not at the exact moment the bytes leave.
+
+These figures are theoretical, not measured on a server. The test suite checks only that the memory of an upload
+by parts and of a download does not grow with the size of the file: in one run, a file of 25 MB and one of
+105 MB each took about 20 MB above what the test VM used before.
 
 ## Cost: disk
 
-Each different content is stored once per network: `S` + 28 bytes (IV and tag) and a metadata file under 1 KB.
-Every version with different content is another file. While it is written there is a temporary copy. The bytes
-are removed when nothing points at them any more (retired or past `retain_until`).
+Each different content is stored once per network: `S` plus 28 bytes (IV and tag) for a file stored whole, `S`
+plus 16 bytes per MiB for a file stored in blocks, and a metadata file under 1 KB. Every version with different
+content is another file. While a file is written there is a temporary copy. The bytes are removed when nothing
+points at them any more (retired or past `retain_until`).
+
+A file in parts needs room for its parts (`S`) until it is completed, and for the sealed file (`S`) while it is
+completed: up to `2 × S`. Parts nobody completes stay until their link ends plus ten minutes.
 
 ```
-Disk = sum of the sizes of the different files kept   (worst case: files × MAX)
+Disk = sum of the sizes of the different files kept + 2 × the files being uploaded   (worst case: files × MAX)
 ```
 
 Back up the vault directory and keep the key apart from it. Importing a document with `ingest` also stores its
 text in Postgres.
+
+## Compatibility
+
+A file in blocks cannot be opened by a release without this feature (ADR-092): do not roll back past it while
+files in blocks exist. Files stored before open as they did.
 
 ## Examples
 
@@ -95,29 +143,35 @@ Not measured. "At once" is an assumption: change it to yours.
 |---|---|---|---|
 | Server memory | 1 GB | 4 GB | 16 GB |
 | `TEJENTE_CUSTODY_DEFAULT_MB` | 10 | 25 | 25 |
-| `TEJENTE_CUSTODY_MAX_MB` | 10 | 25 | 100 |
-| Assumed uploads / downloads at once | 3 / 5 | 5 / 10 | 10 / 20 |
-| RAM for transfers | 220 MB | 1,000 MB | 8,000 MB |
-| Files kept | 500 | 5,000 | 10,000 |
+| `TEJENTE_CUSTODY_MAX_MB` | 10 | 25 | 1024 |
+| `TEJENTE_CUSTODY_CHUNK_MB` | 25 | 25 | 25 |
+| `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` | 2 | 2 | 4 |
+| Assumed uploads / downloads at once up to the part size | 3 / 5 | 5 / 10 | 10 / 20 |
+| RAM for transfers | 220 MB | 1,000 MB | 2,020 MB |
+| Files kept | 500 | 5,000 | 1,000 |
 | Disk, worst case (every file at the maximum) | 5 GB | 125 GB | 1,000 GB |
 
 ## Recommended low values
 
-Start with the defaults (25 MB, 30 minutes to upload, 15 to download). On a server of 1 GB or less use 10 MB for
-both sizes. Raise the maximum only when a real file needs it, and lengthen the link lifetimes only for slow
-connections: a longer link is a longer time in which a leaked one works.
+Start with the defaults (25 MB, 30 minutes to upload, 15 to download, 2 hours for parts). On a server of 1 GB or
+less use 10 MB for both sizes. Raise the maximum only when a real file needs it, and lengthen the link lifetimes
+only for slow connections: a longer link is a longer time in which a leaked one works.
 
 ## Reverse proxy and Cloudflare
 
 Tejente does not configure the proxy. Check it before raising any limit:
 
 - **Request timeout.** Traefik v3 closes a request whose body takes more than 60 seconds to read
-  (`respondingTimeouts.readTimeout` of the entry point). In that time 25 MB needs about 3.4 Mbit/s of upload, and
-  100 MB about 13.4 Mbit/s. A longer link does not help: the proxy cuts the request, not the link.
-- **Cloudflare** Free and Pro take at most 100 MB per request.
+  (`respondingTimeouts.readTimeout` of the entry point). In that time 25 MB needs about 3.4 Mbit/s of upload.
+  A file in parts is not bound by that, only each part is: for a slow connection lower
+  `TEJENTE_CUSTODY_CHUNK_MB`. A longer link does not help: the proxy cuts the request, not the link.
+- **Cloudflare** Free and Pro take at most 100 MB per request: keep the part size below it (the server does not
+  accept a part size above 100 MB).
 - **Body size.** Other proxies may have their own limit (nginx takes 1 MB unless `client_max_body_size` says
   otherwise).
 - **Logs.** A link is a secret while it lives and it travels in the path, so it may appear in the logs of the
   proxy and of the server.
+- **Buffering.** A proxy that buffers a request or a response whole (nginx by default) holds each part, or the
+  whole download, in its own memory or disk.
 
-Files larger than 100 MB are not supported.
+Files larger than 1024 MB are not supported.
