@@ -1,8 +1,8 @@
 ---
 id: SPRINT-070
-title: "Lists up to 100 per page, with total and nextCursor"
+title: Lists up to 100 per page, with total and nextCursor
 slug: list-pages-up-to-100
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-20
 depends_on: []
@@ -117,3 +117,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T14:16:35+01:00
+- Branch: sprint/sprint-070-list-pages-up-to-100
