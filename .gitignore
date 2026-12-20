@@ -13,3 +13,6 @@ vault/
 # Local state of the sprint tooling
 .sprint-goals-state.json
 .sprint-goals-history.jsonl
+
+# Internal plans (deployments, data migrations): never published
+tejente/docs/plans/
