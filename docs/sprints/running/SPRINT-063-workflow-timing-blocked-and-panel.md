@@ -1,8 +1,8 @@
 ---
 id: SPRINT-063
-title: "Workflow timing, blocked routes and the case panel"
+title: Workflow timing, blocked routes and the case panel
 slug: workflow-timing-blocked-and-panel
-status: queue
+status: running
 priority: 78
 created_at: 2026-12-19
 depends_on: [SPRINT-062]
@@ -108,3 +108,8 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T01:22:12+01:00
+- Branch: sprint/sprint-063-workflow-timing-blocked-and-panel
+- Review: first pass 1 blocker (assign+block dropped the next handoff); fixed in 5a8b6c7 with the owner notice and the lost lateness; verify.sh all green; checked by the orchestrator.
+- Decisions (brain-fra): a block with no route notifies the area owner.
+- Note: claimed on the sprint branch, not on dev, because local dev held an unpushed commit that is not part of the chain.
