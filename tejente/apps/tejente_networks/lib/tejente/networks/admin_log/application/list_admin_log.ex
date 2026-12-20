@@ -4,14 +4,15 @@ defmodule Tejente.Networks.AdminLog.Application.ListAdminLog do
   admin without a membership or the admin of another network.
 
   `input`: `actor`, `network` and, optional, `actor_id` (who did it or on whom), `event`, `from` and `until`
-  (date-times, inclusive), `cursor` (the `next_cursor` of the page before) and `limit` (1 to 20, default 20).
-  Returns `{:ok, %{entries: [%{id, at, by, event, on, reason, detail}]}}`, newest first, with `next_cursor`
-  when there are more.
+  (date-times, inclusive), `cursor` (the `next_cursor` of the page before) and `limit` (1 to 100, default 20).
+  Returns `{:ok, %{entries: [%{id, at, by, event, on, reason, detail}], total}}`, newest first; `total` counts
+  every entry that matches, not only the page, and `next_cursor` is there when there are more.
   """
   alias Tejente.Networks.AdminLog.Domain.Entry
   alias Tejente.Networks.Memberships.Application.Invitations
 
-  @max 20
+  @default 20
+  @max 100
 
   @spec run(map(), map()) :: {:ok, map()} | {:error, term()}
   def run(input, deps \\ deps()) do
@@ -31,7 +32,9 @@ defmodule Tejente.Networks.AdminLog.Application.ListAdminLog do
         limit: limit + 1
       }
 
-      {:ok, page(deps.admin_log.list(net, filters), limit)}
+      total = deps.admin_log.count(net, Map.drop(filters, [:before, :limit]))
+
+      {:ok, Map.put(page(deps.admin_log.list(net, filters), limit), :total, total)}
     end
   end
 
@@ -46,7 +49,7 @@ defmodule Tejente.Networks.AdminLog.Application.ListAdminLog do
 
   defp shown(entry), do: Map.take(entry, [:id, :at, :by, :event, :on, :reason, :detail])
 
-  defp limit(nil), do: {:ok, @max}
+  defp limit(nil), do: {:ok, @default}
   defp limit(n) when is_integer(n) and n in 1..@max, do: {:ok, n}
   defp limit(_other), do: invalid(:limit)
 

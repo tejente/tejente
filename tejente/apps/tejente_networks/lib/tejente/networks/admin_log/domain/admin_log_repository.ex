@@ -13,4 +13,7 @@ defmodule Tejente.Networks.AdminLog.Domain.AdminLogRepository do
   `event`, `from` and `until` (inclusive), `before` (`%{at, id}`: only older ones) and `limit`.
   """
   @callback list(String.t(), map()) :: [map()]
+
+  @doc "How many entries of a network match `actor_id`, `event`, `from` and `until`, as in `list/2`."
+  @callback count(String.t(), map()) :: non_neg_integer()
 end

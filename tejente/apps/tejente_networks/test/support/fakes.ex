@@ -165,12 +165,19 @@ defmodule Tejente.Networks.Test.InMemoryAdminLog do
 
   @impl true
   def list(network_id, filters) do
-    all()
-    |> Enum.filter(fn e ->
-      e.network_id == network_id and Enum.all?(filters, &matches?(e, &1))
-    end)
+    network_id
+    |> matching(filters)
     |> Enum.sort(&(not older?(&1, &2)))
     |> Enum.take(filters[:limit])
+  end
+
+  @impl true
+  def count(network_id, filters), do: length(matching(network_id, filters))
+
+  defp matching(network_id, filters) do
+    Enum.filter(all(), fn e ->
+      e.network_id == network_id and Enum.all?(filters, &matches?(e, &1))
+    end)
   end
 
   defp matches?(_e, {:limit, _}), do: true
