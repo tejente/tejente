@@ -22,6 +22,15 @@ defmodule TejenteWeb.CustodyLimits do
   def by_link do
     "call custody deposit with name, size and sha256 (no text or file), then PUT the bytes to " <>
       "the uploadUrl it answers, e.g. curl -T <file> <uploadUrl>; a link takes files of at most " <>
-      "#{max_bytes()} bytes, or less if the area says so"
+      "#{max_bytes()} bytes, or less if the area says so" <> in_parts()
+  end
+
+  # Only an installation whose maximum is above the part size takes a file in parts.
+  defp in_parts do
+    if max_bytes() > chunk_bytes(),
+      do:
+        "; above #{chunk_bytes()} bytes the answer is a partUrl and a completeUrl instead, " <>
+          "to send the file in parts",
+      else: ""
   end
 end
