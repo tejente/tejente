@@ -1,8 +1,8 @@
 ---
 id: SPRINT-069
-title: "Filter workflow phase works by phase in pending and work search"
+title: Filter workflow phase works by phase in pending and work search
 slug: filter-works-by-phase
-status: queue
+status: running
 priority: 45
 created_at: 2026-12-20
 depends_on: [SPRINT-068]
@@ -105,3 +105,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T13:44:25+01:00
+- Branch: sprint/sprint-069-filter-works-by-phase
