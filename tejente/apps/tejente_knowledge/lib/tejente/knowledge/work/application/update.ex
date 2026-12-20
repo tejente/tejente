@@ -108,7 +108,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       work = hold(work, actor.id, caller, now, ask)
 
       blocking? = moved? and work.state == :blocked
-      if blocking?, do: :ok = d.closing.check_block!(d, work, opts)
+      :ok = check_block!(d, work, blocking?, opts)
 
       :ok = d.work.save(tx, work)
       :ok = tell_claim(d, tx, seen.claim, work.claim)
@@ -129,12 +129,24 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       result = with_reassigned(result, reassigned)
 
-      advance = if blocking?, do: d.closing.blocked(d, ctx, tx, work, reason)
-      result = if advance, do: Map.put(result, :case, advance), else: result
+      result = take_route(d, ctx, tx, work, result, blocking?, reason)
 
       :ok = d.idempotency.save(tx, key, result)
       result
     end)
+  end
+
+  # Blocking a phase work takes the route of its phase (ADR-082).
+  defp check_block!(_d, _work, false, _opts), do: :ok
+  defp check_block!(d, work, true, opts), do: d.closing.check_block!(d, work, opts)
+
+  defp take_route(_d, _ctx, _tx, _work, result, false, _reason), do: result
+
+  defp take_route(d, ctx, tx, work, result, true, reason) do
+    case d.closing.blocked(d, ctx, tx, work, reason) do
+      nil -> result
+      advance -> Map.put(result, :case, advance)
+    end
   end
 
   # Who manages the work, and a holder of its role taking it: only that, nothing else in the call.
