@@ -2,7 +2,7 @@
 id: SPRINT-073
 title: "Custody: configurable limits, teaching errors and upload guide"
 slug: custody-configurable-limits
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -107,3 +107,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-20T20:33:26+01:00
+- Branch: sprint/sprint-073-custody-configurable-limits
