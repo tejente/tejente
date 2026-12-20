@@ -72,6 +72,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       skills: OMap.new(),
       skill_versions: OMap.new(),
       skill_installs: OMap.new(),
+      skill_refusals: OMap.new(),
       pointers: OMap.new(),
       pointer_revisions: OMap.new(),
       workflows: OMap.new(),

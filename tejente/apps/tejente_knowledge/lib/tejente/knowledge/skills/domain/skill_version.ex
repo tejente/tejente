@@ -75,7 +75,7 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillVersion do
   @doc """
   A version of the system skill (SS1, ADR-083): born `approved` on `stable`, with its `text` kept in the
   version itself. `attrs`: `id`, `skill_id`, `version`, `notes`, `text`, `by`, `at`, and `core` and
-  `house_rules`, what the text was made of (ADR-084).
+  `house_rules`, what the text was made of (ADR-084), and `rules_change` when an admin changed them (ADR-085).
   """
   @spec system_version(map()) :: {:ok, t()} | {:error, DomainError.t()}
   def system_version(%{text: text} = attrs) do
@@ -87,7 +87,7 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillVersion do
       sha256: TargetKind.fingerprint(text)
     }
 
-    package = Map.merge(package, Map.take(attrs, [:core, :house_rules]))
+    package = Map.merge(package, Map.take(attrs, [:core, :house_rules, :rules_change]))
 
     with {:ok, version} <-
            publish(Map.merge(attrs, %{area: Skill.network_area(), package: package})) do

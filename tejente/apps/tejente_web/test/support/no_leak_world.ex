@@ -410,6 +410,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow list archived", "workflow", %{"action" => "list", "archived" => true}},
       {"handoff inbox", "handoff", %{"action" => "inbox"}},
       {"skill list", "skill", %{"action" => "list"}},
+      {"skill setup", "skill", %{"action" => "setup"}},
       {"list_subscriptions", "list_subscriptions", %{}},
       {"list_imports", "list_imports", %{}},
       {"member list", "member", %{"action" => "list"}},
@@ -508,6 +509,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          "ids" => [r["fin_skillv"], r["fin_pointer"], r["fin_dispute"], r["nom_claim"]],
          "action" => "approve"
        })},
+      {"skill setup declined", "skill", %{"action" => "setup", "declined" => true}},
+      {"skill setup-update", "skill",
+       w.(%{"action" => "setup-update", "houseRules" => "Ask first.", "confirm" => true})},
       {"report_gap plain", "report_gap", w.(%{"question" => "Which tide opens the harbour?"})},
       {"link external", "link",
        w.(%{

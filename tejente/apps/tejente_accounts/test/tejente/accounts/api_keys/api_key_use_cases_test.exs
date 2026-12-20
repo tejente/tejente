@@ -119,4 +119,33 @@ defmodule Tejente.Accounts.ApiKeys.Application.ApiKeyUseCasesTest do
     assert {:ok, %Actor{permissions: perms}} = FindActorByApiKey.run(%{token: token}, deps)
     assert MapSet.size(perms) == 0
   end
+
+  test "SS14 an admin of the key's network adds the governing permission with no role", %{
+    deps: deps,
+    owner: owner
+  } do
+    govern = "knowledge.skill.govern"
+    custom = [permissions: [govern]]
+
+    assert {:error, {:permissions_not_held, [^govern]}} = create(owner, deps, custom)
+
+    assert {:error, {:permissions_not_held, [^govern]}} =
+             create(owner, deps, custom ++ [admin_of: "other"])
+
+    assert {:ok, %{token: token}} = create(owner, deps, custom ++ [admin_of: "acme"])
+    assert {:ok, %Actor{permissions: held}} = FindActorByApiKey.run(%{token: token}, deps)
+    assert MapSet.to_list(held) == [govern]
+
+    # nothing else comes with it
+    assert {:error, {:permissions_not_held, ["knowledge.entity.trust"]}} =
+             create(owner, deps,
+               permissions: ["knowledge.entity.trust"],
+               admin_of: "acme",
+               name: "trust"
+             )
+
+    assert {:ok, %{token: full}} = create(owner, deps, full: true, admin_of: "acme", name: "full")
+    assert {:ok, %Actor{permissions: all}} = FindActorByApiKey.run(%{token: full}, deps)
+    refute govern in all
+  end
 end

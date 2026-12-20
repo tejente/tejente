@@ -4,6 +4,14 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillStore do
 
   @type skill :: Tejente.Knowledge.Skills.Domain.Skill.t()
   @type version :: Tejente.Knowledge.Skills.Domain.SkillVersion.t()
+  @typedoc "An agent whose person said no to the network skill (SS18)."
+  @type refusal :: %{
+          skill_id: String.t(),
+          actor: String.t(),
+          key_id: String.t(),
+          core: integer(),
+          at: DateTime.t()
+        }
   @type install :: Tejente.Knowledge.Skills.Domain.SkillInstall.t()
 
   @doc "The skill, or nil."
@@ -55,4 +63,15 @@ defmodule Tejente.Knowledge.Skills.Domain.SkillStore do
 
   @doc "Stores or replaces what an agent carries (one record per skill and agent)."
   @callback save_install(Tx.t(), install()) :: :ok
+
+  @doc "That the person of one agent (member and key) said no to the skill, or nil."
+  @callback get_refusal(
+              Tx.reader(),
+              skill_id :: String.t(),
+              actor :: String.t(),
+              key_id :: String.t()
+            ) :: refusal() | nil
+
+  @doc "Stores or replaces the refusal (one per skill and agent)."
+  @callback save_refusal(Tx.t(), refusal()) :: :ok
 end

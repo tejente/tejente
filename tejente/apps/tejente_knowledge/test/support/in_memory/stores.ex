@@ -1063,6 +1063,17 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
         tx,
         &%{&1 | skill_installs: OMap.put(&1.skill_installs, install.id, install)}
       )
+
+  @impl true
+  def get_refusal(r, skill_id, actor, key_id),
+    do: OMap.get(Env.db(r).skill_refusals, {skill_id, actor, key_id})
+
+  @impl true
+  def save_refusal(tx, refusal) do
+    key = {refusal.skill_id, refusal.actor, refusal.key_id}
+    Env.update_db(tx, &%{&1 | skill_refusals: OMap.put(&1.skill_refusals, key, refusal)})
+    :ok
+  end
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.PointerStore do

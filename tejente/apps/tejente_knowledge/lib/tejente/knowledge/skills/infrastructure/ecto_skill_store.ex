@@ -204,4 +204,46 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
 
     :ok
   end
+
+  @impl true
+  def get_refusal(reader, skill_id, actor, key_id) do
+    rows =
+      Sql.rows(
+        """
+        SELECT core, refused_at FROM knowledge.skill_refusals
+        WHERE network_id = $1 AND skill_id = $2 AND actor = $3 AND key_id = $4
+        """,
+        [Sql.network(reader), skill_id, actor, key_id]
+      )
+
+    case rows do
+      [[core, at]] ->
+        at = DateTime.from_naive!(at, "Etc/UTC")
+        %{skill_id: skill_id, actor: actor, key_id: key_id, core: core, at: at}
+
+      [] ->
+        nil
+    end
+  end
+
+  @impl true
+  def save_refusal(tx, refusal) do
+    Sql.run(
+      """
+      INSERT INTO knowledge.skill_refusals (network_id, skill_id, actor, key_id, core, refused_at)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (network_id, skill_id, actor, key_id) DO UPDATE SET core = $5, refused_at = $6
+      """,
+      [
+        Sql.network(tx),
+        refusal.skill_id,
+        refusal.actor,
+        refusal.key_id,
+        refusal.core,
+        refusal.at
+      ]
+    )
+
+    :ok
+  end
 end

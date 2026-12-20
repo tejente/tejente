@@ -178,6 +178,9 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     "instance_admin" =>
       ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.membership.add accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage accounts.user.create_temporary accounts.user.reset_password accounts.user.reset_password_any)
   },
+  # What the web lets an admin of a network put in a custom key of that network with no role that holds it
+  # (SS14, ADR-085). Only for capabilities whose use case checks the membership `admin` flag on every call.
+  network_admin_permissions: ~w(knowledge.skill.govern),
   # Capabilities every authenticated user holds (ADR-034, ADR-035): the real gate is the
   # network membership plus the domain rules; an API key carries a subset.
   # `networks.*.manage` only let a key try: the membership `admin` flag decides on every call.

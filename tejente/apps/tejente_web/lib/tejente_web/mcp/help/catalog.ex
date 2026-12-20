@@ -1029,6 +1029,25 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       "action",
       [
         act(
+          "setup",
+          "Get the skill of this network, with how to verify and report it. declined: true records that your person said no.",
+          ["action"],
+          ~w(declined agent),
+          %{"action" => "setup"}
+        ),
+        act(
+          "setup-update",
+          "A network admin replaces the house rules every agent reads: a new approved version with the same core. Show the person the exact text first; retire takes it back.",
+          ~w(action requestId houseRules),
+          ~w(confirm),
+          %{
+            "action" => "setup-update",
+            "requestId" => @rid,
+            "houseRules" => "- Ask before you delete anything.",
+            "confirm" => true
+          }
+        ),
+        act(
           "publish",
           "Publish a version as a proposal: it stays pending until the area owner approves it with decide.",
           ~w(action requestId area name version),

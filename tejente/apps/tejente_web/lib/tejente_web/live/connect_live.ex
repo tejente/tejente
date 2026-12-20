@@ -52,7 +52,7 @@ defmodule TejenteWeb.ConnectLive do
        error: nil,
        editing: nil,
        mcp_url: mcp_url(network),
-       grantable: grantable(socket.assigns.current_actor),
+       grantable: grantable(socket.assigns.current_actor, socket.assigns.admin),
        wake: wake?(socket)
      )
      |> assign_form(Map.put(@empty, "name", default_name(client, socket.assigns)))
@@ -111,7 +111,8 @@ defmodule TejenteWeb.ConnectLive do
         network: socket.assigns.network,
         expires_in_days: expires_in_days(params),
         available_for_handoffs: params["available_for_handoffs"] == "true",
-        actor: socket.assigns.current_actor
+        actor: socket.assigns.current_actor,
+        admin_of: admin_of(socket)
       }
 
       case CreateApiKey.run(input) do
@@ -140,6 +141,7 @@ defmodule TejenteWeb.ConnectLive do
       when key != nil do
     input = %{
       actor: socket.assigns.current_actor,
+      admin_of: admin_of(socket),
       id: key.id,
       name: params["name"],
       permissions: params["permissions"] || [],
@@ -267,11 +269,18 @@ defmodule TejenteWeb.ConnectLive do
     end
   end
 
-  # Internal permissions (system actor only) are never offered.
-  defp grantable(%{permissions: :all}), do: Roles.delegable_permissions()
+  defp admin_of(socket), do: if(socket.assigns.admin, do: socket.assigns.network)
 
-  defp grantable(%{permissions: set}),
-    do: set |> MapSet.to_list() |> Kernel.--(Roles.internal_permissions()) |> Enum.sort()
+  # Internal permissions (system actor only) are never offered. An admin of the network is also offered
+  # what needs no role for them (SS14).
+  defp grantable(%{permissions: :all}, _admin?), do: Roles.delegable_permissions()
+
+  defp grantable(%{permissions: set}, admin?) do
+    held = MapSet.to_list(set) -- Roles.internal_permissions()
+    added = if admin?, do: Roles.network_admin_permissions(), else: []
+
+    Enum.sort(Enum.uniq(held ++ added))
+  end
 
   defp edit_groups(%{full: true}, _grantable), do: []
   defp edit_groups(_key, grantable), do: ApiKeyProfiles.groups(grantable)

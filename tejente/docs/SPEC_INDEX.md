@@ -65,7 +65,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | OAuth with Boruta and e-mail + PIN | OA1–9 |  | accounts, web |
 | Work | WK1–22 |  | knowledge, web |
 | Skill library | SK1–22, SK25–32 |  | knowledge, web |
-| Network skill (SPRINT-065, ADR-083, work `work_7ff6d460-…`) | SS1–11 | 083, 084 | knowledge, web |
+| Network skill (SPRINT-065, ADR-083, work `work_7ff6d460-…`) | SS1–18 | 083, 084, 085 | knowledge, web |
 | Web redesign | UX1–2, DQ1–4, VF1–3, FD1–5, FT1–6, AC1–7, RO1–8, AK1, CN1–6, PWR1–7, CL1–8, NS1–7, AH1–8 | 076 | accounts, knowledge, networks, web |
 | F7d — Agentes tab (AG) | AG1–8 |  | accounts, web |
 | Accessibility pass (F8b) | AX1–5 |  | web |

@@ -80,6 +80,7 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
       {:none,
        "a case of a workflow: its name is what its starter wrote, as the title of a work, and it keeps ids only of what hangs from it"},
     "skill_installs" => {:none, "who installed which skill"},
+    "skill_refusals" => {:none, "who said no to the network skill: ids and a number"},
     "pending_trays" =>
       {:none, "whose tray each one is: ids, key names and permissions, no claim text"},
     "pending_items" =>

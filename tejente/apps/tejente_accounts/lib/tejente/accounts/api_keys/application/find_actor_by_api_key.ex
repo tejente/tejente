@@ -2,7 +2,8 @@ defmodule Tejente.Accounts.ApiKeys.Application.FindActorByApiKey do
   @moduledoc """
   AUTH7: `Authorization: Bearer ak_…` → an agent actor (API, MCP or any HTTP
   transport). Its permissions are the key's, capped by the owner's **current**
-  roles: revoking a role from the owner also narrows their keys. A `full` key has no list: it gets what
+  roles: revoking a role from the owner also narrows their keys, except for what an admin of the network adds
+  without a role (`Roles.network_admin_permissions/0`), which its use case checks. A `full` key has no list: it gets what
   the owner holds now, without internal or instance-level permissions (AK1).
   Every failure is the same `:invalid_api_key`.
   """
@@ -48,8 +49,11 @@ defmodule Tejente.Accounts.ApiKeys.Application.FindActorByApiKey do
 
   defp cap(key, owner) do
     case Roles.effective_permissions(owner.roles) do
-      :all -> key.permissions
-      held -> Enum.filter(key.permissions, &(&1 in held))
+      :all ->
+        key.permissions
+
+      held ->
+        Enum.filter(key.permissions, &(&1 in held or &1 in Roles.network_admin_permissions()))
     end
   end
 

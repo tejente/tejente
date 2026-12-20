@@ -2,7 +2,7 @@
 id: SPRINT-067
 title: "Network skill 3/4: skill setup and setup-update"
 slug: skill-setup-and-setup-update
-status: running
+status: done
 priority: 68
 created_at: 2026-12-20
 depends_on: [SPRINT-066]
@@ -101,3 +101,13 @@ Manual: on a simulation network, `skill setup`, verify the hash, `report`, then 
 - Notes / blockers:
 - Start: 2026-12-20T11:42:27+01:00
 - Branch: sprint/sprint-067-skill-setup-and-setup-update
+- Worktree: ../tejente-SPRINT-067
+- Executor agent: sprint-executor (SPRINT-067)
+- Changes: SS12–SS18 and ADR-085; use cases `Setup` and `SetupUpdate`, `HouseRules`, table `knowledge.skill_refusals` (expand only); permission `knowledge.skill.govern`; `skill setup` / `setup-update` in the MCP tool, schema, help, router and no-leak world. Fixed: a run of `#` cut the frontmatter description.
+- Verification: `TEST_DB_SUFFIX=_s067 scripts/verify.sh` -> `verify: all green (274s)` (web 519 + 951, knowledge 1596, networks 175, accounts 185, event_bus 38, shared 23, contracts 2; `mix ddd.check_migrations` no issues).
+- Manual check: simulation network in the local `_s067` database over HTTP MCP: `setup` (hash matches), `report` installed 1.0.0, `setup-update` 1.0.1, `setup` delivers the new rules.
+- Notes: Forbidden data of every area applies to the house rules. `setup-update` refuses when the offered core is not the release's.
+- Fix round 1: in a real deployment only the global role `admin` held `knowledge.skill.govern`, so a network admin could not run `setup-update` over MCP. Orchestrator decision (ADR-085): a network admin may add it to a custom key of its network, at creation and on edit; not in `read`, `write` or `full` for people without a role holding it, not implicit; the use case still checks the membership flag, so a demoted admin's key stops working. `knowledge.entity.trust` and OAuth do not change. House rules now refuse invisible characters (SS15).
+- Verification of fix round 1: `TEST_DB_SUFFIX=_s067 scripts/verify.sh` -> `verify: all green (269s)`. An earlier run had two failures in `LoginThrottleTest` (`email_taken`, a random e-mail collision in test data this sprint does not touch); the same seed and the next full run passed.
+- PR: https://github.com/tejente/tejente/pull/9
+- End: 2026-12-20T12:22:12+01:00
