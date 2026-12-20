@@ -17,6 +17,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias Tejente.Knowledge.Shared.Application.{AiCosts, Permissions}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Shared.Infrastructure.NoLlm
+  alias Tejente.Knowledge.Skills.Application.DiscoverSetup
   alias Tejente.Knowledge.Subscriptions.Application.{ListAreas, ListSubscriptions, Subscribe}
   alias TejenteWeb.Mcp.Access
   alias TejenteWeb.Mcp.AdminLog
@@ -82,10 +83,35 @@ defmodule TejenteWeb.Mcp.Tools do
       |> pending_documents(session)
       |> pending_handoffs(session)
       |> pending_line(session)
+      |> network_skill(session)
       |> entity_catalog(session)
       |> listen_offer(session)
 
     {:reply, Phantom.Tool.structured(ToolKit.output(who)), session}
+  end
+
+  # SS19: whether this agent is missing the skill of the network or carries an old one. A key that may not
+  # read skills gets no mention, and `whoami`, which every connection calls, never fails because of it.
+  defp network_skill(who, %{assigns: a} = session) do
+    with true <- ToolKit.allowed?(session, Skill.read_permission()),
+         {:ok, %{} = found} <-
+           DiscoverSetup.run(a.deps, a.member.id, %{
+             key: a.actor.label || "web",
+             key_id: a.actor.id
+           }) do
+      Map.put(who, :network_skill, found)
+    else
+      _ -> who
+    end
+  rescue
+    error -> network_skill_failed(who, a.network, Exception.message(error))
+  catch
+    kind, reason -> network_skill_failed(who, a.network, inspect({kind, reason}))
+  end
+
+  defp network_skill_failed(who, network, why) do
+    Logger.warning("whoami of #{network} left out the network skill: #{why}")
+    who
   end
 
   # SPRINT-023: what kinds of thing there are to look for, by area, in the areas this caller sees. A key
