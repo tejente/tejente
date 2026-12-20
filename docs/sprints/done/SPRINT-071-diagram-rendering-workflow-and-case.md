@@ -2,7 +2,7 @@
 id: SPRINT-071
 title: "Server-rendered diagrams: PNG base, workflow and case"
 slug: diagram-rendering-workflow-and-case
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: []
@@ -161,3 +161,5 @@ docker build -t tejente-diagrams .
 - Tests added: titles without the read capability of each kind, actor ids without `networks.member.read`, a link
   whose holder loses sight of the area.
 - `scripts/verify.sh`: `verify: all green (289s)`, exit 0. The `docker build` was not run again.
+- PR: https://github.com/tejente/tejente/pull/18
+- End: 2026-12-20T19:25:35+01:00
