@@ -2,7 +2,7 @@
 id: SPRINT-076
 title: "Contract suite: guard, split and critical stores"
 slug: contract-suite-guard-and-critical-stores
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: []
@@ -135,4 +135,5 @@ Doubts decided by the executor (narrowest, reversible option):
 - **`AccessControl` double** now computes what `ConfigAccessControl` computes (same `EffectiveLevel` over a
   `NetworkConfig` made from the world, with the world's clock) instead of its own simplified rules.
 - **`Postgres.empty!`** did not empty `documents`: added to its table list (test support only).
-
+- PR: https://github.com/tejente/tejente/pull/24
+- End: 2026-12-21T21:43:24+01:00
