@@ -7,103 +7,15 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
   import TejenteWeb.Mcp.Definitions.Entry
   alias TejenteWeb.Mcp.{Definitions, Schemas}
 
-  @rid "<new-uuid>"
-  @claim "claim_<id>"
+  @rid rid()
 
   @doc "The entry of every tool."
   @spec entries() :: %{atom() => map()}
   def entries do
     Definitions.modules()
     |> Map.new(fn {tool, definition} -> {tool, definition.help()} end)
-    |> Map.merge(reading())
-    |> Map.merge(writing())
     |> Map.merge(coordination())
     |> Map.merge(administration())
-  end
-
-  defp reading do
-    %{}
-  end
-
-  defp writing do
-    %{
-      decide:
-        many(
-          "Decide, as an owner or delegate, on claims, proposals, disputes, gaps, skill versions, workflow versions and access requests.",
-          "action",
-          [
-            decide(
-              "approve",
-              "Publish a proposal, approve a skill version, or keep a disputed claim.",
-              ~w(dropLinks validUntil channel level audience deadline)
-            ),
-            decide("reject", "Refuse a proposal or a skill version.", ~w(reason)),
-            decide("renew", "Extend the validity of claims.", ~w(validUntil)),
-            decide("archive", "Retire claims; on a dispute, agree with it.", ~w(reason)),
-            decide("merge", "Merge claims into one.", ~w(mergeInto)),
-            decide("close_gap", "Close gaps.", ~w(closeReason pointer))
-          ],
-          rules: [
-            "ids is always a list, also for one.",
-            "A workflow version (wfv_<id>) is approved or rejected one by one: read it with workflow get first.",
-            "An access request (areq_<id>) is approved or rejected alone, never in a batch: approve takes validUntil (without it the end asked rules, and with none the access has no end), reject needs a reason. You cannot decide your own.",
-            "Ask the person before deciding in their name.",
-            "Read what is pending with explore mode to_review.",
-            "A skill version (skillv_<id>) is approved or rejected one by one: download it for review with the skill tool first. Approving sends update handoffs as the network (not as you, with no hourly limit, and they cannot be answered); any that fail are listed in effects and not retried by themselves; running the sending again is safe. Approving also takes channel (stable or beta), level, audience and, for a required skill, deadline (YYYY-MM-DD): it points and warns, nothing is blocked."
-          ],
-          errors: [{"Sending claimId or id", "ids is a list of claim ids."}],
-          see_also: ["explore", "get_claim"]
-        ),
-      update_gap:
-        many(
-          "Assign gaps to an area.",
-          "action",
-          [
-            act("assign", "Give the gaps to an area.", ~w(requestId ids action area), [], %{
-              "requestId" => @rid,
-              "ids" => ["gap_<id>"],
-              "action" => "assign",
-              "area" => "general"
-            })
-          ],
-          []
-        ),
-      expect_questions:
-        one(
-          Schemas.input(:expect_questions),
-          "As an area owner, declare the questions the area should answer.",
-          ~w(requestId area questions),
-          [
-            %{
-              "requestId" => @rid,
-              "area" => "general",
-              "questions" => ["Who signs contracts?"]
-            }
-          ],
-          rules: [
-            "1 to 20 questions per call.",
-            "A question is skipped as answered only when a judge says an active claim answers it (shows claim_id, score, confidence, judged_by, threshold); the same topic is not enough.",
-            "With no judge available no question is answered: each one becomes a gap."
-          ]
-        ),
-      move_claim:
-        one(
-          Schemas.input(:move_claim),
-          "Move a claim to another area.",
-          ~w(requestId id area reason),
-          [
-            %{"requestId" => @rid, "id" => @claim, "area" => "general", "reason" => "Wrong area."}
-          ]
-        )
-    }
-  end
-
-  defp decide(action, does, optional) do
-    act(action, does, ~w(requestId ids action), ["except" | optional], %{
-      "requestId" => @rid,
-      "ids" => [@claim],
-      "action" => action
-    })
   end
 
   defp coordination do

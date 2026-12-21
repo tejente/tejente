@@ -8,52 +8,6 @@ defmodule TejenteWeb.Mcp.Schemas do
   import TejenteWeb.Mcp.Definitions.Fields
   alias TejenteWeb.Mcp.Definitions
 
-  def decide do
-    obj(
-      %{
-        requestId: request_id(),
-        ids: list(id(), 100) |> Map.put(:minItems, 1),
-        except: ids(100),
-        action: enum(~w(approve reject renew archive merge close_gap)),
-        reason: text(2000),
-        channel:
-          enum(~w(stable beta))
-          |> Map.put(
-            :description,
-            "Approving a skill version: stable (default, for everyone who sees the area) or beta (only for who asks for it)."
-          ),
-        level:
-          enum(~w(optional recommended required))
-          |> Map.put(
-            :description,
-            "Approving a skill version: how much the owner wants it installed. Required is shown and followed, never imposed."
-          ),
-        audience:
-          obj(%{roles: list(str(), 50), people: list(str(), 50)})
-          |> Map.put(
-            :description,
-            "Approving a skill version: who the skill is for. Without it, every agent with access to the area."
-          ),
-        deadline:
-          str(%{
-            description:
-              "Approving a version of a required skill: the day (YYYY-MM-DD, today or later) by which agents should carry it. It only points and warns, nothing is blocked. Not for optional or recommended skills."
-          }),
-        validUntil: date(),
-        closeReason: enum(~w(not_applicable live_data not_covered duplicate)),
-        pointer: id(),
-        mergeInto: id(),
-        dropLinks:
-          list(id(), 3)
-          |> Map.put(
-            :description,
-            "With action approve and a single id: the claims whose suggested link to this proposal you do not want; they are dropped, then the proposal is approved."
-          )
-      },
-      ["requestId", "ids", "action"]
-    )
-  end
-
   # Network administration (ADR-035): the `networks` use cases behind the admin screens, so a key of a
   # network admin can configure the network from MCP. The membership `admin` flag decides on every call.
 
@@ -537,41 +491,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
-  def move_claim do
-    obj(
-      %{
-        requestId: request_id(),
-        id: id(),
-        area: id(),
-        reason: text(2000)
-      },
-      ["requestId", "id", "area", "reason"]
-    )
-  end
-
-  def expect_questions do
-    obj(
-      %{
-        requestId: request_id(),
-        area: id(),
-        questions: list(text(500), 20) |> Map.put(:minItems, 1)
-      },
-      ["requestId", "area", "questions"]
-    )
-  end
-
-  def update_gap do
-    obj(
-      %{
-        requestId: request_id(),
-        ids: list(id(), 50) |> Map.put(:minItems, 1),
-        action: enum(~w(assign)),
-        area: id()
-      },
-      ["requestId", "ids", "action", "area"]
-    )
-  end
-
   def manage_areas do
     obj(
       %{
@@ -917,10 +836,6 @@ defmodule TejenteWeb.Mcp.Schemas do
   # The schema a tool validates its input with (ADR-049): the same map the Router advertises, so the
   # error a model reads and the contract it was given cannot drift apart.
   @builders %{
-    decide: :decide,
-    update_gap: :update_gap,
-    expect_questions: :expect_questions,
-    move_claim: :move_claim,
     manage_areas: :manage_areas,
     custody: :custody,
     handoff: :handoff,

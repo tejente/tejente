@@ -222,9 +222,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:decide, Tools,
-    description:
-      "As an owner (or with a delegation): approve, reject, renew, archive or merge claims, resolve disputes (approve = the claim stands, archive = the dispute is right) and close gaps, and approve or reject (with a reason) a skill version, whose id is skillv_… (see explore to_review, skillVersions; download it for review with the skill tool first), a pointer (pointer_…), a workflow version (wfv_…, one by one; read it with the workflow tool, get), an access request (areq_…, one by one: approve, with validUntil for temporary access, or reject with a reason; see explore to_review, access) or a change of the instructions of one (ptrr_…; see explore to_review, pointers and pointerRevisions; read it with the pointer tool, get). ids is a list of ids, e.g. [\"claim_…\"]: to decide one, a list of one. Approving several at once only takes new claims nothing depends on: approve a change, a move, a dispute, a skill version, a pointer, a workflow version, an access request or a change of a pointer's instructions one by one, or the whole batch is refused. Approving a skill version sends a handoff from the network (not from you, and it does not use your handoff limit) to each agent on an older one; any that fail (for example a person who no longer sees the area) are listed in effects and are not retried by themselves: the approval stands and the sending can be run again safely. See explore to_review, where each proposal lists its suggested links; to approve a proposal without some of them pass dropLinks (the ids they point to) with a single id: the links are dropped first and stay dropped if the approval is then refused. Ask the person before deciding in their name.",
-    input_schema: Schemas.decide(),
+    description: Definitions.Decide.description(),
+    input_schema: Definitions.Decide.schema(),
     read_only: false,
     destructive: true,
     idempotent: true,
@@ -246,27 +245,24 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:update_gap, Tools,
-    description:
-      "Give a gap without an area the area it belongs to, so its owner can decide it; a gap with no area is refused by decide close_gap. ids is a list of gap ids, e.g. [\"gap_…\"]. Close it afterwards with decide.",
-    input_schema: Schemas.update_gap(),
+    description: Definitions.UpdateGap.description(),
+    input_schema: Definitions.UpdateGap.schema(),
     read_only: false,
     destructive: false,
     open_world: false
   )
 
   tool(:move_claim, Tools,
-    description:
-      "Move a claim to another area or sub-area, keeping its id, text, source, links, subscriptions and history: only its area, owner and version change. A destination that is open applies it at once (status moved); a reviewed or protected one queues a move proposal for its owner, who approves or rejects it with decide (status queued, proposalId). A claim you cannot see answers not_found and an area you cannot see area_not_found. Leaving a protected area is for its owner. Only active, suspect or expired claims move. A reason is required.",
-    input_schema: Schemas.move_claim(),
+    description: Definitions.MoveClaim.description(),
+    input_schema: Definitions.MoveClaim.schema(),
     read_only: false,
     destructive: false,
     open_world: false
   )
 
   tool(:expect_questions, Tools,
-    description:
-      "As an owner of an area: declare the questions it should answer (1 to 20 per call, at most 100 declared open per area). Each one that no active claim answers and no gap holds yet is born as a predicted gap of the area, marked origin `declared` and with nobody asking. A claim answers only when a judge says it does, not for being on the same topic: `answered` carries the claim_id, score, confidence, judged_by and threshold, and with no judge available every question is a gap. It answers which it created and which it skipped and why (answered, already a gap, closed as duplicate, repeated, area limit). Nothing is required: an area with no declared question works as before.",
-    input_schema: Schemas.expect_questions(),
+    description: Definitions.ExpectQuestions.description(),
+    input_schema: Definitions.ExpectQuestions.schema(),
     read_only: false,
     destructive: false,
     open_world: false

@@ -6,7 +6,9 @@ defmodule TejenteWeb.Mcp.Definitions do
   tools not listed here are still written in those files.
   """
   alias __MODULE__.{
+    Decide,
     Dispute,
+    ExpectQuestions,
     Explore,
     GetClaim,
     Help,
@@ -17,6 +19,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     ListClaims,
     ListImports,
     ListSubscriptions,
+    MoveClaim,
     Neighbours,
     Paths,
     Propose,
@@ -24,18 +27,19 @@ defmodule TejenteWeb.Mcp.Definitions do
     Search,
     Subscribe,
     Trace,
+    UpdateGap,
     Whoami
   }
 
   @modules %{
-    trace: Trace,
-    whoami: Whoami,
     help: Help,
+    whoami: Whoami,
     list_areas: ListAreas,
     search: Search,
     get_claim: GetClaim,
     list_claims: ListClaims,
     explore: Explore,
+    trace: Trace,
     neighbours: Neighbours,
     paths: Paths,
     history: History,
@@ -46,7 +50,11 @@ defmodule TejenteWeb.Mcp.Definitions do
     link: Link,
     dispute: Dispute,
     report_gap: ReportGap,
-    subscribe: Subscribe
+    subscribe: Subscribe,
+    decide: Decide,
+    update_gap: UpdateGap,
+    expect_questions: ExpectQuestions,
+    move_claim: MoveClaim
   }
 
   @doc "The definition module of each tool that has one."
