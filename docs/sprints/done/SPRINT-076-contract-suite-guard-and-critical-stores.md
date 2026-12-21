@@ -2,7 +2,7 @@
 id: SPRINT-076
 title: "Contract suite: guard, split and critical stores"
 slug: contract-suite-guard-and-critical-stores
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: []
@@ -120,3 +120,20 @@ Report in the PR how long the two contract test files take before and after.
 - Notes / blockers:
 - Start: 2026-12-21T21:20:48+01:00
 - Branch: sprint/sprint-076-contract-suite-guard-and-critical-stores
+
+## Executor notes (SPRINT-076)
+
+Doubts decided by the executor (narrowest, reversible option):
+
+- **`clock` is not exempt.** The sprint listed `clock` as exempt for good, but the suite already calls it
+  (`a.d.clock.now`), and the guard fails on an exempt entry that is covered. Only `closing` and `destinations`
+  stay exempt for good (CT4 says so).
+- **R-id prefix `CT`** (`CC` was taken by concurrency); ADR-095.
+- **One open access request per person and area** is a unique index of the table; the double does not enforce it
+  because `AccessListTest` (PG1/PG2) builds 101 open requests of one person. Not changing an existing test: the
+  refusal is checked in the Ecto contract file only, with a comment in the double.
+- **`AccessControl` double** now computes what `ConfigAccessControl` computes (same `EffectiveLevel` over a
+  `NetworkConfig` made from the world, with the world's clock) instead of its own simplified rules.
+- **`Postgres.empty!`** did not empty `documents`: added to its table list (test support only).
+- PR: https://github.com/tejente/tejente/pull/24
+- End: 2026-12-21T21:43:24+01:00

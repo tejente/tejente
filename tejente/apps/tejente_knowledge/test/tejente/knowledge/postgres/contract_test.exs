@@ -13,6 +13,15 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
   use Tejente.Knowledge.Test.Contracts.PathReadsContract
   use Tejente.Knowledge.Test.Contracts.AreaReadsContract
   use Tejente.Knowledge.Test.Contracts.WorkCountContract
+  use Tejente.Knowledge.Test.Contracts.TrayStoreContract
+  use Tejente.Knowledge.Test.Contracts.WorkStoreContract
+  use Tejente.Knowledge.Test.Contracts.HandoffStoreContract
+  use Tejente.Knowledge.Test.Contracts.AccessStoreContract
+  use Tejente.Knowledge.Test.Contracts.DocumentStoreContract
+  use Tejente.Knowledge.Test.Contracts.AccessControlContract
+
+  import Tejente.Knowledge.Test.Contracts.Helpers,
+    only: [access_request: 2, access_request: 1, write: 2]
 
   alias Tejente.Knowledge.Test.Contracts.Helpers
   alias Tejente.Knowledge.Test.InMemory.Clock
@@ -26,6 +35,9 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
     w = Tejente.Knowledge.Test.Fixture.setup(areas: [], actors: [])
     %{d: struct!(w.d, Postgres.empty_stores()), advance_days: &Clock.advance_days(w.env, &1)}
   end
+
+  # the access control and the area registry of the Ecto side are read from the configuration, not a table
+  defp access_world, do: Tejente.Knowledge.Test.Contracts.AccessWorld.config()
 
   defp scenario_stores, do: Postgres.empty_stores()
 
@@ -53,5 +65,46 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
 
     assert rows.() == followed
     assert Enum.sum_by(followed, & &1.count) == 4
+  end
+
+  # the double lets a person hold several open requests (see `InMemory.AccessStore`): only the table refuses
+  test "CT2 refuses a second open request of the same person for the same area, and discards the transaction" do
+    a = adapters()
+    write(a, &(:ok = a.d.access_requests.save_request(&1, access_request("r1"))))
+
+    assert_raise_any = fn fun ->
+      try do
+        fun.()
+        :saved
+      rescue
+        _ -> :refused
+      end
+    end
+
+    assert assert_raise_any.(fn ->
+             write(a, fn tx ->
+               :ok =
+                 a.d.access_requests.save_request(
+                   tx,
+                   access_request("r0", requester: "rosa")
+                 )
+
+               :ok = a.d.access_requests.save_request(tx, access_request("r2"))
+             end)
+           end) == :refused
+
+    assert a.d.access_requests.list_requests(a.d.scope, %{}) |> Helpers.ids() == ~w(r1)
+
+    # another person, another area, or one that is no longer open are not a second open request
+    write(a, fn tx ->
+      :ok = a.d.access_requests.save_request(tx, access_request("r3", requester: "rosa"))
+      :ok = a.d.access_requests.save_request(tx, access_request("r4", area: "projects"))
+      :ok = a.d.access_requests.save_request(tx, access_request("r5", state: :approved))
+      :ok = a.d.access_requests.save_request(tx, access_request("r1", state: :approved))
+      :ok = a.d.access_requests.save_request(tx, access_request("r6"))
+    end)
+
+    assert a.d.access_requests.list_requests(a.d.scope, %{states: [:pending]}) |> Helpers.ids() ==
+             ~w(r3 r4 r6)
   end
 end

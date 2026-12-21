@@ -1,0 +1,418 @@
+defmodule Tejente.Knowledge.Test.Contracts.Helpers do
+  @moduledoc "Builders and helpers of the contract suite."
+  import ExUnit.Assertions
+
+  alias Tejente.Knowledge.Claims.Domain.Claim
+  alias Tejente.Knowledge.Disputes.Domain.Dispute
+  alias Tejente.Knowledge.Gaps.Domain.Gap
+  alias Tejente.Knowledge.Ingest.Domain.ImportJob
+  alias Tejente.Knowledge.Subscriptions.Domain.Subscription
+
+  def req, do: "req-#{System.unique_integer([:positive, :monotonic])}"
+
+  def assert_answer_counts(a) do
+    for entry <- [
+          usage(result_ids: ["claim_1", "claim_2"], answered: true),
+          usage(result_ids: ["claim_1"], answered: true, at: day(12)),
+          usage(result_ids: ["claim_1"], answered: false),
+          usage(result_ids: ["claim_1"], answered: true, kind: :audit)
+        ],
+        do: :ok = a.d.usage.record(a.d.scope, entry)
+
+    assert a.d.usage.answer_counts(a.d.scope, day(1)) == %{"claim_1" => 2, "claim_2" => 1}
+    assert a.d.usage.answer_counts(a.d.scope, day(11)) == %{"claim_1" => 1}
+  end
+
+  def assert_first_of(a) do
+    append(a, [
+      event("event_1", stream: "claim:a", type: "SourceCaptured"),
+      event("event_2", stream: "claim:a", type: "ProposalCreated"),
+      event("event_3", stream: "claim:b", type: "ProposalCreated"),
+      event("event_4", stream: "claim:b", type: "ProposalCreated")
+    ])
+
+    first = &(a.d.events.first_of(a.d.scope, &1, &2) |> Map.new(fn {k, e} -> {k, e.id} end))
+
+    assert first.(["claim:a", "claim:b", "claim:c"], nil) ==
+             %{"claim:a" => "event_1", "claim:b" => "event_3"}
+
+    assert first.(["claim:a"], ["ProposalCreated"]) == %{"claim:a" => "event_2"}
+    assert first.([], nil) == %{}
+  end
+
+  def day(n), do: DateTime.new!(Date.new!(2026, 12, n), ~T[10:00:00], "Etc/UTC")
+  def at, do: ~U[2026-12-10 10:00:00Z]
+
+  def ids(items), do: Enum.map(items, & &1.id)
+
+  @doc "A write that holds its areas for 30 ms, recording when it enters and leaves."
+  def timed_write(a, trace, name, areas) do
+    a.d.uow.in_areas(a.d.scope, areas, fn _tx ->
+      Agent.update(trace, &(&1 ++ ["#{name} in"]))
+      Process.sleep(30)
+      Agent.update(trace, &(&1 ++ ["#{name} out"]))
+    end)
+  end
+
+  def write(a, work), do: a.d.uow.in_area(a.d.scope, "regulations", work)
+
+  def event(id, fields \\ []) do
+    Map.merge(
+      %{
+        id: id,
+        type: "ClaimPublished",
+        at: at(),
+        actor: "luis",
+        area: "regulations",
+        stream: "claim:claim_1",
+        data: %{}
+      },
+      Map.new(fields)
+    )
+  end
+
+  def append(a, events), do: write(a, &a.d.events.append(&1, events))
+  def read(a, filter \\ %{}), do: a.d.events.read(a.d.scope, filter) |> Enum.to_list()
+
+  def claim(id, fields \\ []) do
+    struct!(
+      Claim,
+      Keyword.merge(
+        [
+          id: id,
+          version: 1,
+          text: "Text of #{id}",
+          type: :fact,
+          kind: :claim,
+          area: "regulations",
+          context: ["project:x"],
+          scope: %{country: "ES"},
+          owner: "role:technical-architect",
+          source: %{
+            mode: :hybrid,
+            location: "drive://a.pdf",
+            excerpt_fingerprint: "sha256:1",
+            captured_at: day(1)
+          },
+          valid_from: day(1),
+          state: :active,
+          suspicion_causes: [],
+          visibility: "internal",
+          author: "pedro",
+          origin: :manual
+        ],
+        fields
+      )
+    )
+  end
+
+  def save_claims(a, claims),
+    do: write(a, fn tx -> for c <- claims, do: :ok = a.d.claims.save(tx, c) end)
+
+  def gap(id, fields \\ []) do
+    struct!(
+      Gap,
+      Keyword.merge(
+        [
+          id: id,
+          question: "?",
+          vector: [1, 0],
+          vector_model: "m",
+          area: "regulations",
+          kind: :real,
+          state: :open,
+          requesters: ["pedro"],
+          count: 1
+        ],
+        fields
+      )
+    )
+  end
+
+  def dispute(id, fields \\ []) do
+    struct!(
+      Dispute,
+      Keyword.merge(
+        [
+          id: id,
+          claim: "claim_1",
+          type: :doubtful,
+          reasons: ["why"],
+          reporters: ["pedro"],
+          previous_state: :active,
+          escalates_at: day(20),
+          escalation_level: 0,
+          open: true
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "Unit vector along one axis, sized like the test embedder."
+  def axis(i), do: for(n <- 0..63, do: if(n == i, do: 1.0, else: 0.0))
+
+  @doc "Unit vector in the first two axes, sized like the test embedder."
+  def at_angle(degrees) do
+    r = degrees * :math.pi() / 180
+    [:math.cos(r), :math.sin(r)] ++ List.duplicate(0.0, 62)
+  end
+
+  def query(i, areas \\ nil) do
+    base = %{query: "wool", vector: axis(i), model: "m"}
+    if areas, do: Map.put(base, :areas, areas), else: base
+  end
+
+  def sub(id, target, fields \\ []),
+    do:
+      struct!(
+        Subscription,
+        Keyword.merge(
+          [id: id, recipient: "pedro", target: target, events: [:change], until: day(20)],
+          fields
+        )
+      )
+
+  def save_subs(a, subs),
+    do: write(a, fn tx -> for s <- subs, do: :ok = a.d.subscriptions.save(tx, s) end)
+
+  def item(id),
+    do: %{
+      id: id,
+      recipient: "luis",
+      summary: id,
+      enqueued_at: day(10),
+      about: "claim_1",
+      event: %{
+        id: "event_1",
+        type: "ClaimPublished",
+        at: day(10),
+        actor: "pedro",
+        stream: "claim:claim_1",
+        data: %{at: day(1)}
+      }
+    }
+
+  def job(id, status),
+    do: %ImportJob{
+      id: id,
+      area: "regulations",
+      actor: "luis",
+      mode: :once,
+      status: status,
+      location: "drive://a.pdf",
+      context: [],
+      next_segment: 0,
+      segments: [%{text: "x"}],
+      counts: %{proposed: 0, duplicates: 0, updates: 0, deviated: 0, dropped: 0},
+      attempts: 0,
+      created_at: day(10)
+    }
+
+  def usage(fields \\ []),
+    do:
+      Map.merge(
+        %{at: day(10), actor: "pedro", question: "q", answered: false, result_ids: []},
+        Map.new(fields)
+      )
+
+  def dep(from, to, type \\ :depends_on), do: %{from: from, to: to, type: type}
+
+  def add_edges(a, edges),
+    do: write(a, fn tx -> for e <- edges, do: :ok = a.d.graph.add(tx, e) end)
+
+  @doc "b and c depend on a; d depends on b and c; e uses d."
+  def diamond(a) do
+    add_edges(a, [
+      dep("b", "a"),
+      dep("c", "a"),
+      dep("d", "b"),
+      dep("d", "c"),
+      dep("e", "d", :uses)
+    ])
+
+    a
+  end
+
+  def walk(a, start, direction, depth, types \\ nil),
+    do: a.d.graph.walk(a.d.scope, start, %{direction: direction, depth: depth, types: types})
+
+  def vector_index(a) do
+    write(a, fn tx ->
+      :ok =
+        a.d.vectors.upsert(tx, "far", at_angle(80), %{
+          area: "regulations",
+          kind: :claim,
+          model: "m"
+        })
+
+      :ok =
+        a.d.vectors.upsert(tx, "near", at_angle(10), %{area: "projects", kind: :claim, model: "m"})
+
+      :ok = a.d.vectors.upsert(tx, "gap", at_angle(0), %{kind: :gap, model: "m"})
+    end)
+
+    a
+  end
+
+  def alias_row(a, id, claim_id, area \\ "regulations") do
+    write(a, fn tx ->
+      :ok =
+        a.d.lexical.upsert(tx, id, "words", %{
+          area: area,
+          kind: :claim,
+          claim_id: claim_id,
+          origin: :alias,
+          version: 1
+        })
+    end)
+  end
+
+  def lexical_index(a) do
+    write(a, fn tx ->
+      :ok =
+        a.d.lexical.upsert(
+          tx,
+          "wool",
+          "Fachada ventilada: aislamiento de lana mineral, 8 cm.",
+          %{area: "building-solutions", kind: :claim}
+        )
+
+      :ok =
+        a.d.lexical.upsert(tx, "norm", "CTE DB-HE: transmitancia máxima 0.41 en zona B.", %{
+          area: "regulations",
+          kind: :claim
+        })
+    end)
+
+    a
+  end
+
+  @doc "The scope of a second network of the same world, to check that networks do not see each other."
+  def other_scope(a) do
+    scope = Tejente.Knowledge.Shared.Domain.Scope.new("other", a.d.scope.handle)
+
+    if is_pid(scope.handle) and
+         Tejente.Knowledge.Test.InMemory.Env.get(scope.handle, &is_nil(&1.networks["other"])),
+       do:
+         Tejente.Knowledge.Test.InMemory.Env.add_network(scope.handle, "other", %{
+           areas: [],
+           actors: []
+         })
+
+    scope
+  end
+
+  @doc "A tray of the pending source."
+  def tray(key_id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Pending.Domain.Tray,
+      Keyword.merge([key_id: key_id, actor_id: "ana", key_name: "claude"], fields)
+    )
+  end
+
+  @doc "An item of a pending tray."
+  def tray_item(type, id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Pending.Domain.Item,
+      Keyword.merge([type: type, id: id, since: day(1), urgency: :normal], fields)
+    )
+  end
+
+  @doc """
+  The term with every date as microseconds since the epoch: a column keeps microseconds, so the same instant
+  comes back as `~U[...00.000000Z]`, which is not `==` to `~U[...00Z]`.
+  """
+  def same_instants(%DateTime{} = at), do: DateTime.to_unix(at, :microsecond)
+
+  def same_instants(%_{} = struct),
+    do: struct |> Map.from_struct() |> same_instants() |> then(&{struct.__struct__, &1})
+
+  def same_instants(map) when is_map(map),
+    do: Map.new(map, fn {k, v} -> {k, same_instants(v)} end)
+
+  def same_instants(list) when is_list(list), do: Enum.map(list, &same_instants/1)
+  def same_instants(other), do: other
+
+  @doc "A work."
+  def work(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Work.Domain.Work,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          title: id,
+          author: "marta",
+          created_at: day(1),
+          updated_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A handoff."
+  def handoff(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Handoffs.Domain.Handoff,
+      Keyword.merge(
+        [
+          id: id,
+          sender: "marta",
+          to: "ana",
+          anchor: "claim_1",
+          area: "regulations",
+          created_at: day(1),
+          expires_at: day(20)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "An access request."
+  def access_request(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.AccessRequests.Domain.AccessRequest,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          requester: "pedro",
+          reason: "I need it",
+          level: :read,
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "An access grant."
+  def access_grant(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.AccessRequests.Domain.AccessGrant,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          beneficiary: "pedro",
+          level: :read,
+          granted_by: "luis",
+          granted_at: day(2),
+          request: "request_1"
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A document in custody."
+  def document(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Documents.Domain.Document,
+      Keyword.merge([id: id, area: "regulations", title: id, depositor: "marta"], fields)
+    )
+  end
+end

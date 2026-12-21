@@ -43,11 +43,14 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       areas: Map.new(n.areas, &{&1.id, &1}),
       area_ids: Enum.map(n.areas, & &1.id),
       actors: Map.new(n.actors, &{&1.id, &1}),
+      # what the matrix and the visibility set by hand add to the areas (`NetworkConfig`); nothing by default
+      access: n[:access] || %{},
       db: empty_db(),
       # the trays of `pending` are a derived copy, apart from the transactional db
       trays: %{},
       tray_items: %{},
       applied: 0,
+      dropped: MapSet.new(),
       notes: [],
       vault: %{},
       stage: %{},

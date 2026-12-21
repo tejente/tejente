@@ -1491,6 +1491,9 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessStore do
     )
   end
 
+  # Unlike the table (`access_requests_one_open`: one open request per person and area), the double lets a
+  # person hold several open requests: the use case refuses the second one before it writes, and the paging
+  # tests need many requests of one person. The Ecto contract test checks the unique index.
   @impl true
   def save_request(tx, request),
     do:
