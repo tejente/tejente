@@ -2,7 +2,7 @@
 id: SPRINT-078
 title: "Contract suite: entities and the remaining ports"
 slug: contract-suite-entities-and-remaining
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-077]
@@ -160,3 +160,5 @@ Report in the PR how long the two contract test files take before and after.
   - Word folding in memory keeps `ø`, `ß` or `ł` (`lexical.search`, `purge`).
   - The purge of the double applies the name limit to the `Entity.fold/1` form only, so a name the table
     shortens (`km²`) still matches, in memory only, a text written the same way.
+- PR: https://github.com/tejente/tejente/pull/27
+- End: 2026-12-22T00:08:00+01:00
