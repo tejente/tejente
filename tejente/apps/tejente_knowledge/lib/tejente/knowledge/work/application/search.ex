@@ -2,10 +2,11 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   @moduledoc """
   work search (request 17, WK4, WK5, W13): the works of the areas the actor sees, newest first, in pages.
 
-  `cmd`: `areas`, `states`, `assignee` (`"me"` or an actor id), `author`, `priority`, `text` (the words of
-  the title and the description, ignoring case and accents), `due_before`, `link` (the id of what it links
-  to), `phase` (WK23: the works of that phase of a case, the whole name ignoring case and accents),
-  `limit` (1–100, default 20) and `cursor`.
+  `cmd`: `area` or `areas` (both together are the union), `states`, `assignee` (`"me"` or an actor id),
+  `author`, `priority`, `text` (the words of the title and the description, ignoring case and accents),
+  `due_before`, `link` (the id of what it links to), `phase` (WK23: the works of that phase of a case, the whole name ignoring case and accents),
+  `limit` (1–100, default 20) and `cursor`. An area the actor cannot see is `area_not_found`, the same answer
+  as for one that does not exist.
 
   Returns `{:ok, %{works, total, next_cursor}}`: `total` counts everything that matches, `next_cursor` is
   there while there is more. The cursor holds the sort key of the last work shown, so works created or
@@ -34,7 +35,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   defp search(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
     limit = limit!(cmd[:limit])
-    areas = areas!(d, actor, cmd[:areas])
+    areas = areas!(d, actor, List.wrap(cmd[:areas]) ++ List.wrap(cmd[:area]))
     sort = sort!(cmd[:sort])
     from = cursor!(cmd[:cursor], sort)
     filters = filters(cmd, actor)
@@ -77,11 +78,11 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   defp areas!(d, actor, wanted) do
     visible = for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a.id
 
-    for a <- wanted || [],
+    for a <- wanted,
         a not in visible,
         do: Context.fail!(:area_not_found, "Area #{a} not found")
 
-    if wanted in [nil, []], do: visible, else: Enum.filter(visible, &(&1 in wanted))
+    if wanted == [], do: visible, else: Enum.filter(visible, &(&1 in wanted))
   end
 
   defp states!(nil), do: nil

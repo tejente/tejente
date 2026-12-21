@@ -504,6 +504,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"custody get #{area}", "custody", %{"action" => "get", "documentId" => id.("doc")}},
       {"custody get link #{area}", "custody", %{"action" => "get", "documentId" => id.("link")}},
       {"work search #{area}", "work", %{"action" => "search", "areas" => [area]}},
+      {"work search area #{area}", "work", %{"action" => "search", "area" => area}},
       {"work get #{area}", "work", %{"action" => "get", "id" => id.("work")}},
       {"entity get #{area}", "entity", %{"action" => "get", "id" => id.("entity")}},
       {"entity alias #{area}", "entity", %{"action" => "search", "alias" => "#{word}-7"}},
