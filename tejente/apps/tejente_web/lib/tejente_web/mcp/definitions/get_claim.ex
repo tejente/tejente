@@ -26,6 +26,8 @@ defmodule TejenteWeb.Mcp.Definitions.GetClaim do
       schema(),
       "Read one claim, proposal or note by id.",
       ["id"],
-      [%{"id" => claim()}], see_also: ["search", "list_claims"])
+      [%{"id" => claim()}],
+      see_also: ["search", "list_claims"]
+    )
   end
 end
