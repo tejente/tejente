@@ -4,7 +4,7 @@ defmodule TejenteWeb.Mcp.SchemaValuesTest do
   # and sends every value, so a hand kept list could not drift again.
   use ExUnit.Case, async: true
 
-  alias TejenteWeb.Mcp.{Schemas, ToolKit}
+  alias TejenteWeb.Mcp.{Definitions, ToolKit}
 
   defp enums(%{} = node, field, acc) do
     acc =
@@ -30,8 +30,8 @@ defmodule TejenteWeb.Mcp.SchemaValuesTest do
   defp snake(field), do: field |> to_string() |> Macro.underscore() |> String.to_atom()
 
   defp advertised do
-    for tool <- Schemas.tools(),
-        {field, values} <- enums(Schemas.input(tool), nil, []),
+    for tool <- Definitions.tools(),
+        {field, values} <- enums(Definitions.input(tool), nil, []),
         snake(field) in ToolKit.atom_fields(),
         value <- values,
         uniq: true,
@@ -70,7 +70,7 @@ defmodule TejenteWeb.Mcp.SchemaValuesTest do
   end
 
   test "MC22 every property of every schema, at any depth, is a key the converter knows" do
-    for tool <- Schemas.tools(), key <- keys(Schemas.input(tool), []) do
+    for tool <- Definitions.tools(), key <- keys(Definitions.input(tool), []) do
       case ToolKit.input(%{key => "x"}) do
         {:error, "unknown argument " <> _} -> flunk("#{tool} advertises #{key}")
         _ -> :ok

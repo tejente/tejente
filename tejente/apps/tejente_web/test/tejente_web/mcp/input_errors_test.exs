@@ -5,7 +5,7 @@ defmodule TejenteWeb.Mcp.InputErrorsTest do
 
   import TejenteWeb.Test.McpHelpers
 
-  alias TejenteWeb.Mcp.{Input, Schemas}
+  alias TejenteWeb.Mcp.{Input, Definitions}
 
   setup_all do
     real_connections()
@@ -80,7 +80,7 @@ defmodule TejenteWeb.Mcp.InputErrorsTest do
   end
 
   test "an argument no tool has names the tool's fields" do
-    for tool <- Schemas.tools() do
+    for tool <- Definitions.tools() do
       assert {:error, text} = Input.check(tool, %{"zzz" => 1})
       assert text =~ ~s(unknown argument "zzz")
       assert text =~ to_string(tool)
@@ -88,7 +88,7 @@ defmodule TejenteWeb.Mcp.InputErrorsTest do
   end
 
   test "every tool that needs a field says which ones it needs" do
-    for tool <- Schemas.tools(), field <- required(tool), reduce: 0 do
+    for tool <- Definitions.tools(), field <- required(tool), reduce: 0 do
       count ->
         assert {:error, text} = Input.check(tool, %{})
         assert text =~ field
@@ -97,7 +97,7 @@ defmodule TejenteWeb.Mcp.InputErrorsTest do
   end
 
   defp required(tool) do
-    schema = Schemas.input(tool)
+    schema = Definitions.input(tool)
 
     fields =
       (schema[:required] || []) ++

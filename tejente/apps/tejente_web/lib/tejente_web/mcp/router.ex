@@ -39,7 +39,7 @@ defmodule TejenteWeb.Mcp.Router do
   alias TejenteWeb.Composition
   alias TejenteWeb.Mcp.Tools
 
-  alias TejenteWeb.Mcp.{Definitions, Events, PublishedSchema, Schemas}
+  alias TejenteWeb.Mcp.{Definitions, Events, PublishedSchema}
 
   tool(:whoami, Tools,
     description: Definitions.Whoami.description(),
@@ -48,7 +48,7 @@ defmodule TejenteWeb.Mcp.Router do
     open_world: false
   )
 
-  # The listed schemas are for the client to read; the ones that validate stay as `Schemas` writes them.
+  # The listed schemas are for the client to read; the ones that validate stay as `Definitions` has them.
   defoverridable dispatch_method: 4
 
   @impl true
@@ -463,7 +463,7 @@ defmodule TejenteWeb.Mcp.Router do
 
     if hidden == [],
       do: session,
-      else: Session.allow_tools(session, Enum.map(Schemas.tools(), &to_string/1) -- hidden)
+      else: Session.allow_tools(session, Enum.map(Definitions.tools(), &to_string/1) -- hidden)
   end
 
   # A key belongs to one network (ADR-034). A key created before that rule has no

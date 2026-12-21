@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mcp.PublishedSchema do
   @moduledoc """
-  The input schema as `tools/list` shows it (ADR-053). `Schemas` wraps `required` and `enum` in
+  The input schema as `tools/list` shows it (ADR-053). `Definitions.Fields` wraps `required` and `enum` in
   `anyOf` so that `phantom_mcp` leaves those messages to us (ADR-049), but some clients render an
   `anyOf` without a type as `unknown` and hide every argument. Here they go back to their plain place.
   Validation does not change: it keeps reading the wrapped form.

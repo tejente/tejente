@@ -6,7 +6,7 @@ defmodule TejenteWeb.Mcp.HelpTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Phantom.Tool.JSONSchema
-  alias TejenteWeb.Mcp.{Help, Input, Schemas}
+  alias TejenteWeb.Mcp.{Help, Input, Definitions}
 
   setup_all do
     real_connections()
@@ -51,14 +51,14 @@ defmodule TejenteWeb.Mcp.HelpTest do
   end
 
   test "MC24 every field of a schema appears in an action of its help entry" do
-    for tool <- Schemas.tools(), tool != :whoami do
+    for tool <- Definitions.tools(), tool != :whoami do
       listed =
         for action <- Help.entry(tool).actions,
             field <- action.required ++ action.optional,
             into: MapSet.new(),
             do: field
 
-      for field <- Map.keys(Schemas.input(tool).properties) do
+      for field <- Map.keys(Definitions.input(tool).properties) do
         assert to_string(field) in listed, "help of #{tool} never mentions #{field}"
       end
     end
@@ -155,14 +155,14 @@ defmodule TejenteWeb.Mcp.HelpTest do
   end
 
   test "MC13 every tool has help, and every example is a valid call of it" do
-    for tool <- Schemas.tools() do
+    for tool <- Definitions.tools() do
       entry = Help.entry(tool)
       assert entry, "no help for #{tool}"
-      properties = Map.keys(Schemas.input(tool).properties) |> Enum.map(&to_string/1)
+      properties = Map.keys(Definitions.input(tool).properties) |> Enum.map(&to_string/1)
 
       for action <- entry.actions, example <- action.examples do
         assert Input.check(tool, example) == :ok, "#{tool} #{inspect(example)}"
-        assert JSONSchema.validate_json(Schemas.input(tool), example) == []
+        assert JSONSchema.validate_json(Definitions.input(tool), example) == []
         assert action.required -- Map.keys(example) == [], "#{tool} #{inspect(example)}"
         assert (action.required ++ action.optional) -- properties == [], "#{tool}"
       end
@@ -170,8 +170,8 @@ defmodule TejenteWeb.Mcp.HelpTest do
   end
 
   test "MC13 the actions of help are the values the schema allows" do
-    for tool <- Schemas.tools(), entry = Help.entry(tool), entry.selector do
-      properties = Schemas.input(tool).properties
+    for tool <- Definitions.tools(), entry = Help.entry(tool), entry.selector do
+      properties = Definitions.input(tool).properties
       field = Map.fetch!(properties, String.to_existing_atom(entry.selector))
       [%{enum: values}] = field.anyOf
       assert Enum.map(entry.actions, & &1.name) == values, "#{tool}"

@@ -3,9 +3,9 @@ defmodule TejenteWeb.Mcp.SchemaKeysTest do
   # advertises and the edge rejects as unknown is a bug the client cannot work around (work search `assignee`).
   use ExUnit.Case, async: true
 
-  alias TejenteWeb.Mcp.{Schemas, ToolKit}
+  alias TejenteWeb.Mcp.{Definitions, ToolKit}
 
-  for tool <- Schemas.tools(), {key, _} <- Schemas.input(tool).properties do
+  for tool <- Definitions.tools(), {key, _} <- Definitions.input(tool).properties do
     key = to_string(key)
 
     test "every property of #{tool} is accepted by ToolKit: #{key}" do
