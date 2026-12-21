@@ -2938,7 +2938,7 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   `Stores.postgres()`, plus `AccessControl` and `AreaRegistry`, and the calls of the suite (`a.d.<port>.<fun>`,
   also through a variable bound to the port). It fails on a callback neither called nor exempt, and on an
   exempt entry that is covered, unknown or without a reason. The exempt list lives next to it.
-- **Exempt for good:** `clock`, `closing` and `destinations` are not data stores. **Exempt as pending:** what
+- **Exempt for good:** `closing` and `destinations` are not data stores (`clock` is not exempt: the suite already calls it, and the guard rejects an exempt entry that is covered). **Exempt as pending:** what
   SPRINT-077 and SPRINT-078 cover, naming the sprint; each one removes its entries when it adds the contract.
 - **A contract asserts what the port documents:** results, filters, order where documented, replace on save,
   rollback and isolation between networks. Row locks stay in the PostgreSQL-only tests.
