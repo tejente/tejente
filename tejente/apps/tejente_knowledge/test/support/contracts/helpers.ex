@@ -519,6 +519,54 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     }
   end
 
+  @doc "A workflow."
+  def workflow(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Workflows.Domain.Workflow,
+      Keyword.merge(
+        [id: id, area: "regulations", author: "marta", created_at: day(1), updated_at: day(1)],
+        fields
+      )
+    )
+  end
+
+  @doc "A version of a workflow."
+  def workflow_version(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Workflows.Domain.WorkflowVersion,
+      Keyword.merge(
+        [
+          id: id,
+          workflow_id: "f1",
+          area: "regulations",
+          number: 1,
+          name: id,
+          phases: [phase("draft")],
+          author: "marta",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A phase of a workflow."
+  def phase(name, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Workflows.Domain.Phase,
+      Keyword.merge(
+        [
+          name: name,
+          responsible: %{person: "ana"},
+          closes: "it is done",
+          work_title: name,
+          work_description: "Do #{name}"
+        ],
+        fields
+      )
+    )
+  end
+
   @doc """
   Runs `work` in a transaction that must be refused, whatever the adapter raises (a table raises a
   `Postgrex.Error` or the adapter a `DomainError`), so that the transaction is discarded.

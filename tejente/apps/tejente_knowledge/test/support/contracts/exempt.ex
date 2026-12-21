@@ -32,12 +32,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
     s78 = "SPRINT-078"
 
     [
-      entry(
-        :workflows,
-        ~w(get get_version list list_versions save save_version versions)a,
-        "workflow store contract",
-        s77
-      ),
       entry(:cases, ~w(get list save)a, "case store contract", s77),
       entry(
         :fragments,

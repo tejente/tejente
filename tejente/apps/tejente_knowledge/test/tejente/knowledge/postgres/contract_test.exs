@@ -21,6 +21,7 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
   use Tejente.Knowledge.Test.Contracts.AccessControlContract
   use Tejente.Knowledge.Test.Contracts.SkillStoreContract
   use Tejente.Knowledge.Test.Contracts.PointerStoreContract
+  use Tejente.Knowledge.Test.Contracts.WorkflowStoreContract
 
   import Tejente.Knowledge.Test.Contracts.Helpers,
     only: [access_request: 2, access_request: 1, write: 2]

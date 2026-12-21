@@ -1545,8 +1545,19 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   def list(r, filter), do: Env.db(r).workflows |> OMap.values() |> where(filter)
 
   @impl true
-  def save(tx, workflow),
-    do: Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
+  def save(tx, workflow) do
+    open = Tejente.Knowledge.Workflows.Domain.Workflow.open_states()
+
+    # the unique index `workflows_one_per_area` of the table
+    if workflow.state in open and
+         Enum.any?(
+           list(tx, %{areas: [workflow.area], states: open}),
+           &(&1.id != workflow.id)
+         ),
+       do: raise("the area already has a proposed or active workflow")
+
+    Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
+  end
 
   @impl true
   def get_version(r, id), do: OMap.get(Env.db(r).workflow_versions, id)
@@ -1563,12 +1574,21 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   def list_versions(r, filter), do: Env.db(r).workflow_versions |> OMap.values() |> where(filter)
 
   @impl true
-  def save_version(tx, version),
-    do:
-      Env.update_db(
-        tx,
-        &%{&1 | workflow_versions: OMap.put(&1.workflow_versions, version.id, version)}
-      )
+  def save_version(tx, version) do
+    others = Enum.reject(versions(tx, version.workflow_id), &(&1.id == version.id))
+
+    # the unique indexes `workflow_versions_number` and `workflow_versions_one_pending` of the table
+    if Enum.any?(others, &(&1.number == version.number)),
+      do: raise("the workflow already has a version with that number")
+
+    if version.state == :pending and Enum.any?(others, &(&1.state == :pending)),
+      do: raise("the workflow already has a pending version")
+
+    Env.update_db(
+      tx,
+      &%{&1 | workflow_versions: OMap.put(&1.workflow_versions, version.id, version)}
+    )
+  end
 
   defp where(items, filter),
     do:
