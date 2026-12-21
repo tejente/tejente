@@ -367,8 +367,8 @@ defmodule Tejente.Knowledge.Test.InMemory.UsageLog do
     |> entries()
     |> Enum.with_index(1)
     |> Enum.filter(fn {e, _seq} ->
-      DateTime.compare(e.at, from) != :lt and (!f[:actor] or e.actor == f.actor) and
-        (f[:agent_made] != true or e[:human] != true)
+      DateTime.compare(e.at, from) != :lt and (!f[:actor] or e[:actor] == f.actor) and
+        (f[:agent_made] != true or not Map.has_key?(e, :human))
     end)
     |> Enum.reverse()
     |> Enum.take(limit)
