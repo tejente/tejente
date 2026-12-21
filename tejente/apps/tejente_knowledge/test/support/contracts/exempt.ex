@@ -27,11 +27,5 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
     ]
   end
 
-  def pending do
-    s78 = "SPRINT-078"
-
-    [
-      entry(:purge, [:purge], "entity purge contract", s78)
-    ]
-  end
+  def pending, do: []
 end

@@ -26,7 +26,9 @@ defmodule Tejente.Knowledge.Test.InMemory.UnitOfWork do
         work.(Tx.new(scope, keys))
       rescue
         e ->
+          undo = Enum.drop(Env.db(scope).undo, -length(snapshot.undo))
           Env.update_db(scope, fn _ -> snapshot end)
+          Enum.each(undo, &Env.update_net(scope, &1))
           reraise e, __STACKTRACE__
       end
     after
@@ -1417,6 +1419,8 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
         Enum.map(pointers, &"pointer:#{&1}") ++ Enum.map(predicted ++ asked, &"gap:#{&1}")
 
     before = sizes(tx)
+    net_before = Env.net(tx)
+    works = Enum.count(OMap.values(db.work), &links_claim?(&1, claims))
 
     Env.update_db(tx, fn db ->
       %{
@@ -1435,12 +1439,13 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
             VectorIndex.drop_rows(db.lexical, &indexed?(&1, &2, claims ++ predicted ++ asked)),
           fragment_links: Enum.reject(db.fragment_links, fn {claim, _} -> claim in claims end),
           edges: Enum.reject(db.edges, &(&1.from in claims or &1.to in claims)),
-          subscriptions: reject_map(db.subscriptions, &mentions?(&1, claims)),
+          # only who follows the claim: the `claim` column of the table
+          subscriptions: reject_map(db.subscriptions, &(&1.target[:claim] in claims)),
           outbox: Enum.reject(db.outbox, &mentions?(&1, mentioned)),
           idempotency:
             Map.reject(db.idempotency, fn {_key, result} -> mentions?(result, mentioned) end),
           handoffs: reject_map(db.handoffs, &mentions?(&1, mentioned)),
-          guides: Enum.reject(db.guides, &(example_text(&1.example) in texts)),
+          guides: Enum.reject(db.guides, &example_of?(&1.example, texts)),
           work: OMap.entries(db.work) |> unlink_works(db.work, claims),
           entity_links: Enum.reject(db.entity_links, &(elem(&1, 0) in entities)),
           pointer_links: drop_links(db.pointer_links, ids)
@@ -1464,16 +1469,42 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
     end)
 
     after_ = sizes(tx)
+    keep_undo(tx, net_before)
 
     rows =
       for {table, n} <- before, after_[table] != n, into: %{} do
         {table, abs(n - after_[table])}
       end
       |> Map.put_new("events", count_neutral(db, streams))
+      |> Map.put("work_items", works)
       |> Map.reject(fn {_, n} -> n == 0 end)
 
     %{rows: rows, gaps: predicted}
   end
+
+  # The usage, the questions and the verdicts live outside the transactional db (they are written outside
+  # transactions), but what the purge removes from them comes back if its transaction fails.
+  defp keep_undo(tx, before) do
+    now = Env.net(tx)
+    usage = before.usage -- now.usage
+    questions = Map.drop(before.questions, Map.keys(now.questions))
+    verdicts = Map.drop(before.verdicts, Map.keys(now.verdicts))
+
+    undo = fn net ->
+      %{
+        net
+        | usage:
+            Enum.sort_by(net.usage ++ usage, &Enum.find_index(before.usage, fn e -> e == &1 end)),
+          questions: Map.merge(questions, net.questions),
+          verdicts: Map.merge(verdicts, net.verdicts)
+      }
+    end
+
+    Env.update_db(tx, &%{&1 | undo: [undo | &1.undo]})
+  end
+
+  defp links_claim?(work, claims),
+    do: Enum.any?(work.links, &(&1.type == :claim and &1.id in claims))
 
   defp pointer_gaps(db, pointers) do
     for {id, gap} <- OMap.entries(db.gaps),
@@ -1507,6 +1538,7 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
       "claim_fragments" => length(db.fragment_links),
       "edges" => length(db.edges),
       "disputes" => OMap.size(db.disputes),
+      "gaps" => OMap.size(db.gaps),
       "subscriptions" => OMap.size(db.subscriptions),
       "notice_outbox" => length(db.outbox),
       "idempotency" => map_size(db.idempotency),
@@ -1535,7 +1567,8 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
     Enum.any?(ids, &String.contains?(printed, &1))
   end
 
-  defp example_text(example), do: example[:claim_text]
+  defp example_of?(example, texts),
+    do: example[:claim_text] in texts or example[:excerpt] in texts
 
   defp unlink_works(entries, omap, claims) do
     Enum.reduce(entries, omap, fn {id, work}, acc ->

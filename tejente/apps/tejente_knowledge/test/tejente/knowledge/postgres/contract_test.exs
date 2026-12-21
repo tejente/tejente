@@ -33,6 +33,7 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
   use Tejente.Knowledge.Test.Contracts.UsageLogContract
   use Tejente.Knowledge.Test.Contracts.VectorIndexContract
   use Tejente.Knowledge.Test.Contracts.NetworkDataContract
+  use Tejente.Knowledge.Test.Contracts.EntityPurgeContract
 
   import Tejente.Knowledge.Test.Contracts.Helpers,
     only: [access_request: 2, access_request: 1, write: 2]

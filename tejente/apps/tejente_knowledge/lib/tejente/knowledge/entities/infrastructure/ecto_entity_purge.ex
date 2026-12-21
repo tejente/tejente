@@ -170,12 +170,15 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
         do: id
   end
 
-  # Whether the text, as words, has any of the names (as words, folded like `Entity.fold/1`) inside it.
-  # `$2` holds the names; the names are only letters, digits and single spaces, so they are no pattern.
+  # Whether the text, as words, has any of the names (as words) inside it. `$2` holds the names, folded like
+  # `Entity.fold/1`: only letters, digits and single spaces. Both sides go through `tejente_words`, which also
+  # turns the letters that fold keeps (`ø`, `ß`, `ł`) into plain ones, so it is still no pattern.
   defp names_in(text_sql) do
     """
     (' ' || trim(regexp_replace(knowledge.tejente_words(coalesce(#{text_sql}, '')), '\\s+', ' ', 'g')) || ' ')
-      LIKE ANY (ARRAY(SELECT '% ' || n || ' %' FROM unnest($2::text[]) AS n))
+      LIKE ANY (ARRAY(
+        SELECT '% ' || trim(regexp_replace(knowledge.tejente_words(n), '\\s+', ' ', 'g')) || ' %'
+        FROM unnest($2::text[]) AS n))
     """
   end
 
