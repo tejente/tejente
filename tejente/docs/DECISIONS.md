@@ -2918,4 +2918,6 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 ### Consequences
 
 - `tools/list` changes: `deposit` has two new arguments, `url` and `description`; no tool is added.
-- A release without this code reads a link as a file named by its address: it can still list and download it.
+- Rolling back to a release without this code is not safe once a document has been written with it: the store
+  decodes a document with `struct!`, so the new `description` key raises on those rows in the older release (the
+  `link` mark inside a version is harmless). Roll forward, or restore the rows, instead of rolling back.
