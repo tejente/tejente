@@ -31,6 +31,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.AccessStoreContract
       use Tejente.Knowledge.Test.Contracts.DocumentStoreContract
       use Tejente.Knowledge.Test.Contracts.AccessControlContract
+      use Tejente.Knowledge.Test.Contracts.SkillStoreContract
     end
   end
 end

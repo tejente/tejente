@@ -415,4 +415,83 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
       Keyword.merge([id: id, area: "regulations", title: id, depositor: "marta"], fields)
     )
   end
+
+  @doc "A skill."
+  def skill(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Skills.Domain.Skill,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          name: "name-#{id}",
+          created_by: "marta",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A version of a skill."
+  def skill_version(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Skills.Domain.SkillVersion,
+      Keyword.merge(
+        [
+          id: id,
+          skill_id: "s1",
+          area: "regulations",
+          version: "1.0.0",
+          package: %{text: "do it", name: "SKILL.md", size: 5},
+          publisher: "marta",
+          published_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "What an agent carries of a skill."
+  def skill_install(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Skills.Domain.SkillInstall,
+      Keyword.merge(
+        [
+          id: id,
+          skill_id: "s1",
+          area: "regulations",
+          actor: "ana",
+          key_id: "k-1",
+          key_name: "claude",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A refusal of the network skill."
+  def refusal(fields \\ []),
+    do:
+      Map.merge(
+        %{skill_id: "s1", actor: "ana", key_id: "k-1", core: 1, at: day(3)},
+        Map.new(fields)
+      )
+
+  @doc """
+  Runs `work` in a transaction that must be refused, whatever the adapter raises (a table raises a
+  `Postgrex.Error` or the adapter a `DomainError`), so that the transaction is discarded.
+  """
+  def assert_refused(a, work) do
+    result =
+      try do
+        write(a, work)
+        :saved
+      rescue
+        _ -> :refused
+      end
+
+    assert result == :refused
+  end
 end

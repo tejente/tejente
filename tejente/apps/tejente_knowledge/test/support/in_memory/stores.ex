@@ -1015,7 +1015,13 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
               )
 
       _ ->
-        Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
+        :ok
+    end
+
+    # the unique index `skills_area_name` of the table (SK1)
+    case find(tx, skill.area, skill.name) do
+      %{id: other} when other != skill.id -> raise "skill name taken in the area"
+      _ -> Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
     end
   end
 
@@ -1062,12 +1068,19 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
     do: Env.db(r).skill_installs |> OMap.values() |> Enum.filter(&(&1.skill_id == skill_id))
 
   @impl true
-  def save_install(tx, install),
-    do:
-      Env.update_db(
-        tx,
-        &%{&1 | skill_installs: OMap.put(&1.skill_installs, install.id, install)}
-      )
+  def save_install(tx, install) do
+    # the unique index `skill_installs_agent` of the table: one record per skill and agent
+    case get_install(tx, install.skill_id, install.actor, install.key_id) do
+      %{id: other} when other != install.id ->
+        raise "the agent already has a record of the skill"
+
+      _ ->
+        Env.update_db(
+          tx,
+          &%{&1 | skill_installs: OMap.put(&1.skill_installs, install.id, install)}
+        )
+    end
+  end
 
   @impl true
   def get_refusal(r, skill_id, actor, key_id),

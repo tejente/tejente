@@ -33,12 +33,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
 
     [
       entry(
-        :skills,
-        ~w(delete_refusal find get get_install get_refusal get_version installs installs_of list list_versions save save_install save_refusal save_version system versions)a,
-        "skill store contract",
-        s77
-      ),
-      entry(
         :pointers,
         ~w(delete_link get get_revision links_from links_of list list_revisions put_link revisions save save_revision)a,
         "pointer store contract",
