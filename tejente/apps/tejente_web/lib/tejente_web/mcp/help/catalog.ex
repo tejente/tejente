@@ -424,8 +424,18 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       "sha256" => "sha256:" <> String.duplicate("0", 64)
     }
 
+    link = %{
+      "action" => "deposit",
+      "requestId" => @rid,
+      "area" => "general",
+      "title" => "Roof job board",
+      "description" => "Where the roof job is tracked",
+      "url" => "https://example.com/board/7",
+      "shareWith" => ["role:manager"]
+    }
+
     many(
-      "Keep and share files as they are. The network does not read them (use ingest for that). " <>
+      "Keep and share files and links as they are. The network does not read them (use ingest for that). " <>
         "For anything that is not small text, deposit by upload link (name, size and sha256).",
       "action",
       [
@@ -438,11 +448,15 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
               "above partSize bytes (25 MB unless the server says otherwise) answers partUrl and " <>
               "completeUrl instead: split -b <partSize> <file> part_, then for each part, numbered from 1, " <>
               "curl -T part_aa <partUrl with {part} replaced by its number>, then curl -X POST " <>
-              "<completeUrl>. A part may be sent again; if the server is busy (503) retry the same call.",
+              "<completeUrl>. A part may be sent again; if the server is busy (503) retry the same call. " <>
+              "To share a web or application address send url instead (https, http or an application link such as " <>
+              "obsidian://): it is kept as a link, the server never opens it, and javascript:, data:, file:, " <>
+              "vbscript: and blob: addresses, ones with a user and password and ones over 2000 characters are refused. " <>
+              "Never keep a password, key or token in an address. description says what the document or link is for.",
           required: ~w(action requestId area),
           optional:
-            ~w(documentId title tags text file name size sha256 shareWith shareUntil retainUntil),
-          examples: [deposit, binary, upload]
+            ~w(documentId title description tags text file url name size sha256 shareWith shareUntil retainUntil),
+          examples: [deposit, binary, upload, link]
         },
         act(
           "list",
@@ -453,10 +467,16 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
             "action" => "list"
           }
         ),
-        act("get", "One document and its download link.", ~w(action documentId), ["version"], %{
-          "action" => "get",
-          "documentId" => "document_<id>"
-        }),
+        act(
+          "get",
+          "One document and its download link, or the address of a link (link: true, url).",
+          ~w(action documentId),
+          ["version"],
+          %{
+            "action" => "get",
+            "documentId" => "document_<id>"
+          }
+        ),
         act(
           "share",
           "Change who can see it.",

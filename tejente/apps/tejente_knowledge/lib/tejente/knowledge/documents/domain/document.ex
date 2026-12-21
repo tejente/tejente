@@ -17,6 +17,7 @@ defmodule Tejente.Knowledge.Documents.Domain.Document do
     :retain_until,
     :retired_by,
     :retired_at,
+    :description,
     tags: [],
     share_with: [],
     restricted: false,
@@ -35,7 +36,8 @@ defmodule Tejente.Knowledge.Documents.Domain.Document do
           vault_ref: String.t(),
           by: String.t(),
           key: String.t(),
-          at: DateTime.t()
+          at: DateTime.t(),
+          link: boolean()
         }
 
   # The record says who fetched it lately, not every read for ever.
@@ -49,17 +51,30 @@ defmodule Tejente.Knowledge.Documents.Domain.Document do
   def version(document, nil), do: latest(document)
   def version(%__MODULE__{versions: v}, number), do: Enum.find(v, &(&1.number == number))
 
-  @doc "Adds a version; the same content as the latest one is that version again."
+  @doc """
+  Whether a version is a link (ADR-094): only the `url` form marks it, never a file or its media type. Versions
+  stored before links existed have no mark and are files.
+  """
+  @spec link?(map()) :: boolean()
+  def link?(version), do: Map.get(version, :link, false) == true
+
+  @doc "Adds a version; the same content, of the same kind, as the latest one is that version again."
   @spec add_version(t(), map()) :: {t(), version(), boolean()}
-  def add_version(%__MODULE__{versions: versions} = document, attrs) do
+  def add_version(%__MODULE__{} = document, attrs) do
     case latest(document) do
       %{sha256: sha} = current when sha == attrs.sha256 ->
-        {document, current, true}
+        if link?(current) == link?(attrs),
+          do: {document, current, true},
+          else: append(document, current, attrs)
 
       current ->
-        version = Map.put(attrs, :number, if(current, do: current.number + 1, else: 1))
-        {%{document | versions: versions ++ [version]}, version, false}
+        append(document, current, attrs)
     end
+  end
+
+  defp append(%__MODULE__{versions: versions} = document, current, attrs) do
+    version = Map.put(attrs, :number, if(current, do: current.number + 1, else: 1))
+    {%{document | versions: versions ++ [version]}, version, false}
   end
 
   @doc "Adds or replaces the recipients of `entries` (`%{to, until, outside?}`)."

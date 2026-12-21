@@ -1,17 +1,22 @@
 defmodule Tejente.Knowledge.Documents.Application.Deposit do
   @moduledoc """
-  CU1: keeps a file without reading it. `cmd`: `request_id`, `area`, `title`, `tags`, exactly one
-  of `text` or `file` (`%{content, name, media_type}`), `name`, `document_id` (a new version),
-  `share_with`, `share_until` and `retain_until`. `opts`: `key`, the name of the API key (CU14).
+  CU1: keeps a file without reading it. `cmd`: `request_id`, `area`, `title`, `description`, `tags`, exactly one
+  of `text`, `file` (`%{content, name, media_type}`) or `url`, `name`, `document_id` (a new version),
+  `share_with`, `share_until` and `retain_until`.
+
+  CU26 (ADR-094): a `url` is kept as a version marked `link: true`, checked by `Domain.Address` and never
+  requested; the file rules of an area do not apply to it. `opts`: `key`, the name of the API key (CU14).
 
   `prepare/3` checks everything that can be checked before the bytes arrive (upload link, CU13).
 
   Returns `{:ok, %{document_id, version, sha256, existing}}`.
   """
   alias Tejente.Knowledge.Documents.Application.{Access, CustodyEnd, Limits, Notices}
-  alias Tejente.Knowledge.Documents.Domain.Document
+  alias Tejente.Knowledge.Documents.Domain.{Address, Document}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
+
+  @description_max 2000
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -24,6 +29,7 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
       actor = Context.resolve!(d, actor_id)
       :ok = Context.writable!(d)
       area = area!(d, actor, cmd)
+      _ = description!(cmd)
       _ = target(d, actor, cmd, d.scope)
       viewer = Access.viewer(d, actor, area.id)
       _ = Access.recipients(d, viewer, area.id, cmd[:share_with], cmd[:share_until])
@@ -47,18 +53,27 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
     content = content!(cmd)
     area = area!(d, actor, cmd)
     # refused before anything is stored
+    _ = description!(cmd)
     _ = target(d, actor, cmd, d.scope)
 
-    :ok =
-      Limits.check!(d.config, area, content.name, content.media_type, byte_size(content.content))
+    # what an area limits is files: an address is at most 2000 characters (CU26)
+    if !content[:link],
+      do:
+        Limits.check!(
+          d.config,
+          area,
+          content.name,
+          content.media_type,
+          byte_size(content.content)
+        )
 
     stored = store(d, area, content)
 
-    attrs = %{
-      name: content.name,
-      media_type: content.media_type,
-      size: byte_size(content.content)
-    }
+    attrs =
+      Map.merge(
+        %{name: content.name, media_type: content.media_type, size: byte_size(content.content)},
+        if(content[:link], do: %{link: true}, else: %{})
+      )
 
     result = commit(d, actor, area, cmd, key, idempotency, stored, attrs)
 
@@ -86,6 +101,8 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
         at: Context.now(d)
       }
 
+      attrs = Map.merge(attrs, Map.take(file, [:link]))
+
       result = record(ctx, tx, area, cmd, attrs)
       :ok = d.idempotency.save(tx, idempotency, result)
       result
@@ -94,9 +111,10 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
 
   defp record(%Context{deps: d, actor: actor} = ctx, tx, area, cmd, attrs) do
     {document, viewer} =
-      target(d, actor, cmd, tx) || same_content(d, actor, area.id, attrs.sha256, tx) ||
+      target(d, actor, cmd, tx) || same_content(d, actor, area.id, attrs, tx) ||
         {fresh(d, actor, area, cmd, attrs), Access.viewer(d, actor, area.id)}
 
+    document = described(document, cmd)
     {with_version, version, existing?} = Document.add_version(document, attrs)
     shared = share(d, with_version, viewer, cmd)
     :ok = d.documents.save(tx, shared)
@@ -144,19 +162,23 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
   defp target(_d, _actor, _cmd, _reader), do: nil
 
   # The same content in the same area is the same document, for who can see it.
-  defp same_content(d, actor, area, sha256, tx) do
+  defp same_content(d, actor, area, attrs, tx) do
     viewer = Access.viewer(d, actor, area)
 
     d.documents.list(tx, %{area: area})
-    |> Enum.find(&(Document.visible?(&1, viewer) and Document.latest(&1).sha256 == sha256))
+    |> Enum.find(&(Document.visible?(&1, viewer) and same_version?(Document.latest(&1), attrs)))
     |> case do
       nil -> nil
       document -> {document, viewer}
     end
   end
 
+  defp same_version?(latest, attrs),
+    do: latest.sha256 == attrs.sha256 and Document.link?(latest) == Document.link?(attrs)
+
   defp fresh(d, actor, area, cmd, attrs) do
     %Document{
+      description: description!(cmd),
       id: Context.next_id(d, "document"),
       area: area.id,
       title: title(cmd) || attrs.name,
@@ -164,6 +186,31 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
       depositor: actor.id,
       retain_until: cmd[:retain_until]
     }
+  end
+
+  # A blank description is none; a longer one than 2000 characters is refused before anything is stored.
+  defp description!(cmd) do
+    case String.trim(cmd[:description] || "") do
+      "" ->
+        nil
+
+      text ->
+        if String.length(text) > @description_max,
+          do:
+            Context.fail!(
+              :invalid_input,
+              "description is at most #{@description_max} characters"
+            )
+
+        text
+    end
+  end
+
+  defp described(document, cmd) do
+    case description!(cmd) do
+      nil -> document
+      text -> %{document | description: text}
+    end
   end
 
   defp title(cmd) do
@@ -191,6 +238,19 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
     case d.documents.get(d.scope, document_id) do
       nil -> nil
       document -> document.area
+    end
+  end
+
+  defp content!(%{url: url} = cmd) when not is_nil(url) do
+    if cmd[:text] || cmd[:file],
+      do: Context.fail!(:invalid_input, "Send url, text or file, only one of them")
+
+    case Address.check(url) do
+      {:ok, address} ->
+        %{content: address, name: address, media_type: "text/uri-list", link: true}
+
+      {:error, reason} ->
+        Context.fail!(:invalid_address, Address.message(reason))
     end
   end
 

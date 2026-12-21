@@ -92,7 +92,7 @@ defmodule TejenteWeb.Mcp.Custody do
 
   # A deposit that only announces its content answers with a link to send it to (CU13).
   defp perform(Deposit, d, actor, cmd, opts, session) do
-    if cmd[:text] || cmd[:file],
+    if cmd[:text] || cmd[:file] || cmd[:url],
       do: Deposit.run(d, actor, cmd, opts),
       else: upload_link(d, actor, cmd, opts, session)
   end

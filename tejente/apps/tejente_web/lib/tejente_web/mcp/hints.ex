@@ -247,6 +247,7 @@ defmodule TejenteWeb.Mcp.Hints do
       "area" => "the area the document goes to (see list_areas)",
       "documentId" => "the document you deposited or were sent (see custody list)",
       "name" => "the file name, e.g. plan.md",
+      "url" => "the web or application address to share, e.g. https://example.com/page",
       "size" => "the size of the file in bytes",
       "sha256" => "the sha256 of the file, as sha256:<64 hex characters>"
     },

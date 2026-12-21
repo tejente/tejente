@@ -73,6 +73,8 @@ defmodule Tejente.Knowledge.Documents.Application.Access do
       document_id: document.id,
       area: document.area,
       title: document.title,
+      description: document.description,
+      link: if(Document.link?(version), do: true),
       tags: document.tags,
       status: document.status,
       depositor: document.depositor,

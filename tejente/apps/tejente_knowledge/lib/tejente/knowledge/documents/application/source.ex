@@ -17,6 +17,13 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
       Document.version(document, number) ||
         Context.fail!(:not_found, "Document #{id} has no version #{number}")
 
+    if Document.link?(version),
+      do:
+        Context.fail!(
+          :link_not_ingestable,
+          "A link is an address kept to be shared: it has no text to ingest"
+        )
+
     if version.media_type not in @readable,
       do: Context.fail!(:unsupported_media_type, "Only text and Markdown can be ingested")
 

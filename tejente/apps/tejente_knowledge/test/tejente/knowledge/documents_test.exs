@@ -271,4 +271,170 @@ defmodule Tejente.Knowledge.DocumentsTest do
     {:ok, %{entries: entries}} = History.run(w.d, "luis", %{area: "projects"})
     refute Enum.any?(entries, &String.starts_with?(&1.stream, "document:"))
   end
+
+  # CU26..CU29 (ADR-094): a link is a version of a document, marked as a link
+  defp keep_link(w, actor, url, fields \\ []) do
+    cmd = Map.merge(%{request_id: req(), area: "projects", title: "Board"}, Map.new(fields))
+    Deposit.run(w.d, actor, Map.put(cmd, :url, url), %{key: "muse"})
+  end
+
+  test "CU26 CU28 a link shared with somebody is pending for them until get gives the address" do
+    w = setup()
+    url = "https://example.com/board?id=7"
+
+    assert {:ok, %{document_id: id, version: 1, sha256: hash}} =
+             keep_link(w, "pedro", url,
+               description: "The board of the roof job",
+               share_with: ["ana"]
+             )
+
+    assert hash == sha(url)
+    pending = fn -> elem(PendingDocuments.run(w.d, "ana", %{}, %{key: "claude"}), 1).pending end
+    assert pending.() == 1
+
+    assert {:ok, %{documents: [%{link: true, description: "The board of the roof job"} = row]}} =
+             ListDocuments.run(w.d, "ana", %{shared_with_me: true}, %{key: "claude"})
+
+    assert row.title == "Board" and row.unread
+
+    assert {:ok, %{link: true, url: ^url, description: "The board of the roof job"} = got} =
+             get(w, "ana", id)
+
+    assert got.instruction =~ "address"
+    assert got.instruction =~ "Do not"
+    refute Map.has_key?(got, :text)
+    refute Map.has_key?(got, :download)
+    assert pending.() == 0
+    assert Enum.count(event_types(w), &(&1 == "DocumentDownloaded")) == 1
+    assert "DocumentDeposited" in event_types(w)
+  end
+
+  test "CU26 the same address in the same area is the same document and a new one is a version" do
+    w = setup()
+    {:ok, %{document_id: id}} = keep_link(w, "pedro", "https://example.com/a")
+
+    assert {:ok, %{document_id: ^id, version: 1, existing: true}} =
+             keep_link(w, "pedro", "https://example.com/a")
+
+    assert {:ok, %{document_id: ^id, version: 2}} =
+             keep_link(w, "pedro", "https://example.com/b", document_id: id)
+
+    assert {:ok, %{url: "https://example.com/a"}} = get(w, "pedro", id, %{version: 1})
+    assert {:ok, %{url: "https://example.com/b", version: 2}} = get(w, "pedro", id)
+  end
+
+  test "CU27 a refused address answers invalid_address, names the rule and stores nothing" do
+    w = setup()
+
+    for url <- [
+          "javascript:alert(1)",
+          "data:text/html,x",
+          "file:///etc/passwd",
+          "vbscript:x",
+          "blob:https://example.com/u",
+          "https://user:pw@example.com/",
+          "https://example.com/\nx",
+          "example.com",
+          "https://" <> String.duplicate("a", 2000)
+        ] do
+      assert {:error, %{code: :invalid_address, message: message}} = keep_link(w, "pedro", url)
+      assert message =~ "address"
+    end
+
+    assert ids(w, "pedro") == []
+    assert db(w).documents |> Tejente.Knowledge.Test.InMemory.OMap.values() == []
+    refute "DocumentDeposited" in event_types(w)
+  end
+
+  test "CU27 url cannot come with text or a file" do
+    w = setup()
+
+    assert {:error, %{code: :invalid_input}} =
+             keep_link(w, "pedro", "https://example.com", text: "also text")
+
+    assert {:error, %{code: :invalid_input}} =
+             keep_link(w, "pedro", "https://example.com",
+               file: %{content: "x", name: "a.txt", media_type: "text/plain"}
+             )
+  end
+
+  test "CU26 the file rules of an area do not apply to a link" do
+    areas =
+      Enum.map(areas(), fn
+        %{id: "projects"} = a ->
+          %{a | policy: %{a.policy | custody: %{file_types: ["md"], max_bytes: 5}}}
+
+        a ->
+          a
+      end)
+
+    w = Tejente.Knowledge.Test.Fixture.setup(areas: areas)
+
+    assert {:ok, _} =
+             keep_link(w, "pedro", "https://example.com/a-much-longer-address-than-five-bytes")
+  end
+
+  test "CU26 a file sent with the media type of a link is kept as a file, never as a link" do
+    w = setup()
+    url = "https://example.com/looks-like-a-link"
+
+    {:ok, %{document_id: id}} =
+      deposit(w, "pedro",
+        text: nil,
+        file: %{content: url, name: "board.url", media_type: "text/uri-list"}
+      )
+
+    assert {:ok, got} = get(w, "pedro", id)
+    assert got.text == url and got.media_type == "text/uri-list"
+    refute Map.has_key?(got, :link)
+    refute Map.has_key?(got, :url)
+    assert {:ok, %{documents: [row]}} = ListDocuments.run(w.d, "pedro", %{}, %{key: "x"})
+    refute Map.has_key?(row, :link)
+  end
+
+  test "CU28 who cannot see the link gets not_found" do
+    w = setup()
+
+    {:ok, %{document_id: id}} =
+      keep_link(w, "pedro", "https://example.com/a", share_with: ["ana"])
+
+    assert {:error, %{code: :not_found}} = get(w, "luis", id)
+    assert ids(w, "luis") == []
+  end
+
+  test "CU26 description is optional for any form of deposit and is kept" do
+    w = setup()
+    {:ok, %{document_id: id}} = deposit(w, "pedro", description: "Why it matters")
+    assert {:ok, %{description: "Why it matters"}} = get(w, "pedro", id)
+
+    {:ok, %{document_id: other}} = deposit(w, "pedro", title: "No note", text: "other")
+    assert {:ok, got} = get(w, "pedro", other)
+    refute Map.has_key?(got, :description)
+
+    assert {:error, %{code: :invalid_input}} =
+             deposit(w, "pedro",
+               title: "Long",
+               text: "long",
+               description: String.duplicate("a", 2001)
+             )
+  end
+
+  test "CU29 a link is never ingested, searched or turned into claims" do
+    w = setup()
+    {:ok, %{document_id: id}} = keep_link(w, "pedro", "https://example.com/a")
+
+    assert {:error, %{code: :link_not_ingestable}} =
+             Ingest.run(w.d, "pedro", %{request_id: req(), area: "projects", document_id: id})
+
+    assert db(w).claims |> Tejente.Knowledge.Test.InMemory.OMap.values() == []
+    assert db(w).fragments |> Tejente.Knowledge.Test.InMemory.OMap.values() == []
+  end
+
+  test "CU29 a link is not something to stream as a download" do
+    w = setup()
+    {:ok, %{document_id: id}} = keep_link(w, "pedro", "https://example.com/a")
+
+    assert {:error, %{code: :link_not_downloadable}} =
+             GetDocument.run(w.d, "pedro", %{document_id: id}, %{key: "web", content: :stream})
+  end
 end

@@ -820,6 +820,20 @@ defmodule TejenteWeb.Mcp.Schemas do
         title: str(),
         tags: tags(),
         text: %{type: "string", description: "deposit: the content of a text file."},
+        url:
+          str(%{
+            maxLength: 2000,
+            description:
+              "deposit: a web or application address to share instead of text or file " <>
+                "(https, http or an application link such as obsidian://). The server never opens it. " <>
+                "Never put a password, key or token in it."
+          }),
+        description:
+          Map.put(
+            text(2000),
+            :description,
+            "deposit: what the document or link is and why it is kept."
+          ),
         file: file(),
         name: str(%{description: "deposit: the file name, e.g. plan.md."}),
         # the maximum is the installation's: `PublishedSchema` adds it, the use case refuses

@@ -2,7 +2,7 @@
 id: SPRINT-075
 title: "Custody: keep and share a link"
 slug: custody-share-links
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -69,6 +69,19 @@ Settled while planning (the user may correct them):
 
 - (ninguna)
 
+### Dudas resueltas por el ejecutor (2026-12-21)
+
+- Where to keep the mark: a `link: true` key in the version map and a `description` field in the document struct,
+  both inside the `data` jsonb the Codec already stores whole. Old rows decode with no mark (a file) and
+  `description: nil`: **no migration** and no event payload changes. Narrowest and reversible.
+- The address is kept in the vault like any content (media type `text/uri-list`, name = the address), so
+  retention, shredding, sharing and notices work unchanged. A file with the same bytes is a different document
+  (the mark is part of "same content").
+- `description` is accepted by every form of `deposit` (not only `url`), at most 2000 characters.
+- Only `javascript:`, `data:`, `file:`, `vbscript:`, `blob:` are refused by scheme; every other scheme is an
+  application link (`mailto:` included). Spaces are refused with the control characters (no trimming).
+- A signed download link or `get` with a stream for a link is refused (`link_not_downloadable`).
+
 ## Criterios de aceptación
 
 - [ ] A link shared with another person shows in their `pending` as unread; `get` gives the address and takes it out — test over MCP.
@@ -108,3 +121,5 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-21T20:53:03+01:00
 - Branch: sprint/sprint-075-custody-share-links
+- PR: https://github.com/tejente/tejente/pull/23
+- End: 2026-12-21T21:06:32+01:00
