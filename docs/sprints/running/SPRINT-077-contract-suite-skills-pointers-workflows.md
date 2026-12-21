@@ -111,7 +111,7 @@ Report in the PR how long the two contract test files take before and after.
 ## Executor notes
 
 - The new tests carry CT5, added to `docs/SPEC.md` (CT2 names the SPRINT-076 ports only).
-- "Refused" is asserted as any raise plus a discarded transaction (`Helpers.assert_refused/2`): the tables raise a
+- "Refused" is asserted as any raise plus a discarded transaction (`Helpers.assert_refused/3`): the tables raise a
   `Postgrex.Error`, the doubles a `RuntimeError`. The second system skill stays a `DomainError` on both sides.
 - Divergences, all fixed in the double (the Ecto adapters and `lib/` are unchanged):
   - `skills.save` accepted a second skill with the same name in one area (`skills_area_name`).
@@ -126,7 +126,7 @@ Report in the PR how long the two contract test files take before and after.
   the column refuses. `Fragment.build` always sets one.
 - Left as they are, with a comment in the double:
   - The Ecto upserts leave some filter columns unchanged while the doubles replace the whole record:
-    `skills.kind`; `skill_id`, `actor` and `key_id` of installs; `area` and `workflow_id` of cases;
+    `skills.kind`; `skill_id` of skill versions; `skill_id`, `actor` and `key_id` of installs; `area` and `workflow_id` of cases;
     `workflow_id`, `number` and `area` of workflow versions; `pointer_id` of pointer revisions; `document_id`,
     `version` and `position` of fragments. It stays because the domain never changes those fields of a stored
     record, so no use case can tell the two apart; asserting it would pin what no port documents.
@@ -135,5 +135,5 @@ Report in the PR how long the two contract test files take before and after.
     both orders agree; the test database uses `C.UTF-8`.
 - Ordering tests insert ids whose sort order differs from the expected one, so ordering by id fails them.
   A refusal is asserted with the name of the unique index, which the double puts in its message.
-- Pointers and cases showed no divergence.
+- Pointers and cases showed no divergence to fix.
 

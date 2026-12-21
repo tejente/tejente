@@ -1000,8 +1000,8 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   @behaviour Tejente.Knowledge.Skills.Domain.SkillStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
-  # A save again replaces the whole record here, while the upsert keeps the columns `kind` of a skill and
-  # `skill_id`, `actor` and `key_id` of an install: the domain never changes them.
+  # A save again replaces the whole record here, while the upsert keeps the columns `kind` of a skill,
+  # `skill_id` of a version and `skill_id`, `actor` and `key_id` of an install: the domain never changes them.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).skills, id)
 
