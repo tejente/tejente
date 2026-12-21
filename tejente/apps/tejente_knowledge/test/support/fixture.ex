@@ -60,12 +60,16 @@ defmodule Tejente.Knowledge.Test.Fixture do
   @owner_of %{"regulations" => "luis", "building-solutions" => "ana", "projects" => "marta"}
   def owner_of(area), do: Map.fetch!(@owner_of, area)
 
-  @doc "A fresh world with `acme`; options: `:config`, `:now`, `:areas`, `:actors`."
+  @doc "A fresh world with `acme`; options: `:config`, `:now`, `:areas`, `:actors`, `:access`."
   def setup(opts \\ []) do
     env =
       Env.start(
         networks: %{
-          @network => %{areas: opts[:areas] || areas(), actors: opts[:actors] || actors()}
+          @network => %{
+            areas: opts[:areas] || areas(),
+            actors: opts[:actors] || actors(),
+            access: opts[:access]
+          }
         },
         now: opts[:now]
       )

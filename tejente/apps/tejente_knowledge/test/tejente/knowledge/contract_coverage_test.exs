@@ -29,10 +29,18 @@ defmodule Tejente.Knowledge.ContractCoverageTest do
                ]
     end
 
+    test "CT4 leaves no exempt callback to the trays, work, handoffs, access requests, documents, access control and areas" do
+      exempt = Enum.map(Exempt.all(), & &1.port)
+
+      for port <- ~w(trays work handoffs access_requests documents access areas)a do
+        refute port in exempt
+      end
+    end
+
     test "CT4 names the sprint of every pending entry and never of a lasting one" do
       assert Enum.all?(
                Exempt.pending(),
-               &(&1.pending in ["SPRINT-076", "SPRINT-077", "SPRINT-078"])
+               &(&1.pending in ["SPRINT-077", "SPRINT-078"])
              )
 
       assert Enum.all?(Exempt.good(), &is_nil(&1.pending))

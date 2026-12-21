@@ -22,9 +22,18 @@ defmodule Tejente.Knowledge.Test.InMemory.AreaRegistry do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.AccessControl do
-  @moduledoc false
+  @moduledoc """
+  Who may see, decide and audit in a test world, as `ConfigAccessControl` answers it (CT3, ADR-047): the same
+  calculation (`EffectiveLevel`) over a `NetworkConfig` made from the world: its areas and actors, what the
+  network adds with `access:` (matrix cells, visibility set by hand, role catalog, key ceilings) and the access
+  grants in force at the clock of the world, which are read from the `AccessStore`. A world with no `access:`
+  has no matrix and no visibility levels: no area is a door.
+
+  What differs from the Ecto side: the configuration is made at each call from the live state of the world,
+  and the clock is the world's (the Ecto side compares with the system clock a delegation that ends).
+  """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.AccessControl
-  alias Tejente.Knowledge.Shared.Domain.{EffectiveLevel, GrantScope}
+  alias Tejente.Knowledge.Shared.Domain.{EffectiveLevel, NetworkConfig}
   alias Tejente.Knowledge.Test.InMemory.{AccessStore, AreaRegistry, Clock, Env}
 
   @impl true
@@ -42,36 +51,23 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessControl do
   def role?(scope, role) do
     net = Env.net(scope)
 
-    Enum.any?(net.actors, fn {_id, actor} -> role in actor.roles end) or
-      Enum.any?(net.areas, fn {_id, area} -> role == area.owner end)
+    role in Map.get(net.access, :role_catalog, []) or
+      Enum.any?(net.actors, fn {_id, actor} -> role in actor.roles end) or
+      Enum.any?(net.areas, fn {_id, area} -> role in [area.owner, area.steward] end)
   end
 
   @impl true
   def can_see?(scope, actor, item) do
+    config = config(scope)
+
     case AreaRegistry.get(scope, item.area) do
       nil ->
         false
 
       area ->
-        owner?(actor, area) or
-          (allows?(actor, area.policy.default_visibility) and allows?(actor, item.visibility)) or
-          (granted(scope, actor, area) != nil and
-             (item.visibility == area.policy.default_visibility or
-                allows?(actor, item.visibility)))
+        EffectiveLevel.owner?(actor, area) or EffectiveLevel.decider?(config, actor, area) or
+          (EffectiveLevel.level(config, actor, area) != nil and item_allows?(actor, area, item))
     end
-  end
-
-  # The highest level a grant in force gives the actor in the area (ADR-069).
-  defp granted(scope, actor, area) do
-    areas = Map.new(Env.net(scope).areas)
-    now = Clock.now(scope)
-
-    scope
-    |> AccessStore.list_grants(%{beneficiary: actor.id, states: [:active]})
-    |> Enum.filter(&Tejente.Knowledge.AccessRequests.Domain.AccessGrant.current?(&1, now))
-    |> then(&GrantScope.covering(areas, [], &1, area.id))
-    |> Enum.map(& &1.level)
-    |> Enum.max_by(&EffectiveLevel.rank/1, fn -> nil end)
   end
 
   @impl true
@@ -82,46 +78,73 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessControl do
 
       area ->
         # Agents never decide as owners: only through an explicit delegation.
-        now = Clock.now(scope)
-
-        owner?(actor, area) or
-          Enum.any?(area.policy.delegations, fn d ->
-            d.to == actor.id and action in d.actions and
-              (d[:until] == nil or DateTime.compare(d.until, now) == :gt)
-          end)
+        EffectiveLevel.owner?(actor, area) or EffectiveLevel.decider?(config(scope), actor, area) or
+          delegated?(scope, actor, area, action)
     end
   end
 
   @impl true
   def level(scope, actor, area_id) do
     case AreaRegistry.get(scope, area_id) do
-      nil ->
-        nil
-
-      area ->
-        cond do
-          owner?(actor, area) -> :owner
-          allows?(actor, area.policy.default_visibility) -> :write
-          true -> granted(scope, actor, area)
-        end
+      nil -> nil
+      area -> EffectiveLevel.level(config(scope), actor, area)
     end
   end
 
   @impl true
   def can_audit?(_scope, actor), do: "role:auditor" in actor.roles
 
-  # The in-memory world has no matrix and no visibility levels (SPRINT-028 left them out of the double),
-  # so no area is ever a door here: the doors are exercised with the real configuration, over MCP.
   @impl true
-  def door?(_scope, _actor, _area_id), do: false
+  def door?(scope, actor, area_id) do
+    case AreaRegistry.get(scope, area_id) do
+      nil ->
+        false
 
-  # Mirrors `ConfigAccessControl`: `public` is open, `internal` is for persons only.
-  defp allows?(_actor, "public"), do: true
-  defp allows?(%{kind: :person}, "internal"), do: true
-  defp allows?(_actor, "internal"), do: false
-  defp allows?(actor, visibility), do: visibility in actor.roles
+      area ->
+        Map.get(config(scope).area_visibility, area.id) == :discoverable and
+          not can_see?(scope, actor, %{
+            area: area.id,
+            context: [],
+            visibility: area.policy.default_visibility
+          })
+    end
+  end
 
-  defp owner?(actor, area), do: actor.kind == :person and area.owner in actor.roles
+  defp config(scope) do
+    net = Env.net(scope)
+    now = Clock.now(scope)
+
+    grants =
+      scope
+      |> AccessStore.list_grants(%{states: [:active]})
+      |> Enum.group_by(& &1.beneficiary)
+
+    %NetworkConfig{
+      areas: Enum.map(net.area_ids, &Map.fetch!(net.areas, &1)),
+      actors: net.actors,
+      role_cells: Map.get(net.access, :role_cells, %{}),
+      area_visibility: Map.get(net.access, :area_visibility, %{}),
+      closed_areas: Map.get(net.access, :closed_areas, []),
+      role_catalog: Map.get(net.access, :role_catalog, []),
+      key_ceilings: Map.get(net.access, :key_ceilings, %{}),
+      grants: grants
+    }
+    |> NetworkConfig.current(now)
+  end
+
+  defp item_allows?(actor, area, item),
+    do:
+      item.visibility == area.policy.default_visibility or
+        EffectiveLevel.allows?(actor, item.visibility)
+
+  defp delegated?(scope, actor, area, action) do
+    now = Clock.now(scope)
+
+    Enum.any?(area.policy.delegations, fn d ->
+      d.to == actor.id and action in d.actions and
+        (d[:until] == nil or DateTime.compare(d.until, now) == :gt)
+    end)
+  end
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.Clock do

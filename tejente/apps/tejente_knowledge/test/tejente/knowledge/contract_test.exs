@@ -15,5 +15,7 @@ defmodule Tejente.Knowledge.ContractTest do
     }
   end
 
+  defp access_world, do: Tejente.Knowledge.Test.Contracts.AccessWorld.memory()
+
   defp scenario_stores, do: %{}
 end

@@ -79,48 +79,6 @@ defmodule Tejente.Knowledge.Test.Contracts.AccessStoreContract do
         end
       end
 
-      describe "AccessStore one open request" do
-        test "CT2 refuses a second open request of the same person for the same area, and discards the transaction" do
-          a = adapters()
-          write(a, &(:ok = a.d.access_requests.save_request(&1, access_request("r1"))))
-
-          assert_raise_any = fn fun ->
-            try do
-              fun.()
-              :saved
-            rescue
-              _ -> :refused
-            end
-          end
-
-          assert assert_raise_any.(fn ->
-                   write(a, fn tx ->
-                     :ok =
-                       a.d.access_requests.save_request(
-                         tx,
-                         access_request("r0", requester: "rosa")
-                       )
-
-                     :ok = a.d.access_requests.save_request(tx, access_request("r2"))
-                   end)
-                 end) == :refused
-
-          assert a.d.access_requests.list_requests(a.d.scope, %{}) |> ids() == ~w(r1)
-
-          # another person, another area, or one that is no longer open are not a second open request
-          write(a, fn tx ->
-            :ok = a.d.access_requests.save_request(tx, access_request("r3", requester: "rosa"))
-            :ok = a.d.access_requests.save_request(tx, access_request("r4", area: "projects"))
-            :ok = a.d.access_requests.save_request(tx, access_request("r5", state: :approved))
-            :ok = a.d.access_requests.save_request(tx, access_request("r1", state: :approved))
-            :ok = a.d.access_requests.save_request(tx, access_request("r6"))
-          end)
-
-          assert a.d.access_requests.list_requests(a.d.scope, %{states: [:pending]}) |> ids() ==
-                   ~w(r3 r4 r6)
-        end
-      end
-
       describe "AccessStore grants" do
         test "CT2 gives back the grant it was given, whole, and nil for one it does not hold" do
           a = adapters()

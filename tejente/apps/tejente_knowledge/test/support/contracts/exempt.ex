@@ -28,18 +28,10 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
   end
 
   def pending do
-    s76 = "SPRINT-076"
     s77 = "SPRINT-077"
     s78 = "SPRINT-078"
 
     [
-      entry(
-        :access,
-        ~w(actors can_audit? can_decide? can_see? door? level resolve role?)a,
-        "access control contract",
-        s76
-      ),
-      entry(:areas, ~w(get tree)a, "area registry contract", s76),
       entry(
         :skills,
         ~w(delete_refusal find get get_install get_refusal get_version installs installs_of list list_versions save save_install save_refusal save_version system versions)a,
