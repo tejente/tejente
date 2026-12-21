@@ -2,7 +2,7 @@
 id: SPRINT-077
 title: "Contract suite: skills, pointers, workflows, cases and fragments"
 slug: contract-suite-skills-pointers-workflows
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-076]
@@ -105,3 +105,5 @@ Report in the PR how long the two contract test files take before and after.
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-21T22:00:14+01:00
+- Branch: sprint/sprint-077-contract-suite-skills-pointers-workflows
