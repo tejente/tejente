@@ -8,7 +8,11 @@ defmodule Tejente.Knowledge.ContractTest do
 
   defp adapters do
     w = Tejente.Knowledge.Test.Fixture.setup(areas: [], actors: [])
-    %{d: w.d, advance_days: &Clock.advance_days(w.env, &1)}
+
+    %{
+      d: %{w.d | trays: Tejente.Knowledge.Test.InMemory.TrayStore},
+      advance_days: &Clock.advance_days(w.env, &1)
+    }
   end
 
   defp scenario_stores, do: %{}

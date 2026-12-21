@@ -48,6 +48,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       trays: %{},
       tray_items: %{},
       applied: 0,
+      dropped: MapSet.new(),
       notes: [],
       vault: %{},
       stage: %{},

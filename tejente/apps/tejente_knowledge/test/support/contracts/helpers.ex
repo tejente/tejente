@@ -287,4 +287,35 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
 
     a
   end
+
+  @doc "The scope of a second network of the same world, to check that networks do not see each other."
+  def other_scope(a) do
+    scope = Tejente.Knowledge.Shared.Domain.Scope.new("other", a.d.scope.handle)
+
+    if is_pid(scope.handle) and
+         Tejente.Knowledge.Test.InMemory.Env.get(scope.handle, &is_nil(&1.networks["other"])),
+       do:
+         Tejente.Knowledge.Test.InMemory.Env.add_network(scope.handle, "other", %{
+           areas: [],
+           actors: []
+         })
+
+    scope
+  end
+
+  @doc "A tray of the pending source."
+  def tray(key_id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Pending.Domain.Tray,
+      Keyword.merge([key_id: key_id, actor_id: "ana", key_name: "claude"], fields)
+    )
+  end
+
+  @doc "An item of a pending tray."
+  def tray_item(type, id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Pending.Domain.Item,
+      Keyword.merge([type: type, id: id, since: day(1), urgency: :normal], fields)
+    )
+  end
 end

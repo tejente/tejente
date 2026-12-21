@@ -5,13 +5,19 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
   """
   @behaviour Tejente.Knowledge.Pending.Domain.TrayStore
 
-  alias Tejente.Knowledge.Test.InMemory.{Clock, Env}
+  alias Tejente.Knowledge.Test.InMemory.{Clock, Env, Locks}
 
+  # A change with no event of its own is placed after the events there were when it was noted, as the
+  # `seq` of the table would place it. Its `seq` is negative so it never meets the position of an event.
   @impl true
   def note(tx, type) do
-    seq = -System.unique_integer([:positive])
-    change = %{seq: seq, type: type, at: Clock.now(tx)}
-    Env.update_net(tx, &%{&1 | notes: &1.notes ++ [change]})
+    seq = -System.unique_integer([:positive, :monotonic])
+    at = Clock.now(tx)
+
+    Env.update_net(tx, fn net ->
+      change = %{seq: seq, type: type, at: at, after: length(net.db.events)}
+      %{net | notes: net.notes ++ [change]}
+    end)
   end
 
   @impl true
@@ -20,30 +26,47 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
   @impl true
   def list(scope), do: Env.net(scope).trays |> Map.values() |> Enum.sort_by(& &1.key_id)
 
+  # Asking again keeps the dates of the tray that was there, as the upsert of the table does.
   @impl true
-  def request(scope, tray),
-    do: Env.update_net(scope, &put_in(&1.trays[tray.key_id], %{tray | ready: false}))
+  def request(scope, tray) do
+    Env.update_net(scope, fn net ->
+      kept = Map.take(net.trays[tray.key_id] || %{}, [:due_at, :verified_at])
+      put_in(net.trays[tray.key_id], Map.merge(%{tray | ready: false}, kept))
+    end)
+  end
 
   @impl true
-  def mark_stale(scope, key_id),
-    do: Env.update_net(scope, &put_in(&1.trays[key_id].ready, false))
+  def mark_stale(scope, key_id) do
+    Env.update_net(scope, fn net ->
+      if Map.has_key?(net.trays, key_id),
+        do: put_in(net.trays[key_id].ready, false),
+        else: net
+    end)
+  end
 
   @impl true
   def items(scope, key_id), do: Map.get(Env.net(scope).tray_items, key_id, [])
 
+  # `[]` keeps every item and adds none; an item of a type and id already there is left as it was
+  # (`ON CONFLICT DO NOTHING` in the table).
   @impl true
   def put(scope, tray, items, types) do
     Env.update_net(scope, fn net ->
+      current = Map.get(net.tray_items, tray.key_id, [])
+
       kept =
         case types do
           :all -> []
-          types -> net.tray_items |> Map.get(tray.key_id, []) |> Enum.reject(&(&1.type in types))
+          types -> Enum.reject(current, &(&1.type in types))
         end
+
+      items = if types == [], do: [], else: items
 
       %{
         net
         | trays: Map.put(net.trays, tray.key_id, tray),
-          tray_items: Map.put(net.tray_items, tray.key_id, kept ++ items)
+          tray_items:
+            Map.put(net.tray_items, tray.key_id, Enum.uniq_by(kept ++ items, &{&1.type, &1.id}))
       }
     end)
   end
@@ -56,8 +79,27 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
     )
   end
 
+  # One writer at a time per tray of a network; the same process may ask again for the lock it holds
+  # (the advisory lock of the table is reentrant too).
   @impl true
-  def lock(_scope, _key_id, fun), do: fun.()
+  def lock(scope, key_id, fun) do
+    key = {:tray, scope.network_id, key_id}
+
+    if Process.get(key) do
+      fun.()
+    else
+      locks = Env.get(scope.handle, & &1.locks)
+      Locks.acquire(locks, key)
+      Process.put(key, true)
+
+      try do
+        fun.()
+      after
+        Process.delete(key)
+        Locks.release(locks, key)
+      end
+    end
+  end
 
   @impl true
   def changes(scope, limit) do
@@ -66,12 +108,17 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
     events =
       net.db.events
       |> Enum.with_index(1)
-      |> Enum.drop(net.applied)
-      |> Enum.map(fn {event, seq} -> %{seq: seq, type: event.type, at: event.at} end)
+      |> Enum.reject(fn {_event, seq} -> seq <= net.applied or seq in net.dropped end)
+      |> Enum.map(fn {event, seq} ->
+        {{seq, 0}, %{seq: seq, type: event.type, at: event.at}}
+      end)
 
-    Enum.take(events ++ net.notes, limit)
+    notes = Enum.map(net.notes, &{{&1.after, 1}, Map.delete(&1, :after)})
+
+    (events ++ notes) |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1)) |> Enum.take(limit)
   end
 
+  # Exactly the changes given are removed. `applied` is the run of events dropped from the first one on.
   @impl true
   def drop_changes(_scope, []), do: :ok
 
@@ -79,12 +126,21 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
     {noted, events} = Enum.split_with(seqs, &(&1 < 0))
 
     Env.update_net(scope, fn net ->
+      {applied, dropped} = advance(net.applied, MapSet.union(net.dropped, MapSet.new(events)))
+
       %{
         net
-        | applied: Enum.max(events, fn -> net.applied end),
+        | applied: applied,
+          dropped: dropped,
           notes: Enum.reject(net.notes, &(&1.seq in noted))
       }
     end)
+  end
+
+  defp advance(applied, dropped) do
+    if MapSet.member?(dropped, applied + 1),
+      do: advance(applied + 1, MapSet.delete(dropped, applied + 1)),
+      else: {applied, dropped}
   end
 
   @impl true

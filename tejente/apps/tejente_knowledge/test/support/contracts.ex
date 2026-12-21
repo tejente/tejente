@@ -25,6 +25,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.PathReadsContract
       use Tejente.Knowledge.Test.Contracts.AreaReadsContract
       use Tejente.Knowledge.Test.Contracts.WorkCountContract
+      use Tejente.Knowledge.Test.Contracts.TrayStoreContract
     end
   end
 end

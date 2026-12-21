@@ -13,6 +13,7 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
   use Tejente.Knowledge.Test.Contracts.PathReadsContract
   use Tejente.Knowledge.Test.Contracts.AreaReadsContract
   use Tejente.Knowledge.Test.Contracts.WorkCountContract
+  use Tejente.Knowledge.Test.Contracts.TrayStoreContract
 
   alias Tejente.Knowledge.Test.Contracts.Helpers
   alias Tejente.Knowledge.Test.InMemory.Clock
