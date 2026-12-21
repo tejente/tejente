@@ -422,6 +422,10 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   @behaviour Tejente.Knowledge.Documents.Domain.FragmentStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # Unlike the table: ids sort here by byte, in Postgres by the collation of the database (`get_many`,
+  # `by_vector_ids`, `claims_of`); the generated ids share a prefix and are lower case, so both agree. A save
+  # again replaces the whole record, where the upsert keeps `document_id`, `version` and `position`, which the
+  # id is made of.
   @impl true
   def list_document(r, document_id) do
     Env.db(r).fragments
@@ -435,6 +439,8 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
     do: r |> list_document(document_id) |> Enum.filter(&(&1.version == version))
 
   @impl true
+  # unlike the table (`vector_id` is not null), a fragment with no vector id is accepted here: `Fragment.build`,
+  # which every stored fragment comes from, always sets one
   def save_all(tx, fragments) do
     Env.update_db(tx, fn db ->
       %{db | fragments: Enum.reduce(fragments, db.fragments, &OMap.put(&2, &1.id, &1))}
@@ -442,7 +448,12 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   end
 
   @impl true
-  def get_many(r, ids), do: Enum.flat_map(ids, &List.wrap(OMap.get(Env.db(r).fragments, &1)))
+  def get_many(r, ids) do
+    ids
+    |> Enum.uniq()
+    |> Enum.flat_map(&List.wrap(OMap.get(Env.db(r).fragments, &1)))
+    |> Enum.sort_by(&{&1.document_id, &1.version, &1.position})
+  end
 
   @impl true
   def by_vector_ids(r, vector_ids) do
@@ -462,12 +473,12 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   @impl true
   def linked(r, claim_id) do
     ids = for {c, f} <- Env.db(r).fragment_links, c == claim_id, do: f
-    r |> get_many(ids) |> Enum.sort_by(&{&1.document_id, &1.version, &1.position})
+    get_many(r, ids)
   end
 
   @impl true
   def claims_of(r, fragment_ids) do
-    for {c, f} <- Env.db(r).fragment_links, f in fragment_ids, reduce: %{} do
+    for {c, f} <- Enum.sort(Env.db(r).fragment_links), f in fragment_ids, reduce: %{} do
       acc -> Map.update(acc, f, [c], &(&1 ++ [c]))
     end
   end
@@ -989,6 +1000,8 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   @behaviour Tejente.Knowledge.Skills.Domain.SkillStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A save again replaces the whole record here, while the upsert keeps the columns `kind` of a skill,
+  # `skill_id` of a version and `skill_id`, `actor` and `key_id` of an install: the domain never changes them.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).skills, id)
 
@@ -1013,6 +1026,15 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
                 :system_skill_exists,
                 "The network already has a system skill"
               )
+
+      _ ->
+        :ok
+    end
+
+    # the unique index `skills_area_name` of the table (SK1)
+    case find(tx, skill.area, skill.name) do
+      %{id: other} when other != skill.id ->
+        raise "skills_area_name: the name is taken in the area"
 
       _ ->
         Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
@@ -1062,12 +1084,19 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
     do: Env.db(r).skill_installs |> OMap.values() |> Enum.filter(&(&1.skill_id == skill_id))
 
   @impl true
-  def save_install(tx, install),
-    do:
-      Env.update_db(
-        tx,
-        &%{&1 | skill_installs: OMap.put(&1.skill_installs, install.id, install)}
-      )
+  def save_install(tx, install) do
+    # the unique index `skill_installs_agent` of the table: one record per skill and agent
+    case get_install(tx, install.skill_id, install.actor, install.key_id) do
+      %{id: other} when other != install.id ->
+        raise "skill_installs_agent: the agent already has a record of the skill"
+
+      _ ->
+        Env.update_db(
+          tx,
+          &%{&1 | skill_installs: OMap.put(&1.skill_installs, install.id, install)}
+        )
+    end
+  end
 
   @impl true
   def get_refusal(r, skill_id, actor, key_id),
@@ -1093,6 +1122,8 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   @behaviour Tejente.Knowledge.Pointers.Domain.PointerStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A revision saved again replaces the whole record, while the upsert keeps its column `pointer_id`, which
+  # the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).pointers, id)
 
@@ -1525,6 +1556,8 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   @behaviour Tejente.Knowledge.Workflows.Domain.WorkflowStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A version saved again replaces the whole record, while the upsert keeps its columns `workflow_id`,
+  # `number` and `area`, which the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).workflows, id)
 
@@ -1532,8 +1565,19 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   def list(r, filter), do: Env.db(r).workflows |> OMap.values() |> where(filter)
 
   @impl true
-  def save(tx, workflow),
-    do: Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
+  def save(tx, workflow) do
+    open = Tejente.Knowledge.Workflows.Domain.Workflow.open_states()
+
+    # the unique index `workflows_one_per_area` of the table
+    if workflow.state in open and
+         Enum.any?(
+           list(tx, %{areas: [workflow.area], states: open}),
+           &(&1.id != workflow.id)
+         ),
+       do: raise("workflows_one_per_area: the area has a proposed or active workflow")
+
+    Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
+  end
 
   @impl true
   def get_version(r, id), do: OMap.get(Env.db(r).workflow_versions, id)
@@ -1550,12 +1594,21 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   def list_versions(r, filter), do: Env.db(r).workflow_versions |> OMap.values() |> where(filter)
 
   @impl true
-  def save_version(tx, version),
-    do:
-      Env.update_db(
-        tx,
-        &%{&1 | workflow_versions: OMap.put(&1.workflow_versions, version.id, version)}
-      )
+  def save_version(tx, version) do
+    others = Enum.reject(versions(tx, version.workflow_id), &(&1.id == version.id))
+
+    # the unique indexes `workflow_versions_number` and `workflow_versions_one_pending` of the table
+    if Enum.any?(others, &(&1.number == version.number)),
+      do: raise("workflow_versions_number: the workflow has a version with that number")
+
+    if version.state == :pending and Enum.any?(others, &(&1.state == :pending)),
+      do: raise("workflow_versions_one_pending: the workflow has a pending version")
+
+    Env.update_db(
+      tx,
+      &%{&1 | workflow_versions: OMap.put(&1.workflow_versions, version.id, version)}
+    )
+  end
 
   defp where(items, filter),
     do:
@@ -1571,6 +1624,8 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
 
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A case saved again replaces the whole record, while the upsert keeps its columns `area` and `workflow_id`,
+  # which the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).cases, id)
 

@@ -37,6 +37,14 @@ defmodule Tejente.Knowledge.ContractCoverageTest do
       end
     end
 
+    test "CT5 leaves no exempt callback to the skills, pointers, workflows, cases and fragments" do
+      exempt = Enum.map(Exempt.all(), & &1.port)
+
+      for port <- ~w(skills pointers workflows cases fragments)a do
+        refute port in exempt
+      end
+    end
+
     test "CT4 names the sprint of every pending entry and never of a lasting one" do
       assert Enum.all?(
                Exempt.pending(),

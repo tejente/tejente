@@ -415,4 +415,214 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
       Keyword.merge([id: id, area: "regulations", title: id, depositor: "marta"], fields)
     )
   end
+
+  @doc "A skill."
+  def skill(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Skills.Domain.Skill,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          name: "name-#{id}",
+          created_by: "marta",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A version of a skill."
+  def skill_version(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Skills.Domain.SkillVersion,
+      Keyword.merge(
+        [
+          id: id,
+          skill_id: "s1",
+          area: "regulations",
+          version: "1.0.0",
+          package: %{text: "do it", name: "SKILL.md", size: 5},
+          publisher: "marta",
+          published_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "What an agent carries of a skill."
+  def skill_install(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Skills.Domain.SkillInstall,
+      Keyword.merge(
+        [
+          id: id,
+          skill_id: "s1",
+          area: "regulations",
+          actor: "ana",
+          key_id: "k-1",
+          key_name: "claude",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A refusal of the network skill."
+  def refusal(fields \\ []),
+    do:
+      Map.merge(
+        %{skill_id: "s1", actor: "ana", key_id: "k-1", core: 1, at: day(3)},
+        Map.new(fields)
+      )
+
+  @doc "A pointer."
+  def pointer(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Pointers.Domain.Pointer,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          name: id,
+          description: "Where it is.",
+          destination: "entity_1",
+          proposer: "marta",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A revision of a pointer."
+  def pointer_revision(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Pointers.Domain.PointerRevision,
+      Keyword.merge(
+        [id: id, pointer_id: "p1", area: "regulations", author: "marta", created_at: day(1)],
+        fields
+      )
+    )
+  end
+
+  @doc "A link of a claim or an entity to a pointer."
+  def pointer_link(pointer_id, from_id, note \\ "use it", type \\ :claim) do
+    %Tejente.Knowledge.Pointers.Domain.PointerLink{
+      pointer_id: pointer_id,
+      from_type: type,
+      from_id: from_id,
+      use_note: note
+    }
+  end
+
+  @doc "A workflow."
+  def workflow(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Workflows.Domain.Workflow,
+      Keyword.merge(
+        [id: id, area: "regulations", author: "marta", created_at: day(1), updated_at: day(1)],
+        fields
+      )
+    )
+  end
+
+  @doc "A version of a workflow."
+  def workflow_version(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Workflows.Domain.WorkflowVersion,
+      Keyword.merge(
+        [
+          id: id,
+          workflow_id: "f1",
+          area: "regulations",
+          number: 1,
+          name: id,
+          phases: [phase("draft")],
+          author: "marta",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A phase of a workflow."
+  def phase(name, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Workflows.Domain.Phase,
+      Keyword.merge(
+        [
+          name: name,
+          responsible: %{person: "ana"},
+          closes: "it is done",
+          work_title: name,
+          work_description: "Do #{name}"
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A case."
+  def stored_case(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Cases.Domain.Case,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          workflow_id: "f1",
+          version_id: "v1",
+          version: 1,
+          name: id,
+          author: "marta",
+          created_at: day(1),
+          updated_at: day(1),
+          phase: "draft"
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A fragment of one version of a document."
+  def fragment(document_id, version, position, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Documents.Domain.Fragment,
+      Keyword.merge(
+        [
+          id: "#{document_id}:v#{version}:#{position}",
+          document_id: document_id,
+          version: version,
+          version_sha256: "sha-#{version}",
+          position: position,
+          area: "regulations",
+          text: "Segment #{position}",
+          text_hash: "hash-#{position}",
+          vector_id: "vec-#{position}"
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc """
+  Runs `work` in a transaction that must be refused for `reason`, so that it is discarded. `reason` is the name of
+  the unique index: Postgres names it in its error and the double in its message.
+  """
+  def assert_refused(a, reason, work) do
+    result =
+      try do
+        write(a, work)
+        "saved"
+      rescue
+        e -> Exception.message(e)
+      end
+
+    assert result =~ reason
+  end
 end

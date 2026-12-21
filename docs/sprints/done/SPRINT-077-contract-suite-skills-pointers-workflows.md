@@ -2,7 +2,7 @@
 id: SPRINT-077
 title: "Contract suite: skills, pointers, workflows, cases and fragments"
 slug: contract-suite-skills-pointers-workflows
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-076]
@@ -107,3 +107,34 @@ Report in the PR how long the two contract test files take before and after.
 - Notes / blockers:
 - Start: 2026-12-21T22:00:14+01:00
 - Branch: sprint/sprint-077-contract-suite-skills-pointers-workflows
+
+## Executor notes
+
+- The new tests carry CT5, added to `docs/SPEC.md` (CT2 names the SPRINT-076 ports only).
+- "Refused" is asserted as any raise plus a discarded transaction (`Helpers.assert_refused/3`): the tables raise a
+  `Postgrex.Error`, the doubles a `RuntimeError`. The second system skill stays a `DomainError` on both sides.
+- Divergences, all fixed in the double (the Ecto adapters and `lib/` are unchanged):
+  - `skills.save` accepted a second skill with the same name in one area (`skills_area_name`).
+  - `skills.save_install` accepted a second record of one agent for one skill (`skill_installs_agent`).
+  - `workflows.save` accepted a second proposed or active workflow in one area (`workflows_one_per_area`).
+  - `workflows.save_version` accepted a second pending version of a workflow (`workflow_versions_one_pending`)
+    and a repeated version number (`workflow_versions_number`).
+  - `fragments.get_many` answered in the order asked, repeating a repeated id; the table answers each fragment
+    once, by document, version and position.
+  - `fragments.claims_of` listed the claims in link order; the table lists them by claim id.
+- Left as it is, with a comment in the double: `fragments.save_all` accepts a fragment with no `vector_id`, which
+  the column refuses. `Fragment.build` always sets one.
+- Left as they are, with a comment in the double:
+  - The Ecto upserts leave some filter columns unchanged while the doubles replace the whole record:
+    `skills.kind`; `skill_id` of skill versions; `skill_id`, `actor` and `key_id` of installs; `area` and `workflow_id` of cases;
+    `workflow_id`, `number` and `area` of workflow versions; `pointer_id` of pointer revisions; `document_id`,
+    `version` and `position` of fragments. It stays because the domain never changes those fields of a stored
+    record, so no use case can tell the two apart; asserting it would pin what no port documents.
+  - Order by id is byte order in memory and the database collation in Postgres (`fragments.get_many`,
+    `claims_of`, `by_vector_ids`). It stays because generated ids share a prefix and are lower case, where
+    both orders agree; the test database uses `C.UTF-8`.
+- Ordering tests insert ids whose sort order differs from the expected one, so ordering by id fails them.
+  A refusal is asserted with the name of the unique index, which the double puts in its message.
+- Pointers and cases showed no divergence to fix.
+- PR: https://github.com/tejente/tejente/pull/25
+- End: 2026-12-21T22:46:07+01:00

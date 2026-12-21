@@ -28,35 +28,9 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
   end
 
   def pending do
-    s77 = "SPRINT-077"
     s78 = "SPRINT-078"
 
     [
-      entry(
-        :skills,
-        ~w(delete_refusal find get get_install get_refusal get_version installs installs_of list list_versions save save_install save_refusal save_version system versions)a,
-        "skill store contract",
-        s77
-      ),
-      entry(
-        :pointers,
-        ~w(delete_link get get_revision links_from links_of list list_revisions put_link revisions save save_revision)a,
-        "pointer store contract",
-        s77
-      ),
-      entry(
-        :workflows,
-        ~w(get get_version list list_versions save save_version versions)a,
-        "workflow store contract",
-        s77
-      ),
-      entry(:cases, ~w(get list save)a, "case store contract", s77),
-      entry(
-        :fragments,
-        ~w(by_vector_ids claims_of delete_document get_many link linked list_document list_version save_all)a,
-        "fragment store contract",
-        s77
-      ),
       entry(
         :entities,
         ~w(add_link count_of_type counts delete delete_type entities_of find_by_external_id find_by_names get get_tombstone get_type links list list_tombstones list_types remove_link remove_links save save_tombstone save_type)a,
