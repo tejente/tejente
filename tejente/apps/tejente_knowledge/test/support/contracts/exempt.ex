@@ -32,7 +32,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
     s78 = "SPRINT-078"
 
     [
-      entry(:cases, ~w(get list save)a, "case store contract", s77),
       entry(
         :fragments,
         ~w(by_vector_ids claims_of delete_document get_many link linked list_document list_version save_all)a,

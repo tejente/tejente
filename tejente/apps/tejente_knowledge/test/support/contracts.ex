@@ -34,6 +34,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.SkillStoreContract
       use Tejente.Knowledge.Test.Contracts.PointerStoreContract
       use Tejente.Knowledge.Test.Contracts.WorkflowStoreContract
+      use Tejente.Knowledge.Test.Contracts.CaseStoreContract
     end
   end
 end

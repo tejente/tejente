@@ -567,6 +567,28 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     )
   end
 
+  @doc "A case."
+  def stored_case(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Cases.Domain.Case,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          workflow_id: "f1",
+          version_id: "v1",
+          version: 1,
+          name: id,
+          author: "marta",
+          created_at: day(1),
+          updated_at: day(1),
+          phase: "draft"
+        ],
+        fields
+      )
+    )
+  end
+
   @doc """
   Runs `work` in a transaction that must be refused, whatever the adapter raises (a table raises a
   `Postgrex.Error` or the adapter a `DomainError`), so that the transaction is discarded.
