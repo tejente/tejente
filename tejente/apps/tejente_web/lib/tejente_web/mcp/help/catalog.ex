@@ -266,7 +266,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
             decide(
               "approve",
               "Publish a proposal, approve a skill version, or keep a disputed claim.",
-              ~w(dropLinks validUntil)
+              ~w(dropLinks validUntil channel level audience deadline)
             ),
             decide("reject", "Refuse a proposal or a skill version.", ~w(reason)),
             decide("renew", "Extend the validity of claims.", ~w(validUntil)),

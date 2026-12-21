@@ -2861,3 +2861,25 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - Completing needs room for the parts and the sealed file at once (`2 × size`).
 - Memory of a transfer by parts is a few blocks, not the file.
 - A person reviews this before it merges: it changes how files are stored.
+
+## ADR-093: The MCP input converter follows the tool schemas
+
+- **Date:** 2026-12-21
+- **Status:** Accepted (2026-12-21), by the sprint SPRINT-079; refines ADR-049 and ADR-053
+- **Context:** `ToolKit` kept two hand written lists, the keys a tool input may carry and the values of the
+  enums it turns into atoms, next to the schemas `Schemas` advertises. They drifted: `explore` advertised
+  `list: pointers` and `list: pointer_revisions`, `ReviewQueue` supports both, and the converter answered
+  "has an unknown value", so an agent could not page them.
+
+### Decision
+
+- **Derived, not listed.** `ToolKit` reads the schemas at compile time: the keys are every property name of
+  every tool schema (nested ones too), snake cased; the values are the enum values of the fields it converts
+  to atoms. A value or field added to a schema needs no change in `ToolKit`.
+- **What no schema declares** stays in a short list apart (`@undeclared_keys`), with a comment on who needs it.
+- **No atom from user text.** The atoms exist when `ToolKit` compiles; an input outside them is still
+  `unknown argument` or `has an unknown value`.
+- **Guards.** A test converts every advertised enum value of those fields; another fails when a schema field
+  appears in no action of its `help` entry (the `decide` entry lacked `channel`, `level`, `audience` and
+  `deadline` in `approve`).
+- `tools/list` does not change.

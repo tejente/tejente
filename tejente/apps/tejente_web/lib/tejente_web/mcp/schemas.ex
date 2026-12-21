@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mcp.Schemas do
   @moduledoc """
-  JSON Schemas of the 12 tools: closed objects
+  JSON Schemas of the tools (`tools/0` names them): closed objects
   (no actor, no state, no unknown field, MC2), mandatory `requestId` on writes.
   """
 

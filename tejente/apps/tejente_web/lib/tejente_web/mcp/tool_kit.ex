@@ -14,32 +14,62 @@ defmodule TejenteWeb.Mcp.ToolKit do
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Shared.Authorization
   alias TejenteWeb.CustodyLimits
-  alias TejenteWeb.Mcp.{AdminErrors, Help, Hints, Input}
+  alias TejenteWeb.Mcp.{AdminErrors, Help, Hints, Input, Schemas}
 
   require Logger
   alias Tejente.Shared.Actor
 
-  # Every key a tool input may carry: also the atoms we may create (never from user text).
-  @keys ~w(to against suggested_area request_id type area text source location mode excerpt official file media_type
-           content claim_type about pointer system locator scope country language context tags
-           valid_until visibility resolves_gap dry_run root depth include_policy question areas
-           states include_historical limit id direction types at from until include_queries
-           open_source context target claim tag query events cancel ids except action reason
-           close_reason merge_into extract document_state effective_date link_to claims
-           excerpt_fingerprint policy owner steward parent version confirm kind actor_id email
-           roles admin invitation_id role_id area_id cursor keywords description name
-           show_member_emails email_document_notices title document_id share_with unshare share_until
-           retain_until shared_with_me since size sha256 agent claim_id gap_id handoff_id supersedes done expires_in_days
-           pending_only list include_evidence questions work_id claim acceptance priority due_at assignees links assign unassign add_links remove_links state outcome due_before link author
-           drop_links assignee clear_due tool client minutes notes level audience people channel trial
-           deadline compatibility agents requires has archived
-           aliases external_id responsible webhook_url trusted person_kind member_id document_kind type_name alias op into
-           mcp destination params skill procedure access_note contact use_note template matrix set
-           unset change summary revoke_agents event lease_minutes phases closes work_title work_description
-           next branches answer expected_time blocked_exit requires_approval agent_of person role branch on_overdue blocked_handoff
-           house_rules declined phase)a
+  # What the schemas declare, read once when this module compiles (ADR-093): every property name of every
+  # tool schema, nested ones too, and the enum values of every field. The atoms are made here, from our
+  # own schemas, never from user text.
+  @declared (fn ->
+               walk = fn walk, node, field, acc ->
+                 acc =
+                   case node do
+                     %{enum: values} -> %{acc | enums: [{field, values} | acc.enums]}
+                     _ -> acc
+                   end
+
+                 case node do
+                   %{} ->
+                     Enum.reduce(node, acc, fn
+                       {:properties, props}, acc ->
+                         Enum.reduce(props, acc, fn {name, schema}, acc ->
+                           walk.(walk, schema, name, %{acc | keys: [name | acc.keys]})
+                         end)
+
+                       {_keyword, child}, acc ->
+                         walk.(walk, child, field, acc)
+                     end)
+
+                   list when is_list(list) ->
+                     Enum.reduce(list, acc, &walk.(walk, &1, field, &2))
+
+                   _other ->
+                     acc
+                 end
+               end
+
+               Enum.reduce(Schemas.tools(), %{keys: [], enums: []}, fn tool, acc ->
+                 walk.(walk, Schemas.input(tool), nil, acc)
+               end)
+             end).()
+
+  # Keys no schema declares and the converter still takes: the camel case of `role_id` (whoami and
+  # role results) and `type_name` (entity type results) in the output of the use cases.
+  @undeclared_keys ~w(role_id type_name)a
+
+  @keys (for(
+           name <- @declared.keys,
+           do: name |> Atom.to_string() |> Macro.underscore() |> String.to_atom()
+         ) ++
+           @undeclared_keys)
+        |> Enum.uniq()
+        |> Enum.sort()
+
   @atom_values ~w(type mode direction action close_reason claim_type document_state kind list priority state outcome level channel person_kind document_kind)a
   @atom_list_values ~w(states types events)a
+  @atom_fields @atom_values ++ @atom_list_values
   @default_dates ~w(valid_until at until effective_date due_at due_before)a
   @by_name Map.new(@keys, &{Atom.to_string(&1), &1})
   # camelCase of the keys, both ways
@@ -134,21 +164,25 @@ defmodule TejenteWeb.Mcp.ToolKit do
 
   defp decode_file(_file), do: throw({:invalid, "file", "needs content, name and mediaType"})
 
-  # The values of every enum of the schemas (checked against `enum` before this).
-  @values Map.new(
-            ~w(new change note translation pointer reference hybrid fact rule decision definition
-               procedure up down both depends_on uses applies translates approve reject renew
-               archive merge close_gap not_applicable live_data not_covered duplicate doubtful contradiction once
-               pre_extracted approved draft answerable likely_gaps popular for_me to_review
-               proposals disputes gaps predicted access read propose pending cancelled
-               expiry dispute suspicion active suspect disputed expired historical person agent
-               list create update retire invite remove revoke resend_invitation revoke_invitation get assign unassign effective preview
-               archived settings deposit get share send inbox reply ack open low normal high urgent in_progress blocked done
-               rejected obsolete claim document gap work publish skill_versions optional recommended required
-               install report stable beta generic system external member custody proposed retired ok broken
-              handoff expiring reset_password key connection workflow skill_update case),
-            &{&1, String.to_atom(&1)}
-          )
+  # The values of every enum the schemas declare for a field turned into an atom (checked against `enum`
+  # before this): nothing is listed here, so a value added to a schema is accepted at once.
+  @camel_fields MapSet.new(@atom_fields, fn k ->
+                  k
+                  |> Atom.to_string()
+                  |> Macro.camelize()
+                  |> String.replace(~r/^./, &String.downcase/1)
+                end)
+  @values for {field, values} <- @declared.enums,
+              Atom.to_string(field) in @camel_fields,
+              value <- values,
+              into: %{},
+              do: {value, String.to_atom(value)}
+
+  @doc false
+  def atom_fields, do: @atom_fields
+
+  @doc false
+  def atom_list_fields, do: @atom_list_values
 
   defp atom(key, v) do
     case Map.fetch(@values, v) do

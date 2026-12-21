@@ -50,6 +50,25 @@ defmodule TejenteWeb.Mcp.HelpTest do
            ]
   end
 
+  test "MC24 every field of a schema appears in an action of its help entry" do
+    for tool <- Schemas.tools(), tool != :whoami do
+      listed =
+        for action <- Help.entry(tool).actions,
+            field <- action.required ++ action.optional,
+            into: MapSet.new(),
+            do: field
+
+      for field <- Map.keys(Schemas.input(tool).properties) do
+        assert to_string(field) in listed, "help of #{tool} never mentions #{field}"
+      end
+    end
+  end
+
+  test "MC24 help of decide lists channel, level, audience and deadline as optional fields of approve" do
+    approve = Enum.find(Help.entry(:decide).actions, &(&1.name == "approve"))
+    for field <- ~w(channel level audience deadline), do: assert(field in approve.optional)
+  end
+
   test "MC12 the descriptions name the fields a call needs", %{list: list} do
     for {tool, fields} <- [
           {"explore", ["mode"]},

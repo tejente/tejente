@@ -224,6 +224,48 @@ defmodule TejenteWeb.Mcp.PointerToolsTest do
 
       assert message =~ "one by one"
     end
+
+    test "MC23 explore pages the pointers and the pointer revisions of the review queue by list and cursor",
+         %{call: call, tool: tool} = ctx do
+      for name <- ["ERP one", "ERP two", "ERP three"],
+          do: create!(call, "pedro", ctx.erp, %{"name" => name})
+
+      for name <- ["Active one", "Active two"] do
+        active = active!(call, tool, "pedro", ctx.erp, %{"name" => name})
+
+        %{error?: false} =
+          call.("ana", %{
+            "action" => "revise",
+            "requestId" => unique("r"),
+            "id" => active,
+            "procedure" => "New " <> name
+          })
+      end
+
+      for {list, total} <- [{"pointers", 3}, {"pointer_revisions", 2}] do
+        key =
+          Macro.camelize(list)
+          |> then(&(String.downcase(String.first(&1)) <> String.slice(&1, 1..-1//1)))
+
+        pages =
+          Stream.unfold({nil, 0}, fn
+            :done ->
+              nil
+
+            {cursor, n} when n < 5 ->
+              args = %{"mode" => "to_review", "limit" => 1, "list" => list}
+              args = if cursor, do: Map.put(args, "cursor", cursor), else: args
+              assert %{error?: false, body: body} = tool.("marta", "explore", args)
+              next = get_in(body, ["nextCursor", key])
+              {body[key], if(next, do: {next, n + 1}, else: :done)}
+          end)
+          |> Enum.to_list()
+
+        assert length(pages) == total
+        assert Enum.all?(pages, &(length(&1) == 1))
+        assert pages |> List.flatten() |> Enum.uniq_by(& &1["id"]) |> length() == total
+      end
+    end
   end
 
   describe "revising (PT4, PT5)" do
