@@ -29,20 +29,20 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
             a = adapters()
 
             write(a, fn tx ->
-              :ok = a.d.workflows.save(tx, workflow("f1"))
-              :ok = a.d.workflows.save(tx, workflow("f2", area: "projects", state: :active))
-              :ok = a.d.workflows.save(tx, workflow("f3", state: :rejected))
-              :ok = a.d.workflows.save(tx, workflow("f4", area: "building"))
+              :ok = a.d.workflows.save(tx, workflow("f3"))
+              :ok = a.d.workflows.save(tx, workflow("f1", area: "projects", state: :active))
+              :ok = a.d.workflows.save(tx, workflow("f4", state: :rejected))
+              :ok = a.d.workflows.save(tx, workflow("f2", area: "building"))
             end)
 
-            write(a, &(:ok = a.d.workflows.save(&1, workflow("f1", state: :active))))
+            write(a, &(:ok = a.d.workflows.save(&1, workflow("f3", state: :active))))
 
             list = &(a.d.workflows.list(a.d.scope, &1) |> ids())
-            assert list.(%{}) == ~w(f1 f2 f3 f4)
-            assert list.(%{areas: nil, states: nil}) == ~w(f1 f2 f3 f4)
-            assert list.(%{areas: ["regulations", "building"]}) == ~w(f1 f3 f4)
-            assert list.(%{states: [:active, :rejected]}) == ~w(f1 f2 f3)
-            assert list.(%{areas: ["regulations"], states: [:active]}) == ~w(f1)
+            assert list.(%{}) == ~w(f3 f1 f4 f2)
+            assert list.(%{areas: nil, states: nil}) == ~w(f3 f1 f4 f2)
+            assert list.(%{areas: ["regulations", "building"]}) == ~w(f3 f4 f2)
+            assert list.(%{states: [:active, :rejected]}) == ~w(f3 f1 f4)
+            assert list.(%{areas: ["regulations"], states: [:active]}) == ~w(f3)
             assert list.(%{areas: []}) == []
             assert list.(%{states: []}) == []
           end
@@ -57,12 +57,17 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
               :ok = a.d.workflows.save(tx, workflow("f3", state: :rejected))
             end)
 
-            assert_refused(a, fn tx ->
+            assert_refused(a, "workflows_one_per_area", fn tx ->
               :ok = a.d.workflows.save(tx, workflow("f4", area: "projects"))
               :ok = a.d.workflows.save(tx, workflow("f5"))
             end)
 
-            assert_refused(a, &(:ok = a.d.workflows.save(&1, workflow("f2", state: :active))))
+            assert_refused(
+              a,
+              "workflows_one_per_area",
+              &(:ok = a.d.workflows.save(&1, workflow("f2", state: :active)))
+            )
+
             assert a.d.workflows.list(s, %{}) |> ids() == ~w(f1 f2 f3)
 
             write(a, fn tx ->
@@ -115,24 +120,24 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
             s = a.d.scope
 
             write(a, fn tx ->
-              :ok = a.d.workflows.save_version(tx, workflow_version("v2", number: 2))
+              :ok = a.d.workflows.save_version(tx, workflow_version("va", number: 2))
 
               :ok =
                 a.d.workflows.save_version(
                   tx,
-                  workflow_version("v3", workflow_id: "f2", area: "projects", state: :approved)
+                  workflow_version("vd", workflow_id: "f2", area: "projects", state: :approved)
                 )
 
               :ok =
                 a.d.workflows.save_version(
                   tx,
-                  workflow_version("v1", number: 1, state: :approved)
+                  workflow_version("vc", number: 1, state: :approved)
                 )
 
               :ok =
                 a.d.workflows.save_version(
                   tx,
-                  workflow_version("v4", number: 10, state: :rejected)
+                  workflow_version("vb", number: 10, state: :rejected)
                 )
             end)
 
@@ -141,21 +146,21 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
               &(:ok =
                   a.d.workflows.save_version(
                     &1,
-                    workflow_version("v2", number: 2, state: :approved)
+                    workflow_version("va", number: 2, state: :approved)
                   ))
             )
 
-            assert a.d.workflows.versions(s, "f1") |> ids() == ~w(v1 v2 v4)
-            assert a.d.workflows.versions(s, "f2") |> ids() == ~w(v3)
+            assert a.d.workflows.versions(s, "f1") |> ids() == ~w(vc va vb)
+            assert a.d.workflows.versions(s, "f2") |> ids() == ~w(vd)
             assert a.d.workflows.versions(s, "nope") == []
-            assert a.d.workflows.get_version(s, "v2").state == :approved
+            assert a.d.workflows.get_version(s, "va").state == :approved
 
             list = &(a.d.workflows.list_versions(s, &1) |> ids())
-            assert list.(%{}) == ~w(v2 v3 v1 v4)
-            assert list.(%{areas: nil, states: nil}) == ~w(v2 v3 v1 v4)
-            assert list.(%{areas: ["regulations"]}) == ~w(v2 v1 v4)
-            assert list.(%{states: [:approved]}) == ~w(v2 v3 v1)
-            assert list.(%{areas: ["projects"], states: [:approved]}) == ~w(v3)
+            assert list.(%{}) == ~w(va vd vc vb)
+            assert list.(%{areas: nil, states: nil}) == ~w(va vd vc vb)
+            assert list.(%{areas: ["regulations"]}) == ~w(va vc vb)
+            assert list.(%{states: [:approved]}) == ~w(va vd vc)
+            assert list.(%{areas: ["projects"], states: [:approved]}) == ~w(vd)
             assert list.(%{areas: []}) == []
             assert list.(%{states: []}) == []
           end
@@ -165,36 +170,37 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
             s = a.d.scope
 
             write(a, fn tx ->
-              :ok = a.d.workflows.save_version(tx, workflow_version("v1"))
+              :ok = a.d.workflows.save_version(tx, workflow_version("vb"))
 
               :ok =
                 a.d.workflows.save_version(tx, workflow_version("v9", workflow_id: "f2"))
             end)
 
-            assert_refused(a, fn tx ->
+            assert_refused(a, "workflow_versions_one_pending", fn tx ->
               :ok =
                 a.d.workflows.save_version(
                   tx,
                   workflow_version("v2", number: 2, state: :approved)
                 )
 
-              :ok = a.d.workflows.save_version(tx, workflow_version("v3", number: 3))
+              :ok = a.d.workflows.save_version(tx, workflow_version("va", number: 3))
             end)
 
             assert_refused(
               a,
+              "workflow_versions_number",
               &(:ok =
                   a.d.workflows.save_version(&1, workflow_version("v4", state: :approved)))
             )
 
-            assert a.d.workflows.versions(s, "f1") |> ids() == ~w(v1)
+            assert a.d.workflows.versions(s, "f1") |> ids() == ~w(vb)
 
             write(a, fn tx ->
-              :ok = a.d.workflows.save_version(tx, workflow_version("v1", state: :approved))
-              :ok = a.d.workflows.save_version(tx, workflow_version("v3", number: 3))
+              :ok = a.d.workflows.save_version(tx, workflow_version("vb", state: :approved))
+              :ok = a.d.workflows.save_version(tx, workflow_version("va", number: 3))
             end)
 
-            assert a.d.workflows.versions(s, "f1") |> ids() == ~w(v1 v3)
+            assert a.d.workflows.versions(s, "f1") |> ids() == ~w(vb va)
           end
         end
       end,

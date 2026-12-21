@@ -41,20 +41,20 @@ defmodule Tejente.Knowledge.Test.Contracts.PointerStoreContract do
             a = adapters()
 
             write(a, fn tx ->
-              :ok = a.d.pointers.save(tx, pointer("p1"))
-              :ok = a.d.pointers.save(tx, pointer("p2", area: "projects", state: :active))
-              :ok = a.d.pointers.save(tx, pointer("p3", state: :retired))
-              :ok = a.d.pointers.save(tx, pointer("p4", area: "building"))
+              :ok = a.d.pointers.save(tx, pointer("p3"))
+              :ok = a.d.pointers.save(tx, pointer("p1", area: "projects", state: :active))
+              :ok = a.d.pointers.save(tx, pointer("p4", state: :retired))
+              :ok = a.d.pointers.save(tx, pointer("p2", area: "building"))
             end)
 
-            write(a, &(:ok = a.d.pointers.save(&1, pointer("p1", state: :active))))
+            write(a, &(:ok = a.d.pointers.save(&1, pointer("p3", state: :active))))
 
             list = &(a.d.pointers.list(a.d.scope, &1) |> ids())
-            assert list.(%{}) == ~w(p1 p2 p3 p4)
-            assert list.(%{areas: nil, states: nil}) == ~w(p1 p2 p3 p4)
-            assert list.(%{areas: ["regulations", "building"]}) == ~w(p1 p3 p4)
-            assert list.(%{states: [:active, :retired]}) == ~w(p1 p2 p3)
-            assert list.(%{areas: ["regulations"], states: [:active]}) == ~w(p1)
+            assert list.(%{}) == ~w(p3 p1 p4 p2)
+            assert list.(%{areas: nil, states: nil}) == ~w(p3 p1 p4 p2)
+            assert list.(%{areas: ["regulations", "building"]}) == ~w(p3 p4 p2)
+            assert list.(%{states: [:active, :retired]}) == ~w(p3 p1 p4)
+            assert list.(%{areas: ["regulations"], states: [:active]}) == ~w(p3)
             assert list.(%{areas: []}) == []
             assert list.(%{states: []}) == []
           end
@@ -69,7 +69,7 @@ defmodule Tejente.Knowledge.Test.Contracts.PointerStoreContract do
             s = a.d.scope
 
             rich =
-              pointer_revision("r1",
+              pointer_revision("r3",
                 mcp: "drive",
                 locator: "/a",
                 tool: "read",
@@ -90,31 +90,31 @@ defmodule Tejente.Knowledge.Test.Contracts.PointerStoreContract do
               :ok =
                 a.d.pointers.save_revision(
                   tx,
-                  pointer_revision("r2", pointer_id: "p2", area: "projects")
+                  pointer_revision("r1", pointer_id: "p2", area: "projects")
                 )
 
-              :ok = a.d.pointers.save_revision(tx, pointer_revision("r3"))
-              :ok = a.d.pointers.save_revision(tx, pointer_revision("r4", area: "building"))
+              :ok = a.d.pointers.save_revision(tx, pointer_revision("r4"))
+              :ok = a.d.pointers.save_revision(tx, pointer_revision("r2", area: "building"))
             end)
 
-            assert same_instants(a.d.pointers.get_revision(s, "r1")) == same_instants(rich)
+            assert same_instants(a.d.pointers.get_revision(s, "r3")) == same_instants(rich)
             assert a.d.pointers.get_revision(s, "nope") == nil
-            assert a.d.pointers.revisions(s, "p1") |> ids() == ~w(r1 r3 r4)
+            assert a.d.pointers.revisions(s, "p1") |> ids() == ~w(r3 r4 r2)
             assert a.d.pointers.revisions(s, "nope") == []
 
             write(
               a,
-              &(:ok = a.d.pointers.save_revision(&1, pointer_revision("r1", state: :rejected)))
+              &(:ok = a.d.pointers.save_revision(&1, pointer_revision("r3", state: :rejected)))
             )
 
-            assert a.d.pointers.get_revision(s, "r1").state == :rejected
+            assert a.d.pointers.get_revision(s, "r3").state == :rejected
 
             list = &(a.d.pointers.list_revisions(s, &1) |> ids())
-            assert list.(%{}) == ~w(r1 r2 r3 r4)
-            assert list.(%{areas: nil, states: nil}) == ~w(r1 r2 r3 r4)
-            assert list.(%{areas: ["regulations", "building"]}) == ~w(r1 r3 r4)
-            assert list.(%{states: [:pending]}) == ~w(r2 r3 r4)
-            assert list.(%{areas: ["regulations"], states: [:rejected]}) == ~w(r1)
+            assert list.(%{}) == ~w(r3 r1 r4 r2)
+            assert list.(%{areas: nil, states: nil}) == ~w(r3 r1 r4 r2)
+            assert list.(%{areas: ["regulations", "building"]}) == ~w(r3 r4 r2)
+            assert list.(%{states: [:pending]}) == ~w(r1 r4 r2)
+            assert list.(%{areas: ["regulations"], states: [:rejected]}) == ~w(r3)
             assert list.(%{areas: []}) == []
             assert list.(%{states: []}) == []
           end
@@ -130,43 +130,43 @@ defmodule Tejente.Knowledge.Test.Contracts.PointerStoreContract do
             assert a.d.pointers.links_of(s, "p1") == []
 
             write(a, fn tx ->
-              :ok = a.d.pointers.put_link(tx, pointer_link("p1", "claim_1"))
-              :ok = a.d.pointers.put_link(tx, pointer_link("p2", "claim_1"))
+              :ok = a.d.pointers.put_link(tx, pointer_link("p1", "claim_9"))
+              :ok = a.d.pointers.put_link(tx, pointer_link("p2", "claim_9"))
               :ok = a.d.pointers.put_link(tx, pointer_link("p1", "claim_2"))
-              :ok = a.d.pointers.put_link(tx, pointer_link("p1", "claim_1", "as entity", :entity))
-              :ok = a.d.pointers.put_link(tx, pointer_link("p1", "claim_1", "changed"))
+              :ok = a.d.pointers.put_link(tx, pointer_link("p1", "claim_9", "as entity", :entity))
+              :ok = a.d.pointers.put_link(tx, pointer_link("p1", "claim_9", "changed"))
             end)
 
             assert a.d.pointers.links_of(s, "p1") == [
-                     pointer_link("p1", "claim_1", "changed"),
+                     pointer_link("p1", "claim_9", "changed"),
                      pointer_link("p1", "claim_2"),
-                     pointer_link("p1", "claim_1", "as entity", :entity)
+                     pointer_link("p1", "claim_9", "as entity", :entity)
                    ]
 
-            assert a.d.pointers.links_from(s, :claim, ["claim_2", "claim_1"]) == [
-                     pointer_link("p1", "claim_1", "changed"),
-                     pointer_link("p2", "claim_1"),
+            assert a.d.pointers.links_from(s, :claim, ["claim_2", "claim_9"]) == [
+                     pointer_link("p1", "claim_9", "changed"),
+                     pointer_link("p2", "claim_9"),
                      pointer_link("p1", "claim_2")
                    ]
 
-            assert a.d.pointers.links_from(s, :entity, ["claim_1", "claim_2"]) == [
-                     pointer_link("p1", "claim_1", "as entity", :entity)
+            assert a.d.pointers.links_from(s, :entity, ["claim_9", "claim_2"]) == [
+                     pointer_link("p1", "claim_9", "as entity", :entity)
                    ]
 
             assert a.d.pointers.links_from(s, :claim, []) == []
             assert a.d.pointers.links_from(s, :claim, ["nope"]) == []
 
             write(a, fn tx ->
-              :ok = a.d.pointers.delete_link(tx, "p1", :claim, "claim_1")
+              :ok = a.d.pointers.delete_link(tx, "p1", :claim, "claim_9")
               :ok = a.d.pointers.delete_link(tx, "p1", :claim, "nope")
             end)
 
             assert a.d.pointers.links_of(s, "p1") == [
                      pointer_link("p1", "claim_2"),
-                     pointer_link("p1", "claim_1", "as entity", :entity)
+                     pointer_link("p1", "claim_9", "as entity", :entity)
                    ]
 
-            assert a.d.pointers.links_of(s, "p2") == [pointer_link("p2", "claim_1")]
+            assert a.d.pointers.links_of(s, "p2") == [pointer_link("p2", "claim_9")]
           end
         end
       end,

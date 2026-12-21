@@ -30,23 +30,23 @@ defmodule Tejente.Knowledge.Test.Contracts.CaseStoreContract do
           a = adapters()
 
           write(a, fn tx ->
-            :ok = a.d.cases.save(tx, stored_case("c1"))
-            :ok = a.d.cases.save(tx, stored_case("c2", area: "projects", state: :done))
-            :ok = a.d.cases.save(tx, stored_case("c3", state: :cancelled))
-            :ok = a.d.cases.save(tx, stored_case("c4", area: "building"))
+            :ok = a.d.cases.save(tx, stored_case("c3"))
+            :ok = a.d.cases.save(tx, stored_case("c1", area: "projects", state: :done))
+            :ok = a.d.cases.save(tx, stored_case("c4", state: :cancelled))
+            :ok = a.d.cases.save(tx, stored_case("c2", area: "building"))
           end)
 
-          write(a, &(:ok = a.d.cases.save(&1, stored_case("c1", state: :done, phase: nil))))
+          write(a, &(:ok = a.d.cases.save(&1, stored_case("c3", state: :done, phase: nil))))
 
           list = &(a.d.cases.list(a.d.scope, &1) |> ids())
-          assert list.(%{}) == ~w(c1 c2 c3 c4)
-          assert list.(%{areas: nil, states: nil}) == ~w(c1 c2 c3 c4)
-          assert list.(%{areas: ["regulations", "building"]}) == ~w(c1 c3 c4)
-          assert list.(%{states: [:done, :cancelled]}) == ~w(c1 c2 c3)
-          assert list.(%{areas: ["regulations"], states: [:done]}) == ~w(c1)
+          assert list.(%{}) == ~w(c3 c1 c4 c2)
+          assert list.(%{areas: nil, states: nil}) == ~w(c3 c1 c4 c2)
+          assert list.(%{areas: ["regulations", "building"]}) == ~w(c3 c4 c2)
+          assert list.(%{states: [:done, :cancelled]}) == ~w(c3 c1 c4)
+          assert list.(%{areas: ["regulations"], states: [:done]}) == ~w(c3)
           assert list.(%{areas: []}) == []
           assert list.(%{states: []}) == []
-          assert %{state: :done, phase: nil} = a.d.cases.get(a.d.scope, "c1")
+          assert %{state: :done, phase: nil} = a.d.cases.get(a.d.scope, "c3")
         end
 
         test "CT5 reads inside a transaction what it wrote, and discards it when it fails" do

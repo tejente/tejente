@@ -44,19 +44,19 @@ defmodule Tejente.Knowledge.Test.Contracts.SkillStoreContract do
             a = adapters()
 
             write(a, fn tx ->
-              :ok = a.d.skills.save(tx, skill("s1"))
-              :ok = a.d.skills.save(tx, skill("s2", area: "projects"))
-              :ok = a.d.skills.save(tx, skill("s3", area: "building"))
+              :ok = a.d.skills.save(tx, skill("s3"))
+              :ok = a.d.skills.save(tx, skill("s1", area: "projects"))
+              :ok = a.d.skills.save(tx, skill("s2", area: "building"))
             end)
 
-            write(a, &(:ok = a.d.skills.save(&1, skill("s1", level: :recommended))))
+            write(a, &(:ok = a.d.skills.save(&1, skill("s3", level: :recommended))))
 
             list = &(a.d.skills.list(a.d.scope, &1) |> ids())
-            assert list.(%{}) == ~w(s1 s2 s3)
-            assert list.(%{areas: nil}) == ~w(s1 s2 s3)
-            assert list.(%{areas: ["building", "regulations"]}) == ~w(s1 s3)
+            assert list.(%{}) == ~w(s3 s1 s2)
+            assert list.(%{areas: nil}) == ~w(s3 s1 s2)
+            assert list.(%{areas: ["building", "regulations"]}) == ~w(s3 s2)
             assert list.(%{areas: []}) == []
-            assert a.d.skills.get(a.d.scope, "s1").level == :recommended
+            assert a.d.skills.get(a.d.scope, "s3").level == :recommended
           end
 
           test "CT5 keeps one system skill and one name in each area, and discards a refused write" do
@@ -84,7 +84,7 @@ defmodule Tejente.Knowledge.Test.Contracts.SkillStoreContract do
 
             assert error.code == :system_skill_exists
 
-            assert_refused(a, fn tx ->
+            assert_refused(a, "skills_area_name", fn tx ->
               :ok = a.d.skills.save(tx, skill("s3"))
               :ok = a.d.skills.save(tx, skill("s4", name: "facades"))
             end)
@@ -126,31 +126,31 @@ defmodule Tejente.Knowledge.Test.Contracts.SkillStoreContract do
             s = a.d.scope
 
             write(a, fn tx ->
-              :ok = a.d.skills.save_version(tx, skill_version("v1"))
+              :ok = a.d.skills.save_version(tx, skill_version("v3"))
 
               :ok =
                 a.d.skills.save_version(
                   tx,
-                  skill_version("v2", skill_id: "s2", area: "projects", state: :approved)
+                  skill_version("v1", skill_id: "s2", area: "projects", state: :approved)
                 )
 
-              :ok = a.d.skills.save_version(tx, skill_version("v3", state: :rejected))
-              :ok = a.d.skills.save_version(tx, skill_version("v4", area: "building"))
+              :ok = a.d.skills.save_version(tx, skill_version("v4", state: :rejected))
+              :ok = a.d.skills.save_version(tx, skill_version("v2", area: "building"))
             end)
 
-            write(a, &(:ok = a.d.skills.save_version(&1, skill_version("v1", state: :approved))))
+            write(a, &(:ok = a.d.skills.save_version(&1, skill_version("v3", state: :approved))))
 
-            assert a.d.skills.versions(s, "s1") |> ids() == ~w(v1 v3 v4)
-            assert a.d.skills.versions(s, "s2") |> ids() == ~w(v2)
+            assert a.d.skills.versions(s, "s1") |> ids() == ~w(v3 v4 v2)
+            assert a.d.skills.versions(s, "s2") |> ids() == ~w(v1)
             assert a.d.skills.versions(s, "nope") == []
-            assert a.d.skills.get_version(s, "v1").state == :approved
+            assert a.d.skills.get_version(s, "v3").state == :approved
 
             list = &(a.d.skills.list_versions(s, &1) |> ids())
-            assert list.(%{}) == ~w(v1 v2 v3 v4)
-            assert list.(%{areas: nil, states: nil}) == ~w(v1 v2 v3 v4)
-            assert list.(%{areas: ["regulations", "building"]}) == ~w(v1 v3 v4)
-            assert list.(%{states: [:approved, :rejected]}) == ~w(v1 v2 v3)
-            assert list.(%{areas: ["regulations"], states: [:approved]}) == ~w(v1)
+            assert list.(%{}) == ~w(v3 v1 v4 v2)
+            assert list.(%{areas: nil, states: nil}) == ~w(v3 v1 v4 v2)
+            assert list.(%{areas: ["regulations", "building"]}) == ~w(v3 v4 v2)
+            assert list.(%{states: [:approved, :rejected]}) == ~w(v3 v1 v4)
+            assert list.(%{areas: ["regulations"], states: [:approved]}) == ~w(v3)
             assert list.(%{areas: []}) == []
             assert list.(%{states: []}) == []
           end
@@ -165,7 +165,7 @@ defmodule Tejente.Knowledge.Test.Contracts.SkillStoreContract do
             s = a.d.scope
 
             rich =
-              skill_install("i1",
+              skill_install("i4",
                 version: "1.0.0",
                 version_id: "v1",
                 sha256: "abc",
@@ -177,25 +177,30 @@ defmodule Tejente.Knowledge.Test.Contracts.SkillStoreContract do
             write(a, fn tx ->
               :ok = a.d.skills.save_install(tx, rich)
               :ok = a.d.skills.save_install(tx, skill_install("i2", actor: "luis"))
-              :ok = a.d.skills.save_install(tx, skill_install("i3", skill_id: "s2"))
-              :ok = a.d.skills.save_install(tx, skill_install("i4", key_id: "k-2"))
+              :ok = a.d.skills.save_install(tx, skill_install("i1", skill_id: "s2"))
+              :ok = a.d.skills.save_install(tx, skill_install("i3", key_id: "k-2"))
             end)
 
             assert same_instants(a.d.skills.get_install(s, "s1", "ana", "k-1")) ==
                      same_instants(rich)
 
             assert a.d.skills.get_install(s, "s2", "luis", "k-1") == nil
-            assert a.d.skills.installs(s, "s1") |> ids() == ~w(i1 i2 i4)
-            assert a.d.skills.installs_of(s, "ana", "k-1") |> ids() == ~w(i1 i3)
+            assert a.d.skills.installs(s, "s1") |> ids() == ~w(i4 i2 i3)
+            assert a.d.skills.installs_of(s, "ana", "k-1") |> ids() == ~w(i4 i1)
             assert a.d.skills.installs(s, "nope") == []
             assert a.d.skills.installs_of(s, "ana", "nope") == []
 
             write(a, &(:ok = a.d.skills.save_install(&1, %{rich | version: "2.0.0"})))
             assert a.d.skills.get_install(s, "s1", "ana", "k-1").version == "2.0.0"
-            assert a.d.skills.installs(s, "s1") |> ids() == ~w(i1 i2 i4)
+            assert a.d.skills.installs(s, "s1") |> ids() == ~w(i4 i2 i3)
 
-            assert_refused(a, &(:ok = a.d.skills.save_install(&1, skill_install("i5"))))
-            assert a.d.skills.installs(s, "s1") |> ids() == ~w(i1 i2 i4)
+            assert_refused(
+              a,
+              "skill_installs_agent",
+              &(:ok = a.d.skills.save_install(&1, skill_install("i5")))
+            )
+
+            assert a.d.skills.installs(s, "s1") |> ids() == ~w(i4 i2 i3)
           end
 
           test "CT5 keeps one refusal for each skill and agent, and removes it" do

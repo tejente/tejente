@@ -611,18 +611,18 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
   end
 
   @doc """
-  Runs `work` in a transaction that must be refused, whatever the adapter raises (a table raises a
-  `Postgrex.Error` or the adapter a `DomainError`), so that the transaction is discarded.
+  Runs `work` in a transaction that must be refused for `reason`, so that it is discarded. `reason` is the name of
+  the unique index: Postgres names it in its error and the double in its message.
   """
-  def assert_refused(a, work) do
+  def assert_refused(a, reason, work) do
     result =
       try do
         write(a, work)
-        :saved
+        "saved"
       rescue
-        _ -> :refused
+        e -> Exception.message(e)
       end
 
-    assert result == :refused
+    assert result =~ reason
   end
 end

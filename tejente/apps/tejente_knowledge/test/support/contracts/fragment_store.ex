@@ -15,21 +15,21 @@ defmodule Tejente.Knowledge.Test.Contracts.FragmentStoreContract do
               :ok =
                 a.d.fragments.save_all(tx, [
                   fragment("d1", 10, 0),
-                  fragment("d1", 2, 1),
+                  fragment("d1", 2, 10),
                   fragment("d2", 1, 0),
-                  fragment("d1", 2, 0)
+                  fragment("d1", 2, 2)
                 ])
 
               :ok = a.d.fragments.save_all(tx, [])
             end)
 
             assert a.d.fragments.list_document(s, "d1") == [
-                     fragment("d1", 2, 0),
-                     fragment("d1", 2, 1),
+                     fragment("d1", 2, 2),
+                     fragment("d1", 2, 10),
                      fragment("d1", 10, 0)
                    ]
 
-            assert a.d.fragments.list_version(s, "d1", 2) |> ids() == ~w(d1:v2:0 d1:v2:1)
+            assert a.d.fragments.list_version(s, "d1", 2) |> ids() == ~w(d1:v2:2 d1:v2:10)
             assert a.d.fragments.list_version(s, "d1", 3) == []
             assert a.d.fragments.list_document(s, "nope") == []
           end
@@ -60,21 +60,23 @@ defmodule Tejente.Knowledge.Test.Contracts.FragmentStoreContract do
             write(a, fn tx ->
               :ok =
                 a.d.fragments.save_all(tx, [
-                  fragment("d2", 1, 0),
-                  fragment("d1", 1, 1),
-                  fragment("d1", 2, 0),
-                  fragment("d1", 1, 0),
+                  fragment("d2", 1, 0, vector_id: "vec-a"),
+                  fragment("d1", 10, 0, vector_id: "vec-a"),
+                  fragment("d1", 2, 10, vector_id: "vec-b"),
+                  fragment("d1", 2, 2, vector_id: "vec-a"),
                   fragment("d3", 1, 0, vector_id: "vec-other")
                 ])
             end)
 
-            assert a.d.fragments.get_many(s, ["d2:v1:0", "nope", "d1:v1:1", "d2:v1:0", "d1:v1:0"])
-                   |> ids() == ~w(d1:v1:0 d1:v1:1 d2:v1:0)
+            asked = ["d2:v1:0", "nope", "d1:v10:0", "d1:v2:10", "d2:v1:0", "d1:v2:2"]
+
+            assert a.d.fragments.get_many(s, asked) |> ids() ==
+                     ~w(d1:v2:2 d1:v2:10 d1:v10:0 d2:v1:0)
 
             assert a.d.fragments.get_many(s, []) == []
 
-            assert a.d.fragments.by_vector_ids(s, ["vec-0", "vec-1", "nope"]) |> ids() ==
-                     ~w(d1:v2:0 d1:v1:0 d1:v1:1 d2:v1:0)
+            assert a.d.fragments.by_vector_ids(s, ["vec-a", "vec-b", "nope"]) |> ids() ==
+                     ~w(d1:v10:0 d1:v2:2 d1:v2:10 d2:v1:0)
 
             assert a.d.fragments.by_vector_ids(s, ["vec-other"]) |> ids() == ~w(d3:v1:0)
             assert a.d.fragments.by_vector_ids(s, []) == []
@@ -93,23 +95,23 @@ defmodule Tejente.Knowledge.Test.Contracts.FragmentStoreContract do
               :ok =
                 a.d.fragments.save_all(tx, [
                   fragment("d2", 1, 0),
-                  fragment("d1", 2, 0),
-                  fragment("d1", 1, 0)
+                  fragment("d1", 10, 0),
+                  fragment("d1", 2, 0)
                 ])
 
               :ok = a.d.fragments.link(tx, "claim_2", "d2:v1:0")
+              :ok = a.d.fragments.link(tx, "claim_2", "d1:v10:0")
               :ok = a.d.fragments.link(tx, "claim_2", "d1:v2:0")
-              :ok = a.d.fragments.link(tx, "claim_2", "d1:v1:0")
-              :ok = a.d.fragments.link(tx, "claim_1", "d1:v1:0")
-              :ok = a.d.fragments.link(tx, "claim_2", "d1:v1:0")
+              :ok = a.d.fragments.link(tx, "claim_1", "d1:v2:0")
+              :ok = a.d.fragments.link(tx, "claim_2", "d1:v2:0")
             end)
 
-            assert a.d.fragments.linked(s, "claim_2") |> ids() == ~w(d1:v1:0 d1:v2:0 d2:v1:0)
-            assert a.d.fragments.linked(s, "claim_1") == [fragment("d1", 1, 0)]
+            assert a.d.fragments.linked(s, "claim_2") |> ids() == ~w(d1:v2:0 d1:v10:0 d2:v1:0)
+            assert a.d.fragments.linked(s, "claim_1") == [fragment("d1", 2, 0)]
             assert a.d.fragments.linked(s, "nope") == []
 
-            assert a.d.fragments.claims_of(s, ["d1:v1:0", "d2:v1:0", "nope"]) == %{
-                     "d1:v1:0" => ["claim_1", "claim_2"],
+            assert a.d.fragments.claims_of(s, ["d1:v2:0", "d2:v1:0", "nope"]) == %{
+                     "d1:v2:0" => ["claim_1", "claim_2"],
                      "d2:v1:0" => ["claim_2"]
                    }
 
@@ -123,31 +125,31 @@ defmodule Tejente.Knowledge.Test.Contracts.FragmentStoreContract do
             write(a, fn tx ->
               :ok =
                 a.d.fragments.save_all(tx, [
+                  fragment("d1", 10, 0),
                   fragment("d1", 2, 0),
-                  fragment("d1", 1, 0),
                   fragment("d2", 1, 0)
                 ])
 
-              :ok = a.d.fragments.link(tx, "claim_1", "d1:v1:0")
+              :ok = a.d.fragments.link(tx, "claim_1", "d1:v2:0")
               :ok = a.d.fragments.link(tx, "claim_1", "d2:v1:0")
             end)
 
             write(a, fn tx ->
               assert a.d.fragments.delete_document(tx, "d1") == [
-                       fragment("d1", 1, 0),
-                       fragment("d1", 2, 0)
+                       fragment("d1", 2, 0),
+                       fragment("d1", 10, 0)
                      ]
 
               assert a.d.fragments.delete_document(tx, "nope") == []
             end)
 
             assert a.d.fragments.list_document(s, "d1") == []
-            assert a.d.fragments.claims_of(s, ["d1:v1:0"]) == %{}
+            assert a.d.fragments.claims_of(s, ["d1:v2:0"]) == %{}
             assert a.d.fragments.linked(s, "claim_1") |> ids() == ~w(d2:v1:0)
 
             # a fragment saved again under the same id starts with no claims
-            write(a, &(:ok = a.d.fragments.save_all(&1, [fragment("d1", 1, 0)])))
-            assert a.d.fragments.claims_of(s, ["d1:v1:0"]) == %{}
+            write(a, &(:ok = a.d.fragments.save_all(&1, [fragment("d1", 2, 0)])))
+            assert a.d.fragments.claims_of(s, ["d1:v2:0"]) == %{}
           end
         end
       end,

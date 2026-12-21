@@ -1027,8 +1027,11 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
 
     # the unique index `skills_area_name` of the table (SK1)
     case find(tx, skill.area, skill.name) do
-      %{id: other} when other != skill.id -> raise "skill name taken in the area"
-      _ -> Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
+      %{id: other} when other != skill.id ->
+        raise "skills_area_name: the name is taken in the area"
+
+      _ ->
+        Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
     end
   end
 
@@ -1079,7 +1082,7 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
     # the unique index `skill_installs_agent` of the table: one record per skill and agent
     case get_install(tx, install.skill_id, install.actor, install.key_id) do
       %{id: other} when other != install.id ->
-        raise "the agent already has a record of the skill"
+        raise "skill_installs_agent: the agent already has a record of the skill"
 
       _ ->
         Env.update_db(
@@ -1561,7 +1564,7 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
            list(tx, %{areas: [workflow.area], states: open}),
            &(&1.id != workflow.id)
          ),
-       do: raise("the area already has a proposed or active workflow")
+       do: raise("workflows_one_per_area: the area has a proposed or active workflow")
 
     Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
   end
@@ -1586,10 +1589,10 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
 
     # the unique indexes `workflow_versions_number` and `workflow_versions_one_pending` of the table
     if Enum.any?(others, &(&1.number == version.number)),
-      do: raise("the workflow already has a version with that number")
+      do: raise("workflow_versions_number: the workflow has a version with that number")
 
     if version.state == :pending and Enum.any?(others, &(&1.state == :pending)),
-      do: raise("the workflow already has a pending version")
+      do: raise("workflow_versions_one_pending: the workflow has a pending version")
 
     Env.update_db(
       tx,
