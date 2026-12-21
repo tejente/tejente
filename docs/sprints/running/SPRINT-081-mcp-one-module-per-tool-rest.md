@@ -2,7 +2,7 @@
 id: SPRINT-081
 title: "MCP: one module per tool, coordination and administration"
 slug: mcp-one-module-per-tool-rest
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-080]
@@ -94,3 +94,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T00:47:42+01:00
+- Branch: sprint/sprint-081-mcp-one-module-per-tool-rest
