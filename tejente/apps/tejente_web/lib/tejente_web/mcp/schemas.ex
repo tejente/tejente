@@ -18,108 +18,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     }
   end
 
-  def list_areas,
-    do:
-      obj(%{
-        action: diagram_action(),
-        language: diagram_language(),
-        root: id(),
-        depth: int(0, 10, %{description: "Levels of sub-areas. Default 1."}),
-        includePolicy: bool()
-      })
-
-  def explore,
-    do:
-      obj(
-        %{
-          mode: enum(~w(answerable likely_gaps popular for_me to_review)),
-          areas: ids(),
-          context: %{type: "string", maxLength: 500},
-          limit: int(1, 100, %{description: "Default 5. At most 20; 100 in to_review."}),
-          list:
-            Map.put(
-              enum(
-                ~w(proposals disputes gaps predicted skill_versions pointers pointer_revisions access)
-              ),
-              :description,
-              "to_review only: the list to page through. Default proposals."
-            ),
-          cursor:
-            Map.put(
-              text(200),
-              :description,
-              "to_review only: the `nextCursor` of that list from the previous page."
-            )
-        },
-        ["mode"]
-      )
-
-  def search,
-    do:
-      obj(
-        %{
-          question: text(2000),
-          areas: ids(),
-          scope: scope(),
-          states: list(enum(~w(active suspect disputed expired historical)), 5),
-          includeHistorical: bool(),
-          limit: int(1, 50, %{description: "Default 10."})
-        },
-        ["question"]
-      )
-
-  def list_claims do
-    obj(%{
-      area: id(),
-      states: list(enum(~w(active suspect disputed expired historical archived)), 6),
-      claimType: enum(claim_types()),
-      tag: str(%{maxLength: 50}),
-      keywords:
-        list(str(%{maxLength: 50}), 10)
-        |> Map.put(
-          :description,
-          "Literal words; each one must appear in the text or the tags (case and accents ignored)."
-        ),
-      from: date(),
-      until: date(),
-      limit: int(1, 100, %{description: "Default 20."}),
-      cursor: id()
-    })
-  end
-
-  def neighbours,
-    do:
-      obj(
-        %{
-          id: id(),
-          limit: int(1, 3, %{description: "Claims shown on each side. Default 3."})
-        },
-        ["id"]
-      )
-
-  def paths,
-    do:
-      obj(
-        %{
-          from: id(),
-          to: id(),
-          depth: int(1, 10, %{description: "Longest path to look for, in links. Default 10."})
-        },
-        ["from", "to"]
-      )
-
-  def history,
-    do:
-      obj(%{
-        id: id(),
-        area: id(),
-        at: date(),
-        from: date(),
-        until: date(),
-        includeQueries: bool(),
-        openSource: bool()
-      })
-
   def propose do
     obj(
       %{
@@ -256,8 +154,6 @@ defmodule TejenteWeb.Mcp.Schemas do
       ["requestId"]
     )
   end
-
-  def list_subscriptions, do: obj(%{})
 
   def decide do
     obj(
@@ -788,29 +684,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
-  def get_claim,
-    do:
-      obj(
-        %{
-          id: id(),
-          includeEvidence:
-            Map.put(
-              bool(),
-              :description,
-              "Also give the literal text of the documents the claim was taken from (evidence, not approved)."
-            )
-        },
-        ["id"]
-      )
-
-  def list_imports,
-    do:
-      obj(%{
-        limit: int(1, 100, %{description: "Default 10."}),
-        cursor:
-          Map.put(str(%{maxLength: 500}), :description, "The nextCursor of the previous page.")
-      })
-
   def move_claim do
     obj(
       %{
@@ -1049,8 +922,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
-  def help, do: obj(%{tool: str(), action: str()})
-
   def listen do
     obj(
       %{
@@ -1193,23 +1064,13 @@ defmodule TejenteWeb.Mcp.Schemas do
   # The schema a tool validates its input with (ADR-049): the same map the Router advertises, so the
   # error a model reads and the contract it was given cannot drift apart.
   @builders %{
-    list_areas: :list_areas,
-    explore: :explore,
-    search: :search,
-    list_claims: :list_claims,
-    neighbours: :neighbours,
-    paths: :paths,
-    history: :history,
     propose: :propose,
     ingest: :ingest,
     link: :link,
     dispute: :dispute,
     report_gap: :report_gap,
     subscribe: :subscribe,
-    list_subscriptions: :list_subscriptions,
     decide: :decide,
-    get_claim: :get_claim,
-    list_imports: :list_imports,
     update_gap: :update_gap,
     expect_questions: :expect_questions,
     move_claim: :move_claim,
@@ -1226,7 +1087,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     agent_key: :agent_key,
     admin_log: :admin_log,
     role: :role,
-    help: :help,
     listen: :listen,
     pending: :pending
   }

@@ -1,0 +1,22 @@
+defmodule TejenteWeb.Mcp.Definitions.ListImports do
+  @moduledoc "The `list_imports` tool: what a client is told about it (ADR-096)."
+  import TejenteWeb.Mcp.Definitions.{Entry, Fields}
+
+  def schema,
+    do:
+      obj(%{
+        limit: int(1, 100, %{description: "Default 10."}),
+        cursor:
+          Map.put(str(%{maxLength: 500}), :description, "The nextCursor of the previous page.")
+      })
+
+  def description do
+    "Documents this key's actor sent, newest first, with their state, counts and what their model calls cost so far in USD (cost: usd, extraction, embeddings, calls; WB10, AI9). 10 a page, up to 100 with limit, with total; pass nextCursor as cursor for the next page."
+  end
+
+  def help do
+    one(schema(), "The documents being turned into proposals.", [], [%{}],
+      rules: ["10 a page, up to 100 with limit: pass nextCursor as cursor for the next page."]
+    )
+  end
+end

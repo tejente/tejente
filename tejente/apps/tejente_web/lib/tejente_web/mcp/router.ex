@@ -86,12 +86,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:help, Tools,
-    description:
-      "How to call the tools of this network. Call it before using a tool for the first time, or " <>
-        "when a call fails with invalid_input. help {} lists the tools; " <>
-        ~s(help {"tool": "custody"} explains one; help {"tool": "custody", "action": "deposit"} ) <>
-        "explains one action, with an example that works.",
-    input_schema: Schemas.help(),
+    description: Definitions.Help.description(),
+    input_schema: Definitions.Help.schema(),
     read_only: true,
     open_world: false
   )
@@ -108,47 +104,30 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:list_areas, Tools,
-    description:
-      "Areas of knowledge you can see, with owner, write policy, counts and, when set, the " <>
-        "description of what each one is for and what to store in it. action diagram answers the map as " <>
-        "a picture to show your person, with a link.",
-    input_schema: Schemas.list_areas(),
+    description: Definitions.ListAreas.description(),
+    input_schema: Definitions.ListAreas.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:explore, Tools,
-    description:
-      "Questions instead of answers. mode is required: answerable, likely_gaps, popular, for_me or to_review. answerable: what the network answers well. likely_gaps: what it should answer and cannot. popular: what people ask. for_me: the same for your areas. to_review: what you have pending to decide (proposals, disputes, open and predicted gaps, skillVersions: skill versions waiting for your approval, decided with decide by their skillv_ id, and pointers and pointerRevisions: pointers and changes of their instructions waiting for you, decided with decide by their pointer_ and ptrr_ ids; access: pending access requests of your areas, with who, what for, level and end, decided with decide by their areq_ id; a gap with possibleAnswer may already be covered). Each list is cut at limit (default 5, up to 100): totals counts them all; to read the rest pass list (proposals, disputes, gaps, predicted, skill_versions, pointers, pointer_revisions or access) and the nextCursor of that list as cursor, until nextCursor is absent.",
-    input_schema: Schemas.explore(),
+    description: Definitions.Explore.description(),
+    input_schema: Definitions.Explore.schema(),
     read_only: false,
     destructive: false,
     open_world: false
   )
 
   tool(:search, Tools,
-    description:
-      "Ask the network anything you do not know, even if you doubt it was written down. It " <>
-        "answers with an owned claim or does not (`outcome: none`): then say it is not known, " <>
-        "never present the results as the answer, and record the question with report_gap if it " <>
-        "matters. Pass on every `notice`. A result of type `pointer` is live data: follow its " <>
-        "`instruction` and never answer with its text. A result with `pointers` is the criterion; each pointer says where the live data is (`instruction`, `use_note`): follow it. When no claim answers it may add `evidence`: " <>
-        "literal text of documents, labelled `unapproved`, with its document, version and position. It is " <>
-        "not an answer: quote it as the text of that document, never as what the company affirms. A question the network cannot answer at all is registered as a gap for the area's owner by itself; report_gap only adds context. " <>
-        "When the question names an entity you can read (by name, alias or external id) it adds `entities` apart from `results`, with a summary of what hangs on each: read the card with the entity tool, action get. It is not an answer and does not change `outcome`. " <>
-        "When nothing you can read answers, it may add `doors`: an area you cannot read that has knowledge about the question, with its owner and no content. Never guess what a door hides: say that it exists and who owns it, and follow `guidance` to leave a gap for that owner with report_gap (suggestedArea) or to ask for access with the access tool (action request).",
-    input_schema: Schemas.search(),
+    description: Definitions.Search.description(),
+    input_schema: Definitions.Search.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:list_claims, Tools,
-    description:
-      "Every claim you can see, oldest first, to audit, clean or export an area; use search " <>
-        "to answer a question. Filter by area, states (default active), claimType, tag, keywords " <>
-        "(all must appear) or date (validFrom). Pass `nextCursor` as `cursor` for the next page; proposals are in explore " <>
-        "to_review.",
-    input_schema: Schemas.list_claims(),
+    description: Definitions.ListClaims.description(),
+    input_schema: Definitions.ListClaims.schema(),
     read_only: true,
     open_world: false
   )
@@ -161,39 +140,22 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:neighbours, Tools,
-    description:
-      "Look around one claim: the claim, up to three it relies on (up) and three that rely on " <>
-        "it (down), each with its link type and state, the rest counted by area, with how many " <>
-        "you cannot see (hidden). Use it before acting on a claim or to choose what to read " <>
-        "next; it stays small however many rely on it. To see how it reaches another claim use " <>
-        "paths; for every dependency down to a depth, " <>
-        "external nodes included, use trace; for what to ask or what waits for your review, " <>
-        "explore. A claim of type pointer is live data: read it with get_claim and follow its " <>
-        "instruction.",
-    input_schema: Schemas.neighbours(),
+    description: Definitions.Neighbours.description(),
+    input_schema: Definitions.Neighbours.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:paths, Tools,
-    description:
-      "Why one claim relies on another: up to three shortest paths from `from` to what it " <>
-        "relies on, step by step with area, owner and expiry; each path says how many of its " <>
-        "claims are suspect (doubtful) and which expires first (weakest). Paths through claims " <>
-        "you cannot see are only counted (hiddenPaths). A path goes one way: if there is none, " <>
-        "swap from and to. To see what surrounds one claim use neighbours; to list everything " <>
-        "that depends on one, trace; for what to ask or what waits for your review, explore. A " <>
-        "claim of type pointer is live data: read it with get_claim and follow its instruction.",
-    input_schema: Schemas.paths(),
+    description: Definitions.Paths.description(),
+    input_schema: Definitions.Paths.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:history, Tools,
-    description:
-      "How a claim or an area changed over time. Give exactly one of id or area. id also takes a " <>
-        "handoff you sent or received.",
-    input_schema: Schemas.history(),
+    description: Definitions.History.description(),
+    input_schema: Definitions.History.schema(),
     read_only: true,
     open_world: false
   )
@@ -268,10 +230,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:list_subscriptions, Tools,
-    description:
-      "What you follow: id, target, events and end of each of your subscriptions. Cancel one " <>
-        "with subscribe and `cancel` = its id.",
-    input_schema: Schemas.list_subscriptions(),
+    description: Definitions.ListSubscriptions.description(),
+    input_schema: Definitions.ListSubscriptions.schema(),
     read_only: true,
     open_world: false
   )
@@ -287,17 +247,15 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:get_claim, Tools,
-    description:
-      "Read one claim, proposal or note by id: state, owner, source, pointer, about, the phrasings an import generated for it (ADR-039) and why it is not plainly active. A pointer carries an `instruction` in English: it is live data, so read its locator instead of answering with its text. A claim linked to pointers carries `pointers`, each with the `instruction` to reach the live data. Use it to read an inbox item that did not fit in explore to_review. With includeEvidence it also gives the fragments of the documents the claim was taken from: literal text with its document, version, hash and position, labelled as evidence that nobody has approved; use it for the detail the claim summarised, and cite it as the text of that document, never as an affirmation.",
-    input_schema: Schemas.get_claim(),
+    description: Definitions.GetClaim.description(),
+    input_schema: Definitions.GetClaim.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:list_imports, Tools,
-    description:
-      "Documents this key's actor sent, newest first, with their state, counts and what their model calls cost so far in USD (cost: usd, extraction, embeddings, calls; WB10, AI9). 10 a page, up to 100 with limit, with total; pass nextCursor as cursor for the next page.",
-    input_schema: Schemas.list_imports(),
+    description: Definitions.ListImports.description(),
+    input_schema: Definitions.ListImports.schema(),
     read_only: true,
     open_world: false
   )
