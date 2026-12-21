@@ -2,7 +2,7 @@
 id: SPRINT-079
 title: "MCP: the input converter follows the schemas"
 slug: mcp-input-follows-schemas
-status: queue
+status: running
 priority: 60
 created_at: 2026-12-21
 depends_on: []
@@ -101,3 +101,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-21T20:21:45+01:00
+- Branch: sprint/sprint-079-mcp-input-follows-schemas
