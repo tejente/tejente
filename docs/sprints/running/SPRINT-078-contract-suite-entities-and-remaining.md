@@ -2,7 +2,7 @@
 id: SPRINT-078
 title: "Contract suite: entities and the remaining ports"
 slug: contract-suite-entities-and-remaining
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-077]
@@ -109,3 +109,5 @@ Report in the PR how long the two contract test files take before and after.
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-21T23:14:23+01:00
+- Branch: sprint/sprint-078-contract-suite-entities-and-remaining
