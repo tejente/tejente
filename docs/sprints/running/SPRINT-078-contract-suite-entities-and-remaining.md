@@ -111,3 +111,47 @@ Report in the PR how long the two contract test files take before and after.
 - Notes / blockers:
 - Start: 2026-12-21T23:14:23+01:00
 - Branch: sprint/sprint-078-contract-suite-entities-and-remaining
+
+## Executor notes
+
+- The new tests carry CT6, added to `docs/SPEC.md`. No pending exempt entry is left (`Exempt.pending() == []`, a
+  guard test); the two permanent ones are `closing` and `destinations`, as before.
+- Subscriptions had every callback called and asserted; what nothing asserted was the order of `for_claim`,
+  `for_area` and `near_queries`, replace on save, rollback and isolation. `subscription_store.ex` adds them.
+- No rollback case for `ai_usage`, `network_status` and `usage.activity`: those ports take a scope and are
+  written outside transactions.
+- One fix in an Ecto adapter (EN21): `EctoEntityPurge` compared names folded by `Entity.fold/1` with texts
+  folded by `knowledge.tejente_words`, which also turns `ø`, `ß` or `ł` into plain letters, so the predicted
+  gaps and the uses naming an entity called with them survived its deletion. Both sides now go through
+  `tejente_words`. The contract was red on Ecto before the fix.
+- `EventStore.recent`: the port said both "the filter is the one of `read`" and "(`types`, `from`)". The adapter
+  applies only `types` and `from`; the double and the port documentation now say the same. The only caller
+  passes no other key of `read`.
+- Divergences fixed in the double:
+  - `entities.save` accepted a repeated external identifier in an area and type (`entities_external_id`);
+    `find_by_external_id` with `nil` found an entity without identifier.
+  - `subscriptions.find_same` told a missing tag from a nil one.
+  - `verdicts.save` kept whole numbers as integers.
+  - `ai_usage.record` crashed with no scope, kept more than ten decimals and took any kind, cost source or status.
+  - `network_status` crashed for a network the world does not hold and took any status.
+  - `events.append` took a repeated id; `recent` filtered by stream, area and until; `agent_made` kept an event
+    marked `human: false`. The same mark in `usage.activity`.
+  - `vectors.indexed` repeated a repeated id; `vectors.nearest` and `lexical.search` broke ties by id and not by
+    first save.
+  - `lexical.alias_questions` answered in insertion order, the table by row id.
+  - `network_data.purge` left the verdicts, the AI usage and the trays.
+  - `purge.purge` counted neither gaps nor works, ignored the excerpt of an example, removed any subscription
+    that mentioned a claim anywhere and did not restore usage, questions and verdicts after a failed transaction.
+- Divergences that stay, each with a comment in the double:
+  - Positions (`events`, `usage.activity`) are per network in memory and one sequence of the instance in the
+    table; only their order is promised.
+  - Order by id is byte order in memory and the database collation in the table (`alias_questions`,
+    `active_networks`); the test database uses `C.UTF-8`.
+  - A usage or AI usage record made inside a failed transaction stays in memory; callers record outside them.
+  - A call of no network is dropped by the double: only the instance report reads it, and it is not a callback.
+  - The double accepts an AI call with no status or cost source, which the columns refuse: `ListActivityTest`
+    seeds calls that way.
+  - The networks of a test world count as recorded from the start; the table lists only those with a row.
+  - `vectors.nearest` compares every row exactly (no approximate index, no overfetch) and takes a vector of any
+    size; `nearest` and `near_queries` use the dot product, the cosine for unit vectors.
+  - Word folding in memory keeps `ø`, `ß` or `ł` (`lexical.search`, `purge`).
