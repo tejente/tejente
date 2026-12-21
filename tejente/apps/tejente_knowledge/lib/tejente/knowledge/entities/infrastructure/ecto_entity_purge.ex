@@ -165,20 +165,25 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
                   ) = 'searched'
               AND #{names_in("data->'f'->>'question'")}
             """,
-            [network, names]
+            [network, names, @min_name]
           ),
         do: id
   end
 
   # Whether the text, as words, has any of the names (as words) inside it. `$2` holds the names, folded like
-  # `Entity.fold/1`: only letters, digits and single spaces. Both sides go through `tejente_words`, which also
-  # turns the letters that fold keeps (`ø`, `ß`, `ł`) into plain ones, so it is still no pattern.
+  # `Entity.fold/1`; `$3` is `@min_name`. Both sides go through `tejente_words`, which also turns the letters
+  # that fold keeps (`ø`, `ß`, `ł`) into plain ones. It can shorten a name or leave nothing of it (`km²`,
+  # `ʼʼʼ`), and `%  %` would match every empty text, so the limit is applied again to the folded name.
   defp names_in(text_sql) do
     """
     (' ' || trim(regexp_replace(knowledge.tejente_words(coalesce(#{text_sql}, '')), '\\s+', ' ', 'g')) || ' ')
       LIKE ANY (ARRAY(
-        SELECT '% ' || trim(regexp_replace(knowledge.tejente_words(n), '\\s+', ' ', 'g')) || ' %'
-        FROM unnest($2::text[]) AS n))
+        SELECT '% ' || folded.n || ' %'
+        FROM (
+          SELECT trim(regexp_replace(knowledge.tejente_words(name), '\\s+', ' ', 'g')) AS n
+          FROM unnest($2::text[]) AS name
+        ) AS folded
+        WHERE length(folded.n) >= $3::int))
     """
   end
 
@@ -265,7 +270,7 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
             DELETE FROM knowledge.usage_log
             WHERE network_id = $1 AND #{names_in("data->'$am'->>'question'")}
             """,
-            [network, names]
+            [network, names, @min_name]
           )
 
     returned + asked

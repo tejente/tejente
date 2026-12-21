@@ -1526,6 +1526,8 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
   # The words of the text have the words of a name inside, as `Entity.fold/1` writes them.
   # Unlike the table, `Entity.fold/1` keeps `ø`, `ß` or `ł`: a text that writes a name with them matches
   # here as there, one that writes it with the plain letters only there.
+  # For the same reason the length limit of a name is that of `Entity.fold/1` here: the table applies it
+  # again once folded, so a name it shortens (`km²`, `siʻ`) still matches, here only, a text written so.
   defp names_in?(nil, _names), do: false
   defp names_in?(_text, []), do: false
 

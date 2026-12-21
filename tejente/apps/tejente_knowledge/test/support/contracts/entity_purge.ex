@@ -92,7 +92,79 @@ defmodule Tejente.Knowledge.Test.Contracts.EntityPurgeContract do
 
             assert purge_state(b) == before
           end
+
+          test "CT6 takes nothing away for a name that folds to nothing or to under three letters" do
+            a = adapters()
+
+            questions = %{
+              "empty" => "",
+              "punct" => "?!",
+              "si" => "si?",
+              "km" => "how many km?"
+            }
+
+            ask(a, questions)
+
+            # each is three letters or more as `Entity.fold/1` writes it, but not once the table folds it
+            names = ["ʼʼʼ", "²²²", "siʻ", "km²"]
+
+            purged =
+              Map.new(names, fn name ->
+                request = %{entities: [], claims: [], texts: [], names: [name]}
+                {name, write(a, &a.d.purge.purge(&1, request))}
+              end)
+
+            assert purged == Map.new(names, &{&1, %{rows: %{}, gaps: []}})
+            assert asked(a, questions) == Map.keys(questions) |> Enum.sort()
+            assert usage_questions(a) == Map.values(questions) |> Enum.sort()
+          end
+
+          test "CT6 matches a name only as whole words, and a health gap only by its opening" do
+            a = adapters()
+
+            gone = %{
+              "named" => "About Søren Ltd?",
+              "health" => "A pointer (pointer_gone) has no owner"
+            }
+
+            kept = %{
+              "prefix" => "About Søren Ltda?",
+              "suffix" => "who is XSøren Ltd?",
+              "middle" => "who is XSøren Ltda?",
+              "other_words" => "what is (pointer_gone)?"
+            }
+
+            ask(a, Map.merge(gone, kept))
+            request = %{entities: [], claims: [], texts: [], names: ["søren ltd"]}
+            request = Map.put(request, :pointers, ["pointer_gone"])
+
+            assert %{rows: %{"usage_log" => 1, "gaps" => 2}, gaps: ["named"]} =
+                     write(a, &a.d.purge.purge(&1, request))
+
+            # a use is matched by the name only, so the two that name the pointer stay
+            assert asked(a, Map.merge(gone, kept)) == Map.keys(kept) |> Enum.sort()
+            assert usage_questions(a) == Enum.sort([gone["health"] | Map.values(kept)])
+          end
         end
+      end,
+      quote location: :keep do
+        # A use and a predicted gap for each question, the gap under the key of the question.
+        defp ask(a, questions) do
+          write(a, fn tx ->
+            for {id, question} <- questions,
+                do: :ok = a.d.gaps.save(tx, gap(id, kind: :predicted, question: question))
+          end)
+
+          for {_id, question} <- questions,
+              do: :ok = a.d.usage.record(a.d.scope, usage(question: question))
+        end
+
+        # The keys whose gap is still there.
+        defp asked(a, questions),
+          do: questions |> Map.keys() |> Enum.filter(&a.d.gaps.get(a.d.scope, &1)) |> Enum.sort()
+
+        defp usage_questions(a),
+          do: a.d.usage.list(a.d.scope, %{}) |> Enum.map(& &1.question) |> Enum.sort()
       end,
       quote location: :keep do
         defp purge_request do
