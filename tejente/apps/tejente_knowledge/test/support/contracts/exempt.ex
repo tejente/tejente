@@ -34,12 +34,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
       entry(:purge, [:purge], "entity purge contract", s78),
       entry(:network_data, [:purge], "network data contract", s78),
       entry(
-        :vectors,
-        ~w(indexed remove_aliases set_area)a,
-        "the callbacks of the vector index still missing",
-        s78
-      ),
-      entry(
         :lexical,
         ~w(alias_questions alias_version remove_aliases set_area)a,
         "the callbacks of the lexical index still missing",

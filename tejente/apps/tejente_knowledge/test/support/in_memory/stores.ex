@@ -797,7 +797,8 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
   end
 
   @impl true
-  def indexed(scope, ids), do: Enum.filter(ids, &OMap.has?(Env.db(scope).vectors, &1))
+  def indexed(scope, ids),
+    do: ids |> Enum.uniq() |> Enum.filter(&OMap.has?(Env.db(scope).vectors, &1))
 
   @impl true
   def nearest(scope, vector, k, f) do
@@ -805,8 +806,20 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
     |> OMap.entries()
     |> Enum.filter(fn {id, e} -> passes?(e.meta, f) and (!f[:ids] or id in f[:ids]) end)
     |> Enum.map(fn {id, e} -> %{id: e.meta[:claim_id] || id, score: dot(e.vector, vector)} end)
-    |> Enum.group_by(& &1.id, & &1.score)
-    |> Enum.map(fn {id, scores} -> %{id: id, score: Enum.max(scores)} end)
+    |> best_per_claim(k)
+  end
+
+  @doc """
+  One hit per claim with its best score, the best first and at most `k`. Equal scores keep the order the rows
+  were first saved in, as `min(seq)` does in the table.
+  """
+  def best_per_claim(hits, k) do
+    scores = Enum.group_by(hits, & &1.id, & &1.score)
+
+    hits
+    |> Enum.map(& &1.id)
+    |> Enum.uniq()
+    |> Enum.map(&%{id: &1, score: Enum.max(scores[&1])})
     |> Enum.sort_by(& &1.score, :desc)
     |> Enum.take(k)
   end
@@ -911,10 +924,7 @@ defmodule Tejente.Knowledge.Test.InMemory.LexicalIndex do
       }
     end)
     |> Enum.filter(&(&1.score > 0))
-    |> Enum.group_by(& &1.id, & &1.score)
-    |> Enum.map(fn {id, scores} -> %{id: id, score: Enum.max(scores)} end)
-    |> Enum.sort_by(& &1.score, :desc)
-    |> Enum.take(k)
+    |> VectorIndex.best_per_claim(k)
   end
 
   def words(text) do

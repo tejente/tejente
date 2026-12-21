@@ -667,6 +667,29 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     )
   end
 
+  @doc "Claims `c2` and `c10` in `regulations`, each with its wording and its phrasings, in one of the indexes."
+  def claim_rows(a, index) do
+    write(a, fn tx ->
+      for {id, claim, origin} <- [
+            {"c2", "c2", :text},
+            {"c2#q1", "c2", :alias},
+            {"c2#q2", "c2", :alias},
+            {"c10", "c10", :text},
+            {"c10#q1", "c10", :alias}
+          ] do
+        meta = %{area: "regulations", kind: :claim, claim_id: claim, origin: origin, version: 1}
+
+        :ok =
+          case index do
+            :vectors -> a.d.vectors.upsert(tx, id, at_angle(10), Map.put(meta, :model, "m"))
+            :lexical -> a.d.lexical.upsert(tx, id, "wool of #{id}", meta)
+          end
+      end
+    end)
+
+    a
+  end
+
   @doc """
   Runs `work` in a transaction that must be refused for `reason`, so that it is discarded. `reason` is the name of
   the unique index: Postgres names it in its error and the double in its message.
