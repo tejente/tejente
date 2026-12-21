@@ -2,7 +2,7 @@
 id: SPRINT-077
 title: "Contract suite: skills, pointers, workflows, cases and fragments"
 slug: contract-suite-skills-pointers-workflows
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-076]
@@ -136,4 +136,5 @@ Report in the PR how long the two contract test files take before and after.
 - Ordering tests insert ids whose sort order differs from the expected one, so ordering by id fails them.
   A refusal is asserted with the name of the unique index, which the double puts in its message.
 - Pointers and cases showed no divergence to fix.
-
+- PR: https://github.com/tejente/tejente/pull/25
+- End: 2026-12-21T22:46:07+01:00
