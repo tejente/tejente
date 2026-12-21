@@ -39,13 +39,11 @@ defmodule TejenteWeb.Mcp.Router do
   alias TejenteWeb.Composition
   alias TejenteWeb.Mcp.Tools
 
-  alias TejenteWeb.Mcp.{Events, PublishedSchema, Schemas}
+  alias TejenteWeb.Mcp.{Definitions, Events, PublishedSchema, Schemas}
 
   tool(:whoami, Tools,
-    description:
-      "Who the API key identifies in this network and what it may do. When you connect, then call " <>
-        "pending with summary: true to see what waits for you.",
-    input_schema: Schemas.obj(%{}),
+    description: Definitions.Whoami.description(),
+    input_schema: Definitions.Whoami.schema(),
     read_only: true,
     open_world: false
   )
@@ -156,8 +154,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:trace, Tools,
-    description: "What depends on a claim (down) or what it depends on (up).",
-    input_schema: Schemas.trace(),
+    description: Definitions.Trace.description(),
+    input_schema: Definitions.Trace.schema(),
     read_only: true,
     open_world: false
   )

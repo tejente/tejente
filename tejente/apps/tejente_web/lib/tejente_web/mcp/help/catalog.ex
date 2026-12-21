@@ -1,9 +1,11 @@
 defmodule TejenteWeb.Mcp.Help.Catalog do
   @moduledoc """
   The words of `help` (ADR-053), one entry per tool: what no schema says. A tool without an entry
-  fails a test, and so does an example its schema would refuse.
+  fails a test, and so does an example its schema would refuse. A tool with a module in `Definitions`
+  (ADR-096) has its entry there; the others are written here.
   """
-  alias TejenteWeb.Mcp.Schemas
+  import TejenteWeb.Mcp.Definitions.Entry
+  alias TejenteWeb.Mcp.{Definitions, Schemas}
 
   @rid "<new-uuid>"
   @claim "claim_<id>"
@@ -11,66 +13,24 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
   @doc "The entry of every tool."
   @spec entries() :: %{atom() => map()}
   def entries do
-    %{}
+    Definitions.modules()
+    |> Map.new(fn {tool, definition} -> {tool, definition.help()} end)
     |> Map.merge(reading())
     |> Map.merge(writing())
     |> Map.merge(coordination())
     |> Map.merge(administration())
   end
 
-  # A tool that does one thing.
-  defp one(tool, purpose, required, examples, extra \\ []) do
-    properties = Schemas.input(tool).properties |> Map.keys() |> Enum.map(&to_string/1)
-
-    action = %{
-      name: nil,
-      does: purpose,
-      required: required,
-      optional: Enum.sort(properties -- required),
-      examples: examples
-    }
-
-    entry(purpose, nil, [action], extra)
-  end
-
-  # A tool that dispatches on `selector`.
-  defp many(purpose, selector, actions, extra),
-    do: entry(purpose, selector, actions, extra)
-
-  defp entry(purpose, selector, actions, extra) do
-    %{
-      purpose: purpose,
-      selector: selector,
-      actions: actions,
-      rules: Keyword.get(extra, :rules, []),
-      errors: Keyword.get(extra, :errors, []),
-      see_also: Keyword.get(extra, :see_also, [])
-    }
-  end
-
-  defp act(name, does, required, optional, example) do
-    %{name: name, does: does, required: required, optional: optional, examples: [example]}
-  end
-
   defp reading do
     %{
       help:
-        one(:help, "Explains how to call the tools of this network.", [], [
+        one(Schemas.input(:help), "Explains how to call the tools of this network.", [], [
           %{},
           %{"tool" => "custody", "action" => "deposit"}
         ]),
-      whoami:
-        one(:whoami, "Who your API key is in this network and what it may do.", [], [%{}],
-          rules: [
-            "When you connect, call pending with summary true to see what waits for you.",
-            "pending, present when something waits, gives only how much and the type of the most urgent: call pending for the list.",
-            "networkSkill, for a key that reads skills: name, latestVersion and carriedVersion of the network skill. With an instruction, ask your person before calling skill setup; if they say no, call skill setup with declined: true."
-          ],
-          see_also: ["pending"]
-        ),
       list_areas:
         one(
-          :list_areas,
+          Schemas.input(:list_areas),
           "The areas of knowledge you can see, with owner and write policy.",
           [],
           [
@@ -85,7 +45,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       search:
         one(
-          :search,
+          Schemas.input(:search),
           "Ask anything you do not know. Answers with an owned claim or says it does not know.",
           ["question"],
           [%{"question" => "How long do we keep invoices?"}],
@@ -99,12 +59,14 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           see_also: ["report_gap", "get_claim"]
         ),
       get_claim:
-        one(:get_claim, "Read one claim, proposal or note by id.", ["id"], [%{"id" => @claim}],
-          see_also: ["search", "list_claims"]
-        ),
+        one(
+          Schemas.input(:get_claim),
+          "Read one claim, proposal or note by id.",
+          ["id"],
+          [%{"id" => @claim}], see_also: ["search", "list_claims"]),
       list_claims:
         one(
-          :list_claims,
+          Schemas.input(:list_claims),
           "Every claim you can see, to audit or export; use search to answer a question.",
           [],
           [%{}, %{"area" => "general", "states" => ["active"]}],
@@ -134,17 +96,13 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           errors: [{"Sending no mode", "mode is required."}],
           see_also: ["decide", "update_gap"]
         ),
-      trace:
-        one(:trace, "What depends on a claim (down) or what it depends on (up).", ["id"], [
-          %{"id" => @claim, "direction" => "down"}
-        ]),
       neighbours:
-        one(:neighbours, "Look around one claim.", ["id"], [%{"id" => @claim}],
+        one(Schemas.input(:neighbours), "Look around one claim.", ["id"], [%{"id" => @claim}],
           errors: [{"Sending claimId", "The claim goes in id."}]
         ),
       paths:
         one(
-          :paths,
+          Schemas.input(:paths),
           "Why one claim relies on another.",
           ["from", "to"],
           [%{"from" => @claim, "to" => @claim}],
@@ -152,18 +110,20 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       history:
         one(
-          :history,
+          Schemas.input(:history),
           "How a claim or an area changed over time.",
           [],
           [%{"id" => @claim}, %{"area" => "general"}],
           rules: ["Send exactly one of id or area. id also takes a handoff you sent or received."]
         ),
       list_imports:
-        one(:list_imports, "The documents being turned into proposals.", [], [%{}],
+        one(Schemas.input(:list_imports), "The documents being turned into proposals.", [], [%{}],
           rules: ["10 a page, up to 100 with limit: pass nextCursor as cursor for the next page."]
         ),
       list_subscriptions:
-        one(:list_subscriptions, "What you follow.", [], [%{}], see_also: ["subscribe"])
+        one(Schemas.input(:list_subscriptions), "What you follow.", [], [%{}],
+          see_also: ["subscribe"]
+        )
     }
   end
 
@@ -174,7 +134,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
     %{
       propose:
         one(
-          :propose,
+          Schemas.input(:propose),
           "Propose one piece of knowledge to an area.",
           ~w(requestId type area text source),
           [
@@ -197,7 +157,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       ingest:
         one(
-          :ingest,
+          Schemas.input(:ingest),
           "Turn a document into proposals for review.",
           ~w(requestId area),
           [
@@ -215,7 +175,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       link:
         one(
-          :link,
+          Schemas.input(:link),
           "Say that one claim depends on, uses or applies another.",
           ~w(requestId from to type),
           [%{"requestId" => @rid, "from" => @claim, "to" => @claim, "type" => "depends_on"}],
@@ -223,7 +183,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       dispute:
         one(
-          :dispute,
+          Schemas.input(:dispute),
           "Say that a claim is contradicted, doubtful or duplicated.",
           ~w(requestId id type reason),
           [
@@ -237,7 +197,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       report_gap:
         one(
-          :report_gap,
+          Schemas.input(:report_gap),
           "Record a question the network cannot answer, with context.",
           ~w(requestId question),
           [%{"requestId" => @rid, "question" => "Who approves a discount?"}],
@@ -248,7 +208,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       subscribe:
         one(
-          :subscribe,
+          Schemas.input(:subscribe),
           "Follow a claim, an area or a query, or stop following.",
           ["requestId"],
           [
@@ -301,7 +261,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         ),
       expect_questions:
         one(
-          :expect_questions,
+          Schemas.input(:expect_questions),
           "As an area owner, declare the questions the area should answer.",
           ~w(requestId area questions),
           [
@@ -318,9 +278,14 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
           ]
         ),
       move_claim:
-        one(:move_claim, "Move a claim to another area.", ~w(requestId id area reason), [
-          %{"requestId" => @rid, "id" => @claim, "area" => "general", "reason" => "Wrong area."}
-        ])
+        one(
+          Schemas.input(:move_claim),
+          "Move a claim to another area.",
+          ~w(requestId id area reason),
+          [
+            %{"requestId" => @rid, "id" => @claim, "area" => "general", "reason" => "Wrong area."}
+          ]
+        )
     }
   end
 
@@ -370,7 +335,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
 
   defp pending do
     one(
-      :pending,
+      Schemas.input(:pending),
       "Everything waiting for you, ordered, each with the call that closes it. It only reads.",
       [],
       [

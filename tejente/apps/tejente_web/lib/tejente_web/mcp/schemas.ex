@@ -2,54 +2,11 @@ defmodule TejenteWeb.Mcp.Schemas do
   @moduledoc """
   JSON Schemas of the tools (`tools/0` names them): closed objects
   (no actor, no state, no unknown field, MC2), mandatory `requestId` on writes.
+  A tool with a module in `Definitions` (ADR-096) has its schema there; the others are written here.
   """
 
-  # `required` travels inside `anyOf` (ADR-049): the client validates it, and phantom_mcp — which reads
-  # only a plain `required` — leaves the message to us, so the error can say how to send the field.
-  def obj(properties, required \\ []) do
-    schema = %{type: "object", properties: properties, additionalProperties: false}
-    if required == [], do: schema, else: Map.put(schema, :anyOf, [%{required: required}])
-  end
-
-  defp str(extra \\ %{}), do: Map.merge(%{type: "string", minLength: 1, maxLength: 200}, extra)
-  defp text(max), do: %{type: "string", minLength: 1, maxLength: max}
-  defp date, do: %{type: "string", format: "date-time"}
-  defp bool, do: %{type: "boolean"}
-
-  defp int(min, max, extra \\ %{}),
-    do: Map.merge(%{type: "integer", minimum: min, maximum: max}, extra)
-
-  # The allowed values travel inside `anyOf`, for the same reason as `required`: phantom_mcp reads only
-  # a plain `enum`, so the message with the allowed values and the way out is ours (ADR-049).
-  defp enum(values), do: %{type: "string", anyOf: [%{enum: values}]}
-  defp list(item, max), do: %{type: "array", items: item, maxItems: max}
-  defp id, do: str()
-  defp ids(max \\ 50), do: list(id(), max)
-  defp tags, do: list(str(%{maxLength: 50}), 20)
-  defp scope, do: obj(%{country: %{type: "string"}, language: %{type: "string"}})
-  defp visibility, do: %{type: "string", pattern: "^(public|internal|role:[a-z0-9][a-z0-9-]*)$"}
-
-  @claim_types ~w(fact rule decision definition procedure pointer)
-
-  def request_id,
-    do: %{
-      type: "string",
-      minLength: 8,
-      maxLength: 200,
-      description:
-        "A new unique value (e.g. a UUID) per intended action. Send the same one to retry."
-    }
-
-  defp file,
-    do:
-      obj(
-        %{
-          name: str(),
-          mediaType: str(),
-          content: %{type: "string", description: "Base64 of the file."}
-        },
-        ["name", "mediaType", "content"]
-      )
+  import TejenteWeb.Mcp.Definitions.Fields
+  alias TejenteWeb.Mcp.Definitions
 
   defp target do
     %{
@@ -70,22 +27,6 @@ defmodule TejenteWeb.Mcp.Schemas do
         depth: int(0, 10, %{description: "Levels of sub-areas. Default 1."}),
         includePolicy: bool()
       })
-
-  defp diagram_action,
-    do:
-      Map.put(
-        enum(~w(diagram)),
-        :description,
-        "diagram: answer a picture (PNG) and a url that draws it again for 5 minutes."
-      )
-
-  defp diagram_language,
-    do:
-      Map.put(
-        enum(~w(en es)),
-        :description,
-        "diagram only: the language of the labels. Default en; what people wrote is not translated."
-      )
 
   def explore,
     do:
@@ -131,7 +72,7 @@ defmodule TejenteWeb.Mcp.Schemas do
     obj(%{
       area: id(),
       states: list(enum(~w(active suspect disputed expired historical archived)), 6),
-      claimType: enum(@claim_types),
+      claimType: enum(claim_types()),
       tag: str(%{maxLength: 50}),
       keywords:
         list(str(%{maxLength: 50}), 10)
@@ -145,18 +86,6 @@ defmodule TejenteWeb.Mcp.Schemas do
       cursor: id()
     })
   end
-
-  def trace,
-    do:
-      obj(
-        %{
-          id: id(),
-          direction: enum(~w(up down both)),
-          depth: int(1, 10),
-          types: list(enum(~w(depends_on uses applies translates)), 4)
-        },
-        ["id"]
-      )
 
   def neighbours,
     do:
@@ -209,7 +138,7 @@ defmodule TejenteWeb.Mcp.Schemas do
             },
             ["location"]
           ),
-        claimType: enum(@claim_types),
+        claimType: enum(claim_types()),
         about: id(),
         pointer: obj(%{system: str(), locator: str()}, ["system", "locator"]),
         scope: scope(),
@@ -250,7 +179,7 @@ defmodule TejenteWeb.Mcp.Schemas do
                 text: text(1000),
                 excerpt: text(1000),
                 excerptFingerprint: %{type: "string", pattern: "^sha256:[0-9a-f]{64}$"},
-                claimType: enum(@claim_types),
+                claimType: enum(claim_types()),
                 tags: tags(),
                 links:
                   list(
@@ -1264,12 +1193,10 @@ defmodule TejenteWeb.Mcp.Schemas do
   # The schema a tool validates its input with (ADR-049): the same map the Router advertises, so the
   # error a model reads and the contract it was given cannot drift apart.
   @builders %{
-    whoami: :whoami,
     list_areas: :list_areas,
     explore: :explore,
     search: :search,
     list_claims: :list_claims,
-    trace: :trace,
     neighbours: :neighbours,
     paths: :paths,
     history: :history,
@@ -1305,11 +1232,14 @@ defmodule TejenteWeb.Mcp.Schemas do
   }
 
   @doc "The names of every tool with an input schema."
-  def tools, do: Map.keys(@builders)
+  def tools, do: Map.keys(Definitions.modules()) ++ Map.keys(@builders)
 
   @doc "The input schema of `tool`, as advertised to the client."
   @spec input(atom()) :: map()
-  def input(tool), do: apply(__MODULE__, Map.fetch!(@builders, tool), [])
-
-  def whoami, do: obj(%{})
+  def input(tool) do
+    case Definitions.modules() do
+      %{^tool => definition} -> definition.schema()
+      _ -> apply(__MODULE__, Map.fetch!(@builders, tool), [])
+    end
+  end
 end
