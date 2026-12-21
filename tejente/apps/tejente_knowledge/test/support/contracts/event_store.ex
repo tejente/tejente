@@ -63,6 +63,10 @@ defmodule Tejente.Knowledge.Test.Contracts.EventStoreContract do
 
           [newest | _] = a.d.events.recent(s, %{}, 10)
           assert newest.seq == a.d.events.head(s)
+
+          # one appended late with an older date is still the newest: the position orders, not the date
+          append(a, [event("event_5", at: ~U[2026-12-01 10:00:00Z])])
+          assert recent.(%{}, 2) == ~w(event_5 event_1)
         end
 
         test "CT6 holds one event of each id in a network, and discards a refused write" do
