@@ -6,7 +6,7 @@ defmodule TejenteWeb.Mcp.HelpTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Phantom.Tool.JSONSchema
-  alias TejenteWeb.Mcp.{Help, Input, Definitions}
+  alias TejenteWeb.Mcp.{Definitions, Help, Input}
 
   setup_all do
     real_connections()

@@ -5,7 +5,7 @@ defmodule TejenteWeb.Mcp.InputErrorsTest do
 
   import TejenteWeb.Test.McpHelpers
 
-  alias TejenteWeb.Mcp.{Input, Definitions}
+  alias TejenteWeb.Mcp.{Definitions, Input}
 
   setup_all do
     real_connections()
