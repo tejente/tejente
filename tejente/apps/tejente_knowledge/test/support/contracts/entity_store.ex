@@ -242,7 +242,12 @@ defmodule Tejente.Knowledge.Test.Contracts.EntityStoreContract do
             assert s.list_tombstones(a.d.scope, ["projects"]) |> ids() == ~w(e3 e2)
             assert s.list_tombstones(a.d.scope, []) == []
           end
+        end
+      end,
+      quote location: :keep do
+        import Tejente.Knowledge.Test.Contracts.Helpers
 
+        describe "EntityStore transactions and networks" do
           test "CT6 reads inside a transaction what it wrote, and discards all of it when it fails" do
             a = adapters()
             s = a.d.entities

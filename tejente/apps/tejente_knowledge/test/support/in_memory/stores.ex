@@ -58,6 +58,8 @@ defmodule Tejente.Knowledge.Test.InMemory.UnitOfWork do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.EventStore do
+  # A position is the place of the event in the log of its network. In the table it is one sequence of the
+  # whole instance, which also skips the numbers a rolled-back append took: only its order is promised.
   @moduledoc false
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.EventStore
   alias Tejente.Knowledge.Test.InMemory.Env
@@ -332,6 +334,8 @@ defmodule Tejente.Knowledge.Test.InMemory.SubscriptionStore do
   def for_area(r, area),
     do: r |> all() |> Enum.filter(&(Map.has_key?(&1.target, :area) and &1.target.area == area))
 
+  # The dot product is the cosine of the table for unit vectors, which the embedders give; the table also
+  # refuses a vector of another size than its column.
   @impl true
   def near_queries(r, vector, min_score),
     do:
@@ -748,6 +752,8 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.VectorIndex
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # Unlike the table: every row is compared exactly (no approximate index, no overfetch), a vector of any
+  # size is taken, and the dot product stands for the cosine, the same for unit vectors.
   def dot(a, b), do: Enum.zip_reduce(a, b, 0, fn x, y, acc -> acc + x * y end)
 
   @impl true
@@ -934,6 +940,8 @@ defmodule Tejente.Knowledge.Test.InMemory.LexicalIndex do
     |> VectorIndex.best_per_claim(k)
   end
 
+  # Accents are those Unicode decomposes; `unaccent` in the database also turns `ø`, `ß` or `ł` into
+  # plain letters.
   def words(text) do
     text
     |> :unicode.characters_to_nfd_binary()
@@ -1516,6 +1524,8 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
   defp drop_links(links, ids), do: Enum.reject(links, &(&1.from_id in ids))
 
   # The words of the text have the words of a name inside, as `Entity.fold/1` writes them.
+  # Unlike the table, `Entity.fold/1` keeps `ø`, `ß` or `ł`: a text that writes a name with them matches
+  # here as there, one that writes it with the plain letters only there.
   defp names_in?(nil, _names), do: false
   defp names_in?(_text, []), do: false
 

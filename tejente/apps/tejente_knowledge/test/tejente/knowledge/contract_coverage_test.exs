@@ -45,6 +45,10 @@ defmodule Tejente.Knowledge.ContractCoverageTest do
       end
     end
 
+    test "CT6 leaves no pending entry" do
+      assert Exempt.pending() == []
+    end
+
     test "CT4 names the sprint of every pending entry and never of a lasting one" do
       assert Enum.all?(
                Exempt.pending(),

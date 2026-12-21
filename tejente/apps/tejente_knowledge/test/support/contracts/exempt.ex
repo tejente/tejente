@@ -2,8 +2,8 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
   @moduledoc """
   The callbacks the contract suite does not call, each with its reason (CT1, CT4, ADR-095).
 
-  `good` entries are not data stores and stay. `pending` entries name the sprint that covers them and remove
-  them in the commit that adds the contract: the guard fails on an entry the suite already covers.
+  `good` entries are not data stores and stay. `pending` entries, none now, would name the sprint that covers
+  them and leave in the commit that adds the contract: the guard fails on an entry the suite already covers.
   """
 
   defp entry(port, funs, reason, pending \\ nil),

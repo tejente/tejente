@@ -678,17 +678,17 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
             {"c10#q1", "c10", :alias}
           ] do
         meta = %{area: "regulations", kind: :claim, claim_id: claim, origin: origin, version: 1}
-
-        :ok =
-          case index do
-            :vectors -> a.d.vectors.upsert(tx, id, at_angle(10), Map.put(meta, :model, "m"))
-            :lexical -> a.d.lexical.upsert(tx, id, "wool of #{id}", meta)
-          end
+        :ok = claim_row(a, index, tx, id, meta)
       end
     end)
 
     a
   end
+
+  defp claim_row(a, :vectors, tx, id, meta),
+    do: a.d.vectors.upsert(tx, id, at_angle(10), Map.put(meta, :model, "m"))
+
+  defp claim_row(a, :lexical, tx, id, meta), do: a.d.lexical.upsert(tx, id, "wool of #{id}", meta)
 
   @doc """
   Runs `work` in a transaction that must be refused for `reason`, so that it is discarded. `reason` is the name of

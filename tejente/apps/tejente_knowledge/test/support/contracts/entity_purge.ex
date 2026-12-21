@@ -114,6 +114,38 @@ defmodule Tejente.Knowledge.Test.Contracts.EntityPurgeContract do
         end
       end,
       quote location: :keep do
+        # what names the claims, the entity or the pointer in its payload, beside what survives
+        defp fill_purge_mentions(d, tx) do
+          for {id, about} <- [
+                {"n_gone", "claim_gone"},
+                {"n_revision", "rev_gone"},
+                {"n_kept", "claim_kept"}
+              ] do
+            notice = item(id)
+            event = %{notice.event | stream: "claim:#{about}"}
+            :ok = d.outbox.enqueue(tx, %{notice | about: about, event: event})
+          end
+
+          :ok = d.idempotency.save(tx, "claim_gone:first", %{id: "claim_gone"})
+          :ok = d.idempotency.save(tx, "second", %{id: "rev_gone"})
+          # only the result is looked at, not the key
+          :ok = d.idempotency.save(tx, "claim_gone:kept", %{id: "claim_kept"})
+
+          for {id, anchor} <- [
+                {"h_claim", "claim_gone"},
+                {"h_entity", "entity_gone"},
+                {"h_kept", "claim_kept"}
+              ],
+              do: :ok = d.handoffs.save(tx, handoff(id, anchor: anchor))
+
+          for example <- [
+                %{kind: :approved, claim_text: "gone text"},
+                %{kind: :approved, claim_text: "edited", excerpt: "gone excerpt"},
+                %{kind: :approved, claim_text: "kept text"}
+              ],
+              do: :ok = d.guides.add_example(tx, "regulations", example)
+        end
+
         defp fill_purge(a) do
           s = a.d.scope
           d = a.d
@@ -187,34 +219,7 @@ defmodule Tejente.Knowledge.Test.Contracts.EntityPurgeContract do
                 sub("s_area", %{area: "regulations", tag: "claim_gone"})
               )
 
-            for {id, about} <- [
-                  {"n_gone", "claim_gone"},
-                  {"n_revision", "rev_gone"},
-                  {"n_kept", "claim_kept"}
-                ] do
-              notice = item(id)
-              event = %{notice.event | stream: "claim:#{about}"}
-              :ok = d.outbox.enqueue(tx, %{notice | about: about, event: event})
-            end
-
-            :ok = d.idempotency.save(tx, "claim_gone:first", %{id: "claim_gone"})
-            :ok = d.idempotency.save(tx, "second", %{id: "rev_gone"})
-            # only the result is looked at, not the key
-            :ok = d.idempotency.save(tx, "claim_gone:kept", %{id: "claim_kept"})
-
-            for {id, anchor} <- [
-                  {"h_claim", "claim_gone"},
-                  {"h_entity", "entity_gone"},
-                  {"h_kept", "claim_kept"}
-                ],
-                do: :ok = d.handoffs.save(tx, handoff(id, anchor: anchor))
-
-            for example <- [
-                  %{kind: :approved, claim_text: "gone text"},
-                  %{kind: :approved, claim_text: "edited", excerpt: "gone excerpt"},
-                  %{kind: :approved, claim_text: "kept text"}
-                ],
-                do: :ok = d.guides.add_example(tx, "regulations", example)
+            fill_purge_mentions(d, tx)
 
             gone = %{type: :claim, id: "claim_gone"}
             kept = %{type: :claim, id: "claim_kept"}

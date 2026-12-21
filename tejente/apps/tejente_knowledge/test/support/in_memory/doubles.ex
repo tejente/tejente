@@ -347,6 +347,9 @@ defmodule Tejente.Knowledge.Test.InMemory.UsageLog do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.UsageLog
   alias Tejente.Knowledge.Test.InMemory.Env
 
+  # A record made inside a transaction stays here when it fails; the table rolls it back, though callers
+  # record outside transactions. An activity position is the place in the log of the network, not the
+  # sequence of the instance.
   @impl true
   def record(scope, entry), do: Env.update_net(scope, &%{&1 | usage: &1.usage ++ [entry]})
 
@@ -402,6 +405,7 @@ defmodule Tejente.Knowledge.Test.InMemory.AiUsage do
     status: {"ai_usage_log_status", ~w(ok error)}
   ]
 
+  # As the usage log, a record inside a failed transaction stays here.
   # A call of no network (the instance's own) is only read by the instance report, which is not a
   # callback: there is no world to put it in, so it is dropped.
   @impl true
@@ -673,6 +677,7 @@ defmodule Tejente.Knowledge.Test.InMemory.NetworkStatus do
     Env.update_net(scope, &%{&1 | status: status})
   end
 
+  # sorted by bytes here, by the database collation in the table: the same for generated ids
   @impl true
   def active_networks(scope) do
     Env.get(scope.handle, fn s ->
