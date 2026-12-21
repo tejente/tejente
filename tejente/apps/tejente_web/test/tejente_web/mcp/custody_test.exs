@@ -460,4 +460,146 @@ defmodule TejenteWeb.Mcp.CustodyTest do
 
     assert %{error?: true} = call.("ana", "custody", %{"action" => "get", "documentId" => id})
   end
+
+  # CU26..CU29 (ADR-094): a link through the tool
+  defp link(call, who, extra) do
+    call.(
+      who,
+      "custody",
+      Map.merge(
+        %{
+          "action" => "deposit",
+          "requestId" => uuid(),
+          "area" => "projects",
+          "title" => "Roof board",
+          "url" => "https://example.com/board/7"
+        },
+        extra
+      )
+    )
+  end
+
+  test "CU26 CU28 a link shared with ana is pending and unread for her, and get gives the address",
+       %{
+         call: call
+       } do
+    assert %{error?: false, body: %{"documentId" => id, "sha256" => hash}} =
+             link(call, "muse", %{
+               "description" => "Where the roof job is tracked",
+               "shareWith" => ["ana"],
+               "tags" => ["roof"]
+             })
+
+    assert hash == sha("https://example.com/board/7")
+    assert %{body: %{"pendingDocuments" => 1}} = call.("ana", "whoami", %{})
+
+    assert %{
+             body: %{
+               "documents" => [
+                 %{
+                   "documentId" => ^id,
+                   "unread" => true,
+                   "link" => true,
+                   "description" => "Where the roof job is tracked"
+                 }
+               ]
+             }
+           } = call.("ana", "custody", %{"action" => "list", "sharedWithMe" => true})
+
+    assert %{error?: false, body: got} =
+             call.("ana", "custody", %{"action" => "get", "documentId" => id})
+
+    assert got["link"] == true
+    assert got["url"] == "https://example.com/board/7"
+    assert got["description"] == "Where the roof job is tracked"
+    assert got["instruction"] =~ "Do not open"
+    refute Map.has_key?(got, "text")
+    refute Map.has_key?(got, "downloadUrl")
+
+    assert %{body: %{"pendingDocuments" => 0}} = call.("ana", "whoami", %{})
+
+    assert %{body: %{"documents" => [%{"unread" => false}]}} =
+             call.("ana", "custody", %{"action" => "list", "sharedWithMe" => true})
+  end
+
+  test "CU27 each refused address answers invalid_address and stores nothing", %{call: call} do
+    for url <- [
+          "javascript:alert(1)",
+          "data:text/html;base64,PGI+",
+          "file:///etc/passwd",
+          "vbscript:x",
+          "blob:https://example.com/x",
+          "https://me:secret@example.com/",
+          "https://example.com/a\tb",
+          "example.com/no-scheme",
+          "https://example.com/" <> String.duplicate("a", 2000)
+        ] do
+      assert %{error?: true, body: %{"error" => %{"code" => code}}} =
+               link(call, "muse", %{"url" => url})
+
+      assert code in ["invalid_address", "invalid_input"], url
+    end
+
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_address", "message" => m}}} =
+             link(call, "muse", %{"url" => "javascript:alert(1)"})
+
+    assert m =~ "javascript:"
+    assert %{body: %{"documents" => []}} = call.("muse", "custody", %{"action" => "list"})
+  end
+
+  test "CU26 a file sent with the media type of a link is kept as a file", %{call: call} do
+    file = %{
+      "name" => "board.url",
+      "mediaType" => "text/uri-list",
+      "content" => Base.encode64("https://example.com/board/7")
+    }
+
+    assert %{error?: false, body: %{"documentId" => id}} =
+             call.("muse", "custody", %{
+               "action" => "deposit",
+               "requestId" => uuid(),
+               "area" => "projects",
+               "title" => "As file",
+               "file" => file
+             })
+
+    assert %{body: got} = call.("muse", "custody", %{"action" => "get", "documentId" => id})
+    assert got["text"] == "https://example.com/board/7"
+    refute Map.has_key?(got, "link")
+    refute Map.has_key?(got, "url")
+  end
+
+  test "CU28 who cannot see the link gets not_found", %{call: call} do
+    %{body: %{"documentId" => id}} = link(call, "muse", %{"shareWith" => ["ana"]})
+
+    assert %{error?: true, body: %{"error" => %{"code" => "not_found"}}} =
+             call.("luis", "custody", %{"action" => "get", "documentId" => id})
+
+    assert %{body: %{"documents" => []}} = call.("luis", "custody", %{"action" => "list"})
+  end
+
+  test "CU29 a link is outside search and cannot be ingested", %{call: call} do
+    %{body: %{"documentId" => id}} =
+      link(call, "muse", %{"url" => "https://example.com/zebrafinch-roofing"})
+
+    assert %{error?: false, body: found} =
+             call.("muse", "search", %{"question" => "zebrafinch roofing"})
+
+    refute inspect(found) =~ "zebrafinch"
+    refute inspect(found) =~ id
+
+    assert %{error?: true, body: %{"error" => %{"code" => "link_not_ingestable"}}} =
+             call.("muse", "ingest", %{
+               "requestId" => uuid(),
+               "area" => "projects",
+               "documentId" => id,
+               "mode" => "pre_extracted",
+               "claims" => [%{"text" => "x", "excerpt" => "x", "excerptFingerprint" => sha("x")}]
+             })
+  end
+
+  test "CU26 url together with text is refused", %{call: call} do
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_input"}}} =
+             link(call, "muse", %{"text" => "also text"})
+  end
 end

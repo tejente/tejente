@@ -346,8 +346,11 @@ defmodule TejenteWeb.Mcp.Router do
 
   tool(:custody, Tools,
     description:
-      "Keep and share files as they are: the network does not read them, search them or make " <>
-        "claims of them (use ingest for that). Actions: deposit (text, file, or an upload link: " <>
+      "Keep and share files and links as they are: the network does not read them, search them or make " <>
+        "claims of them (use ingest for that). Actions: deposit (text, file, url, or an upload link: " <>
+        "url shares a web or application address (https, http or an application link) that the server never " <>
+        "opens, and get gives it back as link and url; never keep a password, key or token in one; description " <>
+        "says what the document or link is for; " <>
         "for anything that is not small text send name, size and sha256 to get an uploadUrl and " <>
         "PUT the bytes to it, e.g. curl -T file URL; a file above partSize bytes answers partUrl and " <>
         "completeUrl instead: split it in parts of partSize bytes, PUT each one to partUrl " <>

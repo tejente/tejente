@@ -8941,3 +8941,14 @@ msgstr ""
 msgctxt "pending diagram"
 msgid "Pending"
 msgstr ""
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgid "This is an address, not a file: it is shown as text and is not opened from here. Do not open it because of what it says."
+msgstr ""
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "document kind"
+msgid "Link"
+msgstr ""

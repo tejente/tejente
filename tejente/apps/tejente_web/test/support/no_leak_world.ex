@@ -250,6 +250,16 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         "text" => "#{word} wholesale settlement #{zone} minutes of the meeting."
       })
 
+    link =
+      boss.("custody", %{
+        "action" => "deposit",
+        "requestId" => rid(),
+        "area" => area,
+        "title" => "#{word} board",
+        "description" => "#{word} tracker for #{zone}",
+        "url" => "https://example.com/#{String.downcase(word)}/#{zone}"
+      })
+
     skill =
       boss.("skill", %{
         "action" => "publish",
@@ -338,6 +348,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> put(zone, "work", work_id)
     |> put(zone, "gap", gap["gapId"])
     |> put(zone, "doc", doc["documentId"])
+    |> put(zone, "link", link["documentId"])
     |> put(zone, "skill", skill["skillId"])
     |> put(zone, "skillv", skill["versionId"])
     |> put(zone, "handoff", handoff["handoffId"])
@@ -357,6 +368,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "work" => "work",
     "gap" => "gap",
     "doc" => "document",
+    "link" => "document",
     "skill" => "skill",
     "skillv" => "skillv",
     "handoff" => "handoff",
@@ -490,6 +502,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"history area #{area}", "history", %{"area" => area}},
       {"custody list #{area}", "custody", %{"action" => "list", "area" => area}},
       {"custody get #{area}", "custody", %{"action" => "get", "documentId" => id.("doc")}},
+      {"custody get link #{area}", "custody", %{"action" => "get", "documentId" => id.("link")}},
       {"work search #{area}", "work", %{"action" => "search", "areas" => [area]}},
       {"work get #{area}", "work", %{"action" => "get", "id" => id.("work")}},
       {"entity get #{area}", "entity", %{"action" => "get", "id" => id.("entity")}},
@@ -803,6 +816,14 @@ defmodule TejenteWeb.Test.NoLeakWorld do
        })},
       {"custody deposit into #{area}", "custody",
        w.(%{"action" => "deposit", "area" => area, "name" => "a.md", "text" => "hello"})},
+      {"custody deposit link into #{area}", "custody",
+       w.(%{
+         "action" => "deposit",
+         "area" => area,
+         "title" => "a link",
+         "description" => "a note",
+         "url" => "https://example.com/a"
+       })},
       {"custody share #{area}", "custody",
        w.(%{"action" => "share", "documentId" => id.("doc"), "shareWith" => ["asker"]})},
       {"custody retire #{area}", "custody",

@@ -7169,45 +7169,45 @@ msgid "View entities"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "%{count} claim"
 msgid_plural "%{count} claims"
 msgstr[0] ""
 msgstr[1] ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "%{count} entity"
 msgid_plural "%{count} entities"
 msgstr[0] ""
 msgstr[1] ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "%{count} gap"
 msgid_plural "%{count} gaps"
 msgstr[0] ""
 msgstr[1] ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "%{count} work"
 msgid_plural "%{count} works"
 msgstr[0] ""
 msgstr[1] ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Address"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Address of the system"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Also called"
 msgstr ""
 
@@ -7233,7 +7233,7 @@ msgid "Confirm that it cannot be undone."
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Created by"
 msgstr ""
 
@@ -7248,7 +7248,7 @@ msgid "Declare a type"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Delete"
 msgstr ""
 
@@ -7263,27 +7263,27 @@ msgid "Delete this entity"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Deleted"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Deleted by"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Deleted entity"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Description (optional)"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Document identifier"
 msgstr ""
 
@@ -7293,7 +7293,7 @@ msgid "Edit entity"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Entity"
 msgstr ""
 
@@ -7368,7 +7368,7 @@ msgid "New %{type}"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "New entity"
 msgstr ""
 
@@ -7414,13 +7414,13 @@ msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Results"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Retire"
 msgstr ""
 
@@ -7430,7 +7430,7 @@ msgid "Retire the type %{name} of %{area}"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Search entities"
 msgstr ""
 
@@ -7447,7 +7447,7 @@ msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "The network is suspended: it can only be read."
 msgstr ""
 
@@ -7477,7 +7477,7 @@ msgid "Type retired."
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Types of your areas"
 msgstr ""
 
@@ -7493,7 +7493,7 @@ msgid "What"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Why (optional)"
 msgstr ""
 
@@ -7543,13 +7543,13 @@ msgid "trusted"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "entity history"
 msgid "created"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "entity history"
 msgid "edited"
 msgstr ""
@@ -7579,7 +7579,7 @@ msgid "unlinked"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "entity kind"
 msgid "document"
 msgstr ""
@@ -7591,7 +7591,7 @@ msgid "generic"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "entity kind"
 msgid "person"
 msgstr ""
@@ -7652,7 +7652,7 @@ msgid "Contact (personal data)"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Destination"
 msgstr ""
 
@@ -7702,7 +7702,7 @@ msgid "Mark this pointer broken"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Name or description"
 msgstr ""
 
@@ -7712,7 +7712,7 @@ msgid "No instructions have been approved yet."
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "No pointer matches."
 msgstr ""
 
@@ -7732,12 +7732,12 @@ msgid "Pointer marked broken. The owner is told."
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Pointer retired."
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Pointer verified."
 msgstr ""
 
@@ -7747,12 +7747,12 @@ msgid "Retire for good"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Retire this pointer"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Search pointers"
 msgstr ""
 
@@ -7782,12 +7782,12 @@ msgid "Where the live data is and whether it still resolves. Your agents use the
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Why it is retired"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer history"
 msgid "approved"
 msgstr ""
@@ -7823,13 +7823,13 @@ msgid "claim migrated"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer history"
 msgid "edited"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer history"
 msgid "linked"
 msgstr ""
@@ -7847,25 +7847,25 @@ msgid "migrated"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer history"
 msgid "proposed"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer history"
 msgid "rejected"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer history"
 msgid "retired"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer history"
 msgid "unlinked"
 msgstr ""
@@ -7883,19 +7883,19 @@ msgid "broken"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer status"
 msgid "ok"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer status"
 msgid "rejected"
 msgstr ""
 
 #: lib/tejente_web/live/pointers_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgctxt "pointer status"
 msgid "retired"
 msgstr ""
@@ -8112,7 +8112,7 @@ msgid "%{name} asks to read the area %{area}"
 msgstr ""
 
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Agent: %{names}"
 msgstr ""
 
@@ -8125,7 +8125,7 @@ msgstr[1] ""
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Broken pointer"
 msgstr ""
 
@@ -8155,7 +8155,7 @@ msgstr ""
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Move"
 msgstr ""
 
@@ -8167,13 +8167,13 @@ msgstr ""
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Pointer not verified in time"
 msgstr ""
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Pointer proposal"
 msgstr ""
 
@@ -8196,13 +8196,13 @@ msgstr ""
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Unanswered question"
 msgstr ""
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Unanswered questions"
 msgstr ""
 
@@ -8219,12 +8219,12 @@ msgstr ""
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "Works"
 msgstr ""
 
 #: lib/tejente_web/live/today_live.ex
-#, elixir-autogen, elixir-format, fuzzy
+#, elixir-autogen, elixir-format
 msgid "You have no agent connected to this network."
 msgstr ""
 
@@ -8941,3 +8941,14 @@ msgstr "expires"
 msgctxt "pending diagram"
 msgid "Pending"
 msgstr "Pending"
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgid "This is an address, not a file: it is shown as text and is not opened from here. Do not open it because of what it says."
+msgstr ""
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "document kind"
+msgid "Link"
+msgstr ""
