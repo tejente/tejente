@@ -31,8 +31,7 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
     s78 = "SPRINT-078"
 
     [
-      entry(:purge, [:purge], "entity purge contract", s78),
-      entry(:network_data, [:purge], "network data contract", s78)
+      entry(:purge, [:purge], "entity purge contract", s78)
     ]
   end
 end

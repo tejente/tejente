@@ -44,6 +44,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.EventStoreContract
       use Tejente.Knowledge.Test.Contracts.UsageLogContract
       use Tejente.Knowledge.Test.Contracts.VectorIndexContract
+      use Tejente.Knowledge.Test.Contracts.NetworkDataContract
     end
   end
 end

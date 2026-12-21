@@ -683,13 +683,32 @@ defmodule Tejente.Knowledge.Test.InMemory.NetworkStatus do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.NetworkData do
-  @moduledoc "Empties the transactional state of one network (not its status, areas or actors)."
+  @moduledoc """
+  Empties what a network stores: everything a tenant table holds but its status. The areas and actors of the
+  world stay (they are configuration), and so does the vault, which is not of Knowledge.
+  """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.NetworkData
   alias Tejente.Knowledge.Test.InMemory.Env
 
   @impl true
-  def purge(scope),
-    do: Env.update_net(scope, &%{&1 | db: Env.empty_db(), usage: [], questions: %{}})
+  def purge(scope) do
+    Env.update_net(scope, fn net ->
+      %{
+        net
+        | db: Env.empty_db(),
+          usage: [],
+          ai_usage: [],
+          questions: %{},
+          verdicts: %{},
+          trays: %{},
+          tray_items: %{},
+          # the queue of the trays counts over the events, which start again
+          applied: 0,
+          dropped: MapSet.new(),
+          notes: []
+      }
+    end)
+  end
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.SynonymEmbedder do
