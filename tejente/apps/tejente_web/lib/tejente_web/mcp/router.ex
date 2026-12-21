@@ -289,29 +289,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:pointer, Tools,
-    description:
-      "Pointers: where the live data of a thing is and how an agent gets there. Tejente is the map, not the " <>
-        "system: it keeps no credentials and connects to nothing, so a pointer is an arrow to an entity (the " <>
-        "destination) with a description of what lives there and the instructions an agent follows. Actions: " <>
-        "create (requestId, area, name, description, destination: an entity you see; and the instructions its " <>
-        "kind needs: a system needs mcp {name, source} and tool; an external person contact and skill or procedure; " <>
-        "an external document skill or procedure; a generic entity procedure; a member or a custody document " <>
-        "nothing; also locator, params, accessNote) proposes it: it does not exist for anybody but you and the " <>
-        "owner of the area until the owner approves it with decide, giving its pointer_ id; get (id: the pointer " <>
-        "with the instructions that rule, and the change that waits only if you wrote it or can approve), search " <>
-        "(area/areas, state, name, text; pages of 20, up to 100 with limit, with total and nextCursor), update (requestId, id, " <>
-        "name and description: direct, no approval) and revise (requestId, id and only the instructions that change: " <>
-        "a new revision, pending until the owner approves it with decide, giving its ptrr_ id; the last approved " <>
-        "one rules meanwhile and only one waits at a time). A pointer you cannot see, or whose destination you cannot " <>
-        "see, does not exist for you. Never put secrets or credentials in a pointer: say with which account one gets " <>
-        "in (accessNote), never the password. The contact is personal data. Every call needs action; create, " <>
-        "update, revise, link, unlink, retire and verify need requestId (a new UUID). Only the owner of the area " <>
-        "(or a delegate) links, unlinks and retires: link (id, target: a claim or entity you see, useNote) hangs " <>
-        "it on the pointer so that answers carry it, or changes its note; unlink (id, target) takes it off; " <>
-        "retire (id, reason) removes it from every answer with its links and cannot be undone. verify (id, " <>
-        "outcome ok or broken, reason when broken), for whoever writes in the area, records whether the pointer " <>
-        "still resolves: never use a broken one nor invent its value.",
-    input_schema: Schemas.pointer(),
+    description: Definitions.Pointer.description(),
+    input_schema: Definitions.Pointer.schema(),
     read_only: false,
     destructive: true,
     open_world: false
@@ -357,33 +336,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:skill, Tools,
-    description:
-      "The skill library: packages of instructions and scripts for agents, in an area, with versions its " <>
-        "owner approves. Start with setup (no other argument): it gives you the skill of this network, how to " <>
-        "verify and report it and a line for CLAUDE.md or AGENTS.md; ask your person before installing, and " <>
-        "if they say no call setup with declined true. setup-update (network admin only: requestId, " <>
-        "houseRules, confirm true) replaces the house rules every agent reads: show your person the exact " <>
-        "text first; retire takes a version back. Other actions: publish (area, name, version MAJOR.MINOR.PATCH greater than every one " <>
-        "published, file or text with the package, notes; needs confirm: true, which the person gives in " <>
-        "their agent: ask them first; it creates a pending version, never an active one), list (the " <>
-        "skills of the areas you see, with their latest approved version, owner, level and audience; area, " <>
-        "limit, cursor), get (id, or area and name; with version it reads that one, and a pending " <>
-        "version is downloaded for review only by who published it and by the area owner, with its sha256), " <>
-        "install (area and name, optionally version and channel stable or beta: the package of the latest " <>
-        "approved version, with its sha256; check the hash, read the package, and ask your person before you " <>
-        "install it), report (area, name, version, sha256 of what you received, channel: say which version " <>
-        "you carry; trial true for one you only downloaded to review) and retire (the owner: area, name, " <>
-        "version, reason, requestId; the catalog offers the previous approved version again), archive and " <>
-        "reactivate (the owner, area, name, requestId: archive puts the whole skill away, no longer offered or " <>
-        "followed, keeping every version and the history; reactivate brings it back with its latest approved " <>
-        "version; list with archived true shows the archived ones). Say what you are with agent {kind, has}: " <>
-        "a version that needs what you do not have is not offered to you. When a new " <>
-        "version is approved you get a handoff, a request to weigh: your person decides whether to update. " <>
-        "Required and recommended skills are only followed, never imposed: nothing is blocked for lacking one. " <>
-        "The owner approves or rejects a version with decide (channel stable or beta, level, audience and, for a required skill, deadline), giving its skillv_ id; a version waiting is " <>
-        "in explore to_review. A skill is code that runs on a computer: never publish secrets, and read " <>
-        "what you download before you run it. Every call needs action; publish, retire, archive, reactivate and setup-update need requestId (a new UUID).",
-    input_schema: Schemas.skill(),
+    description: Definitions.Skill.description(),
+    input_schema: Definitions.Skill.schema(),
     read_only: false,
     destructive: false,
     open_world: false

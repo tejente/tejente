@@ -28,9 +28,11 @@ defmodule TejenteWeb.Mcp.Definitions do
     Neighbours,
     Paths,
     Pending,
+    Pointer,
     Propose,
     ReportGap,
     Search,
+    Skill,
     Subscribe,
     Trace,
     UpdateGap,
@@ -68,7 +70,9 @@ defmodule TejenteWeb.Mcp.Definitions do
     handoff: Handoff,
     work: Work,
     entity: Entity,
-    access: Access
+    access: Access,
+    pointer: Pointer,
+    skill: Skill
   }
 
   @doc "The definition module of each tool that has one."
