@@ -31,12 +31,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
     s78 = "SPRINT-078"
 
     [
-      entry(
-        :entities,
-        ~w(add_link count_of_type counts delete delete_type entities_of find_by_external_id find_by_names get get_tombstone get_type links list list_tombstones list_types remove_link remove_links save save_tombstone save_type)a,
-        "entity store contract",
-        s78
-      ),
       entry(:purge, [:purge], "entity purge contract", s78),
       entry(:verdicts, [:get, :save], "answer verdicts contract", s78),
       entry(:ai_usage, ~w(cost_of record total)a, "AI usage contract", s78),

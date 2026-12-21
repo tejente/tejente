@@ -1206,7 +1206,10 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityStore do
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).entities, id)
 
+  # `external_id = NULL` finds nothing in the table
   @impl true
+  def find_by_external_id(_r, _area, _type, nil), do: nil
+
   def find_by_external_id(r, area, type, external_id) do
     Env.db(r).entities
     |> OMap.values()
@@ -1227,8 +1230,21 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityStore do
     do: Enum.count(OMap.values(Env.db(r).entities), &(&1.area == area and &1.type == type))
 
   @impl true
-  def save(tx, entity),
-    do: Env.update_db(tx, &%{&1 | entities: OMap.put(&1.entities, entity.id, entity)})
+  def save(tx, entity) do
+    refuse_taken_identifier!(Env.db(tx), entity)
+    Env.update_db(tx, &%{&1 | entities: OMap.put(&1.entities, entity.id, entity)})
+  end
+
+  # The partial unique index of the table, by the name Postgres gives it in its error.
+  defp refuse_taken_identifier!(_db, %{external_id: nil}), do: :ok
+
+  defp refuse_taken_identifier!(db, entity) do
+    if Enum.any?(OMap.values(db.entities), fn other ->
+         other.id != entity.id and other.area == entity.area and other.type == entity.type and
+           other.external_id == entity.external_id
+       end),
+       do: raise("entities_external_id: the identifier is taken in this area and type")
+  end
 
   @impl true
   def find_by_names(r, keys) do

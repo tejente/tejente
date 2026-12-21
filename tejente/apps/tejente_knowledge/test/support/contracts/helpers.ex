@@ -610,6 +610,47 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     )
   end
 
+  @doc "An entity."
+  def entity(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Entities.Domain.Entity,
+      Keyword.merge(
+        [
+          id: id,
+          area: "projects",
+          type: "client",
+          kind: :generic,
+          name: "Name #{id}",
+          author: "marta",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A type of entity."
+  def entity_type(name, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Entities.Domain.EntityType,
+      Keyword.merge(
+        [area: "projects", name: name, kind: :generic, declared_by: "marta", declared_at: day(1)],
+        fields
+      )
+    )
+  end
+
+  @doc "The tombstone of a deleted entity."
+  def tombstone(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Entities.Domain.EntityTombstone,
+      Keyword.merge(
+        [id: id, type: "client", area: "projects", by: "marta", at: day(2), reason: "gone"],
+        fields
+      )
+    )
+  end
+
   @doc """
   Runs `work` in a transaction that must be refused for `reason`, so that it is discarded. `reason` is the name of
   the unique index: Postgres names it in its error and the double in its message.
