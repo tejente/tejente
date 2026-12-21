@@ -422,6 +422,10 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   @behaviour Tejente.Knowledge.Documents.Domain.FragmentStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # Unlike the table: ids sort here by byte, in Postgres by the collation of the database (`get_many`,
+  # `by_vector_ids`, `claims_of`); the generated ids share a prefix and are lower case, so both agree. A save
+  # again replaces the whole record, where the upsert keeps `document_id`, `version` and `position`, which the
+  # id is made of.
   @impl true
   def list_document(r, document_id) do
     Env.db(r).fragments
@@ -996,6 +1000,8 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   @behaviour Tejente.Knowledge.Skills.Domain.SkillStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A save again replaces the whole record here, while the upsert keeps the columns `kind` of a skill and
+  # `skill_id`, `actor` and `key_id` of an install: the domain never changes them.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).skills, id)
 
@@ -1116,6 +1122,8 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   @behaviour Tejente.Knowledge.Pointers.Domain.PointerStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A revision saved again replaces the whole record, while the upsert keeps its column `pointer_id`, which
+  # the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).pointers, id)
 
@@ -1548,6 +1556,8 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   @behaviour Tejente.Knowledge.Workflows.Domain.WorkflowStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A version saved again replaces the whole record, while the upsert keeps its columns `workflow_id`,
+  # `number` and `area`, which the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).workflows, id)
 
@@ -1614,6 +1624,8 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
 
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A case saved again replaces the whole record, while the upsert keeps its columns `area` and `workflow_id`,
+  # which the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).cases, id)
 
