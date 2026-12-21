@@ -103,3 +103,6 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-21T20:21:45+01:00
 - Branch: sprint/sprint-079-mcp-input-follows-schemas
+- Decisions of the executor: keys no schema declares (`role_id`, `type_name`) stay in `@undeclared_keys` of `ToolKit`
+  (the narrowest option: nothing that was accepted stops being accepted). The values stay global across the
+  converted fields, as before; only the source changed. No product doubt.
