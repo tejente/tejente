@@ -2,9 +2,9 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   @moduledoc """
   work search (request 17, WK4, WK5, W13): the works of the areas the actor sees, newest first, in pages.
 
-  `cmd`: `area` or `areas` (both together are the union), `states`, `assignee` (`"me"` or an actor id), `author`, `priority`, `text` (the words of
-  the title and the description, ignoring case and accents), `due_before`, `link` (the id of what it links
-  to), `phase` (WK23: the works of that phase of a case, the whole name ignoring case and accents),
+  `cmd`: `area` or `areas` (both together are the union), `states`, `assignee` (`"me"` or an actor id),
+  `author`, `priority`, `text` (the words of the title and the description, ignoring case and accents),
+  `due_before`, `link` (the id of what it links to), `phase` (WK23: the works of that phase of a case, the whole name ignoring case and accents),
   `limit` (1–100, default 20) and `cursor`. An area the actor cannot see is `area_not_found`, the same answer
   as for one that does not exist.
 
