@@ -2,7 +2,7 @@
 id: SPRINT-075
 title: "Custody: keep and share a link"
 slug: custody-share-links
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -106,3 +106,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-21T20:53:03+01:00
+- Branch: sprint/sprint-075-custody-share-links
