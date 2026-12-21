@@ -9,7 +9,7 @@ depends_on: [SPRINT-085]
 base_branch: dev
 target_branch: dev
 executor_model: sonnet
-auto_merge: false
+auto_merge: true
 max_fix_rounds: 2
 estimated_size: M
 tags: [ingest, evidence, web]
@@ -64,6 +64,9 @@ Settled while planning:
 - A proposal approved while the import runs still receives citations; a rejected one does not, and the claim is then proposed apart.
 - It applies to every imported document, not only PDFs. Without a page, the citation shows document and version.
 - Consecutive pages of one excerpt are shown together ("pages 4-5").
+
+User:
+- 2026-12-21, later: merge automatically when CI is green (it replaces the review by a person before the merge).
 
 ## Preguntas abiertas
 

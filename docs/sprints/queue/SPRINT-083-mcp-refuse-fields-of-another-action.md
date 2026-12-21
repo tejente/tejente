@@ -9,7 +9,7 @@ depends_on: [SPRINT-081, SPRINT-082]
 base_branch: dev
 target_branch: dev
 executor_model: sonnet
-auto_merge: false
+auto_merge: true
 max_fix_rounds: 2
 estimated_size: M
 tags: [mcp]
@@ -60,11 +60,14 @@ A tool with several actions refuses a field the called action does not use and s
 
 User, 2026-12-21:
 - A field of another action is refused, not ignored, although calls that work today with extra fields will fail.
-- It goes after SPRINT-081, and a person reviews it before the merge.
+- It goes after SPRINT-081.
 
 Settled while planning:
 - `requestId` in a read is accepted: it changes nothing in the answer and agents may send it out of habit.
 - An unknown or missing action keeps its present error; the fields are checked only for a known one.
+
+User:
+- 2026-12-21, later: merge automatically when CI is green (it replaces the review by a person before the merge).
 
 ## Preguntas abiertas
 
@@ -91,7 +94,7 @@ scripts/verify.sh
 
 ## Riesgos y límites
 
-- A field missing from a list would refuse a right call: the audit comes before the check, and that is why a person reviews the PR.
+- A field missing from a list would refuse a right call: the audit comes before the check, and the independent review checks it.
 - Agents that send extra fields start to get an error: say it in the PR so it reaches the release notes.
 - A refusal must not reveal anything about areas or permissions: it depends only on the tool, the action and the field names.
 - What must not be touched under any circumstances: real networks and production.
