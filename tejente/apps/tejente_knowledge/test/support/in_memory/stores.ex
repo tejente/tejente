@@ -876,10 +876,15 @@ defmodule Tejente.Knowledge.Test.InMemory.LexicalIndex do
 
   @impl true
   def alias_questions(scope, claim_id) do
-    for {id, e} <- OMap.entries(Env.db(scope).lexical),
-        e.meta[:claim_id] == claim_id and e.meta[:origin] == :alias,
-        not String.ends_with?(id, "#src") and not String.ends_with?(id, "#none"),
-        do: e.text
+    # by row id, as the table orders them: byte order here, the database collation there
+    for(
+      {id, e} <- OMap.entries(Env.db(scope).lexical),
+      e.meta[:claim_id] == claim_id and e.meta[:origin] == :alias,
+      not String.ends_with?(id, "#src") and not String.ends_with?(id, "#none"),
+      do: {id, e.text}
+    )
+    |> Enum.sort()
+    |> Enum.map(&elem(&1, 1))
   end
 
   @impl true
