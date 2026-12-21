@@ -2,7 +2,7 @@
 id: SPRINT-076
 title: "Contract suite: guard, split and critical stores"
 slug: contract-suite-guard-and-critical-stores
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-21
 depends_on: []
@@ -118,3 +118,5 @@ Report in the PR how long the two contract test files take before and after.
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-21T21:20:48+01:00
+- Branch: sprint/sprint-076-contract-suite-guard-and-critical-stores
