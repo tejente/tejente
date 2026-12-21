@@ -33,12 +33,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
     [
       entry(:purge, [:purge], "entity purge contract", s78),
       entry(:network_data, [:purge], "network data contract", s78),
-      entry(
-        :events,
-        ~w(head read_after recent)a,
-        "the callbacks of the event store still missing",
-        s78
-      ),
       entry(:usage, [:activity], "the callbacks of the usage log still missing", s78),
       entry(
         :vectors,

@@ -41,6 +41,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.AnswerVerdictsContract
       use Tejente.Knowledge.Test.Contracts.AiUsageContract
       use Tejente.Knowledge.Test.Contracts.NetworkStatusContract
+      use Tejente.Knowledge.Test.Contracts.EventStoreContract
     end
   end
 end

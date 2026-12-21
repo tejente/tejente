@@ -61,7 +61,15 @@ defmodule Tejente.Knowledge.Test.InMemory.EventStore do
   alias Tejente.Knowledge.Test.InMemory.Env
 
   @impl true
-  def append(tx, events), do: Env.update_db(tx, &%{&1 | events: &1.events ++ events})
+  def append(tx, events) do
+    # the unique index of (network, id) of the table
+    ids = Enum.map(Env.db(tx).events ++ events, & &1.id)
+
+    if ids != Enum.uniq(ids),
+      do: raise("events_network_id_id_index: the event is already in the log")
+
+    Env.update_db(tx, &%{&1 | events: &1.events ++ events})
+  end
 
   @impl true
   def read(scope, f),
@@ -96,9 +104,10 @@ defmodule Tejente.Knowledge.Test.InMemory.EventStore do
     |> Env.db()
     |> Map.fetch!(:events)
     |> Enum.with_index(1)
+    # of the filter of `read` the adapter applies only the types and the start
     |> Enum.filter(fn {event, _seq} ->
-      matches?(event, f) and (!f[:actor] or event.actor == f.actor) and
-        (f[:agent_made] != true or event.data[:human] != true)
+      matches?(event, Map.take(f, [:types, :from])) and (!f[:actor] or event.actor == f.actor) and
+        (f[:agent_made] != true or not Map.has_key?(event.data, :human))
     end)
     |> Enum.reverse()
     |> Enum.take(limit)

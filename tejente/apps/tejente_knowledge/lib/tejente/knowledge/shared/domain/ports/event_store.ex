@@ -46,8 +46,8 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.EventStore do
 
   @doc """
   The newest events matching the filter (`types`, `from`), newest first, at most `limit`, each with its
-  position (Activity, AC2). The filter is the one of `read`, and `recent` also takes `actor` and
-  `agent_made` (leave out what was marked as a person's from a screen, AC1).
+  position (Activity, AC2). Of the filter of `read` only `types` and `from` apply, and `recent` also takes
+  `actor` and `agent_made` (leave out what was marked as a person's from a screen, AC1).
   """
   @callback recent(Scope.t(), filter(), limit :: pos_integer()) :: [
               %{seq: pos_integer(), event: event()}
