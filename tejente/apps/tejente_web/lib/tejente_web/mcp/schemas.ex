@@ -44,108 +44,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     }
   end
 
-  @doc "One tool, one intention: the light entities of an area (ADR-060). `action` says which; `types` takes `op`."
-  def entity do
-    clearable = fn description ->
-      %{type: "string", maxLength: 200, description: description}
-    end
-
-    obj(
-      %{
-        action: enum(~w(search get create update link unlink merge delete types)),
-        op: enum(~w(list declare retire)),
-        requestId: request_id(),
-        id: id(),
-        area: id(),
-        areas: ids(),
-        type:
-          str(%{
-            description:
-              "The name of a type the owner of the area declared (entity types, op list)."
-          }),
-        name: text(200),
-        aliases: list(text(200), 10),
-        externalId:
-          clearable.(
-            "The id of the entity in its own system; unique per area and type. Empty clears it."
-          ),
-        responsible: clearable.("A member, only as an exception. Empty clears it."),
-        webhookUrl:
-          clearable.(
-            "system types: the address of the system. Needs knowledge.entity.trust. Empty clears it."
-          ),
-        trusted: %{
-          type: "boolean",
-          description: "system types: declared trusted. Needs knowledge.entity.trust."
-        },
-        personKind: enum(~w(member external)),
-        memberId: id(),
-        documentKind: enum(~w(custody external)),
-        documentId: id(),
-        kind: enum(~w(generic system person document)),
-        description: %{type: "string", maxLength: 500},
-        reason: %{
-          type: "string",
-          maxLength: 1000,
-          description:
-            "Why, up to 1000 characters. merge needs it (say why they are the same thing) and so does delete (say why it is deleted)."
-        },
-        target:
-          str(%{
-            description:
-              "link, unlink: the id of the claim, work or gap that hangs on the entity (claim_…, work_…, gap_…)."
-          }),
-        from: str(%{description: "merge: the entity that is absorbed and stops existing."}),
-        into: str(%{description: "merge: the entity that survives and keeps everything."}),
-        dryRun: %{
-          type: "boolean",
-          description:
-            "create: check everything and list similar entities without creating anything."
-        },
-        alias: str(%{description: "search: exact alias."}),
-        text: %{type: "string", maxLength: 200},
-        limit: int(1, 100, %{description: "Default 20."}),
-        cursor: str(%{maxLength: 200})
-      },
-      ["action"]
-    )
-  end
-
-  @doc "One tool, one intention: asking for access to a door area (ADR-069). `action` says which."
-  def access do
-    obj(
-      %{
-        action: enum(~w(request list get cancel revoke)),
-        requestId: request_id(),
-        area:
-          str(%{
-            description:
-              "request: the area you see as a door (the doors of a search or list_areas). list: only this area."
-          }),
-        reason:
-          text(1000)
-          |> Map.put(
-            :description,
-            "request: what you need the access for. revoke: why it is taken back. Never secrets or personal data."
-          ),
-        level:
-          enum(~w(read propose))
-          |> Map.put(:description, "request: read (default) or propose."),
-        until:
-          date()
-          |> Map.put(
-            :description,
-            "request: optional end you ask for, ISO 8601, in the future. The owner may set another."
-          ),
-        id: id(),
-        state: enum(~w(pending approved rejected cancelled expired)),
-        limit: int(1, 100, %{description: "list: default 20."}),
-        cursor: str(%{maxLength: 500})
-      },
-      ["action"]
-    )
-  end
-
   @doc "One tool, one intention: the pointers of an area (ADR-061). `action` says which."
   def pointer do
     clearable = fn max, description ->
@@ -640,10 +538,8 @@ defmodule TejenteWeb.Mcp.Schemas do
   @builders %{
     manage_areas: :manage_areas,
     skill: :skill,
-    entity: :entity,
     pointer: :pointer,
     workflow: :workflow,
-    access: :access,
     member: :member,
     agent_key: :agent_key,
     admin_log: :admin_log,

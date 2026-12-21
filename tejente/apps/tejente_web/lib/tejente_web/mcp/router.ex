@@ -281,24 +281,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:entity, Tools,
-    description:
-      "The light things knowledge hangs on: clients, projects, systems, people, documents. An entity is only " <>
-        "what identifies the thing (name, aliases, an external id in its own system); never personal or " <>
-        "changing data. It lives in one area (whoever cannot see the area does not see it) and has a type the " <>
-        "owner of the area declared. Actions: search (filters area/areas, type, name, alias, externalId, " <>
-        "text; pages of 20, up to 100 with limit, with total and nextCursor), get (with history and what hangs on it: active claims, " <>
-        "open works and open gaps you see), create (area, type, name; " <>
-        "aliases, externalId, responsible, and by the kind of the type webhookUrl and trusted, personKind and " <>
-        "memberId, documentKind and documentId) without approval (it warns with similar entities and takes " <>
-        "dryRun), update, link and unlink (hang a claim, work or gap on the entity: target), merge (from, into, " <>
-        "reason: the owner of the area or an administrator; the absorbed id redirects to the survivor), delete (id, reason: the owner of the area or an administrator; it removes the entity, " <>
-        "the claims that hang only on it and every text derived from them, and cannot be undone), and types (op list, declare, retire: " <>
-        "declaring and retiring belong to the owner of the area; a type with entities is not retired). " <>
-        "trusted and webhookUrl need the permission knowledge.entity.trust, held only by the network " <>
-        "administrator, and changing the type or the address turns trusted off. Never put secrets or " <>
-        "personal data in an entity. Every call needs action; create, update, link, unlink, merge, delete and types " <>
-        "declare or retire need requestId (a new UUID).",
-    input_schema: Schemas.entity(),
+    description: Definitions.Entity.description(),
+    input_schema: Definitions.Entity.schema(),
     read_only: false,
     destructive: true,
     open_world: false
@@ -365,18 +349,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:access, Tools,
-    description:
-      "Ask for access to an area you only see as a door, and follow what you asked. Actions: request " <>
-        "(requestId, area, reason: what for; level read or propose, until optional) asks its owner; list " <>
-        "(state, area; what you asked and were given, and for who decides in an area, what was asked of it); get " <>
-        "(id areq_…: the request, its grant and its history: who asked, who decided, what for, until when and " <>
-        "when it expired or was revoked); cancel (requestId, id: only while pending); revoke (requestId, id, " <>
-        "reason: only who decides in the area takes a grant back). The owner approves or rejects with decide, " <>
-        "giving the areq_ id (approve takes validUntil, so access can be temporary), and the answer reaches you " <>
-        "as a handoff. An area you cannot see does not exist: not_found. An agent asks for its person and uses " <>
-        "the access inside what its key allows. Every call needs action; request, cancel and revoke need " <>
-        "requestId (a new UUID). Never put secrets in a reason.",
-    input_schema: Schemas.access(),
+    description: Definitions.Access.description(),
+    input_schema: Definitions.Access.schema(),
     read_only: false,
     destructive: false,
     open_world: false

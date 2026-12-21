@@ -6,9 +6,11 @@ defmodule TejenteWeb.Mcp.Definitions do
   tools not listed here are still written in those files.
   """
   alias __MODULE__.{
+    Access,
     Custody,
     Decide,
     Dispute,
+    Entity,
     ExpectQuestions,
     Explore,
     GetClaim,
@@ -64,7 +66,9 @@ defmodule TejenteWeb.Mcp.Definitions do
     pending: Pending,
     custody: Custody,
     handoff: Handoff,
-    work: Work
+    work: Work,
+    entity: Entity,
+    access: Access
   }
 
   @doc "The definition module of each tool that has one."
