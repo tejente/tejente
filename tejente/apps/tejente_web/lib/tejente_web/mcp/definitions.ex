@@ -24,6 +24,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     ListImports,
     ListSubscriptions,
     Listen,
+    ManageAreas,
     MoveClaim,
     Neighbours,
     Paths,
@@ -31,6 +32,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     Pointer,
     Propose,
     ReportGap,
+    Role,
     Search,
     Skill,
     Subscribe,
@@ -74,7 +76,9 @@ defmodule TejenteWeb.Mcp.Definitions do
     access: Access,
     pointer: Pointer,
     skill: Skill,
-    workflow: Workflow
+    workflow: Workflow,
+    role: Role,
+    manage_areas: ManageAreas
   }
 
   @doc "The definition module of each tool that has one."

@@ -252,12 +252,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:manage_areas, Tools,
-    description:
-      "Configure the areas of this network, as its admin (create, update, retire). action=list gives the tree, its status, the settings version and the roles (who owns, " <>
-        "stewards or is delegated what, and how many members hold each: 0 holders means nobody " <>
-        "decides). update merges the policy you send over the current one. The area goes in areaId or id. retire needs confirm = area id and only works on an empty area. " <>
-        "update also takes `visibility` (invisible, discoverable or open): what the area shows to whoever has no permission on it. Only the owner of the area (a person holding its owner role) or an admin of the network may set it, it travels alone in the call, a sub-area is never more open than its parent, and the change stays in the history (reason says why).",
-    input_schema: Schemas.manage_areas(),
+    description: Definitions.ManageAreas.description(),
+    input_schema: Definitions.ManageAreas.schema(),
     read_only: false,
     destructive: true,
     idempotent: true,
@@ -329,29 +325,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:role, Tools,
-    description:
-      "The roles of this network and what each may do in each area, as its admin; and why someone sees or " <>
-        "can do something, and what a change would do before applying it. Actions: list " <>
-        "(state filter; pages of 20, up to 100 with limit, with total and nextCursor), get (id: the card, its matrix, " <>
-        "who holds it, the areas it owns and its history), create (requestId, name; optional " <>
-        "description, template admin, member, reader or external_collaborator, and matrix [{area, " <>
-        "level}]), update (requestId, id; name, description, set [{area, level, visibility}] and unset " <>
-        "[{area, what}]), archive (id, reason: keeps the history; refused while somebody holds it or " <>
-        "an area uses it), effective (actorId optional; area optional; limit up to 100 with nextCursor and " <>
-        "total: per area level none/read/propose/write/decide/owner, visibility and why, with the role, " <>
-        "its end date, inheritance and the API key limit; the admin may ask any member, a member only " <>
-        "itself, an agent key also its own key; invisible areas are not named to a non-admin) and " <>
-        "preview (change update_role with id and set/unset, grant_role or revoke_role with actorId and " <>
-        "roles and optional until/reason, or archive_role with id: without applying it, gains, losses and " <>
-        "locks with levels before and after by member and area; admin only). effective and preview read " <>
-        "only, change nothing, emit no events and are audited as admin reads. Levels read, propose, write, " <>
-        "decide, owner each include the ones before; without a level there is no access. Visibility of " <>
-        "an area: invisible, discoverable (today the same as invisible) or open. assign (actorId, roles; " <>
-        "optional until, a future date-time when the role ends, reason, required for role:admin, and " <>
-        "requestId) gives catalog roles to a member without replacing the others, and unassign (actorId, " <>
-        "roles; optional reason and requestId) takes them away; both need a key that may manage members " <>
-        "and an admin, and never leave the network without an admin.",
-    input_schema: Schemas.role(),
+    description: Definitions.Role.description(),
+    input_schema: Definitions.Role.schema(),
     read_only: false,
     destructive: true,
     idempotent: true,
