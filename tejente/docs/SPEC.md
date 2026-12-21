@@ -215,6 +215,9 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **MC19** `whoami` shall suggest starting the listener, without ordering it, to a member who turned the preference on. — `wake_preference_test.exs`, `listen_tool_test.exs` (MC19)
 - **MC20** A key shall hold at most 3 waiting listen requests; the next one is refused.
 - **MC21** The listen token shall only listen: the MCP, the API, the custody links and the web refuse it, and the listen address refuses any other credential.
+- **MC22** Every value an enum of a tool schema advertises, for a field the server turns into an atom, shall be accepted by the tool input; the accepted values and keys shall be derived from the schemas, so a value added to a schema needs no other change. — `schema_values_test.exs` (MC22)
+- **MC23** `explore` with `mode: to_review` shall page the `pointers` and `pointer_revisions` lists by `list` and `cursor`. — `pointer_tools_test.exs` (MC23)
+- **MC24** Every field of a tool schema shall appear in at least one action of its `help` entry, and `help` of `decide` shall list `channel`, `level`, `audience` and `deadline` as optional fields of `approve`. — `help_test.exs` (MC24)
 
 ## External adapters (ADR-026, ADR-027)
 - **AD1** The disk vault shall encrypt every file (AES-256-GCM, per-file key wrapped by the network key), store the same content once, never shorten retention, refuse another key or swapped files, shred on request, and keep refs inside its folder. — `adapters › disk vault ›` (4)
