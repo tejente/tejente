@@ -643,15 +643,35 @@ defmodule Tejente.Knowledge.Test.InMemory.PatternDetector do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.NetworkStatus do
-  @moduledoc "The networks projection of the world: one status per network (default `:active`)."
+  @moduledoc """
+  The networks projection of the world: one status per network (default `:active`). The networks of a world
+  count as recorded from the start, as `Boot` records every network; the table lists as active only those it
+  has a row for.
+  """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus
   alias Tejente.Knowledge.Test.InMemory.Env
 
-  @impl true
-  def status(scope), do: Env.net(scope).status
+  @statuses [:active, :suspended, :deleted]
 
   @impl true
-  def record(scope, status), do: Env.update_net(scope, &%{&1 | status: status})
+  def status(scope) do
+    case Env.net(scope) do
+      nil -> :active
+      net -> net.status
+    end
+  end
+
+  # A network the world does not hold gets an empty one, as the table takes a row for any id.
+  @impl true
+  def record(scope, status) do
+    if status not in @statuses,
+      do: raise("network_status_check: #{inspect(status)} is not a status of a network")
+
+    if is_nil(Env.net(scope)),
+      do: Env.add_network(scope.handle, scope.network_id, %{areas: [], actors: []})
+
+    Env.update_net(scope, &%{&1 | status: status})
+  end
 
   @impl true
   def active_networks(scope) do
