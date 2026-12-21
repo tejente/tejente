@@ -394,8 +394,33 @@ defmodule Tejente.Knowledge.Test.InMemory.AiUsage do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.AiUsage
   alias Tejente.Knowledge.Test.InMemory.Env
 
+  # The check constraints of the table. A key a test seeds nothing for is accepted, though the column
+  # is not null: `ListActivityTest` seeds calls with neither status nor cost source.
+  @checks [
+    kind: {"ai_usage_log_kind", ~w(chat embedding decision)},
+    cost_source: {"ai_usage_log_cost_source", ~w(provider none)},
+    status: {"ai_usage_log_status", ~w(ok error)}
+  ]
+
+  # A call of no network (the instance's own) is only read by the instance report, which is not a
+  # callback: there is no world to put it in, so it is dropped.
   @impl true
-  def record(scope, entry), do: Env.update_net(scope, &%{&1 | ai_usage: &1.ai_usage ++ [entry]})
+  def record(nil, entry), do: check!(entry)
+
+  def record(scope, entry) do
+    :ok = check!(entry)
+    # the column is numeric(18,10)
+    entry = Map.update!(entry, :cost, &Decimal.round(&1, 10))
+    Env.update_net(scope, &%{&1 | ai_usage: &1.ai_usage ++ [entry]})
+  end
+
+  defp check!(entry) do
+    for {key, {constraint, allowed}} <- @checks,
+        Map.has_key?(entry, key) and entry[key] not in allowed,
+        do: raise("#{constraint}: #{inspect(entry[key])} is not one of #{inspect(allowed)}")
+
+    :ok
+  end
 
   @impl true
   def total(scope, %{from: from, to: to} = f) do

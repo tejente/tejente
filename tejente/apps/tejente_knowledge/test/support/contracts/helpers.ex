@@ -651,6 +651,22 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     )
   end
 
+  @doc "A call to a model, as the metering records it."
+  def ai_call(cost, fields \\ []) do
+    Map.merge(
+      %{
+        at: day(10),
+        kind: "chat",
+        operation: "ask",
+        model: "m",
+        cost: Decimal.new(cost),
+        cost_source: "provider",
+        status: "ok"
+      },
+      Map.new(fields)
+    )
+  end
+
   @doc """
   Runs `work` in a transaction that must be refused for `reason`, so that it is discarded. `reason` is the name of
   the unique index: Postgres names it in its error and the double in its message.
