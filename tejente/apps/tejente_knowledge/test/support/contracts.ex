@@ -26,6 +26,10 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.AreaReadsContract
       use Tejente.Knowledge.Test.Contracts.WorkCountContract
       use Tejente.Knowledge.Test.Contracts.TrayStoreContract
+      use Tejente.Knowledge.Test.Contracts.WorkStoreContract
+      use Tejente.Knowledge.Test.Contracts.HandoffStoreContract
+      use Tejente.Knowledge.Test.Contracts.AccessStoreContract
+      use Tejente.Knowledge.Test.Contracts.DocumentStoreContract
     end
   end
 end

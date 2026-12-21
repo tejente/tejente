@@ -1491,13 +1491,23 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessStore do
     )
   end
 
+  # The table holds one open request per person and area (`access_requests_one_open`); a second one fails
+  # the write, and with it the transaction.
   @impl true
-  def save_request(tx, request),
-    do:
-      Env.update_db(
-        tx,
-        &%{&1 | access_requests: OMap.put(&1.access_requests, request.id, request)}
-      )
+  def save_request(tx, request) do
+    open = fn r ->
+      r.state == :pending and r.requester == request.requester and r.area == request.area
+    end
+
+    if open.(request) and Enum.any?(list_requests(tx, %{}), &(&1.id != request.id and open.(&1))),
+      do:
+        raise(ArgumentError, "a second open request of #{request.requester} for #{request.area}")
+
+    Env.update_db(
+      tx,
+      &%{&1 | access_requests: OMap.put(&1.access_requests, request.id, request)}
+    )
+  end
 
   @impl true
   def get_grant(r, id), do: OMap.get(Env.db(r).access_grants, id)

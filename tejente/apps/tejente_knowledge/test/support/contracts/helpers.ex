@@ -318,4 +318,101 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
       Keyword.merge([type: type, id: id, since: day(1), urgency: :normal], fields)
     )
   end
+
+  @doc """
+  The term with every date as microseconds since the epoch: a column keeps microseconds, so the same instant
+  comes back as `~U[...00.000000Z]`, which is not `==` to `~U[...00Z]`.
+  """
+  def same_instants(%DateTime{} = at), do: DateTime.to_unix(at, :microsecond)
+
+  def same_instants(%_{} = struct),
+    do: struct |> Map.from_struct() |> same_instants() |> then(&{struct.__struct__, &1})
+
+  def same_instants(map) when is_map(map),
+    do: Map.new(map, fn {k, v} -> {k, same_instants(v)} end)
+
+  def same_instants(list) when is_list(list), do: Enum.map(list, &same_instants/1)
+  def same_instants(other), do: other
+
+  @doc "A work."
+  def work(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Work.Domain.Work,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          title: id,
+          author: "marta",
+          created_at: day(1),
+          updated_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A handoff."
+  def handoff(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Handoffs.Domain.Handoff,
+      Keyword.merge(
+        [
+          id: id,
+          sender: "marta",
+          to: "ana",
+          anchor: "claim_1",
+          area: "regulations",
+          created_at: day(1),
+          expires_at: day(20)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "An access request."
+  def access_request(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.AccessRequests.Domain.AccessRequest,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          requester: "pedro",
+          reason: "I need it",
+          level: :read,
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "An access grant."
+  def access_grant(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.AccessRequests.Domain.AccessGrant,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          beneficiary: "pedro",
+          level: :read,
+          granted_by: "luis",
+          granted_at: day(2),
+          request: "request_1"
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A document in custody."
+  def document(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Documents.Domain.Document,
+      Keyword.merge([id: id, area: "regulations", title: id, depositor: "marta"], fields)
+    )
+  end
 end

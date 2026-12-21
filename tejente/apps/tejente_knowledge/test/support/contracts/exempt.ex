@@ -33,15 +33,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
     s78 = "SPRINT-078"
 
     [
-      entry(:work, ~w(get get_many list)a, "work store contract", s76),
-      entry(:handoffs, ~w(delete get list save)a, "handoff store contract", s76),
-      entry(
-        :access_requests,
-        ~w(get_grant get_request list_grants list_requests save_grant save_request)a,
-        "access store contract",
-        s76
-      ),
-      entry(:documents, ~w(get get_many list save)a, "document store contract", s76),
       entry(
         :access,
         ~w(actors can_audit? can_decide? can_see? door? level resolve role?)a,
