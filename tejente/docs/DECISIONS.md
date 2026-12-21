@@ -2921,3 +2921,27 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - Rolling back to a release without this code is not safe once a document has been written with it: the store
   decodes a document with `struct!`, so the new `description` key raises on those rows in the older release (the
   `link` mark inside a version is harmless). Roll forward, or restore the rows, instead of rolling back.
+
+## ADR-095: A guard keeps the store contract suite complete
+
+- **Date:** 2026-12-21
+- **Status:** Accepted (2026-12-21), by the sprint SPRINT-076; completes ADR-020
+- **Context:** The contract suite (ADR-020) checks that the in-memory doubles behave as the Ecto adapters, but
+  nothing said which port methods it covers. Pending trays, work, handoffs, access requests, documents and
+  access control had a double and no contract, and a double drifted before (ADR-047, `AccessControl`).
+
+### Decision
+
+- **One suite, split by port.** `test/support/contracts/` holds one module per port or small group; the
+  adapter test files `use` them. Test names do not change.
+- **A guard test** (`contract_coverage_test.exs`) reads `behaviour_info(:callbacks)` of every port of
+  `Stores.postgres()`, plus `AccessControl` and `AreaRegistry`, and the calls of the suite (`a.d.<port>.<fun>`,
+  also through a variable bound to the port). It fails on a callback neither called nor exempt, and on an
+  exempt entry that is covered, unknown or without a reason. The exempt list lives next to it.
+- **Exempt for good:** `clock`, `closing` and `destinations` are not data stores. **Exempt as pending:** what
+  SPRINT-077 and SPRINT-078 cover, naming the sprint; each one removes its entries when it adds the contract.
+- **A contract asserts what the port documents:** results, filters, order where documented, replace on save,
+  rollback and isolation between networks. Row locks stay in the PostgreSQL-only tests.
+- **Ecto is the reference.** On a divergence the double is fixed; a comment stays where a double must differ.
+- **`AccessControl` and `AreaRegistry`** are compared with `ConfigAccessControl` and `ConfigAreaRegistry`
+  built from the same network configuration.
