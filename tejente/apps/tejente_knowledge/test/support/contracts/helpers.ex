@@ -589,6 +589,27 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     )
   end
 
+  @doc "A fragment of one version of a document."
+  def fragment(document_id, version, position, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Documents.Domain.Fragment,
+      Keyword.merge(
+        [
+          id: "#{document_id}:v#{version}:#{position}",
+          document_id: document_id,
+          version: version,
+          version_sha256: "sha-#{version}",
+          position: position,
+          area: "regulations",
+          text: "Segment #{position}",
+          text_hash: "hash-#{position}",
+          vector_id: "vec-#{position}"
+        ],
+        fields
+      )
+    )
+  end
+
   @doc """
   Runs `work` in a transaction that must be refused, whatever the adapter raises (a table raises a
   `Postgrex.Error` or the adapter a `DomainError`), so that the transaction is discarded.

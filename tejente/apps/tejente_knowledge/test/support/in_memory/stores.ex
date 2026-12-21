@@ -435,6 +435,8 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
     do: r |> list_document(document_id) |> Enum.filter(&(&1.version == version))
 
   @impl true
+  # unlike the table (`vector_id` is not null), a fragment with no vector id is accepted here: `Fragment.build`,
+  # which every stored fragment comes from, always sets one
   def save_all(tx, fragments) do
     Env.update_db(tx, fn db ->
       %{db | fragments: Enum.reduce(fragments, db.fragments, &OMap.put(&2, &1.id, &1))}
@@ -442,7 +444,12 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   end
 
   @impl true
-  def get_many(r, ids), do: Enum.flat_map(ids, &List.wrap(OMap.get(Env.db(r).fragments, &1)))
+  def get_many(r, ids) do
+    ids
+    |> Enum.uniq()
+    |> Enum.flat_map(&List.wrap(OMap.get(Env.db(r).fragments, &1)))
+    |> Enum.sort_by(&{&1.document_id, &1.version, &1.position})
+  end
 
   @impl true
   def by_vector_ids(r, vector_ids) do
@@ -462,12 +469,12 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   @impl true
   def linked(r, claim_id) do
     ids = for {c, f} <- Env.db(r).fragment_links, c == claim_id, do: f
-    r |> get_many(ids) |> Enum.sort_by(&{&1.document_id, &1.version, &1.position})
+    get_many(r, ids)
   end
 
   @impl true
   def claims_of(r, fragment_ids) do
-    for {c, f} <- Env.db(r).fragment_links, f in fragment_ids, reduce: %{} do
+    for {c, f} <- Enum.sort(Env.db(r).fragment_links), f in fragment_ids, reduce: %{} do
       acc -> Map.update(acc, f, [c], &(&1 ++ [c]))
     end
   end

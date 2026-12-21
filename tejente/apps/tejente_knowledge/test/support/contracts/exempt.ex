@@ -33,12 +33,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
 
     [
       entry(
-        :fragments,
-        ~w(by_vector_ids claims_of delete_document get_many link linked list_document list_version save_all)a,
-        "fragment store contract",
-        s77
-      ),
-      entry(
         :entities,
         ~w(add_link count_of_type counts delete delete_type entities_of find_by_external_id find_by_names get get_tombstone get_type links list list_tombstones list_types remove_link remove_links save save_tombstone save_type)a,
         "entity store contract",
