@@ -2,7 +2,7 @@
 id: SPRINT-080
 title: "MCP: one module per tool, reading and writing"
 slug: mcp-one-module-per-tool-reading-writing
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-079, SPRINT-075]
@@ -114,3 +114,5 @@ scripts/verify.sh
 - Pre-existing, left as it is: `whoami` accepts unknown arguments, unlike the other tools.
 - Two phrases remain in the old files because other tools say the same: "The nextCursor of the previous
   page." (`schemas.ex`) and "Pass nextCursor as cursor for the next page." (`pending` in `catalog.ex`).
+- PR: https://github.com/tejente/tejente/pull/28
+- End: 2026-12-22T00:38:34+01:00
