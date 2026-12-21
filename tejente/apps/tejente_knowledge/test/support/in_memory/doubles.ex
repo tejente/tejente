@@ -347,6 +347,9 @@ defmodule Tejente.Knowledge.Test.InMemory.UsageLog do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.UsageLog
   alias Tejente.Knowledge.Test.InMemory.Env
 
+  # A record made inside a transaction stays here when it fails; the table rolls it back, though callers
+  # record outside transactions. An activity position is the place in the log of the network, not the
+  # sequence of the instance.
   @impl true
   def record(scope, entry), do: Env.update_net(scope, &%{&1 | usage: &1.usage ++ [entry]})
 
@@ -367,8 +370,8 @@ defmodule Tejente.Knowledge.Test.InMemory.UsageLog do
     |> entries()
     |> Enum.with_index(1)
     |> Enum.filter(fn {e, _seq} ->
-      DateTime.compare(e.at, from) != :lt and (!f[:actor] or e.actor == f.actor) and
-        (f[:agent_made] != true or e[:human] != true)
+      DateTime.compare(e.at, from) != :lt and (!f[:actor] or e[:actor] == f.actor) and
+        (f[:agent_made] != true or not Map.has_key?(e, :human))
     end)
     |> Enum.reverse()
     |> Enum.take(limit)
@@ -394,8 +397,34 @@ defmodule Tejente.Knowledge.Test.InMemory.AiUsage do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.AiUsage
   alias Tejente.Knowledge.Test.InMemory.Env
 
+  # The check constraints of the table. A key a test seeds nothing for is accepted, though the column
+  # is not null: `ListActivityTest` seeds calls with neither status nor cost source.
+  @checks [
+    kind: {"ai_usage_log_kind", ~w(chat embedding decision)},
+    cost_source: {"ai_usage_log_cost_source", ~w(provider none)},
+    status: {"ai_usage_log_status", ~w(ok error)}
+  ]
+
+  # As the usage log, a record inside a failed transaction stays here.
+  # A call of no network (the instance's own) is only read by the instance report, which is not a
+  # callback: there is no world to put it in, so it is dropped.
   @impl true
-  def record(scope, entry), do: Env.update_net(scope, &%{&1 | ai_usage: &1.ai_usage ++ [entry]})
+  def record(nil, entry), do: check!(entry)
+
+  def record(scope, entry) do
+    :ok = check!(entry)
+    # the column is numeric(18,10)
+    entry = Map.update!(entry, :cost, &Decimal.round(&1, 10))
+    Env.update_net(scope, &%{&1 | ai_usage: &1.ai_usage ++ [entry]})
+  end
+
+  defp check!(entry) do
+    for {key, {constraint, allowed}} <- @checks,
+        Map.has_key?(entry, key) and entry[key] not in allowed,
+        do: raise("#{constraint}: #{inspect(entry[key])} is not one of #{inspect(allowed)}")
+
+    :ok
+  end
 
   @impl true
   def total(scope, %{from: from, to: to} = f) do
@@ -454,7 +483,8 @@ defmodule Tejente.Knowledge.Test.InMemory.AnswerVerdicts do
         &put_in(
           &1,
           [:verdicts, {question_hash, claim, version, model}],
-          Map.take(verdict, [:score, :confidence])
+          # the columns are floats
+          %{score: verdict.score / 1, confidence: verdict.confidence / 1}
         )
       )
 end
@@ -617,16 +647,37 @@ defmodule Tejente.Knowledge.Test.InMemory.PatternDetector do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.NetworkStatus do
-  @moduledoc "The networks projection of the world: one status per network (default `:active`)."
+  @moduledoc """
+  The networks projection of the world: one status per network (default `:active`). The networks of a world
+  count as recorded from the start, as `Boot` records every network; the table lists as active only those it
+  has a row for.
+  """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus
   alias Tejente.Knowledge.Test.InMemory.Env
 
-  @impl true
-  def status(scope), do: Env.net(scope).status
+  @statuses [:active, :suspended, :deleted]
 
   @impl true
-  def record(scope, status), do: Env.update_net(scope, &%{&1 | status: status})
+  def status(scope) do
+    case Env.net(scope) do
+      nil -> :active
+      net -> net.status
+    end
+  end
 
+  # A network the world does not hold gets an empty one, as the table takes a row for any id.
+  @impl true
+  def record(scope, status) do
+    if status not in @statuses,
+      do: raise("network_status_check: #{inspect(status)} is not a status of a network")
+
+    if is_nil(Env.net(scope)),
+      do: Env.add_network(scope.handle, scope.network_id, %{areas: [], actors: []})
+
+    Env.update_net(scope, &%{&1 | status: status})
+  end
+
+  # sorted by bytes here, by the database collation in the table: the same for generated ids
   @impl true
   def active_networks(scope) do
     Env.get(scope.handle, fn s ->
@@ -637,13 +688,32 @@ defmodule Tejente.Knowledge.Test.InMemory.NetworkStatus do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.NetworkData do
-  @moduledoc "Empties the transactional state of one network (not its status, areas or actors)."
+  @moduledoc """
+  Empties what a network stores: everything a tenant table holds but its status. The areas and actors of the
+  world stay (they are configuration), and so does the vault, which is not of Knowledge.
+  """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.NetworkData
   alias Tejente.Knowledge.Test.InMemory.Env
 
   @impl true
-  def purge(scope),
-    do: Env.update_net(scope, &%{&1 | db: Env.empty_db(), usage: [], questions: %{}})
+  def purge(scope) do
+    Env.update_net(scope, fn net ->
+      %{
+        net
+        | db: Env.empty_db(),
+          usage: [],
+          ai_usage: [],
+          questions: %{},
+          verdicts: %{},
+          trays: %{},
+          tray_items: %{},
+          # the queue of the trays counts over the events, which start again
+          applied: 0,
+          dropped: MapSet.new(),
+          notes: []
+      }
+    end)
+  end
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.SynonymEmbedder do

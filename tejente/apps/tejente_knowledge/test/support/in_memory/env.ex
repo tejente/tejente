@@ -98,7 +98,9 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       idempotency: %{},
       guides: [],
       outbox: [],
-      claim_states: []
+      claim_states: [],
+      # what a failed transaction puts back outside the db (see `EntityPurge`)
+      undo: []
     }
   end
 

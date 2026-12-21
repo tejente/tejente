@@ -36,6 +36,16 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.WorkflowStoreContract
       use Tejente.Knowledge.Test.Contracts.CaseStoreContract
       use Tejente.Knowledge.Test.Contracts.FragmentStoreContract
+      use Tejente.Knowledge.Test.Contracts.EntityStoreContract
+      use Tejente.Knowledge.Test.Contracts.SubscriptionStoreContract
+      use Tejente.Knowledge.Test.Contracts.AnswerVerdictsContract
+      use Tejente.Knowledge.Test.Contracts.AiUsageContract
+      use Tejente.Knowledge.Test.Contracts.NetworkStatusContract
+      use Tejente.Knowledge.Test.Contracts.EventStoreContract
+      use Tejente.Knowledge.Test.Contracts.UsageLogContract
+      use Tejente.Knowledge.Test.Contracts.VectorIndexContract
+      use Tejente.Knowledge.Test.Contracts.NetworkDataContract
+      use Tejente.Knowledge.Test.Contracts.EntityPurgeContract
     end
   end
 end

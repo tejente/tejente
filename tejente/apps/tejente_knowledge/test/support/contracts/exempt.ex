@@ -2,8 +2,8 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
   @moduledoc """
   The callbacks the contract suite does not call, each with its reason (CT1, CT4, ADR-095).
 
-  `good` entries are not data stores and stay. `pending` entries name the sprint that covers them and remove
-  them in the commit that adds the contract: the guard fails on an entry the suite already covers.
+  `good` entries are not data stores and stay. `pending` entries, none now, would name the sprint that covers
+  them and leave in the commit that adds the contract: the guard fails on an entry the suite already covers.
   """
 
   defp entry(port, funs, reason, pending \\ nil),
@@ -27,40 +27,5 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
     ]
   end
 
-  def pending do
-    s78 = "SPRINT-078"
-
-    [
-      entry(
-        :entities,
-        ~w(add_link count_of_type counts delete delete_type entities_of find_by_external_id find_by_names get get_tombstone get_type links list list_tombstones list_types remove_link remove_links save save_tombstone save_type)a,
-        "entity store contract",
-        s78
-      ),
-      entry(:purge, [:purge], "entity purge contract", s78),
-      entry(:verdicts, [:get, :save], "answer verdicts contract", s78),
-      entry(:ai_usage, ~w(cost_of record total)a, "AI usage contract", s78),
-      entry(:network_status, ~w(active_networks record status)a, "network status contract", s78),
-      entry(:network_data, [:purge], "network data contract", s78),
-      entry(
-        :events,
-        ~w(head read_after recent)a,
-        "the callbacks of the event store still missing",
-        s78
-      ),
-      entry(:usage, [:activity], "the callbacks of the usage log still missing", s78),
-      entry(
-        :vectors,
-        ~w(indexed remove_aliases set_area)a,
-        "the callbacks of the vector index still missing",
-        s78
-      ),
-      entry(
-        :lexical,
-        ~w(alias_questions alias_version remove_aliases set_area)a,
-        "the callbacks of the lexical index still missing",
-        s78
-      )
-    ]
-  end
+  def pending, do: []
 end
