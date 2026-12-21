@@ -2,7 +2,7 @@
 id: SPRINT-075
 title: "Custody: keep and share a link"
 slug: custody-share-links
-status: running
+status: done
 priority: 50
 created_at: 2026-12-20
 depends_on: [SPRINT-071]
@@ -121,3 +121,5 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-21T20:53:03+01:00
 - Branch: sprint/sprint-075-custody-share-links
+- PR: https://github.com/tejente/tejente/pull/23
+- End: 2026-12-21T21:06:32+01:00
