@@ -454,7 +454,8 @@ defmodule Tejente.Knowledge.Test.InMemory.AnswerVerdicts do
         &put_in(
           &1,
           [:verdicts, {question_hash, claim, version, model}],
-          Map.take(verdict, [:score, :confidence])
+          # the columns are floats
+          %{score: verdict.score / 1, confidence: verdict.confidence / 1}
         )
       )
 end

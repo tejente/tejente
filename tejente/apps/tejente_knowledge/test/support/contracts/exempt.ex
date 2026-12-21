@@ -32,7 +32,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
 
     [
       entry(:purge, [:purge], "entity purge contract", s78),
-      entry(:verdicts, [:get, :save], "answer verdicts contract", s78),
       entry(:ai_usage, ~w(cost_of record total)a, "AI usage contract", s78),
       entry(:network_status, ~w(active_networks record status)a, "network status contract", s78),
       entry(:network_data, [:purge], "network data contract", s78),

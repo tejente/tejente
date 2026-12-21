@@ -38,6 +38,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.FragmentStoreContract
       use Tejente.Knowledge.Test.Contracts.EntityStoreContract
       use Tejente.Knowledge.Test.Contracts.SubscriptionStoreContract
+      use Tejente.Knowledge.Test.Contracts.AnswerVerdictsContract
     end
   end
 end
