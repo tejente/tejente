@@ -406,91 +406,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
-  def handoff do
-    obj(
-      %{
-        action: enum(~w(send inbox reply ack)),
-        requestId: request_id(),
-        to: str(%{description: "send: role:<slug>, a member name, actorId or e-mail."}),
-        agent: str(%{maxLength: 80}),
-        claimId: id(),
-        documentId: id(),
-        gapId: id(),
-        workId: id(),
-        area: id(),
-        text: %{type: "string", minLength: 1, maxLength: 2000},
-        handoffId: id(),
-        supersedes:
-          str(%{
-            description:
-              "send: handoffId of your own earlier handoff, to the same recipient about the same " <>
-                "thing and not yet acknowledged, that this one replaces."
-          }),
-        done: bool(),
-        expiresInDays: int(1, 90),
-        pendingOnly: bool(),
-        limit: int(1, 100, %{description: "inbox: default 20."}),
-        cursor:
-          Map.put(
-            str(%{maxLength: 500}),
-            :description,
-            "inbox: the nextCursor of the previous page."
-          )
-      },
-      ["action"]
-    )
-  end
-
-  @doc "One tool, one intention: keep and share files (ADR-043). `action` says which."
-  def custody do
-    obj(
-      %{
-        action: enum(~w(deposit list get share retire)),
-        requestId: request_id(),
-        documentId: id(),
-        area: id(),
-        title: str(),
-        tags: tags(),
-        text: %{type: "string", description: "deposit: the content of a text file."},
-        url:
-          str(%{
-            maxLength: 2000,
-            description:
-              "deposit: a web or application address to share instead of text or file " <>
-                "(https, http or an application link such as obsidian://). The server never opens it. " <>
-                "Never put a password, key or token in it."
-          }),
-        description:
-          Map.put(
-            text(2000),
-            :description,
-            "deposit: what the document or link is and why it is kept."
-          ),
-        file: file(),
-        name: str(%{description: "deposit: the file name, e.g. plan.md."}),
-        # the maximum is the installation's: `PublishedSchema` adds it, the use case refuses
-        size: %{type: "integer", minimum: 1},
-        sha256: str(%{pattern: "^sha256:[0-9a-f]{64}$"}),
-        version: int(1, 1_000_000),
-        shareWith:
-          list(str(), 50)
-          |> Map.put(
-            :description,
-            "Recipients: role:<slug>, a member name or actorId (see member list), or a member's e-mail."
-          ),
-        unshare: list(str(), 50),
-        shareUntil: date(),
-        retainUntil: date(),
-        sharedWithMe: bool(),
-        since: date(),
-        tag: str(%{maxLength: 50}),
-        limit: int(1, 100, %{description: "list: default 20."}),
-        cursor: id()
-      },
-      ["action"]
-    )
-  end
-
   def manage_areas do
     obj(
       %{
@@ -802,8 +717,6 @@ defmodule TejenteWeb.Mcp.Schemas do
   # error a model reads and the contract it was given cannot drift apart.
   @builders %{
     manage_areas: :manage_areas,
-    custody: :custody,
-    handoff: :handoff,
     work: :work,
     skill: :skill,
     entity: :entity,
