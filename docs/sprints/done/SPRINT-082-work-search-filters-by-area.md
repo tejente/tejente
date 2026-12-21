@@ -2,7 +2,7 @@
 id: SPRINT-082
 title: work search filters by area
 slug: work-search-filters-by-area
-status: running
+status: done
 priority: 70
 created_at: 2026-12-21
 depends_on: []
@@ -100,3 +100,5 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-21T22:53:18+01:00
 - Branch: sprint/sprint-082-work-search-filters-by-area
+- PR: https://github.com/tejente/tejente/pull/26
+- End: 2026-12-21T23:07:56+01:00
