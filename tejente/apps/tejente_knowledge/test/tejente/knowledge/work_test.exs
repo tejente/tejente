@@ -387,6 +387,41 @@ defmodule Tejente.Knowledge.WorkTest do
       assert ids.(%{text: "nada de esto"}) == []
     end
 
+    test "WK4 area alone filters, and total counts only the works of that area" do
+      w = world()
+      a = create!(w, "pedro")
+      _other = create!(w, "pedro", %{area: "building-solutions"})
+
+      assert %{total: 1, works: [%{id: ^a}]} = search(w, "pedro", %{area: "projects"})
+    end
+
+    test "WK4 area and areas together are the union, with no work repeated" do
+      w = world()
+      a = create!(w, "marta")
+      b = create!(w, "marta", %{area: "building-solutions"})
+      _other = create!(w, "marta", %{area: "regulations"})
+
+      found = search(w, "marta", %{area: "projects", areas: ["projects", "building-solutions"]})
+
+      assert found.total == 2
+      assert Enum.sort(Enum.map(found.works, & &1.id)) == Enum.sort([a, b])
+
+      found = search(w, "marta", %{area: "building-solutions", areas: ["projects"]})
+      assert Enum.sort(Enum.map(found.works, & &1.id)) == Enum.sort([a, b])
+    end
+
+    test "WK4 an area that does not exist and one the actor does not see are the same area_not_found" do
+      w = hidden_world()
+      create!(w, "marta")
+
+      for area <- ["projects", "nowhere"] do
+        message = "Area #{area} not found"
+
+        assert {:error, %{code: :area_not_found, message: ^message}} =
+                 Search.run(w.d, "pedro", %{area: area})
+      end
+    end
+
     test "WK4 filters by due date" do
       w = world()
       soon = create!(w, "pedro", %{due_at: "2026-12-20T00:00:00Z"})
