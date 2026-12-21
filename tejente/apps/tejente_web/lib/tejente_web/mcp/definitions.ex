@@ -37,7 +37,8 @@ defmodule TejenteWeb.Mcp.Definitions do
     Trace,
     UpdateGap,
     Whoami,
-    Work
+    Work,
+    Workflow
   }
 
   @modules %{
@@ -72,7 +73,8 @@ defmodule TejenteWeb.Mcp.Definitions do
     entity: Entity,
     access: Access,
     pointer: Pointer,
-    skill: Skill
+    skill: Skill,
+    workflow: Workflow
   }
 
   @doc "The definition module of each tool that has one."
