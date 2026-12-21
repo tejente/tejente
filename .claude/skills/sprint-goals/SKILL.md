@@ -63,6 +63,18 @@ back to these defaults):
 - Before the first commit, check that `git config --get core.hooksPath` prints
   `.githooks`; if not, run `git config core.hooksPath .githooks`. The hook runs
   the same commitlint as CI: fix the subject, never use `--no-verify`.
+- Before opening every PR, run commitlint locally on the PR title (the hook only
+  checks commit subjects, and CI checks the title: a title that fails there is
+  not fixed by editing it, only a new push or a new run re-reads it). The
+  description after the colon is all lowercase, so acronyms such as `MCP` or
+  `API` are written `mcp`, `api` (rule `subject-case`):
+
+  ```bash
+  printf '%s' "<the PR title>" \
+    | npx -y -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint
+  ```
+
+  Open the PR only when it prints no problems; paste that output as evidence.
 - When a product decision is unresolved, do not invent it: see "Doubts".
 - The preflight (`sprint_goals.py preflight`) is the source of truth about the
   working tree: it blocks the wrong branch, tracked changes and untracked files
