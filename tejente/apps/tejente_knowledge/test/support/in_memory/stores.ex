@@ -335,8 +335,10 @@ defmodule Tejente.Knowledge.Test.InMemory.SubscriptionStore do
   def find_same(r, recipient, target),
     do: r |> all() |> Enum.find(&(&1.recipient == recipient and key(&1.target) == key(target)))
 
+  # what `target_key` holds in the table: an absent tag is the same as a nil one
+  defp key(%{claim: claim}), do: {:claim, claim}
   defp key(%{query: q} = t), do: {:query, q, t[:areas] || []}
-  defp key(t), do: t
+  defp key(%{area: area} = t), do: {:area, area, t[:tag]}
 
   @impl true
   def save(tx, sub),
