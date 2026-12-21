@@ -2,379 +2,11 @@ defmodule TejenteWeb.Mcp.Schemas do
   @moduledoc """
   JSON Schemas of the tools (`tools/0` names them): closed objects
   (no actor, no state, no unknown field, MC2), mandatory `requestId` on writes.
+  A tool with a module in `Definitions` (ADR-096) has its schema there; the others are written here.
   """
 
-  # `required` travels inside `anyOf` (ADR-049): the client validates it, and phantom_mcp — which reads
-  # only a plain `required` — leaves the message to us, so the error can say how to send the field.
-  def obj(properties, required \\ []) do
-    schema = %{type: "object", properties: properties, additionalProperties: false}
-    if required == [], do: schema, else: Map.put(schema, :anyOf, [%{required: required}])
-  end
-
-  defp str(extra \\ %{}), do: Map.merge(%{type: "string", minLength: 1, maxLength: 200}, extra)
-  defp text(max), do: %{type: "string", minLength: 1, maxLength: max}
-  defp date, do: %{type: "string", format: "date-time"}
-  defp bool, do: %{type: "boolean"}
-
-  defp int(min, max, extra \\ %{}),
-    do: Map.merge(%{type: "integer", minimum: min, maximum: max}, extra)
-
-  # The allowed values travel inside `anyOf`, for the same reason as `required`: phantom_mcp reads only
-  # a plain `enum`, so the message with the allowed values and the way out is ours (ADR-049).
-  defp enum(values), do: %{type: "string", anyOf: [%{enum: values}]}
-  defp list(item, max), do: %{type: "array", items: item, maxItems: max}
-  defp id, do: str()
-  defp ids(max \\ 50), do: list(id(), max)
-  defp tags, do: list(str(%{maxLength: 50}), 20)
-  defp scope, do: obj(%{country: %{type: "string"}, language: %{type: "string"}})
-  defp visibility, do: %{type: "string", pattern: "^(public|internal|role:[a-z0-9][a-z0-9-]*)$"}
-
-  @claim_types ~w(fact rule decision definition procedure pointer)
-
-  def request_id,
-    do: %{
-      type: "string",
-      minLength: 8,
-      maxLength: 200,
-      description:
-        "A new unique value (e.g. a UUID) per intended action. Send the same one to retry."
-    }
-
-  defp file,
-    do:
-      obj(
-        %{
-          name: str(),
-          mediaType: str(),
-          content: %{type: "string", description: "Base64 of the file."}
-        },
-        ["name", "mediaType", "content"]
-      )
-
-  defp target do
-    %{
-      oneOf: [
-        obj(%{claim: id()}, ["claim"]),
-        obj(%{area: id(), tag: str(%{maxLength: 50})}, ["area"]),
-        obj(%{query: text(2000), areas: ids()}, ["query"])
-      ]
-    }
-  end
-
-  def list_areas,
-    do:
-      obj(%{
-        action: diagram_action(),
-        language: diagram_language(),
-        root: id(),
-        depth: int(0, 10, %{description: "Levels of sub-areas. Default 1."}),
-        includePolicy: bool()
-      })
-
-  defp diagram_action,
-    do:
-      Map.put(
-        enum(~w(diagram)),
-        :description,
-        "diagram: answer a picture (PNG) and a url that draws it again for 5 minutes."
-      )
-
-  defp diagram_language,
-    do:
-      Map.put(
-        enum(~w(en es)),
-        :description,
-        "diagram only: the language of the labels. Default en; what people wrote is not translated."
-      )
-
-  def explore,
-    do:
-      obj(
-        %{
-          mode: enum(~w(answerable likely_gaps popular for_me to_review)),
-          areas: ids(),
-          context: %{type: "string", maxLength: 500},
-          limit: int(1, 100, %{description: "Default 5. At most 20; 100 in to_review."}),
-          list:
-            Map.put(
-              enum(
-                ~w(proposals disputes gaps predicted skill_versions pointers pointer_revisions access)
-              ),
-              :description,
-              "to_review only: the list to page through. Default proposals."
-            ),
-          cursor:
-            Map.put(
-              text(200),
-              :description,
-              "to_review only: the `nextCursor` of that list from the previous page."
-            )
-        },
-        ["mode"]
-      )
-
-  def search,
-    do:
-      obj(
-        %{
-          question: text(2000),
-          areas: ids(),
-          scope: scope(),
-          states: list(enum(~w(active suspect disputed expired historical)), 5),
-          includeHistorical: bool(),
-          limit: int(1, 50, %{description: "Default 10."})
-        },
-        ["question"]
-      )
-
-  def list_claims do
-    obj(%{
-      area: id(),
-      states: list(enum(~w(active suspect disputed expired historical archived)), 6),
-      claimType: enum(@claim_types),
-      tag: str(%{maxLength: 50}),
-      keywords:
-        list(str(%{maxLength: 50}), 10)
-        |> Map.put(
-          :description,
-          "Literal words; each one must appear in the text or the tags (case and accents ignored)."
-        ),
-      from: date(),
-      until: date(),
-      limit: int(1, 100, %{description: "Default 20."}),
-      cursor: id()
-    })
-  end
-
-  def trace,
-    do:
-      obj(
-        %{
-          id: id(),
-          direction: enum(~w(up down both)),
-          depth: int(1, 10),
-          types: list(enum(~w(depends_on uses applies translates)), 4)
-        },
-        ["id"]
-      )
-
-  def neighbours,
-    do:
-      obj(
-        %{
-          id: id(),
-          limit: int(1, 3, %{description: "Claims shown on each side. Default 3."})
-        },
-        ["id"]
-      )
-
-  def paths,
-    do:
-      obj(
-        %{
-          from: id(),
-          to: id(),
-          depth: int(1, 10, %{description: "Longest path to look for, in links. Default 10."})
-        },
-        ["from", "to"]
-      )
-
-  def history,
-    do:
-      obj(%{
-        id: id(),
-        area: id(),
-        at: date(),
-        from: date(),
-        until: date(),
-        includeQueries: bool(),
-        openSource: bool()
-      })
-
-  def propose do
-    obj(
-      %{
-        requestId: request_id(),
-        type: enum(~w(new change note translation pointer)),
-        area: id(),
-        text: text(4000),
-        source:
-          obj(
-            %{
-              location: text(2000),
-              mode: enum(~w(reference hybrid)),
-              excerpt: %{type: "string", maxLength: 8000},
-              official: bool(),
-              file: file()
-            },
-            ["location"]
-          ),
-        claimType: enum(@claim_types),
-        about: id(),
-        pointer: obj(%{system: str(), locator: str()}, ["system", "locator"]),
-        scope: scope(),
-        context: ids(20),
-        tags: tags(),
-        validUntil: date(),
-        visibility: visibility(),
-        resolvesGap: id(),
-        dryRun: bool()
-      },
-      ["requestId", "type", "area", "text", "source"]
-    )
-  end
-
-  def ingest do
-    obj(
-      %{
-        requestId: request_id(),
-        area: id(),
-        source: obj(%{location: text(2000), file: file(), official: bool()}),
-        documentId:
-          Map.put(
-            id(),
-            :description,
-            "A document in custody, instead of source.file (see custody)."
-          ),
-        version: int(1, 1_000_000),
-        mode: enum(~w(once pre_extracted)),
-        extract: bool(),
-        documentState: enum(~w(approved draft)),
-        context: ids(20),
-        effectiveDate: date(),
-        linkTo: id(),
-        claims:
-          list(
-            obj(
-              %{
-                text: text(1000),
-                excerpt: text(1000),
-                excerptFingerprint: %{type: "string", pattern: "^sha256:[0-9a-f]{64}$"},
-                claimType: enum(@claim_types),
-                tags: tags(),
-                links:
-                  list(
-                    obj(
-                      %{
-                        to: %{
-                          description:
-                            "The position (from 0) of another claim of this call, or the id of a claim of the network you can see.",
-                          oneOf: [int(0, 199), id()]
-                        },
-                        type: enum(~w(depends_on uses applies)),
-                        reason: text(200)
-                      },
-                      ["to", "type"]
-                    ),
-                    3
-                  )
-              },
-              ["text", "excerpt", "excerptFingerprint"]
-            ),
-            200
-          )
-      },
-      ["requestId", "area"]
-    )
-  end
-
-  def link do
-    obj(
-      %{
-        requestId: request_id(),
-        from: id(),
-        to: id(),
-        type: enum(~w(depends_on uses applies))
-      },
-      ["requestId", "from", "to", "type"]
-    )
-  end
-
-  def dispute do
-    obj(
-      %{
-        requestId: request_id(),
-        id: id(),
-        type: enum(~w(contradiction doubtful duplicate)),
-        reason: text(2000),
-        against: id()
-      },
-      ["requestId", "id", "type", "reason"]
-    )
-  end
-
-  def report_gap do
-    obj(
-      %{
-        requestId: request_id(),
-        question: text(2000),
-        suggestedArea: id(),
-        context: %{type: "string", maxLength: 2000}
-      },
-      ["requestId", "question"]
-    )
-  end
-
-  def subscribe do
-    obj(
-      %{
-        requestId: request_id(),
-        target: target(),
-        events: list(enum(~w(change expiry dispute suspicion)), 4),
-        until: date(),
-        cancel: id()
-      },
-      ["requestId"]
-    )
-  end
-
-  def list_subscriptions, do: obj(%{})
-
-  def decide do
-    obj(
-      %{
-        requestId: request_id(),
-        ids: list(id(), 100) |> Map.put(:minItems, 1),
-        except: ids(100),
-        action: enum(~w(approve reject renew archive merge close_gap)),
-        reason: text(2000),
-        channel:
-          enum(~w(stable beta))
-          |> Map.put(
-            :description,
-            "Approving a skill version: stable (default, for everyone who sees the area) or beta (only for who asks for it)."
-          ),
-        level:
-          enum(~w(optional recommended required))
-          |> Map.put(
-            :description,
-            "Approving a skill version: how much the owner wants it installed. Required is shown and followed, never imposed."
-          ),
-        audience:
-          obj(%{roles: list(str(), 50), people: list(str(), 50)})
-          |> Map.put(
-            :description,
-            "Approving a skill version: who the skill is for. Without it, every agent with access to the area."
-          ),
-        deadline:
-          str(%{
-            description:
-              "Approving a version of a required skill: the day (YYYY-MM-DD, today or later) by which agents should carry it. It only points and warns, nothing is blocked. Not for optional or recommended skills."
-          }),
-        validUntil: date(),
-        closeReason: enum(~w(not_applicable live_data not_covered duplicate)),
-        pointer: id(),
-        mergeInto: id(),
-        dropLinks:
-          list(id(), 3)
-          |> Map.put(
-            :description,
-            "With action approve and a single id: the claims whose suggested link to this proposal you do not want; they are dropped, then the proposal is approved."
-          )
-      },
-      ["requestId", "ids", "action"]
-    )
-  end
+  import TejenteWeb.Mcp.Definitions.Fields
+  alias TejenteWeb.Mcp.Definitions
 
   # Network administration (ADR-035): the `networks` use cases behind the admin screens, so a key of a
   # network admin can configure the network from MCP. The membership `admin` flag decides on every call.
@@ -859,64 +491,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
-  def get_claim,
-    do:
-      obj(
-        %{
-          id: id(),
-          includeEvidence:
-            Map.put(
-              bool(),
-              :description,
-              "Also give the literal text of the documents the claim was taken from (evidence, not approved)."
-            )
-        },
-        ["id"]
-      )
-
-  def list_imports,
-    do:
-      obj(%{
-        limit: int(1, 100, %{description: "Default 10."}),
-        cursor:
-          Map.put(str(%{maxLength: 500}), :description, "The nextCursor of the previous page.")
-      })
-
-  def move_claim do
-    obj(
-      %{
-        requestId: request_id(),
-        id: id(),
-        area: id(),
-        reason: text(2000)
-      },
-      ["requestId", "id", "area", "reason"]
-    )
-  end
-
-  def expect_questions do
-    obj(
-      %{
-        requestId: request_id(),
-        area: id(),
-        questions: list(text(500), 20) |> Map.put(:minItems, 1)
-      },
-      ["requestId", "area", "questions"]
-    )
-  end
-
-  def update_gap do
-    obj(
-      %{
-        requestId: request_id(),
-        ids: list(id(), 50) |> Map.put(:minItems, 1),
-        action: enum(~w(assign)),
-        area: id()
-      },
-      ["requestId", "ids", "action", "area"]
-    )
-  end
-
   def manage_areas do
     obj(
       %{
@@ -1120,8 +694,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
-  def help, do: obj(%{tool: str(), action: str()})
-
   def listen do
     obj(
       %{
@@ -1264,28 +836,6 @@ defmodule TejenteWeb.Mcp.Schemas do
   # The schema a tool validates its input with (ADR-049): the same map the Router advertises, so the
   # error a model reads and the contract it was given cannot drift apart.
   @builders %{
-    whoami: :whoami,
-    list_areas: :list_areas,
-    explore: :explore,
-    search: :search,
-    list_claims: :list_claims,
-    trace: :trace,
-    neighbours: :neighbours,
-    paths: :paths,
-    history: :history,
-    propose: :propose,
-    ingest: :ingest,
-    link: :link,
-    dispute: :dispute,
-    report_gap: :report_gap,
-    subscribe: :subscribe,
-    list_subscriptions: :list_subscriptions,
-    decide: :decide,
-    get_claim: :get_claim,
-    list_imports: :list_imports,
-    update_gap: :update_gap,
-    expect_questions: :expect_questions,
-    move_claim: :move_claim,
     manage_areas: :manage_areas,
     custody: :custody,
     handoff: :handoff,
@@ -1299,17 +849,19 @@ defmodule TejenteWeb.Mcp.Schemas do
     agent_key: :agent_key,
     admin_log: :admin_log,
     role: :role,
-    help: :help,
     listen: :listen,
     pending: :pending
   }
 
   @doc "The names of every tool with an input schema."
-  def tools, do: Map.keys(@builders)
+  def tools, do: Map.keys(Definitions.modules()) ++ Map.keys(@builders)
 
   @doc "The input schema of `tool`, as advertised to the client."
   @spec input(atom()) :: map()
-  def input(tool), do: apply(__MODULE__, Map.fetch!(@builders, tool), [])
-
-  def whoami, do: obj(%{})
+  def input(tool) do
+    case Definitions.modules() do
+      %{^tool => definition} -> definition.schema()
+      _ -> apply(__MODULE__, Map.fetch!(@builders, tool), [])
+    end
+  end
 end

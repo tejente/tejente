@@ -2,7 +2,7 @@
 id: SPRINT-080
 title: "MCP: one module per tool, reading and writing"
 slug: mcp-one-module-per-tool-reading-writing
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-079, SPRINT-075]
@@ -96,3 +96,23 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-22T00:16:18+01:00
 - Branch: sprint/sprint-080-mcp-one-module-per-tool-reading-writing
+
+## Executor notes
+
+- Definitions live in `lib/tejente_web/mcp/definitions/` (`Mcp.Definitions.<Tool>`), not under `Mcp.Tools`,
+  which is the code that runs them. `Definitions.modules/0` is the list; SPRINT-081 adds its tools there,
+  moves the rest of the helpers it needs to `Definitions.Fields` and `Definitions.Entry`, and replaces the
+  `Schemas.tools()` / `Catalog.entries()` merges.
+- Annotations (`read_only`, `destructive`, ...) and the declaration order stay in `router.ex`: they are
+  wiring, and `tools/list` follows that order.
+- Until SPRINT-081, the coordination `help` entry of `pending` passes `Schemas.input(:pending)` to
+  `Entry.one/5`.
+- Comparison: over HTTP, five key profiles, `tools/list`, every `help` call and every input error, plus the
+  internal schemas, help entries and router tools. Object key order of maps with more than 32 keys differs
+  between two runs of the unchanged base, so the comparison sorts object keys; array order and text are
+  compared as they are, and raw sizes match byte for byte.
+- Pre-existing, left as it is: `whoami` accepts unknown arguments, unlike the other tools.
+- Two phrases remain in the old files because other tools say the same: "The nextCursor of the previous
+  page." (`schemas.ex`) and "Pass nextCursor as cursor for the next page." (`pending` in `catalog.ex`).
+- PR: https://github.com/tejente/tejente/pull/28
+- End: 2026-12-22T00:38:34+01:00

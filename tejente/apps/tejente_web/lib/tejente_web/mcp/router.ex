@@ -39,13 +39,11 @@ defmodule TejenteWeb.Mcp.Router do
   alias TejenteWeb.Composition
   alias TejenteWeb.Mcp.Tools
 
-  alias TejenteWeb.Mcp.{Events, PublishedSchema, Schemas}
+  alias TejenteWeb.Mcp.{Definitions, Events, PublishedSchema, Schemas}
 
   tool(:whoami, Tools,
-    description:
-      "Who the API key identifies in this network and what it may do. When you connect, then call " <>
-        "pending with summary: true to see what waits for you.",
-    input_schema: Schemas.obj(%{}),
+    description: Definitions.Whoami.description(),
+    input_schema: Definitions.Whoami.schema(),
     read_only: true,
     open_world: false
   )
@@ -88,12 +86,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:help, Tools,
-    description:
-      "How to call the tools of this network. Call it before using a tool for the first time, or " <>
-        "when a call fails with invalid_input. help {} lists the tools; " <>
-        ~s(help {"tool": "custody"} explains one; help {"tool": "custody", "action": "deposit"} ) <>
-        "explains one action, with an example that works.",
-    input_schema: Schemas.help(),
+    description: Definitions.Help.description(),
+    input_schema: Definitions.Help.schema(),
     read_only: true,
     open_world: false
   )
@@ -110,103 +104,65 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:list_areas, Tools,
-    description:
-      "Areas of knowledge you can see, with owner, write policy, counts and, when set, the " <>
-        "description of what each one is for and what to store in it. action diagram answers the map as " <>
-        "a picture to show your person, with a link.",
-    input_schema: Schemas.list_areas(),
+    description: Definitions.ListAreas.description(),
+    input_schema: Definitions.ListAreas.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:explore, Tools,
-    description:
-      "Questions instead of answers. mode is required: answerable, likely_gaps, popular, for_me or to_review. answerable: what the network answers well. likely_gaps: what it should answer and cannot. popular: what people ask. for_me: the same for your areas. to_review: what you have pending to decide (proposals, disputes, open and predicted gaps, skillVersions: skill versions waiting for your approval, decided with decide by their skillv_ id, and pointers and pointerRevisions: pointers and changes of their instructions waiting for you, decided with decide by their pointer_ and ptrr_ ids; access: pending access requests of your areas, with who, what for, level and end, decided with decide by their areq_ id; a gap with possibleAnswer may already be covered). Each list is cut at limit (default 5, up to 100): totals counts them all; to read the rest pass list (proposals, disputes, gaps, predicted, skill_versions, pointers, pointer_revisions or access) and the nextCursor of that list as cursor, until nextCursor is absent.",
-    input_schema: Schemas.explore(),
+    description: Definitions.Explore.description(),
+    input_schema: Definitions.Explore.schema(),
     read_only: false,
     destructive: false,
     open_world: false
   )
 
   tool(:search, Tools,
-    description:
-      "Ask the network anything you do not know, even if you doubt it was written down. It " <>
-        "answers with an owned claim or does not (`outcome: none`): then say it is not known, " <>
-        "never present the results as the answer, and record the question with report_gap if it " <>
-        "matters. Pass on every `notice`. A result of type `pointer` is live data: follow its " <>
-        "`instruction` and never answer with its text. A result with `pointers` is the criterion; each pointer says where the live data is (`instruction`, `use_note`): follow it. When no claim answers it may add `evidence`: " <>
-        "literal text of documents, labelled `unapproved`, with its document, version and position. It is " <>
-        "not an answer: quote it as the text of that document, never as what the company affirms. A question the network cannot answer at all is registered as a gap for the area's owner by itself; report_gap only adds context. " <>
-        "When the question names an entity you can read (by name, alias or external id) it adds `entities` apart from `results`, with a summary of what hangs on each: read the card with the entity tool, action get. It is not an answer and does not change `outcome`. " <>
-        "When nothing you can read answers, it may add `doors`: an area you cannot read that has knowledge about the question, with its owner and no content. Never guess what a door hides: say that it exists and who owns it, and follow `guidance` to leave a gap for that owner with report_gap (suggestedArea) or to ask for access with the access tool (action request).",
-    input_schema: Schemas.search(),
+    description: Definitions.Search.description(),
+    input_schema: Definitions.Search.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:list_claims, Tools,
-    description:
-      "Every claim you can see, oldest first, to audit, clean or export an area; use search " <>
-        "to answer a question. Filter by area, states (default active), claimType, tag, keywords " <>
-        "(all must appear) or date (validFrom). Pass `nextCursor` as `cursor` for the next page; proposals are in explore " <>
-        "to_review.",
-    input_schema: Schemas.list_claims(),
+    description: Definitions.ListClaims.description(),
+    input_schema: Definitions.ListClaims.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:trace, Tools,
-    description: "What depends on a claim (down) or what it depends on (up).",
-    input_schema: Schemas.trace(),
+    description: Definitions.Trace.description(),
+    input_schema: Definitions.Trace.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:neighbours, Tools,
-    description:
-      "Look around one claim: the claim, up to three it relies on (up) and three that rely on " <>
-        "it (down), each with its link type and state, the rest counted by area, with how many " <>
-        "you cannot see (hidden). Use it before acting on a claim or to choose what to read " <>
-        "next; it stays small however many rely on it. To see how it reaches another claim use " <>
-        "paths; for every dependency down to a depth, " <>
-        "external nodes included, use trace; for what to ask or what waits for your review, " <>
-        "explore. A claim of type pointer is live data: read it with get_claim and follow its " <>
-        "instruction.",
-    input_schema: Schemas.neighbours(),
+    description: Definitions.Neighbours.description(),
+    input_schema: Definitions.Neighbours.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:paths, Tools,
-    description:
-      "Why one claim relies on another: up to three shortest paths from `from` to what it " <>
-        "relies on, step by step with area, owner and expiry; each path says how many of its " <>
-        "claims are suspect (doubtful) and which expires first (weakest). Paths through claims " <>
-        "you cannot see are only counted (hiddenPaths). A path goes one way: if there is none, " <>
-        "swap from and to. To see what surrounds one claim use neighbours; to list everything " <>
-        "that depends on one, trace; for what to ask or what waits for your review, explore. A " <>
-        "claim of type pointer is live data: read it with get_claim and follow its instruction.",
-    input_schema: Schemas.paths(),
+    description: Definitions.Paths.description(),
+    input_schema: Definitions.Paths.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:history, Tools,
-    description:
-      "How a claim or an area changed over time. Give exactly one of id or area. id also takes a " <>
-        "handoff you sent or received.",
-    input_schema: Schemas.history(),
+    description: Definitions.History.description(),
+    input_schema: Definitions.History.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:propose, Tools,
-    description:
-      "Propose new knowledge, a change to a claim, a note or a translation. Read the " <>
-        "description of the area in list_areas first: it says what belongs there. Open areas publish it; the others queue it for the area owner. Use dryRun to check it first: if it shows " <>
-        "possibleDuplicate, or a claim in similar says the same, propose type change about it " <>
-        "instead of a new one. The type pointer is no longer proposed: use the pointer tool.",
-    input_schema: Schemas.propose(),
+    description: Definitions.Propose.description(),
+    input_schema: Definitions.Propose.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -214,9 +170,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:ingest, Tools,
-    description:
-      "Turn a document into proposals for review: nothing imported is published directly. Send the file, a documentId kept with custody, or claims you already extracted (mode pre_extracted), each of which may bring up to three links (to the position of another claim of the call, or to the id of a claim you can see). The work runs in the background; owners are notified. Proposals carry the links the ingest suggested: read them in explore to_review.",
-    input_schema: Schemas.ingest(),
+    description: Definitions.Ingest.description(),
+    input_schema: Definitions.Ingest.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -224,10 +179,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:link, Tools,
-    description:
-      "Declare that a claim, or an external node such as a project, depends on a claim. " <>
-        "type is depends_on, uses or applies.",
-    input_schema: Schemas.link(),
+    description: Definitions.Link.description(),
+    input_schema: Definitions.Link.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -235,9 +188,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:dispute, Tools,
-    description:
-      "Flag a claim as doubtful, contradicting another or duplicating it, even without the correction.",
-    input_schema: Schemas.dispute(),
+    description: Definitions.Dispute.description(),
+    input_schema: Definitions.Dispute.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -245,13 +197,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:report_gap, Tools,
-    description:
-      "Record a question the network does not answer (a search with `outcome: none` or `weak`), " <>
-        "so an area owner can cover it. This is how the network learns what to document next. " <>
-        "`suggestedArea` may name an area of `doors` in the answer of a search: the area exists and you " <>
-        "were told who owns it, so the gap goes to that owner and only the gap and the area come back. " <>
-        "An area that is invisible to you is not found.",
-    input_schema: Schemas.report_gap(),
+    description: Definitions.ReportGap.description(),
+    input_schema: Definitions.ReportGap.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -259,10 +206,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:subscribe, Tools,
-    description:
-      "Be notified when a claim, an area or a question changes. Give `target`, " <>
-        "{\"claim\": \"claim_…\"} or {\"area\": \"general\"}, or `cancel` with a subscription id.",
-    input_schema: Schemas.subscribe(),
+    description: Definitions.Subscribe.description(),
+    input_schema: Definitions.Subscribe.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -270,18 +215,15 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:list_subscriptions, Tools,
-    description:
-      "What you follow: id, target, events and end of each of your subscriptions. Cancel one " <>
-        "with subscribe and `cancel` = its id.",
-    input_schema: Schemas.list_subscriptions(),
+    description: Definitions.ListSubscriptions.description(),
+    input_schema: Definitions.ListSubscriptions.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:decide, Tools,
-    description:
-      "As an owner (or with a delegation): approve, reject, renew, archive or merge claims, resolve disputes (approve = the claim stands, archive = the dispute is right) and close gaps, and approve or reject (with a reason) a skill version, whose id is skillv_… (see explore to_review, skillVersions; download it for review with the skill tool first), a pointer (pointer_…), a workflow version (wfv_…, one by one; read it with the workflow tool, get), an access request (areq_…, one by one: approve, with validUntil for temporary access, or reject with a reason; see explore to_review, access) or a change of the instructions of one (ptrr_…; see explore to_review, pointers and pointerRevisions; read it with the pointer tool, get). ids is a list of ids, e.g. [\"claim_…\"]: to decide one, a list of one. Approving several at once only takes new claims nothing depends on: approve a change, a move, a dispute, a skill version, a pointer, a workflow version, an access request or a change of a pointer's instructions one by one, or the whole batch is refused. Approving a skill version sends a handoff from the network (not from you, and it does not use your handoff limit) to each agent on an older one; any that fail (for example a person who no longer sees the area) are listed in effects and are not retried by themselves: the approval stands and the sending can be run again safely. See explore to_review, where each proposal lists its suggested links; to approve a proposal without some of them pass dropLinks (the ids they point to) with a single id: the links are dropped first and stay dropped if the approval is then refused. Ask the person before deciding in their name.",
-    input_schema: Schemas.decide(),
+    description: Definitions.Decide.description(),
+    input_schema: Definitions.Decide.schema(),
     read_only: false,
     destructive: true,
     idempotent: true,
@@ -289,43 +231,38 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:get_claim, Tools,
-    description:
-      "Read one claim, proposal or note by id: state, owner, source, pointer, about, the phrasings an import generated for it (ADR-039) and why it is not plainly active. A pointer carries an `instruction` in English: it is live data, so read its locator instead of answering with its text. A claim linked to pointers carries `pointers`, each with the `instruction` to reach the live data. Use it to read an inbox item that did not fit in explore to_review. With includeEvidence it also gives the fragments of the documents the claim was taken from: literal text with its document, version, hash and position, labelled as evidence that nobody has approved; use it for the detail the claim summarised, and cite it as the text of that document, never as an affirmation.",
-    input_schema: Schemas.get_claim(),
+    description: Definitions.GetClaim.description(),
+    input_schema: Definitions.GetClaim.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:list_imports, Tools,
-    description:
-      "Documents this key's actor sent, newest first, with their state, counts and what their model calls cost so far in USD (cost: usd, extraction, embeddings, calls; WB10, AI9). 10 a page, up to 100 with limit, with total; pass nextCursor as cursor for the next page.",
-    input_schema: Schemas.list_imports(),
+    description: Definitions.ListImports.description(),
+    input_schema: Definitions.ListImports.schema(),
     read_only: true,
     open_world: false
   )
 
   tool(:update_gap, Tools,
-    description:
-      "Give a gap without an area the area it belongs to, so its owner can decide it; a gap with no area is refused by decide close_gap. ids is a list of gap ids, e.g. [\"gap_…\"]. Close it afterwards with decide.",
-    input_schema: Schemas.update_gap(),
+    description: Definitions.UpdateGap.description(),
+    input_schema: Definitions.UpdateGap.schema(),
     read_only: false,
     destructive: false,
     open_world: false
   )
 
   tool(:move_claim, Tools,
-    description:
-      "Move a claim to another area or sub-area, keeping its id, text, source, links, subscriptions and history: only its area, owner and version change. A destination that is open applies it at once (status moved); a reviewed or protected one queues a move proposal for its owner, who approves or rejects it with decide (status queued, proposalId). A claim you cannot see answers not_found and an area you cannot see area_not_found. Leaving a protected area is for its owner. Only active, suspect or expired claims move. A reason is required.",
-    input_schema: Schemas.move_claim(),
+    description: Definitions.MoveClaim.description(),
+    input_schema: Definitions.MoveClaim.schema(),
     read_only: false,
     destructive: false,
     open_world: false
   )
 
   tool(:expect_questions, Tools,
-    description:
-      "As an owner of an area: declare the questions it should answer (1 to 20 per call, at most 100 declared open per area). Each one that no active claim answers and no gap holds yet is born as a predicted gap of the area, marked origin `declared` and with nobody asking. A claim answers only when a judge says it does, not for being on the same topic: `answered` carries the claim_id, score, confidence, judged_by and threshold, and with no judge available every question is a gap. It answers which it created and which it skipped and why (answered, already a gap, closed as duplicate, repeated, area limit). Nothing is required: an area with no declared question works as before.",
-    input_schema: Schemas.expect_questions(),
+    description: Definitions.ExpectQuestions.description(),
+    input_schema: Definitions.ExpectQuestions.schema(),
     read_only: false,
     destructive: false,
     open_world: false
