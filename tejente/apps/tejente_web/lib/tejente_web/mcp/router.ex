@@ -161,12 +161,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:propose, Tools,
-    description:
-      "Propose new knowledge, a change to a claim, a note or a translation. Read the " <>
-        "description of the area in list_areas first: it says what belongs there. Open areas publish it; the others queue it for the area owner. Use dryRun to check it first: if it shows " <>
-        "possibleDuplicate, or a claim in similar says the same, propose type change about it " <>
-        "instead of a new one. The type pointer is no longer proposed: use the pointer tool.",
-    input_schema: Schemas.propose(),
+    description: Definitions.Propose.description(),
+    input_schema: Definitions.Propose.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -174,9 +170,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:ingest, Tools,
-    description:
-      "Turn a document into proposals for review: nothing imported is published directly. Send the file, a documentId kept with custody, or claims you already extracted (mode pre_extracted), each of which may bring up to three links (to the position of another claim of the call, or to the id of a claim you can see). The work runs in the background; owners are notified. Proposals carry the links the ingest suggested: read them in explore to_review.",
-    input_schema: Schemas.ingest(),
+    description: Definitions.Ingest.description(),
+    input_schema: Definitions.Ingest.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -184,10 +179,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:link, Tools,
-    description:
-      "Declare that a claim, or an external node such as a project, depends on a claim. " <>
-        "type is depends_on, uses or applies.",
-    input_schema: Schemas.link(),
+    description: Definitions.Link.description(),
+    input_schema: Definitions.Link.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -195,9 +188,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:dispute, Tools,
-    description:
-      "Flag a claim as doubtful, contradicting another or duplicating it, even without the correction.",
-    input_schema: Schemas.dispute(),
+    description: Definitions.Dispute.description(),
+    input_schema: Definitions.Dispute.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -205,13 +197,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:report_gap, Tools,
-    description:
-      "Record a question the network does not answer (a search with `outcome: none` or `weak`), " <>
-        "so an area owner can cover it. This is how the network learns what to document next. " <>
-        "`suggestedArea` may name an area of `doors` in the answer of a search: the area exists and you " <>
-        "were told who owns it, so the gap goes to that owner and only the gap and the area come back. " <>
-        "An area that is invisible to you is not found.",
-    input_schema: Schemas.report_gap(),
+    description: Definitions.ReportGap.description(),
+    input_schema: Definitions.ReportGap.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
@@ -219,10 +206,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:subscribe, Tools,
-    description:
-      "Be notified when a claim, an area or a question changes. Give `target`, " <>
-        "{\"claim\": \"claim_…\"} or {\"area\": \"general\"}, or `cancel` with a subscription id.",
-    input_schema: Schemas.subscribe(),
+    description: Definitions.Subscribe.description(),
+    input_schema: Definitions.Subscribe.schema(),
     read_only: false,
     destructive: false,
     idempotent: true,
