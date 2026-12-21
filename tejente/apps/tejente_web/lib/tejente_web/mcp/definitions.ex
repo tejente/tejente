@@ -7,6 +7,8 @@ defmodule TejenteWeb.Mcp.Definitions do
   """
   alias __MODULE__.{
     Access,
+    AdminLog,
+    AgentKey,
     Custody,
     Decide,
     Dispute,
@@ -25,6 +27,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     ListSubscriptions,
     Listen,
     ManageAreas,
+    Member,
     MoveClaim,
     Neighbours,
     Paths,
@@ -78,7 +81,10 @@ defmodule TejenteWeb.Mcp.Definitions do
     skill: Skill,
     workflow: Workflow,
     role: Role,
-    manage_areas: ManageAreas
+    manage_areas: ManageAreas,
+    member: Member,
+    admin_log: AdminLog,
+    agent_key: AgentKey
   }
 
   @doc "The definition module of each tool that has one."

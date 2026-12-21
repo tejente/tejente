@@ -334,24 +334,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:member, Tools,
-    description:
-      "The people and agents of this network. Actions: list and get (actorId), the directory any member " <>
-        "reads: name, actorId, kind, roles, agents (the ones that can receive a handoff; agentRefs adds their ids) and the e-mail " <>
-        "only if the network shows them. For an admin of the network, with a key that may manage " <>
-        "members, they also give e-mails, the admin flag and when each joined; list adds the " <>
-        "invitations, the settings, the catalog of roles and the role assignment history (who granted, " <>
-        "revoked or saw a role expire, when, why and until when), and get when each role ends. Admin only: " <>
-        "invite (email, actorId; the link is returned once and sent by e-mail when configured), create " <>
-        "(email, actorId, requestId; an account without e-mail: the temporary password is returned once and " <>
-        "must be changed at sign-in; an e-mail that already has an account only joins), reset_password " <>
-        "(actorId; confirm = actorId, revokeAgents: a new temporary password, returned once, that closes " <>
-        "their sessions; refused for your own account, for an account with a role on the instance and for " <>
-        "a person who is also in another network), update " <>
-        "(actorId; kind, roles, admin, name; reason is required to add role:admin), remove (actorId; " <>
-        "confirm = actorId; also revokes their keys and connections in this network), resend_invitation and revoke_invitation (invitationId) and settings " <>
-        "(showMemberEmails, emailDocumentNotices). To add or take away single roles use role assign and " <>
-        "unassign. The network always keeps one admin. Every call needs action.",
-    input_schema: Schemas.member(),
+    description: Definitions.Member.description(),
+    input_schema: Definitions.Member.schema(),
     read_only: false,
     destructive: true,
     idempotent: true,
@@ -359,13 +343,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:agent_key, Tools,
-    description:
-      "The agents (API keys and OAuth connections) of this network, for its admin, with a key that may " <>
-        "manage members. Actions: list (actorId, cursor, limit: id, kind, owner, name, profile, prefix, " <>
-        "creation, expiry and last use; never a secret) and revoke (id, kind key or connection, confirm = " <>
-        "id, optional reason: that agent does not get in again). There is no action to create a key: " <>
-        "it is born in the hands of its person. Every call needs action.",
-    input_schema: Schemas.agent_key(),
+    description: Definitions.AgentKey.description(),
+    input_schema: Definitions.AgentKey.schema(),
     read_only: false,
     destructive: true,
     idempotent: true,
@@ -373,13 +352,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:admin_log, Tools,
-    description:
-      "What was done to the people of this network, over MCP or the web, for its admin, with a key that " <>
-        "may manage members. Action list (actorId: who did it or on whom; event; from, until; cursor; " <>
-        "limit, up to 100): at, by, event, on, reason and detail, newest first, with total. It holds ids only, never a password, " <>
-        "a key or a token, and nothing can edit or delete it. A password reset or a revoked agent shows " <>
-        "a moment after it happens. Every call needs action.",
-    input_schema: Schemas.admin_log(),
+    description: Definitions.AdminLog.description(),
+    input_schema: Definitions.AdminLog.schema(),
     read_only: true,
     destructive: false,
     idempotent: true,
