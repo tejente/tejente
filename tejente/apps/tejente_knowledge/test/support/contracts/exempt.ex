@@ -33,12 +33,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
 
     [
       entry(
-        :pointers,
-        ~w(delete_link get get_revision links_from links_of list list_revisions put_link revisions save save_revision)a,
-        "pointer store contract",
-        s77
-      ),
-      entry(
         :workflows,
         ~w(get get_version list list_versions save save_version versions)a,
         "workflow store contract",

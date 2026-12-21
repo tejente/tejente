@@ -479,6 +479,46 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
         Map.new(fields)
       )
 
+  @doc "A pointer."
+  def pointer(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Pointers.Domain.Pointer,
+      Keyword.merge(
+        [
+          id: id,
+          area: "regulations",
+          name: id,
+          description: "Where it is.",
+          destination: "entity_1",
+          proposer: "marta",
+          created_at: day(1)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "A revision of a pointer."
+  def pointer_revision(id, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Pointers.Domain.PointerRevision,
+      Keyword.merge(
+        [id: id, pointer_id: "p1", area: "regulations", author: "marta", created_at: day(1)],
+        fields
+      )
+    )
+  end
+
+  @doc "A link of a claim or an entity to a pointer."
+  def pointer_link(pointer_id, from_id, note \\ "use it", type \\ :claim) do
+    %Tejente.Knowledge.Pointers.Domain.PointerLink{
+      pointer_id: pointer_id,
+      from_type: type,
+      from_id: from_id,
+      use_note: note
+    }
+  end
+
   @doc """
   Runs `work` in a transaction that must be refused, whatever the adapter raises (a table raises a
   `Postgrex.Error` or the adapter a `DomainError`), so that the transaction is discarded.
