@@ -19,9 +19,11 @@ defmodule TejenteWeb.Mcp.Definitions do
     ListClaims,
     ListImports,
     ListSubscriptions,
+    Listen,
     MoveClaim,
     Neighbours,
     Paths,
+    Pending,
     Propose,
     ReportGap,
     Search,
@@ -54,7 +56,9 @@ defmodule TejenteWeb.Mcp.Definitions do
     decide: Decide,
     update_gap: UpdateGap,
     expect_questions: ExpectQuestions,
-    move_claim: MoveClaim
+    move_claim: MoveClaim,
+    listen: Listen,
+    pending: Pending
   }
 
   @doc "The definition module of each tool that has one."

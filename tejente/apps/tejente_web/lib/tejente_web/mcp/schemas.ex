@@ -694,17 +694,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     )
   end
 
-  def listen do
-    obj(
-      %{
-        action: enum(~w(install start)),
-        client: enum(~w(claude-code other)),
-        minutes: int(1, 60, %{description: "start: how long to listen. Default 60."})
-      },
-      ["action"]
-    )
-  end
-
   @doc "One tool, one intention: the workflow template of an area (ADR-080). `action` says which."
   def workflow do
     obj(
@@ -809,30 +798,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     })
   end
 
-  def pending do
-    obj(%{
-      action: diagram_action(),
-      language: diagram_language(),
-      summary: bool(),
-      types:
-        list(
-          enum(
-            ~w(decision handoff expiring gap work document skill_update access pointer workflow case)
-          ),
-          11
-        ),
-      area: id(),
-      phase:
-        Map.put(
-          text(100),
-          :description,
-          "Only the work items of works of this phase of a case (the whole name, case and accents ignored)."
-        ),
-      limit: int(1, 100, %{description: "Default 20."}),
-      cursor: str()
-    })
-  end
-
   # The schema a tool validates its input with (ADR-049): the same map the Router advertises, so the
   # error a model reads and the contract it was given cannot drift apart.
   @builders %{
@@ -848,9 +813,7 @@ defmodule TejenteWeb.Mcp.Schemas do
     member: :member,
     agent_key: :agent_key,
     admin_log: :admin_log,
-    role: :role,
-    listen: :listen,
-    pending: :pending
+    role: :role
   }
 
   @doc "The names of every tool with an input schema."

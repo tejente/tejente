@@ -5,7 +5,7 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
   (ADR-096) has its entry there; the others are written here.
   """
   import TejenteWeb.Mcp.Definitions.Entry
-  alias TejenteWeb.Mcp.{Definitions, Schemas}
+  alias TejenteWeb.Mcp.Definitions
 
   @rid rid()
 
@@ -27,62 +27,8 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
       pointer: pointer(),
       workflow: workflow(),
       access: access(),
-      skill: skill(),
-      listen: listen(),
-      pending: pending()
+      skill: skill()
     }
-  end
-
-  defp listen do
-    many(
-      "Wait for a handoff without spending tokens: a background command that wakes you.",
-      "action",
-      [
-        act("install", "The script and the steps, the first time.", ["action"], ~w(client), %{
-          "action" => "install"
-        }),
-        act("start", "A temporary token and the command.", ["action"], ~w(minutes), %{
-          "action" => "start",
-          "minutes" => 60
-        })
-      ],
-      rules: [
-        "Ask the person before saving or running anything.",
-        "Run the command in the background and do not poll it."
-      ],
-      see_also: ["handoff"]
-    )
-  end
-
-  defp pending do
-    one(
-      Schemas.input(:pending),
-      "Everything waiting for you, ordered, each with the call that closes it. It only reads.",
-      [],
-      [
-        %{"summary" => true},
-        %{},
-        %{"types" => ["handoff", "decision"], "limit" => 10},
-        %{"phase" => "Plan"},
-        %{"action" => "diagram"}
-      ],
-      rules: [
-        "action diagram answers a PNG of your own tray, grouped by type, what blocks first, and a url that draws it again for 5 minutes. types, area and phase filter it; summary, limit and cursor do not apply; it draws 100 items at most and says how many are left out. language: en (default) or es.",
-        "Call it with summary true when you connect; ask for the list, or one type, when you need it.",
-        "Order: what blocks others (decisions and handoffs), then what expires, then by age.",
-        "totals count everything that matches types and area, not only this page: nothing is cut off.",
-        "Pass nextCursor as cursor for the next page.",
-        "Close an item with the tool in its closesWith, adding what needs lists (requestId is yours); pending never runs it.",
-        "otherActions are the other ways to close it; reject and archive also need reason.",
-        "A work with its assignment handoff is one item: acknowledging the handoff starts the work.",
-        "phase (the whole phase name of a workflow, case and accents ignored) lists only the work items of that phase: no other type has one. A phase nobody has, or one you do not see, lists nothing.",
-        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas. workflow: workflow versions of your areas. case: stuck cases of your areas, resumed or cancelled with workflow.",
-        "The notice the network sent about an outdated skill or a broken pointer is the same item, not a second one.",
-        "Each type needs the permission of what it lists; one your key lacks is not listed or counted."
-      ],
-      errors: [{"Sending type", "The field is types, a list."}],
-      see_also: ["handoff", "decide", "work", "custody", "explore"]
-    )
   end
 
   defp custody do
