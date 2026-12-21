@@ -1,8 +1,8 @@
 ---
 id: SPRINT-082
-title: "work search filters by area"
+title: work search filters by area
 slug: work-search-filters-by-area
-status: queue
+status: running
 priority: 70
 created_at: 2026-12-21
 depends_on: []
@@ -98,3 +98,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-21T22:53:18+01:00
+- Branch: sprint/sprint-082-work-search-filters-by-area
