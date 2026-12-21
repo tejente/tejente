@@ -44,84 +44,6 @@ defmodule TejenteWeb.Mcp.Schemas do
     }
   end
 
-  @doc "One tool, one intention: the work to do (request 17). `action` says which."
-  def work do
-    link = obj(%{type: enum(~w(claim document gap work)), id: id()}, ["type", "id"])
-    date = %{type: "string", format: "date-time"}
-
-    obj(
-      %{
-        action: enum(~w(create search get update close)),
-        requestId: request_id(),
-        id: id(),
-        area: id(),
-        title: text(200),
-        description: %{type: "string", maxLength: 4000},
-        acceptance: %{type: "string", maxLength: 2000},
-        priority: enum(~w(low normal high urgent)),
-        dueAt: date,
-        clearDue: bool(),
-        assignees: list(id(), 10),
-        assign: list(id(), 10),
-        unassign: list(id(), 10),
-        links: list(link, 20),
-        addLinks: list(link, 20),
-        removeLinks: list(link, 20),
-        agent:
-          str(%{
-            maxLength: 80,
-            description:
-              "create, update: the agent of the assignee, by name or id (member list, agentRefs). The call names exactly one assignee."
-          }),
-        leaseMinutes:
-          Map.put(
-            int(5, 10_080),
-            :description,
-            "create, update: how long an agent holds the work after taking or updating it. 60 by default."
-          ),
-        state: enum(~w(open in_progress blocked)),
-        outcome: enum(~w(done rejected obsolete)),
-        branch:
-          Map.put(
-            enum(~w(yes no)),
-            :description,
-            "close: the answer of a phase of a case that asks a yes/no question."
-          ),
-        reason: %{type: "string", maxLength: 1000},
-        claimId: id(),
-        claim:
-          obj(
-            %{
-              text: text(4000),
-              source:
-                obj(%{location: text(2000), excerpt: %{type: "string", maxLength: 8000}}, [
-                  "location"
-                ]),
-              claimType: enum(~w(fact rule decision definition procedure)),
-              tags: list(str(%{maxLength: 50}), 20)
-            },
-            ["text", "source"]
-          ),
-        areas: ids(),
-        states: list(enum(~w(open in_progress blocked done rejected obsolete)), 6),
-        assignee: str(%{description: "search: `me` or an actor id."}),
-        author: str(%{maxLength: 200}),
-        text: %{type: "string", maxLength: 200},
-        dueBefore: date,
-        link: id(),
-        phase:
-          Map.put(
-            text(100),
-            :description,
-            "search: only the works of this phase of a case (the whole name, case and accents ignored)."
-          ),
-        limit: int(1, 100, %{description: "Default 20."}),
-        cursor: str(%{maxLength: 200})
-      },
-      ["action"]
-    )
-  end
-
   @doc "One tool, one intention: the light entities of an area (ADR-060). `action` says which; `types` takes `op`."
   def entity do
     clearable = fn description ->
@@ -717,7 +639,6 @@ defmodule TejenteWeb.Mcp.Schemas do
   # error a model reads and the contract it was given cannot drift apart.
   @builders %{
     manage_areas: :manage_areas,
-    work: :work,
     skill: :skill,
     entity: :entity,
     pointer: :pointer,

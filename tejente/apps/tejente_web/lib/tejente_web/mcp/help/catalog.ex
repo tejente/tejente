@@ -20,7 +20,6 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
 
   defp coordination do
     %{
-      work: work(),
       entity: entity(),
       pointer: pointer(),
       workflow: workflow(),
@@ -690,78 +689,6 @@ defmodule TejenteWeb.Mcp.Help.Catalog do
         {"Approving with skill", "The owner uses decide with ids [\"skillv_<id>\"]."}
       ],
       see_also: ["decide", "explore", "list_areas"]
-    )
-  end
-
-  defp work do
-    many(
-      "The work to do: requests and tasks. It is not knowledge and never comes out of search.",
-      "action",
-      [
-        act(
-          "create",
-          "Create a work in an area.",
-          ~w(action requestId area title),
-          ~w(description acceptance priority dueAt assignees agent leaseMinutes links),
-          %{
-            "action" => "create",
-            "requestId" => @rid,
-            "area" => "general",
-            "title" => "Review the retention policy"
-          }
-        ),
-        act(
-          "search",
-          "Find works, 20 per page, up to 100 with limit.",
-          ["action"],
-          ~w(area areas states assignee author priority text dueBefore link phase limit cursor),
-          %{"action" => "search", "assignee" => "me"}
-        ),
-        act("get", "One work with its history.", ~w(action id), [], %{
-          "action" => "get",
-          "id" => "work_<id>"
-        }),
-        act(
-          "update",
-          "Change state, assignees, fields or links.",
-          ~w(action requestId id),
-          ~w(state reason assign unassign agent leaseMinutes title description acceptance priority dueAt clearDue addLinks removeLinks),
-          %{
-            "action" => "update",
-            "requestId" => @rid,
-            "id" => "work_<id>",
-            "state" => "in_progress"
-          }
-        ),
-        act(
-          "close",
-          "Close as done, rejected or obsolete.",
-          ~w(action requestId id outcome reason),
-          ~w(claimId claim branch),
-          %{
-            "action" => "close",
-            "requestId" => @rid,
-            "id" => "work_<id>",
-            "outcome" => "done",
-            "reason" => "Delivered."
-          }
-        )
-      ],
-      rules: [
-        "state blocked needs a reason.",
-        "search with phase lists only the works of that phase of a case (the whole name, case and accents ignored); renaming a phase stops matching the old name.",
-        "agent (name or id, see member list) needs exactly one assignee in the call; a new agent sends a new handoff.",
-        "state in_progress (or acknowledging the assignment) claims the work for your key for leaseMinutes; your updates renew it.",
-        "While another key holds it you cannot change its state, close it or take it: the refusal says who and until when.",
-        "Never put secrets in a work.",
-        "A work of a case (see workflow) closes its phase: give branch yes or no when work get says case.branches, and use a key that may decide when it says requiresApproval.",
-        "A work for a role has no assignee: a holder of the role takes it with update state in_progress, and open gives it back to the role."
-      ],
-      errors: [
-        {"Sending workId", "id names the work."},
-        {"Sending status", "Use state or outcome."}
-      ],
-      see_also: ["handoff", "list_areas"]
     )
   end
 

@@ -32,7 +32,8 @@ defmodule TejenteWeb.Mcp.Definitions do
     Subscribe,
     Trace,
     UpdateGap,
-    Whoami
+    Whoami,
+    Work
   }
 
   @modules %{
@@ -62,7 +63,8 @@ defmodule TejenteWeb.Mcp.Definitions do
     listen: Listen,
     pending: Pending,
     custody: Custody,
-    handoff: Handoff
+    handoff: Handoff,
+    work: Work
   }
 
   @doc "The definition module of each tool that has one."

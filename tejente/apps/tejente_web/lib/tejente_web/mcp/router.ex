@@ -273,20 +273,8 @@ defmodule TejenteWeb.Mcp.Router do
   )
 
   tool(:work, Tools,
-    description:
-      "The work to do, as a concept of its own: a request, a task, something somebody has to do. It is not " <>
-        "knowledge and never comes out of search. Each work lives in one area (whoever cannot see the area " <>
-        "does not see it). Actions: create (area, title; description, acceptance criterion, priority, dueAt, " <>
-        "assignees, links), search (filters area/areas, states, assignee `me`, author, priority, text, dueBefore, " <>
-        "link, phase of a case; pages of 20, up to 100 with limit, with total and nextCursor), get (with history), update (state open/in_progress/" <>
-        "blocked with a reason to block, assign, unassign, edit, links) and close (outcome done, rejected or " <>
-        "obsolete, always with a reason; done may link claimId, or propose claim (text, source): it is proposed in the area, so its policy decides, and it resolves the gap the work is about). Assigning sends each new " <>
-        "assignee a handoff anchored to the work, and acknowledging it starts the work. With one assignee, agent names which " <>
-        "of their agents it is for. Taking a work (state in_progress or that ack) claims it for your key for leaseMinutes " <>
-        "(60 by default), renewed by your updates: meanwhile other agents cannot change its state, close or take it. " <>
-        "Never put secrets in a work. " <>
-        "Every call needs action; create, update and close need requestId (a new UUID).",
-    input_schema: Schemas.work(),
+    description: Definitions.Work.description(),
+    input_schema: Definitions.Work.schema(),
     read_only: false,
     destructive: false,
     open_world: false
