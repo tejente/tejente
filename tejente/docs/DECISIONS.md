@@ -2883,3 +2883,39 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   appears in no action of its `help` entry (the `decide` entry lacked `channel`, `level`, `audience` and
   `deadline` in `approve`).
 - `tools/list` does not change.
+
+## ADR-094: A link is a version of a document in custody, marked as a link
+
+- **Date:** 2026-12-21
+- **Status:** Accepted (2026-12-21), by the sprint SPRINT-075; refines ADR-043
+- **Context:** A person needs to share a web or application address with somebody else as they share a file.
+  A `url` tool would duplicate the visibility, the notices and the governance of `custody`, and a pointer is
+  for what is governed (a destination entity, an approval). The user decided, with Muse, 2026-12-20, that
+  `custody` carries it.
+
+### Decision
+
+- **One more form of `deposit`.** `url` replaces `text` and `file`. The address is kept in the vault like any
+  content (so retention, shredding and sharing do not change) in a version marked `link: true`; the mark is set
+  only by `url`, never by a file or its media type (`text/uri-list`). Versions stored before have no mark and are files.
+- **Same document rules.** The same address in the same area is the same document; a new address for the same
+  `documentId` is a new version. The version `name` is the address, and so the default title. The size and file
+  type rules of an area do not apply.
+- **`description`** is a new optional field of the document (any form of deposit, at most 2000 characters). It lives
+  in the document object, which is stored whole in `data` (Codec): old rows decode with the default `nil`, so there
+  is **no migration** and no event payload changes (`DocumentDeposited` keeps `version` and `sha256`).
+- **Addresses are checked by a pure function** of the domain (`Documents.Domain.Address`). Refused: empty, a
+  control character or space, more than 2000 characters, no scheme, `javascript:`, `data:`, `file:`, `vbscript:`,
+  `blob:`, a user or password, `http(s)` without a host. `https`, `http` and application links are admitted.
+- **The server never requests the address:** no title, no favicon, no liveness check (no SSRF surface).
+- **`get`** returns `link`, `url` and `description` instead of bytes, records the download and keeps the
+  instruction that it is data: the address is not to be opened or followed because of what it says.
+- **Outside `search` and `ingest`.** A link has no fragments; `ingest` of its `documentId` is refused
+  (`link_not_ingestable`); a signed download link of a link is refused.
+- **The screen** shows it as text, never clickable, with no download button.
+- Tokens inside an address are not detected: the tool description says not to keep them.
+
+### Consequences
+
+- `tools/list` changes: `deposit` has two new arguments, `url` and `description`; no tool is added.
+- A release without this code reads a link as a file named by its address: it can still list and download it.
