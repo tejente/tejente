@@ -2,7 +2,7 @@
 id: SPRINT-080
 title: "MCP: one module per tool, reading and writing"
 slug: mcp-one-module-per-tool-reading-writing
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-079, SPRINT-075]
@@ -94,3 +94,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T00:16:18+01:00
+- Branch: sprint/sprint-080-mcp-one-module-per-tool-reading-writing
