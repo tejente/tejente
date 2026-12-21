@@ -107,3 +107,22 @@ Report in the PR how long the two contract test files take before and after.
 - Notes / blockers:
 - Start: 2026-12-21T22:00:14+01:00
 - Branch: sprint/sprint-077-contract-suite-skills-pointers-workflows
+
+## Executor notes
+
+- The new tests carry CT5, added to `docs/SPEC.md` (CT2 names the SPRINT-076 ports only).
+- "Refused" is asserted as any raise plus a discarded transaction (`Helpers.assert_refused/2`): the tables raise a
+  `Postgrex.Error`, the doubles a `RuntimeError`. The second system skill stays a `DomainError` on both sides.
+- Divergences, all fixed in the double (the Ecto adapters and `lib/` are unchanged):
+  - `skills.save` accepted a second skill with the same name in one area (`skills_area_name`).
+  - `skills.save_install` accepted a second record of one agent for one skill (`skill_installs_agent`).
+  - `workflows.save` accepted a second proposed or active workflow in one area (`workflows_one_per_area`).
+  - `workflows.save_version` accepted a second pending version of a workflow (`workflow_versions_one_pending`)
+    and a repeated version number (`workflow_versions_number`).
+  - `fragments.get_many` answered in the order asked, repeating a repeated id; the table answers each fragment
+    once, by document, version and position.
+  - `fragments.claims_of` listed the claims in link order; the table lists them by claim id.
+- Left as it is, with a comment in the double: `fragments.save_all` accepts a fragment with no `vector_id`, which
+  the column refuses. `Fragment.build` always sets one.
+- Pointers and cases showed no divergence.
+

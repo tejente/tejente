@@ -28,7 +28,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
   end
 
   def pending do
-    s77 = "SPRINT-077"
     s78 = "SPRINT-078"
 
     [
