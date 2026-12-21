@@ -124,6 +124,9 @@ Report in the PR how long the two contract test files take before and after.
   folded by `knowledge.tejente_words`, which also turns `ø`, `ß` or `ł` into plain letters, so the predicted
   gaps and the uses naming an entity called with them survived its deletion. Both sides now go through
   `tejente_words`. The contract was red on Ecto before the fix.
+  Review round 1: `tejente_words` can also shorten a name or leave nothing of it (`km²` to `km`, `siʻ` to `si`,
+  `ʼʼʼ` to nothing), which deleted unrelated uses and gaps, so the three-letter limit is applied again to the
+  folded name, from `@min_name`. The contract also keeps a name from matching inside another word.
 - `EventStore.recent`: the port said both "the filter is the one of `read`" and "(`types`, `from`)". The adapter
   applies only `types` and `from`; the double and the port documentation now say the same. The only caller
   passes no other key of `read`.
@@ -155,3 +158,5 @@ Report in the PR how long the two contract test files take before and after.
   - `vectors.nearest` compares every row exactly (no approximate index, no overfetch) and takes a vector of any
     size; `nearest` and `near_queries` use the dot product, the cosine for unit vectors.
   - Word folding in memory keeps `ø`, `ß` or `ł` (`lexical.search`, `purge`).
+  - The purge of the double applies the name limit to the `Entity.fold/1` form only, so a name the table
+    shortens (`km²`) still matches, in memory only, a text written the same way.
