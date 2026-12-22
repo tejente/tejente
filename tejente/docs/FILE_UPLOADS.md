@@ -156,6 +156,23 @@ prefix, the same `TEJENTE_VAULT_KEY`, the same `SECRET_KEY_BASE` (and `MCP_SECRE
 different servers, and only one completes it at a time (another answers `409 completing`).
 `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` is a limit of each server, not of all of them.
 
+**Updating to this version or going back from it** (ADR-105): with `s3`, do not mix the old and the new
+release (no rolling update: stop every old server before serving with the new one), and do not delete networks
+on the previous release, which does not know the tables of the parts. If one was deleted there, remove its
+rows from `knowledge.vault_uploads`, `knowledge.vault_parts` and `knowledge.upload_claims` and, in the bucket,
+what is under `<prefix>/<network>/`. These tables have row level security: run the deletes with
+`app.network_id` set to that network in the same transaction, or with a role that bypasses it (a superuser or
+`BYPASSRLS`); otherwise they delete nothing:
+
+```sql
+BEGIN;
+SELECT set_config('app.network_id', '<network>', true);
+DELETE FROM knowledge.vault_parts WHERE network_id = '<network>';
+DELETE FROM knowledge.vault_uploads WHERE network_id = '<network>';
+DELETE FROM knowledge.upload_claims WHERE network_id = '<network>';
+COMMIT;
+```
+
 This covers files. Other things each server still keeps to itself (screens that do not refresh, webhooks of MCP
 events delivered more than once, limits counted per server) are not solved: see the list of SPRINT-088 before
 running more than one.

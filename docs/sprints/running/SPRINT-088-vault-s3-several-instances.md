@@ -148,3 +148,11 @@ PIN and client registration limits (database), sessions (signed cookie), migrati
 
 The check with two containers on one database and bucket was **not verified** (no Docker on the executor's
 machine). The two-server test uses two VMs on one machine.
+
+### Known limits (from the second review, not fixed)
+
+- A request that passed the check of its link (`standing`) just before its network was deleted can still
+  announce a part after the purge: a window of milliseconds.
+- Another user of the same machine can create `tejente-parts-<uid>` first in the shared temporary directory:
+  the folder is then refused and receiving parts fails until it is removed.
+
