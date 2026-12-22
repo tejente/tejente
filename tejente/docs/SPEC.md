@@ -435,8 +435,8 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **IR3** No candidate with a remnant in any field shall be proposed, whatever its origin (extracted or `pre_extracted`), and it shall count as dropped.
 
 ## Image deployment (ADR-051)
-- **IMG1** A tag `v*` shall build the release image once in GitHub Actions and publish it privately to GHCR with the tag and `sha-<short>`, with its digest in the run summary.
-- **IMG2** The published image shall carry no `.env` and no secret variable, and the pipeline shall fail if it does.
+- **IMG1** A tag `v*` shall build the release image in GitHub Actions for amd64 and arm64, once each on a native runner, and publish both privately to GHCR under the same tags, the tag and `sha-<short>`, with the digests in the run summary. No tag shall exist until both passed IMG2, INS5 and INS7.
+- **IMG2** The published image shall carry no `.env` and no secret variable on either architecture, and the pipeline shall fail if it does or if it cannot tell (`deploy/check_image.sh`).
 - **IMG3** Coolify shall deploy a Docker Image application from the GHCR tag using stored read-only registry credentials, with no build on the server.
 - **IMG4** Per-client variables shall live only in Coolify; the pilot keeps production's names with its own `DATABASE_URL` and `TEJENTE_PUBLIC_URL`.
 - **IMG5** Updating and rolling back the deployment shall be changing the tag and redeploying, keeping data and vault.
@@ -446,7 +446,9 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **INS2** No value of the installation shall have a default secret: with `TEJENTE_IMAGE`, `TEJENTE_TAG`, `TEJENTE_PUBLIC_URL`, `POSTGRES_PASSWORD`, `SECRET_KEY_BASE`, `TEJENTE_VAULT_KEY` or `OPENROUTER_API_KEY` missing or empty the compose shall stop naming it; `deploy/.env.example` carries no usable secret and says which values must never change after the first start.
 - **INS3** `TEJENTE_PUBLIC_URL` shall be the one address of the installation, of Caddy and of the application: with `https://<domain>` Caddy gets the certificate and redirects http; with `http://localhost` it serves plain http, to try on one machine.
 - **INS4** Recreating the containers shall keep the database, the vault and the certificates.
-- **INS5** CI shall start the compose from an empty state with an image built from the branch and sign in as the administrator (`deploy/smoke.sh`, which also checks INS1 to INS4).
+- **INS5** CI shall start the compose from an empty state with an image built from the branch and sign in as the administrator (`deploy/smoke.sh`, which also checks INS1 to INS4). The image workflow shall run it on amd64 and arm64 against the image it built.
+- **INS6** A release shall attach to its GitHub Release `docker-compose.yml`, pinned to that version (`TEJENTE_TAG` chooses another), `Caddyfile`, `env.example` and `SHA256SUMS`, which verifies with those names (`deploy/release_assets.sh`). A manual run attaches nothing.
+- **INS7** Before publishing its tags, the image workflow shall install the previous release that has the files of INS6, write data, move to the new files and image, and find the data, the vault file and the sign-in kept, on both architectures. With no such release it shall say that the test was skipped; a failure to ask or download shall fail.
 
 ## AI metering and budgets (ADR-048)
 - **AI1** Every call to OpenRouter — the language model and the embedder, one entry per HTTP call and not per retry — shall record the network, the member and, when there is one, the API key; the kind (`chat`/`embedding`), the operation, the model, the tokens, the latency, the provider's id and the cost in USD; and a recording failure shall never change the answer.

@@ -4,6 +4,10 @@
 #
 #   deploy/smoke.sh
 #
+# SMOKE_IMAGE=<name:tag or name@digest> tests that image, already present, instead of building one; it is not
+# removed. SMOKE_FROM_DIR=<directory with the files of a release> is the upgrade test (INS7): it installs with
+# those files and their image, writes the data, and moves to the files of this directory and the new image.
+#
 # Needs Docker with Compose, curl, openssl and python3, and ports 80 and 443 free. When they are taken, set
 # SMOKE_HTTP_PORT and SMOKE_HTTPS_PORT: only this run maps them, the production file keeps 80 and 443.
 # It works on copies of the files in a temporary directory, under its own compose project, with throwaway
@@ -21,6 +25,10 @@ IMAGE="$IMAGE_NAME:$PROJECT"
 # the HTTPS redirect of the application: this is what a real domain goes through.
 DOMAIN="tejente.localhost"
 ADMIN_EMAIL="smoke-admin@example.com"
+# what `.env` names: the image under test, and first the one of the previous release in an upgrade
+IMAGE_REPO="$IMAGE_NAME"
+IMAGE_TAG="$PROJECT"
+FROM_DIR="${SMOKE_FROM_DIR:-}"
 REQUIRED="TEJENTE_IMAGE TEJENTE_TAG TEJENTE_PUBLIC_URL POSTGRES_PASSWORD SECRET_KEY_BASE TEJENTE_VAULT_KEY OPENROUTER_API_KEY"
 
 step() { echo; echo "== $*"; }
@@ -30,6 +38,19 @@ fail() { echo "FAIL $*" >&2; exit 1; }
 for file in docker-compose.yml Caddyfile .env.example; do
   [ -f "$DEPLOY_DIR/$file" ] || fail "deploy/$file is missing"
 done
+if [ -n "${SMOKE_IMAGE:-}" ]; then
+  # the compose joins TEJENTE_IMAGE and TEJENTE_TAG with a colon: splitting at the last one also keeps a digest
+  [[ "${SMOKE_IMAGE##*/}" == *:* ]] || fail "SMOKE_IMAGE needs a tag or a digest: $SMOKE_IMAGE"
+  docker image inspect "$SMOKE_IMAGE" >/dev/null 2>&1 || fail "SMOKE_IMAGE is not on this machine: $SMOKE_IMAGE"
+  IMAGE="$SMOKE_IMAGE"
+  IMAGE_REPO="${IMAGE%:*}"
+  IMAGE_TAG="${IMAGE##*:}"
+fi
+if [ -n "$FROM_DIR" ]; then
+  for file in docker-compose.yml Caddyfile env.example; do
+    [ -f "$FROM_DIR/$file" ] || fail "$FROM_DIR/$file is missing"
+  done
+fi
 
 WORK="$(mktemp -d)"
 STARTED=""
@@ -76,8 +97,8 @@ ADMIN_PASSWORD="$(openssl rand -hex 8)\$ecret #$(openssl rand -hex 8)"
 # write_env <public url> [variable to leave out]
 write_env() {
   {
-    echo "TEJENTE_IMAGE=$IMAGE_NAME"
-    echo "TEJENTE_TAG=$PROJECT"
+    echo "TEJENTE_IMAGE=$IMAGE_REPO"
+    echo "TEJENTE_TAG=$IMAGE_TAG"
     echo "TEJENTE_PUBLIC_URL=$1"
     echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
     echo "SECRET_KEY_BASE=$SECRET_KEY_BASE"
@@ -133,9 +154,13 @@ PORTS
   echo "note: this run maps host ports $HTTP_PORT and $HTTPS_PORT instead of 80 and 443"
 fi
 
-step "Build the image"
-docker build --quiet --tag "$IMAGE" "$TEJENTE_DIR"
-BUILT=yes
+if [ -n "${SMOKE_IMAGE:-}" ]; then
+  step "Test the image $IMAGE"
+else
+  step "Build the image"
+  docker build --quiet --tag "$IMAGE" "$TEJENTE_DIR"
+  BUILT=yes
+fi
 
 up() {
   STARTED=yes
@@ -182,6 +207,14 @@ socket_status() {
     "$base/live/websocket?vsn=2.0.0" 2>/dev/null || true
 }
 
+# the application container runs the image it should: <image reference>
+running() {
+  local image
+  image="$(docker inspect --format '{{.Config.Image}}' "$(compose ps -q app)")"
+  [ "$image" = "$1" ] || fail "the application runs $image, not $1"
+  ok "the application runs $1"
+}
+
 psql_value() { compose exec -T db psql -U postgres -d tejente -tAc "$1"; }
 vault_rpc() {
   compose exec -T app /app/bin/tejente rpc "
@@ -191,8 +224,20 @@ vault_rpc() {
 }
 ADMIN_ID_SQL="select id from accounts.users where email = '$ADMIN_EMAIL'"
 
+first="$IMAGE"
+if [ -n "$FROM_DIR" ]; then
+  step "INS7 install the previous release from its files, with no tag chosen"
+  cp "$FROM_DIR/docker-compose.yml" "$FROM_DIR/Caddyfile" "$WORK/"
+  IMAGE_REPO="$(sed -n 's/^TEJENTE_IMAGE=//p' "$FROM_DIR/env.example")"
+  IMAGE_TAG=""
+  write_env "http://localhost"
+  first="$(compose config --images | grep "^$IMAGE_REPO:")" || fail "the previous compose names no application image"
+  [ "$first" != "$IMAGE" ] || fail "the previous release and the new image are the same: $first"
+fi
+
 step "INS3 INS5 from an empty state, on http://localhost"
 up
+running "$first"
 [ "$(request http://localhost/health-check | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["status"])')" = ok ] ||
   fail "/health-check is not ok"
 ok "/health-check is ok through Caddy"
@@ -216,9 +261,16 @@ ok "administrator $admin_id and vault file $ref"
 
 step "INS3 INS4 recreate the containers, now with a domain and without the admin variables"
 compose down --timeout 30
+if [ -n "$FROM_DIR" ]; then
+  echo "INS7 moving to the files of this directory and the image $IMAGE"
+  cp "$DEPLOY_DIR/docker-compose.yml" "$DEPLOY_DIR/Caddyfile" "$WORK/"
+  IMAGE_REPO="${IMAGE%:*}"
+  IMAGE_TAG="${IMAGE##*:}"
+fi
 ADMIN_PASSWORD_IN_ENV=""
 write_env "https://$DOMAIN"
 up
+running "$IMAGE"
 compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt >"$WORK/ca.crt"
 # the certificate is issued in the background, seconds after Caddy starts
 for attempt in $(seq 30); do

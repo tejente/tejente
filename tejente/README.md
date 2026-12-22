@@ -87,6 +87,9 @@ first network as in step 5 above.
 
 - **To try it without a domain:** `TEJENTE_PUBLIC_URL=http://localhost`, then open `http://localhost`. This is
   plain http: use it on your own machine only.
+- **Without a checkout:** each GitHub Release has `docker-compose.yml` (pinned to that release: leave
+  `TEJENTE_TAG` empty), `Caddyfile`, `env.example` and `SHA256SUMS`. Download them into one folder, check them with
+  `sha256sum --check SHA256SUMS` and use `env.example` as the `.env.example` above.
 - **Image:** `TEJENTE_IMAGE` and `TEJENTE_TAG` name it. While the registry is private, sign in to it
   (`docker login ghcr.io`) or build it here: `docker build -t tejente:local ..`, with `TEJENTE_IMAGE=tejente`
   and `TEJENTE_TAG=local`.
@@ -95,7 +98,7 @@ first network as in step 5 above.
   project `tejente-prod`. `docker compose down` keeps them; `docker compose down -v` deletes them. See
   [Backups](#backups).
 - **Test of these files:** `deploy/smoke.sh` starts them from scratch with a locally built image, signs in as the
-  administrator and removes everything (CI runs it). With ports 80 and 443 taken, set `SMOKE_HTTP_PORT` and
+  administrator and removes everything (CI runs it; `SMOKE_IMAGE=<reference>` tests an image instead of building it). With ports 80 and 443 taken, set `SMOKE_HTTP_PORT` and
   `SMOKE_HTTPS_PORT`.
 
 ## Deploy on Coolify

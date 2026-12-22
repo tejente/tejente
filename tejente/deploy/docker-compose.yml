@@ -1,7 +1,7 @@
 # Tejente on a server: the application, PostgreSQL and Caddy, which gets and renews the HTTPS certificate.
 # Every value comes from the `.env` next to this file: copy `.env.example` and fill it in. Only Caddy publishes
-# ports (80 and 443). Guide: "Install on a server with Docker Compose" in ../README.md.
-# The development database is another file, ../docker-compose.yml.
+# ports (80 and 443). Guide: "Install on a server with Docker Compose" in the README of the repository, under
+# tejente/. The development database is another file, the docker-compose.yml of that folder.
 name: tejente-prod
 
 services:
