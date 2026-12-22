@@ -33,6 +33,8 @@ On a clean Linux server one line installs Tejente, and the `tejente` command con
 
 - [ ] `tejente/deploy/install.sh`: checks Linux, architecture, memory, disk and ports; installs Docker only after asking; downloads the files of one release and verifies their checksums; installs `tejente` in the path.
 - [ ] `tejente install`: generates the secrets and the database password, asks domain, administrator e-mail and password, OpenRouter key and optionally Resend, starts, waits for health, prints the address and warns to keep the vault key outside the server.
+- [ ] It explains that the administrator e-mail is the one of the instance account: it creates and manages networks and never enters them, so it must not be the person's everyday e-mail, which they will use inside their network.
+- [ ] With Resend configured, at install or later with `config set`, it also sets `TEJENTE_OAUTH_NETWORKS=*` unless it already has a value; without mail it leaves it empty (that door needs a PIN by e-mail).
 - [ ] `tejente config` (show with secrets hidden, set, validate, restart), refusing to change the vault key, the embedding model and dimensions, and the secret key base; `status`, `logs`, `start`, `stop`, `restart`, `admin <email>`.
 - [ ] Running it again never overwrites `.env`; files with secrets are readable only by their owner; `.env` is never evaluated as shell code.
 - [ ] Unattended mode with variables, for tests.
@@ -55,10 +57,12 @@ User, 2026-12-22:
 - Install on a clean Linux VPS from a link; the image is public once the repository is.
 - One `tejente` command (shell, with subcommands) instead of a Makefile; four sprints.
 - SMTP and onboarding are separate cases.
+- An instance account is never a member of a network (`work_fc0f60b2-6fbd-4c46-a96d-2d947876b81b`).
 
 Proposed by the planner and not objected (correct if wrong):
 - The OpenRouter key is asked at install (today it does not start without it).
 - Installation folder `/opt/tejente`.
+- OAuth on for every network when there is mail: Claude and ChatGPT can only connect that way (case `case_27e76e13-fcb8-4505-a4e2-9aecbe6d4fdb`).
 
 ## Preguntas abiertas
 
@@ -70,6 +74,7 @@ Proposed by the planner and not objected (correct if wrong):
 - [ ] A second run keeps `.env` byte for byte — test.
 - [ ] A tampered file is refused by checksum — test.
 - [ ] `config set` of each protected variable is refused; no command prints a secret — test.
+- [ ] With Resend `TEJENTE_OAUTH_NETWORKS` is `*`, without it is empty, and a value already set is kept — test.
 - [ ] A person installs it on a real clean VPS with a domain and approves — the PR, with the output.
 
 ## Verificación
