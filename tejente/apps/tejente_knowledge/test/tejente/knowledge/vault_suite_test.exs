@@ -46,3 +46,20 @@ defmodule Tejente.Knowledge.S3VaultSuiteTest do
     %{scope: Scope.new("acme"), other: Scope.new("globex")}
   end
 end
+
+defmodule Tejente.Knowledge.S3StubVaultSuiteTest do
+  # The same suite over the stub, so it also runs where there is no S3 server. It proves the logic of the
+  # adapter and nothing of the compatibility with a real server, which is the module above.
+  use ExUnit.Case, async: false
+
+  alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Test.{S3Server, S3Stub}
+
+  use Tejente.Knowledge.Test.VaultSuite, vault: Tejente.Knowledge.Shared.Infrastructure.S3Vault
+
+  defp vault_setup do
+    {:ok, _} = Application.ensure_all_started(:inets)
+    S3Server.configure!(S3Stub.start().config)
+    %{scope: Scope.new("acme"), other: Scope.new("globex")}
+  end
+end

@@ -235,8 +235,9 @@ if config_env() == :prod do
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.WebhookNotifier,
     url: settings.webhook_url
 
-  # AD7, ADR-102: `TEJENTE_VAULT_BACKEND=s3` keeps the files in a bucket. The parts of uploads stay on disk,
-  # so the configuration above is needed either way. Without it nothing of this is set.
+  # AD7, AD9, ADR-105: `TEJENTE_VAULT_BACKEND=s3` keeps the files and the parts of uploads in a bucket, so
+  # `TEJENTE_VAULT_DIR` is optional then (`dir` above is nil without it); the master key above is needed
+  # either way. Without the variable nothing of this is set.
   vault =
     if settings.s3,
       do: Tejente.Knowledge.Shared.Infrastructure.S3Vault,

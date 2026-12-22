@@ -10,6 +10,7 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
   alias Tejente.Networks.Memberships.Application.RemoveMember
   alias TejenteWeb.{SignedLinks, TransferGate}
   alias TejenteWeb.Test.AuthHelpers
+  import TejenteWeb.Test.Memory, only: [peak: 2]
 
   @all Tejente.Knowledge.Shared.Application.Permissions.permissions()
   @read ~w(knowledge.document.read knowledge.claim.read)
@@ -20,7 +21,7 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
     Map.put(start_server(), :vault_dir, dir)
   end
 
-  setup %{port: port, vault_dir: vault_dir} do
+  setup %{port: port, vault_dir: vault_dir, server: server} do
     network = create_network(unique("par"), areas())
     Process.put(:port, port)
     Process.put(:network, network)
@@ -32,7 +33,14 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
     }
 
     call = fn who, name, args -> call(port, people[who].token, network, name, args) end
-    {:ok, call: call, people: people, network: network, port: port, vault_dir: vault_dir}
+
+    {:ok,
+     call: call,
+     people: people,
+     network: network,
+     port: port,
+     vault_dir: vault_dir,
+     server: server}
   end
 
   defp person(network, name, roles, permissions) do
@@ -809,6 +817,7 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
   end
 
   # -- memory and size ------------------------------------------------------------------
+  # what the server holds is measured (`Memory`), not the whole VM: it failed once for what was not the server
 
   defp part_bytes(index, chunk) do
     :crypto.hash(:sha512, <<index::64>>)
@@ -823,30 +832,6 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
         offset when offset >= size -> nil
         offset -> {part_bytes(div(offset, chunk), min(chunk, size - offset)), offset + chunk}
       end)
-
-  defp peak(fun) do
-    for pid <- Process.list(), do: :erlang.garbage_collect(pid)
-    base = :erlang.memory(:total)
-    parent = self()
-
-    sampler =
-      spawn_link(fn ->
-        loop = fn loop, top ->
-          receive do
-            :stop -> send(parent, {:peak, top})
-          after
-            3 -> loop.(loop, max(top, :erlang.memory(:total)))
-          end
-        end
-
-        loop.(loop, base)
-      end)
-
-    result = fun.()
-    send(sampler, :stop)
-    assert_receive {:peak, top}, 5_000
-    {result, top - base}
-  end
 
   defp round_trip(call, size, chunk) do
     hash =
@@ -887,25 +872,31 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
     id
   end
 
+  # the size of a part in this test, the one of a server by default: the bounds are told in parts of it
+  @measured_part 25_000_000
+
   @tag timeout: 300_000
   test "CU18 CU21 a file above 100 MB goes up and down with the same sha256, and what it needs does not grow with its size",
-       %{call: call} do
+       %{call: call, server: server} do
     installation(
       custody_default_bytes: 200_000_000,
       custody_max_bytes: 200_000_000,
-      custody_chunk_bytes: 5_000_000,
+      custody_chunk_bytes: @measured_part,
       custody_concurrent_transfers: 2
     )
 
-    {_, small} = peak(fn -> round_trip(call, 25_000_000, 5_000_000) end)
-    {_, large} = peak(fn -> round_trip(call, 105_000_000, 5_000_000) end)
+    {_, small} = peak([server], fn -> round_trip(call, 30_000_000, @measured_part) end)
+    {_, large} = peak([server], fn -> round_trip(call, 105_000_000, @measured_part) end)
 
     IO.puts(
-      "\n  peak memory above the baseline: 25 MB file #{div(small, 1_000_000)} MB, 105 MB file #{div(large, 1_000_000)} MB"
+      "\n  peak memory of the server above its baseline: 30 MB file #{div(small, 1_000)} kB, 105 MB file #{div(large, 1_000)} kB"
     )
 
-    # four times the file, the same memory (a margin for the garbage that has not been collected yet)
-    assert large < small + 40_000_000
-    assert large < 100_000_000
+    # What is guaranteed: a server holds neither a part nor the file whole. What it holds otherwise are
+    # buffers, whose size depends on the system (about 7 MB on macOS and 10 MB on Linux), not on the part;
+    # so the part is made large and the bounds are told in it. A part held whole is at least a part above
+    # the buffers, over the first bound; a file held whole is over both.
+    assert large < @measured_part
+    assert large < small + div(@measured_part, 4)
   end
 end

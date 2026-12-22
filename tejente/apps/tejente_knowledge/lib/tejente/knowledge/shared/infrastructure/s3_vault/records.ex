@@ -13,6 +13,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
   """
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoUnitOfWork, Sql}
+  alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts
 
   # how long the job keeps what it took before another run tries it again
   @lease_seconds 300
@@ -82,7 +83,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
   end
 
   @doc "Says that an upload goes on (and its multipart id): false when the job has taken it."
-  @spec upload_goes_on(Scope.t(), String.t(), String.t(), DateTime.t()) :: boolean()
+  @spec upload_goes_on(Scope.t(), String.t(), String.t() | nil, DateTime.t()) :: boolean()
   def upload_goes_on(%Scope{network_id: network}, object_key, upload_id, until) do
     ("UPDATE knowledge.vault_deletions SET upload_id = $3, not_before = $4 " <>
        "WHERE network_id = $1 AND object_key = $2 AND state = 'upload'")
@@ -98,6 +99,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
   def commit(%Scope{network_id: network} = scope, ref, file, meta) do
     result =
       EctoUnitOfWork.in_areas(scope, [], fn _tx ->
+        # not while the network is being deleted (the lock order of `Parts`)
+        :ok = Parts.lock_network!(network, :shared)
+
         ("DELETE FROM knowledge.vault_deletions " <>
            "WHERE network_id = $1 AND object_key = $2 AND state = 'upload'")
         |> Sql.run([network, file.object_key])
@@ -195,27 +199,48 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
 
   @doc """
   Removes every record of a network and queues their objects. An upload under way can no longer be recorded;
-  its object is removed once its time is past.
+  its object is removed once its time is past. In one transaction (the caller's, when it is in one), with
+  the locks in the order `Parts` gives.
   """
   @spec forget_network(String.t()) :: :ok
   def forget_network(network) do
-    Sql.run(
-      """
-      WITH gone AS (
-        DELETE FROM knowledge.vault_files WHERE network_id = $1 RETURNING object_key
+    Parts.atomically(Scope.new(network), fn ->
+      # no writer of a part from here to the end of the transaction
+      :ok = Parts.lock_network!(network, :exclusive)
+
+      # first the uploads, which waits for whoever holds one; then, in a later statement, their parts
+      Sql.run("DELETE FROM knowledge.vault_uploads WHERE network_id = $1", [network])
+
+      Sql.run(
+        """
+        WITH gone AS (
+          DELETE FROM knowledge.vault_parts WHERE network_id = $1 RETURNING object_key
+        )
+        INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
+        SELECT $1, object_key, 'delete', $2 FROM gone
+        """,
+        [network, DateTime.utc_now()]
       )
-      INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
-      SELECT $1, object_key, 'delete', $2 FROM gone
-      """,
-      [network, DateTime.utc_now()]
-    )
 
-    Sql.run(
-      "UPDATE knowledge.vault_deletions SET state = 'delete' WHERE network_id = $1",
-      [network]
-    )
+      # the files after the parts, the order of a retirement
+      Sql.run(
+        """
+        WITH gone AS (
+          DELETE FROM knowledge.vault_files WHERE network_id = $1 RETURNING object_key
+        )
+        INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
+        SELECT $1, object_key, 'delete', $2 FROM gone
+        """,
+        [network, DateTime.utc_now()]
+      )
 
-    :ok
+      Sql.run(
+        "UPDATE knowledge.vault_deletions SET state = 'delete' WHERE network_id = $1",
+        [network]
+      )
+
+      :ok
+    end)
   end
 
   @spec expired(Scope.t(), DateTime.t()) :: [String.t()]
@@ -246,6 +271,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
         WHERE p.network_id = $1 AND p.not_before <= $2
           AND NOT EXISTS (SELECT 1 FROM knowledge.vault_files f
                            WHERE f.network_id = p.network_id AND f.object_key = p.object_key)
+          AND NOT EXISTS (SELECT 1 FROM knowledge.vault_parts v
+                           WHERE v.network_id = p.network_id AND v.object_key = p.object_key)
         ORDER BY p.not_before LIMIT #{@batch} FOR UPDATE SKIP LOCKED)
     RETURNING d.object_key, d.upload_id
     """

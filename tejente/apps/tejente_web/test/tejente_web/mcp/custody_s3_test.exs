@@ -14,13 +14,13 @@ defmodule TejenteWeb.Mcp.CustodyS3Test do
 
   setup_all do
     real_connections()
-    dir = Path.join(System.tmp_dir!(), "s3-web-#{System.unique_integer([:positive])}")
     prefix = "web-" <> Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)
 
     release =
       prefix
       |> S3Server.environment()
-      |> Map.put("TEJENTE_VAULT_DIR", dir)
+      # AD9: with S3 the release needs no directory of the disk vault
+      |> Map.put("TEJENTE_VAULT_DIR", "")
       |> VaultStart.read()
 
     s3 = release[:tejente_knowledge][S3Vault][:s3]
@@ -48,8 +48,6 @@ defmodule TejenteWeb.Mcp.CustodyS3Test do
     )
 
     on_exit(fn ->
-      File.rm_rf!(dir)
-
       for {app, key, value} <- before do
         if value,
           do: Application.put_env(app, key, value),
@@ -202,6 +200,8 @@ defmodule TejenteWeb.Mcp.CustodyS3Test do
     %{"documentId" => second, "sha256" => hash} = JSON.decode!(body)
     assert hash == sha(big)
     assert {200, ^big} = download(call, second)
+    # the parts were objects of the bucket too, and go once the file is kept
+    :ok = S3Vault.remove_pending()
     assert length(objects(s3, network)) == 2
   end
 end

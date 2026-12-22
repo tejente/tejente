@@ -11,14 +11,19 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   - S3 is never called inside a unit of work (`put` and `put_stream` refuse to).
   - A file sent as a stream goes in a multipart upload with one part in memory (`part_bytes`, 8 MiB).
 
-  The parts of uploads stay on local disk, as the disk vault keeps them, so its configuration
-  (`dir`, `key`) is needed too. `config :tejente_knowledge, #{inspect(__MODULE__)}, s3: %S3.Config{}`.
+  The parts of uploads are objects of the bucket too (AD9, ADR-105), so any server can receive one or
+  complete the file; `Parts` holds where each one is. A part is sealed with a new salt and key into a local
+  temporary file while it arrives (`Scratch`), sent from there a piece at a time and the file removed. The
+  master key is the one of `DiskVault`'s configuration (`key`); its `dir` is not needed.
+
+  `config :tejente_knowledge, #{inspect(__MODULE__)}, s3: %S3.Config{}`; optional `scratch:` (the folder
+  of the temporary files).
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Vault
 
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.{BlockFile, DiskVault, S3, Sql, VaultSeal}
-  alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records
+  alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.{Parts, Records, Scratch}
 
   require Logger
 
@@ -31,6 +36,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   @upload_seconds 3600
   # blocks fetched by each request when a file is read as a stream
   @fetch 4
+  @upload ~r/^[A-Za-z0-9_-]{16,64}$/
+  @salt 16
+  # how often a part that is arriving says that its upload is being written
+  @touch_ms 30_000
+  # uploads removed by one pass of the sweep
+  @sweep_batch 100
+  # batches of objects a run of the cleaner takes of a network
+  @batches 50
 
   @impl true
   def put(scope, content, meta) do
@@ -295,56 +308,68 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   # size, so the object is known to be neither cut nor longer than it was. `failed` is what an object that
   # cannot be fetched does.
   defp stream(scope, ref, record, failed) do
-    key = file_key(scope, ref, record)
-    aad = VaultSeal.object_aad(ref)
-    blocks = max(div(record.size + @block - 1, @block), 1)
-    total = BlockFile.header_size() + record.size + blocks * @tag
-    config = config()
+    blocks(%{
+      object_key: record.object_key,
+      size: record.size,
+      header: BlockFile.header(),
+      key: file_key(scope, ref, record),
+      aad: VaultSeal.object_aad(ref),
+      cannot_open: fn -> VaultSeal.cannot_open(ref) end,
+      failed: failed
+    })
+  end
 
-    open_one = &open_block!(key, aad, blocks, ref, &1)
+  # The plaintext of an object sealed in blocks. `file` says where it is, what it starts with and how it
+  # opens.
+  defp blocks(file) do
+    count = max(div(file.size + @block - 1, @block), 1)
 
-    0..(blocks - 1)//@fetch
+    file =
+      Map.merge(file, %{
+        blocks: count,
+        total: byte_size(file.header) + file.size + count * @tag,
+        config: config()
+      })
+
+    0..(count - 1)//@fetch
     |> Stream.flat_map(fn first ->
-      last = min(first + @fetch, blocks)
-      sealed = fetch(config, record.object_key, first, last, total, failed, ref)
-      Enum.map(sealed, open_one)
+      last = min(first + @fetch, count)
+      Enum.map(fetch(file, first, last), &open_block!(file, &1))
     end)
   end
 
-  defp open_block!(key, aad, blocks, ref, {index, sealed}) do
-    case BlockFile.open_block(key, aad, index, index == blocks - 1, sealed) do
-      :error -> VaultSeal.cannot_open(ref)
+  defp open_block!(file, {index, sealed}) do
+    case BlockFile.open_block(file.key, file.aad, index, index == file.blocks - 1, sealed) do
+      :error -> file.cannot_open.()
       plain -> plain
     end
   end
 
   # The sealed blocks `first..last - 1`, the header checked with the first one.
-  defp fetch(config, object_key, first, last, total, failed, ref) do
-    from = if first == 0, do: 0, else: offset(first)
-    to = min(offset(last), total) - 1
+  defp fetch(file, first, last) do
+    from = if first == 0, do: 0, else: offset(file, first)
+    to = min(offset(file, last), file.total) - 1
 
-    with {:ok, status, headers, body} <- S3.get(config, object_key, from..to),
+    with {:ok, status, headers, body} <- S3.get(file.config, file.object_key, from..to),
          true <- byte_size(body) == to - from + 1,
-         true <- whole_size?(status, headers, total),
-         {:ok, body} <- after_header(body, first) do
+         true <- whole_size?(status, headers, file.total),
+         {:ok, body} <- after_header(body, file.header, first) do
       split(body, first, last)
     else
-      {:error, reason} -> failed.(reason)
-      _ -> VaultSeal.cannot_open(ref)
+      {:error, reason} -> file.failed.(reason)
+      _ -> file.cannot_open.()
     end
   end
 
-  defp offset(index), do: BlockFile.header_size() + index * (@block + @tag)
+  defp offset(file, index), do: byte_size(file.header) + index * (@block + @tag)
 
-  defp after_header(body, 0) do
-    header = BlockFile.header()
-
+  defp after_header(body, header, 0) do
     if String.starts_with?(body, header),
       do: {:ok, binary_part(body, byte_size(header), byte_size(body) - byte_size(header))},
       else: :altered
   end
 
-  defp after_header(body, _first), do: {:ok, body}
+  defp after_header(body, _header, _first), do: {:ok, body}
 
   defp whole_size?(206, %{"content-range" => range}, total),
     do: String.ends_with?(range, "/#{total}")
@@ -372,8 +397,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   @impl true
   def purge(scope) do
     :ok = Records.forget_network(scope.network_id)
-    # the parts of uploads, and whatever the network had on disk before the vault moved to S3
-    DiskVault.purge(scope)
+    # whatever the network had on disk before the vault moved to S3, if there is a folder of it
+    if Application.get_env(:tejente_knowledge, DiskVault, [])[:dir],
+      do: DiskVault.purge(scope),
+      else: :ok
   end
 
   @doc """
@@ -384,20 +411,26 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   def remove_pending(now \\ DateTime.utc_now()) do
     config = config()
 
+    # what should not exist, found by the same job
+    for network <- Parts.networks_with_orphans(@batches),
+        do: Parts.remove_orphans(Scope.new(network), @sweep_batch)
+
     now
     |> Records.networks_due()
-    |> Enum.each(&remove_of(config, Scope.new(&1), now))
+    |> Enum.each(&remove_of(config, Scope.new(&1), now, @batches))
   end
 
-  # what is taken leaves what is due (removed, or leased for later), so this ends
-  defp remove_of(config, scope, now) do
+  # what is taken leaves what is due (removed, or leased for later); what a run leaves, the next one takes
+  defp remove_of(_config, _scope, _now, 0), do: :ok
+
+  defp remove_of(config, scope, now, batches) do
     case Records.take_due(scope, now) do
       [] ->
         :ok
 
       taken ->
         Enum.each(taken, &remove(config, scope, &1))
-        remove_of(config, scope, now)
+        remove_of(config, scope, now, batches - 1)
     end
   end
 
@@ -417,24 +450,165 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   defp abort(_config, _object_key, nil), do: :ok
   defp abort(config, object_key, upload_id), do: S3.abort_multipart(config, object_key, upload_id)
 
-  # -- parts of a file that is being sent: on local disk --------------------------------
+  # -- parts of a file that is being sent: in the bucket (AD9) ---------------------------
 
   @impl true
-  defdelegate stage_open(scope, upload, number), to: DiskVault
+  def stage_open(scope, upload, number) when is_integer(number) and number > 0 do
+    if Regex.match?(@upload, upload) do
+      salt = :crypto.strong_rand_bytes(@salt)
+      path = Scratch.reserve(scratch_dir())
+
+      key = VaultSeal.stage_key(network_key(scope), upload, number, salt)
+      aad = VaultSeal.stage_aad(upload, number)
+
+      case BlockFile.create(path, key, aad, BlockFile.header() <> salt, writer()) do
+        {:ok, file} ->
+          File.chmod!(path, 0o600)
+          object_key = new_object_key(scope)
+          # announced before anything of it can be in the bucket
+          :ok = Parts.announce(scope, upload, object_key, until())
+
+          {:ok,
+           %{
+             object_key: object_key,
+             scope: scope,
+             upload: upload,
+             number: number,
+             salt: salt,
+             file: file,
+             touched: now_ms()
+           }}
+
+        {:error, reason} ->
+          :ok = Scratch.release(path)
+          {:error, disk_reason(reason)}
+      end
+    else
+      {:error, :invalid_upload}
+    end
+  end
+
   @impl true
-  defdelegate stage_write(handle, data), to: DiskVault
+  def stage_write(%{file: file} = handle, data) do
+    case BlockFile.write(file, data) do
+      {:ok, file} -> {:ok, still_writing(%{handle | file: file})}
+      {:error, reason} -> {:error, disk_reason(reason)}
+    end
+  end
+
+  # a part may take long to arrive: the sweep must not take the parts already there meanwhile, nor the job
+  # the announcement. When the announcement is gone, `stage_close` refuses the part.
+  defp still_writing(handle) do
+    if now_ms() - handle.touched >= @touch_ms do
+      _ = Parts.goes_on(handle.scope, handle.upload, handle.object_key, until())
+      %{handle | touched: now_ms()}
+    else
+      handle
+    end
+  end
+
   @impl true
-  defdelegate stage_close(handle), to: DiskVault
+  def stage_close(%{file: file, scope: scope} = handle) do
+    case BlockFile.finish(file) do
+      {:ok, info} ->
+        with :ok <- send_staged(scope, handle, info.size), do: {:ok, info}
+
+      {:error, reason} ->
+        _ = Records.abandon(scope, handle.object_key, nil)
+        {:error, disk_reason(reason)}
+    end
+  after
+    Scratch.release(file.path)
+  end
+
+  # sent and recorded; it was announced when it was opened
+  defp send_staged(scope, %{object_key: object_key} = handle, size) do
+    outside_unit_of_work!(scope)
+    part = %{object_key: object_key, salt: handle.salt, size: size}
+
+    with true <- Parts.goes_on(scope, handle.upload, object_key, until()),
+         :ok <- S3.put_file(config(), object_key, handle.file.path),
+         :ok <- Parts.commit(scope, handle.upload, handle.number, part) do
+      :ok
+    else
+      false ->
+        _ = Records.abandon(scope, object_key, nil)
+        {:error, :upload_expired}
+
+      {:error, reason} ->
+        _ = Records.abandon(scope, object_key, nil)
+        {:error, reason(reason)}
+    end
+  end
+
   @impl true
-  defdelegate stage_abort(handle), to: DiskVault
+  def stage_abort(%{file: file} = handle) do
+    BlockFile.abort(file)
+    Scratch.release(file.path)
+    _ = Records.abandon(handle.scope, handle.object_key, nil)
+    :ok
+  end
+
   @impl true
-  defdelegate stage_parts(scope, upload), to: DiskVault
+  def stage_parts(scope, upload) do
+    if Regex.match?(@upload, upload) do
+      # whoever asks is completing the file: the sweep leaves it from here on
+      :ok = Parts.touch(scope, upload)
+      Parts.sizes(scope, upload)
+    else
+      %{}
+    end
+  end
+
+  # Where the part is, is read when it is read: the version there is then, whole.
   @impl true
-  defdelegate stage_stream(scope, upload, number), to: DiskVault
+  def stage_stream(scope, upload, number) do
+    Stream.flat_map([number], fn number ->
+      label = "part #{number}"
+      cannot_open = fn -> VaultSeal.cannot_open(label) end
+
+      case Parts.find(scope, upload, number) do
+        nil ->
+          cannot_open.()
+
+        part ->
+          blocks(%{
+            object_key: part.object_key,
+            size: part.size,
+            header: BlockFile.header() <> part.salt,
+            key: VaultSeal.stage_key(network_key(scope), upload, number, part.salt),
+            aad: VaultSeal.stage_aad(upload, number),
+            cannot_open: cannot_open,
+            failed: &part_failed(&1, label, cannot_open)
+          })
+      end
+    end)
+  end
+
+  # an object that is not there cannot be opened; a server that does not answer is to be asked again
+  defp part_failed({:s3, 404, _}, _label, cannot_open), do: cannot_open.()
+
+  defp part_failed(reason, label, _cannot_open) do
+    Logger.warning("vault #{label} could not be fetched from S3: #{inspect(reason)}")
+    raise "vault file #{label} is unavailable"
+  end
+
   @impl true
-  defdelegate stage_drop(scope, upload), to: DiskVault
+  def stage_bind(scope, upload, document_id), do: Parts.bind(scope, upload, document_id)
+
   @impl true
-  defdelegate stage_sweep(scope, older_than), to: DiskVault
+  def stage_drop(scope, upload), do: Parts.drop(scope, upload)
+
+  @impl true
+  def stage_drop_document(scope, document_id), do: Parts.drop_document(scope, document_id)
+
+  # The age is measured by the database: only the distance from the time of this server to `older_than` is
+  # used, so its clock does not count.
+  @impl true
+  def stage_sweep(scope, older_than) do
+    seconds = DateTime.diff(DateTime.utc_now(), older_than)
+    Parts.sweep(scope, seconds, @sweep_batch)
+  end
 
   # -- helpers -----------------------------------------------------------------------
 
@@ -445,12 +619,27 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   # A file to be written: its own key, wrapped, and an object of its own, named at random.
   defp new_file(scope, ref) do
     key = :crypto.strong_rand_bytes(32)
-    prefix = config().prefix
-    name = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
-    object_key = Path.join(Enum.reject([prefix, scope.network_id, name], &(&1 == "")))
+    wrapped = VaultSeal.seal(key, network_key(scope), ref)
 
-    {%{object_key: object_key, wrapped_key: VaultSeal.seal(key, network_key(scope), ref)}, key}
+    {%{object_key: new_object_key(scope), wrapped_key: wrapped}, key}
   end
+
+  defp new_object_key(scope) do
+    name = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+    Path.join(Enum.reject([config().prefix, scope.network_id, name], &(&1 == "")))
+  end
+
+  defp scratch_dir,
+    do: Application.get_env(:tejente_knowledge, __MODULE__, [])[:scratch] || Scratch.default_dir()
+
+  defp writer,
+    do: Application.get_env(:tejente_knowledge, __MODULE__, [])[:write] || (&:file.write/2)
+
+  defp disk_reason(:enospc), do: :no_space
+  defp disk_reason(:edquot), do: :no_space
+  defp disk_reason(other), do: other
+
+  defp now_ms, do: System.monotonic_time(:millisecond)
 
   defp file_key(scope, ref, record),
     do: VaultSeal.open(record.wrapped_key, network_key(scope), ref)

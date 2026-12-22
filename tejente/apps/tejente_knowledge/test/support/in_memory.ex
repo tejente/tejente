@@ -19,6 +19,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       vectors: M.VectorIndex,
       lexical: M.LexicalIndex,
       vault: M.Vault,
+      upload_claims: M.UploadClaims,
       access: M.AccessControl,
       notifier: M.Notifier,
       clock: M.Clock,

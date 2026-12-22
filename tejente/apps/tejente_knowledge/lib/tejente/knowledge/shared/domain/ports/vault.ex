@@ -68,6 +68,15 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.Vault do
   @doc "Removes the uploads whose last write is before `older_than`; the ids removed."
   @callback stage_sweep(Scope.t(), older_than :: DateTime.t()) :: [String.t()]
 
+  @doc "Says that an upload is for a new version of a document, or became one."
+  @callback stage_bind(Scope.t(), upload :: String.t(), document_id :: String.t()) :: :ok
+
+  @doc """
+  Removes the parts of the uploads bound to a retired document, where that is only database work and so is
+  undone with the caller's transaction (the disk vault does nothing: its parts are swept).
+  """
+  @callback stage_drop_document(Scope.t(), document_id :: String.t()) :: :ok
+
   @doc "Destroys the file key: the content becomes unreadable."
   @callback shred(Scope.t(), ref :: String.t()) :: :ok
 

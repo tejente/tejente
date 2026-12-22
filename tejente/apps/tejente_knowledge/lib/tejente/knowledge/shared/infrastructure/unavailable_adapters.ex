@@ -29,6 +29,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.NoVault do
   @impl true
   def stage_sweep(_scope, _older_than), do: []
   @impl true
+  def stage_bind(_scope, _upload, _document_id), do: :ok
+  @impl true
+  def stage_drop_document(_scope, _document_id), do: :ok
+  @impl true
   def shred(_scope, _ref), do: :ok
   @impl true
   def list_expired(_scope, _now), do: []

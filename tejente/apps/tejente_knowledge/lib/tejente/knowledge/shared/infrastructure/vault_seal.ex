@@ -14,6 +14,21 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.VaultSeal do
   @spec object_aad(String.t()) :: String.t()
   def object_aad(ref), do: "knowledge-vault:blocks-v1:" <> ref
 
+  @doc "The key of one writing of a part of an upload (CU23): `salt` is new each time."
+  @spec stage_key(binary(), String.t(), pos_integer(), binary()) :: binary()
+  def stage_key(network_key, upload, number, salt),
+    do:
+      :crypto.mac(
+        :hmac,
+        :sha256,
+        network_key,
+        "knowledge-stage:" <> upload <> ":" <> Integer.to_string(number) <> ":" <> salt
+      )
+
+  @doc "What binds the blocks of a part to its upload and number."
+  @spec stage_aad(String.t(), pos_integer()) :: String.t()
+  def stage_aad(upload, number), do: "knowledge-stage:blocks-v1:#{upload}:#{number}"
+
   @doc "iv (12) <> tag (16) <> ciphertext, bound to the ref."
   @spec seal(binary(), binary(), String.t()) :: binary()
   def seal(plain, key, ref) do

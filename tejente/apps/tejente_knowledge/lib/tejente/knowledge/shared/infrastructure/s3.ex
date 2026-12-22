@@ -15,12 +15,46 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
   @attempts 3
   @timeout 120_000
   @connect_timeout 10_000
+  # what is read of a file at a time when it is sent
+  @read 262_144
 
   @type error :: {:s3, non_neg_integer(), String.t() | nil} | {:transport, atom()}
 
   @spec put(Config.t(), String.t(), binary()) :: :ok | {:error, error()}
   def put(config, key, body) do
     with {:ok, _, _, _} <- request(config, :put, key, [], [], body), do: :ok
+  end
+
+  @doc "Puts the file at `path` as an object, read a piece at a time and never whole (AD9)."
+  @spec put_file(Config.t(), String.t(), Path.t()) :: :ok | {:error, error()}
+  def put_file(config, key, path) do
+    # opened here, and not raw, so the process of the client can read it too, and a file removed meanwhile
+    # is still there to be sent
+    case :file.open(path, [:read, :binary]) do
+      {:ok, io} ->
+        try do
+          put_open(config, key, io)
+        after
+          _ = :file.close(io)
+        end
+
+      {:error, reason} ->
+        {:error, {:transport, reason}}
+    end
+  end
+
+  defp put_open(config, key, io) do
+    with {:ok, size, hash} <- digest(io, :crypto.hash_init(:sha256), 0),
+         {:ok, _, _, _} <- request(config, :put, key, [], [], {:file, io, size, hash}),
+         do: :ok
+  end
+
+  defp digest(io, hash, size) do
+    case :file.pread(io, size, @read) do
+      {:ok, data} -> digest(io, :crypto.hash_update(hash, data), size + byte_size(data))
+      :eof -> {:ok, size, Base.encode16(:crypto.hash_final(hash), case: :lower)}
+      {:error, reason} -> {:error, {:transport, reason}}
+    end
   end
 
   @doc "An object, or the bytes `first..last` of it. `headers` are lower case."
@@ -157,7 +191,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
   defp send_once(config, method, key, query, headers, body) do
     {scheme, host, path} = address(config, key)
     at = DateTime.utc_now()
-    payload = Signature.hash(body)
+    payload = payload_hash(body)
 
     signed = [
       {"host", host},
@@ -181,11 +215,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
 
     request =
       if method in [:put, :post],
-        do: {url, headers, ~c"application/octet-stream", body},
+        do: with_body(url, headers, body),
         else: {url, headers}
 
     options = [
-      timeout: @timeout,
+      timeout: timeout(body),
       connect_timeout: @connect_timeout,
       autoredirect: false,
       ssl: Http.ssl_options()
@@ -200,6 +234,30 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
         {:error, transport(reason)}
     end
   end
+
+  defp payload_hash({:file, _, _, hash}), do: hash
+  defp payload_hash(body), do: Signature.hash(body)
+
+  # a file goes as `:httpc` asks for it, from the offset it says, so it can be sent again
+  defp with_body(url, headers, {:file, io, size, _}) do
+    headers = [{~c"content-length", Integer.to_charlist(size)} | headers]
+    {url, headers, ~c"application/octet-stream", {&piece(io, &1), 0}}
+  end
+
+  defp with_body(url, headers, body), do: {url, headers, ~c"application/octet-stream", body}
+
+  # A read that fails ends the body short, and the request times out. It must not raise: it runs in the
+  # process of the client, whose crash report would carry the request with its signature.
+  defp piece(io, offset) do
+    case :file.pread(io, offset, @read) do
+      {:ok, data} -> {:ok, data, offset + byte_size(data)}
+      _ -> :eof
+    end
+  end
+
+  # a large part gets the time it takes at 200 kB a second
+  defp timeout({:file, _, size, _}), do: max(@timeout, div(size, 200))
+  defp timeout(_), do: @timeout
 
   # the client can also exit (its manager is down or slow) or raise, and what it says then carries the
   # request with its signature: none of it goes further

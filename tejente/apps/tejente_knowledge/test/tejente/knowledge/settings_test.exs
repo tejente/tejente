@@ -197,10 +197,19 @@ defmodule Tejente.Knowledge.SettingsTest do
                  "TEJENTE_S3_PATH_STYLE" => "false"
                })
              ).s3
+  end
 
-    # parts of uploads stay on local disk, so the directory and the key are still required
-    assert error(Map.delete(@s3, "TEJENTE_VAULT_DIR") |> Map.put("TEJENTE_VAULT_DIR", "")) =~
-             "TEJENTE_VAULT_DIR"
+  test "AD9 on S3 the directory of the disk vault is not needed, and the key still is; on disk it is" do
+    for env <- [Map.put(@s3, "TEJENTE_VAULT_DIR", ""), Map.put(@s3, "TEJENTE_VAULT_DIR", " ")] do
+      assert %{dir: nil, key: key} = read!(env).vault
+      assert byte_size(key) == 32
+    end
+
+    assert read!(@s3).vault.dir == "/tmp/vault"
+    assert error(Map.put(@s3, "TEJENTE_VAULT_KEY", "")) =~ "TEJENTE_VAULT_KEY"
+
+    disk = Map.merge(@s3, %{"TEJENTE_VAULT_BACKEND" => "", "TEJENTE_VAULT_DIR" => ""})
+    assert error(disk) =~ "TEJENTE_VAULT_DIR"
   end
 
   test "AD7 an incomplete or unknown S3 value stops the start naming the variable" do

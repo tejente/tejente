@@ -268,17 +268,19 @@ defmodule Tejente.Knowledge.S3VaultTest do
     assert objects(config) == []
   end
 
-  test "AD7 an S3 vault keeps the parts of uploads on local disk, sealed as the disk vault does",
-       %{
-         config: config,
-         scope: scope
-       } do
+  test "AD9 an S3 vault keeps the parts of uploads in the bucket, sealed, and none in the local folder",
+       %{config: config, scope: scope} do
     upload = "upload-abcdefghijklmnop"
     {:ok, handle} = S3Vault.stage_open(scope, upload, 1)
-    {:ok, handle} = S3Vault.stage_write(handle, "a part")
+    {:ok, handle} = S3Vault.stage_write(handle, "a secret part")
     {:ok, _} = S3Vault.stage_close(handle)
 
-    assert DiskVault.stage_parts(scope, upload) == %{1 => 6}
-    assert objects(config) == []
+    assert S3Vault.stage_parts(scope, upload) == %{1 => 13}
+    assert S3Vault.stage_stream(scope, upload, 1) |> Enum.join() == "a secret part"
+    assert DiskVault.stage_parts(scope, upload) == %{}
+
+    assert [key] = objects(config)
+    assert {:ok, _, _, sealed} = S3.get(config, key)
+    refute sealed =~ "secret part"
   end
 end
