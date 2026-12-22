@@ -96,3 +96,23 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-22T00:47:42+01:00
 - Branch: sprint/sprint-081-mcp-one-module-per-tool-rest
+
+## Executor notes
+
+- `Mcp.Schemas` and `Mcp.Help.Catalog` are gone. `Definitions` has the list (`modules/0`) and `tools/0`,
+  `input/1` and `entries/0`; `Help`, `Input`, `ToolKit` and `Router` call it. Keeping the two old modules would
+  only have added one hop. In the tests only names change (`Schemas.pending()` is `Definitions.Pending.schema()`).
+- The router still names each tool once, for its annotations and the order of `tools/list`.
+- The completeness test is `definitions_test.exs` (MC25). A missing `schema/0` or `description/0` stops the
+  compilation before any test runs; a missing `help/0`, route, list entry, or a route wired to another module
+  fails the test.
+- Comparison: as in SPRINT-080, plus one refused call per action, so the input error of every `help` example is
+  compared too.
+- For SPRINT-083, help entries whose fields of an action are incomplete (left as they are, since this sprint
+  changes nothing a client reads):
+  - `member remove` does not list `reason`, which the tool keeps in the admin log.
+  - `manage_areas` accepts `id` and `areaId` in `create`, `update` and `retire`; each action lists only one.
+  - `skill get` does not list `agent`, which the use case reads.
+  - `decide approve` does not list `reason`, which dismissing a dispute keeps.
+  - Tests send, and the server ignores, fields no entry lists: `requestId` in `skill report` (and in
+    `entity get` and `search`), and `reason` in `decide close_gap`. Refusing them would break those calls.
