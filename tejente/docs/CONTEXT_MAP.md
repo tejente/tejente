@@ -106,7 +106,7 @@ Terms it does not list:
 |---|---|---|
 | Custody | knowledge | Keeping and sharing a file without reading it or extracting claims (new module `documents` → Document) |
 | Document | knowledge | What is in custody: title, area, recipients, end date and immutable versions |
-| Parts of a file | knowledge | A file above the part size sent as numbered parts, kept encrypted apart (`.stage`) until `CompleteUpload` seals them into the vault in blocks (ADR-092) |
+| Parts of a file | knowledge | A file above the part size sent as numbered parts, kept encrypted apart (`.stage` on disk; objects of the bucket with their rows in `vault_parts` on S3) until `CompleteUpload`, which claims the upload so only one server does it, seals them into the vault in blocks (ADR-092, ADR-105) |
 | Vault record | knowledge | With the vault on S3, the row of a file with its wrapped key (`vault_files`); deleting it is the shred, and its object waits in `vault_deletions` until the job removes it (ADR-102) |
 | Secret | knowledge | A short text read once through a link, encrypted by the sender's browser; its content is deleted when read, cancelled or expired (ADR-103). A requested one is pasted by somebody else and encrypted by the server (ADR-104) |
 | Member name | networks | How a member is identified inside one network; unique there |

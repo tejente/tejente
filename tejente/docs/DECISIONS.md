@@ -3353,3 +3353,48 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - While old and new versions run together, an old node shows the audit screen an action it does not know.
 - A retried `request` makes a second request, which can be cancelled.
 
+## ADR-105: With the vault on S3, upload parts are in the bucket and completions are claimed in PostgreSQL
+
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-088. Extends ADR-092 and ADR-102, and replaces what
+  ADR-102 said of the parts
+- **Context:** Several servers may answer the same network behind a balancer. The parts of an upload were files
+  of one server, and "one completion at a time" was the memory of its `TransferGate`.
+
+### Decision
+
+- **The truth is PostgreSQL, not the listing of the bucket.** `knowledge.vault_parts` has one row per part of an
+  upload: its number, the object that holds it, the salt of its key and its size. `knowledge.vault_uploads`
+  says when something of the upload was last written and which document it is a new version of.
+- **A new object each time.** A part sent again is sealed with a new salt and key into an object with a random
+  name; one statement points the row at it and queues the old object. A reader holds the name and salt it read,
+  so it never sees two versions mixed, and blocks bound to their position (CU20) refuse a truncated object. The
+  replaced object is removed an hour later, so a completion already reading it ends.
+- **Announce, send, record,** as ADR-102 does with files: a part whose server dies is removed by the job.
+- **A part is never held whole.** It is written, already encrypted, to a temporary file (mode 0600, in the
+  system temporary directory), sent from that file and removed: on success, on error, and by the process that
+  watches its owner when that one dies.
+- **A claim per completion.** `knowledge.upload_claims` is taken with one atomic statement, lasts
+  `custody_claim_seconds` (60) by the clock of the database, and is renewed every third of it while the file is
+  completed. No transaction is open during a call to S3. Before the document is written, inside its
+  transaction, the claim is renewed once more: who lost it writes nothing, and removes no part. The rule of one
+  document per upload stays as the last barrier. Another server answers `409 completing`. The claim is used with
+  `disk` too, where it changes nothing a user sees, and the `TransferGate` still refuses at once on one server.
+- **Sweep by upload, not by object.** An upload with nothing written for as long as its link lives, and no live
+  claim, loses its parts: one statement, by the clock of the database, at most 100 uploads a pass, skipping rows
+  another server holds. Nothing is read from the bucket, so a failing S3 is never taken for an empty one; the
+  objects are queued and the job retries until they are gone.
+- **Retiring a document** also removes the parts of an unfinished new version of it; deleting a network queues
+  every part with its files.
+
+### Consequences
+
+- With `s3` no `TEJENTE_VAULT_DIR` is needed. The temporary directory needs room for the parts being received
+  (at most the part size times the concurrent transfers, per server).
+- Each part costs one more round trip to the bucket, and a completion reads every part from it.
+- Uploads in progress when a server with `s3` is updated past this decision have their parts on its disk, where
+  the new release does not look: completing says which parts are missing and they are sent again. What is left
+  under `TEJENTE_VAULT_DIR/.stage` is removed by hand. With `disk` nothing changes.
+- A claim whose database cannot be reached for its whole life may be taken over; the first server then writes
+  nothing.
+- Several servers still have the limits listed by SPRINT-088 for what each keeps to itself (its sprint file).
+

@@ -39,7 +39,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Tenancy | TN1–11 |  | knowledge, networks, networks_contracts, web |
 | Identity and access | ID1–4 | 024, 032, 047 | knowledge, networks |
 | MCP server | MC1–25 | 024, 030, 049, 053, 071, 093, 096 | accounts, knowledge, networks, web |
-| External adapters | AD1–8 | 026, 027, 057, 102 | knowledge, web |
+| External adapters | AD1–9 | 026, 027, 057, 102, 105 | knowledge, web |
 | Event bus | R5–6, BUS1–3 |  | event_bus |
 | Web | R7–8, R10–11 |  | web |
 | Architecture | R9 |  |  |
@@ -50,7 +50,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16 |  | knowledge, networks, web |
 | Area and member administration | AR1–7, MB1–4, ML1–2, IV1–4, WB17–19, AD1–2 | 035, 036 | knowledge, knowledge_contracts, networks, web |
 | Network administration through MCP | MAN1–13 | 031, 035, 042, 076 | web |
-| Custody | CU1–30 | 043, 091, 092, 094 | knowledge, web |
+| Custody | CU1–32 | 043, 091, 092, 094, 105 | knowledge, web |
 | Member directory | MB5–9 | 044 | web |
 | API key editing | AU9–13 | 045 | accounts, web |
 | Handoff | HO1–16 | 046, 070 | knowledge, web |

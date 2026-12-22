@@ -41,7 +41,7 @@ curl -X POST "<completeUrl>"             # answers the document, with its sha256
   answers `503` with `Retry-After: 5` to the rest: try again.
 - Completing refuses a part that is missing (and says which), a part of another size and a file that is not the
   announced `sha256` (the parts stay, so one can be sent again). Completing twice answers the same document.
-- The parts wait encrypted on the server disk until the file is completed. They are removed when the link ends
+- The parts wait encrypted until the file is completed, on the server disk or, with S3, in the bucket. They are removed when the link ends
   (`TEJENTE_CHUNKED_LINK_SECONDS`, 2 hours) plus ten minutes, and when the file is completed.
 - The link for parts is checked at each request: the person must still be a member, the key must be alive and
   allowed to write documents, and the area must still take the file.
@@ -72,7 +72,7 @@ a default above the maximum, and says which variable it is.
 | `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` | 2 | Large transfers (parts, completions, large downloads) at once |
 | `TEJENTE_CHUNKED_LINK_SECONDS` | 7200 | Life of the link of the parts of a file |
 
-Also needed to keep files: `TEJENTE_VAULT_DIR` (where they are written, encrypted), `TEJENTE_VAULT_KEY` (lose it
+Also needed to keep files: `TEJENTE_VAULT_DIR` (where they are written, encrypted; not with S3), `TEJENTE_VAULT_KEY` (lose it
 and every file is unreadable) and `TEJENTE_PUBLIC_URL` (the address the links are built with).
 
 An area may set its own limit in its policy (`custody.maxBytes`, with `manage_areas`), lower or higher than the
@@ -137,13 +137,28 @@ text in Postgres.
 variables. Links, limits and what a client does are the same, and downloads still go through the server. The
 bucket receives only ciphertext; the key of each file is in the database.
 
-- The server still needs `TEJENTE_VAULT_DIR`: the parts of an upload wait there, up to `S` per upload in
-  progress. No temporary copy of the whole file is written.
+- `TEJENTE_VAULT_DIR` is not needed. The parts of an upload wait in the bucket, encrypted (ADR-105). Each part
+  is written, encrypted, to the temporary directory of the server while it is received, then sent and removed:
+  room for the part size times `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS`. No copy of the whole file is written.
 - Memory: a file up to the part size as above; a completion holds one part of the upload to S3 (8 MiB) and a
   download four blocks (4 MiB), whatever `S` is. Theoretical, not measured.
 - Objects of retired or expired files are removed by a job that runs every `TEJENTE_JOBS_INTERVAL` seconds (0
   turns it off in that node: at least one node must run it).
 - Switching an existing server does not copy its files.
+- Parts nobody completes are removed from the bucket after the life of their link; when S3 does not answer,
+  requests are refused with `vault_unavailable` and may be tried again.
+
+### Several servers
+
+With `s3`, several servers may answer behind a balancer. They need the same database, the same bucket and
+prefix, the same `TEJENTE_VAULT_KEY`, the same `SECRET_KEY_BASE` (and `MCP_SECRET_KEY_BASE` or
+`EVENT_SECRET_KEY` if set) and the same public address (`TEJENTE_PUBLIC_URL`). The parts of one upload may go to
+different servers, and only one completes it at a time (another answers `409 completing`).
+`TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` is a limit of each server, not of all of them.
+
+This covers files. Other things each server still keeps to itself (screens that do not refresh, webhooks of MCP
+events delivered more than once, limits counted per server) are not solved: see the list of SPRINT-088 before
+running more than one.
 
 ## Compatibility
 
