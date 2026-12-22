@@ -437,6 +437,13 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **IMG4** Per-client variables shall live only in Coolify; the pilot keeps production's names with its own `DATABASE_URL` and `TEJENTE_PUBLIC_URL`.
 - **IMG5** Updating and rolling back the deployment shall be changing the tag and redeploying, keeping data and vault.
 
+## Server installation with Docker Compose (ADR-106)
+- **INS1** `deploy/docker-compose.yml` shall run the application (image and tag from `.env`, one replica, volume on `/data/vault`), PostgreSQL 17 with pgvector (own volume) and Caddy, and shall publish ports 80 and 443 of Caddy and no other port.
+- **INS2** No value of the installation shall have a default secret: with `TEJENTE_IMAGE`, `TEJENTE_TAG`, `TEJENTE_PUBLIC_URL`, `POSTGRES_PASSWORD`, `SECRET_KEY_BASE`, `TEJENTE_VAULT_KEY` or `OPENROUTER_API_KEY` missing or empty the compose shall stop naming it; `deploy/.env.example` carries no usable secret and says which values must never change after the first start.
+- **INS3** `TEJENTE_PUBLIC_URL` shall be the one address of the installation, of Caddy and of the application: with `https://<domain>` Caddy gets the certificate and redirects http; with `http://localhost` it serves plain http, to try on one machine.
+- **INS4** Recreating the containers shall keep the database, the vault and the certificates.
+- **INS5** CI shall start the compose from an empty state with an image built from the branch and sign in as the administrator (`deploy/smoke.sh`, which also checks INS1 to INS4).
+
 ## AI metering and budgets (ADR-048)
 - **AI1** Every call to OpenRouter — the language model and the embedder, one entry per HTTP call and not per retry — shall record the network, the member and, when there is one, the API key; the kind (`chat`/`embedding`), the operation, the model, the tokens, the latency, the provider's id and the cost in USD; and a recording failure shall never change the answer.
 - **AI2** An entry shall be visible only inside its network (row level security and the tenant guard); only the instance report (a permission of the instance admin) reads across networks, and the embedding probe is an instance row without a network.
