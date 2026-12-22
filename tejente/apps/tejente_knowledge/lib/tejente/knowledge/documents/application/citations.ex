@@ -38,8 +38,7 @@ defmodule Tejente.Knowledge.Documents.Application.Citations do
       version = document && Document.version(document, source.document_version)
 
       fragments
-      |> Enum.reduce([], &gather(&2, &1, excerpts[&1.id]))
-      |> Enum.reverse()
+      |> Enum.map(&citation(d, actor, &1, excerpts[&1.id]))
       |> Enum.uniq_by(&{&1.pages, &1.excerpt})
       |> Enum.map(fn found ->
         found
@@ -77,33 +76,68 @@ defmodule Tejente.Knowledge.Documents.Application.Citations do
     |> Evidence.visible(d, actor)
   end
 
-  # An excerpt that runs from one page into the next is one citation: it is in neither alone. An excerpt
-  # that is whole in each of two places is cited at each.
-  defp gather([last | rest], %{page: page} = fragment, excerpt)
-       when is_integer(page) and is_binary(excerpt) do
-    {first, to} = last.pages || {nil, nil}
+  defp citation(d, actor, fragment, excerpt),
+    do: %{pages: pages(d, actor, fragment, excerpt), excerpt: excerpt}
 
-    if last.excerpt == excerpt and last.position == fragment.position - 1 and is_integer(to) and
-         (page - to) in [0, 1] and last.partial and partial?(fragment, excerpt) do
-      [%{last | pages: {first, page}, position: fragment.position} | rest]
+  defp pages(_d, _actor, %{page: nil}, _excerpt), do: nil
+
+  # An excerpt that runs from one page into the next is one citation with both, wherever it was linked:
+  # a fragment keeps one excerpt per claim, so the other end may not be linked with it.
+  defp pages(d, actor, fragment, excerpt) do
+    with true <- is_binary(excerpt),
+         needle = normalize(excerpt),
+         false <- String.contains?(normalize(fragment.text), needle),
+         [first | _] = over <- spanned(around(d, actor, fragment), fragment, needle) do
+      {first.page, List.last(over).page}
     else
-      [citation(fragment, excerpt), last | rest]
+      _ -> {fragment.page, fragment.page}
     end
   end
 
-  defp gather(found, fragment, excerpt), do: [citation(fragment, excerpt) | found]
+  # An excerpt is at most 1000 characters: its other pages are a few fragments away.
+  @reach 10
 
-  defp citation(fragment, excerpt) do
-    %{
-      pages: fragment.page && {fragment.page, fragment.page},
-      excerpt: excerpt,
-      position: fragment.position,
-      partial: is_binary(excerpt) and partial?(fragment, excerpt)
-    }
+  # The fragments of the same version next to it, those the actor may read, with no gap in between.
+  defp around(d, actor, %{document_id: id, version: version, position: position} = fragment) do
+    ids = for at <- max(position - @reach, 0)..(position + @reach), do: "#{id}:v#{version}:#{at}"
+
+    near =
+      d.scope
+      |> d.fragments.get_many(ids)
+      |> Evidence.visible(d, actor)
+      |> Map.new(&{&1.position, &1})
+
+    before = contiguous(near, position, -1)
+    Enum.reverse(before) ++ [fragment | contiguous(near, position, 1)]
   end
 
-  defp partial?(fragment, excerpt),
-    do: not String.contains?(normalize(fragment.text), normalize(excerpt))
+  defp contiguous(near, from, step) do
+    Stream.iterate(from + step, &(&1 + step))
+    |> Enum.reduce_while([], fn at, found ->
+      if near[at], do: {:cont, found ++ [near[at]]}, else: {:halt, found}
+    end)
+  end
+
+  # The fragments the excerpt runs over, at its first place that takes in `fragment`.
+  defp spanned(fragments, fragment, needle) do
+    {placed, _} =
+      Enum.map_reduce(fragments, 0, fn f, at ->
+        text = normalize(f.text)
+        {{f, text, at, at + byte_size(text)}, at + byte_size(text) + 1}
+      end)
+
+    joined = Enum.map_join(placed, " ", &elem(&1, 1))
+
+    needle
+    |> matches(joined)
+    |> Enum.map(fn {from, length} ->
+      for {f, _, first, last} <- placed, first < from + length and from < last, do: f
+    end)
+    |> Enum.find([], fn over -> Enum.any?(over, &(&1.position == fragment.position)) end)
+  end
+
+  defp matches("", _text), do: []
+  defp matches(needle, text), do: :binary.matches(text, needle)
 
   defp normalize(s), do: s |> String.downcase() |> String.replace(~r/\s+/u, " ") |> String.trim()
 end

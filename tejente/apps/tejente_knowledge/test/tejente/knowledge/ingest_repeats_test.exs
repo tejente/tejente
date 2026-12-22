@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.IngestRepeatsTest do
 
   import Tejente.Knowledge.Test.Fixture
 
-  alias Tejente.Knowledge.Claims.Application.Decide
+  alias Tejente.Knowledge.Claims.Application.{Decide, Propose}
   alias Tejente.Knowledge.Documents.Application.{Citations, RetireDocument}
   alias Tejente.Knowledge.Ingest.Application.{Ingest, ListImports, RunImports}
   alias Tejente.Knowledge.Shared.Domain.TargetKind
@@ -29,6 +29,21 @@ defmodule Tejente.Knowledge.IngestRepeatsTest do
     end
   end
 
+  defmodule FailsFirstLink do
+    @moduledoc "The fragment store, unable to link."
+    alias Tejente.Knowledge.Test.InMemory.FragmentStore
+
+    defdelegate excerpts(reader, claim_id), to: FragmentStore
+    defdelegate linked(reader, claim_id), to: FragmentStore
+    defdelegate list_document(reader, id), to: FragmentStore
+    defdelegate list_version(reader, id, version), to: FragmentStore
+    defdelegate save_all(tx, fragments), to: FragmentStore
+    defdelegate get_many(reader, ids), to: FragmentStore
+    def link(_tx, _claim_id, _fragment_id, _excerpt), do: raise("store down")
+  end
+
+  @other "Gutters are always made of folded zinc sheet here."
+  @third "Stairs always have a handrail on both sides."
   @rule "Roofs always use a membrane of EPDM on flat decks."
   @area "building-solutions"
 
@@ -341,6 +356,214 @@ defmodule Tejente.Knowledge.IngestRepeatsTest do
     end
   end
 
+  describe "the proposal is decided while the segment is being worked on" do
+    # The model says the rule in the first segment, and again in the second next to two more claims;
+    # `action` runs once, while the call that starts with `during` is made for the second.
+    defp meanwhile(w, during, action) do
+      second = [@rule, @other, @third]
+
+      ScriptedLlm.respond(w.env, fn req ->
+        cond do
+          String.starts_with?(req.system, "You extract atomic") ->
+            claims = Enum.at([[@rule], second, [@rule]], extractions(w) - 1, [])
+            %{"claims" => Enum.map(claims, &claim_answer/1)}
+
+          true ->
+            if String.starts_with?(req.system, during) and extractions(w) == 2 and
+                 Process.put(:acted, true) == nil,
+               do: action.()
+
+            answer_about(req)
+        end
+      end)
+    end
+
+    defp answer_about(%{system: "You write the questions" <> _, prompt: prompt}) do
+      ids = for [_, id] <- Regex.scan(~r/^(\S+): /m, prompt), do: id
+      %{"questions" => Enum.map(ids, &%{"id" => &1, "question" => "Which rule is #{&1}?"})}
+    end
+
+    defp answer_about(_req), do: %{"links" => []}
+
+    defp three_pages,
+      do:
+        Enum.join([@rule, "#{@rule} #{@other} #{@third}", "#{@rule} Nothing else is said."], "\f")
+
+    defp first_rule(w), do: Enum.find(proposals(w), &(&1.text == @rule))
+
+    defp rules(w),
+      do: db(w).claims |> OMap.values() |> Enum.filter(&(&1.text == @rule))
+
+    for {name, during, config} <- [
+          {"the phrasings", "You write the questions", %{}},
+          {"the links", "You find the links", %{suggest_links: :document}}
+        ] do
+      test "IN21 rejected during #{name}, the rule is proposed apart, complete" do
+        w = world(Map.merge(%{segment_chars: 170}, unquote(Macro.escape(config))))
+
+        # the links run in a task of their own, which has no `:acted` to read
+        meanwhile(w, unquote(during), fn -> decide(w, first_rule(w).id, :reject) end)
+        job = import!(w, three_pages())
+
+        assert [%{state: :rejected} = old, %{state: :proposed} = new] =
+                 Enum.sort_by(rules(w), &(&1.state != :rejected))
+
+        assert pages_of(w, old.id) == [1]
+        assert pages_of(w, new.id) == [2, 3]
+        assert new.import.questions != nil
+        assert %{proposed: 4, joined: 1} = job.counts
+      end
+    end
+
+    test "IN21 archived during the phrasings, the rule is proposed apart" do
+      w = world(%{segment_chars: 170})
+
+      meanwhile(w, "You write the questions", fn ->
+        id = first_rule(w).id
+        decide(w, id, :approve)
+        decide(w, id, :archive)
+      end)
+
+      job = import!(w, three_pages())
+
+      assert [%{state: :archived} = old, %{state: :proposed} = new] =
+               Enum.sort_by(rules(w), &(&1.state != :archived))
+
+      assert pages_of(w, old.id) == [1]
+      assert pages_of(w, new.id) == [2, 3]
+      assert %{joined: 1} = job.counts
+    end
+
+    @sixty "The studio pays every approved supplier invoice within 60 days."
+    @thirty "The studio pays every approved supplier invoice within 30 days."
+    @ninety "The studio pays every approved supplier invoice within 90 days."
+
+    # The import proposes a change to a claim, which is approved while the second segment is worked on.
+    defp changed_meanwhile(then_) do
+      w = world(%{segment_chars: 130})
+      id = active_claim(w, area: @area, text: @sixty)
+      w = put_in(w.d.config.duplicate_threshold, 0.8)
+
+      ScriptedLlm.respond(w.env, fn req ->
+        cond do
+          String.starts_with?(req.system, "You extract atomic") ->
+            claims = Enum.at([[@thirty], [@thirty, @other]], extractions(w) - 1, [])
+            %{"claims" => Enum.map(claims, &claim_answer/1)}
+
+          true ->
+            if extractions(w) == 2 and Process.put(:acted, true) == nil do
+              change = Enum.find(proposals(w), &(&1.kind == :change))
+              decide(w, change.id, :approve)
+              then_.(w, id)
+            end
+
+            answer_about(req)
+        end
+      end)
+
+      job = import!(w, Enum.join([@thirty, "#{@thirty} #{@other}"], "\f"))
+      {w, id, job}
+    end
+
+    test "IN21 an absorbed change that still says the same takes the citation" do
+      {w, id, job} = changed_meanwhile(fn _, _ -> :ok end)
+
+      assert %{joined: 1} = job.counts
+      assert citations(w, id) == [{{1, 1}, @thirty}, {{2, 2}, @thirty}]
+    end
+
+    test "IN21 an absorbed change whose claim was changed again takes no more" do
+      {w, _id, job} =
+        changed_meanwhile(fn w, id ->
+          {:ok, %{claim_id: again}} =
+            Propose.run(w.d, "ana", %{
+              request_id: req(),
+              type: :change,
+              about: id,
+              area: @area,
+              text: @ninety,
+              source: %{location: "drive://later.txt"}
+            })
+
+          decide(w, again, :approve)
+        end)
+
+      refute Map.has_key?(job.counts, :joined)
+      assert [apart] = Enum.filter(proposals(w), &(&1.text == @thirty))
+      assert citations(w, apart.id) == [{{2, 2}, @thirty}]
+    end
+  end
+
+  describe "a segment run again with another answer" do
+    # Two segments that both hold the three rules. The first run proposes what `first` says and fails
+    # before the segment is saved; the second is answered by `again` and then by `next`.
+    defp run_twice(store, first, again, next) do
+      w = world(%{segment_chars: 200})
+      page = Enum.join([@rule, @other, @third], " ")
+      extracting(w, %{0 => first})
+      id = ingest(w, page <> "\f" <> page)
+
+      assert %{status: :running, next_segment: 0} =
+               run!(%{w | d: %{w.d | fragments: store}}, id)
+
+      extracting(w, %{0 => again, 1 => next})
+      {w, run!(w, id)}
+    end
+
+    # what each proposal cites: page and excerpt. A claim of these tests is its own excerpt.
+    defp cited(w) do
+      Map.new(proposals(w), fn claim ->
+        {claim.text, for({{page, _}, excerpt} <- citations(w, claim.id), do: {page, excerpt})}
+      end)
+    end
+
+    defp at(text, pages), do: Enum.map(pages, &{&1, text})
+
+    defp texts(w), do: w |> proposals() |> Enum.map(& &1.text) |> Enum.sort()
+
+    test "IN21 in another order, each rule keeps its own proposal" do
+      {w, job} =
+        run_twice(FailsSecondLink, [@rule, @other], [@other, @rule], [@rule, @other])
+
+      assert texts(w) == Enum.sort([@rule, @other])
+      assert cited(w) == %{@rule => at(@rule, [1, 2]), @other => at(@other, [1, 2])}
+      assert %{proposed: 2, joined: 2} = job.counts
+    end
+
+    # EV12 (SPRINT-084) holds: the number of a stored claim answers with it, whatever is said there now
+    test "IN21 with another first claim, the new one is dropped there and never joined to the old one" do
+      {w, job} = run_twice(FailsFirstLink, [@rule], [@other], [@other])
+
+      assert texts(w) == Enum.sort([@rule, @other])
+      assert cited(w) == %{@rule => at(@rule, [1]), @other => at(@other, [2])}
+      assert %{proposed: 2, dropped: 1} = job.counts
+      refute Map.has_key?(job.counts, :joined)
+    end
+
+    test "IN21 with fewer claims, what was proposed still takes its repetitions" do
+      {w, job} = run_twice(FailsSecondLink, [@rule, @other], [@other], [@rule, @other])
+
+      assert texts(w) == Enum.sort([@rule, @other])
+      assert cited(w) == %{@rule => at(@rule, [1, 2]), @other => at(@other, [1, 2])}
+      assert %{proposed: 1, joined: 2} = job.counts
+    end
+
+    test "IN21 with more claims, each is proposed once" do
+      {w, job} =
+        run_twice(FailsSecondLink, [@rule, @other], [@third, @rule, @other, @third], [@third])
+
+      assert texts(w) == Enum.sort([@rule, @other, @third])
+
+      assert cited(w) == %{
+               @rule => at(@rule, [1]),
+               @other => at(@other, [1]),
+               @third => at(@third, [1, 2])
+             }
+
+      assert %{proposed: 3, joined: 1, dropped: 1} = job.counts
+    end
+  end
+
   describe "citations" do
     test "EV16 name, version and the pages of one excerpt together" do
       w = paged_world()
@@ -355,6 +578,30 @@ defmodule Tejente.Knowledge.IngestRepeatsTest do
 
       assert {:ok, %{citations: [citation]}} = Citations.run(w.d, "ana", %{id: claim.id})
       assert %{name: "manual.txt", version: 1, pages: {4, 5}, excerpt: ^excerpt} = citation
+    end
+
+    for {name, first, pages} <- [
+          {"first", "Page four ends saying", {1, 1}},
+          {"second", "says page five", {2, 2}}
+        ] do
+      test "EV16 a two-page excerpt keeps both pages when its #{name} fragment had another one" do
+        w = world(%{segment_chars: 200})
+        long = "walls take mineral wool of eight centimetres"
+        text = "Walls take mineral wool."
+        extracting(w, %{0 => [{text, unquote(first)}, {text, long}]})
+
+        import!(
+          w,
+          "Page four ends saying that walls take mineral\f" <>
+            "wool of eight centimetres in zone B, says page five."
+        )
+
+        assert [claim] = proposals(w)
+        found = citations(w, claim.id)
+        assert {unquote(Macro.escape(pages)), unquote(first)} in found
+        assert {{1, 2}, long} in found
+        assert length(found) == 2
+      end
     end
 
     test "EV16 whoever cannot read the document gets none, and a retired one gives none" do

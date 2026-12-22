@@ -13,8 +13,9 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
   alias Tejente.Knowledge.Shared.Domain.Facts
 
   # `ids` says what became of each `ref`: its claim, `:dropped`, or nothing while it is not proposed
-  # yet. `replays` are the claims the segment being run again had already proposed, by `ref`.
-  defstruct groups: %{}, ids: %{}, replays: %{}
+  # yet. `texts` is what each proposal says. `replays` are the claims the segment being run again had
+  # already proposed, by `ref`.
+  defstruct groups: %{}, ids: %{}, texts: %{}, replays: %{}
 
   # How many texts go to the embedder at a time when an import resumes.
   @batch 96
@@ -31,19 +32,18 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
       |> Enum.filter(&(&1.import && &1.import[:job] == job.id && &1.import[:ref]))
       |> Enum.split_with(&(segment_of(&1) >= job.next_segment))
 
-    earlier =
-      earlier
-      |> Enum.reject(&(&1.state == :rejected))
-      |> Enum.sort_by(&order/1)
+    # each with the vector of its own text, never with one of what the model answers now
+    proposed =
+      Enum.sort_by(Enum.reject(earlier, &(&1.state == :rejected)) ++ current, &order/1)
 
     vectors =
-      earlier
+      proposed
       |> Enum.chunk_every(@batch)
       |> Enum.flat_map(&Context.embed!(d, Enum.map(&1, fn c -> c.text end), :document))
 
     known = %__MODULE__{replays: Map.new(current, &{&1.import.ref, &1})}
 
-    earlier
+    proposed
     |> Enum.zip(vectors)
     |> Enum.reduce(known, fn {claim, vector}, known ->
       known
@@ -65,7 +65,8 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
 
     %{
       known
-      | groups: Map.update(known.groups, {area, Facts.key(text)}, [entry], &[entry | &1])
+      | groups: Map.update(known.groups, {area, Facts.key(text)}, [entry], &[entry | &1]),
+        texts: Map.put(known.texts, ref, String.trim(text))
     }
   end
 
@@ -76,8 +77,9 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
   def dropped(known, ref), do: put_in(known.ids[ref], :dropped)
 
   @doc "The `ref` of the first standing proposal that says what `text` says, for `area`, or nil."
-  @spec match(Deps.t(), %__MODULE__{}, String.t(), String.t(), [float()]) :: String.t() | nil
-  def match(d, known, area, text, vector) do
+  @spec match(Deps.t(), map(), %__MODULE__{}, String.t(), String.t(), [float()]) ::
+          String.t() | nil
+  def match(d, job, known, area, text, vector) do
     packed = pack(vector)
 
     known.groups
@@ -87,26 +89,43 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
     end)
     # the group is newest first
     |> Enum.reverse()
-    |> Enum.find_value(fn {ref, _} -> if stands?(d, known.ids[ref], area), do: ref end)
+    |> Enum.find_value(fn {ref, _} ->
+      case known.ids[ref] do
+        nil -> ref
+        :dropped -> nil
+        id -> if stands?(d, d.scope, job, id, area, known.texts[ref]), do: ref
+      end
+    end)
   end
 
-  # Read again when it is matched: it may have been decided while the import runs. An approved one still
-  # takes citations (a change is absorbed into its claim), a rejected one does not.
-  defp stands?(_d, nil, _area), do: true
-  defp stands?(_d, :dropped, _area), do: false
+  @doc """
+  Whether the proposal `claim_id`, made to say `text` for `area`, can still take a citation: it is
+  waiting or published and the claim that would show it still says so, from this document. A rejected or
+  archived one does not, nor an absorbed change whose claim was changed again. Read with the transaction
+  of the write, so that nothing is decided in between.
+  """
+  @spec stands?(Deps.t(), term(), map(), String.t(), String.t(), String.t()) :: boolean()
+  def stands?(d, reader, job, claim_id, area, text) do
+    case d.claims.get(reader, claim_id) do
+      %{area: ^area, kind: :change, state: :archived, merged_into: into} = change
+      when is_binary(into) ->
+        shown = d.claims.get(reader, into)
 
-  defp stands?(d, claim_id, area) do
-    case d.claims.get(d.scope, claim_id) do
-      nil ->
+        shown != nil and shown.state in @standing and shown.text == change.text and
+          shown.source == change.source
+
+      %{area: ^area, state: state} = claim when state in @standing ->
+        claim.text == text and document(claim.source) == document(job)
+
+      _ ->
         false
-
-      %{kind: :change, state: :archived, merged_into: into} = claim ->
-        claim.area == area and into != nil
-
-      claim ->
-        claim.area == area and claim.state in @standing
     end
   end
+
+  defp document(%{document_id: id, document_version: version}) when is_binary(id),
+    do: {id, version}
+
+  defp document(_none), do: nil
 
   defp pack(vector) do
     norm = :math.sqrt(Enum.reduce(vector, 0.0, &(&1 * &1 + &2)))
