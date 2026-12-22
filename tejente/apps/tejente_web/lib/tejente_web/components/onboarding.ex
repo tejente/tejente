@@ -94,7 +94,7 @@ defmodule TejenteWeb.Onboarding do
   attr :id, :string, required: true
   attr :name, :string, required: true
   attr :status, :atom, required: true, values: [:ok, :warning, :blocked, :checking]
-  attr :command, :string, default: nil
+  attr :commands, :list, default: []
   slot :inner_block, required: true
 
   def check_row(assigns) do
@@ -106,7 +106,7 @@ defmodule TejenteWeb.Onboarding do
       <div class="cj-check-body">
         <strong>{@name}</strong>
         <span class="cj-muted">{render_slot(@inner_block)}</span>
-        <code :if={@command} class="cj-check-command">{@command}</code>
+        <code :for={command <- @commands} class="cj-check-command">{command}</code>
       </div>
       <span class={["cj-mark px-2 py-0.5 text-xs", @kind]}>{@symbol} {@word}</span>
     </li>

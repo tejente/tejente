@@ -106,7 +106,6 @@ defmodule TejenteWeb.SetupLiveTest do
         {[embedding: :rejected_key], "ai", "OPENROUTER_API_KEY"},
         {[llm: :no_credit], "ai", "OPENROUTER_API_KEY"},
         {[llm: :unknown_model], "ai", "TEJENTE_LLM_MODEL"},
-        {[embedding: :unknown_model], "ai", "TEJENTE_EMBEDDING_MODEL"},
         {[llm: :timeout, embedding: :rejected_key], "ai", "OPENROUTER_API_KEY"}
       ] do
     test "ON6 #{inspect(answers)} blocks and says what to do", %{conn: conn} do
@@ -122,6 +121,95 @@ defmodule TejenteWeb.SetupLiveTest do
       render_click(view, "continue")
       refute_redirected(view, "/admin/networks")
     end
+  end
+
+  for reason <- [:unknown_model, :wrong_dimensions] do
+    test "ON6 embedding #{reason} blocks without offering to set the model", %{conn: conn} do
+      view = setup_page(conn, embedding: unquote(reason))
+      row = row(view, "ai")
+
+      assert status(view, "ai") == "blocked"
+      assert row =~ "TEJENTE_EMBEDDING_MODEL"
+      assert row =~ "de 64 dimensiones"
+      assert row =~ "en la configuración del servidor"
+      refute row =~ "tejente config set"
+      assert disabled?(view)
+    end
+  end
+
+  test "ON6 wrong dimensions name the variable that fixes the size", %{conn: conn} do
+    view = setup_page(conn, embedding: :wrong_dimensions)
+    assert row(view, "ai") =~ "TEJENTE_EMBEDDING_DIMENSIONS"
+  end
+
+  test "ON5 two blockers are counted", %{conn: conn} do
+    view = setup_page(conn, database: :unreachable, llm: :no_credit)
+    assert render(view) =~ "Faltan 2 cosas por arreglar"
+  end
+
+  test "ON6 a check that dies refuses Continue and can be repeated", %{conn: conn} do
+    view = setup_page(conn, database: :kill)
+
+    assert render(view) =~ "No se ha podido comprobar el sistema"
+    assert disabled?(view)
+    render_click(view, "continue")
+    refute_redirected(view, "/admin/networks")
+
+    SetupFakes.set([])
+    view |> element("#setup-recheck") |> render_click()
+    render_async(view, 30_000)
+    refute disabled?(view)
+  end
+
+  test "ON6 pages opened during a check share it instead of paying another", %{conn: conn} do
+    SetupFakes.set(hold: self())
+    {:ok, first, _html} = live(conn, "/setup")
+    assert_receive {:checking, probe}, 20_000
+    {:ok, second, _html} = live(conn, "/setup")
+    # the second page has asked by now
+    Process.sleep(300)
+
+    send(probe, :go)
+    # a second run would now have the lock and stop here too
+    refute_receive {:checking, _}, 10_000
+    render_async(first, 30_000)
+    render_async(second, 30_000)
+
+    refute_received {:checking, _}
+    assert status(second, "vault") == "ok"
+    refute disabled?(second)
+  end
+
+  test "ON5 a bucket that fails names the bucket and its credentials", %{conn: conn} do
+    s3 = Tejente.Knowledge.Shared.Infrastructure.S3Vault
+    composition = Application.get_env(:tejente_web, Composition)
+    Application.put_env(:tejente_web, Composition, Keyword.put(composition, :vault, s3))
+
+    view = setup_page(conn)
+
+    for name <- ~w(ENDPOINT BUCKET REGION ACCESS_KEY SECRET_KEY) do
+      assert row(view, "vault") =~ "TEJENTE_S3_#{name}"
+    end
+  end
+
+  test "ON6 the mail warning names every variable a start would ask for", %{conn: conn} do
+    put_mail(adapter: TejenteWeb.Mail.None)
+    row = conn |> setup_page() |> row("mail")
+
+    for name <- ~w(TEJENTE_MAIL_FROM TEJENTE_PUBLIC_URL RESEND_API_KEY) do
+      assert row =~ "tejente config set #{name}"
+    end
+
+    put_mail(
+      adapter: TejenteWeb.Mail.None,
+      public_url: "https://tejente.example.com",
+      from: "a@example.com"
+    )
+
+    row = conn |> setup_page() |> row("mail")
+    assert row =~ "tejente config set RESEND_API_KEY"
+    refute row =~ "TEJENTE_MAIL_FROM"
+    refute row =~ "TEJENTE_PUBLIC_URL"
   end
 
   for reason <- [:timeout, :rate_limited, :provider_error, :unreachable, :failed] do

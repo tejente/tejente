@@ -65,6 +65,16 @@ defmodule TejenteWeb.Onboarding.SetupGateTest do
     assert ["admin"] |> create_user() |> sign_in() |> redirected_to() == "/setup"
   end
 
+  test "ON4 the role admin of an account that belongs to a network still reaches it" do
+    McpHelpers.create_network("estudio")
+    user = create_user(["admin"])
+    McpHelpers.add_member("estudio", user, "ana")
+
+    conn = sign_in(user)
+    assert redirected_to(conn) == "/networks"
+    assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(recycle(conn), "/networks")
+  end
+
   test "ON3 a pending invitation comes first" do
     user = create_user(["instance_admin"])
 

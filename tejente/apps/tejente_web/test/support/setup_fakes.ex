@@ -66,7 +66,13 @@ defmodule TejenteWeb.Test.SetupFakes do
 
   def get(name), do: Application.get_env(:tejente_web, @key, %{})[name]
 
-  def database, do: get(:database) || :ok
+  # `database: :kill` takes the whole check down, as nothing in it can rescue
+  def database do
+    case get(:database) do
+      :kill -> Process.exit(self(), :kill)
+      answer -> answer || :ok
+    end
+  end
 
   # `hold: pid` stops the check until the test sends `:go`
   def wait do

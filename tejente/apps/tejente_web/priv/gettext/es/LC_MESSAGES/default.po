@@ -9665,7 +9665,7 @@ msgstr "El secreto de «%{subject}»"
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{count} things to fix"
-msgstr "Faltan arreglar %{count} cosas"
+msgstr "Faltan %{count} cosas por arreglar"
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
@@ -9696,11 +9696,6 @@ msgstr "Volver a comprobar"
 #, elixir-autogen, elixir-format
 msgid "Check again."
 msgstr "Vuelve a comprobar."
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
-msgid "Check the store of %{variable} on the server and restart Tejente:"
-msgstr "Revisa en el servidor el almacén de %{variable} y reinicia Tejente:"
 
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/live/setup_live.ex
@@ -9780,11 +9775,6 @@ msgstr "Nombrar a su administrador"
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
-msgid "Not configured (RESEND_API_KEY). Invitations are copied by hand. Claude and ChatGPT need it to connect."
-msgstr "Sin configurar (RESEND_API_KEY). Las invitaciones se copian a mano. Claude y ChatGPT lo necesitan para conectarse."
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
 msgid "One thing to fix"
 msgstr "Falta arreglar una cosa"
 
@@ -9802,11 +9792,6 @@ msgstr "OpenRouter responde con tu clave."
 #, elixir-autogen, elixir-format
 msgid "OpenRouter cannot be reached. Check that the server has access to the internet; you can continue."
 msgstr "No se llega a OpenRouter. Comprueba que el servidor tiene acceso a internet; puedes continuar."
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
-msgid "OpenRouter does not serve the model of %{variable}. Change it on the server and restart Tejente:"
-msgstr "OpenRouter no sirve el modelo de %{variable}. Cámbialo en el servidor y reinicia Tejente:"
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
@@ -9939,3 +9924,28 @@ msgstr "Error"
 msgctxt "system check"
 msgid "Warning"
 msgstr "Aviso"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check %{variables} on the server and restart Tejente:"
+msgstr "Revisa %{variables} en el servidor y reinicia Tejente:"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{variables} before restarting Tejente:"
+msgstr "Sin configurar. Las invitaciones se copian a mano. Claude y ChatGPT lo necesitan para conectarse. Para configurarlo, define %{variables} antes de reiniciar Tejente:"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter does not serve the model of TEJENTE_EMBEDDING_MODEL. Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
+msgstr "OpenRouter no sirve el modelo de TEJENTE_EMBEDDING_MODEL. Pon en TEJENTE_EMBEDDING_MODEL, en la configuración del servidor, un modelo de %{size} dimensiones y reinicia Tejente."
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter does not serve the model of TEJENTE_LLM_MODEL. Change it on the server and restart Tejente:"
+msgstr "OpenRouter no sirve el modelo de TEJENTE_LLM_MODEL. Cámbialo en el servidor y reinicia Tejente:"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "The embedding model does not give vectors of %{size} dimensions, the size of this installation (TEJENTE_EMBEDDING_DIMENSIONS). Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
+msgstr "El modelo de embeddings no da vectores de %{size} dimensiones, el tamaño de esta instalación (TEJENTE_EMBEDDING_DIMENSIONS). Pon en TEJENTE_EMBEDDING_MODEL, en la configuración del servidor, un modelo de %{size} dimensiones y reinicia Tejente."

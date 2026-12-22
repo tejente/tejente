@@ -76,7 +76,7 @@ defmodule TejenteWeb.SetupLive do
           id={"check-#{row.id}"}
           name={name(row.id)}
           status={row.status}
-          command={command(row)}
+          commands={commands(row)}
         >
           {sentence(row)}
         </Onboarding.check_row>
@@ -155,9 +155,8 @@ defmodule TejenteWeb.SetupLive do
   defp name(:mail), do: gettext("Mail")
   defp name(:url), do: gettext("Public address")
 
-  # the command of `tejente` that changes the setting a failure names
-  defp command(%{variable: variable}), do: "tejente config set " <> variable
-  defp command(_), do: nil
+  # the commands of `tejente` that change the settings a failure names
+  defp commands(row), do: Enum.map(Map.get(row, :variables, []), &("tejente config set " <> &1))
 
   defp sentence(%{status: :checking}), do: gettext("Checking…")
 
@@ -177,7 +176,7 @@ defmodule TejenteWeb.SetupLive do
 
   defp sentence(%{id: :vault, status: :ok}), do: gettext("It stores and returns encrypted files.")
 
-  defp sentence(%{id: :vault, reason: reason, variable: variable}) do
+  defp sentence(%{id: :vault, reason: reason, variables: variables}) do
     what =
       case reason do
         :write_failed -> gettext("Tejente cannot save files.")
@@ -188,8 +187,8 @@ defmodule TejenteWeb.SetupLive do
 
     what <>
       " " <>
-      gettext("Check the store of %{variable} on the server and restart Tejente:",
-        variable: variable
+      gettext("Check %{variables} on the server and restart Tejente:",
+        variables: Enum.join(variables, ", ")
       )
   end
 
@@ -210,11 +209,24 @@ defmodule TejenteWeb.SetupLive do
         "The OpenRouter account has no credit. Add credit, or set another OPENROUTER_API_KEY and restart Tejente:"
       )
 
-  defp sentence(%{id: :ai, reason: :unknown_model, variable: variable}),
+  defp sentence(%{id: :ai, reason: :unknown_model, dimensions: size}),
     do:
       gettext(
-        "OpenRouter does not serve the model of %{variable}. Change it on the server and restart Tejente:",
-        variable: variable
+        "OpenRouter does not serve the model of TEJENTE_EMBEDDING_MODEL. Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente.",
+        size: size
+      )
+
+  defp sentence(%{id: :ai, reason: :unknown_model}),
+    do:
+      gettext(
+        "OpenRouter does not serve the model of TEJENTE_LLM_MODEL. Change it on the server and restart Tejente:"
+      )
+
+  defp sentence(%{id: :ai, reason: :wrong_dimensions, dimensions: size}),
+    do:
+      gettext(
+        "The embedding model does not give vectors of %{size} dimensions, the size of this installation (TEJENTE_EMBEDDING_DIMENSIONS). Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente.",
+        size: size
       )
 
   defp sentence(%{id: :ai, reason: :timeout}),
@@ -240,10 +252,11 @@ defmodule TejenteWeb.SetupLive do
   defp sentence(%{id: :mail, status: :ok}),
     do: gettext("Configured. Invitations are sent by e-mail.")
 
-  defp sentence(%{id: :mail}),
+  defp sentence(%{id: :mail, variables: variables}),
     do:
       gettext(
-        "Not configured (RESEND_API_KEY). Invitations are copied by hand. Claude and ChatGPT need it to connect."
+        "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{variables} before restarting Tejente:",
+        variables: Enum.join(variables, ", ")
       )
 
   defp sentence(%{id: :url, status: :ok, url: url}),

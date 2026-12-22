@@ -9697,11 +9697,6 @@ msgstr ""
 msgid "Check again."
 msgstr ""
 
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
-msgid "Check the store of %{variable} on the server and restart Tejente:"
-msgstr ""
-
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
@@ -9780,11 +9775,6 @@ msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
-msgid "Not configured (RESEND_API_KEY). Invitations are copied by hand. Claude and ChatGPT need it to connect."
-msgstr ""
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
 msgid "One thing to fix"
 msgstr ""
 
@@ -9801,11 +9791,6 @@ msgstr ""
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter cannot be reached. Check that the server has access to the internet; you can continue."
-msgstr ""
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
-msgid "OpenRouter does not serve the model of %{variable}. Change it on the server and restart Tejente:"
 msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
@@ -9938,4 +9923,29 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgctxt "system check"
 msgid "Warning"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check %{variables} on the server and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{variables} before restarting Tejente:"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter does not serve the model of TEJENTE_EMBEDDING_MODEL. Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter does not serve the model of TEJENTE_LLM_MODEL. Change it on the server and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "The embedding model does not give vectors of %{size} dimensions, the size of this installation (TEJENTE_EMBEDDING_DIMENSIONS). Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
 msgstr ""
