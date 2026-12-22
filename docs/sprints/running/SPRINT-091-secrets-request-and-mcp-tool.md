@@ -121,3 +121,4 @@ scripts/verify.sh
   - `request` takes no `requestId`: repeating the answer would mean storing the token of the link.
   - Reveal asks for a human provenance besides the owner's user id.
 
+- Known limit, left out of this sprint: there is no bound on how many requests a person or a key creates.

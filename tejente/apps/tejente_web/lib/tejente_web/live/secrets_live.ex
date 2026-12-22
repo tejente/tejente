@@ -248,8 +248,8 @@ defmodule TejenteWeb.SecretsLive do
         )}
       </Cajetin.notice>
 
-      <section :if={!@read_only} class="cj-card cj-pad">
-        <h2 class="cj-key-header">{gettext("Send a secret")}</h2>
+      <section :if={!@read_only} class="cj-card cj-pad cj-stack">
+        <h2 class="font-bold">{gettext("Send a secret")}</h2>
         <p>{gettext("Your browser encrypts what you send: the server cannot read it.")}</p>
         <div
           id="secret-send"
@@ -326,8 +326,8 @@ defmodule TejenteWeb.SecretsLive do
         </div>
       </section>
 
-      <section :if={!@read_only} class="cj-card cj-pad">
-        <h2 class="cj-key-header">{gettext("Ask somebody for a secret")}</h2>
+      <section :if={!@read_only} class="cj-card cj-pad cj-stack">
+        <h2 class="font-bold">{gettext("Ask somebody for a secret")}</h2>
         <p>
           {gettext(
             "You get a link to give them: they paste the secret and only you read it, once, here. The server encrypts it to keep it, so this server can read it."
@@ -433,15 +433,14 @@ defmodule TejenteWeb.SecretsLive do
         </div>
         <div
           id="secret-reveal"
-          class="cj-pad cj-stack"
           phx-hook="SecretReveal"
           phx-update="ignore"
           data-confirm={gettext("It is shown only once and then deleted. Show it now?")}
           data-copied={gettext("Copied")}
           data-failed={gettext("The server could not be reached. Try again.")}
         >
-          <p class="cj-notice cj-error" data-role="error" role="alert" hidden></p>
-          <div class="cj-stack" data-role="revealed" hidden>
+          <p class="cj-notice cj-error mx-6 my-4" data-role="error" role="alert" hidden></p>
+          <div class="cj-pad cj-stack" data-role="revealed" hidden>
             <div class="cj-label">{gettext("The secret")}</div>
             <pre id="requested-content" class="cj-code cj-secret"></pre>
             <div class="cj-actions">
