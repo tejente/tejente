@@ -117,3 +117,17 @@ And by hand: create a secret, collect it in a private window, try again.
 - Branch: sprint/sprint-090-secrets-send-one-time
 - `auto_merge` changed from false to true: the user, in chat on 2026-12-22 after this sprint was queued, asked for the chain to go on
   "siempre haciendo auto merge". The approval of the screens by a person is still open: screenshots are sent to them.
+
+Choices of the executor (narrowest and most reversible; ADR-103):
+
+- The module is `secrets` of the knowledge context: RLS, scheduler and purge are already there.
+- The network id travels in the link (`/s#<network>.<token>.<key>`), so no table is opened across networks.
+- No new permission or capability: a signed-in member uses the screens. Declaring one would offer it to API keys, which
+  have no use for it before SPRINT-091.
+- 10 PINs per secret in its whole life, besides the limits per address (3 an hour) and per IP (10 an hour), so asking
+  again never gives unlimited attempts. The limits are counted per network.
+- A link of a sender who left the network, or of a suspended network, answers as a dead link.
+- The audit records at most 50 openings per secret, so a public page cannot grow it without end.
+- The network skill text ("Never secrets...") is left as it is: it speaks of proposing knowledge, and changing it sends
+  a new skill version to every network. The `custody` help now points to the Secrets screen.
+- The six-digit code moved to `Tejente.Shared.SixDigitCode`; the accounts module delegates to it.

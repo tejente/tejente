@@ -370,6 +370,11 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
           do: assert_accessible(conn, path)
     end
 
+    test "AX2 Secrets, the sender's screen and the public pickup", %{ana: conn} do
+      assert_accessible(conn, "/n/estudio/secrets")
+      assert_static_accessible(build_conn(), "/s")
+    end
+
     test "AX2 Fichas and one ficha", %{ana: conn, claim: claim} do
       assert_accessible(conn, "/n/estudio/claims")
       assert_accessible(conn, "/n/estudio/claims/#{claim}")

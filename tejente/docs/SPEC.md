@@ -1028,3 +1028,29 @@ see. Sample pictures: [`diagrams/`](diagrams/).
 - **CT4** *(implemented, SPRINT-076)* What the suite does not cover yet shall be named in the exempt list with its reason and, when it is pending, the sprint that covers it (SPRINT-077, SPRINT-078); `closing` and `destinations` are exempt for good (they are not data stores; `clock` is already called by the suite).
 - **CT5** *(implemented, SPRINT-077)* The skills, the pointers, the workflows, the cases and the fragments shall pass the same contract suite on the in-memory and the Ecto adapters, with no exempt callback, on the terms of CT2; the in-memory adapters shall also refuse the second record that a unique rule of those stores forbids (a skill name in an area, the record of an agent for a skill, a proposed or active workflow in an area, a pending version or a version number in a workflow). — `contract › SkillStore …`, `PointerStore …`, `WorkflowStore …`, `CaseStore …`, `FragmentStore …`, `contract coverage › CT5 …` (CT5)
 - **CT6** *(implemented, SPRINT-078)* The entities, the entity purge, the answer verdicts, the AI usage, the network status, the network data and what was missing of the events, the subscriptions, the usage log, the vector index and the lexical index shall pass the same contract suite on the in-memory and the Ecto adapters, on the terms of CT2, leaving no pending exempt entry; the in-memory adapters shall also refuse what a unique index or a check of those tables forbids (an external identifier in an area and type, an event id, a kind, cost source or status of an AI call, a network status). — `contract › EntityStore …`, `EntityPurge …`, `AnswerVerdicts …`, `AiUsage …`, `NetworkStatus …`, `NetworkData …`, `EventStore …`, `SubscriptionStore …`, `UsageLog …`, `VectorIndex …`, `LexicalIndex …`, `contract coverage › CT6 …` (CT6)
+
+## One-time secrets (SPRINT-090, ADR-103)
+
+A **secret** is a short text a member sends to somebody, encrypted by the sender's browser and readable once.
+The server keeps the ciphertext and never the key. Module `secrets` of the knowledge context.
+
+- **OS1** *(implemented, SPRINT-090)* A new secret shall get a random token of 32 bytes; only its SHA-256 is stored. — `secrets › OS1 …`
+- **OS2** *(implemented, SPRINT-090)* A secret shall carry a text of at most 10 KB, a required one-line subject of at most 200 characters and a lifetime of 24 hours by default and at most 7 days. — `secrets › OS2 …`
+- **OS3** *(implemented, SPRINT-090)* When the installation sends mail, the recipient's e-mail is required; when it does not, none is kept. A suspended network shall take no secret. — `secrets › OS3 …`
+- **OS4** *(implemented, SPRINT-090)* Opening a link shall show who sent it, the network, the subject and the dates, and shall not consume the secret. — `secrets › OS4 …`
+- **OS5** *(implemented, SPRINT-090)* The content shall be given once and deleted then. A used, expired, cancelled or unknown link, one of somebody who left and one of a suspended network shall answer the same. — `secrets › OS5 …`, `secrets web › OS5 …`, `contract › SecretStore …`
+- **OS6** *(implemented, SPRINT-090)* Of simultaneous reveals exactly one shall get the content. — `secrets › OS6 …`, `secrets web › OS6 …`
+- **OS7** *(implemented, SPRINT-090)* With a recipient's address, the content shall need a 6-digit PIN mailed to it, which lasts 10 minutes and takes 5 attempts; a new PIN replaces the previous one. — `secrets › OS7 …`
+- **OS8** *(implemented, SPRINT-090)* PINs shall be limited to 3 per address and hour, 10 per IP and hour and 10 per secret. — `secrets › OS8 …`, `secrets web › OS8 …`
+- **OS9** *(implemented, SPRINT-090)* The sender shall list their own secrets with their state and cancel a pending one; nobody else cancels it. — `secrets › OS9 …`
+- **OS10** *(implemented, SPRINT-090)* A periodic job shall destroy the content of expired secrets. — `secrets › OS10 …`
+- **OS11** *(implemented, SPRINT-090)* The audit shall record created, opened (at most 50 per secret), PIN failed, collected, cancelled and expired, with who, web or agent, recipient's e-mail, subject and time, never content, and shall survive the secret. — `secrets › OS11 …`
+- **OS12** *(implemented, SPRINT-090)* Each person shall see the audit of their own secrets, the network's administrator all of them, another network nothing. — `secrets › OS12 …`
+- **OS13** *(implemented, SPRINT-090)* The browser shall encrypt with AES-256-GCM before sending, from fields no form can send; the key and the token travel after `#`. Without mail both screens shall say that whoever has the link can read it. — `secrets web › OS13 …`, `secrets crypto › OS13 …`
+- **OS14** *(implemented, SPRINT-090)* Every dead link shall get the same status and body from each public endpoint. — `secrets web › OS14 …`
+- **OS15** *(implemented, SPRINT-090)* The pickup shall be `no-store`, `no-referrer`, not indexed, protected against forged posts, with a content security policy that admits only this server, and without LiveView. — `secrets web › OS15 …`
+- **OS16** *(implemented, SPRINT-090)* Neither the database nor the logs shall hold the plaintext, the key or the link token. — `secrets web › OS16 …`
+- **OS17** *(implemented, SPRINT-090)* Over the web, with mail, the ciphertext shall not be served without the right PIN, and the mail shall carry no link. — `secrets web › OS17 …`
+- **OS18** *(implemented, SPRINT-090)* The sender's name and e-mail shall come from the account; the subject shall be escaped and marked as written by the sender. — `secrets web › OS18 …`
+- **OS19** *(implemented, SPRINT-090)* The screen shall show each their audit, the administrator all of it and another network none. — `secrets web › OS19 …`
+- **OS20** *(implemented, SPRINT-090)* The screen shall tell a wrong field, cancel from the list, and be written in every language of the installation. — `secrets web › OS20 …`
