@@ -1,15 +1,15 @@
 ---
 id: SPRINT-090
-title: "Send a one-time secret, encrypted in the browser"
+title: Send a one-time secret, encrypted in the browser
 slug: secrets-send-one-time
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-22
 depends_on: []
 base_branch: dev
 target_branch: dev
 executor_model: sonnet
-auto_merge: false
+auto_merge: true
 max_fix_rounds: 2
 estimated_size: M
 tags: [secrets, web, security, audit]
@@ -113,3 +113,7 @@ And by hand: create a secret, collect it in a private window, try again.
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T17:51:55+01:00
+- Branch: sprint/sprint-090-secrets-send-one-time
+- `auto_merge` changed from false to true: the user, in chat on 2026-12-22 after this sprint was queued, asked for the chain to go on
+  "siempre haciendo auto merge". The approval of the screens by a person is still open: screenshots are sent to them.
