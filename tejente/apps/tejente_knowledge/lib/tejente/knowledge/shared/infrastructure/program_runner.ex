@@ -199,7 +199,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
   defp write_private!(path, content) do
     File.open!(path, [:write, :exclusive, :binary], fn file ->
       File.chmod!(path, 0o600)
-      IO.binwrite(file, content)
+      :ok = IO.binwrite(file, content)
     end)
   end
 
