@@ -30,6 +30,14 @@ A tool with several actions refuses a field the called action does not use and s
 - Each `help` entry lists the required and optional fields of every action. MC24 only checks that a field appears in some action, not that each list is complete.
 - SPRINT-080 and SPRINT-081 move those entries to one module per tool: read them at their new place.
 - ADR-049 (input errors that teach), ADR-053 (`help`), ADR-093 (converter derived from the schemas).
+- Seen while moving the definitions in SPRINT-081 (not a full audit; check each one against the code):
+  - The code reads them and the action does not list them: `reason` in `member remove`, `agent` in `skill get`,
+    `reason` in `decide approve` (dismissing a dispute).
+  - `manage_areas` `create`, `update` and `retire` take `id` or `areaId`; each action lists only one.
+  - Existing tests send them, no list has them and the server ignores them: `requestId` in `skill report`,
+    `entity get` and `entity search`; `reason` in `decide close_gap`.
+  - Existing tests also send, perhaps on purpose to be refused: `dropLinks` in `decide reject`, `handoffId` in
+    `handoff inbox`, `actorId` in `member list`, `tool` in `pointer update`, `phase` in `work create`.
 
 ## Alcance
 
