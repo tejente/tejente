@@ -32,13 +32,14 @@ defmodule Tejente.Knowledge.Documents.Application.Citations do
   defp of(d, actor, %{source: %{document_id: document_id} = source} = claim)
        when is_binary(document_id) do
     with %{origin: :ingest, id: taken} <- taken_as(d, claim),
-         [_ | _] = fragments <- fragments(d, actor, taken, source) do
-      excerpts = d.fragments.excerpts(d.scope, taken)
+         [_ | _] = linked <- linked(d, taken, source),
+         excerpts = d.fragments.excerpts(d.scope, taken),
+         {[_ | _] = fragments, readable} <- readable(d, actor, linked, excerpts) do
       document = d.documents.get(d.scope, document_id)
       version = document && Document.version(document, source.document_version)
 
       fragments
-      |> Enum.map(&citation(d, actor, &1, excerpts[&1.id]))
+      |> Enum.map(&%{pages: pages(&1, excerpts[&1.id], readable), excerpt: excerpts[&1.id]})
       |> Enum.uniq_by(&{&1.pages, &1.excerpt})
       |> Enum.map(fn found ->
         found
@@ -67,54 +68,63 @@ defmodule Tejente.Knowledge.Documents.Application.Citations do
     end)
   end
 
-  defp fragments(d, actor, claim_id, source) do
+  defp linked(d, claim_id, source) do
     d.scope
     |> d.fragments.linked(claim_id)
     |> Enum.filter(
       &(&1.document_id == source.document_id and &1.version == source.document_version)
     )
-    |> Evidence.visible(d, actor)
   end
 
-  defp citation(d, actor, fragment, excerpt),
-    do: %{pages: pages(d, actor, fragment, excerpt), excerpt: excerpt}
+  # Of the linked fragments and those around the ones whose excerpt runs out of them, what the actor
+  # may read: fetched and decided together, however many citations there are. `{linked, by_position}`.
+  defp readable(d, actor, linked, excerpts) do
+    ids =
+      for(f <- linked, runs_over?(f, excerpts[f.id]), id <- around_ids(f), uniq: true, do: id) --
+        Enum.map(linked, & &1.id)
 
-  defp pages(_d, _actor, %{page: nil}, _excerpt), do: nil
+    near = if ids == [], do: [], else: d.fragments.get_many(d.scope, ids)
+    by_position = Evidence.visible(linked ++ near, d, actor) |> Map.new(&{&1.position, &1})
+
+    {Enum.filter(linked, &by_position[&1.position]), by_position}
+  end
+
+  # An excerpt is at most 1000 characters: its other pages are a few fragments away.
+  @reach 10
+
+  defp around_ids(%{document_id: id, version: version, position: position}),
+    do: for(at <- max(position - @reach, 0)..(position + @reach), do: "#{id}:v#{version}:#{at}")
+
+  defp runs_over?(%{page: page, text: text}, excerpt),
+    do:
+      is_integer(page) and is_binary(excerpt) and
+        not String.contains?(normalize(text), normalize(excerpt))
 
   # An excerpt that runs from one page into the next is one citation with both, wherever it was linked:
   # a fragment keeps one excerpt per claim, so the other end may not be linked with it.
-  defp pages(d, actor, fragment, excerpt) do
-    with true <- is_binary(excerpt),
-         needle = normalize(excerpt),
-         false <- String.contains?(normalize(fragment.text), needle),
-         [first | _] = over <- spanned(around(d, actor, fragment), fragment, needle) do
+  defp pages(%{page: nil}, _excerpt, _readable), do: nil
+
+  defp pages(fragment, excerpt, readable) do
+    with true <- runs_over?(fragment, excerpt),
+         [first | _] = over <- spanned(around(readable, fragment), fragment, normalize(excerpt)) do
       {first.page, List.last(over).page}
     else
       _ -> {fragment.page, fragment.page}
     end
   end
 
-  # An excerpt is at most 1000 characters: its other pages are a few fragments away.
-  @reach 10
-
-  # The fragments of the same version next to it, those the actor may read, with no gap in between.
-  defp around(d, actor, %{document_id: id, version: version, position: position} = fragment) do
-    ids = for at <- max(position - @reach, 0)..(position + @reach), do: "#{id}:v#{version}:#{at}"
-
-    near =
-      d.scope
-      |> d.fragments.get_many(ids)
-      |> Evidence.visible(d, actor)
-      |> Map.new(&{&1.position, &1})
-
-    before = contiguous(near, position, -1)
-    Enum.reverse(before) ++ [fragment | contiguous(near, position, 1)]
+  # The fragment and its neighbours, with no gap in between.
+  defp around(readable, %{position: position} = fragment) do
+    before = contiguous(readable, position, -1)
+    Enum.reverse(before) ++ [fragment | contiguous(readable, position, 1)]
   end
 
   defp contiguous(near, from, step) do
     Stream.iterate(from + step, &(&1 + step))
     |> Enum.reduce_while([], fn at, found ->
-      if near[at], do: {:cont, found ++ [near[at]]}, else: {:halt, found}
+      if near[at] && abs(at - from) <= @reach,
+        do: {:cont, found ++ [near[at]]},
+        else: {:halt, found}
     end)
   end
 
