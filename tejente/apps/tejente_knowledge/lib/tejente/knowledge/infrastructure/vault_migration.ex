@@ -1,6 +1,6 @@
 defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
   @moduledoc """
-  Moving the files of a disk vault to S3 (AD10-AD13, ADR-106): `copy/2`, which may be run again and again, and
+  Moving the files of a disk vault to S3 (AD10-AD13, ADR-107): `copy/2`, which may be run again and again, and
   `remove_local/2`, which destroys the local copy. Both are commands of the operator
   (`TejenteWeb.Release`), and only one of them runs at a time on a database.
 

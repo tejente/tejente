@@ -3413,7 +3413,7 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   nothing.
 - Several servers still have the limits listed by SPRINT-088 for what each keeps to itself (its sprint file).
 
-## ADR-106: A disk vault is copied to S3, and what counts as shredded is what the records say
+## ADR-107: A disk vault is copied to S3, and what counts as shredded is what the records say
 
 - **Status:** Accepted (2026-12-22), by the sprint SPRINT-089. Builds on ADR-102 and ADR-105
 - **Context:** A server with its files on disk has to move them to S3 without handling them by hand, keep

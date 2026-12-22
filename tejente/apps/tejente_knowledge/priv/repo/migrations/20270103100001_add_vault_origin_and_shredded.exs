@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.AddVaultOriginAndShredded do
   use Ecto.Migration
 
-  # The copy of a disk vault to S3 (SPRINT-089, AD10-AD13, ADR-106): `vault_files.origin`, `disk` for a file
+  # The copy of a disk vault to S3 (SPRINT-089, AD10-AD13, ADR-107): `vault_files.origin`, `disk` for a file
   # the copy brought and nothing else has stored since, and `vault_shredded`, the refs shredded with the vault
   # on S3, which the copy does not bring back. A mark is the ref alone: no name, no key, no content. Expand
   # only: a nullable column and a new table that nothing old reads.
