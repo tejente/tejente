@@ -107,3 +107,40 @@ And with two containers behind the same database and bucket, one upload in parts
 - Notes / blockers:
 - Start: 2026-12-22T19:47:17+01:00
 - Branch: sprint/sprint-088-vault-s3-several-instances
+
+### Choices taken by the executor (each the narrowest and most reversible)
+
+- The truth about parts is PostgreSQL (`vault_parts`), not the listing of the bucket: one statement changes a
+  part, a failing S3 cannot look empty, and no listing has to be paginated (ADR-105).
+- A part sent again is a new object; the replaced one is removed an hour later, so a running completion ends.
+- The sweep takes at most 100 uploads a pass; the cleaner at most 50 batches per network a run.
+- The claim lasts 60 s (`custody_claim_seconds`), renewed every third of it. It is also used with `disk`;
+  `TransferGate.exclusive` stays as the refusal inside one server, so `disk` behaves as before.
+- `S3` got its own streaming `PUT` of a file; no dependency added.
+- The memory test now measures the server's processes and their binaries instead of the whole VM, with a
+  bound below one part (stricter than before). Checked to fail when a part or the file is held whole.
+- Parts that a server with `s3` kept on its disk before this change are not moved: completing names the
+  missing parts and they are sent again; what is left in `TEJENTE_VAULT_DIR/.stage` is removed by hand.
+
+### State one server keeps to itself (audit, not fixed: follow-up works)
+
+From reading the code; none was reproduced with two servers. Paths are under `tejente/apps/`.
+
+| Severity | Where | Effect with two servers and no clustering |
+|---|---|---|
+| High | `tejente_web/application.ex` `restore_webhooks`, `mcp/router.ex` events; `phantom_mcp` `Event.Webhook.Delivery` registers in `Group` | Each server that starts delivers every stored webhook subscription: events are posted more than once. |
+| High | Same | `events/unsubscribe` on a server that does not run the delivery deletes the row but does not stop the other one, which writes the row back when it saves its cursor or a refresh. |
+| Medium | `tejente_web/application.ex` `Phoenix.PubSub`, `pub_sub_relay.ex` `handle/1` | The outbox delivers a domain event to one server, which broadcasts only to itself: LiveViews on the others do not refresh for members, roles, areas or network settings. Knowledge changes do reach all (`EventNotifier`, `NOTIFY`), so `listen` works. |
+| Medium | `tejente_web/endpoint.ex` `/live` `longpoll` | A client that falls back to long polling needs sticky sessions, or its LiveView does not hold. |
+| Medium | `tejente_accounts/users/infrastructure/login_throttle.ex` | Wrong passwords are counted per server: the real limit is multiplied (already said in AUTH18). |
+| Low | `tejente_web/listen_plug.ex`, registry `ListenWaits` | The 3 waiting requests per key are 3 per server. |
+| Low | `tejente_web/transfer_gate.ex` | `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` is per server (decided in this sprint). |
+| Low | `tejente_web/diagrams/limiter.ex`, `tejente_knowledge/.../program_slots.ex` | Two renders and two external programs per server; each protects its own machine. |
+| Low | `phantom_mcp` `Event.Webhook` (ETS `Verified`) | Each server verifies an endpoint again and counts its own verifications per host and minute. |
+| Low | `tejente_knowledge/infrastructure/pending_trays/listener.ex` | Every server wakes for the same changes: the trays are computed more than once (each tray has a database lock). |
+| Low | `tejente_web/application.ex` `ensure_system_skills`, `boot.ex` | Every server runs the boot tasks; two starting at once were not tried. |
+| Blocks `disk` | `tejente_knowledge/.../disk_vault.ex` `:global.trans(..., [node()])` and its folder | With `disk` several servers are not supported; this needs `s3`. |
+
+Looked at and shared already: scheduler and role expiry (advisory locks), outbox consumers (`SKIP LOCKED`),
+PIN and client registration limits (database), sessions (signed cookie), migrations at start (advisory lock).
+
