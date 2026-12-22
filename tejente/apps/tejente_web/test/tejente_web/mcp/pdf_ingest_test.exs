@@ -186,6 +186,15 @@ defmodule TejenteWeb.Mcp.PdfIngestTest do
     end
   end
 
+  test "IN19 the help of ingest says the page limit the server has unless it is changed" do
+    {:ok, default} = Tejente.Knowledge.Shared.Infrastructure.Settings.ingest_max_pages(%{})
+
+    assert Enum.any?(
+             TejenteWeb.Mcp.Definitions.Ingest.help().rules,
+             &(&1 =~ "(#{default} unless it was changed)")
+           )
+  end
+
   test "IN19 over the page limit: refused at the call, with no document and no job", %{call: call} do
     previous = Application.get_env(:tejente_knowledge, :overrides)
 

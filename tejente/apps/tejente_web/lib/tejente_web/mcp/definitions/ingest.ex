@@ -76,7 +76,7 @@ defmodule TejenteWeb.Mcp.Definitions.Ingest do
         "Give the content as source.file, documentId (kept with custody) or claims with mode pre_extracted.",
         "It runs in the background: follow it with list_imports.",
         "Files read: text, Markdown and PDF that carries text (no OCR). An empty or generic mediaType is told by the extension of the name.",
-        "A file is refused at once if its type is not read, or a PDF is not really one, is damaged, asks for a password or has more pages than the server reads (200 unless it was changed): the message says what to do. A PDF with no text fails in the job and stays in custody."
+        "A file is refused at once if its type is not read, or a PDF is not really one, is damaged, asks for a password or has more pages than the server reads (100 unless it was changed): the message says what to do. A PDF with no text fails in the job and stays in custody."
       ],
       see_also: ["custody", "list_imports"]
     )
