@@ -1,8 +1,8 @@
 ---
 id: SPRINT-100
-title: "A platform account is never a member of a network"
+title: A platform account is never a member of a network
 slug: platform-accounts-outside-networks
-status: queue
+status: running
 priority: 36
 created_at: 2026-12-22
 depends_on: []
@@ -122,3 +122,5 @@ By hand, on a disposable installation: add the instance account to a network fro
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T00:41:04+01:00
+- Branch: sprint/sprint-100-platform-accounts-outside-networks
