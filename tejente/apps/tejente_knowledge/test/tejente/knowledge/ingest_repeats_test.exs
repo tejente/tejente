@@ -360,22 +360,26 @@ defmodule Tejente.Knowledge.IngestRepeatsTest do
     # The model says the rule in the first segment, and again in the second next to two more claims;
     # `action` runs once, while the call that starts with `during` is made for the second.
     defp meanwhile(w, during, action) do
-      second = [@rule, @other, @third]
+      extraction_and(w, [[@rule], [@rule, @other, @third], [@rule]], fn req ->
+        if String.starts_with?(req.system, during), do: once_in_second(w, action)
+      end)
+    end
 
+    # The n-th extraction call finds the claims `by_call` lists for it; `on_other` sees the other calls.
+    defp extraction_and(w, by_call, on_other) do
       ScriptedLlm.respond(w.env, fn req ->
-        cond do
-          String.starts_with?(req.system, "You extract atomic") ->
-            claims = Enum.at([[@rule], second, [@rule]], extractions(w) - 1, [])
-            %{"claims" => Enum.map(claims, &claim_answer/1)}
-
-          true ->
-            if String.starts_with?(req.system, during) and extractions(w) == 2 and
-                 Process.put(:acted, true) == nil,
-               do: action.()
-
-            answer_about(req)
+        if String.starts_with?(req.system, "You extract atomic") do
+          claims = Enum.at(by_call, extractions(w) - 1, [])
+          %{"claims" => Enum.map(claims, &claim_answer/1)}
+        else
+          on_other.(req)
+          answer_about(req)
         end
       end)
+    end
+
+    defp once_in_second(w, action) do
+      if extractions(w) == 2 and Process.put(:acted, true) == nil, do: action.()
     end
 
     defp answer_about(%{system: "You write the questions" <> _, prompt: prompt}) do
@@ -444,21 +448,12 @@ defmodule Tejente.Knowledge.IngestRepeatsTest do
       id = active_claim(w, area: @area, text: @sixty)
       w = put_in(w.d.config.duplicate_threshold, 0.8)
 
-      ScriptedLlm.respond(w.env, fn req ->
-        cond do
-          String.starts_with?(req.system, "You extract atomic") ->
-            claims = Enum.at([[@thirty], [@thirty, @other]], extractions(w) - 1, [])
-            %{"claims" => Enum.map(claims, &claim_answer/1)}
-
-          true ->
-            if extractions(w) == 2 and Process.put(:acted, true) == nil do
-              change = Enum.find(proposals(w), &(&1.kind == :change))
-              decide(w, change.id, :approve)
-              then_.(w, id)
-            end
-
-            answer_about(req)
-        end
+      extraction_and(w, [[@thirty], [@thirty, @other]], fn _ ->
+        once_in_second(w, fn ->
+          change = Enum.find(proposals(w), &(&1.kind == :change))
+          decide(w, change.id, :approve)
+          then_.(w, id)
+        end)
       end)
 
       job = import!(w, Enum.join([@thirty, "#{@thirty} #{@other}"], "\f"))

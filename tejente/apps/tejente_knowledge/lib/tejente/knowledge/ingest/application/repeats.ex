@@ -89,13 +89,16 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
     end)
     # the group is newest first
     |> Enum.reverse()
-    |> Enum.find_value(fn {ref, _} ->
-      case known.ids[ref] do
-        nil -> ref
-        :dropped -> nil
-        id -> if stands?(d, d.scope, job, id, area, known.texts[ref]), do: ref
-      end
-    end)
+    |> Enum.find_value(fn {ref, _} -> if open?(d, job, known, ref, area), do: ref end)
+  end
+
+  # one not proposed yet may be repeated: what becomes of it is seen when the citation is written
+  defp open?(d, job, known, ref, area) do
+    case known.ids[ref] do
+      nil -> true
+      :dropped -> false
+      id -> stands?(d, d.scope, job, id, area, known.texts[ref])
+    end
   end
 
   @doc """
