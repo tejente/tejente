@@ -2,7 +2,7 @@
 id: SPRINT-085
 title: Ingest reads PDFs that carry text
 slug: ingest-reads-pdf-with-text
-status: running
+status: done
 priority: 44
 created_at: 2026-12-21
 depends_on: [SPRINT-084]
@@ -98,7 +98,7 @@ Settled while planning:
 - [x] A program that hangs or floods the output is killed within its limit and leaves no process or temporary file — test. Evidence: `program_runner_test.exs` "a program that hangs is killed …" and "a program that floods the output …"; `scripts/verify.sh` green on 2026-12-22.
 - [x] The program does not receive the environment variables of the server — test with a fake program that prints them. Evidence: `program_runner_test.exs`, the fake program that prints what it sees; `scripts/verify.sh` green on 2026-12-22.
 - [x] `openSource` of a claim from a PDF answers without bytes, on the web and over MCP — tests. Evidence: `mcp/pdf_ingest_test.exs` and `live/pdf_web_test.exs`; `scripts/verify.sh` green on 2026-12-22.
-- [ ] CI runs the tests with `pdftotext`; none is skipped for lack of it — CI log.
+- [x] CI runs the tests with `pdftotext`; none is skipped for lack of it — run 51072385645 (60422fd): `poppler-utils` 26.01 installed in `test`, 2081 passed.
 
 ## Verificación
 
@@ -163,3 +163,5 @@ And: say in the PR whether the image was built. Do not start OrbStack or local D
   lists and 41 across the cap of cut lines: no difference. The time bound is not changed. The CI criterion stays
   open until the run of this push.
 - `scripts/verify.sh` (2026-12-22): 4142 tests passed, 2 excluded, "verify: all green".
+- PR: https://github.com/tejente/tejente/pull/32
+- End: 2026-12-22T14:52:44+01:00
