@@ -3076,8 +3076,11 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   - the program leads its own process group, killed on any limit, when it ends and when the process that asked
     dies (a helper process owns the port and the folder, so killing the caller does not orphan it);
   - 2 programs at once per node; a request waits at most 10 s and is then told the server is busy, an import 30 s;
-  - `pdftotext -q`, and the error output is mixed into the output, so it never reaches the log. Nothing the
-    program writes is logged or shown.
+  - `pdftotext -q`, and its error output is thrown away (`/dev/null`, by a shell with a fixed script that
+    gets the arguments as positional parameters), so a warning never becomes text of the document nor reaches
+    the log. Only the check reads the error output of `pdfinfo`, which says there why it cannot open a file.
+    Nothing the programs write is logged or shown.
+  - The folders of the running node are swept only once per boot: a restart of the slots leaves them.
 - **Checked at the call,** before custody and the queue, with a file sent directly or a document in custody:
   type, `%PDF-` in the first kilobyte, opens without a password, not damaged, at most
   `TEJENTE_INGEST_MAX_PAGES` pages (200). Keeping without extracting, drafts and `pre_extracted` are not
@@ -3090,7 +3093,13 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   footer; it needs three pages with text and the line on more than half of them (and three at least); a page
   number is compared by its distance to the position of the page. A word cut by `-` at the end of a line is
   joined when the rest begins in lower case; the hyphen stays when the first part has one, when the file writes
-  the word with a hyphen inside a line elsewhere, or before a conjunction.
+  the word with a hyphen inside a line elsewhere, or before a conjunction. A word cut by a soft hyphen is
+  always joined.
+- **Everything done to the text in the server is linear in its size**, since the file may be made to be slow
+  (under a kilobyte gives a line of 250,000 letters) and no program limit applies there: a line of more than
+  500 characters is never a header or footer, a word of more than about 100 is not taken as a compound or a
+  cut word, only the first 100,000 lines ending in a hyphen (and as many with one inside) are looked at, and
+  cutting into segments neither copies nor measures again the rest of the text.
 - **`openSource` gives content only for text** (`text/*`); for the rest, the media type, the document and the
   note to download it from custody, on the web and over MCP.
 - `poppler-utils` in the runtime image and in the CI jobs that run tests.
@@ -3109,6 +3118,12 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - Cleaning misses on purpose: a footer of two lines keeps the upper one, headers that alternate between odd and
   even pages stay, a document of one or two pages is not cleaned. A compound cut at the end of a line that the
   file writes nowhere else loses its hyphen.
-- A request that checks a PDF can take up to 20 s when the server is busy.
+- A heading repeated on most pages is removed from all of them, also from the first.
+- With two columns, a hyphen at the end of the right one may join with the next line of the left one.
+- The two slots are shared by the imports and the checks at the call, so `ingest` may answer busy; a request
+  that checks a PDF can take up to 20 s when the server is busy.
+- A file at the 20 MB limit of text is some 5,000 segments: each step stays in seconds, but the job saves all
+  its segments after each one (as for a large text file), so it takes hours and holds back the imports behind
+  it. A smaller output limit would bound it; a normal document of 200 pages is around 1 MB.
 - `pdftotext` differs between versions in spacing: tests do not depend on it.
 - Rolling the code back refuses PDFs again. No migration.

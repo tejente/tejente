@@ -141,8 +141,11 @@ And: say in the PR whether the image was built. Do not start OrbStack or local D
   them. On macOS the tests run, assert that the limit does not hold and print it.
 - Two behaviour changes beyond PDF: a type that is not read is now refused at the call (it used to be queued and
   fail in the job), and a text file that is not UTF-8 fails at the first attempt and its sender is told.
-- Without a program, `pdftotext -q` is quiet; the error output is still mixed into the output so nothing reaches
-  the log. A warning printed by a library despite `-q` would end up in the text of the document.
+- The error output of `pdftotext` is thrown away; `pdfinfo`'s is read, since it says there that a password is
+  asked for.
+- Review fixes: cleaning and segmenting are linear (measured on real Postgres, every step of a job at the 20 MB
+  limit takes at most 13.5 s; real PDFs at most 2.4 s). A lower output limit for PDFs was not set: it would be
+  the way to bound the total time of such a job.
 - "First and last line" was taken literally: a footer of two lines keeps the upper one.
 - Text and Markdown compared before and after with SPRINT-084's baseline dump: identical.
 - The image was not built (no Docker or OrbStack here).
