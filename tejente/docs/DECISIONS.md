@@ -3242,7 +3242,8 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   XML parser) and `req_s3` were the alternatives.
 - **Memory.** A stream goes up in parts of 8 MiB (S3's minimum is 5) sealed as they arrive, and comes down in
   ranged reads of four blocks of 1 MiB. The hash is checked before the upload is completed.
-- **Parts of uploads stay on local disk**, so `TEJENTE_VAULT_DIR` is still required (SPRINT-088).
+- **Parts of uploads stay on local disk**, so `TEJENTE_VAULT_DIR` is still required (SPRINT-088; replaced by
+  ADR-105).
 - **Credentials** live in a configuration struct that hides them when inspected; errors name a status and an S3
   code, never a header.
 - **SeaweedFS** is the S3 server of development and CI, pinned (`docker-compose.yml`, `elixir-ci.yml`). Without
@@ -3369,7 +3370,13 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   name; one statement points the row at it and queues the old object. A reader holds the name and salt it read,
   so it never sees two versions mixed, and blocks bound to their position (CU20) refuse a truncated object. The
   replaced object is removed an hour later, so a completion already reading it ends.
-- **Announce, send, record,** as ADR-102 does with files: a part whose server dies is removed by the job.
+- **Announce, send, record,** as ADR-102 does with files. The object of a part is announced when the part
+  starts to arrive and the announcement refreshed while it does, so a part whose server dies is removed by the
+  job, and one of a network deleted meanwhile is refused.
+- **One lock order** between writers of parts and whoever removes them (written in `S3Vault.Parts`): a lock of
+  the network (shared to write a part; exclusive to delete the network), then `vault_uploads`, then, in a
+  later statement, `vault_parts`, then `vault_deletions`. The job also removes parts that have no upload,
+  which nothing should leave.
 - **A part is never held whole.** It is written, already encrypted, to a temporary file (mode 0600, in the
   system temporary directory), sent from that file and removed: on success, on error, and by the process that
   watches its owner when that one dies.
@@ -3394,6 +3401,14 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - Uploads in progress when a server with `s3` is updated past this decision have their parts on its disk, where
   the new release does not look: completing says which parts are missing and they are sent again. What is left
   under `TEJENTE_VAULT_DIR/.stage` is removed by hand. With `disk` nothing changes.
+- With `disk`, a server that dies in the middle of a completion leaves its claim: that upload is answered
+  `409 completing` until the claim runs out, up to 60 seconds.
+- **Old nodes do not know the new tables.** This holds during a rolling update and after going back to the
+  previous release. Deleting a network on an old node leaves its rows in `vault_uploads`, `vault_parts` and
+  `upload_claims` and the objects of its parts; an upload whose parts reach old and new nodes keeps naming
+  missing parts. With `s3`, stop every old node before serving with the new one (no rolling update), and do
+  not delete networks on the previous release. If one was deleted there, remove its rows from those three
+  tables in the database and, in the bucket, what is under `<prefix>/<network>/`.
 - A claim whose database cannot be reached for its whole life may be taken over; the first server then writes
   nothing.
 - Several servers still have the limits listed by SPRINT-088 for what each keeps to itself (its sprint file).

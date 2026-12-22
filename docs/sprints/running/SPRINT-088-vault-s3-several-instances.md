@@ -124,11 +124,13 @@ And with two containers behind the same database and bucket, one upload in parts
 
 ### State one server keeps to itself (audit, not fixed: follow-up works)
 
-From reading the code; none was reproduced with two servers. Paths are under `tejente/apps/`.
+From reading the code; none was reproduced with two servers by the executor (the reviewer confirmed the two
+webhook entries of high severity). Paths are under `tejente/apps/`.
 
 | Severity | Where | Effect with two servers and no clustering |
 |---|---|---|
 | High | `tejente_web/application.ex` `restore_webhooks`, `mcp/router.ex` events; `phantom_mcp` `Event.Webhook.Delivery` registers in `Group` | Each server that starts delivers every stored webhook subscription: events are posted more than once. |
+| High | Same | A refresh with a rotated secret on server B starts a second delivery while A keeps signing with the old secret, and A can write the old one back. |
 | High | Same | `events/unsubscribe` on a server that does not run the delivery deletes the row but does not stop the other one, which writes the row back when it saves its cursor or a refresh. |
 | Medium | `tejente_web/application.ex` `Phoenix.PubSub`, `pub_sub_relay.ex` `handle/1` | The outbox delivers a domain event to one server, which broadcasts only to itself: LiveViews on the others do not refresh for members, roles, areas or network settings. Knowledge changes do reach all (`EventNotifier`, `NOTIFY`), so `listen` works. |
 | Medium | `tejente_web/endpoint.ex` `/live` `longpoll` | A client that falls back to long polling needs sticky sessions, or its LiveView does not hold. |
