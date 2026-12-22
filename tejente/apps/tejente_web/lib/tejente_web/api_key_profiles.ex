@@ -66,8 +66,9 @@ defmodule TejenteWeb.ApiKeyProfiles do
   @roles [@role_read, @role_write]
   @member_read MemberPermissions.fetch!("networks.member.read")
 
-  # Requested secrets (ADR-104): picked one by one, in no preset and no OAuth scope, so no connection that
-  # exists gains them. A `full` key follows its owner, who has them.
+  # Requested secrets (ADR-104): in the custom profile, picked one by one, and in neither the read nor the
+  # write preset or OAuth scope. Two kinds of connection that exist do gain them, because they follow what
+  # their owner may do: `full` API keys and OAuth connections granted the `full` scope.
   @secrets [@secret_read, @secret_write]
 
   @read [

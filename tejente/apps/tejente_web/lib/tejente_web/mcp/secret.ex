@@ -16,9 +16,9 @@ defmodule TejenteWeb.Mcp.Secret do
   @read Permissions.fetch!("knowledge.secret.read")
   @write Permissions.fetch!("knowledge.secret.write")
 
-  # {permission, the fields the action needs}
+  # {permission, the fields the action needs}; `request` needs `email` too when the server sends mail
   @actions %{
-    "request" => {@write, ["subject", "email"]},
+    "request" => {@write, ["subject"]},
     "list" => {@read, []},
     "cancel" => {@write, ["secretId"]}
   }
@@ -44,7 +44,7 @@ defmodule TejenteWeb.Mcp.Secret do
   def call(_args, session), do: ToolKit.missing(session, :secret, "secret", ["action"])
 
   defp dispatch(args, session, action, permission, required) do
-    case Enum.reject(required, &Map.has_key?(args, &1)) do
+    case Enum.reject(required ++ with_mail(action), &Map.has_key?(args, &1)) do
       [] ->
         ToolKit.call(session, Map.delete(args, "action"), run(action, session),
           permission: permission,
@@ -57,13 +57,17 @@ defmodule TejenteWeb.Mcp.Secret do
     end
   end
 
+  # OS21: with mail a PIN goes to who must paste, so their address is needed
+  defp with_mail("request"), do: if(Mail.enabled?(), do: ["email"], else: [])
+  defp with_mail(_action), do: []
+
   defp run("request", session) do
     %{actor: key, network: network} = session.assigns
 
     fn d, actor, cmd ->
       cmd = %{
         subject: cmd.subject,
-        recipient_email: cmd.email,
+        recipient_email: cmd[:email],
         ttl_seconds: cmd[:hours] && cmd.hours * 3600,
         mail?: Mail.enabled?(),
         owner_user_id: Actor.principal_id(key)

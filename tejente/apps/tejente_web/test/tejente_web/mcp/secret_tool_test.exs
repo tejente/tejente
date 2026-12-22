@@ -214,6 +214,26 @@ defmodule TejenteWeb.Mcp.SecretToolTest do
              ])
   end
 
+  test "OS32 the e-mail of who pastes is required when the server sends mail", %{secret: secret} do
+    assert %{error?: true, body: body} =
+             secret.("ana", %{"action" => "request", "subject" => "x"})
+
+    assert JSON.encode!(body) =~ "email"
+  end
+
+  test "OS32 without mail a request needs no e-mail, and lists without one", %{secret: secret} do
+    Application.put_env(:tejente_web, TejenteWeb.Mail,
+      adapter: TejenteWeb.Mail.None,
+      public_url: "http://localhost"
+    )
+
+    assert %{error?: false, body: %{"pasteUrl" => _}} =
+             secret.("ana", %{"action" => "request", "subject" => "x"})
+
+    assert %{body: %{"secrets" => [%{"recipientEmail" => nil}], "total" => 1}} =
+             secret.("ana", %{"action" => "list"})
+  end
+
   test "OS33 a key asks and cancels with secret.write and lists with secret.read", %{
     secret: secret
   } do
@@ -248,7 +268,7 @@ defmodule TejenteWeb.Mcp.SecretToolTest do
     refute "secret" in names.("blind")
   end
 
-  test "OS33 neither preset nor OAuth scope carries them: they are picked one by one" do
+  test "OS33 neither the read nor the write preset or scope carries them: they are picked one by one" do
     for permissions <- [
           ApiKeyProfiles.permissions("read", false),
           ApiKeyProfiles.permissions("write", true),

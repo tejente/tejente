@@ -244,7 +244,7 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
         id: id,
         secret_id: secret_id,
         owner: owner,
-        action: String.to_existing_atom(action),
+        action: action(action),
         actor: actor,
         channel: channel,
         recipient_email: email,
@@ -290,6 +290,22 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
     n
   end
 
+  # every state and action named here: the node that reads a row may not have loaded any other module that
+  # names it
+  defp state("pending"), do: :pending
+  defp state("collected"), do: :collected
+  defp state("cancelled"), do: :cancelled
+  defp state("expired"), do: :expired
+
+  defp action("created"), do: :created
+  defp action("requested"), do: :requested
+  defp action("opened"), do: :opened
+  defp action("pin_failed"), do: :pin_failed
+  defp action("pasted"), do: :pasted
+  defp action("collected"), do: :collected
+  defp action("cancelled"), do: :cancelled
+  defp action("expired"), do: :expired
+
   defp secret([
          id,
          owner,
@@ -315,7 +331,7 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
       token_hash: token_hash,
       ciphertext: ciphertext,
       iv: iv,
-      state: String.to_existing_atom(state),
+      state: state(state),
       created_at: created_at,
       expires_at: expires_at,
       closed_at: closed_at

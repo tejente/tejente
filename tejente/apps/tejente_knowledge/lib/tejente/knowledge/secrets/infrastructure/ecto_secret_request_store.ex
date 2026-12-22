@@ -128,6 +128,13 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretRequestStore do
     end
   end
 
+  # every state named here: the node that reads a row may not have loaded any other module that names it
+  defp state("waiting"), do: :waiting
+  defp state("pasted"), do: :pasted
+  defp state("revealed"), do: :revealed
+  defp state("cancelled"), do: :cancelled
+  defp state("expired"), do: :expired
+
   defp request([
          id,
          owner,
@@ -156,7 +163,7 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretRequestStore do
       token_hash: token_hash,
       ciphertext: ciphertext,
       iv: iv,
-      state: String.to_existing_atom(state),
+      state: state(state),
       created_at: created_at,
       expires_at: expires_at,
       pasted_at: pasted_at,

@@ -15,7 +15,13 @@ defmodule TejenteWeb.Mcp.Definitions.Secret do
             description:
               "request: what you ask for, one line. Whoever opens the paste link reads it. Never put a secret in it."
           }),
-        email: str(%{maxLength: 254, description: "request: the e-mail of who must paste it."}),
+        email:
+          str(%{
+            maxLength: 254,
+            description:
+              "request: the e-mail of who must paste it. Required when the server sends mail (they " <>
+                "confirm with a PIN sent there); optional when it does not."
+          }),
         hours:
           int(1, 168, %{
             description: "request: how long it can be pasted and read. Default 24."
@@ -31,7 +37,8 @@ defmodule TejenteWeb.Mcp.Definitions.Secret do
   def description do
     "Ask somebody for a password or a key, for the person you act for. A secret is never sent or read " <>
       "through this tool: you only get a link to paste it, and only that person reads it, signed in on " <>
-      "the web screen Secrets. Actions: request (subject, email of who must paste, hours: answers " <>
+      "the web screen Secrets. Actions: request (subject; email of who must paste, required when the " <>
+      "server sends mail; hours: answers " <>
       "pasteUrl and expiresAt, once; give the link to the person you work for or to who must paste it, " <>
       "the server does not send it), list (their requests and sends: state, subject, dates and the other " <>
       "person, no links and no content; limit and cursor) and cancel (secretId: a send not collected or a " <>
@@ -46,9 +53,10 @@ defmodule TejenteWeb.Mcp.Definitions.Secret do
       [
         act(
           "request",
-          "A new paste link. It is answered only now: the server keeps no copy of it.",
-          ~w(action subject email),
-          ["hours"],
+          "A new paste link. It is answered only now: the server keeps no copy of it. email is required " <>
+            "when the server sends mail.",
+          ~w(action subject),
+          ~w(email hours),
           %{
             "action" => "request",
             "subject" => "Password of the office router",

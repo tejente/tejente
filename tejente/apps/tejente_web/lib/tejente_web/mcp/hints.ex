@@ -216,7 +216,8 @@ defmodule TejenteWeb.Mcp.Hints do
     secret: %{
       "action" => "action is request, list or cancel: a secret is never sent or read through it",
       "subject" => "what you ask for, one line, without the secret",
-      "email" => "the e-mail of the person who must paste it",
+      "email" =>
+        "the e-mail of the person who must paste it: this server sends mail and a PIN goes there",
       "secretId" => "secretId is the id secret list shows"
     },
     paths: %{

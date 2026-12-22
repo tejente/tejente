@@ -322,6 +322,30 @@ defmodule TejenteWeb.SecretRequestsTest do
              )
   end
 
+  test "OS26 the text is answered even when reading the screen again fails", %{conn: conn} do
+    # the screen dies on the reload, after answering
+    Process.flag(:trap_exit, true)
+    %{token: token, view: view} = request(conn)
+    assert json_response(submit(token), 200)
+    id = id_of("pasted")
+    # the refresh the paste caused is done before anything is broken
+    assert render(view) =~ "Pegado"
+    # the reveal does not read this table, the reload of the screen does
+    Repo.query!("ALTER TABLE knowledge.secrets RENAME TO secrets_away")
+
+    capture_log(fn ->
+      # the screen may die before the test client has rendered: the answer to the click is already sent
+      try do
+        render_hook(view, "reveal", %{"id" => id})
+      catch
+        :exit, _ -> :ok
+      end
+
+      assert_reply view, %{ok: true, content: @plaintext}
+      assert_receive {:EXIT, _, _}, 2000
+    end)
+  end
+
   test "OS26 another member, the administrator and who left cannot reveal it", %{conn: conn} do
     admin = AuthHelpers.create_user()
     McpHelpers.add_member(@network, admin, "root", [], true)
@@ -461,6 +485,27 @@ defmodule TejenteWeb.SecretRequestsTest do
     assert audit =~ "sin verificar"
     assert audit =~ "pedido por ana"
     refute audit =~ @plaintext
+  end
+
+  defp audited do
+    %{rows: rows} = Repo.query!("SELECT action FROM knowledge.secret_audit ORDER BY seq")
+    List.flatten(rows)
+  end
+
+  test "OS29 one opening and one paste are three lines of the audit", %{conn: conn} do
+    %{token: token} = request(conn)
+    assert html_response(open(token), 200)
+    assert json_response(submit(token), 200)
+    assert audited() == ~w(requested opened pasted)
+  end
+
+  test "OS29 a paste with a wrong PIN adds only its own line", %{conn: conn} do
+    mail_on()
+    %{token: token} = request(conn, %{"email" => "guest@example.com"})
+    assert html_response(open(token), 200)
+    {pin, _} = send_pin(token)
+    assert json_response(submit(token, %{"pin" => wrong(pin)}), 403)
+    assert audited() == ~w(requested opened pin_failed)
   end
 
   test "OS31 the screens are written in English too", %{conn: conn} do

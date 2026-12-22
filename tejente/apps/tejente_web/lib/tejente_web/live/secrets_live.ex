@@ -83,7 +83,9 @@ defmodule TejenteWeb.SecretsLive do
 
     case RevealRequest.run(socket.assigns.deps, socket.assigns.member.id, cmd) do
       {:ok, %{content: content}} ->
-        {:reply, %{ok: true, content: content}, load(socket)}
+        # what is stored is gone: the text is answered now, whatever reading the screen again does
+        send(self(), :reload)
+        {:reply, %{ok: true, content: content}, socket}
 
       {:error, error} ->
         {:reply, %{ok: false, message: request_message(error)}, load(socket)}
@@ -104,6 +106,7 @@ defmodule TejenteWeb.SecretsLive do
 
   @impl true
   def handle_info({:network_changed, _network}, socket), do: {:noreply, load(socket)}
+  def handle_info(:reload, socket), do: {:noreply, load(socket)}
   def handle_info(_message, socket), do: {:noreply, socket}
 
   # The audit is read again from the first page up to the number shown, so what changed meanwhile is never

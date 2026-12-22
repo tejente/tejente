@@ -11,20 +11,27 @@ defmodule Tejente.Knowledge.Secrets.Application.OpenPaste do
   def run(%Deps{} = d, input) do
     Context.run(fn ->
       request = Support.request!(d, d.scope, input[:token])
-
       Support.transaction(d, &opened(d, &1, request))
-
-      %{
-        secret_id: request.id,
-        owner: request.owner,
-        owner_user_id: request.owner_user_id,
-        channel: request.channel,
-        subject: request.subject,
-        created_at: request.created_at,
-        expires_at: request.expires_at,
-        pin_required: request.pin_required
-      }
+      view(request)
     end)
+  end
+
+  @doc "The same view of the link, for whoever writes through it: the audit is not told it was opened."
+  @spec check(Deps.t(), map()) :: {:ok, map()} | {:error, DomainError.t()}
+  def check(%Deps{} = d, input),
+    do: Context.run(fn -> view(Support.request!(d, d.scope, input[:token])) end)
+
+  defp view(request) do
+    %{
+      secret_id: request.id,
+      owner: request.owner,
+      owner_user_id: request.owner_user_id,
+      channel: request.channel,
+      subject: request.subject,
+      created_at: request.created_at,
+      expires_at: request.expires_at,
+      pin_required: request.pin_required
+    }
   end
 
   defp opened(d, tx, request) do

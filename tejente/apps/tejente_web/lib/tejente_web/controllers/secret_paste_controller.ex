@@ -57,7 +57,7 @@ defmodule TejenteWeb.SecretPasteController do
 
     with {:ok, deps, network} <- SecretLink.context(params["network"]),
          # the person who asked still acts in the network under that name
-         {:ok, view} <- OpenPaste.run(deps, %{token: params["token"]}),
+         {:ok, view} <- OpenPaste.check(deps, %{token: params["token"]}),
          {:ok, requester} <- SecretSender.find(view.owner_user_id, view.owner, network),
          {:ok, _pasted} <- Paste.run(deps, input) do
       told(network, requester)

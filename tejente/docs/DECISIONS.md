@@ -3337,9 +3337,10 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   lets its holder write. It takes no `requestId`: repeating the answer would mean storing the token. A key
   cancels a send not collected or a request nobody has pasted; a pasted one only the person cancels, on the web.
 - **Permissions `knowledge.secret.read` and `knowledge.secret.write`.** Every user holds them implicitly, as the
-  rest of `knowledge.*`. They are in no preset (read, write) and no OAuth scope, so no connection that exists
-  gains them: a key gets them by choosing them in the custom profile. A `full` key follows what its owner holds,
-  so it has them.
+  rest of `knowledge.*`. They are in neither the read nor the write preset, nor in the `read`, `write`,
+  `decide` or `admin` OAuth scopes: a key gets them by choosing them in the custom profile. Two kinds of
+  existing connection do gain them, because they follow whatever their owner may do: `full` API keys and OAuth
+  connections granted the `full` scope.
 
 ### Consequences
 
