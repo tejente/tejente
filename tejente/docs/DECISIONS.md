@@ -3180,8 +3180,15 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   much would hide a rule. The first proposal takes the fragments and excerpt of the repetitions.
 - **Nothing new is stored.** The vectors of the proposals of the import are kept in memory and calculated
   again when the job resumes; the citations are the existing `claim_fragments` rows. No migration.
-- **The state of the first proposal is read when it is matched:** approved still takes citations, rejected
-  does not.
+- **The state of the first proposal is read in the transaction that writes the citation,** since the model
+  calls of a segment leave up to a minute in which it may be decided. It takes the citation while it waits or
+  is published and the claim that would show it still says the same from the same document; approved and
+  unchanged takes it, rejected, archived or changed again does not, and the repetition goes to another
+  proposal that says it or is proposed as any other.
+- **A segment run again tells its stored claims by their text,** never by their place. A candidate with
+  another text in the place of a stored claim is not proposed and is counted as dropped: the request id of
+  that place answers with the stored claim, as before this sprint (EV12). It is never taken for that claim,
+  so saying it again later proposes it.
 - **Citations are read, never copied.** A claim shows those of the document and version its present source
   names; for a change that was approved, those of the absorbed candidate.
 - **Who cannot read the document learns nothing from it:** no section, and the count of joined ones goes only
@@ -3191,9 +3198,14 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 ### Consequences
 
 - A repetition the model gives once in a call is cited once, at its first place (EV12); two repetitions in
-  one fragment are one citation (a link keeps its first excerpt).
+  one fragment are one citation (a link keeps its first excerpt). The pages of an excerpt are worked out when
+  it is read, from the neighbouring fragments, so a two-page one shows both wherever it was linked.
 - Each new candidate is compared in memory with the proposals of the same area, figures and negations: linear
-  per candidate; the store is read once when the job starts and once per match.
-- A proposal refused after it was matched (forbidden data, say) leaves its repetition to be proposed without
-  phrasings; the alias sweep adds them if it is published.
+  per candidate, so quadratic in CPU over an import, and linear in store calls (one read when the job
+  starts, one per match and one per citation written). Measured on the development machine with all claims
+  different, one area and 1024 dimensions, the comparisons of a whole import take 21 s at 1,250 proposals,
+  88 s at 2,500 and 428 s at 5,000. Not optimised.
+- A job that resumes embeds the earlier proposals of the import again, each time it resumes.
+- A repetition proposed on its own, because what it repeated was refused or decided, gets its phrasings,
+  predicted gap and links to the network, but no links to the other claims of its segment.
 

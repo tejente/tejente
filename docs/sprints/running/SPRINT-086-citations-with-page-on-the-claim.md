@@ -79,13 +79,13 @@ User:
 - [x] "30 days" and "60 days", and a sentence and its negation, stay as two proposals — test.
   - `ingest_repeats_test.exs`: "IN21 another figure keeps two proposals" and "IN21 a sentence and its negation stay two proposals".
 - [x] An import interrupted between two repetitions resumes and still joins them — test.
-  - `ingest_repeats_test.exs`: "IN21 an import interrupted between two repetitions resumes and still joins them" (also "IN21 a segment run again adds no citation twice and counts no join twice").
+  - `ingest_repeats_test.exs`: "IN21 an import interrupted between two repetitions resumes and still joins them" and "IN21 a segment run again adds no citation twice and counts no join twice"; with another answer on the rerun: "IN21 in another order, each rule keeps its own proposal", "IN21 with another first claim, the new one is dropped there and never joined to the old one", "IN21 with fewer claims, what was proposed still takes its repetitions" and "IN21 with more claims, each is proposed once".
 - [x] The result says how many were joined — test of `list_imports`.
   - `ingest_repeats_test.exs`: "IN22 is in list_imports and in the notice of whoever sent the document".
 - [x] The claim page shows document, version, page, excerpt and a download that works — LiveView test.
   - `citations_live_test.exs`: "EV16 the claim page shows document, version, page and excerpt of each citation" and "EV16 the download gives the bytes of that version".
 - [x] Whoever sees the claim but not the document sees no citation and no hint that there is one — LiveView test and `no_leak_test.exs`.
-  - `citations_live_test.exs`: "EV17 who sees the claim but not the document sees no citation and no hint of one"; over MCP, `mcp/citations_no_leak_test.exs`: "EV17 the joined count and the citations say nothing to who cannot read the document" (a file of its own, because PR 34 splits `no_leak_test.exs`, which is unchanged).
+  - `citations_live_test.exs`: "EV17 who sees the claim but not the document sees no citation and no hint of one"; over MCP, `mcp/citations_no_leak_test.exs`: "EV17 the joined count and the citations say nothing to who cannot read the document" (a file of its own, because PR 34 splits `no_leak_test.exs`, which this sprint does not change). Each filter (list_imports, the owners' notice, the evidence) was broken once and the test failed.
 - [ ] The section reads well on desktop and mobile — screenshots in the PR, for the user to look at.
   - Screenshots at 1280 and 375 px taken and checked by the executor (claim page, cut and whole excerpt, review screen); pending: attach them to the PR for the user to look at.
 
@@ -128,3 +128,4 @@ scripts/verify.sh
 - The joined count is in the job, `list_imports` (hidden from who cannot read the document) and the sender's notice; not in the area owners' notice nor in the event payload, so no frozen fixture changes. The key is absent when nothing was joined, and in older jobs.
 - A repetition whose excerpt has data the area forbids is not added to the first proposal.
 - Known limit: the model may return a repeated rule only once per call; it is then cited at its first place (EV12).
+- Fix round 1 (review of PR 35): the state of the first proposal is decided when the citation is written ("IN21 rejected during the phrasings/links...", "IN21 archived during the phrasings...", "IN21 an absorbed change ..."); a rerun matches stored claims by text; a candidate with another text in the place of a stored claim is still not proposed, as before the sprint (EV12), and is now counted as dropped; two-page excerpts show both pages ("EV16 a two-page excerpt keeps both pages..."); each citation control has its own accessible name (`screens_accessibility_test.exs`, "AX2 a ficha and a proposal with citations"); measured cost in ADR-101.
