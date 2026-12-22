@@ -1,6 +1,8 @@
 defmodule Tejente.Knowledge.Test.Contracts.SecretStoreContract do
   @moduledoc false
 
+  # one contract, run against both adapters
+  # credo:disable-for-next-line Credo.Check.Refactor.LongQuoteBlocks
   defmacro __using__(_opts) do
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.Helpers

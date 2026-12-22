@@ -9,20 +9,19 @@ defmodule Tejente.Knowledge.Secrets.Application.ExpireSecrets do
 
   @spec run(Deps.t(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, _opts \\ %{}) do
-    Context.run(fn ->
-      now = Context.now(d)
+    Context.run(fn -> Support.transaction(d, &sweep(d, &1, Context.now(d))) end)
+  end
 
-      Support.transaction(d, fn tx ->
-        expired =
-          for secret <- d.secrets.due(tx, now),
-              d.secrets.close(tx, secret.id, :expired, now) == :ok do
-            :ok = Support.log(d, tx, secret, :expired, Context.scheduler().id)
-            secret.id
-          end
+  defp sweep(d, tx, now) do
+    expired = for secret <- d.secrets.due(tx, now), destroy(d, tx, secret, now), do: secret.id
+    :ok = d.secrets.purge_pins(tx, DateTime.add(now, -@pin_window, :second))
+    %{expired: expired}
+  end
 
-        :ok = d.secrets.purge_pins(tx, DateTime.add(now, -@pin_window, :second))
-        %{expired: expired}
-      end)
-    end)
+  defp destroy(d, tx, secret, now) do
+    case d.secrets.close(tx, secret.id, :expired, now) do
+      :ok -> Support.log(d, tx, secret, :expired, Context.scheduler().id) == :ok
+      _ -> false
+    end
   end
 end

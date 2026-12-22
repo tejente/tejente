@@ -1796,16 +1796,17 @@ defmodule Tejente.Knowledge.Test.InMemory.SecretStore do
   @impl true
   def add_pin(tx, pin) do
     Env.update_db(tx, fn db ->
-      pins =
-        Enum.reduce(OMap.values(db.secret_pins), db.secret_pins, fn p, pins ->
-          if p.secret_id == pin.secret_id and p.used_at == nil,
-            do: OMap.put(pins, p.id, %{p | used_at: pin.inserted_at}),
-            else: pins
-        end)
-
+      pins = Enum.reduce(OMap.values(db.secret_pins), db.secret_pins, &supersede(&2, &1, pin))
       full = Map.merge(pin, %{attempts: 0, used_at: nil})
       %{db | secret_pins: OMap.put(pins, pin.id, full)}
     end)
+  end
+
+  # a new PIN leaves the older ones of its secret unusable
+  defp supersede(pins, old, new) do
+    if old.secret_id == new.secret_id and old.used_at == nil,
+      do: OMap.put(pins, old.id, %{old | used_at: new.inserted_at}),
+      else: pins
   end
 
   @impl true
@@ -1850,18 +1851,16 @@ defmodule Tejente.Knowledge.Test.InMemory.SecretStore do
   @impl true
   def purge_pins(tx, before) do
     Env.update_db(tx, fn db ->
-      pins =
-        Enum.reduce(OMap.values(db.secret_pins), db.secret_pins, fn p, pins ->
-          secret = OMap.get(db.secrets, p.secret_id)
-
-          if DateTime.compare(p.inserted_at, before) == :lt and
-               (secret == nil or secret.state != :pending),
-             do: OMap.delete(pins, p.id),
-             else: pins
-        end)
-
-      %{db | secret_pins: pins}
+      gone = Enum.filter(OMap.values(db.secret_pins), &spent?(&1, db.secrets, before))
+      %{db | secret_pins: Enum.reduce(gone, db.secret_pins, &OMap.delete(&2, &1.id))}
     end)
+  end
+
+  defp spent?(pin, secrets, before) do
+    secret = OMap.get(secrets, pin.secret_id)
+
+    DateTime.compare(pin.inserted_at, before) == :lt and
+      (secret == nil or secret.state != :pending)
   end
 
   @impl true

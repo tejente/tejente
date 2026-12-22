@@ -237,3 +237,18 @@ msgstr "Tu rol <strong>%{role}</strong> ha caducado en la red «%{network}»: ya
 #, elixir-autogen, elixir-format
 msgid "Your role “%{role}” has expired in the network “%{network}”: it no longer applies. If you need it back, ask an admin to grant it again."
 msgstr "Tu rol «%{role}» ha caducado en la red «%{network}»: ya no se aplica. Si lo necesitas de nuevo, pide a un administrador que te lo conceda."
+
+#: lib/tejente_web/mail/secret_pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} (%{email}), of the network %{network}, has sent you a secret you can read once. Your PIN is:"
+msgstr "%{name} (%{email}), de la red %{network}, te ha enviado un secreto que puedes leer una sola vez. Tu PIN es:"
+
+#: lib/tejente_web/mail/secret_pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The PIN lasts 10 minutes. Type it on the page of the link you were given. If you were not expecting this, ignore this message."
+msgstr "El PIN dura 10 minutos. Escríbelo en la página del enlace que te dieron. Si no esperabas esto, ignora este mensaje."
+
+#: lib/tejente_web/mail/secret_pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your PIN to read a secret"
+msgstr "Tu PIN para leer un secreto"

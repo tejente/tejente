@@ -684,3 +684,7 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 }
 .cj-ent-pad { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 .cj-ent-pad h2 { margin: 0; }
+
+/* One-time secrets (ADR-103): the text as it was written, wrapping at any width. */
+.cj-secret { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.cj-wrap { overflow-wrap: anywhere; }

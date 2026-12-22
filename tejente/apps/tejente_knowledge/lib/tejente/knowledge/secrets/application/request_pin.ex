@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Secrets.Application.RequestPin do
   @moduledoc """
   OS7, OS8: a new PIN for the address the sender named. `input`: `token` and `ip`. Returns
-  `%{delivery: %{to, pin, expires_at, owner_user_id, subject}}`: the web sends the mail after this returned
+  `%{delivery: %{to, pin, expires_at, owner, owner_user_id}}`: the web sends the mail after this returned
   and never puts the PIN anywhere else.
 
   Limits, so that asking again never gives unlimited attempts: 3 PINs per address and hour, 10 per IP and
@@ -26,16 +26,18 @@ defmodule Tejente.Knowledge.Secrets.Application.RequestPin do
       code = SixDigitCode.generate()
       ip_hash = SixDigitCode.ip_hash("secret", input[:ip])
 
-      Support.transaction(d, fn tx ->
-        secret = Support.live!(d, tx, input[:token])
-
-        if not Secret.pin_required?(secret),
-          do: Context.fail!(:invalid_input, "That secret has no PIN")
-
-        within_limits!(d, tx, secret, ip_hash)
-        %{delivery: create(d, tx, secret, code, ip_hash)}
-      end)
+      Support.transaction(d, &deliver(d, &1, input[:token], code, ip_hash))
     end)
+  end
+
+  defp deliver(d, tx, token, code, ip_hash) do
+    secret = Support.live!(d, tx, token)
+
+    if not Secret.pin_required?(secret),
+      do: Context.fail!(:invalid_input, "That secret has no PIN")
+
+    within_limits!(d, tx, secret, ip_hash)
+    %{delivery: create(d, tx, secret, code, ip_hash)}
   end
 
   defp within_limits!(d, tx, secret, ip_hash) do
@@ -68,8 +70,8 @@ defmodule Tejente.Knowledge.Secrets.Application.RequestPin do
       to: secret.recipient_email,
       pin: pin,
       expires_at: expires_at,
-      owner_user_id: secret.owner_user_id,
-      subject: secret.subject
+      owner: secret.owner,
+      owner_user_id: secret.owner_user_id
     }
   end
 end

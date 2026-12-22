@@ -16,10 +16,7 @@ defmodule Tejente.Knowledge.Secrets.Application.Open do
     Context.run(fn ->
       secret = Support.live!(d, d.scope, input[:token])
 
-      Support.transaction(d, fn tx ->
-        if d.secrets.count_audit(tx, secret.id, :opened) < @max_opened,
-          do: Support.log(d, tx, secret, :opened)
-      end)
+      Support.transaction(d, &log_opening(d, &1, secret))
 
       %{
         secret_id: secret.id,
@@ -31,5 +28,10 @@ defmodule Tejente.Knowledge.Secrets.Application.Open do
         pin_required: Secret.pin_required?(secret)
       }
     end)
+  end
+
+  defp log_opening(d, tx, secret) do
+    if d.secrets.count_audit(tx, secret.id, :opened) < @max_opened,
+      do: Support.log(d, tx, secret, :opened)
   end
 end

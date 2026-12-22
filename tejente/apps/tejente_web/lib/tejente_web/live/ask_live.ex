@@ -264,6 +264,7 @@ defmodule TejenteWeb.AskLive do
       </section>
       <nav id="also" class="cj-also" aria-label={gettext("Also in this network")}>
         <span class="cj-label">{gettext("Also in this network")}</span>
+        <.link id="also-secrets" navigate={~p"/n/#{@network}/secrets"}>{gettext("Secrets")}</.link>
         <.link navigate={~p"/n/#{@network}/documents"}>{gettext("Documents (%{count})",
           count: @documents_count
         )}</.link>
