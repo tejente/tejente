@@ -214,17 +214,20 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
 
   @doc """
   Removes the folders that a stopped server left in `base`: only real folders with our name, of a process
-  that no longer runs (or of this one, before it runs anything). Links are never followed.
+  that no longer runs, and with `own: true` (the default, for before anything is run) those of this one.
+  Links are never followed.
   """
-  @spec sweep(Path.t()) :: :ok
-  def sweep(base \\ tmp_dir()) do
+  @spec sweep(Path.t(), keyword()) :: :ok
+  def sweep(base \\ tmp_dir(), opts \\ []) do
+    own = Keyword.get(opts, :own, true)
+
     with {:ok, %File.Stat{type: :directory}} <- File.lstat(base),
          {:ok, names} <- File.ls(base) do
       for name <- names,
           [_, pid] <- [Regex.run(~r/\Arun-(\d+)-[A-Za-z0-9_-]+\z/, name)],
           path = Path.join(base, name),
           match?({:ok, %File.Stat{type: :directory}}, File.lstat(path)),
-          pid == System.pid() or not alive?(pid),
+          if(pid == System.pid(), do: own, else: not alive?(pid)),
           do: File.rm_rf(path)
     end
 

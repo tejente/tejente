@@ -3,7 +3,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramSlots do
   Few external programs at once (ADR-099). Who finds every slot taken waits its turn and gets `:busy`
   when the wait is over, so no request waits for ever. A slot is held by a process and is free again
   when that process ends, however it ends. When it starts, what a stopped server left in the folder of
-  the temporary files is removed.
+  the temporary files is removed; the folders of this same process only the first time since the node
+  booted, since later ones may be in use.
   """
   use GenServer
 
@@ -20,8 +21,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramSlots do
 
   @impl true
   def init(opts) do
-    if Keyword.get(opts, :sweep, true), do: ProgramRunner.sweep()
+    if Keyword.get(opts, :sweep, true), do: sweep(opts)
     {:ok, %{slots: Keyword.get(opts, :slots, @slots), held: MapSet.new(), waiting: []}}
+  end
+
+  defp sweep(opts) do
+    boot = Keyword.get(opts, :boot, __MODULE__)
+    first? = not :persistent_term.get(boot, false)
+    base = Keyword.get_lazy(opts, :tmp_dir, &ProgramRunner.tmp_dir/0)
+    ProgramRunner.sweep(base, own: first?)
+    :persistent_term.put(boot, true)
   end
 
   @impl true

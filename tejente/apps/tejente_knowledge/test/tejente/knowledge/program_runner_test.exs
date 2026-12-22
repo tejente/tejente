@@ -235,4 +235,28 @@ defmodule Tejente.Knowledge.ProgramRunnerTest do
     assert {:ok, %{type: :symlink}} = File.lstat(link)
     assert File.read!(Path.join(outside, "keep")) == "keep"
   end
+
+  test "the folders of this process are swept once per boot, not when the slots restart", ctx do
+    {dead, 0} = System.cmd("/bin/sh", ["-c", "echo $$"])
+    stale = Path.join(ctx.base, "run-#{String.trim(dead)}-abc")
+    mine = Path.join(ctx.base, "run-#{System.pid()}-abc")
+    boot = {__MODULE__, System.unique_integer()}
+    on_exit(fn -> :persistent_term.erase(boot) end)
+
+    start = fn id ->
+      slots = :"boot_#{System.unique_integer([:positive])}"
+      start_supervised!({ProgramSlots, name: slots, tmp_dir: ctx.base, boot: boot}, id: id)
+    end
+
+    File.mkdir_p!(mine)
+    start.(:first)
+    refute File.exists?(mine)
+    stop_supervised!(:first)
+
+    # a run of this process is using its folder when the slots come back
+    for folder <- [stale, mine], do: File.mkdir_p!(folder)
+    start.(:again)
+    assert File.dir?(mine)
+    refute File.exists?(stale)
+  end
 end
