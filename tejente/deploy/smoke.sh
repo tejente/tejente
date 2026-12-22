@@ -70,7 +70,8 @@ FILES=(-f "$WORK/docker-compose.yml")
 POSTGRES_PASSWORD="$(openssl rand -hex 24)"
 SECRET_KEY_BASE="$(openssl rand -hex 48)"
 VAULT_KEY="$(openssl rand -base64 32)"
-ADMIN_PASSWORD="$(openssl rand -hex 16)"
+# with a `$` and a ` #`, which compose would alter in an unquoted value: the sign-in proves it arrived whole
+ADMIN_PASSWORD="$(openssl rand -hex 8)\$ecret #$(openssl rand -hex 8)"
 
 # write_env <public url> [variable to leave out]
 write_env() {
@@ -85,7 +86,7 @@ write_env() {
     echo "OPENROUTER_API_KEY=smoke-dummy-key"
     if [ -n "$ADMIN_PASSWORD_IN_ENV" ]; then
       echo "TEJENTE_ADMIN_EMAIL=$ADMIN_EMAIL"
-      echo "TEJENTE_ADMIN_PASSWORD=$ADMIN_PASSWORD"
+      echo "TEJENTE_ADMIN_PASSWORD='$ADMIN_PASSWORD'"
     fi
   } | grep -v "^${2:-__none__}=" >"$WORK/.env"
 }
