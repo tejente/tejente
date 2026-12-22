@@ -87,4 +87,44 @@ defmodule Tejente.Knowledge.PageCleaningTest do
   test "EV15 control characters and soft hyphens are dropped" do
     assert PageCleaning.clean(["a\u0000b\u00ADc\u0007"]) == ["abc"]
   end
+
+  test "EV15 a word cut by a soft hyphen at the end of a line is joined" do
+    assert PageCleaning.clean(["the insu\u00AD\nlation, then"]) == ["the insulation,\nthen"]
+    assert PageCleaning.clean(["ex\u00AD  \n\n  ample"]) == ["example"]
+    # the hyphen was only a place to cut: it is never written, whatever the file writes elsewhere
+    assert PageCleaning.clean(["re-use it\nre\u00AD\nuse"]) == ["re-use it\nreuse"]
+  end
+
+  # The cleaning runs in the server: a generous bound, far from what a quadratic step takes.
+  defp within(pages) do
+    {micros, cleaned} = :timer.tc(fn -> PageCleaning.clean(pages) end)
+    assert micros < 10_000_000, "took #{div(micros, 1000)} ms"
+    cleaned
+  end
+
+  @tag timeout: 30_000
+  test "EV15 one huge line of letters is cleaned in linear time" do
+    line = String.duplicate("a", 1_000_000)
+    assert within([line]) == [line]
+  end
+
+  @tag timeout: 30_000
+  test "EV15 huge runs of spaces at the edges of pages are cleaned in linear time" do
+    line = String.duplicate(" ", 200_000) <> "x"
+    assert [_, _, _] = within([line, line, line])
+  end
+
+  @tag timeout: 30_000
+  test "EV15 many hyphens are cleaned in linear time" do
+    within([String.duplicate("ab-\n", 100_000)])
+    within([String.duplicate("a-", 200_000) <> "\nb"])
+    within([String.duplicate(String.duplicate("a", 199) <> "-\nb c\n", 3_000)])
+    within([String.duplicate(String.duplicate("a", 99) <> "- ", 20_000)])
+  end
+
+  @tag timeout: 30_000
+  test "EV15 many empty pages and many short lines are cleaned in linear time" do
+    within(List.duplicate("", 100_000) ++ [String.duplicate("a\n\n", 200_000)])
+    within(List.duplicate("x 7\nbody\nfoot", 20_000))
+  end
 end

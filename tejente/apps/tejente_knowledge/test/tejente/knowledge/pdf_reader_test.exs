@@ -93,4 +93,14 @@ defmodule Tejente.Knowledge.PdfReaderTest do
     assert {:error, {:unsupported_media_type, "image/png"}} = FileReader.check("x", "image/png")
     assert {:error, {:unsupported_media_type, "image/png"}} = FileReader.read("x", "image/png")
   end
+
+  @tag timeout: 60_000
+  test "EV15 a tiny file with one huge line of text is read at once" do
+    assert byte_size(file("long-line")) < 1000
+    {micros, result} = :timer.tc(fn -> read("long-line") end)
+
+    assert {:ok, [%{page: 1, text: text}], _} = result
+    assert byte_size(text) >= 250_000
+    assert micros < 20_000_000, "took #{div(micros, 1000)} ms"
+  end
 end

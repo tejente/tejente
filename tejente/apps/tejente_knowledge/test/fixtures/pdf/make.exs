@@ -44,6 +44,30 @@ defmodule MakePdf do
     end
   end
 
+  # One page as wide as `chars` letters drawn by a single operator, the stream compressed: a file of
+  # under a kilobyte whose text is one huge line.
+  def long_line(chars) do
+    z = :zlib.open()
+    :ok = :zlib.deflateInit(z, 9)
+    content = "BT /F1 10 Tf 10 50 Td (" <> String.duplicate("a", chars) <> ") Tj ET"
+    data = z |> :zlib.deflate(content, :finish) |> IO.iodata_to_binary()
+    :zlib.close(z)
+
+    write(
+      [
+        {1, "<< /Type /Catalog /Pages 2 0 R >>", nil},
+        {2, "<< /Type /Pages /Kids [4 0 R] /Count 1 >>", nil},
+        {3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", nil},
+        {4,
+         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 2000000 100] " <>
+           "/Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>", nil},
+        {5, "/Filter /FlateDecode", data}
+      ],
+      nil,
+      ""
+    )
+  end
+
   defp row(cells) when is_list(cells), do: cells
   defp row(text) when is_binary(text), do: [{60, text}]
 
@@ -79,7 +103,7 @@ defmodule MakePdf do
             data ->
               data = encrypt(crypt, num, data)
 
-              "#{num} 0 obj\n<< /Length #{byte_size(data)} >>\nstream\n" <>
+              "#{num} 0 obj\n<< #{dict}/Length #{byte_size(data)} >>\nstream\n" <>
                 data <> "\nendstream\nendobj\n"
           end
 
@@ -207,6 +231,8 @@ files = %{
   # a title that imitates the line of `pdfinfo` with the number of pages
   "lying-title.pdf" =>
     MakePdf.build(for(i <- 1..4, do: ["Invented sheet #{i}."]), title: "x\nPages:          1"),
+  # under a kilobyte, one line of 250,000 letters: what is done to the text must stay linear
+  "long-line.pdf" => MakePdf.long_line(250_000),
   "damaged.pdf" => "%PDF-1.4\nthis is not really a portable document\n",
   "not-a-pdf.pdf" => "Plain text that only claims to be a PDF.\n"
 }

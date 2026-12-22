@@ -11,10 +11,20 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
   * **Hyphens.** A line ending in `letters-` is joined with the first word of the next line when that word
     begins in lower case. The hyphen stays when the first part already has one, when the file writes the
     whole word with a hyphen somewhere else in a line, and before a conjunction (`pre- and post-war`);
-    otherwise it goes.
+    otherwise it goes. A word cut by a soft hyphen (U+00AD) is always joined.
+
+  It runs in the server, on text a stranger may have made to be slow: every step is linear in the size of
+  the text. Patterns that can backtrack only see bounded pieces, so a line of more than #{500} characters is
+  never a header or footer, and a word of more than about #{100} is not taken as a compound or a cut word.
   """
 
   @conjunctions ~w(and or nor y o e u und oder et ou)
+  @soft "\u00AD"
+  @line_chars 500
+  # bytes of the end of a line looked at for the word a hyphen cuts, and of a word of the file
+  @word_bytes 200
+  # a line that grows by joining words is left there
+  @joined_bytes 2000
 
   @spec clean([String.t()]) :: [String.t()]
   def clean(pages) do
@@ -28,13 +38,27 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
 
   defp lines(page) do
     page
-    |> String.replace(~r/[\x00-\x08\x0B-\x1F\x7F\x{AD}]/u, "")
+    |> String.replace(~r/[\x00-\x08\x0B-\x1F\x7F]/u, "")
     |> String.split("\n")
-    |> Enum.map(&String.trim_trailing/1)
+    |> Enum.map(&(&1 |> String.trim_trailing() |> soft_only_at_end()))
   end
 
-  defp tidy(text),
-    do: text |> String.replace(~r/\n{3,}/, "\n\n") |> String.trim("\n") |> blank_to_empty()
+  # Only the one that cuts a word at the end of a line says something.
+  defp soft_only_at_end(line) do
+    case {String.ends_with?(line, @soft), String.replace(line, @soft, "")} do
+      {true, ""} -> ""
+      {true, bare} -> bare <> @soft
+      {false, bare} -> bare
+    end
+  end
+
+  defp tidy(text) do
+    text
+    |> String.replace(@soft, "")
+    |> String.replace(~r/\n{3,}/, "\n\n")
+    |> String.trim("\n")
+    |> blank_to_empty()
+  end
 
   defp blank_to_empty(text), do: if(String.trim(text) == "", do: "", else: text)
 
@@ -64,7 +88,9 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
     candidates =
       for {page, number} <- Enum.with_index(pages, 1),
           index = edge_index(page, edge),
-          do: {key(Enum.at(page, index), number), number, index}
+          line = Enum.at(page, index),
+          short?(line),
+          do: {key(String.replace(line, @soft, ""), number), number, index}
 
     candidates
     |> Enum.group_by(&elem(&1, 0))
@@ -81,6 +107,8 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
       from_end -> length(page) - 1 - from_end
     end
   end
+
+  defp short?(line), do: byte_size(line) <= 4 * @line_chars and String.length(line) <= @line_chars
 
   @page_number [
     # the whole line: 7, - 7 -, 7 / 20, 7 of 20
@@ -111,39 +139,100 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
   defp compounds(pages) do
     for page <- pages,
         line <- page,
-        [word] <- Regex.scan(~r/\p{L}+(?:[-‐]\p{L}+)+(?![-‐\p{L}])/u, line),
+        String.contains?(line, ["-", "‐"]),
+        token <- words(String.replace(line, @soft, "")),
+        byte_size(token) <= @word_bytes,
+        word = String.replace(token, ~r/\A[-‐]/u, ""),
+        Regex.match?(~r/\A\p{L}+(?:[-‐]\p{L}+)+\z/u, word),
         into: MapSet.new(),
         do: normalize(word)
   end
+
+  # Runs of letters and single hyphens.
+  defp words(line), do: String.split(line, ~r/[^\p{L}\-‐]+|[-‐]{2,}/u, trim: true)
 
   defp normalize(word), do: word |> String.downcase() |> String.replace("‐", "-")
 
   defp join_hyphens([], _compounds), do: []
 
   defp join_hyphens([line | rest], compounds) do
-    with [_, before, first] <-
-           Regex.run(~r/\A(.*?)((?:\p{L}+[-‐])*\p{L}[\p{L}\p{M}]+)[-‐]\z/u, line),
+    with {kind, before, first} <- cut_word(line),
          {blank, [next | tail]} when length(blank) <= 1 <- Enum.split_while(rest, &(&1 == "")),
-         [_, indent, second, after_word] <-
-           Regex.run(~r/\A(\s*)(\p{Ll}[\p{L}\p{M}]*)(.*)\z/u, next),
-         false <- second in @conjunctions do
-      joined = before <> join(first, second, compounds)
+         {indent, second, after_word} <- opening_word(next, kind) do
       # what the word was followed by (a comma, a full stop) goes with it
       [_, punctuation, remainder] = Regex.run(~r/\A([^\s]*)\s*(.*)\z/us, after_word)
-      joined = joined <> punctuation
+      joined = before <> join(kind, first, second, compounds) <> punctuation
 
-      next_lines = if remainder == "", do: tail, else: [indent <> remainder | tail]
+      cond do
+        remainder != "" ->
+          [joined | join_hyphens(blank ++ [indent <> remainder | tail], compounds)]
 
-      case remainder do
-        "" -> join_hyphens([joined | next_lines], compounds)
-        _ -> [joined | join_hyphens(blank ++ next_lines, compounds)]
+        byte_size(joined) <= @joined_bytes ->
+          join_hyphens([joined | tail], compounds)
+
+        true ->
+          [joined | join_hyphens(tail, compounds)]
       end
     else
       _ -> [line | join_hyphens(rest, compounds)]
     end
   end
 
-  defp join(first, second, compounds) do
+  # The line without the hyphen it ends with: `{kind, what comes before the cut word, the cut word}`.
+  # A soft hyphen needs no word: the two halves are just put together.
+  defp cut_word(line) do
+    cond do
+      String.ends_with?(line, @soft) ->
+        {:soft, String.replace_suffix(line, @soft, ""), ""}
+
+      String.ends_with?(line, ["-", "‐"]) ->
+        hard_cut(String.replace(line, ~r/[-‐]\z/u, ""))
+
+      true ->
+        nil
+    end
+  end
+
+  defp hard_cut(body) do
+    {tail, whole?} = ending(body)
+    token = tail |> words_with_marks() |> List.last("")
+    word = String.replace(token, ~r/\A[-‐\p{M}]+/u, "")
+
+    # a word that fills the end looked at may be longer than it: left as it is
+    if (whole? or token != tail) and
+         Regex.match?(~r/\A(?:\p{L}+[-‐])*\p{L}[\p{L}\p{M}]+\z/u, word),
+       do: {:hard, binary_part(body, 0, byte_size(body) - byte_size(word)), word}
+  end
+
+  defp words_with_marks(text), do: String.split(text, ~r/[^\p{L}\p{M}\-‐]+|[-‐]{2,}/u)
+
+  # The last bytes of a line, from the first whole character in them.
+  defp ending(body) when byte_size(body) <= @word_bytes, do: {body, true}
+
+  defp ending(body),
+    do: {whole_chars(binary_part(body, byte_size(body) - @word_bytes, @word_bytes)), false}
+
+  defp whole_chars(<<byte, rest::binary>>) when byte in 0x80..0xBF, do: whole_chars(rest)
+  defp whole_chars(text), do: text
+
+  defp opening_word(next, kind) do
+    pattern =
+      if kind == :soft,
+        do: ~r/\A(\s*)(\p{L}[\p{L}\p{M}]*)(.*)\z/u,
+        else: ~r/\A(\s*)(\p{Ll}[\p{L}\p{M}]*)(.*)\z/u
+
+    case Regex.run(pattern, next) do
+      [_, indent, second, after_word] ->
+        if kind == :soft or second not in @conjunctions, do: {indent, second, after_word}
+
+      nil ->
+        nil
+    end
+  end
+
+  defp join(:soft, _first, second, _compounds), do: second
+
+  defp join(:hard, first, second, compounds) do
     hyphenated = first <> "-" <> second
 
     if String.contains?(first, ["-", "‐"]) or
