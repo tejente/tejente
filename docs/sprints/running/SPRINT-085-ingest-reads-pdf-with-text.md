@@ -2,7 +2,7 @@
 id: SPRINT-085
 title: Ingest reads PDFs that carry text
 slug: ingest-reads-pdf-with-text
-status: queue
+status: running
 priority: 44
 created_at: 2026-12-21
 depends_on: [SPRINT-084]
@@ -137,3 +137,5 @@ And: say in the PR whether the image was built. Do not start OrbStack or local D
 - Branch: sprint/sprint-085-ingest-reads-pdf-with-text
 - Blocked 2026-12-22T05:12:30+01:00: Fix rounds exhausted (2 of 2) with CI red on PR 32 at a44178c: page_cleaning_test.exs:118 'many hyphens are cleaned in linear time' took 23483 ms in the test job against 20000 (about 1 s on the development machine, growth linear there; cause of the difference unknown). Independent review: no blockers. Question: allow one more fix round?
 - Unblocked 2026-12-22T14:32:38+01:00: User, 2026-12-22: at most 100 pages by default instead of 200, still set for the installation with `TEJENTE_INGEST_MAX_PAGES` (replaces the 200 pages said elsewhere in this file). The limit of text read from a PDF goes from 20 MB to 5 MB. One more fix round, to make the slow step of the cleaning cheaper; its time bound is not raised.
+- Start: 2026-12-22T14:32:47+01:00
+- Branch: sprint/sprint-085-ingest-reads-pdf-with-text
