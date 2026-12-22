@@ -9,15 +9,79 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
   - `vault_parts`: one row per part, naming the object that holds the version that counts and the salt its
     key is derived with. Each write of a part is an object of its own, so a reader never meets a mix of two.
 
-  Objects that stop being named are queued in `vault_deletions` (`Records`), in the same statement.
+  Objects that stop being named are queued in `vault_deletions` (`Records`), in the same transaction.
+
+  ## Lock order (AD9)
+
+  Whoever touches both tables takes, in one transaction and in this order:
+
+  1. the lock of the network (`lock_network!/2`): shared by whoever writes a part (`announce`, `goes_on`,
+     `commit`), exclusive for what must see them all (deleting the network, the removal of orphan parts);
+  2. the rows of `vault_uploads`;
+  3. **in a later statement**, the rows of `vault_parts`: a statement keeps the picture it started with, so
+     one that had waited for a writer would not see the part that writer added;
+  4. rows of `vault_deletions`.
+
+  A writer of a part takes 1, 2, 3; `drop`, `drop_document` and `sweep` take 2, 3 (the sweep skips what is
+  locked, so it never waits); `Records.forget_network` takes 1 (exclusive), 2, 3, and the generic purge of
+  the network runs after it in the same transaction. `Records.take_due` only reads these tables and skips
+  locked rows of the queue. A writer removes the announcement of its own object, which nobody holds while
+  holding rows of an upload, before it touches the parts.
   """
   alias Tejente.Knowledge.Shared.Domain.Scope
-  alias Tejente.Knowledge.Shared.Infrastructure.{EctoUnitOfWork, Sql}
+  alias Tejente.Knowledge.Shared.Infrastructure.{EctoUnitOfWork, Repo, Sql}
+  alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records
 
   # how long a replaced version stays, so whoever is reading it can finish
   @replaced_seconds 3600
 
   @type part :: %{object_key: String.t(), salt: binary(), size: non_neg_integer()}
+
+  @doc """
+  Runs `fun` in one transaction of the network: the caller's unit of work when it is in one, or else one of
+  its own.
+  """
+  @spec atomically(Scope.t(), (-> result)) :: result when result: term()
+  def atomically(%Scope{network_id: network} = scope, fun) do
+    if Sql.in_unit_of_work?(network),
+      do: fun.(),
+      else: EctoUnitOfWork.in_areas(scope, [], fn _tx -> fun.() end)
+  end
+
+  @doc "Takes the lock of the network until the transaction ends (see the lock order above)."
+  @spec lock_network!(String.t(), :shared | :exclusive) :: :ok
+  def lock_network!(network, mode) do
+    function =
+      if mode == :shared, do: "pg_advisory_xact_lock_shared", else: "pg_advisory_xact_lock"
+
+    Repo.query!("SELECT #{function}(hashtextextended('vault_parts:' || $1, 0))::text", [network])
+    :ok
+  end
+
+  @doc "Says that a part is going to be sent to `object_key`: the upload is being written."
+  @spec announce(Scope.t(), String.t(), String.t(), DateTime.t()) :: :ok
+  def announce(%Scope{network_id: network} = scope, upload, object_key, until) do
+    atomically(scope, fn ->
+      :ok = lock_network!(network, :shared)
+      :ok = touch(scope, upload)
+      Records.start_upload(scope, object_key, until)
+    end)
+  end
+
+  @doc """
+  Says that the part is still arriving. False, and nothing changes, when its announcement is no longer
+  good: the job took it, or the network was deleted.
+  """
+  @spec goes_on(Scope.t(), String.t(), String.t(), DateTime.t()) :: boolean()
+  def goes_on(%Scope{network_id: network} = scope, upload, object_key, until) do
+    atomically(scope, fn ->
+      :ok = lock_network!(network, :shared)
+      :ok = touch(scope, upload)
+      Records.upload_goes_on(scope, object_key, nil, until) || throw(:upload_expired)
+    end)
+  catch
+    :upload_expired -> false
+  end
 
   @doc "Says that the upload is being written."
   @spec touch(Scope.t(), String.t()) :: :ok
@@ -68,7 +132,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
   """
   @spec commit(Scope.t(), String.t(), pos_integer(), part()) :: :ok | {:error, :upload_expired}
   def commit(%Scope{network_id: network} = scope, upload, number, part) do
-    EctoUnitOfWork.in_areas(scope, [], fn _tx ->
+    atomically(scope, fn ->
+      :ok = lock_network!(network, :shared)
       # first the row of the upload: the sweep skips it while it is locked
       :ok = touch(scope, upload)
 
@@ -77,9 +142,12 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
       |> Sql.run([network, part.object_key])
       |> case do
         1 -> replace(network, upload, number, part)
-        0 -> {:error, :upload_expired}
+        # thrown so that the touch is undone too: nothing of a refused part stays
+        0 -> throw(:upload_expired)
       end
     end)
+  catch
+    :upload_expired -> {:error, :upload_expired}
   end
 
   defp replace(network, upload, number, part) do
@@ -105,43 +173,93 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
     :ok
   end
 
-  # What follows removes uploads with their parts and queues the objects, in one statement each, so it is
-  # undone with the caller's transaction. `gone` names the uploads.
-  defp remove(gone) do
-    """
-    WITH gone AS (#{gone}),
-    parts AS (
-      DELETE FROM knowledge.vault_parts p USING gone
-       WHERE p.network_id = $1 AND p.upload = gone.upload
-      RETURNING p.object_key
-    ),
-    queued AS (
+  # Removes the parts of uploads whose rows the caller holds locked, queues their objects and removes the
+  # uploads: statements of their own, after the lock, so they see what a writer they waited for added.
+  defp remove(_network, []), do: :ok
+
+  defp remove(network, uploads) do
+    Sql.run(
+      """
+      WITH parts AS (
+        DELETE FROM knowledge.vault_parts WHERE network_id = $1 AND upload = ANY($3)
+        RETURNING object_key
+      )
       INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
       SELECT $1, object_key, 'delete', $2 FROM parts
+      """,
+      [network, DateTime.utc_now(), uploads]
     )
-    DELETE FROM knowledge.vault_uploads u USING gone
-     WHERE u.network_id = $1 AND u.upload = gone.upload
-    RETURNING u.upload
-    """
+
+    Sql.run("DELETE FROM knowledge.vault_uploads WHERE network_id = $1 AND upload = ANY($2)", [
+      network,
+      uploads
+    ])
+
+    :ok
   end
 
   @spec drop(Scope.t(), String.t()) :: :ok
-  def drop(%Scope{network_id: network}, upload) do
-    "SELECT upload FROM knowledge.vault_uploads WHERE network_id = $1 AND upload = $3 FOR UPDATE"
-    |> remove()
-    |> Sql.rows([network, DateTime.utc_now(), upload])
-
-    :ok
+  def drop(%Scope{network_id: network} = scope, upload) do
+    atomically(scope, fn ->
+      "SELECT upload FROM knowledge.vault_uploads WHERE network_id = $1 AND upload = $2 FOR UPDATE"
+      |> Sql.rows([network, upload])
+      |> Enum.map(&hd/1)
+      |> then(&remove(network, &1))
+    end)
   end
 
   @spec drop_document(Scope.t(), String.t()) :: :ok
-  def drop_document(%Scope{network_id: network}, document_id) do
-    ("SELECT upload FROM knowledge.vault_uploads " <>
-       "WHERE network_id = $1 AND document_id = $3 FOR UPDATE")
-    |> remove()
-    |> Sql.rows([network, DateTime.utc_now(), document_id])
+  def drop_document(%Scope{network_id: network} = scope, document_id) do
+    atomically(scope, fn ->
+      ("SELECT upload FROM knowledge.vault_uploads " <>
+         "WHERE network_id = $1 AND document_id = $2 ORDER BY upload FOR UPDATE")
+      |> Sql.rows([network, document_id])
+      |> Enum.map(&hd/1)
+      |> then(&remove(network, &1))
+    end)
+  end
 
-    :ok
+  @doc """
+  Queues the objects of at most `limit` parts that have no upload, and removes their rows. Nothing should
+  leave one; this is what removes it if something did. No writer runs meanwhile.
+  """
+  @spec remove_orphans(Scope.t(), pos_integer()) :: non_neg_integer()
+  def remove_orphans(%Scope{network_id: network} = scope, limit) do
+    atomically(scope, fn ->
+      :ok = lock_network!(network, :exclusive)
+
+      Sql.run(
+        """
+        WITH orphans AS (
+          SELECT p.upload, p.number FROM knowledge.vault_parts p
+           WHERE p.network_id = $1 AND NOT EXISTS (SELECT 1 FROM knowledge.vault_uploads u
+                                                    WHERE u.network_id = $1 AND u.upload = p.upload)
+           LIMIT $3 FOR UPDATE SKIP LOCKED
+        ),
+        gone AS (
+          DELETE FROM knowledge.vault_parts p USING orphans o
+           WHERE p.network_id = $1 AND p.upload = o.upload AND p.number = o.number
+          RETURNING p.object_key
+        )
+        INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
+        SELECT $1, object_key, 'delete', $2 FROM gone
+        """,
+        [network, DateTime.utc_now(), limit]
+      )
+    end)
+  end
+
+  @doc "The networks, at most `limit`, with a part that has no upload."
+  @spec networks_with_orphans(pos_integer()) :: [String.t()]
+  def networks_with_orphans(limit) do
+    """
+    SELECT DISTINCT p.network_id FROM knowledge.vault_parts p
+     WHERE NOT EXISTS (SELECT 1 FROM knowledge.vault_uploads u
+                        WHERE u.network_id = p.network_id AND u.upload = p.upload)
+     LIMIT $1
+    """
+    |> Sql.instance_rows([limit])
+    |> Enum.map(&hd/1)
   end
 
   @doc """
@@ -149,17 +267,22 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
   completing, and answers their ids. What is being written or claimed is left.
   """
   @spec sweep(Scope.t(), number(), pos_integer()) :: [String.t()]
-  def sweep(%Scope{network_id: network}, seconds, limit) do
-    """
-    SELECT u.upload FROM knowledge.vault_uploads u
-     WHERE u.network_id = $1 AND u.touched_at < clock_timestamp() - make_interval(secs => $3)
-       AND NOT EXISTS (SELECT 1 FROM knowledge.upload_claims c
-                        WHERE c.network_id = $1 AND c.upload = u.upload AND c.expires_at > clock_timestamp())
-     ORDER BY u.touched_at LIMIT $4 FOR UPDATE SKIP LOCKED
-    """
-    |> remove()
-    |> Sql.rows([network, DateTime.utc_now(), seconds / 1, limit])
-    |> Enum.map(&hd/1)
-    |> Enum.sort()
+  def sweep(%Scope{network_id: network} = scope, seconds, limit) do
+    atomically(scope, fn ->
+      uploads =
+        """
+        SELECT u.upload FROM knowledge.vault_uploads u
+         WHERE u.network_id = $1 AND u.touched_at < clock_timestamp() - make_interval(secs => $2)
+           AND NOT EXISTS (SELECT 1 FROM knowledge.upload_claims c
+                            WHERE c.network_id = $1 AND c.upload = u.upload
+                              AND c.expires_at > clock_timestamp())
+         ORDER BY u.touched_at LIMIT $3 FOR UPDATE SKIP LOCKED
+        """
+        |> Sql.rows([network, seconds / 1, limit])
+        |> Enum.map(&hd/1)
+
+      :ok = remove(network, uploads)
+      Enum.sort(uploads)
+    end)
   end
 end

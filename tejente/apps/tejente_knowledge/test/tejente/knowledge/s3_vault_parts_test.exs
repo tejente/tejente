@@ -7,6 +7,7 @@ defmodule Tejente.Knowledge.S3VaultPartsTest do
 
   alias Tejente.Knowledge.Shared.Infrastructure.{
     DiskVault,
+    EctoNetworkData,
     EctoUnitOfWork,
     EctoUploadClaims,
     Repo,
@@ -14,6 +15,7 @@ defmodule Tejente.Knowledge.S3VaultPartsTest do
     S3Vault
   }
 
+  alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.{Parts, Records, Scratch}
   alias Tejente.Knowledge.Test.{S3Server, S3Stub, VaultSuite}
 
   setup do
@@ -310,5 +312,210 @@ defmodule Tejente.Knowledge.S3VaultPartsTest do
 
     assert S3Stub.log(ctx.stub) == []
     assert scratch_files(ctx.scratch) == []
+  end
+
+  # -- what runs at the same time -----------------------------------------------------
+
+  # an object in the bucket, announced as the vault announces it
+  defp sent(ctx, scope) do
+    key = "#{scope.network_id}/#{System.unique_integer([:positive])}"
+    :ok = Records.start_upload(scope, key, DateTime.add(DateTime.utc_now(), 3600))
+    :ok = S3.put(ctx.stub.config, key, "sealed")
+    %{object_key: key, salt: <<1>>, size: 6}
+  end
+
+  # commits part `number` in a transaction that stays open until `:go`
+  defp held_commit(ctx, number) do
+    part = sent(ctx, ctx.scope)
+    me = self()
+
+    task =
+      Task.async(fn ->
+        Repo.transaction(fn ->
+          :ok = Parts.commit(ctx.scope, ctx.upload, number, part)
+          send(me, :committing)
+          receive(do: (:go -> :ok))
+        end)
+      end)
+
+    assert_receive :committing, 5_000
+    task
+  end
+
+  defp waiting_for_a_lock? do
+    %{rows: [[count]]} =
+      Repo.query!(
+        "SELECT count(*) FROM pg_stat_activity " <>
+          "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+      )
+
+    count > 0
+  end
+
+  # runs `fun` while the commit is held, lets the commit go once `fun` waits for it (or is over)
+  defp against(held, fun) do
+    other = Task.async(fun)
+
+    assert Enum.any?(1..500, fn _ ->
+             Process.sleep(10)
+             not Process.alive?(other.pid) or waiting_for_a_lock?()
+           end)
+
+    send(held.pid, :go)
+    assert {:ok, :ok} = Task.await(held, 15_000)
+    Task.await(other, 15_000)
+  end
+
+  defp nothing_left(ctx) do
+    :ok = remove_all()
+    assert count("vault_parts") == 0
+    assert count("vault_uploads") == 0
+    assert count("vault_deletions") == 0
+    assert S3Stub.objects(ctx.stub) == []
+  end
+
+  defp first_part(ctx) do
+    :ok = stage(ctx.scope, ctx.upload, 1, "one")
+    :ok = S3Vault.stage_bind(ctx.scope, ctx.upload, "document_1")
+  end
+
+  test "AD9 a part committed while its document is retired goes too", ctx do
+    first_part(ctx)
+    held = held_commit(ctx, 2)
+    :ok = against(held, fn -> S3Vault.stage_drop_document(ctx.scope, "document_1") end)
+    nothing_left(ctx)
+  end
+
+  test "AD9 a part committed while a completion drops the upload goes too", ctx do
+    first_part(ctx)
+    held = held_commit(ctx, 2)
+    :ok = against(held, fn -> S3Vault.stage_drop(ctx.scope, ctx.upload) end)
+    nothing_left(ctx)
+  end
+
+  test "AD9 a part committed while the network is deleted goes too", ctx do
+    first_part(ctx)
+    held = held_commit(ctx, 2)
+    :ok = against(held, fn -> EctoNetworkData.purge(ctx.scope) end)
+    nothing_left(ctx)
+  end
+
+  test "AD9 the first part of an upload committed while the network is deleted goes too", ctx do
+    held = held_commit(ctx, 1)
+    :ok = against(held, fn -> EctoNetworkData.purge(ctx.scope) end)
+    nothing_left(ctx)
+  end
+
+  test "AD9 a part replaced while the network is deleted: no deadlock and nothing left", ctx do
+    first_part(ctx)
+    held = held_commit(ctx, 1)
+    :ok = against(held, fn -> EctoNetworkData.purge(ctx.scope) end)
+    nothing_left(ctx)
+  end
+
+  test "AD9 the object of a part is announced before the part arrives", ctx do
+    {:ok, handle} = S3Vault.stage_open(ctx.scope, ctx.upload, 1)
+    assert count("vault_deletions") == 1
+    :ok = S3Vault.stage_abort(handle)
+    :ok = remove_all()
+    assert count("vault_deletions") == 0
+  end
+
+  test "AD9 a network deleted while a part arrives gets neither its rows nor its object back",
+       ctx do
+    {:ok, handle} = S3Vault.stage_open(ctx.scope, ctx.upload, 1)
+    {:ok, handle} = S3Vault.stage_write(handle, "secret bytes")
+    :ok = EctoNetworkData.purge(ctx.scope)
+
+    # what says that the upload is being written does not bring its row back
+    {:ok, handle} = S3Vault.stage_write(%{handle | touched: handle.touched - 60_000}, "more")
+    assert count("vault_uploads") == 0
+
+    assert S3Vault.stage_close(handle) == {:error, :upload_expired}
+    assert count("vault_parts") == 0
+    assert count("vault_uploads") == 0
+    nothing_left(ctx)
+  end
+
+  test "AD9 a part that arrives slowly keeps its announcement", ctx do
+    {:ok, handle} = S3Vault.stage_open(ctx.scope, ctx.upload, 1)
+    Repo.query!("UPDATE knowledge.vault_deletions SET not_before = now() - interval '1 second'")
+    {:ok, handle} = S3Vault.stage_write(%{handle | touched: handle.touched - 60_000}, "y")
+    :ok = S3Vault.remove_pending()
+    assert {:ok, _} = S3Vault.stage_close(handle)
+    assert S3Vault.stage_parts(ctx.scope, ctx.upload) == %{1 => 1}
+  end
+
+  test "AD9 the cleaner queues the objects of parts that have no upload", ctx do
+    :ok = stage(ctx.scope, ctx.upload, 1, "kept")
+    orphan = VaultSuite.upload()
+    :ok = stage(ctx.scope, orphan, 1, "orphan")
+    Repo.query!("DELETE FROM knowledge.vault_uploads WHERE upload = $1", [orphan])
+
+    :ok = remove_all()
+    assert count("vault_parts") == 1
+    assert count("vault_deletions") == 0
+    assert [_] = S3Stub.objects(ctx.stub)
+    assert read(ctx.scope, ctx.upload, 1) == "kept"
+  end
+
+  # -- the temporary files ------------------------------------------------------------
+
+  test "AD9 a file that cannot be read is an error without credentials", ctx do
+    assert S3.put_file(ctx.stub.config, "acme/x", Path.join(ctx.scratch, "gone")) ==
+             {:error, {:transport, :enoent}}
+  end
+
+  test "AD9 a file removed while it is sent is still sent whole", ctx do
+    File.mkdir_p!(ctx.scratch)
+    path = Path.join(ctx.scratch, "going")
+    content = :binary.copy("x", 1_000_000)
+    File.write!(path, content)
+
+    config = %{
+      ctx.stub.config
+      | request: fn method, request, options, extra ->
+          File.rm(path)
+          :httpc.request(method, request, options, extra)
+        end
+    }
+
+    assert S3.put_file(config, "acme/x", path) == :ok
+    assert raw(ctx.stub, "acme/x") == content
+  end
+
+  defp aged(path) do
+    File.write!(path, "x")
+    File.touch!(path, System.os_time(:second) - 2 * 86_400)
+    path
+  end
+
+  test "AD9 old temporary files are removed while the server runs, never one in use", ctx do
+    path = Scratch.reserve(ctx.scratch)
+    aged(path)
+    left = aged(Path.join(ctx.scratch, "left.part"))
+
+    send(Process.whereis(Scratch), {:sweep, ctx.scratch})
+    _ = :sys.get_state(Scratch)
+
+    assert File.exists?(path)
+    refute File.exists?(left)
+    :ok = Scratch.release(path)
+  end
+
+  test "AD9 the folder of the temporary files is of this user, and nobody else reads it", ctx do
+    dir = Scratch.default_dir()
+    probe = Path.join(System.tmp_dir!(), "uid-#{System.unique_integer([:positive])}")
+    File.write!(probe, "")
+    uid = File.stat!(probe).uid
+    File.rm!(probe)
+
+    assert Path.basename(dir) == "tejente-parts-#{uid}"
+
+    # a link where the folder should be is refused
+    File.mkdir_p!(ctx.scratch)
+    linked = Path.join(ctx.scratch, "linked")
+    File.ln_s!(System.tmp_dir!(), linked)
+    assert_raise RuntimeError, ~r/temporary folder/, fn -> Scratch.reserve(linked) end
   end
 end

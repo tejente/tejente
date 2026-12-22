@@ -28,22 +28,33 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
   @doc "Puts the file at `path` as an object, read a piece at a time and never whole (AD9)."
   @spec put_file(Config.t(), String.t(), Path.t()) :: :ok | {:error, error()}
   def put_file(config, key, path) do
-    with {:ok, size, hash} <- digest(path),
-         {:ok, _, _, _} <- request(config, :put, key, [], [], {:file, path, size, hash}),
+    # opened here, and not raw, so the process of the client can read it too, and a file removed meanwhile
+    # is still there to be sent
+    case :file.open(path, [:read, :binary]) do
+      {:ok, io} ->
+        try do
+          put_open(config, key, io)
+        after
+          _ = :file.close(io)
+        end
+
+      {:error, reason} ->
+        {:error, {:transport, reason}}
+    end
+  end
+
+  defp put_open(config, key, io) do
+    with {:ok, size, hash} <- digest(io, :crypto.hash_init(:sha256), 0),
+         {:ok, _, _, _} <- request(config, :put, key, [], [], {:file, io, size, hash}),
          do: :ok
   end
 
-  defp digest(path) do
-    path
-    |> File.stream!(@read)
-    |> Enum.reduce({0, :crypto.hash_init(:sha256)}, fn data, {size, hash} ->
-      {size + byte_size(data), :crypto.hash_update(hash, data)}
-    end)
-    |> then(fn {size, hash} ->
-      {:ok, size, Base.encode16(:crypto.hash_final(hash), case: :lower)}
-    end)
-  rescue
-    error in File.Error -> {:error, {:transport, error.reason}}
+  defp digest(io, hash, size) do
+    case :file.pread(io, size, @read) do
+      {:ok, data} -> digest(io, :crypto.hash_update(hash, data), size + byte_size(data))
+      :eof -> {:ok, size, Base.encode16(:crypto.hash_final(hash), case: :lower)}
+      {:error, reason} -> {:error, {:transport, reason}}
+    end
   end
 
   @doc "An object, or the bytes `first..last` of it. `headers` are lower case."
@@ -228,22 +239,19 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
   defp payload_hash(body), do: Signature.hash(body)
 
   # a file goes as `:httpc` asks for it, from the offset it says, so it can be sent again
-  defp with_body(url, headers, {:file, path, size, _}) do
+  defp with_body(url, headers, {:file, io, size, _}) do
     headers = [{~c"content-length", Integer.to_charlist(size)} | headers]
-    {url, headers, ~c"application/octet-stream", {&piece(path, &1), 0}}
+    {url, headers, ~c"application/octet-stream", {&piece(io, &1), 0}}
   end
 
   defp with_body(url, headers, body), do: {url, headers, ~c"application/octet-stream", body}
 
-  # opened each time: it runs in the process of the client, and a raw file belongs to one process
-  defp piece(path, offset) do
-    {:ok, io} = :file.open(path, [:read, :raw, :binary])
-    read = :file.pread(io, offset, @read)
-    :ok = :file.close(io)
-
-    case read do
+  # A read that fails ends the body short, and the request times out. It must not raise: it runs in the
+  # process of the client, whose crash report would carry the request with its signature.
+  defp piece(io, offset) do
+    case :file.pread(io, offset, @read) do
       {:ok, data} -> {:ok, data, offset + byte_size(data)}
-      :eof -> :eof
+      _ -> :eof
     end
   end
 

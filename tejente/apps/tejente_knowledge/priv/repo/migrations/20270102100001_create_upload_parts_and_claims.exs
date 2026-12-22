@@ -55,5 +55,17 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateUploadPa
         "DROP POLICY tenant ON knowledge.#{table}"
       )
     end
+
+    # the job that removes objects looks for parts with no upload, in every network
+    for table <- ~w(vault_uploads vault_parts) do
+      # excellent_migrations:safety-assured-for-next-line raw_sql_executed
+      execute(
+        """
+        CREATE POLICY instance_orphans ON knowledge.#{table} FOR SELECT
+          USING (current_setting('app.instance', true) = 'on')
+        """,
+        "DROP POLICY instance_orphans ON knowledge.#{table}"
+      )
+    end
   end
 end

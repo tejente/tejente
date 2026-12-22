@@ -411,6 +411,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   def remove_pending(now \\ DateTime.utc_now()) do
     config = config()
 
+    # what should not exist, found by the same job
+    for network <- Parts.networks_with_orphans(@batches),
+        do: Parts.remove_orphans(Scope.new(network), @sweep_batch)
+
     now
     |> Records.networks_due()
     |> Enum.each(&remove_of(config, Scope.new(&1), now, @batches))
@@ -460,10 +464,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
       case BlockFile.create(path, key, aad, BlockFile.header() <> salt, writer()) do
         {:ok, file} ->
           File.chmod!(path, 0o600)
-          :ok = Parts.touch(scope, upload)
+          object_key = new_object_key(scope)
+          # announced before anything of it can be in the bucket
+          :ok = Parts.announce(scope, upload, object_key, until())
 
           {:ok,
            %{
+             object_key: object_key,
              scope: scope,
              upload: upload,
              number: number,
@@ -489,10 +496,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
     end
   end
 
-  # a part may take long to arrive: the sweep must not take the parts already there meanwhile
+  # a part may take long to arrive: the sweep must not take the parts already there meanwhile, nor the job
+  # the announcement. When the announcement is gone, `stage_close` refuses the part.
   defp still_writing(handle) do
     if now_ms() - handle.touched >= @touch_ms do
-      :ok = Parts.touch(handle.scope, handle.upload)
+      _ = Parts.goes_on(handle.scope, handle.upload, handle.object_key, until())
       %{handle | touched: now_ms()}
     else
       handle
@@ -506,23 +514,27 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
         with :ok <- send_staged(scope, handle, info.size), do: {:ok, info}
 
       {:error, reason} ->
+        _ = Records.abandon(scope, handle.object_key, nil)
         {:error, disk_reason(reason)}
     end
   after
     Scratch.release(file.path)
   end
 
-  # announced, sent and recorded, as a whole file is
-  defp send_staged(scope, handle, size) do
+  # sent and recorded; it was announced when it was opened
+  defp send_staged(scope, %{object_key: object_key} = handle, size) do
     outside_unit_of_work!(scope)
-    object_key = new_object_key(scope)
-    :ok = Records.start_upload(scope, object_key, until())
     part = %{object_key: object_key, salt: handle.salt, size: size}
 
-    with :ok <- S3.put_file(config(), object_key, handle.file.path),
+    with true <- Parts.goes_on(scope, handle.upload, object_key, until()),
+         :ok <- S3.put_file(config(), object_key, handle.file.path),
          :ok <- Parts.commit(scope, handle.upload, handle.number, part) do
       :ok
     else
+      false ->
+        _ = Records.abandon(scope, object_key, nil)
+        {:error, :upload_expired}
+
       {:error, reason} ->
         _ = Records.abandon(scope, object_key, nil)
         {:error, reason(reason)}
@@ -530,9 +542,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   end
 
   @impl true
-  def stage_abort(%{file: file}) do
+  def stage_abort(%{file: file} = handle) do
     BlockFile.abort(file)
     Scratch.release(file.path)
+    _ = Records.abandon(handle.scope, handle.object_key, nil)
+    :ok
   end
 
   @impl true
@@ -616,9 +630,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   end
 
   defp scratch_dir,
-    do:
-      Application.get_env(:tejente_knowledge, __MODULE__, [])[:scratch] ||
-        Path.join(System.tmp_dir!(), "tejente-parts")
+    do: Application.get_env(:tejente_knowledge, __MODULE__, [])[:scratch] || Scratch.default_dir()
 
   defp writer,
     do: Application.get_env(:tejente_knowledge, __MODULE__, [])[:write] || (&:file.write/2)
