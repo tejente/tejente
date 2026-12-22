@@ -35,14 +35,14 @@ Whoever signs in with the instance account on a new installation sees whether th
 
 ### Dentro
 
-- [ ] Language selector (English, Español) on the sign-in page and the onboarding. For a visitor it is kept in the session, and saved in the account when they sign in or change it signed in.
-- [ ] After sign-in, an account that may create networks goes to `/setup` while the installation has never had a network (deleted ones count). `/setup` answers only to that account, and redirects to `/admin/networks` once it does not apply.
-- [ ] An instance account without networks lands on `/admin/networks`, never on "You do not belong to any network yet".
-- [ ] Side panel on every step: the three steps with number, word (done, now, pending) and title, and "Instance account: creates and manages networks. It does not enter them", with its e-mail.
-- [ ] Checks, one row each, with symbol and word: database and migrations; vault (write, read back, remove); AI (one minimal real call for the language model and one for embeddings); mail; public URL and HTTPS.
-- [ ] Blocks: database, vault, and AI with a rejected key, no credit or an unknown model. Warns: no mail, no HTTPS, AI timeout, 429 or 5xx. Each failure says in one sentence what to do, naming the variable and the `tejente config` command.
-- [ ] "Check again" repeats the checks. "Continue" is disabled while something blocks; for now it leads to `/admin/networks`.
-- [ ] R-ids (next free prefix) in `docs/SPEC.md` and `docs/SPEC_INDEX.md`; texts in English with their Spanish translation.
+- [x] Language selector (English, Español) on the sign-in page and the onboarding. For a visitor it is kept in the session, and saved in the account when they sign in or change it signed in.
+- [x] After sign-in, an account that may create networks goes to `/setup` while the installation has never had a network (deleted ones count). `/setup` answers only to that account, and redirects to `/admin/networks` once it does not apply.
+- [x] An instance account without networks lands on `/admin/networks`, never on "You do not belong to any network yet".
+- [x] Side panel on every step: the three steps with number, word (done, now, pending) and title, and "Instance account: creates and manages networks. It does not enter them", with its e-mail.
+- [x] Checks, one row each, with symbol and word: database and migrations; vault (write, read back, remove); AI (one minimal real call for the language model and one for embeddings); mail; public URL and HTTPS.
+- [x] Blocks: database, vault, and AI with a rejected key, no credit or an unknown model. Warns: no mail, no HTTPS, AI timeout, 429 or 5xx. Each failure says in one sentence what to do, naming the variable and the `tejente config` command.
+- [x] "Check again" repeats the checks. "Continue" is disabled while something blocks; for now it leads to `/admin/networks`.
+- [x] R-ids (next free prefix) in `docs/SPEC.md` and `docs/SPEC_INDEX.md`; texts in English with their Spanish translation.
 
 ### Fuera
 
@@ -75,13 +75,13 @@ Proposed by the planner and not objected (correct if wrong):
 
 ## Criterios de aceptación
 
-- [ ] A visitor changes the language and the sign-in page, the onboarding and the account keep it — controller and LiveView tests.
-- [ ] With no network ever created the instance account lands on `/setup`; with one, also if deleted, on `/admin/networks`; any other account never reaches `/setup` — tests.
-- [ ] Each check has a test of its correct, warning and blocking result: 401, 402, unknown model, 429, 5xx and timeout for the AI; a vault that cannot write and one that reads back something else.
-- [ ] The vault holds the same files before and after the probe, on disk and on S3 — test.
-- [ ] No answer or log of a check contains a key — test.
-- [ ] "Continue" cannot be used while something blocks, neither from the page nor by sending the event — test.
-- [ ] `mix gettext.check` passes and the accessibility tests cover the new screen.
+- [x] A visitor changes the language and the sign-in page, the onboarding and the account keep it — controller and LiveView tests.
+- [x] With no network ever created the instance account lands on `/setup`; with one, also if deleted, on `/admin/networks`; any other account never reaches `/setup` — tests.
+- [x] Each check has a test of its correct, warning and blocking result: 401, 402, unknown model, 429, 5xx and timeout for the AI; a vault that cannot write and one that reads back something else.
+- [x] The vault holds the same files before and after the probe, on disk and on S3 — test. (S3 with the stub; the test against a real server is tagged `:s3` and runs in CI)
+- [x] No answer or log of a check contains a key — test.
+- [x] "Continue" cannot be used while something blocks, neither from the page nor by sending the event — test.
+- [x] `mix gettext.check` passes and the accessibility tests cover the new screen.
 - [ ] A person compares the screens with the design, desktop and mobile, in both languages — the PR, with screenshots.
 
 ## Verificación
@@ -118,3 +118,4 @@ By hand, on a disposable installation and never on a real network:
 - Orchestrator, 2026-12-22: run on the branch `onboarding`, as the user asked, together with SPRINT-100, 097, 098 and 099, with one pull request to `dev` at the end. The dependency on SPRINT-094 was removed to start: nothing here uses its code, only the texts name its `tejente config` command. That pull request must not be merged before SPRINT-094.
 - Start: 2026-12-22T23:58:33+01:00
 - Branch: sprint/sprint-096-onboarding-system-check
+- Executor, 2026-12-23: `verify-local.sh` (verify.sh without S3) all green in 194 s; S3 against a real server, the CI and the check by hand with a wrong OpenRouter key are not done.
