@@ -33,15 +33,15 @@ A member pastes a secret in the web and gets a link; whoever receives it reads t
 
 ### Dentro
 
-- [ ] Web screen for a member to create a secret: text up to 10 KB, subject (required, up to 200 characters), lifetime (24 h default, at most 7 days) and, when mail is configured, the recipient's e-mail (required).
-- [ ] The browser encrypts (AES-256-GCM, WebCrypto) before sending. The key and the link token travel after `#` and are never sent in a path or query.
-- [ ] Public pickup page: shows the sender's name and e-mail taken from the account, the network, the subject marked as written by the sender, and the dates. The secret is revealed only after pressing a button, once; the ciphertext is deleted then.
-- [ ] With mail: a 6-digit PIN sent to the recipient's e-mail, 10 minutes, 5 attempts, limited per address and per IP. Without mail: the link alone, and both screens say so.
-- [ ] Used, expired, cancelled and unknown links answer the same.
-- [ ] Expired secrets are destroyed by a periodic job.
-- [ ] The sender lists their secrets with state and can cancel a pending one.
-- [ ] Audit: created, opened, PIN failed, collected, expired, cancelled, with who, agent or web, recipient e-mail, subject and time; never content. Each person sees their own, the network admin all. Kept after the secret is destroyed.
-- [ ] Spec, the next free ADR, `help` or docs that say "never keep a password in custody" point to this screen; texts with gettext.
+- [x] Web screen for a member to create a secret: text up to 10 KB, subject (required, up to 200 characters), lifetime (24 h default, at most 7 days) and, when mail is configured, the recipient's e-mail (required).
+- [x] The browser encrypts (AES-256-GCM, WebCrypto) before sending. The key and the link token travel after `#` and are never sent in a path or query.
+- [x] Public pickup page: shows the sender's name and e-mail taken from the account, the network, the subject marked as written by the sender, and the dates. The secret is revealed only after pressing a button, once; the ciphertext is deleted then.
+- [x] With mail: a 6-digit PIN sent to the recipient's e-mail, 10 minutes, 5 attempts, limited per address and per IP. Without mail: the link alone, and both screens say so.
+- [x] Used, expired, cancelled and unknown links answer the same.
+- [x] Expired secrets are destroyed by a periodic job.
+- [x] The sender lists their secrets with state and can cancel a pending one.
+- [x] Audit: created, opened, PIN failed, collected, expired, cancelled, with who, agent or web, recipient e-mail, subject and time; never content. Each person sees their own, the network admin all. Kept after the secret is destroyed.
+- [x] Spec, the next free ADR, `help` or docs that say "never keep a password in custody" point to this screen; texts with gettext.
 
 ### Fuera
 
@@ -74,13 +74,13 @@ Planner (correct if wrong): 10 KB and text only, token after `#`, same answer fo
 
 ## Criterios de aceptación
 
-- [ ] A secret is read once; a second attempt, an expired one and an unknown one answer the same — test.
-- [ ] Two simultaneous reveals give the content to exactly one — test.
-- [ ] The database and the logs of a full exchange contain neither the plaintext, the key nor the link token — test.
-- [ ] With mail, the ciphertext is not served without the right PIN; after 5 failures that PIN is dead — test.
-- [ ] Without mail, the exchange works and both screens show the warning — test.
-- [ ] The pickup page shows the account's name and e-mail even if the subject imitates another — test.
-- [ ] The audit lists every step without content; a member does not see another's, the admin does; another network sees nothing — test.
+- [x] A secret is read once; a second attempt, an expired one and an unknown one answer the same — test.
+- [x] Two simultaneous reveals give the content to exactly one — test.
+- [x] The database and the logs of a full exchange contain neither the plaintext, the key nor the link token — test.
+- [x] With mail, the ciphertext is not served without the right PIN; after 5 failures that PIN is dead — test.
+- [x] Without mail, the exchange works and both screens show the warning — test.
+- [x] The pickup page shows the account's name and e-mail even if the subject imitates another — test.
+- [x] The audit lists every step without content; a member does not see another's, the admin does; another network sees nothing — test.
 - [ ] A person opens both screens in a browser and approves them — the PR, with screenshots.
 
 ## Verificación
@@ -131,3 +131,5 @@ Choices of the executor (narrowest and most reversible; ADR-103):
 - The network skill text ("Never secrets...") is left as it is: it speaks of proposing knowledge, and changing it sends
   a new skill version to every network. The `custody` help now points to the Secrets screen.
 - The six-digit code moved to `Tejente.Shared.SixDigitCode`; the accounts module delegates to it.
+- Verification (2026-12-22): every step of `scripts/verify.sh` green, run by hand with `TEJENTE_TEST_S3=off` (no S3 server
+  on this machine; CI runs those tests).
