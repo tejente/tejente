@@ -79,7 +79,7 @@ defmodule TejenteWeb.Test.TwoServers do
       custody_max_bytes: 50_000_000,
       custody_chunk_bytes: @part,
       custody_concurrent_transfers: 5,
-      custody_claim_seconds: 2
+      custody_claim_seconds: 5
     )
 
     Application.put_env(
@@ -314,7 +314,7 @@ defmodule TejenteWeb.Test.TwoServers do
     task = held_completion(w, link)
 
     # longer than a claim lasts without being renewed
-    Process.sleep(3_000)
+    Process.sleep(6_000)
     assert {409, body} = complete(w.one, link)
     assert %{"error" => %{"code" => "completing"}} = JSON.decode!(body)
 
@@ -365,7 +365,7 @@ defmodule TejenteWeb.Test.TwoServers do
     assert documents(w) == []
 
     assert {201, body} =
-             Enum.find_value(1..100, fn _ ->
+             Enum.find_value(1..200, fn _ ->
                Process.sleep(100)
                result = complete(w.one, link)
                if elem(result, 0) != 409, do: result

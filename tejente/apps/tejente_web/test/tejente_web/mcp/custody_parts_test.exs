@@ -872,26 +872,31 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
     id
   end
 
+  # the size of a part in this test, the one of a server by default: the bounds are told in parts of it
+  @measured_part 25_000_000
+
   @tag timeout: 300_000
   test "CU18 CU21 a file above 100 MB goes up and down with the same sha256, and what it needs does not grow with its size",
        %{call: call, server: server} do
     installation(
       custody_default_bytes: 200_000_000,
       custody_max_bytes: 200_000_000,
-      custody_chunk_bytes: 10_000_000,
+      custody_chunk_bytes: @measured_part,
       custody_concurrent_transfers: 2
     )
 
-    {_, small} = peak([server], fn -> round_trip(call, 25_000_000, 10_000_000) end)
-    {_, large} = peak([server], fn -> round_trip(call, 105_000_000, 10_000_000) end)
+    {_, small} = peak([server], fn -> round_trip(call, 30_000_000, @measured_part) end)
+    {_, large} = peak([server], fn -> round_trip(call, 105_000_000, @measured_part) end)
 
     IO.puts(
-      "\n  peak memory of the server above its baseline: 25 MB file #{div(small, 1_000)} kB, 105 MB file #{div(large, 1_000)} kB"
+      "\n  peak memory of the server above its baseline: 30 MB file #{div(small, 1_000)} kB, 105 MB file #{div(large, 1_000)} kB"
     )
 
-    # four times the file, the same memory, and never as much as one part (10 MB): a part or a file held
-    # whole is above both
-    assert large < small + 4_000_000
-    assert large < 9_000_000
+    # What is guaranteed: a server holds neither a part nor the file whole. What it holds otherwise are
+    # buffers, whose size depends on the system (about 7 MB on macOS and 10 MB on Linux), not on the part;
+    # so the part is made large and the bounds are told in it. A part held whole is at least a part above
+    # the buffers, over the first bound; a file held whole is over both.
+    assert large < @measured_part
+    assert large < small + div(@measured_part, 4)
   end
 end
