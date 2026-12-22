@@ -4,7 +4,8 @@ defmodule TejenteWeb.ClaimLive do
   change waiting for the owner, what it relies on and what depends on it, its history (with the
   reader's own questions, never those of others), and the actions each member may take: follow,
   dispute, propose a change; the owner of the area also renews or archives. The use cases decide; the
-  buttons only appear where `Me.decides` says they will work.
+  buttons only appear where `Me.decides` says they will work. A claim taken from a document shows its
+  citations to who may read it (EV16, EV17).
   """
   use TejenteWeb, :live_view
 
@@ -15,7 +16,7 @@ defmodule TejenteWeb.ClaimLive do
   alias Tejente.Knowledge.Search.Application.{ClaimUsage, GetClaim}
   alias Tejente.Knowledge.Subscriptions.Application.{ListSubscriptions, Subscribe}
   alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, ClaimHistory, ClaimReason, Format, Net}
+  alias TejenteWeb.{Cajetin, Citations, ClaimHistory, ClaimReason, Format, Net}
 
   # How many of each side show before «N más».
   @shown 5
@@ -54,6 +55,7 @@ defmodule TejenteWeb.ClaimLive do
       {:ok,
        assign(socket,
          claim: claim,
+         citations: Citations.load(socket, id),
          names: names,
          lines: ClaimHistory.lines(history.entries, usage.mine, names),
          answered: usage.answered,
@@ -126,6 +128,13 @@ defmodule TejenteWeb.ClaimLive do
          }) do
       {:ok, %{source: source}} -> {:noreply, assign(socket, :source, source)}
       {:error, error} -> {:noreply, assign(socket, :error, Net.message(error))}
+    end
+  end
+
+  def handle_event("download_citation", params, socket) do
+    case Citations.download(socket, socket.assigns.claim.id, params) do
+      {:ok, socket} -> {:noreply, socket}
+      {:gone, citations} -> {:noreply, assign(socket, citations: citations)}
     end
   end
 
@@ -284,6 +293,8 @@ defmodule TejenteWeb.ClaimLive do
           </span>
         </div>
       </.form>
+
+      <Citations.section citations={@citations} />
 
       <div class="cj-columns">
         <.related

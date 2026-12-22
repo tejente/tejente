@@ -84,10 +84,18 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
   def readable(fragments, %Deps{} = d, actor),
     do: fragments |> visible(d, actor) |> Enum.map(&present(d, &1))
 
-  defp visible(fragments, d, actor) do
-    Enum.filter(fragments, fn f ->
-      Context.can_see_area?(d, actor, f.area) and Source.readable?(d, actor, f.document_id)
-    end)
+  @doc "Keeps the fragments of documents the actor may read."
+  @spec visible([map()], Deps.t(), map()) :: [map()]
+  def visible(fragments, d, actor) do
+    # decided once for each document and area, however many fragments of it there are
+    read =
+      fragments
+      |> Enum.uniq_by(&{&1.area, &1.document_id})
+      |> Map.new(fn %{area: area, document_id: id} ->
+        {{area, id}, Context.can_see_area?(d, actor, area) and Source.readable?(d, actor, id)}
+      end)
+
+    Enum.filter(fragments, &read[{&1.area, &1.document_id}])
   end
 
   @doc "A fragment as an answer shows it."

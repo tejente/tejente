@@ -6,8 +6,10 @@ defmodule Tejente.Knowledge.Ingest.Application.ListImports do
   `cmd`: `limit` (1–100, default 10) and `cursor`. Returns `{:ok, %{imports: [job], total, next_cursor}}`
   (PG2, PG4): `total` counts all of them, `next_cursor` is there while there is more and holds the sort key
   of the last import shown. Each job carries `id`, `area`,
-  `location`, `status`, `counts`, `error`, `created_at`, `finished_at`.
+  `location`, `status`, `counts`, `error`, `created_at`, `finished_at`. `counts.joined` (IN22), there when
+  some repetitions were joined, is left out when the caller can no longer read the document.
   """
+  alias Tejente.Knowledge.Documents.Application.Source
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -32,11 +34,20 @@ defmodule Tejente.Knowledge.Ingest.Application.ListImports do
     {shown, more} =
       matching |> Enum.filter(&(is_nil(from) or key(&1) < from)) |> Enum.split(limit)
 
-    result = %{imports: Enum.map(shown, &Map.take(&1, @fields)), total: length(matching)}
+    result = %{imports: Enum.map(shown, &present(d, actor, &1)), total: length(matching)}
 
     if more == [],
       do: result,
       else: Map.put(result, :next_cursor, shown |> List.last() |> key() |> encode())
+  end
+
+  defp present(d, actor, job) do
+    shown = Map.take(job, @fields)
+
+    if Map.has_key?(job.counts, :joined) and is_binary(job.document_id) and
+         not Source.readable?(d, actor, job.document_id),
+       do: %{shown | counts: Map.delete(job.counts, :joined)},
+       else: shown
   end
 
   # Newest first.

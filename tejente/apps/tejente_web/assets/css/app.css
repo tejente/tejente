@@ -553,6 +553,15 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-card-row .cj-mark { font-size: 11px; padding: 1px 6px; white-space: nowrap; }
 .cj-card-row .cj-when { flex: 0 0 88px; font-size: 12px; color: var(--cj-muted); }
 .cj-plain { list-style: none; margin: 0; padding: 0; }
+/* The citations of a claim (EV16): literal text of a document, kept inside its column whatever it is. */
+.cj-citation { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; padding: 16px 20px; border-top: 1px solid var(--cj-rule-soft); background: #fff; }
+.cj-citation p, .cj-citation blockquote { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
+.cj-citation-where { font-weight: 700; }
+.cj-citation blockquote { border-left: 3px solid var(--cj-ink); padding-left: 12px; white-space: pre-wrap; }
+.cj-citation:has(details[open]) > blockquote { display: none; }
+.cj-citation details { max-width: 100%; }
+.cj-citation summary, .cj-more-citations > summary { cursor: pointer; padding: 11px 0; line-height: 22px; text-decoration: underline; }
+.cj-more-citations > summary { padding: 11px 20px; border-top: 1px solid var(--cj-rule-soft); }
 .cj a.cj-tab { color: var(--cj-ink); text-decoration: none; display: inline-flex; align-items: center; }
 .cj a.cj-tab[aria-selected="true"] { color: #fff; }
 .cj-claim-row { display: grid; grid-template-columns: minmax(0, 3.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 4px 16px; align-items: center; }

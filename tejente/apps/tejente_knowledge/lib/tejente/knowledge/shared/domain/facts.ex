@@ -9,9 +9,11 @@ defmodule Tejente.Knowledge.Shared.Domain.Facts do
   @negation ~r/(?<!\p{L})(no|ni|nunca|tampoco|sin|not|never|nor|without)(?!\p{L})/iu
 
   @spec same?(String.t(), String.t()) :: boolean()
-  def same?(a, b), do: facts(a) == facts(b)
+  def same?(a, b), do: key(a) == key(b)
 
-  defp facts(text) do
+  @doc "What `same?/2` compares: two statements are the same facts when their keys are equal."
+  @spec key(String.t()) :: String.t()
+  def key(text) do
     numbers = @number |> Regex.scan(text) |> Enum.map(fn [n] -> String.replace(n, ",", ".") end)
     negations = @negation |> Regex.scan(text) |> Enum.map(fn [n | _] -> String.downcase(n) end)
     Enum.join(Enum.sort(numbers) ++ Enum.sort(negations), "|")

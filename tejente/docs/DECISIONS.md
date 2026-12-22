@@ -3164,3 +3164,52 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - A test must not read files outside `tejente/`: a change there would not run it.
 - A flaky test that passed is not run again by the last commit.
 - A direct push to `dev` is still not tested; the next pull request that changes `tejente/` tests the result.
+
+## ADR-101: A repetition within an import is a citation, not a proposal
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-086; extends ADR-015, ADR-028 (figures and
+  negations) and ADR-098 (page as the unit of citation)
+- **Context:** `classify` compared only with active claims, and the vector of a proposal waiting for review is
+  not in the index, so a rule written on three pages gave three proposals. The web showed no evidence of a
+  claim.
+
+### Decision
+
+- **Join only within one import and area, with the present rule for duplicates,** not relaxed: joining too
+  much would hide a rule. The first proposal takes the fragments and excerpt of the repetitions.
+- **Nothing new is stored.** The vectors of the proposals of the import are kept in memory and calculated
+  again when the job resumes; the citations are the existing `claim_fragments` rows. No migration.
+- **The state of the first proposal is read in the transaction that writes the citation,** since the model
+  calls of a segment leave up to a minute in which it may be decided. It takes the citation while it waits or
+  is published and the claim that would show it still says the same from the same document; approved and
+  unchanged takes it, rejected, archived or changed again does not, and the repetition goes to another
+  proposal that says it or is proposed as any other.
+- **A segment run again tells its stored claims by what they say,** never by their place. A candidate with
+  the text of a claim the unfinished run had proposed is that claim; failing that, one the rule for
+  duplicates calls the same as it, since the model may phrase it otherwise. Only the first candidate takes a
+  claim, identical text before other words, and what says it again is a repetition. The stored claim goes on
+  with its own text: counted as proposed and linked to the others of its segment, also when the new answer
+  no longer says it, so the counts of the job are those of the claims it holds. A candidate in the place of a
+  stored claim without being one is not proposed and is counted as dropped: the request id of that place
+  answers with the stored claim, as before this sprint (EV12).
+- **Citations are read, never copied.** A claim shows those of the document and version its present source
+  names; for a change that was approved, those of the absorbed candidate.
+- **Who cannot read the document learns nothing from it:** no section, and the count of joined ones goes only
+  to the sender, not to the area owners nor into the event payload.
+- **`pre_extracted` imports are not joined:** each claim was sent on purpose, with its own links.
+
+### Consequences
+
+- A repetition the model gives once in a call is cited once, at its first place (EV12); two repetitions in
+  one fragment are one citation (a link keeps its first excerpt). The pages of an excerpt are worked out when
+  it is read, from the neighbouring fragments, so a two-page one shows both wherever it was linked.
+- Each new candidate is compared in memory with the proposals of the same area, figures and negations: linear
+  per candidate, so quadratic in CPU over an import, and linear in store calls (one read when the job
+  starts, one per match and one per citation written). Measured on the development machine with all claims
+  different, one area and 1024 dimensions, the comparisons of a whole import take 21 s at 1,250 proposals,
+  88 s at 2,500 and 428 s at 5,000. Not optimised.
+- A job that resumes embeds the earlier proposals of the import again, each time it resumes.
+- A repetition proposed on its own, because what it repeated was refused or decided, gets its phrasings,
+  predicted gap and links to the network, but no links to the other claims of its segment.
+

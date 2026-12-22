@@ -306,6 +306,13 @@ defmodule TejenteWeb.ContributeLive do
                 duplicates: i.counts.duplicates
               )}
             </span>
+            <span :if={i.counts[:joined]} class="cj-label">
+              · {ngettext(
+                "%{count} repetition joined to a proposal",
+                "%{count} repetitions joined to a proposal",
+                i.counts.joined
+              )}
+            </span>
           </li>
         </ul>
         <.link navigate={"/n/#{@network}"}>{gettext("See what is pending →")}</.link>
