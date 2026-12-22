@@ -3005,3 +3005,36 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - A client that sent a field its action ignored now gets an error.
 - `decide close_gap` never used `reason`: `pending` no longer asks for it in `closesWith`.
 
+## ADR-098: The page is the unit of citation
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-084; extends ADR-015 and ADR-026 (documents) and
+  keeps the excerpt check of ADR-015
+- **Context:** A segment of up to `segmentChars` was one model call and one fragment, and a claim pointed to
+  the fragment at the position of its segment, wherever its excerpt was. A document with pages (PDF, next
+  sprint) must be cited by page. No reader gives pages yet.
+
+### Decision
+
+- **The page is the unit of citation, the segment the unit of reading.** With pages, a segment holds its
+  `parts` (`page`, `text`) and each part is one fragment with `document_fragments.page`. Its `title` and
+  `text` stay as before, so code that knows no parts still reads the job.
+- **The page number is the position in the file,** not the printed one.
+- **The model reads with context:** the end of the previous segment, the start of the next and the last
+  title, about 500 characters, cut at a word, marked as context only. It is document text, so it goes where
+  the segment goes (the user message, as plain text, which has no delimiters to escape); the system prompt
+  and the version of `extract-claims` do not change.
+- **The check is in code, not in the prompt:** an excerpt must start in the segment (it may end in the next
+  one). The claim links to every fragment it covers, and `claim_fragments.excerpt` keeps the literal text.
+- **Text and Markdown do not change** in cuts, fragment ids, prompts, model calls or links; their links now
+  keep the excerpt too.
+
+### Consequences
+
+- More fragments, so more embeddings, in a document with pages; about the same model calls.
+- A paragraph that a new version moves to another page is embedded again only if the text of its part changes.
+- A page longer than `segmentChars` is cut between words; a single word longer than that is cut anyway.
+- `claim_fragments` now holds document text: the purge of an entity removes the rows of its claims, and
+  retiring a document or ending its custody removes its links (EV8).
+- Rolling the code back leaves the two columns unused. A job in flight with parts finishes, but links by the
+  position of the segment, which is not that of the fragment; no reader gives pages until the next sprint.

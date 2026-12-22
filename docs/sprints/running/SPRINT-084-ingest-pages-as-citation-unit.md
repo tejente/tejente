@@ -119,3 +119,13 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-22T02:48:48+01:00
 - Branch: sprint/sprint-084-ingest-pages-as-citation-unit
+
+## Executor notes
+
+- A segment of a document with pages keeps `title` and `text` as before and adds `parts`; only that shape triggers the new behaviour, so text and Markdown jobs are stored exactly as before.
+- A part with its own title, other than the segment's, starts a new segment. "Last title" is sent only when the segment has none.
+- With pages, a long paragraph is cut between words (text and Markdown keep the old grapheme cut), so an excerpt that runs from one piece into the next is still found.
+- A segment run again links by the excerpt the proposal keeps, not by the new answer of the model, so a claim never cites a page its excerpt is not on.
+- `pre_extracted` links keep no excerpt: they were not taken from a segment of the import. Their link to the fragment at position 0 (when the document already had fragments) is unchanged; SPRINT-086 leaves them out of citations.
+- `claim_fragments` moved from `:unlinked` to `:purged` in the purge inventory: its rows are removed and now carry document text.
+- For SPRINT-086: `FragmentStore.excerpts/2` gives the excerpt of each link of a claim; `Fragment.page` gives its page. A second link of the same claim and fragment keeps the first excerpt.

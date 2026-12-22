@@ -15,6 +15,8 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Owner** | The role that answers for an area or a claim. Always a role, never a person. | Dueño |
 | **Source** | Where a claim comes from. Modes: `copy` · `reference` · `hybrid` (default: excerpt + location + fingerprint). Sources are stored or referenced, never governed. | Fuente |
 | **Excerpt** | The literal fragment of the source that backs a claim. | Fragmento |
+| **Fragment** | A piece of the literal text of one version of an ingested document: one segment, or one page's part of it. Evidence, never a claim. | Fragmento de documento |
+| **Page** | The position of a page in the file of a document, from 1, not the number printed on it. The unit of citation of a document that has pages (ADR-098). | Página |
 | **Fingerprint** | Hash of the excerpt (or file). If it changes, the claim becomes `suspect`. | Huella |
 | **Vault** | Immutable, content-addressed file store: cited source versions and retained files. Never the current source; only evidence. | Vault |
 | **Retention** | Deliberate storage of files that the write policy declares retainable, without extracting claims. | Custodia |
