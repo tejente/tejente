@@ -52,10 +52,7 @@ defmodule Tejente.Knowledge.IngestRepeatsTest do
         n = extractions(w) - before - 1
         on_call.(n)
 
-        claims =
-          for c <- Map.get(by_call, n, []), do: claim_answer(c)
-
-        %{"claims" => claims}
+        %{"claims" => Enum.map(Map.get(by_call, n, []), &claim_answer/1)}
       else
         %{"questions" => []}
       end

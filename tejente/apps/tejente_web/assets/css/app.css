@@ -560,8 +560,8 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-citation blockquote { border-left: 3px solid var(--cj-ink); padding-left: 12px; white-space: pre-wrap; }
 .cj-citation:has(details[open]) > blockquote { display: none; }
 .cj-citation details { max-width: 100%; }
-.cj-citation summary, .cj-more-citations > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; }
-.cj-more-citations > summary { padding: 0 20px; border-top: 1px solid var(--cj-rule-soft); }
+.cj-citation summary, .cj-more-citations > summary { cursor: pointer; padding: 11px 0; line-height: 22px; text-decoration: underline; }
+.cj-more-citations > summary { padding: 11px 20px; border-top: 1px solid var(--cj-rule-soft); }
 .cj a.cj-tab { color: var(--cj-ink); text-decoration: none; display: inline-flex; align-items: center; }
 .cj a.cj-tab[aria-selected="true"] { color: #fff; }
 .cj-claim-row { display: grid; grid-template-columns: minmax(0, 3.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr); gap: 4px 16px; align-items: center; }
