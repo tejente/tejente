@@ -23,6 +23,9 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
   # `:unlinked` removes the reference and keeps the row, `:tombstone` is the record of the deletion itself
   # and `:none` has no text derived from claims or entities.
   @inventory %{
+    "vault_files" =>
+      {:none, "the records of the files of the vault on S3: documents of custody are not touched"},
+    "vault_deletions" => {:none, "names of objects to be removed from S3: no text"},
     "events" =>
       {:neutralized,
        "events of the streams of the deleted claims, entities and disputes keep their place in the log with a payload with no text"},

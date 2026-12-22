@@ -15,8 +15,11 @@ defmodule Tejente.Knowledge.S3SignatureTest do
   @empty "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
   defp signature(method, path, query, headers, hash) do
-    headers = [@host, {"x-amz-content-sha256", hash}, {"x-amz-date", "20130524T000000Z"}] ++ headers
-    "AWS4-HMAC-SHA256 " <> value = Signature.authorization(@credentials, method, path, query, headers, hash, @at)
+    headers =
+      [@host, {"x-amz-content-sha256", hash}, {"x-amz-date", "20130524T000000Z"}] ++ headers
+
+    "AWS4-HMAC-SHA256 " <> value =
+      Signature.authorization(@credentials, method, path, query, headers, hash, @at)
 
     assert value =~ "Credential=AKIAIOSFODNN7EXAMPLE/20130524/us-east-1/s3/aws4_request"
     refute value =~ @credentials.secret_key
@@ -36,7 +39,10 @@ defmodule Tejente.Knowledge.S3SignatureTest do
              "PUT",
              "/test$file.text",
              [],
-             [{"date", "Fri, 24 May 2013 00:00:00 GMT"}, {"x-amz-storage-class", "REDUCED_REDUNDANCY"}],
+             [
+               {"date", "Fri, 24 May 2013 00:00:00 GMT"},
+               {"x-amz-storage-class", "REDUCED_REDUNDANCY"}
+             ],
              hash
            ) == "98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd"
   end

@@ -193,8 +193,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
 
     case :httpc.request(method, request, options, body_format: :binary) do
       {:ok, {{_, status, _}, response_headers, response}} ->
-        {:ok, status,
-         Map.new(response_headers, fn {k, v} -> {to_string(k), to_string(v)} end), response}
+        {:ok, status, Map.new(response_headers, fn {k, v} -> {to_string(k), to_string(v)} end),
+         response}
 
       {:error, reason} ->
         {:error, transport(reason)}
@@ -208,7 +208,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
 
   defp address(%Config{} = config, key) do
     uri = URI.parse(config.endpoint)
-    host = if uri.port == URI.default_port(uri.scheme), do: uri.host, else: "#{uri.host}:#{uri.port}"
+
+    host =
+      if uri.port == URI.default_port(uri.scheme), do: uri.host, else: "#{uri.host}:#{uri.port}"
 
     if config.path_style,
       do: {uri.scheme, host, "/" <> config.bucket <> if(key == "", do: "", else: "/" <> key)},

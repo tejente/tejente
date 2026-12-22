@@ -173,7 +173,9 @@ defmodule Tejente.Knowledge.SettingsTest do
   test "AD7 the vault is on disk unless said otherwise, and the S3 variables are then ignored" do
     assert read!().s3 == nil
     assert read!(%{"TEJENTE_VAULT_BACKEND" => ""}).s3 == nil
-    assert read!(%{"TEJENTE_VAULT_BACKEND" => "disk", "TEJENTE_S3_ENDPOINT" => "nonsense"}).s3 == nil
+
+    assert read!(%{"TEJENTE_VAULT_BACKEND" => "disk", "TEJENTE_S3_ENDPOINT" => "nonsense"}).s3 ==
+             nil
   end
 
   test "AD7 reads the S3 vault, with path-style addressing and no prefix unless said" do
