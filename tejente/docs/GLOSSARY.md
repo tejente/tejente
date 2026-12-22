@@ -16,6 +16,7 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Source** | Where a claim comes from. Modes: `copy` · `reference` · `hybrid` (default: excerpt + location + fingerprint). Sources are stored or referenced, never governed. | Fuente |
 | **Excerpt** | The literal fragment of the source that backs a claim. | Fragmento |
 | **Fragment** | A piece of the literal text of one version of an ingested document: one segment, or one page's part of it. Evidence, never a claim. | Fragmento de documento |
+| **Citation** | Where a claim taken from a document says what it says: document, version, page or pages and literal excerpt, shown to who may read the document. | Cita |
 | **Page** | The position of a page in the file of a document, from 1, not the number printed on it. The unit of citation of a document that has pages (ADR-098). | Página |
 | **Scan** | A file whose pages are pictures, with no text to read: `ingest` refuses it, since there is no OCR (ADR-099). | Escaneo |
 | **Fingerprint** | Hash of the excerpt (or file). If it changes, the claim becomes `suspect`. | Huella |
