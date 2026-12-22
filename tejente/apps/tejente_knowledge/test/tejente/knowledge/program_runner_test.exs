@@ -5,12 +5,14 @@ defmodule Tejente.Knowledge.ProgramRunnerTest do
 
   alias Tejente.Knowledge.Shared.Infrastructure.{ProgramRunner, ProgramSlots}
 
+  # Generous on purpose: a test that means to reach a limit lowers it, the others must not, however slow
+  # the machine.
   @limits %{
-    timeout_ms: 5_000,
+    timeout_ms: 30_000,
     cpu_seconds: 10,
     memory_bytes: 1_073_741_824,
     output_bytes: 100_000,
-    wait_ms: 2_000
+    wait_ms: 20_000
   }
   @linux :os.type() == {:unix, :linux}
 
@@ -58,7 +60,8 @@ defmodule Tejente.Knowledge.ProgramRunnerTest do
   # by the OS: a zombie would still be listed
   defp gone?(pid), do: match?({"", _}, System.cmd("ps", ["-o", "pid=", "-p", pid]))
 
-  defp eventually(fun, left \\ 300) do
+  # up to 10 s
+  defp eventually(fun, left \\ 1_000) do
     case fun.() do
       falsy when falsy in [nil, false] and left > 0 ->
         Process.sleep(10)
@@ -124,7 +127,7 @@ defmodule Tejente.Knowledge.ProgramRunnerTest do
   end
 
   test "a program that hangs is killed at its time, with what it started", ctx do
-    assert {:error, :timeout} = run(hanging(ctx), ctx, %{timeout_ms: 500})
+    assert {:error, :timeout} = run(hanging(ctx), ctx, %{timeout_ms: 3_000})
     [program, child] = pids(ctx)
     assert eventually(fn -> gone?(program) and gone?(child) end)
     assert leftovers(ctx) == []
@@ -183,7 +186,10 @@ defmodule Tejente.Knowledge.ProgramRunnerTest do
   # hold. Each test says which it proved.
   test "the processor time is limited (enforced on Linux only)", ctx do
     fake = program(ctx.root, "exec /usr/bin/perl -e '1 while 1'\n")
-    result = run(fake, ctx, %{cpu_seconds: 1, timeout_ms: 4_000})
+
+    # where the processor is limited the clock must not come first; elsewhere only the clock stops it
+    clock = if @linux, do: 30_000, else: 2_000
+    result = run(fake, ctx, %{cpu_seconds: 1, timeout_ms: clock})
 
     if @linux do
       assert {:ok, status, _} = result

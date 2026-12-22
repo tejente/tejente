@@ -123,9 +123,15 @@ defmodule Tejente.Knowledge.PageCleaningTest do
   end
 
   @tag timeout: 120_000
-  test "EV15 millions of lines that end in a hyphen do not multiply the cost" do
-    within([String.duplicate("ab-\n", 5_000_000)])
-    within([String.duplicate("a-b c-d\n", 2_500_000)])
+  test "EV15 only the first 100,000 lines with a hyphen are looked at, whatever the file holds" do
+    # five times the cap; what the cap leaves alone says it is there, whatever the machine
+    [cut] = within([String.duplicate("ab-\n", 500_000)])
+    assert String.ends_with?(cut, "\nab-\nab-")
+
+    # a word written with its hyphen only after the cap is not known when the cut one is joined
+    inside = String.duplicate("a-b c-d\n", 250_000)
+    [joined] = within(["the well-\nknown case\n" <> inside <> "well-known"])
+    assert String.starts_with?(joined, "the wellknown\ncase\n")
   end
 
   @tag timeout: 30_000
