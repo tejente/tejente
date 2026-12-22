@@ -57,7 +57,7 @@ defmodule TejenteWeb.Mcp.Definitions.Ingest do
   end
 
   def description do
-    "Turn a document into proposals for review: nothing imported is published directly. Send the file, a documentId kept with custody, or claims you already extracted (mode pre_extracted), each of which may bring up to three links (to the position of another claim of the call, or to the id of a claim you can see). The work runs in the background; owners are notified. Proposals carry the links the ingest suggested: read them in explore to_review."
+    "Turn a document into proposals for review: nothing imported is published directly. Send the file, a documentId kept with custody, or claims you already extracted (mode pre_extracted), each of which may bring up to three links (to the position of another claim of the call, or to the id of a claim you can see). Files read: text, Markdown and PDF with text; a PDF is cited by page. The work runs in the background; owners are notified. Proposals carry the links the ingest suggested: read them in explore to_review."
   end
 
   def help do
@@ -74,7 +74,9 @@ defmodule TejenteWeb.Mcp.Definitions.Ingest do
       ],
       rules: [
         "Give the content as source.file, documentId (kept with custody) or claims with mode pre_extracted.",
-        "It runs in the background: follow it with list_imports."
+        "It runs in the background: follow it with list_imports.",
+        "Files read: text, Markdown and PDF that carries text (no OCR). An empty or generic mediaType is told by the extension of the name.",
+        "A file is refused at once if its type is not read, or a PDF is not really one, is damaged, asks for a password or has more pages than the server reads (200 unless it was changed): the message says what to do. A PDF with no text fails in the job and stays in custody."
       ],
       see_also: ["custody", "list_imports"]
     )

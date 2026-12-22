@@ -2538,11 +2538,6 @@ msgstr ""
 msgid "Document"
 msgstr ""
 
-#: lib/tejente_web/live/contribute_live.ex
-#, elixir-autogen, elixir-format
-msgid "Document (text or Markdown, up to 10 MB)"
-msgstr ""
-
 #: lib/tejente_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Document retired."
@@ -3420,11 +3415,6 @@ msgstr ""
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "Only new ones that nothing depends on are approved in bulk."
-msgstr ""
-
-#: lib/tejente_web/live/contribute_live.ex
-#, elixir-autogen, elixir-format
-msgid "Only text (.txt) or Markdown (.md) is accepted."
 msgstr ""
 
 #: lib/tejente_web/live/documents_live.ex
@@ -8951,4 +8941,34 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgctxt "document kind"
 msgid "Link"
+msgstr ""
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Document (%{types}, up to 10 MB)"
+msgstr ""
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only these files are accepted: %{types}."
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open the document →"
+msgstr ""
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pages without text, not read: %{pages}"
+msgstr ""
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "The import failed."
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "The original is not a text file: download it from custody."
 msgstr ""

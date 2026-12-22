@@ -2538,11 +2538,6 @@ msgstr "No pongas contraseñas ni datos personales: el trabajo lo ve toda el ár
 msgid "Document"
 msgstr "Documento"
 
-#: lib/tejente_web/live/contribute_live.ex
-#, elixir-autogen, elixir-format
-msgid "Document (text or Markdown, up to 10 MB)"
-msgstr "Documento (texto o Markdown, hasta 10 MB)"
-
 #: lib/tejente_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Document retired."
@@ -3421,11 +3416,6 @@ msgstr "Solo desde ChatGPT web; no hace falta activar el modo desarrollador. Lo 
 #, elixir-autogen, elixir-format
 msgid "Only new ones that nothing depends on are approved in bulk."
 msgstr "Solo se aprueban en bloque las nuevas de las que no depende nada."
-
-#: lib/tejente_web/live/contribute_live.ex
-#, elixir-autogen, elixir-format
-msgid "Only text (.txt) or Markdown (.md) is accepted."
-msgstr "Solo se admite texto (.txt) o Markdown (.md)."
 
 #: lib/tejente_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
@@ -8952,3 +8942,33 @@ msgstr "Esto es una dirección, no un archivo: se muestra como texto y no se abr
 msgctxt "document kind"
 msgid "Link"
 msgstr "enlace"
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Document (%{types}, up to 10 MB)"
+msgstr "Documento (%{types}, hasta 10 MB)"
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only these files are accepted: %{types}."
+msgstr "Solo se aceptan estos archivos: %{types}."
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open the document →"
+msgstr "Abrir el documento →"
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pages without text, not read: %{pages}"
+msgstr "Páginas sin texto, no leídas: %{pages}"
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "The import failed."
+msgstr "La importación falló."
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "The original is not a text file: download it from custody."
+msgstr "El original no es un archivo de texto: descárgalo desde la custodia."

@@ -16,7 +16,10 @@ defmodule TejenteWeb.Mcp.Definitions.ListImports do
 
   def help do
     one(schema(), "The documents being turned into proposals.", [], [%{}],
-      rules: ["10 a page, up to 100 with limit: pass nextCursor as cursor for the next page."]
+      rules: [
+        "10 a page, up to 100 with limit: pass nextCursor as cursor for the next page.",
+        "A failed import says why in error. counts.pagesWithoutText lists the pages of a PDF that had no text and were not read."
+      ]
     )
   end
 end

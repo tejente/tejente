@@ -16,7 +16,8 @@ defmodule TejenteWeb.Mcp.Definitions.History do
 
   def description do
     "How a claim or an area changed over time. Give exactly one of id or area. id also takes a " <>
-      "handoff you sent or received."
+      "handoff you sent or received. openSource gives the text of a text original; of other files, " <>
+      "how to download them from custody."
   end
 
   def help do

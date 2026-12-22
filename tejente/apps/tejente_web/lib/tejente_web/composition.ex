@@ -34,6 +34,12 @@ defmodule TejenteWeb.Composition do
 
   def caller(member, _actor), do: %{actor: member.actor.id}
 
+  @doc "The media types `ingest` reads, each with its extension, as the configured reader lists them."
+  @spec readable_types() :: [{String.t(), String.t()}]
+  def readable_types,
+    do:
+      Keyword.merge(@defaults, Application.get_env(:tejente_web, __MODULE__, []))[:reader].types()
+
   @doc "The validated configuration of a network (`:error` when it cannot be served)."
   @spec load_config(String.t()) :: {:ok, NetworkConfig.t(), atom()} | {:error, term()}
   def load_config(network_id) do

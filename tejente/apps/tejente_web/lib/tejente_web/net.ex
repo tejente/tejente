@@ -176,6 +176,15 @@ defmodule TejenteWeb.Net do
 
   @doc "The message of an error of the core in the active language (domain `errors`)."
   @spec message(DomainError.t() | term()) :: String.t()
+  def message(%DomainError{code: :pdf_too_many_pages, details: %{pages: pages, max: max}}) do
+    dgettext(
+      "errors",
+      "The PDF has %{pages} pages and at most %{max} are read: split it and send the parts.",
+      pages: pages,
+      max: max
+    )
+  end
+
   def message(%DomainError{code: code, message: message}), do: Map.get(messages(), code, message)
   def message(_other), do: dgettext("errors", "The action could not be completed.")
 
@@ -215,7 +224,37 @@ defmodule TejenteWeb.Net do
       duplicate_external_id:
         dgettext("errors", "Another entity of that type already has that identifier."),
       entity_merged: dgettext("errors", "That entity was merged into another one."),
-      type_in_use: dgettext("errors", "The type still has entities: it cannot be retired.")
+      type_in_use: dgettext("errors", "The type still has entities: it cannot be retired."),
+      unsupported_media_type:
+        dgettext(
+          "errors",
+          "Only text, Markdown and PDF can be read: convert the file to one of them."
+        ),
+      not_text:
+        dgettext("errors", "The file is not UTF-8 text: save it as UTF-8 and send it again."),
+      file_not_pdf:
+        dgettext(
+          "errors",
+          "The file is not a PDF although it says so: send the real PDF, or give it its right type."
+        ),
+      pdf_damaged: dgettext("errors", "The PDF is damaged: export it again and send that copy."),
+      pdf_password:
+        dgettext("errors", "The PDF asks for a password: send a copy saved without one."),
+      pdf_no_text:
+        dgettext(
+          "errors",
+          "The PDF has no text, it is probably a scan: send a copy with text that can be selected."
+        ),
+      pdf_too_much_text:
+        dgettext("errors", "The PDF holds too much text: split it and send the parts."),
+      pdf_unreadable:
+        dgettext(
+          "errors",
+          "The PDF could not be read within the limits of the server: export it again or split it."
+        ),
+      reader_busy:
+        dgettext("errors", "The server is reading other documents: send it again in a moment."),
+      reader_unavailable: dgettext("errors", "This server cannot read this kind of file now.")
     }
   end
 end

@@ -351,7 +351,14 @@ defmodule TejenteWeb.ClaimLive do
       <section :if={@source} id="source" class="cj-card cj-pad">
         <h2 class="font-bold">{gettext("Original")}</h2>
         <p class="cj-label">{@source.location}</p>
-        <p :if={@source[:copy]} style="white-space: pre-wrap">{@source.content}</p>
+        <p :if={@source[:content]} style="white-space: pre-wrap">{@source.content}</p>
+        <p :if={@source[:copy] && !@source[:content]}>
+          {gettext("The original is not a text file: download it from custody.")}
+          <.link
+            :if={@source[:document_id]}
+            navigate={"/n/#{@network}/documents/#{@source.document_id}"}
+          >{gettext("Open the document →")}</.link>
+        </p>
         <p :if={!@source[:copy]}>
           {gettext("There is no saved copy; the source is at the location shown.")}
         </p>
