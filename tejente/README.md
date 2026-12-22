@@ -85,7 +85,9 @@ MCP `whoami` response show them next to the version.
 ### Backups
 
 With `TEJENTE_VAULT_BACKEND=s3` the originals are in the bucket and their keys in the database: back up both
-(the bucket by the means of its provider or yours) together with `TEJENTE_VAULT_KEY`.
+(the bucket by the means of its provider or yours) together with `TEJENTE_VAULT_KEY`. A server with its files
+on disk moves to S3 with two commands of the release: [`docs/FILE_UPLOADS.md`](docs/FILE_UPLOADS.md),
+"Moving a disk vault to S3".
 
 Back up the database and the `vault` volume, and keep `TEJENTE_VAULT_KEY` outside the server: without it the
 originals cannot be read. Before restoring into a new server, create the role (roles are not in `pg_dump`):

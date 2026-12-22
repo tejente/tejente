@@ -107,3 +107,28 @@ scripts/verify.sh
 - Start: 2026-12-22T21:50:02+01:00
 - Branch: sprint/sprint-089-vault-copy-disk-to-s3
 - The user, in chat on 2026-12-22: work locally, no push and no PR until they confirm. This rules over `auto_merge: true`.
+
+### Choices of the executor
+
+Narrowest and most reversible option in each case (ADR-106 has the design).
+
+- **Folders of deleted and unknown networks** are neither copied nor removed; they are reported and are not a
+  failure. They do not block the removal: it leaves them, and the operator removes them by hand. With a wrong
+  database every folder is unknown and nothing is touched.
+- **Shredded** needs database evidence (nothing points at the content, and a retired document had it or S3
+  marked it). A file that is only missing stays in S3. This also covers what was retired on S3 before there
+  were marks. Limit: content stored with no document whose import produced nothing may stay in S3.
+- **Parts of unfinished uploads** (`.stage`) are not copied and not removed, only counted.
+- **The first copy runs while the server is on disk**, with `TEJENTE_VAULT_BACKEND=s3` in front of the command
+  only. Limit: the removal cannot tell what a running server is serving from; the guide says to run it after
+  the switch.
+- **A recorded file is skipped by the copy** without reading its object again. A damaged object is found by the
+  removal, which refuses; the guide has the repair.
+- **Removal** refuses while something shredded on disk is still in S3, and clears the disk origin before it
+  deletes, so a later copy never takes a removed file as shredded.
+
+### Not verified
+
+- The built image (no Docker here): the commands were run from `MIX_ENV=prod mix release` on this machine.
+- A real S3 server: the runs used the local S3 stub; the tests tagged `:s3` have never run.
+

@@ -144,7 +144,7 @@ bucket receives only ciphertext; the key of each file is in the database.
   download four blocks (4 MiB), whatever `S` is. Theoretical, not measured.
 - Objects of retired or expired files are removed by a job that runs every `TEJENTE_JOBS_INTERVAL` seconds (0
   turns it off in that node: at least one node must run it).
-- Switching an existing server does not copy its files.
+- Switching an existing server does not copy its files by itself: see "Moving a disk vault to S3" below.
 - Parts nobody completes are removed from the bucket after the life of their link; when S3 does not answer,
   requests are refused with `vault_unavailable` and may be tried again.
 
@@ -176,6 +176,100 @@ COMMIT;
 This covers files. Other things each server still keeps to itself (screens that do not refresh, webhooks of MCP
 events delivered more than once, limits counted per server) are not solved: see the list of SPRINT-088 before
 running more than one.
+
+## Moving a disk vault to S3
+
+Two commands of the release (ADR-106) copy the files of a disk vault to the bucket and then remove the local
+copy. The server may keep running while the first one works. They are run with `bin/tejente eval` (in the
+image, `/app/bin/tejente`), with the same environment as the server; they start no web server. Only one of them
+runs at a time on a database: a second one says so and stops.
+
+**Before.** Back up the database, the vault directory and `TEJENTE_VAULT_KEY`. Create the bucket and add the
+`TEJENTE_S3_*` variables to the environment of the server; it ignores them while it is on disk.
+
+**1. Copy, with the server still on disk.** The variable in front says S3 to this command only:
+
+```bash
+TEJENTE_VAULT_BACKEND=s3 /app/bin/tejente eval 'TejenteWeb.Release.copy_vault_to_s3()'
+```
+
+Each file goes as it is (the same ciphertext, wrapped key, format and retention), is read back from the bucket
+and opened, and is recorded only if its sha256 is that of its ref. It can be stopped and run again: what is
+recorded is skipped. It ends with counts and the refs that failed; the status is 1 when something failed.
+
+**2. Switch.** Set `TEJENTE_VAULT_BACKEND=s3` in the environment of the server and restart it (with several
+servers, all of them: stop every old one first). Keep `TEJENTE_VAULT_DIR`, the commands read it.
+
+**3. Copy again**, now without the variable in front:
+
+```bash
+/app/bin/tejente eval 'TejenteWeb.Release.copy_vault_to_s3()'
+```
+
+It copies what was deposited on disk since step 1 (until this run ends, those files cannot be downloaded) and
+removes from S3 what step 1 brought and was retired or expired on disk since. It never removes what was stored
+on S3, and it brings back nothing retired on S3.
+
+**4. Check.** `failed: 0` in the last run, download some documents, and see what the removal would delete:
+
+```bash
+/app/bin/tejente eval 'TejenteWeb.Release.remove_local_vault(dry_run: true)'
+```
+
+**5. Remove the local copy.** It cannot be undone. Run it only when every server is on S3, and never with the
+variable of step 1 in front: the command cannot tell what a server is serving from.
+
+```bash
+/app/bin/tejente eval 'TejenteWeb.Release.remove_local_vault(confirm: true)'
+```
+
+It first reads back from S3 every file of the local copy. If one is neither verified there nor shredded, or
+something shredded on disk is still in S3, it deletes **nothing** and names it. It deletes only the files of the
+vault (by their names) inside the folders of the networks of the database, follows no link, and leaves the
+directory, the folders and anything else. It can be run again. Once it is done `TEJENTE_VAULT_DIR` may be unset.
+
+### What the commands report and leave
+
+- **Folders of deleted networks, or of networks this database does not have**, are neither copied nor removed.
+  A deleted network may have left its files on disk: remove its folder by hand.
+- **Parts of uploads that were not completed** (`<network>/.stage/`) are not copied and not removed: send those
+  files again, and remove the folders by hand.
+- **Gone from the disk but not shredded** (`copy`): the file is not on disk and no record says it was retired.
+  It stays in S3. Look at why the file is missing.
+- **A network folder that is not there or cannot be read** while files were copied from it: nothing of it is
+  removed from S3. A directory that is not mounted is never read as "everything was shredded".
+- **A file that fails** (`copy`) is named with the reason: a damaged record or content on disk, or what S3
+  answered. Fix it (for a damaged file, restore it from the backup) and run the copy again. A file nothing can
+  restore blocks the removal; decide about it by hand.
+- **An object lost or damaged in the bucket** after it was recorded: the copy skips what is recorded, and the
+  removal refuses it. Keep the local copy, delete the record of that ref and run the copy again:
+
+  ```sql
+  BEGIN;
+  SELECT set_config('app.network_id', '<network>', true);
+  WITH gone AS (
+    DELETE FROM knowledge.vault_files WHERE network_id = '<network>' AND ref = '<ref>' RETURNING object_key
+  )
+  INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
+  SELECT '<network>', object_key, 'delete', now() FROM gone;
+  COMMIT;
+  ```
+
+- A copy stopped half way may leave one object in the bucket; the job of a server on S3, or a later copy,
+  removes it an hour or more later.
+- Cost: the copy reads each file back once, and the removal reads all of them again. A file stored whole (up
+  to the part size) is held whole in memory while it is checked; a file in blocks, 4 MiB at a time.
+
+### After the move
+
+- **Going back to `disk`** does not bring files back from S3. What was stored on S3 is not on disk, and after
+  step 5 nothing is: those documents cannot be downloaded until the server is on S3 again. There is no copy
+  from S3 to disk.
+- **Until step 5 the local copy still holds the keys** of documents retired or expired after the switch: retiring
+  on S3 does not touch the disk. The removal takes them.
+- **Backups.** With S3 the backup of the files is that of the bucket, by the means of its provider or yours.
+  Keep it together with the database (it has the keys) and `TEJENTE_VAULT_KEY`: any one of the three without the
+  others restores nothing.
 
 ## Compatibility
 
