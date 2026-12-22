@@ -162,7 +162,8 @@ jobs:
           path: ${{ runner.temp }}/digests/*
           if-no-files-found: error
           overwrite: true
-          retention-days: 1
+          # as long as GitHub lets a failed job be run again
+          retention-days: 30
 
   publish:
     needs: [meta, build]
