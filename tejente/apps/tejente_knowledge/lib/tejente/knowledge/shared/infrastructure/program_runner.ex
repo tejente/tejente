@@ -232,15 +232,22 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
 
     with {:ok, %File.Stat{type: :directory}} <- File.lstat(base),
          {:ok, names} <- File.ls(base) do
-      for name <- names,
-          [_, pid] <- [Regex.run(~r/\Arun-(\d+)-[A-Za-z0-9_-]+\z/, name)],
-          path = Path.join(base, name),
-          match?({:ok, %File.Stat{type: :directory}}, File.lstat(path)),
-          if(pid == System.pid(), do: own, else: not alive?(pid)),
-          do: File.rm_rf(path)
+      names
+      |> Enum.filter(&left_behind?(base, &1, own))
+      |> Enum.each(&File.rm_rf(Path.join(base, &1)))
     end
 
     :ok
+  end
+
+  # A real folder with our name whose process is gone; those of this one only when asked.
+  defp left_behind?(base, name, own) do
+    with [_, pid] <- Regex.run(~r/\Arun-(\d+)-[A-Za-z0-9_-]+\z/, name),
+         {:ok, %File.Stat{type: :directory}} <- File.lstat(Path.join(base, name)) do
+      if pid == System.pid(), do: own, else: not alive?(pid)
+    else
+      _ -> false
+    end
   end
 
   defp alive?(pid) do

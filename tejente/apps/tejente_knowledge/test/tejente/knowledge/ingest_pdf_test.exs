@@ -6,11 +6,11 @@ defmodule Tejente.Knowledge.IngestPdfTest do
 
   import Tejente.Knowledge.Test.Fixture
 
-  alias Tejente.Knowledge.Test.InMemory.Env
   alias Tejente.Knowledge.History.Application.ListActivity
   alias Tejente.Knowledge.Ingest.Application.{Ingest, ListImports, RunImports}
   alias Tejente.Knowledge.Shared.Domain.TargetKind
   alias Tejente.Knowledge.Shared.Infrastructure.FileReader
+  alias Tejente.Knowledge.Test.InMemory.Env
   alias Tejente.Knowledge.Test.InMemory.{OMap, ScriptedLlm}
 
   @fixtures Path.expand("../../fixtures/pdf", __DIR__)
