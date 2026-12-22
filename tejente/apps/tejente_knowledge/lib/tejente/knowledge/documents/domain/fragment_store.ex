@@ -20,8 +20,19 @@ defmodule Tejente.Knowledge.Documents.Domain.FragmentStore do
   @doc "The fragments with these ids (missing ones are left out)."
   @callback get_many(Tx.reader(), ids :: [String.t()]) :: [fragment()]
 
-  @doc "Records that a claim was taken from a fragment; the same link twice is one."
-  @callback link(Tx.t(), claim_id :: String.t(), fragment_id :: String.t()) :: :ok
+  @doc """
+  Records that a claim was taken from a fragment, with the literal excerpt it was taken from (none
+  for a link made without one). The same link twice is one, and keeps its first excerpt.
+  """
+  @callback link(
+              Tx.t(),
+              claim_id :: String.t(),
+              fragment_id :: String.t(),
+              excerpt :: String.t() | nil
+            ) :: :ok
+
+  @doc "The excerpt of each link of a claim: `%{fragment_id => excerpt | nil}`."
+  @callback excerpts(Tx.reader(), claim_id :: String.t()) :: %{String.t() => String.t() | nil}
 
   @doc "The fragments a claim was taken from, by document, version and position."
   @callback linked(Tx.reader(), claim_id :: String.t()) :: [fragment()]

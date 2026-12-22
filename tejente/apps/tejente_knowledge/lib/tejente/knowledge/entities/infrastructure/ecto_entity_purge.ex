@@ -33,8 +33,8 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "question_cache" => {:purged, "the phrasings generated for each deleted claim"},
     "answer_verdicts" => {:purged, "the verdicts of the answer judge on each deleted claim"},
     "claim_fragments" =>
-      {:unlinked,
-       "the claim stops pointing at fragments of documents; the fragments and the documents of custody stay"},
+      {:purged,
+       "the links of the deleted claims to fragments of documents, with the literal excerpt each one keeps; the fragments and the documents of custody stay"},
     "document_fragments" =>
       {:none, "text of the documents of custody, not of claims: the documents are not touched"},
     "usage_log" =>

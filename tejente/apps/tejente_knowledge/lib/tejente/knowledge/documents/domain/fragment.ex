@@ -2,7 +2,8 @@ defmodule Tejente.Knowledge.Documents.Domain.Fragment do
   @moduledoc """
   A piece of the literal text of one version of an ingested document (request 13, EV2): evidence,
   never an affirmation. It is the segment the extractor read, so the claims taken from a segment
-  point to the fragment at the same `position`.
+  point to the fragment at the same `position`. When the reader gives pages it is one page's part of
+  a segment, never more, and `page` is the position of that page in the file (ADR-098).
 
   `vector_id` names the embedding row: it depends on the document and on the text only, so a new
   version that keeps a paragraph keeps its vector and embeds only what changed (EV3). Pure.
@@ -17,14 +18,23 @@ defmodule Tejente.Knowledge.Documents.Domain.Fragment do
     :area,
     :text,
     :text_hash,
-    :vector_id
+    :vector_id,
+    :page
   ]
 
   @type t :: %__MODULE__{}
 
   @doc "The fragment of `text` at `position` of one version of a document."
-  @spec build(map(), pos_integer(), String.t(), non_neg_integer(), String.t()) :: t()
-  def build(%{id: document_id, area: area}, version, version_sha256, position, text) do
+  @spec build(
+          map(),
+          pos_integer(),
+          String.t(),
+          non_neg_integer(),
+          String.t(),
+          pos_integer() | nil
+        ) ::
+          t()
+  def build(%{id: document_id, area: area}, version, version_sha256, position, text, page \\ nil) do
     hash = text_hash(text)
 
     %__MODULE__{
@@ -36,7 +46,8 @@ defmodule Tejente.Knowledge.Documents.Domain.Fragment do
       area: area,
       text: text,
       text_hash: hash,
-      vector_id: vector_id(document_id, hash)
+      vector_id: vector_id(document_id, hash),
+      page: page
     }
   end
 

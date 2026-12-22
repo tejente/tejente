@@ -166,7 +166,7 @@ defmodule Tejente.Knowledge.EntityPurgeTest do
         excerpt: @claim_text
       })
 
-    :ok = w.d.fragments.link(tx, exclusive, "fragment_1")
+    :ok = w.d.fragments.link(tx, exclusive, "fragment_1", @claim_text)
 
     :ok =
       w.d.gaps.save(tx, %Gap{

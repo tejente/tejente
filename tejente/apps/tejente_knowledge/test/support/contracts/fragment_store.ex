@@ -53,6 +53,32 @@ defmodule Tejente.Knowledge.Test.Contracts.FragmentStoreContract do
             assert a.d.fragments.list_document(s, "d1") == [changed]
           end
 
+          test "EV11 keeps the page of a fragment, nil without one, and replaces it on a new save" do
+            a = adapters()
+            s = a.d.scope
+
+            write(a, fn tx ->
+              :ok =
+                a.d.fragments.save_all(tx, [
+                  fragment("d1", 1, 0, page: 12),
+                  fragment("d1", 1, 1, page: 3),
+                  fragment("d1", 1, 2)
+                ])
+            end)
+
+            assert a.d.fragments.list_document(s, "d1") |> Enum.map(& &1.page) == [12, 3, nil]
+
+            write(a, fn tx ->
+              :ok =
+                a.d.fragments.save_all(tx, [
+                  fragment("d1", 1, 0),
+                  fragment("d1", 1, 2, page: 7)
+                ])
+            end)
+
+            assert a.d.fragments.list_document(s, "d1") |> Enum.map(& &1.page) == [nil, 3, 7]
+          end
+
           test "CT5 gets fragments by id and by vector id, each once and in order, leaving out the unknown" do
             a = adapters()
             s = a.d.scope
@@ -116,6 +142,40 @@ defmodule Tejente.Knowledge.Test.Contracts.FragmentStoreContract do
                    }
 
             assert a.d.fragments.claims_of(s, []) == %{}
+          end
+
+          test "EV12 keeps the literal excerpt of each link, nil without one, and the first of a link" do
+            a = adapters()
+            s = a.d.scope
+            excerpt = "  Señal de 8 cm,\nZona B "
+
+            write(a, fn tx ->
+              :ok = a.d.fragments.save_all(tx, [fragment("d1", 1, 10), fragment("d1", 1, 2)])
+              :ok = a.d.fragments.link(tx, "claim_1", "d1:v1:10", excerpt)
+              :ok = a.d.fragments.link(tx, "claim_1", "d1:v1:2", excerpt)
+              :ok = a.d.fragments.link(tx, "claim_2", "d1:v1:2")
+              :ok = a.d.fragments.link(tx, "claim_1", "d1:v1:2", "another excerpt")
+            end)
+
+            assert a.d.fragments.excerpts(s, "claim_1") ==
+                     %{"d1:v1:2" => excerpt, "d1:v1:10" => excerpt}
+
+            assert a.d.fragments.excerpts(s, "claim_2") == %{"d1:v1:2" => nil}
+            assert a.d.fragments.excerpts(s, "nope") == %{}
+            assert a.d.fragments.excerpts(other_scope(a), "claim_1") == %{}
+
+            assert_raise RuntimeError, "boom", fn ->
+              write(a, fn tx ->
+                :ok = a.d.fragments.link(tx, "claim_3", "d1:v1:2", "discarded")
+                assert a.d.fragments.excerpts(tx, "claim_3") == %{"d1:v1:2" => "discarded"}
+                raise "boom"
+              end)
+            end
+
+            assert a.d.fragments.excerpts(s, "claim_3") == %{}
+
+            write(a, &assert([_, _] = a.d.fragments.delete_document(&1, "d1")))
+            assert a.d.fragments.excerpts(s, "claim_1") == %{}
           end
 
           test "CT5 deletes the fragments of a document with their links, and returns them" do
