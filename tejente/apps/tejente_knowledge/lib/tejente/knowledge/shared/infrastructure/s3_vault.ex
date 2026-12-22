@@ -274,15 +274,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
         nil
 
       record ->
-        stream =
-          case record.format do
-            @blocks -> stream(scope, ref, record, fn _ -> VaultSeal.cannot_open(ref) end)
-            nil -> Stream.map([:file], fn _ -> single(scope, ref, record) end)
-          end
-
-        %{stream: stream, size: record.size, meta: public(ref, record)}
+        %{stream: lazy(scope, ref, record), size: record.size, meta: public(ref, record)}
     end
   end
+
+  # the content of a file as it is read: nothing is fetched before
+  defp lazy(scope, ref, %{format: @blocks} = record),
+    do: stream(scope, ref, record, fn _ -> VaultSeal.cannot_open(ref) end)
+
+  defp lazy(scope, ref, record), do: Stream.map([:file], fn _ -> single(scope, ref, record) end)
 
   defp single(scope, ref, record) do
     case S3.get(config(), record.object_key) do
@@ -301,18 +301,21 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
     total = BlockFile.header_size() + record.size + blocks * @tag
     config = config()
 
+    open_one = &open_block!(key, aad, blocks, ref, &1)
+
     0..(blocks - 1)//@fetch
     |> Stream.flat_map(fn first ->
       last = min(first + @fetch, blocks)
-
-      fetch(config, record.object_key, first, last, total, failed, ref)
-      |> Enum.map(fn {index, sealed} ->
-        case BlockFile.open_block(key, aad, index, index == blocks - 1, sealed) do
-          :error -> VaultSeal.cannot_open(ref)
-          plain -> plain
-        end
-      end)
+      sealed = fetch(config, record.object_key, first, last, total, failed, ref)
+      Enum.map(sealed, open_one)
     end)
+  end
+
+  defp open_block!(key, aad, blocks, ref, {index, sealed}) do
+    case BlockFile.open_block(key, aad, index, index == blocks - 1, sealed) do
+      :error -> VaultSeal.cannot_open(ref)
+      plain -> plain
+    end
   end
 
   # The sealed blocks `first..last - 1`, the header checked with the first one.
