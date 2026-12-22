@@ -180,7 +180,7 @@ defmodule TejenteWeb.Mcp.Definitions.Skill do
           "get",
           "One skill with its versions and history, or one version; a pending version is downloaded for review.",
           ["action"],
-          ~w(id area name version),
+          ~w(id area name version agent),
           %{
             "action" => "get",
             "area" => "general",

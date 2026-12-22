@@ -60,7 +60,7 @@ defmodule TejenteWeb.Mcp.Definitions.Decide do
         decide(
           "approve",
           "Publish a proposal, approve a skill version, or keep a disputed claim.",
-          ~w(dropLinks validUntil channel level audience deadline)
+          ~w(dropLinks reason validUntil channel level audience deadline)
         ),
         decide("reject", "Refuse a proposal or a skill version.", ~w(reason)),
         decide("renew", "Extend the validity of claims.", ~w(validUntil)),
