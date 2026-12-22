@@ -2573,6 +2573,7 @@ msgstr ""
 msgid "Download"
 msgstr ""
 
+#: lib/tejente_web/citations.ex
 #: lib/tejente_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Download version %{version}"
@@ -8971,4 +8972,43 @@ msgstr ""
 #: lib/tejente_web/live/claim_live.ex
 #, elixir-autogen, elixir-format
 msgid "The original is not a text file: download it from custody."
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} more citation"
+msgid_plural "%{count} more citations"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} repetition joined to a proposal"
+msgid_plural "%{count} repetitions joined to a proposal"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}, page %{page}"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}, pages %{from}-%{to}"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "Citations"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "Show the whole excerpt"
 msgstr ""

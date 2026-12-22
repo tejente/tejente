@@ -2573,6 +2573,7 @@ msgstr "Hecho."
 msgid "Download"
 msgstr "Descargar"
 
+#: lib/tejente_web/citations.ex
 #: lib/tejente_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Download version %{version}"
@@ -8972,3 +8973,42 @@ msgstr "La importación falló."
 #, elixir-autogen, elixir-format
 msgid "The original is not a text file: download it from custody."
 msgstr "El original no es un archivo de texto: descárgalo desde la custodia."
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} more citation"
+msgid_plural "%{count} more citations"
+msgstr[0] "%{count} cita más"
+msgstr[1] "%{count} citas más"
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} repetition joined to a proposal"
+msgid_plural "%{count} repetitions joined to a proposal"
+msgstr[0] "%{count} repetición unida a una propuesta"
+msgstr[1] "%{count} repeticiones unidas a una propuesta"
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}"
+msgstr "%{name}, versión %{version}"
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}, page %{page}"
+msgstr "%{name}, versión %{version}, página %{page}"
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}, pages %{from}-%{to}"
+msgstr "%{name}, versión %{version}, páginas %{from}-%{to}"
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "Citations"
+msgstr "Citas"
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "Show the whole excerpt"
+msgstr "Ver el fragmento entero"
