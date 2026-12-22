@@ -2994,7 +2994,9 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - **`pending` and `list_areas`** have one action value, `diagram`: their entry lists the call without action
   as an action with no name.
 - **The level is the action.** Fields that depend on a second selector (`entity types` `op`, `role preview`
-  `change`) are listed together, and the use case decides.
+  `change`) or on the target (`reason`, `channel`, `level`, `audience` and `deadline` in `decide approve`;
+  `reason` in `manage_areas update` without `visibility`) are listed together, and the use case decides: one
+  that does not apply there is still accepted and ignored.
 - **`tools/list` does not change.**
 
 ### Consequences
