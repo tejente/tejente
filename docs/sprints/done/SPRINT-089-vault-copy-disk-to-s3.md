@@ -2,7 +2,7 @@
 id: SPRINT-089
 title: Copy an existing disk vault to S3 and then remove the local copy
 slug: vault-copy-disk-to-s3
-status: running
+status: done
 priority: 28
 created_at: 2026-12-22
 depends_on: [SPRINT-088]
@@ -142,3 +142,8 @@ Narrowest and most reversible option in each case (ADR-106 has the design).
 - A real S3 server: the runs used the local S3 stub. The tests of `vault_migration_s3_test.exs` passed once
   against that stub (its keys swapped in for the run) and have never run against a real server.
 
+- Orchestrator: three independent reviews. First: one blocker (the removal could delete a file changed after it was checked), fixed in e76a67e.
+  Second: one blocker (files set aside by a killed removal), fixed in 9c0bbec. Third, of 9c0bbec: no blockers, with the whole guide followed on a
+  local release. Not verified: a real S3 server (CI runs it), the image, Linux and GNU `mv`.
+- Known limit: with several set-aside records of one ref, the first by name is put back, which may carry a shorter retention until the removal runs.
+- End: 2026-12-22T23:21:08+01:00
