@@ -2,7 +2,7 @@
 id: SPRINT-087
 title: Optional S3 vault for whole files, with keys in PostgreSQL
 slug: vault-s3-adapter-for-whole-files
-status: running
+status: done
 priority: 30
 created_at: 2026-12-22
 depends_on: []
@@ -33,15 +33,15 @@ Whoever runs a server can keep the vault's files in an S3-compatible bucket by c
 
 ### Dentro
 
-- [ ] Configuration: `TEJENTE_VAULT_BACKEND` = `disk` (default) or `s3`; endpoint, bucket, region, access key, secret key, optional key prefix, path-style addressing. An incomplete or unknown value stops the start naming the variable. Credentials never in logs, errors or the environment of external programs.
-- [ ] S3 adapter for `put`, `put_stream` (multipart), `get`, `open` (streamed, without holding the file in memory), `exists?`, `shred`, `list_expired`, `purge`.
-- [ ] The same encryption as on disk: the bucket only ever receives ciphertext.
-- [ ] With `s3`, the record of each file (wrapped key, object key, format, name, media type, area, visibility, retention) is a row in PostgreSQL, scoped by network with RLS. Retention is never shortened.
-- [ ] Shred deletes the row in the caller's transaction and records the object for deletion; a periodic job removes the objects. A rolled back transaction destroys nothing.
-- [ ] Two writers of the same content need no lock between servers: each seals to its own object key, the first row wins and the loser's object is queued for deletion.
-- [ ] Parts of uploads stay on local disk in this sprint (`TEJENTE_VAULT_DIR` still required).
-- [ ] SeaweedFS as S3 server in `docker-compose.yml`, CI and `scripts/verify.sh`, pinned to a version; CI fails if the S3 tests cannot run.
-- [ ] Spec, the next free ADR, `.env.example`, `README`, `FILE_UPLOADS.md`.
+- [x] Configuration: `TEJENTE_VAULT_BACKEND` = `disk` (default) or `s3`; endpoint, bucket, region, access key, secret key, optional key prefix, path-style addressing. An incomplete or unknown value stops the start naming the variable. Credentials never in logs, errors or the environment of external programs.
+- [x] S3 adapter for `put`, `put_stream` (multipart), `get`, `open` (streamed, without holding the file in memory), `exists?`, `shred`, `list_expired`, `purge`.
+- [x] The same encryption as on disk: the bucket only ever receives ciphertext.
+- [x] With `s3`, the record of each file (wrapped key, object key, format, name, media type, area, visibility, retention) is a row in PostgreSQL, scoped by network with RLS. Retention is never shortened.
+- [x] Shred deletes the row in the caller's transaction and records the object for deletion; a periodic job removes the objects. A rolled back transaction destroys nothing.
+- [x] Two writers of the same content need no lock between servers: each seals to its own object key, the first row wins and the loser's object is queued for deletion.
+- [x] Parts of uploads stay on local disk in this sprint (`TEJENTE_VAULT_DIR` still required).
+- [x] SeaweedFS as S3 server in `docker-compose.yml`, CI and `scripts/verify.sh`, pinned to a version; CI fails if the S3 tests cannot run.
+- [x] Spec, the next free ADR, `.env.example`, `README`, `FILE_UPLOADS.md`.
 
 ### Fuera
 
@@ -75,14 +75,14 @@ Planner (correct if wrong): backend variable and values, delayed deletion of obj
 
 ## Criterios de aceptación
 
-- [ ] The shared vault suite passes against disk and S3 — `scripts/verify.sh`.
-- [ ] A test reads the raw object in the bucket and finds no plaintext and no key.
-- [ ] After a shred the content cannot be opened even with the object copied back — test.
-- [ ] A shred inside a transaction that rolls back leaves the file readable — test.
-- [ ] Network A cannot read the records or objects of network B — test.
-- [ ] Concurrent `put` of the same content leaves one record, readable, and the extra object is removed by the job — test.
-- [ ] A custody deposit, download and retire over HTTP works with `TEJENTE_VAULT_BACKEND=s3` — test.
-- [ ] Without the new variables, the existing tests pass unchanged; a missing S3 variable stops the start naming it — test.
+- [x] The shared vault suite passes against disk and S3 — `scripts/verify.sh`.
+- [x] A test reads the raw object in the bucket and finds no plaintext and no key.
+- [x] After a shred the content cannot be opened even with the object copied back — test.
+- [x] A shred inside a transaction that rolls back leaves the file readable — test.
+- [x] Network A cannot read the records or objects of network B — test.
+- [x] Concurrent `put` of the same content leaves one record, readable, and the extra object is removed by the job — test.
+- [x] A custody deposit, download and retire over HTTP works with `TEJENTE_VAULT_BACKEND=s3` — test.
+- [x] Without the new variables, the existing tests pass unchanged; a missing S3 variable stops the start naming it — test.
 
 ## Verificación
 
@@ -130,8 +130,10 @@ scripts/verify.sh
     With `s3` the release also sets `config :tejente_knowledge, :vault`.
 - Found, not changed (out of scope): a release never sets `config :tejente_knowledge, :vault` with the vault on
   disk, so deleting a network leaves its files on disk (`NetworkStatusSubscriber.deps/1`).
-- Not verified locally: every `:s3` test against a real SeaweedFS and the CI jobs (no server on the executor's
-  machine).
+- `:s3` tests: not run on the development machine (no S3 server there, so `scripts/verify.sh` was not run whole); they
+  pass in CI against SeaweedFS 4.58, run 51113201676 on 25c9cda.
+- Review: one round, one blocker (test support files ignored by git, fixed in a545baf), and one fix round for
+  credentials in crash logs (25c9cda).
 
 - Known limits, left out of this sprint (behaviour not changed):
   - `ingest` and `propose` raise a match error instead of answering `vault_unavailable` when S3 fails.
@@ -139,3 +141,5 @@ scripts/verify.sh
   - A deposit that crosses a retirement and whose second store fails leaves the document without content, and a
     retry with the same `requestId` does not store again.
   - No test takes a multipart upload between its parts.
+- PR: https://github.com/tejente/tejente/pull/36
+- End: 2026-12-22T17:50:43+01:00
