@@ -3164,3 +3164,36 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - A test must not read files outside `tejente/`: a change there would not run it.
 - A flaky test that passed is not run again by the last commit.
 - A direct push to `dev` is still not tested; the next pull request that changes `tejente/` tests the result.
+
+## ADR-101: A repetition within an import is a citation, not a proposal
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-086; extends ADR-015, ADR-028 (figures and
+  negations) and ADR-098 (page as the unit of citation)
+- **Context:** `classify` compared only with active claims, and the vector of a proposal waiting for review is
+  not in the index, so a rule written on three pages gave three proposals. The web showed no evidence of a
+  claim.
+
+### Decision
+
+- **Join only within one import and area, with the present rule for duplicates,** not relaxed: joining too
+  much would hide a rule. The first proposal takes the fragments and excerpt of the repetitions.
+- **Nothing new is stored.** The vectors of the proposals of the import are kept in memory and calculated
+  again when the job resumes; the citations are the existing `claim_fragments` rows. No migration.
+- **The state of the first proposal is read when it is matched:** approved still takes citations, rejected
+  does not.
+- **Citations are read, never copied.** A claim shows those of the document and version its present source
+  names; for a change that was approved, those of the absorbed candidate.
+- **Who cannot read the document learns nothing from it:** no section, and the count of joined ones goes only
+  to the sender, not to the area owners nor into the event payload.
+- **`pre_extracted` imports are not joined:** each claim was sent on purpose, with its own links.
+
+### Consequences
+
+- A repetition the model gives once in a call is cited once, at its first place (EV12); two repetitions in
+  one fragment are one citation (a link keeps its first excerpt).
+- Each new candidate is compared in memory with the proposals of the same area, figures and negations: linear
+  per candidate; the store is read once when the job starts and once per match.
+- A proposal refused after it was matched (forbidden data, say) leaves its repetition to be proposed without
+  phrasings; the alias sweep adds them if it is published.
+
