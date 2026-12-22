@@ -23,7 +23,8 @@ In Claude Code, `/release` runs these steps and asks for confirmation before eac
    GitHub runs no checks on a pull request opened by the workflow token.
 4. Review it and merge it. This creates the tag `vX.Y.Z` and the GitHub Release, publishes the image and
    attaches the install files to the release. Check that the `Image` jobs are green and that the release has the
-   four files; if a job failed, "Re-run failed jobs" (it replaces the files it had already attached).
+   four files; if a job failed, "Re-run failed jobs" (it replaces the files it had already attached), after reading
+   [When publishing fails](#when-publishing-fails).
 5. Bring the release commit back to `dev` with a pull request from `main` to `dev`, merged with a merge commit.
 
 The repository needs Settings → Actions → "Allow GitHub Actions to create and approve pull requests".
@@ -67,8 +68,32 @@ branch it publishes `sha-<short>`, and on a tag `vX.Y.Z` and `sha-<short>`, neve
 `image.yml` builds each architecture on its own native runner and pushes it with no tag. Before any tag exists, on
 both: the image is checked for secrets, installed from scratch with the compose, and upgraded from the previous
 release that has the install files (`deploy/smoke.sh`). The first release with these files has no previous one:
-the run says the upgrade test was skipped. A failed run can leave untagged versions in the package; they are
-harmless.
+the run says the upgrade test was skipped.
+
+**Do not delete untagged versions of the package.** GHCR lists as untagged the image of each architecture that the
+published tags point to, so deleting them breaks `vX.Y.Z`, `latest` and `sha-<short>`. A failed run also leaves
+untagged versions that no tag uses, and the list does not tell them apart.
+
+## When publishing fails
+
+- **A job of the release failed:** "Re-run failed jobs". But if a newer release already exists, do not re-run the
+  `publish` job of an older one: it moves `latest` back to the older version. If it happened, point `latest` at the
+  newer one again: `docker buildx imagetools create --tag ghcr.io/tejente/tejente:latest
+  ghcr.io/tejente/tejente:vX.Y.Z`, signed in to the registry with permission to write packages.
+- **`assets` fails because of a bug in the workflow:** a re-run uses the same workflow file, so attach the files by
+  hand, once `publish` is green. From a clean checkout, with `gh` signed in with permission to write to the
+  repository:
+
+  ```bash
+  git fetch origin --tags && git checkout vX.Y.Z
+  cd tejente
+  out="$(mktemp -d)"
+  deploy/release_assets.sh vX.Y.Z "$out"
+  (cd "$out" && sha256sum --check --strict SHA256SUMS)
+  gh release upload vX.Y.Z "$out/docker-compose.yml" "$out/Caddyfile" "$out/env.example" --clobber
+  # last: a release that has SHA256SUMS has every file
+  gh release upload vX.Y.Z "$out/SHA256SUMS" --clobber
+  ```
 
 ## When the repository opens: make the package public
 
