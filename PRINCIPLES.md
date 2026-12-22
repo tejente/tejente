@@ -12,8 +12,7 @@ connect with their person's identity; Tejente says where to look.
 ## 2. AI-first: the agent is the interface
 
 Who works is the agent, not a person at a screen. Everything, including
-administration, happens from each person's agent, today through MCP. The
-web only reads.
+administration, happens from each person's agent, today through MCP.
 
 ## 3. We do not copy data: we keep references
 

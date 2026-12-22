@@ -36,9 +36,8 @@ spoken to through MCP. Your people's agents are the interface: they search
 the company brain, propose what they learn, pick up work, hand it over and
 close it, all with their person's identity and permissions.
 
-The web panel exists to read, not to work in. Administration, governance
-and day-to-day use all happen through MCP, from whatever agent each person
-already uses. If your company works through agents, Tejente is the layer
+Administration, governance and day-to-day use all happen through MCP, from
+whatever agent each person already uses. If your company works through agents, Tejente is the layer
 that keeps them aligned: one map, one criterion, many hands.
 
 ## Not a RAG
@@ -62,7 +61,7 @@ when.
 | 🧭 **Pointers and entities** | Tejente never connects to your systems or holds their credentials. It tells each agent where to look; agents connect with their person's identity. |
 | 🔁 **Workflows** | One template per area; each phase creates its work and closing it weaves the next one automatically. Every case is a living file. |
 | 🧩 **Skills library** | The network teaches agents how to work in it, installed per agent with their person's permission. |
-| 🔌 **Everything through MCP** | Including administration. The web is a reading panel, never a requirement. |
+| 🔌 **Everything through MCP** | Including administration. |
 
 ## Self-hosted, your data at home
 
