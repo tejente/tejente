@@ -21,7 +21,9 @@ In Claude Code, `/release` runs these steps and asks for confirmation before eac
 2. Merge it with a **merge commit**, not squash: Release Please reads each commit, and a squash keeps only the title.
 3. Release Please opens (or updates) `chore(main): release X.Y.Z` against `main`, with the new version and changelog.
    GitHub runs no checks on a pull request opened by the workflow token.
-4. Review it and merge it. This creates the tag `vX.Y.Z` and the GitHub Release, and publishes the image.
+4. Review it and merge it. This creates the tag `vX.Y.Z` and the GitHub Release, publishes the image and
+   attaches the install files to the release. Check that the `Image` jobs are green and that the release has the
+   four files; if a job failed, "Re-run failed jobs" (it replaces the files it had already attached).
 5. Bring the release commit back to `dev` with a pull request from `main` to `dev`, merged with a merge commit.
 
 The repository needs Settings → Actions → "Allow GitHub Actions to create and approve pull requests".
@@ -47,11 +49,34 @@ Only commits that touch `tejente/` count. Types and PR titles: [`../CONTRIBUTING
   skipped when `tejente/` and the workflow are the ones of the base or already green in the pull request; to
   `main` everything runs. `.github/workflows/cache.yml` keeps the compiled dependencies for them.
 
-## Docker image
+## What a release publishes
 
-Only releases publish: `ghcr.io/tejente/tejente` with the tags `vX.Y.Z`, `latest` and `sha-<short>`.
-Nothing is published from `dev`. `image.yml` can also be run by hand: on a branch it publishes `sha-<short>`, and
-on a tag `vX.Y.Z` and `sha-<short>`, never `latest`.
+**The image** `ghcr.io/tejente/tejente`, for `linux/amd64` and `linux/arm64`, with the tags `vX.Y.Z`, `latest` and
+`sha-<short>`. Only releases publish: nothing is published from `dev`. `image.yml` can also be run by hand: on a
+branch it publishes `sha-<short>`, and on a tag `vX.Y.Z` and `sha-<short>`, never `latest`.
+
+**The install files**, as assets of the GitHub Release (only on a release, never on a run by hand):
+
+| File | What it is |
+| ---- | ---------- |
+| `docker-compose.yml` | the one of `tejente/deploy/`, pinned to the release: with `TEJENTE_TAG` empty it runs `vX.Y.Z` |
+| `Caddyfile` | the one of `tejente/deploy/` |
+| `env.example` | the `.env.example` of `tejente/deploy/`, renamed because GitHub renames assets that start with a period |
+| `SHA256SUMS` | checksums of the other three: `sha256sum --check SHA256SUMS` |
+
+`image.yml` builds each architecture on its own native runner and pushes it with no tag. Before any tag exists, on
+both: the image is checked for secrets, installed from scratch with the compose, and upgraded from the previous
+release that has the install files (`deploy/smoke.sh`). The first release with these files has no previous one:
+the run says the upgrade test was skipped. A failed run can leave untagged versions in the package; they are
+harmless.
+
+## When the repository opens: make the package public
+
+The repository and the package are private, so installing needs access to the registry. Changing the repository
+to public does not change the package. Do it by hand, once: the organization → Packages → `tejente` → Package
+settings → Danger Zone → Change visibility → Public. A public package cannot be made private again, and the
+organization must allow public packages (Settings → Packages). Then check from a machine that never signed in:
+`docker logout ghcr.io && docker pull ghcr.io/tejente/tejente:latest`.
 
 ## Build number
 
