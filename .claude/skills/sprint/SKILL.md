@@ -137,7 +137,9 @@ You act as the orchestrator; you do not implement code yourself.
   3. Merge it yourself:
      `gh pr merge <url> --squash --delete-branch --match-head-commit <sha>`.
      Do not use `--auto` (not available in this repository) nor `--admin`, and
-     never merge with a failed, pending or missing check.
+     never merge with a failed, pending or missing check. The Elixir jobs
+     `skipped` count as passed only if the `changes` check of that run passed:
+     that content was already green or is not tested (ADR-100).
 - If `auto_merge: false`, do the same `finish` commit, leave the PR ready and
   tell the user to review it.
 - Once the PR is merged: remove the worktree, update the base branch and tell

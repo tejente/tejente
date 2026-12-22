@@ -3127,3 +3127,37 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   it. A smaller output limit would bound it; a normal document of 200 pages is around 1 MB.
 - `pdftotext` differs between versions in spacing: tests do not depend on it.
 - Rolling the code back refuses PDFs again. No migration.
+
+## ADR-100: CI does not test the same content twice
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22, decided by Ricardo)
+- **Context:** Every push of a pull request ran every test. The last commit of a sprint only moves its file in
+  `docs/sprints/`, and in 10 pull requests of three days it repeated a suite that was green, 16 to 22 billed
+  minutes each time. The first run of each pull request also compiled every dependency in three jobs: GitHub
+  lets it read only its own caches and those of its base and default branches, where CI never ran.
+
+### Decision
+
+- **The content is the key.** What CI tests is the tree of `tejente/` and `elixir-ci.yml`, taken from the merge
+  commit (`scripts/ci_changes.sh`). The Elixir jobs are skipped when both are the ones of the base branch, or
+  when the same key is already green in the pull request. New code in the base gives another key.
+- **The marker is written only after `test`, `web-test` and `architecture` pass,** as a cache of the pull
+  request, which no other one can read.
+- **A pull request to `main` runs everything.**
+- **`automerge` spells out the results it accepts:** a skipped job is good only if `changes` passed and said
+  there was nothing to test.
+- **`cache.yml` compiles the dependencies on `dev`** when the lock changes, and twice a week so the cache does
+  not expire.
+
+### Discarded
+
+- Choosing the tests by the apps a change touches: `web` composes every context, so nearly every change needs its
+  tests; 4 of 32 pull requests would have saved about 70 seconds each.
+- A list of paths: it has to be kept up to date, and it does not see that a commit repeats green content.
+
+### Consequences
+
+- A test must not read files outside `tejente/`: a change there would not run it.
+- A flaky test that passed is not run again by the last commit.
+- A direct push to `dev` is still not tested; the next pull request that changes `tejente/` tests the result.
