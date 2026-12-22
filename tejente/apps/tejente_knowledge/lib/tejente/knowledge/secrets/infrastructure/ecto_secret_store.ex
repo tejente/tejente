@@ -217,19 +217,18 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
     :ok
   end
 
+  # ids are compared as bytes, as the other adapter does, whatever the collation of the database
   @impl true
-  def audit(reader, filter, limit) do
-    {where, params} =
-      case filter do
-        :all -> {"", []}
-        {:owner, owner} -> {"AND owner = $3", [owner]}
-      end
+  def audit(reader, filter, %{limit: limit, before: before}) do
+    {mine, params} = audit_filter(filter, 3)
+    {after_line, position} = audit_after(before, 3 + length(params))
 
     """
     SELECT id, secret_id, owner, action, actor, channel, recipient_email, subject, at
-    FROM knowledge.secret_audit WHERE network_id = $1 #{where} ORDER BY seq DESC LIMIT $2
+    FROM knowledge.secret_audit WHERE network_id = $1 #{mine} #{after_line}
+    ORDER BY at DESC, id COLLATE "C" DESC LIMIT $2
     """
-    |> Sql.rows([Sql.network(reader), limit | params])
+    |> Sql.rows([Sql.network(reader), limit] ++ params ++ position)
     |> Enum.map(fn [id, secret_id, owner, action, actor, channel, email, subject, at] ->
       %{
         id: id,
@@ -244,6 +243,27 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
       }
     end)
   end
+
+  @impl true
+  def audit_total(reader, filter) do
+    {mine, params} = audit_filter(filter, 2)
+
+    [[n]] =
+      Sql.rows(
+        "SELECT count(*) FROM knowledge.secret_audit WHERE network_id = $1 #{mine}",
+        [Sql.network(reader) | params]
+      )
+
+    n
+  end
+
+  defp audit_filter(:all, _n), do: {"", []}
+  defp audit_filter({:owner, owner}, n), do: {"AND owner = $#{n}", [owner]}
+
+  defp audit_after(nil, _n), do: {"", []}
+
+  defp audit_after({at, id}, n),
+    do: {~s|AND (at, id COLLATE "C") < ($#{n}, $#{n + 1})|, [at, id]}
 
   @impl true
   def count_audit(reader, secret_id, action) do

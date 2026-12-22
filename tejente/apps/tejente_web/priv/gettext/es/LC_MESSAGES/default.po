@@ -9362,3 +9362,13 @@ msgstr "por un agente"
 msgctxt "secret audit"
 msgid "by web"
 msgstr "por la web"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The link could not be created. What you typed is still here: check the list below and try again."
+msgstr "No se pudo crear el enlace. Lo que has escrito sigue aquí: revisa la lista de abajo y vuelve a intentarlo."
+
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This page has been open too long. Reload it and try again."
+msgstr "Esta página lleva demasiado tiempo abierta. Recárgala y vuelve a intentarlo."

@@ -70,8 +70,16 @@ defmodule Tejente.Knowledge.Secrets.Domain.SecretStore do
   @callback purge_pins(Tx.t(), before :: DateTime.t()) :: :ok
 
   @callback log(Tx.t(), entry()) :: :ok
-  @doc "Newest first: everything, or what hangs from the secrets of one sender."
-  @callback audit(Tx.reader(), :all | {:owner, String.t()}, limit :: pos_integer()) :: [entry()]
+  @typedoc "Whose lines: everything, or what hangs from the secrets of one sender."
+  @type filter :: :all | {:owner, String.t()}
+
+  @typedoc "A page of the audit: at most `limit` lines, those after the line at `{at, id}` when given."
+  @type page :: %{limit: pos_integer(), before: {DateTime.t(), id()} | nil}
+
+  @doc "Newest first, and by id among those of one instant, so a cursor loses and repeats none."
+  @callback audit(Tx.reader(), filter(), page()) :: [entry()]
+  @doc "How many lines there are for `filter`."
+  @callback audit_total(Tx.reader(), filter()) :: non_neg_integer()
   @doc "How many lines of `action` a secret has."
   @callback count_audit(Tx.reader(), secret_id :: id(), action :: atom()) :: non_neg_integer()
 end

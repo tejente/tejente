@@ -1035,7 +1035,7 @@ A **secret** is a short text a member sends to somebody, encrypted by the sender
 The server keeps the ciphertext and never the key. Module `secrets` of the knowledge context.
 
 - **OS1** *(implemented, SPRINT-090)* A new secret shall get a random token of 32 bytes; only its SHA-256 is stored. — `secrets › OS1 …`
-- **OS2** *(implemented, SPRINT-090)* A secret shall carry a text of at most 10 KB, a required one-line subject of at most 200 characters and a lifetime of 24 hours by default and at most 7 days. — `secrets › OS2 …`
+- **OS2** *(implemented, SPRINT-090)* A secret shall carry a text of at most 10 KB, a required one-line subject of at most 200 characters and 800 bytes and a lifetime of 24 hours by default and at most 7 days. — `secrets › OS2 …`
 - **OS3** *(implemented, SPRINT-090)* When the installation sends mail, the recipient's e-mail is required; when it does not, none is kept. A suspended network shall take no secret. — `secrets › OS3 …`
 - **OS4** *(implemented, SPRINT-090)* Opening a link shall show who sent it, the network, the subject and the dates, and shall not consume the secret. — `secrets › OS4 …`
 - **OS5** *(implemented, SPRINT-090)* The content shall be given once and deleted then. A used, expired, cancelled or unknown link, one of somebody who left and one of a suspended network shall answer the same. — `secrets › OS5 …`, `secrets web › OS5 …`, `contract › SecretStore …`
@@ -1045,7 +1045,7 @@ The server keeps the ciphertext and never the key. Module `secrets` of the knowl
 - **OS9** *(implemented, SPRINT-090)* The sender shall list their own secrets with their state and cancel a pending one; nobody else cancels it. — `secrets › OS9 …`
 - **OS10** *(implemented, SPRINT-090)* A periodic job shall destroy the content of expired secrets. — `secrets › OS10 …`
 - **OS11** *(implemented, SPRINT-090)* The audit shall record created, opened (at most 50 per secret), PIN failed, collected, cancelled and expired, with who, web or agent, recipient's e-mail, subject and time, never content, and shall survive the secret. — `secrets › OS11 …`
-- **OS12** *(implemented, SPRINT-090)* Each person shall see the audit of their own secrets, the network's administrator all of them, another network nothing. — `secrets › OS12 …`
+- **OS12** *(implemented, SPRINT-090)* Each person shall see the audit of their own secrets, the network's administrator all of them, another network nothing; every line shall be reachable, newest first, in pages with a cursor of time and id. — `secrets › OS12 …`
 - **OS13** *(implemented, SPRINT-090)* The browser shall encrypt with AES-256-GCM before sending, from fields no form can send; the key and the token travel after `#`. Without mail both screens shall say that whoever has the link can read it. — `secrets web › OS13 …`, `secrets crypto › OS13 …`
 - **OS14** *(implemented, SPRINT-090)* Every dead link shall get the same status and body from each public endpoint. — `secrets web › OS14 …`
 - **OS15** *(implemented, SPRINT-090)* The pickup shall be `no-store`, `no-referrer`, not indexed, protected against forged posts, with a content security policy that admits only this server, and without LiveView. — `secrets web › OS15 …`

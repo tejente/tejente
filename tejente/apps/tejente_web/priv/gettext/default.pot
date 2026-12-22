@@ -9362,3 +9362,13 @@ msgstr ""
 msgctxt "secret audit"
 msgid "by web"
 msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The link could not be created. What you typed is still here: check the list below and try again."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This page has been open too long. Reload it and try again."
+msgstr ""

@@ -133,3 +133,15 @@ Choices of the executor (narrowest and most reversible; ADR-103):
 - The six-digit code moved to `Tejente.Shared.SixDigitCode`; the accounts module delegates to it.
 - Verification (2026-12-22): every step of `scripts/verify.sh` green, run by hand with `TEJENTE_TEST_S3=off` (no S3 server
   on this machine; CI runs those tests).
+
+Fix round 1 (2026-12-22, after review of 9ec9a78):
+
+- The audit is read in pages of 20 with a cursor of time and id, so every line can be reached; the screen has the
+  "Show 20 more" of the other lists. The list of sent secrets had no limit, so nothing was cut there.
+- The screen keeps the typed secret and gives the button back when encrypting or sending fails, and resets the copy
+  label for each new link.
+- The subject is also limited to 800 bytes.
+- ADR-103 says the proxy must overwrite `x-forwarded-for`.
+- Simultaneous reveals and PIN attempts are tested on real Postgres connections.
+- A stale CSRF token on the pickup asks to reload, without saying anything about the link.
+- A second migration adds the indexes of the audit by time (the first one is not edited).

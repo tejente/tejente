@@ -25,6 +25,19 @@ const post = (path, body) =>
     body: JSON.stringify(body)
   })
 
+// What the server answered. A 403 that is not one of ours is a CSRF token that went stale: it says nothing
+// about the link.
+const answerOf = async response => {
+  const answer = await response.json().catch(error => {
+    if (response.status === 403) return {}
+    throw error
+  })
+  if (response.status === 403 && answer.error !== "invalid_pin") {
+    return {message: root.dataset.stale}
+  }
+  return answer
+}
+
 async function start() {
   const link = parseFragment(window.location.hash)
   if (!link) return stop(root.dataset.incomplete)
@@ -32,7 +45,7 @@ async function start() {
 
   const request = {network: link.network, token: link.token}
   const opened = await post("/s/open", request)
-  if (!opened.ok) return stop((await opened.json()).message)
+  if (!opened.ok) return stop((await answerOf(opened)).message)
 
   // rendered and escaped by the server
   root.innerHTML = await opened.text()
@@ -49,7 +62,7 @@ async function start() {
     sendPin.addEventListener("click", async () => {
       sendPin.disabled = true
       try {
-        say((await (await post("/s/pin", request)).json()).message)
+        say((await answerOf(await post("/s/pin", request))).message)
       } catch (_error) {
         say(root.dataset.failed)
       }
@@ -65,7 +78,7 @@ async function start() {
     let response, answer
     try {
       response = await post("/s/reveal", pin ? {...request, pin: pin.value} : request)
-      answer = await response.json()
+      answer = await answerOf(response)
     } catch (_error) {
       reveal.disabled = false
       return say(root.dataset.failed)

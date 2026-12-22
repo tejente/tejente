@@ -12,6 +12,7 @@ export const SecretSend = {
     const result = find("[data-role=result]")
     const link = find("#secret-link")
     const copy = find("[data-action=copy]")
+    const copyLabel = copy.textContent
 
     const fail = message => {
       error.textContent = message
@@ -33,30 +34,35 @@ export const SecretSend = {
 
       fail("")
       button.disabled = true
-      const network = root.dataset.network
-      const sealed = await encryptSecret(secret, network)
-      const email = find("#secret-email")
 
-      this.pushEvent(
-        "create",
-        {
+      // what was typed stays until the server has confirmed it
+      let sealed, reply
+      const network = root.dataset.network
+      const email = find("#secret-email")
+      try {
+        sealed = await encryptSecret(secret, network)
+        // rejected when disconnected, refused or unanswered
+        reply = await this.pushEvent("create", {
           subject,
           ciphertext: sealed.ciphertext,
           iv: sealed.iv,
           ttl: find("#secret-ttl").value,
           email: email ? email.value : ""
-        },
-        reply => {
-          button.disabled = false
-          if (!reply.ok) return fail(reply.message)
+        })
+      } catch (_error) {
+        reply = null
+      }
 
-          link.textContent = buildLink(window.location.origin, network, reply.token, sealed.key)
-          result.hidden = false
-          text.value = ""
-          find("#secret-subject").value = ""
-          if (email) email.value = ""
-        }
-      )
+      button.disabled = false
+      if (!reply || !reply.ok) return fail((reply && reply.message) || root.dataset.failed)
+
+      link.textContent = buildLink(window.location.origin, network, reply.token, sealed.key)
+      // the clipboard may still hold the previous link
+      copy.textContent = copyLabel
+      result.hidden = false
+      text.value = ""
+      find("#secret-subject").value = ""
+      if (email) email.value = ""
     })
 
     copy.addEventListener("click", () => {

@@ -71,7 +71,7 @@ defmodule Tejente.Knowledge.SecretsTest do
     do: Env.update(env, &%{&1 | clock: DateTime.add(&1.clock, seconds, :second)})
 
   defp actions(d, actor \\ "marta") do
-    {:ok, entries} = AuditLog.run(d, actor)
+    {:ok, %{entries: entries}} = AuditLog.run(d, actor, %{limit: 100})
     entries |> Enum.map(& &1.action) |> Enum.reverse()
   end
 
@@ -133,6 +133,18 @@ defmodule Tejente.Knowledge.SecretsTest do
     test "OS3 is refused in a suspended network", %{d: d, env: env} do
       Env.update(env, &put_in(&1, [:networks, "acme", :status], :suspended))
       assert code(create(d)) == :network_suspended
+    end
+  end
+
+  describe "subject" do
+    test "OS2 the subject is also limited to 800 bytes, whatever its marks add up to", %{d: d} do
+      # 200 graphemes, each a letter under a pile of combining marks
+      piled = String.duplicate("e" <> String.duplicate("\u0301", 20), 200)
+      assert String.length(piled) == 200
+      assert code(create(d, "ana", %{subject: piled})) == :invalid_input
+
+      assert {:ok, _} = create(d, "ana", %{subject: String.duplicate("\u{1F511}", 200)})
+      assert {:ok, _} = create(d, "ana", %{subject: String.duplicate("ñ", 200)})
     end
   end
 
@@ -348,12 +360,18 @@ defmodule Tejente.Knowledge.SecretsTest do
       env: env
     } do
       %{token: token, secret_id: id} = mailed(d)
+      advance(env, 1)
       {:ok, _} = Open.run(d, %{token: token})
       pin = pin(d, token)
+      advance(env, 1)
       reveal(d, token, wrong(pin))
+      advance(env, 1)
       {:ok, _} = reveal(d, token, pin)
+      advance(env, 1)
       %{secret_id: cancelled} = created(d)
+      advance(env, 1)
       {:ok, _} = Cancel.run(d, "ana", %{secret_id: cancelled})
+      advance(env, 1)
       created(d, "ana", %{ttl_seconds: 60})
       advance(env, 61)
       {:ok, _} = ExpireSecrets.run(d)
@@ -370,7 +388,7 @@ defmodule Tejente.Knowledge.SecretsTest do
                  :expired
                ]
 
-      {:ok, entries} = AuditLog.run(d, "ana")
+      {:ok, %{entries: entries}} = AuditLog.run(d, "ana", %{limit: 100})
       mine = Enum.filter(entries, &(&1.secret_id == id))
 
       for entry <- mine do
@@ -396,7 +414,7 @@ defmodule Tejente.Knowledge.SecretsTest do
       created(d, "pedro")
 
       owners = fn actor ->
-        {:ok, entries} = AuditLog.run(d, actor)
+        {:ok, %{entries: entries}} = AuditLog.run(d, actor)
         entries |> Enum.map(& &1.owner) |> Enum.sort()
       end
 
@@ -407,8 +425,37 @@ defmodule Tejente.Knowledge.SecretsTest do
 
       Env.add_network(env, "globex", %{areas: [], actors: Fixture.actors()})
       other = %{d | scope: Tejente.Knowledge.Shared.Domain.Scope.new("globex", env)}
-      assert {:ok, []} = AuditLog.run(other, "marta")
+      assert {:ok, %{entries: [], total: 0}} = AuditLog.run(other, "marta")
       assert {:ok, []} = ListSecrets.run(other, "ana")
+    end
+
+    test "OS12 every line is reached page by page, with the same visibility on each", %{d: d} do
+      # one instant for all of them: the cursor tells them apart by id
+      %{token: mine} = created(d, "ana")
+      %{token: other} = created(d, "pedro")
+      for _ <- 1..7, do: {:ok, _} = Open.run(d, %{token: mine})
+      for _ <- 1..7, do: {:ok, _} = Open.run(d, %{token: other})
+
+      walk = fn walk, actor, cursor, seen ->
+        {:ok, page} = AuditLog.run(d, actor, %{limit: 3, cursor: cursor})
+        assert length(page.entries) <= 3
+        seen = seen ++ page.entries
+
+        if page.next_cursor,
+          do: walk.(walk, actor, page.next_cursor, seen),
+          else: {seen, page.total}
+      end
+
+      for {actor, owners, total} <- [{"ana", ["ana"], 8}, {"marta", ["ana", "pedro"], 16}] do
+        {seen, ^total} = walk.(walk, actor, nil, [])
+        assert length(seen) == total
+        assert seen |> Enum.map(& &1.id) |> Enum.uniq() |> length() == total
+        assert seen |> Enum.map(& &1.owner) |> Enum.uniq() |> Enum.sort() == owners
+        assert Enum.count(seen, &(&1.action == :created)) == length(owners)
+      end
+
+      assert code(AuditLog.run(d, "ana", %{cursor: "nonsense"})) == :invalid_cursor
+      assert code(AuditLog.run(d, "ana", %{limit: 101})) == :invalid_input
     end
 
     test "OS11 an opened link is recorded at most 50 times", %{d: d} do

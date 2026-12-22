@@ -411,6 +411,37 @@ defmodule TejenteWeb.SecretsTest do
     refute none =~ "from root"
   end
 
+  test "OS19 a line older than the first page is reached by its sender and by the administrator",
+       %{conn: conn} do
+    admin = AuthHelpers.create_user()
+    McpHelpers.add_member(@network, admin, "root", [], true)
+
+    session = fn user ->
+      Phoenix.ConnTest.init_test_session(build_conn(), %{"user_token" => user.token})
+    end
+
+    %{token: mine} = send_secret(conn, %{"subject" => "the oldest of ana"})
+    %{token: other} = send_secret(session.(admin), %{"subject" => "from root"})
+    for _ <- 1..25, do: assert(open(mine).status == 200)
+    for _ <- 1..25, do: assert(open(other).status == 200)
+
+    for {conn, total, sees_root?} <- [{conn, 26, false}, {session.(admin), 52, true}] do
+      {:ok, view, _html} = live(conn, "/n/#{@network}/secrets")
+      audit = fn -> view |> element("#secret-audit") |> render() |> text_of() end
+      refute audit.() =~ "Creado"
+
+      for _ <- 1..3, has_element?(view, "#secret-audit-more") do
+        view |> element("#secret-audit-more") |> render_click()
+      end
+
+      shown = audit.()
+      assert shown =~ "Creado · the oldest of ana" or shown =~ ~r/Creado\s*·\s*the oldest of ana/
+      assert shown =~ "from root" == sees_root?
+      assert render(view) =~ "de #{total}"
+      refute has_element?(view, "#secret-audit-more")
+    end
+  end
+
   test "OS20 the sender cancels a pending secret from the list", %{conn: conn} do
     %{token: token, view: view} = send_secret(conn)
     html = render(view)

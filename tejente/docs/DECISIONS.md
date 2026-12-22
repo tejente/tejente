@@ -3299,6 +3299,7 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - Without mail there is no second factor: whoever has the link reads it. Both screens say so.
 - The link is shown once; neither the sender nor the server can show it again.
 - PIN limits are counted per network, not per instance. The IP limit reads `x-forwarded-for`, so it holds only
-  behind a proxy that writes it.
+  behind a proxy that **overwrites** that header with the address it sees; one that appends to what the client
+  sent leaves the client's value first, and the limit can be dodged.
 - Expired secrets of a suspended network are destroyed when it is resumed (the scheduler runs on active ones).
 - Somebody with the link can ask for PINs until the limits, which mails the recipient.

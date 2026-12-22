@@ -11,6 +11,8 @@ defmodule Tejente.Knowledge.Secrets.Domain.Secret do
   @tag_bytes 16
   @iv_bytes 12
   @max_subject 200
+  # characters are counted as a person sees them, and one can carry any number of combining marks
+  @max_subject_bytes 800
   @max_email 254
   @default_ttl 86_400
   @min_ttl 60
@@ -93,7 +95,8 @@ defmodule Tejente.Knowledge.Secrets.Domain.Secret do
   defp subject(value) when is_binary(value) do
     with true <- String.valid?(value),
          line = value |> String.replace(~r/[\p{C}\s]+/u, " ") |> String.trim(),
-         true <- line != "" and String.length(line) <= @max_subject do
+         true <- line != "" and byte_size(line) <= @max_subject_bytes,
+         true <- String.length(line) <= @max_subject do
       {:ok, line}
     else
       _ -> invalid("The subject is required and takes at most #{@max_subject} characters")

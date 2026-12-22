@@ -158,23 +158,39 @@ defmodule Tejente.Knowledge.Test.Contracts.SecretStoreContract do
           assert count.(:secret, "gone", 0) == 0
         end
 
+        defp audit_page(limit, before \\ nil), do: %{limit: limit, before: before}
+
         test "OS12 gives the audit newest first, all or of one sender, and of its network only" do
           a = adapters()
+          later = %{audit_entry("a0", "ana", "s1", :opened) | at: secret_at(1)}
 
+          # not written in the order they are read
           write(a, fn tx ->
-            :ok = a.d.secrets.log(tx, audit_entry("a1", "ana", "s1", :created))
             :ok = a.d.secrets.log(tx, audit_entry("a2", "marta", "s2", :created))
+            :ok = a.d.secrets.log(tx, later)
+            :ok = a.d.secrets.log(tx, audit_entry("a1", "ana", "s1", :created))
             :ok = a.d.secrets.log(tx, audit_entry("a3", "ana", "s1", :opened))
           end)
 
-          assert a.d.secrets.audit(a.d.scope, :all, 10) |> ids() == ~w(a3 a2 a1)
-          assert a.d.secrets.audit(a.d.scope, {:owner, "ana"}, 10) |> ids() == ~w(a3 a1)
-          assert a.d.secrets.audit(a.d.scope, :all, 1) |> ids() == ~w(a3)
-          assert a.d.secrets.count_audit(a.d.scope, "s1", :opened) == 1
+          read = &(a.d.secrets.audit(a.d.scope, &1, &2) |> ids())
+          assert read.(:all, audit_page(10)) == ~w(a0 a3 a2 a1)
+          assert read.({:owner, "ana"}, audit_page(10)) == ~w(a0 a3 a1)
+          assert read.(:all, audit_page(2)) == ~w(a0 a3)
+
+          # after a line of the same instant: neither lost nor repeated
+          assert read.(:all, audit_page(2, {secret_at(0), "a3"})) == ~w(a2 a1)
+          assert read.({:owner, "ana"}, audit_page(10, {secret_at(0), "a3"})) == ~w(a1)
+          assert read.(:all, audit_page(10, {secret_at(1), "a0"})) == ~w(a3 a2 a1)
+          assert read.(:all, audit_page(10, {secret_at(0), "a1"})) == []
+
+          assert a.d.secrets.audit_total(a.d.scope, :all) == 4
+          assert a.d.secrets.audit_total(a.d.scope, {:owner, "ana"}) == 3
+          assert a.d.secrets.count_audit(a.d.scope, "s1", :opened) == 2
           assert a.d.secrets.count_audit(a.d.scope, "s1", :collected) == 0
 
           other = other_scope(a)
-          assert a.d.secrets.audit(other, :all, 10) == []
+          assert a.d.secrets.audit(other, :all, audit_page(10)) == []
+          assert a.d.secrets.audit_total(other, :all) == 0
           assert a.d.secrets.get(other, "s1") == nil
           assert a.d.secrets.list(other, "ana") == []
         end

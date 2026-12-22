@@ -14,11 +14,14 @@ defmodule TejenteWeb.SecretsLive do
   alias Tejente.Shared.Actor
   alias TejenteWeb.{Cajetin, Format, Mail, Net}
 
+  # the page of the audit, as the other lists
+  @page 20
+
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: gettext("Secrets"), mail?: Mail.enabled?())
+     |> assign(page_title: gettext("Secrets"), mail?: Mail.enabled?(), audit: [])
      |> load()}
   end
 
@@ -50,15 +53,35 @@ defmodule TejenteWeb.SecretsLive do
     end
   end
 
+  def handle_event("more", _params, socket),
+    do: {:noreply, load(socket, length(socket.assigns.audit) + @page)}
+
   @impl true
   def handle_info({:network_changed, _network}, socket), do: {:noreply, load(socket)}
   def handle_info(_message, socket), do: {:noreply, socket}
 
-  defp load(socket) do
-    %{deps: deps, member: %{id: me}} = socket.assigns
+  # The audit is read again from the first page up to the number shown, so what changed meanwhile is never
+  # repeated or lost.
+  defp load(socket, want \\ nil) do
+    %{deps: deps, member: %{id: me}, audit: shown} = socket.assigns
     {:ok, secrets} = ListSecrets.run(deps, me)
-    {:ok, audit} = AuditLog.run(deps, me)
-    assign(socket, secrets: secrets, audit: audit)
+    page = audit_pages(deps, me, want || max(length(shown), @page))
+
+    assign(socket,
+      secrets: secrets,
+      audit: page.entries,
+      audit_total: page.total,
+      audit_cursor: page.next_cursor
+    )
+  end
+
+  defp audit_pages(deps, me, want, cursor \\ nil, shown \\ []) do
+    {:ok, page} = AuditLog.run(deps, me, %{limit: @page, cursor: cursor})
+    entries = shown ++ page.entries
+
+    if page.next_cursor && length(entries) < want,
+      do: audit_pages(deps, me, want, page.next_cursor, entries),
+      else: %{page | entries: entries}
   end
 
   defp decode(value) when is_binary(value) do
@@ -152,6 +175,11 @@ defmodule TejenteWeb.SecretsLive do
             )
           }
           data-copied={gettext("Copied")}
+          data-failed={
+            gettext(
+              "The link could not be created. What you typed is still here: check the list below and try again."
+            )
+          }
         >
           <div class="cj-field">
             <label for="secret-text">{gettext("Secret")}</label>
@@ -260,6 +288,13 @@ defmodule TejenteWeb.SecretsLive do
           <div class="cj-key-meta">{Format.datetime(entry.at)}</div>
         </div>
       </section>
+      <Cajetin.more_button
+        :if={@audit != []}
+        id="secret-audit-more"
+        shown={length(@audit)}
+        total={@audit_total}
+        more={@audit_cursor != nil}
+      />
     </Layouts.net>
     """
   end

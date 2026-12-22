@@ -1867,11 +1867,21 @@ defmodule Tejente.Knowledge.Test.InMemory.SecretStore do
   def log(tx, entry), do: Env.update_db(tx, &%{&1 | secret_audit: [entry | &1.secret_audit]})
 
   @impl true
-  def audit(r, filter, limit) do
-    Env.db(r).secret_audit
-    |> Enum.filter(fn e -> filter == :all or filter == {:owner, e.owner} end)
+  def audit(r, filter, %{limit: limit, before: before}) do
+    lines(r, filter)
+    |> Enum.filter(&(before == nil or position(&1) < position(before)))
+    |> Enum.sort_by(&position/1, :desc)
     |> Enum.take(limit)
   end
+
+  @impl true
+  def audit_total(r, filter), do: length(lines(r, filter))
+
+  defp lines(r, filter),
+    do: Enum.filter(Env.db(r).secret_audit, &(filter == :all or filter == {:owner, &1.owner}))
+
+  defp position({at, id}), do: {DateTime.to_unix(at, :microsecond), id}
+  defp position(line), do: position({line.at, line.id})
 
   @impl true
   def count_audit(r, secret_id, action),
