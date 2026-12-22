@@ -3467,3 +3467,68 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - A release whose image fails has no tag and no files until the failed jobs are run again.
 - The first release with files has no upgrade test, and attaching them is only proven by that release.
 
+## ADR-108: A disk vault is copied to S3, and what counts as shredded is what the records say
+
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-089. Builds on ADR-102 and ADR-105
+- **Context:** A server with its files on disk has to move them to S3 without handling them by hand, keep
+  working meanwhile, and in the end remove the local copy. The disk vault removes both files when it shreds: it
+  leaves nothing, so a missing file looks the same as a directory that is not mounted. And the S3 vault kept no
+  trace of what it had shredded, so a second copy would bring it back.
+
+### Decision
+
+- **Two commands of the release**, run with `eval`: a copy that can be repeated and a removal that needs
+  `confirm: true`. One lock of the session in Postgres lets one run at a time.
+- **Copy the bytes, verify, then record.** The object is what is on disk and the wrapped key is the same. It is
+  announced in `vault_deletions` before it is sent, read back and opened, and recorded under the vault lock a
+  retirement takes, so an interruption leaves no record without a verified object and no object for ever.
+- **Shredded means what the records say.** Nothing points at the content (the rule of a retirement,
+  `CustodyEnd`) and either a retired document had it or S3 shredded it (`vault_shredded`, the ref alone). The
+  absence of a file is required too, and is never enough. A mark left behind loses against anything that points
+  at the content, so returning to disk and depositing again cannot lose it.
+- **`vault_files.origin`** says `disk` for what the copy brought. Any store on S3 clears it, and so does the
+  removal before it deletes. Only rows that have it are removed because the disk shredded them.
+- **The removal is all or nothing** in what it checks: every file is read back from S3 first, and one that is
+  not safe stops it. It deletes by name, in the folders of live networks only, following no link.
+- **Then it deletes ref by ref, looking again.** Checking takes long. Under the vault lock of the network,
+  which the record and the retirement of a document take, the files must be the ones seen (inode, size, time,
+  the record byte by byte) and the reason must still hold: the same object key in S3, or still shredded, or
+  still held by nothing. The object is not downloaded again. A deposit on disk writes its files without that
+  lock, so record and content are first renamed aside, looked at once more, and deleted only if nothing was
+  written under their names; else they are put back. `DiskVault` writes back a content its record has lost.
+- **Just written is kept:** a content without its key, a temporary file, or any file of a content that goes as
+  shredded, younger than an hour.
+- **A removal that stops is recovered.** What is set aside has a name of its own (`.…aside-…`), apart from the
+  temporary files of a write. The next copy or removal puts a pair back when the record opens the content and
+  the records do not say it was shredded, by a hard link, which never writes over a file; what cannot be put
+  back counts as the file it was (verified in S3 before it is deleted, or a block) and is named. S3 forgets that
+  a file is the disk's only once it is set aside, and before it is deleted.
+- **A directory of another database is refused:** folders of files and none of a known network.
+- **Folders of deleted and unknown networks are reported and left**, not copied and not a failure: removing
+  them is not part of moving a vault, and with a wrong database every folder is unknown and nothing is touched.
+  Parts of unfinished uploads are left too.
+
+Rejected: marker files in the vault directory to recognise it (they write into the disk vault, and a restored
+backup carries them anyway); trusting the record of a file as proof that S3 has it; refusing the whole removal
+for a folder of a deleted network.
+
+### Consequences
+
+- A file removed from the disk by hand, or lost, stays in S3 and is reported.
+- A shred the records cannot show (a content stored with no document whose import produced nothing) may stay
+  in S3; the opposite error, removing something held, needs the records to be wrong.
+- The copy skips what is recorded without reading it again: an object damaged later is found by the removal,
+  which then refuses; `docs/FILE_UPLOADS.md` has the repair.
+- A server still on disk cannot be told from the command: the guide says to remove the local copy only once
+  every server is on S3.
+- What is left of the window with a server on disk. The vault lock does not cover a store: it runs from
+  `DiskVault.put` to the commit of the record, which in `ingest` and `propose` is the only store (`Deposit` and
+  `CompleteUpload` store again after they record, which writes the content back). While it is uncommitted
+  nothing says the content is held. A file that would go as shredded is kept for an hour after it was written,
+  which covers that time; one that goes as stored in S3 does not need it while S3 keeps it, but a retirement on
+  another server that is on S3 can then remove it before the import commits. Besides, a store that read the
+  record before it was renamed and writes it after the last look leaves a record without content. In those
+  cases the only copy of a needed content can be lost, and the file has to be sent again. With every server on
+  S3 nothing writes on disk and none of them happens.
+- A release from before this one that serves S3 leaves no mark; the retired documents still keep their content
+  out of the copy.

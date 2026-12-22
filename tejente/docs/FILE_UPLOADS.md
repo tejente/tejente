@@ -144,7 +144,7 @@ bucket receives only ciphertext; the key of each file is in the database.
   download four blocks (4 MiB), whatever `S` is. Theoretical, not measured.
 - Objects of retired or expired files are removed by a job that runs every `TEJENTE_JOBS_INTERVAL` seconds (0
   turns it off in that node: at least one node must run it).
-- Switching an existing server does not copy its files.
+- Switching an existing server does not copy its files by itself: see "Moving a disk vault to S3" below.
 - Parts nobody completes are removed from the bucket after the life of their link; when S3 does not answer,
   requests are refused with `vault_unavailable` and may be tried again.
 
@@ -176,6 +176,171 @@ COMMIT;
 This covers files. Other things each server still keeps to itself (screens that do not refresh, webhooks of MCP
 events delivered more than once, limits counted per server) are not solved: see the list of SPRINT-088 before
 running more than one.
+
+## Moving a disk vault to S3
+
+Two commands of the release (ADR-108) copy the files of a disk vault to the bucket and then remove the local
+copy. The server may keep running while the first one works. They are run with `bin/tejente eval` (in the
+image, `/app/bin/tejente`), with the same environment as the server; they start no web server. Only one of them
+runs at a time on a database: a second one says so and stops.
+
+**Before.** Back up the database, the vault directory and `TEJENTE_VAULT_KEY`. Create the bucket and add the
+`TEJENTE_S3_*` variables to the environment of the server; it ignores them while it is on disk.
+
+**1. Copy, with the server still on disk.** The variable in front says S3 to this command only:
+
+```bash
+TEJENTE_VAULT_BACKEND=s3 /app/bin/tejente eval 'TejenteWeb.Release.copy_vault_to_s3()'
+```
+
+Each file goes as it is (the same ciphertext, wrapped key, format and retention), is read back from the bucket
+and opened, and is recorded only if its sha256 is that of its ref. It can be stopped and run again: what is
+recorded is skipped. It ends with counts and the refs that failed; the status is 1 when something failed.
+
+**Before switching, see to the imports.** An import that is waiting reads its file from the vault. After the
+switch, a file not copied yet is not there: the import fails and, after three attempts (`max_import_attempts`),
+stays failed and is not tried again; the file has to be sent again. Either wait until no import is pending
+(`list_imports`) and run step 1 once more just before switching, or switch with `TEJENTE_JOBS_INTERVAL=0`, which
+stops every periodic job of the server (imports, notices, expiries), and restore it with another restart after
+step 3.
+
+**2. Switch.** Set `TEJENTE_VAULT_BACKEND=s3` in the environment of the server and restart it (with several
+servers, all of them: stop every old one first). Keep `TEJENTE_VAULT_DIR`, the commands read it.
+
+**3. Copy again**, now without the variable in front:
+
+```bash
+/app/bin/tejente eval 'TejenteWeb.Release.copy_vault_to_s3()'
+```
+
+It copies what was deposited on disk since step 1 (until this run ends, those files cannot be downloaded) and
+removes from S3 what step 1 brought and was retired or expired on disk since. It never removes what was stored
+on S3, and it brings back nothing retired on S3.
+
+**4. Check.** `failed: 0` in the last run, download some documents, and see what the removal would delete:
+
+```bash
+/app/bin/tejente eval 'TejenteWeb.Release.remove_local_vault(dry_run: true)'
+```
+
+A file of a content retired less than an hour ago is listed as failed and the status is 1, although nothing is
+wrong: wait an hour and look again.
+
+**5. Remove the local copy.** It cannot be undone.
+
+> **Every server must already be on S3 before you run this.** If any server is still on disk while it runs, a
+> file sent to that server at that moment can be lost for good: nobody can bring it back, it has to be sent
+> again. The command cannot tell what a server is serving from, so check it yourself. Never put the variable of
+> step 1 in front of it.
+
+```bash
+/app/bin/tejente eval 'TejenteWeb.Release.remove_local_vault(confirm: true)'
+```
+
+It first reads back from S3 every file of the local copy, and then looks at each one again right before
+deleting it: one whose files or records changed meanwhile is kept and reported, as is a content without its
+record, a temporary file, or a file of a retired content, written less than an hour ago. Either ends the command
+with status 1: run it again. If one is neither verified there nor shredded, or
+something shredded on disk is still in S3, it deletes **nothing** and names it. It deletes only the files of the
+vault (by their names) inside the folders of the networks of the database, follows no link, and leaves the
+directory, the folders and anything else. It can be run again. Once it is done `TEJENTE_VAULT_DIR` may be unset.
+
+### If the removal stopped half way
+
+Before it deletes a file, the removal renames it to a hidden name in the same folder:
+`.vault_<sha>.json.aside-<12 characters>` (the record, which holds the key) and
+`.vault_<sha>.bin.aside-<12 characters>` (the content). If the process stops there (the machine goes away, the
+container is killed), those hidden files may be **the only copy** of the file. **Do not delete them.**
+
+Run the copy, or the removal again: both first put the pair back (`put back after a removal that stopped half
+way`) when the record opens the content and the content was not retired, and never over a file that is there.
+What they cannot put back they name in their messages. To put it back by hand (for example on a file system
+without hard links, where the commands cannot):
+
+```bash
+cd "$TEJENTE_VAULT_DIR/<network>"
+ls -a | grep aside-
+# the content first, then the record; -n never writes over a file that is there
+mv -n .vault_<sha>.bin.aside-<characters> vault_<sha>.bin
+mv -n .vault_<sha>.json.aside-<characters> vault_<sha>.json
+```
+
+Before running either command, check that **both** plain names are free: moving only one of them would put an old
+record beside a newer content. If a name is already taken, leave the hidden files where they are, check with the one-liner below that the pair
+with the plain names opens, and only then decide about the hidden one. With only one hidden file of a ref, its
+partner is the file with the plain name, or it was already deleted: then the file is in the bucket, or had been
+retired. Run the copy and the removal again in any case and read what they say.
+
+### What the commands report and leave
+
+- **None of the folders is of a network of this database**: both commands stop without doing anything.
+  `DATABASE_URL` and `TEJENTE_VAULT_DIR` are not those of the same server.
+- **Recorded by an earlier run, not read again** (`copy`): those files are skipped. The dry run of the removal
+  reads every one of them.
+- **Folders of deleted networks, or of networks this database does not have**, are neither copied nor removed.
+  A deleted network may have left its files on disk: remove its folder by hand.
+- **Parts of uploads that were not completed** (`<network>/.stage/`) are not copied and not removed: send those
+  files again, and remove the folders by hand.
+- **Gone from the disk but not shredded** (`copy`): the file is not on disk and no record says it was retired.
+  It stays in S3. Look at why the file is missing.
+- **A network folder that is not there or cannot be read** while files were copied from it: nothing of it is
+  removed from S3. A directory that is not mounted is never read as "everything was shredded".
+- **A file that fails** (`copy`) is named with the reason: a damaged record or content on disk, or what S3
+  answered. Fix it (for a damaged file, restore it from the backup) and run the copy again. A file nothing can
+  restore blocks the removal; decide about it by hand.
+- **`its key does not open with TEJENTE_VAULT_KEY`**: the command does not have the key of the server, or
+  the record was written with another. Nothing is wrong with the file: give the command the right key. **Do
+  not delete any record.**
+- **An object lost or damaged in the bucket** after it was recorded: the copy skips what is recorded, and the
+  removal refuses it. The record holds the only key S3 has of that object, so first make sure that it is the
+  object that is wrong:
+
+  1. The command has the `TEJENTE_VAULT_KEY`, `TEJENTE_S3_BUCKET`, `TEJENTE_S3_PREFIX` and
+     `TEJENTE_S3_ENDPOINT` of the server. A wrong bucket or prefix looks like a lost object.
+  2. The removal said `what the bucket holds does not open with the content of its ref`, or `S3 answered 404`.
+     Never do this for `S3 could not be reached`, for another answer of S3 (a `403`, a `500`) or for the key.
+  3. The local file is still good: this prints a sha256 that must be that of the ref (`vault_<sha256>`).
+
+     ```bash
+     /app/bin/tejente eval 'alias Tejente.Knowledge.Shared.{Domain.Scope, Infrastructure.DiskVault}
+       DiskVault.open(Scope.new("<network>"), "<ref>").stream
+       |> Enum.reduce(:crypto.hash_init(:sha256), &:crypto.hash_update(&2, &1))
+       |> :crypto.hash_final() |> Base.encode16(case: :lower) |> IO.puts()'
+     ```
+
+  Only then delete the record of that ref and run the copy again. S3 may keep a longer retention than the
+  local file (a document stored again on S3 extends it): note `retain_until` and put it back afterwards.
+
+  ```sql
+  BEGIN;
+  SELECT set_config('app.network_id', '<network>', true);
+  SELECT retain_until FROM knowledge.vault_files WHERE network_id = '<network>' AND ref = '<ref>';
+  DELETE FROM knowledge.vault_files WHERE network_id = '<network>' AND ref = '<ref>';
+  COMMIT;
+  -- after the copy, when retain_until was not empty:
+  BEGIN;
+  SELECT set_config('app.network_id', '<network>', true);
+  UPDATE knowledge.vault_files SET retain_until = GREATEST(retain_until, '<noted>')
+   WHERE network_id = '<network>' AND ref = '<ref>';
+  COMMIT;
+  ```
+
+  The old object stays in the bucket with no record, which does no harm.
+- A copy stopped half way may leave one object in the bucket; the job of a server on S3, or a later copy,
+  removes it an hour or more later.
+- Cost: the copy reads each file back once, and the removal reads all of them again. A file stored whole (up
+  to the part size) is held whole in memory while it is checked; a file in blocks, 4 MiB at a time.
+
+### After the move
+
+- **Going back to `disk`** does not bring files back from S3. What was stored on S3 is not on disk, and after
+  step 5 nothing is: those documents cannot be downloaded until the server is on S3 again. There is no copy
+  from S3 to disk.
+- **Until step 5 the local copy still holds the keys** of documents retired or expired after the switch: retiring
+  on S3 does not touch the disk. The removal takes them.
+- **Backups.** With S3 the backup of the files is that of the bucket, by the means of its provider or yours.
+  Keep it together with the database (it has the keys) and `TEJENTE_VAULT_KEY`: any one of the three without the
+  others restores nothing.
 
 ## Compatibility
 

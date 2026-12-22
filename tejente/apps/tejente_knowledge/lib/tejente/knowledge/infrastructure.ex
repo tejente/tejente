@@ -4,6 +4,7 @@ defmodule Tejente.Knowledge.Infrastructure do
     top_level?: true,
     deps: [
       Tejente.Knowledge.Shared.Domain,
+      Tejente.Knowledge.Shared.Application,
       Tejente.Knowledge.Shared.Infrastructure,
       Tejente.Knowledge.Claims.Application,
       Tejente.Knowledge.Secrets.Application,
