@@ -6,6 +6,7 @@ defmodule Tejente.Knowledge.IngestPdfTest do
 
   import Tejente.Knowledge.Test.Fixture
 
+  alias Tejente.Knowledge.Test.InMemory.Env
   alias Tejente.Knowledge.History.Application.ListActivity
   alias Tejente.Knowledge.Ingest.Application.{Ingest, ListImports, RunImports}
   alias Tejente.Knowledge.Shared.Domain.TargetKind
@@ -179,6 +180,28 @@ defmodule Tejente.Knowledge.IngestPdfTest do
     assert {job.status, job.attempts} == {:failed, 3}
     assert [summary] = notices(w, "marta")
     assert summary =~ "The server is reading other documents"
+  end
+
+  test "IN20 a scan whose sender is gone fails after one run and does not stop the queue" do
+    w = world()
+    {:ok, %{job_id: scan}} = send_file(w, pdf("scan"))
+
+    {:ok, %{job_id: next}} =
+      Ingest.run(w.d, "pedro", %{
+        request_id: req(),
+        area: "projects",
+        source: %{location: "drive://two", file: pdf("two-pages")}
+      })
+
+    Env.update_net(w.d.scope, &Map.update!(&1, :actors, fn a -> Map.delete(a, "marta") end))
+
+    assert {:ok, %{failed: [^scan], finished: [^next]}} = RunImports.run(w.d)
+
+    job = OMap.get(db(w).imports, scan)
+    assert {job.status, job.attempts} == {:failed, 1}
+    assert job.counts.failure == %{code: :pdf_no_text}
+    assert notices(w, "marta") == []
+    assert "ImportFailed" in event_types(w)
   end
 
   test "IN19 a file queued before the limit was lowered fails at once" do

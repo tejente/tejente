@@ -109,31 +109,35 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp reading?(%DomainError{details: %{reading: _}}), do: true
   defp reading?(_error), do: false
 
-  # The failure, its event and the notice to whoever sent the file, in one transaction.
+  # The failed job is saved before anything that could fail: whatever happens next it is not run again,
+  # and the jobs behind it are. Then the event, and the notice to whoever sent the file, who may be gone.
   defp fail_reading(d, job, %DomainError{} = error) do
-    ctx = Context.new(d, Context.resolve!(d, job.actor))
-
     failed = %{
       job
       | finished_at: Context.now(d),
         counts: Map.put(job.counts, :failure, failure(error))
     }
 
-    d.uow.in_area(d.scope, job.area, fn tx ->
-      :ok = d.imports.save(tx, failed)
+    save_job(d, failed)
 
+    sender = Context.resolve(d, job.actor)
+    ctx = Context.new(d, sender || Context.scheduler())
+
+    d.uow.in_area(d.scope, job.area, fn tx ->
       ev =
         Context.emit(ctx, tx, "ImportFailed", "import:#{job.id}", job.area, %{
           reason: Atom.to_string(error.code)
         })
 
-      Context.notify(
-        ctx,
-        tx,
-        job.actor,
-        ev,
-        "Import of #{job.location} failed: #{error.message}."
-      )
+      if sender do
+        Context.notify(
+          ctx,
+          tx,
+          job.actor,
+          ev,
+          "Import of #{job.location} failed: #{error.message}."
+        )
+      end
     end)
   end
 
