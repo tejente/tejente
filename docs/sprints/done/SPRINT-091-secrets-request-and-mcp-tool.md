@@ -2,7 +2,7 @@
 id: SPRINT-091
 title: Request a secret, from the web or through the secret tool
 slug: secrets-request-and-mcp-tool
-status: running
+status: done
 priority: 39
 created_at: 2026-12-22
 depends_on: [SPRINT-090]
@@ -122,3 +122,10 @@ scripts/verify.sh
   - Reveal asks for a human provenance besides the owner's user id.
 
 - Known limit, left out of this sprint: there is no bound on how many requests a person or a key creates.
+- Known limit: when reading the screen again keeps failing after a reveal, the client reloads the page and the text shown is gone.
+- Orchestrator: PR https://github.com/tejente/tejente/pull/38. First review: one blocker (stored states read back through atoms that may not exist),
+  fixed in d444628; second review of 171ab90 and 35aaa0b: no blockers. The whole flow was tried in a browser (request, wrong and right PIN, paste,
+  reveal of two requests, audit; desktop and 375 px): neither the text nor the token appeared in the server log or in a dump of the database.
+  A person's approval of the screens is still open.
+- PR: https://github.com/tejente/tejente/pull/38
+- End: 2026-12-22T19:38:29+01:00
