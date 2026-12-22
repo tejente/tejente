@@ -41,6 +41,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
   @entity_trust Permissions.fetch!("knowledge.entity.trust")
   @pointer_read Permissions.fetch!("knowledge.pointer.read")
   @pointer_write Permissions.fetch!("knowledge.pointer.write")
+  @secret_read Permissions.fetch!("knowledge.secret.read")
+  @secret_write Permissions.fetch!("knowledge.secret.write")
   @workflow_read Permissions.fetch!("knowledge.workflow.read")
   @workflow_write Permissions.fetch!("knowledge.workflow.write")
   @access_read Permissions.fetch!("knowledge.access.read")
@@ -63,6 +65,11 @@ defmodule TejenteWeb.ApiKeyProfiles do
   @role_write RolePermissions.fetch!("networks.role.write")
   @roles [@role_read, @role_write]
   @member_read MemberPermissions.fetch!("networks.member.read")
+
+  # Requested secrets (ADR-104): in the custom profile, picked one by one, and in neither the read nor the
+  # write preset or OAuth scope. Two kinds of connection that exist do gain them, because they follow what
+  # their owner may do: `full` API keys and OAuth connections granted the `full` scope.
+  @secrets [@secret_read, @secret_write]
 
   @read [
     @area_read,
@@ -102,7 +109,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
   # offers it only to who holds it (ADR-060), and the governing of the network skill also to the network's admins.
   @all Enum.sort(
          @write ++
-           [@claim_decide, @claim_audit, @entity_trust, @skill_govern] ++ @network ++ @roles
+           [@claim_decide, @claim_audit, @entity_trust, @skill_govern] ++
+           @secrets ++ @network ++ @roles
        )
 
   # The words are written on each call: the language is the one of the process (I18N3).
@@ -141,6 +149,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
       @access_read => gettext("View access requests"),
       @access_write => gettext("Ask for access"),
       @pending_read => gettext("View what is pending"),
+      @secret_read => gettext("View secrets sent and asked for"),
+      @secret_write => gettext("Ask for secrets and cancel them"),
       @workflow_read => gettext("View workflows"),
       @workflow_write => gettext("Manage workflows")
     }
@@ -169,6 +179,7 @@ defmodule TejenteWeb.ApiKeyProfiles do
       {gettext("Skills"), [@skill_read, @skill_write, @skill_govern]},
       {gettext("Entities"), [@entity_read, @entity_write, @entity_trust]},
       {gettext("Pointers"), [@pointer_read, @pointer_write]},
+      {gettext("Secrets"), @secrets},
       {gettext("Access requests"), [@access_read, @access_write]},
       {gettext("Pending"), [@pending_read]},
       {gettext("Members"), [@member_read]},

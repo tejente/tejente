@@ -50,6 +50,8 @@ defmodule Tejente.Knowledge.Test.InMemory do
       destinations: Tejente.Knowledge.Pointers.Application.DestinationPurge,
       handoffs: M.HandoffStore,
       secrets: M.SecretStore,
+      secret_requests: M.SecretRequestStore,
+      secret_cipher: M.SecretCipher,
       access_requests: M.AccessStore,
       network_status: M.NetworkStatus,
       network_data: M.NetworkData,

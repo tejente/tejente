@@ -51,11 +51,14 @@ defmodule Tejente.Knowledge.Test.Contracts.SecretStoreContract do
             id: id,
             secret_id: secret_id,
             owner: owner,
+            kind: :send,
             action: action,
             actor: nil,
             channel: "web",
             recipient_email: nil,
             subject: "Wifi",
+            depositor_email: nil,
+            depositor_verified: nil,
             at: secret_at(0)
           }
         end

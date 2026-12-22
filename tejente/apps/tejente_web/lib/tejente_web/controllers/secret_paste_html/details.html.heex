@@ -1,0 +1,79 @@
+<div class="cj-stack">
+  <div id="secret-requester">
+    <div class="cj-label">{gettext("Asked by")}</div>
+    <div class="font-bold">{@requester.name}</div>
+    <div class="cj-wrap">{@requester.email}</div>
+  </div>
+  <div>
+    <div class="cj-label">{gettext("Network")}</div>
+    <div class="font-bold">{@requester.network_name}</div>
+  </div>
+  <p :if={@request.channel == "agent"} id="secret-by-agent" class="cj-notice cj-info">
+    {gettext("This request was created by their agent, with a key of theirs.")}
+  </p>
+  <div id="secret-subject-text">
+    <div class="cj-label">
+      {if @request.channel == "agent",
+        do: gettext("Subject written by the requester's agent"),
+        else: gettext("Subject written by the requester")}
+    </div>
+    <p class="cj-secret">{@request.subject}</p>
+  </div>
+  <div class="cj-small">
+    {gettext("Asked on %{date}. It can be pasted and read until %{until}.",
+      date: Format.datetime(@request.created_at),
+      until: Format.datetime(@request.expires_at)
+    )}
+    {gettext("Times are in UTC.")}
+  </div>
+
+  <p class="cj-notice cj-warn">
+    ! {gettext(
+      "Paste it only if you know who asks and were expecting this request: they will be able to read what you paste."
+    )}
+  </p>
+  <p class="cj-small">
+    {gettext(
+      "What you paste goes to this server, which encrypts it to keep it: the server can read it. Only the requester can see it, once, signed in."
+    )}
+  </p>
+
+  <p :if={!@request.pin_required} class="cj-notice cj-warn">
+    ! {gettext(
+      "There is no PIN: whoever has the link can paste here, and your identity is not verified."
+    )}
+  </p>
+
+  <div class="cj-stack" data-role="form">
+    <div :if={@request.pin_required} class="cj-stack">
+      <p>{gettext("To send it you need the PIN we send to the address the requester wrote.")}</p>
+      <div class="cj-actions">
+        <button type="button" class="cj-btn" data-action="send-pin">
+          {gettext("Send me the PIN")}
+        </button>
+      </div>
+      <div class="cj-field">
+        <label for="secret-pin">{gettext("6-digit PIN")}</label>
+        <input id="secret-pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+      </div>
+    </div>
+    <div class="cj-field">
+      <label for="secret-value">{gettext("The secret")}</label>
+      <textarea
+        id="secret-value"
+        rows="5"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        data-gramm="false"
+      ></textarea>
+    </div>
+    <p>{gettext("It can be sent only once with this link.")}</p>
+    <div class="cj-actions">
+      <button type="button" class="cj-btn" data-action="submit">{gettext("Send the secret")}</button>
+    </div>
+  </div>
+
+  <p class="cj-notice cj-info" data-role="message" role="status" hidden></p>
+</div>

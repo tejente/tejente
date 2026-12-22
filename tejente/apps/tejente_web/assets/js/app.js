@@ -25,12 +25,13 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/tejente_web"
 import topbar from "../vendor/topbar"
 import {SecretSend} from "./secret_send.js"
+import {SecretRequest, SecretReveal} from "./secret_request.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, SecretSend},
+  hooks: {...colocatedHooks, SecretSend, SecretRequest, SecretReveal},
 })
 
 // Show progress bar on live navigation and form submits

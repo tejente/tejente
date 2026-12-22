@@ -1,6 +1,6 @@
 defmodule TejenteWeb.SecretsJsTest do
-  # OS13, OS15: what the two scripts of one-time secrets do when things fail, run under node on a small fake
-  # of the page (only what they touch).
+  # OS13, OS15, OS23, OS26: what the scripts of one-time secrets do when things fail, run under node on a small
+  # fake of the page (only what they touch).
   use ExUnit.Case, async: true
 
   @assets Path.expand("../../assets/js", __DIR__)
@@ -137,8 +137,160 @@ defmodule TejenteWeb.SecretsJsTest do
   console.log(JSON.stringify({page: root.shown, message: parts["[data-role=message]"].textContent}))
   """
 
+  @paste """
+  import {element, define} from "./fake.js"
+
+  const root = element({
+    dataset: {failed: "FAILED", empty: "EMPTY", tooBig: "BIG"},
+    innerHTML: "",
+    shown: "",
+    replaceChildren(child) { this.shown = child.textContent }
+  })
+  const parts = {
+    "[data-role=message]": element({hidden: true}),
+    "[data-action=send-pin]": element(),
+    "[data-action=submit]": element(),
+    "#secret-pin": element({value: "123456"}),
+    "#secret-value": element()
+  }
+  root.querySelector = selector => parts[selector]
+
+  define("document", {
+    getElementById: () => root,
+    querySelector: () => element(),
+    createElement: () => element({setAttribute() {}})
+  })
+  define("window", {
+    location: {hash: `#estudio.${"t".repeat(43)}`, pathname: "/s/paste"},
+    history: {replaceState() {}},
+    addEventListener() {}
+  })
+
+  let answer
+  const sent = []
+  define("fetch", async (path, options) => {
+    if (path === "/s/paste/open") return {ok: true, status: 200, text: async () => "<div></div>"}
+    sent.push({path, body: JSON.parse(options.body)})
+    return answer()
+  })
+
+  const refused = (status, error, message) => () =>
+    ({ok: false, status, json: async () => ({error, message})})
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20))
+  await import("./paste.js")
+  await settle()
+
+  const submit = parts["[data-action=submit]"]
+  const text = parts["#secret-value"]
+  const message = parts["[data-role=message]"]
+  const press = async () => { await submit.click(); await settle() }
+  const state = () => ({text: text.value, message: message.textContent, disabled: submit.disabled})
+  const out = {}
+
+  await press()
+  out.empty = state()
+  text.value = "the pasted secret"
+  answer = refused(403, "invalid_pin", "BAD PIN")
+  await press()
+  out.badPin = state()
+  answer = () => { throw new Error("offline") }
+  await press()
+  out.offline = state()
+  answer = () => ({ok: true, status: 200, json: async () => ({message: "SENT"})})
+  await press()
+  out.sent = {...state(), page: root.shown}
+  out.requests = sent.length
+  out.body = Object.keys(sent[0].body).sort()
+  console.log(JSON.stringify(out))
+  """
+
+  @request """
+  import {element, define} from "./fake.js"
+  import {SecretRequest, SecretReveal} from "./secret_request.js"
+
+  const settle = () => new Promise(resolve => setTimeout(resolve, 20))
+  const parts = {
+    "#request-subject": element({value: "the router"}),
+    "#request-ttl": element({value: "3600"}),
+    "#request-email": element({value: "guest@example.com"}),
+    "#request-create": element({disabled: true}),
+    "[data-role=error]": element({hidden: true}),
+    "[data-role=result]": element({hidden: true}),
+    "#request-link": element(),
+    "[data-action=copy]": element({textContent: "Copy the link"})
+  }
+  define("navigator", {clipboard: {writeText: async () => {}}})
+
+  let answer
+  const hook = {
+    ...SecretRequest,
+    el: {dataset: {failed: "FAILED", empty: "EMPTY"}, querySelector: s => parts[s]},
+    pushEvent: () => answer()
+  }
+  hook.mounted()
+
+  const create = parts["#request-create"]
+  const error = parts["[data-role=error]"]
+  const state = () => ({
+    disabled: create.disabled, subject: parts["#request-subject"].value,
+    error: error.hidden ? "" : error.textContent, link: parts["#request-link"].textContent
+  })
+  const out = {}
+
+  answer = () => Promise.reject(new Error("push timeout"))
+  await create.click()
+  out.rejected = state()
+  answer = () => Promise.resolve({ok: true, link: "https://host/s/paste#estudio.t"})
+  await create.click()
+  out.created = state()
+
+  const box = {
+    "[data-role=revealed]": element({hidden: true}),
+    "[data-role=error]": element({hidden: true}),
+    "[data-role=title]": element(),
+    "#requested-content": element(),
+    "[data-action=copy]": element({textContent: "Copy"})
+  }
+  let onClick
+  define("document", {addEventListener: (_n, fun) => { onClick = fun }, removeEventListener() {}})
+  define("window", {confirm: () => true})
+  const reveal = {
+    ...SecretReveal,
+    el: {dataset: {failed: "FAILED"}, querySelector: s => box[s]},
+    pushEvent: () => answer()
+  }
+  reveal.mounted()
+
+  const button = element({dataset: {reveal: "secretreq_1"}})
+  const shown = () => ({
+    disabled: button.disabled, content: box["#requested-content"].textContent,
+    error: box["[data-role=error]"].hidden ? "" : box["[data-role=error]"].textContent
+  })
+
+  answer = () => Promise.resolve({ok: false, message: "GONE"})
+  await onClick({target: button})
+  out.refused = shown()
+  answer = () => Promise.resolve({ok: true, title: "router", content: "the pasted secret"})
+  await onClick({target: button})
+  await settle()
+  out.revealed = shown()
+
+  // a second one, while the first is on the screen
+  const other = element({dataset: {reveal: "secretreq_2"}})
+  const box_of = () => [box["[data-role=title]"].textContent, box["#requested-content"].textContent]
+  answer = () => Promise.resolve({ok: false, message: "GONE"})
+  await onClick({target: other})
+  out.kept = box_of()
+  answer = () => Promise.resolve({ok: true, title: "<b>mail</b>", content: "the mail secret"})
+  await onClick({target: other})
+  await settle()
+  out.changed = box_of()
+  console.log(JSON.stringify(out))
+  """
+
   defp run(dir, script, args \\ []) do
-    for name <- ~w(secret_crypto.js secret_send.js pickup.js),
+    for name <-
+          ~w(secret_crypto.js secret_send.js secret_page.js secret_request.js pickup.js paste.js),
         do: File.cp!(Path.join(@assets, name), Path.join(dir, name))
 
     File.write!(Path.join(dir, "package.json"), ~s({"type": "module"}))
@@ -178,5 +330,40 @@ defmodule TejenteWeb.SecretsJsTest do
     assert run(dir, @pickup, ["reveal"])["message"] == "STALE"
     # our own 403 is still told as it is
     assert run(dir, @pickup, ["badPin"])["message"] == "BAD PIN"
+  end
+
+  @tag :tmp_dir
+  test "OS23 a refused or lost paste keeps what was typed and sends only the expected fields", %{
+    tmp_dir: dir
+  } do
+    out = run(dir, @paste)
+
+    assert out["empty"]["message"] == "EMPTY"
+    kept = %{"text" => "the pasted secret", "disabled" => false}
+    assert out["badPin"] == Map.put(kept, "message", "BAD PIN")
+    assert out["offline"] == Map.put(kept, "message", "FAILED")
+    assert %{"text" => "", "page" => "SENT"} = out["sent"]
+    assert out["requests"] == 3
+    assert out["body"] == ~w(network pin secret_value token)
+  end
+
+  @tag :tmp_dir
+  test "OS21 OS26 the requester's screen keeps the form on failure and shows each answer once", %{
+    tmp_dir: dir
+  } do
+    out = run(dir, @request)
+
+    assert %{"disabled" => false, "subject" => "the router", "error" => "FAILED"} =
+             out["rejected"]
+
+    assert %{"subject" => "", "error" => "", "link" => "https://host/s/paste#estudio.t"} =
+             out["created"]
+
+    assert out["refused"] == %{"disabled" => false, "content" => "", "error" => "GONE"}
+
+    assert %{"content" => "the pasted secret", "error" => ""} = out["revealed"]
+    # the box says which request it answers, and title and text change together
+    assert out["kept"] == ["router", "the pasted secret"]
+    assert out["changed"] == ["<b>mail</b>", "the mail secret"]
   end
 end

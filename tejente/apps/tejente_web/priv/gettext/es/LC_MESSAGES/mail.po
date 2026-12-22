@@ -252,3 +252,23 @@ msgstr "El PIN dura 10 minutos. Escríbelo en la página del enlace que te diero
 #, elixir-autogen, elixir-format
 msgid "Your PIN to read a secret"
 msgstr "Tu PIN para leer un secreto"
+
+#: lib/tejente_web/mail/secret_pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} (%{email}), of the network %{network}, asks you to send them a secret. Your PIN is:"
+msgstr "%{name} (%{email}), de la red %{network}, te pide que le envíes un secreto. Tu PIN es:"
+
+#: lib/tejente_web/mail/secret_pasted_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The secret you asked for in the network %{network} has been pasted. Sign in and open Secrets to read it. It can be read once."
+msgstr "Ya han pegado el secreto que pediste en la red %{network}. Inicia sesión y abre Secretos para leerlo. Se puede leer una sola vez."
+
+#: lib/tejente_web/mail/secret_pasted_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The secret you asked for is there"
+msgstr "Ya está el secreto que pediste"
+
+#: lib/tejente_web/mail/secret_pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your PIN to send a secret"
+msgstr "Tu PIN para enviar un secreto"

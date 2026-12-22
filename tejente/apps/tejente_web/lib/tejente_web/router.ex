@@ -229,6 +229,12 @@ defmodule TejenteWeb.Router do
     post "/open", SecretPickupController, :open
     post "/pin", SecretPickupController, :pin
     post "/reveal", SecretPickupController, :reveal
+
+    # Requested secrets (ADR-104): the public paste page. The link is the way in here too, and it reads nothing.
+    get "/paste", SecretPasteController, :show
+    post "/paste/open", SecretPasteController, :open
+    post "/paste/pin", SecretPasteController, :pin
+    post "/paste/submit", SecretPasteController, :submit
   end
 
   # MCP (ADR-024, ADR-031): one endpoint per network, served by phantom_mcp.

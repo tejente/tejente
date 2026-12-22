@@ -1,5 +1,5 @@
 defmodule Tejente.Knowledge.Secrets.Application.ExpireSecrets do
-  @moduledoc "OS10: background process that destroys the content of the secrets past their date."
+  @moduledoc "OS10: background process that destroys the content of the secrets, sent or requested, past their date."
   alias Tejente.Knowledge.Secrets.Application.Support
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -13,14 +13,19 @@ defmodule Tejente.Knowledge.Secrets.Application.ExpireSecrets do
   end
 
   defp sweep(d, tx, now) do
-    expired = for secret <- d.secrets.due(tx, now), destroy(d, tx, secret, now), do: secret.id
+    expired =
+      for store <- [d.secrets, d.secret_requests],
+          item <- store.due(tx, now),
+          destroy(d, tx, store, item, now),
+          do: item.id
+
     :ok = d.secrets.purge_pins(tx, DateTime.add(now, -@pin_window, :second))
     %{expired: expired}
   end
 
-  defp destroy(d, tx, secret, now) do
-    case d.secrets.close(tx, secret.id, :expired, now) do
-      :ok -> Support.log(d, tx, secret, :expired, Context.scheduler().id) == :ok
+  defp destroy(d, tx, store, item, now) do
+    case store.close(tx, item.id, :expired, now) do
+      :ok -> Support.log(d, tx, item, :expired, Context.scheduler().id) == :ok
       _ -> false
     end
   end

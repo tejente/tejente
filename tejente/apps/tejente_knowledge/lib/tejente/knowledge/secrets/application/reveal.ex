@@ -5,11 +5,10 @@ defmodule Tejente.Knowledge.Secrets.Application.Reveal do
   whether it is wrong, expired, out of attempts or was never asked for. Each try takes one of the 5 attempts
   before the PIN is looked at.
   """
-  alias Tejente.Knowledge.Secrets.Application.Support
+  alias Tejente.Knowledge.Secrets.Application.{Pins, Support}
   alias Tejente.Knowledge.Secrets.Domain.Secret
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Shared.SixDigitCode
 
   @spec run(Deps.t(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, input) do
@@ -52,18 +51,15 @@ defmodule Tejente.Knowledge.Secrets.Application.Reveal do
   end
 
   defp claim_pin(d, tx, secret, given) do
-    now = Context.now(d)
+    case Pins.check(d, tx, secret.id, given) do
+      :ok ->
+        :ok
 
-    case d.secrets.claim_attempt(tx, secret.id, now, SixDigitCode.max_attempts()) do
-      {:ok, pin} ->
-        if SixDigitCode.valid?(given, pin.salt, pin.pin_hash) do
-          d.secrets.use_pin(tx, pin.id, now)
-        else
-          :ok = Support.log(d, tx, secret, :pin_failed)
-          :invalid_pin
-        end
+      :wrong ->
+        :ok = Support.log(d, tx, secret, :pin_failed)
+        :invalid_pin
 
-      :error ->
+      :none ->
         :invalid_pin
     end
   end

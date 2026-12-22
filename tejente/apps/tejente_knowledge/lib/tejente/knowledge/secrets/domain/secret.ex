@@ -78,7 +78,7 @@ defmodule Tejente.Knowledge.Secrets.Domain.Secret do
   def content(input) do
     with {:ok, subject} <- subject(input[:subject]),
          :ok <- encrypted(input[:ciphertext], input[:iv]),
-         {:ok, ttl} <- ttl(input[:ttl_seconds]),
+         {:ok, ttl} <- lifetime(input[:ttl_seconds]),
          {:ok, email} <- recipient(input[:mail?], input[:recipient_email]) do
       {:ok,
        %{
@@ -91,8 +91,9 @@ defmodule Tejente.Knowledge.Secrets.Domain.Secret do
     end
   end
 
-  # one line: it is shown next to the sender's name, and never as more than text
-  defp subject(value) when is_binary(value) do
+  @doc "The subject, on one line: it is shown next to who wrote it, and never as more than text."
+  @spec subject(term()) :: {:ok, String.t()} | {:error, DomainError.t()}
+  def subject(value) when is_binary(value) do
     with true <- String.valid?(value),
          line = value |> String.replace(~r/[\p{C}\s]+/u, " ") |> String.trim(),
          true <- line != "" and byte_size(line) <= @max_subject_bytes,
@@ -103,7 +104,7 @@ defmodule Tejente.Knowledge.Secrets.Domain.Secret do
     end
   end
 
-  defp subject(_value), do: invalid("The subject is required")
+  def subject(_value), do: invalid("The subject is required")
 
   defp encrypted(ciphertext, iv)
        when is_binary(ciphertext) and is_binary(iv) and byte_size(iv) == @iv_bytes and
@@ -114,23 +115,32 @@ defmodule Tejente.Knowledge.Secrets.Domain.Secret do
   defp encrypted(_ciphertext, _iv),
     do: invalid("The content must be encrypted text of at most #{@max_text_bytes} bytes")
 
-  defp ttl(nil), do: {:ok, @default_ttl}
+  @doc "The lifetime in seconds: 24 hours when none is given, at most 7 days."
+  @spec lifetime(term()) :: {:ok, pos_integer()} | {:error, DomainError.t()}
+  def lifetime(nil), do: {:ok, @default_ttl}
 
-  defp ttl(seconds) when is_integer(seconds) and seconds >= @min_ttl and seconds <= @max_ttl,
-    do: {:ok, seconds}
+  def lifetime(seconds)
+      when is_integer(seconds) and seconds >= @min_ttl and seconds <= @max_ttl,
+      do: {:ok, seconds}
 
-  defp ttl(_other), do: invalid("A secret lasts at most 7 days")
+  def lifetime(_other), do: invalid("A secret lasts at most 7 days")
 
-  defp recipient(true, value) when is_binary(value) do
+  @doc "An e-mail address in lower case, or an error."
+  @spec email(term()) :: {:ok, String.t()} | {:error, DomainError.t()}
+  def email(value) when is_binary(value) do
     email = value |> String.trim() |> String.downcase()
 
-    if byte_size(email) <= @max_email and
+    if String.valid?(value) and byte_size(email) <= @max_email and
          Regex.match?(~r/\A[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+\z/u, email),
        do: {:ok, email},
-       else: invalid("Write the e-mail of who is going to collect it")
+       else: invalid_email()
   end
 
-  defp recipient(true, _value), do: invalid("Write the e-mail of who is going to collect it")
+  def email(_value), do: invalid_email()
+
+  defp invalid_email, do: invalid("Write the e-mail of the other person")
+
+  defp recipient(true, value), do: email(value)
   defp recipient(_mail?, _value), do: {:ok, nil}
 
   defp invalid(message), do: {:error, DomainError.new(:invalid_input, message)}

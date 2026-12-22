@@ -366,7 +366,16 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         w
       end
 
+    # a secret the owner asks for: whoever is not them lists and cancels nothing of it (ADR-104)
+    secret =
+      boss.("secret", %{
+        "action" => "request",
+        "subject" => "#{word} router password",
+        "email" => "guest@example.com"
+      })
+
     w
+    |> put(zone, "secret", secret["secretId"])
     |> put(zone, "entity", entity_id)
     |> put(zone, "pointer", pointer_id)
     |> put(zone, "work", work_id)
@@ -401,7 +410,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "workflow" => "workflow",
     "wfv" => "wfv",
     "case" => "case",
-    "casework" => "work"
+    "casework" => "work",
+    "secret" => "secretreq"
   }
 
   @doc """
@@ -493,7 +503,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"pending workflow", "pending", %{"types" => ["workflow"]}},
       {"pending case", "pending", %{"types" => ["case"]}},
       {"list_areas diagram", "list_areas", %{"action" => "diagram", "depth" => 10}},
-      {"pending diagram", "pending", %{"action" => "diagram"}}
+      {"pending diagram", "pending", %{"action" => "diagram"}},
+      {"secret list", "secret", %{"action" => "list"}}
     ]
 
     per_zone =
@@ -572,6 +583,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     w = &Map.merge(%{"requestId" => rid()}, &1)
 
     general = [
+      {"secret request", "secret",
+       %{"action" => "request", "subject" => "Harbour code", "email" => "guest@example.com"}},
       {"decide batch hidden", "decide",
        w.(%{
          "ids" => [r["fin_skillv"], r["fin_pointer"], r["fin_dispute"], r["nom_claim"]],
@@ -611,6 +624,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     new = %{"type" => "new", "source" => source}
 
     [
+      {"secret cancel #{area}", "secret", %{"action" => "cancel", "secretId" => id.("secret")}},
       {"report_gap same as claim #{area}", "report_gap", w.(%{"question" => question(zone)})},
       {"report_gap same as gap #{area}", "report_gap", w.(%{"question" => gap_question(zone)})},
       {"report_gap suggested #{area}", "report_gap",
@@ -956,6 +970,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> replace(names)
     |> String.replace(w.network, "<network>")
     |> String.replace(~r/\/diagrams\/[A-Za-z0-9._-]+/, "/diagrams/<token>")
+    |> String.replace(~r/\/s\/paste#[A-Za-z0-9._<>-]+/, "/s/paste#<link>")
     |> String.replace(
       ~r/\b([a-z]+)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
       "<\\1>"

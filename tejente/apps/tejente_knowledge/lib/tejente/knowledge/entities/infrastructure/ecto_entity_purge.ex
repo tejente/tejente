@@ -29,6 +29,9 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
       {:none,
        "one-time secrets: the subject is what its sender typed, as the title of a work, and the content is encrypted in the browser"},
     "secret_pins" => {:none, "hashes of the PINs of the pickup of secrets: no text"},
+    "secret_requests" =>
+      {:none,
+       "requested secrets: the subject is what the requester typed, as the title of a work, and the content is encrypted"},
     "secret_audit" =>
       {:none, "who sent and collected which secret: the sender's own subject, no claim text"},
     "vault_deletions" => {:none, "names of objects to be removed from S3: no text"},

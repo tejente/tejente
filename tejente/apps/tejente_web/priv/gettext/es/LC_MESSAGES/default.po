@@ -187,6 +187,7 @@ msgstr "Continuar"
 #: lib/tejente_web/accounts_admin_html.ex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy"
 msgstr "Copiar"
@@ -507,6 +508,7 @@ msgstr "Enviar otro código"
 msgid "Send me a code"
 msgstr "Enviarme un código"
 
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
@@ -1229,6 +1231,7 @@ msgstr "Mis redes"
 
 #: lib/tejente_web/api_key_profiles.ex
 #: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_networks_live.ex
@@ -7338,6 +7341,7 @@ msgstr "Se va su ficha, y con ella las fichas que cuelgan solo de ella y todo lo
 msgid "Kind"
 msgstr "Clase"
 
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
@@ -9039,6 +9043,7 @@ msgstr "24 horas"
 msgid "3 days"
 msgstr "3 días"
 
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #, elixir-autogen, elixir-format
 msgid "6-digit PIN"
@@ -9120,6 +9125,7 @@ msgstr "Todavía nada."
 msgid "Secret"
 msgstr "Secreto"
 
+#: lib/tejente_web/api_key_profiles.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -9130,11 +9136,6 @@ msgstr "Secretos"
 #, elixir-autogen, elixir-format
 msgid "Secrets you have sent"
 msgstr "Secretos que has enviado"
-
-#: lib/tejente_web/live/secrets_live.ex
-#, elixir-autogen, elixir-format
-msgid "Send a password or a key that can be read once. Your browser encrypts it: the server cannot read it."
-msgstr "Envía una contraseña o una clave que se puede leer una sola vez. La cifra tu navegador: el servidor no puede leerla."
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -9166,16 +9167,19 @@ msgstr "Asunto (lo lee quien lo recibe)"
 msgid "Subject written by the sender"
 msgstr "Asunto escrito por quien lo envía"
 
+#: lib/tejente_web/controllers/secret_paste_controller.ex
 #: lib/tejente_web/controllers/secret_pickup_controller.ex
 #, elixir-autogen, elixir-format
 msgid "The PIN is not valid. It may have expired: ask for another one."
 msgstr "El PIN no es válido. Puede haber caducado: pide otro."
 
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #, elixir-autogen, elixir-format
 msgid "The secret"
 msgstr "El secreto"
 
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "The secret takes at most 10 KB."
@@ -9186,7 +9190,9 @@ msgstr "El secreto ocupa como mucho 10 KB."
 msgid "The secret was delivered but it could not be decrypted: the link is altered. Ask whoever sent it for a new one."
 msgstr "El secreto se entregó pero no se pudo descifrar: el enlace está alterado. Pide uno nuevo a quien lo envió."
 
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "The server could not be reached. Try again."
 msgstr "No se pudo contactar con el servidor. Inténtalo de nuevo."
@@ -9196,6 +9202,7 @@ msgstr "No se pudo contactar con el servidor. Inténtalo de nuevo."
 msgid "The system"
 msgstr "El sistema"
 
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
 #, elixir-autogen, elixir-format
 msgid "This address is incomplete. Copy the whole link you were given."
@@ -9211,6 +9218,7 @@ msgstr "Este navegador no puede descifrar aquí: abre el enlace con https en un 
 msgid "This browser cannot encrypt here: use https and an up-to-date browser. Nothing has been sent."
 msgstr "Este navegador no puede cifrar aquí: usa https y un navegador actualizado. No se ha enviado nada."
 
+#: lib/tejente_web/controllers/secret_paste_controller.ex
 #: lib/tejente_web/controllers/secret_pickup_controller.ex
 #, elixir-autogen, elixir-format
 msgid "This installation cannot send e-mail now, so there is no PIN."
@@ -9221,6 +9229,7 @@ msgstr "Esta instalación no puede enviar correo ahora, así que no hay PIN."
 msgid "This installation does not send e-mail: there is no PIN, and whoever has the link can read the secret."
 msgstr "Esta instalación no envía correo: no hay PIN, y lo puede leer cualquiera que tenga el enlace."
 
+#: lib/tejente_web/controllers/secret_paste_controller.ex
 #: lib/tejente_web/controllers/secret_pickup_controller.ex
 #, elixir-autogen, elixir-format
 msgid "This link does not work. It may have been used, cancelled or have expired, or be incomplete."
@@ -9241,6 +9250,7 @@ msgstr "Esta pantalla necesita JavaScript: el secreto se cifra en tu navegador."
 msgid "This secret does not ask for a PIN."
 msgstr "Este secreto no pide PIN."
 
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #, elixir-autogen, elixir-format
 msgid "Times are in UTC."
@@ -9251,6 +9261,7 @@ msgstr "Las horas son UTC."
 msgid "To read it you need the PIN we send to the address the sender wrote."
 msgstr "Para leerlo necesitas el PIN que enviamos a la dirección que escribió quien lo envía."
 
+#: lib/tejente_web/controllers/secret_paste_controller.ex
 #: lib/tejente_web/controllers/secret_pickup_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Too many PINs have been asked for. Wait a while and try again."
@@ -9368,7 +9379,283 @@ msgstr "por la web"
 msgid "The link could not be created. What you typed is still here: check the list below and try again."
 msgstr "No se pudo crear el enlace. Lo que has escrito sigue aquí: revisa la lista de abajo y vuelve a intentarlo."
 
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
 #, elixir-autogen, elixir-format
 msgid "This page has been open too long. Reload it and try again."
 msgstr "Esta página lleva demasiado tiempo abierta. Recárgala y vuelve a intentarlo."
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "Ask for secrets and cancel them"
+msgstr "Pedir secretos y cancelarlos"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Ask somebody for a secret"
+msgstr "Pedir un secreto a alguien"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Asked %{date}"
+msgstr "Pedido el %{date}"
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Asked by"
+msgstr "Lo pide"
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Asked on %{date}. It can be pasted and read until %{until}."
+msgstr "Pedido el %{date}. Se puede pegar y leer hasta el %{until}."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check the form: a subject and, when asked, a valid e-mail."
+msgstr "Revisa el formulario: un asunto y, si se pide, un correo válido."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the link now and give it to them yourself: it is not shown again."
+msgstr "Copia el enlace ahora y dáselo tú: no se vuelve a mostrar."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create the paste link"
+msgstr "Crear el enlace para pegar"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail of who will paste it"
+msgstr "Correo de quien lo va a pegar"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail of who will paste it (optional)"
+msgstr "Correo de quien lo va a pegar (opcional)"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "It can be pasted and read for"
+msgstr "Se puede pegar y leer durante"
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "It can be sent only once with this link."
+msgstr "Con este enlace solo se puede enviar una vez."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is shown only once and then deleted. Show it now?"
+msgstr "Se muestra una sola vez y después se borra. ¿Mostrarlo ahora?"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Keep it now: it is not shown again."
+msgstr "Guárdalo ahora: no se vuelve a mostrar."
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Paste it only if you know who asks and were expecting this request: they will be able to read what you paste."
+msgstr "Pégalo solo si sabes quién lo pide y esperabas esta petición: podrá leer lo que pegues."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read it"
+msgstr "Leerlo"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Secrets you have asked for"
+msgstr "Secretos que has pedido"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a password or a key that can be read once, or ask somebody for one."
+msgstr "Envía una contraseña o una clave que se puede leer una sola vez, o pídesela a alguien."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a secret"
+msgstr "Enviar un secreto"
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Send the secret"
+msgstr "Enviar el secreto"
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Sent. Only who asked for it can read it, once. You can close this page."
+msgstr "Enviado. Solo quien lo pidió puede leerlo, una vez. Puedes cerrar esta página."
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Somebody asks you for a secret"
+msgstr "Alguien te pide un secreto"
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Subject written by the requester"
+msgstr "Asunto escrito por quien lo pide"
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Subject written by the requester's agent"
+msgstr "Asunto escrito por el agente de quien lo pide"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The link could not be created. Check the list below and try again."
+msgstr "No se pudo crear el enlace. Revisa la lista de abajo y vuelve a intentarlo."
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "There is no PIN: whoever has the link can paste here, and your identity is not verified."
+msgstr "No hay PIN: cualquiera que tenga el enlace puede pegar aquí, y tu identidad no está verificada."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is nothing to read: it was read, cancelled or has expired."
+msgstr "No hay nada que leer: ya se leyó, se canceló o ha caducado."
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This page needs JavaScript."
+msgstr "Esta página necesita JavaScript."
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "This request was created by their agent, with a key of theirs."
+msgstr "Esta petición la creó su agente, con una clave suya."
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This server cannot keep secrets now. Nothing has been stored."
+msgstr "Este servidor no puede guardar secretos ahora. No se ha guardado nada."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "This server has no vault key: it cannot keep a requested secret."
+msgstr "Este servidor no tiene clave de la cámara: no puede guardar un secreto pedido."
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "To send it you need the PIN we send to the address the requester wrote."
+msgstr "Para enviarlo necesitas el PIN que enviamos a la dirección que escribió quien lo pide."
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "View secrets sent and asked for"
+msgstr "Ver los secretos enviados y pedidos"
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent a PIN to the address the requester wrote. It lasts 10 minutes."
+msgstr "Hemos enviado un PIN a la dirección que escribió quien lo pide. Dura 10 minutos."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "What you ask for (whoever opens the link reads it)"
+msgstr "Lo que pides (lo lee quien abra el enlace)"
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "What you paste goes to this server, which encrypts it to keep it: the server can read it. Only the requester can see it, once, signed in."
+msgstr "Lo que pegas llega a este servidor, que lo cifra para guardarlo: el servidor puede leerlo. Solo quien lo pide puede verlo, una vez y con su sesión iniciada."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without e-mail there is no PIN: whoever has the link can paste, and who does is not verified."
+msgstr "Sin correo no hay PIN: cualquiera que tenga el enlace puede pegar, y quien lo hace queda sin verificar."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write a subject."
+msgstr "Escribe un asunto."
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Write or paste the secret first."
+msgstr "Escribe o pega antes el secreto."
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Write the secret: text of at most 10 KB."
+msgstr "Escribe el secreto: texto de 10 KB como mucho."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "You get a link to give them: they paste the secret and only you read it, once, here. The server encrypts it to keep it, so this server can read it."
+msgstr "Obtienes un enlace para dárselo: pega el secreto y solo tú lo lees, una vez, aquí. El servidor lo cifra para guardarlo, así que este servidor puede leerlo."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "You have asked for none yet."
+msgstr "Todavía no has pedido ninguno."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your browser encrypts what you send: the server cannot read it."
+msgstr "Tu navegador cifra lo que envías: el servidor no puede leerlo."
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "asked by %{name}"
+msgstr "pedido por %{name}"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "asked of %{email}"
+msgstr "pedido a %{email}"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "asked of %{email}, who pasted it is not verified"
+msgstr "pedido a %{email}, quien lo pegó está sin verificar"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "pasted by %{email}, verified with a PIN"
+msgstr "pegado por %{email}, verificado con un PIN"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "who pasted it is not verified"
+msgstr "quien lo pegó está sin verificar"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Asked for"
+msgstr "Pedido"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Pasted"
+msgstr "Pegado"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret request"
+msgid "Pasted"
+msgstr "Pegado"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret request"
+msgid "Read"
+msgstr "Leído"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret request"
+msgid "Waiting"
+msgstr "Esperando"
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The secret of “%{subject}”"
+msgstr "El secreto de «%{subject}»"

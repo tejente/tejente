@@ -1,42 +1,13 @@
 // The public pickup of a one-time secret (ADR-103). Its own bundle, with no LiveView: nothing here may send
 // the address of the page. The network and the token go in the body of a post; the key never leaves.
 import {decryptSecret, parseFragment} from "./secret_crypto.js"
+import {answerReader, paragraph, poster} from "./secret_page.js"
 
 const root = document.getElementById("pickup")
-const csrf = document.querySelector("meta[name='csrf-token']").getAttribute("content")
-
-const paragraph = (text, kind) => {
-  const element = document.createElement("p")
-  element.className = `cj-notice ${kind}`
-  element.setAttribute("role", "alert")
-  element.textContent = text
-  return element
-}
+const post = poster()
+const answerOf = answerReader(root)
 
 const stop = text => root.replaceChildren(paragraph(text, "cj-warn"))
-
-const post = (path, body) =>
-  fetch(path, {
-    method: "POST",
-    credentials: "same-origin",
-    cache: "no-store",
-    referrerPolicy: "no-referrer",
-    headers: {"content-type": "application/json", "x-csrf-token": csrf},
-    body: JSON.stringify(body)
-  })
-
-// What the server answered. A 403 that is not one of ours is a CSRF token that went stale: it says nothing
-// about the link.
-const answerOf = async response => {
-  const answer = await response.json().catch(error => {
-    if (response.status === 403) return {}
-    throw error
-  })
-  if (response.status === 403 && answer.error !== "invalid_pin") {
-    return {message: root.dataset.stale}
-  }
-  return answer
-}
 
 async function start() {
   const link = parseFragment(window.location.hash)

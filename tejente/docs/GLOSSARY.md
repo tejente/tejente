@@ -20,7 +20,7 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Page** | The position of a page in the file of a document, from 1, not the number printed on it. The unit of citation of a document that has pages (ADR-098). | Página |
 | **Scan** | A file whose pages are pictures, with no text to read: `ingest` refuses it, since there is no OCR (ADR-099). | Escaneo |
 | **Fingerprint** | Hash of the excerpt (or file). If it changes, the claim becomes `suspect`. | Huella |
-| **Secret** | A short text a member sends by a link: encrypted in the sender's browser, read once, then deleted. The server never has the key (ADR-103). Not a document in custody, which never holds passwords. | Secreto |
+| **Secret** | A short text a member sends by a link: encrypted in the sender's browser, read once, then deleted. The server never has the key (ADR-103). Not a document in custody, which never holds passwords. A **requested secret** goes the other way: a member or their agent asks, somebody pastes it, the server encrypts it and only the requester reads it, once, on the web (ADR-104). | Secreto |
 | **Vault** | Immutable, content-addressed file store: cited source versions and retained files. Never the current source; only evidence. | Vault |
 | **Retention** | Deliberate storage of files that the write policy declares retainable, without extracting claims. | Custodia |
 | **Admin log** | What was done to the people of a network (who, when, what, on whom, why), written with each action of administration; only its admin reads it and nothing edits it (ADR-078). Not the event log. | Registro de administración |

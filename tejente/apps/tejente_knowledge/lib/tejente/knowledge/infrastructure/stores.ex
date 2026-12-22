@@ -32,6 +32,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       handoffs: Tejente.Knowledge.Handoffs.Infrastructure.EctoHandoffStore,
       access_requests: Tejente.Knowledge.AccessRequests.Infrastructure.EctoAccessStore,
       secrets: Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore,
+      secret_requests: Tejente.Knowledge.Secrets.Infrastructure.EctoSecretRequestStore,
       trays: Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore,
       guides: Tejente.Knowledge.Shared.Infrastructure.EctoAreaGuideStore,
       usage: Tejente.Knowledge.Shared.Infrastructure.EctoUsageLog,

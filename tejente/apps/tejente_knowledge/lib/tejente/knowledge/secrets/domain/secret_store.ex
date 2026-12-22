@@ -21,16 +21,30 @@ defmodule Tejente.Knowledge.Secrets.Domain.SecretStore do
           inserted_at: DateTime.t()
         }
 
-  @typedoc "A line of the audit. It never holds content, token or PIN."
+  @typedoc """
+  A line of the audit, of a sent secret (`:send`) or a requested one (`:request`). It never holds content,
+  token or PIN. The depositor is known only in the line of a paste.
+  """
   @type entry :: %{
           id: id(),
           secret_id: id(),
           owner: String.t(),
-          action: :created | :opened | :pin_failed | :collected | :cancelled | :expired,
+          kind: :send | :request,
+          action:
+            :created
+            | :requested
+            | :opened
+            | :pin_failed
+            | :pasted
+            | :collected
+            | :cancelled
+            | :expired,
           actor: String.t() | nil,
           channel: String.t(),
           recipient_email: String.t() | nil,
           subject: String.t(),
+          depositor_email: String.t() | nil,
+          depositor_verified: boolean() | nil,
           at: DateTime.t()
         }
 
@@ -66,7 +80,7 @@ defmodule Tejente.Knowledge.Secrets.Domain.SecretStore do
               {:ok, %{id: id(), salt: binary(), pin_hash: binary()}} | :error
 
   @callback use_pin(Tx.t(), id(), now :: DateTime.t()) :: :ok
-  @doc "Removes the PINs older than `before` whose secret is no longer pending."
+  @doc "Removes the PINs older than `before` whose secret is no longer pending, nor request waiting."
   @callback purge_pins(Tx.t(), before :: DateTime.t()) :: :ok
 
   @callback log(Tx.t(), entry()) :: :ok
