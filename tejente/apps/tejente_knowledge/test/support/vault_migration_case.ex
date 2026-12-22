@@ -15,6 +15,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase do
       use Tejente.Knowledge.Test.VaultMigrationCase.CopyTests
       use Tejente.Knowledge.Test.VaultMigrationCase.ReconciliationTests
       use Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests
+      use Tejente.Knowledge.Test.VaultRecoveryTests
     end
   end
 
@@ -201,6 +202,8 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase do
 
   @doc "Makes `path` two hours old: what was just written is not removed."
   def age(path), do: File.touch!(path, System.os_time(:second) - 7200)
+
+  def age_all(ctx), do: Enum.each(local_files(ctx), &age/1)
 
   def assert_downloads(ctx, documents) do
     for {id, content} <- documents, do: assert(download(ctx.s3, id) == content)
@@ -816,6 +819,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
         id = deposit(ctx.disk, "retired after the switch")
         copy(ctx)
         retire(ctx.s3, id)
+        age_all(ctx)
 
         assert {:ok, report} = VaultMigration.remove_local(ctx.networks, confirm: true)
 
@@ -876,7 +880,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
         {:ok, handle} = DiskVault.stage_open(ctx.disk.scope, String.duplicate("u", 30), 1)
         {:ok, handle} = DiskVault.stage_write(handle, "half a file")
         {:ok, _} = DiskVault.stage_close(handle)
-        leftover = Path.join(network_dir(ctx), "." <> ref("known") <> ".0a1b2c3d4e5f.tmp")
+        leftover = Path.join(network_dir(ctx), DiskVault.stream_temporary_name(ref("known")))
         File.write!(leftover, "leftover")
         age(leftover)
 
@@ -983,7 +987,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
         copy(ctx)
         stray = bin(ctx, ref("being written"))
         File.write!(stray, "a write in progress")
-        temp = Path.join(network_dir(ctx), "." <> ref("copied") <> ".0a1b2c3d4e5f.tmp")
+        temp = Path.join(network_dir(ctx), DiskVault.temporary_name(ref("copied") <> ".json"))
         File.write!(temp, "a write in progress")
 
         assert {:ok, report} = VaultMigration.remove_local(ctx.networks, confirm: true)
@@ -1003,6 +1007,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
         id = deposit(ctx.disk, "comes back")
         copy(ctx)
         retire(ctx.s3, id)
+        age_all(ctx)
 
         step = fn
           :planned, _ -> Process.put(:again, elsewhere(fn -> deposit(ctx.disk, "comes back") end))
@@ -1064,6 +1069,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
       test "AD13 a retirement in S3 mode during the removal does not stop it", ctx do
         id = deposit(ctx.disk, "retired meanwhile")
         copy(ctx)
+        age_all(ctx)
 
         step = fn
           :planned, _ -> elsewhere(fn -> retire(ctx.s3, id) end)
@@ -1077,10 +1083,30 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
         assert local_files(ctx) == []
       end
 
+      test "AD13 a file just written is kept when its content is retired during the removal",
+           ctx do
+        id = deposit(ctx.disk, "just written, then retired")
+        copy(ctx)
+        before = local_files(ctx)
+
+        step = fn
+          :planned, _ -> elsewhere(fn -> retire(ctx.s3, id) end)
+          _, _ -> :ok
+        end
+
+        assert {:ok, %{deleted: []} = report} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true, on_step: step)
+
+        assert [%{reason: reason}] = report.failed
+        assert reason =~ "hour"
+        assert local_files(ctx) == before
+      end
+
       test "AD13 a deposit in S3 mode during the removal keeps the local copy of it", ctx do
         id = deposit(ctx.disk, "stored again on S3")
         copy(ctx)
         retire(ctx.s3, id)
+        age_all(ctx)
         before = local_files(ctx)
 
         step = fn

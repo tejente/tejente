@@ -113,6 +113,48 @@ defmodule TejenteWeb.VaultMigrationReleaseTest do
     assert output =~ "TEJENTE_VAULT_BACKEND"
   end
 
+  test "AD13 the heading says removed only when something was, and nothing failed", ctx do
+    ref = on_disk(ctx.network, "told as it was")
+    on_disk(ctx.network, "removed")
+    capture_io(fn -> Release.copy_vault_to_s3() end)
+    temp = Path.join([ctx.dir, ctx.network, DiskVault.temporary_name(ref <> ".json")])
+    File.write!(temp, "a write under way")
+
+    output =
+      capture_io(fn ->
+        assert catch_exit(Release.remove_local_vault(confirm: true)) == {:shutdown, 1}
+      end)
+
+    assert output =~ "Local copy of the vault removed in part"
+
+    output =
+      capture_io(fn ->
+        assert catch_exit(Release.remove_local_vault(confirm: true)) == {:shutdown, 1}
+      end)
+
+    assert output =~ "Nothing was removed"
+    refute output =~ "Local copy of the vault removed"
+
+    File.rm!(temp)
+    output = capture_io(fn -> assert :ok = Release.remove_local_vault(confirm: true) end)
+
+    assert output =~ "Nothing to remove"
+    refute output =~ "Local copy of the vault removed"
+  end
+
+  test "AD13 says what it put back", ctx do
+    ref = on_disk(ctx.network, "set aside by a stopped removal")
+    folder = Path.join(ctx.dir, ctx.network)
+
+    for name <- [ref <> ".json", ref <> ".bin"],
+        do:
+          File.rename!(Path.join(folder, name), Path.join(folder, ".#{name}.aside-0a1b2c3d4e5f"))
+
+    output = capture_io(fn -> assert :ok = Release.copy_vault_to_s3() end)
+
+    assert output =~ "put back after a removal that stopped half way: 1"
+  end
+
   test "AD13 a refusal names what stops it and deletes nothing", ctx do
     ref = on_disk(ctx.network, "never copied")
 

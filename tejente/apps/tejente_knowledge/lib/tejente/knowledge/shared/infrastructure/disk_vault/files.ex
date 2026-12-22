@@ -9,7 +9,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault.Files do
   @typedoc "Nothing, a regular file, or anything else under that name (a link, a folder, unreadable)."
   @type state :: nil | :file | :other
 
-  @type entry :: %{json: state(), bin: state(), temps: [Path.t()]}
+  @typedoc """
+  A ref: its record, its content, the temporary files of writes and what a removal set aside and did not delete.
+  """
+  @type entry :: %{
+          json: state(),
+          bin: state(),
+          temps: [Path.t()],
+          aside: %{json: [Path.t()], bin: [Path.t()]}
+        }
 
   @doc "The names in the vault directory."
   @spec root(Path.t()) :: {:ok, [String.t()]} | {:error, atom()}
@@ -43,6 +51,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault.Files do
         kind = if kind == "json", do: :json, else: :bin
         put(refs, ref, &Map.put(&1, kind, state(Path.join(path, name))))
 
+      match = Regex.run(~r/\A\.(vault_[0-9a-f]{64})\.(json|bin)\.aside-[0-9a-f]{12}\z/, name) ->
+        [_, ref, kind] = match
+        kind = if kind == "json", do: :json, else: :bin
+        aside = Path.join(path, name)
+
+        if state(aside) == :file,
+          do:
+            put(refs, ref, &update_in(&1.aside[kind], fn paths -> Enum.sort([aside | paths]) end)),
+          else: refs
+
       ref = temporary(name) ->
         temp = Path.join(path, name)
 
@@ -55,9 +73,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault.Files do
     end
   end
 
+  @doc """
+  The name a removal gives a record or a content before it deletes it: its own, so that it is never taken for a
+  temporary file of a write.
+  """
+  @spec aside_name(String.t()) :: String.t()
+  def aside_name(name),
+    do: ".#{name}.aside-#{Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)}"
+
   # what a write that died half way leaves: of `put_stream`, and of the writing of a file or a record
   defp temporary(name) do
-    pattern = ~r/\A\.(vault_[0-9a-f]{64})\.(?:(?:json|bin)\.[0-9a-f]{12}|[0-9a-f]{12}\.tmp)\z/
+    pattern =
+      ~r/\A\.(vault_[0-9a-f]{64})\.(?:(?:json|bin)\.[0-9A-Fa-f]{12}|[0-9A-Fa-f]{12}\.tmp)\z/
 
     case Regex.run(pattern, name) do
       [_, ref] -> ref
@@ -66,7 +93,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault.Files do
   end
 
   defp put(refs, ref, fun),
-    do: Map.put(refs, ref, fun.(Map.get(refs, ref, %{json: nil, bin: nil, temps: []})))
+    do: Map.put(refs, ref, fun.(Map.get(refs, ref, empty())))
+
+  defp empty, do: %{json: nil, bin: nil, temps: [], aside: %{json: [], bin: []}}
 
   @doc "What is under `path`, without following it."
   @spec state(Path.t()) :: state()

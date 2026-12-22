@@ -148,6 +148,7 @@ defmodule TejenteWeb.Release do
       "  removed from S3 because the disk shredded it: #{length(report.removed)}",
       "  gone from the disk but not shredded, left in S3: #{length(report.missing)}",
       "  failed: #{length(report.failed)}",
+      restored(report.restored),
       files("Removed from S3:", report.removed),
       files(
         "Gone from the disk and left in S3 (nothing says they were shredded):",
@@ -164,9 +165,10 @@ defmodule TejenteWeb.Release do
     [
       if(dry_run?,
         do: "Dry run: nothing was deleted. It would delete #{length(report.deleted)} file(s):",
-        else: "Local copy of the vault removed\n  deleted: #{length(report.deleted)}"
+        else: heading(report) <> "\n  deleted: #{length(report.deleted)}"
       ),
       if(dry_run?, do: Enum.map(report.deleted, &("  " <> &1)), else: []),
+      restored(report.restored),
       problems("Failed:", report.failed),
       left(report.left),
       parts(report.unfinished_parts)
@@ -174,10 +176,23 @@ defmodule TejenteWeb.Release do
     |> lines()
   end
 
+  defp heading(%{deleted: [], failed: []}),
+    do: "Nothing to remove: the folders of the networks hold no file of the vault"
+
+  defp heading(%{deleted: []}), do: "Nothing was removed"
+  defp heading(%{failed: []}), do: "Local copy of the vault removed"
+  defp heading(_report), do: "Local copy of the vault removed in part"
+
+  defp restored([]), do: []
+
+  defp restored(files),
+    do: files("  put back after a removal that stopped half way: #{length(files)}", files)
+
   defp format_blocked(report) do
     [
       "Not removed: nothing was deleted, because #{length(report.blocked)} file(s) are not safe in S3.",
       problems("", report.blocked),
+      restored(report.restored),
       "Run the copy again, and see docs/FILE_UPLOADS.md.",
       left(report.left)
     ]

@@ -130,6 +130,11 @@ Narrowest and most reversible option in each case (ADR-106 has the design).
   a content whose record is there and whose file is not: a change outside the two commands, needed so a deposit
   that overlaps the removal heals. Folders of files and none of a known network stop both commands. A wrong
   `TEJENTE_VAULT_KEY` has its own message.
+- **Review, round 2.** A removal killed half way is recovered by the next copy or removal (ADR-106). A file of a
+  retired content is kept for an hour after it was written. With a server still on disk during the removal the
+  only copy of a content can still be lost: the guide says every server must be on S3 first.
+- **Seen, not fixed (outside this sprint):** `tejente_accounts` `LoginCodeTest` "CL2 the eleventh request from
+  one IP" is unstable: its random fixture e-mail can collide (`:email_taken`). Seen once in a full run.
 
 ### Not verified
 

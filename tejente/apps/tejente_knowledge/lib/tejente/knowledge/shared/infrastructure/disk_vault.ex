@@ -43,9 +43,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
       file_key =
         if previous, do: unwrap(scope, previous, ref), else: :crypto.strong_rand_bytes(32)
 
-      previous = if stored?(dir, ref), do: previous, else: without_format(previous)
+      stored? = stored?(dir, ref)
+      previous = if stored?, do: previous, else: without_format(previous)
 
-      unless previous && stored?(dir, ref),
+      unless previous && stored?,
         do: write(dir, ref <> ".bin", seal(content, file_key, ref))
 
       write_record(scope, dir, ref, meta, previous, file_key, nil)
@@ -62,7 +63,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
       ref = "vault_" <> hash
       file_key = :crypto.strong_rand_bytes(32)
-      temp = Path.join(dir, ".#{ref}.#{Base.encode16(:crypto.strong_rand_bytes(6))}.tmp")
+      temp = Path.join(dir, stream_temporary_name(ref))
 
       case seal_stream(temp, file_key, ref, source) do
         {:ok, %{sha256: ^hash}} ->
@@ -464,8 +465,41 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     end
   end
 
+  @doc false
+  # The names of the files a write leaves when it dies half way: of a record or a content, and of a stream.
+  # `DiskVault.Files` knows them by these.
+  def temporary_name(name), do: ".#{name}.#{random_suffix()}"
+
+  @doc false
+  def stream_temporary_name(ref), do: temporary_name(ref) <> ".tmp"
+
+  defp random_suffix, do: Base.encode16(:crypto.strong_rand_bytes(6))
+
+  @doc false
+  # Whether the record at `record_path` opens the content at `content_path` as that of `ref` (AD13): what was
+  # set aside is put back only if it does.
+  def opens?(scope, ref, record_path, content_path) do
+    meta = record_path |> File.read!() |> JSON.decode!()
+    key = unwrap(scope, meta, ref)
+
+    digest =
+      meta["format"]
+      |> content_of(content_path, key, ref)
+      |> Enum.reduce(:crypto.hash_init(:sha256), &:crypto.hash_update(&2, &1))
+      |> :crypto.hash_final()
+
+    ref == "vault_" <> Base.encode16(digest, case: :lower)
+  rescue
+    _ -> false
+  end
+
+  defp content_of(nil, path, key, ref), do: [open(File.read!(path), key, ref)]
+
+  defp content_of(@blocks, path, key, ref),
+    do: BlockFile.stream(path, key, VaultSeal.object_aad(ref), byte_size(BlockFile.header()), ref)
+
   defp write(dir, name, data) do
-    temp = Path.join(dir, ".#{name}.#{Base.encode16(:crypto.strong_rand_bytes(6))}")
+    temp = Path.join(dir, temporary_name(name))
 
     try do
       File.write!(temp, data, [:binary])

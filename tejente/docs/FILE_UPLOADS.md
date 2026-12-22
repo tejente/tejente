@@ -223,8 +223,12 @@ on S3, and it brings back nothing retired on S3.
 /app/bin/tejente eval 'TejenteWeb.Release.remove_local_vault(dry_run: true)'
 ```
 
-**5. Remove the local copy.** It cannot be undone. Run it only when every server is on S3, and never with the
-variable of step 1 in front: the command cannot tell what a server is serving from.
+**5. Remove the local copy.** It cannot be undone.
+
+> **Every server must already be on S3 before you run this.** If any server is still on disk while it runs, a
+> file sent to that server at that moment can be lost for good: nobody can bring it back, it has to be sent
+> again. The command cannot tell what a server is serving from, so check it yourself. Never put the variable of
+> step 1 in front of it.
 
 ```bash
 /app/bin/tejente eval 'TejenteWeb.Release.remove_local_vault(confirm: true)'
@@ -232,10 +236,36 @@ variable of step 1 in front: the command cannot tell what a server is serving fr
 
 It first reads back from S3 every file of the local copy, and then looks at each one again right before
 deleting it: one whose files or records changed meanwhile is kept and reported, as is a content without its
-record, or a temporary file, written less than an hour ago. Either ends the command with status 1: run it again. If one is neither verified there nor shredded, or
+record, a temporary file, or a file of a retired content, written less than an hour ago. Either ends the command
+with status 1: run it again. If one is neither verified there nor shredded, or
 something shredded on disk is still in S3, it deletes **nothing** and names it. It deletes only the files of the
 vault (by their names) inside the folders of the networks of the database, follows no link, and leaves the
 directory, the folders and anything else. It can be run again. Once it is done `TEJENTE_VAULT_DIR` may be unset.
+
+### If the removal stopped half way
+
+Before it deletes a file, the removal renames it to a hidden name in the same folder:
+`.vault_<sha>.json.aside-<12 characters>` (the record, which holds the key) and
+`.vault_<sha>.bin.aside-<12 characters>` (the content). If the process stops there (the machine goes away, the
+container is killed), those hidden files may be **the only copy** of the file. **Do not delete them.**
+
+Run the copy, or the removal again: both first put the pair back (`put back after a removal that stopped half
+way`) when the record opens the content and the content was not retired, and never over a file that is there.
+What they cannot put back they name in their messages. To put it back by hand (for example on a file system
+without hard links, where the commands cannot):
+
+```bash
+cd "$TEJENTE_VAULT_DIR/<network>"
+ls -a | grep aside-
+# the content first, then the record; -n never writes over a file that is there
+mv -n .vault_<sha>.bin.aside-<characters> vault_<sha>.bin
+mv -n .vault_<sha>.json.aside-<characters> vault_<sha>.json
+```
+
+If a name is already taken, leave the hidden file where it is, check with the one-liner below that the pair
+with the plain names opens, and only then decide about the hidden one. With only one hidden file of a ref, its
+partner is the file with the plain name, or it was already deleted: then the file is in the bucket, or had been
+retired. Run the copy and the removal again in any case and read what they say.
 
 ### What the commands report and leave
 

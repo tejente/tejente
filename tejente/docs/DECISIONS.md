@@ -3442,7 +3442,13 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   still held by nothing. The object is not downloaded again. A deposit on disk writes its files without that
   lock, so record and content are first renamed aside, looked at once more, and deleted only if nothing was
   written under their names; else they are put back. `DiskVault` writes back a content its record has lost.
-- **Just written is kept:** a content without its key, or a temporary file, younger than an hour.
+- **Just written is kept:** a content without its key, a temporary file, or any file of a content that goes as
+  shredded, younger than an hour.
+- **A removal that stops is recovered.** What is set aside has a name of its own (`.…aside-…`), apart from the
+  temporary files of a write. The next copy or removal puts a pair back when the record opens the content and
+  the records do not say it was shredded, by a hard link, which never writes over a file; what cannot be put
+  back counts as the file it was (verified in S3 before it is deleted, or a block) and is named. S3 forgets that
+  a file is the disk's only once it is set aside, and before it is deleted.
 - **A directory of another database is refused:** folders of files and none of a known network.
 - **Folders of deleted and unknown networks are reported and left**, not copied and not a failure: removing
   them is not part of moving a vault, and with a wrong database every folder is unknown and nothing is touched.
@@ -3461,12 +3467,14 @@ for a folder of a deleted network.
   which then refuses; `docs/FILE_UPLOADS.md` has the repair.
 - A server still on disk cannot be told from the command: the guide says to remove the local copy only once
   every server is on S3.
-- What is left of the window with a server on disk: a deposit that had read the record before it was renamed
-  and writes it after the last look leaves a record without content. It lasts from that read to that write (no
-  input or output in between but the writing), and it needs a content that is deposited at that very moment.
-  `Deposit` and `CompleteUpload` store again after they record, which writes the content back; an import
-  (`ingest`, `propose`) stores once, so there it would stay without content. It is in S3 when the removal
-  deleted it as stored there; when it deleted it as shredded, it is lost and has to be sent again. A server on
-  S3 writes nothing on disk.
+- What is left of the window with a server on disk. The vault lock does not cover a store: it runs from
+  `DiskVault.put` to the commit of the record, which in `ingest` and `propose` is the only store (`Deposit` and
+  `CompleteUpload` store again after they record, which writes the content back). While it is uncommitted
+  nothing says the content is held. A file that would go as shredded is kept for an hour after it was written,
+  which covers that time; one that goes as stored in S3 does not need it while S3 keeps it, but a retirement on
+  another server that is on S3 can then remove it before the import commits. Besides, a store that read the
+  record before it was renamed and writes it after the last look leaves a record without content. In those
+  cases the only copy of a needed content can be lost, and the file has to be sent again. With every server on
+  S3 nothing writes on disk and none of them happens.
 - A release from before this one that serves S3 leaves no mark; the retired documents still keep their content
   out of the copy.
