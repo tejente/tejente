@@ -2,6 +2,8 @@ defmodule TejenteWeb.VaultConfigTest do
   # AD7: which vault a release starts with. It changes the environment of the node while it reads.
   use ExUnit.Case, async: false
 
+  alias Tejente.Knowledge.Secrets.Infrastructure.VaultKeyCipher
+  alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, S3Vault}
   alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner
   alias TejenteWeb.Test.VaultStart
@@ -39,6 +41,38 @@ defmodule TejenteWeb.VaultConfigTest do
              Cleaner
            ] ==
              nil
+  end
+
+  # AD9, ADR-104: requested secrets are sealed under the master key, which a release reads for both backends
+  defp seals_with(config) do
+    previous = Application.get_env(:tejente_knowledge, DiskVault)
+    Application.put_env(:tejente_knowledge, DiskVault, config[:tejente_knowledge][DiskVault])
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:tejente_knowledge, DiskVault, previous),
+        else: Application.delete_env(:tejente_knowledge, DiskVault)
+    end)
+
+    scope = Scope.new("acme")
+    assert VaultKeyCipher.available?(scope)
+    assert {:ok, %{ciphertext: sealed, iv: iv}} = VaultKeyCipher.seal(scope, "req-1", "a secret")
+    assert VaultKeyCipher.open(scope, "req-1", sealed, iv) == {:ok, "a secret"}
+  end
+
+  test "AD9 s3 starts with no directory of the disk vault, and requested secrets work" do
+    config = VaultStart.read(Map.put(@s3, "TEJENTE_VAULT_DIR", ""))
+
+    assert config[:tejente_web][TejenteWeb.Composition][:vault] == S3Vault
+    assert config[:tejente_knowledge][DiskVault][:dir] == nil
+    seals_with(config)
+  end
+
+  test "AD9 on disk the directory is still needed, and requested secrets work with it" do
+    seals_with(VaultStart.read(%{}))
+
+    error = assert_raise RuntimeError, fn -> VaultStart.read(%{"TEJENTE_VAULT_DIR" => ""}) end
+    assert error.message =~ "TEJENTE_VAULT_DIR"
   end
 
   test "AD7 a missing S3 variable stops the start naming it" do

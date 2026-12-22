@@ -63,13 +63,13 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   @doc """
   Serves the endpoint on a real port (Bandit): Phantom answers inside the request process, which
-  `Phoenix.ConnTest` cannot host. Call from `setup_all`; returns `%{port: port}`.
+  `Phoenix.ConnTest` cannot host. Call from `setup_all`; returns `%{port: port, server: pid}`.
   """
   def start_server do
     {:ok, server} = Bandit.start_link(plug: TejenteWeb.Endpoint, port: 0, ip: :loopback)
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
     {:ok, _} = Application.ensure_all_started(:inets)
-    %{port: port}
+    %{port: port, server: server}
   end
 
   @doc """
