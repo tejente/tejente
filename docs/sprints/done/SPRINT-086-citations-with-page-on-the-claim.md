@@ -2,7 +2,7 @@
 id: SPRINT-086
 title: Citations with their page on the claim
 slug: citations-with-page-on-the-claim
-status: running
+status: done
 priority: 43
 created_at: 2026-12-21
 depends_on: [SPRINT-085]
@@ -86,8 +86,8 @@ User:
   - `citations_live_test.exs`: "EV16 the claim page shows document, version, page and excerpt of each citation" and "EV16 the download gives the bytes of that version".
 - [x] Whoever sees the claim but not the document sees no citation and no hint that there is one — LiveView test and `no_leak_test.exs`.
   - `citations_live_test.exs`: "EV17 who sees the claim but not the document sees no citation and no hint of one"; over MCP, `mcp/citations_no_leak_test.exs`: "EV17 the joined count and the citations say nothing to who cannot read the document" (a file of its own, because PR 34 splits `no_leak_test.exs`, which this sprint does not change). Each filter (list_imports, the owners' notice, the evidence) was broken once and the test failed.
-- [ ] The section reads well on desktop and mobile — screenshots in the PR, for the user to look at.
-  - Screenshots at 1280 and 375 px taken and checked by the executor (claim page, cut and whole excerpt, review screen); pending: attach them to the PR for the user to look at.
+- [x] The section reads well on desktop and mobile — screenshots in the PR, for the user to look at.
+  - Screenshots at 1280 and 375 px taken and checked by the executor (claim page, cut and whole excerpt, review screen); also looked at by the orchestrator. Sent to the user in the session on 2026-12-22 instead of attached to the PR; the opinion of the user is pending and does not hold the merge.
 
 ## Verificación
 
@@ -130,3 +130,5 @@ scripts/verify.sh
 - Known limit: the model may return a repeated rule only once per call; it is then cited at its first place (EV12).
 - Fix round 1 (review of PR 35): the state of the first proposal is decided when the citation is written ("IN21 rejected during the phrasings/links...", "IN21 archived during the phrasings...", "IN21 an absorbed change ..."); a rerun matches stored claims by text; a candidate with another text in the place of a stored claim is still not proposed, as before the sprint (EV12), and is now counted as dropped; two-page excerpts show both pages ("EV16 a two-page excerpt keeps both pages..."); each citation control has its own accessible name (`screens_accessibility_test.exs`, "AX2 a ficha and a proposal with citations"); measured cost in ADR-101.
 - Fix round 2: a rerun with rephrased claims counted them as repetitions. A candidate that repeats a claim this segment had proposed and no candidate has taken is now that claim ("IN21 rerun all rephrased...", "...rephrased in another order", "IN21 a third run gives the same counts", "IN21 the identical text is the replay...", "IN21 rephrased, and said again by a later segment..."; the invariant over 300 generated imports in "IN21 proposed is what the job holds..."). A stored claim the new answer no longer says is still counted as proposed (narrowest reading of "proposed is the number of claims of the job"). Citations: readability is decided once per document and area by `Evidence.visible`, and neighbours are loaded in one call; for 40 two-page citations of one document `areas.get` 8,251 to 6, `documents.get` 1,651 to 2, `fragments.get_many` 80 to 1 ("EV16 the store calls do not grow..."). The sender's notice without the joined count has its test ("IN22 is not in the notice of a sender...").
+- PR: https://github.com/tejente/tejente/pull/35
+- End: 2026-12-22T16:43:14+01:00
