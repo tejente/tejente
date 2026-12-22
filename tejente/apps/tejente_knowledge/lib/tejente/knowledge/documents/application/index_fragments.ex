@@ -2,7 +2,8 @@ defmodule Tejente.Knowledge.Documents.Application.IndexFragments do
   @moduledoc """
   Keeps the literal text of an ingested document as searchable evidence (request 13, EV2–EV3).
   `run/3` takes the segments an import job has just cut (the same pieces the extractor reads), makes
-  one fragment of each for one version of the document and embeds them.
+  one fragment of each (one of each part of a segment, when the reader gave pages) for one version of
+  the document and embeds them.
 
   A fragment whose text the document already had in another version, or earlier in this one, keeps
   its vector: only new text is embedded (EV3). A document that is only shared is never ingested, so
@@ -32,9 +33,10 @@ defmodule Tejente.Knowledge.Documents.Application.IndexFragments do
   defp index(d, document, number, sha, segments) do
     fragments =
       segments
+      |> Enum.flat_map(&parts/1)
       |> Enum.with_index()
-      |> Enum.map(fn {segment, position} ->
-        Fragment.build(document, number, sha, position, segment.text)
+      |> Enum.map(fn {part, position} ->
+        Fragment.build(document, number, sha, position, part.text, part[:page])
       end)
 
     known = d.scope |> d.fragments.list_document(document.id) |> MapSet.new(& &1.vector_id)
@@ -63,6 +65,14 @@ defmodule Tejente.Knowledge.Documents.Application.IndexFragments do
 
     {:ok, %{fragments: length(fragments), embedded: length(fresh)}}
   end
+
+  @doc """
+  What becomes a fragment of a segment, in order: each of its parts (one page's text) when the reader
+  gave pages, else the whole segment (ADR-098).
+  """
+  @spec parts(map()) :: [map()]
+  def parts(%{parts: parts}), do: parts
+  def parts(segment), do: [segment]
 
   defp embed(_d, []), do: []
   defp embed(d, fresh), do: Context.embed!(d, Enum.map(fresh, & &1.text), :document)

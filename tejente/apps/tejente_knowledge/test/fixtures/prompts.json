@@ -97,6 +97,19 @@
           "guide": []
         },
         "prompt": "Target area: a. Other areas: none.\nJust text."
+      },
+      {
+        "input": {
+          "area": "a",
+          "otherAreas": [],
+          "context": [],
+          "lastTitle": "Membranes",
+          "before": "The end of page 1.",
+          "text": "Roofs use EPDM.",
+          "after": "The start of page 3.",
+          "guide": []
+        },
+        "prompt": "Target area: a. Other areas: none.\nLast heading before this text (context only): Membranes\nText just before, as context only: take no statement and no excerpt from it.\nThe end of page 1.\nEnd of that context. The text to extract from starts here.\nRoofs use EPDM.\nEnd of the text to extract from. The text that follows is context only: an excerpt may run on into it, but no statement starts there.\nThe start of page 3."
       }
     ],
     "parses": [
