@@ -99,6 +99,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
   def commit(%Scope{network_id: network} = scope, ref, file, meta) do
     result =
       EctoUnitOfWork.in_areas(scope, [], fn _tx ->
+        # not while the network is being deleted (the lock order of `Parts`)
+        :ok = Parts.lock_network!(network, :shared)
+
         ("DELETE FROM knowledge.vault_deletions " <>
            "WHERE network_id = $1 AND object_key = $2 AND state = 'upload'")
         |> Sql.run([network, file.object_key])
@@ -205,17 +208,6 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
       # no writer of a part from here to the end of the transaction
       :ok = Parts.lock_network!(network, :exclusive)
 
-      Sql.run(
-        """
-        WITH gone AS (
-          DELETE FROM knowledge.vault_files WHERE network_id = $1 RETURNING object_key
-        )
-        INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
-        SELECT $1, object_key, 'delete', $2 FROM gone
-        """,
-        [network, DateTime.utc_now()]
-      )
-
       # first the uploads, which waits for whoever holds one; then, in a later statement, their parts
       Sql.run("DELETE FROM knowledge.vault_uploads WHERE network_id = $1", [network])
 
@@ -223,6 +215,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
         """
         WITH gone AS (
           DELETE FROM knowledge.vault_parts WHERE network_id = $1 RETURNING object_key
+        )
+        INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
+        SELECT $1, object_key, 'delete', $2 FROM gone
+        """,
+        [network, DateTime.utc_now()]
+      )
+
+      # the files after the parts, the order of a retirement
+      Sql.run(
+        """
+        WITH gone AS (
+          DELETE FROM knowledge.vault_files WHERE network_id = $1 RETURNING object_key
         )
         INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
         SELECT $1, object_key, 'delete', $2 FROM gone

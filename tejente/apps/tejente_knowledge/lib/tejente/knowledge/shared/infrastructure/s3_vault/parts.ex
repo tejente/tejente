@@ -13,20 +13,29 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
 
   ## Lock order (AD9)
 
-  Whoever touches both tables takes, in one transaction and in this order:
+  Whoever touches more than one of these tables and `vault_files` (`Records`) takes, in one transaction and
+  in this order:
 
   1. the lock of the network (`lock_network!/2`): shared by whoever writes a part (`announce`, `goes_on`,
-     `commit`), exclusive for what must see them all (deleting the network, the removal of orphan parts);
+     `commit`) or records a file (`Records.commit`), exclusive for what must see them all (deleting the
+     network, the removal of orphan parts);
   2. the rows of `vault_uploads`;
   3. **in a later statement**, the rows of `vault_parts`: a statement keeps the picture it started with, so
      one that had waited for a writer would not see the part that writer added;
-  4. rows of `vault_deletions`.
+  4. the rows of `vault_files`;
+  5. rows of `vault_deletions`.
 
-  A writer of a part takes 1, 2, 3; `drop`, `drop_document` and `sweep` take 2, 3 (the sweep skips what is
-  locked, so it never waits); `Records.forget_network` takes 1 (exclusive), 2, 3, and the generic purge of
-  the network runs after it in the same transaction. `Records.take_due` only reads these tables and skips
-  locked rows of the queue. A writer removes the announcement of its own object, which nobody holds while
-  holding rows of an upload, before it touches the parts.
+  - A writer of a part takes 1, 2, 3.
+  - `drop`, `drop_document` and `sweep` take 2, 3 (the sweep skips what is locked, so it never waits).
+  - A retirement (`CustodyEnd`) is `drop_document` and then `Records.shred`, in one unit of work: 2, 3, 4.
+  - `Records.forget_network` takes 1 (exclusive), 2, 3, 4; the generic purge of the network runs after it in
+    the same transaction.
+  - A completion records the file (`Records.commit`) and drops the parts (`drop`) in transactions apart,
+    and a deposit records it in one of its own.
+  - `Records.take_due` only reads these tables and skips locked rows of the queue.
+
+  Whoever records an object removes its announcement, a row of the queue that nobody else holds under the
+  lock of the network, before it touches the rest.
   """
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoUnitOfWork, Repo, Sql}

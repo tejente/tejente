@@ -413,6 +413,59 @@ defmodule Tejente.Knowledge.S3VaultPartsTest do
     nothing_left(ctx)
   end
 
+  test "AD9 a document with an unfinished new version retired while its network is deleted: no deadlock",
+       ctx do
+    {:ok, %{ref: ref}} = S3Vault.put(ctx.scope, "version one", VaultSuite.meta(%{}))
+    first_part(ctx)
+    me = self()
+
+    # as `CustodyEnd.retire`: the parts first, then the file, in one unit of work
+    retirement =
+      Task.async(fn ->
+        EctoUnitOfWork.in_areas(ctx.scope, [], fn _ ->
+          :ok = S3Vault.stage_drop_document(ctx.scope, "document_1")
+          send(me, :committing)
+          receive(do: (:go -> :ok))
+          S3Vault.shred(ctx.scope, ref)
+        end)
+      end)
+
+    assert_receive :committing, 5_000
+    purge = Task.async(fn -> EctoNetworkData.purge(ctx.scope) end)
+
+    assert Enum.any?(1..500, fn _ ->
+             Process.sleep(10)
+             waiting_for_a_lock?()
+           end)
+
+    send(retirement.pid, :go)
+
+    assert Task.await(retirement, 15_000) == :ok
+    assert Task.await(purge, 15_000) == :ok
+    nothing_left(ctx)
+  end
+
+  test "AD9 a file recorded while its network is deleted leaves no object", ctx do
+    key = sent(ctx, ctx.scope).object_key
+    me = self()
+    file = %{object_key: key, format: nil, wrapped_key: <<1>>, size: 6}
+    ref = "vault_" <> String.duplicate("a", 64)
+
+    recording =
+      Task.async(fn ->
+        Repo.transaction(fn ->
+          :ok = Records.commit(ctx.scope, ref, file, VaultSuite.meta(%{}))
+          send(me, :committing)
+          receive(do: (:go -> :ok))
+        end)
+      end)
+
+    assert_receive :committing, 5_000
+    :ok = against(recording, fn -> EctoNetworkData.purge(ctx.scope) end)
+    assert count("vault_files") == 0
+    nothing_left(ctx)
+  end
+
   test "AD9 the object of a part is announced before the part arrives", ctx do
     {:ok, handle} = S3Vault.stage_open(ctx.scope, ctx.upload, 1)
     assert count("vault_deletions") == 1
