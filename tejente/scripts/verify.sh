@@ -8,6 +8,14 @@ cd "$PROJECT"
 
 step() { echo; echo "==> $*"; }
 
+# AD7: the tests of the S3 vault are part of done: no S3 server is a failure, and they cannot be left out here.
+unset TEJENTE_TEST_S3
+S3_ENDPOINT="${TEJENTE_TEST_S3_ENDPOINT:-http://localhost:8333}"
+if ! curl -fsS -o /dev/null --max-time 5 "$S3_ENDPOINT/healthz"; then
+  echo "verify: FAILED: no S3 server answers at $S3_ENDPOINT (docker compose up -d s3)" >&2
+  exit 1
+fi
+
 # One run per machine: two at once would share the partition databases and pass Postgres' 100 connections.
 LOCK=/tmp/tejente-verify.lock
 until mkdir "$LOCK" 2>/dev/null; do

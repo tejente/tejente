@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "tejente-test",
+      "credentials": [{ "accessKey": "tejente-test", "secretKey": "tejente-test-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
