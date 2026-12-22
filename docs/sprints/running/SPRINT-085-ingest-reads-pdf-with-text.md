@@ -1,8 +1,8 @@
 ---
 id: SPRINT-085
-title: "Ingest reads PDFs that carry text"
+title: Ingest reads PDFs that carry text
 slug: ingest-reads-pdf-with-text
-status: queue
+status: running
 priority: 44
 created_at: 2026-12-21
 depends_on: [SPRINT-084]
@@ -130,3 +130,5 @@ And: say in the PR whether the image was built. Do not start OrbStack or local D
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T03:28:46+01:00
+- Branch: sprint/sprint-085-ingest-reads-pdf-with-text
