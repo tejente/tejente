@@ -558,6 +558,7 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-citation p, .cj-citation blockquote { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
 .cj-citation-where { font-weight: 700; }
 .cj-citation blockquote { border-left: 3px solid var(--cj-ink); padding-left: 12px; white-space: pre-wrap; }
+.cj-citation:has(details[open]) > blockquote { display: none; }
 .cj-citation details { max-width: 100%; }
 .cj-citation summary, .cj-more-citations > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; text-decoration: underline; }
 .cj-more-citations > summary { padding: 0 20px; border-top: 1px solid var(--cj-rule-soft); }
