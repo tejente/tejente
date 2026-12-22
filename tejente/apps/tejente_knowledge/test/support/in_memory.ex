@@ -49,6 +49,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       purge: M.EntityPurge,
       destinations: Tejente.Knowledge.Pointers.Application.DestinationPurge,
       handoffs: M.HandoffStore,
+      secrets: M.SecretStore,
       access_requests: M.AccessStore,
       network_status: M.NetworkStatus,
       network_data: M.NetworkData,

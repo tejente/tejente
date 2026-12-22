@@ -31,6 +31,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       destinations: Tejente.Knowledge.Pointers.Application.DestinationPurge,
       handoffs: Tejente.Knowledge.Handoffs.Infrastructure.EctoHandoffStore,
       access_requests: Tejente.Knowledge.AccessRequests.Infrastructure.EctoAccessStore,
+      secrets: Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore,
       trays: Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore,
       guides: Tejente.Knowledge.Shared.Infrastructure.EctoAreaGuideStore,
       usage: Tejente.Knowledge.Shared.Infrastructure.EctoUsageLog,

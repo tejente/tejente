@@ -46,7 +46,8 @@ config :tejente_knowledge, Tejente.Knowledge.Infrastructure.Scheduler,
     skill_follow: [interval: 0],
     pointer_health: [interval: 0],
     access_expiry: [interval: 0],
-    pending_verify: [interval: 0]
+    pending_verify: [interval: 0],
+    expire_secrets: [interval: 0]
   ]
 
 # The processes that keep the trays of `pending` up to date (ADR-073).

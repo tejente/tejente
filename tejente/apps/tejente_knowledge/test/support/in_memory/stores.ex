@@ -1738,3 +1738,143 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
   @impl true
   def save(tx, c), do: Env.update_db(tx, &%{&1 | cases: OMap.put(&1.cases, c.id, c)})
 end
+
+defmodule Tejente.Knowledge.Test.InMemory.SecretStore do
+  @moduledoc "One-time secrets in memory. Each write is one atomic update of the world."
+  @behaviour Tejente.Knowledge.Secrets.Domain.SecretStore
+
+  alias Tejente.Knowledge.Secrets.Domain.Secret
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def insert(tx, secret),
+    do: Env.update_db(tx, &%{&1 | secrets: OMap.put(&1.secrets, secret.id, secret)})
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).secrets, id)
+
+  @impl true
+  def find(r, token_hash, now),
+    do: Enum.find(all(r), &(&1.token_hash == token_hash and Secret.pending?(&1, now)))
+
+  @impl true
+  def list(r, owner), do: r |> all() |> Enum.filter(&(&1.owner == owner)) |> Enum.reverse()
+
+  @impl true
+  def due(r, now),
+    do: Enum.filter(all(r), &(&1.state == :pending and not Secret.pending?(&1, now)))
+
+  defp all(r), do: OMap.values(Env.db(r).secrets)
+
+  @impl true
+  def take(tx, id, now) do
+    Env.get_and_update_db(tx, fn db ->
+      s = OMap.get(db.secrets, id)
+
+      if s && Secret.pending?(s, now),
+        do: {{:ok, %{ciphertext: s.ciphertext, iv: s.iv}}, empty(db, s, :collected, now)},
+        else: {:gone, db}
+    end)
+  end
+
+  @impl true
+  def close(tx, id, state, now) do
+    Env.get_and_update_db(tx, fn db ->
+      s = OMap.get(db.secrets, id)
+
+      if s && s.state == :pending && Secret.pending?(s, now) == (state == :cancelled),
+        do: {:ok, empty(db, s, state, now)},
+        else: {:gone, db}
+    end)
+  end
+
+  defp empty(db, s, state, now) do
+    closed = %{s | state: state, ciphertext: nil, iv: nil, token_hash: nil, closed_at: now}
+    %{db | secrets: OMap.put(db.secrets, s.id, closed)}
+  end
+
+  @impl true
+  def add_pin(tx, pin) do
+    Env.update_db(tx, fn db ->
+      pins =
+        Enum.reduce(OMap.values(db.secret_pins), db.secret_pins, fn p, pins ->
+          if p.secret_id == pin.secret_id and p.used_at == nil,
+            do: OMap.put(pins, p.id, %{p | used_at: pin.inserted_at}),
+            else: pins
+        end)
+
+      full = Map.merge(pin, %{attempts: 0, used_at: nil})
+      %{db | secret_pins: OMap.put(pins, pin.id, full)}
+    end)
+  end
+
+  @impl true
+  def count_pins(r, by, value, since) do
+    field = Map.fetch!(%{secret: :secret_id, email: :email, ip: :ip_hash}, by)
+
+    Enum.count(
+      pins(r),
+      &(Map.fetch!(&1, field) == value and DateTime.compare(&1.inserted_at, since) != :lt)
+    )
+  end
+
+  defp pins(r), do: OMap.values(Env.db(r).secret_pins)
+
+  @impl true
+  def claim_attempt(tx, secret_id, now, max) do
+    Env.get_and_update_db(tx, fn db ->
+      live =
+        Enum.find(
+          OMap.values(db.secret_pins),
+          &(&1.secret_id == secret_id and &1.used_at == nil and &1.attempts < max and
+              DateTime.compare(&1.expires_at, now) == :gt)
+        )
+
+      if live do
+        pins = OMap.put(db.secret_pins, live.id, %{live | attempts: live.attempts + 1})
+        {{:ok, Map.take(live, [:id, :salt, :pin_hash])}, %{db | secret_pins: pins}}
+      else
+        {:error, db}
+      end
+    end)
+  end
+
+  @impl true
+  def use_pin(tx, id, now) do
+    Env.update_db(tx, fn db ->
+      pin = OMap.get(db.secret_pins, id)
+      %{db | secret_pins: OMap.put(db.secret_pins, id, %{pin | used_at: now})}
+    end)
+  end
+
+  @impl true
+  def purge_pins(tx, before) do
+    Env.update_db(tx, fn db ->
+      pins =
+        Enum.reduce(OMap.values(db.secret_pins), db.secret_pins, fn p, pins ->
+          secret = OMap.get(db.secrets, p.secret_id)
+
+          if DateTime.compare(p.inserted_at, before) == :lt and
+               (secret == nil or secret.state != :pending),
+             do: OMap.delete(pins, p.id),
+             else: pins
+        end)
+
+      %{db | secret_pins: pins}
+    end)
+  end
+
+  @impl true
+  def log(tx, entry), do: Env.update_db(tx, &%{&1 | secret_audit: [entry | &1.secret_audit]})
+
+  @impl true
+  def audit(r, filter, limit) do
+    Env.db(r).secret_audit
+    |> Enum.filter(fn e -> filter == :all or filter == {:owner, e.owner} end)
+    |> Enum.take(limit)
+  end
+
+  @impl true
+  def count_audit(r, secret_id, action),
+    do: Enum.count(Env.db(r).secret_audit, &(&1.secret_id == secret_id and &1.action == action))
+end

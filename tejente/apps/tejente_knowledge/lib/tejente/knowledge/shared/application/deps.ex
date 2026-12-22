@@ -146,6 +146,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :destinations,
     :handoffs,
     :access_requests,
+    :secrets,
     :network_status,
     :network_data,
     :trays,

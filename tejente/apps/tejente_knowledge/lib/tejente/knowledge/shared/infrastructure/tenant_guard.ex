@@ -16,7 +16,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.TenantGuard do
   @tables ~w(events idempotency claims claim_states gaps disputes subscriptions import_jobs
              guide_examples usage_log question_cache edges vector_index lexical_index
              notice_outbox network_status event_subscriptions documents handoffs
-             ai_usage_log ai_budgets document_fragments claim_fragments work_items skills skill_versions skill_installs skill_refusals pointers pointer_revisions pointer_links answer_verdicts entities entity_types entity_links entity_names entity_tombstones access_requests access_grants pending_trays pending_items pending_changes workflows workflow_versions cases vault_files vault_deletions)
+             ai_usage_log ai_budgets document_fragments claim_fragments work_items skills skill_versions skill_installs skill_refusals pointers pointer_revisions pointer_links answer_verdicts entities entity_types entity_links entity_names entity_tombstones access_requests access_grants pending_trays pending_items pending_changes workflows workflow_versions cases vault_files vault_deletions secrets secret_pins secret_audit)
   @sql_table ~r/knowledge\.(#{Enum.join(@tables, "|")})\b/
 
   @doc "The tables whose rows belong to a network."
