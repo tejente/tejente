@@ -32,19 +32,18 @@ defmodule Tejente.Knowledge.IngestPdfTest do
     w = %{w | d: %{w.d | reader: reader}}
 
     ScriptedLlm.respond(w.env, fn req ->
-      if String.starts_with?(req.system, "You extract atomic") do
-        claims =
-          for e <- [@roofs, @doors],
-              String.contains?(req.prompt, e),
-              do: %{"text" => "Claim: #{e}", "excerpt" => e}
-
-        %{"claims" => claims}
-      else
-        %{"questions" => []}
-      end
+      if String.starts_with?(req.system, "You extract atomic"),
+        do: %{"claims" => claims_in(req.prompt)},
+        else: %{"questions" => []}
     end)
 
     w
+  end
+
+  defp claims_in(prompt) do
+    for e <- [@roofs, @doors],
+        String.contains?(prompt, e),
+        do: %{"text" => "Claim: #{e}", "excerpt" => e}
   end
 
   defp pdf(name, media_type \\ "application/pdf"),

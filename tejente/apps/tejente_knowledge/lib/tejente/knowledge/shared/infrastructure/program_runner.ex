@@ -129,8 +129,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
     after
       # also after a normal end: nothing it started stays behind
       kill_group(group)
-      if Port.info(port), do: Port.close(port)
+      close(port)
     end
+  end
+
+  # The port closes by itself when the program dies, at any moment: closing a closed one raises.
+  defp close(port) do
+    Port.close(port)
+  rescue
+    ArgumentError -> true
   end
 
   defp collect(port, watch, deadline, max, output, size) do

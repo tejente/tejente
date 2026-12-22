@@ -10,8 +10,8 @@ defmodule TejenteWeb.ContributeLive do
 
   alias Tejente.Knowledge.Ingest.Application.{Ingest, ListImports}
   alias Tejente.Knowledge.Search.Application.GetClaim
-  alias Tejente.Knowledge.Subscriptions.Application.ListAreas
   alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Subscriptions.Application.ListAreas
   alias TejenteWeb.{Cajetin, Composition, Net, Proposal}
 
   @max_bytes 10_000_000

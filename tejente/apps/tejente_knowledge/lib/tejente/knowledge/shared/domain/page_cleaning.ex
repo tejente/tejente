@@ -50,13 +50,13 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
       # both edges are looked at before anything is removed
       found = for edge <- [:first, :last], do: repeated(pages, edge, needed)
 
-      pages
-      |> Enum.with_index(1)
-      |> Enum.map(fn {page, number} ->
-        drop = for by_page <- found, index = by_page[number], into: MapSet.new(), do: index
-        for {line, index} <- Enum.with_index(page), index not in drop, do: line
-      end)
+      for {page, number} <- Enum.with_index(pages, 1), do: drop_edges(page, number, found)
     end
+  end
+
+  defp drop_edges(page, number, found) do
+    drop = for by_page <- found, index = by_page[number], into: MapSet.new(), do: index
+    for {line, index} <- Enum.with_index(page), index not in drop, do: line
   end
 
   # `%{page number => index of the line to drop}` for one edge.
