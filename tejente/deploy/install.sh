@@ -258,14 +258,15 @@ fetch_files() {
         die "cannot download $file of $VERSION"
     done
   fi
-  : >"$WORK/wanted"
+  # each file on its own, compared here: `sha256sum -c` skips a line it cannot parse and still succeeds
   for file in $FILES; do
-    awk -v file="$file" 'NF == 2 && $2 == file && length($1) == 64' "$WORK/SHA256SUMS" >"$WORK/line"
-    [ "$(awk 'END { print NR }' "$WORK/line")" = 1 ] || die "SHA256SUMS has no checksum for $file: nothing installed"
-    cat "$WORK/line" >>"$WORK/wanted"
+    expected="$(awk -v file="$file" '
+      $2 == file { lines++; if (NF == 2 && length($1) == 64 && $1 !~ /[^0-9a-f]/) hash = $1 }
+      END { if (lines == 1) print hash }' "$WORK/SHA256SUMS")"
+    [ -n "$expected" ] || die "SHA256SUMS has no single valid checksum for $file: nothing installed"
+    actual="$(sha256sum "$WORK/$file" | awk '{ print $1 }')"
+    [ "$actual" = "$expected" ] || die "$file does not match its checksum in SHA256SUMS: nothing installed"
   done
-  (cd "$WORK" && sha256sum -c wanted >/dev/null 2>&1) ||
-    die "a file does not match its checksum in SHA256SUMS: nothing installed"
   say "Checksums verified."
 }
 
@@ -292,9 +293,9 @@ install_files() {
   chmod 755 "$HOME_DIR"
   for file in docker-compose.yml Caddyfile env.example; do
     # an installation with a configuration keeps the files that go with it
-    [ -n "$INSTALLED" ] && [ -f "$HOME_DIR/$file" ] || put "$file" "$HOME_DIR/$file" 644
+    if [ -z "$INSTALLED" ] || [ ! -f "$HOME_DIR/$file" ]; then put "$file" "$HOME_DIR/$file" 644; fi
   done
-  [ -n "$INSTALLED" ] && [ -x "$BIN_DIR/tejente" ] || put tejente "$BIN_DIR/tejente" 755
+  if [ -z "$INSTALLED" ] || [ ! -x "$BIN_DIR/tejente" ]; then put tejente "$BIN_DIR/tejente" 755; fi
 }
 
 main() {

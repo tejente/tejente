@@ -187,6 +187,27 @@ for file in docker-compose.yml Caddyfile env.example tejente; do
   install_with "$RELEASE/install.sh" --unattended
   check "$file missing from SHA256SUMS is refused" "$STATUS:$(installed)" "1:nothing"
 done
+# a line that `sha256sum -c` would skip, leaving a tampered file unverified
+for hash in "$(printf 'g%.0s' $(seq 64))" "$(printf 'A%.0s' $(seq 64))"; do
+  fresh
+  echo 'echo tampered' >>"$WORK/served/v9.8.7/tejente"
+  sed -i "s/^[0-9a-f]*  tejente\$/$hash  tejente/" "$WORK/served/v9.8.7/SHA256SUMS"
+  install_with "$RELEASE/install.sh" --unattended
+  check "a tampered file with the malformed hash ${hash:0:4}... is refused" "$STATUS:$(installed)" "1:nothing"
+  lacks "  and not reported as verified" "$OUT" "Checksums verified"
+done
+for second in same other; do
+  fresh
+  line="$(grep '  tejente$' "$WORK/served/v9.8.7/SHA256SUMS")"
+  [ "$second" = same ] || line="$(printf '0%.0s' $(seq 64))  tejente"
+  echo "$line" >>"$WORK/served/v9.8.7/SHA256SUMS"
+  install_with "$RELEASE/install.sh" --unattended
+  check "a duplicated line ($second hash) is refused" "$STATUS:$(installed)" "1:nothing"
+done
+fresh
+printf '%s  tejente\n' "$(printf 'g%.0s' $(seq 64))" >>"$WORK/served/v9.8.7/SHA256SUMS"
+install_with "$RELEASE/install.sh" --unattended
+check "a second line that is malformed is refused too" "$STATUS:$(installed)" "1:nothing"
 fresh
 install_with "$RELEASE/install.sh" --unattended --from "$WORK/served/v9.8.7"
 check "--from installs from a directory" "$STATUS:$(installed)" "0:files command env"
