@@ -74,13 +74,20 @@ User:
 
 ## Criterios de aceptación
 
-- [ ] The same rule on pages 1, 3 and 7 gives one proposal with three citations — test.
-- [ ] "30 days" and "60 days", and a sentence and its negation, stay as two proposals — test.
-- [ ] An import interrupted between two repetitions resumes and still joins them — test.
-- [ ] The result says how many were joined — test of `list_imports`.
-- [ ] The claim page shows document, version, page, excerpt and a download that works — LiveView test.
-- [ ] Whoever sees the claim but not the document sees no citation and no hint that there is one — LiveView test and `no_leak_test.exs`.
+- [x] The same rule on pages 1, 3 and 7 gives one proposal with three citations — test.
+  - `ingest_repeats_test.exs`: "IN21 the same rule on pages 1, 3 and 7 gives one proposal with three citations".
+- [x] "30 days" and "60 days", and a sentence and its negation, stay as two proposals — test.
+  - `ingest_repeats_test.exs`: "IN21 another figure keeps two proposals" and "IN21 a sentence and its negation stay two proposals".
+- [x] An import interrupted between two repetitions resumes and still joins them — test.
+  - `ingest_repeats_test.exs`: "IN21 an import interrupted between two repetitions resumes and still joins them" (also "IN21 a segment run again adds no citation twice and counts no join twice").
+- [x] The result says how many were joined — test of `list_imports`.
+  - `ingest_repeats_test.exs`: "IN22 is in list_imports and in the notice of whoever sent the document".
+- [x] The claim page shows document, version, page, excerpt and a download that works — LiveView test.
+  - `citations_live_test.exs`: "EV16 the claim page shows document, version, page and excerpt of each citation" and "EV16 the download gives the bytes of that version".
+- [x] Whoever sees the claim but not the document sees no citation and no hint that there is one — LiveView test and `no_leak_test.exs`.
+  - `citations_live_test.exs`: "EV17 who sees the claim but not the document sees no citation and no hint of one"; over MCP, `mcp/citations_no_leak_test.exs`: "EV17 the joined count and the citations say nothing to who cannot read the document" (a file of its own, because PR 34 splits `no_leak_test.exs`, which is unchanged).
 - [ ] The section reads well on desktop and mobile — screenshots in the PR, for the user to look at.
+  - Screenshots at 1280 and 375 px taken and checked by the executor (claim page, cut and whole excerpt, review screen); pending: attach them to the PR for the user to look at.
 
 ## Verificación
 
@@ -112,3 +119,12 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-22T15:00:37+01:00
 - Branch: sprint/sprint-086-citations-with-page-on-the-claim
+
+### Executor notes: choices taken where the sprint did not say
+
+- Citations are shown only for claims taken from a document (origin ingest). Claims proposed by hand or `pre_extracted` show no section; a link kept before SPRINT-084 shows document, version and page without excerpt.
+- `pre_extracted` imports are not joined: each claim was sent on purpose, with its own links.
+- After an approved change, the claim shows the citations of the document its present text comes from.
+- The joined count is in the job, `list_imports` (hidden from who cannot read the document) and the sender's notice; not in the area owners' notice nor in the event payload, so no frozen fixture changes. The key is absent when nothing was joined, and in older jobs.
+- A repetition whose excerpt has data the area forbids is not added to the first proposal.
+- Known limit: the model may return a repeated rule only once per call; it is then cited at its first place (EV12).
