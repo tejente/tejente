@@ -31,9 +31,10 @@ defmodule Tejente.Knowledge.S3VaultSuiteTest do
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Test.S3Server
 
-  use Tejente.Knowledge.Test.VaultSuite, vault: Tejente.Knowledge.Shared.Infrastructure.S3Vault
-
+  # before the tests the suite defines, or they are not tagged
   @moduletag :s3
+
+  use Tejente.Knowledge.Test.VaultSuite, vault: Tejente.Knowledge.Shared.Infrastructure.S3Vault
 
   setup_all do
     S3Server.ready!(S3Server.config())
