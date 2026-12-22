@@ -3,7 +3,8 @@ name: Elixir CI
 # Pull requests are validated; direct pushes do not run CI. `dev` is the workshop
 # and `main` is the release showcase (see docs/release-methodology.md).
 on:
-  # no paths filter: every pull request is checked, or a green one could never merge itself
+  # no paths filter: every pull request is checked, or a green one could never merge itself.
+  # The `changes` job decides if there is something to test.
   pull_request:
     branches: [main, dev]
     types: [opened, synchronize, reopened, ready_for_review]
@@ -21,8 +22,42 @@ defaults:
     working-directory: tejente
 
 jobs:
-  test:
+  # ADR-100: what is tested is `tejente/` and this workflow. The Elixir jobs are skipped when both are the ones
+  # of the base branch, or when the same content is already green in this pull request (the marker that the
+  # `green` job saves): the commit that finishes a sprint only moves a file of docs/sprints/.
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.diff.outputs.key }}
+      run: ${{ steps.diff.outputs.changed != 'false' && steps.green.outputs.cache-hit != 'true' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # the merge commit and its two parents
+          fetch-depth: 2
+      - name: Tests of the script that decides
+        run: scripts/ci_changes_test.sh
+      - name: What changes against the base branch
+        id: diff
+        # `bash` here means pipefail: without it a failure of the script would be lost in the pipe
+        shell: bash
+        run: scripts/ci_changes.sh "$GITHUB_BASE_REF" | tee -a "$GITHUB_OUTPUT"
+      # a release is always tested in full
+      - name: Is this content already green in this pull request?
+        id: green
+        if: github.base_ref != 'main'
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-green
+          key: green-${{ steps.diff.outputs.key }}
+          lookup-only: true
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     services:
       db:
@@ -39,17 +74,19 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: erlef/setup-beam@v1
+        id: beam
         with:
           elixir-version: "1.20"
           otp-version: "27"
 
+      # the same key as in cache.yml, which fills it on `dev`: a pull request reads no cache of another one
       - uses: actions/cache@v4
         with:
           path: |
             tejente/deps
             tejente/_build
-          key: mix-${{ runner.os }}-${{ hashFiles('tejente/mix.lock') }}
-          restore-keys: mix-${{ runner.os }}-
+          key: mix-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('tejente/mix.lock') }}
+          restore-keys: mix-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       # ADR-075: the pools of the tests come from the max_connections of this job's server
       - name: Connection budget fits in the database service
@@ -86,7 +123,10 @@ jobs:
   # for the max_connections of the service (100, the default of the image: not raised), as in
   # `scripts/verify.sh`; the budget step fails if the matrix is wider than that.
   web-test:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     strategy:
       fail-fast: false
@@ -112,17 +152,19 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: erlef/setup-beam@v1
+        id: beam
         with:
           elixir-version: "1.20"
           otp-version: "27"
 
+      # the same key as in cache.yml, which fills it on `dev`: a pull request reads no cache of another one
       - uses: actions/cache@v4
         with:
           path: |
             tejente/deps
             tejente/_build
-          key: mix-${{ runner.os }}-${{ hashFiles('tejente/mix.lock') }}
-          restore-keys: mix-${{ runner.os }}-
+          key: mix-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('tejente/mix.lock') }}
+          restore-keys: mix-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-
 
       - name: Connection budget fits in the database service
         run: |
@@ -134,13 +176,17 @@ jobs:
       - run: mix deps.get
       - name: Create and migrate the test database
         run: mix ecto.create && mix ecto.migrate
+      # `--slowest-modules` (it traces: no test times out, the job does) is here to measure what to split
       - name: Web tests, this partition (including the non-sandbox outbox suite)
         run: >-
-          mix do --app tejente_web test --include outbox_e2e
+          mix do --app tejente_web test --include outbox_e2e --slowest-modules 20
           --partitions ${{ strategy.job-total }}
 
   architecture:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       MIX_ENV: dev
     steps:
@@ -208,13 +254,38 @@ jobs:
           done < <(git log "${log_args[@]}" --format='%H %s')
           exit "$failed"
 
+  # Remembers that this content is green, for the next pushes of the same pull request (see `changes`)
+  green:
+    needs: [changes, test, web-test, architecture]
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - run: echo "$GITHUB_SHA" > .ci-green
+      - uses: actions/cache/save@v4
+        with:
+          path: .ci-green
+          key: green-${{ needs.changes.outputs.key }}
+
   # The repository owner's pull requests to dev merge themselves once every check above is green.
   # A draft stays open; releases to main are merged by hand.
   automerge:
     # every test job must be listed here (a matrix counts with all its legs): an unlisted one would not
     # stop the merge of a red PR
-    needs: [test, web-test, architecture, commitlint]
+    # `!cancelled()` lets it run with skipped jobs, so the results are spelled out: skipped is only good when
+    # `changes` worked and said there was nothing to test
+    needs: [changes, test, web-test, architecture, commitlint]
     if: >-
+      !cancelled() &&
+      needs.changes.result == 'success' &&
+      needs.commitlint.result == 'success' &&
+      ((needs.changes.outputs.run == 'false' && needs.test.result == 'skipped' &&
+      needs.web-test.result == 'skipped' && needs.architecture.result == 'skipped') ||
+      (needs.test.result == 'success' && needs.web-test.result == 'success' &&
+      needs.architecture.result == 'success')) &&
       github.event_name == 'pull_request' &&
       github.base_ref == 'dev' &&
       github.event.pull_request.author_association == 'OWNER' &&
