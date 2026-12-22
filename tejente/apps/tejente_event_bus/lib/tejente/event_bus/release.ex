@@ -38,6 +38,23 @@ defmodule Tejente.EventBus.Release do
     :ok
   end
 
+  @doc """
+  What `fun` answers with `repo` started, for an operator command: the repo of a node that serves, and else one
+  of its own on a session with Postgres (`DATABASE_DIRECT_URL` when set), as a lock of the session needs.
+  """
+  def with_repo(repo, fun) do
+    load()
+
+    if Process.whereis(repo) do
+      fun.()
+    else
+      DirectConnection.with_repo_url(repo, fn ->
+        {:ok, result, _} = Ecto.Migrator.with_repo(repo, fn _ -> fun.() end, pool_size: 2)
+        result
+      end)
+    end
+  end
+
   @doc "Repos of the configured outboxes."
   def repos do
     load()
