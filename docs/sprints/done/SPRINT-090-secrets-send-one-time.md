@@ -2,7 +2,7 @@
 id: SPRINT-090
 title: Send a one-time secret, encrypted in the browser
 slug: secrets-send-one-time
-status: running
+status: done
 priority: 40
 created_at: 2026-12-22
 depends_on: []
@@ -145,3 +145,5 @@ Fix round 1 (2026-12-22, after review of 9ec9a78):
 - Simultaneous reveals and PIN attempts are tested on real Postgres connections.
 - A stale CSRF token on the pickup asks to reload, without saying anything about the link.
 - A second migration adds the indexes of the audit by time (the first one is not edited).
+- PR: https://github.com/tejente/tejente/pull/37
+- End: 2026-12-22T18:44:01+01:00
