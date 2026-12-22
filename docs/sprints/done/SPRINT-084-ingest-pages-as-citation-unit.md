@@ -2,7 +2,7 @@
 id: SPRINT-084
 title: "Ingest: the page is the unit of citation"
 slug: ingest-pages-as-citation-unit
-status: running
+status: done
 priority: 45
 created_at: 2026-12-21
 depends_on: []
@@ -129,3 +129,5 @@ scripts/verify.sh
 - `pre_extracted` links keep no excerpt: they were not taken from a segment of the import. They are not made to a fragment that has a page (review, round 1: `get_claim` cited page 1 wherever the excerpt was). Without pages the link to the fragment at position 0 is unchanged, so SPRINT-086, which leaves `pre_extracted` citations out of its scope, will still find that link there: it has no excerpt.
 - `claim_fragments` moved from `:unlinked` to `:purged` in the purge inventory: its rows are removed and now carry document text.
 - For SPRINT-086: `FragmentStore.excerpts/2` gives the excerpt of each link of a claim; `Fragment.page` gives its page. A second link of the same claim and fragment keeps the first excerpt.
+- PR: https://github.com/tejente/tejente/pull/31
+- End: 2026-12-22T03:21:39+01:00
