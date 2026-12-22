@@ -3436,6 +3436,14 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   removal before it deletes. Only rows that have it are removed because the disk shredded them.
 - **The removal is all or nothing** in what it checks: every file is read back from S3 first, and one that is
   not safe stops it. It deletes by name, in the folders of live networks only, following no link.
+- **Then it deletes ref by ref, looking again.** Checking takes long. Under the vault lock of the network,
+  which the record and the retirement of a document take, the files must be the ones seen (inode, size, time,
+  the record byte by byte) and the reason must still hold: the same object key in S3, or still shredded, or
+  still held by nothing. The object is not downloaded again. A deposit on disk writes its files without that
+  lock, so record and content are first renamed aside, looked at once more, and deleted only if nothing was
+  written under their names; else they are put back. `DiskVault` writes back a content its record has lost.
+- **Just written is kept:** a content without its key, or a temporary file, younger than an hour.
+- **A directory of another database is refused:** folders of files and none of a known network.
 - **Folders of deleted and unknown networks are reported and left**, not copied and not a failure: removing
   them is not part of moving a vault, and with a wrong database every folder is unknown and nothing is touched.
   Parts of unfinished uploads are left too.
@@ -3453,5 +3461,12 @@ for a folder of a deleted network.
   which then refuses; `docs/FILE_UPLOADS.md` has the repair.
 - A server still on disk cannot be told from the command: the guide says to remove the local copy only once
   every server is on S3.
+- What is left of the window with a server on disk: a deposit that had read the record before it was renamed
+  and writes it after the last look leaves a record without content. It lasts from that read to that write (no
+  input or output in between but the writing), and it needs a content that is deposited at that very moment.
+  `Deposit` and `CompleteUpload` store again after they record, which writes the content back; an import
+  (`ingest`, `propose`) stores once, so there it would stay without content. It is in S3 when the removal
+  deleted it as stored there; when it deleted it as shredded, it is lost and has to be sent again. A server on
+  S3 writes nothing on disk.
 - A release from before this one that serves S3 leaves no mark; the retired documents still keep their content
   out of the copy.

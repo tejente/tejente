@@ -38,6 +38,8 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
   @lock "vault_migration"
   # how long an upload is waited for before the job may remove its object, plus a second for each 50 kB
   @upload_seconds 3600
+  # what has no key, or is temporary, may be a write under way until it is this old
+  @young_seconds 3600
 
   @type status :: :active | :suspended | :deleted
   @type item :: %{network: String.t(), ref: String.t()}
@@ -63,7 +65,7 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
           unfinished_parts: non_neg_integer()
         }
 
-  @type refusal :: :no_s3 | :busy | {:vault_dir, atom()}
+  @type refusal :: :no_s3 | :busy | :unknown_folders | {:vault_dir, atom()}
 
   @doc """
   Copies to S3 every file of the disk vault that is not there, ciphertext and wrapped key as they are,
@@ -86,7 +88,7 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
       unfinished_parts: 0
     }
 
-    with_vault(opts, fn run ->
+    with_vault(opts, networks, fn run ->
       report =
         run
         |> folders(networks)
@@ -105,7 +107,12 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
   moment or shredded. When one is neither, nothing at all is deleted and `{:error, {:blocked, report}}` says
   which.
 
-  `opts`: `confirm: true`, or `dry_run: true` to be told what would be deleted; `dir:`.
+  Verifying takes long, so each ref is looked at again right before it goes, under the vault lock of its
+  network: a ref whose files or reason have changed is kept and reported in `failed`. What has no key, and
+  what is temporary, is also kept while it is younger than an hour.
+
+  `opts`: `confirm: true`, or `dry_run: true` to be told what would be deleted; `dir:`; `on_step:`, called
+  with `:planned` once everything is checked and with `:moved` for each ref set aside to be deleted.
   """
   @spec remove_local(%{String.t() => status()}, keyword()) ::
           {:ok, removal_report()}
@@ -114,17 +121,18 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
     dry_run? = opts[:dry_run] == true
 
     if dry_run? or opts[:confirm] == true,
-      do: with_vault(opts, &remove(&1, networks, dry_run?)),
+      do: with_vault(opts, networks, &remove(&1, networks, dry_run?)),
       else: {:error, :not_confirmed}
   end
 
   # -- what both need -------------------------------------------------------------------
 
-  defp with_vault(opts, fun) do
+  defp with_vault(opts, networks, fun) do
     with {:ok, s3} <- s3(),
          {:ok, dir} <- vault_dir(opts) do
       on_step = opts[:on_step] || fn _, _ -> :ok end
-      exclusively(fn -> listed(%{s3: s3, dir: dir, on_step: on_step}, fun) end)
+      run = %{s3: s3, dir: dir, on_step: on_step}
+      exclusively(fn -> listed(run, &of_this_database(&1, networks, fun)) end)
     end
   end
 
@@ -133,6 +141,24 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
     case Files.root(run.dir) do
       {:ok, names} -> fun.(Map.put(run, :names, names))
       {:error, reason} -> {:error, {:vault_dir, reason}}
+    end
+  end
+
+  defp of_this_database(run, networks, fun),
+    do: with(:ok <- same_installation(run, networks), do: fun.(run))
+
+  # The database of another installation knows none of the folders: nothing is done, and it is said.
+  defp same_installation(run, networks) do
+    if Enum.any?(run.names, &Map.has_key?(networks, &1)) or
+         not Enum.any?(run.names, &holds_vault_files?(Path.join(run.dir, &1))),
+       do: :ok,
+       else: {:error, :unknown_folders}
+  end
+
+  defp holds_vault_files?(folder) do
+    case Files.network(folder) do
+      {:ok, %{refs: refs, unfinished: unfinished}} -> refs != %{} or unfinished > 0
+      {:error, _} -> false
     end
   end
 
@@ -515,11 +541,12 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
         {:ok, in_order(%{report | deleted: Enum.flat_map(plan, & &1.files)})}
 
       true ->
-        {:ok, in_order(Enum.reduce(plan, report, &delete/2))}
+        run.on_step.(:planned, %{})
+        {:ok, in_order(Enum.reduce(plan, report, &delete(run, &1, &2)))}
     end
   end
 
-  # What would be deleted in a folder, and what stops the whole removal.
+  # What would be deleted in a folder, ref by ref, and what stops the whole removal.
   defp plan_network(run, network, {report, plan}) do
     scope = Scope.new(network)
     folder = Path.join(run.dir, network)
@@ -528,14 +555,13 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
       {:ok, %{refs: refs, unfinished: unfinished}} ->
         report = %{report | unfinished_parts: report.unfinished_parts + unfinished}
         report = block_pending(report, scope, refs)
-        target = %{scope: scope, folder: folder, files: [], refs: []}
 
-        {report, target} =
+        {report, targets} =
           refs
           |> Enum.sort()
-          |> Enum.reduce({report, target}, &plan_file/2)
+          |> Enum.reduce({report, []}, &plan_ref(scope, folder, &1, &2))
 
-        {report, [target | plan]}
+        {report, Enum.reverse(targets, plan)}
 
       {:error, :enoent} ->
         {report, plan}
@@ -546,19 +572,39 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
     end
   end
 
-  defp plan_file({ref, entry}, {report, target}) do
-    case decide(target.scope, ref, entry) do
-      :delete ->
-        files = target.files ++ paths(target.folder, ref, entry)
-        {report, %{target | files: files, refs: [ref | target.refs]}}
+  defp plan_ref(scope, folder, {ref, entry}, {report, targets}) do
+    # looked at before it is checked: what changes while it is checked is seen later
+    seen = look(folder, ref, entry.temps)
+
+    case decide(scope, ref, entry) do
+      {:delete, why} ->
+        {young, old} = Enum.split_with(paths(folder, ref, entry), &young?(&1, ref, entry))
+        report = keep_young(report, scope, ref, young)
+        target = %{scope: scope, folder: folder, ref: ref, why: why, files: old, seen: seen}
+        {report, if(old == [], do: targets, else: [target | targets])}
 
       :keep ->
-        {report, target}
+        {report, targets}
 
       {:block, reason} ->
-        problem = problem(target.scope.network_id, ref, reason)
-        {push(report, :blocked, problem), target}
+        {push(report, :blocked, problem(scope.network_id, ref, reason)), targets}
     end
+  end
+
+  # a temporary file, or a content with no key, just written
+  defp young?(path, ref, entry) do
+    bare? = entry.json == nil and Path.basename(path) == ref <> ".bin"
+
+    (bare? or path in entry.temps) and
+      match?({:ok, _}, File.lstat(path)) and
+      System.os_time(:second) - File.lstat!(path, time: :posix).mtime < @young_seconds
+  end
+
+  defp keep_young(report, _scope, _ref, []), do: report
+
+  defp keep_young(report, scope, ref, _young) do
+    reason = "written less than an hour ago: kept, run the removal again later"
+    push(report, :failed, problem(scope.network_id, ref, reason))
   end
 
   # What was shredded on disk and is still in S3 is removed by the copy, which must run first: once the local
@@ -578,7 +624,9 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
 
   # temporary files alone: left when something still points at the content and it is not in S3
   defp decide(scope, ref, %{json: nil, bin: nil}) do
-    if Records.find(scope, ref) == nil and held?(scope, ref), do: :keep, else: :delete
+    if Records.find(scope, ref) == nil and held?(scope, ref),
+      do: :keep,
+      else: {:delete, :keyless}
   end
 
   defp decide(scope, ref, entry) do
@@ -592,7 +640,7 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
 
   defp verified(scope, ref, record) do
     case S3Vault.verify(scope, ref, record) do
-      :ok -> :delete
+      :ok -> {:delete, {:stored, record.object_key}}
       {:error, reason} -> {:block, "not verified in S3: " <> explain(reason)}
     end
   end
@@ -601,11 +649,11 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
   defp decide_unrecorded(scope, ref, %{json: nil}) do
     if held?(scope, ref),
       do: {:block, "it has no record with its key and something points at it"},
-      else: :delete
+      else: {:delete, :keyless}
   end
 
   defp decide_unrecorded(scope, ref, _entry) do
-    if shredded?(scope, ref), do: :delete, else: {:block, "it is not in S3"}
+    if shredded?(scope, ref), do: {:delete, :shredded}, else: {:block, "it is not in S3"}
   end
 
   # the record, which holds the key, goes first
@@ -618,38 +666,135 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
     stored ++ Enum.sort(entry.temps)
   end
 
-  defp delete(%{files: []}, report), do: report
+  # What is under each name of a ref: a file written again is another one (it is renamed into place), and the
+  # record, which is small, is also compared byte by byte.
+  defp look(folder, ref, temps) do
+    json = Path.join(folder, ref <> ".json")
+    names = [json, Path.join(folder, ref <> ".bin") | temps]
+    Map.new(names, &{&1, signature(&1, &1 == json)})
+  end
 
-  defp delete(target, report) do
-    if Files.folder?(target.folder) do
-      # before anything is deleted: S3 takes what the records say of retention, and from here on the disk says
-      # nothing of what S3 keeps
-      Enum.each(target.refs, &keep_retention(target, &1))
-      :ok = Records.disown(target.scope, target.refs)
-      Enum.reduce(target.files, report, &delete_file(target.scope.network_id, &1, &2))
-    else
-      reason = "its folder changed while it was being checked"
-      push(report, :failed, problem(target.scope.network_id, nil, reason))
+  defp signature(path, content?) do
+    case File.lstat(path, time: :posix) do
+      {:ok, %{type: :regular} = stat} ->
+        content = if content?, do: File.read(path)
+        {stat.inode, stat.size, stat.mtime, content}
+
+      {:ok, stat} ->
+        stat.type
+
+      {:error, reason} ->
+        reason
     end
   end
 
-  defp keep_retention(target, ref) do
-    case read_record(%{folder: target.folder, ref: ref}) do
-      {:ok, record} -> Records.refresh(target.scope, ref, record.meta)
+  defp delete(run, target, report) do
+    if Files.folder?(target.folder) do
+      # before anything is deleted: S3 takes what the record says of retention, and from here on the disk says
+      # nothing of what S3 keeps
+      :ok = hand_over(target)
+
+      outcome = in_vault_lock(target.scope, fn -> delete_ref(run, target) end)
+      noted(report, target, outcome)
+    else
+      push(report, :failed, of(target, "its folder changed while it was being checked"))
+    end
+  end
+
+  defp noted(report, _target, {:deleted, paths}),
+    do: Enum.reduce(paths, report, &push(&2, :deleted, &1))
+
+  defp noted(report, target, {:failed, reason}), do: push(report, :failed, of(target, reason))
+
+  # of what S3 keeps: the other reasons have no record there
+  defp hand_over(%{why: {:stored, _}} = target) do
+    :ok = keep_retention(target)
+    Records.disown(target.scope, [target.ref])
+  end
+
+  defp hand_over(_target), do: :ok
+
+  defp of(target, reason), do: problem(target.scope.network_id, target.ref, reason)
+
+  defp keep_retention(target) do
+    case read_record(target) do
+      {:ok, record} -> Records.refresh(target.scope, target.ref, record.meta)
       {:failed, _} -> :ok
     end
   end
 
-  defp delete_file(network, path, report) do
-    with :file <- Files.state(path),
-         :ok <- File.rm(path) do
-      push(report, :deleted, path)
-    else
-      nil ->
-        report
+  # Under the vault lock: no document of the network is recorded or retired while this ref goes.
+  defp delete_ref(run, target) do
+    temps = Enum.filter(Map.keys(target.seen), &temporary?(&1, target))
 
-      _ ->
-        push(report, :failed, problem(network, Path.basename(path), "could not be deleted"))
+    cond do
+      look(target.folder, target.ref, temps) != target.seen ->
+        {:failed, "its files changed while the vault was being checked: kept"}
+
+      not still?(target.scope, target.ref, target.why) ->
+        {:failed, "what S3 and the records say of it changed while the vault was checked: kept"}
+
+      true ->
+        unlink(run, target)
+    end
+  rescue
+    error -> {:failed, "could not be deleted (#{inspect(error.__struct__)})"}
+  end
+
+  defp temporary?(path, target),
+    do: Path.basename(path) not in [target.ref <> ".json", target.ref <> ".bin"]
+
+  # the reason it was to be deleted for, looked at again without asking S3
+  defp still?(scope, ref, {:stored, object_key}) do
+    case Records.find(scope, ref) do
+      %{object_key: ^object_key} -> true
+      nil -> shredded?(scope, ref)
+      _ -> false
+    end
+  end
+
+  defp still?(scope, ref, :shredded),
+    do: Records.find(scope, ref) == nil and shredded?(scope, ref)
+
+  defp still?(scope, ref, :keyless), do: Records.find(scope, ref) != nil or not held?(scope, ref)
+
+  # A writer of the disk takes no lock of the database, so the record and the content are first moved aside:
+  # from then on a writer finds neither and writes both anew. Only if what was moved is what was checked, and
+  # nothing has been written under their names, is it deleted; if not, it is put back.
+  defp unlink(run, target) do
+    {stored, temps} = Enum.split_with(target.files, &(not temporary?(&1, target)))
+    moved = Enum.map(stored, &set_aside(target, &1))
+    run.on_step.(:moved, %{network: target.scope.network_id, ref: target.ref})
+
+    if Enum.all?(moved, &untouched?(target, &1)) do
+      Enum.each(moved, fn {_path, aside} -> File.rm!(aside) end)
+      Enum.each(temps, &File.rm!/1)
+      {:deleted, target.files}
+    else
+      Enum.each(moved, &put_back/1)
+      {:failed, "it was written while it was being deleted: kept"}
+    end
+  end
+
+  # under the name of a temporary file, which the removal knows should this process stop here
+  defp set_aside(target, path) do
+    suffix = Base.encode16(:crypto.strong_rand_bytes(6), case: :lower)
+    aside = Path.join(target.folder, "." <> Path.basename(path) <> "." <> suffix)
+    File.rename!(path, aside)
+    {path, aside}
+  end
+
+  defp untouched?(target, {path, aside}) do
+    File.lstat(path) == {:error, :enoent} and
+      signature(aside, String.ends_with?(path, ".json")) == target.seen[path]
+  end
+
+  # never over a newer file: that one stays, and what was moved waits as a temporary file
+  defp put_back({path, aside}) do
+    case File.ln(aside, path) do
+      :ok -> File.rm(aside)
+      {:error, :eexist} -> :ok
+      {:error, _} -> if File.lstat(path) == {:error, :enoent}, do: File.rename(aside, path)
     end
   end
 
@@ -672,6 +817,11 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
   # only codes and names: never what a request carried
   defp explain({:s3, status, code}), do: "S3 answered #{status} #{code}"
   defp explain({:transport, reason}), do: "S3 could not be reached (#{inspect(reason)})"
+
+  defp explain(:wrong_key),
+    do:
+      "its key does not open with TEJENTE_VAULT_KEY: give the command the key of the server, " <>
+        "which may not be this one"
 
   defp explain(:cannot_open),
     do: "what the bucket holds does not open with the content of its ref"

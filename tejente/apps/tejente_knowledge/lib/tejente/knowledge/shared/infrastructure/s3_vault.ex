@@ -388,7 +388,21 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   time, and compared by its sha256 (AD10, AD13).
   """
   @spec verify(Scope.t(), String.t(), map()) :: :ok | {:error, term()}
-  def verify(scope, "vault_" <> hash = ref, record) do
+  def verify(scope, ref, record) do
+    if key_opens?(scope, ref, record),
+      do: verify_content(scope, ref, record),
+      else: {:error, :wrong_key}
+  end
+
+  # apart from the content: a wrong master key would look like every object being damaged
+  defp key_opens?(scope, ref, record) do
+    _ = file_key(scope, ref, record)
+    true
+  rescue
+    _ -> false
+  end
+
+  defp verify_content(scope, "vault_" <> hash = ref, record) do
     digest =
       scope
       |> checked_content(ref, record)

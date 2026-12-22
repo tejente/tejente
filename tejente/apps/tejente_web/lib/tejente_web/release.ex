@@ -107,6 +107,11 @@ defmodule TejenteWeb.Release do
       "the vault is not on S3 for this command. Set TEJENTE_VAULT_BACKEND=s3 and the TEJENTE_S3_* " <>
         "variables."
 
+  defp refusal(:unknown_folders),
+    do:
+      "none of the folders of the vault directory is of a network of this database. Check that " <>
+        "DATABASE_URL and TEJENTE_VAULT_DIR are those of the same server."
+
   defp refusal(:busy), do: "another copy or removal is running on this database."
   defp refusal(:not_confirmed), do: "pass confirm: true to delete, or dry_run: true to list."
   defp refusal({:vault_dir, :not_set}), do: "set TEJENTE_VAULT_DIR to the directory of the vault."
@@ -137,7 +142,8 @@ defmodule TejenteWeb.Release do
     [
       "Copy of the disk vault to S3",
       "  copied: #{length(report.copied)}",
-      "  already in S3: #{length(report.already)}",
+      "  recorded by an earlier run, not read again: #{length(report.already)} " <>
+        "(the dry run of the removal reads them)",
       "  shredded, not copied: #{length(report.shredded)}",
       "  removed from S3 because the disk shredded it: #{length(report.removed)}",
       "  gone from the disk but not shredded, left in S3: #{length(report.missing)}",

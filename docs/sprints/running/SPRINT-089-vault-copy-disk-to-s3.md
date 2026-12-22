@@ -126,6 +126,10 @@ Narrowest and most reversible option in each case (ADR-106 has the design).
   removal, which refuses; the guide has the repair.
 - **Removal** refuses while something shredded on disk is still in S3, and clears the disk origin before it
   deletes, so a later copy never takes a removed file as shredded.
+- **Review, round 1.** Removal looks again at each ref before deleting it (ADR-106). `DiskVault` now writes back
+  a content whose record is there and whose file is not: a change outside the two commands, needed so a deposit
+  that overlaps the removal heals. Folders of files and none of a known network stop both commands. A wrong
+  `TEJENTE_VAULT_KEY` has its own message.
 
 ### Not verified
 

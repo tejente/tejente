@@ -125,4 +125,63 @@ defmodule TejenteWeb.VaultMigrationReleaseTest do
     assert output =~ "nothing was deleted"
     assert File.exists?(Path.join([ctx.dir, ctx.network, ref <> ".bin"]))
   end
+
+  test "AD13 folders and no known network: both commands say so and fail", ctx do
+    File.rm_rf!(Path.join(ctx.dir, ctx.network))
+    on_disk("of-another-database", "not of this database")
+
+    for command <- [
+          &Release.copy_vault_to_s3/0,
+          fn -> Release.remove_local_vault(confirm: true) end,
+          fn -> Release.remove_local_vault(dry_run: true) end
+        ] do
+      output = capture_io(fn -> assert catch_exit(command.()) == {:shutdown, 1} end)
+
+      assert output =~ "Nothing was done"
+      assert output =~ "DATABASE_URL"
+      refute output =~ "removed"
+    end
+  end
+
+  test "AD10 says that what was recorded before is not read again", ctx do
+    on_disk(ctx.network, "recorded before")
+    capture_io(fn -> Release.copy_vault_to_s3() end)
+
+    output = capture_io(fn -> assert :ok = Release.copy_vault_to_s3() end)
+
+    assert output =~ "recorded by an earlier run, not read again: 1"
+    assert output =~ "dry run of the removal reads them"
+  end
+
+  # `bin/tejente eval` starts no application: a VM of its own with the configuration and nothing started
+  test "AD10 the copy runs in a VM where no application is started", ctx do
+    later = ~U[2045-01-01 00:00:00Z]
+    meta = Map.put(@meta, :retain_until, later)
+    {:ok, %{ref: ref}} = DiskVault.put(Scope.new(ctx.network), "kept until later", meta)
+
+    {:ok, peer, _} = :peer.start(%{connection: :standard_io, wait_boot: 60_000})
+    on_exit(fn -> if Process.alive?(peer), do: :peer.stop(peer) end)
+    :ok = :peer.call(peer, :code, :add_pathsa, [:code.get_path()])
+    {:ok, _} = :peer.call(peer, :application, :ensure_all_started, [:elixir])
+    :ok = :peer.call(peer, Application, :put_all_env, [environment(), [persistent: true]])
+
+    assert :ok = :peer.call(peer, Release, :copy_vault_to_s3, [], 60_000)
+
+    assert %{meta: %{retain_until: kept}} = S3Vault.get(Scope.new(ctx.network), ref)
+    assert DateTime.compare(kept, later) == :eq
+  end
+
+  # the configuration of this VM, with pools of real connections
+  defp environment do
+    for {app, _, _} <- Application.loaded_applications(),
+        app not in [:kernel, :stdlib, :mix, :ex_unit, :hex] do
+      {app, Enum.map(Application.get_all_env(app), &real_pool/1)}
+    end
+  end
+
+  defp real_pool({key, value}) do
+    if Keyword.keyword?(value) and value[:pool] == Ecto.Adapters.SQL.Sandbox,
+      do: {key, Keyword.merge(value, pool: DBConnection.ConnectionPool, pool_size: 2)},
+      else: {key, value}
+  end
 end

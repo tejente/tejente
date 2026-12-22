@@ -199,6 +199,9 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase do
     end
   end
 
+  @doc "Makes `path` two hours old: what was just written is not removed."
+  def age(path), do: File.touch!(path, System.os_time(:second) - 7200)
+
   def assert_downloads(ctx, documents) do
     for {id, content} <- documents, do: assert(download(ctx.s3, id) == content)
   end
@@ -707,7 +710,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
     # credo:disable-for-next-line Credo.Check.Refactor.LongQuoteBlocks
     quote do
       alias Tejente.Knowledge.Infrastructure.VaultMigration
-      alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, S3, S3Vault}
+      alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, Repo, S3, S3Vault}
 
       test "AD13 removes the local copy once every file is in S3, and can be run again", ctx do
         large = big(3)
@@ -875,6 +878,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
         {:ok, _} = DiskVault.stage_close(handle)
         leftover = Path.join(network_dir(ctx), "." <> ref("known") <> ".0a1b2c3d4e5f.tmp")
         File.write!(leftover, "leftover")
+        age(leftover)
 
         networks = Map.put(ctx.networks, "linked", :active)
 
@@ -937,10 +941,22 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
 
         assert report.left == [%{network: "gone", reason: :deleted}]
         assert DiskVault.exists?(scope, ref("of a deleted network"))
+      end
 
-        # nor with a database that knows none of them
-        assert {:ok, %{deleted: [], left: [_, _]}} =
-                 VaultMigration.remove_local(%{}, confirm: true)
+      test "AD13 with folders and none of a known network, refuses and says so", ctx do
+        deposit(ctx.disk, "of another database")
+        before = local_files(ctx)
+
+        for networks <- [%{}, %{"other" => :active}] do
+          assert {:error, :unknown_folders} = VaultMigration.copy(networks)
+
+          for how <- [[confirm: true], [dry_run: true]] do
+            assert {:error, :unknown_folders} = VaultMigration.remove_local(networks, how)
+          end
+        end
+
+        assert local_files(ctx) == before
+        assert file_rows() == 0
       end
 
       test "AD13 a content without its key is removed only when nothing holds it", ctx do
@@ -955,9 +971,185 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
         File.rm!(bin(ctx, ref("held without key")))
         stray = bin(ctx, ref("stray"))
         File.write!(stray, "a shred that stopped half way")
+        age(stray)
 
         assert {:ok, %{deleted: [^stray]}} =
                  VaultMigration.remove_local(ctx.networks, confirm: true)
+      end
+
+      test "AD13 a content without its key, and a temporary file, younger than an hour are kept",
+           ctx do
+        deposit(ctx.disk, "copied")
+        copy(ctx)
+        stray = bin(ctx, ref("being written"))
+        File.write!(stray, "a write in progress")
+        temp = Path.join(network_dir(ctx), "." <> ref("copied") <> ".0a1b2c3d4e5f.tmp")
+        File.write!(temp, "a write in progress")
+
+        assert {:ok, report} = VaultMigration.remove_local(ctx.networks, confirm: true)
+
+        assert refs(report.failed) == Enum.sort([ref("being written"), ref("copied")])
+        assert Enum.all?(report.failed, &(&1.reason =~ "hour"))
+        assert local_files(ctx) == Enum.sort([stray, temp])
+
+        age(stray)
+        age(temp)
+
+        assert {:ok, %{failed: []}} = VaultMigration.remove_local(ctx.networks, confirm: true)
+        assert local_files(ctx) == []
+      end
+
+      test "AD13 a retired content deposited on disk during the removal is not lost", ctx do
+        id = deposit(ctx.disk, "comes back")
+        copy(ctx)
+        retire(ctx.s3, id)
+
+        step = fn
+          :planned, _ -> Process.put(:again, elsewhere(fn -> deposit(ctx.disk, "comes back") end))
+          _, _ -> :ok
+        end
+
+        assert {:ok, report} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true, on_step: step)
+
+        assert [%{reason: reason}] = report.failed
+        assert reason =~ "changed"
+        assert report.deleted == []
+        assert download(ctx.disk, Process.get(:again)) == "comes back"
+      end
+
+      test "AD13 a record that appears beside a content during the removal keeps both", ctx do
+        deposit(ctx.disk, "record on its way")
+        ref = ref("record on its way")
+        record = File.read!(json(ctx, ref))
+        File.rm!(json(ctx, ref))
+        age(bin(ctx, ref))
+        # nothing holds it: it is planned as the leftover of a shred
+        Repo.query!("DELETE FROM knowledge.documents")
+        Repo.query!("DELETE FROM knowledge.events")
+
+        step = fn
+          :planned, _ -> File.write!(json(ctx, ref), record)
+          _, _ -> :ok
+        end
+
+        assert {:ok, report} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true, on_step: step)
+
+        assert refs(report.failed) == [ref]
+        assert local_files(ctx) == Enum.sort([bin(ctx, ref), json(ctx, ref)])
+      end
+
+      test "AD13 a record written between the last look and the unlink keeps the file", ctx do
+        deposit(ctx.disk, "written at the last moment")
+        copy(ctx)
+        ref = ref("written at the last moment")
+        record = File.read!(json(ctx, ref))
+
+        step = fn
+          :moved, _ -> File.write!(json(ctx, ref), record)
+          _, _ -> :ok
+        end
+
+        assert {:ok, report} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true, on_step: step)
+
+        assert refs(report.failed) == [ref]
+        assert report.deleted == []
+        assert File.read!(json(ctx, ref)) == record
+        assert File.exists?(bin(ctx, ref))
+        assert DiskVault.get(ctx.disk.scope, ref).content == "written at the last moment"
+      end
+
+      test "AD13 a retirement in S3 mode during the removal does not stop it", ctx do
+        id = deposit(ctx.disk, "retired meanwhile")
+        copy(ctx)
+
+        step = fn
+          :planned, _ -> elsewhere(fn -> retire(ctx.s3, id) end)
+          _, _ -> :ok
+        end
+
+        assert {:ok, %{failed: []} = report} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true, on_step: step)
+
+        assert length(report.deleted) == 2
+        assert local_files(ctx) == []
+      end
+
+      test "AD13 a deposit in S3 mode during the removal keeps the local copy of it", ctx do
+        id = deposit(ctx.disk, "stored again on S3")
+        copy(ctx)
+        retire(ctx.s3, id)
+        before = local_files(ctx)
+
+        step = fn
+          :planned, _ -> elsewhere(fn -> deposit(ctx.s3, "stored again on S3") end)
+          _, _ -> :ok
+        end
+
+        assert {:ok, report} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true, on_step: step)
+
+        assert refs(report.failed) == [ref("stored again on S3")]
+        assert local_files(ctx) == before
+      end
+
+      test "AD13 a wrong TEJENTE_VAULT_KEY is told apart from a damaged object", ctx do
+        deposit(ctx.disk, "sealed with the key")
+        deposit(ctx.disk, "spoiled")
+        copy(ctx)
+        :ok = S3.put(ctx.config, row(ref("spoiled")).object_key, "spoiled")
+
+        assert {:error, {:blocked, report}} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true)
+
+        assert [%{reason: damaged}] = report.blocked
+        assert damaged =~ "does not open with the content"
+
+        Application.put_env(:tejente_knowledge, DiskVault,
+          dir: ctx.dir,
+          key: :binary.copy(<<1>>, 32)
+        )
+
+        assert {:error, {:blocked, report}} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true)
+
+        assert Enum.map(report.blocked, & &1.reason) |> Enum.uniq() |> length() == 1
+        assert hd(report.blocked).reason =~ "TEJENTE_VAULT_KEY"
+      end
+
+      test "AD1 storing a content again writes back the file its record has lost", ctx do
+        meta = %{name: "a", media_type: "text/plain", area: "projects", visibility: "area"}
+        scope = ctx.disk.scope
+        {:ok, %{ref: ref}} = DiskVault.put(scope, "lost its file", meta)
+        File.rm!(bin(ctx, ref))
+
+        {:ok, _} = DiskVault.put(scope, "lost its file", meta)
+        assert DiskVault.get(scope, ref).content == "lost its file"
+
+        large = big(9)
+        {:ok, %{ref: ref}} = DiskVault.put_stream(scope, [large], meta, sha(large))
+        File.rm!(bin(ctx, ref))
+
+        {:ok, _} = DiskVault.put_stream(scope, [large], meta, sha(large))
+        assert %{stream: stream} = DiskVault.open(scope, ref)
+        assert Enum.join(stream) == large
+
+        # in one block over a record of blocks, and the reverse
+        File.rm!(bin(ctx, ref))
+        {:ok, _} = DiskVault.put(scope, large, meta)
+        assert Enum.join(DiskVault.open(scope, ref).stream) == large
+      end
+
+      test "TN10 deleting a network removes its shredded marks", ctx do
+        id = deposit(ctx.s3, "marked")
+        retire(ctx.s3, id)
+        assert marked?(ref("marked"))
+
+        :ok = Tejente.Knowledge.Shared.Application.PurgeNetwork.run(ctx.s3)
+
+        refute marked?(ref("marked"))
       end
     end
   end

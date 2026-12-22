@@ -43,7 +43,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
       file_key =
         if previous, do: unwrap(scope, previous, ref), else: :crypto.strong_rand_bytes(32)
 
-      unless previous, do: write(dir, ref <> ".bin", seal(content, file_key, ref))
+      previous = if stored?(dir, ref), do: previous, else: without_format(previous)
+
+      unless previous && stored?(dir, ref),
+        do: write(dir, ref <> ".bin", seal(content, file_key, ref))
+
       write_record(scope, dir, ref, meta, previous, file_key, nil)
       {:ok, %{ref: ref, fingerprint: "sha256:" <> hash}}
     end)
@@ -78,20 +82,28 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   # record cannot be written the content is removed too: a file with no record is unreadable and would be left.
   defp commit_stream(scope, dir, ref, meta, temp, file_key) do
     locked(dir, ref, fn ->
-      case read_meta(dir, ref) do
-        nil -> commit_new(scope, dir, ref, meta, temp, file_key)
-        previous -> commit_known(scope, dir, ref, meta, temp, previous)
-      end
+      previous = read_meta(dir, ref)
+
+      if previous && stored?(dir, ref),
+        do: commit_known(scope, dir, ref, meta, temp, previous),
+        else: commit_new(scope, dir, ref, meta, without_format(previous), temp, file_key)
     end)
   end
 
-  defp commit_new(scope, dir, ref, meta, temp, file_key) do
+  # A record whose content is gone (a removal of the local copy caught half way) gets it written back.
+  defp stored?(dir, ref), do: File.regular?(Path.join(dir, ref <> ".bin"))
+
+  # its retention stays; the form is that of what is written now
+  defp without_format(nil), do: nil
+  defp without_format(record), do: Map.delete(record, "format")
+
+  defp commit_new(scope, dir, ref, meta, previous, temp, file_key) do
     bin = Path.join(dir, ref <> ".bin")
 
     try do
       File.chmod!(temp, 0o600)
       File.rename!(temp, bin)
-      write_record(scope, dir, ref, meta, nil, file_key, @blocks)
+      write_record(scope, dir, ref, meta, previous, file_key, @blocks)
       {:ok, stored(ref)}
     rescue
       _ ->
