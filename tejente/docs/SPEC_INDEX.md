@@ -58,6 +58,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Ingest remnants | IR1–3 | 050 |  |
 | Image deployment | IMG1–5 | 051 |  |
 | Server installation with Docker Compose | INS1–5 (checked by `deploy/smoke.sh`, not by ExUnit) | 106 |  |
+| Release files and multi-architecture image | INS6–7, IMG1–2 (checked by `deploy/*_test.sh`, `deploy/smoke.sh` and `image.yml`) | 107 |  |
 | AI metering and budgets | AI1–9 | 048 | knowledge, web |
 | Map as a graph | F8a, MG1–12 | 071 | knowledge, web |
 | Evidence under the claims | EV1–17, IN19–20 | 098, 099, 101 | knowledge, web |

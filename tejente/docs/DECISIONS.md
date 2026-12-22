@@ -3439,3 +3439,31 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - The image is private until it is published: until then a server needs registry access or a local build.
 - CI builds the release image on every pull request that changes `tejente/`.
 
+## ADR-107: A release publishes a tested two-architecture image and the files that install it
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** ADR-106 installs a server from three files and an image that only existed for amd64, and a release
+  had no files to download.
+
+### Decision
+
+- **Native runners,** `ubuntu-24.04` and `ubuntu-24.04-arm`, one build each. No emulation.
+- **Push by digest, tag afterwards.** Each architecture is checked for secrets, installed with the compose and
+  upgraded from the previous release; only then `imagetools create` gives both digests the tags of ADR-051. The
+  tags and who publishes them do not change.
+- **The release files** are `docker-compose.yml`, `Caddyfile`, `env.example` and `SHA256SUMS`. The compose of the
+  release defaults `TEJENTE_TAG` to its own version; the one of the repository still requires it (INS2). The
+  template has no leading period because GitHub renames such assets.
+- **`contents: write` only in the job that attaches the files.** `release-please.yml` has to grant it to the call,
+  which is the ceiling of the called jobs.
+- **The upgrade test starts from the newest release below the one being built that has `SHA256SUMS`,** uploaded
+  last. None is a visible skip; an error asking or downloading is a failure.
+
+### Consequences
+
+- An arm64 runner is needed: it works for this private repository in a free organization (run 51178685261), and
+  its minutes are billed while the repository is private.
+- A release whose image fails has no tag and no files until the failed jobs are run again.
+- The first release with files has no upgrade test, and attaching them is only proven by that release.
+

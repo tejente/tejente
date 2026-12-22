@@ -2,7 +2,7 @@
 id: SPRINT-093
 title: "Release CI: amd64 and arm64 image, deploy files and install test"
 slug: install-release-ci-multiarch
-status: running
+status: done
 priority: 35
 created_at: 2026-12-22
 depends_on: [SPRINT-092]
@@ -31,10 +31,10 @@ Publishing a release gives an image for amd64 and arm64 and attaches the files n
 
 ### Dentro
 
-- [ ] `image.yml` builds each architecture on its own native runner and joins them under the same tags (no emulation); keeps the guard against secrets in the image, on both.
-- [ ] A release gets as assets the compose, the Caddyfile, the env template and `SHA256SUMS`, with the compose pinned to that version.
-- [ ] The smoke of SPRINT-092 runs on amd64 and arm64 against the built image; an upgrade test from the previous release that has these files (skipped, and saying so, when there is none).
-- [ ] `docs/release-methodology.md`: what a release publishes, and the manual step of making the package public when the repository opens.
+- [x] `image.yml` builds each architecture on its own native runner and joins them under the same tags (no emulation); keeps the guard against secrets in the image, on both.
+- [x] A release gets as assets the compose, the Caddyfile, the env template and `SHA256SUMS`, with the compose pinned to that version.
+- [x] The smoke of SPRINT-092 runs on amd64 and arm64 against the built image; an upgrade test from the previous release that has these files (skipped, and saying so, when there is none).
+- [x] `docs/release-methodology.md`: what a release publishes, and the manual step of making the package public when the repository opens.
 
 ### Fuera
 
@@ -64,9 +64,9 @@ Proposed by the planner and not objected (correct if wrong):
 
 ## Criterios de aceptación
 
-- [ ] A manual run of the workflow publishes one tag with both architectures — `docker buildx imagetools inspect` in the PR.
-- [ ] The smoke passes on both — links to the runs.
-- [ ] The assets and their checksums are generated and verify — test of the script.
+- [x] A manual run of the workflow publishes one tag with both architectures — `docker buildx imagetools inspect` in the PR.
+- [x] The smoke passes on both — links to the runs.
+- [x] The assets and their checksums are generated and verify — test of the script.
 - [ ] The workflow that attaches them to a release is reviewed by a person; it is only proven at the next release — the PR says so.
 
 ## Verificación
@@ -101,3 +101,4 @@ And the manual run of `image.yml` on the branch.
 - Notes / blockers:
 - Start: 2026-12-22T22:48:01+01:00
 - Branch: sprint/sprint-093-install-release-ci-multiarch
+- End: 2026-12-22T23:21:53+01:00
