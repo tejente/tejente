@@ -69,13 +69,13 @@ Planner (correct if wrong): the mark of shredded refs and the reconciliation of 
 
 ## Criterios de aceptación
 
-- [ ] After the copy, every document downloads in S3 mode with its sha256, in both formats — test.
-- [ ] Interrupting the copy and running it again ends complete, without duplicates — test.
-- [ ] Shred in S3 mode, then copy again: the content stays unreadable — test.
-- [ ] Shred on disk after a first copy, then copy again: it is gone from S3 — test.
-- [ ] A corrupt local file is reported, the rest is copied and the exit is non-zero — test.
-- [ ] The removal command refuses without confirmation, in `disk` mode, or with a file not yet in S3 — tests.
-- [ ] Both commands run in the built release image — command and output in the PR, or reported as not verified.
+- [x] After the copy, every document downloads in S3 mode with its sha256, in both formats — test.
+- [x] Interrupting the copy and running it again ends complete, without duplicates — test.
+- [x] Shred in S3 mode, then copy again: the content stays unreadable — test.
+- [x] Shred on disk after a first copy, then copy again: it is gone from S3 — test.
+- [x] A corrupt local file is reported, the rest is copied and the exit is non-zero — test.
+- [x] The removal command refuses without confirmation, in `disk` mode, or with a file not yet in S3 — tests.
+- [x] Both commands run in the built release image — command and output in the PR, or reported as not verified. (The image was not built: not verified. Run from a local release.)
 
 ## Verificación
 
@@ -130,5 +130,6 @@ Narrowest and most reversible option in each case (ADR-106 has the design).
 ### Not verified
 
 - The built image (no Docker here): the commands were run from `MIX_ENV=prod mix release` on this machine.
-- A real S3 server: the runs used the local S3 stub; the tests tagged `:s3` have never run.
+- A real S3 server: the runs used the local S3 stub. The tests of `vault_migration_s3_test.exs` passed once
+  against that stub (its keys swapped in for the run) and have never run against a real server.
 
