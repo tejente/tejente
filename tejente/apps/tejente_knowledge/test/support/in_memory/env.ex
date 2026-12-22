@@ -59,7 +59,9 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       questions: %{},
       verdicts: %{},
       # projection of the networks context (TN5): not part of the transactional db
-      status: n[:status] || :active
+      status: n[:status] || :active,
+      # the vault key of the installation: true, false (none) or :other (not the one things were sealed with)
+      vault_key: true
     }
   end
 
@@ -90,6 +92,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       fragment_links: [],
       handoffs: OMap.new(),
       secrets: OMap.new(),
+      secret_requests: OMap.new(),
       secret_pins: OMap.new(),
       secret_audit: [],
       access_requests: OMap.new(),

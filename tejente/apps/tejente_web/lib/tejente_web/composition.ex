@@ -8,6 +8,7 @@ defmodule TejenteWeb.Composition do
   """
   alias Tejente.Knowledge.AccessRequests.Application.ActiveGrants
   alias Tejente.Knowledge.Infrastructure.Stores
+  alias Tejente.Knowledge.Secrets.Infrastructure.VaultKeyCipher
   alias Tejente.Knowledge.Shared.Application.{Deps, Permissions}
   alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
   alias Tejente.Knowledge.Shared.Infrastructure
@@ -125,7 +126,8 @@ defmodule TejenteWeb.Composition do
           areas: Infrastructure.ConfigAreaRegistry,
           access: Infrastructure.ConfigAccessControl,
           forbidden: Infrastructure.PatternDetector,
-          ids: Infrastructure.PrefixedIds
+          ids: Infrastructure.PrefixedIds,
+          secret_cipher: VaultKeyCipher
         }
       )
       |> Map.merge(Map.new(adapters))

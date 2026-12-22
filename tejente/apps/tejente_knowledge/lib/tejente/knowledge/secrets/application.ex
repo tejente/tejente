@@ -1,7 +1,9 @@
 defmodule Tejente.Knowledge.Secrets.Application do
   @moduledoc """
-  Use cases of one-time secrets (ADR-103): create, list and cancel for the sender; open, ask for a PIN and
-  reveal for whoever holds the link; the audit; and the sweep of the expired.
+  Use cases of one-time secrets. Sent ones (ADR-103): create, list and cancel for the sender; open, ask for a
+  PIN and reveal for whoever holds the link. Requested ones (ADR-104): request, list and reveal for the
+  requester; open, ask for a PIN and paste for whoever holds the paste link. And, for both, the list of a
+  person, cancel, the audit and the sweep of the expired.
   """
   use Boundary,
     top_level?: true,

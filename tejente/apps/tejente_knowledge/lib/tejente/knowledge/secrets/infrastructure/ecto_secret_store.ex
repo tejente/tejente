@@ -185,6 +185,9 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
         AND NOT EXISTS (
           SELECT 1 FROM knowledge.secrets s
           WHERE s.network_id = $1 AND s.id = p.secret_id AND s.state = 'pending')
+        AND NOT EXISTS (
+          SELECT 1 FROM knowledge.secret_requests r
+          WHERE r.network_id = $1 AND r.id = p.secret_id AND r.state = 'waiting')
       """,
       [Sql.network(tx), before]
     )
@@ -197,8 +200,9 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
     Sql.run(
       """
       INSERT INTO knowledge.secret_audit
-        (network_id, id, secret_id, owner, action, actor, channel, recipient_email, subject, at)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        (network_id, id, secret_id, owner, action, actor, channel, recipient_email, subject, at,
+         kind, depositor_email, depositor_verified)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       """,
       [
         Sql.network(tx),
@@ -210,7 +214,10 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
         e.channel,
         e.recipient_email,
         e.subject,
-        e.at
+        e.at,
+        Atom.to_string(e.kind),
+        e.depositor_email,
+        e.depositor_verified
       ]
     )
 
@@ -224,12 +231,15 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
     {after_line, position} = audit_after(before, 3 + length(params))
 
     """
-    SELECT id, secret_id, owner, action, actor, channel, recipient_email, subject, at
+    SELECT id, secret_id, owner, action, actor, channel, recipient_email, subject, at,
+      kind, depositor_email, depositor_verified
     FROM knowledge.secret_audit WHERE network_id = $1 #{mine} #{after_line}
     ORDER BY at DESC, id COLLATE "C" DESC LIMIT $2
     """
     |> Sql.rows([Sql.network(reader), limit] ++ params ++ position)
-    |> Enum.map(fn [id, secret_id, owner, action, actor, channel, email, subject, at] ->
+    |> Enum.map(fn [id, secret_id, owner, action, actor, channel, email, subject, at | rest] ->
+      [kind, depositor, verified] = rest
+
       %{
         id: id,
         secret_id: secret_id,
@@ -239,7 +249,11 @@ defmodule Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore do
         channel: channel,
         recipient_email: email,
         subject: subject,
-        at: at
+        at: at,
+        # lines written before requests existed have no kind
+        kind: if(kind == "request", do: :request, else: :send),
+        depositor_email: depositor,
+        depositor_verified: verified
       }
     end)
   end

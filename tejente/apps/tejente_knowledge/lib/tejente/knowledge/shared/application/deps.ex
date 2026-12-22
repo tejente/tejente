@@ -147,6 +147,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :handoffs,
     :access_requests,
     :secrets,
+    :secret_requests,
+    :secret_cipher,
     :network_status,
     :network_data,
     :trays,

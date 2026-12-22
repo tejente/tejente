@@ -1851,16 +1851,18 @@ defmodule Tejente.Knowledge.Test.InMemory.SecretStore do
   @impl true
   def purge_pins(tx, before) do
     Env.update_db(tx, fn db ->
-      gone = Enum.filter(OMap.values(db.secret_pins), &spent?(&1, db.secrets, before))
+      gone = Enum.filter(OMap.values(db.secret_pins), &spent?(&1, db, before))
       %{db | secret_pins: Enum.reduce(gone, db.secret_pins, &OMap.delete(&2, &1.id))}
     end)
   end
 
-  defp spent?(pin, secrets, before) do
-    secret = OMap.get(secrets, pin.secret_id)
+  defp spent?(pin, db, before) do
+    secret = OMap.get(db.secrets, pin.secret_id)
+    request = OMap.get(db.secret_requests, pin.secret_id)
 
     DateTime.compare(pin.inserted_at, before) == :lt and
-      (secret == nil or secret.state != :pending)
+      (secret == nil or secret.state != :pending) and
+      (request == nil or request.state != :waiting)
   end
 
   @impl true
@@ -1886,4 +1888,137 @@ defmodule Tejente.Knowledge.Test.InMemory.SecretStore do
   @impl true
   def count_audit(r, secret_id, action),
     do: Enum.count(Env.db(r).secret_audit, &(&1.secret_id == secret_id and &1.action == action))
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.SecretRequestStore do
+  @moduledoc "Requested secrets in memory. Each write is one atomic update of the world."
+  @behaviour Tejente.Knowledge.Secrets.Domain.SecretRequestStore
+
+  alias Tejente.Knowledge.Secrets.Domain.SecretRequest
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def insert(tx, request),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | secret_requests: OMap.put(&1.secret_requests, request.id, request)}
+      )
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).secret_requests, id)
+
+  @impl true
+  def find(r, token_hash, now),
+    do:
+      Enum.find(
+        all(r),
+        &(&1.token_hash == token_hash and &1.state == :waiting and SecretRequest.live?(&1, now))
+      )
+
+  @impl true
+  def list(r, owner, user_id),
+    do:
+      r
+      |> all()
+      |> Enum.filter(&(&1.owner == owner and &1.owner_user_id == user_id))
+      |> Enum.reverse()
+
+  @impl true
+  def due(r, now),
+    do: Enum.filter(all(r), &(open?(&1) and not SecretRequest.live?(&1, now)))
+
+  defp all(r), do: OMap.values(Env.db(r).secret_requests)
+  defp open?(request), do: request.state in [:waiting, :pasted]
+
+  @impl true
+  def paste(tx, id, %{ciphertext: ciphertext, iv: iv}, now) do
+    change(tx, id, &(&1.state == :waiting and SecretRequest.live?(&1, now)), fn r ->
+      {:ok,
+       %{r | state: :pasted, ciphertext: ciphertext, iv: iv, token_hash: nil, pasted_at: now}}
+    end)
+  end
+
+  @impl true
+  def take(tx, id, now) do
+    change(tx, id, &(&1.state == :pasted and SecretRequest.live?(&1, now)), fn r ->
+      {{:ok, %{ciphertext: r.ciphertext, iv: r.iv}}, empty(r, :revealed, now)}
+    end)
+  end
+
+  @impl true
+  def close(tx, id, state, now) do
+    change(
+      tx,
+      id,
+      &(open?(&1) and SecretRequest.live?(&1, now) == (state == :cancelled)),
+      &{:ok, empty(&1, state, now)}
+    )
+  end
+
+  defp change(tx, id, allowed?, fun) do
+    Env.get_and_update_db(tx, fn db ->
+      request = OMap.get(db.secret_requests, id)
+
+      if request && allowed?.(request) do
+        {reply, changed} = fun.(request)
+        {reply, %{db | secret_requests: OMap.put(db.secret_requests, id, changed)}}
+      else
+        {:gone, db}
+      end
+    end)
+  end
+
+  defp empty(request, state, now),
+    do: %{request | state: state, ciphertext: nil, iv: nil, token_hash: nil, closed_at: now}
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.SecretCipher do
+  @moduledoc """
+  A stand-in for the encryption at rest: what it keeps is not the text, and opens only for the same network,
+  secret and key. `vault_key` of the world says whether there is one.
+  """
+  @behaviour Tejente.Knowledge.Secrets.Domain.SecretCipher
+
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def available?(scope), do: Env.net(scope).vault_key != false
+
+  @impl true
+  def seal(scope, id, text) do
+    case Env.net(scope).vault_key do
+      false -> {:error, :no_key}
+      key -> {:ok, %{ciphertext: mask(key, scope, id, text), iv: :binary.copy(<<0>>, 12)}}
+    end
+  end
+
+  @impl true
+  def open(scope, id, ciphertext, _iv) do
+    case Env.net(scope).vault_key do
+      false ->
+        {:error, :no_key}
+
+      key ->
+        case mask(key, scope, id, ciphertext) do
+          <<"ok:", text::binary>> -> {:ok, text}
+          _ -> {:error, :cannot_open}
+        end
+    end
+  end
+
+  # a keyed XOR: applying it to a text gives bytes that are not it, and applying it to those gives it back
+  defp mask(key, scope, id, data) do
+    plain? = not match?(<<0xA5, _::binary>>, data)
+    body = if plain?, do: "ok:" <> data, else: binary_part(data, 1, byte_size(data) - 1)
+    stream = stream("#{inspect(key)}|#{scope.network_id}|#{id}", byte_size(body))
+    masked = :crypto.exor(body, stream)
+    if plain?, do: <<0xA5>> <> masked, else: masked
+  end
+
+  defp stream(seed, size) do
+    1..(div(size, 32) + 1)
+    |> Enum.map_join(&:crypto.hash(:sha256, "#{seed}|#{&1}"))
+    |> binary_part(0, size)
+  end
 end
