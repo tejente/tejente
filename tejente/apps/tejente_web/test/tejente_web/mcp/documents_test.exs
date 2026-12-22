@@ -33,9 +33,15 @@ defmodule TejenteWeb.Mcp.DocumentsTest do
     }
   ]
 
-  # No real reader gives pages yet (SPRINT-085 reads PDFs): a form feed ends a page here.
+  # Pages without a PDF: a form feed ends a page here.
   defmodule PagedReader do
     @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
+
+    @impl true
+    def types, do: [{"text/plain", ".txt"}, {"text/markdown", ".md"}]
+
+    @impl true
+    def check(_content, _media_type), do: :ok
 
     @impl true
     def read(content, _media_type) do

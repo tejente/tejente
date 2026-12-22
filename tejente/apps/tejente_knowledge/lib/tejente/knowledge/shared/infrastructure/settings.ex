@@ -91,6 +91,19 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
       {:error,
        "TEJENTE_CUSTODY_DEFAULT_MB (#{default_mb}) must not be above TEJENTE_CUSTODY_MAX_MB (#{max_mb})"}
 
+  @doc """
+  The most pages of a file `ingest` reads (`TEJENTE_INGEST_MAX_PAGES`, ADR-099). Unset or empty is 200.
+  Apart from `read/1` because it applies in development too.
+  """
+  @spec ingest_max_pages(%{optional(String.t()) => String.t()}) ::
+          {:ok, pos_integer()} | {:error, String.t()}
+  def ingest_max_pages(env) do
+    case Integer.parse(blank(env["TEJENTE_INGEST_MAX_PAGES"]) || "200") do
+      {n, ""} when n > 0 -> {:ok, n}
+      _ -> {:error, "TEJENTE_INGEST_MAX_PAGES must be a positive whole number"}
+    end
+  end
+
   def default_embedding_model, do: @default_embedding_model
   def default_llm_model, do: @default_llm_model
   def default_judge_model, do: @default_judge_model

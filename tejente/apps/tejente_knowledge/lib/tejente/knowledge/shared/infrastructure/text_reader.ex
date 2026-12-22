@@ -5,9 +5,17 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.TextReader do
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
 
-  @media_types ["text/plain", "text/markdown"]
+  @types [{"text/plain", ".txt"}, {"text/markdown", ".md"}]
+  @media_types Enum.map(@types, &elem(&1, 0))
 
   def media_types, do: @media_types
+
+  @impl true
+  def types, do: @types
+
+  @impl true
+  def check(_content, media_type) when media_type in @media_types, do: :ok
+  def check(_content, media_type), do: {:error, {:unsupported_media_type, media_type}}
 
   @impl true
   def read(content, media_type) when media_type in @media_types do

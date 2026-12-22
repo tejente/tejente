@@ -574,6 +574,12 @@ defmodule Tejente.Knowledge.Test.InMemory.PlainTextReader do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
 
   @impl true
+  def types, do: [{"text/plain", ".txt"}, {"text/markdown", ".md"}]
+
+  @impl true
+  def check(_content, _media_type), do: :ok
+
+  @impl true
   def read(content, media_type) do
     if String.starts_with?(media_type, "text/"),
       do: {:ok, sections(content)},
@@ -608,10 +614,16 @@ end
 
 defmodule Tejente.Knowledge.Test.InMemory.PagedReader do
   @moduledoc """
-  A reader that gives pages (no real one does until PDFs): a form feed ends a page, a first line
+  A reader that gives pages, standing for the PDF one: a form feed ends a page, a first line
   starting with \"# \" titles it, and a blank page gives no section but keeps its number.
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
+
+  @impl true
+  def types, do: [{"text/plain", ".txt"}, {"text/markdown", ".md"}]
+
+  @impl true
+  def check(_content, _media_type), do: :ok
 
   @impl true
   def read(content, _media_type) do

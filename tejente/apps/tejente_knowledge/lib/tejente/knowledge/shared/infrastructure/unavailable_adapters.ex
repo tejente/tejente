@@ -41,6 +41,12 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.NoReader do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
 
   @impl true
+  def types, do: Tejente.Knowledge.Shared.Infrastructure.TextReader.types()
+
+  @impl true
+  def check(_content, _media_type), do: :ok
+
+  @impl true
   def read(_content, _media_type), do: {:error, :reader_unavailable}
 end
 
