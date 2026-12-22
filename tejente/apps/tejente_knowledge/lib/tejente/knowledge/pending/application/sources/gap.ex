@@ -60,7 +60,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Gap do
               "decide",
               "close_gap",
               %{"ids" => [item.id]},
-              ["requestId", "reason", "closeReason"],
+              ["requestId", "closeReason"],
               %{or_propose: %{"resolvesGap" => item.id}}
             )
       }

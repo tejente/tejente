@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
 
   `cmd` (snake_case): `request_id`, `ids`, `except`,
   `action` (`:approve | :reject | :renew | :archive | :merge | :close_gap`),
-  `reason` (required for reject, archive and close_gap), `valid_until`,
+  `reason` (required for reject and archive), `valid_until`,
   `close_reason`, `pointer` (active pointer claim, required when `close_reason`
   is `:live_data`) and `merge_into` (surviving claim, required for merge).
 
