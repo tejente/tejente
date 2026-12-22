@@ -2,10 +2,10 @@
 id: SPRINT-096
 title: "Instance onboarding: language choice and system check"
 slug: onboarding-system-check
-status: queue
+status: running
 priority: 32
 created_at: 2026-12-22
-depends_on: [SPRINT-094]
+depends_on: []
 base_branch: dev
 target_branch: dev
 executor_model: sonnet
@@ -115,3 +115,6 @@ By hand, on a disposable installation and never on a real network:
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Orchestrator, 2026-12-22: run on the branch `onboarding`, as the user asked, together with SPRINT-100, 097, 098 and 099, with one pull request to `dev` at the end. The dependency on SPRINT-094 was removed to start: nothing here uses its code, only the texts name its `tejente config` command. That pull request must not be merged before SPRINT-094.
+- Start: 2026-12-22T23:58:33+01:00
+- Branch: sprint/sprint-096-onboarding-system-check
