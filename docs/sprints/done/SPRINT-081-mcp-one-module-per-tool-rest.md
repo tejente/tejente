@@ -2,7 +2,7 @@
 id: SPRINT-081
 title: "MCP: one module per tool, coordination and administration"
 slug: mcp-one-module-per-tool-rest
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-080]
@@ -116,3 +116,5 @@ scripts/verify.sh
   - `decide approve` does not list `reason`, which dismissing a dispute keeps.
   - Tests send, and the server ignores, fields no entry lists: `requestId` in `skill report` (and in
     `entity get` and `search`), and `reason` in `decide close_gap`. Refusing them would break those calls.
+- PR: https://github.com/tejente/tejente/pull/29
+- End: 2026-12-22T01:12:32+01:00
