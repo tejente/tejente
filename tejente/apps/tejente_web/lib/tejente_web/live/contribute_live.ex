@@ -10,8 +10,9 @@ defmodule TejenteWeb.ContributeLive do
 
   alias Tejente.Knowledge.Ingest.Application.{Ingest, ListImports}
   alias Tejente.Knowledge.Search.Application.GetClaim
+  alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
-  alias TejenteWeb.{Cajetin, Net, Proposal}
+  alias TejenteWeb.{Cajetin, Composition, Net, Proposal}
 
   @max_bytes 10_000_000
 
@@ -32,8 +33,14 @@ defmodule TejenteWeb.ContributeLive do
         request: Net.request_id(),
         about: about(socket, params["about"])
       )
-      |> assign(areas: areas(socket), imports: [])
-      |> allow_upload(:doc, accept: ~w(.txt .md), max_entries: 1, max_file_size: @max_bytes)
+      |> assign(areas: areas(socket), imports: [], extensions: extensions())
+
+    socket =
+      allow_upload(socket, :doc,
+        accept: socket.assigns.extensions,
+        max_entries: 1,
+        max_file_size: @max_bytes
+      )
 
     {:ok, load_imports(socket)}
   end
@@ -54,6 +61,8 @@ defmodule TejenteWeb.ContributeLive do
       _ -> nil
     end
   end
+
+  defp extensions, do: Enum.map(Composition.readable_types(), &elem(&1, 1))
 
   defp areas(socket) do
     case Net.run(socket, :area_read, &ListAreas.run/3, %{depth: 5}) do
@@ -264,13 +273,16 @@ defmodule TejenteWeb.ContributeLive do
             </select>
           </div>
           <div class="cj-field">
-            <label for="upload_doc">{gettext("Document (text or Markdown, up to 10 MB)")}</label>
+            <label for="upload_doc">
+              {gettext("Document (%{types}, up to 10 MB)", types: Enum.join(@extensions, ", "))}
+            </label>
             <.live_file_input upload={@uploads.doc} id="upload_doc" />
           </div>
           <p :for={entry <- @uploads.doc.entries}>
             {entry.client_name}
             <span :for={err <- upload_errors(@uploads.doc, entry)} class="cj-notice cj-error">! {upload_error(
-              err
+              err,
+              @extensions
             )}</span>
           </p>
           <Cajetin.button :if={!@read_only} type="submit">{gettext("Send document")}</Cajetin.button>
@@ -282,6 +294,12 @@ defmodule TejenteWeb.ContributeLive do
         <ul>
           <li :for={i <- @imports}>
             {i.location} · {job_state(i.status)}
+            <span :if={i.counts[:failure]} class="cj-notice cj-error">! {failure(i.counts.failure)}</span>
+            <span :if={i.counts[:pages_without_text]} class="cj-label">
+              · {gettext("Pages without text, not read: %{pages}",
+                pages: Enum.join(i.counts.pages_without_text, ", ")
+              )}
+            </span>
             <span :if={i.status in [:done, :completed]} class="cj-label">
               · {gettext("%{proposed} claims, %{duplicates} already known",
                 proposed: i.counts.proposed,
@@ -318,9 +336,17 @@ defmodule TejenteWeb.ContributeLive do
   defp job_state(:failed), do: pgettext("import state", "failed")
   defp job_state(_), do: pgettext("import state", "read")
 
-  defp upload_error(:too_large), do: gettext("The file is larger than 10 MB.")
-  defp upload_error(:not_accepted), do: gettext("Only text (.txt) or Markdown (.md) is accepted.")
-  defp upload_error(_), do: gettext("This file cannot be uploaded.")
+  defp upload_error(:too_large, _), do: gettext("The file is larger than 10 MB.")
+
+  defp upload_error(:not_accepted, extensions),
+    do: gettext("Only these files are accepted: %{types}.", types: Enum.join(extensions, ", "))
+
+  defp upload_error(_, _), do: gettext("This file cannot be uploaded.")
+
+  # Why an import failed, in the words of the reader (ADR-099).
+  defp failure(%{code: code} = failure),
+    do: Net.message(%DomainError{code: code, message: "", details: failure})
+
   # RP15: the one violation that is about who proposes, in the words of the reader
   defp violation(%{code: :forbidden}),
     do: gettext("your level in this area does not let you propose")

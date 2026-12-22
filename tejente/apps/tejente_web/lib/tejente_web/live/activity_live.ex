@@ -285,6 +285,8 @@ defmodule TejenteWeb.ActivityLive do
   defp detail(_me, %{verb: :imported, result: :pending}),
     do: gettext("The import is still in progress.")
 
+  defp detail(_me, %{verb: :imported, result: :no}), do: gettext("The import failed.")
+
   defp detail(_me, %{verb: :imported}), do: gettext("The import finished.")
 
   defp detail(_me, %{verb: :handoff_sent, result: :pending}),

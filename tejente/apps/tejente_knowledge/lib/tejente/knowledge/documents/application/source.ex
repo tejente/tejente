@@ -1,13 +1,12 @@
 defmodule Tejente.Knowledge.Documents.Application.Source do
   @moduledoc """
-  A document in custody as the source of an import (CU9): the actor must see it, and only text
-  and Markdown can be read.
+  A document in custody as the source of an import (CU9): the actor must see it, and the reader
+  must take its type. An empty or generic type is told by the extension.
   """
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-
-  @readable ~w(text/plain text/markdown)
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, ReadingError}
+  alias Tejente.Knowledge.Shared.Domain.FileTypes
 
   @doc "`%{file: %{content, name, media_type}, version}`; raises when it cannot be used."
   def read!(%Deps{} = d, actor, id, number) do
@@ -24,8 +23,11 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
           "A link is an address kept to be shared: it has no text to ingest"
         )
 
-    if version.media_type not in @readable,
-      do: Context.fail!(:unsupported_media_type, "Only text and Markdown can be ingested")
+    types = d.reader.types()
+    media_type = FileTypes.resolve(types, version.media_type, version.name)
+
+    unless List.keymember?(types, media_type, 0),
+      do: raise(ReadingError.new({:unsupported_media_type, media_type}))
 
     if version.size > d.config.ingest_max_bytes,
       do:
@@ -39,7 +41,7 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
       d.vault.get(d.scope, version.vault_ref) ||
         Context.fail!(:content_unavailable, "The stored file cannot be read")
 
-    file = %{content: stored.content, name: version.name, media_type: version.media_type}
+    file = %{content: stored.content, name: version.name, media_type: media_type}
     %{file: file, version: version.number}
   end
 

@@ -389,7 +389,7 @@ defmodule TejenteWeb.Mcp.Tools do
     )
   end
 
-  # Stored files are text or Markdown, so they travel as text; the vectors of the query log stay inside.
+  # The content of a stored file is only there for text (EV14); the vectors of the query log stay inside.
   defp history_result(result) do
     result
     |> Map.update(:source, nil, &source_text/1)

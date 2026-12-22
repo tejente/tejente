@@ -130,6 +130,18 @@ if config_env() != :test do
     chunked_seconds: custody.chunked_link_seconds
 end
 
+# Reading documents (ADR-099). The programs are those of Poppler, found once when the node starts.
+config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.PdfReader,
+  pdftotext: System.find_executable("pdftotext") || "/usr/bin/pdftotext",
+  pdfinfo: System.find_executable("pdfinfo") || "/usr/bin/pdfinfo"
+
+if config_env() != :test do
+  case Tejente.Knowledge.Shared.Infrastructure.Settings.ingest_max_pages(System.get_env()) do
+    {:ok, pages} -> config :tejente_knowledge, :overrides, ingest_max_pages: pages
+    {:error, message} -> raise message
+  end
+end
+
 # `TEJENTE_START_POOLS=0` (ADR-075): no repo nor anything that needs one is started, for a VM that only
 # migrates (`rel/overlays/bin/migrate`), so it does not take a whole budget of connections.
 start_pools? = env.("TEJENTE_START_POOLS") != "0"
@@ -236,7 +248,7 @@ if config_env() == :prod do
         else: Tejente.Knowledge.Shared.Infrastructure.NoJudge
       ),
     vault: Tejente.Knowledge.Shared.Infrastructure.DiskVault,
-    reader: Tejente.Knowledge.Shared.Infrastructure.TextReader
+    reader: Tejente.Knowledge.Shared.Infrastructure.FileReader
 
   # The first instance admin: created at every start if missing (never resets an existing password).
   case {env.("TEJENTE_ADMIN_EMAIL"), env.("TEJENTE_ADMIN_PASSWORD")} do

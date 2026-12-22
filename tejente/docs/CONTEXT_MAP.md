@@ -119,6 +119,12 @@ Terms it does not list:
 
 Event added: `HandoffSuperseded` (on the earlier handoff; data `to`, `superseded_by`). No new context, aggregate or migration; `handoffs` → `Send` takes `supersedes`.
 
+### Reading a file (ADR-099)
+
+`DocumentReader` (`types`, `check`, `read`) is implemented by `FileReader`, over `TextReader` and `PdfReader`
+(`pdftotext`/`pdfinfo` through `ProgramRunner`, with `ProgramSlots`). `PageCleaning` and `FileTypes` are pure
+domain. An import that cannot be read records `ImportFailed` (`reason`) and notifies its sender.
+
 ### Ingest (ADR-050)
 | Term | Context | Meaning |
 |---|---|---|

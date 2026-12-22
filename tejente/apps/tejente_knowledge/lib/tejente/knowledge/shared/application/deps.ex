@@ -94,7 +94,9 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     custody_chunk_bytes: 25_000_000,
     custody_concurrent_transfers: 2,
     custody_stage_seconds: 7200,
-    ingest_max_bytes: 25_000_000
+    ingest_max_bytes: 25_000_000,
+    # ADR-099: the most pages of a file `ingest` reads (`TEJENTE_INGEST_MAX_PAGES`)
+    ingest_max_pages: 100
   }
 
   @enforce_keys [:scope]

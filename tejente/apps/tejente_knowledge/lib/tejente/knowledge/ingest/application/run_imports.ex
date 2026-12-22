@@ -5,13 +5,25 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   that are not literally in the segment, verifies protected areas, reconciles with visible active claims and
   proposes for review.
 
+  A file that cannot be read says why (ADR-099): when reading it again would end the same way the job
+  fails at once, and either way whoever sent it is told when it fails. The pages without text are
+  skipped and named in the result of the job and in its notice.
+
   Safe to re-run: a job resumes from its last saved segment, and proposals use
   deterministic request ids. Returns `{:ok, %{finished, failed, pending}}`.
   """
   alias Tejente.Knowledge.Claims.Application.Propose
   alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.Documents.Application.IndexFragments
-  alias Tejente.Knowledge.Shared.Application.{AskLlm, Cascade, Context, Deps, SimilarGaps}
+
+  alias Tejente.Knowledge.Shared.Application.{
+    AskLlm,
+    Cascade,
+    Context,
+    Deps,
+    ReadingError,
+    SimilarGaps
+  }
 
   alias Tejente.Knowledge.Shared.Application.Prompts.{
     ClaimQuestions,
@@ -20,7 +32,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     VerifyClaims
   }
 
-  alias Tejente.Knowledge.Shared.Domain.{Facts, SuspicionCause, TargetKind}
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, Facts, SuspicionCause, TargetKind}
 
   @risk %{deviated: 3, updates: 2, new: 1}
 
@@ -47,7 +59,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
          {:ok, done} <- attempt(job, fn -> complete(d, job) end) do
       {:finished, done.id}
     else
-      {:error, job, message} -> fail(d, job, message)
+      {:error, job, error} -> fail(d, job, error)
     end
   end
 
@@ -70,22 +82,68 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp attempt(job, fun) do
     {:ok, fun.()}
   rescue
-    e -> {:error, job, Exception.message(e)}
+    e -> {:error, job, e}
   end
 
-  defp fail(d, job, message) do
+  defp fail(d, job, error) do
     attempts = job.attempts + 1
-    failed = attempts >= d.config.max_import_attempts
+    failed = permanent?(error) or attempts >= d.config.max_import_attempts
 
-    save_job(d, %{
+    job = %{
       job
       | attempts: attempts,
-        error: message,
+        error: Exception.message(error),
         status: if(failed, do: :failed, else: :running)
-    })
+    }
+
+    if failed and reading?(error),
+      do: fail_reading(d, job, error),
+      else: save_job(d, job)
 
     {if(failed, do: :failed, else: :pending), job.id}
   end
+
+  defp permanent?(%DomainError{details: %{reading: :permanent}}), do: true
+  defp permanent?(_error), do: false
+
+  defp reading?(%DomainError{details: %{reading: _}}), do: true
+  defp reading?(_error), do: false
+
+  # The failed job, its event and the notice to whoever sent the file, in one transaction. The sender may
+  # be gone: that is found out without raising, or the job would never be saved and would stop the queue.
+  defp fail_reading(d, job, %DomainError{} = error) do
+    sender = Context.resolve(d, job.actor)
+    ctx = Context.new(d, sender || Context.scheduler())
+
+    failed = %{
+      job
+      | finished_at: Context.now(d),
+        counts: Map.put(job.counts, :failure, failure(error))
+    }
+
+    d.uow.in_area(d.scope, job.area, fn tx ->
+      :ok = d.imports.save(tx, failed)
+
+      ev =
+        Context.emit(ctx, tx, "ImportFailed", "import:#{job.id}", job.area, %{
+          reason: Atom.to_string(error.code)
+        })
+
+      if sender do
+        Context.notify(
+          ctx,
+          tx,
+          job.actor,
+          ev,
+          "Import of #{job.location} failed: #{error.message}."
+        )
+      end
+    end)
+  end
+
+  # What a screen needs to say it in the language of its reader.
+  defp failure(%DomainError{code: code, details: details}),
+    do: details |> Map.take([:pages, :max]) |> Map.put(:code, code)
 
   defp segment_count(%{mode: :pre_extracted}), do: 1
   defp segment_count(job), do: length(job.segments)
@@ -120,15 +178,12 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp load(d, job) do
     {content, media_type} = content_of(d, job)
 
-    sections =
-      case d.reader.read(content, media_type) do
-        {:ok, sections} -> sections
-        {:error, reason} -> raise "The document could not be read: #{reason}"
-      end
+    {sections, info} = read_sections(d, content, media_type)
 
     loaded = %{
       job
       | status: :running,
+        counts: note_empty_pages(job.counts, info),
         media_type: media_type,
         document_fingerprint: job.document_fingerprint || TargetKind.fingerprint(content),
         segments: segment(sections, d.config.segment_chars)
@@ -142,6 +197,26 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     save_job(d, loaded)
     loaded
   end
+
+  defp read_sections(d, content, media_type) do
+    case d.reader.read(content, media_type) do
+      {:ok, sections} -> {sections, %{}}
+      # the limit of the installation also holds for a file queued before it was lowered
+      {:ok, sections, info} -> {sections, within_pages!(d, info)}
+      {:error, reason} -> raise ReadingError.new(reason)
+    end
+  end
+
+  defp within_pages!(d, %{pages: pages} = info) do
+    max = d.config.ingest_max_pages
+    if pages > max, do: raise(ReadingError.new({:too_many_pages, pages, max}))
+    info
+  end
+
+  defp note_empty_pages(counts, %{pages_without_text: [_ | _] = pages}),
+    do: Map.put(counts, :pages_without_text, pages)
+
+  defp note_empty_pages(counts, _info), do: counts
 
   defp content_of(d, %{vault_ref: ref} = job) when is_binary(ref) do
     case d.vault.get(d.scope, ref) do
@@ -202,24 +277,33 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp packed(title, part),
     do: Context.compact(%{title: title, text: part.text, parts: [part]})
 
+  # Linear in the size of the text: the length of the segment being filled is kept, not measured again
+  # for every paragraph, and the segments are collected backwards.
   defp segment_section(s, max, cut) do
-    {out, current} =
+    {out, current, _length} =
       s.text
       |> String.split(~r/\n\s*\n/)
       |> Enum.flat_map(cut)
-      |> Enum.reduce({[], ""}, &add_piece(&1, &2, s, max))
+      |> Enum.reduce({[], "", 0}, &add_piece(&1, &2, s, max))
 
-    {out, _} = push(out, current, s)
-    out
+    out |> push(current, s) |> Enum.reverse()
   end
 
-  defp add_piece(piece, {out, current}, s, max) do
-    {out, current} =
-      if current != "" and String.length(current) + String.length(piece) + 2 > max,
-        do: push(out, current, s),
-        else: {out, current}
+  defp add_piece(piece, {out, current, length}, s, max) do
+    added = String.length(piece)
 
-    {out, if(current == "", do: piece, else: current <> "\n\n" <> piece)}
+    cond do
+      current == "" ->
+        {out, piece, added}
+
+      length + added + 2 > max ->
+        {push(out, current, s), piece, added}
+
+      true ->
+        # a "\r" left at the end makes one character with the "\n" after it
+        separator = if String.ends_with?(current, "\r"), do: 1, else: 2
+        {out, current <> "\n\n" <> piece, length + separator + added}
+    end
   end
 
   defp pieces("", _max), do: []
@@ -230,32 +314,62 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp word_pieces("", _max), do: []
 
   defp word_pieces(text, max) do
-    case String.split_at(text, max) do
+    case split_at_start(text, max, max * 8) do
       {all, ""} ->
         [all]
 
       {head, tail} ->
-        {piece, rest} = cut_at_word(head, tail)
+        piece = cut_at_word(head, tail)
+        # what follows the piece is taken from the text, never copied: `piece` starts it
+        taken = byte_size(piece)
+        rest = binary_part(text, taken, byte_size(text) - taken)
         [String.trim_trailing(piece) | word_pieces(String.trim_leading(rest), max)]
     end
   end
 
-  # `head` and `tail` as split at the limit; a word the limit falls in moves to the rest, unless the
-  # piece is that single word.
-  defp cut_at_word(head, tail) do
-    with false <- Regex.match?(~r/\A\s/u, tail) or Regex.match?(~r/\s\z/u, head),
-         [_, piece, word] <- Regex.run(~r/\A(.*\s)(\S*)\z/us, head),
-         false <- String.trim(piece) == "" do
-      {piece, word <> tail}
+  # `String.split_at/2` costs as much as what it is given, however early it cuts: it is shown the start of
+  # the text only, more of it while the characters there are long.
+  defp split_at_start(text, max, bytes) when byte_size(text) <= bytes,
+    do: String.split_at(text, max)
+
+  defp split_at_start(text, max, bytes) do
+    {head, rest} = String.split_at(binary_part(text, 0, whole_chars(text, bytes)), max)
+
+    # near the end of what was shown the last character could be cut short
+    if byte_size(rest) > 64 do
+      taken = byte_size(head)
+      {head, binary_part(text, taken, byte_size(text) - taken)}
     else
-      _ -> {head, tail}
+      split_at_start(text, max, bytes * 2)
     end
   end
 
+  # The most bytes up to `bytes` that end between two code points.
+  defp whole_chars(text, bytes) do
+    if :binary.at(text, bytes) in 0x80..0xBF, do: whole_chars(text, bytes - 1), else: bytes
+  end
+
+  # The piece of a text split at the limit into `head` and `tail`: a word the limit falls in is left for
+  # the rest, unless the piece is that single word.
+  defp cut_at_word(head, tail) do
+    with false <- starts_blank?(tail) or Regex.match?(~r/\s\z/u, head),
+         [_, piece, _word] <- Regex.run(~r/\A(.*\s)(\S*)\z/us, head),
+         false <- String.trim(piece) == "" do
+      piece
+    else
+      _ -> head
+    end
+  end
+
+  # Only the first character is shown to the pattern: a Unicode pattern checks the whole of what it is
+  # given, and the rest of a long text is long.
+  defp starts_blank?(<<first::utf8, _::binary>>), do: Regex.match?(~r/\A\s/u, <<first::utf8>>)
+  defp starts_blank?(_tail), do: false
+
   defp push(out, current, s) do
     case String.trim(current) do
-      "" -> {out, ""}
-      text -> {out ++ [Context.compact(%{title: s[:title], text: text})], ""}
+      "" -> out
+      text -> [Context.compact(%{title: s[:title], text: text}) | out]
     end
   end
 
@@ -820,7 +934,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp first_words(text) do
     case String.split_at(text, @context_chars) do
       {all, ""} -> all
-      {head, tail} -> head |> cut_at_word(tail) |> elem(0) |> String.trim_trailing()
+      {head, tail} -> head |> cut_at_word(tail) |> String.trim_trailing()
     end
   end
 
@@ -931,7 +1045,8 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
       summary =
         "Import of #{job.location}: #{k.proposed} proposal(s) to review (#{k.updates} update(s), " <>
-          "#{k.deviated} moved to another area), #{k.duplicates} duplicate(s) skipped, #{k.dropped} dropped."
+          "#{k.deviated} moved to another area), #{k.duplicates} duplicate(s) skipped, #{k.dropped} dropped." <>
+          empty_pages(k)
 
       for a <- areas, do: Context.notify(ctx, tx, Context.must_area(d, a).owner, ev, summary)
       Context.notify(ctx, tx, job.actor, ev, summary)
@@ -939,6 +1054,11 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
     done
   end
+
+  defp empty_pages(%{pages_without_text: pages}),
+    do: " Pages without text, not read: #{Enum.join(pages, ", ")}."
+
+  defp empty_pages(_counts), do: ""
 
   defp normalize(s), do: s |> String.downcase() |> String.replace(~r/\s+/u, " ") |> String.trim()
 end

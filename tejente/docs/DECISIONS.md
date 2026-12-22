@@ -35,7 +35,9 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 | ADR-026 | Forbidden data is checked on claims, not on files: documents reach the model and the vault as sent | Documents with personal data are imported |
 | ADR-026 | `popular` and `likely_gaps` show the wording of other people's questions | Questions can be sensitive: before real users |
 | ADR-026 | Anyone who sees a claim can make it suspect by importing another content from its location | Used by many people or by unattended agents |
-| ADR-026 | No PDF, no fetching of URLs; webhook calls are not signed | Real documents are PDFs; the webhook crosses a network |
+| ADR-026 | No fetching of URLs; webhook calls are not signed | The webhook crosses a network |
+| ADR-099 | PDFs are read by a program that runs as the server's own user, with network | A network takes PDFs from strangers, or a Poppler flaw with no fix is exploitable: a separate user or service |
+| ADR-099 | No OCR: a scan is refused | Scans are what people send |
 | ADR-026 | No tool shows the state of an import job; a failed one is silent | An import fails and nobody notices |
 | ADR-025 | `source.official` is whatever the caller states; only the owner's review checks it | A protected area approves without reading the source |
 | ADR-025 | `to_review` lists neither expired and suspect claims nor gaps without an area | Owners miss renewals, or unassigned questions pile up |
@@ -3045,6 +3047,89 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   retiring a document or ending its custody removes its links (EV8).
 - Rolling the code back leaves the two columns unused. A job in flight with parts finishes, but links by the
   position of the segment, which is not that of the fragment; no reader gives pages until the next sprint.
+
+## ADR-099: PDFs with text are read by `pdftotext`, in a process of their own
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-085; extends ADR-026 (documents), ADR-043 (custody as
+  the source) and ADR-098 (pages). Replaces the "No PDF" of ADR-026
+- **Context:** `ingest` read only text and Markdown. Whoever sends a PDF expects proposals that cite its pages,
+  and a PDF is a file a stranger may have made. ADR-090 explains why a fault in a NIF takes the node down, which
+  is why the reading happens in another process.
+
+### Decision
+
+- **`pdfinfo` and `pdftotext -layout`** of Poppler, behind `DocumentReader` (`PdfReader`). `FileReader` takes
+  each media type to its reader, and its list of types is the one `Source`, `Ingest` and the web use. An empty
+  or generic media type is told by the extension. One section per page, with its position in the file. No
+  password is ever given (so CVE-2026-107705, open in Debian, does not apply). A file that opens without a
+  password is read even if it restricts copying.
+- **Isolation** (`ProgramRunner`), for every run:
+  - an absolute path from the configuration, found once when the node starts; started through a shell with a
+    fixed script, the arguments as a list passed by position; the only file name is one the server makes;
+  - `env -i`, so no variable of the server reaches the program (only `LANG` and `TMPDIR`);
+  - a folder 0700 with the input 0600, removed whatever happens; folders left by a stopped server are removed at
+    start, only those with our name whose process is gone, never following a link;
+  - time (check 10 s, read 60 s) and output (check 1 MB, read 5 MB) limits on every platform; processor (the
+    same seconds) and memory (1 GiB of address space) with `prlimit`, plus `timeout` as a second clock if the
+    server dies, **on Linux only**. On macOS (development) processor and memory are not limited;
+  - the program leads its own process group, killed on any limit, when it ends and when the process that asked
+    dies (a helper process owns the port and the folder, so killing the caller does not orphan it);
+  - 2 programs at once per node; a request waits at most 10 s and is then told the server is busy, an import 30 s;
+  - `pdftotext -q`, and its error output is thrown away (`/dev/null`, by a shell with a fixed script that
+    gets the arguments as positional parameters), so a warning never becomes text of the document nor reaches
+    the log. Only the check reads the error output of `pdfinfo`, which says there why it cannot open a file.
+    Nothing the programs write is logged or shown.
+  - The folders of the running node are swept only once per boot: a restart of the slots leaves them.
+- **Checked at the call,** before custody and the queue, with a file sent directly or a document in custody:
+  type, `%PDF-` in the first kilobyte, opens without a password, not damaged, at most
+  `TEJENTE_INGEST_MAX_PAGES` pages (100: the user lowered it from 200 on 2026-12-22, to be conservative). Keeping without extracting, drafts and `pre_extracted` are not
+  checked. A type that is not read is now refused at the call instead of failing in the job.
+- **Permanent errors** (type, not text, not a PDF, damaged, password, no text, too many pages or too much text)
+  fail the job at the first attempt; the others are retried as before. When a reading failure is final,
+  `ImportFailed` is recorded and whoever sent the file is told. Pages without text are skipped, listed in
+  `counts.pages_without_text` and in the notice; with no text at all the job fails (probably a scan).
+- **Cleaning** (`PageCleaning`, pure): only the first and the last line of a page are candidates to header or
+  footer; it needs three pages with text and the line on more than half of them (and three at least); a page
+  number is compared by its distance to the position of the page. A word cut by `-` at the end of a line is
+  joined when the rest begins in lower case; the hyphen stays when the first part has one, when the file writes
+  the word with a hyphen inside a line elsewhere, or before a conjunction. A word cut by a soft hyphen is
+  always joined.
+- **Everything done to the text in the server is linear in its size**, since the file may be made to be slow
+  (under a kilobyte gives a line of 250,000 letters) and no program limit applies there: a line of more than
+  500 characters is never a header or footer, a word of more than about 100 is not taken as a compound or a
+  cut word, only the first 100,000 lines ending in a hyphen (and as many with one inside) are looked at, and
+  cutting into segments neither copies nor measures again the rest of the text.
+- **`openSource` gives content only for text** (`text/*`); for the rest, the media type, the document and the
+  note to download it from custody, on the web and over MCP.
+- `poppler-utils` in the runtime image and in the CI jobs that run tests.
+
+### Consequences
+
+- **Known limit: the program runs as the same system user as the server.** An empty environment does not stop a
+  PDF that takes control of the program from reading what that user can read: the vault folder, the release
+  files with its cookie and, on Linux, `/proc/<pid>/environ` of the server, with its keys. It also has the
+  network. The way to close it is a separate system user or a separate service (container) without the secrets
+  and without network, not done here.
+- Poppler in Debian trixie has open CVEs without a fix (2026-12-21): the isolation limits the damage, it does
+  not remove it.
+- Two-column pages may come out mixed with `-layout`, and tables are only kept as far as `-layout` keeps them.
+  Not tried with real documents yet.
+- Cleaning misses on purpose: a footer of two lines keeps the upper one, headers that alternate between odd and
+  even pages stay, a document of one or two pages is not cleaned. A compound cut at the end of a line that the
+  file writes nowhere else loses its hyphen.
+- A heading repeated on most pages is removed from all of them, also from the first.
+- With two columns, a hyphen at the end of the right one may join with the next line of the left one.
+- The two slots are shared by the imports and the checks at the call, so `ingest` may answer busy; a request
+  that checks a PDF can take up to 20 s when the server is busy.
+- A PDF at the 5 MB limit of text (lowered from 20 MB on 2026-12-22) is some 1,250 segments of 4,000
+  characters. The job saves all its segments after each one (as for a large text file): measured on the
+  development machine, 55 ms a save, a little over a minute in all (269 ms and 22 minutes at 20 MB). It is
+  also 1,250 calls to the model, so at a few seconds a call it still takes about an hour and holds back the
+  imports behind it. A normal document of 100 pages is around 0.5 MB. Text and Markdown files do not have this
+  limit.
+- `pdftotext` differs between versions in spacing: tests do not depend on it.
+- Rolling the code back refuses PDFs again. No migration.
 
 ## ADR-100: CI does not test the same content twice
 

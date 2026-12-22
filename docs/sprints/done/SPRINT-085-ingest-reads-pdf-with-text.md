@@ -2,7 +2,7 @@
 id: SPRINT-085
 title: Ingest reads PDFs that carry text
 slug: ingest-reads-pdf-with-text
-status: running
+status: done
 priority: 44
 created_at: 2026-12-21
 depends_on: [SPRINT-084]
@@ -88,17 +88,17 @@ Settled while planning:
 
 ## Criterios de aceptación
 
-- [ ] A two-page PDF sent over MCP gives claims whose evidence says page 1 and page 2 — end-to-end test with the real program.
-- [ ] The same from custody and from the web — one test each.
-- [ ] In a table, each row keeps its values together, and a word cut by a hyphen is joined — reader test.
-- [ ] A repeated header and footer are in no fragment, and a line repeated inside a page stays — tests of the cleaning.
-- [ ] With a password, damaged, over the page limit or a false `.pdf`: refused at the call, with its own message, no document and no job created — one test each.
-- [ ] A scan fails at the first attempt with its message and the sender is notified — test.
-- [ ] A PDF with one page without text is imported and the result names that page — test.
-- [ ] A program that hangs or floods the output is killed within its limit and leaves no process or temporary file — test.
-- [ ] The program does not receive the environment variables of the server — test with a fake program that prints them.
-- [ ] `openSource` of a claim from a PDF answers without bytes, on the web and over MCP — tests.
-- [ ] CI runs the tests with `pdftotext`; none is skipped for lack of it — CI log.
+- [x] A two-page PDF sent over MCP gives claims whose evidence says page 1 and page 2 — end-to-end test with the real program. Evidence: `mcp/pdf_ingest_test.exs` "EV14 a PDF sent in the call …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] The same from custody and from the web — one test each. Evidence: `mcp/pdf_ingest_test.exs` "EV14 the same from a document in custody …" and `live/pdf_web_test.exs` "EV14 a PDF sent from the web …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] In a table, each row keeps its values together, and a word cut by a hyphen is joined — reader test. Evidence: `pdf_reader_test.exs` "EV15 each row of a table keeps its values together …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] A repeated header and footer are in no fragment, and a line repeated inside a page stays — tests of the cleaning. Evidence: `page_cleaning_test.exs` "EV15 a header and a footer …" and "EV15 a line that repeats inside pages stays …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] With a password, damaged, over the page limit or a false `.pdf`: refused at the call, with its own message, no document and no job created — one test each. Evidence: `mcp/pdf_ingest_test.exs` "IN19 … refused at the call" and `ingest_pdf_test.exs` "IN19 by default a document of 100 pages is accepted and one of 101 is refused at the call"; `scripts/verify.sh` green on 2026-12-22.
+- [x] A scan fails at the first attempt with its message and the sender is notified — test. Evidence: `ingest_pdf_test.exs` "IN20 a scan fails at the first attempt …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] A PDF with one page without text is imported and the result names that page — test. Evidence: `ingest_pdf_test.exs` "EV14 a page without text is named …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] A program that hangs or floods the output is killed within its limit and leaves no process or temporary file — test. Evidence: `program_runner_test.exs` "a program that hangs is killed …" and "a program that floods the output …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] The program does not receive the environment variables of the server — test with a fake program that prints them. Evidence: `program_runner_test.exs`, the fake program that prints what it sees; `scripts/verify.sh` green on 2026-12-22.
+- [x] `openSource` of a claim from a PDF answers without bytes, on the web and over MCP — tests. Evidence: `mcp/pdf_ingest_test.exs` and `live/pdf_web_test.exs`; `scripts/verify.sh` green on 2026-12-22.
+- [x] CI runs the tests with `pdftotext`; none is skipped for lack of it — run 51072385645 (60422fd): `poppler-utils` 26.01 installed in `test`, 2081 passed.
 
 ## Verificación
 
@@ -139,3 +139,29 @@ And: say in the PR whether the image was built. Do not start OrbStack or local D
 - Unblocked 2026-12-22T14:32:38+01:00: User, 2026-12-22: at most 100 pages by default instead of 200, still set for the installation with `TEJENTE_INGEST_MAX_PAGES` (replaces the 200 pages said elsewhere in this file). The limit of text read from a PDF goes from 20 MB to 5 MB. One more fix round, to make the slow step of the cleaning cheaper; its time bound is not raised.
 - Start: 2026-12-22T14:32:47+01:00
 - Branch: sprint/sprint-085-ingest-reads-pdf-with-text
+
+## Executor notes
+
+- The check at the call uses `pdfinfo` (also in `poppler-utils`): it opens the file without reading its text. The
+  page count is the last `Pages:` line, since a title can imitate it (`lying-title.pdf`).
+- Processor and memory limits are `prlimit` flags, so they hold on Linux only; CI is where those two tests prove
+  them. On macOS the tests run, assert that the limit does not hold and print it.
+- Two behaviour changes beyond PDF: a type that is not read is now refused at the call (it used to be queued and
+  fail in the job), and a text file that is not UTF-8 fails at the first attempt and its sender is told.
+- The error output of `pdftotext` is thrown away; `pdfinfo`'s is read, since it says there that a password is
+  asked for.
+- Review fixes: cleaning and segmenting are linear (measured on real Postgres, every step of a job at the 20 MB
+  limit takes at most 13.5 s; real PDFs at most 2.4 s). A lower output limit for PDFs was not set: it would be
+  the way to bound the total time of such a job.
+- "First and last line" was taken literally: a footer of two lines keeps the upper one.
+- Text and Markdown compared before and after with SPRINT-084's baseline dump: identical.
+- The image was not built (no Docker or OrbStack here).
+- Fix round 3 (2026-12-22): default page limit 100, output limit of text 5 MB, cleaning of cut lines made
+  cheaper. On the input of the failed test (100,000 lines `ab-`): 975 ms and 60.1M reductions before, 124 ms and
+  8.1M after (Mac). The joined line does not grow to 2,000 bytes there (it stops near 200), so that was not the
+  cost: reading each joined line again with regexes was. Old and new `clean/1` compared on 20,000 random page
+  lists and 41 across the cap of cut lines: no difference. The time bound is not changed. The CI criterion stays
+  open until the run of this push.
+- `scripts/verify.sh` (2026-12-22): 4142 tests passed, 2 excluded, "verify: all green".
+- PR: https://github.com/tejente/tejente/pull/32
+- End: 2026-12-22T14:52:44+01:00

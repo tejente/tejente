@@ -37,7 +37,7 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
   @kinds [:ask, :propose, :dispute, :decide, :doc, :work]
   @results [:ok, :gap, :pending, :no]
   @event_types ~w(ProposalCreated ClaimPublished VersionApproved ClaimRejected DisputeOpened
-    DisputeResolved DocumentDeposited ImportStarted ImportCompleted WorkCreated WorkClosed
+    DisputeResolved DocumentDeposited ImportStarted ImportCompleted ImportFailed WorkCreated WorkClosed
     WorkAssigned HandoffSent HandoffReplied HandoffAcknowledged HandoffSuperseded)
   @info_keys ~w(type reason outcome to version location)a
 
@@ -198,7 +198,13 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
     do: {:doc, :deposited, :ok, {:document, id_of(e.stream)}}
 
   defp classify(%{type: "ImportStarted"} = e, facts) do
-    result = if ended?(facts, e.stream, ["ImportCompleted"]), do: :ok, else: :pending
+    result =
+      cond do
+        ended?(facts, e.stream, ["ImportCompleted"]) -> :ok
+        ended?(facts, e.stream, ["ImportFailed"]) -> :no
+        true -> :pending
+      end
+
     {:doc, :imported, result, {:import, id_of(e.stream)}}
   end
 
