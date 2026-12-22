@@ -1,6 +1,7 @@
 name: Image
 
-# Builds the release image once and publishes it privately to GHCR (ADR-051).
+# Builds the release image for amd64 and arm64, each on its own native runner, tests it and publishes it
+# privately to GHCR (ADR-051, ADR-107). On a release it also attaches the files that install it.
 # Coolify then deploys a Docker Image app from a tag: no build happens on the server.
 on:
   push:
@@ -14,9 +15,9 @@ on:
         type: string
         required: true
 
+# each job that writes says so
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: image-${{ github.ref }}
@@ -26,24 +27,60 @@ env:
   IMAGE: ghcr.io/tejente/tejente
 
 jobs:
-  # temporary probe (SPRINT-093): is there a native arm64 runner for this repository? Publishes nothing.
-  probe:
+  # A release publishes vX.Y.Z, latest and sha-<short>; a tag vX.Y.Z publishes vX.Y.Z and sha-<short>; a manual
+  # run on a branch publishes only sha-<short>.
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.tags.outputs.version }}
+      tags: ${{ steps.tags.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tests of the scripts this workflow uses
+        working-directory: tejente
+        run: |
+          deploy/check_image_test.sh
+          deploy/release_assets_test.sh
+          deploy/previous_release_test.sh
+
+      - name: Tags of the image
+        id: tags
+        env:
+          RELEASE: ${{ inputs.version }}
+        run: |
+          short="sha-${GITHUB_SHA::7}"
+          if [ -n "$RELEASE" ]; then
+            version="$RELEASE"
+            tags="$RELEASE latest $short"
+          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            version="$GITHUB_REF_NAME"
+            tags="$GITHUB_REF_NAME $short"
+          else
+            version="$short"
+            tags="$short"
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+
+  # Pushed by digest, with no tag: a tag exists only after both architectures pass the guard and the tests.
+  build:
+    needs: meta
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    name: build (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 5
-    steps:
-      - run: |
-          uname -m
-          docker info --format '{{.Architecture}}'
-          docker buildx version
-          docker compose version
-
-  image:
-    if: github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -55,74 +92,169 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # A tag vX.Y.Z publishes vX.Y.Z and sha-<short>; a manual run on a branch publishes only sha-<short>.
-      - name: Tags of the image
-        id: tags
-        env:
-          SHORT_SHA: ${{ github.sha }}
-          RELEASE: ${{ inputs.version }}
-        run: |
-          short="${SHORT_SHA::7}"
-          if [ -n "$RELEASE" ]; then
-            echo "version=${RELEASE}" >> "$GITHUB_OUTPUT"
-            echo "tags=${IMAGE}:${RELEASE},${IMAGE}:latest,${IMAGE}:sha-${short}" >> "$GITHUB_OUTPUT"
-          elif [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-            echo "tags=${IMAGE}:${GITHUB_REF_NAME},${IMAGE}:sha-${short}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=sha-${short}" >> "$GITHUB_OUTPUT"
-            echo "tags=${IMAGE}:sha-${short}" >> "$GITHUB_OUTPUT"
-          fi
-
       - uses: docker/build-push-action@v6
         id: build
         with:
           context: tejente
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           # shown by the panel and by whoami as version+build.N
           build-args: |
             BUILD_NUMBER=${{ github.run_number }}
             GIT_COMMIT=${{ github.sha }}
-          push: true
-          tags: ${{ steps.tags.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=image-${{ matrix.arch }}
+          cache-to: type=gha,scope=image-${{ matrix.arch }},mode=max
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ steps.tags.outputs.version }}
+            org.opencontainers.image.version=${{ needs.meta.outputs.version }}
             org.opencontainers.image.title=Tejente
 
-      # The image carries no secret: variables are given by Coolify at runtime (ADR-051).
-      - name: The image carries no secret nor .env
-        id: guard
+      - name: Pull the image just pushed
         env:
-          VERSION: ${{ steps.tags.outputs.version }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          ref="${IMAGE}:${VERSION}"
-          docker pull "$ref"
-          size=$(docker image inspect "$ref" --format '{{.Size}}')
-          echo "size_mb=$((size / 1024 / 1024))" >> "$GITHUB_OUTPUT"
-          if docker run --rm --entrypoint sh "$ref" -c 'ls -a /app /data/vault 2>/dev/null' | grep -q '\.env'; then
-            echo "::error::the image contains a .env file"; exit 1
+          docker pull "${IMAGE}@${DIGEST}"
+          echo "REF=${IMAGE}@${DIGEST}" >> "$GITHUB_ENV"
+          echo "- ${{ matrix.arch }}: \`${DIGEST}\`, ~$(($(docker image inspect "${IMAGE}@${DIGEST}" --format '{{.Size}}') / 1024 / 1024)) MB" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: The image carries no secret nor .env
+        working-directory: tejente
+        run: deploy/check_image.sh "$REF"
+
+      - name: Install it from scratch with the compose (smoke)
+        working-directory: tejente
+        run: SMOKE_IMAGE="$REF" deploy/smoke.sh
+
+      # INS7: an API or download failure stops here; only a real absence skips the test
+      - name: Previous release with install files
+        id: previous
+        working-directory: tejente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.version }}
+        run: |
+          tag="$(deploy/previous_release.sh "$RUNNER_TEMP/previous" "$RELEASE")"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          if [ -z "$tag" ]; then
+            message="Upgrade test SKIPPED (${{ matrix.arch }}): no previous release has the install files."
+            echo "::notice::${message}"
+          else
+            message="Upgrade test (${{ matrix.arch }}) from ${tag}."
           fi
-          if docker image inspect "$ref" --format '{{range .Config.Env}}{{println .}}{{end}}' \
-            | grep -Ei 'SECRET|PASSWORD|DATABASE_URL|OPENROUTER|VAULT_KEY|RESEND'; then
-            echo "::error::the image bakes a secret variable"; exit 1
-          fi
+          echo "- ${message}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upgrade from the previous release
+        if: steps.previous.outputs.tag != ''
+        working-directory: tejente
+        run: SMOKE_IMAGE="$REF" SMOKE_FROM_DIR="$RUNNER_TEMP/previous" deploy/smoke.sh
+
+      - name: Keep the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          echo "$DIGEST" > "$RUNNER_TEMP/digests/${{ matrix.arch }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  publish:
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Join both architectures under the tags
+        env:
+          TAGS: ${{ needs.meta.outputs.tags }}
+          DIGESTS: ${{ runner.temp }}/digests
+        run: |
+          args=()
+          for tag in $TAGS; do args+=(--tag "${IMAGE}:${tag}"); done
+          for arch in amd64 arm64; do
+            digest="$(cat "${DIGESTS}/${arch}")"
+            args+=("${IMAGE}@${digest}")
+          done
+          docker buildx imagetools create "${args[@]}"
+
+      - name: Every tag has both architectures
+        env:
+          TAGS: ${{ needs.meta.outputs.tags }}
+        run: |
+          for tag in $TAGS; do
+            docker buildx imagetools inspect "${IMAGE}:${tag}"
+            platforms="$(docker buildx imagetools inspect --raw "${IMAGE}:${tag}" |
+              jq -r '.manifests[] | "\(.platform.os)/\(.platform.architecture)"')"
+            for wanted in linux/amd64 linux/arm64; do
+              grep -qx "$wanted" <<<"$platforms" || { echo "::error::${IMAGE}:${tag} lacks ${wanted}"; exit 1; }
+            done
+            # Coolify pulls by tag on amd64
+            docker pull --quiet --platform linux/amd64 "${IMAGE}:${tag}"
+          done
+        shell: bash
 
       - name: Summary
         env:
-          VERSION: ${{ steps.tags.outputs.version }}
-          DIGEST: ${{ steps.build.outputs.digest }}
-          SIZE_MB: ${{ steps.guard.outputs.size_mb }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          TAGS: ${{ needs.meta.outputs.tags }}
         run: |
+          first="${TAGS%% *}"
           {
             echo "## Image published to GHCR"
             echo ""
             echo "- Version: \`${VERSION}\`"
-            echo "- Tags: \`${IMAGE}:${VERSION}\`$([ "${VERSION}" != "sha-${GITHUB_SHA::7}" ] && echo ", \`${IMAGE}:sha-${GITHUB_SHA::7}\`")"
-            echo "- Digest: \`${DIGEST}\`"
-            echo "- Size: ~${SIZE_MB} MB"
-            echo "- Coolify (Docker Image app): pull \`${IMAGE}\` with tag \`${VERSION}\` and redeploy."
+            for tag in $TAGS; do echo "- Tag: \`${IMAGE}:${tag}\`"; done
+            echo "- Coolify (Docker Image app): pull \`${IMAGE}\` with tag \`${first}\` and redeploy."
+            echo ""
+            echo '```'
+            docker buildx imagetools inspect "${IMAGE}:${first}"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # INS6: only on a release. Running it again replaces the same files.
+  assets:
+    needs: publish
+    if: inputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Attach the install files to the release
+        working-directory: tejente
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.version }}
+        run: |
+          out="$RUNNER_TEMP/assets"
+          deploy/release_assets.sh "$RELEASE" "$out"
+          (cd "$out" && sha256sum --check --strict SHA256SUMS)
+          # SHA256SUMS goes last: a release that has it has every file
+          gh release upload "$RELEASE" "$out/docker-compose.yml" "$out/Caddyfile" "$out/env.example" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$RELEASE" "$out/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --clobber
+          echo "- Release files attached to \`${RELEASE}\`" >> "$GITHUB_STEP_SUMMARY"
