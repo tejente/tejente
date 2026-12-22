@@ -5,7 +5,7 @@
 #   deploy/install_test.sh
 set -euo pipefail
 DEPLOY_DIR="$(cd "$(dirname "$0")" && pwd)"
-# shellcheck source=test_helpers.sh
+# shellcheck source-path=SCRIPTDIR source=test_helpers.sh
 . "$DEPLOY_DIR/test_helpers.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT

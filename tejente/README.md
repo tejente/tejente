@@ -94,7 +94,7 @@ Then it asks:
 - **OpenRouter API key.**
 - **Resend** (optional): a key and a sender of a domain verified there, to e-mail invitations. With mail, the
   installer also sets `TEJENTE_OAUTH_NETWORKS=*`, which lets Claude and ChatGPT connect to every network (they need
-  a PIN sent by e-mail).
+  a PIN sent by e-mail). Setting both later with `tejente config set` does the same; a value you set is kept.
 
 It generates the database password and the secrets, writes `/opt/tejente/.env` (readable only by root), starts
 everything, waits until it is healthy and prints the address. **Copy `TEJENTE_VAULT_KEY` out of the server**

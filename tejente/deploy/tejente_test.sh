@@ -4,7 +4,7 @@
 #   deploy/tejente_test.sh
 set -euo pipefail
 DEPLOY_DIR="$(cd "$(dirname "$0")" && pwd)"
-# shellcheck source=test_helpers.sh
+# shellcheck source-path=SCRIPTDIR source=test_helpers.sh
 . "$DEPLOY_DIR/test_helpers.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT
@@ -227,6 +227,10 @@ run_stdin short config set TEJENTE_ADMIN_PASSWORD --stdin
 check "a short administrator password is refused" "$STATUS" 1
 run -- config set TEJENTE_PUBLIC_URL https://other.example.com/path
 check "an address with a path is refused" "$STATUS" 1
+run -- config set TEJENTE_PUBLIC_URL http://other.example.com
+check "plain http on a domain is refused" "$STATUS" 1
+run_stdin '' config set TEJENTE_ADMIN_PASSWORD --stdin
+contains "clearing only one administrator variable warns" "$OUT" "both"
 run -- config set TEJENTE_JOBS_INTERVAL 120
 check "a setting that is not secret goes as an argument" "$STATUS" 0
 check "and is written quoted" "$(grep '^TEJENTE_JOBS_INTERVAL=' "$ENV_FILE")" "TEJENTE_JOBS_INTERVAL='120'"
@@ -274,6 +278,14 @@ lacks "without the parser's message" "$OUT" p4rser-s3cret
 : >"$WORK/calls"
 run -- start
 check "nothing starts with it" "$STATUS:$(grep -c ' up ' "$WORK/calls" || true)" "1:0"
+for arguments in stop status logs "admin owner@example.com"; do
+  : >"$WORK/calls"
+  # shellcheck disable=SC2086
+  run -- $arguments
+  check "$arguments: compose is not left to print what it cannot read" \
+    "$STATUS:$(grep -cE ' (stop|ps|logs|exec)( |$)' "$WORK/calls" || true)" "1:0"
+  lacks "  and its message is not shown" "$OUT" p4rser-s3cret
+done
 rm -f "${WORK:?}/config_output" "${WORK:?}/config_status"
 
 echo "== the rest of the commands"
@@ -352,6 +364,32 @@ printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
 check "config set asks for a secret" "$STATUS" 0
 check "and sets it" "$(compose_value OPENROUTER_API_KEY 2>/dev/null)" typed-on-tty-s3cret
 lacks "without echo" "$OUT" typed-on-tty-s3cret
+
+fresh
+STATUS=0
+answers="$(printf '%s\t%s\n' \
+  "Domain" localhost \
+  "Administrator e-mail:" '' \
+  "Administrator e-mail:" owner@example.com \
+  "Administrator password" '' \
+  "Administrator password" typed-password-2 \
+  "again" typed-password-2 \
+  "OpenRouter API key" sk-or-typed2 \
+  "Resend API key" re_typed \
+  "Sender" '' \
+  "Sender" red@example.com)"
+OUT="$(on_tty "$answers" env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install 2>&1)" || STATUS=$?
+check "an empty answer to a required question asks again" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  and the sender is kept" "$(compose_value TEJENTE_MAIL_FROM 2>/dev/null)" red@example.com
+fresh
+unattended TEJENTE_IMAGE="$(printf 'two\nlines')"
+check "a value refused while writing fails the install" "$STATUS:$(written)" "1:"
+check "  and leaves no half-written file" "$(find "$HOME_DIR" -name '.env*' | wc -l)" 0
+
+fresh
+unattended
 
 echo "== no secret in output or process arguments"
 argv="$(cat "$WORK/argv" 2>/dev/null || true)"

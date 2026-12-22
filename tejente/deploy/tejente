@@ -43,6 +43,7 @@ NEWLINE='
 TAB="$(printf '\t')"
 UNATTENDED=""
 WORK_FILE=""
+NEW_FILE=""
 ECHO_OFF=""
 
 say() { printf '%s\n' "$*"; }
@@ -56,6 +57,7 @@ cleanup() {
   trap - EXIT
   [ -z "$ECHO_OFF" ] || stty echo </dev/tty 2>/dev/null || true
   [ -z "$WORK_FILE" ] || rm -f "$WORK_FILE"
+  [ -z "$NEW_FILE" ] || rm -f "$NEW_FILE"
   exit "$status"
 }
 trap cleanup EXIT
@@ -216,7 +218,7 @@ rejected() {
     TEJENTE_PUBLIC_URL)
       case "$2" in
         http://*/* | https://*/* | *@* | *' '*) say "it must be only the address, with no path nor user" ;;
-        http://?* | https://?*) ;;
+        https://?* | http://localhost | http://localhost:?*) ;;
         *) say "it must start with https:// (or http://localhost)" ;;
       esac
       ;;
@@ -320,6 +322,13 @@ compose_reads() {
 
 # ── Commands ────────────────────────────────────────────────────────────────────────────────────
 
+# before a command of compose whose messages reach the terminal: on a file it cannot read they quote it
+need_readable() {
+  need_env
+  check_lines "$ENV_FILE"
+  said_by_compose="$(compose_reads)" || die "$said_by_compose"
+}
+
 # prints what is wrong and fails; prints nothing when the configuration is valid
 problems() {
   wrong=""
@@ -385,8 +394,7 @@ show() {
     get_value "$ENV_FILE" "$variable"
     if [ -z "$FOUND" ]; then
       say "$variable="
-    elif in_list "$variable" "$SHOWN" && { [ "$variable" != TEJENTE_PUBLIC_URL ] || [ -z "${FOUND##*://[!@]*}" ]; } &&
-      case "$FOUND" in *://*@*) false ;; esac then
+    elif in_list "$variable" "$SHOWN" && case "$FOUND" in *://*@*) false ;; esac then
       say "$variable=$FOUND"
     else
       say "$variable=(set, hidden)"
@@ -451,6 +459,11 @@ Run 'tejente config set $name' and type it, or give it on stdin with --stdin."
       done
       ;;
     TEJENTE_ADMIN_PASSWORD | TEJENTE_ADMIN_EMAIL)
+      get_value "$ENV_FILE" TEJENTE_ADMIN_EMAIL
+      email_set="${FOUND:+yes}"
+      get_value "$ENV_FILE" TEJENTE_ADMIN_PASSWORD
+      [ "$email_set" = "${FOUND:+yes}" ] ||
+        warn "TEJENTE_ADMIN_EMAIL and TEJENTE_ADMIN_PASSWORD: the application needs both, or neither, to start"
       say "These create the administrator account at a start; they never change the password of an existing one."
       ;;
   esac
@@ -482,14 +495,14 @@ logs() {
       *) die "usage: tejente logs [-f] [app | db | caddy]" ;;
     esac
   done
-  need_env
+  need_readable
   compose logs --tail 200 ${follow:+"$follow"} "$service"
 }
 
 admin() {
   if [ $# -ne 1 ] || ! valid_email "$1"; then die "usage: tejente admin <e-mail of an account that already exists>"; fi
-  need_env
   need_docker
+  need_readable
   # encoded, so that nothing of the address is ever read as code
   encoded="$(printf '%s' "$1" | base64 | tr -d '\n')"
   code="case TejenteWeb.Release.make_instance_admin(Base.decode64!(\"$encoded\")) do
@@ -513,18 +526,27 @@ end"
 # generate <bytes>: that many random bytes of the system, in hexadecimal
 random_hex() { head -c "$1" /dev/urandom | od -An -v -tx1 | tr -d ' \n'; }
 
+# what install asks for is required, but for the key of Resend, whose absence skips mail
+required_answer() {
+  if [ -z "$2" ] && [ "$1" != RESEND_API_KEY ]; then
+    say "it is required"
+  else
+    rejected "$1" "$2"
+  fi
+}
+
 # answer <name> <variable given in the environment> <question> [hidden]: sets REPLY to an acceptable value
 answer() {
   if [ -n "$UNATTENDED" ]; then
     REPLY="$2"
-    why="$(rejected "$1" "$REPLY")"
+    why="$(required_answer "$1" "$REPLY")"
     [ -z "$why" ] || die "$1: $why"
     return 0
   fi
   tries=0
   while :; do
     ask "$3" "${4:-}"
-    why="$(rejected "$1" "$REPLY")"
+    why="$(required_answer "$1" "$REPLY")"
     [ -n "$why" ] || return 0
     printf '%s: %s\n' "$1" "$why" >/dev/tty
     tries=$((tries + 1))
@@ -567,11 +589,9 @@ configure() {
   say "So use an address for that job, not your everyday e-mail, which you will use inside your network."
   answer TEJENTE_ADMIN_EMAIL "$given_email" "Administrator e-mail"
   email="$REPLY"
-  [ -n "$email" ] || die "the administrator e-mail is required: nothing was changed"
   while :; do
     answer TEJENTE_ADMIN_PASSWORD "$given_password" "Administrator password (12 characters or more)" hidden
     password="$REPLY"
-    [ -n "$password" ] || die "the administrator password is required: nothing was changed"
     [ -z "$UNATTENDED" ] || break
     ask "The password again" hidden
     [ "$REPLY" != "$password" ] || break
@@ -595,11 +615,8 @@ configure() {
     answer RESEND_API_KEY "" "Resend API key" hidden
     resend="$REPLY"
     if [ -n "$resend" ]; then
-      while :; do
-        answer TEJENTE_MAIL_FROM "" "Sender, of a domain verified in Resend (Tejente <red@example.com>)"
-        from="$REPLY"
-        [ -z "$from" ] || break
-      done
+      answer TEJENTE_MAIL_FROM "" "Sender, of a domain verified in Resend (Tejente <red@example.com>)"
+      from="$REPLY"
     fi
   fi
 
@@ -611,6 +628,7 @@ configure() {
 
   # written aside and moved at the end: .env is either complete or not there, and never readable by others
   new="$ENV_FILE.new"
+  NEW_FILE="$new"
   rm -f "$new"
   cat "$HOME_DIR/env.example" >"$new"
   chmod 600 "$new"
@@ -630,6 +648,7 @@ configure() {
   [ -z "$given_dimensions" ] || set_value "$new" TEJENTE_EMBEDDING_DIMENSIONS "$given_dimensions"
   oauth_with_mail "$new"
   mv "$new" "$ENV_FILE"
+  NEW_FILE=""
   say "Configuration written to $ENV_FILE (readable only by its owner)."
 }
 
@@ -702,11 +721,11 @@ case "$command" in
     say "Tejente is running."
     ;;
   stop)
-    need_env
+    need_readable
     compose stop
     ;;
   status)
-    need_env
+    need_readable
     get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
     say "Address: $FOUND"
     compose ps --all
