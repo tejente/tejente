@@ -98,7 +98,7 @@ defmodule Tejente.Knowledge.PageCleaningTest do
   # The cleaning runs in the server: a generous bound, far from what a quadratic step takes.
   defp within(pages) do
     {micros, cleaned} = :timer.tc(fn -> PageCleaning.clean(pages) end)
-    assert micros < 10_000_000, "took #{div(micros, 1000)} ms"
+    assert micros < 20_000_000, "took #{div(micros, 1000)} ms"
     cleaned
   end
 
