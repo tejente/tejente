@@ -36,6 +36,18 @@ defmodule Tejente.Knowledge.Application do
         do: children ++ [Tejente.Knowledge.Shared.Infrastructure.EventNotifier],
         else: children
 
+    # AD8: removes from S3 the objects of what was shredded (configured only with the vault on S3)
+    cleaner =
+      Application.get_env(
+        :tejente_knowledge,
+        Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner
+      )
+
+    children =
+      if cleaner,
+        do: children ++ [{Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner, cleaner}],
+        else: children
+
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :one_for_one, name: Tejente.Knowledge.Supervisor]

@@ -235,6 +235,26 @@ if config_env() == :prod do
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.WebhookNotifier,
     url: settings.webhook_url
 
+  # AD7, ADR-102: `TEJENTE_VAULT_BACKEND=s3` keeps the files in a bucket. The parts of uploads stay on disk,
+  # so the configuration above is needed either way. Without it nothing of this is set.
+  vault =
+    if settings.s3,
+      do: Tejente.Knowledge.Shared.Infrastructure.S3Vault,
+      else: Tejente.Knowledge.Shared.Infrastructure.DiskVault
+
+  if settings.s3 do
+    config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.S3Vault, s3: settings.s3
+    # what the purge of a deleted network removes files with
+    config :tejente_knowledge, vault: vault
+
+    # AD8: the objects of what was shredded are removed every `TEJENTE_JOBS_INTERVAL`, as the other jobs
+    if settings.jobs_interval > 0,
+      do:
+        config(:tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner,
+          interval: round(settings.jobs_interval * 1000)
+        )
+  end
+
   config :tejente_web, TejenteWeb.Composition,
     embedder: Tejente.Knowledge.Shared.Infrastructure.OpenRouterEmbedder,
     llm:
@@ -247,7 +267,7 @@ if config_env() == :prod do
         do: Tejente.Knowledge.Shared.Infrastructure.OpenRouterDecisions,
         else: Tejente.Knowledge.Shared.Infrastructure.NoJudge
       ),
-    vault: Tejente.Knowledge.Shared.Infrastructure.DiskVault,
+    vault: vault,
     reader: Tejente.Knowledge.Shared.Infrastructure.FileReader
 
   # The first instance admin: created at every start if missing (never resets an existing password).

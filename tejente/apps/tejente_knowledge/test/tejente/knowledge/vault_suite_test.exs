@@ -35,7 +35,10 @@ defmodule Tejente.Knowledge.S3VaultSuiteTest do
 
   @moduletag :s3
 
-  setup_all do: %{s3: S3Server.ready!(S3Server.config())}
+  setup_all do
+    S3Server.ready!(S3Server.config())
+    :ok
+  end
 
   defp vault_setup do
     S3Server.configure!(S3Server.config())
