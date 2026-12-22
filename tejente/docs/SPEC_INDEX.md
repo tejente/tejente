@@ -72,6 +72,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | F7d — Agentes tab (AG) | AG1–8 |  | accounts, web |
 | Accessibility pass (F8b) | AX1–5 |  | web |
 | Languages |  | 059 |  |
+| Instance onboarding: language and system check | ON1–9 | 048, 059 | event_bus, knowledge, web |
 | Entities | EN1–32 | 060 | knowledge, web |
 | Pointers | PT1–16 | 049, 061 | knowledge, web |
 | Cut 2 of 4 (SPRINT-025, ADR-062): links, answers, retiring and the old pointer claims | PT17–35 | 062 | knowledge, web |
