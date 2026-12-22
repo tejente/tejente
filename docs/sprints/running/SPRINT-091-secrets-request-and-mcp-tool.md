@@ -31,14 +31,14 @@ A member, or their agent, asks someone for a secret with a link to paste it; onl
 
 ### Dentro
 
-- [ ] MCP tool `secret` with `request` (subject, e-mail of who must paste, lifetime; answers only the paste link and expiry), `list` (the person's requests and sends: state, subject, dates, recipient; no links, no content) and `cancel`. Its description and help say that secrets are never sent or read through it.
-- [ ] The same request from the web.
-- [ ] Public paste page: name, e-mail and network of the requester from the account, the subject marked as written by them, "created by your agent" when it was, the dates.
-- [ ] With mail, whoever pastes confirms with a PIN sent to the address named in the request (same limits as SPRINT-090). Without mail, no PIN, and the page and the audit say the depositor is not verified.
-- [ ] One paste per request. The server encrypts it at rest with a key derived from the vault master key with its own context, per network.
-- [ ] The requester is told (screen and, with mail, e-mail without content or secret link) and reveals it once, signed in, from the web only.
-- [ ] Audit as in SPRINT-090, plus requested and pasted, the depositor's e-mail and whether it was verified.
-- [ ] Permissions for API keys, spec, the next free ADR.
+- [x] MCP tool `secret` with `request` (subject, e-mail of who must paste, lifetime; answers only the paste link and expiry), `list` (the person's requests and sends: state, subject, dates, recipient; no links, no content) and `cancel`. Its description and help say that secrets are never sent or read through it.
+- [x] The same request from the web.
+- [x] Public paste page: name, e-mail and network of the requester from the account, the subject marked as written by them, "created by your agent" when it was, the dates.
+- [x] With mail, whoever pastes confirms with a PIN sent to the address named in the request (same limits as SPRINT-090). Without mail, no PIN, and the page and the audit say the depositor is not verified.
+- [x] One paste per request. The server encrypts it at rest with a key derived from the vault master key with its own context, per network.
+- [x] The requester is told (screen and, with mail, e-mail without content or secret link) and reveals it once, signed in, from the web only.
+- [x] Audit as in SPRINT-090, plus requested and pasted, the depositor's e-mail and whether it was verified.
+- [x] Permissions for API keys, spec, the next free ADR.
 
 ### Fuera
 
@@ -70,13 +70,13 @@ Planner (correct if wrong): the requested secret is collected signed in, by the 
 
 ## Criterios de aceptación
 
-- [ ] An agent requests, a depositor pastes with the PIN, the requester reveals it once in the web — test over HTTP and MCP.
-- [ ] No answer of the tool, in any action, contains a secret or a way to read one — test.
-- [ ] Another member and the admin cannot reveal it — test.
-- [ ] A second paste on the same link is refused; a paste without the right PIN stores nothing — test.
-- [ ] The stored row has no plaintext; after the reveal or the expiry nothing decryptable remains — test.
-- [ ] Logs of the exchange contain no plaintext and no link token — test.
-- [ ] `mcp/no_leak_test.exs` covers the tool.
+- [x] An agent requests, a depositor pastes with the PIN, the requester reveals it once in the web — test over HTTP and MCP.
+- [x] No answer of the tool, in any action, contains a secret or a way to read one — test.
+- [x] Another member and the admin cannot reveal it — test.
+- [x] A second paste on the same link is refused; a paste without the right PIN stores nothing — test.
+- [x] The stored row has no plaintext; after the reveal or the expiry nothing decryptable remains — test.
+- [x] Logs of the exchange contain no plaintext and no link token — test.
+- [x] `mcp/no_leak_test.exs` covers the tool.
 - [ ] A person opens the paste and reveal screens and approves them — the PR, with screenshots.
 
 ## Verificación
@@ -111,3 +111,13 @@ scripts/verify.sh
 - Branch: sprint/sprint-091-secrets-request-and-mcp-tool
 - `auto_merge` changed from false to true: the user, in chat on 2026-12-22 after this sprint was queued, asked for the chain to go on
   "siempre haciendo auto merge". The approval of the screens by a person is still open: screenshots are sent to them.
+- Choices of the executor (ADR-104), the narrowest and most reversible in each doubt:
+  - A table of its own (`secret_requests`), so an old node never takes a paste link for a pickup link.
+  - One lifetime for pasting and reading.
+  - Without mail the e-mail of who pastes is optional; when given it is recorded as not verified.
+  - A key cancels a waiting request or a pending send, never a pasted request (only the web, so an agent
+    cannot destroy a text somebody already gave).
+  - `knowledge.secret.read` and `.write` are in no preset and no OAuth scope; a `full` key follows its owner.
+  - `request` takes no `requestId`: repeating the answer would mean storing the token of the link.
+  - Reveal asks for a human provenance besides the owner's user id.
+

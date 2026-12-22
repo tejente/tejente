@@ -3303,3 +3303,52 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   sent leaves the client's value first, and the limit can be dodged.
 - Expired secrets of a suspended network are destroyed when it is resumed (the scheduler runs on active ones).
 - Somebody with the link can ask for PINs until the limits, which mails the recipient.
+
+## ADR-104: A requested secret is encrypted by the server, and no agent can read it
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-091. Extends ADR-103
+- **Context:** A member, or their agent, needs somebody to hand them a password or a key. The person who pastes
+  has no account and often no key to encrypt to; the requester is not there when they paste.
+
+### Decision
+
+- **The server encrypts.** AES-256-GCM with a random IV per secret. The key of a network is
+  `HMAC-SHA256(vault master key, "knowledge-secrets:v1:" <> network_id)`: the master key of the vault
+  (`TEJENTE_VAULT_KEY`), whatever the backend (`disk` or `s3`), in a context of its own that shares no key with
+  the vault's files. The network and the secret id are additional data. Without a usable key the request is
+  refused and a paste stores nothing: there is no plaintext fallback.
+- **A table of its own, `knowledge.secret_requests`** (expand only). During a rolling deploy an old node never
+  takes a paste link for a pickup link. The content is there only while the state is `pasted`, and the token
+  hash only while it is `waiting`, both held by check constraints. PINs and the audit are those of ADR-103.
+- **The link is `/s/paste#<network>.<token>`**, on a plain page without LiveView, with the headers, the content
+  security policy and the single dead answer of the pickup. The text travels in a body field, `secret_value`,
+  filtered from the logs and taken out of the connection's parameters before the action runs.
+- **One paste**, in one statement that needs the request still waiting. The same PIN, hashing and limits as a
+  sent secret; the limit per secret holds for the whole life of the request.
+- **Reveal is on the signed-in web screen only**, by the member who asked, under the same account. The use case
+  asks for a human provenance and the owner's user id, so an API key, an OAuth token, the MCP tools and the JSON
+  API have no way in, and neither does the administrator. One statement destroys what is stored and returns it;
+  if it cannot be opened (the key changed) the transaction is rolled back and nothing is lost.
+- **One lifetime** covers pasting and reading: 24 hours by default, 7 days at most.
+- **Without mail** there is no PIN, the e-mail of who must paste is optional, and the page, the screen and the
+  audit say that who pastes is not verified.
+- **The `secret` tool** has `request`, `list` and `cancel`. `request` answers the paste link once, which only
+  lets its holder write. It takes no `requestId`: repeating the answer would mean storing the token. A key
+  cancels a send not collected or a request nobody has pasted; a pasted one only the person cancels, on the web.
+- **Permissions `knowledge.secret.read` and `knowledge.secret.write`.** Every user holds them implicitly, as the
+  rest of `knowledge.*`. They are in no preset (read, write) and no OAuth scope, so no connection that exists
+  gains them: a key gets them by choosing them in the custom profile. A `full` key follows what its owner holds,
+  so it has them.
+
+### Consequences
+
+- **Here the server can read the secret,** and so can whoever holds the database together with the vault key.
+  The pages say it. A secret that the server must not read is a sent one (ADR-103).
+- Somebody can ask for a secret to deceive. The paste page names who asks from their account, marks the subject
+  as their words (or their agent's) and says to paste only what was expected.
+- Without mail whoever holds the paste link can write anything in its place; they cannot read.
+- Losing or changing `TEJENTE_VAULT_KEY` makes pasted secrets unreadable until they expire.
+- While old and new versions run together, an old node shows the audit screen an action it does not know.
+- A retried `request` makes a second request, which can be cancelled.
+
