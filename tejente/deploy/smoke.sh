@@ -107,7 +107,7 @@ for name in $REQUIRED; do
   ok "without $name: $(grep -m1 "$name" <<<"$output")"
 done
 write_env "http://localhost"
-compose config --quiet || fail "the complete .env is refused"
+output="$(compose config --quiet 2>&1)" || fail "the complete .env is refused: $output"
 
 step "INS1 only ports 80 and 443 are published"
 compose config --format json | python3 -I -c '
@@ -232,8 +232,11 @@ ok "HTTPS answers and http redirects there"
 
 [ "$(psql_value "$ADMIN_ID_SQL")" = "$admin_id" ] || fail "the database was not kept"
 ok "INS4 the database was kept"
-found="$(vault_rpc "%{content: content} = DiskVault.get(scope, \"$ref\")
-    IO.puts(content)")"
+found="$(vault_rpc "
+    case DiskVault.get(scope, \"$ref\") do
+      %{content: content} -> IO.puts(content)
+      nil -> IO.puts(\"no such file\")
+    end")"
 [ "$found" = "$marker" ] || fail "the vault file was not kept: $found"
 ok "INS4 the vault file was kept and opens with the same key"
 # the admin variables are gone: only the account kept in the database can sign in
