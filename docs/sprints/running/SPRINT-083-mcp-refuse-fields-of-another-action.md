@@ -2,7 +2,7 @@
 id: SPRINT-083
 title: "MCP: refuse the fields of another action"
 slug: mcp-refuse-fields-of-another-action
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-081, SPRINT-082]
@@ -122,3 +122,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T02:16:27+01:00
+- Branch: sprint/sprint-083-mcp-refuse-fields-of-another-action
