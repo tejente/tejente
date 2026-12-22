@@ -453,6 +453,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
       else: :ok
   end
 
+  @impl true
+  def flush(scope), do: remove_of(config(), scope, DateTime.utc_now(), @batches)
+
   @doc """
   Removes from the bucket what is queued and due at `now`, of every network, deleted ones too. What cannot be
   removed stays queued and is tried again later.
