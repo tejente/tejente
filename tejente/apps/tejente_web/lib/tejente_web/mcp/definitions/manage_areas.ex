@@ -56,23 +56,24 @@ defmodule TejenteWeb.Mcp.Definitions.ManageAreas do
           "create",
           "Create an area.",
           ~w(action id owner),
-          ~w(parent steward description policy version),
+          ~w(areaId parent steward description policy version),
           %{"action" => "create", "id" => "finance", "owner" => "role:manager"}
         ),
         act(
           "update",
           "Change an area. With visibility, set what it shows to whoever has no permission on it: only the owner of the area (a person holding its owner role) or an admin of the network, and it travels alone in the call.",
           ~w(action areaId),
-          ~w(owner steward description policy version visibility reason),
+          ~w(id owner steward description policy version visibility reason),
           %{"action" => "update", "areaId" => "finance", "description" => "Invoices."}
         ),
-        act("retire", "Ask to retire an area.", ~w(action areaId confirm), [], %{
+        act("retire", "Ask to retire an area.", ~w(action areaId confirm), ["id"], %{
           "action" => "retire",
           "areaId" => "finance",
           "confirm" => "finance"
         })
       ],
       rules: [
+        "create, update and retire take the area as id or areaId; two that differ are refused.",
         "confirm repeats the id of what you retire: it cannot be undone.",
         "visibility is invisible, discoverable or open: invisible means the area does not exist for who has no permission, discoverable means they are told it exists, who owns it and that there is knowledge about their question (never its content), open means they read it. A sub-area is never more open than its parent, and the change stays in the history (reason says why)."
       ]

@@ -116,7 +116,7 @@ defmodule TejenteWeb.Mcp.Definitions.Member do
           "remove",
           "Remove a member (admin). Also revokes their keys and connections in this network.",
           ~w(action actorId confirm),
-          [],
+          ["reason"],
           %{
             "action" => "remove",
             "actorId" => "ana",

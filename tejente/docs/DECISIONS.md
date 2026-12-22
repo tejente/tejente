@@ -2973,3 +2973,35 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   when one of them is missing.
 - A new or changed action of a tool is made in its module and in the code that runs it.
 - `tools/list` and `help` do not change.
+
+## ADR-097: A tool with several actions refuses the fields of another action
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-083; extends ADR-049 (input errors) and uses the
+  `help` entries of ADR-053 and ADR-096
+- **Context:** The schema of a tool is the union of the fields of its actions, so a field of another action
+  was accepted and ignored: `work search` with `state` answered every state, and the agent believed it had
+  filtered.
+
+### Decision
+
+- **The fields of an action are the ones its `help` entry lists,** required and optional. There is no second
+  list: `Mcp.Input` reads the entry. A field the code reads is listed; a field it ignores is not.
+- **`requestId` is accepted in every action** of a tool that has it: an agent may send it with a read.
+- **Refused, not ignored,** as `invalid_input`, with the closest field of the action or the actions the field
+  belongs to; `Mcp.Hints` adds the way out where the generic sentence is not enough.
+- **An unknown or missing action keeps its error,** and a tool without actions is untouched.
+- **`pending` and `list_areas`** have one action value, `diagram`: their entry lists the call without action
+  as an action with no name.
+- **The level is the action.** Fields that depend on a second selector (`entity types` `op`, `role preview`
+  `change`) or on the target (`reason`, `channel`, `level`, `audience` and `deadline` in `decide approve`;
+  `reason` in `manage_areas update` without `visibility`) are listed together, and the use case decides: one
+  that does not apply there is still accepted and ignored.
+- **`tools/list` does not change.**
+
+### Consequences
+
+- A new field of an action must be added to its `help` entry, or the call is refused.
+- A client that sent a field its action ignored now gets an error.
+- `decide close_gap` never used `reason`: `pending` no longer asks for it in `closesWith`.
+

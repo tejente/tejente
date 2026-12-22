@@ -197,6 +197,21 @@ defmodule TejenteWeb.Mcp.Hints do
     }
   }
 
+  # A field of the tool that the called action does not use (IE7), by tool, action and field.
+  @instruction "an instruction of the pointer: update changes name and description; use revise to " <>
+                 "propose new instructions, which the owner approves."
+
+  @foreign Map.merge(
+             %{
+               {:work, "search", "state"} =>
+                 "search filters with states, a list, e.g. [\"blocked\"]; state changes a work with update."
+             },
+             Map.new(
+               ~w(mcp locator tool params skill procedure accessNote contact),
+               &{{:pointer, "update", &1}, @instruction}
+             )
+           )
+
   @missing %{
     paths: %{
       "from" => "the claim that relies, \"claim_…\" (search or list_claims give it)",
@@ -366,6 +381,10 @@ defmodule TejenteWeb.Mcp.Hints do
   }
 
   @review_states ~w(proposed pending rejected)
+
+  @doc "The way out for `field`, which belongs to another action than `action` of `tool`, or nil."
+  @spec foreign(atom(), String.t() | nil, String.t()) :: String.t() | nil
+  def foreign(tool, action, field), do: @foreign[{tool, action, field}]
 
   @doc "The phrase for an argument `key` that `tool` does not have."
   @spec unknown(atom(), String.t()) :: String.t() | nil

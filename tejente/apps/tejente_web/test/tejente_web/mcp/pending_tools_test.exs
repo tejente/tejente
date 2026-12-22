@@ -191,6 +191,14 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
       assert %{"tool" => _, "action" => _, "arguments" => _} = item["closesWith"]
     end
 
+    # IE7: completed with everything it needs, no closesWith sends a field its action refuses
+    for %{"closesWith" => %{"tool" => tool, "arguments" => args} = closes} <- items(body) do
+      sent = Enum.reduce(closes["needs"], args, &Map.put(&2, &1, "x"))
+      tool = String.to_existing_atom(tool)
+      checked = TejenteWeb.Mcp.Input.check(tool, sent)
+      refute inspect(checked) =~ "is not a field of", "#{tool} #{inspect(sent)}"
+    end
+
     assert Enum.map(items(body), & &1["urgency"]) == ~w(blocks blocks blocks normal normal)
 
     # each closesWith, completed with what it needs, is a call the tool takes

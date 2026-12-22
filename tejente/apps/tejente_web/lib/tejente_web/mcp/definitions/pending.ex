@@ -43,16 +43,29 @@ defmodule TejenteWeb.Mcp.Definitions.Pending do
   end
 
   def help do
-    one(
-      schema(),
+    many(
       "Everything waiting for you, ordered, each with the call that closes it. It only reads.",
-      [],
+      "action",
       [
-        %{"summary" => true},
-        %{},
-        %{"types" => ["handoff", "decision"], "limit" => 10},
-        %{"phase" => "Plan"},
-        %{"action" => "diagram"}
+        %{
+          name: nil,
+          does: "Without action: the items, or only their counts with summary.",
+          required: [],
+          optional: ~w(summary types area phase limit cursor),
+          examples: [
+            %{"summary" => true},
+            %{},
+            %{"types" => ["handoff", "decision"], "limit" => 10},
+            %{"phase" => "Plan"}
+          ]
+        },
+        act(
+          "diagram",
+          "The same as a picture to show your person, with a link.",
+          ["action"],
+          ~w(language types area phase),
+          %{"action" => "diagram"}
+        )
       ],
       rules: [
         "action diagram answers a PNG of your own tray, grouped by type, what blocks first, and a url that draws it again for 5 minutes. types, area and phase filter it; summary, limit and cursor do not apply; it draws 100 items at most and says how many are left out. language: en (default) or es.",

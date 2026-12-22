@@ -25,7 +25,7 @@ defmodule TejenteWeb.Mcp.Definitions.Entry do
     entry(purpose, nil, [action], extra)
   end
 
-  @doc "A tool that dispatches on `selector`."
+  @doc "A tool that dispatches on `selector`. An action with no name is the call without it."
   def many(purpose, selector, actions, extra),
     do: entry(purpose, selector, actions, extra)
 

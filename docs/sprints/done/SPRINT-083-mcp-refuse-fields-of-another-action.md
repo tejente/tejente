@@ -2,7 +2,7 @@
 id: SPRINT-083
 title: "MCP: refuse the fields of another action"
 slug: mcp-refuse-fields-of-another-action
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-081, SPRINT-082]
@@ -124,3 +124,18 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-22T02:16:27+01:00
 - Branch: sprint/sprint-083-mcp-refuse-fields-of-another-action
+
+## Executor notes
+
+- The check reads the `help` entry of the tool (`Definitions.help/1`); there is no second list. `pending` and
+  `list_areas` have `action: diagram`, so they count as tools with a selector: their entries list the call without
+  action as an action with no name, and MC13 (help actions against the enum) skips it.
+- `decide close_gap` never read `reason`, but `pending` listed it in `needs`: completing that `closesWith` would
+  now fail, so `pending` no longer asks for it. A test checks that no `closesWith` sends a refused field.
+- DG16 said `summary`, `limit` and `cursor` do not apply to the picture: they were ignored and are now refused.
+- `handoffId` in `handoff inbox` is read (it filters), so it is listed, not refused.
+- Residual: fields that depend on a second selector (`entity types` `op`, `role preview` `change`) and on
+  `visibility` in `manage_areas update` are still accepted and ignored within their action.
+- For the release notes: an agent that sent a field its action ignored now gets `invalid_input`.
+- PR: https://github.com/tejente/tejente/pull/30
+- End: 2026-12-22T02:41:44+01:00

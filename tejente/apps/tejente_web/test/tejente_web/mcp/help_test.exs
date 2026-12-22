@@ -174,7 +174,8 @@ defmodule TejenteWeb.Mcp.HelpTest do
       properties = Definitions.input(tool).properties
       field = Map.fetch!(properties, String.to_existing_atom(entry.selector))
       [%{enum: values}] = field.anyOf
-      assert Enum.map(entry.actions, & &1.name) == values, "#{tool}"
+      # an action with no name is the call without it
+      assert Enum.map(entry.actions, & &1.name) |> Enum.reject(&is_nil/1) == values, "#{tool}"
     end
   end
 

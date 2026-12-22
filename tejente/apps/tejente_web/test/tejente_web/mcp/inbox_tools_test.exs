@@ -90,8 +90,7 @@ defmodule TejenteWeb.Mcp.InboxToolsTest do
                "requestId" => unique("req"),
                "ids" => [gap],
                "action" => "close_gap",
-               "closeReason" => "not_applicable",
-               "reason" => "not ours"
+               "closeReason" => "not_applicable"
              })
   end
 

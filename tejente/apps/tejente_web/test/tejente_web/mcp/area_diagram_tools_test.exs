@@ -278,9 +278,10 @@ defmodule TejenteWeb.Mcp.AreaDiagramToolsTest do
     assert svg =~ "Draft the offer"
 
     # the limits of the list do not apply to the picture
-    {png, _} = picture(ctx, "pedro", "pending", %{})
-    {also, _} = picture(ctx, "pedro", "pending", %{"limit" => 1, "summary" => true})
-    assert png == also
+    for field <- [%{"limit" => 1}, %{"summary" => true}] do
+      args = Map.put(field, "action", "diagram")
+      assert refused(ctx.tool.("pedro", "pending", args)) == "invalid_input"
+    end
 
     assert refused(ctx.tool.("pedro", "pending", %{"action" => "diagram", "area" => "board"})) ==
              "area_not_found"

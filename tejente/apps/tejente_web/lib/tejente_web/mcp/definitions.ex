@@ -109,6 +109,10 @@ defmodule TejenteWeb.Mcp.Definitions do
   @spec input(atom()) :: map()
   def input(tool), do: Map.fetch!(@modules, tool).schema()
 
+  @doc "The `help` entry of `tool`."
+  @spec help(atom()) :: map()
+  def help(tool), do: Map.fetch!(@modules, tool).help()
+
   @doc "The `help` entry of every tool."
   @spec entries() :: %{atom() => map()}
   def entries, do: Map.new(@modules, fn {tool, definition} -> {tool, definition.help()} end)

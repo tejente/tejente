@@ -54,7 +54,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Member directory | MB5–9 | 044 | web |
 | API key editing | AU9–13 | 045 | accounts, web |
 | Handoff | HO1–16 | 046, 070 | knowledge, web |
-| Input errors | IE1–6 | 049 |  |
+| Input errors | IE1–7 | 049, 097 |  |
 | Ingest remnants | IR1–3 | 050 |  |
 | Image deployment | IMG1–5 | 051 |  |
 | AI metering and budgets | AI1–9 | 048 | knowledge, web |

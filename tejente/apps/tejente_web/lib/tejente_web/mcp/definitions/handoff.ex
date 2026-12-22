@@ -66,9 +66,15 @@ defmodule TejenteWeb.Mcp.Definitions.Handoff do
             "text" => "Please review this area."
           }
         ),
-        act("inbox", "What you sent and received.", ["action"], ~w(pendingOnly limit cursor), %{
-          "action" => "inbox"
-        }),
+        act(
+          "inbox",
+          "What you sent and received.",
+          ["action"],
+          ~w(handoffId pendingOnly limit cursor),
+          %{
+            "action" => "inbox"
+          }
+        ),
         act("reply", "Answer a handoff.", ~w(action requestId handoffId text), [], %{
           "action" => "reply",
           "requestId" => rid(),
