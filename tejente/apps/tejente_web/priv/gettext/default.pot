@@ -9012,3 +9012,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Show the whole excerpt"
 msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{action}: %{where}"
+msgstr ""

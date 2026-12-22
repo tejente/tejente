@@ -59,27 +59,42 @@ defmodule TejenteWeb.Citations do
   attr :citations, :list, required: true
 
   def section(assigns) do
-    assigns =
-      assign(assigns,
-        first: assigns.citations |> Enum.with_index() |> Enum.take(@shown),
-        rest: assigns.citations |> Enum.with_index() |> Enum.drop(@shown)
-      )
+    rows = assigns.citations |> Enum.zip(places(assigns.citations)) |> Enum.with_index()
+    assigns = assign(assigns, first: Enum.take(rows, @shown), rest: Enum.drop(rows, @shown))
 
     ~H"""
     <section :if={@citations != []} id="citations" class="cj-card">
       <h2 class="cj-card-title">{gettext("Citations")}</h2>
-      <.citation :for={{c, i} <- @first} citation={c} index={i} />
+      <.citation :for={{{c, place}, i} <- @first} citation={c} place={place} index={i} />
       <details :if={@rest != []} class="cj-more-citations">
         <summary>
           {ngettext("%{count} more citation", "%{count} more citations", length(@rest))}
         </summary>
-        <.citation :for={{c, i} <- @rest} citation={c} index={i} />
+        <.citation :for={{{c, place}, i} <- @rest} citation={c} place={place} index={i} />
       </details>
     </section>
     """
   end
 
+  # What tells the controls of one citation from those of another when they are listed without what is
+  # around them: its document and page, numbered when two cite the same ones.
+  defp places(citations) do
+    wheres = Enum.map(citations, &where/1)
+    often = Enum.frequencies(wheres)
+
+    wheres
+    |> Enum.map_reduce(%{}, fn where, seen ->
+      n = Map.get(seen, where, 0) + 1
+      place = if often[where] > 1, do: "#{where} (#{n})", else: where
+      {place, Map.put(seen, where, n)}
+    end)
+    |> elem(0)
+  end
+
+  defp named(action, place), do: gettext("%{action}: %{where}", action: action, where: place)
+
   attr :citation, :map, required: true
+  attr :place, :string, required: true
   attr :index, :integer, required: true
 
   defp citation(assigns) do
@@ -90,7 +105,9 @@ defmodule TejenteWeb.Citations do
       <p class="cj-citation-where">{where(@citation)}</p>
       <blockquote :if={@citation.excerpt} phx-no-format>{preview(@citation.excerpt)}</blockquote>
       <details :if={@long}>
-        <summary>{gettext("Show the whole excerpt")}</summary>
+        <summary aria-label={named(gettext("Show the whole excerpt"), @place)}>
+          {gettext("Show the whole excerpt")}
+        </summary>
         <blockquote phx-no-format>{@citation.excerpt}</blockquote>
       </details>
       <button
@@ -100,6 +117,7 @@ defmodule TejenteWeb.Citations do
         phx-click="download_citation"
         phx-value-document={@citation.document_id}
         phx-value-version={@citation.version}
+        aria-label={named(gettext("Download version %{version}", version: @citation.version), @place)}
       >
         {gettext("Download version %{version}", version: @citation.version)}
       </button>

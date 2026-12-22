@@ -5,12 +5,31 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   use TejenteWeb.Test.ConnCase, async: false
 
   alias Tejente.Knowledge.Documents.Application.Deposit
+  alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports}
+  alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, OpenRouter, OpenRouterLlm}
   alias Tejente.Knowledge.Work.Application.Create
   alias Tejente.Networks.Memberships.Application.CreateInvitation
   alias TejenteWeb.Composition
   alias TejenteWeb.Test.{McpHelpers, WebHelpers}
 
   @void_inputs ~w(hidden submit button reset image)
+
+  defmodule Paged do
+    @moduledoc "A reader with pages for the test: a form feed ends a page."
+    @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
+
+    @impl true
+    def types, do: [{"text/plain", ".txt"}]
+
+    @impl true
+    def check(_content, _media_type), do: :ok
+
+    @impl true
+    def read(content, _media_type) do
+      pages = content |> String.split("\f") |> Enum.with_index(1)
+      {:ok, for({text, page} <- pages, do: %{page: page, text: text})}
+    end
+  end
 
   # ── the audit ────────────────────────────────────────────────────────────────────────────────
 
@@ -252,6 +271,60 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
     %{ana: ana_conn, claim: claim, work: work, doc: doc, token: token}
   end
 
+  # A proposal that a document of two pages says twice, each time with a long excerpt.
+  defp cited_claim do
+    excerpt = "Doors open towards the exit " <> String.duplicate("and stay clear ", 45)
+    claim = %{text: "Doors open towards the exit.", excerpt: String.trim(excerpt)}
+    content = JSON.encode!(%{claims: [claim, claim]})
+    answer = %{message: %{content: content}, finish_reason: "stop"}
+
+    Application.put_env(:tejente_knowledge, OpenRouter,
+      llm_model: "a/chat",
+      api_key: "k",
+      post: fn _, _, _ -> {:ok, 200, JSON.encode!(%{choices: [answer]})} end
+    )
+
+    composition = Application.get_env(:tejente_web, Composition)
+
+    Application.put_env(:tejente_web, Composition,
+      vault: DiskVault,
+      reader: Paged,
+      llm: OpenRouterLlm
+    )
+
+    on_exit(fn ->
+      Application.delete_env(:tejente_knowledge, OpenRouter)
+      Application.put_env(:tejente_web, Composition, composition || [])
+    end)
+
+    d = WebHelpers.deps("estudio")
+    :ok = d.network_status.record(d.scope, :active)
+    text = claim.excerpt <> "\f" <> claim.excerpt
+    file = %{content: text, name: "doors.txt", media_type: "text/plain"}
+
+    {:ok, _} =
+      Ingest.run(d, "ana", %{
+        request_id: "ax-ingest",
+        area: "rules",
+        source: %{location: "drive://doors", file: file}
+      })
+
+    {:ok, _} = RunImports.run(d)
+    [proposal] = d.claims.list(d.scope, %{source_location: "drive://doors"})
+    proposal.id
+  end
+
+  # the names a screen reader lists the controls of the citations by
+  defp control_names(html) do
+    html
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("#citations button, #citations summary")
+    |> Enum.map(fn control ->
+      List.first(LazyHTML.attribute(control, "aria-label")) ||
+        String.trim(LazyHTML.text(control))
+    end)
+  end
+
   # ── the screens ──────────────────────────────────────────────────────────────────────────────
 
   describe "before signing in" do
@@ -300,6 +373,26 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
     test "AX2 Fichas and one ficha", %{ana: conn, claim: claim} do
       assert_accessible(conn, "/n/estudio/claims")
       assert_accessible(conn, "/n/estudio/claims/#{claim}")
+    end
+
+    test "AX2 a ficha and a proposal with citations", %{ana: conn} do
+      id = cited_claim()
+      assert_accessible(conn, "/n/estudio/claims/#{id}")
+
+      {:ok, page, _} = live(conn, "/n/estudio/claims/#{id}")
+      {:ok, review, _} = live(conn, "/n/estudio")
+      review |> element(~s(#row-#{id} button.cj-list-summary)) |> render_click()
+      assert audit_connected(render(review)) == []
+
+      for view <- [page, review] do
+        names = control_names(render(view))
+        # a summary and a download for each of the two citations, all told apart
+        assert length(names) == 4
+        assert Enum.uniq(names) == names
+
+        for name <- names,
+            do: assert(name =~ ~r/: doors\.txt, versión 1, página [12]$/)
+      end
     end
 
     test "AX2 Documentos, Trabajo and Actividad", %{ana: conn, work: work, doc: doc} do
