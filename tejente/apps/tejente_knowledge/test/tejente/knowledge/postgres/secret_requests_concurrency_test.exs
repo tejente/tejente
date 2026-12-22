@@ -88,7 +88,7 @@ defmodule Tejente.Knowledge.Postgres.SecretRequestsConcurrencyTest do
 
       assert [{winner, _}] = Enum.filter(results, &match?({_, {:ok, _}}, &1))
       assert Enum.count(results, &match?({_, {:error, %{code: :gone}}}, &1)) == 7
-      assert reveal(d, id) == {:ok, %{content: "text #{winner}"}}
+      assert reveal(d, id) == {:ok, %{content: "text #{winner}", subject: "Wifi"}}
     end
 
     assert actions(d).pasted == 5
@@ -100,7 +100,10 @@ defmodule Tejente.Knowledge.Postgres.SecretRequestsConcurrencyTest do
       {:ok, _} = paste(d, token, "the text")
       results = times(8, fn _ -> reveal(d, id) end)
 
-      assert Enum.filter(results, &match?({:ok, _}, &1)) == [ok: %{content: "the text"}]
+      assert Enum.filter(results, &match?({:ok, _}, &1)) == [
+               ok: %{content: "the text", subject: "Wifi"}
+             ]
+
       assert Enum.count(results, &match?({:error, %{code: :invalid_transition}}, &1)) == 7
       assert stored(id) == ["revealed", true, true]
     end

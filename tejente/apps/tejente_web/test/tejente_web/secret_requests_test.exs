@@ -322,6 +322,28 @@ defmodule TejenteWeb.SecretRequestsTest do
              )
   end
 
+  test "OS26 the answer says which request it is, one by one", %{conn: conn} do
+    router = request(conn, %{"subject" => "The router"})
+    mail = request(conn, %{"subject" => ~s(The "mail" <b>box</b>)})
+    assert json_response(submit(router.token, %{"secret_value" => "router text"}), 200)
+    assert json_response(submit(mail.token, %{"secret_value" => "mail text"}), 200)
+
+    {view, _} = screen(conn)
+    assert has_element?(view, "#secret-reveal [data-role=revealed] [data-role=title]")
+
+    ids =
+      "SELECT id FROM knowledge.secret_requests ORDER BY seq"
+      |> Repo.query!()
+      |> Map.fetch!(:rows)
+      |> List.flatten()
+
+    assert [%{title: first, content: "router text"}, %{title: second, content: "mail text"}] =
+             Enum.map(ids, &reveal(view, &1))
+
+    assert first == "El secreto de «The router»"
+    assert second == ~s(El secreto de «The "mail" <b>box</b>»)
+  end
+
   test "OS26 the text is answered even when reading the screen again fails", %{conn: conn} do
     # the screen dies on the reload, after answering
     Process.flag(:trap_exit, true)

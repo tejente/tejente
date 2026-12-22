@@ -1,7 +1,8 @@
 defmodule Tejente.Knowledge.Secrets.Application.RevealRequest do
   @moduledoc """
   OS26: hands the pasted text to who asked for it, once, and destroys it. `cmd`: `secret_id` and
-  `owner_user_id`. Returns `%{content: text}`.
+  `owner_user_id`. Returns `%{content: text, subject: subject}`, so the screen says which request the
+  text answers.
 
   Only the requester: the member and the account behind it, so neither the administrator nor another account
   under the same name. And only a person signed in on the web: a call of an agent's key, or one nobody is
@@ -53,7 +54,7 @@ defmodule Tejente.Knowledge.Secrets.Application.RevealRequest do
     case d.secret_cipher.open(d.scope, request.id, ciphertext, iv) do
       {:ok, text} ->
         :ok = Support.log(d, tx, request, :collected, actor.id, %{channel: "web"})
-        %{content: text}
+        %{content: text, subject: request.subject}
 
       {:error, _} ->
         Support.unavailable!()

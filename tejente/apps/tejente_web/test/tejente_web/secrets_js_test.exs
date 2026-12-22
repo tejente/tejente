@@ -247,6 +247,7 @@ defmodule TejenteWeb.SecretsJsTest do
   const box = {
     "[data-role=revealed]": element({hidden: true}),
     "[data-role=error]": element({hidden: true}),
+    "[data-role=title]": element(),
     "#requested-content": element(),
     "[data-action=copy]": element({textContent: "Copy"})
   }
@@ -269,10 +270,21 @@ defmodule TejenteWeb.SecretsJsTest do
   answer = () => Promise.resolve({ok: false, message: "GONE"})
   await onClick({target: button})
   out.refused = shown()
-  answer = () => Promise.resolve({ok: true, content: "the pasted secret"})
+  answer = () => Promise.resolve({ok: true, title: "router", content: "the pasted secret"})
   await onClick({target: button})
   await settle()
   out.revealed = shown()
+
+  // a second one, while the first is on the screen
+  const other = element({dataset: {reveal: "secretreq_2"}})
+  const box_of = () => [box["[data-role=title]"].textContent, box["#requested-content"].textContent]
+  answer = () => Promise.resolve({ok: false, message: "GONE"})
+  await onClick({target: other})
+  out.kept = box_of()
+  answer = () => Promise.resolve({ok: true, title: "<b>mail</b>", content: "the mail secret"})
+  await onClick({target: other})
+  await settle()
+  out.changed = box_of()
   console.log(JSON.stringify(out))
   """
 
@@ -350,5 +362,8 @@ defmodule TejenteWeb.SecretsJsTest do
     assert out["refused"] == %{"disabled" => false, "content" => "", "error" => "GONE"}
 
     assert %{"content" => "the pasted secret", "error" => ""} = out["revealed"]
+    # the box says which request it answers, and title and text change together
+    assert out["kept"] == ["router", "the pasted secret"]
+    assert out["changed"] == ["<b>mail</b>", "the mail secret"]
   end
 end

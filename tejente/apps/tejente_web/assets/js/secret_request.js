@@ -62,6 +62,7 @@ export const SecretReveal = {
     const find = selector => root.querySelector(selector)
     const box = find("[data-role=revealed]")
     const error = find("[data-role=error]")
+    const title = find("[data-role=title]")
     const content = find("#requested-content")
     const copy = find("[data-action=copy]")
     const copyLabel = copy.textContent
@@ -90,6 +91,8 @@ export const SecretReveal = {
 
       secret = reply.content
       error.hidden = true
+      // as text, never as markup; which request it is and its text change together
+      title.textContent = reply.title
       content.textContent = secret
       copy.textContent = copyLabel
       box.hidden = false

@@ -82,10 +82,11 @@ defmodule TejenteWeb.SecretsLive do
     cmd = %{secret_id: id, owner_user_id: user_id(socket)}
 
     case RevealRequest.run(socket.assigns.deps, socket.assigns.member.id, cmd) do
-      {:ok, %{content: content}} ->
+      {:ok, %{content: content, subject: subject}} ->
         # what is stored is gone: the text is answered now, whatever reading the screen again does
         send(self(), :reload)
-        {:reply, %{ok: true, content: content}, socket}
+        title = gettext("The secret of “%{subject}”", subject: subject)
+        {:reply, %{ok: true, title: title, content: content}, socket}
 
       {:error, error} ->
         {:reply, %{ok: false, message: request_message(error)}, load(socket)}
@@ -440,8 +441,12 @@ defmodule TejenteWeb.SecretsLive do
           data-failed={gettext("The server could not be reached. Try again.")}
         >
           <p class="cj-notice cj-error mx-6 my-4" data-role="error" role="alert" hidden></p>
-          <div class="cj-pad cj-stack" data-role="revealed" hidden>
-            <div class="cj-label">{gettext("The secret")}</div>
+          <div
+            class="cj-pad cj-stack border-t border-[var(--cj-ink)]"
+            data-role="revealed"
+            hidden
+          >
+            <div class="cj-label cj-wrap" data-role="title"></div>
             <pre id="requested-content" class="cj-code cj-secret"></pre>
             <div class="cj-actions">
               <button type="button" class="cj-btn" data-action="copy">{gettext("Copy")}</button>

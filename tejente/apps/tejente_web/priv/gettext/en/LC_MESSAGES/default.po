@@ -9175,7 +9175,6 @@ msgstr ""
 
 #: lib/tejente_web/controllers/secret_paste_html/details.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
-#: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "The secret"
 msgstr ""
@@ -9654,4 +9653,9 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgctxt "secret request"
 msgid "Waiting"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The secret of “%{subject}”"
 msgstr ""
