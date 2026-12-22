@@ -1,8 +1,8 @@
 ---
 id: SPRINT-092
-title: "Production Docker Compose with HTTPS"
+title: Production Docker Compose with HTTPS
 slug: install-production-compose
-status: queue
+status: running
 priority: 36
 created_at: 2026-12-22
 depends_on: []
@@ -102,3 +102,5 @@ And the smoke script of `tejente/deploy/`.
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T21:56:11+01:00
+- Branch: sprint/sprint-092-install-production-compose
