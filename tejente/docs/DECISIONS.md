@@ -3070,7 +3070,7 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   - `env -i`, so no variable of the server reaches the program (only `LANG` and `TMPDIR`);
   - a folder 0700 with the input 0600, removed whatever happens; folders left by a stopped server are removed at
     start, only those with our name whose process is gone, never following a link;
-  - time (check 10 s, read 60 s) and output (check 1 MB, read 20 MB) limits on every platform; processor (the
+  - time (check 10 s, read 60 s) and output (check 1 MB, read 5 MB) limits on every platform; processor (the
     same seconds) and memory (1 GiB of address space) with `prlimit`, plus `timeout` as a second clock if the
     server dies, **on Linux only**. On macOS (development) processor and memory are not limited;
   - the program leads its own process group, killed on any limit, when it ends and when the process that asked
@@ -3122,9 +3122,12 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - With two columns, a hyphen at the end of the right one may join with the next line of the left one.
 - The two slots are shared by the imports and the checks at the call, so `ingest` may answer busy; a request
   that checks a PDF can take up to 20 s when the server is busy.
-- A file at the 20 MB limit of text is some 5,000 segments: each step stays in seconds, but the job saves all
-  its segments after each one (as for a large text file), so it takes hours and holds back the imports behind
-  it. A smaller output limit would bound it; a normal document of 200 pages is around 1 MB.
+- A PDF at the 5 MB limit of text (lowered from 20 MB on 2026-12-22) is some 1,250 segments of 4,000
+  characters. The job saves all its segments after each one (as for a large text file): measured on the
+  development machine, 55 ms a save, a little over a minute in all (269 ms and 22 minutes at 20 MB). It is
+  also 1,250 calls to the model, so at a few seconds a call it still takes about an hour and holds back the
+  imports behind it. A normal document of 100 pages is around 0.5 MB. Text and Markdown files do not have this
+  limit.
 - `pdftotext` differs between versions in spacing: tests do not depend on it.
 - Rolling the code back refuses PDFs again. No migration.
 

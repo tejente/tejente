@@ -25,7 +25,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.PdfReader do
     timeout_ms: 60_000,
     cpu_seconds: 60,
     memory_bytes: 1_073_741_824,
-    output_bytes: 20_000_000,
+    output_bytes: 5_000_000,
     wait_ms: 30_000
   }
 

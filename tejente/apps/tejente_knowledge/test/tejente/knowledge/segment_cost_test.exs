@@ -1,5 +1,5 @@
 defmodule Tejente.Knowledge.SegmentCostTest do
-  # EV15: a PDF may give up to 20 MB of text, and it is cut in the server: the cost must grow with the
+  # EV15: a file may hold 20 MB of text and more, and it is cut in the server: the cost must grow with the
   # size, not with its square. The bound is generous, far from what the quadratic steps take.
   use ExUnit.Case, async: true
 
