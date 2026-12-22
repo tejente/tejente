@@ -43,7 +43,9 @@ Only commits that touch `tejente/` count. Types and PR titles: [`../CONTRIBUTING
 - `.release-please-manifest.json` holds the last released version and `release-please-config.json` the rules.
   Release Please writes `tejente/CHANGELOG.md`.
 - `.github/workflows/release-please.yml` watches `main` and calls `image.yml` when it creates a release.
-- `.github/workflows/elixir-ci.yml` runs on pull requests to `dev` and `main`.
+- `.github/workflows/elixir-ci.yml` runs on pull requests to `dev` and `main`. To `dev`, its Elixir jobs are
+  skipped when `tejente/` and the workflow are the ones of the base or already green in the pull request; to
+  `main` everything runs. `.github/workflows/cache.yml` keeps the compiled dependencies for them.
 
 ## Docker image
 

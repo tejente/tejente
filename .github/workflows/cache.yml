@@ -1,0 +1,54 @@
+name: Dependency cache
+
+# A pull request reads its own caches and those of its base and of the default branch, never those of another
+# pull request, and the CI does not run on `dev`: without this, the first run of each pull request compiles
+# every dependency in three jobs (ADR-100).
+on:
+  push:
+    branches: [dev]
+    paths: ["tejente/mix.lock", ".github/workflows/cache.yml"]
+  # GitHub deletes a cache that nobody reads for 7 days
+  schedule:
+    - cron: "17 4 * * 1,4"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cache-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MIX_ENV: test
+
+jobs:
+  mix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tejente
+    steps:
+      # a scheduled run starts on `main`: the pull requests need the lock of `dev`
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      # versions, path and key: the same as in elixir-ci.yml
+      - uses: erlef/setup-beam@v1
+        id: beam
+        with:
+          elixir-version: "1.20"
+          otp-version: "27"
+
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: |
+            tejente/deps
+            tejente/_build
+          key: mix-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ hashFiles('tejente/mix.lock') }}
+
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: mix deps.get && mix compile

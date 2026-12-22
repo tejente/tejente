@@ -376,7 +376,9 @@ orphaned.
   3. Merge it yourself:
      `gh pr merge <url> --squash --delete-branch --match-head-commit <sha>`.
      Do not use `--auto` (not available in this repository) nor `--admin`, and
-     never merge with a failed, pending or missing check.
+     never merge with a failed, pending or missing check. The Elixir jobs
+     `skipped` count as passed only if the `changes` check of that run passed:
+     that content was already green or is not tested (ADR-100).
   4. Check that the PR is merged (`gh pr view <url> --json state,mergeCommit`).
   5. Remove the worktree (only if it is clean; if it has uncommitted changes,
      do not delete it), then delete the sprint branch locally
