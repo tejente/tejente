@@ -8,6 +8,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
   variable. The Ecto repo (`DATABASE_URL`) and the network settings (in the database) are not here.
   """
 
+  alias Tejente.Knowledge.Shared.Infrastructure.S3
+
   @default_embedding_model "perplexity/pplx-embed-v1-0.6b"
   @default_llm_model "anthropic/claude-haiku-5.5"
   @default_judge_model "liquid/d1.3"
@@ -113,6 +115,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
     with {:ok, api_key} <- required(env, "OPENROUTER_API_KEY"),
          {:ok, vault_dir} <- required(env, "TEJENTE_VAULT_DIR"),
          {:ok, vault_key} <- vault_key(env),
+         {:ok, s3} <- s3(env),
          {:ok, webhook} <- webhook(env),
          {:ok, port} <- port(env),
          {:ok, interval} <- interval(env),
@@ -132,6 +135,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
            zero_retention: env["TEJENTE_OPENROUTER_ZDR"] != "false"
          },
          vault: %{dir: vault_dir, key: vault_key},
+         s3: s3,
          webhook_url: webhook,
          jobs_interval: interval,
          handoff_limit_per_hour: handoff_limit,
@@ -160,6 +164,83 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
 
       _ ->
         {:error, "TEJENTE_VAULT_KEY must be 32 random bytes in base64 (openssl rand -base64 32)"}
+    end
+  end
+
+  # AD7: where the files of the vault go. `disk` (unset) needs none of the S3 variables and reads none.
+  # No message carries the value of a variable: one of them may be a credential.
+  defp s3(env) do
+    case blank(env["TEJENTE_VAULT_BACKEND"]) do
+      backend when backend in [nil, "disk"] -> {:ok, nil}
+      "s3" -> s3_config(env)
+      _ -> {:error, "TEJENTE_VAULT_BACKEND must be disk or s3"}
+    end
+  end
+
+  defp s3_config(env) do
+    with {:ok, endpoint} <- s3_endpoint(env),
+         {:ok, bucket} <- s3_bucket(env),
+         {:ok, region} <- required(env, "TEJENTE_S3_REGION"),
+         {:ok, access_key} <- required(env, "TEJENTE_S3_ACCESS_KEY"),
+         {:ok, secret_key} <- required(env, "TEJENTE_S3_SECRET_KEY"),
+         {:ok, prefix} <- s3_prefix(env),
+         {:ok, path_style} <- s3_path_style(env) do
+      {:ok,
+       %S3.Config{
+         endpoint: endpoint,
+         bucket: bucket,
+         region: region,
+         access_key: access_key,
+         secret_key: secret_key,
+         prefix: prefix,
+         path_style: path_style
+       }}
+    end
+  end
+
+  defp s3_endpoint(env) do
+    with {:ok, value} <- required(env, "TEJENTE_S3_ENDPOINT") do
+      case URI.new(value) do
+        {:ok,
+         %URI{scheme: scheme, host: host, userinfo: nil, query: nil, fragment: nil, path: path}}
+        when scheme in ["http", "https"] and is_binary(host) and host != "" and
+               path in [nil, "", "/"] ->
+          {:ok, String.trim_trailing(value, "/")}
+
+        _ ->
+          {:error,
+           "TEJENTE_S3_ENDPOINT must be an http(s) URL with no path, user or query, like " <>
+             "https://s3.example.com"}
+      end
+    end
+  end
+
+  defp s3_bucket(env) do
+    with {:ok, value} <- required(env, "TEJENTE_S3_BUCKET") do
+      if value =~ ~r/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/,
+        do: {:ok, value},
+        else: {:error, "TEJENTE_S3_BUCKET must be a bucket name"}
+    end
+  end
+
+  defp s3_prefix(env) do
+    prefix = (blank(env["TEJENTE_S3_PREFIX"]) || "") |> String.trim("/")
+    segments = String.split(prefix, "/")
+
+    if prefix == "" or
+         Enum.all?(segments, &(&1 =~ ~r/^[A-Za-z0-9._-]+$/ and &1 not in [".", ".."])),
+       do: {:ok, prefix},
+       else:
+         {:error,
+          "TEJENTE_S3_PREFIX may only have letters, numbers, dots, dashes and underscores, " <>
+            "in folders separated by /"}
+  end
+
+  defp s3_path_style(env) do
+    case blank(env["TEJENTE_S3_PATH_STYLE"]) do
+      value when value in [nil, "true"] -> {:ok, true}
+      "false" -> {:ok, false}
+      _ -> {:error, "TEJENTE_S3_PATH_STYLE must be true or false"}
     end
   end
 

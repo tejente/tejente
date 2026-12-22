@@ -16,6 +16,8 @@ concurrency:
 
 env:
   MIX_ENV: test
+  # the S3 server of the tests (AD7), the same version as tejente/docker-compose.yml
+  SEAWEEDFS_IMAGE: chrislusf/seaweedfs:4.58
 
 defaults:
   run:
@@ -94,6 +96,19 @@ jobs:
           max="$(PGPASSWORD=postgres psql -h localhost -p 5436 -U postgres -tAc 'show max_connections')"
           echo "TEJENTE_DB_MAX_CONNECTIONS=$max" >> "$GITHUB_ENV"
           TEJENTE_DB_MAX_CONNECTIONS="$max" elixir -r apps/tejente_shared/lib/tejente/shared/pool_budget.ex scripts/test_partitions.exs
+
+      # AD7: a step and not a service, which cannot be given a command. Without this server the S3 tests fail.
+      - name: Start the S3 server (SeaweedFS)
+        run: |
+          docker run -d --name s3 -p 8333:8333 -v "$PWD/scripts/seaweedfs:/etc/seaweedfs:ro" \
+            "$SEAWEEDFS_IMAGE" server -s3 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0 -volume.max=100
+          for _ in $(seq 60); do
+            if curl -fsS -o /dev/null --max-time 2 http://localhost:8333/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker logs s3
+          echo "::error::the S3 server did not answer in 60 seconds"
+          exit 1
 
       # ADR-099: the tests run pdftotext and pdfinfo; without them they fail
       - name: Install poppler-utils
@@ -176,6 +191,18 @@ jobs:
           echo "TEJENTE_DB_MAX_CONNECTIONS=$max" >> "$GITHUB_ENV"
           TEJENTE_DB_MAX_CONNECTIONS="$max" elixir -r apps/tejente_shared/lib/tejente/shared/pool_budget.ex \
             scripts/test_partitions.exs ${{ strategy.job-total }}
+
+      - name: Start the S3 server (SeaweedFS)
+        run: |
+          docker run -d --name s3 -p 8333:8333 -v "$PWD/scripts/seaweedfs:/etc/seaweedfs:ro" \
+            "$SEAWEEDFS_IMAGE" server -s3 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0 -volume.max=100
+          for _ in $(seq 60); do
+            if curl -fsS -o /dev/null --max-time 2 http://localhost:8333/healthz; then exit 0; fi
+            sleep 1
+          done
+          docker logs s3
+          echo "::error::the S3 server did not answer in 60 seconds"
+          exit 1
 
       - name: Install poppler-utils
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils

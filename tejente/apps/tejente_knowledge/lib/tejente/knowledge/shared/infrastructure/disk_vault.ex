@@ -18,7 +18,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Vault
 
-  alias Tejente.Knowledge.Shared.Infrastructure.BlockFile
+  alias Tejente.Knowledge.Shared.Infrastructure.{BlockFile, VaultSeal}
 
   @ref ~r/^vault_[0-9a-f]{64}$/
   @upload ~r/^[A-Za-z0-9_-]{16,64}$/
@@ -118,7 +118,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   # What an enumerable of binaries becomes sealed in blocks at `path`; nothing is left at `path` if it fails.
   defp seal_stream(path, key, ref, source) do
-    case BlockFile.create(path, key, object_aad(ref), BlockFile.header(), writer()) do
+    case BlockFile.create(path, key, VaultSeal.object_aad(ref), BlockFile.header(), writer()) do
       {:ok, file} -> pour(file, source)
       {:error, reason} -> {:error, reason(reason)}
     end
@@ -239,12 +239,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     key = unwrap(scope, meta, ref)
 
     case File.open(path, [:read, :binary], &IO.binread(&1, byte_size(header))) do
-      {:ok, ^header} -> BlockFile.stream(path, key, object_aad(ref), byte_size(header), ref)
-      _ -> raise "vault file #{ref} cannot be opened"
+      {:ok, ^header} ->
+        BlockFile.stream(path, key, VaultSeal.object_aad(ref), byte_size(header), ref)
+
+      _ ->
+        raise "vault file #{ref} cannot be opened"
     end
   end
-
-  defp object_aad(ref), do: "knowledge-vault:" <> @blocks <> ":" <> ref
 
   defp max_whole, do: config()[:max_whole_bytes] || @max_whole
 
@@ -494,22 +495,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   defp config, do: Application.fetch_env!(:tejente_knowledge, __MODULE__)
   defp network_dir(scope), do: Path.join(config()[:dir], scope.network_id)
 
-  defp network_key(scope),
-    do: :crypto.mac(:hmac, :sha256, config()[:key], "knowledge-vault:" <> scope.network_id)
+  defp network_key(scope), do: VaultSeal.network_key(config()[:key], scope.network_id)
 
   defp unwrap(scope, meta, ref), do: open(Base.decode64!(meta["key"]), network_key(scope), ref)
 
-  # iv (12) <> tag (16) <> ciphertext, bound to the ref.
-  defp seal(plain, key, ref) do
-    iv = :crypto.strong_rand_bytes(12)
-    {cipher, tag} = :crypto.crypto_one_time_aead(:aes_256_gcm, key, iv, plain, ref, true)
-    iv <> tag <> cipher
-  end
-
-  defp open(<<iv::binary-12, tag::binary-16, cipher::binary>>, key, ref) do
-    case :crypto.crypto_one_time_aead(:aes_256_gcm, key, iv, cipher, ref, tag, false) do
-      :error -> raise "vault file #{ref} cannot be opened"
-      plain -> plain
-    end
-  end
+  defp seal(plain, key, ref), do: VaultSeal.seal(plain, key, ref)
+  defp open(sealed, key, ref), do: VaultSeal.open(sealed, key, ref)
 end

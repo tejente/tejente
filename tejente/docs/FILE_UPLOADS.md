@@ -131,6 +131,20 @@ Disk = sum of the sizes of the different files kept + 2 × the files being uploa
 Back up the vault directory and keep the key apart from it. Importing a document with `ingest` also stores its
 text in Postgres.
 
+## Keeping the files in S3
+
+`TEJENTE_VAULT_BACKEND=s3` keeps the files in an S3-compatible bucket (ADR-102); `.env.example` lists the
+variables. Links, limits and what a client does are the same, and downloads still go through the server. The
+bucket receives only ciphertext; the key of each file is in the database.
+
+- The server still needs `TEJENTE_VAULT_DIR`: the parts of an upload wait there, up to `S` per upload in
+  progress. No temporary copy of the whole file is written.
+- Memory: a file up to the part size as above; a completion holds one part of the upload to S3 (8 MiB) and a
+  download four blocks (4 MiB), whatever `S` is. Theoretical, not measured.
+- Objects of retired or expired files are removed by a job that runs every `TEJENTE_JOBS_INTERVAL` seconds (0
+  turns it off in that node: at least one node must run it).
+- Switching an existing server does not copy its files.
+
 ## Compatibility
 
 A file in blocks cannot be opened by a release without this feature (ADR-092): do not roll back past it while

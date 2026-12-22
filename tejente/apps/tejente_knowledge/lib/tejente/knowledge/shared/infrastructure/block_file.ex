@@ -147,7 +147,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.BlockFile do
 
           with true <- want >= @tag,
                {:ok, sealed} when byte_size(sealed) == want <- :file.read(io, want),
-               plain when is_binary(plain) <- open(key, aad, index, last?, sealed) do
+               plain when is_binary(plain) <- open_block(key, aad, index, last?, sealed) do
             {[plain], if(last?, do: {:end, io}, else: {io, index + 1, offset + want, total})}
           else
             _ -> raise "vault file #{label} cannot be opened"
@@ -160,38 +160,45 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.BlockFile do
     )
   end
 
-  defp seal(file, plain, last?) do
+  defp seal(file, plain, last?),
+    do: seal_block(file.key, file.aad, file.index, last?, plain)
+
+  @doc "Block `index` of a file, sealed: its ciphertext and its tag."
+  @spec seal_block(binary(), binary(), non_neg_integer(), boolean(), binary()) :: iodata()
+  def seal_block(key, aad, index, last?, plain) do
     {cipher, tag} =
       :crypto.crypto_one_time_aead(
         :aes_256_gcm,
-        file.key,
-        nonce(file.index),
+        key,
+        nonce(index),
         plain,
-        data(file.aad, file.index, last?),
+        data(aad, index, last?),
         true
       )
 
     [cipher, tag]
   end
 
-  defp open(key, aad, index, last?, sealed) do
+  @doc "The plaintext of a sealed block, or `:error` when it is not block `index` of that file."
+  @spec open_block(binary(), binary(), non_neg_integer(), boolean(), binary()) ::
+          binary() | :error
+  def open_block(key, aad, index, last?, sealed) when byte_size(sealed) >= @tag do
     size = byte_size(sealed) - @tag
     cipher = binary_part(sealed, 0, size)
     tag = binary_part(sealed, size, @tag)
 
-    case :crypto.crypto_one_time_aead(
-           :aes_256_gcm,
-           key,
-           nonce(index),
-           cipher,
-           data(aad, index, last?),
-           tag,
-           false
-         ) do
-      :error -> :error
-      plain -> plain
-    end
+    :crypto.crypto_one_time_aead(
+      :aes_256_gcm,
+      key,
+      nonce(index),
+      cipher,
+      data(aad, index, last?),
+      tag,
+      false
+    )
   end
+
+  def open_block(_key, _aad, _index, _last?, _sealed), do: :error
 
   defp nonce(index), do: <<0::32, index::64>>
   defp data(aad, index, last?), do: [aad, <<index::64, if(last?, do: 1, else: 0)>>]

@@ -18,6 +18,9 @@ mix phx.server
 
 Then visit [`localhost:4000`](http://localhost:4000). `scripts/verify.sh` runs every check.
 
+The tests of the S3 vault need SeaweedFS too (`docker compose up -d s3`). Without it they fail; to run the rest,
+`TEJENTE_TEST_S3=off mix test` leaves them out and says so (`scripts/verify.sh` does not accept it).
+
 ## Run it (release) and create the first network
 
 `mix phx.server` is not the way to run the whole product: the periodic jobs, the real adapters (OpenRouter, the
@@ -80,6 +83,9 @@ The image is built from the `Dockerfile` of this directory; `bin/start` migrates
 MCP `whoami` response show them next to the version.
 
 ### Backups
+
+With `TEJENTE_VAULT_BACKEND=s3` the originals are in the bucket and their keys in the database: back up both
+(the bucket by the means of its provider or yours) together with `TEJENTE_VAULT_KEY`.
 
 Back up the database and the `vault` volume, and keep `TEJENTE_VAULT_KEY` outside the server: without it the
 originals cannot be read. Before restoring into a new server, create the role (roles are not in `pg_dump`):
