@@ -79,7 +79,7 @@ User:
 - [ ] An import interrupted between two repetitions resumes and still joins them — test.
 - [ ] The result says how many were joined — test of `list_imports`.
 - [ ] The claim page shows document, version, page, excerpt and a download that works — LiveView test.
-- [ ] Whoever sees the claim but not the document sees no citation and no hint that there is one — LiveView test and `no_leak_test.exs`.
+- [ ] Whoever sees the claim but not the document sees no citation and no hint that there is one — LiveView test and `no_leak_*_test.exs`.
 - [ ] The section reads well on desktop and mobile — screenshots in the PR, for the user to look at.
 
 ## Verificación

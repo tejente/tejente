@@ -2196,7 +2196,7 @@ the command sends still wins, including an empty `scope`.
 - **Consequences:** For who reads everything, nothing changes. A partial reader can get other scores than
   before. The owner of a hidden or door area no longer collects, on their own gap, who asked the same without
   naming the area: that question becomes a gap of its own. A permanent battery
-  (`mcp/no_leak_test.exs`) fails when a new tool is not in it.
+  (`mcp/no_leak_areas_test.exs` and `mcp/no_leak_doors_test.exs`) fails when a new tool is not in it.
 - **Also:** an owner who does not read every area no longer sees as weak or predicted signals what others
   searched and did not get answered; the gaps a search registers by itself still reach their queue. A popular
   question of others below the 50 heaviest groups is not shown to a partial reader.
