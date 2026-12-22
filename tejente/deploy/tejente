@@ -18,6 +18,8 @@ ENV_FILE="$HOME_DIR/.env"
 COMPOSE_MINIMUM=2.24.0
 ENGINE_MINIMUM=25
 WAIT_SECONDS=600
+# how long a second writer of .env waits for the first one
+LOCK_SECONDS="${TEJENTE_LOCK_SECONDS:-30}"
 
 # what may be shown and given as an argument; every other variable, known or not, is a secret
 SHOWN="TEJENTE_IMAGE TEJENTE_TAG TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_MAIL_FROM TEJENTE_OAUTH_NETWORKS \
@@ -34,6 +36,8 @@ TEJENTE_INDEX_ALIASES TEJENTE_ALIAS_EXCERPT TEJENTE_QUESTIONS_INLINE TEJENTE_GAP
 # the first start fixes these: another value loses the data or the access to it
 PROTECTED="TEJENTE_VAULT_KEY TEJENTE_EMBEDDING_MODEL TEJENTE_EMBEDDING_DIMENSIONS SECRET_KEY_BASE \
 EVENT_SECRET_KEY POSTGRES_PASSWORD"
+# where the stored files are: changing one moves no file
+STORAGE="TEJENTE_VAULT_BACKEND TEJENTE_S3_BUCKET TEJENTE_S3_PREFIX"
 # the compose sets these itself, whatever .env says
 COMPOSE_OWNED="DATABASE_URL TEJENTE_VAULT_DIR PORT"
 REQUIRED="TEJENTE_IMAGE TEJENTE_PUBLIC_URL POSTGRES_PASSWORD SECRET_KEY_BASE TEJENTE_VAULT_KEY OPENROUTER_API_KEY"
@@ -45,6 +49,7 @@ UNATTENDED=""
 WORK_FILE=""
 NEW_FILE=""
 ECHO_OFF=""
+LOCK_ENTRY=""
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -58,6 +63,7 @@ cleanup() {
   [ -z "$ECHO_OFF" ] || stty echo </dev/tty 2>/dev/null || true
   [ -z "$WORK_FILE" ] || rm -f "$WORK_FILE"
   [ -z "$NEW_FILE" ] || rm -f "$NEW_FILE"
+  unlock
   exit "$status"
 }
 trap cleanup EXIT
@@ -70,10 +76,11 @@ in_list() {
 
 # ── Reading and writing .env ────────────────────────────────────────────────────────────────────
 
-# parse_line <line>: sets KEY (empty when the line defines nothing), VALUE, and OPEN when a quoted value does
-# not end on its line. It reads what compose reads; escapes inside double quotes are kept as they are, except \".
+# parse_line <line>: sets KEY (empty when the line defines nothing), VALUE, OPEN when a quoted value does not end
+# on its line and TRAILING when text other than a comment follows it, which compose reads as another variable.
+# Escapes inside quotes are kept as they are, except that of the quote itself.
 parse_line() {
-  KEY="" VALUE="" OPEN=""
+  KEY="" VALUE="" OPEN="" TRAILING=""
   p_line="${1%"$(printf '\r')"}"
   p_line="${p_line#"${p_line%%[! "$TAB"]*}"}"
   case "$p_line" in '' | '#'*) return 0 ;; esac
@@ -96,7 +103,8 @@ parse_line() {
   esac
 }
 
-# unquote <quote> <text after it>: VALUE up to the closing quote; a quote after a backslash is part of it
+# unquote <quote> <text after it>: VALUE up to the closing quote; a quote after an odd number of backslashes is
+# part of it
 unquote() {
   p_quote="$1"
   p_rest="$2"
@@ -108,13 +116,20 @@ unquote() {
     esac
     p_part="${p_rest%%"$p_quote"*}"
     p_rest="${p_rest#*"$p_quote"}"
-    case "$p_part" in
-      *\\) VALUE="$VALUE${p_part%?}$p_quote" ;;
-      *)
-        VALUE="$VALUE$p_part"
-        return 0
-        ;;
-    esac
+    p_before="$p_part"
+    p_odd=""
+    while :; do
+      case "$p_before" in *\\) p_before="${p_before%?}" ;; *) break ;; esac
+      if [ -n "$p_odd" ]; then p_odd=""; else p_odd=yes; fi
+    done
+    if [ -n "$p_odd" ]; then
+      VALUE="$VALUE${p_part%?}$p_quote"
+      continue
+    fi
+    VALUE="$VALUE$p_part"
+    p_rest="${p_rest#"${p_rest%%[! "$TAB"]*}"}"
+    case "$p_rest" in '' | '#'*) ;; *) TRAILING=yes ;; esac
+    return 0
   done
 }
 
@@ -130,16 +145,76 @@ check_lines() {
     number=$((number + 1))
     parse_line "$raw"
     [ -z "$OPEN" ] || die "line $number of $1 opens a quote that does not close on that line: edit it by hand"
+    [ -z "$TRAILING" ] ||
+      die "line $number of $1 has text after a closing quote, which compose reads as another variable: edit it by hand"
   done <"$1"
 }
 
-# get_value <file> <name>: sets FOUND to the value compose would use (the last one), empty when there is none
+# get_value <file> <name>: sets FOUND to the value compose would use (the last one), empty when there is none,
+# and PRESENT when a line defines the variable, even as empty
 get_value() {
-  FOUND=""
+  FOUND="" PRESENT=""
   while IFS= read -r raw || [ -n "$raw" ]; do
     parse_line "$raw"
-    [ "$KEY" != "$2" ] || FOUND="$VALUE"
+    if [ "$KEY" = "$2" ]; then FOUND="$VALUE" PRESENT=yes; fi
   done <"$1"
+}
+
+# ── One writer of .env at a time ────────────────────────────────────────────────────────────────
+
+# When a process started, from /proc: empty when it is gone, and another one for a reused id
+born() {
+  { IFS= read -r stat <"/proc/$1/stat"; } 2>/dev/null || return 0
+  # shellcheck disable=SC2086  # the fields after the name of the program
+  set -- ${stat##*) }
+  printf '%s' "${20:-}"
+}
+
+# Where there is no flock: a directory with one file, named after its writer. A writer that was killed is told
+# apart by its file, and removed; two that create theirs at once both see the other and step back.
+lock_by_directory() {
+  directory="$HOME_DIR/.lock.d"
+  entry="$directory/$$.$(born $$)"
+  for other in "$directory"/*; do
+    [ -e "$other" ] || continue
+    owner="${other##*/}"
+    [ "$(born "${owner%%.*}")" = "${owner#*.}" ] || rm -f "$other"
+  done
+  rmdir "$directory" 2>/dev/null || true
+  mkdir "$directory" 2>/dev/null || return 1
+  touch "$entry" 2>/dev/null || return 1
+  for other in "$directory"/*; do
+    if [ "$other" != "$entry" ]; then
+      rm -f "$entry"
+      return 1
+    fi
+  done
+  LOCK_ENTRY="$entry"
+}
+
+# held around every read and write of .env; the kernel drops a flock when its process dies
+lock() {
+  [ -w "$HOME_DIR" ] || die "cannot write in $HOME_DIR: run this command with sudo"
+  waited=0
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>>"$HOME_DIR/.lock"
+    until flock -n 9; do wait_turn; done
+  else
+    until lock_by_directory; do wait_turn; done
+  fi
+}
+wait_turn() {
+  [ "$waited" -lt "$LOCK_SECONDS" ] ||
+    die "another tejente is changing the configuration: run this again when it ends"
+  waited=$((waited + 1))
+  sleep 1
+}
+unlock() {
+  exec 9>&-
+  [ -n "$LOCK_ENTRY" ] || return 0
+  rm -f "$LOCK_ENTRY"
+  rmdir "${LOCK_ENTRY%/*}" 2>/dev/null || true
+  LOCK_ENTRY=""
 }
 
 # why a value cannot be written so that compose reads back exactly it; empty when it can
@@ -198,13 +273,24 @@ valid_email() {
   return 1
 }
 
-# why a value is not acceptable for this variable; empty when it is
+# why a new value cannot be given to this variable; empty when it can
 rejected() {
   r_reason="$(unrepresentable "$2")"
   if [ -n "$r_reason" ]; then
     say "$r_reason"
     return 0
   fi
+  unfit "$1" "$2"
+}
+
+# why a value is not one the application takes for this variable; empty when it is
+unfit() {
+  case "$2" in
+    ' '* | *' ')
+      say "it starts or ends with a space, which the application drops"
+      return 0
+      ;;
+  esac
   if [ -z "$2" ]; then
     ! in_list "$1" "$REQUIRED" || say "it is required"
     return 0
@@ -339,7 +425,7 @@ problems() {
   [ -z "$(find "$ENV_FILE" -perm /077)" ] || problem "$ENV_FILE can be read by others: chmod 600 $ENV_FILE"
   for variable in $REQUIRED TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD TEJENTE_MAIL_FROM; do
     get_value "$ENV_FILE" "$variable"
-    why="$(rejected "$variable" "$FOUND")"
+    why="$(unfit "$variable" "$FOUND")"
     [ -z "$why" ] || problem "$variable: $why"
   done
   for pair in "TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD" "RESEND_API_KEY TEJENTE_MAIL_FROM"; do
@@ -408,8 +494,9 @@ oauth_with_mail() {
   [ -n "$FOUND" ] || return 0
   get_value "$1" TEJENTE_MAIL_FROM
   [ -n "$FOUND" ] || return 0
+  # a line that leaves it empty is a choice of the person, and is kept
   get_value "$1" TEJENTE_OAUTH_NETWORKS
-  [ -z "$FOUND" ] || return 0
+  [ -z "$PRESENT" ] || return 0
   set_value "$1" TEJENTE_OAUTH_NETWORKS '*'
   say "Mail is configured: TEJENTE_OAUTH_NETWORKS is now * (Claude and ChatGPT can connect to every network)."
 }
@@ -418,38 +505,56 @@ config_set() {
   name="${1:-}"
   case "$name" in
     '' | *[!A-Z0-9_]* | [0-9]*)
-      die "usage: tejente config set NAME [VALUE | --stdin] (NAME in capitals, the value apart from it)"
+      die "usage: tejente config set NAME [VALUE | --stdin | --clear] (NAME in capitals, the value apart from it)"
+      ;;
+    COMPOSE_*)
+      die "$name changes which files and volumes Compose uses (with another project name it starts with new, empty
+ones): it is not set here"
       ;;
   esac
   shift
   need_env
   check_lines "$ENV_FILE"
+  [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace: edit its target by hand"
   ! in_list "$name" "$PROTECTED" ||
     die "$name cannot be changed after the first start: the stored data depends on it"
   ! in_list "$name" "$COMPOSE_OWNED" || die "$name is set by the compose of the installation, not by .env"
-  if [ $# -eq 0 ]; then
-    have_terminal || die "no terminal to ask for the value: use 'tejente config set $name --stdin'"
-    hidden=hidden
-    ! in_list "$name" "$SHOWN" || hidden=""
-    ask "New value of $name (empty to clear it)" "$hidden"
-    value="$REPLY"
-  elif [ $# -eq 1 ] && [ "$1" = --stdin ]; then
+  # an empty answer or an empty stdin is a mistake for a secret: only --clear says that it is meant
+  secret=yes
+  ! in_list "$name" "$SHOWN" || secret=""
+  typed=""
+  if [ $# -eq 1 ] && [ "$1" = --clear ]; then
     value=""
+  elif [ $# -eq 0 ]; then
+    have_terminal || die "no terminal to ask for the value: use 'tejente config set $name --stdin'"
+    if [ -n "$secret" ]; then
+      ask "New value of $name" hidden
+    else
+      ask "New value of $name (empty to clear it)"
+    fi
+    value="$REPLY" typed=yes
+  elif [ $# -eq 1 ] && [ "$1" = --stdin ]; then
+    value="" typed=yes
     IFS= read -r value || true
     more=""
     if IFS= read -r more || [ -n "$more" ]; then die "$name cannot be set: the value has a line break"; fi
-  elif [ $# -eq 1 ] && in_list "$name" "$SHOWN"; then
+  elif [ $# -eq 1 ] && [ -z "$secret" ]; then
     value="$1"
   elif [ $# -eq 1 ]; then
     die "$name is a secret: do not give it as an argument, where others and the history of the shell see it.
 Run 'tejente config set $name' and type it, or give it on stdin with --stdin."
   else
-    die "usage: tejente config set NAME [VALUE | --stdin] (quote a value with spaces)"
+    die "usage: tejente config set NAME [VALUE | --stdin | --clear] (quote a value with spaces)"
+  fi
+  if [ -n "$typed" ] && [ -n "$secret" ] && [ -z "$value" ]; then
+    die "no value given, so $name is left as it is. To clear it: tejente config set $name --clear"
   fi
   why="$(rejected "$name" "$value")"
   [ -z "$why" ] || die "$name cannot be set: $why"
+  lock
+  check_lines "$ENV_FILE"
   set_value "$ENV_FILE" "$name" "$value"
-  say "$name is set."
+  if [ -n "$value" ]; then say "$name is set."; else say "$name is cleared."; fi
   case "$name" in
     RESEND_API_KEY | TEJENTE_MAIL_FROM)
       oauth_with_mail "$ENV_FILE"
@@ -467,7 +572,16 @@ Run 'tejente config set $name' and type it, or give it on stdin with --stdin."
       say "These create the administrator account at a start; they never change the password of an existing one."
       ;;
   esac
-  say "Apply it with 'sudo tejente restart'."
+  unlock
+  if in_list "$name" "$STORAGE"; then
+    warn "$name does not move the stored files. On a server that holds documents, read
+tejente/docs/FILE_UPLOADS.md of the repository before 'tejente restart': \"Moving a disk vault to S3\" copies the
+files first, with the server still on disk, and only then switches. A server already on S3 looks for its files in
+the bucket and prefix named here: nothing moves them to another one."
+    say "It is not applied until 'sudo tejente restart'."
+  else
+    say "Apply it with 'sudo tejente restart'."
+  fi
 }
 
 config() {
@@ -661,7 +775,14 @@ install_tejente() {
   for file in docker-compose.yml Caddyfile env.example; do
     [ -f "$HOME_DIR/$file" ] || die "$HOME_DIR/$file is missing: run install.sh"
   done
+  if [ -n "$UNATTENDED" ]; then
+    composed="$(awk 'BEGIN { for (name in ENVIRON) if (name ~ /^COMPOSE_/) print name }' | head -n 1)"
+    [ -z "$composed" ] ||
+      die "unset $composed: COMPOSE_ variables change which files and volumes Compose uses, and are not taken"
+  fi
   need_docker
+  [ ! -L "$ENV_FILE" ] || [ -f "$ENV_FILE" ] || die "$ENV_FILE is a link that leads nowhere: restore its target"
+  [ -f "$ENV_FILE" ] || lock
   if [ -f "$ENV_FILE" ]; then
     say "$ENV_FILE exists and is kept as it is."
   else
@@ -680,6 +801,7 @@ volumes yourself (docker volume ls) and run this again."
       die "there is no terminal to ask on: run it on one, or give the variables and use --unattended"
     configure
   fi
+  unlock
   say "Starting Tejente (the first time it downloads the images)..."
   start
   get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
@@ -697,6 +819,7 @@ tejente: configure and operate this installation of Tejente (run it with sudo)
   tejente install [--unattended]   ask what is needed, write .env and start (an existing .env is kept)
   tejente config                   show the configuration, secrets hidden
   tejente config set NAME [VALUE]  change one value; a secret is asked, or read with --stdin
+  tejente config set NAME --clear  empty one value
   tejente config validate          check .env and the compose
   tejente config restart           validate and recreate the services
   tejente start | stop | restart   the services

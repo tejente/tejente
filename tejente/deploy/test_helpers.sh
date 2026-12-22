@@ -19,8 +19,8 @@ lacks() {
 tool_path() {
   local bin="$1" tool real
   mkdir -p "$bin"
-  for tool in awk base64 cat chmod cmp cp cut date dirname env find grep head id install ln ls mkdir mktemp mv od \
-    readlink rm sed sh sha256sum sleep sort stat stty tail tee touch tr uname wc df; do
+  for tool in awk base64 cat chmod cmp cp cut date dirname env find flock grep head id install ln ls mkdir mktemp mv od \
+    readlink rm rmdir sed sh sha256sum sleep sort stat stty tail tee touch tr uname wc df; do
     # only the tools of the system: a wrapper found on the PATH of the test could call the shim back
     real="$(PATH=/usr/bin:/bin command -v "$tool")" || continue
     printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s"\nexec "%s" "$@"\n' "$tool" "$bin/../argv" "$real" >"$bin/$tool"

@@ -65,7 +65,7 @@ env = json.load(sys.stdin)["services"]["app"]["environment"]
 sys.stdout.write((env.get(sys.argv[1]) or "").replace("$$", "$"))' "$1"
 }
 secret_of() { sed -n "s/^$1='\(.*\)'\$/\1/p" "$ENV_FILE" 2>/dev/null || true; }
-written() { [ -e "$ENV_FILE" ] && echo written || true; }
+written() { if [ -e "$ENV_FILE" ]; then echo written; fi; }
 unchanged() { cmp -s "$WORK/first.env" "$ENV_FILE" && echo same || echo changed; }
 
 echo "== install, unattended"
@@ -229,7 +229,7 @@ run -- config set TEJENTE_PUBLIC_URL https://other.example.com/path
 check "an address with a path is refused" "$STATUS" 1
 run -- config set TEJENTE_PUBLIC_URL http://other.example.com
 check "plain http on a domain is refused" "$STATUS" 1
-run_stdin '' config set TEJENTE_ADMIN_PASSWORD --stdin
+run -- config set TEJENTE_ADMIN_PASSWORD --clear
 contains "clearing only one administrator variable warns" "$OUT" "both"
 run -- config set TEJENTE_JOBS_INTERVAL 120
 check "a setting that is not secret goes as an argument" "$STATUS" 0
@@ -333,6 +333,179 @@ run -- nonsense
 check "an unknown command fails" "$STATUS" 1
 run -- help
 check "help" "$STATUS" 0
+
+echo "== OAuth turned off on purpose"
+fresh
+unattended
+check "without mail the variable is not written at all" "$(grep -c '^TEJENTE_OAUTH_NETWORKS=' "$ENV_FILE" || true)" 0
+run -- config set TEJENTE_OAUTH_NETWORKS ''
+check "it can be set to empty" "$STATUS" 0
+run_stdin re_later789 config set RESEND_API_KEY --stdin
+run -- config set TEJENTE_MAIL_FROM red@example.com
+check "mail configured later does not turn OAuth on" "$(compose_value TEJENTE_OAUTH_NETWORKS)" ""
+fresh
+unattended
+run_stdin re_later789 config set RESEND_API_KEY --stdin
+run -- config set TEJENTE_MAIL_FROM red@example.com
+check "with no choice made, mail configured later turns it on" "$(compose_value TEJENTE_OAUTH_NETWORKS)" "*"
+
+echo "== COMPOSE_ variables"
+fresh
+unattended
+cp "$ENV_FILE" "$WORK/first.env"
+for name in COMPOSE_PROJECT_NAME COMPOSE_FILE COMPOSE_PROFILES; do
+  run -- config set "$name" other
+  check "config set refuses $name" "$STATUS" 1
+  contains "  naming what it would do" "$OUT" "Compose"
+  run_stdin other config set "$name" --stdin
+  check "  from stdin too" "$STATUS" 1
+done
+check ".env was not touched" "$(unchanged)" same
+fresh
+unattended COMPOSE_PROJECT_NAME=other
+check "unattended install refuses a COMPOSE_ variable" "$STATUS:$(written)" "1:"
+contains "  naming it" "$OUT" "COMPOSE_PROJECT_NAME"
+
+echo "== where the files are stored"
+fresh
+unattended
+for name in TEJENTE_VAULT_BACKEND TEJENTE_S3_BUCKET TEJENTE_S3_PREFIX; do
+  run -- config set "$name" s3
+  check "$name can be set" "$STATUS" 0
+  contains "  with the warning that files are not moved" "$OUT" "does not move the stored files"
+  contains "  pointing to the guide" "$OUT" "docs/FILE_UPLOADS.md"
+  contains "  and to copy before the restart" "$OUT" "before"
+done
+
+echo "== clearing a value"
+fresh
+unattended RESEND_API_KEY=re_secret123 TEJENTE_MAIL_FROM=red@example.com
+cp "$ENV_FILE" "$WORK/first.env"
+for name in OPENROUTER_API_KEY RESEND_API_KEY TEJENTE_ADMIN_PASSWORD SOME_UNKNOWN; do
+  run_stdin '' config set "$name" --stdin
+  check "empty input does not clear the secret $name" "$STATUS" 1
+  lacks "  nor says it is set" "$OUT" "is set"
+done
+check ".env was not touched" "$(unchanged)" same
+run -- config set RESEND_API_KEY --clear
+check "--clear clears a secret" "$STATUS" 0
+contains "  and says so" "$OUT" "RESEND_API_KEY is cleared"
+run -- config set TEJENTE_MAIL_FROM --clear
+check "and mail can be turned off" "$STATUS:$(compose_value RESEND_API_KEY):$(compose_value TEJENTE_MAIL_FROM)" "0::"
+run -- config validate
+check "  leaving a valid configuration" "$STATUS" 0
+run -- config set OPENROUTER_API_KEY --clear
+check "a required value cannot be cleared" "$STATUS" 1
+run -- config set SECRET_KEY_BASE --clear
+check "nor a protected one" "$STATUS" 1
+run -- config set TEJENTE_OAUTH_NETWORKS ''
+contains "a setting cleared by hand is reported as cleared" "$OUT" "TEJENTE_OAUTH_NETWORKS is cleared"
+
+echo "== lines that cannot be altered safely"
+fresh
+unattended
+cp "$ENV_FILE" "$WORK/good.env"
+for line in "A='x' B=trailing-s3cret" 'A="x" B=trailing-s3cret'; do
+  cp "$WORK/good.env" "$ENV_FILE"
+  printf '%s\n' "$line" >>"$ENV_FILE"
+  cp "$ENV_FILE" "$WORK/first.env"
+  number="$(wc -l <"$ENV_FILE")"
+  for arguments in "config set TEJENTE_JOBS_INTERVAL 5" "config set A --clear" "config show" "config validate"; do
+    # shellcheck disable=SC2086
+    run -- $arguments
+    check "text after a quoted value: $arguments is refused" "$STATUS:$(unchanged)" "1:same"
+    contains "  with the line number" "$OUT" "line $number "
+    lacks "  without its content" "$OUT" trailing-s3cret
+  done
+done
+cp "$WORK/good.env" "$ENV_FILE"
+printf '%s\n' "A='x' # a comment" "B=\"y\"#another" >>"$ENV_FILE"
+run -- config set TEJENTE_JOBS_INTERVAL 5
+check "a comment after a quoted value is fine" "$STATUS" 0
+for line in 'SOME_DOUBLE="ab\\"' "SOME_SINGLE='ab\\\\'" 'TEJENTE_MAIL_FROM="red@example.com\\"'; do
+  cp "$WORK/good.env" "$ENV_FILE"
+  printf '%s\n' "$line" >>"$ENV_FILE"
+  for arguments in stop status; do
+    run -- $arguments
+    check "$arguments works with $line" "$STATUS" 0
+  done
+  run -- config set TEJENTE_JOBS_INTERVAL 5
+  check "  and so does config set" "$STATUS" 0
+done
+cp "$WORK/good.env" "$ENV_FILE"
+printf '%s\n' 'OPENROUTER_API_KEY="ab\\"' >>"$ENV_FILE"
+run -- config validate
+check "validate accepts a double quoted value that ends in a backslash" "$STATUS" 0
+cp "$WORK/good.env" "$ENV_FILE"
+mv "$ENV_FILE" "$HOME_DIR/elsewhere"
+ln -s "$HOME_DIR/elsewhere" "$ENV_FILE"
+cp "$HOME_DIR/elsewhere" "$WORK/first.env"
+run -- config set TEJENTE_JOBS_INTERVAL 5
+check "a symlinked .env is not altered" "$STATUS:$([ -L "$ENV_FILE" ] && echo link):$(unchanged)" "1:link:same"
+contains "  saying that it is a link" "$OUT" "link"
+run -- status
+check "  and is still read" "$STATUS" 0
+rm -f "${ENV_FILE:?}"
+ln -s "$HOME_DIR/nowhere" "$ENV_FILE"
+unattended
+check "install does not replace a link that leads nowhere" "$STATUS:$([ -L "$ENV_FILE" ] && echo link)" "1:link"
+
+# the lock, with flock and, where a server has none, without it
+for flavour in flock no-flock; do
+  echo "== one writer at a time ($flavour)"
+  tool_path "$WORK/bin"
+  [ "$flavour" = flock ] || rm -f "${WORK:?}/bin/flock"
+  fresh
+  unattended
+  pids=()
+  for number in 1 2 3 4 5 6; do
+    env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
+      "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" config set "TEJENTE_S3_REGION_$number" --stdin \
+      <<<"value$number" >>"$ALL_OUTPUT" 2>&1 &
+    pids+=("$!")
+  done
+  failures=0
+  for pid in "${pids[@]}"; do wait "$pid" || failures=$((failures + 1)); done
+  check "six writers at once all succeed" "$failures" 0
+  check "and none loses the value of another" "$(grep -c '^TEJENTE_S3_REGION_' "$ENV_FILE")" 6
+
+  # a writer that stays inside the lock: its `mv` of the new file never returns
+  printf '#!/bin/sh\necho "$$" >"%s"\nexec "%s" 60\n' "$WORK/holding" "$(command -v sleep)" >"$WORK/bin/mv"
+  rm -f "${WORK:?}/holding"
+  env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
+    "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" config set TEJENTE_JOBS_INTERVAL 7 >>"$ALL_OUTPUT" 2>&1 &
+  holder=$!
+  for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+  tool_path "$WORK/bin"
+  [ "$flavour" = flock ] || rm -f "${WORK:?}/bin/flock"
+  run TEJENTE_LOCK_SECONDS=2 -- config set TEJENTE_JOBS_INTERVAL 8
+  check "a second writer gives up after a bounded time" "$STATUS" 1
+  contains "  saying why" "$OUT" "another"
+  # the writer and the program it was running, by their ids
+  kill -9 "$holder" "$(cat "$WORK/holding" 2>/dev/null || echo "$holder")" 2>/dev/null || true
+  wait "$holder" 2>/dev/null || true
+  run TEJENTE_LOCK_SECONDS=2 -- config set TEJENTE_JOBS_INTERVAL 9
+  check "a killed writer leaves no lock behind" "$STATUS" 0
+
+  # the same for two installers: the first stays where it generates the secrets
+  fresh
+  printf '#!/bin/sh\necho "$$" >"%s"\nexec "%s" 60\n' "$WORK/holding" "$(command -v sleep)" >"$WORK/bin/od"
+  rm -f "${WORK:?}/holding"
+  env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" TEJENTE_PUBLIC_URL="$URL" \
+    TEJENTE_ADMIN_EMAIL=owner@example.com TEJENTE_ADMIN_PASSWORD="$PASSWORD" OPENROUTER_API_KEY="$KEY" \
+    "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install --unattended >>"$ALL_OUTPUT" 2>&1 &
+  holder=$!
+  for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+  tool_path "$WORK/bin"
+  [ "$flavour" = flock ] || rm -f "${WORK:?}/bin/flock"
+  unattended TEJENTE_LOCK_SECONDS=2
+  check "a second install does not write beside the first" "$STATUS:$(written)" "1:"
+  contains "  saying why" "$OUT" "another"
+  kill -9 "$holder" "$(cat "$WORK/holding" 2>/dev/null || echo "$holder")" 2>/dev/null || true
+  wait "$holder" 2>/dev/null || true
+  unattended TEJENTE_LOCK_SECONDS=2
+  check "  and installs once the first is gone" "$STATUS:$(written)" "0:written"
+done
 
 echo "== the questions, on a terminal"
 fresh
