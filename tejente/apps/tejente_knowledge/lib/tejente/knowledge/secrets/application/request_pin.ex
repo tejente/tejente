@@ -19,14 +19,16 @@ defmodule Tejente.Knowledge.Secrets.Application.RequestPin do
       _ = Support.live!(d, d.scope, input[:token])
       new = Pins.new(input[:ip])
 
-      Support.transaction(d, fn tx ->
-        secret = Support.live!(d, tx, input[:token])
-
-        if not Secret.pin_required?(secret),
-          do: Context.fail!(:invalid_input, "That secret has no PIN")
-
-        %{delivery: Pins.issue!(d, tx, secret, new)}
-      end)
+      Support.transaction(d, &issue!(d, &1, input, new))
     end)
+  end
+
+  defp issue!(d, tx, input, new) do
+    secret = Support.live!(d, tx, input[:token])
+
+    if not Secret.pin_required?(secret),
+      do: Context.fail!(:invalid_input, "That secret has no PIN")
+
+    %{delivery: Pins.issue!(d, tx, secret, new)}
   end
 end

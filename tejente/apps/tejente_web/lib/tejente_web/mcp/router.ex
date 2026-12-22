@@ -465,12 +465,7 @@ defmodule TejenteWeb.Mcp.Router do
           do: [],
           else: ["access"]
         ) ++
-        if(
-          Authorization.allowed?(actor, TejenteWeb.Mcp.Secret.read_permission()) or
-            Authorization.allowed?(actor, TejenteWeb.Mcp.Secret.write_permission()),
-          do: [],
-          else: ["secret"]
-        ) ++
+        hidden_secret(actor) ++
         if Enum.any?(TejenteWeb.Mcp.Role.visible_with(), &Authorization.allowed?(actor, &1)),
           do: [],
           else: ["role"]
@@ -478,6 +473,16 @@ defmodule TejenteWeb.Mcp.Router do
     if hidden == [],
       do: session,
       else: Session.allow_tools(session, Enum.map(Definitions.tools(), &to_string/1) -- hidden)
+  end
+
+  # either permission of the tool shows it: one asks, the other lists
+  defp hidden_secret(actor) do
+    permissions = [
+      TejenteWeb.Mcp.Secret.read_permission(),
+      TejenteWeb.Mcp.Secret.write_permission()
+    ]
+
+    if Enum.any?(permissions, &Authorization.allowed?(actor, &1)), do: [], else: ["secret"]
   end
 
   # A key belongs to one network (ADR-034). A key created before that rule has no

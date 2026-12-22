@@ -12,10 +12,7 @@ defmodule Tejente.Knowledge.Secrets.Application.OpenPaste do
     Context.run(fn ->
       request = Support.request!(d, d.scope, input[:token])
 
-      Support.transaction(d, fn tx ->
-        if d.secrets.count_audit(tx, request.id, :opened) < @max_opened,
-          do: Support.log(d, tx, request, :opened, nil, %{channel: "web"})
-      end)
+      Support.transaction(d, &opened(d, &1, request))
 
       %{
         secret_id: request.id,
@@ -28,5 +25,10 @@ defmodule Tejente.Knowledge.Secrets.Application.OpenPaste do
         pin_required: request.pin_required
       }
     end)
+  end
+
+  defp opened(d, tx, request) do
+    if d.secrets.count_audit(tx, request.id, :opened) < @max_opened,
+      do: Support.log(d, tx, request, :opened, nil, %{channel: "web"})
   end
 end

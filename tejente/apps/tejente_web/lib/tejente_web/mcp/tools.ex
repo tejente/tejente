@@ -32,8 +32,8 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Pending
   alias TejenteWeb.Mcp.Picture
   alias TejenteWeb.Mcp.Pointer
-  alias TejenteWeb.Mcp.Secret
   alias TejenteWeb.Mcp.Role
+  alias TejenteWeb.Mcp.Secret
   alias TejenteWeb.Mcp.Skill
   alias TejenteWeb.Mcp.ToolKit
   alias TejenteWeb.Mcp.Work

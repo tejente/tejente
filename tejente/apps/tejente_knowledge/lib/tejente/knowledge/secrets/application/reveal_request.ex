@@ -24,34 +24,39 @@ defmodule Tejente.Knowledge.Secrets.Application.RevealRequest do
 
       :ok = Support.cipher!(d)
 
-      Support.transaction(d, fn tx ->
-        case d.secret_requests.get(tx, id) do
-          %SecretRequest{owner: owner, owner_user_id: ^user_id} = request
-          when owner == actor.id ->
-            take(d, tx, actor, request)
-
-          _ ->
-            Context.fail!(:not_found, "Secret not found")
-        end
-      end)
+      Support.transaction(d, &take(d, &1, actor, mine!(d, &1, id, actor, user_id)))
     end)
+  end
+
+  defp mine!(d, tx, id, actor, user_id) do
+    case d.secret_requests.get(tx, id) do
+      %SecretRequest{owner: owner, owner_user_id: ^user_id} = request when owner == actor.id ->
+        request
+
+      _ ->
+        Context.fail!(:not_found, "Secret not found")
+    end
   end
 
   # raising rolls back, so what does not open is still there
   defp take(d, tx, actor, request) do
     case d.secret_requests.take(tx, request.id, Context.now(d)) do
-      {:ok, %{ciphertext: ciphertext, iv: iv}} ->
-        case d.secret_cipher.open(d.scope, request.id, ciphertext, iv) do
-          {:ok, text} ->
-            :ok = Support.log(d, tx, request, :collected, actor.id, %{channel: "web"})
-            %{content: text}
-
-          {:error, _} ->
-            Support.unavailable!()
-        end
+      {:ok, sealed} ->
+        open!(d, tx, actor, request, sealed)
 
       :gone ->
         Context.fail!(:invalid_transition, "There is nothing to read in that request")
+    end
+  end
+
+  defp open!(d, tx, actor, request, %{ciphertext: ciphertext, iv: iv}) do
+    case d.secret_cipher.open(d.scope, request.id, ciphertext, iv) do
+      {:ok, text} ->
+        :ok = Support.log(d, tx, request, :collected, actor.id, %{channel: "web"})
+        %{content: text}
+
+      {:error, _} ->
+        Support.unavailable!()
     end
   end
 end

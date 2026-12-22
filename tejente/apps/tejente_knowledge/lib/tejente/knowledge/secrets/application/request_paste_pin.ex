@@ -14,14 +14,16 @@ defmodule Tejente.Knowledge.Secrets.Application.RequestPastePin do
       _ = Support.request!(d, d.scope, input[:token])
       new = Pins.new(input[:ip])
 
-      Support.transaction(d, fn tx ->
-        request = Support.request!(d, tx, input[:token])
-
-        if not request.pin_required,
-          do: Context.fail!(:invalid_input, "That request has no PIN")
-
-        %{delivery: Pins.issue!(d, tx, request, new)}
-      end)
+      Support.transaction(d, &issue!(d, &1, input, new))
     end)
+  end
+
+  defp issue!(d, tx, input, new) do
+    request = Support.request!(d, tx, input[:token])
+
+    if not request.pin_required,
+      do: Context.fail!(:invalid_input, "That request has no PIN")
+
+    %{delivery: Pins.issue!(d, tx, request, new)}
   end
 end
