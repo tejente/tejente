@@ -2,7 +2,7 @@
 id: SPRINT-084
 title: "Ingest: the page is the unit of citation"
 slug: ingest-pages-as-citation-unit
-status: queue
+status: running
 priority: 45
 created_at: 2026-12-21
 depends_on: []
@@ -117,3 +117,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T02:48:48+01:00
+- Branch: sprint/sprint-084-ingest-pages-as-citation-unit
