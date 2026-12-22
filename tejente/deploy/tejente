@@ -1,0 +1,721 @@
+#!/bin/sh
+# The `tejente` command: configures and operates the installation of Docker Compose in /opt/tejente.
+# `tejente help` lists what it does; the guide is in the README of the repository, under tejente/.
+#
+# POSIX sh, like install.sh, so that it runs wherever the server has /bin/sh.
+#
+# About secrets: `.env` is never sourced nor evaluated, only read line by line. A secret is handled with the
+# builtins of the shell, never as the argument of a program, where the process list would show it, and no
+# message repeats a value or what compose says about the file.
+set -eu
+LC_ALL=C
+export LC_ALL
+umask 077
+
+# TEJENTE_HOME is for the tests; `sudo` drops it
+HOME_DIR="${TEJENTE_HOME:-/opt/tejente}"
+ENV_FILE="$HOME_DIR/.env"
+COMPOSE_MINIMUM=2.24.0
+ENGINE_MINIMUM=25
+WAIT_SECONDS=600
+
+# what may be shown and given as an argument; every other variable, known or not, is a secret
+SHOWN="TEJENTE_IMAGE TEJENTE_TAG TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_MAIL_FROM TEJENTE_OAUTH_NETWORKS \
+TEJENTE_EMBEDDING_MODEL TEJENTE_EMBEDDING_DIMENSIONS TEJENTE_LLM_MODEL TEJENTE_JUDGE_MODEL TEJENTE_OPENROUTER_ZDR \
+TEJENTE_VAULT_BACKEND TEJENTE_S3_BUCKET TEJENTE_S3_REGION TEJENTE_S3_PREFIX TEJENTE_S3_PATH_STYLE \
+TEJENTE_POOL_BUDGET TEJENTE_POOL_KNOWLEDGE TEJENTE_POOL_ACCOUNTS TEJENTE_POOL_NETWORKS TEJENTE_DB_MAX_CONNECTIONS \
+TEJENTE_DEPLOY_OVERLAP TEJENTE_CUSTODY_DEFAULT_MB TEJENTE_CUSTODY_MAX_MB TEJENTE_CUSTODY_CHUNK_MB \
+TEJENTE_CUSTODY_CONCURRENT_TRANSFERS TEJENTE_UPLOAD_LINK_SECONDS TEJENTE_DOWNLOAD_LINK_SECONDS \
+TEJENTE_CHUNKED_LINK_SECONDS TEJENTE_INGEST_MAX_PAGES TEJENTE_JOBS_INTERVAL TEJENTE_HANDOFF_LIMIT_PER_HOUR \
+TEJENTE_ANSWER_THRESHOLD TEJENTE_WEAK_THRESHOLD TEJENTE_SAME_QUESTION_SIMILARITY TEJENTE_DUPLICATE_THRESHOLD \
+TEJENTE_UPDATE_THRESHOLD TEJENTE_GAP_SIMILARITY TEJENTE_AREA_CONFIDENCE TEJENTE_SUBSCRIPTION_SIMILARITY \
+TEJENTE_SUGGEST_LINKS TEJENTE_LINK_THRESHOLD TEJENTE_MAX_LINKS_PER_CLAIM TEJENTE_CLAIM_QUESTIONS \
+TEJENTE_INDEX_ALIASES TEJENTE_ALIAS_EXCERPT TEJENTE_QUESTIONS_INLINE TEJENTE_GAP_CROSSCHECK ECTO_IPV6"
+# the first start fixes these: another value loses the data or the access to it
+PROTECTED="TEJENTE_VAULT_KEY TEJENTE_EMBEDDING_MODEL TEJENTE_EMBEDDING_DIMENSIONS SECRET_KEY_BASE \
+EVENT_SECRET_KEY POSTGRES_PASSWORD"
+# the compose sets these itself, whatever .env says
+COMPOSE_OWNED="DATABASE_URL TEJENTE_VAULT_DIR PORT"
+REQUIRED="TEJENTE_IMAGE TEJENTE_PUBLIC_URL POSTGRES_PASSWORD SECRET_KEY_BASE TEJENTE_VAULT_KEY OPENROUTER_API_KEY"
+
+NEWLINE='
+'
+TAB="$(printf '\t')"
+UNATTENDED=""
+WORK_FILE=""
+ECHO_OFF=""
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+die() {
+  printf 'tejente: %s\n' "$*" >&2
+  exit 1
+}
+cleanup() {
+  status=$?
+  trap - EXIT
+  [ -z "$ECHO_OFF" ] || stty echo </dev/tty 2>/dev/null || true
+  [ -z "$WORK_FILE" ] || rm -f "$WORK_FILE"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+
+in_list() {
+  case " $2 " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
+# ── Reading and writing .env ────────────────────────────────────────────────────────────────────
+
+# parse_line <line>: sets KEY (empty when the line defines nothing), VALUE, and OPEN when a quoted value does
+# not end on its line. It reads what compose reads; escapes inside double quotes are kept as they are, except \".
+parse_line() {
+  KEY="" VALUE="" OPEN=""
+  p_line="${1%"$(printf '\r')"}"
+  p_line="${p_line#"${p_line%%[! "$TAB"]*}"}"
+  case "$p_line" in '' | '#'*) return 0 ;; esac
+  p_line="${p_line#export }"
+  case "$p_line" in *[=:]*) ;; *) return 0 ;; esac
+  p_name="${p_line%%[=:]*}"
+  p_rest="${p_line#"$p_name"}"
+  p_rest="${p_rest#?}"
+  p_name="${p_name%"${p_name##*[! "$TAB"]}"}"
+  case "$p_name" in '' | *[!A-Za-z0-9_.-]*) return 0 ;; esac
+  KEY="$p_name"
+  p_rest="${p_rest#"${p_rest%%[! "$TAB"]*}"}"
+  case "$p_rest" in
+    \'*) unquote "'" "${p_rest#?}" ;;
+    \"*) unquote '"' "${p_rest#?}" ;;
+    *)
+      p_rest="${p_rest%%[ "$TAB"]#*}"
+      VALUE="${p_rest%"${p_rest##*[! "$TAB"]}"}"
+      ;;
+  esac
+}
+
+# unquote <quote> <text after it>: VALUE up to the closing quote; a quote after a backslash is part of it
+unquote() {
+  p_quote="$1"
+  p_rest="$2"
+  while :; do
+    case "$p_rest" in *"$p_quote"*) ;; *)
+      OPEN=yes
+      return 0
+      ;;
+    esac
+    p_part="${p_rest%%"$p_quote"*}"
+    p_rest="${p_rest#*"$p_quote"}"
+    case "$p_part" in
+      *\\) VALUE="$VALUE${p_part%?}$p_quote" ;;
+      *)
+        VALUE="$VALUE$p_part"
+        return 0
+        ;;
+    esac
+  done
+}
+
+need_env() {
+  [ -f "$ENV_FILE" ] || die "there is no $ENV_FILE: run 'sudo tejente install' first"
+  [ -r "$ENV_FILE" ] || die "cannot read $ENV_FILE: run this command with sudo"
+}
+
+# every command that reads or changes the file stops at a value it would not interpret as compose does
+check_lines() {
+  number=0
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    number=$((number + 1))
+    parse_line "$raw"
+    [ -z "$OPEN" ] || die "line $number of $1 opens a quote that does not close on that line: edit it by hand"
+  done <"$1"
+}
+
+# get_value <file> <name>: sets FOUND to the value compose would use (the last one), empty when there is none
+get_value() {
+  FOUND=""
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    parse_line "$raw"
+    [ "$KEY" != "$2" ] || FOUND="$VALUE"
+  done <"$1"
+}
+
+# why a value cannot be written so that compose reads back exactly it; empty when it can
+unrepresentable() {
+  case "$1" in
+    *"$NEWLINE"*) say "it has a line break" ;;
+    *[[:cntrl:]]*) say "it has a control character" ;;
+    *\\) say "it ends with a backslash, which .env cannot hold" ;;
+    *\\\'*) say "it has a backslash before a single quote, which .env cannot hold" ;;
+    ' '* | *' ') say "it starts or ends with a space, which the application drops" ;;
+  esac
+}
+
+# compose reads a single-quoted value literally, except \' which is a quote
+quote_value() {
+  q_done=""
+  q_rest="$1"
+  while :; do
+    case "$q_rest" in *\'*) ;; *) break ;; esac
+    q_done="$q_done${q_rest%%\'*}\\'"
+    q_rest="${q_rest#*\'}"
+  done
+  QUOTED="'$q_done$q_rest'"
+}
+
+# set_value <file> <name> <value>: replaces the lines of the variable, or adds one; atomic, and mode 600
+set_value() {
+  reason="$(unrepresentable "$3")"
+  [ -z "$reason" ] || die "$2 cannot be set: $reason"
+  quote_value "$3"
+  WORK_FILE="$(mktemp "$1.XXXXXX")"
+  chmod 600 "$WORK_FILE"
+  target="$2"
+  written=""
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    parse_line "$raw"
+    if [ "$KEY" = "$target" ]; then
+      [ -n "$written" ] || printf '%s=%s\n' "$target" "$QUOTED"
+      written=yes
+    else
+      printf '%s\n' "$raw"
+    fi
+  done <"$1" >"$WORK_FILE"
+  [ -n "$written" ] || printf '%s=%s\n' "$target" "$QUOTED" >>"$WORK_FILE"
+  mv -f "$WORK_FILE" "$1"
+  WORK_FILE=""
+}
+
+# ── Checks of values ────────────────────────────────────────────────────────────────────────────
+
+valid_email() {
+  case "$1" in
+    *[!A-Za-z0-9.@_%+\'-]* | *@*@* | @* | *@) return 1 ;;
+    *@*) return 0 ;;
+  esac
+  return 1
+}
+
+# why a value is not acceptable for this variable; empty when it is
+rejected() {
+  r_reason="$(unrepresentable "$2")"
+  if [ -n "$r_reason" ]; then
+    say "$r_reason"
+    return 0
+  fi
+  if [ -z "$2" ]; then
+    ! in_list "$1" "$REQUIRED" || say "it is required"
+    return 0
+  fi
+  case "$1" in
+    TEJENTE_ADMIN_PASSWORD)
+      { [ "${#2}" -ge 12 ] && [ "${#2}" -le 72 ]; } || say "it needs 12 to 72 characters"
+      ;;
+    TEJENTE_ADMIN_EMAIL) valid_email "$2" || say "it is not an e-mail address" ;;
+    TEJENTE_MAIL_FROM) case "$2" in *@*) ;; *) say "it has no e-mail address" ;; esac ;;
+    TEJENTE_PUBLIC_URL)
+      case "$2" in
+        http://*/* | https://*/* | *@* | *' '*) say "it must be only the address, with no path nor user" ;;
+        http://?* | https://?*) ;;
+        *) say "it must start with https:// (or http://localhost)" ;;
+      esac
+      ;;
+  esac
+}
+
+# the address typed at install: a domain, or localhost to try it on this machine
+public_url() {
+  address="${1%/}"
+  case "$address" in
+    localhost | http://localhost)
+      PUBLIC_URL=http://localhost
+      return 0
+      ;;
+    http://*) return 1 ;;
+  esac
+  address="${address#https://}"
+  case "$address" in '' | *[!A-Za-z0-9.-]* | .* | -* | *. | *- | *..*) return 1 ;; esac
+  case "$address" in *.*) ;; *) return 1 ;; esac
+  case "$address" in *[!0-9.]*) ;; *) return 1 ;; esac
+  PUBLIC_URL="https://$(printf '%s' "$address" | tr '[:upper:]' '[:lower:]')"
+}
+
+# ── Questions ───────────────────────────────────────────────────────────────────────────────────
+
+# answers come from the terminal and not from stdin, which `curl | sh` fills with the script
+have_terminal() { (: </dev/tty) 2>/dev/null; }
+
+# ask <question> [hidden]: sets REPLY
+ask() {
+  printf '%s: ' "$1" >/dev/tty
+  if [ -n "${2:-}" ]; then
+    ECHO_OFF=yes
+    stty -echo </dev/tty
+  fi
+  IFS= read -r REPLY </dev/tty || die "no answer: nothing was changed"
+  if [ -n "${2:-}" ]; then
+    stty echo </dev/tty
+    ECHO_OFF=""
+    printf '\n' >/dev/tty
+  fi
+}
+
+# ── Docker ──────────────────────────────────────────────────────────────────────────────────────
+
+# compose sees .env and nothing of this shell: an exported variable would win over the file
+compose() {
+  env -i PATH="$PATH" HOME="${HOME:-/root}" \
+    ${DOCKER_HOST:+"DOCKER_HOST=$DOCKER_HOST"} \
+    ${DOCKER_CONFIG:+"DOCKER_CONFIG=$DOCKER_CONFIG"} \
+    ${DOCKER_CONTEXT:+"DOCKER_CONTEXT=$DOCKER_CONTEXT"} \
+    ${XDG_RUNTIME_DIR:+"XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"} \
+    docker compose --project-directory "$HOME_DIR" --env-file "$ENV_FILE" -f "$HOME_DIR/docker-compose.yml" "$@"
+}
+
+# version_at_least <version> <minimum>, on the numbers of both
+version_at_least() {
+  have="${1#v}."
+  want="$2."
+  while [ -n "$want" ]; do
+    h="${have%%.*}"
+    w="${want%%.*}"
+    h="${h%%[!0-9]*}"
+    [ "${h:-0}" -le "$w" ] || return 0
+    [ "${h:-0}" -ge "$w" ] || return 1
+    have="${have#*.}"
+    want="${want#*.}"
+  done
+}
+
+need_docker() {
+  command -v docker >/dev/null 2>&1 || die "Docker is not installed: run install.sh"
+  engine="$(docker version --format '{{.Server.Version}}' 2>/dev/null)" ||
+    die "cannot reach Docker: is it running, and are you using sudo?"
+  version_at_least "$engine" "$ENGINE_MINIMUM" ||
+    die "Docker Engine $engine is too old: Tejente needs $ENGINE_MINIMUM or later"
+  version="$(docker compose version --short 2>/dev/null)" ||
+    die "Docker Compose is missing: install the docker-compose-plugin package"
+  version_at_least "$version" "$COMPOSE_MINIMUM" ||
+    die "Docker Compose $version is too old: Tejente needs $COMPOSE_MINIMUM or later"
+}
+
+# compose reads the files without a warning; what it says may quote the values, so it is never printed
+compose_reads() {
+  said="$(compose config --quiet 2>&1)" && read_status=0 || read_status=$?
+  case "$said" in
+    *'variable is not set'*)
+      say "a value of .env has a \$ outside single quotes, so compose alters it: set it again with 'tejente config set'"
+      return 1
+      ;;
+  esac
+  [ "$read_status" -ne 0 ] || return 0
+  missing="$(printf '%s\n' "$said" | sed -n 's/.*required variable \([A-Z0-9_]*\) is missing.*/\1/p' | head -n 1)"
+  if [ -n "$missing" ]; then
+    say "$missing is missing"
+  else
+    say "Docker Compose cannot read the files of $HOME_DIR (its own message is not shown: it may quote secrets)"
+  fi
+  return 1
+}
+
+# ── Commands ────────────────────────────────────────────────────────────────────────────────────
+
+# prints what is wrong and fails; prints nothing when the configuration is valid
+problems() {
+  wrong=""
+  problem() {
+    say "  - $*"
+    wrong=yes
+  }
+  [ -z "$(find "$ENV_FILE" -perm /077)" ] || problem "$ENV_FILE can be read by others: chmod 600 $ENV_FILE"
+  for variable in $REQUIRED TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD TEJENTE_MAIL_FROM; do
+    get_value "$ENV_FILE" "$variable"
+    why="$(rejected "$variable" "$FOUND")"
+    [ -z "$why" ] || problem "$variable: $why"
+  done
+  for pair in "TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD" "RESEND_API_KEY TEJENTE_MAIL_FROM"; do
+    get_value "$ENV_FILE" "${pair% *}"
+    first="${FOUND:+yes}"
+    get_value "$ENV_FILE" "${pair#* }"
+    [ "$first" = "${FOUND:+yes}" ] ||
+      problem "set both ${pair% *} and ${pair#* }, or neither: the application does not start with only one"
+  done
+  get_value "$ENV_FILE" SECRET_KEY_BASE
+  { [ -z "$FOUND" ] || [ "${#FOUND}" -ge 64 ]; } || problem "SECRET_KEY_BASE needs 64 characters or more"
+  if ! said_by_compose="$(compose_reads)"; then problem "$said_by_compose"; fi
+  [ -z "$wrong" ]
+}
+
+validate() {
+  need_env
+  check_lines "$ENV_FILE"
+  need_docker
+  found_problems="$(problems)" || die "the configuration is not valid:$NEWLINE$found_problems"
+}
+
+# up [--force-recreate]
+up() {
+  compose up --detach --wait --wait-timeout "$WAIT_SECONDS" "$@" || {
+    compose ps --all || true
+    die "the services did not get healthy: see 'tejente logs' (and 'tejente logs caddy' for the certificate)"
+  }
+}
+
+start() {
+  validate
+  up
+}
+
+restart() {
+  validate
+  # recreated, and not only restarted: a container keeps the variables it was created with
+  up --force-recreate
+}
+
+show() {
+  need_env
+  check_lines "$ENV_FILE"
+  listed=""
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    parse_line "$raw"
+    case "$KEY" in '' | *[!A-Z0-9_]* | [0-9]*) continue ;; esac
+    in_list "$KEY" "$listed" || listed="$listed $KEY"
+  done <"$ENV_FILE"
+  for variable in $listed; do
+    get_value "$ENV_FILE" "$variable"
+    if [ -z "$FOUND" ]; then
+      say "$variable="
+    elif in_list "$variable" "$SHOWN" && { [ "$variable" != TEJENTE_PUBLIC_URL ] || [ -z "${FOUND##*://[!@]*}" ]; } &&
+      case "$FOUND" in *://*@*) false ;; esac then
+      say "$variable=$FOUND"
+    else
+      say "$variable=(set, hidden)"
+    fi
+  done
+}
+
+# OAuth is the only way Claude and ChatGPT connect, and it sends a PIN by e-mail (MC, ADR-109)
+oauth_with_mail() {
+  get_value "$1" RESEND_API_KEY
+  [ -n "$FOUND" ] || return 0
+  get_value "$1" TEJENTE_MAIL_FROM
+  [ -n "$FOUND" ] || return 0
+  get_value "$1" TEJENTE_OAUTH_NETWORKS
+  [ -z "$FOUND" ] || return 0
+  set_value "$1" TEJENTE_OAUTH_NETWORKS '*'
+  say "Mail is configured: TEJENTE_OAUTH_NETWORKS is now * (Claude and ChatGPT can connect to every network)."
+}
+
+config_set() {
+  name="${1:-}"
+  case "$name" in
+    '' | *[!A-Z0-9_]* | [0-9]*)
+      die "usage: tejente config set NAME [VALUE | --stdin] (NAME in capitals, the value apart from it)"
+      ;;
+  esac
+  shift
+  need_env
+  check_lines "$ENV_FILE"
+  ! in_list "$name" "$PROTECTED" ||
+    die "$name cannot be changed after the first start: the stored data depends on it"
+  ! in_list "$name" "$COMPOSE_OWNED" || die "$name is set by the compose of the installation, not by .env"
+  if [ $# -eq 0 ]; then
+    have_terminal || die "no terminal to ask for the value: use 'tejente config set $name --stdin'"
+    hidden=hidden
+    ! in_list "$name" "$SHOWN" || hidden=""
+    ask "New value of $name (empty to clear it)" "$hidden"
+    value="$REPLY"
+  elif [ $# -eq 1 ] && [ "$1" = --stdin ]; then
+    value=""
+    IFS= read -r value || true
+    more=""
+    if IFS= read -r more || [ -n "$more" ]; then die "$name cannot be set: the value has a line break"; fi
+  elif [ $# -eq 1 ] && in_list "$name" "$SHOWN"; then
+    value="$1"
+  elif [ $# -eq 1 ]; then
+    die "$name is a secret: do not give it as an argument, where others and the history of the shell see it.
+Run 'tejente config set $name' and type it, or give it on stdin with --stdin."
+  else
+    die "usage: tejente config set NAME [VALUE | --stdin] (quote a value with spaces)"
+  fi
+  why="$(rejected "$name" "$value")"
+  [ -z "$why" ] || die "$name cannot be set: $why"
+  set_value "$ENV_FILE" "$name" "$value"
+  say "$name is set."
+  case "$name" in
+    RESEND_API_KEY | TEJENTE_MAIL_FROM)
+      oauth_with_mail "$ENV_FILE"
+      for other in RESEND_API_KEY TEJENTE_MAIL_FROM; do
+        get_value "$ENV_FILE" "$other"
+        [ -n "$FOUND" ] || warn "$other is empty: the application needs both, or neither, to start"
+      done
+      ;;
+    TEJENTE_ADMIN_PASSWORD | TEJENTE_ADMIN_EMAIL)
+      say "These create the administrator account at a start; they never change the password of an existing one."
+      ;;
+  esac
+  say "Apply it with 'sudo tejente restart'."
+}
+
+config() {
+  action="${1:-show}"
+  [ $# -eq 0 ] || shift
+  case "$action" in
+    show) show ;;
+    set) config_set "$@" ;;
+    validate)
+      validate
+      say "The configuration is valid."
+      ;;
+    restart) restart ;;
+    *) die "usage: tejente config [show | set NAME [VALUE] | validate | restart]" ;;
+  esac
+}
+
+logs() {
+  follow=""
+  service=app
+  for argument in "$@"; do
+    case "$argument" in
+      -f | --follow) follow=-f ;;
+      app | db | caddy) service="$argument" ;;
+      *) die "usage: tejente logs [-f] [app | db | caddy]" ;;
+    esac
+  done
+  need_env
+  compose logs --tail 200 ${follow:+"$follow"} "$service"
+}
+
+admin() {
+  if [ $# -ne 1 ] || ! valid_email "$1"; then die "usage: tejente admin <e-mail of an account that already exists>"; fi
+  need_env
+  need_docker
+  # encoded, so that nothing of the address is ever read as code
+  encoded="$(printf '%s' "$1" | base64 | tr -d '\n')"
+  code="case TejenteWeb.Release.make_instance_admin(Base.decode64!(\"$encoded\")) do
+  :ok -> IO.puts(\"TEJENTE_ADMIN_OK\")
+  {:error, message} -> IO.puts(\"TEJENTE_ADMIN_ERROR \" <> message)
+end"
+  answer="$(compose exec -T app /app/bin/tejente rpc "$code" 2>&1)" ||
+    die "could not reach the application: is it running? (tejente status)"
+  case "$answer" in
+    *TEJENTE_ADMIN_OK*)
+      say "$1 is now an administrator of the instance."
+      say "Keep that account out of every network: it creates and manages them, and never enters them."
+      ;;
+    *TEJENTE_ADMIN_ERROR*) die "${answer##*TEJENTE_ADMIN_ERROR }" ;;
+    *) die "unexpected answer of the application: $answer" ;;
+  esac
+}
+
+# ── install ─────────────────────────────────────────────────────────────────────────────────────
+
+# generate <bytes>: that many random bytes of the system, in hexadecimal
+random_hex() { head -c "$1" /dev/urandom | od -An -v -tx1 | tr -d ' \n'; }
+
+# answer <name> <variable given in the environment> <question> [hidden]: sets REPLY to an acceptable value
+answer() {
+  if [ -n "$UNATTENDED" ]; then
+    REPLY="$2"
+    why="$(rejected "$1" "$REPLY")"
+    [ -z "$why" ] || die "$1: $why"
+    return 0
+  fi
+  tries=0
+  while :; do
+    ask "$3" "${4:-}"
+    why="$(rejected "$1" "$REPLY")"
+    [ -n "$why" ] || return 0
+    printf '%s: %s\n' "$1" "$why" >/dev/tty
+    tries=$((tries + 1))
+    [ "$tries" -lt 3 ] || die "nothing was changed"
+  done
+}
+
+configure() {
+  # copies that are not exported, so that no program inherits them
+  given_url="${TEJENTE_PUBLIC_URL:-}" given_email="${TEJENTE_ADMIN_EMAIL:-}"
+  given_password="${TEJENTE_ADMIN_PASSWORD:-}" given_key="${OPENROUTER_API_KEY:-}"
+  given_resend="${RESEND_API_KEY:-}" given_from="${TEJENTE_MAIL_FROM:-}"
+  given_oauth="${TEJENTE_OAUTH_NETWORKS:-}" given_image="${TEJENTE_IMAGE:-}" given_tag="${TEJENTE_TAG:-}"
+  given_model="${TEJENTE_EMBEDDING_MODEL:-}" given_dimensions="${TEJENTE_EMBEDDING_DIMENSIONS:-}"
+  unset TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD OPENROUTER_API_KEY RESEND_API_KEY \
+    TEJENTE_MAIL_FROM TEJENTE_OAUTH_NETWORKS TEJENTE_IMAGE TEJENTE_TAG TEJENTE_EMBEDDING_MODEL \
+    TEJENTE_EMBEDDING_DIMENSIONS
+
+  if [ -n "$UNATTENDED" ]; then
+    for pair in "TEJENTE_PUBLIC_URL:${given_url:+x}" "TEJENTE_ADMIN_EMAIL:${given_email:+x}" \
+      "TEJENTE_ADMIN_PASSWORD:${given_password:+x}" "OPENROUTER_API_KEY:${given_key:+x}"; do
+      [ -n "${pair#*:}" ] || die "unattended install needs ${pair%:*} in the environment"
+    done
+    public_url "$given_url" || die "TEJENTE_PUBLIC_URL must be https://your-domain, or http://localhost to try it"
+  else
+    say "The address people will type. The DNS of the domain must point to this server, with ports 80 and 443"
+    say "open. To try Tejente only on this machine, answer localhost."
+    tries=0
+    while :; do
+      ask "Domain"
+      ! public_url "$REPLY" || break
+      say "Write a domain, such as tejente.example.com" >/dev/tty
+      tries=$((tries + 1))
+      [ "$tries" -lt 3 ] || die "nothing was changed"
+    done
+  fi
+
+  say ""
+  say "The administrator is the account of the instance: it creates and manages networks and never enters them."
+  say "So use an address for that job, not your everyday e-mail, which you will use inside your network."
+  answer TEJENTE_ADMIN_EMAIL "$given_email" "Administrator e-mail"
+  email="$REPLY"
+  [ -n "$email" ] || die "the administrator e-mail is required: nothing was changed"
+  while :; do
+    answer TEJENTE_ADMIN_PASSWORD "$given_password" "Administrator password (12 characters or more)" hidden
+    password="$REPLY"
+    [ -n "$password" ] || die "the administrator password is required: nothing was changed"
+    [ -z "$UNATTENDED" ] || break
+    ask "The password again" hidden
+    [ "$REPLY" != "$password" ] || break
+    say "They are not the same." >/dev/tty
+  done
+  answer OPENROUTER_API_KEY "$given_key" "OpenRouter API key (https://openrouter.ai/keys)" hidden
+  key="$REPLY"
+
+  resend="$given_resend"
+  from="$given_from"
+  if [ -n "$UNATTENDED" ]; then
+    why="$(rejected RESEND_API_KEY "$resend")"
+    [ -z "$why" ] || die "RESEND_API_KEY: $why"
+    why="$(rejected TEJENTE_MAIL_FROM "$from")"
+    [ -z "$why" ] || die "TEJENTE_MAIL_FROM: $why"
+    [ "${resend:+x}" = "${from:+x}" ] || die "set both RESEND_API_KEY and TEJENTE_MAIL_FROM, or neither"
+  else
+    say ""
+    say "Mail through Resend sends the invitations, and lets Claude and ChatGPT connect. Enter to skip it;"
+    say "you can set it later with 'tejente config set'."
+    answer RESEND_API_KEY "" "Resend API key" hidden
+    resend="$REPLY"
+    if [ -n "$resend" ]; then
+      while :; do
+        answer TEJENTE_MAIL_FROM "" "Sender, of a domain verified in Resend (Tejente <red@example.com>)"
+        from="$REPLY"
+        [ -z "$from" ] || break
+      done
+    fi
+  fi
+
+  postgres="$(random_hex 24)"
+  secret="$(random_hex 64)"
+  vault="$(head -c 32 /dev/urandom | base64)"
+  { [ "${#postgres}" = 48 ] && [ "${#secret}" = 128 ] && [ "${#vault}" = 44 ]; } ||
+    die "could not generate the secrets from /dev/urandom"
+
+  # written aside and moved at the end: .env is either complete or not there, and never readable by others
+  new="$ENV_FILE.new"
+  rm -f "$new"
+  cat "$HOME_DIR/env.example" >"$new"
+  chmod 600 "$new"
+  set_value "$new" TEJENTE_PUBLIC_URL "$PUBLIC_URL"
+  set_value "$new" POSTGRES_PASSWORD "$postgres"
+  set_value "$new" SECRET_KEY_BASE "$secret"
+  set_value "$new" TEJENTE_VAULT_KEY "$vault"
+  set_value "$new" OPENROUTER_API_KEY "$key"
+  set_value "$new" TEJENTE_ADMIN_EMAIL "$email"
+  set_value "$new" TEJENTE_ADMIN_PASSWORD "$password"
+  [ -z "$resend" ] || set_value "$new" RESEND_API_KEY "$resend"
+  [ -z "$from" ] || set_value "$new" TEJENTE_MAIL_FROM "$from"
+  [ -z "$given_oauth" ] || set_value "$new" TEJENTE_OAUTH_NETWORKS "$given_oauth"
+  [ -z "$given_image" ] || set_value "$new" TEJENTE_IMAGE "$given_image"
+  [ -z "$given_tag" ] || set_value "$new" TEJENTE_TAG "$given_tag"
+  [ -z "$given_model" ] || set_value "$new" TEJENTE_EMBEDDING_MODEL "$given_model"
+  [ -z "$given_dimensions" ] || set_value "$new" TEJENTE_EMBEDDING_DIMENSIONS "$given_dimensions"
+  oauth_with_mail "$new"
+  mv "$new" "$ENV_FILE"
+  say "Configuration written to $ENV_FILE (readable only by its owner)."
+}
+
+install_tejente() {
+  case "${1:-}" in
+    '') ;;
+    --unattended) UNATTENDED=yes ;;
+    *) die "usage: tejente install [--unattended]" ;;
+  esac
+  for file in docker-compose.yml Caddyfile env.example; do
+    [ -f "$HOME_DIR/$file" ] || die "$HOME_DIR/$file is missing: run install.sh"
+  done
+  need_docker
+  if [ -f "$ENV_FILE" ]; then
+    say "$ENV_FILE exists and is kept as it is."
+  else
+    [ -w "$HOME_DIR" ] || die "cannot write in $HOME_DIR: run this command with sudo"
+    volumes="$(docker volume ls -q)" || die "cannot list the volumes of Docker"
+    for volume in tejente-prod_pgdata tejente-prod_vault; do
+      case "$NEWLINE$volumes$NEWLINE" in
+        *"$NEWLINE$volume$NEWLINE"*)
+          die "there is data of an earlier installation (volume $volume) and no $ENV_FILE.
+New secrets could not open it. Restore the .env of that installation; only if its data is of no use, remove the
+volumes yourself (docker volume ls) and run this again."
+          ;;
+      esac
+    done
+    [ -n "$UNATTENDED" ] || have_terminal ||
+      die "there is no terminal to ask on: run it on one, or give the variables and use --unattended"
+    configure
+  fi
+  say "Starting Tejente (the first time it downloads the images)..."
+  start
+  get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
+  say ""
+  say "Tejente is running. Sign in as the administrator at $FOUND/log-in"
+  say ""
+  say "Keep a copy of TEJENTE_VAULT_KEY outside this server: without it the stored documents cannot be read."
+  say "It is in $ENV_FILE:  sudo grep '^TEJENTE_VAULT_KEY=' $ENV_FILE"
+}
+
+help() {
+  cat <<'HELP'
+tejente: configure and operate this installation of Tejente (run it with sudo)
+
+  tejente install [--unattended]   ask what is needed, write .env and start (an existing .env is kept)
+  tejente config                   show the configuration, secrets hidden
+  tejente config set NAME [VALUE]  change one value; a secret is asked, or read with --stdin
+  tejente config validate          check .env and the compose
+  tejente config restart           validate and recreate the services
+  tejente start | stop | restart   the services
+  tejente status                   state of the services
+  tejente logs [-f] [app|db|caddy] the last lines of the log of a service (check them before sharing them)
+  tejente admin <e-mail>           make an account that already exists an administrator of the instance
+  tejente help
+HELP
+}
+
+command="${1:-help}"
+[ $# -eq 0 ] || shift
+case "$command" in
+  install) install_tejente "$@" ;;
+  config) config "$@" ;;
+  start)
+    start
+    say "Tejente is running."
+    ;;
+  restart)
+    restart
+    say "Tejente is running."
+    ;;
+  stop)
+    need_env
+    compose stop
+    ;;
+  status)
+    need_env
+    get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
+    say "Address: $FOUND"
+    compose ps --all
+    ;;
+  logs) logs "$@" ;;
+  admin) admin "$@" ;;
+  help | -h | --help) help ;;
+  *)
+    help >&2
+    exit 1
+    ;;
+esac
