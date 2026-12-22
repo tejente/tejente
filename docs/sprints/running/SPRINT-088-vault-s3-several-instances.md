@@ -1,8 +1,8 @@
 ---
 id: SPRINT-088
-title: "Uploads in parts over S3, shared by several instances"
+title: Uploads in parts over S3, shared by several instances
 slug: vault-s3-several-instances
-status: queue
+status: running
 priority: 29
 created_at: 2026-12-22
 depends_on: [SPRINT-087]
@@ -105,3 +105,5 @@ And with two containers behind the same database and bucket, one upload in parts
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T19:47:17+01:00
+- Branch: sprint/sprint-088-vault-s3-several-instances
