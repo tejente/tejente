@@ -12,7 +12,7 @@
 ![Elixir + Phoenix](https://img.shields.io/badge/Elixir-Phoenix-4B275F?logo=elixir&logoColor=white)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL%2017-pgvector-4169E1?logo=postgresql&logoColor=white)
 
-[Why](#why) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Documentation](#documentation) · [License](#license)
+[Why](#why) · [AI-first](#ai-first-agent-first) · [Not a RAG](#not-a-rag) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Documentation](#documentation) · [Principles](#principles) · [License](#license)
 
 </div>
 
@@ -28,6 +28,29 @@ Tejente is where a company keeps what it knows, governed: every fact has an
 owner, a validity and permissions. Each employee's agents check Tejente
 before answering, and when something is missing or expired **they say so
 instead of inventing**.
+
+## AI-first, agent-first
+
+Tejente is not another dashboard. It is a server built for AI agents,
+spoken to through MCP. Your people's agents are the interface: they search
+the company brain, propose what they learn, pick up work, hand it over and
+close it, all with their person's identity and permissions.
+
+The web panel exists to read, not to work in. Administration, governance
+and day-to-day use all happen through MCP, from whatever agent each person
+already uses. If your company works through agents, Tejente is the layer
+that keeps them aligned: one map, one criterion, many hands.
+
+## Not a RAG
+
+Tejente is not a RAG and not a place to upload everything. Dumping documents
+in and searching over the pile is exactly what it refuses to be. What enters
+Tejente is governed: proposed, owned, approved, and given an expiry. If it
+is not worth an assistant knowing in three months, it does not belong here.
+
+That discipline is the product. A company brain is not the sum of its
+documents; it is what the company affirms, who answers for it, and until
+when.
 
 ## What it does
 
@@ -79,6 +102,11 @@ The web is at `http://localhost:4000`. Deployment and backups: [`tejente/README.
 | [Decisions](tejente/docs/DECISIONS.md) | Why it is built this way |
 | [Glossary](tejente/docs/GLOSSARY.md) | The vocabulary |
 | [Contributing](CONTRIBUTING.md) | How to send changes |
+
+## Principles
+
+The seven principles that decide what enters Tejente and what does not:
+[PRINCIPLES.md](PRINCIPLES.md).
 
 ## License
 
