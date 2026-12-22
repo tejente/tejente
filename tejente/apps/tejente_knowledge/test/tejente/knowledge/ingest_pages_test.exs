@@ -6,6 +6,7 @@ defmodule Tejente.Knowledge.IngestPagesTest do
 
   alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports}
   alias Tejente.Knowledge.Search.Application.{GetClaim, Search}
+  alias Tejente.Knowledge.Shared.Domain.TargetKind
   alias Tejente.Knowledge.Test.InMemory.{OMap, PagedReader, PlainTextReader, ScriptedLlm}
 
   defmodule FailsSecondLink do
@@ -313,6 +314,53 @@ defmodule Tejente.Knowledge.IngestPagesTest do
 
       assert pages_of(w, first) == [1]
       assert claim_of(w, other) == nil
+    end
+  end
+
+  describe "claims sent already extracted" do
+    # The document is ingested first, so it has fragments; then claims about it come already extracted.
+    defp pre_extracted!(w, job, excerpt) do
+      {:ok, %{job_id: id}} =
+        Ingest.run(w.d, "marta", %{
+          request_id: req(),
+          area: "projects",
+          mode: :pre_extracted,
+          document_id: job.document_id,
+          claims: [
+            %{
+              text: "Claim: #{excerpt}",
+              excerpt: excerpt,
+              excerpt_fingerprint: TargetKind.fingerprint(excerpt)
+            }
+          ]
+        })
+
+      {:ok, %{finished: [^id]}} = RunImports.run(w.d)
+
+      {:ok, %{evidence: evidence}} =
+        GetClaim.run(w.d, "marta", %{id: claim_of(w, excerpt).id, include_evidence: true})
+
+      evidence
+    end
+
+    test "EV5 a pre_extracted claim on a document with pages cites no page it was not taken from" do
+      w = world(%{})
+      extracting(w, %{})
+      job = import!(w, "cover page\ftoc page\fthe deadline is thirty days")
+
+      assert pre_extracted!(w, job, "the deadline is thirty days") == []
+    end
+
+    test "EV5 a pre_extracted claim on Markdown keeps the link it had" do
+      w = world(%{}, PlainTextReader)
+      extracting(w, %{})
+      job = import!(w, "# Cover\ncover text\n# Terms\nthe deadline is thirty days")
+
+      assert [%{document: document, text: "cover text"}] =
+               pre_extracted!(w, job, "the deadline is thirty days")
+
+      assert document.position == 0
+      refute Map.has_key?(document, :page)
     end
   end
 

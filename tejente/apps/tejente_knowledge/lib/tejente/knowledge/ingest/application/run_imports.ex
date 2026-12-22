@@ -710,7 +710,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     {positions, excerpt} = evidence_of(d, job, index, c, claim_id)
     ids = Enum.map(positions, &"#{document_id}:v#{version}:#{&1}")
 
-    case d.fragments.get_many(d.scope, ids) do
+    case d.fragments.get_many(d.scope, ids) |> Enum.filter(&linkable?(job, &1)) do
       [] ->
         :ok
 
@@ -725,7 +725,11 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
   defp link_evidence(_d, _job, _index, _c, _result), do: :ok
 
-  # A pre-extracted claim was not taken from a segment of this import: no excerpt is recorded.
+  # A pre-extracted claim was not taken from a segment of this import: no excerpt is recorded, and it is
+  # not linked to a fragment that has a page, which would cite a page it may not be on (EV5).
+  defp linkable?(%{mode: :pre_extracted}, fragment), do: is_nil(fragment.page)
+  defp linkable?(_job, _fragment), do: true
+
   defp evidence_of(_d, %{mode: :pre_extracted}, index, _c, _claim_id), do: {[index], nil}
 
   # A segment that is run again may get another answer from the model while the proposal stays the
