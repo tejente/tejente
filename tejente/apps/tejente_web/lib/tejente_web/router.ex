@@ -90,6 +90,7 @@ defmodule TejenteWeb.Router do
       live "/n/:network", InboxLive
       live "/n/:network/today", TodayLive
       live "/n/:network/explore", AskLive
+      live "/n/:network/secrets", SecretsLive
       live "/n/:network/activity", ActivityLive
       live "/n/:network/connect", ConnectLive
       live "/n/:network/claims", ClaimsLive
@@ -210,6 +211,24 @@ defmodule TejenteWeb.Router do
     post "/authorize/email", AuthorizeController, :email
     post "/authorize/pin", AuthorizeController, :pin
     post "/authorize/consent", AuthorizeController, :consent
+  end
+
+  # One-time secrets (ADR-103): the public pickup. No sign-in: the link is the way in.
+  pipeline :secret_pickup do
+    plug :accepts, ["html", "json"]
+    plug :fetch_session
+    plug TejenteWeb.Locale
+    plug :protect_from_forgery
+    plug TejenteWeb.SecretHeaders
+  end
+
+  scope "/s", TejenteWeb do
+    pipe_through :secret_pickup
+
+    get "/", SecretPickupController, :show
+    post "/open", SecretPickupController, :open
+    post "/pin", SecretPickupController, :pin
+    post "/reveal", SecretPickupController, :reveal
   end
 
   # MCP (ADR-024, ADR-031): one endpoint per network, served by phantom_mcp.

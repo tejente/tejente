@@ -6,6 +6,8 @@ defmodule Tejente.Knowledge.Infrastructure do
       Tejente.Knowledge.Shared.Domain,
       Tejente.Knowledge.Shared.Infrastructure,
       Tejente.Knowledge.Claims.Application,
+      Tejente.Knowledge.Secrets.Application,
+      Tejente.Knowledge.Secrets.Infrastructure,
       Tejente.Knowledge.Pending.Application,
       Tejente.Knowledge.Pending.Infrastructure,
       Tejente.Knowledge.AccessRequests.Infrastructure,

@@ -3260,3 +3260,46 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - A download that is running when its file is shredded may be cut when the object is removed.
 - A part of 8 MiB must go up in 120 s.
 - The server tries no connection to S3 at start: a wrong endpoint or credential shows on the first file.
+
+## ADR-103: One-time secrets are encrypted by the sender's browser and kept in the knowledge context
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-090. Extends ADR-043 (custody never keeps a password)
+- **Context:** Members need to hand a password or a key to somebody, often outside the network. Custody refuses
+  them and whatever goes by chat or mail stays there.
+
+### Decision
+
+- **The browser encrypts.** AES-256-GCM with WebCrypto, a random key and IV per secret, the version and the
+  network as additional data. The server receives ciphertext and IV. No JavaScript library.
+- **The link is `/s#<network>.<token>.<key>`.** What follows `#` is not sent in requests or referrers. The page
+  posts the network and the token in the body (both logs filter `token` and `pin`); the key stays in the
+  browser. Only the SHA-256 of the token is stored.
+- **The network travels in the link,** so the lookup is an ordinary query under the RLS of that network. No
+  table is opened and no instance-wide policy is added. A network id is not secret.
+- **The pickup is a plain page, without LiveView:** joining one sends the address of the page to the server,
+  fragment included. It has its own script, headers and content security policy.
+- **Opening is not reading.** `GET`, mail scanners and previews consume nothing. Reveal is a `POST`, and one
+  statement deletes the content and returns it.
+- **In the knowledge context,** module `secrets`: it has the RLS per network, the unit of work, the scheduler
+  and the purge already. The sender's name and e-mail are composed in the web from networks and accounts.
+- **No new permission or capability.** The screens need a signed-in member of the network, who sees and cancels
+  only their own; the audit shows everything to the network's administrator, decided in the use case.
+  Capabilities would have to be offered to API keys, which have nothing to use them with until there is an MCP
+  tool (SPRINT-091).
+- **PIN:** the same code and hashing as the sign-in codes (moved to `Tejente.Shared.SixDigitCode`). 3 per
+  address and hour, 10 per IP and hour, 10 per secret, 5 attempts each: at most 50 guesses for a secret.
+- **One dead answer** for used, expired, cancelled, unknown, of somebody who left and of a suspended network.
+
+### Consequences
+
+- **A server that has been tampered with could serve a page that captures the secret or the key.** The
+  encryption protects against reading the database, its backups and the logs, not against whoever controls the
+  code the browser runs.
+- Without mail there is no second factor: whoever has the link reads it. Both screens say so.
+- The link is shown once; neither the sender nor the server can show it again.
+- PIN limits are counted per network, not per instance. The IP limit reads `x-forwarded-for`, so it holds only
+  behind a proxy that **overwrites** that header with the address it sees; one that appends to what the client
+  sent leaves the client's value first, and the limit can be dodged.
+- Expired secrets of a suspended network are destroyed when it is resumed (the scheduler runs on active ones).
+- Somebody with the link can ask for PINs until the limits, which mails the recipient.
