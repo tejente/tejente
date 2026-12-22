@@ -1,0 +1,233 @@
+defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
+  @moduledoc """
+  Runs an external program on bytes that a stranger may have sent (ADR-099).
+
+  * The program is an absolute path given by the caller from the configuration; no shell is involved and
+    the arguments are a list. The only file name it gets is one made here.
+  * `env -i` empties its environment. It runs in a new folder (0700) that holds the input (0600); the
+    folder is removed whatever happens.
+  * The time and the output are limited here; the processor and the memory, on Linux, by `prlimit`
+    (with `timeout` as a second clock for the case the server itself dies). Elsewhere those two are not
+    enforced.
+  * The program leads its own process group, which is killed on any limit, when it ends, and when the
+    process that asked dies: a helper process, not the caller, owns the port and the folder.
+  * What it writes to the error output is mixed into the output: it never reaches the log.
+  """
+
+  @env "/usr/bin/env"
+  @prlimit "/usr/bin/prlimit"
+  @timeout "/usr/bin/timeout"
+  # seconds `timeout` waits beyond our own clock: only for a server that died
+  @backstop 5
+
+  @type limits :: %{
+          timeout_ms: pos_integer(),
+          cpu_seconds: pos_integer(),
+          memory_bytes: pos_integer(),
+          output_bytes: pos_integer(),
+          wait_ms: non_neg_integer()
+        }
+
+  @type result ::
+          {:ok, non_neg_integer(), binary()}
+          | {:error, :busy | :unavailable | :timeout | :output_too_large | :failed}
+
+  @doc """
+  Runs `program` with the arguments `args.(path)`, where `path` is a file holding `input`. Answers the
+  exit status and everything the program wrote.
+
+  Options: `:slots` (the `ProgramSlots` to take a place from) and `:tmp_dir`.
+  """
+  @spec run(Path.t(), (Path.t() -> [String.t()]), binary(), limits(), keyword()) :: result()
+  def run(program, args, input, limits, opts \\ []) do
+    caller = self()
+    ref = make_ref()
+
+    {helper, monitor} =
+      spawn_monitor(fn ->
+        send(caller, {ref, guard(caller, program, args, input, limits, opts)})
+      end)
+
+    receive do
+      {^ref, result} ->
+        Process.demonitor(monitor, [:flush])
+        result
+
+      {:DOWN, ^monitor, :process, ^helper, _reason} ->
+        {:error, :failed}
+    end
+  end
+
+  defp guard(caller, program, args, input, limits, opts) do
+    watch = Process.monitor(caller)
+    slots = Keyword.get(opts, :slots, Tejente.Knowledge.Shared.Infrastructure.ProgramSlots)
+
+    with {:ok, wrappers} <- wrappers(program, limits),
+         :ok <-
+           Tejente.Knowledge.Shared.Infrastructure.ProgramSlots.acquire(slots, limits.wait_ms),
+         true <- Process.alive?(caller) do
+      with_folder(Keyword.get_lazy(opts, :tmp_dir, &tmp_dir/0), fn folder ->
+        path = Path.join(folder, "input")
+        write_private!(path, input)
+        execute(wrappers ++ [program | args.(path)], folder, limits, watch)
+      end)
+    else
+      :busy -> {:error, :busy}
+      false -> {:error, :failed}
+      error -> error
+    end
+  end
+
+  # What goes between `env -i` and the program.
+  defp wrappers(program, limits) do
+    case :os.type() do
+      {:unix, :linux} ->
+        wrappers = [
+          @timeout,
+          "--signal=KILL",
+          "#{div(limits.timeout_ms, 1000) + @backstop}",
+          @prlimit,
+          "--cpu=#{limits.cpu_seconds}",
+          "--as=#{limits.memory_bytes}",
+          "--core=0",
+          "--"
+        ]
+
+        available([program, @timeout, @prlimit], wrappers)
+
+      _ ->
+        available([program], [])
+    end
+  end
+
+  defp available(programs, wrappers) do
+    if Enum.all?(programs, &(Path.type(&1) == :absolute and File.regular?(&1))),
+      do: {:ok, wrappers},
+      else: {:error, :unavailable}
+  end
+
+  defp execute(command, folder, limits, watch) do
+    port =
+      Port.open({:spawn_executable, @env}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: ["-i", "LANG=C.UTF-8", "TMPDIR=" <> folder | command],
+        cd: folder
+      ])
+
+    group =
+      case Port.info(port, :os_pid) do
+        {:os_pid, pid} -> pid
+        nil -> nil
+      end
+
+    deadline = System.monotonic_time(:millisecond) + limits.timeout_ms
+
+    try do
+      collect(port, watch, deadline, limits.output_bytes, [], 0)
+    after
+      # also after a normal end: nothing it started stays behind
+      kill_group(group)
+      if Port.info(port), do: Port.close(port)
+    end
+  end
+
+  defp collect(port, watch, deadline, max, output, size) do
+    left = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      {^port, {:data, data}} ->
+        size = size + byte_size(data)
+
+        cond do
+          size > max -> {:error, :output_too_large}
+          left == 0 -> {:error, :timeout}
+          true -> collect(port, watch, deadline, max, [output, data], size)
+        end
+
+      {^port, {:exit_status, status}} ->
+        {:ok, status, IO.iodata_to_binary(output)}
+
+      {:DOWN, ^watch, :process, _, _} ->
+        {:error, :failed}
+    after
+      left -> {:error, :timeout}
+    end
+  end
+
+  # The pid is a number the VM gave us; `kill` is the shell's own, since not every image ships the
+  # program. A group that is already gone is not an error.
+  defp kill_group(nil), do: :ok
+
+  defp kill_group(pid) when is_integer(pid) and pid > 1 do
+    System.cmd("/bin/sh", ["-c", "kill -9 -\"$1\"", "sh", Integer.to_string(pid)],
+      stderr_to_stdout: true
+    )
+
+    :ok
+  end
+
+  @doc "The folder of the temporary files (`config`, `:tmp_dir`)."
+  @spec tmp_dir() :: Path.t()
+  def tmp_dir do
+    :tejente_knowledge
+    |> Application.get_env(__MODULE__, [])
+    |> Keyword.get_lazy(:tmp_dir, fn -> Path.join(System.tmp_dir!(), "tejente-programs") end)
+  end
+
+  defp with_folder(base, fun) do
+    folder = Path.join(private_base!(base), "run-#{System.pid()}-#{random()}")
+    File.mkdir!(folder)
+
+    try do
+      File.chmod!(folder, 0o700)
+      fun.(folder)
+    after
+      File.rm_rf(folder)
+    end
+  end
+
+  # `chmod` fails on a folder of another user, and a link is refused: nobody else chooses where we write.
+  defp private_base!(base) do
+    File.mkdir_p!(base)
+    %File.Stat{type: :directory} = File.lstat!(base)
+    File.chmod!(base, 0o700)
+    base
+  end
+
+  defp write_private!(path, content) do
+    File.open!(path, [:write, :exclusive, :binary], fn file ->
+      File.chmod!(path, 0o600)
+      IO.binwrite(file, content)
+    end)
+  end
+
+  defp random, do: Base.url_encode64(:crypto.strong_rand_bytes(9), padding: false)
+
+  @doc """
+  Removes the folders that a stopped server left in `base`: only real folders with our name, of a process
+  that no longer runs (or of this one, before it runs anything). Links are never followed.
+  """
+  @spec sweep(Path.t()) :: :ok
+  def sweep(base \\ tmp_dir()) do
+    with {:ok, %File.Stat{type: :directory}} <- File.lstat(base),
+         {:ok, names} <- File.ls(base) do
+      for name <- names,
+          [_, pid] <- [Regex.run(~r/\Arun-(\d+)-[A-Za-z0-9_-]+\z/, name)],
+          path = Path.join(base, name),
+          match?({:ok, %File.Stat{type: :directory}}, File.lstat(path)),
+          pid == System.pid() or not alive?(pid),
+          do: File.rm_rf(path)
+    end
+
+    :ok
+  end
+
+  defp alive?(pid) do
+    {_, status} =
+      System.cmd("/bin/sh", ["-c", "kill -0 \"$1\"", "sh", pid], stderr_to_stdout: true)
+
+    status == 0
+  end
+end

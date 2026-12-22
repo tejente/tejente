@@ -15,6 +15,8 @@ defmodule Tejente.Knowledge.Application do
       Tejente.Knowledge.Shared.Infrastructure.Repo,
       # after the repo: consumers of this context's outbox
       Tejente.Knowledge.Shared.Infrastructure.Outbox,
+      # before whoever reads documents (ADR-099)
+      Tejente.Knowledge.Shared.Infrastructure.ProgramSlots,
       Tejente.Knowledge.Infrastructure.Scheduler.Supervisor
     ]
 
