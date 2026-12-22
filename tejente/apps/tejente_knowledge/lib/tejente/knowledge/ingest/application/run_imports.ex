@@ -9,12 +9,16 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   fails at once, and either way whoever sent it is told when it fails. The pages without text are
   skipped and named in the result of the job and in its notice.
 
+  A claim the document says again is not proposed again: it adds its citation to the first proposal of
+  the import (IN21, `Repeats`).
+
   Safe to re-run: a job resumes from its last saved segment, and proposals use
   deterministic request ids. Returns `{:ok, %{finished, failed, pending}}`.
   """
   alias Tejente.Knowledge.Claims.Application.Propose
   alias Tejente.Knowledge.Claims.Domain.Claim
-  alias Tejente.Knowledge.Documents.Application.IndexFragments
+  alias Tejente.Knowledge.Documents.Application.{IndexFragments, Source}
+  alias Tejente.Knowledge.Ingest.Application.Repeats
 
   alias Tejente.Knowledge.Shared.Application.{
     AskLlm,
@@ -55,7 +59,8 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp run_job(d, queued) do
     with {:ok, job} <- attempt(queued, fn -> load(d, queued) end),
          d = with_caller(d, job),
-         {:ok, job} <- process_segments(d, job, segment_count(job)),
+         {:ok, known} <- attempt(job, fn -> repeats(d, job, segment_count(job)) end),
+         {:ok, job} <- process_segments(d, job, segment_count(job), known),
          {:ok, done} <- attempt(job, fn -> complete(d, job) end) do
       {:finished, done.id}
     else
@@ -148,11 +153,15 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp segment_count(%{mode: :pre_extracted}), do: 1
   defp segment_count(job), do: length(job.segments)
 
-  defp process_segments(_d, job, segments) when job.next_segment >= segments, do: {:ok, job}
+  defp repeats(_d, job, segments) when job.next_segment >= segments, do: %Repeats{}
+  defp repeats(d, job, _segments), do: Repeats.load(d, job)
 
-  defp process_segments(d, job, segments) do
-    case attempt(job, fn -> process_segment(d, job, job.next_segment) end) do
-      {:ok, {counts, links}} ->
+  defp process_segments(_d, job, segments, _known) when job.next_segment >= segments,
+    do: {:ok, job}
+
+  defp process_segments(d, job, segments, known) do
+    case attempt(job, fn -> process_segment(d, job, job.next_segment, known) end) do
+      {:ok, {counts, links, known}} ->
         job = %{
           job
           | next_segment: job.next_segment + 1,
@@ -162,7 +171,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
         }
 
         save_job(d, job)
-        process_segments(d, job, segments)
+        process_segments(d, job, segments, known)
 
       error ->
         error
@@ -416,14 +425,14 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     end)
   end
 
-  defp process_segment(d, job, index) do
+  defp process_segment(d, job, index, known) do
     area = Context.must_area(d, job.area)
 
     {candidates, counts} =
       d |> candidates(job, area, index) |> reject_remnants()
 
     if candidates == [] do
-      {counts, []}
+      {counts, [], known}
     else
       vectors = Context.embed!(d, Enum.map(candidates, & &1.text), :document)
       actor = Context.resolve!(d, job.actor)
@@ -431,13 +440,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
       # Classify first: the phrasings are generated only for what becomes a proposal (ADR-039).
       segment = %{actor: actor, job: job, index: index}
 
-      {pending, counts} =
-        candidates
-        |> Enum.zip(vectors)
-        |> Enum.with_index()
-        |> Enum.reduce({[], counts}, fn {{c, vector}, n}, {acc, counts} ->
-          classify(d, segment, n, c, vector, acc, counts)
-        end)
+      {pending, joins, counts, known} = reconcile(d, segment, candidates, vectors, known, counts)
 
       mode = questions_mode(d.config[:questions_inline], job)
 
@@ -460,16 +463,16 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
         |> Map.update(:links_dropped, dropped, &(&1 + dropped))
         |> links_failure(failed)
 
-      counts =
+      {counts, known} =
         pending
         |> Enum.with_index()
-        |> Enum.reduce(counts, fn {p, k}, counts ->
+        |> Enum.reduce({counts, known}, fn {p, k}, {counts, known} ->
           p = Map.put(p, :suggested, Map.get(existing, ref(p), []))
-          status = propose(d, job, p, Enum.at(phrasings, k), Enum.at(gaps, k), counts)
-          count(counts, status, p.reconciliation)
+          proposed(d, job, p, {Enum.at(phrasings, k), Enum.at(gaps, k)}, counts, known)
         end)
 
-      {counts, links}
+      {counts, known} = join(d, segment, joins, counts, known)
+      {counts, links, known}
     end
   end
 
@@ -485,7 +488,165 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     not Enum.any?(fields, &ExtractClaims.remnant?/1)
   end
 
-  defp classify(d, segment, n, c, vector, acc, counts) do
+  # Each candidate is, in this order: one the segment had already proposed when it is run again, a
+  # repetition of a proposal of this import (IN21), a duplicate of an active claim (IN2), or a proposal.
+  # A repetition keeps how many times its excerpt had already been taken for the same claim, so that
+  # each is cited at its own place.
+  defp reconcile(d, segment, candidates, vectors, known, counts) do
+    %{job: job, index: index} = segment
+
+    {known, replays} = replays(known, index, candidates, vectors)
+
+    acc = %{pending: [], joins: [], counts: counts, known: known, seen: %{}}
+
+    acc =
+      candidates
+      |> Enum.zip(vectors)
+      |> Enum.with_index()
+      |> Enum.reduce(acc, fn {{c, vector}, n}, acc ->
+        case replays[n] do
+          nil -> sort(d, segment, n, c, vector, acc)
+          claim -> replayed(segment, job, n, c, vector, claim, acc)
+        end
+      end)
+
+    {acc.pending, acc.joins, acc.counts, acc.known}
+  end
+
+  # What a run of this segment that did not finish had proposed: the same candidate is proposed again,
+  # which answers with that claim, and the others may be repetitions of it.
+  defp replays(known, index, candidates, vectors) do
+    candidates
+    |> Enum.zip(vectors)
+    |> Enum.with_index()
+    |> Enum.reduce({known, %{}}, fn {{_c, vector}, n}, {known, found} ->
+      ref = "#{index}:#{n}"
+
+      case known.replays[ref] do
+        nil ->
+          {known, found}
+
+        claim ->
+          known =
+            known
+            |> Repeats.add(ref, claim.area, claim.text, vector)
+            |> Repeats.proposed(ref, claim.id)
+
+          {known, Map.put(found, n, claim)}
+      end
+    end)
+  end
+
+  defp replayed(%{index: index}, job, n, c, vector, claim, acc) do
+    reconciliation =
+      cond do
+        claim.kind == :change -> :updates
+        claim.area != job.area -> :deviated
+        true -> :new
+      end
+
+    entry = %{
+      index: index,
+      n: n,
+      c: c,
+      vector: vector,
+      target: claim.area,
+      nearest: claim.about && %{id: claim.about},
+      reconciliation: reconciliation
+    }
+
+    %{acc | pending: acc.pending ++ [entry], seen: took(acc.seen, ref(entry), c)}
+  end
+
+  defp sort(d, %{job: job} = segment, n, c, vector, acc) do
+    target = c[:area] || job.area
+
+    case repetition(d, job, acc.known, target, c, vector) do
+      nil ->
+        case classify(d, segment, n, c, vector, acc.counts) do
+          {:duplicate, counts} ->
+            %{acc | counts: counts}
+
+          {:new, entry} ->
+            %{
+              acc
+              | pending: acc.pending ++ [entry],
+                known: Repeats.add(acc.known, ref(entry), target, c.text, vector),
+                seen: took(acc.seen, ref(entry), c)
+            }
+        end
+
+      into ->
+        nth = Map.get(acc.seen, {into, normalize(c.excerpt)}, 0)
+        repeat = %{n: n, c: c, vector: vector, into: into, nth: nth}
+        %{acc | joins: acc.joins ++ [repeat], seen: took(acc.seen, into, c)}
+    end
+  end
+
+  # A `pre_extracted` import is sent claim by claim: each is proposed. An excerpt with data the area
+  # forbids is not added to anything: the claim goes its own way and `propose` refuses it.
+  defp repetition(_d, %{mode: :pre_extracted}, _known, _target, _c, _vector), do: nil
+
+  defp repetition(d, _job, known, target, c, vector) do
+    forbidden = Context.must_area(d, target).policy.forbidden_data
+
+    if d.forbidden.detect("#{c.text}\n#{c.excerpt}", forbidden) == [],
+      do: Repeats.match(d, known, target, c.text, vector)
+  end
+
+  defp took(seen, ref, %{excerpt: excerpt}) when is_binary(excerpt),
+    do: Map.update(seen, {ref, normalize(excerpt)}, 1, &(&1 + 1))
+
+  defp took(seen, _ref, _c), do: seen
+
+  defp proposed(d, job, p, {questions, gap}, counts, known) do
+    {status, claim_id} = propose(d, job, p, questions, gap, counts)
+
+    known =
+      if status == :queued and claim_id,
+        do: Repeats.proposed(known, ref(p), claim_id),
+        else: Repeats.dropped(known, ref(p))
+
+    {count(counts, status, p.reconciliation), known}
+  end
+
+  # The repetitions add their citation once what they repeat is proposed. When it was refused, the first
+  # repetition goes its own way instead, and the next ones may join that.
+  defp join(d, segment, joins, counts, known) do
+    %{job: job, index: index} = segment
+
+    Enum.reduce(joins, {counts, known}, fn repeat, {counts, known} ->
+      %{c: c, vector: vector} = repeat
+      target = c[:area] || job.area
+
+      into =
+        if is_binary(known.ids[repeat.into]),
+          do: repeat.into,
+          else: Repeats.match(d, known, target, c.text, vector)
+
+      case into && known.ids[into] do
+        claim_id when is_binary(claim_id) ->
+          link_evidence(d, job, index, c, %{claim_id: claim_id}, {:repetition, repeat.nth})
+          {Map.update(counts, :joined, 1, &(&1 + 1)), known}
+
+        _ ->
+          alone(d, segment, repeat, counts, known)
+      end
+    end)
+  end
+
+  defp alone(d, %{job: job} = segment, %{n: n, c: c, vector: vector}, counts, known) do
+    case classify(d, segment, n, c, vector, counts) do
+      {:duplicate, counts} ->
+        {counts, known}
+
+      {:new, entry} ->
+        known = Repeats.add(known, ref(entry), entry.target, c.text, vector)
+        proposed(d, job, entry, {[], nil}, counts, known)
+    end
+  end
+
+  defp classify(d, segment, n, c, vector, counts) do
     %{actor: actor, job: job, index: index} = segment
     target = c[:area] || job.area
     similar = similar_active(d, actor, target, vector)
@@ -494,7 +655,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
          similar,
          &(&1.score >= d.config.duplicate_threshold and Facts.same?(&1.text, c.text))
        ) do
-      {acc, %{counts | duplicates: counts.duplicates + 1}}
+      {:duplicate, %{counts | duplicates: counts.duplicates + 1}}
     else
       # A near copy with other figures or negations is an update, not a duplicate (ADR-028).
       nearest = List.first(similar)
@@ -519,7 +680,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
         reconciliation: reconciliation
       }
 
-      {acc ++ [entry], counts}
+      {:new, entry}
     end
   end
 
@@ -806,8 +967,8 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
     case Propose.run(d, job.actor, cmd, opts) do
       {:ok, r} ->
-        link_evidence(d, job, index, c, r)
-        r.status
+        link_evidence(d, job, index, c, r, :proposal)
+        {r.status, r[:claim_id]}
 
       {:error, e} ->
         raise e
@@ -817,11 +978,16 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   # The claim keeps the way back to the text it was taken from (EV5): the fragments its excerpt
   # covers, or for text and Markdown the one at the position of its segment, with the excerpt.
   # Without fragments (pre-extracted, or no evidence kept) it has none.
-  defp link_evidence(d, %{document_id: document_id, document_version: version} = job, index, c, %{
-         claim_id: claim_id
-       })
+  defp link_evidence(
+         d,
+         %{document_id: document_id, document_version: version} = job,
+         index,
+         c,
+         %{claim_id: claim_id},
+         as
+       )
        when is_binary(document_id) and is_integer(version) and is_binary(claim_id) do
-    {positions, excerpt} = evidence_of(d, job, index, c, claim_id)
+    {positions, excerpt} = evidence_of(d, job, index, c, claim_id, as)
     ids = Enum.map(positions, &"#{document_id}:v#{version}:#{&1}")
 
     case d.fragments.get_many(d.scope, ids) |> Enum.filter(&linkable?(job, &1)) do
@@ -837,25 +1003,34 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     :ok
   end
 
-  defp link_evidence(_d, _job, _index, _c, _result), do: :ok
+  defp link_evidence(_d, _job, _index, _c, _result, _as), do: :ok
 
   # A pre-extracted claim was not taken from a segment of this import: no excerpt is recorded, and it is
   # not linked to a fragment that has a page, which would cite a page it may not be on (EV5).
   defp linkable?(%{mode: :pre_extracted}, fragment), do: is_nil(fragment.page)
   defp linkable?(_job, _fragment), do: true
 
-  defp evidence_of(_d, %{mode: :pre_extracted}, index, _c, _claim_id), do: {[index], nil}
+  defp evidence_of(_d, %{mode: :pre_extracted}, index, _c, _claim_id, _as), do: {[index], nil}
 
   # A segment that is run again may get another answer from the model while the proposal stays the
   # one of the first run: the excerpt that counts is the one the claim keeps.
-  defp evidence_of(d, job, index, c, claim_id) do
-    claim = d.claims.get(d.scope, claim_id)
+  # A repetition keeps its own.
+  defp evidence_of(d, job, index, c, claim_id, as) do
+    {excerpts, nth} =
+      case as do
+        :proposal ->
+          claim = d.claims.get(d.scope, claim_id)
+          {[claim && claim.source[:excerpt], c.excerpt], 0}
+
+        {:repetition, nth} ->
+          {[c.excerpt], nth}
+      end
 
     {excerpt, covered} =
-      [claim && claim.source[:excerpt], c.excerpt]
+      excerpts
       |> Enum.filter(&is_binary/1)
       |> Enum.find_value({nil, []}, fn excerpt ->
-        case covered(job.segments, index, excerpt) do
+        case covered(job.segments, index, excerpt, nth) do
           [] -> nil
           found -> {excerpt, found}
         end
@@ -946,8 +1121,8 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   # (beyond its last one they are parts of the next segment); none when it is not there. Text and
   # Markdown have one part and no next one. With pages the excerpt may run into the next segment, but
   # must start in this one: what is only before or only after belongs to its neighbours. The first
-  # place counts.
-  defp covered(segments, index, excerpt) do
+  # place counts; a repetition takes the `nth` one after it, when there is one.
+  defp covered(segments, index, excerpt, nth \\ 0) do
     seg = Enum.at(segments, index)
 
     following =
@@ -961,9 +1136,18 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     needle = normalize(excerpt)
     limit = own |> length() |> then(&Enum.take(texts, &1)) |> Enum.join(" ") |> byte_size()
 
-    case needle != "" && :binary.match(Enum.join(texts, " "), needle) do
-      {start, length} when start < limit -> overlapping(texts, start, start + length)
-      _ -> []
+    places =
+      if needle == "",
+        do: [],
+        else:
+          texts
+          |> Enum.join(" ")
+          |> :binary.matches(needle)
+          |> Enum.filter(fn {start, _} -> start < limit end)
+
+    case Enum.at(places, nth) || List.first(places) do
+      {start, length} -> overlapping(texts, start, start + length)
+      nil -> []
     end
   end
 
@@ -1038,7 +1222,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
       ev =
         Context.emit(ctx, tx, "ImportCompleted", "import:#{job.id}", job.area, %{
-          counts: job.counts
+          counts: Map.delete(job.counts, :joined)
         })
 
       k = job.counts
@@ -1048,12 +1232,22 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
           "#{k.deviated} moved to another area), #{k.duplicates} duplicate(s) skipped, #{k.dropped} dropped." <>
           empty_pages(k)
 
+      # first, so that a sender who also owns an area gets the whole of it
+      Context.notify(ctx, tx, job.actor, ev, summary <> joined(d, ctx.actor, job))
       for a <- areas, do: Context.notify(ctx, tx, Context.must_area(d, a).owner, ev, summary)
-      Context.notify(ctx, tx, job.actor, ev, summary)
     end)
 
     done
   end
+
+  # An owner may not be able to read the document: how often it repeats itself is not theirs to know.
+  defp joined(d, actor, %{counts: %{joined: n}} = job) do
+    if is_nil(job.document_id) or Source.readable?(d, actor, job.document_id),
+      do: " #{n} repetition(s) joined to an earlier proposal of this document.",
+      else: ""
+  end
+
+  defp joined(_d, _actor, _job), do: ""
 
   defp empty_pages(%{pages_without_text: pages}),
     do: " Pages without text, not read: #{Enum.join(pages, ", ")}."
