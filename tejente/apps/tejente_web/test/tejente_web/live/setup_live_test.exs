@@ -146,6 +146,21 @@ defmodule TejenteWeb.SetupLiveTest do
     refute disabled?(view)
   end
 
+  test "ON5 an https public address is correct", %{conn: conn} do
+    original = Application.get_env(:tejente_web, TejenteWeb.Endpoint)
+    change = &TejenteWeb.Endpoint.config_change([{TejenteWeb.Endpoint, &1}], [])
+    on_exit(fn -> change.(original) end)
+
+    change.(Keyword.put(original, :url, scheme: "https", host: "tejente.example.com", port: 443))
+
+    view = setup_page(conn)
+
+    assert status(view, "url") == "ok"
+    assert row(view, "url") =~ "https://tejente.example.com, con conexión segura."
+    assert status(view, "mail") == "ok"
+    assert row(view, "mail") =~ "Configurado."
+  end
+
   test "ON7 Check again repeats the checks, and Continue leads to the networks", %{conn: conn} do
     view = setup_page(conn, llm: :rejected_key)
     assert disabled?(view)
