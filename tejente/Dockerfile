@@ -44,8 +44,10 @@ RUN mix compile && mix assets.deploy && mix release
 FROM ${RUNTIME_IMAGE}
 
 # curl: the health check of the orchestrator
+# poppler-utils: `ingest` reads PDFs with pdftotext and pdfinfo (ADR-099), limited by prlimit (util-linux)
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl libstdc++6 libncurses6 ca-certificates curl \
+       poppler-utils util-linux \
   && rm -rf /var/lib/apt/lists/*
 
 ENV LANG=C.UTF-8 PORT=4000 TEJENTE_VAULT_DIR=/data/vault

@@ -58,6 +58,10 @@ jobs:
           echo "TEJENTE_DB_MAX_CONNECTIONS=$max" >> "$GITHUB_ENV"
           TEJENTE_DB_MAX_CONNECTIONS="$max" elixir -r apps/tejente_shared/lib/tejente/shared/pool_budget.ex scripts/test_partitions.exs
 
+      # ADR-099: the tests run pdftotext and pdfinfo; without them they fail
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+
       - run: mix deps.get
       - run: mix format --check-formatted
       - run: mix compile --force --warnings-as-errors
@@ -130,6 +134,9 @@ jobs:
           echo "TEJENTE_DB_MAX_CONNECTIONS=$max" >> "$GITHUB_ENV"
           TEJENTE_DB_MAX_CONNECTIONS="$max" elixir -r apps/tejente_shared/lib/tejente/shared/pool_budget.ex \
             scripts/test_partitions.exs ${{ strategy.job-total }}
+
+      - name: Install poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
 
       - run: mix deps.get
       - name: Create and migrate the test database
