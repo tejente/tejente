@@ -160,4 +160,73 @@ defmodule Tejente.Knowledge.SettingsTest do
                {:error, "TEJENTE_INGEST_MAX_PAGES must be a positive whole number"}
     end
   end
+
+  @s3 %{
+    "TEJENTE_VAULT_BACKEND" => "s3",
+    "TEJENTE_S3_ENDPOINT" => "http://localhost:8333",
+    "TEJENTE_S3_BUCKET" => "tejente-vault",
+    "TEJENTE_S3_REGION" => "us-east-1",
+    "TEJENTE_S3_ACCESS_KEY" => "access-key-value",
+    "TEJENTE_S3_SECRET_KEY" => "secret-key-value"
+  }
+
+  test "AD7 the vault is on disk unless said otherwise, and the S3 variables are then ignored" do
+    assert read!().s3 == nil
+    assert read!(%{"TEJENTE_VAULT_BACKEND" => ""}).s3 == nil
+    assert read!(%{"TEJENTE_VAULT_BACKEND" => "disk", "TEJENTE_S3_ENDPOINT" => "nonsense"}).s3 == nil
+  end
+
+  test "AD7 reads the S3 vault, with path-style addressing and no prefix unless said" do
+    assert %{
+             endpoint: "http://localhost:8333",
+             bucket: "tejente-vault",
+             region: "us-east-1",
+             access_key: "access-key-value",
+             secret_key: "secret-key-value",
+             prefix: "",
+             path_style: true
+           } = read!(@s3).s3
+
+    assert %{prefix: "files/prod", path_style: false, endpoint: "https://s3.example.com"} =
+             read!(
+               Map.merge(@s3, %{
+                 "TEJENTE_S3_ENDPOINT" => "https://s3.example.com/",
+                 "TEJENTE_S3_PREFIX" => "/files/prod/",
+                 "TEJENTE_S3_PATH_STYLE" => "false"
+               })
+             ).s3
+
+    # parts of uploads stay on local disk, so the directory and the key are still required
+    assert error(Map.delete(@s3, "TEJENTE_VAULT_DIR") |> Map.put("TEJENTE_VAULT_DIR", "")) =~
+             "TEJENTE_VAULT_DIR"
+  end
+
+  test "AD7 an incomplete or unknown S3 value stops the start naming the variable" do
+    for name <- ~w(TEJENTE_S3_ENDPOINT TEJENTE_S3_BUCKET TEJENTE_S3_REGION TEJENTE_S3_ACCESS_KEY
+                   TEJENTE_S3_SECRET_KEY) do
+      assert error(Map.put(@s3, name, "")) =~ name
+    end
+
+    for {name, value} <- [
+          {"TEJENTE_VAULT_BACKEND", "minio"},
+          {"TEJENTE_S3_ENDPOINT", "localhost:8333"},
+          {"TEJENTE_S3_ENDPOINT", "http://user:hidden-password@localhost:8333"},
+          {"TEJENTE_S3_ENDPOINT", "http://localhost:8333/some/path"},
+          {"TEJENTE_S3_BUCKET", "Not A Bucket"},
+          {"TEJENTE_S3_PREFIX", "a/../b"},
+          {"TEJENTE_S3_PATH_STYLE", "maybe"}
+        ] do
+      message = error(Map.put(@s3, name, value))
+      assert message =~ name
+      refute message =~ "hidden-password"
+      refute message =~ "secret-key-value"
+    end
+  end
+
+  test "AD7 the credentials do not show when the settings are inspected" do
+    shown = inspect(read!(@s3), limit: :infinity, printable_limit: :infinity)
+    refute shown =~ "secret-key-value"
+    refute shown =~ "access-key-value"
+    assert shown =~ "tejente-vault"
+  end
 end

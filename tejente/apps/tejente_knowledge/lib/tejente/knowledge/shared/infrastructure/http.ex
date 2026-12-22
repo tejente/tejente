@@ -17,7 +17,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Http do
       timeout: timeout,
       connect_timeout: min(timeout, 10_000),
       autoredirect: false,
-      ssl: ssl()
+      ssl: ssl_options()
     ]
 
     case :httpc.request(:post, request, http_opts, body_format: :binary) do
@@ -26,7 +26,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Http do
     end
   end
 
-  defp ssl do
+  @doc "The TLS options of every request of the core: the server's certificate verified against the system."
+  @spec ssl_options() :: keyword()
+  def ssl_options do
     [
       verify: :verify_peer,
       cacerts: :public_key.cacerts_get(),
