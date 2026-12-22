@@ -383,6 +383,42 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   defp split(<<sealed::binary-size(@block + @tag), rest::binary>>, index, last),
     do: [{index, sealed} | split(rest, index + 1, last)]
 
+  @doc """
+  Whether the object of `record` opens with the content of `ref`: read back from the bucket, a few blocks at a
+  time, and compared by its sha256 (AD10, AD13).
+  """
+  @spec verify(Scope.t(), String.t(), map()) :: :ok | {:error, term()}
+  def verify(scope, "vault_" <> hash = ref, record) do
+    digest =
+      scope
+      |> checked_content(ref, record)
+      |> Enum.reduce(:crypto.hash_init(:sha256), &:crypto.hash_update(&2, &1))
+      |> :crypto.hash_final()
+
+    if Base.encode16(digest, case: :lower) == hash, do: :ok, else: {:error, :cannot_open}
+  rescue
+    _ -> {:error, :cannot_open}
+  catch
+    {:unavailable, reason} -> {:error, reason}
+  end
+
+  defp checked_content(scope, ref, %{format: @blocks} = record),
+    do: stream(scope, ref, record, &throw({:unavailable, &1}))
+
+  defp checked_content(scope, ref, record) do
+    case S3.get(config(), record.object_key) do
+      {:ok, 200, _, sealed} -> [VaultSeal.open(sealed, file_key(scope, ref, record), ref)]
+      {:error, reason} -> throw({:unavailable, reason})
+    end
+  end
+
+  @doc "A name for a new object of the network, which says nothing of what it holds."
+  @spec new_object_key(Scope.t()) :: String.t()
+  def new_object_key(scope) do
+    name = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+    Path.join(Enum.reject([config().prefix, scope.network_id, name], &(&1 == "")))
+  end
+
   @impl true
   def exists?(scope, ref), do: find(scope, ref) != nil
 
@@ -622,11 +658,6 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
     wrapped = VaultSeal.seal(key, network_key(scope), ref)
 
     {%{object_key: new_object_key(scope), wrapped_key: wrapped}, key}
-  end
-
-  defp new_object_key(scope) do
-    name = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
-    Path.join(Enum.reject([config().prefix, scope.network_id, name], &(&1 == "")))
   end
 
   defp scratch_dir,

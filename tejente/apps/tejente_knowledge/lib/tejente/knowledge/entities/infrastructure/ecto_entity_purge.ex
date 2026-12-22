@@ -34,6 +34,7 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
        "requested secrets: the subject is what the requester typed, as the title of a work, and the content is encrypted"},
     "secret_audit" =>
       {:none, "who sent and collected which secret: the sender's own subject, no claim text"},
+    "vault_shredded" => {:none, "refs of files shredded on S3: a hash, no text"},
     "vault_deletions" => {:none, "names of objects to be removed from S3: no text"},
     "vault_uploads" => {:none, "uploads with parts being sent: ids and a time, no text"},
     "vault_parts" => {:none, "where the parts of uploads are in S3: names and sizes, no text"},
