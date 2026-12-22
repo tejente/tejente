@@ -37,7 +37,7 @@ One compose file runs Tejente on a server: application, database and HTTPS, with
 - [x] `tejente/deploy/Caddyfile` with the site address from `.env`.
 - [x] `tejente/deploy/.env.example` with every variable the compose needs, saying which must never change after the first start.
 - [x] A local trial on `http://localhost` without a domain.
-- [ ] A smoke script that starts the compose from scratch with a locally built image, waits for health, signs in as the administrator and removes everything, run in CI.
+- [x] A smoke script that starts the compose from scratch with a locally built image, waits for health, signs in as the administrator and removes everything, run in CI.
 
 ### Fuera
 
@@ -68,7 +68,7 @@ Proposed by the planner and not objected (correct if wrong):
 
 ## Criterios de aceptación
 
-- [ ] From an empty state the smoke script ends with the administrator signed in — the script in CI.
+- [x] From an empty state the smoke script ends with the administrator signed in — the script in CI.
 - [x] Only ports 80 and 443 are published — a check of the script.
 - [x] Recreating the containers keeps data and vault — a check of the script.
 - [x] A missing required variable stops with its name — a check of the script.
