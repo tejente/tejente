@@ -119,3 +119,4 @@ By hand, on a disposable installation and never on a real network:
 - Start: 2026-12-22T23:58:33+01:00
 - Branch: sprint/sprint-096-onboarding-system-check
 - Executor, 2026-12-23: `verify-local.sh` (verify.sh without S3) all green in 194 s; S3 against a real server, the CI and the check by hand with a wrong OpenRouter key are not done.
+- Executor, 2026-12-23, review fix round 1. Known limits: a process killed in the middle of the vault probe can leave files in `_system_check`, removed by the next probe; the one-at-a-time lock and the shared check are per server.
