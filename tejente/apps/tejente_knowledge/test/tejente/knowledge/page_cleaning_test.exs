@@ -122,6 +122,12 @@ defmodule Tejente.Knowledge.PageCleaningTest do
     within([String.duplicate(String.duplicate("a", 99) <> "- ", 20_000)])
   end
 
+  @tag timeout: 120_000
+  test "EV15 millions of lines that end in a hyphen do not multiply the cost" do
+    within([String.duplicate("ab-\n", 5_000_000)])
+    within([String.duplicate("a-b c-d\n", 2_500_000)])
+  end
+
   @tag timeout: 30_000
   test "EV15 many empty pages and many short lines are cleaned in linear time" do
     within(List.duplicate("", 100_000) ++ [String.duplicate("a\n\n", 200_000)])

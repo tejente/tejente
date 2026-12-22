@@ -16,6 +16,7 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
   It runs in the server, on text a stranger may have made to be slow: every step is linear in the size of
   the text. Patterns that can backtrack only see bounded pieces, so a line of more than #{500} characters is
   never a header or footer, and a word of more than about #{100} is not taken as a compound or a cut word.
+  Only the first #{100_000} lines ending in a hyphen, and as many with one inside, are looked at.
   """
 
   @conjunctions ~w(and or nor y o e u und oder et ou)
@@ -25,15 +26,20 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
   @word_bytes 200
   # a line that grows by joining words is left there
   @joined_bytes 2000
+  # lines ending in a hyphen looked at in a file: far more than a book of the page limit has
+  @max_cuts 100_000
 
   @spec clean([String.t()]) :: [String.t()]
   def clean(pages) do
     pages = pages |> Enum.map(&lines/1) |> strip_furniture()
     compounds = compounds(pages)
 
-    Enum.map(pages, fn page ->
-      page |> join_hyphens(compounds) |> Enum.join("\n") |> tidy()
+    pages
+    |> Enum.map_reduce(@max_cuts, fn page, left ->
+      {page, left} = join_hyphens(page, compounds, left, [])
+      {page |> Enum.join("\n") |> tidy(), left}
     end)
+    |> elem(0)
   end
 
   defp lines(page) do
@@ -135,11 +141,12 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
 
   # ── hyphens ──────────────────────────────────────────────────────────────────────────────────
 
-  # The words written with a hyphen inside a line.
+  # The words written with a hyphen inside a line, of the first such lines of the file.
   defp compounds(pages) do
-    for page <- pages,
-        line <- page,
-        String.contains?(line, ["-", "‐"]),
+    lines =
+      pages |> Stream.concat() |> Stream.filter(&inner_hyphen?/1) |> Stream.take(@max_cuts)
+
+    for line <- lines,
         token <- words(String.replace(line, @soft, "")),
         byte_size(token) <= @word_bytes,
         word = String.replace(token, ~r/\A[-‐]/u, ""),
@@ -148,16 +155,31 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
         do: normalize(word)
   end
 
+  # A hyphen before the last byte: one that only ends the line is inside no word.
+  defp inner_hyphen?(""), do: false
+
+  defp inner_hyphen?(line),
+    do: :binary.match(line, ["-", "‐"], scope: {0, byte_size(line) - 1}) != :nomatch
+
   # Runs of letters and single hyphens.
   defp words(line), do: String.split(line, ~r/[^\p{L}\-‐]+|[-‐]{2,}/u, trim: true)
 
   defp normalize(word), do: word |> String.downcase() |> String.replace("‐", "-")
 
-  defp join_hyphens([], _compounds), do: []
+  # `{lines, cuts still to look at}`; `done` has the lines behind, last first.
+  defp join_hyphens([], _compounds, left, done), do: {Enum.reverse(done), left}
 
-  defp join_hyphens([line | rest], compounds) do
-    with {kind, before, first} <- cut_word(line),
-         {blank, [next | tail]} when length(blank) <= 1 <- Enum.split_while(rest, &(&1 == "")),
+  defp join_hyphens(lines, _compounds, 0, done), do: {Enum.reverse(done, lines), 0}
+
+  defp join_hyphens([line | rest], compounds, left, done) do
+    case cut_word(line) do
+      nil -> join_hyphens(rest, compounds, left, [line | done])
+      cut -> join_next(cut, line, rest, compounds, left - 1, done)
+    end
+  end
+
+  defp join_next({kind, before, first}, line, rest, compounds, left, done) do
+    with {blank, [next | tail]} when length(blank) <= 1 <- Enum.split_while(rest, &(&1 == "")),
          {indent, second, after_word} <- opening_word(next, kind) do
       # what the word was followed by (a comma, a full stop) goes with it
       [_, punctuation, remainder] = Regex.run(~r/\A([^\s]*)\s*(.*)\z/us, after_word)
@@ -165,16 +187,17 @@ defmodule Tejente.Knowledge.Shared.Domain.PageCleaning do
 
       cond do
         remainder != "" ->
-          [joined | join_hyphens(blank ++ [indent <> remainder | tail], compounds)]
+          lines = blank ++ [indent <> remainder | tail]
+          join_hyphens(lines, compounds, left, [joined | done])
 
         byte_size(joined) <= @joined_bytes ->
-          join_hyphens([joined | tail], compounds)
+          join_hyphens([joined | tail], compounds, left, done)
 
         true ->
-          [joined | join_hyphens(tail, compounds)]
+          join_hyphens(tail, compounds, left, [joined | done])
       end
     else
-      _ -> [line | join_hyphens(rest, compounds)]
+      _ -> join_hyphens(rest, compounds, left, [line | done])
     end
   end
 

@@ -273,24 +273,33 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp packed(title, part),
     do: Context.compact(%{title: title, text: part.text, parts: [part]})
 
+  # Linear in the size of the text: the length of the segment being filled is kept, not measured again
+  # for every paragraph, and the segments are collected backwards.
   defp segment_section(s, max, cut) do
-    {out, current} =
+    {out, current, _length} =
       s.text
       |> String.split(~r/\n\s*\n/)
       |> Enum.flat_map(cut)
-      |> Enum.reduce({[], ""}, &add_piece(&1, &2, s, max))
+      |> Enum.reduce({[], "", 0}, &add_piece(&1, &2, s, max))
 
-    {out, _} = push(out, current, s)
-    out
+    out |> push(current, s) |> Enum.reverse()
   end
 
-  defp add_piece(piece, {out, current}, s, max) do
-    {out, current} =
-      if current != "" and String.length(current) + String.length(piece) + 2 > max,
-        do: push(out, current, s),
-        else: {out, current}
+  defp add_piece(piece, {out, current, length}, s, max) do
+    added = String.length(piece)
 
-    {out, if(current == "", do: piece, else: current <> "\n\n" <> piece)}
+    cond do
+      current == "" ->
+        {out, piece, added}
+
+      length + added + 2 > max ->
+        {push(out, current, s), piece, added}
+
+      true ->
+        # a "\r" left at the end makes one character with the "\n" after it
+        separator = if String.ends_with?(current, "\r"), do: 1, else: 2
+        {out, current <> "\n\n" <> piece, length + separator + added}
+    end
   end
 
   defp pieces("", _max), do: []
@@ -301,32 +310,62 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp word_pieces("", _max), do: []
 
   defp word_pieces(text, max) do
-    case String.split_at(text, max) do
+    case split_at_start(text, max, max * 8) do
       {all, ""} ->
         [all]
 
       {head, tail} ->
-        {piece, rest} = cut_at_word(head, tail)
+        piece = cut_at_word(head, tail)
+        # what follows the piece is taken from the text, never copied: `piece` starts it
+        taken = byte_size(piece)
+        rest = binary_part(text, taken, byte_size(text) - taken)
         [String.trim_trailing(piece) | word_pieces(String.trim_leading(rest), max)]
     end
   end
 
-  # `head` and `tail` as split at the limit; a word the limit falls in moves to the rest, unless the
-  # piece is that single word.
-  defp cut_at_word(head, tail) do
-    with false <- Regex.match?(~r/\A\s/u, tail) or Regex.match?(~r/\s\z/u, head),
-         [_, piece, word] <- Regex.run(~r/\A(.*\s)(\S*)\z/us, head),
-         false <- String.trim(piece) == "" do
-      {piece, word <> tail}
+  # `String.split_at/2` costs as much as what it is given, however early it cuts: it is shown the start of
+  # the text only, more of it while the characters there are long.
+  defp split_at_start(text, max, bytes) when byte_size(text) <= bytes,
+    do: String.split_at(text, max)
+
+  defp split_at_start(text, max, bytes) do
+    {head, rest} = String.split_at(binary_part(text, 0, whole_chars(text, bytes)), max)
+
+    # near the end of what was shown the last character could be cut short
+    if byte_size(rest) > 64 do
+      taken = byte_size(head)
+      {head, binary_part(text, taken, byte_size(text) - taken)}
     else
-      _ -> {head, tail}
+      split_at_start(text, max, bytes * 2)
     end
   end
 
+  # The most bytes up to `bytes` that end between two code points.
+  defp whole_chars(text, bytes) do
+    if :binary.at(text, bytes) in 0x80..0xBF, do: whole_chars(text, bytes - 1), else: bytes
+  end
+
+  # The piece of a text split at the limit into `head` and `tail`: a word the limit falls in is left for
+  # the rest, unless the piece is that single word.
+  defp cut_at_word(head, tail) do
+    with false <- starts_blank?(tail) or Regex.match?(~r/\s\z/u, head),
+         [_, piece, _word] <- Regex.run(~r/\A(.*\s)(\S*)\z/us, head),
+         false <- String.trim(piece) == "" do
+      piece
+    else
+      _ -> head
+    end
+  end
+
+  # Only the first character is shown to the pattern: a Unicode pattern checks the whole of what it is
+  # given, and the rest of a long text is long.
+  defp starts_blank?(<<first::utf8, _::binary>>), do: Regex.match?(~r/\A\s/u, <<first::utf8>>)
+  defp starts_blank?(_tail), do: false
+
   defp push(out, current, s) do
     case String.trim(current) do
-      "" -> {out, ""}
-      text -> {out ++ [Context.compact(%{title: s[:title], text: text})], ""}
+      "" -> out
+      text -> [Context.compact(%{title: s[:title], text: text}) | out]
     end
   end
 
@@ -891,7 +930,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp first_words(text) do
     case String.split_at(text, @context_chars) do
       {all, ""} -> all
-      {head, tail} -> head |> cut_at_word(tail) |> elem(0) |> String.trim_trailing()
+      {head, tail} -> head |> cut_at_word(tail) |> String.trim_trailing()
     end
   end
 
