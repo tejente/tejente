@@ -481,21 +481,30 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   end
 
   @impl true
-  def link(tx, claim_id, fragment_id) do
+  def link(tx, claim_id, fragment_id, excerpt \\ nil) do
     Env.update_db(tx, fn db ->
-      %{db | fragment_links: Enum.uniq(db.fragment_links ++ [{claim_id, fragment_id}])}
+      link = {claim_id, fragment_id, excerpt}
+
+      if Enum.any?(db.fragment_links, &match?({^claim_id, ^fragment_id, _}, &1)),
+        do: db,
+        else: %{db | fragment_links: db.fragment_links ++ [link]}
     end)
   end
 
   @impl true
+  def excerpts(r, claim_id) do
+    for {c, f, excerpt} <- Env.db(r).fragment_links, c == claim_id, into: %{}, do: {f, excerpt}
+  end
+
+  @impl true
   def linked(r, claim_id) do
-    ids = for {c, f} <- Env.db(r).fragment_links, c == claim_id, do: f
+    ids = for {c, f, _} <- Env.db(r).fragment_links, c == claim_id, do: f
     get_many(r, ids)
   end
 
   @impl true
   def claims_of(r, fragment_ids) do
-    for {c, f} <- Enum.sort(Env.db(r).fragment_links), f in fragment_ids, reduce: %{} do
+    for {c, f, _} <- Enum.sort(Env.db(r).fragment_links), f in fragment_ids, reduce: %{} do
       acc -> Map.update(acc, f, [c], &(&1 ++ [c]))
     end
   end
@@ -506,7 +515,7 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
 
     Env.update_db(tx, fn db ->
       ids = MapSet.new(removed, & &1.id)
-      links = Enum.reject(db.fragment_links, fn {_claim, f} -> f in ids end)
+      links = Enum.reject(db.fragment_links, fn {_claim, f, _} -> f in ids end)
 
       %{
         db
@@ -1445,7 +1454,7 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
             VectorIndex.drop_rows(db.vectors, &indexed?(&1, &2, claims ++ predicted ++ asked)),
           lexical:
             VectorIndex.drop_rows(db.lexical, &indexed?(&1, &2, claims ++ predicted ++ asked)),
-          fragment_links: Enum.reject(db.fragment_links, fn {claim, _} -> claim in claims end),
+          fragment_links: Enum.reject(db.fragment_links, fn {claim, _, _} -> claim in claims end),
           edges: Enum.reject(db.edges, &(&1.from in claims or &1.to in claims)),
           # only who follows the claim: the `claim` column of the table
           subscriptions: reject_map(db.subscriptions, &(&1.target[:claim] in claims)),

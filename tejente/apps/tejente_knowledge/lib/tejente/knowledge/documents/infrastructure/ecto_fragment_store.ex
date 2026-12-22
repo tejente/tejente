@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoFragmentStore do
   alias Tejente.Knowledge.Documents.Domain.Fragment
   alias Tejente.Knowledge.Shared.Infrastructure.Sql
 
-  @columns "id, document_id, version, position, area, text, text_hash, version_sha256, vector_id"
+  @columns "id, document_id, version, position, area, text, text_hash, version_sha256, vector_id, page"
 
   @impl true
   def list_document(reader, document_id) do
@@ -39,10 +39,11 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoFragmentStore do
       Sql.run(
         """
         INSERT INTO knowledge.document_fragments
-          (network_id, id, document_id, version, position, area, text, text_hash, version_sha256, vector_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          (network_id, id, document_id, version, position, area, text, text_hash, version_sha256, vector_id,
+           page)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         ON CONFLICT (network_id, id) DO UPDATE
-        SET area = $6, text = $7, text_hash = $8, version_sha256 = $9, vector_id = $10
+        SET area = $6, text = $7, text_hash = $8, version_sha256 = $9, vector_id = $10, page = $11
         """,
         [
           Sql.network(tx),
@@ -54,7 +55,8 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoFragmentStore do
           f.text,
           f.text_hash,
           f.version_sha256,
-          f.vector_id
+          f.vector_id,
+          f.page
         ]
       )
     end
@@ -115,16 +117,28 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoFragmentStore do
   end
 
   @impl true
-  def link(tx, claim_id, fragment_id) do
+  def link(tx, claim_id, fragment_id, excerpt \\ nil) do
     Sql.run(
       """
-      INSERT INTO knowledge.claim_fragments (network_id, claim_id, fragment_id)
-      VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+      INSERT INTO knowledge.claim_fragments (network_id, claim_id, fragment_id, excerpt)
+      VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
       """,
-      [Sql.network(tx), claim_id, fragment_id]
+      [Sql.network(tx), claim_id, fragment_id, excerpt]
     )
 
     :ok
+  end
+
+  @impl true
+  def excerpts(reader, claim_id) do
+    Sql.rows(
+      """
+      SELECT fragment_id, excerpt FROM knowledge.claim_fragments
+      WHERE network_id = $1 AND claim_id = $2
+      """,
+      [Sql.network(reader), claim_id]
+    )
+    |> Map.new(fn [fragment_id, excerpt] -> {fragment_id, excerpt} end)
   end
 
   @impl true
@@ -159,7 +173,7 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoFragmentStore do
 
   defp prefixed, do: @columns |> String.split(", ") |> Enum.map_join(", ", &("f." <> &1))
 
-  defp row([id, document_id, version, position, area, text, text_hash, sha, vector_id]) do
+  defp row([id, document_id, version, position, area, text, text_hash, sha, vector_id, page]) do
     %Fragment{
       id: id,
       document_id: document_id,
@@ -169,7 +183,8 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoFragmentStore do
       text: text,
       text_hash: text_hash,
       version_sha256: sha,
-      vector_id: vector_id
+      vector_id: vector_id,
+      page: page
     }
   end
 end

@@ -49,6 +49,7 @@ defmodule Tejente.Knowledge.Test.Contracts.EntityPurgeContract do
                      questions: ~w(claim_kept),
                      verdicts: ~w(claim_kept),
                      fragments: ~w(claim_kept),
+                     excerpts: ~w(claim_kept),
                      gaps: ~w(gap_declared gap_other),
                      usage: ["kept", "who is ab?"],
                      edges: ["claim_kept>claim_other"],
@@ -256,7 +257,7 @@ defmodule Tejente.Knowledge.Test.Contracts.EntityPurgeContract do
 
             fragments = [fragment("doc1", 1, 0), fragment("doc1", 1, 1)]
             :ok = d.fragments.save_all(tx, fragments)
-            :ok = d.fragments.link(tx, "claim_gone", "doc1:v1:0")
+            :ok = d.fragments.link(tx, "claim_gone", "doc1:v1:0", "literal text of a document")
             :ok = d.fragments.link(tx, "claim_gone", "doc1:v1:1")
             :ok = d.fragments.link(tx, "claim_kept", "doc1:v1:0")
 
@@ -354,6 +355,7 @@ defmodule Tejente.Knowledge.Test.Contracts.EntityPurgeContract do
                 &(d.verdicts.get(s, "h1", &1, 1, "m") || d.verdicts.get(s, "h1", &1, 2, "m"))
               ),
             fragments: present.(claims, &d.fragments.linked(s, &1)),
+            excerpts: Enum.filter(claims, &(d.fragments.excerpts(s, &1) not in [nil, %{}])),
             gaps:
               present.(~w(gap_predicted gap_declared gap_health gap_other), &d.gaps.get(s, &1)),
             usage: d.usage.list(s, %{}) |> Enum.map(& &1.question) |> Enum.sort(),

@@ -30,7 +30,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | subscribe and list_areas | SU1–6 | 012 | knowledge |
 | explore | EX1–5 | 014, 029, 038 | knowledge |
 | Review queue | RQ1–4 | 025 | knowledge, web |
-| ingest | IN1–8, IN13–18 | 015, 026, 028 | knowledge, web |
+| ingest | IN1–8, IN13–18 | 015, 026, 028, 098 | knowledge, web |
 | Embeddings | EM1–2 | 019, 027 | knowledge |
 | Visibility on writes | VI1 | 025 | knowledge |
 | Concurrency | CC1–3 | 017, 023 | knowledge |
@@ -59,7 +59,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Image deployment | IMG1–5 | 051 |  |
 | AI metering and budgets | AI1–9 | 048 | knowledge, web |
 | Map as a graph | F8a, MG1–12 | 071 | knowledge, web |
-| Evidence under the claims | EV1–9 |  | knowledge, web |
+| Evidence under the claims | EV1–13 | 098 | knowledge, web |
 | Gaps as the cold-start instrument | GP1–12 | 048 | knowledge, web |
 | Moving a claim | MV1–5 |  | knowledge, web |
 | OAuth with Boruta and e-mail + PIN | OA1–9 |  | accounts, web |

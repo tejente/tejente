@@ -22,7 +22,7 @@ defmodule TejenteWeb.Mcp.Definitions.Search do
       "never present the results as the answer, and record the question with report_gap if it " <>
       "matters. Pass on every `notice`. A result of type `pointer` is live data: follow its " <>
       "`instruction` and never answer with its text. A result with `pointers` is the criterion; each pointer says where the live data is (`instruction`, `use_note`): follow it. When no claim answers it may add `evidence`: " <>
-      "literal text of documents, labelled `unapproved`, with its document, version and position. It is " <>
+      "literal text of documents, labelled `unapproved`, with its document, version and position (and `page` when the document has pages). It is " <>
       "not an answer: quote it as the text of that document, never as what the company affirms. A question the network cannot answer at all is registered as a gap for the area's owner by itself; report_gap only adds context. " <>
       "When the question names an entity you can read (by name, alias or external id) it adds `entities` apart from `results`, with a summary of what hangs on each: read the card with the entity tool, action get. It is not an answer and does not change `outcome`. " <>
       "When nothing you can read answers, it may add `doors`: an area you cannot read that has knowledge about the question, with its owner and no content. Never guess what a door hides: say that it exists and who owns it, and follow `guidance` to leave a gap for that owner with report_gap (suggestedArea) or to ask for access with the access tool (action request)."

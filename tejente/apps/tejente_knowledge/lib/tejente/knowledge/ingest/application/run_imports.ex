@@ -157,14 +157,56 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     end
   end
 
-  @doc "Sections split at paragraph boundaries, each piece at most `max` characters."
-  def segment(sections, max), do: Enum.flat_map(sections, &segment_section(&1, max))
+  @doc """
+  Sections split at paragraph boundaries, each piece at most `max` characters. When the reader gives
+  pages, consecutive short pages share a piece, and each piece says which text is of which page in
+  `parts` (EV10, ADR-098).
+  """
+  def segment(sections, max) do
+    if Enum.any?(sections, & &1[:page]),
+      do: segment_pages(sections, max),
+      else: Enum.flat_map(sections, &segment_section(&1, max, fn p -> pieces(p, max) end))
+  end
 
-  defp segment_section(s, max) do
+  # A page is cut as a section is, but never inside a word, so that an excerpt that runs from one
+  # piece into the next is still found. Then the pages are put together up to `max`; a part with a
+  # title of its own starts a new piece unless it is the title the piece already has.
+  defp segment_pages(sections, max) do
+    sections
+    |> Enum.flat_map(fn s ->
+      s
+      |> segment_section(max, &word_pieces(&1, max))
+      |> Enum.map(&{&1[:title], %{page: s[:page], text: &1.text}})
+    end)
+    |> Enum.reduce([], &pack(&1, &2, max))
+    |> Enum.reverse()
+  end
+
+  defp pack({title, part}, [current | done], max) do
+    if (title == nil or title == current[:title]) and
+         String.length(current.text) + String.length(part.text) + 2 <= max do
+      joined = %{
+        current
+        | text: current.text <> "\n\n" <> part.text,
+          parts: current.parts ++ [part]
+      }
+
+      [joined | done]
+    else
+      [packed(title, part), current | done]
+    end
+  end
+
+  defp pack({title, part}, [], _max), do: [packed(title, part)]
+
+  defp packed(title, part),
+    do: Context.compact(%{title: title, text: part.text, parts: [part]})
+
+  defp segment_section(s, max, cut) do
     {out, current} =
       s.text
       |> String.split(~r/\n\s*\n/)
-      |> Enum.flat_map(&pieces(&1, max))
+      |> Enum.flat_map(cut)
       |> Enum.reduce({[], ""}, &add_piece(&1, &2, s, max))
 
     {out, _} = push(out, current, s)
@@ -184,6 +226,31 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
   defp pieces(para, max),
     do: para |> String.graphemes() |> Enum.chunk_every(max) |> Enum.map(&Enum.join/1)
+
+  defp word_pieces("", _max), do: []
+
+  defp word_pieces(text, max) do
+    case String.split_at(text, max) do
+      {all, ""} ->
+        [all]
+
+      {head, tail} ->
+        {piece, rest} = cut_at_word(head, tail)
+        [String.trim_trailing(piece) | word_pieces(String.trim_leading(rest), max)]
+    end
+  end
+
+  # `head` and `tail` as split at the limit; a word the limit falls in moves to the rest, unless the
+  # piece is that single word.
+  defp cut_at_word(head, tail) do
+    with false <- Regex.match?(~r/\A\s/u, tail) or Regex.match?(~r/\s\z/u, head),
+         [_, piece, word] <- Regex.run(~r/\A(.*\s)(\S*)\z/us, head),
+         false <- String.trim(piece) == "" do
+      {piece, word <> tail}
+    else
+      _ -> {head, tail}
+    end
+  end
 
   defp push(out, current, s) do
     case String.trim(current) do
@@ -625,7 +692,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
     case Propose.run(d, job.actor, cmd, opts) do
       {:ok, r} ->
-        link_evidence(d, job, index, r)
+        link_evidence(d, job, index, c, r)
         r.status
 
       {:error, e} ->
@@ -633,22 +700,61 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     end
   end
 
-  # The claim keeps the way back to the text it was taken from (EV5): the fragment at the
-  # position of its segment. Without fragments (pre-extracted, or no evidence kept) it has none.
-  defp link_evidence(d, %{document_id: document_id, document_version: version} = job, index, %{
+  # The claim keeps the way back to the text it was taken from (EV5): the fragments its excerpt
+  # covers, or for text and Markdown the one at the position of its segment, with the excerpt.
+  # Without fragments (pre-extracted, or no evidence kept) it has none.
+  defp link_evidence(d, %{document_id: document_id, document_version: version} = job, index, c, %{
          claim_id: claim_id
        })
        when is_binary(document_id) and is_integer(version) and is_binary(claim_id) do
-    fragment_id = "#{document_id}:v#{version}:#{index}"
+    {positions, excerpt} = evidence_of(d, job, index, c, claim_id)
+    ids = Enum.map(positions, &"#{document_id}:v#{version}:#{&1}")
 
-    if d.fragments.get_many(d.scope, [fragment_id]) != [] do
-      d.uow.in_area(d.scope, job.area, &d.fragments.link(&1, claim_id, fragment_id))
+    case d.fragments.get_many(d.scope, ids) |> Enum.filter(&linkable?(job, &1)) do
+      [] ->
+        :ok
+
+      found ->
+        d.uow.in_area(d.scope, job.area, fn tx ->
+          Enum.each(found, &(:ok = d.fragments.link(tx, claim_id, &1.id, excerpt)))
+        end)
     end
 
     :ok
   end
 
-  defp link_evidence(_d, _job, _index, _result), do: :ok
+  defp link_evidence(_d, _job, _index, _c, _result), do: :ok
+
+  # A pre-extracted claim was not taken from a segment of this import: no excerpt is recorded, and it is
+  # not linked to a fragment that has a page, which would cite a page it may not be on (EV5).
+  defp linkable?(%{mode: :pre_extracted}, fragment), do: is_nil(fragment.page)
+  defp linkable?(_job, _fragment), do: true
+
+  defp evidence_of(_d, %{mode: :pre_extracted}, index, _c, _claim_id), do: {[index], nil}
+
+  # A segment that is run again may get another answer from the model while the proposal stays the
+  # one of the first run: the excerpt that counts is the one the claim keeps.
+  defp evidence_of(d, job, index, c, claim_id) do
+    claim = d.claims.get(d.scope, claim_id)
+
+    {excerpt, covered} =
+      [claim && claim.source[:excerpt], c.excerpt]
+      |> Enum.filter(&is_binary/1)
+      |> Enum.find_value({nil, []}, fn excerpt ->
+        case covered(job.segments, index, excerpt) do
+          [] -> nil
+          found -> {excerpt, found}
+        end
+      end)
+
+    before = Enum.take(job.segments, index)
+    offset = before |> Enum.map(&length(IndexFragments.parts(&1))) |> Enum.sum()
+
+    case Enum.at(job.segments, index) do
+      %{parts: _} -> {Enum.map(covered, &(&1 + offset)), excerpt}
+      _ -> {[offset], excerpt}
+    end
+  end
 
   # Each claim keeps its position in the call: the links it brings name others by it (L10).
   defp candidates(_d, %{mode: :pre_extracted} = job, _area, _index),
@@ -667,22 +773,95 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
     guide = d.guides.similar(d.scope, job.area, String.slice(seg.text, 0, 1000), 5)
 
-    extracted =
-      AskLlm.ask(d, ExtractClaims, %{
-        area: job.area,
-        other_areas: other_areas,
-        context: job.context,
-        title: seg[:title],
-        text: seg.text,
-        guide: guide,
-        questions: questions_mode(d.config[:questions_inline], job) == "inline"
-      }) || raise "The model could not extract segment #{index}"
+    input = %{
+      area: job.area,
+      other_areas: other_areas,
+      context: job.context,
+      title: seg[:title],
+      text: seg.text,
+      guide: guide,
+      questions: questions_mode(d.config[:questions_inline], job) == "inline"
+    }
 
-    # Deterministic check: the excerpt must appear literally in the segment.
-    haystack = normalize(seg.text)
-    literal = Enum.filter(extracted, &String.contains?(haystack, normalize(&1.excerpt)))
+    extracted =
+      AskLlm.ask(d, ExtractClaims, Map.merge(input, neighbours(job.segments, index))) ||
+        raise "The model could not extract segment #{index}"
+
+    # Deterministic check: the excerpt must appear literally in the segment (or, with pages, start in
+    # it and end in the next one).
+    literal = Enum.filter(extracted, &(covered(job.segments, index, &1.excerpt) != []))
     counts = %{job.counts | dropped: job.counts.dropped + length(extracted) - length(literal)}
     verify_if_protected(d, area, literal, counts)
+  end
+
+  # What a segment of a document with pages is read with (EV11): the last title, the end of the
+  # previous segment and the start of the next one. Nothing for text and Markdown.
+  @context_chars 500
+
+  defp neighbours(segments, index) do
+    case Enum.at(segments, index) do
+      %{parts: _} = seg ->
+        previous = if index > 0, do: Enum.at(segments, index - 1)
+        following = Enum.at(segments, index + 1)
+
+        Context.compact(%{
+          last_title: if(!seg[:title], do: last_title(Enum.take(segments, index))),
+          before: previous && last_words(previous.text),
+          after: following && first_words(following.text)
+        })
+
+      _ ->
+        %{}
+    end
+  end
+
+  defp last_title(segments), do: segments |> Enum.reverse() |> Enum.find_value(& &1[:title])
+
+  defp first_words(text) do
+    case String.split_at(text, @context_chars) do
+      {all, ""} -> all
+      {head, tail} -> head |> cut_at_word(tail) |> elem(0) |> String.trim_trailing()
+    end
+  end
+
+  # The end of a text, read backwards so that the same cut applies.
+  defp last_words(text),
+    do: text |> String.reverse() |> first_words() |> String.reverse()
+
+  # The parts of segment `index` the excerpt covers, as positions counted from its first part
+  # (beyond its last one they are parts of the next segment); none when it is not there. Text and
+  # Markdown have one part and no next one. With pages the excerpt may run into the next segment, but
+  # must start in this one: what is only before or only after belongs to its neighbours. The first
+  # place counts.
+  defp covered(segments, index, excerpt) do
+    seg = Enum.at(segments, index)
+
+    following =
+      case {seg, Enum.at(segments, index + 1)} do
+        {%{parts: _}, %{} = next} -> IndexFragments.parts(next)
+        _ -> []
+      end
+
+    own = IndexFragments.parts(seg)
+    texts = Enum.map(own ++ following, &normalize(&1.text))
+    needle = normalize(excerpt)
+    limit = own |> length() |> then(&Enum.take(texts, &1)) |> Enum.join(" ") |> byte_size()
+
+    case needle != "" && :binary.match(Enum.join(texts, " "), needle) do
+      {start, length} when start < limit -> overlapping(texts, start, start + length)
+      _ -> []
+    end
+  end
+
+  defp overlapping(texts, from, to) do
+    texts
+    |> Enum.map_reduce(0, fn text, at ->
+      {{at, at + byte_size(text)}, at + byte_size(text) + 1}
+    end)
+    |> elem(0)
+    |> Enum.with_index()
+    |> Enum.filter(fn {{first, last}, _} -> first < to and from < last end)
+    |> Enum.map(&elem(&1, 1))
   end
 
   # Protected areas get a second opinion from the model; anything it does not confirm is dropped.

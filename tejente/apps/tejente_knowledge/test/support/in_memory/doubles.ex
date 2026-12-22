@@ -606,6 +606,31 @@ defmodule Tejente.Knowledge.Test.InMemory.PlainTextReader do
   end
 end
 
+defmodule Tejente.Knowledge.Test.InMemory.PagedReader do
+  @moduledoc """
+  A reader that gives pages (no real one does until PDFs): a form feed ends a page, a first line
+  starting with \"# \" titles it, and a blank page gives no section but keeps its number.
+  """
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
+
+  @impl true
+  def read(content, _media_type) do
+    sections =
+      for {page, number} <- content |> String.split("\f") |> Enum.with_index(1),
+          String.trim(page) != "",
+          do: section(String.trim(page), number)
+
+    {:ok, sections}
+  end
+
+  defp section("# " <> page, number) do
+    [title, text] = String.split(page, "\n", parts: 2)
+    %{title: title, page: number, text: String.trim(text)}
+  end
+
+  defp section(text, number), do: %{page: number, text: text}
+end
+
 defmodule Tejente.Knowledge.Test.InMemory.Fetcher do
   @moduledoc "Serves documents registered by the test."
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.SourceFetcher
