@@ -2,8 +2,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
   @moduledoc """
   Runs an external program on bytes that a stranger may have sent (ADR-099).
 
-  * The program is an absolute path given by the caller from the configuration; no shell is involved and
-    the arguments are a list. The only file name it gets is one made here.
+  * The program is an absolute path given by the caller from the configuration. It is started by a shell
+    with a fixed script (only to redirect the error output): the arguments are a list, passed by
+    position and never written into the script. The only file name it gets is one made here.
   * `env -i` empties its environment. It runs in a new folder (0700) that holds the input (0600); the
     folder is removed whatever happens.
   * The time and the output are limited here; the processor and the memory, on Linux, by `prlimit`
@@ -13,8 +14,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
     process that asked dies: a helper process, not the caller, owns the port and the folder.
   * What it writes to the error output is thrown away (`/dev/null`), so a warning never becomes text of a
     document nor reaches the log; a caller that reads only messages from it may ask for it
-    (`stderr: :merge`). A shell with a fixed script does it, and `env` empties again what it added: the
-    arguments are passed to it, never written into the script.
+    (`stderr: :merge`). `env` empties again what the shell added.
   """
 
   @env "/usr/bin/env"

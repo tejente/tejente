@@ -3065,8 +3065,8 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   password is ever given (so CVE-2026-107705, open in Debian, does not apply). A file that opens without a
   password is read even if it restricts copying.
 - **Isolation** (`ProgramRunner`), for every run:
-  - an absolute path from the configuration, found once when the node starts; no shell; arguments as a list; the
-    only file name is one the server makes;
+  - an absolute path from the configuration, found once when the node starts; started through a shell with a
+    fixed script, the arguments as a list passed by position; the only file name is one the server makes;
   - `env -i`, so no variable of the server reaches the program (only `LANG` and `TMPDIR`);
   - a folder 0700 with the input 0600, removed whatever happens; folders left by a stopped server are removed at
     start, only those with our name whose process is gone, never following a link;
