@@ -2,7 +2,7 @@
 id: SPRINT-085
 title: Ingest reads PDFs that carry text
 slug: ingest-reads-pdf-with-text
-status: running
+status: blocked
 priority: 44
 created_at: 2026-12-21
 depends_on: [SPRINT-084]
@@ -132,3 +132,4 @@ And: say in the PR whether the image was built. Do not start OrbStack or local D
 - Notes / blockers:
 - Start: 2026-12-22T03:28:46+01:00
 - Branch: sprint/sprint-085-ingest-reads-pdf-with-text
+- Blocked 2026-12-22T05:12:30+01:00: Fix rounds exhausted (2 of 2) with CI red on PR 32 at a44178c: page_cleaning_test.exs:118 'many hyphens are cleaned in linear time' took 23483 ms in the test job against 20000 (about 1 s on the development machine, growth linear there; cause of the difference unknown). Independent review: no blockers. Question: allow one more fix round?
