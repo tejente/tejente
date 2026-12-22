@@ -15,6 +15,8 @@ defmodule Tejente.Knowledge.S3VaultFaultsTest do
 
   alias Tejente.Knowledge.Test.{S3Server, S3Stub, VaultSuite}
 
+  import ExUnit.CaptureLog
+
   setup do
     {:ok, _} = Application.ensure_all_started(:inets)
     stub = S3Stub.start()
@@ -98,6 +100,66 @@ defmodule Tejente.Knowledge.S3VaultFaultsTest do
     refute inspect(reason) =~ "stub-secret"
     refute inspect(reason) =~ "stub-access"
     assert count("vault_files") == 0
+  end
+
+  # what `:httpc` exits with when its manager is down or slow: the call it was making, with the request
+  defp exiting(method, request, _options, _extra),
+    do: exit({:timeout, {GenServer, :call, [:httpc_manager, {method, request}, 5000]}})
+
+  defp raising(_method, request, _options, _extra),
+    do: raise("the client failed on #{inspect(request)}")
+
+  defp refute_credentials(text) do
+    refute text =~ "stub-access"
+    refute text =~ "stub-secret"
+    refute text =~ "AWS4-HMAC-SHA256"
+  end
+
+  test "AD7 an HTTP client that exits or raises is an error that names no credential", %{
+    stub: stub,
+    scope: scope
+  } do
+    for {client, name} <- [{&exiting/4, :client_exit}, {&raising/4, :client_error}] do
+      Application.put_env(:tejente_knowledge, S3Vault, s3: %{stub.config | request: client})
+
+      {result, log} =
+        with_log(fn ->
+          try do
+            S3Vault.put(scope, "x", meta())
+          catch
+            kind, reason -> {kind, Exception.format(kind, reason, __STACKTRACE__)}
+          end
+        end)
+
+      refute_credentials(inspect(result, limit: :infinity, printable_limit: :infinity))
+      refute_credentials(log)
+      assert result == {:error, {:transport, name}}
+    end
+
+    assert count("vault_files") == 0
+  end
+
+  test "AD7 the job logs what kind of failure it had, never the term" do
+    secret = "AWS4-HMAC-SHA256 Credential=stub-access, stub-secret"
+
+    for {run, named} <- [
+          {fn -> exit({:noproc, {GenServer, :call, [secret]}}) end, "exit"},
+          {fn -> raise ArgumentError, secret end, "ArgumentError"},
+          {fn -> throw(secret) end, "throw"}
+        ] do
+      log =
+        capture_log(fn ->
+          pid = start_supervised!({Cleaner, interval: 3_600_000, run: run})
+          send(pid, :run)
+          # answered once the run is over
+          _ = :sys.get_state(pid)
+          stop_supervised!(Cleaner)
+        end)
+
+      assert log =~ "removing the objects of the vault failed"
+      assert log =~ named
+      refute_credentials(log)
+    end
   end
 
   test "AD7 a file that cannot be fetched is nil whole and raises as a stream", %{

@@ -191,7 +191,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
       ssl: Http.ssl_options()
     ]
 
-    case :httpc.request(method, request, options, body_format: :binary) do
+    case send_request(config, method, request, options) do
       {:ok, {{_, status, _}, response_headers, response}} ->
         {:ok, status, Map.new(response_headers, fn {k, v} -> {to_string(k), to_string(v)} end),
          response}
@@ -199,6 +199,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3 do
       {:error, reason} ->
         {:error, transport(reason)}
     end
+  end
+
+  # the client can also exit (its manager is down or slow) or raise, and what it says then carries the
+  # request with its signature: none of it goes further
+  defp send_request(config, method, request, options) do
+    config.request.(method, request, options, body_format: :binary)
+  catch
+    :exit, _ -> {:error, :client_exit}
+    _, _ -> {:error, :client_error}
   end
 
   # only the name of what went wrong: the whole reason of `:httpc` may carry the request

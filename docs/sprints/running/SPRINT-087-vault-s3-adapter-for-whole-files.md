@@ -133,3 +133,9 @@ scripts/verify.sh
 - Not verified locally: every `:s3` test against a real SeaweedFS and the CI jobs (no server on the executor's
   machine).
 
+- Known limits, left out of this sprint (behaviour not changed):
+  - `ingest` and `propose` raise a match error instead of answering `vault_unavailable` when S3 fails.
+  - `get_document` raises when S3 fails while it reads a small text.
+  - A deposit that crosses a retirement and whose second store fails leaves the document without content, and a
+    retry with the same `requestId` does not store again.
+  - No test takes a multipart upload between its parts.

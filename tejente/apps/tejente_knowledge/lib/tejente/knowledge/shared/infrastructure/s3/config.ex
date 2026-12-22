@@ -18,7 +18,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3.Config do
     prefix: "",
     path_style: true,
     part_bytes: @part_bytes,
-    retry_delay: 200
+    retry_delay: 200,
+    # the HTTP client, `:httpc.request/4` unless a test needs one that fails
+    request: &:httpc.request/4
   ]
 
   @type t :: %__MODULE__{
@@ -30,6 +32,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3.Config do
           prefix: String.t(),
           path_style: boolean(),
           part_bytes: pos_integer(),
-          retry_delay: non_neg_integer()
+          retry_delay: non_neg_integer(),
+          request: (atom(), tuple(), keyword(), keyword() -> term())
         }
 end
