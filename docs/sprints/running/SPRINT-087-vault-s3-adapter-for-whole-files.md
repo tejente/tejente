@@ -1,8 +1,8 @@
 ---
 id: SPRINT-087
-title: "Optional S3 vault for whole files, with keys in PostgreSQL"
+title: Optional S3 vault for whole files, with keys in PostgreSQL
 slug: vault-s3-adapter-for-whole-files
-status: queue
+status: running
 priority: 30
 created_at: 2026-12-22
 depends_on: []
@@ -113,3 +113,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T17:01:04+01:00
+- Branch: sprint/sprint-087-vault-s3-adapter-for-whole-files
