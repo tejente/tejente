@@ -47,11 +47,14 @@ Nothing is read from a `.env` file by itself: you load it into the shell.
    The web is at `http://localhost:$PORT`.
 4. **The instance admin**: set `TEJENTE_ADMIN_EMAIL` and `TEJENTE_ADMIN_PASSWORD` in `.env` (12 characters or more) before
    starting. At every start the account is created if it does not exist and given the instance admin role; an
-   existing account keeps its own password, so you can remove `TEJENTE_ADMIN_PASSWORD` after the first start. Sign in
-   at `/log-in` with it. (To promote an account that already registered, without those variables, run against the
+   existing account keeps its own password, so after the first start you can remove **both** lines (the release refuses
+   to start with only one). Sign in at `/log-in` with it. (To promote an account that already registered, without those variables, run against the
    running release: `bin/tejente rpc 'IO.inspect(TejenteWeb.Release.make_instance_admin("you@example.com"))'`.)
 5. **The network, from the web** (`/admin/networks`): create it (id, name and, optionally, the areas as JSON), then
-   under "Añadir un miembro" add yourself (the e-mail of an account that already exists, a name in the network, roles) with "Administra la red" ticked. Anyone else must register first at `/register`; later the network's admin invites people from "Administrar" → "Miembros".
+   under "Add a member" add its first administrator (their everyday e-mail, a name in the network, roles) with
+   "Administers the network" ticked, not the account of step 4, which stays out of every network. There is no open
+   registration: an e-mail without an account gets an invitation. Later the network's admin invites people from
+   "Administrar" → "Miembros".
    From then on `/networks` lists it and its admin manages areas and members from the "Administrar" menu.
    Each member creates their API keys inside the network (network menu → "Claves de API"); a key only
    works in that network. Keys created before network scoping have no network: revoke and recreate them.
@@ -63,43 +66,107 @@ The UI is translated with Gettext (English in the code, `es` complete). Adding a
 change in `lib/`. See [`docs/I18N.md`](docs/I18N.md): add a language in three steps, contribute a translation and
 what to do when `mix gettext.check` fails.
 
-## Install on a server with Docker Compose
+## Install on a server
 
-`deploy/` has what a server needs: `docker-compose.yml` (application, PostgreSQL with pgvector and Caddy),
-`Caddyfile` and `.env.example`. You need Docker Engine 25 or later with Docker Compose 2.24.0 or later (the health
-checks use `start_interval`), ports 80 and 443 open, a domain whose DNS points to the server and an OpenRouter API
-key.
+On a clean Linux server (amd64 or arm64, 2 GB of memory, 10 GB of free disk, ports 80 and 443 free and open), with
+a domain whose DNS points to it and an [OpenRouter](https://openrouter.ai/keys) API key:
 
 ```bash
-cd deploy
-cp .env.example .env && chmod 600 .env
+curl -fsSL https://github.com/tejente/tejente/releases/latest/download/install.sh | sudo sh
 ```
 
-Fill in `.env` (the file says how to generate each value and which must never change after the first start),
-with `TEJENTE_PUBLIC_URL=https://your-domain`. Then:
+> [!NOTE]
+> This line works once the repository and the image are public. Until then, use the manual way with the files of a
+> release downloaded while signed in, and sign Docker in to the registry (`sudo docker login ghcr.io`).
+
+The installer checks the machine and asks before each change: it installs Docker if it is missing (showing first the
+commands of [Docker's guide](https://docs.docker.com/engine/install/), for Debian, Ubuntu, Fedora, CentOS and RHEL;
+on another distribution install Docker Engine 25 and Compose 2.24.0 or later yourself), downloads the files of one
+release, verifies them against its `SHA256SUMS`, and installs them in `/opt/tejente` with the `tejente` command in
+`/usr/local/bin`.
+
+Then it asks:
+
+- **Domain.** `tejente.example.com`, or `localhost` to try it on that machine over plain http.
+- **Administrator e-mail and password** (12 to 72 characters). This is the account of the instance: it creates and
+  manages networks and never enters them. So **do not use your everyday e-mail**, which you will use inside your
+  network.
+- **OpenRouter API key.**
+- **Resend** (optional): a key and a sender of a domain verified there, to e-mail invitations. With mail, the
+  installer also sets `TEJENTE_OAUTH_NETWORKS=*`, which lets Claude and ChatGPT connect to every network (they need
+  a PIN sent by e-mail).
+
+It generates the database password and the secrets, writes `/opt/tejente/.env` (readable only by root), starts
+everything, waits until it is healthy and prints the address. **Copy `TEJENTE_VAULT_KEY` out of the server**
+(`sudo grep '^TEJENTE_VAULT_KEY=' /opt/tejente/.env`): without it the stored documents cannot be read.
+
+Sign in at `https://your-domain/log-in` with the administrator account, create the first network in
+`/admin/networks` and, under "Add a member", invite its first administrator with **their everyday e-mail** and
+"Administers the network" ticked.
+
+Running the installer or `tejente install` again never overwrites `.env`. The installer does not update an
+installation.
+
+### The manual way: download, read, run
+
+Take every file from the same release (replace `vX.Y.Z`), check them, read the scripts and run the installer on the
+files you have:
 
 ```bash
-docker compose up -d --wait
+mkdir tejente-install && cd tejente-install
+for file in install.sh tejente docker-compose.yml Caddyfile env.example SHA256SUMS; do
+  curl -fsSLO "https://github.com/tejente/tejente/releases/download/vX.Y.Z/$file"
+done
+sha256sum --check SHA256SUMS
+less install.sh tejente
+sudo sh install.sh --from .
 ```
 
-Sign in at `https://your-domain/log-in` with `TEJENTE_ADMIN_EMAIL` and `TEJENTE_ADMIN_PASSWORD`, and create the
-first network as in step 5 above.
+The checksums prove that the files arrived as the release has them, not who published them.
 
-- **To try it without a domain:** `TEJENTE_PUBLIC_URL=http://localhost`, then open `http://localhost`. This is
-  plain http: use it on your own machine only.
-- **Without a checkout:** each GitHub Release has `docker-compose.yml` (pinned to that release: leave
-  `TEJENTE_TAG` empty), `Caddyfile`, `env.example` and `SHA256SUMS`. Download them into one folder, check them with
-  `sha256sum --check SHA256SUMS` and use `env.example` as the `.env.example` above.
-- **Image:** `TEJENTE_IMAGE` and `TEJENTE_TAG` name it. While the registry is private, sign in to it
-  (`docker login ghcr.io`) or build it here: `docker build -t tejente:local ..`, with `TEJENTE_IMAGE=tejente`
-  and `TEJENTE_TAG=local`.
-- **Update and roll back:** change `TEJENTE_TAG`, then `docker compose up -d --wait`. The start migrates.
+### The `tejente` command
+
+Run it with `sudo`:
+
+| Command | What it does |
+|---|---|
+| `tejente config` | Shows `.env`, with every secret (and every variable it does not know) hidden |
+| `tejente config set NAME [VALUE]` | Changes one value. A secret is asked without echo, or read with `--stdin`; it is not accepted as an argument |
+| `tejente config validate` | Checks `.env` and that compose reads it |
+| `tejente config restart`, `tejente restart` | Validates and recreates the services, which reads `.env` again |
+| `tejente start`, `stop`, `status` | The services |
+| `tejente logs [-f] [app\|db\|caddy]` | The last lines of a log (`app` by default). Read them before sharing them: they may hold personal data |
+| `tejente admin <e-mail>` | Makes an account that already exists an administrator of the instance. Use one that belongs to no network |
+
+`config set` refuses to change `TEJENTE_VAULT_KEY`, `TEJENTE_EMBEDDING_MODEL`, `TEJENTE_EMBEDDING_DIMENSIONS`,
+`SECRET_KEY_BASE`, `EVENT_SECRET_KEY` and `POSTGRES_PASSWORD`: the stored data depends on the values of the first
+start. If you edit `.env` by hand, put a value with `$` or ` #` in single quotes, then run
+`tejente config validate`. The administrator variables only create the account; to remove them after the first start,
+delete **both** lines (the application refuses to start with only one).
+
+### Unattended
+
+`--unattended` asks nothing and answers yes to every change, including installing Docker. It reads
+`TEJENTE_PUBLIC_URL`, `TEJENTE_ADMIN_EMAIL`, `TEJENTE_ADMIN_PASSWORD` and `OPENROUTER_API_KEY` (required), and
+`RESEND_API_KEY`, `TEJENTE_MAIL_FROM`, `TEJENTE_OAUTH_NETWORKS`, `TEJENTE_EMBEDDING_MODEL`,
+`TEJENTE_EMBEDDING_DIMENSIONS`, `TEJENTE_IMAGE` and `TEJENTE_TAG` (optional). Export them in a root shell, without
+writing secrets on a command line, and run `sh install.sh --unattended`.
+
+### Data, updates and the compose by hand
+
 - **Data:** the volumes `pgdata` (database), `vault` (encrypted originals) and `caddy_data` (certificates) of the
   project `tejente-prod`. `docker compose down` keeps them; `docker compose down -v` deletes them. See
   [Backups](#backups).
-- **Test of these files:** `deploy/smoke.sh` starts them from scratch with a locally built image, signs in as the
-  administrator and removes everything (CI runs it; `SMOKE_IMAGE=<reference>` tests an image instead of building it). With ports 80 and 443 taken, set `SMOKE_HTTP_PORT` and
-  `SMOKE_HTTPS_PORT`.
+- **Update and roll back:** back up, then `sudo tejente config set TEJENTE_TAG vX.Y.Z` and `sudo tejente restart`.
+  The start migrates.
+- **Without the installer:** `deploy/` has `docker-compose.yml` (application, PostgreSQL with pgvector and Caddy),
+  `Caddyfile` and `.env.example`. Copy `.env.example` to `.env`, `chmod 600 .env`, fill it in (the file says how to
+  generate each value) and run `docker compose up -d --wait`. In a checkout set `TEJENTE_TAG`, or build the image:
+  `docker build -t tejente:local ..`, with `TEJENTE_IMAGE=tejente` and `TEJENTE_TAG=local`.
+- **Tests of these files:** `deploy/tejente_test.sh` and `deploy/install_test.sh` (with stand-ins, nothing is
+  installed), `deploy/smoke.sh` (starts the compose from scratch; with ports 80 and 443 taken, set
+  `SMOKE_HTTP_PORT` and `SMOKE_HTTPS_PORT`) and `deploy/install_e2e.sh` (the unattended installation on a clean
+  server, a privileged container with its own Docker). CI runs them all.
 
 ## Deploy on Coolify
 
@@ -112,7 +179,8 @@ The image is built from the `Dockerfile` of this directory; `bin/start` migrates
 - **Storage**: a persistent volume on `/data/vault` (the encrypted originals).
 - **Variables**: `scripts/coolify_env.sh <app-uuid> <db-uuid>` copies `.env`, with the database URL of Coolify,
   `TEJENTE_VAULT_DIR=/data/vault` and `TEJENTE_PUBLIC_URL` (set `PUBLIC_URL=…`). `TEJENTE_EMBEDDING_DIMENSIONS`
-  is fixed by the first migration. After the first start, remove `TEJENTE_ADMIN_PASSWORD`.
+  is fixed by the first migration. After the first start, remove both `TEJENTE_ADMIN_EMAIL` and
+  `TEJENTE_ADMIN_PASSWORD`, or neither.
 - **Behind Cloudflare**: SSL mode *Full*. With *Flexible* the HTTPS redirect loops.
 
 ### Build metadata
