@@ -66,8 +66,9 @@ what to do when `mix gettext.check` fails.
 ## Install on a server with Docker Compose
 
 `deploy/` has what a server needs: `docker-compose.yml` (application, PostgreSQL with pgvector and Caddy),
-`Caddyfile` and `.env.example`. You need Docker with Compose, ports 80 and 443 open, a domain whose DNS points to
-the server and an OpenRouter API key.
+`Caddyfile` and `.env.example`. You need Docker Engine 25 or later with Docker Compose 2.24.0 or later (the health
+checks use `start_interval`), ports 80 and 443 open, a domain whose DNS points to the server and an OpenRouter API
+key.
 
 ```bash
 cd deploy
