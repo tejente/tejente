@@ -27,7 +27,7 @@ defmodule Mix.Tasks.Gettext.Check do
 
     # the umbrella runs `extract` inside each app: look for the folders from where this was started
     dirs = gettext_dirs()
-    Mix.Task.run("gettext.extract")
+    extract()
 
     for dir <- dirs, locale <- locales, File.dir?(Path.join(dir, locale)) do
       Mix.Tasks.Gettext.Merge.run([dir, "--locale", locale])
@@ -37,6 +37,26 @@ defmodule Mix.Tasks.Gettext.Check do
 
     problems = changed(before, after_extract) ++ untranslated(after_extract, locales)
     report(problems)
+  end
+
+  # `gettext.extract` compiles the umbrella by force and then each app where it runs once more: from the
+  # umbrella it runs only in the apps that can have texts
+  defp extract do
+    if Mix.Project.umbrella?(),
+      do: Mix.Task.run_in_apps("gettext.extract", with_gettext(deps_of_apps())),
+      else: Mix.Task.run("gettext.extract")
+  end
+
+  defp deps_of_apps do
+    Map.new(Mix.Project.apps_paths(), fn {app, path} ->
+      {app, Mix.Project.in_project(app, path, fn _module -> Mix.Project.config()[:deps] end)}
+    end)
+  end
+
+  @doc "The apps, of `%{app => its dependencies}`, that depend on Gettext: the only ones that can have texts."
+  @spec with_gettext(%{atom() => [tuple()]}) :: [atom()]
+  def with_gettext(deps) do
+    for {app, deps} <- Enum.sort(deps), Enum.any?(deps, &(elem(&1, 0) == :gettext)), do: app
   end
 
   defp gettext_dirs do

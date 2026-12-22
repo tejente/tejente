@@ -16,6 +16,17 @@ defmodule TejenteWeb.GettextCheckTest do
   msgstr ""
   """
 
+  test "I18N5 only the apps that depend on gettext are extracted" do
+    deps = %{
+      shared: [],
+      web: [{:phoenix, "~> 1.8"}, {:gettext, "~> 1.0"}],
+      mail: [{:gettext, "~> 1.0", only: :test}, {:shared, in_umbrella: true}],
+      ctx: [{:shared, in_umbrella: true}]
+    }
+
+    assert Check.with_gettext(deps) == [:mail, :web]
+  end
+
   test "I18N5 an unchanged set of files is clean" do
     files = %{"priv/gettext/default.pot" => "a", "priv/gettext/es/LC_MESSAGES/default.po" => "b"}
     assert Check.changed(files, files) == []

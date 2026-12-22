@@ -36,8 +36,8 @@ Application -> its Domain; Infrastructure -> its Application/Domain + Ecto + Eve
   builds the `Tejente.Shared.Actor` (`hex_gen.exs auth` adds the `accounts` context: users, sessions, roles, API keys).
 - UI: light theme only.
 - No leak (ADR-071): a new MCP tool, action or argument that returns or takes data of an area is added to
-  `calls/1` of `apps/tejente_web/test/support/no_leak_world.ex`; `mcp/no_leak_test.exs` compares
-  networks that differ only in what the actor cannot read, and fails when a tool of the server is missing.
+  `calls/1` of `apps/tejente_web/test/support/no_leak_world.ex`; `mcp/no_leak_*_test.exs` compare
+  networks that differ only in what the actor cannot read, and fail when a tool of the server is missing.
 - Database: Postgres + pgvector via `docker compose up -d db` (project `tejente`, port 5436). One SQL schema per context.
 - Plan functional requests first with the skill (`references/10-planning.md`): plan in
   `docs/plans/`, R-ids in `docs/SPEC.md`, `docs/CONTEXT_MAP.md` updated; implement after approval.
