@@ -223,6 +223,9 @@ on S3, and it brings back nothing retired on S3.
 /app/bin/tejente eval 'TejenteWeb.Release.remove_local_vault(dry_run: true)'
 ```
 
+A file of a content retired less than an hour ago is listed as failed and the status is 1, although nothing is
+wrong: wait an hour and look again.
+
 **5. Remove the local copy.** It cannot be undone.
 
 > **Every server must already be on S3 before you run this.** If any server is still on disk while it runs, a
@@ -262,7 +265,8 @@ mv -n .vault_<sha>.bin.aside-<characters> vault_<sha>.bin
 mv -n .vault_<sha>.json.aside-<characters> vault_<sha>.json
 ```
 
-If a name is already taken, leave the hidden file where it is, check with the one-liner below that the pair
+Before running either command, check that **both** plain names are free: moving only one of them would put an old
+record beside a newer content. If a name is already taken, leave the hidden files where they are, check with the one-liner below that the pair
 with the plain names opens, and only then decide about the hidden one. With only one hidden file of a ref, its
 partner is the file with the plain name, or it was already deleted: then the file is in the bucket, or had been
 retired. Run the copy and the removal again in any case and read what they say.

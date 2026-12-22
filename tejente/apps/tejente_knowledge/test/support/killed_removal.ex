@@ -51,7 +51,11 @@ defmodule Tejente.Knowledge.Test.KilledRemoval do
 
   defp wait_until_free(left) do
     %{rows: rows} =
-      Repo.query!("SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted", [])
+      Repo.query!(
+        "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted " <>
+          "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+        []
+      )
 
     if rows != [] do
       Process.sleep(20)
