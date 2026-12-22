@@ -6,7 +6,8 @@ defmodule Tejente.Knowledge.Documents.Application.CustodyEnd do
   # deposited at the same moment is not lost.
   alias Tejente.Knowledge.Documents.Application.Notices
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.Context
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Domain.Tx
 
   @vault_lock "_vault"
 
@@ -42,23 +43,46 @@ defmodule Tejente.Knowledge.Documents.Application.CustodyEnd do
     :ok
   end
 
-  defp held?(d, tx, ref, document_id) do
-    other_document?(d, tx, ref, document_id) or claim_source?(d, ref, document_id) or
+  @doc """
+  What the records say of a content of the vault (AD11, AD12): `:held` while something points at it, as a
+  retirement would find it; `:retired` when nothing does and a retired document had it; `:unknown` otherwise.
+  """
+  @spec custody_of(Deps.t(), Tx.reader(), String.t()) :: :held | :retired | :unknown
+  def custody_of(d, reader, ref) do
+    {active, retired} =
+      d.documents.list(reader, %{})
+      |> Enum.filter(&has?(&1, ref))
+      |> Enum.split_with(&(&1.status == :active))
+
+    cond do
+      active != [] or held_elsewhere?(d, ref, Enum.map(retired, & &1.id)) -> :held
+      retired != [] -> :retired
+      true -> :unknown
+    end
+  end
+
+  defp held?(d, tx, ref, document_id),
+    do: other_document?(d, tx, ref, document_id) or held_elsewhere?(d, ref, [document_id])
+
+  # what keeps a content that is not a document: a claim, an import or a file kept with no document
+  defp held_elsewhere?(d, ref, retired_ids) do
+    claim_source?(d, ref, retired_ids) or
       Enum.any?(d.imports.runnable(d.scope), &(&1.vault_ref == ref)) or
       Enum.any?(d.events.read(d.scope, %{stream: "vault:" <> ref}))
   end
 
   defp other_document?(d, tx, ref, document_id) do
     Enum.any?(d.documents.list(tx, %{}), fn other ->
-      other.id != document_id and other.status == :active and
-        Enum.any?(other.versions, &(&1.vault_ref == ref))
+      other.id != document_id and other.status == :active and has?(other, ref)
     end)
   end
 
-  # A claim taken from this document loses its copy with it; any other evidence keeps it.
-  defp claim_source?(d, ref, document_id) do
+  defp has?(document, ref), do: Enum.any?(document.versions, &(&1.vault_ref == ref))
+
+  # A claim taken from a retired document loses its copy with it; any other evidence keeps it.
+  defp claim_source?(d, ref, retired_ids) do
     Enum.any?(d.claims.list(d.scope, %{}), fn claim ->
-      claim.source[:vault_ref] == ref and claim.source[:document_id] != document_id
+      claim.source[:vault_ref] == ref and claim.source[:document_id] not in retired_ids
     end)
   end
 end
