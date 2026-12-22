@@ -68,13 +68,13 @@ Planner (correct if wrong): the transfer limit stays per instance, since the mem
 
 ## Criterios de aceptación
 
-- [ ] A test with two servers (separate local directories and `TransferGate`s, same database and bucket) sends parts to both, completes on one and downloads from the other; the sha256 matches.
-- [ ] The same test: two completions at once on different servers give one document, and the other answers 409 or the same document — test.
-- [ ] A completion claim left by a killed process expires and the upload can be completed — test.
-- [ ] Abandoned parts older than the link life are removed from the bucket; recent ones stay — test.
-- [ ] A raw part in the bucket contains no plaintext — test.
-- [ ] The existing custody part tests pass on disk unchanged.
-- [ ] The final report lists the single-node state found, each with file and effect.
+- [ ] A test with two servers (separate local directories and `TransferGate`s, same database and bucket) sends parts to both, completes on one and downloads from the other; the sha256 matches. *Pending CI: passes over the local S3 stub (`custody_two_servers_test.exs`, CU32); not run against SeaweedFS.*
+- [ ] The same test: two completions at once on different servers give one document, and the other answers 409 or the same document — test. *Pending CI: passes over the stub (same file, CU31).*
+- [ ] A completion claim left by a killed process expires and the upload can be completed — test. *Pending CI: passes over the stub with `kill -9` of the second VM (same file, CU31).*
+- [ ] Abandoned parts older than the link life are removed from the bucket; recent ones stay — test. *Pending CI: passes over the stub (`s3_vault_parts_test.exs`, `vault_suite_test.exs`).*
+- [ ] A raw part in the bucket contains no plaintext — test. *Pending CI: passes over the stub (`custody_two_servers_test.exs`, CU32; `s3_vault_parts_test.exs`).*
+- [x] The existing custody part tests pass on disk unchanged. *Passed on disk; only the memory measurement of one test and the shared setup changed.*
+- [x] The final report lists the single-node state found, each with file and effect. *Listed below.*
 
 ## Verificación
 
@@ -144,3 +144,5 @@ From reading the code; none was reproduced with two servers. Paths are under `te
 Looked at and shared already: scheduler and role expiry (advisory locks), outbox consumers (`SKIP LOCKED`),
 PIN and client registration limits (database), sessions (signed cookie), migrations at start (advisory lock).
 
+The check with two containers on one database and bucket was **not verified** (no Docker on the executor's
+machine). The two-server test uses two VMs on one machine.
