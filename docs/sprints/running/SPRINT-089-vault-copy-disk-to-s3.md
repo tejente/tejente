@@ -1,8 +1,8 @@
 ---
 id: SPRINT-089
-title: "Copy an existing disk vault to S3 and then remove the local copy"
+title: Copy an existing disk vault to S3 and then remove the local copy
 slug: vault-copy-disk-to-s3
-status: queue
+status: running
 priority: 28
 created_at: 2026-12-22
 depends_on: [SPRINT-088]
@@ -104,3 +104,6 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T21:50:02+01:00
+- Branch: sprint/sprint-089-vault-copy-disk-to-s3
+- The user, in chat on 2026-12-22: work locally, no push and no PR until they confirm. This rules over `auto_merge: true`.
