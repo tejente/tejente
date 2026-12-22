@@ -53,7 +53,8 @@ are streamed.
 
 The server also refuses a call without a `Content-Length` above 15 MB and a base64 file above 10 MiB; a normal
 client meets the 1 MiB limit first. `ingest` does not take these files: it reads a document by `documentId` only
-up to 25,000,000 bytes and says so.
+up to 25,000,000 bytes and says so. It reads text, Markdown and PDF that carries text; a PDF of more than
+`TEJENTE_INGEST_MAX_PAGES` pages (200), damaged or with a password is refused (ADR-099).
 
 ## Variables
 
