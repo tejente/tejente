@@ -39,6 +39,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     ReportGap,
     Role,
     Search,
+    Secret,
     Skill,
     Subscribe,
     Trace,
@@ -76,6 +77,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     move_claim: MoveClaim,
     # coordination
     custody: Custody,
+    secret: Secret,
     handoff: Handoff,
     work: Work,
     entity: Entity,

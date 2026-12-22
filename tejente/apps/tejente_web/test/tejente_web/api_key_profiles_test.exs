@@ -154,6 +154,7 @@ defmodule TejenteWeb.ApiKeyProfilesTest do
              "Skills",
              "Entidades",
              "Punteros",
+             "Secretos",
              "Peticiones de acceso",
              "Pendientes",
              "Miembros",

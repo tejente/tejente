@@ -213,6 +213,12 @@ defmodule TejenteWeb.Mcp.Hints do
            )
 
   @missing %{
+    secret: %{
+      "action" => "action is request, list or cancel: a secret is never sent or read through it",
+      "subject" => "what you ask for, one line, without the secret",
+      "email" => "the e-mail of the person who must paste it",
+      "secretId" => "secretId is the id secret list shows"
+    },
     paths: %{
       "from" => "the claim that relies, \"claim_…\" (search or list_claims give it)",
       "to" => "the claim it relies on, \"claim_…\""

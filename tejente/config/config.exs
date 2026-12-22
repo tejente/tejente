@@ -86,6 +86,7 @@ config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 config :phoenix,
   filter_parameters: [
     "password",
+    "secret_value",
     "pin",
     "token",
     "code",
@@ -210,6 +211,8 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     knowledge.pending.read
     knowledge.pointer.read
     knowledge.pointer.write
+    knowledge.secret.read
+    knowledge.secret.write
     knowledge.skill.read
     knowledge.skill.write
     knowledge.work.read
@@ -311,7 +314,7 @@ config :esbuild,
   version: "0.25.4",
   tejente_web: [
     args:
-      ~w(js/app.js js/pickup.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+      ~w(js/app.js js/pickup.js js/paste.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../apps/tejente_web/assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]

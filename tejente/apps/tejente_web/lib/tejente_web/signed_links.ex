@@ -34,5 +34,7 @@ defmodule TejenteWeb.SignedLinks do
 
   defp salt(kind), do: "custody #{kind}"
 
-  defp base, do: if(Mail.public_url() == "", do: Endpoint.url(), else: Mail.public_url())
+  @doc "The public address of this server, without a trailing slash: the base of the links it hands out."
+  @spec base() :: String.t()
+  def base, do: if(Mail.public_url() == "", do: Endpoint.url(), else: Mail.public_url())
 end

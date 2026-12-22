@@ -268,6 +268,14 @@ defmodule TejenteWeb.Mcp.Router do
     open_world: false
   )
 
+  tool(:secret, Tools,
+    description: Definitions.Secret.description(),
+    input_schema: Definitions.Secret.schema(),
+    read_only: false,
+    destructive: true,
+    open_world: false
+  )
+
   tool(:work, Tools,
     description: Definitions.Work.description(),
     input_schema: Definitions.Work.schema(),
@@ -456,6 +464,12 @@ defmodule TejenteWeb.Mcp.Router do
         if(Authorization.allowed?(actor, TejenteWeb.Mcp.Access.read_permission()),
           do: [],
           else: ["access"]
+        ) ++
+        if(
+          Authorization.allowed?(actor, TejenteWeb.Mcp.Secret.read_permission()) or
+            Authorization.allowed?(actor, TejenteWeb.Mcp.Secret.write_permission()),
+          do: [],
+          else: ["secret"]
         ) ++
         if Enum.any?(TejenteWeb.Mcp.Role.visible_with(), &Authorization.allowed?(actor, &1)),
           do: [],

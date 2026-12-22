@@ -32,6 +32,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Pending
   alias TejenteWeb.Mcp.Picture
   alias TejenteWeb.Mcp.Pointer
+  alias TejenteWeb.Mcp.Secret
   alias TejenteWeb.Mcp.Role
   alias TejenteWeb.Mcp.Skill
   alias TejenteWeb.Mcp.ToolKit
@@ -146,6 +147,7 @@ defmodule TejenteWeb.Mcp.Tools do
   def help(args, session), do: Help.call(args, session)
   def listen(args, session), do: Listen.call(args, session)
   def custody(args, session), do: Custody.call(args, session)
+  def secret(args, session), do: Secret.call(args, session)
   def work(args, session), do: Work.call(args, session)
   def pending(args, session), do: Pending.call(args, session)
   def skill(args, session), do: Skill.call(args, session)

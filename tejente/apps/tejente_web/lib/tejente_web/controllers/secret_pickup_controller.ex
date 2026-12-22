@@ -12,7 +12,7 @@ defmodule TejenteWeb.SecretPickupController do
 
   alias Tejente.Knowledge.Secrets.Application.{Open, RequestPin, Reveal}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias TejenteWeb.{ClientIp, Composition, Mail, SecretSender}
+  alias TejenteWeb.{ClientIp, Mail, SecretLink, SecretSender}
   alias TejenteWeb.Mail.SecretPinMail
 
   def show(conn, _params) do
@@ -20,7 +20,7 @@ defmodule TejenteWeb.SecretPickupController do
   end
 
   def open(conn, params) do
-    with {:ok, deps, network} <- context(params["network"]),
+    with {:ok, deps, network} <- SecretLink.context(params["network"]),
          {:ok, view} <- Open.run(deps, %{token: params["token"]}),
          {:ok, sender} <- SecretSender.find(view.owner_user_id, view.owner, network) do
       render(conn, :details, secret: view, sender: sender)
@@ -31,7 +31,7 @@ defmodule TejenteWeb.SecretPickupController do
 
   def pin(conn, params) do
     with :ok <- mail(),
-         {:ok, deps, network} <- context(params["network"]),
+         {:ok, deps, network} <- SecretLink.context(params["network"]),
          {:ok, %{delivery: delivery}} <-
            RequestPin.run(deps, %{token: params["token"], ip: ClientIp.of(conn)}),
          {:ok, sender} <-
@@ -50,7 +50,7 @@ defmodule TejenteWeb.SecretPickupController do
   end
 
   def reveal(conn, params) do
-    with {:ok, deps, network} <- context(params["network"]),
+    with {:ok, deps, network} <- SecretLink.context(params["network"]),
          {:ok, content} <-
            Reveal.run(deps, %{token: params["token"], pin: params["pin"]}) do
       json(conn, %{
@@ -63,15 +63,6 @@ defmodule TejenteWeb.SecretPickupController do
       :error -> refuse(conn, :gone)
     end
   end
-
-  defp context(network) when is_binary(network) and byte_size(network) <= 63 do
-    case Composition.load_config(network) do
-      {:ok, config, _status} -> {:ok, Composition.deps(network, config), network}
-      _ -> :error
-    end
-  end
-
-  defp context(_network), do: :error
 
   defp mail, do: if(Mail.enabled?(), do: :ok, else: :no_mail)
 
