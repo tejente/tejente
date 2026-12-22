@@ -3553,8 +3553,11 @@ for a folder of a deleted network.
 - **What may be shown is a list;** any other variable is a secret.
 - **The variables the first start fixes cannot be set,** and `tejente install` refuses to generate secrets when data
   volumes exist without their `.env`.
-- **With mail, OAuth is on for every network** (`TEJENTE_OAUTH_NETWORKS=*`) unless already set: Claude and ChatGPT
-  connect only that way, and its PIN goes by e-mail.
+- **With mail, OAuth is on for every network** (`TEJENTE_OAUTH_NETWORKS=*`) unless `.env` already has a line for
+  it, even an empty one (a choice of the person): Claude and ChatGPT connect only that way, and its PIN goes by
+  e-mail. So the installer writes no line when there is no mail.
+- **One writer of `.env` at a time,** by `flock`, or by a directory naming its process and start time.
+- **Storage variables are settable with a warning,** not protected: the move of ADR-108 needs them.
 - **`tejente admin`** sends the address to the running release encoded in base64, so it is never read as code.
 - **Tests:** stand-ins for what the scripts change, the real `docker compose config` for the values, and a real
   unattended install on a privileged container with its own Docker (no access to the socket of the host).

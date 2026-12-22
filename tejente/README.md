@@ -94,7 +94,8 @@ Then it asks:
 - **OpenRouter API key.**
 - **Resend** (optional): a key and a sender of a domain verified there, to e-mail invitations. With mail, the
   installer also sets `TEJENTE_OAUTH_NETWORKS=*`, which lets Claude and ChatGPT connect to every network (they need
-  a PIN sent by e-mail). Setting both later with `tejente config set` does the same; a value you set is kept.
+  a PIN sent by e-mail). Setting both later with `tejente config set` does the same, unless you have set
+  `TEJENTE_OAUTH_NETWORKS` yourself: its line in `.env`, even empty, is kept.
 
 It generates the database password and the secrets, writes `/opt/tejente/.env` (readable only by root), starts
 everything, waits until it is healthy and prints the address. **Copy `TEJENTE_VAULT_KEY` out of the server**
@@ -132,6 +133,7 @@ Run it with `sudo`:
 |---|---|
 | `tejente config` | Shows `.env`, with every secret (and every variable it does not know) hidden |
 | `tejente config set NAME [VALUE]` | Changes one value. A secret is asked without echo, or read with `--stdin`; it is not accepted as an argument |
+| `tejente config set NAME --clear` | Empties one value that is not required. An empty answer never clears a secret |
 | `tejente config validate` | Checks `.env` and that compose reads it |
 | `tejente config restart`, `tejente restart` | Validates and recreates the services, which reads `.env` again |
 | `tejente start`, `stop`, `status` | The services |
@@ -140,8 +142,18 @@ Run it with `sudo`:
 
 `config set` refuses to change `TEJENTE_VAULT_KEY`, `TEJENTE_EMBEDDING_MODEL`, `TEJENTE_EMBEDDING_DIMENSIONS`,
 `SECRET_KEY_BASE`, `EVENT_SECRET_KEY` and `POSTGRES_PASSWORD`: the stored data depends on the values of the first
-start. If you edit `.env` by hand, put a value with `$` or ` #` in single quotes, then run
-`tejente config validate`. The administrator variables only create the account; to remove them after the first start,
+start. It also refuses `COMPOSE_*` variables, which would point Compose at other volumes. To turn mail off, clear
+both `RESEND_API_KEY` and `TEJENTE_MAIL_FROM`.
+
+Changing `TEJENTE_VAULT_BACKEND`, `TEJENTE_S3_BUCKET` or `TEJENTE_S3_PREFIX` **does not move the stored files**.
+On a server that holds documents, follow [Moving a disk vault to S3](docs/FILE_UPLOADS.md#moving-a-disk-vault-to-s3)
+before restarting: add the `TEJENTE_S3_*` variables, copy the files with the server still on disk, and only then
+switch. A server already on S3 looks for its files in the bucket and prefix of `.env`: nothing moves them to another
+one.
+
+If you edit `.env` by hand, put a value with `$` or ` #` in single quotes, then run
+`tejente config validate`. The commands refuse to read a line with text after a closing quote, and `config set`
+does not replace an `.env` that is a symbolic link. The administrator variables only create the account; to remove them after the first start,
 delete **both** lines (the application refuses to start with only one).
 
 ### Unattended
