@@ -113,9 +113,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
   @spec read(%{optional(String.t()) => String.t()}) :: {:ok, map()} | {:error, String.t()}
   def read(env) do
     with {:ok, api_key} <- required(env, "OPENROUTER_API_KEY"),
-         {:ok, vault_dir} <- required(env, "TEJENTE_VAULT_DIR"),
-         {:ok, vault_key} <- vault_key(env),
          {:ok, s3} <- s3(env),
+         {:ok, vault_dir} <- vault_dir(env, s3),
+         {:ok, vault_key} <- vault_key(env),
          {:ok, webhook} <- webhook(env),
          {:ok, port} <- port(env),
          {:ok, interval} <- interval(env),
@@ -153,6 +153,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
       value -> {:ok, value}
     end
   end
+
+  # AD9: on S3 nothing is kept on disk, so the folder is only that of files a server had before
+  defp vault_dir(env, nil), do: required(env, "TEJENTE_VAULT_DIR")
+  defp vault_dir(env, _s3), do: {:ok, blank(env["TEJENTE_VAULT_DIR"])}
 
   defp vault_key(env) do
     with {:ok, encoded} <- required(env, "TEJENTE_VAULT_KEY"),

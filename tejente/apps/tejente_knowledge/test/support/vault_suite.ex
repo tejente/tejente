@@ -188,7 +188,64 @@ defmodule Tejente.Knowledge.Test.VaultSuite do
         :ok = @vault.stage_drop(scope, upload)
         assert @vault.stage_parts(scope, upload) == %{}
       end
+
+      test "CU19 a part sent again replaces the first, a long one is read back and an aborted one is not kept",
+           %{scope: scope, other: other} do
+        upload = VaultSuite.upload()
+        :ok = VaultSuite.stage(@vault, scope, upload, 1, ["first version"])
+        content = bytes(3 * @block + 5)
+        :ok = VaultSuite.stage(@vault, scope, upload, 1, [content])
+        :ok = VaultSuite.stage(@vault, scope, upload, 2, ["two"])
+
+        {:ok, handle} = @vault.stage_open(scope, upload, 3)
+        {:ok, handle} = @vault.stage_write(handle, "given up")
+        :ok = @vault.stage_abort(handle)
+
+        assert @vault.stage_parts(scope, upload) == %{1 => byte_size(content), 2 => 3}
+        assert @vault.stage_stream(scope, upload, 1) |> Enum.join() == content
+        assert @vault.stage_parts(other, upload) == %{}
+        assert @vault.stage_open(scope, "../x", 1) == {:error, :invalid_upload}
+      end
+
+      test "CU23 the sweep removes the uploads written before the time given, and only those", %{
+        scope: scope
+      } do
+        upload = VaultSuite.upload()
+        :ok = VaultSuite.stage(@vault, scope, upload, 1, ["part"])
+
+        assert @vault.stage_sweep(scope, DateTime.add(DateTime.utc_now(), -3600)) == []
+        assert @vault.stage_parts(scope, upload) == %{1 => 4}
+        assert @vault.stage_sweep(scope, DateTime.add(DateTime.utc_now(), 3600)) == [upload]
+        assert @vault.stage_parts(scope, upload) == %{}
+      end
+
+      test "CU23 binding an upload to a document and purging leave no part", %{scope: scope} do
+        upload = VaultSuite.upload()
+        :ok = VaultSuite.stage(@vault, scope, upload, 1, ["part"])
+        :ok = @vault.stage_bind(scope, upload, "document_1")
+        :ok = @vault.stage_drop_document(scope, "document_other")
+        assert @vault.stage_parts(scope, upload) == %{1 => 4}
+        :ok = @vault.purge(scope)
+        assert @vault.stage_parts(scope, upload) == %{}
+      end
     end
+  end
+
+  @doc "An upload id as the links make them."
+  def upload, do: "upload-" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+
+  @doc "Keeps `pieces` as part `number` of `upload`."
+  def stage(vault, scope, upload, number, pieces) do
+    {:ok, handle} = vault.stage_open(scope, upload, number)
+
+    handle =
+      Enum.reduce(pieces, handle, fn data, handle ->
+        {:ok, handle} = vault.stage_write(handle, data)
+        handle
+      end)
+
+    {:ok, _} = vault.stage_close(handle)
+    :ok
   end
 
   @doc false

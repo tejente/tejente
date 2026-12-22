@@ -22,6 +22,8 @@ defmodule Tejente.Knowledge.Documents.Application.CustodyEnd do
 
     Notices.tell(ctx, tx, event, document, Notices.recipients(document, Context.now(d)))
     drop_evidence(d, tx, document)
+    # the parts of an upload of a new version of it that was never completed (AD9)
+    :ok = d.vault.stage_drop_document(d.scope, document.id)
 
     for ref <- document.versions |> Enum.map(& &1.vault_ref) |> Enum.uniq(),
         not held?(d, tx, ref, document.id),

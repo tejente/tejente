@@ -12,6 +12,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       uow: Tejente.Knowledge.Shared.Infrastructure.EctoUnitOfWork,
       events: Tejente.Knowledge.Shared.Infrastructure.EctoEventStore,
       idempotency: Tejente.Knowledge.Shared.Infrastructure.EctoIdempotencyStore,
+      upload_claims: Tejente.Knowledge.Shared.Infrastructure.EctoUploadClaims,
       outbox: Tejente.Knowledge.Shared.Infrastructure.EctoNoticeOutbox,
       claims: Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore,
       gaps: Tejente.Knowledge.Gaps.Infrastructure.EctoGapStore,

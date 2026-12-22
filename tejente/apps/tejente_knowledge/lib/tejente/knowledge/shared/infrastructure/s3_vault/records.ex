@@ -210,6 +210,20 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
       [network, DateTime.utc_now()]
     )
 
+    # and the parts of its uploads
+    Sql.run(
+      """
+      WITH gone AS (
+        DELETE FROM knowledge.vault_parts WHERE network_id = $1 RETURNING object_key
+      )
+      INSERT INTO knowledge.vault_deletions (network_id, object_key, state, not_before)
+      SELECT $1, object_key, 'delete', $2 FROM gone
+      """,
+      [network, DateTime.utc_now()]
+    )
+
+    Sql.run("DELETE FROM knowledge.vault_uploads WHERE network_id = $1", [network])
+
     Sql.run(
       "UPDATE knowledge.vault_deletions SET state = 'delete' WHERE network_id = $1",
       [network]
@@ -246,6 +260,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records do
         WHERE p.network_id = $1 AND p.not_before <= $2
           AND NOT EXISTS (SELECT 1 FROM knowledge.vault_files f
                            WHERE f.network_id = p.network_id AND f.object_key = p.object_key)
+          AND NOT EXISTS (SELECT 1 FROM knowledge.vault_parts v
+                           WHERE v.network_id = p.network_id AND v.object_key = p.object_key)
         ORDER BY p.not_before LIMIT #{@batch} FOR UPDATE SKIP LOCKED)
     RETURNING d.object_key, d.upload_id
     """

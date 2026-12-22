@@ -54,6 +54,8 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       notes: [],
       vault: %{},
       stage: %{},
+      bound: %{},
+      claims_held: %{},
       usage: [],
       ai_usage: [],
       questions: %{},

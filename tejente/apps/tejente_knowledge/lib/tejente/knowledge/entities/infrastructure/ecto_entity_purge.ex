@@ -35,6 +35,9 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "secret_audit" =>
       {:none, "who sent and collected which secret: the sender's own subject, no claim text"},
     "vault_deletions" => {:none, "names of objects to be removed from S3: no text"},
+    "vault_uploads" => {:none, "uploads with parts being sent: ids and a time, no text"},
+    "vault_parts" => {:none, "where the parts of uploads are in S3: names and sizes, no text"},
+    "upload_claims" => {:none, "who is completing an upload: ids and a time, no text"},
     "events" =>
       {:neutralized,
        "events of the streams of the deleted claims, entities and disputes keep their place in the log with a payload with no text"},

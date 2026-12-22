@@ -84,11 +84,14 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
 
   @doc false
   # The record of a stored file, in one transaction with the idempotency of the request: what a deposit and the
-  # completion of a file sent in parts (`CompleteUpload`) have in common. `file`: `name`, `media_type`, `size`.
+  # completion of a file sent in parts (`CompleteUpload`) have in common. `file`: `name`, `media_type`, `size`
+  # and, optionally, `guard`: what the caller needs to hold at the moment of the record (CU31).
   def commit(d, actor, area, cmd, key, idempotency, stored, file) do
     ctx = Context.new(d, actor)
 
     d.uow.in_areas(d.scope, [area.id, CustodyEnd.vault_lock()], fn tx ->
+      :ok = Map.get(file, :guard, fn _tx -> :ok end).(tx)
+
       attrs = %{
         sha256: stored.fingerprint,
         size: file.size,

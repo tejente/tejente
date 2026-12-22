@@ -94,6 +94,9 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     custody_chunk_bytes: 25_000_000,
     custody_concurrent_transfers: 2,
     custody_stage_seconds: 7200,
+    # CU31: how long the claim of a completion lasts without being renewed, so how long a server that died
+    # blocks its upload
+    custody_claim_seconds: 60,
     ingest_max_bytes: 25_000_000,
     # ADR-099: the most pages of a file `ingest` reads (`TEJENTE_INGEST_MAX_PAGES`)
     ingest_max_pages: 100
@@ -120,6 +123,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :clock,
     :ids,
     :idempotency,
+    :upload_claims,
     :forbidden,
     :guides,
     :usage,

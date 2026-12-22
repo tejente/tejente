@@ -305,6 +305,16 @@ defmodule Tejente.Knowledge.Test.InMemory.Vault do
   def staged(scope), do: Env.net(scope).stage
 
   @impl true
+  def stage_bind(scope, upload, document_id),
+    do: Env.update_net(scope, &put_in(&1, [:bound, upload], document_id))
+
+  @impl true
+  def stage_drop_document(scope, document_id) do
+    for {upload, ^document_id} <- Env.net(scope).bound, do: stage_drop(scope, upload)
+    :ok
+  end
+
+  @impl true
   def shred(scope, ref), do: Env.update_net(scope, &%{&1 | vault: Map.delete(&1.vault, ref)})
 
   @impl true
@@ -314,6 +324,59 @@ defmodule Tejente.Knowledge.Test.InMemory.Vault do
   def purge(scope), do: Env.update_net(scope, &%{&1 | vault: %{}})
 
   def files(scope), do: Env.net(scope).vault
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.UploadClaims do
+  @moduledoc "Claims in memory, on the clock of the test."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.UploadClaims
+  alias Tejente.Knowledge.Shared.Domain.Tx
+  alias Tejente.Knowledge.Test.InMemory.{Clock, Env}
+
+  @impl true
+  def acquire(scope, upload, holder, seconds) do
+    now = Clock.now(scope)
+
+    case held(scope, upload) do
+      {_, until} ->
+        if DateTime.compare(until, now) == :gt,
+          do: false,
+          else: put(scope, upload, holder, now, seconds)
+
+      nil ->
+        put(scope, upload, holder, now, seconds)
+    end
+  end
+
+  @impl true
+  def renew(reader, upload, holder, seconds) do
+    scope = Tx.scope(reader)
+
+    case held(scope, upload) do
+      {^holder, _} -> put(scope, upload, holder, Clock.now(scope), seconds)
+      _ -> false
+    end
+  end
+
+  @impl true
+  def release(scope, upload, holder) do
+    case held(scope, upload) do
+      {^holder, _} ->
+        Env.update_net(scope, &%{&1 | claims_held: Map.delete(&1.claims_held, upload)})
+
+      _ ->
+        :ok
+    end
+
+    :ok
+  end
+
+  def held(scope, upload), do: Env.net(scope).claims_held[upload]
+
+  defp put(scope, upload, holder, now, seconds) do
+    until = DateTime.add(now, ceil(seconds))
+    Env.update_net(scope, &put_in(&1, [:claims_held, upload], {holder, until}))
+    true
+  end
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.Notifier do

@@ -190,6 +190,88 @@ defmodule Tejente.Knowledge.DocumentsPartsTest do
     assert Vault.staged(w.d.scope) == %{}
   end
 
+  alias Tejente.Knowledge.Test.InMemory.UploadClaims
+
+  defp documents(w), do: w.d.documents.list(w.d.scope, %{})
+
+  test "CU31 while another holds the claim of an upload, completing it is refused and nothing changes" do
+    w = setup()
+    stage_all(w)
+    assert UploadClaims.acquire(w.d.scope, @upload, "another server", 60)
+
+    assert {:error, %{code: :completing}} = complete(w, "pedro")
+    assert documents(w) == []
+    assert Map.keys(Vault.staged(w.d.scope)) == [@upload]
+  end
+
+  test "CU31 a claim left behind ends, and the upload can then be completed" do
+    w = setup()
+    stage_all(w)
+    assert UploadClaims.acquire(w.d.scope, @upload, "a server that died", 60)
+    Tejente.Knowledge.Test.InMemory.Clock.advance_days(w.env, 1)
+
+    assert {:ok, %{version: 1}} = complete(w, "pedro")
+    assert UploadClaims.held(w.d.scope, @upload) == nil
+  end
+
+  test "CU31 the claim is given up when a completion fails" do
+    w = setup()
+    stage(w, 1, "only the first part.")
+
+    assert {:error, %{code: :parts_missing}} = complete(w, "pedro")
+    assert UploadClaims.held(w.d.scope, @upload) == nil
+  end
+
+  defmodule TakenOver do
+    @moduledoc "A vault where, while the file is sealed, the claim ends and another server takes it."
+    alias Tejente.Knowledge.Test.InMemory.{Env, UploadClaims, Vault}
+
+    def put_stream(scope, source, meta, fingerprint) do
+      for {upload, {holder, _}} <- Env.net(scope).claims_held do
+        :ok = UploadClaims.release(scope, upload, holder)
+        true = UploadClaims.acquire(scope, upload, "the new owner", 60)
+      end
+
+      Vault.put_stream(scope, source, meta, fingerprint)
+    end
+
+    defdelegate stage_parts(scope, upload), to: Vault
+    defdelegate stage_stream(scope, upload, number), to: Vault
+    defdelegate stage_drop(scope, upload), to: Vault
+    defdelegate stage_bind(scope, upload, document_id), to: Vault
+    defdelegate exists?(scope, ref), to: Vault
+  end
+
+  test "CU31 a completion that lost its claim makes no document and leaves the parts to the new owner" do
+    w = setup()
+    stage_all(w)
+    taken = %{w | d: %{w.d | vault: TakenOver}}
+
+    assert {:error, %{code: :completing}} = complete(taken, "pedro")
+    assert documents(w) == []
+    assert Map.keys(Vault.staged(w.d.scope)) == [@upload]
+    assert {"the new owner", _} = UploadClaims.held(w.d.scope, @upload)
+    assert event_types(w) == []
+  end
+
+  test "AD9 retiring a document removes the parts of an upload of a new version of it" do
+    w = setup()
+
+    {:ok, %{document_id: id}} =
+      Deposit.run(w.d, "pedro", %{request_id: req(), area: "projects", title: "P", text: "v1"})
+
+    stage_all(w)
+    :ok = w.d.vault.stage_bind(w.d.scope, @upload, id)
+
+    assert {:ok, _} =
+             Tejente.Knowledge.Documents.Application.RetireDocument.run(w.d, "pedro", %{
+               request_id: req(),
+               document_id: id
+             })
+
+    assert Vault.staged(w.d.scope) == %{}
+  end
+
   test "CU21 a download is a stream of the stored file, recorded once, and an inline read does not need the file" do
     w = setup()
 

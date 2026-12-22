@@ -11,9 +11,14 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
   stay then, so one can be sent again. The request is idempotent as a deposit is: asking twice answers the same
   document. Once the file is kept the parts are removed.
 
+  One completion of an upload runs at a time, on any server (CU31, ADR-105): it takes the claim of the
+  upload first (`:completing` when another holds it), keeps it alive while it runs (`ClaimKeeper`) without a
+  transaction open, and records the document only while it still holds it, in the same transaction. A
+  completion that lost its claim records nothing and removes no part.
+
   Returns what `Deposit.run/4` returns.
   """
-  alias Tejente.Knowledge.Documents.Application.{Access, Deposit}
+  alias Tejente.Knowledge.Documents.Application.{Access, ClaimKeeper, Deposit}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -34,12 +39,42 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
     idempotency = Context.idempotency_key("custody_deposit", cmd.request_id)
 
     case d.idempotency.get(d.scope, idempotency) do
-      nil -> new_upload(d, actor_id, cmd, key, idempotency)
+      nil -> claimed(d, actor_id, cmd, key, idempotency)
       previous -> previous
     end
   end
 
-  defp new_upload(d, actor_id, cmd, key, idempotency) do
+  defp claimed(d, actor_id, cmd, key, idempotency) do
+    claim = %{
+      upload: cmd.upload,
+      holder: Base.url_encode64(:crypto.strong_rand_bytes(18)),
+      seconds: d.config.custody_claim_seconds
+    }
+
+    if not d.upload_claims.acquire(d.scope, claim.upload, claim.holder, claim.seconds),
+      do: busy!()
+
+    keeper = ClaimKeeper.start(d, claim)
+
+    try do
+      # who held the claim before may have finished since the first look
+      case d.idempotency.get(d.scope, idempotency) do
+        nil -> new_upload(d, actor_id, cmd, key, idempotency, claim)
+        previous -> previous
+      end
+    after
+      :ok = ClaimKeeper.stop(keeper)
+      :ok = d.upload_claims.release(d.scope, claim.upload, claim.holder)
+    end
+  end
+
+  defp busy!,
+    do: Context.fail!(:completing, "This file is being completed: ask again in a moment")
+
+  defp holds?(d, reader, claim),
+    do: d.upload_claims.renew(reader, claim.upload, claim.holder, claim.seconds)
+
+  defp new_upload(d, actor_id, cmd, key, idempotency, claim) do
     actor = Context.resolve!(d, actor_id)
     {:ok, %{area: area_id}} = d |> Deposit.prepare(actor_id, cmd) |> unwrap!()
     area = Context.must_area(d, area_id)
@@ -49,12 +84,16 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
     :ok = parts!(cmd, count, kept)
 
     stored = seal!(d, area, cmd, count)
-    file = %{name: cmd.name, media_type: cmd.media_type, size: cmd.size}
+    guard = fn tx -> if holds?(d, tx, claim), do: :ok, else: busy!() end
+    file = %{name: cmd.name, media_type: cmd.media_type, size: cmd.size, guard: guard}
     result = Deposit.commit(d, actor, area, cmd, key, idempotency, stored, file)
+    # a retirement of the document removes these parts, should they stay
+    :ok = d.vault.stage_bind(d.scope, cmd.upload, result.document_id)
 
     # again after committing, as a deposit does: a retirement of the same content may have shredded it meanwhile
     _ = if d.vault.exists?(d.scope, stored.ref), do: stored, else: seal!(d, area, cmd, count)
-    :ok = d.vault.stage_drop(d.scope, cmd.upload)
+    # parts another completion has claimed meanwhile are left to it, and to the sweep
+    _ = holds?(d, d.scope, claim) && d.vault.stage_drop(d.scope, cmd.upload)
     result
   end
 
@@ -108,17 +147,21 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
     end
   end
 
-  # A part that does not open (altered, moved) is the sender's to send again, not a crash.
+  # A part that does not open (altered, moved) is the sender's to send again, one that the storage does not
+  # give now only asks to complete again; neither is a crash.
   defp put(d, source, meta, fingerprint) do
     d.vault.put_stream(d.scope, source, meta, fingerprint)
   rescue
     error in RuntimeError ->
-      if error.message =~ "cannot be opened",
-        do:
-          Context.fail!(
-            :content_unavailable,
-            "A part cannot be read back: send the parts again"
-          ),
-        else: reraise(error, __STACKTRACE__)
+      cond do
+        error.message =~ "cannot be opened" ->
+          Context.fail!(:content_unavailable, "A part cannot be read back: send the parts again")
+
+        error.message =~ "is unavailable" ->
+          Context.fail!(:vault_unavailable, "This server cannot keep files now")
+
+        true ->
+          reraise(error, __STACKTRACE__)
+      end
   end
 end

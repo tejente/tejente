@@ -427,15 +427,17 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   defp stage_dir(scope, upload), do: Path.join([network_dir(scope), @stage, to_string(upload)])
 
   defp stage_key(scope, upload, number, salt),
-    do:
-      :crypto.mac(
-        :hmac,
-        :sha256,
-        network_key(scope),
-        "knowledge-stage:" <> upload <> ":" <> Integer.to_string(number) <> ":" <> salt
-      )
+    do: VaultSeal.stage_key(network_key(scope), upload, number, salt)
 
-  defp stage_aad(upload, number), do: "knowledge-stage:#{@blocks}:#{upload}:#{number}"
+  defp stage_aad(upload, number), do: VaultSeal.stage_aad(upload, number)
+
+  # the parts on disk go with their folder and are swept; a retirement, which is inside a transaction that
+  # may roll back, removes none
+  @impl true
+  def stage_bind(_scope, _upload, _document_id), do: :ok
+
+  @impl true
+  def stage_drop_document(_scope, _document_id), do: :ok
 
   # -- files -----------------------------------------------------------------------
 

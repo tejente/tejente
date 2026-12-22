@@ -206,10 +206,20 @@ defmodule TejenteWeb.CustodyPlug do
     _ = vault.stage_sweep(deps.scope, DateTime.add(DateTime.utc_now(), -stage_seconds()))
 
     case vault.stage_open(deps.scope, claims.nonce, n) do
-      {:ok, handle} -> pour(conn, %{vault: vault, number: n, expected: expected}, handle, 0)
-      {:error, reason} -> storage_error(conn, reason)
+      {:ok, handle} ->
+        :ok = bind(deps, claims)
+        pour(conn, %{vault: vault, number: n, expected: expected}, handle, 0)
+
+      {:error, reason} ->
+        storage_error(conn, reason)
     end
   end
+
+  # the parts of a new version of a document go with it when it is retired
+  defp bind(deps, %{cmd: %{document_id: id}} = claims) when is_binary(id),
+    do: deps.vault.stage_bind(deps.scope, claims.nonce, id)
+
+  defp bind(_deps, _claims), do: :ok
 
   defp stage_seconds, do: SignedLinks.age(:chunked) + @grace
 
@@ -286,7 +296,8 @@ defmodule TejenteWeb.CustodyPlug do
     end
   end
 
-  # One completion of an upload at a time, and one of the places of large transfers.
+  # One completion of an upload at a time, and one of the places of large transfers. The gate answers at once
+  # for this server; the claim of `CompleteUpload` holds across servers (CU31).
   defp complete_once(conn, deps, actor, claims, request_id) do
     result =
       TransferGate.exclusive({:completing, claims.nonce}, fn ->
@@ -327,6 +338,7 @@ defmodule TejenteWeb.CustodyPlug do
     file_too_large: 413,
     insufficient_storage: 507,
     content_unavailable: 409,
+    completing: 409,
     vault_unavailable: 503
   }
 

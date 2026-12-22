@@ -17,6 +17,9 @@ defmodule Tejente.Knowledge.Application do
       Tejente.Knowledge.Shared.Infrastructure.Outbox,
       # before whoever reads documents (ADR-099)
       Tejente.Knowledge.Shared.Infrastructure.ProgramSlots,
+      # AD9: removes the temporary file of a part whose request dies
+      {Tejente.Knowledge.Shared.Infrastructure.S3Vault.Scratch,
+       dir: Path.join(System.tmp_dir!(), "tejente-parts")},
       Tejente.Knowledge.Infrastructure.Scheduler.Supervisor
     ]
 
