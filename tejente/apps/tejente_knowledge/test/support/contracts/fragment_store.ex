@@ -53,7 +53,7 @@ defmodule Tejente.Knowledge.Test.Contracts.FragmentStoreContract do
             assert a.d.fragments.list_document(s, "d1") == [changed]
           end
 
-          test "EV11 keeps the page of a fragment, nil without one, and replaces it on a new save" do
+          test "EV2 keeps the page of a fragment, nil without one, and replaces it on a new save" do
             a = adapters()
             s = a.d.scope
 
@@ -144,7 +144,7 @@ defmodule Tejente.Knowledge.Test.Contracts.FragmentStoreContract do
             assert a.d.fragments.claims_of(s, []) == %{}
           end
 
-          test "EV12 keeps the literal excerpt of each link, nil without one, and the first of a link" do
+          test "EV5 keeps the literal excerpt of each link, nil without one, and the first of a link" do
             a = adapters()
             s = a.d.scope
             excerpt = "  Señal de 8 cm,\nZona B "
