@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
 
   # `ids` says what became of each `ref`: its claim, `:dropped`, or nothing while it is not proposed
   # yet. `texts` is what each proposal says. `replays` are the claims the segment being run again had
-  # already proposed, by `ref`.
+  # already proposed, by `ref`, each with its vector.
   defstruct groups: %{}, ids: %{}, texts: %{}, replays: %{}
 
   # How many texts go to the embedder at a time when an import resumes.
@@ -41,11 +41,16 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
       |> Enum.chunk_every(@batch)
       |> Enum.flat_map(&Context.embed!(d, Enum.map(&1, fn c -> c.text end), :document))
 
-    known = %__MODULE__{replays: Map.new(current, &{&1.import.ref, &1})}
+    replayed = MapSet.new(current, & &1.id)
 
     proposed
     |> Enum.zip(vectors)
-    |> Enum.reduce(known, fn {claim, vector}, known ->
+    |> Enum.reduce(%__MODULE__{}, fn {claim, vector}, known ->
+      known =
+        if claim.id in replayed,
+          do: put_in(known.replays[claim.import.ref], {claim, vector}),
+          else: known
+
       known
       |> add(claim.import.ref, claim.area, claim.text, vector)
       |> proposed(claim.import.ref, claim.id)
@@ -75,6 +80,19 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
 
   @spec dropped(%__MODULE__{}, String.t()) :: %__MODULE__{}
   def dropped(known, ref), do: put_in(known.ids[ref], :dropped)
+
+  @doc "How close the proposal `ref` is to what `text` says, for `area`, or nil when it is not the same."
+  @spec closeness(Deps.t(), %__MODULE__{}, String.t(), String.t(), String.t(), [float()]) ::
+          float() | nil
+  def closeness(d, known, ref, area, text, vector) do
+    with {_ref, other} <-
+           List.keyfind(Map.get(known.groups, {area, Facts.key(text)}, []), ref, 0),
+         score when score >= d.config.duplicate_threshold <- dot(pack(vector), other, 0.0) do
+      score
+    else
+      _ -> nil
+    end
+  end
 
   @doc "The `ref` of the first standing proposal that says what `text` says, for `area`, or nil."
   @spec match(Deps.t(), map(), %__MODULE__{}, String.t(), String.t(), [float()]) ::

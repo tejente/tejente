@@ -431,10 +431,14 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     {candidates, counts} =
       d |> candidates(job, area, index) |> reject_remnants()
 
-    if candidates == [] do
+    if candidates == [] and not replays?(known, index) do
       {counts, [], known}
     else
-      vectors = Context.embed!(d, Enum.map(candidates, & &1.text), :document)
+      vectors =
+        if candidates == [],
+          do: [],
+          else: Context.embed!(d, Enum.map(candidates, & &1.text), :document)
+
       actor = Context.resolve!(d, job.actor)
 
       # Classify first: the phrasings are generated only for what becomes a proposal (ADR-039).
@@ -500,8 +504,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   # A repetition keeps how many times its excerpt had already been taken for the same claim, so that
   # each is cited at its own place.
   defp reconcile(d, segment, candidates, vectors, known, counts) do
-    %{job: job, index: index} = segment
-    slots = slots(known, index, candidates)
+    {slots, unsaid} = slots(d, segment, known, Enum.zip(candidates, vectors))
 
     acc = %{pending: [], joins: [], counts: counts, known: known, seen: %{}}
 
@@ -510,52 +513,88 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
       |> Enum.zip()
       |> Enum.reduce(acc, fn
         {c, vector, {n, {:same, claim}}}, acc ->
-          replayed(segment, job, n, c, vector, claim, acc)
+          replayed(segment, n, c, vector, claim, acc)
 
         {c, vector, {n, taken}}, acc ->
           sort(d, segment, n, c, vector, taken, acc)
       end)
 
+    # What the answer no longer says is still a proposal of the job: counted, cited by the excerpt it
+    # keeps and linked like the rest.
+    acc =
+      Enum.reduce(unsaid, acc, fn {n, {claim, vector}}, acc ->
+        c = %{text: claim.text, excerpt: claim.source[:excerpt]}
+        replayed(segment, n, c, vector, claim, acc)
+      end)
+
     {acc.pending, acc.joins, acc.counts, acc.known}
   end
 
-  # What each candidate of a segment is to what a run of it that did not finish had proposed: the claim
-  # with its text (`{:same, claim}`), wherever it was, since the model may answer in another order; a
-  # candidate in the place of a claim nobody says now (`{:instead_of, claim}`) or in a place already
-  # answered for (`:taken`); or a free one (nil). The request of a taken number answers with the claim
-  # stored under it, so another text there is not proposed (EV12), nor ever taken for that claim.
-  defp slots(known, index, candidates) do
-    stored =
-      for {ref, claim} <- known.replays, String.starts_with?(ref, "#{index}:"), into: %{} do
-        {number(ref), claim}
-      end
+  # What each candidate of a segment is to what a run of it that did not finish had proposed: that
+  # claim (`{:same, claim}`), when it has its text or, failing that, repeats it, wherever it was, since
+  # the model may answer otherwise; in the place of a stored claim without being one (`:taken`); or free
+  # (nil). The request of a taken number answers with the claim stored under it, so another text there
+  # is not proposed (EV12), nor ever taken for that claim. With it, the claims no candidate is.
+  defp slots(d, %{job: job, index: index}, known, rows) do
+    stored = stored(known, index)
 
-    {same, unsaid} =
-      Enum.map_reduce(candidates, stored, fn c, left ->
-        case Enum.find(left, fn {_n, claim} -> claim.text == String.trim(c.text) end) do
+    # the identical text first, so that other words never take the claim it is
+    {same, left} =
+      Enum.map_reduce(rows, stored, fn {c, _vector}, left ->
+        case Enum.find(left, fn {_n, {claim, _}} -> claim.text == String.trim(c.text) end) do
           nil -> {nil, left}
-          {n, claim} -> {{n, {:same, claim}}, Map.delete(left, n)}
+          {n, {claim, _}} -> {{n, {:same, claim}}, Map.delete(left, n)}
         end
       end)
 
-    same
-    |> Enum.with_index()
-    |> Enum.map(fn
-      {nil, n} ->
-        cond do
-          unsaid[n] -> {n, {:instead_of, unsaid[n]}}
-          stored[n] -> {n, :taken}
-          true -> {n, nil}
-        end
+    {found, unsaid} =
+      same
+      |> Enum.zip(rows)
+      |> Enum.map_reduce(left, fn
+        {nil, {c, vector}}, left -> rephrased(d, known, c[:area] || job.area, c, vector, left)
+        {slot, _row}, left -> {slot, left}
+      end)
 
-      {slot, _} ->
-        slot
-    end)
+    slots =
+      found
+      |> Enum.with_index()
+      |> Enum.map(fn
+        {nil, n} -> {n, if(stored[n], do: :taken)}
+        {slot, _n} -> slot
+      end)
+
+    {slots, Enum.sort_by(unsaid, &elem(&1, 0))}
   end
+
+  # The closest of the stored claims not replayed yet that the candidate repeats. Only the first
+  # candidate to say a claim is it: the next ones are repetitions.
+  defp rephrased(d, known, area, c, vector, left) do
+    close =
+      for {n, {claim, _}} <- Enum.sort_by(left, &elem(&1, 0)),
+          score = Repeats.closeness(d, known, claim.import.ref, area, c.text, vector),
+          do: {score, n, claim}
+
+    case Enum.max_by(close, &elem(&1, 0), fn -> nil end) do
+      nil -> {nil, left}
+      {_score, n, claim} -> {{n, {:same, claim}}, Map.delete(left, n)}
+    end
+  end
+
+  # by number, the claims a run of segment `index` that did not finish had proposed
+  defp stored(known, index) do
+    for {ref, found} <- known.replays, String.starts_with?(ref, "#{index}:"), into: %{} do
+      {number(ref), found}
+    end
+  end
+
+  defp replays?(known, index), do: stored(known, index) != %{}
 
   defp number(ref), do: ref |> String.split(":") |> List.last() |> String.to_integer()
 
-  defp replayed(%{index: index}, job, n, c, vector, claim, acc) do
+  # The stored claim is what is proposed again: with its text and its excerpt.
+  defp replayed(%{job: job, index: index}, n, c, vector, claim, acc) do
+    c = %{c | text: claim.text, excerpt: claim.source[:excerpt] || c.excerpt}
+
     reconciliation =
       cond do
         claim.kind == :change -> :updates
@@ -593,28 +632,15 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
                 seen: took(acc.seen, ref(entry), c)
             }
 
+          # another text than the one stored under its number
           {:new, _entry} ->
-            not_proposed(segment, n, c, vector, taken, acc)
+            update_in(acc.counts.dropped, &(&1 + 1))
         end
 
       into ->
         nth = Map.get(acc.seen, {into, normalize(c.excerpt)}, 0)
-        repeat = %{n: n, c: c, vector: vector, into: into, nth: nth, taken: taken != nil}
+        repeat = %{n: n, c: c, vector: vector, into: into, nth: nth, taken: taken == :taken}
         %{acc | joins: acc.joins ++ [repeat], seen: took(acc.seen, into, c)}
-    end
-  end
-
-  # Another text than the one stored under its number: counted as dropped. The stored claim, when the
-  # answer no longer says it, is still counted and cited by the excerpt it keeps.
-  defp not_proposed(segment, n, c, vector, taken, acc) do
-    acc = update_in(acc.counts.dropped, &(&1 + 1))
-
-    case taken do
-      {:instead_of, claim} ->
-        replayed(segment, segment.job, n, %{c | text: claim.text}, vector, claim, acc)
-
-      :taken ->
-        acc
     end
   end
 

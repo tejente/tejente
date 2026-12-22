@@ -3185,10 +3185,14 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   is published and the claim that would show it still says the same from the same document; approved and
   unchanged takes it, rejected, archived or changed again does not, and the repetition goes to another
   proposal that says it or is proposed as any other.
-- **A segment run again tells its stored claims by their text,** never by their place. A candidate with
-  another text in the place of a stored claim is not proposed and is counted as dropped: the request id of
-  that place answers with the stored claim, as before this sprint (EV12). It is never taken for that claim,
-  so saying it again later proposes it.
+- **A segment run again tells its stored claims by what they say,** never by their place. A candidate with
+  the text of a claim the unfinished run had proposed is that claim; failing that, one the rule for
+  duplicates calls the same as it, since the model may phrase it otherwise. Only the first candidate takes a
+  claim, identical text before other words, and what says it again is a repetition. The stored claim goes on
+  with its own text: counted as proposed and linked to the others of its segment, also when the new answer
+  no longer says it, so the counts of the job are those of the claims it holds. A candidate in the place of a
+  stored claim without being one is not proposed and is counted as dropped: the request id of that place
+  answers with the stored claim, as before this sprint (EV12).
 - **Citations are read, never copied.** A claim shows those of the document and version its present source
   names; for a change that was approved, those of the absorbed candidate.
 - **Who cannot read the document learns nothing from it:** no section, and the count of joined ones goes only
