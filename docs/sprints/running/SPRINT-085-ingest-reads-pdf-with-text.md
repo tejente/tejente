@@ -162,4 +162,4 @@ And: say in the PR whether the image was built. Do not start OrbStack or local D
   cost: reading each joined line again with regexes was. Old and new `clean/1` compared on 20,000 random page
   lists and 41 across the cap of cut lines: no difference. The time bound is not changed. The CI criterion stays
   open until the run of this push.
-- `scripts/verify.sh` (2026-12-22): 4140 tests passed, 2 excluded, "verify: all green".
+- `scripts/verify.sh` (2026-12-22): 4142 tests passed, 2 excluded, "verify: all green".
