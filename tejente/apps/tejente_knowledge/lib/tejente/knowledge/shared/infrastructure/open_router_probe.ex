@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouterProbe do
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.AiProbe
 
-  alias Tejente.Knowledge.Shared.Infrastructure.OpenRouter
+  alias Tejente.Knowledge.Shared.Infrastructure.{OpenRouter, OpenRouterEmbedder}
 
   @timeout 10_000
   @unknown_model ~r/not a valid model|model\b.*\b(not found|not exist|unavailable)|no endpoints|no such model/i
@@ -18,28 +18,42 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouterProbe do
         :disabled
 
       model ->
-        call("/chat/completions", %{
+        payload = %{
           model: model,
           messages: [%{role: "user", content: "Reply with OK."}],
           max_tokens: 16
-        })
+        }
+
+        # the text may be empty (a reasoning model spends so few tokens thinking), the message may not miss
+        call("/chat/completions", payload, fn
+          %{"choices" => [%{"message" => %{}} | _]} -> :ok
+          _ -> {:error, :failed}
+        end)
     end
   end
 
   def probe(:embedding) do
-    call("/embeddings", %{
+    payload = %{
       model: OpenRouter.config()[:embedding_model],
       input: ["ok"],
       input_type: "document",
       encoding_format: "float"
-    })
+    }
+
+    # what the embedder would refuse later would leave nothing publishable
+    call("/embeddings", payload, fn json ->
+      case OpenRouterEmbedder.usable(json, 1) do
+        :ok -> :ok
+        {:error, _} -> {:error, :wrong_dimensions}
+      end
+    end)
   end
 
-  defp call(path, payload) do
+  defp call(path, payload, answer) do
     opts = [attempts: 1, operation: "system_check"]
 
     case OpenRouter.post_classified(nil, path, payload, @timeout, opts) do
-      {:ok, _} -> :ok
+      {:ok, json} -> answer.(json)
       {:error, _message, failure} -> {:error, reason(failure)}
     end
   end

@@ -55,11 +55,15 @@ defmodule Tejente.Knowledge.ProbeAiTest do
     )
   end
 
-  defp ok("/api/v1/embeddings", _),
-    do: {:ok, 200, JSON.encode!(%{data: [%{index: 0, embedding: [1.0]}]})}
+  defp size, do: Application.fetch_env!(:tejente_knowledge, :embedding_dimensions)
+
+  defp ok("/api/v1/embeddings", _), do: embeddings([%{index: 0, embedding: vector(size())}])
 
   defp ok(_, _),
     do: {:ok, 200, JSON.encode!(%{choices: [%{message: %{content: "OK"}}]})}
+
+  defp embeddings(data), do: {:ok, 200, JSON.encode!(%{data: data})}
+  defp vector(length), do: List.duplicate(1.0, length)
 
   defp status(code, message),
     do: fn _, _ -> {:ok, code, JSON.encode!(%{error: %{message: message}})} end
@@ -104,6 +108,34 @@ defmodule Tejente.Knowledge.ProbeAiTest do
       assert_received {:request, _, _}
       assert_received {:request, _, _}
       refute_received {:request, _, _}
+    end
+  end
+
+  test "ON6 an embedding the installation cannot store is not correct" do
+    for data <- [
+          [%{index: 0, embedding: vector(size() + 1)}],
+          [%{index: 0, embedding: vector(size() - 1)}],
+          [%{index: 0, embedding: List.duplicate(0.0, size())}],
+          [%{index: 0, embedding: "base64"}],
+          []
+        ] do
+      configure(fn
+        "/api/v1/embeddings", _ -> embeddings(data)
+        path, payload -> ok(path, payload)
+      end)
+
+      assert probe() == %{llm: :ok, embedding: {:error, :wrong_dimensions}}
+    end
+  end
+
+  test "ON6 a language model answer without a message is not correct" do
+    for body <- [%{}, %{choices: []}, %{choices: [%{}]}, %{choices: "no"}] do
+      configure(fn
+        "/api/v1/chat/completions", _ -> {:ok, 200, JSON.encode!(body)}
+        path, payload -> ok(path, payload)
+      end)
+
+      assert probe() == %{llm: {:error, :failed}, embedding: :ok}
     end
   end
 

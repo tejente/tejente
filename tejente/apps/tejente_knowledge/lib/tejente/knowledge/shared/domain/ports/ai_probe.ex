@@ -11,6 +11,7 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.AiProbe do
           :rejected_key
           | :no_credit
           | :unknown_model
+          | :wrong_dimensions
           | :rate_limited
           | :timeout
           | :provider_error

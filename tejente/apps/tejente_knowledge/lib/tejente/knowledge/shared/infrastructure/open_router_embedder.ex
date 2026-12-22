@@ -27,6 +27,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouterEmbedder do
     end
   end
 
+  @doc "Whether an answer to `count` texts holds vectors that `embed/3` would accept."
+  @spec usable(map(), pos_integer()) :: :ok | {:error, String.t()}
+  def usable(json, count) do
+    with {:ok, vectors} <- vectors(json, count),
+         {:ok, _} <- right_size(vectors),
+         do: :ok
+  end
+
   # The database column has the size of `TEJENTE_EMBEDDING_DIMENSIONS` (fixed by the first migration): a model that
   # answers another size would fail on insert with an obscure error, so it is refused here with the way out.
   defp right_size(vectors) do
@@ -67,8 +75,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouterEmbedder do
            OpenRouter.post(scope, "/embeddings", payload, 30_000,
              operation: operation,
              items: length(texts)
-           ),
-         {:ok, data} <- data(json, length(texts)) do
+           ) do
+      vectors(json, length(texts))
+    end
+  end
+
+  # the unit vectors of an answer, in the order of the texts
+  defp vectors(json, count) do
+    with {:ok, data} <- data(json, count) do
       data |> Enum.sort_by(& &1["index"]) |> Enum.reduce_while({:ok, []}, &unit/2) |> reverse()
     end
   end
