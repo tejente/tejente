@@ -2,7 +2,7 @@
 id: SPRINT-083
 title: "MCP: refuse the fields of another action"
 slug: mcp-refuse-fields-of-another-action
-status: running
+status: done
 priority: 50
 created_at: 2026-12-21
 depends_on: [SPRINT-081, SPRINT-082]
@@ -137,3 +137,5 @@ scripts/verify.sh
 - Residual: fields that depend on a second selector (`entity types` `op`, `role preview` `change`) and on
   `visibility` in `manage_areas update` are still accepted and ignored within their action.
 - For the release notes: an agent that sent a field its action ignored now gets `invalid_input`.
+- PR: https://github.com/tejente/tejente/pull/30
+- End: 2026-12-22T02:41:44+01:00
