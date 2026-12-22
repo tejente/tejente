@@ -132,3 +132,17 @@ And: say in the PR whether the image was built. Do not start OrbStack or local D
 - Notes / blockers:
 - Start: 2026-12-22T03:28:46+01:00
 - Branch: sprint/sprint-085-ingest-reads-pdf-with-text
+
+## Executor notes
+
+- The check at the call uses `pdfinfo` (also in `poppler-utils`): it opens the file without reading its text. The
+  page count is the last `Pages:` line, since a title can imitate it (`lying-title.pdf`).
+- Processor and memory limits are `prlimit` flags, so they hold on Linux only; CI is where those two tests prove
+  them. On macOS the tests run, assert that the limit does not hold and print it.
+- Two behaviour changes beyond PDF: a type that is not read is now refused at the call (it used to be queued and
+  fail in the job), and a text file that is not UTF-8 fails at the first attempt and its sender is told.
+- Without a program, `pdftotext -q` is quiet; the error output is still mixed into the output so nothing reaches
+  the log. A warning printed by a library despite `-q` would end up in the text of the document.
+- "First and last line" was taken literally: a footer of two lines keeps the upper one.
+- Text and Markdown compared before and after with SPRINT-084's baseline dump: identical.
+- The image was not built (no Docker or OrbStack here).
