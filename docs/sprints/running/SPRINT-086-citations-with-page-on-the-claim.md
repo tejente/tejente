@@ -1,8 +1,8 @@
 ---
 id: SPRINT-086
-title: "Citations with their page on the claim"
+title: Citations with their page on the claim
 slug: citations-with-page-on-the-claim
-status: queue
+status: running
 priority: 43
 created_at: 2026-12-21
 depends_on: [SPRINT-085]
@@ -110,3 +110,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T15:00:37+01:00
+- Branch: sprint/sprint-086-citations-with-page-on-the-claim
