@@ -11,10 +11,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
     enforced.
   * The program leads its own process group, which is killed on any limit, when it ends, and when the
     process that asked dies: a helper process, not the caller, owns the port and the folder.
-  * What it writes to the error output is mixed into the output: it never reaches the log.
+  * What it writes to the error output is thrown away (`/dev/null`), so a warning never becomes text of a
+    document nor reaches the log; a caller that reads only messages from it may ask for it
+    (`stderr: :merge`). A shell with a fixed script does it, and `env` empties again what it added: the
+    arguments are passed to it, never written into the script.
   """
 
   @env "/usr/bin/env"
+  @shell "/bin/sh"
+  @scripts %{discard: ~s(exec "$@" 2>/dev/null), merge: ~s(exec "$@" 2>&1)}
   @prlimit "/usr/bin/prlimit"
   @timeout "/usr/bin/timeout"
   # seconds `timeout` waits beyond our own clock: only for a server that died
@@ -34,9 +39,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
 
   @doc """
   Runs `program` with the arguments `args.(path)`, where `path` is a file holding `input`. Answers the
-  exit status and everything the program wrote.
+  exit status and what the program wrote to its output.
 
-  Options: `:slots` (the `ProgramSlots` to take a place from) and `:tmp_dir`.
+  Options: `:slots` (the `ProgramSlots` to take a place from), `:tmp_dir` and `:stderr` (`:discard`, the
+  default, or `:merge`).
   """
   @spec run(Path.t(), (Path.t() -> [String.t()]), binary(), limits(), keyword()) :: result()
   def run(program, args, input, limits, opts \\ []) do
@@ -69,7 +75,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
       with_folder(Keyword.get_lazy(opts, :tmp_dir, &tmp_dir/0), fn folder ->
         path = Path.join(folder, "input")
         write_private!(path, input)
-        execute(wrappers ++ [program | args.(path)], folder, limits, watch)
+        script = Map.fetch!(@scripts, Keyword.get(opts, :stderr, :discard))
+        execute(wrappers ++ [program | args.(path)], script, folder, limits, watch)
       end)
     else
       :busy -> {:error, :busy}
@@ -106,13 +113,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
       else: {:error, :unavailable}
   end
 
-  defp execute(command, folder, limits, watch) do
+  defp execute(command, script, folder, limits, watch) do
+    # nothing of the server from the first process on, and nothing the shell adds in the program
+    environment = [@env, "-i", "LANG=C.UTF-8", "TMPDIR=" <> folder]
+
     port =
       Port.open({:spawn_executable, @env}, [
         :binary,
         :exit_status,
-        :stderr_to_stdout,
-        args: ["-i", "LANG=C.UTF-8", "TMPDIR=" <> folder | command],
+        args: ["-i", @shell, "-c", script, "sh"] ++ environment ++ command,
         cd: folder
       ])
 
@@ -168,7 +177,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.ProgramRunner do
   defp kill_group(nil), do: :ok
 
   defp kill_group(pid) when is_integer(pid) and pid > 1 do
-    System.cmd("/bin/sh", ["-c", "kill -9 -\"$1\"", "sh", Integer.to_string(pid)],
+    System.cmd(@shell, ["-c", "kill -9 -\"$1\"", "sh", Integer.to_string(pid)],
       stderr_to_stdout: true
     )
 

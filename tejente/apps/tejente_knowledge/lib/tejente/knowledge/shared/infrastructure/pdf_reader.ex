@@ -55,7 +55,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.PdfReader do
   end
 
   defp info(content) do
-    case run(:pdfinfo, content, limits(:check, @check), &["-enc", "UTF-8", &1]) do
+    # it says on the error output why it cannot open a file, and nothing it writes becomes text
+    args = &["-enc", "UTF-8", &1]
+
+    case run(:pdfinfo, content, limits(:check, @check), args, stderr: :merge) do
       {:ok, 0, output} ->
         page_count(output)
 
@@ -80,7 +83,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.PdfReader do
     end
   end
 
-  # `-q`: nothing but the text, and nothing about it on the error output.
+  # Only the output is the text: what it says on the error output is thrown away.
   defp text(content) do
     args = &["-q", "-layout", "-enc", "UTF-8", "-eol", "unix", &1, "-"]
 
@@ -111,9 +114,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.PdfReader do
       else: {:ok, sections, %{pages: count, pages_without_text: empty}}
   end
 
-  defp run(program, content, limits, args) do
+  defp run(program, content, limits, args, opts \\ []) do
     case Keyword.get(config(), program) do
-      path when is_binary(path) -> ProgramRunner.run(path, args, content, limits)
+      path when is_binary(path) -> ProgramRunner.run(path, args, content, limits, opts)
       nil -> {:error, :unavailable}
     end
   end

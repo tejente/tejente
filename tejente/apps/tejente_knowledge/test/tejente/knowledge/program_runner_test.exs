@@ -77,9 +77,18 @@ defmodule Tejente.Knowledge.ProgramRunnerTest do
   end
 
   test "answers the status and what the program wrote, and leaves no file", ctx do
-    fake = program(ctx.root, ~s(cat "$1"; echo " oops" >&2; exit 3\n))
-    assert {:ok, 3, "input oops\n"} = run(fake, ctx)
+    fake = program(ctx.root, ~s(cat "$1"; exit 3\n))
+    assert {:ok, 3, "input"} = run(fake, ctx)
     assert leftovers(ctx) == []
+  end
+
+  test "what the program writes to the error output is thrown away, unless it is asked for",
+       ctx do
+    fake = program(ctx.root, ~s(echo "warning: of the document" >&2\necho text\n))
+    assert {:ok, 0, "text\n"} = run(fake, ctx)
+
+    merged = %{ctx | opts: [stderr: :merge] ++ ctx.opts}
+    assert {:ok, 0, "warning: of the document\ntext\n"} = run(fake, merged)
   end
 
   test "the folder is 0700 and the file 0600, with a name made by us", ctx do
