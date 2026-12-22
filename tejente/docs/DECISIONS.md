@@ -3028,12 +3028,19 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   one). The claim links to every fragment it covers, and `claim_fragments.excerpt` keeps the literal text.
 - **Text and Markdown do not change** in cuts, fragment ids, prompts, model calls or links; their links now
   keep the excerpt too.
+- **A `pre_extracted` claim is linked to no fragment that has a page:** it was not taken from a segment, so
+  the fragment at position 0 would cite a page its excerpt may not be on. Without pages it keeps the link it
+  had.
 
 ### Consequences
 
 - More fragments, so more embeddings, in a document with pages; about the same model calls.
 - A paragraph that a new version moves to another page is embedded again only if the text of its part changes.
 - A page longer than `segmentChars` is cut between words; a single word longer than that is cut anyway.
+- Pages are joined with a space for the excerpt check, so in text written without spaces (CJK) an excerpt
+  across a page boundary is not found and its claim is dropped.
+- An excerpt wholly in the following context counts as dropped in that call, even when the next segment
+  proposes it: `dropped` can count a statement that was not lost.
 - `claim_fragments` now holds document text: the purge of an entity removes the rows of its claims, and
   retiring a document or ending its custody removes its links (EV8).
 - Rolling the code back leaves the two columns unused. A job in flight with parts finishes, but links by the
