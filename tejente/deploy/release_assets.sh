@@ -21,10 +21,13 @@ fail() { echo "release_assets: $*" >&2; exit 1; }
 matches="$(grep -cF "$REQUIRED_TAG" "$DEPLOY_DIR/docker-compose.yml" || true)"
 [ "$matches" = 1 ] || fail "expected one '$REQUIRED_TAG' in docker-compose.yml, found $matches"
 
+# the template of this directory is renamed; tejente/.env.example, the one of the application, keeps its name
+RENAME='s#\(^\|[^/]\)\.env\.example#\1env.example#g'
+
 mkdir -p "$OUT"
 compose="$(<"$DEPLOY_DIR/docker-compose.yml")"
-printf '%s\n' "${compose/"$REQUIRED_TAG"/"\${TEJENTE_TAG:-$VERSION}"}" | sed 's/\.env\.example/env.example/g' \
+printf '%s\n' "${compose/"$REQUIRED_TAG"/"\${TEJENTE_TAG:-$VERSION}"}" | sed "$RENAME" \
   >"$OUT/docker-compose.yml"
-sed 's/\.env\.example/env.example/g' "$DEPLOY_DIR/.env.example" >"$OUT/env.example"
+sed "$RENAME" "$DEPLOY_DIR/.env.example" >"$OUT/env.example"
 cp "$DEPLOY_DIR/Caddyfile" "$OUT/Caddyfile"
 (cd "$OUT" && sha256sum Caddyfile docker-compose.yml env.example >SHA256SUMS)

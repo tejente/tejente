@@ -35,7 +35,12 @@ check "without TEJENTE_TAG the release is the one of the files" "$(image '')" "g
 check "TEJENTE_TAG still chooses another one" "$(image v1.0.0)" "ghcr.io/tejente/tejente:v1.0.0"
 check "the Caddyfile is the one of the repository" \
   "$(status cmp "$DEPLOY_DIR/Caddyfile" "$WORK/out/Caddyfile")" passes
-check "no downloaded file mentions .env.example" "$(grep -l '\.env\.example' "$WORK"/out/* || true)" ""
+check "the copy instructions name the downloaded template" \
+  "$(grep -c 'cp env\.example \.env' "$WORK/out/env.example")" 1
+check "the template of the application keeps its path in the repository" \
+  "$(grep -c 'tejente/\.env\.example' "$WORK/out/env.example")" 1
+check "no other line of a downloaded file mentions .env.example" \
+  "$(grep -h '\.env\.example' "$WORK"/out/* | grep -v 'tejente/\.env\.example' || true)" ""
 check "the compose of the repository still asks for the tag" \
   "$(grep -c 'TEJENTE_TAG:?' "$DEPLOY_DIR/docker-compose.yml")" 1
 printf 'x' >>"$WORK/out/Caddyfile"
