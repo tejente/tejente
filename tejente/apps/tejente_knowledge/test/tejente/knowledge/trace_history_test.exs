@@ -165,7 +165,26 @@ defmodule Tejente.Knowledge.TraceHistoryTest do
 
       copied = history(w, "marta", %{id: r.claim_id, open_source: true})
 
-      assert %{copy: true, content: <<1, 2>>, media_type: "application/pdf"} = copied.source
+      # EV14: a file that is not text gives no content
+      assert %{copy: true, media_type: "application/pdf"} = copied.source
+      refute Map.has_key?(copied.source, :content)
+
+      {:ok, t} =
+        Propose.run(
+          w.d,
+          "marta",
+          cmd(
+            area: "projects",
+            text: "Sueca facade uses 6 cm cork.",
+            source: %{
+              location: "drive://x.md",
+              file: %{content: "# Sueca", name: "x.md", media_type: "text/markdown"}
+            }
+          )
+        )
+
+      assert %{copy: true, content: "# Sueca", media_type: "text/markdown"} =
+               history(w, "marta", %{id: t.claim_id, open_source: true}).source
 
       ref = active_claim(w, area: "projects", text: "Sueca street project was delivered in 2025.")
       assert %{copy: false} = history(w, "marta", %{id: ref, open_source: true}).source

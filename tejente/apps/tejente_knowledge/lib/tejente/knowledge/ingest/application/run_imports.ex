@@ -5,13 +5,25 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   that are not literally in the segment, verifies protected areas, reconciles with visible active claims and
   proposes for review.
 
+  A file that cannot be read says why (ADR-099): when reading it again would end the same way the job
+  fails at once, and either way whoever sent it is told when it fails. The pages without text are
+  skipped and named in the result of the job and in its notice.
+
   Safe to re-run: a job resumes from its last saved segment, and proposals use
   deterministic request ids. Returns `{:ok, %{finished, failed, pending}}`.
   """
   alias Tejente.Knowledge.Claims.Application.Propose
   alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.Documents.Application.IndexFragments
-  alias Tejente.Knowledge.Shared.Application.{AskLlm, Cascade, Context, Deps, SimilarGaps}
+
+  alias Tejente.Knowledge.Shared.Application.{
+    AskLlm,
+    Cascade,
+    Context,
+    Deps,
+    ReadingError,
+    SimilarGaps
+  }
 
   alias Tejente.Knowledge.Shared.Application.Prompts.{
     ClaimQuestions,
@@ -20,7 +32,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     VerifyClaims
   }
 
-  alias Tejente.Knowledge.Shared.Domain.{Facts, SuspicionCause, TargetKind}
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, Facts, SuspicionCause, TargetKind}
 
   @risk %{deviated: 3, updates: 2, new: 1}
 
@@ -47,7 +59,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
          {:ok, done} <- attempt(job, fn -> complete(d, job) end) do
       {:finished, done.id}
     else
-      {:error, job, message} -> fail(d, job, message)
+      {:error, job, error} -> fail(d, job, error)
     end
   end
 
@@ -70,22 +82,64 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp attempt(job, fun) do
     {:ok, fun.()}
   rescue
-    e -> {:error, job, Exception.message(e)}
+    e -> {:error, job, e}
   end
 
-  defp fail(d, job, message) do
+  defp fail(d, job, error) do
     attempts = job.attempts + 1
-    failed = attempts >= d.config.max_import_attempts
+    failed = permanent?(error) or attempts >= d.config.max_import_attempts
 
-    save_job(d, %{
+    job = %{
       job
       | attempts: attempts,
-        error: message,
+        error: Exception.message(error),
         status: if(failed, do: :failed, else: :running)
-    })
+    }
+
+    if failed and reading?(error),
+      do: fail_reading(d, job, error),
+      else: save_job(d, job)
 
     {if(failed, do: :failed, else: :pending), job.id}
   end
+
+  defp permanent?(%DomainError{details: %{reading: :permanent}}), do: true
+  defp permanent?(_error), do: false
+
+  defp reading?(%DomainError{details: %{reading: _}}), do: true
+  defp reading?(_error), do: false
+
+  # The failure, its event and the notice to whoever sent the file, in one transaction.
+  defp fail_reading(d, job, %DomainError{} = error) do
+    ctx = Context.new(d, Context.resolve!(d, job.actor))
+
+    failed = %{
+      job
+      | finished_at: Context.now(d),
+        counts: Map.put(job.counts, :failure, failure(error))
+    }
+
+    d.uow.in_area(d.scope, job.area, fn tx ->
+      :ok = d.imports.save(tx, failed)
+
+      ev =
+        Context.emit(ctx, tx, "ImportFailed", "import:#{job.id}", job.area, %{
+          reason: Atom.to_string(error.code)
+        })
+
+      Context.notify(
+        ctx,
+        tx,
+        job.actor,
+        ev,
+        "Import of #{job.location} failed: #{error.message}."
+      )
+    end)
+  end
+
+  # What a screen needs to say it in the language of its reader.
+  defp failure(%DomainError{code: code, details: details}),
+    do: details |> Map.take([:pages, :max]) |> Map.put(:code, code)
 
   defp segment_count(%{mode: :pre_extracted}), do: 1
   defp segment_count(job), do: length(job.segments)
@@ -120,15 +174,12 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   defp load(d, job) do
     {content, media_type} = content_of(d, job)
 
-    sections =
-      case d.reader.read(content, media_type) do
-        {:ok, sections} -> sections
-        {:error, reason} -> raise "The document could not be read: #{reason}"
-      end
+    {sections, info} = read_sections(d, content, media_type)
 
     loaded = %{
       job
       | status: :running,
+        counts: note_empty_pages(job.counts, info),
         media_type: media_type,
         document_fingerprint: job.document_fingerprint || TargetKind.fingerprint(content),
         segments: segment(sections, d.config.segment_chars)
@@ -142,6 +193,26 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     save_job(d, loaded)
     loaded
   end
+
+  defp read_sections(d, content, media_type) do
+    case d.reader.read(content, media_type) do
+      {:ok, sections} -> {sections, %{}}
+      # the limit of the installation also holds for a file queued before it was lowered
+      {:ok, sections, info} -> {sections, within_pages!(d, info)}
+      {:error, reason} -> raise ReadingError.new(reason)
+    end
+  end
+
+  defp within_pages!(d, %{pages: pages} = info) do
+    max = d.config.ingest_max_pages
+    if pages > max, do: raise(ReadingError.new({:too_many_pages, pages, max}))
+    info
+  end
+
+  defp note_empty_pages(counts, %{pages_without_text: [_ | _] = pages}),
+    do: Map.put(counts, :pages_without_text, pages)
+
+  defp note_empty_pages(counts, _info), do: counts
 
   defp content_of(d, %{vault_ref: ref} = job) when is_binary(ref) do
     case d.vault.get(d.scope, ref) do
@@ -931,7 +1002,8 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
       summary =
         "Import of #{job.location}: #{k.proposed} proposal(s) to review (#{k.updates} update(s), " <>
-          "#{k.deviated} moved to another area), #{k.duplicates} duplicate(s) skipped, #{k.dropped} dropped."
+          "#{k.deviated} moved to another area), #{k.duplicates} duplicate(s) skipped, #{k.dropped} dropped." <>
+          empty_pages(k)
 
       for a <- areas, do: Context.notify(ctx, tx, Context.must_area(d, a).owner, ev, summary)
       Context.notify(ctx, tx, job.actor, ev, summary)
@@ -939,6 +1011,11 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
 
     done
   end
+
+  defp empty_pages(%{pages_without_text: pages}),
+    do: " Pages without text, not read: #{Enum.join(pages, ", ")}."
+
+  defp empty_pages(_counts), do: ""
 
   defp normalize(s), do: s |> String.downcase() |> String.replace(~r/\s+/u, " ") |> String.trim()
 end

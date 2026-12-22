@@ -13,13 +13,16 @@ defmodule Tejente.Knowledge.Ingest.Application.Ingest do
   Instead of `source.file`, `document_id` (and `version`, default latest) takes a document in
   custody that the actor may see (ADR-043): the location is `custody:<id>`.
 
+  A file that is going to be read is checked before anything is kept or queued (ADR-099): its type, and
+  for a PDF its signature, that it opens without a password and its number of pages.
+
   Returns `{:ok, %{status: :custodied, vault_ref, note}}`,
   `{:ok, %{status: :queued, job_id}}` or `{:ok, %{status: :rejected, violations}}`.
   """
-  alias Tejente.Knowledge.Documents.Application.{Deposit, Source}
+  alias Tejente.Knowledge.Documents.Application.{Deposit, Limits, Source}
   alias Tejente.Knowledge.Ingest.Domain.ImportJob
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.{DomainError, IsoDuration, TargetKind}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, ReadingError}
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, FileTypes, IsoDuration, TargetKind}
 
   @node ~r/^[a-z][a-z0-9-]*:.+$/
 
@@ -64,6 +67,7 @@ defmodule Tejente.Knowledge.Ingest.Application.Ingest do
       :ok = d.idempotency.save(d.scope, key, res)
       res
     else
+      cmd = readable!(d, area, cmd)
       cmd = custody_first(d, actor, area, cmd)
 
       # Vault first, outside the transaction: it is content-addressed, so a retry is harmless (ADR-009).
@@ -71,6 +75,39 @@ defmodule Tejente.Knowledge.Ingest.Application.Ingest do
       ctx = Context.new(d, actor)
 
       d.uow.in_area(d.scope, area.id, &record(ctx, &1, area, cmd, stored, key))
+    end
+  end
+
+  # Nothing is kept or queued of a file that will not be read (IN19). Runs before any transaction.
+  defp readable!(d, area, %{source: %{file: file} = source} = cmd) when is_map(file) do
+    if cmd[:mode] == :pre_extracted or custody_only?(cmd) do
+      cmd
+    else
+      types = d.reader.types()
+      media_type = FileTypes.resolve(types, file.media_type, file.name)
+
+      unless List.keymember?(types, media_type, 0),
+        do: raise(ReadingError.new({:unsupported_media_type, media_type}))
+
+      # EV4: what custody would refuse is refused first, without running anything on it
+      if cmd[:document_id] == nil,
+        do: :ok = Limits.check!(d.config, area, file.name, media_type, byte_size(file.content))
+
+      check!(d, file.content, media_type)
+      %{cmd | source: %{source | file: %{file | media_type: media_type}}}
+    end
+  end
+
+  defp readable!(_d, _area, cmd), do: cmd
+
+  defp check!(d, content, media_type) do
+    max = d.config.ingest_max_pages
+
+    case d.reader.check(content, media_type) do
+      :ok -> :ok
+      {:ok, %{pages: pages}} when pages <= max -> :ok
+      {:ok, %{pages: pages}} -> raise ReadingError.new({:too_many_pages, pages, max})
+      {:error, reason} -> raise ReadingError.new(reason)
     end
   end
 
