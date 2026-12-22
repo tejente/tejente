@@ -179,7 +179,7 @@ running more than one.
 
 ## Moving a disk vault to S3
 
-Two commands of the release (ADR-107) copy the files of a disk vault to the bucket and then remove the local
+Two commands of the release (ADR-108) copy the files of a disk vault to the bucket and then remove the local
 copy. The server may keep running while the first one works. They are run with `bin/tejente eval` (in the
 image, `/app/bin/tejente`), with the same environment as the server; they start no web server. Only one of them
 runs at a time on a database: a second one says so and stops.

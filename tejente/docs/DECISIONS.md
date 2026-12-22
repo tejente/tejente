@@ -3413,7 +3413,33 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   nothing.
 - Several servers still have the limits listed by SPRINT-088 for what each keeps to itself (its sprint file).
 
-## ADR-107: A disk vault is copied to S3, and what counts as shredded is what the records say
+## ADR-106: A server is installed with one Docker Compose file and Caddy
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** Coolify (ADR-051) is how the hosted deployments run. Somebody with a clean Linux server needs the
+  application, its database and HTTPS without it; `docker-compose.yml` is for development (exposed database,
+  password `postgres`).
+
+### Decision
+
+- `deploy/` holds `docker-compose.yml`, `Caddyfile` and `.env.example`: the three files a server needs. The
+  project is `tejente-prod`, so it does not mix with the development one.
+- **Caddy** terminates HTTPS. Its site address and `TEJENTE_PUBLIC_URL` of the application are the same variable,
+  so they cannot disagree. It overwrites `X-Forwarded-For` and `X-Forwarded-Proto`, which the application trusts.
+- **Required values stop the compose** (`${VAR:?}`); none has a default. The administrator variables stay optional,
+  as in the application, so they can be removed after the first start.
+- **The application stays at one replica** and migrates when it starts, as in ADR-051.
+- `deploy/smoke.sh` is the test of these files, run by the `install-smoke` job of CI under the gate of ADR-100.
+  It tries the HTTPS path with a `.localhost` name and the certificate authority of Caddy; a public certificate
+  is not tested.
+
+### Consequences
+
+- The image is private until it is published: until then a server needs registry access or a local build.
+- CI builds the release image on every pull request that changes `tejente/`.
+
+## ADR-108: A disk vault is copied to S3, and what counts as shredded is what the records say
 
 - **Status:** Accepted (2026-12-22), by the sprint SPRINT-089. Builds on ADR-102 and ADR-105
 - **Context:** A server with its files on disk has to move them to S3 without handling them by hand, keep

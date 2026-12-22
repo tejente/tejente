@@ -2,6 +2,9 @@ _build
 deps
 .env
 .env.*
+**/.env
+**/.env.*
+!**/.env.example
 vault
 **/erl_crash.dump
 boundary_violations
