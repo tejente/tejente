@@ -1,15 +1,15 @@
 ---
 id: SPRINT-091
-title: "Request a secret, from the web or through the secret tool"
+title: Request a secret, from the web or through the secret tool
 slug: secrets-request-and-mcp-tool
-status: queue
+status: running
 priority: 39
 created_at: 2026-12-22
 depends_on: [SPRINT-090]
 base_branch: dev
 target_branch: dev
 executor_model: sonnet
-auto_merge: false
+auto_merge: true
 max_fix_rounds: 2
 estimated_size: M
 tags: [secrets, web, mcp, security, audit]
@@ -107,3 +107,7 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-22T18:44:54+01:00
+- Branch: sprint/sprint-091-secrets-request-and-mcp-tool
+- `auto_merge` changed from false to true: the user, in chat on 2026-12-22 after this sprint was queued, asked for the chain to go on
+  "siempre haciendo auto merge". The approval of the screens by a person is still open: screenshots are sent to them.
