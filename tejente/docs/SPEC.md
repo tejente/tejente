@@ -218,6 +218,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **MC22** Every value an enum of a tool schema advertises, for a field the server turns into an atom, shall be accepted by the tool input; the accepted values and keys shall be derived from the schemas, so a value added to a schema needs no other change. — `schema_values_test.exs` (MC22)
 - **MC23** `explore` with `mode: to_review` shall page the `pointers` and `pointer_revisions` lists by `list` and `cursor`. — `pointer_tools_test.exs` (MC23)
 - **MC24** Every field of a tool schema shall appear in at least one action of its `help` entry, and `help` of `decide` shall list `channel`, `level`, `audience` and `deadline` as optional fields of `approve`. — `help_test.exs` (MC24)
+- **MC25** Every tool shall be defined in one module with its schema, its description and its `help` entry, be in the list of tools and have its route; a missing part shall fail a test (ADR-096). — `definitions_test.exs` (MC25)
 
 ## External adapters (ADR-026, ADR-027)
 - **AD1** The disk vault shall encrypt every file (AES-256-GCM, per-file key wrapped by the network key), store the same content once, never shorten retention, refuse another key or swapped files, shred on request, and keep refs inside its folder. — `adapters › disk vault ›` (4)

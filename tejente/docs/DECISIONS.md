@@ -2949,7 +2949,7 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 ## ADR-096: A tool is defined in one module
 
 - **Date:** 2026-12-22
-- **Status:** Accepted (2026-12-22), by the sprint SPRINT-080; refines ADR-053
+- **Status:** Accepted (2026-12-22), by the sprints SPRINT-080 and SPRINT-081; refines ADR-053
 - **Context:** What a client is told about a tool was in three large files: its input schema in
   `Mcp.Schemas`, its description in `Mcp.Router` and its `help` entry in `Mcp.Help.Catalog`. Adding or
   changing an action meant editing all three.
@@ -2960,14 +2960,16 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   `help/0` (with its examples). No DSL, macro or generator.
 - **Shared helpers** are in two modules: `Definitions.Fields` (the fields of a schema) and
   `Definitions.Entry` (the shape of a `help` entry and the ids of the examples).
-- **`Definitions.modules/0` lists the tools that have a module.** `Schemas` and `Help.Catalog` read them
-  from there. A tool not listed is still written in those files.
+- **`Definitions.modules/0` is the list of tools.** `Definitions.input/1` and `Definitions.entries/0` read
+  schemas and `help` entries through it. `Mcp.Schemas` and `Mcp.Help.Catalog` no longer exist: ADRs before
+  this one name them.
 - **The router still registers each tool,** with its annotations (`read_only`, `destructive`, ...) and the
   order of `tools/list`, and takes description and schema from the module.
 - **The code that runs a tool does not move** (`Mcp.Tools` and its modules, `Mcp.Hints`).
 
 ### Consequences
 
-- The reading and writing tools are moved (SPRINT-080); coordination and administration are SPRINT-081.
-- A new or changed action of a moved tool is made in its module and in the code that runs it.
+- A new tool is a module, its line in the list and its `tool(...)` call in the router; a test (MC25) fails
+  when one of them is missing.
+- A new or changed action of a tool is made in its module and in the code that runs it.
 - `tools/list` and `help` do not change.

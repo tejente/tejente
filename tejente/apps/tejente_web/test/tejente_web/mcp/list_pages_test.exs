@@ -4,7 +4,7 @@ defmodule TejenteWeb.Mcp.ListPagesTest do
 
   import TejenteWeb.Test.McpHelpers
 
-  alias TejenteWeb.Mcp.Schemas
+  alias TejenteWeb.Mcp.Definitions
 
   @admin ~w(
     knowledge.area.read
@@ -109,12 +109,12 @@ defmodule TejenteWeb.Mcp.ListPagesTest do
   test "PG1 PG3 PG4 PG6 the schemas publish the maximum and the new cursors" do
     for tool <- ~w(work pending entity pointer access role workflow agent_key admin_log
                    list_claims custody explore handoff list_imports)a do
-      assert %{maximum: 100, minimum: 1} = Schemas.input(tool).properties.limit
+      assert %{maximum: 100, minimum: 1} = Definitions.input(tool).properties.limit
     end
 
-    assert %{cursor: _} = Schemas.input(:handoff).properties
-    assert %{cursor: _} = Schemas.input(:list_imports).properties
-    assert %{maximum: 50} = Schemas.input(:search).properties.limit
+    assert %{cursor: _} = Definitions.input(:handoff).properties
+    assert %{cursor: _} = Definitions.input(:list_imports).properties
+    assert %{maximum: 50} = Definitions.input(:search).properties.limit
   end
 
   test "PG6 help explains limit and cursor where they are new", %{tool: tool} do

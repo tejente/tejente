@@ -1,0 +1,172 @@
+defmodule TejenteWeb.Mcp.Definitions.Work do
+  @moduledoc """
+  The `work` tool: what a client is told about it (ADR-096).
+
+  One tool, one intention: the work to do (request 17). `action` says which.
+  """
+  import TejenteWeb.Mcp.Definitions.{Entry, Fields}
+
+  def schema do
+    link = obj(%{type: enum(~w(claim document gap work)), id: id()}, ["type", "id"])
+    date = %{type: "string", format: "date-time"}
+
+    obj(
+      %{
+        action: enum(~w(create search get update close)),
+        requestId: request_id(),
+        id: id(),
+        area: id(),
+        title: text(200),
+        description: %{type: "string", maxLength: 4000},
+        acceptance: %{type: "string", maxLength: 2000},
+        priority: enum(~w(low normal high urgent)),
+        dueAt: date,
+        clearDue: bool(),
+        assignees: list(id(), 10),
+        assign: list(id(), 10),
+        unassign: list(id(), 10),
+        links: list(link, 20),
+        addLinks: list(link, 20),
+        removeLinks: list(link, 20),
+        agent:
+          str(%{
+            maxLength: 80,
+            description:
+              "create, update: the agent of the assignee, by name or id (member list, agentRefs). The call names exactly one assignee."
+          }),
+        leaseMinutes:
+          Map.put(
+            int(5, 10_080),
+            :description,
+            "create, update: how long an agent holds the work after taking or updating it. 60 by default."
+          ),
+        state: enum(~w(open in_progress blocked)),
+        outcome: enum(~w(done rejected obsolete)),
+        branch:
+          Map.put(
+            enum(~w(yes no)),
+            :description,
+            "close: the answer of a phase of a case that asks a yes/no question."
+          ),
+        reason: %{type: "string", maxLength: 1000},
+        claimId: id(),
+        claim:
+          obj(
+            %{
+              text: text(4000),
+              source:
+                obj(%{location: text(2000), excerpt: %{type: "string", maxLength: 8000}}, [
+                  "location"
+                ]),
+              claimType: enum(~w(fact rule decision definition procedure)),
+              tags: list(str(%{maxLength: 50}), 20)
+            },
+            ["text", "source"]
+          ),
+        areas: ids(),
+        states: list(enum(~w(open in_progress blocked done rejected obsolete)), 6),
+        assignee: str(%{description: "search: `me` or an actor id."}),
+        author: str(%{maxLength: 200}),
+        text: %{type: "string", maxLength: 200},
+        dueBefore: date,
+        link: id(),
+        phase:
+          Map.put(
+            text(100),
+            :description,
+            "search: only the works of this phase of a case (the whole name, case and accents ignored)."
+          ),
+        limit: int(1, 100, %{description: "Default 20."}),
+        cursor: str(%{maxLength: 200})
+      },
+      ["action"]
+    )
+  end
+
+  def description do
+    "The work to do, as a concept of its own: a request, a task, something somebody has to do. It is not " <>
+      "knowledge and never comes out of search. Each work lives in one area (whoever cannot see the area " <>
+      "does not see it). Actions: create (area, title; description, acceptance criterion, priority, dueAt, " <>
+      "assignees, links), search (filters area/areas, states, assignee `me`, author, priority, text, dueBefore, " <>
+      "link, phase of a case; pages of 20, up to 100 with limit, with total and nextCursor), get (with history), update (state open/in_progress/" <>
+      "blocked with a reason to block, assign, unassign, edit, links) and close (outcome done, rejected or " <>
+      "obsolete, always with a reason; done may link claimId, or propose claim (text, source): it is proposed in the area, so its policy decides, and it resolves the gap the work is about). Assigning sends each new " <>
+      "assignee a handoff anchored to the work, and acknowledging it starts the work. With one assignee, agent names which " <>
+      "of their agents it is for. Taking a work (state in_progress or that ack) claims it for your key for leaseMinutes " <>
+      "(60 by default), renewed by your updates: meanwhile other agents cannot change its state, close or take it. " <>
+      "Never put secrets in a work. " <>
+      "Every call needs action; create, update and close need requestId (a new UUID)."
+  end
+
+  def help do
+    many(
+      "The work to do: requests and tasks. It is not knowledge and never comes out of search.",
+      "action",
+      [
+        act(
+          "create",
+          "Create a work in an area.",
+          ~w(action requestId area title),
+          ~w(description acceptance priority dueAt assignees agent leaseMinutes links),
+          %{
+            "action" => "create",
+            "requestId" => rid(),
+            "area" => "general",
+            "title" => "Review the retention policy"
+          }
+        ),
+        act(
+          "search",
+          "Find works, 20 per page, up to 100 with limit.",
+          ["action"],
+          ~w(area areas states assignee author priority text dueBefore link phase limit cursor),
+          %{"action" => "search", "assignee" => "me"}
+        ),
+        act("get", "One work with its history.", ~w(action id), [], %{
+          "action" => "get",
+          "id" => "work_<id>"
+        }),
+        act(
+          "update",
+          "Change state, assignees, fields or links.",
+          ~w(action requestId id),
+          ~w(state reason assign unassign agent leaseMinutes title description acceptance priority dueAt clearDue addLinks removeLinks),
+          %{
+            "action" => "update",
+            "requestId" => rid(),
+            "id" => "work_<id>",
+            "state" => "in_progress"
+          }
+        ),
+        act(
+          "close",
+          "Close as done, rejected or obsolete.",
+          ~w(action requestId id outcome reason),
+          ~w(claimId claim branch),
+          %{
+            "action" => "close",
+            "requestId" => rid(),
+            "id" => "work_<id>",
+            "outcome" => "done",
+            "reason" => "Delivered."
+          }
+        )
+      ],
+      rules: [
+        "state blocked needs a reason.",
+        "search with phase lists only the works of that phase of a case (the whole name, case and accents ignored); renaming a phase stops matching the old name.",
+        "agent (name or id, see member list) needs exactly one assignee in the call; a new agent sends a new handoff.",
+        "state in_progress (or acknowledging the assignment) claims the work for your key for leaseMinutes; your updates renew it.",
+        "While another key holds it you cannot change its state, close it or take it: the refusal says who and until when.",
+        "Never put secrets in a work.",
+        "A work of a case (see workflow) closes its phase: give branch yes or no when work get says case.branches, and use a key that may decide when it says requiresApproval.",
+        "A work for a role has no assignee: a holder of the role takes it with update state in_progress, and open gives it back to the role."
+      ],
+      errors: [
+        {"Sending workId", "id names the work."},
+        {"Sending status", "Use state or outcome."}
+      ],
+      see_also: ["handoff", "list_areas"]
+    )
+  end
+end

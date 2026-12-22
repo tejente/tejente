@@ -4,14 +4,14 @@ defmodule TejenteWeb.Mcp.Input do
 
   `phantom_mcp` validates the entry before the tool runs, but its message is a path and a reason
   (`$.ids: is required`): it names what is missing, never what was extra or how to send it. The
-  `required` and `enum` of every schema travel inside `anyOf` (see `Schemas`), which phantom ignores
+  `required` and `enum` of every schema travel inside `anyOf` (see `Definitions.Fields`), which phantom ignores
   and a client validates, so those two are checked here, together with the arguments the tool does not
   have (phantom ignores `additionalProperties`). A message names the field, says what was expected and,
   when the closest field of the tool is obvious, suggests it; `Hints` adds the way out that no generic
   rule can give (`claimId` is not `decide`'s: it is `ids`, a list).
   """
 
-  alias TejenteWeb.Mcp.{Hints, Schemas}
+  alias TejenteWeb.Mcp.{Definitions, Hints}
 
   @doc """
   `:ok` when `args` is a valid input of `tool`, or `{:error, message}` with every problem found, as
@@ -19,7 +19,7 @@ defmodule TejenteWeb.Mcp.Input do
   """
   @spec check(atom(), map()) :: :ok | {:error, String.t()}
   def check(tool, args) when is_map(args) do
-    case errors(Schemas.input(tool), args, nil, tool) do
+    case errors(Definitions.input(tool), args, nil, tool) do
       [] -> :ok
       errors -> {:error, Enum.map_join(errors, " ", &sentence(&1, tool))}
     end
@@ -74,7 +74,7 @@ defmodule TejenteWeb.Mcp.Input do
     end
   end
 
-  # The values of an enum: in the schema or, as `Schemas` writes it, in its `anyOf`.
+  # The values of an enum: in the schema or, as `Definitions.Fields` writes it, in its `anyOf`.
   defp allowed(schema) do
     (schema[:enum] || []) ++
       Enum.flat_map(schema[:anyOf] || [], fn branch -> branch[:enum] || [] end)
@@ -137,7 +137,7 @@ defmodule TejenteWeb.Mcp.Input do
   # A path is the JSON name the model sent, without the array indexes of an example.
   defp to_field(path), do: String.replace(path, ~r/\[\d+\]/, "")
 
-  defp keys(tool), do: tool |> Schemas.input() |> properties() |> Map.keys()
+  defp keys(tool), do: tool |> Definitions.input() |> properties() |> Map.keys()
 
   defp closest(key, keys) do
     keys

@@ -14,7 +14,7 @@ defmodule TejenteWeb.Mcp.ToolKit do
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Shared.Authorization
   alias TejenteWeb.CustodyLimits
-  alias TejenteWeb.Mcp.{AdminErrors, Help, Hints, Input, Schemas}
+  alias TejenteWeb.Mcp.{AdminErrors, Definitions, Help, Hints, Input}
 
   require Logger
   alias Tejente.Shared.Actor
@@ -50,8 +50,8 @@ defmodule TejenteWeb.Mcp.ToolKit do
                  end
                end
 
-               Enum.reduce(Schemas.tools(), %{keys: [], enums: []}, fn tool, acc ->
-                 walk.(walk, Schemas.input(tool), nil, acc)
+               Enum.reduce(Definitions.tools(), %{keys: [], enums: []}, fn tool, acc ->
+                 walk.(walk, Definitions.input(tool), nil, acc)
                end)
              end).()
 

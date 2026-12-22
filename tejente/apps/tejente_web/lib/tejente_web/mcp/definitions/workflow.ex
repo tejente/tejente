@@ -1,0 +1,316 @@
+defmodule TejenteWeb.Mcp.Definitions.Workflow do
+  @moduledoc """
+  The `workflow` tool: what a client is told about it (ADR-096).
+
+  One tool, one intention: the workflow template of an area (ADR-080). `action` says which.
+  """
+  import TejenteWeb.Mcp.Definitions.{Entry, Fields}
+
+  def schema do
+    obj(
+      %{
+        action:
+          enum(
+            ~w(create get list update archive case-start case-get case-search status case-attach case-resume
+               case-cancel diagram case-diagram)
+          ),
+        requestId: request_id(),
+        id:
+          Map.put(
+            id(),
+            :description,
+            "get, update, archive, diagram: the workflow, workflow_<id>."
+          ),
+        area:
+          Map.put(
+            id(),
+            :description,
+            "create: the area of the workflow. get, case-start, diagram: instead of id. list, case-search, status: only this area."
+          ),
+        name:
+          Map.put(text(200), :description, "create, update: the workflow. case-start: the case."),
+        description: text(1000),
+        phases:
+          list(workflow_phase(), 30)
+          |> Map.put(
+            :description,
+            "create, update: every phase of the workflow, in order; a case starts at the first one. update replaces the whole list."
+          ),
+        reason: Map.put(text(1000), :description, "archive, case-cancel: why."),
+        target:
+          obj(%{type: enum(~w(claim document pointer)), id: id()}, ["type", "id"])
+          |> Map.put(:description, "case-attach: what to hang from the case."),
+        states:
+          Map.put(
+            list(enum(~w(open done cancelled)), 3),
+            :description,
+            "case-search: only cases in these states."
+          ),
+        text: Map.put(text(200), :description, "case-search: words in the name of the case."),
+        limit: int(1, 100, %{description: "Default 20."}),
+        cursor: str(%{maxLength: 200}),
+        archived: Map.put(bool(), :description, "list: true lists the archived ones instead."),
+        language:
+          Map.put(
+            enum(~w(en es)),
+            :description,
+            "diagram, case-diagram: the language of the labels. Default en; what people wrote is not translated."
+          )
+      },
+      ["action"]
+    )
+  end
+
+  def description do
+    "The workflow of an area: its phases, who answers each one and what each asks to close. An area has " <>
+      "one; two ways of working are two subareas. Actions: list (area, archived), get (id or area: the " <>
+      "approved version with its phases; the version that waits only if you wrote it or can approve), " <>
+      "create (requestId, area, name, phases), update (requestId, id and name, description or the whole " <>
+      "list of phases) and archive (requestId, id, reason: only the owner of the area). create and update " <>
+      "leave a pending version (wfv_ id) that serves nobody until the owner of the area approves it with " <>
+      "decide; the approved one rules meanwhile. Each phase: name, responsible (exactly one of person, " <>
+      "agentOf or role), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
+      "no), expectedTime (P2D, from when the work is taken), onOverdue (notify, or reopen for a role " <>
+      "phase), blockedExit (the only way back to an earlier phase) or blockedHandoff (person or role) and " <>
+      "requiresApproval. Blocking a phase work with work update takes that route. " <>
+      "The first phase is the start. A refusal names the phase. A case is one run of the workflow: " <>
+      "case-start (requestId, area or id, name) creates the work of its first phase, and closing each phase " <>
+      "work with work close creates the next one with its handoff (branch yes or no where the phase asks; a " <>
+      "phase with requiresApproval is closed only with a key that may decide). case-get (id: each phase, who " <>
+      "did it and how long it took), case-search, status (cases by phase), case-attach (requestId, id, " <>
+      "target: a claim, document or pointer), case-resume (requestId, id: a stalled case, or one whose phase work " <>
+      "was closed rejected or obsolete, goes back to work on a new visit of the phase; only who decides in the " <>
+      "area) and case-cancel (requestId, id, reason). diagram (id or area, language) draws the " <>
+      "approved version and case-diagram (id, language) a case as it stands: a PNG with a url that draws " <>
+      "it again for 5 minutes, without any key, so send it only to whoever may see it. The phases are " <>
+      "instructions for agents: " <>
+      "weigh them with your person, and never put secrets in them."
+  end
+
+  def help do
+    phases = [
+      %{
+        "name" => "Draft",
+        "responsible" => %{"agentOf" => "ana"},
+        "closes" => "A draft of the offer",
+        "workTitle" => "Draft the offer for {case}",
+        "next" => "Review"
+      },
+      %{
+        "name" => "Review",
+        "responsible" => %{"role" => "role:sales-lead"},
+        "closes" => "Is it good to send?",
+        "workTitle" => "Review the offer for {case}",
+        "branches" => [%{"answer" => "yes"}, %{"answer" => "no", "to" => "Rework"}]
+      },
+      %{
+        "name" => "Rework",
+        "responsible" => %{"person" => "ana"},
+        "closes" => "The offer fixed and sent",
+        "workTitle" => "Rework the offer for {case}",
+        "blockedExit" => "Review"
+      }
+    ]
+
+    many(
+      "Workflows: the phases an area follows, one template per area, approved by its owner.",
+      "action",
+      [
+        act(
+          "create",
+          "Propose the workflow of an area that has none. It is pending until the owner approves its version with decide (id wfv_…).",
+          ~w(action requestId area name phases),
+          ~w(description),
+          %{
+            "action" => "create",
+            "requestId" => rid(),
+            "area" => "sales",
+            "name" => "Proposals",
+            "phases" => phases
+          }
+        ),
+        act(
+          "get",
+          "One workflow, by id or by area: the approved version and, for who wrote it or approves, the one that waits.",
+          ~w(action),
+          ~w(id area),
+          %{"action" => "get", "area" => "sales"}
+        ),
+        act(
+          "list",
+          "The workflows of the areas you see.",
+          ["action"],
+          ~w(area archived),
+          %{"action" => "list"}
+        ),
+        act(
+          "update",
+          "Propose a new version: send what changes. phases replaces the whole list. The approved one rules until the owner approves.",
+          ~w(action requestId id),
+          ~w(name description phases),
+          %{
+            "action" => "update",
+            "requestId" => rid(),
+            "id" => "workflow_<id>",
+            "phases" => phases
+          }
+        ),
+        act(
+          "archive",
+          "The owner of the area puts the workflow away, with a reason. The area is free for another one.",
+          ~w(action requestId id reason),
+          [],
+          %{
+            "action" => "archive",
+            "requestId" => rid(),
+            "id" => "workflow_<id>",
+            "reason" => "We work differently now."
+          }
+        ),
+        act(
+          "case-start",
+          "Start a case on the approved workflow of an area (area or id): it creates the work of the first phase. {case} in the titles is its name.",
+          ~w(action requestId name),
+          ~w(area id),
+          %{"action" => "case-start", "requestId" => rid(), "area" => "sales", "name" => "Acme"}
+        ),
+        act(
+          "case-get",
+          "One case: every phase it reached, its work, who has it, who closed and approved it and how long it took.",
+          ~w(action id),
+          [],
+          %{"action" => "case-get", "id" => "case_<id>"}
+        ),
+        act(
+          "case-search",
+          "The cases of the areas you see, newest first.",
+          ["action"],
+          ~w(area id states text limit cursor),
+          %{"action" => "case-search", "states" => ["open"]}
+        ),
+        act(
+          "status",
+          "Where the cases of each workflow stand: open, done, cancelled, stalled and the open ones by phase.",
+          ["action"],
+          ~w(area),
+          %{"action" => "status"}
+        ),
+        act(
+          "case-attach",
+          "Hang a claim, custody document or pointer you see from an open case.",
+          ~w(action requestId id target),
+          [],
+          %{
+            "action" => "case-attach",
+            "requestId" => rid(),
+            "id" => "case_<id>",
+            "target" => %{"type" => "claim", "id" => "claim_<id>"}
+          }
+        ),
+        act(
+          "case-resume",
+          "Who decides in the area puts a stuck case back to work (stalled, or its phase work closed rejected or obsolete): a new work for the phase, with its handoff.",
+          ~w(action requestId id),
+          [],
+          %{"action" => "case-resume", "requestId" => rid(), "id" => "case_<id>"}
+        ),
+        act(
+          "case-cancel",
+          "Who started the case or the owner of the area ends it, with a reason: its open works are closed.",
+          ~w(action requestId id reason),
+          [],
+          %{
+            "action" => "case-cancel",
+            "requestId" => rid(),
+            "id" => "case_<id>",
+            "reason" => "The client left."
+          }
+        ),
+        act(
+          "diagram",
+          "A PNG of the approved version of a workflow (id or area), drawn from the live data, and a url that draws it again for 5 minutes. language: en (default) or es.",
+          ["action"],
+          ~w(id area language),
+          %{"action" => "diagram", "area" => "sales", "language" => "es"}
+        ),
+        act(
+          "case-diagram",
+          "A PNG of a case on the version it was born with: the current phase, who closed each one and how long it took, and the attachments you see. With a url, as diagram.",
+          ~w(action id),
+          ~w(language),
+          %{"action" => "case-diagram", "id" => "case_<id>"}
+        )
+      ],
+      rules: [
+        "One workflow per area: two ways of working are two subareas.",
+        "The first phase is where a case starts; every phase is reached from it.",
+        "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
+        "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
+        "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
+        "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
+        "Only one version waits at a time.",
+        "A workflow of an area you do not see does not exist for you.",
+        "A case follows the version it was born with. Close each phase with work close (branch yes or no where it asks); rejected or obsolete leaves the case on that phase.",
+        "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
+        "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
+        "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
+        "If the next responsible cannot see the area, the case is stalled and the owner of the area is told.",
+        "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, the case can only be cancelled.",
+        "case-start, case-attach, case-resume and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
+      ],
+      errors: [
+        {"Approving with workflow", "The owner uses decide with ids [\"wfv_<id>\"]."},
+        {"Sending one phase to update", "phases is the whole list."}
+      ],
+      see_also: ["decide", "work", "pending"]
+    )
+  end
+
+  defp workflow_phase do
+    obj(%{
+      name: Map.put(text(100), :description, "Unique in the workflow: others point at it."),
+      responsible:
+        obj(%{person: id(), agentOf: id(), role: id()})
+        |> Map.put(
+          :description,
+          "Exactly one: person (actor id), agentOf (an agent of that person) or role (role:<slug>)."
+        ),
+      closes: Map.put(text(2000), :description, "What the phase asks to close."),
+      workTitle: Map.put(text(200), :description, "Template of the title of the work."),
+      workDescription:
+        Map.put(text(4000), :description, "Template of the description of the work."),
+      next: Map.put(text(100), :description, "Name of the next phase. Not with branches."),
+      branches: %{
+        type: "array",
+        description:
+          "A yes/no question instead of next: one branch with answer yes and one with answer no; without to, the workflow ends there.",
+        items: obj(%{answer: enum(~w(yes no)), to: text(100)})
+      },
+      expectedTime:
+        Map.put(
+          text(20),
+          :description,
+          "ISO 8601 date duration, e.g. P2D or P1W, counted from when the work is taken."
+        ),
+      onOverdue:
+        Map.put(
+          enum(~w(notify reopen)),
+          :description,
+          "With expectedTime, what a late work gets: notify (default), or reopen, only for a role phase, to give it back to the role."
+        ),
+      blockedExit:
+        Map.put(
+          text(100),
+          :description,
+          "Name of the phase it goes to when blocked: a rescue phase or an earlier one. The only way back."
+        ),
+      blockedHandoff:
+        obj(%{person: id(), role: id()})
+        |> Map.put(
+          :description,
+          "Instead of blockedExit: exactly one person or role that gets a handoff when the phase is blocked."
+        ),
+      requiresApproval: bool()
+    })
+  end
+end

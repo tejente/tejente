@@ -337,7 +337,7 @@ defmodule TejenteWeb.Mcp.CaseToolsTest do
 
     assert JSON.encode!(ok(tool.("marta", "help", %{"tool" => "workflow"}))) =~ "case-resume"
 
-    [%{enum: types}] = TejenteWeb.Mcp.Schemas.pending().properties.types.items.anyOf
+    [%{enum: types}] = TejenteWeb.Mcp.Definitions.Pending.schema().properties.types.items.anyOf
     assert "case" in types
 
     assert {:ok, %{types: converted}} = TejenteWeb.Mcp.ToolKit.input(%{"types" => types})

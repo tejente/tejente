@@ -2,10 +2,9 @@ defmodule TejenteWeb.Mcp.Help do
   @moduledoc """
   The `help` tool (ADR-053): what a schema cannot say about a call. Which fields each action needs,
   how they combine, a call that works and the usual mistakes. Field names, types and limits come from
-  `Schemas`, so they cannot drift; a test checks every example against the schema of its tool.
+  the schemas of `Definitions`, so they cannot drift; a test checks every example against the schema of its tool.
   """
-  alias TejenteWeb.Mcp.Help.Catalog
-  alias TejenteWeb.Mcp.{PublishedSchema, Router, Schemas, ToolKit}
+  alias TejenteWeb.Mcp.{Definitions, PublishedSchema, Router, ToolKit}
 
   @conventions [
     "Every write needs requestId: a new unique value (e.g. a UUID) per intended action. Send the same one to retry.",
@@ -23,10 +22,12 @@ defmodule TejenteWeb.Mcp.Help do
   end
 
   @doc "The help of `tool` (its name or atom), or nil."
-  def entry(tool) when is_atom(tool), do: Catalog.entries()[tool]
+  def entry(tool) when is_atom(tool), do: Definitions.entries()[tool]
 
   def entry(name) when is_binary(name) do
-    Enum.find_value(Catalog.entries(), fn {tool, entry} -> to_string(tool) == name && entry end)
+    Enum.find_value(Definitions.entries(), fn {tool, entry} ->
+      to_string(tool) == name && entry
+    end)
   end
 
   def entry(_other), do: nil
@@ -115,8 +116,8 @@ defmodule TejenteWeb.Mcp.Help do
   end
 
   defp fields(name) do
-    tool = Enum.find(Schemas.tools(), &(to_string(&1) == name))
-    PublishedSchema.tool(%{inputSchema: Schemas.input(tool)}).inputSchema.properties
+    tool = Enum.find(Definitions.tools(), &(to_string(&1) == name))
+    PublishedSchema.tool(%{inputSchema: Definitions.input(tool)}).inputSchema.properties
   end
 
   defp reply(session, result), do: {:reply, Phantom.Tool.structured(result), session}
