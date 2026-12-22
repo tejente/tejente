@@ -39,6 +39,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 | ADR-099 | PDFs are read by a program that runs as the server's own user, with network | A network takes PDFs from strangers, or a Poppler flaw with no fix is exploitable: a separate user or service |
 | ADR-099 | No OCR: a scan is refused | Scans are what people send |
 | ADR-026 | No tool shows the state of an import job; a failed one is silent | An import fails and nobody notices |
+| ADR-102 | A shredded file key stays in the database's write-ahead log and backups; with the master key and a copy of the object it opens again | A legal demand that erasure reaches backups |
 | ADR-025 | `source.official` is whatever the caller states; only the owner's review checks it | A protected area approves without reading the source |
 | ADR-025 | `to_review` lists neither expired and suspect claims nor gaps without an area | Owners miss renewals, or unassigned questions pile up |
 | ADR-024 | Tokens in the configuration file: no expiry, rotation means editing it and restarting | More than a handful of actors, or a single sign-on |
@@ -3213,3 +3214,49 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - A repetition proposed on its own, because what it repeated was refused or decided, gets its phrasings,
   predicted gap and links to the network, but no links to the other claims of its segment.
 
+## ADR-102: The vault may keep its files in S3, with their keys in PostgreSQL
+
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-087. Builds on ADR-026, ADR-031 and ADR-092; nothing
+  changes without `TEJENTE_VAULT_BACKEND=s3`
+- **Context:** The vault was a folder of one server. Whoever runs a server may want the files in an S3-compatible
+  bucket. On disk each file has a `.json` record with its wrapped key, and removing it is the shred. In a
+  bucket that record cannot be removed inside a transaction, and custody shreds while it holds the vault lock
+  (no external call while a transaction holds locks).
+
+### Decision
+
+- **Same encryption, records in Postgres.** The bucket only receives what the disk would write (the single-block
+  form of `put`, the blocks of `put_stream`), under a random object name. `knowledge.vault_files` has one row
+  per file of a network with the wrapped key; deleting it is the shred, part of the caller's transaction.
+- **Objects are removed later.** `knowledge.vault_deletions` queues them and `S3Vault.Cleaner` removes them every
+  `TEJENTE_JOBS_INTERVAL` (0: not in this node). It is apart from the scheduler, which runs per active network,
+  because the objects of a deleted network must go too. The purge of a network's rows queues its objects
+  whatever vault is configured.
+- **Announce, send, record.** Each write seals to an object of its own and queues it as an upload *before*
+  sending it; recording it removes that entry in the same transaction, and only if the job has not taken it
+  (an hour without news). So a process that dies leaves nothing for ever, and two writers need no lock: the
+  first row wins and the other object is queued.
+- **Our own client.** `Infrastructure.S3` signs with Signature Version 4 (checked against the examples AWS
+  publishes) and uses `:httpc`, as the rest of the core's HTTP: put, ranged get, delete, multipart and listing,
+  nothing else. No dependency added, so the release image needs nothing new. `ex_aws` (with its HTTP client and
+  XML parser) and `req_s3` were the alternatives.
+- **Memory.** A stream goes up in parts of 8 MiB (S3's minimum is 5) sealed as they arrive, and comes down in
+  ranged reads of four blocks of 1 MiB. The hash is checked before the upload is completed.
+- **Parts of uploads stay on local disk**, so `TEJENTE_VAULT_DIR` is still required (SPRINT-088).
+- **Credentials** live in a configuration struct that hides them when inspected; errors name a status and an S3
+  code, never a header.
+- **SeaweedFS** is the S3 server of development and CI, pinned (`docker-compose.yml`, `elixir-ci.yml`). Without
+  one the tests tagged `:s3` fail; `TEJENTE_TEST_S3=off` leaves them out and says so, and `scripts/verify.sh`
+  does not accept it. MinIO is archived and its image cannot be pulled.
+
+### Consequences
+
+- Going back to `disk` does not bring the files back: those written to S3 are not on disk, and what was queued
+  stays queued until the vault is on S3 again. Moving an existing disk vault to S3 is SPRINT-089: until then,
+  switching leaves the files on disk unreachable.
+- A backup of the database now holds the keys, and one without the bucket restores records with no files.
+- A process that dies between the start of a multipart upload and noting its id leaves an empty unfinished
+  upload in the bucket; a bucket rule that expires unfinished uploads covers it.
+- A download that is running when its file is shredded may be cut when the object is removed.
+- A part of 8 MiB must go up in 120 s.
+- The server tries no connection to S3 at start: a wrong endpoint or credential shows on the first file.

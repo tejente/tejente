@@ -115,3 +115,21 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-22T17:01:04+01:00
 - Branch: sprint/sprint-087-vault-s3-adapter-for-whole-files
+- Executor choices (small and reversible, with their reason):
+  - Own S3 client over `:httpc` instead of a library: the core already uses `:httpc`, five operations, no new
+    dependency. Signature checked against AWS's published examples.
+  - Object names are random and do not carry the content hash, unlike the disk's file names: the bucket owner
+    learns nothing of the content, and each writer needs its own name anyway.
+  - `put` keeps the single-block format and `put_stream` the blocks format, as the disk does, so SPRINT-089 can
+    copy files without sealing them again.
+  - The job that removes objects is its own process, not a scheduler process: the scheduler runs per active
+    network and deleted networks must be cleaned too. It honours `TEJENTE_JOBS_INTERVAL`.
+  - Upload time before an object is given up: 1 hour without news (renewed at each part). Path style is the
+    default. Multipart parts of 8 MiB.
+  - The purge of a network's rows queues its S3 objects itself, so it does not depend on a configured vault.
+    With `s3` the release also sets `config :tejente_knowledge, :vault`.
+- Found, not changed (out of scope): a release never sets `config :tejente_knowledge, :vault` with the vault on
+  disk, so deleting a network leaves its files on disk (`NetworkStatusSubscriber.deps/1`).
+- Not verified locally: every `:s3` test against a real SeaweedFS and the CI jobs (no server on the executor's
+  machine).
+

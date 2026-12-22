@@ -11,7 +11,8 @@ The application lives in `tejente/`. Architecture and Elixir conventions are in
 | `main` | Release branch. It only receives pull requests from `dev` and the release pull request of Release Please ([how to release](docs/release-methodology.md)). |
 
 Name branches `feat/<topic>`, `fix/<topic>` or `docs/<topic>`; sprint branches are `sprint/<id>-<slug>`.
-Before opening a pull request, run `scripts/verify.sh` inside `tejente/` with the database up.
+Before opening a pull request, run `scripts/verify.sh` inside `tejente/` with the database and the S3
+server of the tests up (`docker compose up -d db s3`).
 
 A pull request to `dev` opened by the repository owner is squash-merged once the `Elixir CI` checks are
 green; open it as a draft to keep it open.
