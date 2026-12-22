@@ -5,7 +5,7 @@ slug: onboarding-first-network
 status: queue
 priority: 31
 created_at: 2026-12-22
-depends_on: [SPRINT-096]
+depends_on: [SPRINT-096, SPRINT-100]
 base_branch: dev
 target_branch: dev
 executor_model: sonnet
@@ -25,7 +25,7 @@ The instance account creates the first network and leaves it with an administrat
 
 - Case `case_27e76e13-fcb8-4505-a4e2-9aecbe6d4fdb`, planning work `work_57942ac1-c532-42a7-809d-42751a250994`. Code read at `dev` 518d747.
 - Screens (private to the user, who compares them in the PR): https://claude.ai/artifact/UF9zPajatE7ebzQZ86a7SN. The texts needed are in this file; the look is the current `cj-*` style.
-- An instance account is never a member of a network (user, 2026-12-22). The general rule is `work_fc0f60b2-6fbd-4c46-a96d-2d947876b81b`, not this sprint.
+- An instance account is never a member of a network (user, 2026-12-22). The general rule is SPRINT-100: reuse its check, do not write another.
 - `CreateNetwork` takes id and name; the id is a slug and cannot change later. `CreateInvitation` with `admin: true` is how the instance account gives a network its first administrator.
 - A LiveView cannot write the session cookie: accounts are created and signed in from a controller, as `UserRegistrationController` does.
 - `InvitationLink.deliver/3` returns the link and whether the e-mail was sent.
@@ -44,7 +44,7 @@ The instance account creates the first network and leaves it with an administrat
 
 ### Fuera
 
-- The general rule that an instance account is never a member (its own work).
+- The general rule that an instance account is never a member (SPRINT-100).
 - Language, areas or sector templates for the network; the network onboarding (SPRINT-098).
 - Redesign of `/admin/networks`.
 
