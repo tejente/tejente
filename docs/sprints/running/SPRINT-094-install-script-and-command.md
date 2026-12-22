@@ -31,14 +31,14 @@ On a clean Linux server one line installs Tejente, and the `tejente` command con
 
 ### Dentro
 
-- [ ] `tejente/deploy/install.sh`: checks Linux, architecture, memory, disk and ports; installs Docker only after asking; downloads the files of one release and verifies their checksums; installs `tejente` in the path.
-- [ ] `tejente install`: generates the secrets and the database password, asks domain, administrator e-mail and password, OpenRouter key and optionally Resend, starts, waits for health, prints the address and warns to keep the vault key outside the server.
-- [ ] It explains that the administrator e-mail is the one of the instance account: it creates and manages networks and never enters them, so it must not be the person's everyday e-mail, which they will use inside their network.
-- [ ] With Resend configured, at install or later with `config set`, it also sets `TEJENTE_OAUTH_NETWORKS=*` unless it already has a value; without mail it leaves it empty (that door needs a PIN by e-mail).
-- [ ] `tejente config` (show with secrets hidden, set, validate, restart), refusing to change the vault key, the embedding model and dimensions, and the secret key base; `status`, `logs`, `start`, `stop`, `restart`, `admin <email>`.
-- [ ] Running it again never overwrites `.env`; files with secrets are readable only by their owner; `.env` is never evaluated as shell code.
-- [ ] Unattended mode with variables, for tests.
-- [ ] `install.sh` and `tejente` are release assets; installation guide in the README, with the manual way (download, read, run); fix the line of `tejente/README.md` that sends people to `/register`.
+- [x] `tejente/deploy/install.sh`: checks Linux, architecture, memory, disk and ports; installs Docker only after asking; downloads the files of one release and verifies their checksums; installs `tejente` in the path.
+- [x] `tejente install`: generates the secrets and the database password, asks domain, administrator e-mail and password, OpenRouter key and optionally Resend, starts, waits for health, prints the address and warns to keep the vault key outside the server.
+- [x] It explains that the administrator e-mail is the one of the instance account: it creates and manages networks and never enters them, so it must not be the person's everyday e-mail, which they will use inside their network.
+- [x] With Resend configured, at install or later with `config set`, it also sets `TEJENTE_OAUTH_NETWORKS=*` unless it already has a value; without mail it leaves it empty (that door needs a PIN by e-mail).
+- [x] `tejente config` (show with secrets hidden, set, validate, restart), refusing to change the vault key, the embedding model and dimensions, and the secret key base; `status`, `logs`, `start`, `stop`, `restart`, `admin <email>`.
+- [x] Running it again never overwrites `.env`; files with secrets are readable only by their owner; `.env` is never evaluated as shell code.
+- [x] Unattended mode with variables, for tests.
+- [x] `install.sh` and `tejente` are release assets; installation guide in the README, with the manual way (download, read, run); fix the line of `tejente/README.md` that sends people to `/register`.
 
 ### Fuera
 
@@ -71,10 +71,10 @@ Proposed by the planner and not objected (correct if wrong):
 ## Criterios de aceptación
 
 - [ ] Unattended install in a clean container or VM ends healthy — CI.
-- [ ] A second run keeps `.env` byte for byte — test.
-- [ ] A tampered file is refused by checksum — test.
-- [ ] `config set` of each protected variable is refused; no command prints a secret — test.
-- [ ] With Resend `TEJENTE_OAUTH_NETWORKS` is `*`, without it is empty, and a value already set is kept — test.
+- [x] A second run keeps `.env` byte for byte — test.
+- [x] A tampered file is refused by checksum — test.
+- [x] `config set` of each protected variable is refused; no command prints a secret — test.
+- [x] With Resend `TEJENTE_OAUTH_NETWORKS` is `*`, without it is empty, and a value already set is kept — test.
 - [ ] A person installs it on a real clean VPS with a domain and approves — the PR, with the output.
 
 ## Verificación
