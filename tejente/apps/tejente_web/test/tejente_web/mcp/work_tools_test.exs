@@ -123,7 +123,10 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
     network: network,
     port: port
   } do
-    %{error?: false, body: %{"workId" => id}} = create(call, "pedro", %{"phase" => "Plan"})
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_input"}}} =
+             create(call, "pedro", %{"phase" => "Plan"})
+
+    %{error?: false, body: %{"workId" => id}} = create(call, "pedro", %{})
     assert %{error?: false, body: work} = call.("pedro", %{"action" => "get", "id" => id})
     refute Map.has_key?(work, "phase")
 

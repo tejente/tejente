@@ -9,6 +9,7 @@ defmodule TejenteWeb.Mcp.Help do
   @conventions [
     "Every write needs requestId: a new unique value (e.g. a UUID) per intended action. Send the same one to retry.",
     "Unknown arguments are rejected: there are no synonyms.",
+    "A tool with several actions refuses a field the called action does not list; requestId is always accepted.",
     "Dates are ISO 8601 date-times, e.g. 2026-12-31T23:59:59Z.",
     "Ids come from other calls (search, list_claims, list_areas, member list): never invent them.",
     "Never send passwords, keys or tokens."
@@ -37,7 +38,7 @@ defmodule TejenteWeb.Mcp.Help do
     with %{} = entry <- entry(name),
          action <- chosen(entry, params["arguments"]),
          [example | _] <- action.examples do
-      hint = if entry.selector, do: ~s(, "#{entry.selector}": "#{action.name}"), else: ""
+      hint = if action.name, do: ~s(, "#{entry.selector}": "#{action.name}"), else: ""
 
       message <>
         " Example: " <>

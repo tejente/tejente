@@ -19,14 +19,24 @@ defmodule TejenteWeb.Mcp.Definitions.ListAreas do
   end
 
   def help do
-    one(
-      schema(),
+    many(
       "The areas of knowledge you can see, with owner and write policy.",
-      [],
+      "action",
       [
-        %{},
-        %{"depth" => 3},
-        %{"action" => "diagram", "language" => "es"}
+        %{
+          name: nil,
+          does: "Without action: the areas.",
+          required: [],
+          optional: ~w(root depth includePolicy),
+          examples: [%{}, %{"depth" => 3}]
+        },
+        act(
+          "diagram",
+          "The map as a picture to show your person, with a link.",
+          ["action"],
+          ~w(language root depth),
+          %{"action" => "diagram", "language" => "es"}
+        )
       ],
       rules: [
         "action diagram answers a PNG of the map (areas and sub-areas with owner, active claims, open gaps and, with knowledge.work.read, open works) and a url that draws it again for 5 minutes. root and depth apply; language: en (default) or es.",

@@ -40,21 +40,27 @@ defmodule TejenteWeb.Mcp.Definitions.Explore do
         explore("answerable", "What the network answers well."),
         explore("likely_gaps", "What it should answer and cannot."),
         explore("popular", "What people ask."),
-        explore("for_me", "The same for your areas."),
+        act(
+          "for_me",
+          "The same for your areas, ranked by closeness to context.",
+          ["mode"],
+          ~w(areas context limit),
+          %{"mode" => "for_me"}
+        ),
         act(
           "to_review",
           "What you have pending to decide.",
           ["mode"],
-          ~w(areas context limit list cursor),
+          ~w(areas limit list cursor),
           %{"mode" => "to_review"}
         )
       ],
-      rules: ["list and cursor only work with to_review."],
+      rules: ["list and cursor only work with to_review, and context only with for_me."],
       errors: [{"Sending no mode", "mode is required."}],
       see_also: ["decide", "update_gap"]
     )
   end
 
   defp explore(mode, does),
-    do: act(mode, does, ["mode"], ~w(areas context limit), %{"mode" => mode})
+    do: act(mode, does, ["mode"], ~w(areas limit), %{"mode" => mode})
 end

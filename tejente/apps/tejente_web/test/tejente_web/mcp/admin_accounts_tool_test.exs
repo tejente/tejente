@@ -142,8 +142,8 @@ defmodule TejenteWeb.Mcp.AdminAccountsToolTest do
       refute JSON.encode!(result.body) =~ password
     end
 
-    for who <- ["list", "get"] do
-      refute JSON.encode!(ok(people(ctx, who, %{"actorId" => "nueva"}))) =~ password
+    for {who, args} <- [{"list", %{}}, {"get", %{"actorId" => "nueva"}}] do
+      refute JSON.encode!(ok(people(ctx, who, args))) =~ password
     end
   end
 
