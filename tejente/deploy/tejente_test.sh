@@ -22,7 +22,7 @@ ALL_OUTPUT="$WORK/all_output"
 
 fresh() {
   rm -rf "${WORK:?}/opt"
-  rm -f "${WORK:?}"/{calls,volumes,config_status,config_output,up_status,rpc_output}
+  rm -f "${WORK:?}"/{calls,volumes,config_status,config_output,up_status,rpc_output,stall,holding}
   : >"$WORK/calls"
   mkdir -p "$HOME_DIR"
   cp "$WORK/release/docker-compose.yml" "$WORK/release/Caddyfile" "$WORK/release/env.example" "$HOME_DIR/"
@@ -469,15 +469,20 @@ for flavour in flock no-flock; do
   check "six writers at once all succeed" "$failures" 0
   check "and none loses the value of another" "$(grep -c '^TEJENTE_S3_REGION_' "$ENV_FILE")" 6
 
-  # a writer that stays inside the lock: its `mv` of the new file never returns
-  printf '#!/bin/sh\necho "$$" >"%s"\nexec "%s" 60\n' "$WORK/holding" "$(command -v sleep)" >"$WORK/bin/mv"
-  rm -f "${WORK:?}/holding"
-  env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
-    "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" config set TEJENTE_JOBS_INTERVAL 7 >>"$ALL_OUTPUT" 2>&1 &
+  # a writer that stays inside the lock: an installer whose `docker volume ls` never returns
+  cp "$ENV_FILE" "$WORK/good.env"
+  fresh
+  : >"$WORK/stall"
+  env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" TEJENTE_PUBLIC_URL="$URL" \
+    TEJENTE_ADMIN_EMAIL=owner@example.com TEJENTE_ADMIN_PASSWORD="$PASSWORD" OPENROUTER_API_KEY="$KEY" \
+    "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install --unattended >>"$ALL_OUTPUT" 2>&1 &
   holder=$!
   for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
-  tool_path "$WORK/bin"
-  [ "$flavour" = flock ] || rm -f "${WORK:?}/bin/flock"
+  rm -f "${WORK:?}/stall"
+  unattended TEJENTE_LOCK_SECONDS=2
+  check "a second install does not write beside the first" "$STATUS:$(written)" "1:"
+  contains "  saying why" "$OUT" "another"
+  cp "$WORK/good.env" "$ENV_FILE"
   run TEJENTE_LOCK_SECONDS=2 -- config set TEJENTE_JOBS_INTERVAL 8
   check "a second writer gives up after a bounded time" "$STATUS" 1
   contains "  saying why" "$OUT" "another"
@@ -486,25 +491,9 @@ for flavour in flock no-flock; do
   wait "$holder" 2>/dev/null || true
   run TEJENTE_LOCK_SECONDS=2 -- config set TEJENTE_JOBS_INTERVAL 9
   check "a killed writer leaves no lock behind" "$STATUS" 0
-
-  # the same for two installers: the first stays where it generates the secrets
-  fresh
-  printf '#!/bin/sh\necho "$$" >"%s"\nexec "%s" 60\n' "$WORK/holding" "$(command -v sleep)" >"$WORK/bin/od"
-  rm -f "${WORK:?}/holding"
-  env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" TEJENTE_PUBLIC_URL="$URL" \
-    TEJENTE_ADMIN_EMAIL=owner@example.com TEJENTE_ADMIN_PASSWORD="$PASSWORD" OPENROUTER_API_KEY="$KEY" \
-    "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install --unattended >>"$ALL_OUTPUT" 2>&1 &
-  holder=$!
-  for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
-  tool_path "$WORK/bin"
-  [ "$flavour" = flock ] || rm -f "${WORK:?}/bin/flock"
+  rm -f "${ENV_FILE:?}"
   unattended TEJENTE_LOCK_SECONDS=2
-  check "a second install does not write beside the first" "$STATUS:$(written)" "1:"
-  contains "  saying why" "$OUT" "another"
-  kill -9 "$holder" "$(cat "$WORK/holding" 2>/dev/null || echo "$holder")" 2>/dev/null || true
-  wait "$holder" 2>/dev/null || true
-  unattended TEJENTE_LOCK_SECONDS=2
-  check "  and installs once the first is gone" "$STATUS:$(written)" "0:written"
+  check "  and a new install runs once the first is gone" "$STATUS:$(written)" "0:written"
 done
 
 echo "== the questions, on a terminal"

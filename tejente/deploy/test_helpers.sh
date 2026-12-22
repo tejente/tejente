@@ -30,7 +30,9 @@ tool_path() {
 
 # A stand-in for `docker`, in <directory>/docker, that records each call and its environment.
 # Its behaviour comes from files of <state>: engine, compose_version, volumes, config_status, config_output,
-# up_status, rpc_output, daemon_status.
+# up_status, rpc_output, daemon_status. While the file stall exists, `docker volume` writes its process id to
+# holding and does not return: an installer stays inside its lock. A stand-in for docker is run by every shell,
+# unlike one for a tool that busybox ash has built in.
 docker_stub() {
   local bin="$1" state="$2"
   mkdir -p "$state"
@@ -41,7 +43,11 @@ printf 'docker %s\n' "$*" >>"$state/argv"
 get() { if [ -f "$state/$1" ]; then cat "$state/$1"; else printf '%s' "$2"; fi; }
 case "$1" in
   version) get engine 29.1.0; echo; exit "$(get daemon_status 0)" ;;
-  volume) get volumes ''; exit 0 ;;
+  volume)
+    [ ! -f "$state/stall" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
+    get volumes ''
+    exit 0
+    ;;
   compose)
     shift
     env >"$state/compose_env"
