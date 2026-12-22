@@ -2,7 +2,7 @@
 id: SPRINT-093
 title: "Release CI: amd64 and arm64 image, deploy files and install test"
 slug: install-release-ci-multiarch
-status: running
+status: done
 priority: 35
 created_at: 2026-12-22
 depends_on: [SPRINT-092]
@@ -101,3 +101,4 @@ And the manual run of `image.yml` on the branch.
 - Notes / blockers:
 - Start: 2026-12-22T22:48:01+01:00
 - Branch: sprint/sprint-093-install-release-ci-multiarch
+- End: 2026-12-22T23:21:53+01:00
