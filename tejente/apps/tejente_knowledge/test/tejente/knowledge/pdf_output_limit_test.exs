@@ -3,7 +3,11 @@ defmodule Tejente.Knowledge.PdfOutputLimitTest do
   # fake `pdftotext` in the configuration, which every PDF test reads: not async.
   use ExUnit.Case, async: false
 
-  alias Tejente.Knowledge.Shared.Infrastructure.PdfReader
+  import Tejente.Knowledge.Test.Fixture, only: [req: 0, db: 1, event_types: 1]
+
+  alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports}
+  alias Tejente.Knowledge.Shared.Infrastructure.{FileReader, PdfReader}
+  alias Tejente.Knowledge.Test.InMemory.OMap
 
   @limit 5_000_000
   @fixture Path.expand("../../fixtures/pdf/two-pages.pdf", __DIR__)
@@ -38,5 +42,35 @@ defmodule Tejente.Knowledge.PdfOutputLimitTest do
 
     writes(@limit + 1, ctx)
     assert {:error, :too_much_text} = PdfReader.read(ctx.content, "application/pdf")
+  end
+
+  test "IN20 a PDF with too much text fails at the first attempt and its sender is told", ctx do
+    w = Tejente.Knowledge.Test.Fixture.setup(config: %{suggest_links: :off})
+    w = %{w | d: %{w.d | reader: FileReader}}
+    writes(@limit + 1, ctx)
+
+    file = %{content: ctx.content, name: "big.pdf", media_type: "application/pdf"}
+
+    {:ok, %{status: :queued, job_id: id}} =
+      Ingest.run(w.d, "marta", %{
+        request_id: req(),
+        area: "projects",
+        source: %{location: "drive://big.pdf", file: file}
+      })
+
+    assert {:ok, %{failed: [^id]}} = RunImports.run(w.d)
+
+    job = OMap.get(db(w).imports, id)
+    assert {job.status, job.attempts} == {:failed, 1}
+    assert job.error =~ "holds too much text to be read: split it"
+    assert job.counts.failure == %{code: :pdf_too_much_text}
+    assert [_document] = w.d.documents.list(w.d.scope, %{})
+    assert "ImportFailed" in event_types(w)
+
+    assert [summary] = for(n <- db(w).outbox, n.recipient == "marta", do: n.summary)
+    assert summary =~ "Import of drive://big.pdf failed: The PDF holds too much text"
+
+    # it is not run again
+    assert {:ok, %{failed: [], pending: [], finished: []}} = RunImports.run(w.d)
   end
 end
