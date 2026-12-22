@@ -16,6 +16,9 @@ Before opening a pull request, run `scripts/verify.sh` inside `tejente/` with th
 A pull request to `dev` opened by the repository owner is squash-merged once the `Elixir CI` checks are
 green; open it as a draft to keep it open.
 
+A push that changes nothing in `tejente/` nor in `elixir-ci.yml` does not run the Elixir jobs again: they show as
+skipped, and the `changes` check says why (ADR-100).
+
 Enable the commit message hook once per clone:
 
 ```bash
