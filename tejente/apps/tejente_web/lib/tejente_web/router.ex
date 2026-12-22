@@ -54,6 +54,8 @@ defmodule TejenteWeb.Router do
     get "/log-in", UserSessionController, :new
     post "/log-in", UserSessionController, :create
     delete "/log-out", UserSessionController, :delete
+    # ON1: the language selector of the sign-in and the onboarding
+    post "/language", LanguageController, :update
     get "/legal/terms", LegalController, :terms
     get "/legal/privacy", LegalController, :privacy
     get "/change-password", PasswordChangeController, :new
@@ -131,6 +133,15 @@ defmodule TejenteWeb.Router do
 
     get "/invitations/:token", InvitationController, :show
     post "/invitations/:token/accept", InvitationController, :accept
+
+    # ON3: the onboarding of the instance, only for who may create networks
+    live_session :setup,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.network.create"}},
+        {TejenteWeb.Locale, :default}
+      ] do
+      live "/setup", SetupLive
+    end
 
     live_session :admin,
       on_mount: [

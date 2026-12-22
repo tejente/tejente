@@ -258,6 +258,8 @@ if config_env() == :prod do
 
   config :tejente_web, TejenteWeb.Composition,
     embedder: Tejente.Knowledge.Shared.Infrastructure.OpenRouterEmbedder,
+    # the system check of the onboarding (ON5): a real call to the models above
+    ai_probe: Tejente.Knowledge.Shared.Infrastructure.OpenRouterProbe,
     llm:
       if(settings.open_router.llm_model,
         do: Tejente.Knowledge.Shared.Infrastructure.OpenRouterLlm,

@@ -325,6 +325,38 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-split-invite strong { color: #fff; font-size: 15px; }
 .cj-register-note { background: var(--cj-info); color: var(--cj-info-ink); padding: 10px 12px; font-size: 13px; font-weight: 700; }
 .cj-muted { margin: 0; color: var(--cj-muted); }
+
+/* The language selector (ON1) */
+.cj-lang-row { display: flex; justify-content: flex-end; }
+.cj-lang { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--cj-ink); }
+.cj-lang button { min-height: 44px; min-width: 76px; padding: 0 12px; font: inherit; font-size: 13px; border: 0; background: #ffffff; color: var(--cj-ink); cursor: pointer; }
+.cj-lang button[aria-pressed="true"] { background: var(--cj-ink); color: #ffffff; font-weight: 700; }
+
+/* The onboarding of the instance (ON9): the split card of the registration, wider, with its steps */
+.cj-onboarding-main { max-width: 1008px; }
+.cj-onboarding { display: flex; flex-wrap: wrap; width: 100%; background: #ffffff; border: 2px solid var(--cj-ink); }
+.cj-onboarding > .cj-split-aside { flex: 1 1 270px; gap: 26px; }
+.cj-onboarding > .cj-split-main { flex: 999 1 460px; gap: 20px; }
+.cj-onboarding-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.08em; padding-bottom: 16px; border-bottom: 1px solid #7b8794; }
+.cj-onboarding-account { margin-top: auto; overflow-wrap: anywhere; }
+.cj-onboarding-account p { margin: 4px 0 0; font-size: 13px; color: #c9d0d8; }
+.cj-onboarding-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--cj-ink); padding-bottom: 16px; }
+.cj-steps { list-style: none; margin: 0; padding: 0; }
+.cj-steps li { display: flex; align-items: center; gap: 14px; position: relative; padding-bottom: 22px; }
+.cj-steps li:last-child { padding-bottom: 0; }
+.cj-steps li:not(:last-child)::after { content: ""; position: absolute; left: 17px; bottom: 0; width: 3px; height: 22px; background: #4a5560; }
+.cj-steps li:not(:last-child) .cj-step-number, .cj-steps li:not(:last-child) > span:last-child { align-self: flex-start; }
+.cj-step-number { flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #c9d0d8; border: 2px solid #7b8794; }
+.cj-steps li[aria-current="step"] .cj-step-number { background: #ffffff; color: var(--cj-ink); border-color: #ffffff; }
+.cj-step-state { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #aeb8c3; }
+.cj-steps strong { display: block; font-size: 14px; }
+.cj-checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--cj-ink); }
+.cj-checks li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 13px 16px; }
+.cj-checks li + li { border-top: 1px solid var(--cj-ink); }
+.cj-checks .cj-mark { flex: none; }
+.cj-check-body { min-width: 0; overflow-wrap: anywhere; }
+.cj-check-body > strong, .cj-check-body > span { display: block; }
+.cj-check-command { display: block; margin-top: 8px; padding: 8px 10px; background: var(--cj-page); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 /* Cases (SPRINT-063): the list and the diagram of the phases. */
 .cj-case-list { list-style: none; margin: 0; padding: 0; }
 .cj-case-list p { margin: 0; }

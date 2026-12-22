@@ -92,6 +92,17 @@ defmodule TejenteWeb.Composition do
     deps(network_id, config, caller: %{actor: "system"})
   end
 
+  @doc "The adapters the system check probes (ON5): those the application works with."
+  @spec probes() :: %{vault: module(), ai: module()}
+  def probes do
+    adapters = Keyword.merge(@defaults, Application.get_env(:tejente_web, __MODULE__, []))
+
+    %{
+      vault: adapters[:vault],
+      ai: Keyword.get(adapters, :ai_probe, Infrastructure.NoAiProbe)
+    }
+  end
+
   @doc """
   The deps of `network_id` with its configuration loaded.
 
@@ -110,6 +121,8 @@ defmodule TejenteWeb.Composition do
       @defaults
       |> Keyword.merge(Application.get_env(:tejente_web, __MODULE__, []))
       |> Keyword.merge(overrides)
+      # not a part of the deps of a network: only `probes/0` reads it
+      |> Keyword.delete(:ai_probe)
 
     # the clock the end of an access grant is compared with is the one of these deps (ADR-069)
     config = %{config | clock: Keyword.get(adapters, :clock, Infrastructure.SystemClock)}

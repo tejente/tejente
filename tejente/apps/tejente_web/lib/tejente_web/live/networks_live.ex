@@ -2,23 +2,27 @@ defmodule TejenteWeb.NetworksLive do
   @moduledoc """
   The picker of networks (states 3, 4 and 5 of the mock-up `AccesoRedes`, WB6): one card per network
   with the member's papel, the network's state and what it has to decide there. A single network is
-  entered directly (unless the user asks for the list with `?todas=1`); none shows how to get in.
+  entered directly (unless the user asks for the list with `?todas=1`); none shows how to get in, except to
+  who may create networks, who is taken to the onboarding or the administration (ON4).
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{Cajetin, Net}
+  alias TejenteWeb.{Cajetin, Net, Setup}
 
   @impl true
   def mount(params, _session, socket) do
     {:ok, networks} = ListMyNetworks.run(Actor.principal_id(socket.assigns.current_actor))
 
-    case networks do
-      [only] when not is_map_key(params, "todas") ->
-        {:ok, push_navigate(socket, to: ~p"/n/#{only.id}")}
+    cond do
+      match?([_], networks) and not is_map_key(params, "todas") ->
+        {:ok, push_navigate(socket, to: ~p"/n/#{hd(networks).id}")}
 
-      _ ->
+      networks == [] and Setup.may_create?(socket.assigns.current_actor) ->
+        {:ok, push_navigate(socket, to: Setup.landing(socket.assigns.current_actor))}
+
+      true ->
         {:ok,
          assign(socket,
            page_title: gettext("Your networks"),

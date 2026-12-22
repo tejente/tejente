@@ -214,7 +214,12 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
   # ── fixtures ─────────────────────────────────────────────────────────────────────────────────
 
-  setup %{conn: conn} do
+  # the onboarding only exists while there has never been a network: its tests make none
+  setup %{conn: conn} = context do
+    if context[:no_network], do: :ok, else: fixtures(conn)
+  end
+
+  defp fixtures(conn) do
     McpHelpers.use_disk_vault()
 
     McpHelpers.create_network("estudio", [
@@ -640,6 +645,24 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
             "/outbox"
           ],
           do: assert_accessible(conn, path)
+    end
+  end
+
+  describe "the onboarding of the instance" do
+    @describetag :no_network
+
+    test "AX2 the system check: correct, blocked and unreadable", %{conn: conn} do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin"])
+
+      for answers <- [[], [llm: :rejected_key, database: :unreachable]] do
+        TejenteWeb.Test.SetupFakes.set(answers)
+        {:ok, view, html} = live(conn, "/setup")
+        # the first render says it is checking, and the next the result
+        assert audit(html) == []
+        render_async(view, 30_000)
+        assert audit_connected(render(view)) == []
+      end
     end
   end
 
