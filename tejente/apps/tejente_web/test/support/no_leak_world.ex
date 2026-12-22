@@ -115,6 +115,28 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     w
   end
 
+  # The evidence of the claim is a fragment with its page (SPRINT-084). No import runs in the battery,
+  # so it is written to the store as an import would.
+  defp evidence(w, area, document_id, claim, text) do
+    {:ok, config, _} = TejenteWeb.Composition.load_config(w.network)
+    d = TejenteWeb.Composition.deps(w.network, config)
+
+    fragment =
+      Tejente.Knowledge.Documents.Domain.Fragment.build(
+        %{id: document_id, area: area},
+        1,
+        "sha",
+        0,
+        text,
+        7
+      )
+
+    d.uow.in_area(d.scope, area, fn tx ->
+      :ok = d.fragments.save_all(tx, [fragment])
+      :ok = d.fragments.link(tx, claim, fragment.id, text)
+    end)
+  end
+
   defp area("publica"), do: spec("publica", "public")
   defp area("comercial"), do: spec("comercial", "internal", "Clients and offers.")
   defp area("finanzas"), do: spec("finanzas", "role:boss", "Money of the company.")
@@ -249,6 +271,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         "name" => "minutes.md",
         "text" => "#{word} wholesale settlement #{zone} minutes of the meeting."
       })
+
+    evidence(w, area, doc["documentId"], claim, "#{word} settlement #{zone} page of the minutes.")
 
     link =
       boss.("custody", %{

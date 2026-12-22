@@ -2,7 +2,8 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
   @moduledoc """
   Fragments as the network shows them (request 13): literal text of a document, never an
   affirmation. Every fragment read through here is labelled `kind: "evidence"`, says which
-  document and version it comes from, the hash of that version and its position, and that nobody has
+  document and version it comes from, the hash of that version, its position (and its page, when the
+  document has pages), and that nobody has
   approved it. The reader must be able to see the document: the area, and who it was shared with.
   """
   alias Tejente.Knowledge.Documents.Application.Source
@@ -94,19 +95,22 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
   def present(%Deps{} = d, fragment) do
     document = d.documents.get(d.scope, fragment.document_id)
 
+    page = if fragment.page, do: %{page: fragment.page}, else: %{}
+
     %{
       kind: "evidence",
       status: "unapproved",
       fragment_id: fragment.id,
       text: fragment.text,
-      document: %{
-        id: fragment.document_id,
-        title: document && document.title,
-        version: fragment.version,
-        sha256: fragment.version_sha256,
-        position: fragment.position,
-        area: fragment.area
-      },
+      document:
+        Map.merge(page, %{
+          id: fragment.document_id,
+          title: document && document.title,
+          version: fragment.version,
+          sha256: fragment.version_sha256,
+          position: fragment.position,
+          area: fragment.area
+        }),
       notice: @notice
     }
   end
