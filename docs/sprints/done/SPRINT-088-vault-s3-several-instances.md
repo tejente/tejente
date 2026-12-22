@@ -2,7 +2,7 @@
 id: SPRINT-088
 title: Uploads in parts over S3, shared by several instances
 slug: vault-s3-several-instances
-status: running
+status: done
 priority: 29
 created_at: 2026-12-22
 depends_on: [SPRINT-087]
@@ -32,12 +32,12 @@ Two or more servers on the same database and bucket serve custody as one: the pa
 
 ### Dentro
 
-- [ ] With `s3`, `stage_open/write/close/abort/parts/stream/drop/sweep` keep the parts in the bucket, encrypted as on disk (a new salt and key each time a part is written). A local temporary file while a part is received is allowed and removed.
-- [ ] With `s3`, `TEJENTE_VAULT_DIR` is no longer required.
-- [ ] One completion of an upload at a time across instances, without holding a database transaction open during the calls to S3 (a claim row with expiry, or equivalent): the second gets 409 `completing`, and a dead instance's claim expires.
-- [ ] A sweep never removes the parts of an upload that is being completed or written.
-- [ ] Docs: what several instances need (same database, bucket, `TEJENTE_VAULT_KEY`, `SECRET_KEY_BASE`, public URL) and that the transfer limit is per instance.
-- [ ] Audit of other state held by one node (`PubSub` without clustering, the `listen` waiting registry, program slots, anything else found): written in the final report as a list of follow-up works, not fixed here.
+- [x] With `s3`, `stage_open/write/close/abort/parts/stream/drop/sweep` keep the parts in the bucket, encrypted as on disk (a new salt and key each time a part is written). A local temporary file while a part is received is allowed and removed.
+- [x] With `s3`, `TEJENTE_VAULT_DIR` is no longer required.
+- [x] One completion of an upload at a time across instances, without holding a database transaction open during the calls to S3 (a claim row with expiry, or equivalent): the second gets 409 `completing`, and a dead instance's claim expires.
+- [x] A sweep never removes the parts of an upload that is being completed or written.
+- [x] Docs: what several instances need (same database, bucket, `TEJENTE_VAULT_KEY`, `SECRET_KEY_BASE`, public URL) and that the transfer limit is per instance.
+- [x] Audit of other state held by one node (`PubSub` without clustering, the `listen` waiting registry, program slots, anything else found): written in the final report as a list of follow-up works, not fixed here.
 
 ### Fuera
 
@@ -68,11 +68,11 @@ Planner (correct if wrong): the transfer limit stays per instance, since the mem
 
 ## Criterios de aceptación
 
-- [ ] A test with two servers (separate local directories and `TransferGate`s, same database and bucket) sends parts to both, completes on one and downloads from the other; the sha256 matches. *Pending CI: passes over the local S3 stub (`custody_two_servers_test.exs`, CU32); not run against SeaweedFS.*
-- [ ] The same test: two completions at once on different servers give one document, and the other answers 409 or the same document — test. *Pending CI: passes over the stub (same file, CU31).*
-- [ ] A completion claim left by a killed process expires and the upload can be completed — test. *Pending CI: passes over the stub with `kill -9` of the second VM (same file, CU31).*
-- [ ] Abandoned parts older than the link life are removed from the bucket; recent ones stay — test. *Pending CI: passes over the stub (`s3_vault_parts_test.exs`, `vault_suite_test.exs`).*
-- [ ] A raw part in the bucket contains no plaintext — test. *Pending CI: passes over the stub (`custody_two_servers_test.exs`, CU32; `s3_vault_parts_test.exs`).*
+- [x] A test with two servers (separate local directories and `TransferGate`s, same database and bucket) sends parts to both, completes on one and downloads from the other; the sha256 matches. *Passed in CI run 51151104339 on 7e5f54c, against SeaweedFS (`custody_two_servers_test.exs`, CU32).*
+- [x] The same test: two completions at once on different servers give one document, and the other answers 409 or the same document — test. *Passed in CI run 51151104339 on 7e5f54c, against SeaweedFS (same file, CU31).*
+- [x] A completion claim left by a killed process expires and the upload can be completed — test. *Passed in CI run 51151104339 on 7e5f54c, against SeaweedFS with `kill -9` of the second VM (same file, CU31).*
+- [x] Abandoned parts older than the link life are removed from the bucket; recent ones stay — test. *Passed in CI run 51151104339 on 7e5f54c, against SeaweedFS (`s3_vault_parts_test.exs`, `vault_suite_test.exs`).*
+- [x] A raw part in the bucket contains no plaintext — test. *Passed in CI run 51151104339 on 7e5f54c, against SeaweedFS (`custody_two_servers_test.exs`, CU32; `s3_vault_parts_test.exs`).*
 - [x] The existing custody part tests pass on disk unchanged. *Passed on disk; only the memory measurement of one test and the shared setup changed.*
 - [x] The final report lists the single-node state found, each with file and effect. *Listed below.*
 
@@ -156,3 +156,9 @@ machine). The two-server test uses two VMs on one machine.
 - Another user of the same machine can create `tejente-parts-<uid>` first in the shared temporary directory:
   the folder is then refused and receiving parts fails until it is removed.
 
+- Orchestrator: PR https://github.com/tejente/tejente/pull/39. First review: three blockers (part objects orphaned by races with a
+  retirement, a completion or the deletion of a network), fixed in aedf738; second review of c03f1db: no blockers.
+  6f2a7c2 (lock order of the deletion of a network) came after it and was read by the orchestrator.
+  The check with two containers is still not verified.
+- PR: https://github.com/tejente/tejente/pull/39
+- End: 2026-12-22T20:47:50+01:00
