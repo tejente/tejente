@@ -63,6 +63,41 @@ The UI is translated with Gettext (English in the code, `es` complete). Adding a
 change in `lib/`. See [`docs/I18N.md`](docs/I18N.md): add a language in three steps, contribute a translation and
 what to do when `mix gettext.check` fails.
 
+## Install on a server with Docker Compose
+
+`deploy/` has what a server needs: `docker-compose.yml` (application, PostgreSQL with pgvector and Caddy),
+`Caddyfile` and `.env.example`. You need Docker Engine 25 or later with Docker Compose 2.24.0 or later (the health
+checks use `start_interval`), ports 80 and 443 open, a domain whose DNS points to the server and an OpenRouter API
+key.
+
+```bash
+cd deploy
+cp .env.example .env && chmod 600 .env
+```
+
+Fill in `.env` (the file says how to generate each value and which must never change after the first start),
+with `TEJENTE_PUBLIC_URL=https://your-domain`. Then:
+
+```bash
+docker compose up -d --wait
+```
+
+Sign in at `https://your-domain/log-in` with `TEJENTE_ADMIN_EMAIL` and `TEJENTE_ADMIN_PASSWORD`, and create the
+first network as in step 5 above.
+
+- **To try it without a domain:** `TEJENTE_PUBLIC_URL=http://localhost`, then open `http://localhost`. This is
+  plain http: use it on your own machine only.
+- **Image:** `TEJENTE_IMAGE` and `TEJENTE_TAG` name it. While the registry is private, sign in to it
+  (`docker login ghcr.io`) or build it here: `docker build -t tejente:local ..`, with `TEJENTE_IMAGE=tejente`
+  and `TEJENTE_TAG=local`.
+- **Update and roll back:** change `TEJENTE_TAG`, then `docker compose up -d --wait`. The start migrates.
+- **Data:** the volumes `pgdata` (database), `vault` (encrypted originals) and `caddy_data` (certificates) of the
+  project `tejente-prod`. `docker compose down` keeps them; `docker compose down -v` deletes them. See
+  [Backups](#backups).
+- **Test of these files:** `deploy/smoke.sh` starts them from scratch with a locally built image, signs in as the
+  administrator and removes everything (CI runs it). With ports 80 and 443 taken, set `SMOKE_HTTP_PORT` and
+  `SMOKE_HTTPS_PORT`.
+
 ## Deploy on Coolify
 
 The image is built from the `Dockerfile` of this directory; `bin/start` migrates and then serves.

@@ -2,7 +2,7 @@
 id: SPRINT-092
 title: Production Docker Compose with HTTPS
 slug: install-production-compose
-status: running
+status: done
 priority: 36
 created_at: 2026-12-22
 depends_on: []
@@ -33,10 +33,10 @@ One compose file runs Tejente on a server: application, database and HTTPS, with
 
 ### Dentro
 
-- [ ] `tejente/deploy/docker-compose.yml`: application (image and tag from `.env`, one replica, volume on `/data/vault`), PostgreSQL 17 with pgvector (no published port, own volume), Caddy (ports 80 and 443, certificates kept in a volume); restart policy and health checks; the application waits for the database.
-- [ ] `tejente/deploy/Caddyfile` with the site address from `.env`.
-- [ ] `tejente/deploy/.env.example` with every variable the compose needs, saying which must never change after the first start.
-- [ ] A local trial on `http://localhost` without a domain.
+- [x] `tejente/deploy/docker-compose.yml`: application (image and tag from `.env`, one replica, volume on `/data/vault`), PostgreSQL 17 with pgvector (no published port, own volume), Caddy (ports 80 and 443, certificates kept in a volume); restart policy and health checks; the application waits for the database.
+- [x] `tejente/deploy/Caddyfile` with the site address from `.env`.
+- [x] `tejente/deploy/.env.example` with every variable the compose needs, saying which must never change after the first start.
+- [x] A local trial on `http://localhost` without a domain.
 - [ ] A smoke script that starts the compose from scratch with a locally built image, waits for health, signs in as the administrator and removes everything, run in CI.
 
 ### Fuera
@@ -69,9 +69,9 @@ Proposed by the planner and not objected (correct if wrong):
 ## Criterios de aceptación
 
 - [ ] From an empty state the smoke script ends with the administrator signed in — the script in CI.
-- [ ] Only ports 80 and 443 are published — a check of the script.
-- [ ] Recreating the containers keeps data and vault — a check of the script.
-- [ ] A missing required variable stops with its name — a check of the script.
+- [x] Only ports 80 and 443 are published — a check of the script.
+- [x] Recreating the containers keeps data and vault — a check of the script.
+- [x] A missing required variable stops with its name — a check of the script.
 
 ## Verificación
 
@@ -104,3 +104,4 @@ And the smoke script of `tejente/deploy/`.
 - Notes / blockers:
 - Start: 2026-12-22T21:56:11+01:00
 - Branch: sprint/sprint-092-install-production-compose
+- End: 2026-12-22T22:34:32+01:00

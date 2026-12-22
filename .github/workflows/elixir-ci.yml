@@ -233,6 +233,17 @@ jobs:
       - name: Forbidden dependencies must break compilation (R9)
         run: scripts/verify_boundaries.sh
 
+  # INS5: from an empty state, the production compose of tejente/deploy/ with the image built here
+  install-smoke:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the compose, sign in as the administrator and remove it
+        run: deploy/smoke.sh
+
   # Conventional commit rules for PR titles and commit subjects (CONTRIBUTING.md).
   # The rules live in commitlint.config.cjs; this job is independent from the
   # Elixir test job so a bad title fails fast with a clear English error.
@@ -290,7 +301,7 @@ jobs:
 
   # Remembers that this content is green, for the next pushes of the same pull request (see `changes`)
   green:
-    needs: [changes, test, web-test, architecture]
+    needs: [changes, test, web-test, architecture, install-smoke]
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -311,15 +322,16 @@ jobs:
     # stop the merge of a red PR
     # `!cancelled()` lets it run with skipped jobs, so the results are spelled out: skipped is only good when
     # `changes` worked and said there was nothing to test
-    needs: [changes, test, web-test, architecture, commitlint]
+    needs: [changes, test, web-test, architecture, install-smoke, commitlint]
     if: >-
       !cancelled() &&
       needs.changes.result == 'success' &&
       needs.commitlint.result == 'success' &&
       ((needs.changes.outputs.run == 'false' && needs.test.result == 'skipped' &&
-      needs.web-test.result == 'skipped' && needs.architecture.result == 'skipped') ||
+      needs.web-test.result == 'skipped' && needs.architecture.result == 'skipped' &&
+      needs.install-smoke.result == 'skipped') ||
       (needs.test.result == 'success' && needs.web-test.result == 'success' &&
-      needs.architecture.result == 'success')) &&
+      needs.architecture.result == 'success' && needs.install-smoke.result == 'success')) &&
       github.event_name == 'pull_request' &&
       github.base_ref == 'dev' &&
       github.event.pull_request.author_association == 'OWNER' &&
