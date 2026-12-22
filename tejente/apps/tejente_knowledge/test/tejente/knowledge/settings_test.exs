@@ -149,10 +149,10 @@ defmodule Tejente.Knowledge.SettingsTest do
     assert message =~ "TEJENTE_CUSTODY_DEFAULT_MB" and message =~ "TEJENTE_CUSTODY_MAX_MB"
   end
 
-  test "IN19 the page limit is 200 unless set, and a bad value stops the server saying why" do
+  test "IN19 the page limit is 100 unless set, and a bad value stops the server saying why" do
     alias Tejente.Knowledge.Shared.Infrastructure.Settings
 
-    assert Settings.ingest_max_pages(%{}) == {:ok, 200}
+    assert Settings.ingest_max_pages(%{}) == {:ok, 100}
     assert Settings.ingest_max_pages(%{"TEJENTE_INGEST_MAX_PAGES" => "50"}) == {:ok, 50}
 
     for bad <- ["0", "-1", "abc", "10x"] do

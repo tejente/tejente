@@ -28,6 +28,17 @@ defmodule Tejente.Knowledge.IngestPdfTest do
     def read(_, _), do: {:error, :busy}
   end
 
+  # A reader of a file whose content is its number of pages.
+  defmodule PagedReader do
+    @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
+    @impl true
+    def types, do: [{"application/pdf", ".pdf"}]
+    @impl true
+    def check(pages, _), do: {:ok, %{pages: String.to_integer(pages)}}
+    @impl true
+    def read(_, _), do: {:error, :no_text}
+  end
+
   defp world(config \\ %{}, reader \\ FileReader) do
     w = Tejente.Knowledge.Test.Fixture.setup(config: Map.merge(%{suggest_links: :off}, config))
     w = %{w | d: %{w.d | reader: reader}}
@@ -122,6 +133,20 @@ defmodule Tejente.Knowledge.IngestPdfTest do
 
     w = world(%{ingest_max_pages: 4})
     assert {:ok, %{status: :queued}} = send_file(w, pdf("four-pages"))
+  end
+
+  test "IN19 by default a document of 100 pages is accepted and one of 101 is refused at the call" do
+    paged = fn pages -> %{content: pages, name: "a.pdf", media_type: "application/pdf"} end
+
+    w = world(%{}, PagedReader)
+
+    assert {:error, %{code: :pdf_too_many_pages, message: message}} =
+             send_file(w, paged.("101"))
+
+    assert message =~ "at most 100"
+    assert OMap.values(db(w).imports) == []
+
+    assert {:ok, %{status: :queued}} = send_file(w, paged.("100"))
   end
 
   test "IN19 pre_extracted claims need no check of the file sent with them" do

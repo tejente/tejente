@@ -3083,7 +3083,7 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
   - The folders of the running node are swept only once per boot: a restart of the slots leaves them.
 - **Checked at the call,** before custody and the queue, with a file sent directly or a document in custody:
   type, `%PDF-` in the first kilobyte, opens without a password, not damaged, at most
-  `TEJENTE_INGEST_MAX_PAGES` pages (200). Keeping without extracting, drafts and `pre_extracted` are not
+  `TEJENTE_INGEST_MAX_PAGES` pages (100: the user lowered it from 200 on 2026-12-22, to be conservative). Keeping without extracting, drafts and `pre_extracted` are not
   checked. A type that is not read is now refused at the call instead of failing in the job.
 - **Permanent errors** (type, not text, not a PDF, damaged, password, no text, too many pages or too much text)
   fail the job at the first attempt; the others are retried as before. When a reading failure is final,
