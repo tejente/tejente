@@ -175,7 +175,9 @@ defmodule TejenteWeb.Layouts do
   attr :administers?, :boolean, required: true, doc: "false for who only operates it"
   attr :current_path, :string, default: nil
 
-  attr :active, :atom, required: true, values: ~w(menu networks costs outbox settings email)a
+  attr :active, :atom,
+    required: true,
+    values: ~w(menu networks costs outbox settings email system)a
 
   attr :width, :atom, default: :narrow, values: [:narrow, :wide]
   slot :inner_block, required: true
@@ -222,6 +224,7 @@ defmodule TejenteWeb.Layouts do
   defp instance_section_name(:outbox), do: gettext("Event delivery")
   defp instance_section_name(:settings), do: pgettext("instance menu", "Settings")
   defp instance_section_name(:email), do: gettext("E-mail")
+  defp instance_section_name(:system), do: gettext("System check")
 
   # The grid icon that leads back to a menu: of a network or of the instance.
   attr :path, :string, required: true

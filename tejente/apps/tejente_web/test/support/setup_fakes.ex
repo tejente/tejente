@@ -40,7 +40,7 @@ defmodule TejenteWeb.Test.SetupFakes do
     end
   end
 
-  @doc "Puts the fakes in place with `answers` (`vault:`, `llm:`, `embedding:`, `database:`, `hold:`)."
+  @doc "Puts the fakes in place with `answers` (`vault:`, `llm:`, `embedding:`, `database:`, `hold:`,\n  `count:`, a pid told of every run)."
   def use!(answers \\ []) do
     composition = Application.get_env(:tejente_web, Composition)
     database = Application.get_env(:tejente_web, :setup_database)
@@ -71,6 +71,8 @@ defmodule TejenteWeb.Test.SetupFakes do
 
   # `database: :kill` takes the whole check down, as nothing in it can rescue
   def database do
+    if pid = get(:count), do: send(pid, :check_ran)
+
     case get(:database) do
       :kill -> Process.exit(self(), :kill)
       answer -> answer || :ok

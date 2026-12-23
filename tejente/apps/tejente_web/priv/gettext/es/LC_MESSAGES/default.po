@@ -4649,6 +4649,7 @@ msgstr "Usa solo minúsculas, números y guiones: por ejemplo «fachadas-ventila
 
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/instance_menu_live.ex
 #: lib/tejente_web/live/skills_live.ex
 #, elixir-autogen, elixir-format
 msgid "Version"
@@ -9588,37 +9589,38 @@ msgstr "Esperando"
 msgid "The secret of “%{subject}”"
 msgstr "El secreto de «%{subject}»"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "%{count} things to fix"
 msgstr "Faltan %{count} cosas por arreglar"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "%{url}, with a secure connection."
 msgstr "%{url}, con conexión segura."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "%{url}, without a secure connection. Set TEJENTE_PUBLIC_URL to an https address and restart Tejente:"
 msgstr "%{url}, sin conexión segura. Pon en TEJENTE_PUBLIC_URL una dirección https y reinicia Tejente:"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "All set to start"
 msgstr "Todo listo para empezar"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Artificial intelligence"
 msgstr "Inteligencia artificial"
 
 #: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/system_check_live.ex
 #, elixir-autogen, elixir-format
 msgid "Check again"
 msgstr "Volver a comprobar"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Check again."
 msgstr "Vuelve a comprobar."
@@ -9629,22 +9631,22 @@ msgstr "Vuelve a comprobar."
 msgid "Check the system"
 msgstr "Comprobar el sistema"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Checking the system"
 msgstr "Comprobando el sistema"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Checking…"
 msgstr "Comprobando…"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Connected and up to date."
 msgstr "Conectada y con la última versión."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Correct it on the server and check again. You will not lose anything."
 msgstr "Corrígelo en el servidor y vuelve a comprobar. No perderás nada."
@@ -9660,12 +9662,12 @@ msgstr "Crear la primera red"
 msgid "Creates and manages networks. It does not enter them."
 msgstr "Crea y gestiona redes. No entra en ellas."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Database"
 msgstr "Base de datos"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Document store"
 msgstr "Almacén de documentos"
@@ -9680,12 +9682,13 @@ msgstr "Cuenta de instancia"
 msgid "It is enabled when no error is left."
 msgstr "Se activa cuando no quede ningún error."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "It stores and returns encrypted files."
 msgstr "Guarda y recupera ficheros cifrados."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Mail"
 msgstr "Correo"
@@ -9698,47 +9701,47 @@ msgstr "Correo"
 msgid "Name its administrator"
 msgstr "Nombrar a su administrador"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "One thing to fix"
 msgstr "Falta arreglar una cosa"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter answered in an unexpected way. You can continue and check again later."
 msgstr "OpenRouter ha respondido de forma inesperada. Puedes continuar y volver a comprobar más tarde."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter answers with your key."
 msgstr "OpenRouter responde con tu clave."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter cannot be reached. Check that the server has access to the internet; you can continue."
 msgstr "No se llega a OpenRouter. Comprueba que el servidor tiene acceso a internet; puedes continuar."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter has a failure now. You can continue and check again later."
 msgstr "OpenRouter tiene ahora un fallo. Puedes continuar y volver a comprobar más tarde."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter is limiting the requests now. You can continue and check again later."
 msgstr "OpenRouter está limitando las peticiones ahora. Puedes continuar y volver a comprobar más tarde."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter rejects the key (OPENROUTER_API_KEY). Change it on the server and restart Tejente:"
 msgstr "OpenRouter rechaza la clave (OPENROUTER_API_KEY). Cámbiala en el servidor y reinicia Tejente:"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter took too long to answer. You can continue and check again later."
 msgstr "OpenRouter ha tardado demasiado en responder. Puedes continuar y volver a comprobar más tarde."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Public address"
 msgstr "Dirección pública"
@@ -9748,53 +9751,53 @@ msgstr "Dirección pública"
 msgid "Step %{step} of %{total}"
 msgstr "Paso %{step} de %{total}"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "System checks"
 msgstr "Comprobaciones del sistema"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Tejente cannot read back what it saves."
 msgstr "Tejente no puede recuperar lo que guarda."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Tejente cannot remove files."
 msgstr "Tejente no puede borrar ficheros."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Tejente cannot save files."
 msgstr "Tejente no puede guardar ficheros."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "The OpenRouter account has no credit. Add credit, or set another OPENROUTER_API_KEY and restart Tejente:"
 msgstr "La cuenta de OpenRouter no tiene saldo. Añade saldo, o pon otra OPENROUTER_API_KEY y reinicia Tejente:"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "The system could not be checked"
 msgstr "No se ha podido comprobar el sistema"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "This installation uses local models: there is no external service to check."
 msgstr "Esta instalación usa modelos locales: no hay ningún servicio externo que comprobar."
 
-#: lib/tejente_web/live/setup_live.ex
 #: lib/tejente_web/live/welcome_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "This takes a few seconds."
 msgstr "Tarda unos segundos."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "We have tried what Tejente needs to work. A warning does not stop you."
 msgstr "Hemos probado lo que Tejente necesita para funcionar. Un aviso no te impide continuar."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "What Tejente reads back is not what it saved."
 msgstr "Lo que Tejente recupera no es lo que guardó."
@@ -9841,22 +9844,22 @@ msgctxt "system check"
 msgid "Warning"
 msgstr "Aviso"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Check %{variables} on the server and restart Tejente:"
 msgstr "Revisa %{variables} en el servidor y reinicia Tejente:"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter does not serve the model of TEJENTE_EMBEDDING_MODEL. Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
 msgstr "OpenRouter no sirve el modelo de TEJENTE_EMBEDDING_MODEL. Pon en TEJENTE_EMBEDDING_MODEL, en la configuración del servidor, un modelo de %{size} dimensiones y reinicia Tejente."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter does not serve the model of TEJENTE_LLM_MODEL. Change it on the server and restart Tejente:"
 msgstr "OpenRouter no sirve el modelo de TEJENTE_LLM_MODEL. Cámbialo en el servidor y reinicia Tejente:"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "The embedding model does not give vectors of %{size} dimensions, the size of this installation (TEJENTE_EMBEDDING_DIMENSIONS). Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
 msgstr "El modelo de embeddings no da vectores de %{size} dimensiones, el tamaño de esta instalación (TEJENTE_EMBEDDING_DIMENSIONS). Pon en TEJENTE_EMBEDDING_MODEL, en la configuración del servidor, un modelo de %{size} dimensiones y reinicia Tejente."
@@ -10402,7 +10405,7 @@ msgstr "«%{name}» se revocará si no se ha usado nunca."
 msgid "Until you disconnect it"
 msgstr "Hasta que lo desconectes"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Check that the disk is not full and that Tejente may write in the document folder (TEJENTE_VAULT_DIR, if you set it yourself). The log has the detail:"
 msgstr "Comprueba que el disco no está lleno y que Tejente tiene permiso para escribir en la carpeta de documentos (TEJENTE_VAULT_DIR, si la has configurado tú). El registro tiene el detalle:"
@@ -10412,12 +10415,12 @@ msgstr "Comprueba que el disco no está lleno y que Tejente tiene permiso para e
 msgid "Connected. %{agent} can now enter %{network}."
 msgstr "Conectado. %{agent} ya puede entrar en %{network}."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Tejente cannot use the database. See how its services are on the server; if you run it without the tejente command, check DATABASE_URL:"
 msgstr "Tejente no puede usar la base de datos. Mira en el servidor cómo están sus servicios; si lo ejecutas sin el comando tejente, revisa DATABASE_URL:"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "The database is not up to date. Restart Tejente, which updates it; if it stays so, check DATABASE_URL:"
 msgstr "La base de datos no está en la última versión. Reinicia Tejente, que la actualiza; si sigue igual, revisa DATABASE_URL:"
@@ -10622,7 +10625,7 @@ msgstr "No puedes restablecer esta contraseña: la cuenta tiene un rol en la ins
 msgid "You cannot reset this password: they are also in other networks. They recover it by e-mail, with “Forgot it?” on the sign-in page; without mail configured, it has to be configured first."
 msgstr "No puedes restablecer esta contraseña: también está en otras redes. La recupera por correo, con «¿La has olvidado?» en la pantalla de entrada; si no hay correo configurado, hay que configurarlo antes."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "A test mail was sent to %{email}. Look at its inbox: that the provider accepted it does not mean it arrived."
 msgstr "Se ha enviado un correo de prueba a %{email}. Mira su bandeja de entrada: que el proveedor lo haya aceptado no significa que haya llegado."
@@ -10648,7 +10651,7 @@ msgstr "Confirma tu correo"
 msgid "If no code arrives, correct the mail on the server, or remove its configuration and restart Tejente; nothing is lost:"
 msgstr "Si no llega ningún código, corrige el correo en el servidor, o quita su configuración y reinicia Tejente; no se pierde nada:"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Mail does not work: the test mail was not accepted, so invitations and codes will not arrive. Check %{variables} on the server and restart Tejente:"
 msgstr "El correo no funciona: el correo de prueba no se ha aceptado, así que no llegarán invitaciones ni códigos. Revisa %{variables} en el servidor y reinicia Tejente:"
@@ -10688,17 +10691,17 @@ msgstr "Le enviamos un código para comprobar que lo lees: es lo que recupera la
 msgid "Without mail the e-mail is not confirmed, and it is what recovers the password: check it."
 msgstr "Sin correo saliente la dirección no se confirma, y es la que recupera la contraseña: revísala."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{resend} (with Resend) or %{smtp} (with your own SMTP server) before restarting Tejente:"
 msgstr "Sin configurar. Las invitaciones se copian a mano. Claude y ChatGPT lo necesitan para conectarse. Para configurarlo, define %{resend} (con Resend) o %{smtp} (con tu propio servidor SMTP) antes de reiniciar Tejente:"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "With Resend"
 msgstr "Con Resend"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/setup/check_report.ex
 #, elixir-autogen, elixir-format
 msgid "With your own SMTP server"
 msgstr "Con tu propio servidor SMTP"
@@ -10974,3 +10977,160 @@ msgstr "Operación"
 #, elixir-autogen, elixir-format
 msgid "Run them one at a time: config set asks for the value, and a command pasted meanwhile would be stored as that value."
 msgstr "Ejecútalas de una en una: config set pide el valor, y una orden pegada mientras tanto se guardaría como ese valor."
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} failed"
+msgid_plural "%{count} failed"
+msgstr[0] "%{count} fallido"
+msgstr[1] "%{count} fallidos"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} in use"
+msgid_plural "%{count} in use"
+msgstr[0] "%{count} en uso"
+msgstr[1] "%{count} en uso"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} need attention"
+msgid_plural "%{count} need attention"
+msgstr[0] "%{count} pide atención"
+msgstr[1] "%{count} piden atención"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} network without an administrator"
+msgid_plural "%{count} networks without an administrator"
+msgstr[0] "%{count} red sin administrador"
+msgstr[1] "%{count} redes sin administrador"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} suspended"
+msgid_plural "%{count} suspended"
+msgstr[0] "%{count} suspendida"
+msgstr[1] "%{count} suspendidas"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{first} and %{last}"
+msgstr "%{first} y %{last}"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} at %{share} of its budget"
+msgstr "%{network} al %{share} de su presupuesto"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} at %{share} of its budget and %{more} more"
+msgstr "%{network} al %{share} de su presupuesto y %{more} más"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} over its budget"
+msgstr "%{network} supera su presupuesto"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} over its budget and %{more} more"
+msgstr "%{network} supera su presupuesto y %{more} más"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{ok} of %{total} in order"
+msgstr "%{ok} de %{total} en orden"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "All in order."
+msgstr "Todo en orden."
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Database, storage, mail and AI, whenever you want"
+msgstr "Base de datos, almacenamiento, correo e IA, cuando quieras"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Events"
+msgstr "Eventos"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run the check"
+msgstr "Hacer la comprobación"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "State of the instance"
+msgstr "Estado de la instancia"
+
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/live/system_check_live.ex
+#, elixir-autogen, elixir-format
+msgid "System check"
+msgstr "Comprobación del sistema"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is %{count} notice: %{notices}."
+msgid_plural "There are %{count} notices: %{notices}."
+msgstr[0] "Hay %{count} aviso: %{notices}."
+msgstr[1] "Hay %{count} avisos: %{notices}."
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "a budget nearly spent"
+msgid_plural "%{count} budgets nearly spent"
+msgstr[0] "un presupuesto casi agotado"
+msgstr[1] "%{count} presupuestos casi agotados"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "a network over its budget"
+msgid_plural "%{count} networks over their budget"
+msgstr[0] "una red por encima de su presupuesto"
+msgstr[1] "%{count} redes por encima de su presupuesto"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "a network without an administrator"
+msgid_plural "%{count} networks without an administrator"
+msgstr[0] "una red sin administrador"
+msgstr[1] "%{count} redes sin administrador"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "all have an administrator"
+msgstr "todas con administrador"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "all within budget"
+msgstr "todas dentro del presupuesto"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "an event that was not delivered"
+msgid_plural "%{count} events that were not delivered"
+msgstr[0] "un evento que no se entregó"
+msgstr[1] "%{count} eventos que no se entregaron"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "configured"
+msgstr "configurado"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "not configured"
+msgstr "sin configurar"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "on time"
+msgstr "al día"

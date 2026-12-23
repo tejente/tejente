@@ -10,9 +10,16 @@ defmodule TejenteWeb.MenuTiles do
   attr :count, :integer, default: 0
   attr :warning, :any, default: nil
 
+  # WB22: `{kind, text}`, a mark at the foot of the tile. `:warn` and `:bad` also colour its bottom edge
+  attr :note, :any, default: nil
+
   def tile(assigns) do
     ~H"""
-    <.link id={"tile-" <> @id} class="cj-menu-tile" navigate={@path}>
+    <.link
+      id={"tile-" <> @id}
+      class={["cj-menu-tile", edge(@note)]}
+      navigate={@path}
+    >
       <span class="cj-menu-icon"><.icon name={@id} /></span>
       <span class="cj-menu-body">
         <span class="cj-menu-name">
@@ -21,9 +28,32 @@ defmodule TejenteWeb.MenuTiles do
         <span class="cj-menu-text">{@text}</span>
         <span :if={@warning} class="cj-menu-warning">! {@warning}</span>
       </span>
+      <.note :if={@note} note={@note} />
     </.link>
     """
   end
+
+  defp edge({kind, _}) when kind in [:warn, :bad], do: "cj-tile-#{kind}"
+  defp edge(_note), do: nil
+
+  attr :note, :any, required: true
+
+  # the state is said with a symbol and words, never with the colour alone
+  defp note(assigns) do
+    {kind, text} = assigns.note
+    assigns = assign(assigns, kind: kind, text: text, symbol: symbol(kind))
+
+    ~H"""
+    <span class={["cj-note", "cj-note-#{@kind}"]}>
+      <span :if={@symbol}>{@symbol}</span> {@text}
+    </span>
+    """
+  end
+
+  defp symbol(:ok), do: "✓"
+  defp symbol(:warn), do: "!"
+  defp symbol(:bad), do: "×"
+  defp symbol(:none), do: nil
 
   # 24×24 line drawings; the tile's text is its name, so they say nothing to a screen reader.
   @icons %{
@@ -45,6 +75,7 @@ defmodule TejenteWeb.MenuTiles do
     "outbox" => "M3 7h13l-3-3 M21 17H8l3 3",
     "email" => "M3 5h18v14H3z M3 6l9 7 9-7",
     "admin" => "M4 6h16 M4 12h16 M4 18h16 M9 4v4 M15 10v4 M8 16v4",
+    "system" => "M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z M8.5 12l2.5 2.5 4.5-5",
     "settings" =>
       "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8z M12 2v4 M12 18v4 M2 12h4 M18 12h4 M5 5l3 3 M16 16l3 3 M19 5l-3 3 M8 16l-3 3"
   }

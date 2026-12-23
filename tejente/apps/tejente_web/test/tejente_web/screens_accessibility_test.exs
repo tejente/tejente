@@ -683,6 +683,16 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   end
 
   describe "the instance admin and the operator" do
+    test "AX2 the system check of the instance and the menu after it", %{conn: conn} do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin", "operator"])
+      {:ok, view, html} = live(conn, "/admin/system")
+      assert audit(html) == []
+      render_async(view, 30_000)
+      assert audit_connected(render(view)) == []
+      assert_accessible(conn, "/admin")
+    end
+
     test "AX2 networks, costs and the outbox", %{conn: conn} do
       {conn, _} = log_in(conn, ["instance_admin", "operator"])
 

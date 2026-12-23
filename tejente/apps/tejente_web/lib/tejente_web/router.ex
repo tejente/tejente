@@ -161,6 +161,16 @@ defmodule TejenteWeb.Router do
       live "/admin", InstanceMenuLive
     end
 
+    # WB23: the system check after the onboarding, for who may run it there
+    live_session :instance_system,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.network.create"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/system", SystemCheckLive
+    end
+
     # ML4: the settings of the instance, today only its mail, which is changed on the server
     live_session :instance_settings,
       on_mount: [
