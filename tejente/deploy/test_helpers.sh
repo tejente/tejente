@@ -89,7 +89,11 @@ case "$1" in
         case " $* " in
           *" pg_dump "*)
             [ ! -f "$state/stall_dump" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
-            [ ! -f "$state/slow_dump" ] || sleep 1
+            # until the reader of the output has gone
+            if [ -f "$state/slow_dump" ]; then
+              waited=0
+              while [ ! -f "$state/reader_gone" ] && [ "$waited" -lt 600 ]; do sleep 0.1; waited=$((waited + 1)); done
+            fi
             printf 'PGDMP of the stand-in\n'
             exit "$(get dump_status 0)"
             ;;

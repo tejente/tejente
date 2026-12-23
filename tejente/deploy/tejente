@@ -375,11 +375,12 @@ have_terminal() { (: </dev/tty) 2>/dev/null; }
 
 # ask <question> [hidden]: sets REPLY
 ask() {
-  printf '%s: ' "$1" >/dev/tty
+  # before the question: what is typed as soon as it shows must not be echoed
   if [ -n "${2:-}" ]; then
     ECHO_OFF=yes
     stty -echo </dev/tty
   fi
+  printf '%s: ' "$1" >/dev/tty
   IFS= read -r REPLY </dev/tty || die "no answer: nothing was changed"
   if [ -n "${2:-}" ]; then
     stty echo </dev/tty
@@ -1134,8 +1135,14 @@ make_backup() {
   tar -C "$BACKUP_DIR" -cf "$BACKUP_DIR/backup.tar" $MEMBERS || die "$short"
   tar -tf "$BACKUP_DIR/backup.tar" >/dev/null || die "$short"
 
-  BACKUP="$directory/tejente-backup-$(date -u +%Y%m%dT%H%M%SZ).tar"
-  [ ! -e "$BACKUP" ] || die "$BACKUP exists already: run this again"
+  # named by the second; another one of the same second gets -2, -3... Only one command writes at a time.
+  stamp="$directory/tejente-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+  BACKUP="$stamp.tar"
+  number=1
+  while [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; do
+    number=$((number + 1))
+    BACKUP="$stamp-$number.tar"
+  done
   mv "$BACKUP_DIR/backup.tar" "$BACKUP" || die "$short"
   rm -rf "${BACKUP_DIR:?}"
   BACKUP_DIR=""

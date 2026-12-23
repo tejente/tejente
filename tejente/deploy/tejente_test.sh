@@ -20,6 +20,13 @@ ENV_FILE="$HOME_DIR/.env"
 ALL_OUTPUT="$WORK/all_output"
 : >"$ALL_OUTPUT"
 
+# waits until a background command got where the test wants it; long enough for a loaded machine
+wait_for() {
+  for _ in $(seq 600); do
+    [ ! -s "$1" ] || return 0
+    sleep 0.1
+  done
+}
 fresh() {
   rm -rf "${WORK:?}/opt"
   rm -f "${WORK:?}"/{calls,volumes,config_status,config_output,up_status,rpc_output,stall,holding}
@@ -477,7 +484,7 @@ for flavour in flock no-flock; do
     TEJENTE_ADMIN_EMAIL=owner@example.com TEJENTE_ADMIN_PASSWORD="$PASSWORD" OPENROUTER_API_KEY="$KEY" \
     "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install --unattended >>"$ALL_OUTPUT" 2>&1 &
   holder=$!
-  for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+  wait_for "$WORK/holding"
   rm -f "${WORK:?}/stall"
   unattended TEJENTE_LOCK_SECONDS=2
   check "a second install does not write beside the first" "$STATUS:$(written)" "1:"
@@ -526,6 +533,14 @@ printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
 check "config set asks for a secret" "$STATUS" 0
 check "and sets it" "$(compose_value OPENROUTER_API_KEY 2>/dev/null)" typed-on-tty-s3cret
 lacks "without echo" "$OUT" typed-on-tty-s3cret
+# on a loaded machine the answer may come before anything that follows the question
+cp "$WORK/bin/stty" "$WORK/stty.shim"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\n[ "$1" != -echo ] || sleep 1\nexec %s "$@"\n' "$(PATH=/usr/bin:/bin command -v stty)" >"$WORK/bin/stty"
+OUT="$(on_tty "$(printf '%s\t%s\n' "New value" typed-early-s3cret)" env -i PATH="$WORK/bin" HOME="$WORK" \
+  TEJENTE_HOME="$HOME_DIR" "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" config set OPENROUTER_API_KEY 2>&1)" || true
+lacks "  also when the answer comes as soon as the question is seen" "$OUT" typed-early-s3cret
+cp "$WORK/stty.shim" "$WORK/bin/stty"
 
 fresh
 STATUS=0
@@ -631,7 +646,7 @@ rm -f "${WORK:?}/holding"
 env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
   "$DEPLOY_DIR/tejente" backup >>"$ALL_OUTPUT" 2>&1 &
 interrupted=$!
-for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+wait_for "$WORK/holding"
 kill -TERM -- "-$interrupted" 2>/dev/null || true
 STATUS=0
 wait "$interrupted" || STATUS=$?
@@ -896,7 +911,7 @@ SHIM
 }
 injectable mv
 injectable cp
-INJECTED="mv_later mv_fail mv_broken mv_signal mv_done cp_fail cp_broken cp_signal cp_done slow_dump curl_status stall_up health"
+INJECTED="mv_later mv_fail mv_broken mv_signal mv_done cp_fail cp_broken cp_signal cp_done slow_dump curl_status stall_up health reader_gone"
 disarm() {
   local file
   for file in $INJECTED; do rm -f "${WORK:?}/$file"; done
@@ -974,7 +989,7 @@ rm -f "${WORK:?}/holding"
 env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" TEJENTE_BIN_DIR="$WORK/cmd" "$(command -v setsid)" \
   "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" update --from "$WORK/next" >"$WORK/interrupted" 2>&1 </dev/null &
 updater=$!
-for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+wait_for "$WORK/holding"
 rm -f "${WORK:?}/stall_up"
 kill -TERM -- "-$updater" 2>/dev/null || true
 wait "$updater" 2>/dev/null || true
@@ -998,9 +1013,14 @@ disarm
 echo "== 2: a reader that goes away"
 clean_slate
 : >"$WORK/slow_dump"
+rm -f "${WORK:?}/reader_gone"
 STATUS=0
 env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" TEJENTE_BIN_DIR="$WORK/cmd" \
-  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" update --from "$WORK/next" 2>&1 </dev/null | head -n 2 >/dev/null ||
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" update --from "$WORK/next" 2>&1 </dev/null | {
+    head -n 2 >/dev/null
+    exec <&-
+    echo gone >"$WORK/reader_gone"
+  } ||
   STATUS=${PIPESTATUS[0]}
 check "update into head -n 2 does not succeed" "$([ "$STATUS" != 0 ] && echo failed)" failed
 check "  the application runs" "$(app_state)" running
@@ -1051,7 +1071,6 @@ echo 1 >"$WORK/up_status"
 upd update --from "$WORK/next"
 first_backup="$(the_backup)"
 echo ghcr.io/tejente/tejente:v9.9.0 >"$WORK/image"
-sleep 1
 rm -f "${WORK:?}/up_status"
 upd update --from "$WORK/fix"
 check "the second update succeeds" "$STATUS" 0
@@ -1120,7 +1139,7 @@ rm -f "${WORK:?}/holding"
 env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
   "$DEPLOY_DIR/tejente" backup >>"$ALL_OUTPUT" 2>&1 &
 holder=$!
-for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+wait_for "$WORK/holding"
 rm -f "${WORK:?}/stall_dump"
 for arguments in start stop restart "config restart"; do
   : >"$WORK/calls"
@@ -1191,7 +1210,7 @@ rm -f "${WORK:?}/holding"
 env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
   "$DEPLOY_DIR/tejente" backup >"$WORK/interrupted" 2>&1 </dev/null &
 backing=$!
-for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+wait_for "$WORK/holding"
 rm -f "${WORK:?}/stall_up"
 kill -TERM -- "-$backing" 2>/dev/null || true
 wait "$backing" 2>/dev/null || true
@@ -1237,6 +1256,27 @@ upd update --from "$WORK/next"
 check "a signal while the previous files are kept leaves nothing" \
   "$([ "$STATUS" != 0 ] && echo failed):$(leftovers)" failed:0
 disarm
+
+echo "== 13: two backups in the same second"
+installed_with_command
+cp "$WORK/bin/date" "$WORK/date.shim"
+printf '#!/bin/sh\nexec %s -d @1767225600 "$@"\n' "$(PATH=/usr/bin:/bin command -v date)" >"$WORK/bin/date"
+stamp="$HOME_DIR/backups/tejente-backup-20260101T000000Z"
+run -- backup
+check "the first has the usual name" "$STATUS:$([ -f "$stamp.tar" ] && echo there)" 0:there
+first="$(cksum <"$stamp.tar")"
+run -- backup
+check "a second one in the same second succeeds, with a number" \
+  "$STATUS:$([ -f "$stamp-2.tar" ] && echo there)" 0:there
+contains "  and says its name" "$OUT" "$stamp-2.tar"
+check "  without touching the first" "$(cksum <"$stamp.tar")" "$first"
+check "  private as the others" "$(stat -c %a "$stamp-2.tar")" 600
+run -- restore --yes "$stamp-2.tar"
+check "  and it restores" "$STATUS" 0
+upd update --from "$WORK/next"
+check "an update in that second goes on" "$STATUS" 0
+contains "  and records the name of its backup" "$(cat "$HOME_DIR/previous/version")" "backup=$stamp-3.tar"
+cp "$WORK/date.shim" "$WORK/bin/date"
 
 rm -f "${WORK:?}/bin/curl"
 disarm
