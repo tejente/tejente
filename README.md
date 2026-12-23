@@ -123,6 +123,8 @@ use Tejente internally or offer it to third parties.
 | €10 million to under €100 million | €4,499 / year | €2,999 / year |
 | €100 million or more | €14,999 / year | €9,999 / year |
 
+Renew every year without interruption and you keep the offer and prices you first bought at.
+
 No limits on members or networks. The [license text](LICENSE) is what counts.
 
 ## Support
