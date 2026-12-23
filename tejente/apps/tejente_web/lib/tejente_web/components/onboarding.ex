@@ -53,7 +53,7 @@ defmodule TejenteWeb.Onboarding do
         <div class="cj-onboarding">
           <aside class="cj-split-aside">
             <Layouts.brand class="cj-onboarding-brand" />
-            <ol id="onboarding-steps" class="cj-steps">
+            <ol id="onboarding-steps" class="cj-onboarding-steps">
               <li
                 :for={{title, number} <- Enum.with_index(@steps, 1)}
                 data-state={state(number, @step)}
