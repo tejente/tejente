@@ -2,7 +2,7 @@
 id: SPRINT-099
 title: "Network onboarding: name the agent, listen and see it connected"
 slug: onboarding-connect-agent
-status: queue
+status: running
 priority: 29
 created_at: 2026-12-22
 depends_on: [SPRINT-098]
@@ -115,3 +115,5 @@ By hand, on a disposable installation and never on a real network:
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T02:15:38+01:00
+- Branch: sprint/sprint-099-onboarding-connect-agent

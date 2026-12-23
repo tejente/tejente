@@ -2,7 +2,7 @@
 id: SPRINT-098
 title: "Network onboarding: welcome and first invitations"
 slug: onboarding-network-invite
-status: running
+status: done
 priority: 30
 created_at: 2026-12-22
 depends_on: [SPRINT-097]
@@ -124,3 +124,5 @@ By hand, on a disposable installation and never on a real network:
   invitations (memberships are unique, so the second acceptance is refused as an invalid invitation; the welcome does
   not fail); a suspended network can still be invited to; `AccountAdminRole` takes a caller whose member id is
   `instance-admin` for the instance admin.
+- End: 2026-12-23T02:15:38+01:00
+- Orchestrator: one independent review (2 blockers), fixed in round 1 and checked in the diff. The `instance-admin` member id gives no extra permission by reading (that caller acts with its own permissions, which do not include those of accounts); it only confuses the admin log. The person's comparison of the screens is pending, in the final pull request.
