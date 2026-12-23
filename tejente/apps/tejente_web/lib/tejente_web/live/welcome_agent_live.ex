@@ -104,6 +104,8 @@ defmodule TejenteWeb.WelcomeAgentLive do
       error: nil,
       paste: nil,
       waiting: nil,
+      # the assistant of the wait: the form of another key may select a different one
+      waited: nil,
       another?: false,
       agent: nil
     )
@@ -155,6 +157,9 @@ defmodule TejenteWeb.WelcomeAgentLive do
 
   # sent twice, the second finds no form
   def handle_event("create", params, socket) do
+    # mail or OAuth may have gone since the page opened
+    socket = assign(socket, email_off: email_off(socket.assigns.network))
+
     cond do
       not form?(socket.assigns) -> {:noreply, socket}
       # no longer an administrator, suspended or ended elsewhere: nothing is created
@@ -182,18 +187,20 @@ defmodule TejenteWeb.WelcomeAgentLive do
   defp disabled(_assigns), do: @email_only
 
   defp wait_for_email(%{assigns: %{email_off: nil}} = socket) do
-    %{current_actor: actor, network: network, client: client} = socket.assigns
+    %{current_actor: actor, network: network, client: client, waiting: previous} = socket.assigns
     known = Enum.map(connections(socket), & &1.id)
     ref = wait_ref(actor.id, network, known, client)
 
     socket
+    |> revoke_unused(previous)
     |> assign(another?: false, error: nil, paste: paste(socket, :oauth, nil))
     |> listen({:oauth, known})
     |> assign(address: {:wait, ref})
     |> push_patch(to: ~p"/n/#{network}/welcome/agent?#{[wait: ref]}", replace: true)
   end
 
-  defp wait_for_email(socket), do: socket
+  # no longer offered: the form says why
+  defp wait_for_email(socket), do: assign(socket, client: @default_client)
 
   defp create_key(socket, name) do
     %{current_actor: actor, network: network, admin: admin, client: client} = socket.assigns
@@ -211,19 +218,20 @@ defmodule TejenteWeb.WelcomeAgentLive do
     }
 
     case CreateApiKey.run(input) do
+      # from here on the key exists: it is shown whatever the store does next
       {:ok, %{id: id, token: token}} ->
         ref = ref(actor.id, network, id, client)
-        socket = revoke_unused(socket, previous)
-        key = own_key(socket, id)
+        {:ok, %{value: name}} = ApiKeyName.new(name)
 
         socket
+        |> revoke_unused(previous)
         |> assign(
-          name: key.name,
+          name: name,
           another?: false,
           error: nil,
           paste: paste(socket, :key, token)
         )
-        |> listen({:key, key})
+        |> listen({:key, %{id: id, name: name}})
         |> assign(address: {:key, ref})
         |> push_patch(to: ~p"/n/#{network}/welcome/agent?#{[key: ref]}", replace: true)
 
@@ -237,21 +245,30 @@ defmodule TejenteWeb.WelcomeAgentLive do
 
   # ON30: the key the new one replaces goes only if nothing has used it. Read and revoked one after the other:
   # a first call that lands between the two is served and the key is revoked afterwards.
-  defp revoke_unused(socket, {:key, %{id: id}}) do
-    with %{last_used_at: nil, revoked_at: nil, name: name} <-
-           Enum.find(keys(socket), &(&1.id == id)),
+  defp revoke_unused(socket, {:key, %{id: id, name: name}}) do
+    with %{last_used_at: nil, revoked_at: nil} <- Enum.find(keys(socket), &(&1.id == id)),
          {:error, _} <- RevokeApiKey.run(%{id: id, actor: socket.assigns.current_actor}) do
-      put_flash(
-        socket,
-        :error,
-        gettext("“%{name}” could not be revoked: revoke it on the Connect screen.", name: name)
-      )
+      not_revoked(socket, name)
     else
       _ -> socket
     end
+  rescue
+    exception ->
+      Logger.warning("could not revoke the replaced key: #{inspect(exception.__struct__)}")
+      not_revoked(socket, name)
+  catch
+    :exit, _reason -> not_revoked(socket, name)
   end
 
   defp revoke_unused(socket, _previous), do: socket
+
+  defp not_revoked(socket, name) do
+    put_flash(
+      socket,
+      :error,
+      gettext("“%{name}” could not be revoked: revoke it on the Connect screen.", name: name)
+    )
+  end
 
   # what to paste; hidden, since it carries the key
   defp paste(socket, method, token) do
@@ -265,7 +282,10 @@ defmodule TejenteWeb.WelcomeAgentLive do
   # ── waiting ──────────────────────────────────────────────────────────────────────────────────
 
   defp listen(socket, waiting),
-    do: socket |> assign(state: :listening, waiting: waiting) |> schedule()
+    do:
+      socket
+      |> assign(state: :listening, waiting: waiting, waited: socket.assigns.client)
+      |> schedule()
 
   # one timer at most, and only on a live page that is waiting
   defp schedule(socket) do
@@ -305,6 +325,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
     case Enum.find(keys(socket), &(&1.id == id)) do
       %{revoked_at: nil, last_used_at: %DateTime{}} = key ->
         connected(socket, %{
+          way: :key,
           name: key.name,
           permissions: gettext("Yours"),
           expires: expires(key.expires_at)
@@ -326,6 +347,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
 
       connection ->
         connected(socket, %{
+          way: :oauth,
           name: connection.client_name,
           permissions: scopes_word(connection.scopes),
           expires: gettext("Until you disconnect it")
@@ -376,6 +398,17 @@ defmodule TejenteWeb.WelcomeAgentLive do
     message
   end
 
+  # ON34: with the e-mail the consent is recorded before any call, so it only says it is connected
+  defp connected_title(:key), do: gettext("Your agent is in")
+  defp connected_title(:oauth), do: gettext("Your agent is connected")
+
+  defp connected_words(%{way: :key, name: agent}, network),
+    do:
+      gettext("Connected. %{agent} has just entered %{network}.", agent: agent, network: network)
+
+  defp connected_words(%{way: :oauth, name: agent}, network),
+    do: gettext("Connected. %{agent} can now enter %{network}.", agent: agent, network: network)
+
   defp ask(client) do
     assistant =
       if client == "other", do: gettext("your assistant"), else: Clients.get(client).label
@@ -414,7 +447,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
       </div>
       <div :if={@state == :connected}>
         <h1 id="agent-connected-title" class="cj-page-title" tabindex="-1" phx-mounted={JS.focus()}>
-          {gettext("Your agent is in")}
+          {connected_title(@agent.way)}
         </h1>
         <p class="cj-page-intro">
           {gettext("From now on you can manage the network by talking to it.")}
@@ -452,13 +485,10 @@ defmodule TejenteWeb.WelcomeAgentLive do
       <div id="agent-status" class="cj-agent-status" role="status">
         <div :if={@state == :listening} id="agent-listening" class="cj-notice cj-info">
           <strong>○ {gettext("Listening. Waiting for %{name}…", name: awaited(assigns))}</strong>
-          <p>{ask(@client)}</p>
+          <p>{ask(@waited)}</p>
         </div>
         <div :if={@state == :connected} id="agent-connected" class="cj-notice cj-active">
-          ✓ {gettext("Connected. %{agent} has just entered %{network}.",
-            agent: @agent.name,
-            network: @network_name
-          )}
+          ✓ {connected_words(@agent, @network_name)}
         </div>
       </div>
 
@@ -480,6 +510,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
         class="cj-onboarding-form"
         phx-change="change"
         phx-submit="create"
+        phx-mounted={@another? && JS.focus(to: "#agent-name")}
       >
         <div class="cj-agent-group" role="group" aria-labelledby="agent-assistant">
           <strong id="agent-assistant">{gettext("Your assistant")}</strong>
@@ -512,7 +543,9 @@ defmodule TejenteWeb.WelcomeAgentLive do
               maxlength="80"
               autocomplete="off"
               aria-invalid={@error && "true"}
-              aria-describedby="agent-name-hint"
+              aria-describedby={
+                if @error, do: "agent-name-error agent-name-hint", else: "agent-name-hint"
+              }
             />
             <p id="agent-name-hint" class="cj-small">
               {gettext("This is how you will see it in the network. You can change it.")}
@@ -523,11 +556,11 @@ defmodule TejenteWeb.WelcomeAgentLive do
               "We will create its first key, a full one: it will be able to do in this network the same as you. It expires in 90 days."
             )}
           </p>
-          <p :if={@another?} id="agent-replaces" class="cj-notice cj-warn">
-            ! {gettext("“%{name}” will be revoked if it has never been used.", name: awaited(assigns))}
-          </p>
         <% end %>
-        <Cajetin.notice :if={@error} kind={:error}>! {@error}</Cajetin.notice>
+        <p :if={@another?} id="agent-replaces" class="cj-notice cj-warn">
+          ! {gettext("“%{name}” will be revoked if it has never been used.", name: awaited(assigns))}
+        </p>
+        <Cajetin.notice :if={@error} id="agent-name-error" kind={:error}>! {@error}</Cajetin.notice>
         <div class="cj-actions">
           <Cajetin.button type="submit" phx-disable-with={gettext("Connecting…")}>
             {cond do
@@ -597,7 +630,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
   end
 
   defp awaited(%{waiting: {:key, key}}), do: key.name
-  defp awaited(%{client: client}), do: Clients.get(client).label
+  defp awaited(%{waited: client}), do: Clients.get(client).label
 
   # a change of language reloads the page: not while it shows a secret, nor once it is over
   defp return_to(%{state: :connected}), do: nil

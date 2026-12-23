@@ -318,6 +318,75 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       assert key(ana, "Segundo")
     end
 
+    test "ON29 the key is shown even when the store fails right after creating it", %{
+      conn: conn,
+      ana: ana
+    } do
+      {view, _} = open(conn)
+      watch_keys(true)
+
+      html = create(view, "  Agente  ")
+
+      assert html =~ token(html)
+      assert listening?(view)
+      assert has_element?(view, "#agent-listening", "Agente")
+      put_env(:tejente_web, WatchedKeys, %{test: self(), broken: false})
+      assert [%{name: "Agente"}] = keys(ana)
+    end
+
+    test "ON30 a revocation the store fails is said, and the new key is shown", %{
+      conn: conn,
+      ana: ana
+    } do
+      {view, _} = open(conn)
+      create(view, "Primero")
+      {again, _} = open(conn, assert_patch(view))
+      again |> element("#agent-another") |> render_click()
+      watch_keys(true)
+
+      {html, log} = ExUnit.CaptureLog.with_log(fn -> create(again, "Segundo") end)
+
+      assert html =~ token(html)
+      assert html =~ "No se ha podido revocar «Primero»"
+      refute log =~ token(html)
+      put_env(:tejente_web, WatchedKeys, %{test: self(), broken: false})
+      assert key(ana, "Primero").revoked_at == nil
+      assert key(ana, "Segundo")
+    end
+
+    test "ON30 choosing another assistant in that form leaves the text of the wait as it was", %{
+      conn: conn
+    } do
+      {view, _} = open(conn)
+      pick(view, "codex")
+      create(view, "Primero")
+      {again, _} = open(conn, assert_patch(view))
+      refute has_element?(again, "#welcome-agent-form")
+
+      again |> element("#agent-another") |> render_click()
+      # the focus goes to the form that has just appeared
+      assert has_element?(again, ~s(#welcome-agent-form[phx-mounted*="#agent-name"]))
+      pick(again, "cursor")
+
+      assert has_element?(again, "#agent-listening", "Abre Codex")
+      assert has_element?(again, "#agent-listening", "Primero")
+    end
+
+    test "ON29 the refusal of a name is read with the field", %{conn: conn} do
+      {view, _} = open(conn)
+      refute has_element?(view, "#welcome-agent-form[phx-mounted]")
+      assert has_element?(view, ~s(#agent-name[aria-describedby="agent-name-hint"]))
+
+      create(view, "")
+
+      assert has_element?(view, "#agent-name-error", "Escribe un nombre")
+
+      assert has_element?(
+               view,
+               ~s(#agent-name[aria-describedby="agent-name-error agent-name-hint"])
+             )
+    end
+
     test "ON31 an address with anything else than the key it created is ignored", %{
       conn: conn,
       ana: ana
@@ -408,6 +477,7 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       assert eventually(view, &connected?/1, 5_000)
       html = render(view)
       assert has_element?(view, "#agent-status[role=status]", "Conectado. Agente de Ana")
+      assert has_element?(view, "#agent-connected", "Agente de Ana acaba de entrar")
       assert has_element?(view, "#agent-facts", "Agente de Ana")
       assert has_element?(view, "#agent-facts", "ana")
       assert has_element?(view, "#agent-facts", "Los tuyos")
@@ -576,6 +646,10 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       poll(view)
 
       assert connected?(view)
+      # ON34: consent is recorded before any call: it is connected, it has not entered yet
+      assert has_element?(view, "#agent-connected", "Claude de Ana ya puede entrar en estudio")
+      refute render(view) =~ "acaba de entrar"
+      refute render(view) =~ "ya está dentro"
       assert has_element?(view, "#agent-facts", "Claude de Ana")
       assert has_element?(view, "#agent-facts", "Hasta que lo desconectes")
       assert {:ok, _, _} = live(conn, "/n/estudio")
@@ -637,6 +711,58 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
         render_hook(view, "create", %{"client" => "claude", "name" => "x"})
         assert [%{name: "x"}] = keys(ana)
       end
+    end
+
+    test "ON30 asking for Claude instead of another key names and revokes the unused one", %{
+      conn: conn,
+      ana: ana
+    } do
+      OAuthFlow.pilot(["estudio"])
+      {view, _} = open(conn)
+      create(view, "Primero")
+      {again, _} = open(conn, assert_patch(view))
+      again |> element("#agent-another") |> render_click()
+      pick(again, "claude")
+
+      assert has_element?(again, "#agent-replaces", "Primero")
+      assert has_element?(again, "#agent-listening", "Primero")
+      again |> element("#welcome-agent-form") |> render_submit(%{})
+
+      assert key(ana, "Primero").revoked_at
+      assert length(keys(ana)) == 1
+      assert has_element?(again, "#agent-listening", "Claude")
+    end
+
+    test "ON30 asking for Claude keeps a key that was used", %{conn: conn, ana: ana} do
+      OAuthFlow.pilot(["estudio"])
+      {view, _} = open(conn)
+      create(view, "Primero")
+      {again, _} = open(conn, assert_patch(view))
+      again |> element("#agent-another") |> render_click()
+      pick(again, "claude")
+
+      use_key(key(ana, "Primero").id)
+      again |> element("#welcome-agent-form") |> render_submit(%{})
+
+      assert key(ana, "Primero").revoked_at == nil
+    end
+
+    test "ON35 mail lost while the page is open is seen when it is asked for", %{
+      conn: conn,
+      ana: ana
+    } do
+      OAuthFlow.pilot(["estudio"])
+      {view, _} = open(conn)
+      pick(view, "claude")
+      put_env(:tejente_web, TejenteWeb.Mail, adapter: TejenteWeb.Mail.None)
+
+      html = view |> element("#welcome-agent-form") |> render_submit(%{})
+
+      refute listening?(view)
+      assert html =~ "esta instalación aún no lo tiene configurado"
+      assert has_element?(view, ~s(button[data-client="claude"][disabled]))
+      assert has_element?(view, ~s(button[data-client="claude_code"][aria-pressed="true"]))
+      assert keys(ana) == []
     end
 
     test "ON35 a waiting address is ignored once OAuth is off", %{conn: conn} do
