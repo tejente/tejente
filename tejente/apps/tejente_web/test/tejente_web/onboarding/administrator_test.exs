@@ -182,12 +182,13 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     untouched(user)
   end
 
-  test "ON15 the password hint is tied to its field, and the limit is told in bytes",
+  test "ON15 the password hint is tied to its field, and the limit is told in characters",
        %{conn: conn} do
     html = conn |> submit(mine(%{"password" => String.duplicate("ñ", 37)})) |> html_response(422)
 
     assert html =~ ~s(aria-describedby="own-password-error own-password-hint")
-    assert html =~ "bytes"
+    assert html =~ "entre 12 y 72 caracteres" or html =~ "between 12 and 72 characters"
+    refute html =~ "bytes"
     assert html =~ "data-submit-once"
   end
 

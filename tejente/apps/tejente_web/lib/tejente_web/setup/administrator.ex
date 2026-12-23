@@ -213,7 +213,7 @@ defmodule TejenteWeb.Setup.Administrator do
 
       {:error, _} ->
         gettext(
-          "The password needs 12 to 72 bytes: an accented letter or an emoji counts as more than one."
+          "The password needs between 12 and 72 characters; accented letters and emoji count as more than one."
         )
     end
   end
