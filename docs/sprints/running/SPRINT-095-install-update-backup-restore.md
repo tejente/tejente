@@ -32,12 +32,12 @@ Updating never happens without a backup, and an installation can be rebuilt from
 
 ### Dentro
 
-- [ ] `tejente backup`: database, vault and `.env` in one dated file readable only by its owner, saying that it contains the keys and that a copy on the same server dies with it.
-- [ ] `tejente restore <file>` on a clean installation, creating the role first; asks before replacing data.
-- [ ] `tejente update [version]`: backup, verify checksums, change version, wait for health; stops if the backup fails; refuses a downgrade.
-- [ ] `tejente rollback`: previous version; says when a restore is needed instead (more than one version back).
-- [ ] With `TEJENTE_VAULT_BACKEND=s3`, say that the bucket is not in the backup.
-- [ ] Guide: backup, restore, update, rollback.
+- [x] `tejente backup`: database, vault and `.env` in one dated file readable only by its owner, saying that it contains the keys and that a copy on the same server dies with it.
+- [x] `tejente restore <file>` on a clean installation, creating the role first; asks before replacing data.
+- [x] `tejente update [version]`: backup, verify checksums, change version, wait for health; stops if the backup fails; refuses a downgrade.
+- [x] `tejente rollback`: previous version; says when a restore is needed instead (more than one version back).
+- [x] With `TEJENTE_VAULT_BACKEND=s3`, say that the bucket is not in the backup.
+- [x] Guide: backup, restore, update, rollback.
 
 ### Fuera
 
@@ -66,9 +66,9 @@ Proposed by the planner and not objected (correct if wrong):
 
 ## Criterios de aceptación
 
-- [ ] Create a network with a claim, a document in custody and a work; back up, destroy, restore on a clean one: search answers, the document hash matches, the work keeps its history — CI test.
-- [ ] An update with a forced backup failure leaves the previous version running — test.
-- [ ] Update to another tag and rollback keep the data — test.
+- [x] Create a network with a claim, a document in custody and a work; back up, destroy, restore on a clean one: search answers, the document hash matches, the work keeps its history — CI test.
+- [x] An update with a forced backup failure leaves the previous version running — test.
+- [x] Update to another tag and rollback keep the data — test.
 - [ ] A person restores on a real VPS following the guide and approves — the PR.
 
 ## Verificación
@@ -102,3 +102,13 @@ And the recovery test of `tejente/deploy/`.
 - Notes / blockers:
 - Start: 2026-12-23T11:33:03+01:00
 - Branch: sprint/sprint-095-install-update-backup-restore
+- Executor evidence (2026-12-23):
+  - Scope: `deploy/tejente` (backup, restore, update, rollback), guide in `tejente/README.md`, INS13-INS17, ADR-110.
+  - `shellcheck -x deploy/*.sh deploy/tejente`: clean. `deploy/tejente_test.sh`: 431 ok under dash and busybox
+    sh. `install_test.sh`, `release_assets_test.sh`, `check_image_test.sh`, `previous_release_test.sh`: pass.
+  - `deploy/recovery_e2e.sh`: all checks passed (recovery with search, document hash and work history; update
+    with a backup that does not fit leaves v0.1.0 running; update to v0.2.0 and rollback keep the data). Against
+    the `tejente` of `dev` it fails. It is a step of `install-smoke` in CI, which has not run on GitHub yet.
+  - `deploy/install_e2e.sh`: all checks passed. `scripts/verify.sh`: all green (1194s).
+    `member_tool_test.exs`: 11 passed.
+  - Not met here: the restore on a real VPS, which a person does.
