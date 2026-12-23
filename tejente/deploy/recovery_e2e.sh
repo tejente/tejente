@@ -215,12 +215,20 @@ ok "without a terminal nor --yes it refuses"
 server tejente restore --yes "$BACKUP" 2>&1 | tee "$WORK/restore.log"
 server cmp -s /root/env.before /opt/tejente/.env || fail ".env is not that of the backup"
 verify "after the restore"
-# roles and their grants: what the application runs its statements as
-server docker compose -p tejente-prod exec -T db psql -U postgres -d tejente -tAc \
-  "select pg_has_role('postgres', 'tejente_app', 'member'), has_schema_privilege('tejente_app', 'knowledge', 'usage')" \
-  >"$WORK/role.log"
-[ "$(cat "$WORK/role.log")" = "t|t" ] || fail "tejente_app lost its grants: $(cat "$WORK/role.log")"
-ok "the role of the application has its grants"
+# the role the application runs its statements as: granted to the login role (a superuser would pass any question
+# about privileges, so the membership is read from the catalogue), and under it, with row level security, the
+# document of the network is read and no other network sees it
+sql() { server docker compose -p tejente-prod exec -T db psql -U postgres -d tejente -v ON_ERROR_STOP=1 -qtAc "$1"; }
+member="$(sql "select count(*) from pg_auth_members m join pg_roles r on r.oid = m.roleid
+  join pg_roles u on u.oid = m.member where r.rolname = 'tejente_app' and u.rolname = 'postgres'")"
+[ "$member" -ge 1 ] || fail "postgres is not a member of tejente_app"
+seen="$(sql "begin; set local role tejente_app;
+  select current_user;
+  select set_config('app.network_id', 'recovery', true); select count(*) from knowledge.documents;
+  select set_config('app.network_id', 'another', true); select count(*) from knowledge.documents;
+  commit" | tr '\n' ' ')"
+[ "$seen" = "tejente_app recovery 1 another 0 " ] || fail "tejente_app does not read as before under RLS: $seen"
+ok "tejente_app is granted, reads the document of its network and none of another"
 call propose "{\"requestId\":\"$(uuid)\",\"type\":\"new\",\"area\":\"projects\",
   \"text\":\"The south gate opens at seven.\",\"source\":{\"location\":\"drive://gate.md\"}}" >"$WORK/after.json"
 ok "and the restored installation takes new knowledge"
