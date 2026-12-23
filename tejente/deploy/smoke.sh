@@ -53,6 +53,7 @@ if [ -n "$FROM_DIR" ]; then
 fi
 
 WORK="$(mktemp -d)"
+SINK=""
 STARTED=""
 BUILT=""
 
@@ -79,6 +80,7 @@ cleanup() {
     compose down --volumes --remove-orphans --timeout 20 >/dev/null 2>&1
   fi
   [ -n "$BUILT" ] && docker image rm "$IMAGE" >/dev/null 2>&1
+  [ -n "$SINK" ] && kill "$SINK" 2>/dev/null
   rm -rf "$WORK"
   exit "$status"
 }
@@ -318,5 +320,54 @@ compose up --detach --force-recreate --wait --wait-timeout 300 caddy
 [ "$(compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt)" = "$(cat "$WORK/ca.crt")" ] ||
   fail "the certificates of Caddy were not kept"
 ok "INS4 the certificates were kept"
+
+# ML3: the production image sends through an SMTP server with STARTTLS, trusting the authority of the system.
+# The server is on this machine; its authority takes the place of the system's ones in the application container.
+step "ML3 the production image sends a mail over an encrypted connection"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=tejente-smoke-ca \
+  -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign \
+  -keyout "$WORK/smtp-ca.key" -out "$WORK/smtp-ca.pem" 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -subj /CN=host.docker.internal \
+  -keyout "$WORK/smtp.key" -out "$WORK/smtp.csr" 2>/dev/null
+printf 'subjectAltName=DNS:host.docker.internal\nextendedKeyUsage=serverAuth\n' >"$WORK/smtp.ext"
+openssl x509 -req -days 2 -in "$WORK/smtp.csr" -CA "$WORK/smtp-ca.pem" -CAkey "$WORK/smtp-ca.key" \
+  -CAcreateserial -extfile "$WORK/smtp.ext" -out "$WORK/smtp.pem" 2>/dev/null
+chmod 644 "$WORK/smtp-ca.pem"
+python3 -I "$DEPLOY_DIR/smtp_sink.py" "$WORK/smtp.pem" "$WORK/smtp.key" "$WORK/smtp.port" "$WORK/smtp.log" &
+SINK=$!
+for attempt in $(seq 50); do
+  [ ! -s "$WORK/smtp.port" ] || break
+  [ "$attempt" -lt 50 ] || fail "the test SMTP server did not start"
+  sleep 0.2
+done
+cat >"$WORK/smtp.yml" <<SMTP
+services:
+  app:
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["$WORK/smtp-ca.pem:/etc/ssl/certs/ca-certificates.crt:ro"]
+SMTP
+FILES+=(-f "$WORK/smtp.yml")
+SMTP_PASSWORD="smtp-$(openssl rand -hex 12)"
+{
+  echo "TEJENTE_SMTP_HOST=host.docker.internal"
+  echo "TEJENTE_SMTP_PORT=$(cat "$WORK/smtp.port")"
+  echo "TEJENTE_SMTP_USERNAME=smoke"
+  echo "TEJENTE_SMTP_PASSWORD=$SMTP_PASSWORD"
+  echo "TEJENTE_MAIL_FROM='Tejente <smoke@example.com>'"
+} >>"$WORK/.env"
+up
+running "$IMAGE"
+answer="$(compose exec -T app /app/bin/tejente rpc '
+  IO.puts(inspect(TejenteWeb.Mail.deliver(%{to: "smoke-to@example.com", subject: "Smoke", text: "hola", html: "<p>hola</p>"})))')"
+[ "$answer" = ":ok" ] || fail "the mail was not sent: $answer $(cat "$WORK/smtp.log" 2>/dev/null)"
+grep -q '^clear STARTTLS' "$WORK/smtp.log" || fail "the application did not ask for STARTTLS"
+if grep -qE '^clear (AUTH|MAIL|RCPT|DATA)' "$WORK/smtp.log"; then fail "something went in clear"; fi
+for command in AUTH "MAIL FROM: <smoke@example.com>" "RCPT TO: <smoke-to@example.com>" DATA "Subject: Smoke"; do
+  grep -qF "tls $command" "$WORK/smtp.log" || fail "the server did not receive: $command"
+done
+ok "a mail with user and password, all of it encrypted:"
+grep -E '^tls (MAIL|RCPT|Subject|From|To)|^clear ' "$WORK/smtp.log" | sed 's/^/     /'
+if compose logs --no-color app | grep -qF "$SMTP_PASSWORD"; then fail "the password is in the log"; fi
+ok "the password is not in the log of the application"
 
 step "All checks passed"
