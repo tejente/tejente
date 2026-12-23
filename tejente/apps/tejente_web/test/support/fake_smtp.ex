@@ -48,8 +48,9 @@ defmodule TejenteWeb.Test.FakeSmtp do
 
   @doc """
   Starts a server. Options: `mode` (`:starttls`, `:tls`), `certs` (of `certificates/1`), `starttls: false`
-  (does not offer it), `silent: true` (accepts and never says anything) and `refuse` (`:auth`, `:mail`,
-  `:rcpt` or `:data`), refused with a text a log must not show.
+  (does not offer it), `silent: true` (accepts and never says anything), `silent_quit: true` (never answers
+  `QUIT`), `auth` (the methods it offers, `"PLAIN LOGIN"`) and `refuse` (`:auth`, `:mail`, `:rcpt` or
+  `:data`), refused with a text a log must not show.
   """
   def start(opts) do
     {:ok, log} = Agent.start_link(fn -> [] end)
@@ -177,7 +178,7 @@ defmodule TejenteWeb.Test.FakeSmtp do
         do: ["STARTTLS"],
         else: []
 
-    lines = ["fake"] ++ offered ++ ["AUTH PLAIN LOGIN", "8BITMIME"]
+    lines = ["fake"] ++ offered ++ ["AUTH " <> Map.get(config, :auth, "PLAIN LOGIN"), "8BITMIME"]
     {last, first} = List.pop_at(lines, -1)
     for line <- first, do: reply(conn, "250-" <> line)
     reply(conn, "250 " <> last)
@@ -190,6 +191,17 @@ defmodule TejenteWeb.Test.FakeSmtp do
     with {:ok, secure} <- handshake(socket, config) do
       talk({:ssl, secure}, config, log)
     end
+  end
+
+  # the dialog of LOGIN: the server asks for the user and then for the password
+  defp command("AUTH LOGIN" <> _, {transport, socket} = conn, config, log) do
+    for prompt <- ["VXNlcm5hbWU6", "UGFzc3dvcmQ6"] do
+      reply(conn, "334 " <> prompt)
+      {:ok, line} = transport.recv(socket, 0, 30_000)
+      record(log, line, transport)
+    end
+
+    answer(conn, config, log, :auth, "235 ok", "535")
   end
 
   defp command("AUTH" <> _, conn, config, log),
@@ -205,6 +217,10 @@ defmodule TejenteWeb.Test.FakeSmtp do
     reply(conn, "354 go")
     body(conn, config, log)
   end
+
+  # never answered: it waits until the client leaves
+  defp command("QUIT" <> _, {transport, socket}, %{silent_quit: true}, _log),
+    do: transport.recv(socket, 0, 30_000)
 
   defp command("QUIT" <> _, conn, _config, _log), do: reply(conn, "221 bye")
 

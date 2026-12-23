@@ -81,6 +81,36 @@ defmodule TejenteWeb.Mail.SmtpTest do
     refute FakeSmtp.received(server) =~ "AUTH"
   end
 
+  test "ML3 a server that only offers LOGIN gets user and password that way, encrypted", ctx do
+    {result, server} = deliver(:starttls, ctx.certs, auth: "LOGIN")
+    assert result == :ok
+
+    sent = Enum.map(FakeSmtp.lines(server), &elem(&1, 0))
+    login = Enum.drop_while(sent, &(&1 != "AUTH LOGIN\r\n"))
+
+    assert Enum.take(login, 3) == [
+             "AUTH LOGIN\r\n",
+             Base.encode64("red@estudio.es") <> "\r\n",
+             Base.encode64(@password) <> "\r\n"
+           ]
+
+    for {line, encrypted?} <- FakeSmtp.lines(server),
+        line in login,
+        do: assert(encrypted?)
+  end
+
+  for mode <- [:starttls, :tls] do
+    test "ML3 #{mode}: an accepted mail is sent even if the server never answers the goodbye",
+         ctx do
+      started = System.monotonic_time(:millisecond)
+      {result, server} = deliver(unquote(mode), ctx.certs, silent_quit: true)
+
+      assert result == :ok
+      assert System.monotonic_time(:millisecond) - started < 3_000
+      assert FakeSmtp.message(server) != ""
+    end
+  end
+
   defp assert_nothing_sent(server) do
     for {line, _} <- FakeSmtp.lines(server),
         do: refute(String.starts_with?(line, ["AUTH", "MAIL", "RCPT", "DATA"]))

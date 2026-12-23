@@ -60,8 +60,9 @@ defmodule TejenteWeb.Mail.Smtp do
          :ok <- envelope(Mua.mail_from(socket, from, step(config))),
          :ok <- envelope(Mua.rcpt_to(socket, message.to, step(config))),
          {:ok, _receipt} <- failure(Mua.data(socket, data, step(config)), :other) do
-      # accepted: what the server says to the goodbye changes nothing
-      _ = Mua.quit(socket, step(config))
+      # accepted: the goodbye is said and not waited for, so a server silent after it cannot turn a mail
+      # that was sent into a failed one, which would be sent again
+      _ = Mua.quit(socket, 0)
       :ok
     end
   rescue
