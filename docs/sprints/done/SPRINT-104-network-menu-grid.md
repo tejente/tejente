@@ -2,7 +2,7 @@
 id: SPRINT-104
 title: "Network home as a grid menu instead of the top section bar"
 slug: network-menu-grid
-status: queue
+status: done
 priority: 30
 created_at: 2026-12-23
 depends_on: []
@@ -181,13 +181,13 @@ And by hand, with the development server:
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Start: 2026-12-23 (in parallel to SPRINT-095, by the user's request)
+- Branch: sprint/sprint-104-network-menu-grid
+- Worktree: ../tejente-SPRINT-104
+- Executor agent: sprint-executor (sonnet)
+- PR: https://github.com/tejente/tejente/pull/47
+- CI: green on 0e715d5 (architecture, test, web-test 1/2, install-smoke, commitlint)
+- Review: sprint-reviewer approved, no blockers; two findings fixed in 6c7a389
+- Merge (commit): 04a684d (squash, merged by the user's request)
+- End: 2026-12-23
+- Notes / blockers: auto_merge false; merged after the user asked for it
