@@ -165,20 +165,19 @@ defmodule Tejente.Knowledge.Test.VaultFailureCases do
 
         test "CU33 ingest whose second store fails leaves only the deposit, and repeating ends with one" do
           %{d: d} = start()
-          # a content the vault has is not sent again, so the second store finds it gone
-          shred = fn {:ok, %{ref: ref}} -> :ok = d.vault.shred(d.scope, ref) end
-
-          scripted =
-            ScriptedVault.script(d, fail: [2], down: &down/1, after_put: %{1 => shred})
-
+          # the deposit is the first store, the one of `ingest` itself the second
+          scripted = ScriptedVault.script(d, fail: [2])
           cmd = read_cmd()
 
           unavailable(Ingest.run(scripted, "pedro", cmd))
+          assert ScriptedVault.puts() == 2
+          assert [%{id: id}] = active(d)
           assert d.imports.runnable(d.scope) == []
+          assert saved(d, "ingest", cmd) == nil
 
           assert {:ok, %{status: :queued}} = Ingest.run(d, "pedro", cmd)
-          assert [%{vault_ref: ref}] = d.imports.runnable(d.scope)
-          assert [_] = active(d)
+          assert [%{vault_ref: ref, document_id: ^id}] = d.imports.runnable(d.scope)
+          assert [%{id: ^id}] = active(d)
           assert content_of(d, ref) == @content
         end
 
@@ -382,7 +381,11 @@ defmodule Tejente.Knowledge.Test.VaultFailureCases do
           {:ok, %{document_id: link}} = deposit(d, %{text: nil, url: "https://example.org/roof"})
 
           failing = fn _ ->
-            Stream.map([:file], fn _ -> raise "vault file x cannot be opened" end)
+            Stream.map([:file], fn _ ->
+              raise Tejente.Knowledge.Shared.Domain.VaultReadError,
+                label: "x",
+                reason: :cannot_open
+            end)
           end
 
           broken = ScriptedVault.script(d, read: failing)
@@ -396,8 +399,13 @@ defmodule Tejente.Knowledge.Test.VaultFailureCases do
 
           late = fn _ ->
             Stream.map([1, 2], fn
-              1 -> "# Rep"
-              2 -> raise "vault file x cannot be opened"
+              1 ->
+                "# Rep"
+
+              2 ->
+                raise Tejente.Knowledge.Shared.Domain.VaultReadError,
+                  label: "x",
+                  reason: :cannot_open
             end)
           end
 

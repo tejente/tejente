@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, VaultReadError}
 
   # More than this would flood an agent's context.
   @inline_limit 256 * 1024
@@ -91,26 +91,17 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
     end)
   end
 
-  # A stream is read by its caller, after the download is recorded.
-  defp read(d, version, :stream), do: body(open!(d, version), version, :stream)
-
   # What is read here is read before anything is recorded: a content the vault does not give now counts no
-  # download (CU35). The vault opens lazily, so it raises while the bytes are read; only its own failures to
-  # read are answered for, any other error is left as it is.
+  # download (CU35). The vault opens lazily, so most failures raise while the bytes are read; only its own are
+  # answered for. A stream is read by its caller, after the download is recorded: here only its opening.
   defp read(d, version, content) do
     body(open!(d, version), version, content)
   rescue
-    error in RuntimeError ->
-      case error.message do
-        "vault file " <> _ ->
-          Context.fail!(
-            :content_unavailable,
-            "The stored file cannot be read now: try again in a moment"
-          )
-
-        _ ->
-          reraise(error, __STACKTRACE__)
-      end
+    VaultReadError ->
+      Context.fail!(
+        :content_unavailable,
+        "The stored file cannot be read now: try again in a moment"
+      )
   end
 
   defp open!(d, version) do

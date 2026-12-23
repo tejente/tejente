@@ -16,6 +16,7 @@ defmodule TejenteWeb.CustodyPlug do
 
   alias Tejente.Knowledge.Documents.Application.{CompleteUpload, Deposit, GetDocument}
   alias Tejente.Knowledge.Shared.Application.Permissions
+  alias Tejente.Knowledge.Shared.Domain.VaultReadError
   alias Tejente.Networks.Memberships.Application.ResolveMember
   alias Tejente.Shared.Authorization
   alias TejenteWeb.{Composition, CustodyLimits, Listen, SignedLinks, TransferGate}
@@ -150,7 +151,7 @@ defmodule TejenteWeb.CustodyPlug do
       {:done, _} -> {:ok, "", fn _ -> {:done, nil} end}
     end
   rescue
-    RuntimeError -> :error
+    VaultReadError -> :error
   end
 
   defp pump(conn, rest) do

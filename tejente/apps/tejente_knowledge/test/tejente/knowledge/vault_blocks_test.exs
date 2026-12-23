@@ -165,7 +165,10 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       refuse = fn name, data ->
         File.write!(path, data)
 
-        assert_raise RuntimeError, ~r/cannot be opened/, fn -> read_all(scope, ref) end
+        assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+          read_all(scope, ref)
+        end
+
         assert name
       end
 
@@ -208,10 +211,16 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       {a, _} = put!(scope, 2 * @block, 1)
       {b, _} = put!(scope, 2 * @block, 2)
       File.cp!(bin(dir, scope, b), bin(dir, scope, a))
-      assert_raise RuntimeError, ~r/cannot be opened/, fn -> read_all(scope, a) end
+
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+        read_all(scope, a)
+      end
 
       configure(dir, :binary.copy(<<8>>, 32))
-      assert_raise RuntimeError, ~r/cannot be opened/, fn -> read_all(scope, b) end
+
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+        read_all(scope, b)
+      end
     end
 
     test "CU20 a file above what get holds in memory is not given whole, and open still streams it",
@@ -249,7 +258,7 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       # a folder where the record goes: the write fails after the content was sealed
       File.mkdir_p!(Path.join([dir, scope.network_id, ref <> ".json"]))
 
-      assert {:error, :no_space} = DiskVault.put_stream(scope, source(3_000, 5), meta(), fp)
+      assert {:error, :unavailable} = DiskVault.put_stream(scope, source(3_000, 5), meta(), fp)
       left = File.ls!(Path.join(dir, scope.network_id))
       assert left == [ref <> ".json"]
     end
@@ -344,7 +353,7 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
 
       File.cp!(Path.join(stage, "2.part"), Path.join(stage, "1.part"))
 
-      assert_raise RuntimeError, ~r/cannot be opened/, fn ->
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
         Enum.join(DiskVault.stage_stream(scope, @upload, 1))
       end
 
@@ -352,7 +361,7 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       data = File.read!(Path.join(stage, "1.part"))
       File.write!(Path.join(stage, "1.part"), flip(data, byte_size(data) - 3))
 
-      assert_raise RuntimeError, ~r/cannot be opened/, fn ->
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
         Enum.join(DiskVault.stage_stream(scope, @upload, 1))
       end
     end

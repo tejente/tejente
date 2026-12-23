@@ -66,6 +66,11 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
       out_of_reach()
       for id <- [text, link, blocks], do: not_read(d, d, id)
 
+      # streamed, its bytes are read after the download is recorded: it counts one (CU35)
+      assert {:ok, got} = GetDocument.run(d, "pedro", %{document_id: blocks}, %{content: :stream})
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, fn -> Enum.join(got.stream) end
+      assert [_] = downloads(d, blocks)
+
       configure(config)
       assert readable?(d, text) == true
       assert [_] = downloads(d, text)

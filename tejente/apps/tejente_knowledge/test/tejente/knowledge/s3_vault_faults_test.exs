@@ -75,9 +75,12 @@ defmodule Tejente.Knowledge.S3VaultFaultsTest do
           binary_part(raw, 0, 100) <> "?" <> binary_part(raw, 101, byte_size(raw) - 101)
         ] do
       :ok = S3.put(stub.config, key, altered)
-      assert_raise RuntimeError, ~r/cannot be opened/, fn -> S3Vault.get(scope, ref) end
 
-      assert_raise RuntimeError, ~r/cannot be opened/, fn ->
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+        S3Vault.get(scope, ref)
+      end
+
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
         Enum.join(S3Vault.open(scope, ref).stream)
       end
     end
@@ -171,7 +174,10 @@ defmodule Tejente.Knowledge.S3VaultFaultsTest do
 
     assert S3Vault.get(scope, ref) == nil
     %{stream: stream} = S3Vault.open(scope, ref)
-    assert_raise RuntimeError, ~r/cannot be opened/, fn -> Enum.join(stream) end
+
+    assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+      Enum.join(stream)
+    end
   end
 
   test "AD8 an object that cannot be removed stays queued and is removed later", %{

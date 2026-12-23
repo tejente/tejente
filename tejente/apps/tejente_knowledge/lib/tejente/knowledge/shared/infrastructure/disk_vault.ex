@@ -22,7 +22,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Vault
 
+  alias Tejente.Knowledge.Shared.Domain.VaultReadError
   alias Tejente.Knowledge.Shared.Infrastructure.{BlockFile, VaultSeal}
+
+  require Logger
 
   @ref ~r/^vault_[0-9a-f]{64}$/
   @upload ~r/^[A-Za-z0-9_-]{16,64}$/
@@ -35,12 +38,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   @impl true
   def put(scope, content, meta) do
+    hash = :crypto.hash(:sha256, content) |> Base.encode16(case: :lower)
+    ref = "vault_" <> hash
+
+    written(scope, ref, fn -> put_file(scope, ref, content, meta) end)
+  end
+
+  defp put_file(scope, ref, content, meta) do
     dir = network_dir(scope)
     File.mkdir_p!(dir)
     File.chmod!(dir, 0o700)
-
-    hash = :crypto.hash(:sha256, content) |> Base.encode16(case: :lower)
-    ref = "vault_" <> hash
 
     # one writer of a ref at a time: two that store the same content must not mix their keys
     locked(dir, ref, fn ->
@@ -55,33 +62,65 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
       unless previous && stored?,
         do: write(dir, ref <> ".bin", seal(content, file_key, ref))
 
-      write_record(scope, dir, ref, meta, previous, file_key, nil)
-      {:ok, %{ref: ref, fingerprint: "sha256:" <> hash}}
+      try do
+        write_record(scope, dir, ref, meta, previous, file_key, nil)
+      rescue
+        error ->
+          # a content whose key was not recorded cannot be opened: nothing of it stays
+          unless previous, do: File.rm(Path.join(dir, ref <> ".bin"))
+          reraise error, __STACKTRACE__
+      end
+
+      {:ok, stored(ref)}
     end)
+  end
+
+  # A write the disk refuses (full, permissions, something in the way) is an error to answer, not a crash. The
+  # log names the file and the reason, never its content or a key.
+  defp written(scope, ref, write) do
+    write.()
+  rescue
+    error in [File.Error, File.RenameError, VaultReadError] ->
+      reason = reason(error.reason)
+
+      Logger.error(
+        "vault file #{ref} of network #{scope.network_id} could not be written: #{inspect(reason)}"
+      )
+
+      {:error, reason}
   end
 
   @impl true
   def put_stream(scope, source, meta, fingerprint) do
     with {:ok, hash} <- hash_of(fingerprint) do
-      dir = network_dir(scope)
-      File.mkdir_p!(dir)
-      File.chmod!(dir, 0o700)
-
       ref = "vault_" <> hash
-      file_key = :crypto.strong_rand_bytes(32)
-      temp = Path.join(dir, stream_temporary_name(ref))
+      written(scope, ref, fn -> put_blocks(scope, ref, hash, source, meta) end)
+    end
+  end
 
-      case seal_stream(temp, file_key, ref, source) do
-        {:ok, %{sha256: ^hash}} ->
+  defp put_blocks(scope, ref, hash, source, meta) do
+    dir = network_dir(scope)
+    File.mkdir_p!(dir)
+    File.chmod!(dir, 0o700)
+
+    file_key = :crypto.strong_rand_bytes(32)
+    temp = Path.join(dir, stream_temporary_name(ref))
+
+    case seal_stream(temp, file_key, ref, source) do
+      {:ok, %{sha256: ^hash}} ->
+        try do
           commit_stream(scope, dir, ref, meta, temp, file_key)
-
-        {:ok, _other} ->
+        after
+          # renamed into place or already removed, unless the commit failed before either
           File.rm(temp)
-          {:error, :hash_mismatch}
+        end
 
-        {:error, reason} ->
-          {:error, reason}
-      end
+      {:ok, _other} ->
+        File.rm(temp)
+        {:error, :hash_mismatch}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   end
 
@@ -113,10 +152,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
       write_record(scope, dir, ref, meta, previous, file_key, @blocks)
       {:ok, stored(ref)}
     rescue
-      _ ->
-        File.rm(temp)
+      error ->
         File.rm(bin)
-        {:error, :no_space}
+        reraise error, __STACKTRACE__
     end
   end
 
@@ -196,9 +234,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
     with true <- ref_ok?(ref),
          %{} = meta <- read_meta(dir, ref),
-         {:ok, %{size: size}} <- File.stat(Path.join(dir, ref <> ".bin")) do
+         size when is_integer(size) <- content_size(dir, ref) do
       case meta["format"] do
-        nil -> whole(scope, dir, meta, ref)
+        nil -> get_whole(scope, dir, meta, ref)
         @blocks -> blocks_whole(scope, dir, meta, ref, size)
       end
     else
@@ -206,9 +244,32 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     end
   end
 
-  defp whole(scope, dir, meta, ref) do
-    with {:ok, sealed} <- File.read(Path.join(dir, ref <> ".bin")),
-         do: %{content: open(sealed, unwrap(scope, meta, ref), ref), meta: public(meta)}
+  # one removed meanwhile is not there, as `get` says of what is not kept
+  defp get_whole(scope, dir, meta, ref) do
+    case File.read(Path.join(dir, ref <> ".bin")) do
+      {:ok, sealed} -> opened(scope, meta, ref, sealed)
+      {:error, :enoent} -> nil
+      {:error, reason} -> VaultSeal.read_failed!(ref, reason)
+    end
+  end
+
+  defp whole!(scope, dir, meta, ref) do
+    case File.read(Path.join(dir, ref <> ".bin")) do
+      {:ok, sealed} -> opened(scope, meta, ref, sealed)
+      {:error, reason} -> VaultSeal.read_failed!(ref, reason)
+    end
+  end
+
+  defp opened(scope, meta, ref, sealed),
+    do: %{content: open(sealed, unwrap(scope, meta, ref), ref), meta: public(meta)}
+
+  # The size of the content on disk, or nil when it is not there.
+  defp content_size(dir, ref) do
+    case File.stat(Path.join(dir, ref <> ".bin")) do
+      {:ok, %{size: size}} -> size
+      {:error, :enoent} -> nil
+      {:error, reason} -> VaultSeal.read_failed!(ref, reason)
+    end
   end
 
   # A file of blocks is read whole only up to what a caller that wants it whole may hold in memory.
@@ -223,11 +284,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
     with true <- ref_ok?(ref),
          %{} = meta <- read_meta(dir, ref),
-         {:ok, %{size: size}} <- File.stat(Path.join(dir, ref <> ".bin")) do
+         size when is_integer(size) <- content_size(dir, ref) do
       case meta["format"] do
         nil ->
           %{
-            stream: Stream.map([:file], fn _ -> whole(scope, dir, meta, ref).content end),
+            stream: Stream.map([:file], fn _ -> whole!(scope, dir, meta, ref).content end),
             size: max(size - 28, 0),
             meta: public(meta)
           }
@@ -261,8 +322,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
       {:ok, ^header} ->
         BlockFile.stream(path, key, VaultSeal.object_aad(ref), byte_size(header), ref)
 
+      {:error, reason} ->
+        VaultSeal.read_failed!(ref, reason)
+
       _ ->
-        raise "vault file #{ref} cannot be opened"
+        VaultSeal.cannot_open(ref)
     end
   end
 
@@ -289,7 +353,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
         for name <- Enum.sort(names),
             String.ends_with?(name, ".json"),
             ref = String.replace_suffix(name, ".json", ""),
-            meta = read_meta(dir, ref),
+            meta = readable_meta(dir, ref),
             expired?(meta["retain_until"], now),
             do: ref
 
@@ -329,23 +393,29 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   @impl true
   def stage_open(scope, upload, number) when is_integer(number) and number > 0 do
-    if Regex.match?(@upload, upload) do
-      dir = stage_dir(scope, upload)
-      File.mkdir_p!(dir)
-      File.chmod!(Path.dirname(dir), 0o700)
-      File.chmod!(dir, 0o700)
+    if Regex.match?(@upload, upload),
+      do: written(scope, "part #{number}", fn -> open_part(scope, upload, number) end),
+      else: {:error, :invalid_upload}
+  end
 
-      salt = :crypto.strong_rand_bytes(@salt)
-      temp = Path.join(dir, ".#{number}.#{Base.encode16(:crypto.strong_rand_bytes(6))}.tmp")
-      key = stage_key(scope, upload, number, salt)
-      header = BlockFile.header() <> salt
+  defp open_part(scope, upload, number) do
+    dir = stage_dir(scope, upload)
+    File.mkdir_p!(dir)
+    File.chmod!(Path.dirname(dir), 0o700)
+    File.chmod!(dir, 0o700)
 
-      case BlockFile.create(temp, key, stage_aad(upload, number), header, writer()) do
-        {:ok, file} -> {:ok, %{file: file, final: Path.join(dir, "#{number}.part"), dir: dir}}
-        {:error, reason} -> {:error, reason(reason)}
-      end
-    else
-      {:error, :invalid_upload}
+    salt = :crypto.strong_rand_bytes(@salt)
+    temp = Path.join(dir, ".#{number}.#{Base.encode16(:crypto.strong_rand_bytes(6))}.tmp")
+    key = stage_key(scope, upload, number, salt)
+    header = BlockFile.header() <> salt
+
+    case BlockFile.create(temp, key, stage_aad(upload, number), header, writer()) do
+      {:ok, file} ->
+        final = Path.join(dir, "#{number}.part")
+        {:ok, %{file: file, final: final, dir: dir, scope: scope, number: number}}
+
+      {:error, reason} ->
+        {:error, reason(reason)}
     end
   end
 
@@ -361,15 +431,23 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   def stage_close(%{file: file, final: final, dir: dir} = handle) do
     case BlockFile.finish(file) do
       {:ok, info} ->
-        File.chmod!(file.path, 0o600)
-        File.rename!(file.path, final)
-        {:ok, info}
+        written(handle.scope, "part #{handle.number}", fn -> keep_part(file.path, final, info) end)
 
       {:error, reason} ->
         stage_abort(handle)
         _ = File.rmdir(dir)
         {:error, reason(reason)}
     end
+  end
+
+  defp keep_part(temp, final, info) do
+    File.chmod!(temp, 0o600)
+    File.rename!(temp, final)
+    {:ok, info}
+  rescue
+    error ->
+      File.rm(temp)
+      reraise error, __STACKTRACE__
   end
 
   @impl true
@@ -402,6 +480,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     header = BlockFile.header()
     size = byte_size(header)
 
+    label = "part #{number}"
+
     with true <- Regex.match?(@upload, upload),
          {:ok, bytes} when is_binary(bytes) <-
            File.open(path, [:read, :binary], &IO.binread(&1, size + @salt)),
@@ -414,10 +494,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
         stage_key(scope, upload, number, salt),
         stage_aad(upload, number),
         size + @salt,
-        "part #{number}"
+        label
       )
     else
-      _ -> raise "vault file part #{number} cannot be opened"
+      {:error, reason} -> VaultSeal.read_failed!(label, reason)
+      _ -> VaultSeal.cannot_open(label)
     end
   end
 
@@ -483,13 +564,26 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   defp ref_ok?(ref), do: is_binary(ref) and Regex.match?(@ref, ref)
 
+  # The record of a file, or nil when there is none; one that cannot be read or is not a record raises.
   defp read_meta(dir, ref) do
     with true <- ref_ok?(ref),
          {:ok, json} <- File.read(Path.join(dir, ref <> ".json")) do
-      JSON.decode!(json)
+      case JSON.decode(json) do
+        {:ok, %{"key" => _} = record} -> record
+        _ -> VaultSeal.cannot_open(ref)
+      end
     else
-      _ -> nil
+      false -> nil
+      {:error, :enoent} -> nil
+      {:error, reason} -> VaultSeal.read_failed!(ref, reason)
     end
+  end
+
+  # as `read_meta/2`, for a listing that goes on past what it cannot read
+  defp readable_meta(dir, ref) do
+    read_meta(dir, ref)
+  rescue
+    VaultReadError -> nil
   end
 
   @doc false
@@ -529,13 +623,21 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     temp = Path.join(dir, temporary_name(name))
 
     try do
-      File.write!(temp, data, [:binary])
+      write!(temp, data)
       File.chmod!(temp, 0o600)
       File.rename!(temp, Path.join(dir, name))
     rescue
       error ->
         File.rm(temp)
         reraise error, __STACKTRACE__
+    end
+  end
+
+  defp write!(path, data) do
+    case File.open(path, [:write, :raw, :binary], &writer().(&1, data)) do
+      {:ok, :ok} -> :ok
+      {:ok, {:error, reason}} -> raise File.Error, reason: reason, action: "write to", path: path
+      {:error, reason} -> raise File.Error, reason: reason, action: "open", path: path
     end
   end
 
@@ -572,7 +674,12 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   defp network_key(scope), do: VaultSeal.network_key(config()[:key], scope.network_id)
 
-  defp unwrap(scope, meta, ref), do: open(Base.decode64!(meta["key"]), network_key(scope), ref)
+  defp unwrap(scope, meta, ref) do
+    case Base.decode64(to_string(meta["key"])) do
+      {:ok, wrapped} -> open(wrapped, network_key(scope), ref)
+      :error -> VaultSeal.cannot_open(ref)
+    end
+  end
 
   defp seal(plain, key, ref), do: VaultSeal.seal(plain, key, ref)
   defp open(sealed, key, ref), do: VaultSeal.open(sealed, key, ref)
