@@ -61,7 +61,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
   # why the e-mail way is not there, or nil
   defp email_off(network) do
     cond do
-      not Mail.enabled?() -> :mail
+      not Mail.enabled_for?(network) -> :mail
       not Pilot.enabled?(network) -> :oauth
       true -> nil
     end

@@ -4,9 +4,12 @@ defmodule TejenteWeb.UserSessionHTML do
 
   import TejenteWeb.Cajetin, only: [field: 1, notice: 1]
   import TejenteWeb.Onboarding, only: [language_picker: 1]
-  alias TejenteWeb.{Cajetin, Mail}
+  alias TejenteWeb.Cajetin
+  alias TejenteWeb.Mail.AccountMail
 
   def new(assigns) do
+    assigns = Map.put(assigns, :recovery?, AccountMail.available?())
+
     ~H"""
     <Layouts.access flash={@flash} current_actor={@current_actor} chrome={false}>
       <section class="cj-card">
@@ -44,15 +47,15 @@ defmodule TejenteWeb.UserSessionHTML do
               autocomplete="current-password"
               required
             />
-            <p :if={Mail.enabled?()} id="forgot-link" class="cj-small">
+            <p :if={@recovery?} id="forgot-link" class="cj-small">
               <.link href={~p"/password/recover"}>{gettext("Forgot it?")}</.link>
             </p>
-            <p :if={!Mail.enabled?()} id="pw-help" class="cj-small">
+            <p :if={!@recovery?} id="pw-help" class="cj-small">
               {gettext("Forgot it? Ask whoever administers the network to reset it.")}
             </p>
             <Cajetin.button type="submit" class="w-full">{gettext("Sign in")}</Cajetin.button>
           </form>
-          <p :if={Mail.enabled?()} id="code-link" class="cj-small">
+          <p :if={@recovery?} id="code-link" class="cj-small">
             {gettext("Prefer not to type the password?")}
             <.link href={~p"/log-in/code"}>{gettext("Send me a code")}</.link>
           </p>

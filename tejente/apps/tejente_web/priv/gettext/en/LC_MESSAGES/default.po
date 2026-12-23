@@ -11359,3 +11359,19 @@ msgstr ""
 msgctxt "network menu"
 msgid "Settings"
 msgstr ""
+
+#: lib/tejente_web/controllers/login_code_html.ex
+#: lib/tejente_web/controllers/password_recovery_html.ex
+#, elixir-autogen, elixir-format
+msgid "If you do not receive it, ask who administers your network."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This installation has no mail of its own: people who belong to several networks will not be able to recover their password by e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This server does not admit OAuth for this network: to connect Claude or ChatGPT it has to be listed in TEJENTE_OAUTH_NETWORKS on the server."
+msgstr ""

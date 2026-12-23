@@ -10,6 +10,7 @@ defmodule TejenteWeb.NetworkMailLive do
   alias Tejente.Networks.Settings.Application.{GetNetworkMail, RemoveNetworkMail, SaveNetworkMail}
   alias TejenteWeb.{Cajetin, Format, Mail, Setup}
   alias TejenteWeb.Mail.{NetworkMail, Smtp, TestLimit, TestMail}
+  alias TejenteWeb.OAuth.Pilot
 
   @tests_per_hour 10
   @fields ~w(provider from host port encryption username)
@@ -21,6 +22,7 @@ defmodule TejenteWeb.NetworkMailLive do
       |> assign(
         page_title: gettext("E-mail"),
         instance: Mail.enabled?(),
+        oauth: Pilot.enabled?(socket.assigns.network),
         recipient: Setup.email(socket.assigns.current_actor),
         sending: false,
         info: nil,
@@ -282,6 +284,16 @@ defmodule TejenteWeb.NetworkMailLive do
           </p>
           <p :if={@state == :none} class="cj-small">
             {gettext("Without mail, an invitation shows its link to be passed on by hand.")}
+          </p>
+          <p :if={!@instance} id="mail-recovery" class="cj-small">
+            {gettext(
+              "This installation has no mail of its own: people who belong to several networks will not be able to recover their password by e-mail."
+            )}
+          </p>
+          <p :if={!@oauth} id="mail-oauth" class="cj-small">
+            {gettext(
+              "This server does not admit OAuth for this network: to connect Claude or ChatGPT it has to be listed in TEJENTE_OAUTH_NETWORKS on the server."
+            )}
           </p>
           <div :if={@mail && @mail.failure} id="mail-failure">
             <Cajetin.notice kind={:error}>

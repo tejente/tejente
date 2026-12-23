@@ -2,7 +2,7 @@ defmodule TejenteWeb.LoginCodeController do
   @moduledoc """
   CL1..CL7 (mock-up `Acceso`, "Con un código"): sign in with a six-digit code sent by e-mail. The person types
   their e-mail; the page says the same whether the e-mail has an account or not, and the mail goes out only
-  after the use case returned and outside the request (`Mail.deliver_later/1`), so even the time of the answer
+  after the use case returned and outside the request (`AccountMail.deliver_later/1`), so even the time of the answer
   tells nothing. They type the code, and it opens a normal session, or, for an account that still has a
   temporary password, the page that replaces it (AUTH12). A controller, not a LiveView: only a plain request
   writes the cookie. The pages are not cached.
@@ -11,7 +11,7 @@ defmodule TejenteWeb.LoginCodeController do
 
   alias Tejente.Accounts.Users.Application.{RequestLoginCode, VerifyLoginCode}
   alias TejenteWeb.{Auth, Mail}
-  alias TejenteWeb.Mail.LoginCodeMail
+  alias TejenteWeb.Mail.{AccountMail, LoginCodeMail}
 
   plug :private_page
 
@@ -81,19 +81,21 @@ defmodule TejenteWeb.LoginCodeController do
   defp text(value) when is_binary(value), do: value
   defp text(_value), do: nil
 
-  # ML2: after the use case returned, never inside a transaction, and out of the request. Not logged.
+  # ML2, ML9: after the use case returned, never inside a transaction, and out of the request. Not logged.
   defp send_code(nil), do: :ok
 
-  defp send_code(%{to: to, code: code, expires_at: expires_at}),
-    do:
-      Mail.deliver_later(
-        LoginCodeMail.build(%{
-          to: to,
-          code: code,
-          expires_at: expires_at,
-          locale: Mail.recipient_locale(to)
-        })
-      )
+  defp send_code(%{to: to, code: code, expires_at: expires_at}) do
+    locale = Gettext.get_locale(TejenteWeb.Gettext)
+
+    AccountMail.deliver_later(fn ->
+      LoginCodeMail.build(%{
+        to: to,
+        code: code,
+        expires_at: expires_at,
+        locale: Mail.recipient_locale(to, locale)
+      })
+    end)
+  end
 
   defp private_page(conn, _opts), do: put_resp_header(conn, "cache-control", "no-store")
 

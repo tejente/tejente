@@ -36,6 +36,8 @@ defmodule TejenteWeb.Test.OAuthFlow do
 
     Application.put_env(:tejente_web, TejenteWeb.Mail,
       adapter: TejenteWeb.Test.MailCapture,
+      # the PIN leaves the request (ML9)
+      notify: self(),
       public_url: "http://localhost"
     )
 
@@ -106,16 +108,16 @@ defmodule TejenteWeb.Test.OAuthFlow do
     conn |> recycle() |> post(path, Map.merge(fields(conn), extra))
   end
 
-  @doc "The PIN in the mail the test process received, or nil."
+  @doc "The PIN in the mail the test process received, or nil. Other mails are passed over."
   def received_pin do
     receive do
       {:mail, %{text: text}} ->
         case Regex.run(~r/Tu PIN: (\d{6})/, text) do
           [_, pin] -> pin
-          _ -> nil
+          _ -> received_pin()
         end
     after
-      0 -> nil
+      2_000 -> nil
     end
   end
 

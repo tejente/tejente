@@ -11,10 +11,8 @@ defmodule TejenteWeb.OAuth.AuthorizeController do
   alias Tejente.Accounts.OAuth.{RecordConnection, RequestPin, VerifyPin}
   alias TejenteWeb.Endpoint
   alias TejenteWeb.Mail
-  alias TejenteWeb.Mail.PinMail
+  alias TejenteWeb.Mail.{AccountMail, PinMail}
   alias TejenteWeb.OAuth.{AuthorizationRequest, Callbacks, Pages, Pilot, Scopes}
-
-  require Logger
 
   @request_salt "oauth-authorize-request"
   @grant_salt "oauth-authorize-grant"
@@ -22,20 +20,25 @@ defmodule TejenteWeb.OAuth.AuthorizeController do
   @grant_age 600
   # Step 0: the agent sends the person here.
   def show(conn, params) do
-    if Mail.enabled?() do
-      case AuthorizationRequest.validate(params) do
-        {:ok, req} ->
-          page(conn, 200, Pages.email(req, sign(req), csrf()))
+    case AuthorizationRequest.validate(params) do
+      {:ok, req} ->
+        email_page(conn, req)
 
-        {:page, message} ->
-          page(conn, 400, Pages.error(message))
+      {:page, message} ->
+        page(conn, 400, Pages.error(message))
 
-        {:redirect, uri, error, description, state} ->
-          redirect(conn,
-            external:
-              Callbacks.add_query(uri, error: error, error_description: description, state: state)
-          )
-      end
+      {:redirect, uri, error, description, state} ->
+        redirect(conn,
+          external:
+            Callbacks.add_query(uri, error: error, error_description: description, state: state)
+        )
+    end
+  end
+
+  # ML10: the mail of the network of the request, its own or the one of the instance
+  defp email_page(conn, req) do
+    if Mail.enabled_for?(req.network) do
+      page(conn, 200, Pages.email(req, sign(req), csrf()))
     else
       page(
         conn,
@@ -163,16 +166,16 @@ defmodule TejenteWeb.OAuth.AuthorizeController do
     Boruta.Oauth.authorize(%{conn | query_params: query, params: query}, owner, Callbacks)
   end
 
-  # The mail goes out after the PIN exists, never inside a transaction. Nothing of it is logged.
+  # The mail goes out after the PIN exists, never inside a transaction and out of the request (ML9).
+  # Nothing of it is logged.
   defp send_pin(nil), do: :ok
 
   defp send_pin(delivery) do
-    case Mail.deliver(
-           PinMail.build(Map.put(delivery, :locale, Mail.recipient_locale(delivery.to)))
-         ) do
-      :ok -> :ok
-      {:error, reason} -> Logger.warning("OAuth PIN mail not sent: #{inspect(reason)}")
-    end
+    locale = Gettext.get_locale(TejenteWeb.Gettext)
+
+    AccountMail.deliver_later(fn ->
+      PinMail.build(Map.put(delivery, :locale, Mail.recipient_locale(delivery.to, locale)))
+    end)
   end
 
   defp expired,

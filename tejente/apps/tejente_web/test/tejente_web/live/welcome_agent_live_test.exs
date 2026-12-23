@@ -10,6 +10,8 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
   alias Tejente.Shared.Actor
   alias TejenteWeb.Test.{McpHelpers, OAuthFlow}
 
+  import TejenteWeb.Test.NetworkMailHelpers
+
   @agent "/n/estudio/welcome/agent"
 
   # the store of keys, counting the reads of the page and failing them on demand
@@ -745,6 +747,20 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       again |> element("#welcome-agent-form") |> render_submit(%{})
 
       assert key(ana, "Primero").revoked_at == nil
+    end
+
+    test "ON35 the mail of the network is enough for Claude and ChatGPT", %{conn: conn, ana: ana} do
+      OAuthFlow.pilot(["estudio"])
+      restore_mail()
+      instance_mail()
+      own_mail("estudio", ana)
+      no_instance_mail()
+
+      {view, _} = open(conn)
+
+      for client <- ~w(claude chatgpt) do
+        refute has_element?(view, ~s(button[data-client="#{client}"][disabled]))
+      end
     end
 
     test "ON35 mail lost while the page is open is seen when it is asked for", %{
