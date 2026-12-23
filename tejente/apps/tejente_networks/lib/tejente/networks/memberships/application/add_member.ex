@@ -2,11 +2,12 @@ defmodule Tejente.Networks.Memberships.Application.AddMember do
   @moduledoc """
   Gives a user a place in a network as a domain actor with domain roles
   (ADR-032). One membership per (user, network) and one user per actor id in a
-  network; a deleted network takes no members.
+  network; a deleted network takes no members. A platform account is refused,
+  `{:error, :account_not_eligible}` (AUTH21): the account is locked, then asked about.
   """
   use Tejente.Shared.UseCase
 
-  alias Tejente.Networks.Memberships.Application.{Invitations, Permissions}
+  alias Tejente.Networks.Memberships.Application.{Eligibility, Invitations, Permissions}
   alias Tejente.Networks.Memberships.Domain.Membership
   alias Tejente.Networks.Networks.Application.Lifecycle
   alias Tejente.Networks.Roles.Domain.Catalog
@@ -36,7 +37,9 @@ defmodule Tejente.Networks.Memberships.Application.AddMember do
   end
 
   defp save(deps, actor, m) do
-    with :ok <- deps.memberships.save(m) do
+    with :ok <- deps.account_lock.lock(m.user_id),
+         :ok <- Eligibility.check(deps, m.user_id),
+         :ok <- deps.memberships.save(m) do
       Invitations.log(deps, m.network_id, %{
         event: "member.added",
         by: Invitations.who(actor, m.network_id, deps),

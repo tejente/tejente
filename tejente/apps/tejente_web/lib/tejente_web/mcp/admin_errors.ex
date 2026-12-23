@@ -97,6 +97,10 @@ defmodule TejenteWeb.Mcp.AdminErrors do
        "That person already belongs to this network (member list shows the e-mails). They sign in with " <>
          "their password; only if they lost it use member reset_password."}
 
+  # AUTH21: the words say nothing about why
+  def render(:account_not_eligible),
+    do: {"account_not_eligible", "This account cannot be a member of the network."}
+
   def render(:email_taken),
     do: {"email_taken", "That e-mail has just been registered: send the call again."}
 

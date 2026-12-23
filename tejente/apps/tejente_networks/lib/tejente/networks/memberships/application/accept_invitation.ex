@@ -3,11 +3,12 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
   IV3: a logged-in user accepts an invitation with its token. In one transaction, with the invitation row
   locked (two accepts of one token: one wins): the invitation is still open, the user is not yet a member,
   the actor name is still free, its roles can still be given (RP8), the membership (with its roles and admin flag) is created and the invitation
-  marked accepted. Every refusal about the token is `:invalid_invitation`.
+  marked accepted. Every refusal about the token is `:invalid_invitation`. A platform account is refused,
+  `:account_not_eligible` (AUTH21), and the invitation stays open; the account is locked before anything.
 
   `input`: `user_id`, `token`. Returns `{:ok, %{network, actor_id}}`.
   """
-  alias Tejente.Networks.Memberships.Application.Invitations
+  alias Tejente.Networks.Memberships.Application.{Eligibility, Invitations}
   alias Tejente.Networks.Memberships.Domain.{Invitation, Membership}
   alias Tejente.Networks.Networks.Application.Lifecycle
   alias Tejente.Networks.Roles.Domain.Catalog
@@ -17,7 +18,10 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
     with true <-
            (is_binary(input[:token]) and is_binary(input[:user_id])) or
              {:error, :invalid_invitation} do
-      deps.transaction.run(fn -> accept(deps, input) end)
+      deps.transaction.run(fn ->
+        :ok = deps.account_lock.lock(input.user_id)
+        accept(deps, input)
+      end)
     end
   end
 
@@ -36,6 +40,7 @@ defmodule Tejente.Networks.Memberships.Application.AcceptInvitation do
 
   defp join(deps, i, user_id) do
     with :ok <- not_member(deps, i, user_id),
+         :ok <- Eligibility.check(deps, user_id),
          :ok <- actor_available(deps, i),
          {:ok, member} <-
            Membership.new(%{

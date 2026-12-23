@@ -45,6 +45,11 @@ defmodule TejenteWeb.Release do
         {:error,
          "No account with that e-mail: accounts come from invitations or from TEJENTE_ADMIN_EMAIL."}
 
+      {:error, {:account_in_network, _}} ->
+        {:error,
+         "That account is a member of a network, and an instance account is never one: use a " <>
+           "different account, or remove this one from its networks first."}
+
       {:error, _other} ->
         {:error, "Could not grant the role."}
     end

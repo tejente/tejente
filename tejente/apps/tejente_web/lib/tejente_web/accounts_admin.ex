@@ -13,6 +13,8 @@ defmodule TejenteWeb.AccountsAdmin do
   account exists, then the account, then the membership; the only thing a failure in the last step can
   leave is an account with no network, which the same e-mail completes (it only joins).
 
+  A platform account is refused (AUTH21), before anything is revoked.
+
   An account that joins keeps nothing it still had for that network: its keys and connections there are
   revoked before the membership exists, so that orphans never revive (MB9).
   """
@@ -25,7 +27,7 @@ defmodule TejenteWeb.AccountsAdmin do
     ResetPassword
   }
 
-  alias TejenteWeb.{AgentsAdmin, Uuid}
+  alias TejenteWeb.{AgentsAdmin, PlatformAccounts, Uuid}
 
   alias Tejente.Networks.Memberships.Application.{
     AccountAdminRole,
@@ -56,6 +58,7 @@ defmodule TejenteWeb.AccountsAdmin do
          :ok <- CheckMemberSlot.run(Map.merge(fields, %{actor: actor, network: network})),
          {:ok, found} <- existing(acting, fields.email),
          {:ok, account} <- account(acting, found, fields.email),
+         :ok <- eligible(network, found),
          :ok <- revoke_orphans(actor, network, found, fields.actor_id),
          :ok <- add_member(acting, network, account.user_id, fields) do
       {:ok, Map.put(account, :outcome, if(found, do: :joined, else: :created))}
@@ -135,6 +138,18 @@ defmodule TejenteWeb.AccountsAdmin do
     case CreateTemporaryUser.run(%{actor: acting, id: Uuid.generate(), email: email}) do
       {:ok, created} -> {:ok, Map.take(created, [:user_id, :temporary_password, :valid_until])}
       {:error, _} = error -> error
+    end
+  end
+
+  # AUTH21: refused before anything is revoked; `AddMember` checks again, with the account locked. A
+  # current member is answered as before.
+  defp eligible(_network, nil), do: :ok
+
+  defp eligible(network, user_id) do
+    with {:ok, networks} <- ListMyNetworks.run(user_id) do
+      if not Enum.any?(networks, &(&1.id == network)) and PlatformAccounts.platform?(user_id),
+        do: {:error, :account_not_eligible},
+        else: :ok
     end
   end
 

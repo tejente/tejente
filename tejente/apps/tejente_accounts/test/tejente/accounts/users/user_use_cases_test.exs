@@ -5,6 +5,7 @@ defmodule Tejente.Accounts.Users.Application.UserUseCasesTest do
 
   alias Tejente.Accounts.Users.Application.{
     FindActorBySessionToken,
+    CheckPlatformAccount,
     GrantRole,
     LogIn,
     LogOut,
@@ -127,4 +128,43 @@ defmodule Tejente.Accounts.Users.Application.UserUseCasesTest do
       assert {:error, [{"a", "x.y.w"}]} = Roles.validate(%{"a" => ["x.y.w"]}, ["x.y.z"])
     end
   end
+
+  describe "platform accounts (AUTH21)" do
+    test "AUTH21 no role is granted to an account that is in a network", %{deps: deps} do
+      user = Mothers.registered_user([], deps)
+      Tejente.Accounts.Test.InMemoryNetworkMemberships.join(user.id)
+      id = user.id
+
+      assert {:error, {:account_in_network, ^id}} =
+               GrantRole.run(%{user_id: id, role: "operator", actor: Actor.system()}, deps)
+
+      assert {:ok, false} = platform?(id, deps)
+    end
+
+    test "AUTH21 granting a role the account already has stays a no-op", %{deps: deps} do
+      user = Mothers.registered_user(["operator"], deps)
+      Tejente.Accounts.Test.InMemoryNetworkMemberships.join(user.id)
+
+      assert :ok =
+               GrantRole.run(%{user_id: user.id, role: "operator", actor: Actor.system()}, deps)
+    end
+
+    test "AUTH21 an account with a configured role is a platform one, and only the system asks",
+         %{deps: deps} do
+      plain = Mothers.registered_user([], deps)
+      staff = Mothers.registered_user(["operator"], deps)
+
+      assert {:ok, false} = platform?(plain.id, deps)
+      assert {:ok, true} = platform?(staff.id, deps)
+
+      assert {:error, {:forbidden, "accounts.user.check_platform"}} =
+               CheckPlatformAccount.run(
+                 %{user_id: staff.id, actor: Actor.user(staff.id, Roles.implicit_permissions())},
+                 deps
+               )
+    end
+  end
+
+  defp platform?(id, deps),
+    do: CheckPlatformAccount.run(%{user_id: id, actor: Actor.system()}, deps)
 end

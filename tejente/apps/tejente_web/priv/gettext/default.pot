@@ -562,6 +562,7 @@ msgid "Sign in with your e-mail and your password. Then you will choose the Teje
 msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/controllers/invitation_html.ex
 #: lib/tejente_web/controllers/password_change_html.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -9948,4 +9949,24 @@ msgstr ""
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "The embedding model does not give vectors of %{size} dimensions, the size of this installation (TEJENTE_EMBEDDING_DIMENSIONS). Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/account_new_live.ex
+#, elixir-autogen, elixir-format
+msgid "That account has a role on the platform, so it cannot be a member of a network. Whoever needs both uses two accounts."
+msgstr ""
+
+#: lib/tejente_web/live/account_new_live.ex
+#, elixir-autogen, elixir-format
+msgid "This account cannot be a member of the network."
+msgstr ""
+
+#: lib/tejente_web/controllers/invitation_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This account has a role on the platform, so it cannot be a member of a network. You need two accounts: sign out and open this link again with a different one."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "that account has a role on the platform, so it cannot be a member of a network: whoever needs both uses two accounts."
 msgstr ""

@@ -435,6 +435,32 @@ defmodule Tejente.Networks.Test.AreaValidator do
   def reject_areas(problems), do: Process.put({__MODULE__, :reject}, {:error, problems})
 end
 
+defmodule Tejente.Networks.Test.InMemoryAccountLock do
+  @moduledoc "Records which accounts were locked, per test process."
+  @behaviour Tejente.Networks.Memberships.Domain.AccountLock
+
+  @impl true
+  def lock(user_id) do
+    Process.put(__MODULE__, locked() ++ [user_id])
+    :ok
+  end
+
+  def locked, do: Process.get(__MODULE__, [])
+end
+
+defmodule Tejente.Networks.Test.InMemoryPlatformAccounts do
+  @moduledoc "No account is a platform one unless the test says so with `mark/1`."
+  @behaviour Tejente.Networks.Memberships.Domain.PlatformAccounts
+
+  @impl true
+  def platform?(user_id) do
+    true = user_id in Tejente.Networks.Test.InMemoryAccountLock.locked()
+    user_id in Process.get(__MODULE__, [])
+  end
+
+  def mark(user_id), do: Process.put(__MODULE__, [user_id | Process.get(__MODULE__, [])])
+end
+
 defmodule Tejente.Networks.Test.Deps do
   @moduledoc "In-memory ports of the networks use cases."
   def networks,
@@ -445,6 +471,8 @@ defmodule Tejente.Networks.Test.Deps do
       admin_log: Tejente.Networks.Test.InMemoryAdminLog,
       clock: Tejente.Networks.Test.FixedClock,
       area_validator: Tejente.Networks.Test.AreaValidator,
+      account_lock: Tejente.Networks.Test.InMemoryAccountLock,
+      platform_accounts: Tejente.Networks.Test.InMemoryPlatformAccounts,
       settings: Tejente.Networks.Test.InMemorySettingsRepository,
       roles: Tejente.Networks.Test.InMemoryRoleRepository,
       event_bus: Tejente.EventBus.InMemory,

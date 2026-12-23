@@ -54,6 +54,16 @@ defmodule TejenteWeb.InvitationController do
         |> put_flash(:info, gettext("You were already a member of that network."))
         |> redirect(to: "/n/" <> network)
 
+      # AUTH21: the invitation stays open, for another account
+      {:error, :account_not_eligible} ->
+        refused(
+          conn,
+          token,
+          gettext(
+            "This account has a role on the platform, so it cannot be a member of a network. You need two accounts: sign out and open this link again with a different one."
+          )
+        )
+
       {:error, :actor_taken} ->
         conn
         |> put_flash(
@@ -63,6 +73,27 @@ defmodule TejenteWeb.InvitationController do
         |> redirect(to: ~p"/networks")
 
       {:error, _} ->
+        conn
+        |> delete_session("invitation_token")
+        |> put_status(:not_found)
+        |> render(:invalid, page_title: gettext("Invalid invitation"))
+    end
+  end
+
+  defp refused(conn, token, error) do
+    case FindInvitation.run(token) do
+      {:ok, invitation} ->
+        conn
+        |> put_session("invitation_token", token)
+        |> render(:show,
+          invitation: invitation,
+          token: token,
+          logged_in: true,
+          error: error,
+          page_title: gettext("Invitation")
+        )
+
+      {:error, :invalid_invitation} ->
         conn
         |> delete_session("invitation_token")
         |> put_status(:not_found)

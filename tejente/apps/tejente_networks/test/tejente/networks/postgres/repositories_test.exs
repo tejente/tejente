@@ -32,10 +32,19 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
 
   @areas [%{"id" => "sales", "owner" => "role:sales-lead", "policy" => %{"level" => "reviewed"}}]
 
+  # `accounts` is not there: no account is a platform one
+  defmodule NoPlatformAccounts do
+    @behaviour Tejente.Networks.Memberships.Domain.PlatformAccounts
+    @impl true
+    def platform?(_user_id), do: false
+  end
+
   defp deps do
     %{
       repository: NetworkRepo,
       memberships: MemberRepo,
+      account_lock: Tejente.Networks.Memberships.Infrastructure.EctoAccountLock,
+      platform_accounts: NoPlatformAccounts,
       invitations:
         Tejente.Networks.Memberships.Infrastructure.Persistence.EctoInvitationRepository,
       clock: Tejente.Shared.Clock,

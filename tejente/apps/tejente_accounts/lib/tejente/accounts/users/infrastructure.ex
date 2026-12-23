@@ -4,6 +4,7 @@ defmodule Tejente.Accounts.Users.Infrastructure do
     top_level?: true,
     deps: [
       Tejente.Shared,
+      Tejente.EventBus,
       Tejente.Accounts.Shared.Domain,
       Tejente.Accounts.Shared.Infrastructure,
       Tejente.Accounts.Users.Domain,

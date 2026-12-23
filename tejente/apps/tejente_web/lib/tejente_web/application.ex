@@ -22,11 +22,12 @@ defmodule TejenteWeb.Application do
     # the network status projection the scheduler reads at every start (idempotent)
     TejenteWeb.Boot.ensure_network_status!()
 
+    # composition root: every role must grant only permissions some context declares, and no role is a
+    # default one (AUTH21); checked before the first account is made
+    Tejente.Accounts.Users.Application.Roles.validate!()
+
     # the first instance admin from TEJENTE_ADMIN_EMAIL / TEJENTE_ADMIN_PASSWORD (idempotent)
     TejenteWeb.Boot.ensure_instance_admin!()
-
-    # composition root: every role must grant only permissions some context declares
-    Tejente.Accounts.Users.Application.Roles.validate!()
 
     children = [
       TejenteWeb.Telemetry,

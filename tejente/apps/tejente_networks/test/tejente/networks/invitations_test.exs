@@ -224,4 +224,30 @@ defmodule Tejente.Networks.InvitationsTest do
     assert {:error, {:forbidden, :network_admin}} =
              ListInvitations.run(%{actor: pepe, network: "estudio"}, deps)
   end
+
+  test "AUTH21 a platform account cannot accept or be added; the invitation stays open" do
+    deps = world()
+    {:ok, %{token: token}} = invite(deps)
+    Tejente.Networks.Test.InMemoryPlatformAccounts.mark("u-staff")
+
+    assert {:error, :account_not_eligible} =
+             AcceptInvitation.run(%{user_id: "u-staff", token: token}, deps)
+
+    assert {:error, :account_not_eligible} =
+             AddMember.run(
+               %{
+                 actor: @instance,
+                 network: "estudio",
+                 user_id: "u-staff",
+                 actor_id: "staff",
+                 kind: :person,
+                 roles: [],
+                 admin: false
+               },
+               deps
+             )
+
+    assert deps.memberships.search("u-staff", "estudio") == nil
+    assert {:ok, _} = AcceptInvitation.run(%{user_id: "u-nuria", token: token}, deps)
+  end
 end
