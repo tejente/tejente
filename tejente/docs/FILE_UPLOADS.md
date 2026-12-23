@@ -236,9 +236,26 @@ DELETE FROM knowledge.upload_claims WHERE network_id = '<network>';
 COMMIT;
 ```
 
-This covers files. Other things each server still keeps to itself (screens that do not refresh, webhooks of MCP
-events delivered more than once, limits counted per server) are not solved: see the list of SPRINT-088 before
-running more than one.
+**Webhooks of MCP events** (MC26-MC29, ADR-112) work with several servers on one database, which need not be
+connected to each other: they also need the same `EVENT_SECRET_KEY` (or `SECRET_KEY_BASE`). One server delivers
+each subscription; `events/subscribe` and `events/unsubscribe` may go to any of them.
+
+| What happens | What the receiver sees |
+|---|---|
+| The delivering server stops in order | another takes over within 10 s; nothing repeated, unless a post took over 6 s |
+| It dies | another takes over within 40 s, from the last saved position; what came after it is posted again |
+| It loses the database | it stops posting new events at once and drops its deliveries 25 s after its last renewal |
+| Unsubscribe or new secret on another server | no new event is posted by the old one; retries of earlier ones end within 10 s |
+
+A repeated event has the same `eventId`. The server that starts first takes all the free subscriptions.
+
+**During a rolling update** to the release with this (any backend of files that allows one): the old servers go on
+delivering every subscription, so events may be posted twice until the last one stops; an unsubscribe or a new
+secret sent to one kind of server may be undone or missed by the other. Refreshing the subscription afterwards
+settles it. With `s3`, the rule above (no rolling update from a release before ADR-105) still comes first.
+
+This covers files and webhooks. Other things each server still keeps to itself (screens that do not refresh,
+limits counted per server) are not solved: see the list of SPRINT-088 before running more than one.
 
 ## Moving a disk vault to S3
 
