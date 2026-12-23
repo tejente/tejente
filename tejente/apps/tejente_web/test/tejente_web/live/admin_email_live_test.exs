@@ -6,7 +6,7 @@ defmodule TejenteWeb.AdminEmailLiveTest do
 
   alias Tejente.Accounts.Users.Application.RevokeRole
   alias TejenteWeb.Mail
-  alias TejenteWeb.Test.McpHelpers
+  alias TejenteWeb.Test.{FakeSmtp, McpHelpers}
 
   @path "/admin/settings/email"
   @key "re_SECRET_KEY_123"
@@ -269,6 +269,71 @@ defmodule TejenteWeb.AdminEmailLiveTest do
       end)
 
     refute log =~ @password
+  end
+
+  for {name, server, reason, check} <- [
+        {"a server without STARTTLS", [starttls: false], "could not be encrypted",
+         "TEJENTE_SMTP_TLS"},
+        {"refused credentials", [refuse: :auth], "The user or the password was refused",
+         "TEJENTE_SMTP_PASSWORD"},
+        {"a refused recipient", [refuse: :rcpt], "The sender or your address was refused",
+         "TEJENTE_MAIL_FROM"},
+        {"a silent server", [silent: true], "did not answer in time", "TEJENTE_SMTP_PORT"}
+      ] do
+    test "ML4 SMTP with #{name} shows its reason without text of the server", %{conn: conn} do
+      certs = FakeSmtp.certificates()
+      server = FakeSmtp.start([mode: :starttls, certs: certs] ++ unquote(server))
+      smtp(host: "localhost", port: server.port, ssl: certs.client, timeout: 1_000)
+      {:ok, view, _} = live(conn, @path)
+
+      log =
+        capture_log(fn ->
+          html = send_test(view)
+          assert html =~ unquote(reason)
+          assert html =~ unquote(check)
+          refute html =~ "SERVER-SAYS-SOMETHING"
+          refute html =~ "accepted by the server"
+          no_secrets(html)
+        end)
+
+      refute log =~ @password
+    end
+  end
+
+  # `config set` asks for its value in the terminal: a pasted block would give it the next command
+  for {name, configure} <- [none: :none, resend: :resend, smtp: :smtp] do
+    test "ML4 with #{name} every command is copied alone", %{conn: conn} do
+      case unquote(configure) do
+        :none -> put_mail(adapter: TejenteWeb.Mail.None)
+        :resend -> resend(fn _, _, _ -> {:ok, 200, ""} end)
+        :smtp -> smtp()
+      end
+
+      {:ok, view, html} = live(conn, @path)
+
+      commands =
+        view
+        |> element("#commands")
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.query("code")
+
+      ids = LazyHTML.attribute(commands, "id")
+      assert length(ids) > 3
+      assert length(ids) == Enum.count(commands)
+
+      for id <- ids do
+        text = view |> element("#" <> id) |> render() |> LazyHTML.from_fragment()
+        text = LazyHTML.text(text)
+        assert text =~ ~r/\Asudo tejente [^\n]+\z/, inspect(text)
+        refute text |> String.replace_prefix("sudo ", "") =~ "sudo"
+
+        assert has_element?(view, ~s(button#copy-#{id}[aria-label="Copy: #{text}"]))
+        assert view |> element("#copy-" <> id) |> render() =~ "#" <> id
+      end
+
+      assert html =~ "one at a time"
+    end
   end
 
   test "ML4 no event changes the configuration and the page has no field", %{conn: conn} do

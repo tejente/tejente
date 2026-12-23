@@ -134,7 +134,6 @@ html { background: var(--cj-page); }
 .cj-menu-note { margin: 0; padding: 12px 16px; background: #fff; border: 1px solid var(--cj-ink); border-left-width: 4px; font-size: 14px; }
 .cj-mail-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0; }
 .cj-mail-facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.cj-command-block { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cj-readonly { background: #ffedc7; color: #6e4300; font-weight: 700; padding: 8px 22px; border-bottom: 2px solid var(--cj-ink); }
 
 .cj-main { max-width: 1100px; margin: 0 auto; padding: 36px 24px; display: flex; flex-direction: column; gap: 28px; }

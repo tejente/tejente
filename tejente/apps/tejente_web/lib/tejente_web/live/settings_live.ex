@@ -18,7 +18,7 @@ defmodule TejenteWeb.SettingsLive do
 
   alias Tejente.Networks.Memberships.Application.{ListDirectory, ResolveMember}
   alias Tejente.Shared.{Actor, Authorization}
-  alias TejenteWeb.{Cajetin, Locale, Mail, UserAgentLabel}
+  alias TejenteWeb.{Cajetin, InstanceScope, Locale, Mail, UserAgentLabel}
 
   defp instance_links do
     [
@@ -26,6 +26,18 @@ defmodule TejenteWeb.SettingsLive do
       {"knowledge.ai_cost.read", "/admin/ai-costs", gettext("AI costs of the instance")},
       {"ops.outbox.manage", "/outbox", "Outbox"}
     ]
+  end
+
+  # WB20: a platform account goes back to its menu from here, whatever it holds
+  defp instance(actor) do
+    menu = if InstanceScope.menu?(actor), do: [{"/admin", gettext("Instance menu")}], else: []
+
+    menu ++
+      for(
+        {permission, path, label} <- instance_links(),
+        Authorization.allowed?(actor, permission),
+        do: {path, label}
+      )
   end
 
   @impl true
@@ -46,12 +58,7 @@ defmodule TejenteWeb.SettingsLive do
        password_info: nil,
        password_error: nil,
        locale_options: Locale.options(),
-       instance:
-         for(
-           {permission, path, label} <- instance_links(),
-           Authorization.allowed?(actor, permission),
-           do: {path, label}
-         )
+       instance: instance(actor)
      )
      |> load_sessions()}
   end

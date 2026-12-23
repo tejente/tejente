@@ -10959,3 +10959,18 @@ msgstr "Lo que gasta cada red este mes y su presupuesto"
 msgctxt "instance menu"
 msgid "Settings"
 msgstr "Configuración"
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Instance menu"
+msgstr "Menú de la instancia"
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Operations"
+msgstr "Operación"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Run them one at a time: config set asks for the value, and a command pasted meanwhile would be stored as that value."
+msgstr "Ejecútalas de una en una: config set pide el valor, y una orden pegada mientras tanto se guardaría como ese valor."

@@ -335,10 +335,19 @@ defmodule TejenteWeb.Onboarding do
           "If no code arrives, correct the mail on the server, or remove its configuration and restart Tejente; nothing is lost:"
         )}
       </p>
+      <p>{one_at_a_time()}</p>
       <code :for={command <- mail_off_commands()} class="cj-check-command">{command}</code>
     </div>
     """
   end
+
+  @doc "What goes with several commands of the server: they are not to be pasted as one block."
+  @spec one_at_a_time() :: String.t()
+  def one_at_a_time,
+    do:
+      gettext(
+        "Run them one at a time: config set asks for the value, and a command pasted meanwhile would be stored as that value."
+      )
 
   defp mail_off_commands do
     Enum.map(TejenteWeb.Mail.variables(), &"sudo tejente config set #{&1} --clear") ++
@@ -466,6 +475,7 @@ defmodule TejenteWeb.Onboarding do
       <div class="cj-check-body">
         <strong>{@name}</strong>
         <span class="cj-muted">{render_slot(@inner_block)}</span>
+        <span :if={several?(@commands, @ways)} class="cj-small">{one_at_a_time()}</span>
         <code :for={command <- @commands} class="cj-check-command">{command}</code>
         <div :for={way <- @ways} id={"#{@id}-#{way.id}"} class="cj-check-way">
           <strong>{way.title}</strong>
@@ -476,6 +486,9 @@ defmodule TejenteWeb.Onboarding do
     </li>
     """
   end
+
+  defp several?(commands, ways),
+    do: Enum.any?([commands | Enum.map(ways, & &1.commands)], &match?([_, _ | _], &1))
 
   defp steps,
     do: [

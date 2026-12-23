@@ -8,20 +8,35 @@ defmodule TejenteWeb.InstanceScope do
   import Phoenix.Component, only: [assign: 2]
 
   alias Phoenix.LiveView
+  alias Tejente.Shared.Authorization
   alias TejenteWeb.Setup
 
-  @menu ~w(networks.network.list knowledge.ai_cost.read ops.mail.read ops.outbox.manage)
+  # those of who administers the instance; `ops.outbox.manage` alone is the operator's
+  @administration ~w(networks.network.list knowledge.ai_cost.read ops.mail.read)
+  @menu @administration ++ ~w(ops.outbox.manage)
 
   @doc "The permissions of the tiles of the menu: an account with none of them has no menu."
   def menu_permissions, do: @menu
 
+  @doc "Whether `actor` is a platform account: one that has a menu."
+  def menu?(actor), do: Enum.any?(@menu, &Authorization.allowed?(actor, &1))
+
   @doc "What `Layouts.instance` needs from the assigns of a page."
-  def header_assigns(assigns), do: Map.take(assigns, [:account_name, :current_path])
+  def header_assigns(assigns),
+    do: Map.take(assigns, [:account_name, :administers?, :current_path])
 
   def on_mount(:header, _params, _session, socket) do
     socket =
       socket
-      |> assign(account_name: name(socket.assigns.current_actor), current_path: nil)
+      |> assign(
+        account_name: name(socket.assigns.current_actor),
+        administers?:
+          Enum.any?(
+            @administration,
+            &Authorization.allowed?(socket.assigns.current_actor, &1)
+          ),
+        current_path: nil
+      )
       # UX5: the language dropdown comes back to the address being seen
       |> LiveView.attach_hook(:current_path, :handle_params, &current_path/3)
 

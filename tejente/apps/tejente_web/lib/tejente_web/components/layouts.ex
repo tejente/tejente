@@ -172,6 +172,7 @@ defmodule TejenteWeb.Layouts do
   """
   attr :flash, :map, required: true
   attr :account_name, :string, required: true
+  attr :administers?, :boolean, required: true, doc: "false for who only operates it"
   attr :current_path, :string, default: nil
 
   attr :active, :atom, required: true, values: ~w(menu networks costs outbox settings email)a
@@ -202,7 +203,11 @@ defmodule TejenteWeb.Layouts do
           <span class="cj-avatar" aria-hidden="true">{initials(@account_name)}</span>
           <span class="cj-account-name">
             {@account_name}
-            <span class="cj-account-role">{gettext("Instance administration")}</span>
+            <span class="cj-account-role">
+              {if @administers?,
+                do: gettext("Instance administration"),
+                else: gettext("Operations")}
+            </span>
           </span>
         </.link>
       </header>

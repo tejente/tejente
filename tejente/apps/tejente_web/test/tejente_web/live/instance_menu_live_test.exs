@@ -81,6 +81,35 @@ defmodule TejenteWeb.InstanceMenuLiveTest do
     end
   end
 
+  test "WB20 the account says what it is by what it holds", %{conn: conn} do
+    for {roles, label} <- [
+          {["instance_admin"], "Instance administration"},
+          {["admin"], "Instance administration"},
+          {["instance_admin", "operator"], "Instance administration"},
+          {["operator"], "Operations"}
+        ] do
+      {conn, _} = log_in(conn, roles)
+      {:ok, view, _} = live(conn, "/admin")
+      assert has_element?(view, "a#account .cj-account-role", label), inspect(roles)
+    end
+
+    {conn, _} = log_in(conn, ["operator"])
+    {:ok, view, _} = live(delete_req_header(conn, "accept-language"), "/outbox")
+    assert has_element?(view, "a#account .cj-account-role", "Operación")
+  end
+
+  test "WB20 the account page leads back to the menu", %{conn: conn} do
+    for roles <- [["operator"], ["instance_admin"]] do
+      {conn, _} = log_in(conn, roles)
+      {:ok, view, _} = live(conn, "/settings")
+      assert has_element?(view, ~s(#instance-admin a[href="/admin"]), "Instance menu")
+    end
+
+    {conn, _} = log_in(conn)
+    {:ok, view, _} = live(conn, "/settings")
+    refute has_element?(view, ~s(a[href="/admin"]))
+  end
+
   test "WB20 the settings grid has one tile, E-mail", %{conn: conn} do
     {conn, _} = log_in(conn, ["instance_admin"])
     {:ok, view, _} = live(conn, "/admin/settings")

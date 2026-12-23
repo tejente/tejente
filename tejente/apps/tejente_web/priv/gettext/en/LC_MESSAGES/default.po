@@ -10959,3 +10959,18 @@ msgstr ""
 msgctxt "instance menu"
 msgid "Settings"
 msgstr ""
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Instance menu"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Operations"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Run them one at a time: config set asks for the value, and a command pasted meanwhile would be stored as that value."
+msgstr ""

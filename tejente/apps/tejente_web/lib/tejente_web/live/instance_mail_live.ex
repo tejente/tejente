@@ -8,7 +8,7 @@ defmodule TejenteWeb.InstanceMailLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Shared.{Actor, Authorization}
-  alias TejenteWeb.{Auth, Cajetin, Mail, Setup}
+  alias TejenteWeb.{Auth, Cajetin, Mail, Onboarding, Setup}
   alias TejenteWeb.Mail.{TestLimit, TestMail}
 
   @permission "ops.mail.read"
@@ -137,7 +137,7 @@ defmodule TejenteWeb.InstanceMailLive do
         </div>
       </section>
 
-      <section class="cj-card" aria-labelledby="commands-title">
+      <section id="commands" class="cj-card" aria-labelledby="commands-title">
         <div class="cj-pad cj-stack">
           <h2 id="commands-title" class="font-bold">{gettext("Commands on the server")}</h2>
           <p class="cj-small">
@@ -145,16 +145,16 @@ defmodule TejenteWeb.InstanceMailLive do
               "Run them on the server of Tejente. A password or a key is asked without showing it."
             )}
           </p>
+          <p class="cj-small">{Onboarding.one_at_a_time()}</p>
           <div :for={group <- commands(@mail.provider, @variables)} class="cj-stack">
             <h3 class="font-bold">{group.title}</h3>
-            <pre id={"commands-" <> group.id} class="cj-check-command cj-command-block" tabindex="0">{Enum.join(group.lines, "\n")}</pre>
-            <div class="cj-actions">
+            <div :for={{line, index} <- Enum.with_index(group.lines)} class="cj-copy">
+              <code id={"command-#{group.id}-#{index}"}>{line}</code>
               <Cajetin.button
-                id={"copy-" <> group.id}
+                id={"copy-command-#{group.id}-#{index}"}
                 type="button"
-                quiet
-                aria-label={gettext("Copy: %{what}", what: group.title)}
-                phx-click={JS.dispatch("tejente:copy", to: "#commands-" <> group.id)}
+                aria-label={gettext("Copy: %{what}", what: line)}
+                phx-click={JS.dispatch("tejente:copy", to: "#command-#{group.id}-#{index}")}
               >
                 {gettext("Copy")}
               </Cajetin.button>
