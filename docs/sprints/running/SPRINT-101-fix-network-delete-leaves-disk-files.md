@@ -2,7 +2,7 @@
 id: SPRINT-101
 title: "Fix: deleting a network leaves its files on the disk vault"
 slug: fix-network-delete-leaves-disk-files
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-22
 depends_on: []
@@ -98,3 +98,5 @@ By hand, on a disposable installation with `disk`: create a network, deposit a f
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T17:15:51+01:00
+- Branch: sprint/sprint-101-fix-network-delete-leaves-disk-files
