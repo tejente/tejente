@@ -9,6 +9,12 @@ on:
     branches: [main, dev]
     types: [opened, synchronize, reopened, ready_for_review]
 
+# The jobs run on our own Linux runner, which is not erased between jobs: each one removes what it starts. It needs
+# Docker with Compose (buildx too), `sudo` without a password, psql, shellcheck, curl, openssl and python3. The jobs
+# take the fixed ports 80, 443, 5436 and 8333, so a machine must have them free and run one job at a time: a second
+# runner goes on another machine. A pull request runs its code on that machine: with the repository public, a pull
+# request of a fork must not reach it.
+
 # a new push to a pull request cancels the run of the older commit
 concurrency:
   group: elixir-ci-${{ github.event.pull_request.number || github.ref }}
@@ -28,7 +34,7 @@ jobs:
   # of the base branch, or when the same content is already green in this pull request (the marker that the
   # `green` job saves): the commit that finishes a sprint only moves a file of docs/sprints/.
   changes:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 5
     outputs:
       key: ${{ steps.diff.outputs.key }}
@@ -58,7 +64,7 @@ jobs:
   test:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 20
 
     services:
@@ -100,13 +106,14 @@ jobs:
       # AD7: a step and not a service, which cannot be given a command. Without this server the S3 tests fail.
       - name: Start the S3 server (SeaweedFS)
         run: |
-          docker run -d --name s3 -p 8333:8333 -v "$PWD/scripts/seaweedfs:/etc/seaweedfs:ro" \
+          docker rm -f tejente-ci-s3 >/dev/null 2>&1 || true
+          docker run -d --name tejente-ci-s3 -p 8333:8333 -v "$PWD/scripts/seaweedfs:/etc/seaweedfs:ro" \
             "$SEAWEEDFS_IMAGE" server -s3 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0 -volume.max=100
           for _ in $(seq 60); do
             if curl -fsS -o /dev/null --max-time 2 http://localhost:8333/healthz; then exit 0; fi
             sleep 1
           done
-          docker logs s3
+          docker logs tejente-ci-s3
           echo "::error::the S3 server did not answer in 60 seconds"
           exit 1
 
@@ -137,6 +144,10 @@ jobs:
       - name: Migrations roll back and apply again
         run: mix ecto.rollback --all && mix ecto.migrate
 
+      - name: Remove the S3 server
+        if: always()
+        run: docker rm -f -v tejente-ci-s3
+
   # The web tests are almost all synchronous, so they are split in partitions, each in its own job with its
   # own Postgres and database. The number of partitions is what `Tejente.Shared.PoolBudget.test_partitions/1` gives
   # for the max_connections of the service (100, the default of the image: not raised), as in
@@ -144,7 +155,7 @@ jobs:
   web-test:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 20
 
     strategy:
@@ -194,13 +205,14 @@ jobs:
 
       - name: Start the S3 server (SeaweedFS)
         run: |
-          docker run -d --name s3 -p 8333:8333 -v "$PWD/scripts/seaweedfs:/etc/seaweedfs:ro" \
+          docker rm -f tejente-ci-s3 >/dev/null 2>&1 || true
+          docker run -d --name tejente-ci-s3 -p 8333:8333 -v "$PWD/scripts/seaweedfs:/etc/seaweedfs:ro" \
             "$SEAWEEDFS_IMAGE" server -s3 -s3.config=/etc/seaweedfs/s3.json -ip.bind=0.0.0.0 -volume.max=100
           for _ in $(seq 60); do
             if curl -fsS -o /dev/null --max-time 2 http://localhost:8333/healthz; then exit 0; fi
             sleep 1
           done
-          docker logs s3
+          docker logs tejente-ci-s3
           echo "::error::the S3 server did not answer in 60 seconds"
           exit 1
 
@@ -216,10 +228,14 @@ jobs:
           mix do --app tejente_web test --include outbox_e2e --slowest-modules 20
           --partitions ${{ strategy.job-total }}
 
+      - name: Remove the S3 server
+        if: always()
+        run: docker rm -f -v tejente-ci-s3
+
   architecture:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 10
     env:
       MIX_ENV: dev
@@ -233,27 +249,42 @@ jobs:
       - name: Forbidden dependencies must break compilation (R9)
         run: scripts/verify_boundaries.sh
 
-  # INS5: from an empty state, the production compose of tejente/deploy/ with the image built here
+  # INS5 and INS12: from an empty state, the production compose of tejente/deploy/ with the image built here,
+  # and the unattended install of install.sh on a clean server
   install-smoke:
     needs: changes
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: self-hosted
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Tests of the release scripts
+      - name: Shell scripts of the installation
+        run: shellcheck -x deploy/*.sh deploy/tejente
+      - name: Tests of the release scripts, the installer and the command
         run: |
           deploy/check_image_test.sh
           deploy/release_assets_test.sh
           deploy/previous_release_test.sh
+          deploy/tejente_test.sh
+          deploy/install_test.sh
+      - name: Build the image of this branch
+        run: docker build --quiet --tag tejente:ci .
       - name: Start the compose, sign in as the administrator and remove it
-        run: deploy/smoke.sh
+        run: SMOKE_IMAGE=tejente:ci deploy/smoke.sh
+      # install.sh asks the clean server of the next step for 10 GB free, and it keeps its images on this disk
+      - name: Disk left for the installation
+        run: df -h / /var/lib/docker
+      - name: Install unattended on a clean server, and operate it with the tejente command
+        run: E2E_IMAGE=tejente:ci deploy/install_e2e.sh
+      - name: Remove the image of this branch
+        if: always()
+        run: docker image rm -f tejente:ci
 
   # Conventional commit rules for PR titles and commit subjects (CONTRIBUTING.md).
   # The rules live in commitlint.config.cjs; this job is independent from the
   # Elixir test job so a bad title fails fast with a clear English error.
   commitlint:
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     defaults:
       run:
         working-directory: .
@@ -308,7 +339,7 @@ jobs:
   green:
     needs: [changes, test, web-test, architecture, install-smoke]
     if: needs.changes.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     timeout-minutes: 5
     defaults:
       run:
@@ -342,7 +373,7 @@ jobs:
       github.event.pull_request.author_association == 'OWNER' &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     permissions:
       contents: write
       pull-requests: write

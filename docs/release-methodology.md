@@ -23,7 +23,7 @@ In Claude Code, `/release` runs these steps and asks for confirmation before eac
    GitHub runs no checks on a pull request opened by the workflow token.
 4. Review it and merge it. This creates the tag `vX.Y.Z` and the GitHub Release, publishes the image and
    attaches the install files to the release. Check that the `Image` jobs are green and that the release has the
-   four files; if a job failed, "Re-run failed jobs" (it replaces the files it had already attached), after reading
+   six files; if a job failed, "Re-run failed jobs" (it replaces the files it had already attached), after reading
    [When publishing fails](#when-publishing-fails).
 5. Bring the release commit back to `dev` with a pull request from `main` to `dev`, merged with a merge commit.
 
@@ -63,7 +63,9 @@ branch it publishes `sha-<short>`, and on a tag `vX.Y.Z` and `sha-<short>`, neve
 | `docker-compose.yml` | the one of `tejente/deploy/`, pinned to the release: with `TEJENTE_TAG` empty it runs `vX.Y.Z` |
 | `Caddyfile` | the one of `tejente/deploy/` |
 | `env.example` | the `.env.example` of `tejente/deploy/`, renamed because GitHub renames assets that start with a period |
-| `SHA256SUMS` | checksums of the other three: `sha256sum --check SHA256SUMS` |
+| `install.sh` | the installer, pinned to the release: it installs `vX.Y.Z` |
+| `tejente` | the command it installs in the path |
+| `SHA256SUMS` | checksums of the other five: `sha256sum --check SHA256SUMS` |
 
 `image.yml` builds each architecture on its own native runner and pushes it with no tag. Before any tag exists, on
 both: the image is checked for secrets, installed from scratch with the compose, and upgraded from the previous
@@ -90,7 +92,8 @@ untagged versions that no tag uses, and the list does not tell them apart.
   out="$(mktemp -d)"
   deploy/release_assets.sh vX.Y.Z "$out"
   (cd "$out" && sha256sum --check --strict SHA256SUMS)
-  gh release upload vX.Y.Z "$out/docker-compose.yml" "$out/Caddyfile" "$out/env.example" --clobber
+  gh release upload vX.Y.Z "$out/docker-compose.yml" "$out/Caddyfile" "$out/env.example" \
+    "$out/install.sh" "$out/tejente" --clobber
   # last: a release that has SHA256SUMS has every file
   gh release upload vX.Y.Z "$out/SHA256SUMS" --clobber
   ```
