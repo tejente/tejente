@@ -210,8 +210,21 @@ defmodule TejenteWeb.CustodyPlug do
     do: {:error, 400, "size_mismatch", "The body is not the #{expected} bytes of this part"}
 
   defp receive_part(conn, deps, claims, n, expected) do
-    # TN10: the network may be deleted while the part is written: whatever the answer, nothing of it stays
+    # TN12: the network may be deleted while the part is written. Nothing of it stays: looked at before the
+    # answer is sent, or, when the request raises and this connection sends none (a sender that goes away),
+    # as it raises
     conn = register_before_send(conn, &purged_if_deleted(&1, deps))
+
+    try do
+      open_part(conn, deps, claims, n, expected)
+    catch
+      kind, reason ->
+        _ = VaultStore.purge_if_deleted(deps)
+        :erlang.raise(kind, reason, __STACKTRACE__)
+    end
+  end
+
+  defp open_part(conn, deps, claims, n, expected) do
     vault = deps.vault
     _ = vault.stage_sweep(deps.scope, DateTime.add(DateTime.utc_now(), -stage_seconds()))
 
