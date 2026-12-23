@@ -343,4 +343,6 @@ Admin by MCP, cut 1 (SPRINT-040, ADR-076): the web edge exposes the memberships 
 
 Mail of a network (ML5–ML7, ADR-116): `networks` → `settings` gains the aggregate `MailSettings` (one per network), the ports `MailSettingsRepository` and `MailSecretCipher`, and the use cases `GetNetworkMail`, `SaveNetworkMail`, `RemoveNetworkMail` (the network's admin, by membership) and `LoadNetworkMail`, `RecordNetworkMailDelivery` (system actor, for the web). Schema `networks.mail_settings`, purged by `DeleteNetwork`, not exported. No event: the web reads it before each message.
 
+Mail of the account (ML8–ML10, ADR-116): `networks` → `settings` gains the query `AnyNetworkMail` (system actor). The web composes the choice in `Mail.AccountMail`, the one place that asks `accounts` (`FindUserIdByEmail`, `CheckPlatformAccount`) and `networks` (`ListMyNetworks`) before sending; neither context calls the other.
+
 Menu of the instance (WB21–WB23, ADR-115): `networks` gains `SummarizeNetworks` (status and whether there is an administrator, per network) over the new `MembershipRepository.networks_with_admin/0`. No event. `tejente_web` composes it with `AiCosts.report`, `EventBus.Admin.stats` and the mail configuration (`InstanceOverview`), and keeps the last system check of each sign-in in memory.

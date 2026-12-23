@@ -82,6 +82,14 @@ through the mail of that network, also when the instance has none.
   whether an account exists.
 - Settled while planning, not asked: a suspended network counts as one more; the password notice follows the same
   rule; the notices of the E-mail page.
+- Settled while implementing (details the sprint leaves open; none changes what it states):
+  - The PIN to connect an agent leaves the request too, as the link and the code.
+  - The password notice is still sent within its request: the person is signed in and the page says whether it went.
+  - A network "has mail" for recovery to exist when it is active and its stored mail has a secret that can be read;
+    no server is tried.
+  - The onboarding of a network asks only whether the network has mail: its first administrator, if they belong to
+    several networks and the instance has none, can choose Claude and no PIN arrives.
+  - The page that refuses to connect without mail keeps its sentence.
 
 ## Preguntas abiertas
 

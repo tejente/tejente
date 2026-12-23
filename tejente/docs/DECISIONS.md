@@ -3762,3 +3762,12 @@ invitations included. A server that accepts a message and then cuts the connecti
 the other way is tried. With several servers each counts its own tests. Only one of the checked addresses is used
 (an IPv4 one when there is): if it does not answer, the others of the name are not tried. What a server may send is
 bounded: a line by its size, and all of it by the memory of the process that talks to it.
+
+**Amended by SPRINT-110.** An account is one for all its networks, and whoever runs the mail server of a network
+reads what goes through it. So what lets a person in (recovery link, sign-in code, PIN to connect an agent,
+password notice) goes by the mail of a network only when the person belongs to no other network, suspended ones
+counted, and is no platform account; anybody else only by the mail of the instance, also when it is missing or
+fails. One module of the web decides (`Mail.AccountMail`), when the message is sent and outside the request.
+Recovery and code exist while the instance or an active network has mail, and their answer never tells whether an
+account exists, which networks it has or which mail was used. A documented limit: whoever runs the mail server of
+a network can enter the accounts that belong only to it.

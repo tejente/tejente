@@ -75,8 +75,12 @@ members, create accounts for them or reset their passwords.
 
 ### A lost password
 
-- **With mail:** «Forgot it?» on the sign-in page sends a link to choose a new one. It works for everybody.
-- **Without mail:** a network's admin resets, from the members screen, a member who belongs to no other network.
+- **With mail of the instance:** «Forgot it?» on the sign-in page sends a link to choose a new one. It works for
+  everybody.
+- **Without it, with the mail of a network:** «Forgot it?» and sign-in with a code work for the people who belong
+  to that network and to no other. Whoever belongs to several networks, or is the account of the instance, gets
+  nothing until the instance has mail.
+- **With no mail anywhere:** a network's admin resets, from the members screen, a member who belongs to no other network.
   Nobody else can: for an administrator, or a person in several networks, configure the instance's mail first.
 - **To configure the mail** of an installation that has none, see [Mail](#mail).
 
@@ -125,15 +129,18 @@ commands above. Nothing is changed from that screen.
 
 **The mail of a network.** The administrator of a network may configure its own Resend or SMTP under **Settings >
 E-mail** of the network; its invitations, notices and PINs of secrets then go out through it, and through the one of
-the instance if it fails. The messages that let a person into their account always use the one of the instance.
+the instance if it fails. What lets a person into their account (recovery link, sign-in code, PIN of Claude and
+ChatGPT, password notice) goes through it only for those who belong to that network and to no other; for anybody
+else only through the mail of the instance. Claude and ChatGPT also need the network in `TEJENTE_OAUTH_NETWORKS`.
 Only public servers on the ports 465, 587 or 2525 are taken, unless the server sets
 `TEJENTE_MAIL_ALLOW_PRIVATE=true`. Passwords and keys are stored encrypted with a key derived from
 `SECRET_KEY_BASE`: **changing it makes them unreadable** and each network has to write its own again. Whoever runs a
 mail server can read what goes through it, the links of the invitations included.
 
-### Three limits
+### Four limits
 
 - Without mail, whoever sees the link of the first administrator could join with it.
+- Whoever runs the mail server of a network can enter the accounts that belong only to that network.
 - Whoever controls the server or the database can always do more than the app.
 - A network whose only administrator also loses their mailbox is not recovered from the app: **have two
   administrators**.
