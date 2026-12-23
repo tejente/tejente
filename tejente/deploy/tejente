@@ -912,12 +912,24 @@ mark_healthy() {
     warn "could not record that the update to $STATE_TO works"
 }
 
+# an update that got healthy only after the wait for it had ended is not pending either
+mark_healthy_now() {
+  read_state || return 0
+  [ "$STATE_PENDING" = yes ] || return 0
+  container="$(compose ps --status running -q app)" || return 0
+  [ -n "$container" ] || return 0
+  health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container")" || return 0
+  [ "$health" != healthy ] || mark_healthy
+}
+
 # restore_steps <version> <backup>: how to go back with what `restore` does
 restore_steps() {
   cat <<STEPS
 To go back to $1, restore $2 on a clean server:
-  1. copy to it that file and $COMMAND_FILE (this command: the one of $1 may not know how to restore)
-  2. there, install $1:  curl -fsSL $REPOSITORY/releases/download/$1/install.sh | sudo sh -s -- --version $1
+  1. first copy outside this server that file, $ENV_FILE and $COMMAND_FILE (this command: the one of $1
+     may not know how to restore); with only one server, then make it clean as the guide says
+     ("Update and roll back"), which deletes its data
+  2. on the clean server, with those files, install $1:  curl -fsSL $REPOSITORY/releases/download/$1/install.sh | sudo sh -s -- --version $1
   3. and there:  sudo sh ./tejente restore ${2##*/}
 What was written after that backup is lost.
 STEPS
@@ -966,14 +978,18 @@ stop_application() {
 }
 
 # leaves the services as stop_application found them. Its output is not shown: nobody may be reading it.
+# APP_STOPPED is cleared once Docker has answered: a signal during the wait ends here again, from the cleanup,
+# which ignores further ones.
 put_back() {
-  if [ "$APP_STOPPED" = looping ]; then
+  if [ -n "$APP_STOPPED" ]; then
+    printf 'Starting the application again...\n' >&2
+    if [ "$APP_STOPPED" = looping ]; then
+      compose start app >/dev/null 2>&1 || warn "the application did not start: see 'tejente logs'"
+    else
+      compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" app >/dev/null 2>&1 ||
+        warn "the application did not come back: run 'sudo tejente start' and see 'tejente logs'"
+    fi
     APP_STOPPED="" DB_STARTED=""
-    compose start app >/dev/null 2>&1 || warn "the application did not start: see 'tejente logs'"
-  elif [ -n "$APP_STOPPED" ]; then
-    APP_STOPPED="" DB_STARTED=""
-    compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" app >/dev/null 2>&1 ||
-      warn "the application did not come back: run 'sudo tejente start' and see 'tejente logs'"
   elif [ -n "$DB_STARTED" ]; then
     DB_STARTED=""
     compose stop db >/dev/null 2>&1 || warn "the database was started for this and is still running"
@@ -1033,13 +1049,19 @@ switch_stopped() {
   if [ "$SWITCH" = starting ]; then
     # a signal or a reader that went away, not a version that did not get healthy, which has said so already
     case "$status" in
-      130 | 141) printf '\ntejente: interrupted while the services were starting: run '\''sudo tejente start'\'' and see\n'\''tejente logs'\''. %s\n' "$SWITCH_ADVICE" >&2 ;;
+      130 | 141)
+        printf '\ntejente: interrupted while the services were starting. They are told to start, without waiting:
+check them with %s and %s, and run %s if the application is down.\n%s\n' \
+          "'tejente status'" "'tejente logs'" "'sudo tejente start'" "$SWITCH_ADVICE" >&2
+        compose up --detach >/dev/null 2>&1 || warn "Docker could not start them: run 'sudo tejente start'"
+        ;;
     esac
     switch_done
     return 0
   fi
   SWITCH_STUCK=""
   each_staged undo_one
+  rm -rf "${HOME_DIR:?}/previous.new"
   # what `rollback` went back to before this
   if [ -n "$SWITCH_PREVIOUS" ]; then
     rm -rf "${HOME_DIR:?}/previous"
@@ -1309,9 +1331,9 @@ restore() {
   say "Restoring the backup of version $BACKUP_VERSION..."
   # not when it is already that of the backup: a second run keeps the copy of the first
   if [ -f "$ENV_FILE" ] && ! cmp -s "$ENV_FILE" "$WORK_DIR/files/env"; then keep_env; fi
+  NEW_FILE="$ENV_FILE.new"
   cp "$WORK_DIR/files/env" "$ENV_FILE.new" || die "cannot write $ENV_FILE: nothing was changed"
   chmod 600 "$ENV_FILE.new"
-  NEW_FILE="$ENV_FILE.new"
   # from here on the data is being replaced, and there is no version to roll back to
   rm -rf "${HOME_DIR:?}/previous"
   mv -f "$ENV_FILE.new" "$ENV_FILE" || die "cannot write $ENV_FILE: nothing was changed"
@@ -1443,6 +1465,7 @@ update() {
   configured="$FOUND"
   running_tag
   running="${RUNNING:-$configured}"
+  mark_healthy_now
   for current in "$configured" "$running"; do
     release_tag "$current" || die "this installation runs '$current', which is not a release: its order with $TARGET
 cannot be known, and nothing was changed. Set TEJENTE_TAG to the release it matches."
@@ -1511,6 +1534,8 @@ the backup made before the update, restored on a clean server."
   if ! compose up --detach --wait --wait-timeout "$WAIT_SECONDS" --force-recreate; then
     compose ps --all || true
     die "$TARGET did not get healthy: see 'tejente logs'. The data is kept.
+If the cause is something like a port in use or the network, correct it and run 'sudo tejente start':
+nothing is lost. Otherwise:
 $back"
   fi
   write_state "$HOME_DIR/previous" "$STATE_VERSION" "$STATE_PIN" "$STATE_BACKUP" "$TARGET" no ||

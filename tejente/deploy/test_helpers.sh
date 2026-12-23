@@ -51,7 +51,13 @@ case "$1" in
     get volumes ''
     exit 0
     ;;
-  inspect) get image ghcr.io/tejente/tejente:v9.8.7; echo; exit 0 ;;
+  inspect)
+    case "$*" in
+      *Health*) get health ''; echo ;;
+      *) get image ghcr.io/tejente/tejente:v9.8.7; echo ;;
+    esac
+    exit 0
+    ;;
   pull) exit "$(get pull_status 0)" ;;
   run)
     # the dump is read whole, on its own

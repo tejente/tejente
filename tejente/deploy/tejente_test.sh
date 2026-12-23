@@ -896,7 +896,7 @@ SHIM
 }
 injectable mv
 injectable cp
-INJECTED="mv_later mv_fail mv_broken mv_signal mv_done cp_fail cp_broken cp_signal cp_done slow_dump curl_status stall_up"
+INJECTED="mv_later mv_fail mv_broken mv_signal mv_done cp_fail cp_broken cp_signal cp_done slow_dump curl_status stall_up health"
 disarm() {
   local file
   for file in $INJECTED; do rm -f "${WORK:?}/$file"; done
@@ -980,6 +980,7 @@ kill -TERM -- "-$updater" 2>/dev/null || true
 wait "$updater" 2>/dev/null || true
 contains "a signal while the new version starts: says how to go on" "$(cat "$WORK/interrupted")" "sudo tejente start"
 contains "  and how to go back" "$(cat "$WORK/interrupted")" "sudo tejente rollback"
+check "  with the services told to start" "$(app_state)" running
 check "  keeping the new files, with nothing left behind" \
   "$(same "$WORK/next/Caddyfile" "$HOME_DIR/Caddyfile"):$(leftovers)" same:0
 
@@ -1182,6 +1183,61 @@ published
 upd update v9.9.0
 check "a failed download changes nothing" "$STATUS:$(old_files):$(backups | wc -l)" 1:old:0
 contains "  saying so" "$OUT" "cannot download"
+echo "== 12: the second review"
+# a signal while the application is started again at the end of a backup
+installed
+: >"$WORK/stall_up"
+rm -f "${WORK:?}/holding"
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
+  "$DEPLOY_DIR/tejente" backup >"$WORK/interrupted" 2>&1 </dev/null &
+backing=$!
+for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+rm -f "${WORK:?}/stall_up"
+kill -TERM -- "-$backing" 2>/dev/null || true
+wait "$backing" 2>/dev/null || true
+check "a signal while a backup starts the application again: it runs" "$(app_state)" running
+contains "  and it says it is starting it" "$(cat "$WORK/interrupted")" "Starting the application again"
+
+# an update that got healthy only after the wait had ended
+for health in healthy starting; do
+  clean_slate
+  echo 1 >"$WORK/up_status"
+  upd update --from "$WORK/next"
+  rm -f "${WORK:?}/up_status"
+  echo ghcr.io/tejente/tejente:v9.9.0 >"$WORK/image"
+  echo running >"$WORK/app_state"
+  echo "$health" >"$WORK/health"
+  upd update --from "$WORK/fix"
+  kept=v9.9.0
+  [ "$health" = healthy ] || kept=v9.8.7
+  contains "the version is $health when the next update starts: it keeps $kept" \
+    "$(cat "$HOME_DIR/previous/version")" "version=$kept"
+  disarm
+done
+
+clean_slate
+echo 1 >"$WORK/up_status"
+upd update --from "$WORK/far"
+contains "a skipped update that fails: first, what loses nothing" "$OUT" "nothing is lost"
+lacks "  before the restore" "${OUT%%nothing is lost*}" "To go back to"
+contains "  which says to copy the files out first" "$OUT" "$ENV_FILE"
+contains "  and what to do with one server" "$OUT" "only one server"
+disarm
+
+installed
+cp "$ENV_FILE" "$WORK/own.env"
+echo "$ENV_FILE.new" >"$WORK/cp_signal"
+run -- restore --yes "$WORK/good.tar"
+check "a signal while restore writes the .env leaves no copy of it" \
+  "$([ "$STATUS" != 0 ] && echo failed):$([ -e "$ENV_FILE.new" ] && echo there)" failed:
+disarm
+clean_slate
+echo "$HOME_DIR/previous.new/env.example" >"$WORK/cp_signal"
+upd update --from "$WORK/next"
+check "a signal while the previous files are kept leaves nothing" \
+  "$([ "$STATUS" != 0 ] && echo failed):$(leftovers)" failed:0
+disarm
+
 rm -f "${WORK:?}/bin/curl"
 disarm
 reset_state
