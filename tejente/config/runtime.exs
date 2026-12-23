@@ -237,16 +237,17 @@ if config_env() == :prod do
 
   # AD7, AD9, ADR-105: `TEJENTE_VAULT_BACKEND=s3` keeps the files and the parts of uploads in a bucket, so
   # `TEJENTE_VAULT_DIR` is optional then (`dir` above is nil without it); the master key above is needed
-  # either way. Without the variable nothing of this is set.
+  # either way. Without the variable nothing of S3 is set.
   vault =
     if settings.s3,
       do: Tejente.Knowledge.Shared.Infrastructure.S3Vault,
       else: Tejente.Knowledge.Shared.Infrastructure.DiskVault
 
+  # TN10: what the purge of a deleted network removes files with, on disk and on S3
+  config :tejente_knowledge, vault: vault
+
   if settings.s3 do
     config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.S3Vault, s3: settings.s3
-    # what the purge of a deleted network removes files with
-    config :tejente_knowledge, vault: vault
 
     # AD8: the objects of what was shredded are removed every `TEJENTE_JOBS_INTERVAL`, as the other jobs
     if settings.jobs_interval > 0,
