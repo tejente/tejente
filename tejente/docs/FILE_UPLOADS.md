@@ -242,17 +242,20 @@ each subscription; `events/subscribe` and `events/unsubscribe` may go to any of 
 
 | What happens | What the receiver sees |
 |---|---|
-| The delivering server stops in order | another takes over within 10 s; nothing repeated, unless a post took over 6 s |
-| It dies | another takes over within 40 s, from the last saved position; what came after it is posted again |
+| The delivering server stops in order | another claims its subscriptions within 10 s and starts them in turn; nothing repeated, unless a post took over 6 s |
+| It dies | another claims them within 40 s and goes on from the last saved position; what came after it is posted again |
 | It loses the database | it stops posting new events at once and drops its deliveries 25 s after its last renewal |
-| Unsubscribe or new secret on another server | no new event is posted by the old one; retries of earlier ones end within 10 s |
+| Unsubscribe or new secret on another server | no new event is posted by the old one; retries of events it had read may go on for 10 s (25 s without the database) |
+| Refresh on another server | the subscription moves there: posts in flight are repeated, the count towards suspension starts again, and a second move within 5 minutes loses the grace of the old secret |
+| Member removed or network suspended, later back | it resumes by itself from the saved position, with the events of that time, filtered by the permissions of now |
 
 A repeated event has the same `eventId`. The server that starts first takes all the free subscriptions.
 
 **During a rolling update** to the release with this (any backend of files that allows one): the old servers go on
 delivering every subscription, so events may be posted twice until the last one stops; an unsubscribe or a new
-secret sent to one kind of server may be undone or missed by the other. Refreshing the subscription afterwards
-settles it. With `s3`, the rule above (no rolling update from a release before ADR-105) still comes first.
+secret sent to one kind of server may be undone or missed by the other. An old server saving its position may
+bring back a subscription unsubscribed on a new one, and **it stays after the update**, for ever if it has no
+expiry: unsubscribe again once the last old server has stopped. Refreshing settles a secret or an expiry. With `s3`, the rule above (no rolling update from a release before ADR-105) still comes first.
 
 This covers files and webhooks. Other things each server still keeps to itself (screens that do not refresh,
 limits counted per server) are not solved: see the list of SPRINT-088 before running more than one.

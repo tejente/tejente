@@ -3667,12 +3667,22 @@ of ours; the library is not changed.
 
 - **Lease.** `knowledge.event_subscriptions` gets `owner` (a random id of each boot), `generation` (grows each
   time somebody takes the row) and `lease_until`, all nullable. The times are those of the database.
-- **One process per server** (`TejenteWeb.Mcp.Deliveries`) replaces the unconditional restore. Every 10 s it
-  renews its rows (one `UPDATE` per network, under RLS), claims the rows with no owner or an expired lease
-  (one `UPDATE` conditioned on that, so of two servers one wins), starts their deliveries, stops the local
-  deliveries it no longer holds, and removes expired subscriptions and those to event types that are gone.
-  One that cannot start (member removed, network suspended) keeps its row and is tried again, less and less
-  often (every 1, 2, 4 ... 32 rounds).
+- **One process per server** (`TejenteWeb.Mcp.Deliveries`) replaces the unconditional restore. It does two
+  things apart, so that one never waits for the other.
+  - **The round**, every 10 s, only talks to the database: it renews its rows (one `UPDATE` per network, under
+    RLS) and reports that at once, which moves the deadline; then it claims the rows with no owner or an
+    expired lease (one conditional `UPDATE` per network, so of two servers one gets each row) and removes
+    expired subscriptions and those to event types that are gone. The local deliveries whose row it no longer
+    holds are stopped.
+  - **The starts** of the rows it holds and does not deliver wait in a queue and run at most 4 at a time, each
+    in a process of its own that reads the subscription and its network before handing them to the
+    supervisor of the library, which starts one child at a time and so must not wait for the database.
+    After starting, it looks again: if the row is no longer the server's, the delivery is stopped. One that
+    takes more than 15 s is killed. Those processes end with the coordinator; a new coordinator finds the
+    deliveries that are there and queues the rest.
+- **A start that fails** (the database, a member removed, a network suspended, a process that dies) releases the
+  row, so another server may try; this one claims it again after 1, 2, 4 ... 32 rounds. A row is held only while
+  it is delivered or waiting for its turn.
 - **Guarded writes.** A delivery only updates or deletes the row while `owner` and `generation` are those it
   started with; it never inserts. Only a real `events/subscribe` inserts, and on a row that is already there
   it keeps the saved cursor.
@@ -3682,9 +3692,16 @@ of ours; the library is not changed.
 - **Subscribe or refresh on a server that does not deliver.** Before the library handles the request, the
   router takes the row (whoever holds it) and starts its delivery here with the saved cursor and the old
   secret. The library then finds a local process and refreshes it as on one server: new secret and expiry,
-  five minutes of grace for the old secret, no new challenge, and the saved cursor in the answer.
+  five minutes of grace for the old secret, no new challenge, and the saved cursor in the answer. The answer is
+  given only when the row holds the secret and the expiry asked for; otherwise it is done again (twice at
+  most) and then refused with an error the client may retry. The row moves before the library checks the secret
+  and `ttlMs` (only its private functions know the rules): a request refused for those moves the subscription
+  to this server and changes nothing else. A request for an unknown event, wrong arguments or a claim the
+  caller cannot see moves nothing.
 - **Unsubscribe on any server** deletes the row (of that principal and network). The owner reads nothing from
   then on and stops the delivery in its next round.
+- **Orderly stop.** All deliveries hand off at the same time, within 7 s in all; those that have not finished
+  are stopped, and the rows are released, inside the 10 s the supervisor gives.
 
 ### Numbers
 
@@ -3692,25 +3709,43 @@ of ours; the library is not changed.
 |---|---|
 | Lease | 30 s |
 | Renewal and claim round | 10 s |
-| A server that has not renewed stops all its deliveries | 25 s after its last renewal (5 s before the lease ends) |
-| Takeover after a death | at most 40 s (lease and one round) |
-| Takeover after an orderly stop | at most 10 s: it finishes the posts in flight (up to 6 s), saves the cursor and releases its rows |
+| A server that has not renewed stops all its deliveries | 25 s after the start of its last renewal (5 s before the lease ends), however long the starts take |
+| Takeover after a death | the rows are claimed within 40 s (lease and one round), then started in turn |
+| Takeover after an orderly stop | claimed within 10 s; the stop takes at most 7 s: posts in flight finish and save the cursor |
+| Starts | 4 at a time, 15 s at most each |
 | Change or unsubscribe made on another server | no new event is posted from then on; the old process ends within 10 s |
 
-Lease, round and stop time can be set in `config :tejente_web, TejenteWeb.Mcp.Deliveries` (`lease_ms`,
-`renew_ms`, `stop_ms`); keep `renew_ms` < `stop_ms` < `lease_ms`.
+The times are in `config :tejente_web, TejenteWeb.Mcp.Deliveries` (`lease_ms`, `renew_ms`, `stop_ms`,
+`start_concurrency`, `start_timeout_ms`, `hand_off_ms`); keep `renew_ms` < `stop_ms` < `lease_ms`. The last one
+of many rows starts after about rows x time of one start / 4: 500 rows at 50 ms each, some 6 s.
+
+The 40 s are the sum of two things the tests check apart: a lease never ends later than `lease_ms` after its
+renewal, by the clock of the database, and a row whose lease ended is claimed in the next round. The seconds
+measured on a machine depend on it, so no test asserts them.
 
 **Repeated events** (same `eventId`): delivery is at least once, and nothing is lost, because a takeover
 starts from the saved cursor, which only passes an event once it and all before it were answered or given up.
 After a death or a takeover, what is after the cursor is posted again: with an endpoint that answers, the
-posts in flight; with one that fails, everything published since the first unanswered event. A server that lost
-a row may still retry what it had already read for up to one round (25 s without the database). After an
-orderly stop, nothing is repeated unless a post took more than the 6 s of the hand off.
+posts in flight; with one that fails, everything published since the first unanswered event. After an orderly
+stop, nothing is repeated unless a post took more than the time of the hand off.
+
+Events a server had already read may still be retried by it for up to 10 s after an unsubscribe or a new
+secret made elsewhere (25 s when it has lost the database).
+
+**A refresh on a server that does not deliver moves the subscription there.** Posts in flight are repeated, the
+count of failures towards suspension starts again, and a second move within 5 minutes of a change of secret
+loses the grace of the old one.
 
 **Idle cost per server:** 6 rounds a minute, each one `SELECT` plus one `UPDATE` per network it holds rows in
-(each in its own short transaction); one more claim per row when there is one to take. No query per delivery
-while there are no events, and one primary key `SELECT` per read that finds some. One connection of the
-knowledge pool at a time, within the budget of ADR-075. No external call inside a transaction.
+(each in its own short transaction); one claim `UPDATE` per network with rows to take. A start reads the row,
+its lease and the configuration of the network, and looks at the lease once more. No query per delivery
+while there are no events, and one primary key `SELECT` per read that finds some. A row that cannot start
+costs one claim, one attempt and one release each time it is tried.
+
+**Pool** (ADR-075): the round uses one connection of the knowledge pool and each start under way one at a time,
+so at most 5 of its share (15 of the default budget of 30), and at most 4 of the networks pool while the
+configurations are read. A pool smaller than that only makes them wait. No external call inside a
+transaction.
 
 ### During a rolling update
 
@@ -3718,14 +3753,19 @@ The migration only adds nullable columns, and the previous release keeps working
 and its writes leave the new ones as they are. While both run, the old server delivers every subscription it
 restored, so events may be posted twice, as before. Its cursor writes and its `events/subscribe` do not move the
 lease: a secret or expiry changed there may be written over by the new owner, or go unnoticed by it, until the
-client refreshes on a new server, which it must do before the expiry anyway; and an unsubscribe on a new server
-may be undone by the old one saving its cursor. All of this ends when the last old server stops.
+client refreshes on a new server. An unsubscribe made on a new server may be undone by an old one saving its
+cursor, which inserts the row again. **That row stays after the update ends**, is taken by a new server and is
+delivered, for ever when it has no expiry: whoever unsubscribed during the update must unsubscribe again once it
+has ended. The rest ends when the last old server stops.
 
 ### Rejected
 
 - Connecting the nodes: the library deletes the row of a delivery taken elsewhere, and it needs distribution
   between servers that today share only the database.
 - A lease checked only by the periodic round: a change made elsewhere would be ignored for up to 10 s.
+- Starting inside the round (the first version of this decision): with enough rows a round outlasted the
+  deadline, which stopped everything it had started, every time.
+- Keeping the row of a delivery that cannot start: a failure of this server alone would keep the others away.
 - Telling the owner with `LISTEN/NOTIFY`: a second channel to keep alive for what the check before posting
   and the next round already do.
 - Stopping a delivery by raising in the store: several restarts in a row would end every delivery.
@@ -3733,6 +3773,9 @@ may be undone by the old one saving its cursor. All of this ends when the last o
 ### Consequences
 
 - The server that runs first takes every free subscription: they are not spread between servers.
+- A member removed or a network suspended or reactivated: the subscription starts again by itself from the saved
+  cursor, within 32 rounds, and posts the events of the time without access, filtered by the permissions of
+  now.
 - A subscription suspended for failures starts active on the server that takes it over, and the grace of an
   old secret does not survive a takeover (nor did it a restart).
 - After a crash, a single server waits for its own old lease (at most 40 s) before delivering again; a refresh
