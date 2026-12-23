@@ -34,13 +34,13 @@ The instance account creates the first network and leaves it with an administrat
 
 ### Dentro
 
-- [ ] Step 2: name and address. The address follows the name (lower case, no accents) until it is edited; says that it cannot be changed later. A taken address, also by a deleted network, is explained on the field.
-- [ ] Step 3, "Me, with another account": name, e-mail, password and acceptance of the terms. Creates the account, makes it administrator of the network, ends the instance session and enters the network with the new one.
-- [ ] Step 3, "Someone else": name and e-mail. Creates the invitation as administrator and shows step 4: sent by e-mail, or the link to copy when there is no mail or it failed, and the way to `/admin/networks`.
-- [ ] The e-mail of the instance account, or of any account with instance permissions, is refused in both ways with the reason.
-- [ ] Resume: with exactly one network, active, without members or open invitations, `/setup` opens step 3 for it. With a member or an open invitation the onboarding is over.
-- [ ] "Back" from step 2 to the checks; no way back once the network exists.
-- [ ] R-ids (next free prefix) in `docs/SPEC.md` and `docs/SPEC_INDEX.md`; texts in English with their Spanish translation.
+- [x] Step 2: name and address. The address follows the name (lower case, no accents) until it is edited; says that it cannot be changed later. A taken address, also by a deleted network, is explained on the field.
+- [x] Step 3, "Me, with another account": name, e-mail, password and acceptance of the terms. Creates the account, makes it administrator of the network, ends the instance session and enters the network with the new one.
+- [x] Step 3, "Someone else": name and e-mail. Creates the invitation as administrator and shows step 4: sent by e-mail, or the link to copy when there is no mail or it failed, and the way to `/admin/networks`.
+- [x] The e-mail of the instance account, or of any account with instance permissions, is refused in both ways with the reason.
+- [x] Resume: with exactly one network, active, without members or open invitations, `/setup` opens step 3 for it. With a member or an open invitation the onboarding is over.
+- [x] "Back" from step 2 to the checks; no way back once the network exists.
+- [x] R-ids (next free prefix) in `docs/SPEC.md` and `docs/SPEC_INDEX.md`; texts in English with their Spanish translation.
 
 ### Fuera
 
@@ -73,13 +73,13 @@ Proposed by the planner and not objected (correct if wrong):
 
 ## Criterios de aceptación
 
-- [ ] Creates the network with the derived and with an edited address; refuses a taken one — LiveView test.
-- [ ] "Me": the new account is administrator and the only member, the browser is signed in as it, and the old instance token no longer opens anything — controller test.
-- [ ] An existing e-mail, the instance e-mail in another letter case, a weak password and unaccepted terms are refused without leaving an account, a member or an open invitation — tests.
-- [ ] "Someone else": the invitation is for an administrator, and the link is shown when there is no mail and when sending fails — tests.
-- [ ] Leaving after step 2 and signing in again opens step 3 with no second network; two submissions at once create one network and one administrator — tests.
-- [ ] The endpoint that creates the administrator is refused to other accounts, and once the network has a member or an open invitation — tests.
-- [ ] The journey (sign in, checks, network, administrator, inside the network) passes in English and Spanish — test.
+- [x] Creates the network with the derived and with an edited address; refuses a taken one — LiveView test. Evidence: `network_step_test.exs` (ON11, ON12).
+- [x] "Me": the new account is administrator and the only member, the browser is signed in as it, and the old instance token no longer opens anything — controller test. Evidence: `administrator_test.exs` (ON15 Me).
+- [x] An existing e-mail, the instance e-mail in another letter case, a weak password and unaccepted terms are refused without leaving an account, a member or an open invitation — tests. Evidence: `administrator_test.exs` (ON15 refuses, ON17).
+- [x] "Someone else": the invitation is for an administrator, and the link is shown when there is no mail and when sending fails — tests. Evidence: `administrator_test.exs` (ON18).
+- [x] Leaving after step 2 and signing in again opens step 3 with no second network; two submissions at once create one network and one administrator — tests. Evidence: `network_step_test.exs` (ON13, ON11), `concurrency_test.exs` with real connections.
+- [x] The endpoint that creates the administrator is refused to other accounts, and once the network has a member or an open invitation — tests. Evidence: `administrator_test.exs` (ON16).
+- [x] The journey (sign in, checks, network, administrator, inside the network) passes in English and Spanish — test. Evidence: `journey_test.exs` (en, es).
 - [ ] A person compares the screens with the design, desktop and mobile — the PR, with screenshots.
 
 ## Verificación
