@@ -41,6 +41,25 @@ defmodule Tejente.Accounts.Users.Application.UserUseCasesTest do
     end
   end
 
+  describe "RegisterUser.check (ON15)" do
+    test "ON15 says what registering would refuse in the values, and writes nothing", %{deps: deps} do
+      assert :ok = RegisterUser.check(%{email: " Ana@Example.com ", password: "a long password"})
+      assert :ok = RegisterUser.check(%{email: "ana@example.com"})
+
+      assert {:error, {:invalid, Tejente.Accounts.Users.Domain.Email, _}} =
+               RegisterUser.check(%{email: "ana"})
+
+      assert {:error, {:invalid, Tejente.Accounts.Users.Domain.Password, :password_length}} =
+               RegisterUser.check(%{email: "ana@example.com", password: "short"})
+
+      assert {:error, {:invalid, Tejente.Accounts.Users.Domain.Password, :type}} =
+               RegisterUser.check(%{email: "ana@example.com", password: nil})
+
+      assert Tejente.EventBus.InMemory.published() == []
+      assert :ok = RegisterUser.run(Mothers.register_input(), deps)
+    end
+  end
+
   describe "LogIn / FindActorBySessionToken / LogOut (AUTH2)" do
     test "valid credentials give a token that resolves to a user actor", %{deps: deps} do
       user = Mothers.registered_user(["operator"], deps)
