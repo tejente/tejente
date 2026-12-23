@@ -20,6 +20,13 @@ ENV_FILE="$HOME_DIR/.env"
 ALL_OUTPUT="$WORK/all_output"
 : >"$ALL_OUTPUT"
 
+# waits until a background command got where the test wants it; long enough for a loaded machine
+wait_for() {
+  for _ in $(seq 600); do
+    [ ! -s "$1" ] || return 0
+    sleep 0.1
+  done
+}
 fresh() {
   rm -rf "${WORK:?}/opt"
   rm -f "${WORK:?}"/{calls,volumes,config_status,config_output,up_status,rpc_output,stall,holding}
@@ -477,7 +484,7 @@ for flavour in flock no-flock; do
     TEJENTE_ADMIN_EMAIL=owner@example.com TEJENTE_ADMIN_PASSWORD="$PASSWORD" OPENROUTER_API_KEY="$KEY" \
     "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install --unattended >>"$ALL_OUTPUT" 2>&1 &
   holder=$!
-  for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+  wait_for "$WORK/holding"
   rm -f "${WORK:?}/stall"
   unattended TEJENTE_LOCK_SECONDS=2
   check "a second install does not write beside the first" "$STATUS:$(written)" "1:"
@@ -526,6 +533,14 @@ printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
 check "config set asks for a secret" "$STATUS" 0
 check "and sets it" "$(compose_value OPENROUTER_API_KEY 2>/dev/null)" typed-on-tty-s3cret
 lacks "without echo" "$OUT" typed-on-tty-s3cret
+# on a loaded machine the answer may come before anything that follows the question
+cp "$WORK/bin/stty" "$WORK/stty.shim"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\n[ "$1" != -echo ] || sleep 1\nexec %s "$@"\n' "$(PATH=/usr/bin:/bin command -v stty)" >"$WORK/bin/stty"
+OUT="$(on_tty "$(printf '%s\t%s\n' "New value" typed-early-s3cret)" env -i PATH="$WORK/bin" HOME="$WORK" \
+  TEJENTE_HOME="$HOME_DIR" "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" config set OPENROUTER_API_KEY 2>&1)" || true
+lacks "  also when the answer comes as soon as the question is seen" "$OUT" typed-early-s3cret
+cp "$WORK/stty.shim" "$WORK/bin/stty"
 
 fresh
 STATUS=0
@@ -552,6 +567,723 @@ check "  and leaves no half-written file" "$(find "$HOME_DIR" -name '.env*' | wc
 
 fresh
 unattended
+
+# ── backup, restore, update and rollback (INS13-INS16) ──────────────────────────────────────────
+STATE_FILES="dump_status tar_status check_status restore_status vault_status pull_status up_status app_state image sql
+  restored_dump restored_vault.tar volumes"
+reset_state() {
+  local file
+  for file in $STATE_FILES; do rm -rf "${WORK:?}/$file"; done
+}
+installed() {
+  reset_state
+  fresh
+  unattended
+  : >"$WORK/calls"
+  rm -rf "${WORK:?}/vault"
+  mkdir -p "$WORK/vault/net"
+  echo sealed >"$WORK/vault/net/vault_abc.bin"
+  printf 'tejente-prod_pgdata\ntejente-prod_vault\n' >"$WORK/volumes"
+}
+backups() { find "$HOME_DIR/backups" -type f 2>/dev/null | sort; }
+the_backup() { backups | head -n 1; }
+call_line() { grep -n -- "$1" "$WORK/calls" | head -n 1 | cut -d: -f1; }
+app_state() { cat "$WORK/app_state" 2>/dev/null || echo running; }
+
+echo "== backup"
+installed
+run -- backup
+check "backup succeeds" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+file="$(the_backup)"
+check "one dated file" "$(backups | grep -cE '/tejente-backup-[0-9]{8}T[0-9]{6}Z\.tar$' || true)" 1
+check "  readable only by its owner" "$(stat -c %a "$file")" 600
+check "  in a private directory" "$(stat -c %a "$HOME_DIR/backups")" 700
+check "  with its five members" "$(tar -tf "$file" | LC_ALL=C sort | tr '\n' ' ')" \
+  "SHA256SUMS database.dump env manifest vault.tar "
+mkdir -p "$WORK/opened" && tar -xf "$file" -C "$WORK/opened"
+check "  .env as it is" "$(cmp -s "$WORK/opened/env" "$ENV_FILE" && echo same)" same
+contains "  the version it was made with" "$(cat "$WORK/opened/manifest")" "version=v9.8.7"
+contains "  the vault" "$(tar -tf "$WORK/opened/vault.tar")" "./net/vault_abc.bin"
+check "  and checksums that hold" "$(cd "$WORK/opened" && sha256sum --check --quiet SHA256SUMS && echo good)" good
+rm -rf "${WORK:?}/opened"
+contains "it says the file has the keys" "$OUT" "keys"
+contains "  and that a copy here dies with the server" "$OUT" "dies with"
+lacks "it says nothing of a bucket" "$OUT" bucket
+check "the application is stopped before the dump" \
+  "$([ "$(call_line ' stop app')" -lt "$(call_line pg_dump)" ] && echo yes)" yes
+contains "the copy is read back before it is good" "$(cat "$WORK/calls")" "--entrypoint pg_restore pgvector/pgvector:pg17 -f /dev/null"
+check "and the application runs again" "$(app_state)" running
+for name in POSTGRES_PASSWORD SECRET_KEY_BASE TEJENTE_VAULT_KEY; do
+  lacks "backup does not print $name" "$OUT" "$(secret_of "$name")"
+done
+
+installed
+mkdir -p "$WORK/elsewhere"
+run -- backup "$WORK/elsewhere"
+check "backup into a directory of one's choice" "$STATUS:$(find "$WORK/elsewhere" -name 'tejente-backup-*' | wc -l)" 0:1
+rm -rf "${WORK:?}/elsewhere"
+
+for failure in dump_status tar_status check_status; do
+  installed
+  echo 1 >"$WORK/$failure"
+  run -- backup
+  check "$failure: backup fails" "$STATUS" 1
+  check "  leaving no file, whole or partial" "$(find "$HOME_DIR/backups" -mindepth 1 | wc -l)" 0
+  check "  and the application running" "$(app_state)" running
+done
+
+installed
+echo stopped >"$WORK/app_state"
+run -- backup
+check "backup of a stopped installation" "$STATUS" 0
+check "  leaves the application stopped" "$(app_state)" stopped
+
+# Ctrl-C reaches the whole process group, as here: the copy in progress dies and the command cleans up
+installed
+: >"$WORK/stall_dump"
+rm -f "${WORK:?}/holding"
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
+  "$DEPLOY_DIR/tejente" backup >>"$ALL_OUTPUT" 2>&1 &
+interrupted=$!
+wait_for "$WORK/holding"
+kill -TERM -- "-$interrupted" 2>/dev/null || true
+STATUS=0
+wait "$interrupted" || STATUS=$?
+rm -f "${WORK:?}/stall_dump"
+check "an interrupted backup fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+check "  leaving no file behind" "$(find "$HOME_DIR/backups" -mindepth 1 | wc -l)" 0
+check "  and the application running" "$(app_state)" running
+
+installed
+printf "TEJENTE_VAULT_BACKEND=s3\n" >>"$ENV_FILE"
+run -- backup
+contains "with S3 it says the bucket is not in the backup" "$OUT" "bucket is NOT in this backup"
+
+echo "== restore"
+installed
+printf "TEJENTE_VAULT_BACKEND=s3\n" >>"$ENV_FILE"
+run -- backup
+cp "$ENV_FILE" "$WORK/backed.env"
+cp "$(the_backup)" "$WORK/good.tar"
+# a clean installation: its own secrets, and only the data of the first start
+installed
+own_password="$(secret_of POSTGRES_PASSWORD)"
+cp "$ENV_FILE" "$WORK/own.env"
+: >"$WORK/calls"
+run -- restore "$WORK/good.tar"
+check "without a terminal nor --yes it refuses" "$STATUS" 1
+contains "  naming the flag" "$OUT" "--yes"
+check "  and touches nothing" "$(cmp -s "$WORK/own.env" "$ENV_FILE" && echo same)$(grep -cE ' (stop|up)( |$)' "$WORK/calls" || true)" same0
+run -- restore --yes "$WORK/good.tar"
+check "restore with --yes succeeds" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  .env is that of the backup" "$(cmp -s "$WORK/backed.env" "$ENV_FILE" && echo same)" same
+check "  readable only by its owner" "$(stat -c %a "$ENV_FILE")" 600
+contains "  the database takes the password of the restored .env" "$(cat "$WORK/sql")" \
+  "ALTER ROLE postgres PASSWORD '$(secret_of POSTGRES_PASSWORD)'"
+check "  which is not the one the installation had" "$([ "$(secret_of POSTGRES_PASSWORD)" != "$own_password" ] && echo other)" other
+contains "  the role of the application exists before the data" "$(cat "$WORK/sql")" "CREATE ROLE tejente_app"
+contains "  and is granted" "$(cat "$WORK/sql")" "GRANT tejente_app TO postgres"
+check "  the dump is loaded" "$(cat "$WORK/restored_dump")" "PGDMP of the stand-in"
+contains "  and the vault" "$(tar -tf "$WORK/restored_vault.tar")" "./net/vault_abc.bin"
+check "  the application stops first and starts at the end" \
+  "$([ "$(call_line ' stop app')" -lt "$(call_line 'exec -T db pg_restore')" ] && app_state)" running
+contains "  it says the bucket is not in the backup" "$OUT" "bucket is NOT in this backup"
+lacks "  no password in the arguments of a program" "$(cat "$WORK/argv")" "$(secret_of POSTGRES_PASSWORD)"
+lacks "  nor in the output" "$OUT" "$(secret_of POSTGRES_PASSWORD)"
+check "  the .env it had is kept" "$(cmp -s "$WORK/own.env" "$ENV_FILE.before-restore" && echo same)" same
+check "  readable only by its owner" "$(stat -c %a "$ENV_FILE.before-restore")" 600
+run -- restore --yes "$WORK/good.tar"
+check "  and a second run does not overwrite it with the backup's" \
+  "$(cmp -s "$WORK/own.env" "$ENV_FILE.before-restore" && echo same)" same
+
+installed
+STATUS=0
+OUT="$(on_tty "$(printf '%s\t%s\n' 'Type yes' no)" env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" restore "$WORK/good.tar" 2>&1)" || STATUS=$?
+check "on a terminal, another answer than yes changes nothing" "$STATUS:$(grep -c ' stop ' "$WORK/calls" || true)" 1:0
+STATUS=0
+OUT="$(on_tty "$(printf '%s\t%s\n' 'Type yes' yes)" env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" restore "$WORK/good.tar" 2>&1)" || STATUS=$?
+check "and yes restores" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+
+# refused_file <name> <file> [message]: nothing is touched
+refused_file() {
+  installed
+  cp "$ENV_FILE" "$WORK/own.env"
+  run -- restore --yes "$2"
+  check "refused: $1" "$STATUS" 1
+  [ -z "${3:-}" ] || contains "  saying why" "$OUT" "$3"
+  check "  before touching anything" \
+    "$(cmp -s "$WORK/own.env" "$ENV_FILE" && echo same)$(grep -cE ' (stop|up|exec)( |$)' "$WORK/calls" || true)" same0
+}
+# rebuild <name>: packs $WORK/opened again, with checksums that hold
+rebuild() {
+  (cd "$WORK/opened" && sha256sum database.dump env manifest vault.tar >SHA256SUMS &&
+    tar -cf "$WORK/$1" manifest env database.dump vault.tar SHA256SUMS)
+}
+opened() {
+  rm -rf "${WORK:?}/opened"
+  mkdir -p "$WORK/opened"
+  tar -xf "$WORK/good.tar" -C "$WORK/opened"
+}
+refused_file "no such file" "$WORK/none.tar"
+echo "not a tar" >"$WORK/bad.tar"
+refused_file "not an archive" "$WORK/bad.tar"
+head -c 3000 "$WORK/good.tar" >"$WORK/bad.tar"
+refused_file "a truncated file" "$WORK/bad.tar"
+opened
+echo x >"$WORK/opened/extra"
+(cd "$WORK/opened" && tar -cf "$WORK/bad.tar" manifest env database.dump vault.tar SHA256SUMS extra)
+refused_file "a member that is not expected" "$WORK/bad.tar"
+opened
+(cd "$WORK/opened" && rm env && ln -s /etc/passwd env && tar -cf "$WORK/bad.tar" manifest env database.dump vault.tar SHA256SUMS)
+refused_file "a link among the members" "$WORK/bad.tar"
+opened
+echo changed >>"$WORK/opened/database.dump"
+(cd "$WORK/opened" && tar -cf "$WORK/bad.tar" manifest env database.dump vault.tar SHA256SUMS)
+refused_file "a member that does not match its checksum" "$WORK/bad.tar"
+opened
+mkdir -p "$WORK/evil" && ln -sfn /etc "$WORK/evil/link"
+tar -C "$WORK/evil" -cf "$WORK/opened/vault.tar" link
+rebuild bad.tar
+refused_file "a link inside the vault" "$WORK/bad.tar"
+opened
+echo x >"$WORK/outside"
+tar -C "$WORK/evil" -P -cf "$WORK/opened/vault.tar" ../outside 2>/dev/null
+rebuild bad.tar
+refused_file "a path out of the vault" "$WORK/bad.tar"
+opened
+printf "A='unclosed\n" >>"$WORK/opened/env"
+rebuild bad.tar
+refused_file "an .env compose would not read the same" "$WORK/bad.tar"
+opened
+sed -i 's/^version=.*/version=v10.0.0/' "$WORK/opened/manifest"
+rebuild bad.tar
+refused_file "a backup of a newer version than the installation" "$WORK/bad.tar" "v10.0.0"
+installed
+echo 1 >"$WORK/check_status"
+run -- restore --yes "$WORK/good.tar"
+check "a dump that cannot be read is refused" "$STATUS:$(grep -c ' stop ' "$WORK/calls" || true)" 1:0
+
+opened
+# shellcheck disable=SC2016  # literal text of an .env, which must never run
+printf '%s\n' 'EVIL=$(touch '"$WORK"'/evaluated)' >>"$WORK/opened/env"
+rebuild hostile.tar
+installed
+run -- restore --yes "$WORK/hostile.tar"
+check "the restored .env is never run as shell" "$STATUS:$([ -e "$WORK/evaluated" ] && echo evaluated)" 0:
+
+for failure in restore_status vault_status up_status; do
+  installed
+  echo 1 >"$WORK/$failure"
+  run -- restore --yes "$WORK/good.tar"
+  check "$failure: restore fails" "$STATUS" 1
+  [ "$failure" = up_status ] ||
+    contains "  saying the data is partly replaced and what to do" "$OUT" "run the same restore again"
+  [ "$failure" = up_status ] || check "  with the application left stopped" "$(app_state)" stopped
+done
+
+echo "== update"
+"$DEPLOY_DIR/release_assets.sh" v9.9.0 "$WORK/next"
+printf '\n# of v9.9.0\n' >>"$WORK/next/Caddyfile"
+(cd "$WORK/next" && sha256sum Caddyfile docker-compose.yml env.example install.sh tejente >SHA256SUMS)
+mkdir -p "$WORK/cmd"
+installed_with_command() {
+  installed
+  cp "$DEPLOY_DIR/tejente" "$WORK/cmd/tejente"
+  echo '# the installed one' >>"$WORK/cmd/tejente"
+  chmod 755 "$WORK/cmd/tejente"
+  : >"$WORK/calls"
+}
+upd() { run TEJENTE_BIN_DIR="$WORK/cmd" -- "$@"; }
+same() { cmp -s "$1" "$2" && echo same || echo differs; }
+
+installed_with_command
+upd update --from "$WORK/next"
+check "update succeeds" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+for file in docker-compose.yml Caddyfile env.example; do
+  check "  $file is of the new release" "$(same "$WORK/next/$file" "$HOME_DIR/$file")" same
+done
+check "  and the command" "$(same "$WORK/next/tejente" "$WORK/cmd/tejente")" same
+check "  still executable" "$(stat -c %a "$WORK/cmd/tejente")" 755
+check "  with a backup made first" "$(backups | wc -l)" 1
+check "  before the services are recreated" \
+  "$([ "$(call_line pg_dump)" -lt "$(call_line 'up --detach --wait')" ] && echo yes)" yes
+contains "  the image is fetched" "$(cat "$WORK/calls")" "docker pull ghcr.io/tejente/tejente:v9.9.0"
+check "  an unpinned .env stays unpinned" "$(grep -c "^TEJENTE_TAG=$" "$ENV_FILE")" 1
+check "  the previous files are kept" "$(same "$WORK/release/docker-compose.yml" "$HOME_DIR/previous/docker-compose.yml")" same
+
+# failed_update <name> <state file> <arguments>...: the previous version keeps running
+failed_update() {
+  local name="$1" file="$2"
+  installed_with_command
+  echo 1 >"$WORK/$file"
+  shift 2
+  upd "$@"
+  check "$name: update fails" "$STATUS" 1
+  check "  no file changed" "$(same "$WORK/release/docker-compose.yml" "$HOME_DIR/docker-compose.yml")" same
+  check "  the application running" "$(app_state)" running
+  check "  and no new version started" "$(grep -c 'force-recreate' "$WORK/calls" || true)" 0
+}
+failed_update "the backup fails" dump_status update --from "$WORK/next"
+failed_update "the vault cannot be copied" tar_status update --from "$WORK/next"
+failed_update "the image cannot be fetched" pull_status update --from "$WORK/next"
+
+installed_with_command
+upd update v9.7.0 --from "$WORK/next"
+check "a version that is not that of the files is refused" "$STATUS" 1
+"$DEPLOY_DIR/release_assets.sh" v9.8.0 "$WORK/older"
+upd update --from "$WORK/older"
+check "a downgrade is refused" "$STATUS:$(backups | wc -l)" 1:0
+contains "  saying so" "$OUT" "older"
+upd update --from "$WORK/release"
+check "the version that runs is left alone" "$STATUS:$(backups | wc -l)" 0:0
+cp -r "$WORK/next" "$WORK/tampered"
+echo '# x' >>"$WORK/tampered/tejente"
+upd update --from "$WORK/tampered"
+check "a file that does not match its checksum changes nothing" "$STATUS:$(backups | wc -l)" 1:0
+check "  the command included" "$(tail -n 1 "$WORK/cmd/tejente")" '# the installed one'
+rm -rf "${WORK:?}/tampered" "${WORK:?}/older"
+
+installed_with_command
+sed -i "s/^TEJENTE_TAG=$/TEJENTE_TAG='v9.8.7'/" "$ENV_FILE"
+upd update --from "$WORK/next"
+check "update of a pinned version" "$STATUS" 0
+check "  moves the pin" "$(grep '^TEJENTE_TAG=' "$ENV_FILE")" "TEJENTE_TAG='v9.9.0'"
+upd rollback
+check "  and rollback puts it back" "$STATUS:$(grep '^TEJENTE_TAG=' "$ENV_FILE")" "0:TEJENTE_TAG='v9.8.7'"
+
+installed_with_command
+echo 1 >"$WORK/up_status"
+upd update --from "$WORK/next"
+check "a new version that does not get healthy fails the update" "$STATUS" 1
+contains "  saying how to go back" "$OUT" "tejente rollback"
+lacks "  without claiming success" "$OUT" "Tejente is running"
+
+echo "== rollback"
+rm -f "${WORK:?}/up_status"
+echo ghcr.io/tejente/tejente:v9.9.0 >"$WORK/image"
+upd rollback v9.0.0
+check "a version further back is not a rollback" "$STATUS" 1
+contains "  it needs a restore" "$OUT" "tejente restore"
+: >"$WORK/calls"
+upd rollback
+check "rollback succeeds" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  with the previous files" "$(same "$WORK/release/docker-compose.yml" "$HOME_DIR/docker-compose.yml")" same
+check "  and Caddyfile" "$(same "$WORK/release/Caddyfile" "$HOME_DIR/Caddyfile")" same
+contains "  recreating the services" "$(cat "$WORK/calls")" "--force-recreate"
+lacks "  keeping the data" "$(cat "$WORK/calls")" "pg_restore"
+upd rollback
+check "a second rollback has nothing to go back to" "$STATUS" 1
+contains "  it needs a restore" "$OUT" "tejente restore"
+
+installed_with_command
+upd update --from "$WORK/next"
+echo 1 >"$WORK/up_status"
+upd rollback
+check "a rollback that does not get healthy fails" "$STATUS" 1
+contains "  naming the backup to restore" "$OUT" "tejente-backup-"
+reset_state
+
+# ── the review's findings: the switch window, broken pipes, how far back, a restore half way ────
+# injectable <tool>: the tool fails, or interrupts its caller, when its last argument is the one asked for:
+# <tool>_fail (once), <tool>_broken (always) and <tool>_signal
+injectable() {
+  local real
+  real="$(PATH=/usr/bin:/bin command -v "$1")"
+  cat >"$WORK/bin/$1" <<SHIM
+#!/bin/sh
+printf '%s\n' "$1 \$*" >>"$WORK/argv"
+eval "last=\\\${\$#}"
+asked() { [ -f "${WORK:?}/$1_\$1" ] && [ "\$(/bin/cat "${WORK:?}/$1_\$1")" = "\$last" ]; }
+! asked broken || exit 1
+if asked later; then [ ! -f "${WORK:?}/$1_done" ] || exit 1; : >"${WORK:?}/$1_done"; fi
+if asked fail; then /bin/mv "${WORK:?}/$1_fail" "${WORK:?}/$1_done"; exit 1; fi
+if asked signal; then /bin/mv "${WORK:?}/$1_signal" "${WORK:?}/$1_done"; kill -TERM \$PPID; fi
+exec "$real" "\$@"
+SHIM
+  chmod +x "$WORK/bin/$1"
+}
+injectable mv
+injectable cp
+INJECTED="mv_later mv_fail mv_broken mv_signal mv_done cp_fail cp_broken cp_signal cp_done slow_dump curl_status stall_up health reader_gone"
+disarm() {
+  local file
+  for file in $INJECTED; do rm -f "${WORK:?}/$file"; done
+}
+clean_slate() {
+  disarm
+  installed_with_command
+  cp "$ENV_FILE" "$WORK/own.env"
+  cp "$WORK/cmd/tejente" "$WORK/own.command"
+}
+leftovers() {
+  find "$HOME_DIR" "$WORK/cmd" -name '*.new' -o -name '*.old' -o -name '.update.*' -o -name '.restore.*' \
+    -o -name '.tejente-backup.*' | wc -l | tr -d ' '
+}
+old_files() {
+  local file
+  for file in docker-compose.yml Caddyfile env.example; do
+    cmp -s "$WORK/release/$file" "$HOME_DIR/$file" || { echo "$file changed"; return 0; }
+  done
+  cmp -s "$WORK/own.command" "$WORK/cmd/tejente" || { echo "command changed"; return 0; }
+  cmp -s "$WORK/own.env" "$ENV_FILE" || { echo ".env changed"; return 0; }
+  echo old
+}
+starts() { grep -c 'force-recreate' "$WORK/calls" || true; }
+
+echo "== 1: a failure or a signal while the files are switched"
+for injection in "cp_fail $WORK/cmd/tejente.new" "mv_fail $HOME_DIR/Caddyfile" "mv_fail $WORK/cmd/tejente" \
+  "mv_signal $HOME_DIR/docker-compose.yml" "mv_signal $WORK/cmd/tejente"; do
+  clean_slate
+  sed -i "s/^TEJENTE_TAG=$/TEJENTE_TAG='v9.8.7'/" "$ENV_FILE"
+  cp "$ENV_FILE" "$WORK/own.env"
+  echo "${injection#* }" >"$WORK/${injection%% *}"
+  upd update --from "$WORK/next"
+  name="${injection%% *} ${injection##*/}"
+  check "$name: the update fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+  check "  with the previous files, command and tag" "$(old_files)" old
+  check "  the previous version running" "$(app_state):$(starts)" running:0
+  check "  and nothing left behind" "$(leftovers)" 0
+  disarm
+  upd update --from "$WORK/next"
+  check "  and it can be repeated" "$STATUS:$(same "$WORK/next/Caddyfile" "$HOME_DIR/Caddyfile")" 0:same
+done
+
+# the compose is replaced, the next file fails, and putting the compose back fails too
+clean_slate
+echo "$HOME_DIR/docker-compose.yml" >"$WORK/mv_later"
+echo "$HOME_DIR/Caddyfile" >"$WORK/mv_broken"
+upd update --from "$WORK/next"
+check "when the previous files cannot be put back either, it fails" "$STATUS" 1
+contains "  saying that the application is stopped" "$OUT" "the application is stopped"
+contains "  and the command that gets out" "$OUT" \
+  "mv -f '$HOME_DIR/docker-compose.yml.old' '$HOME_DIR/docker-compose.yml'"
+check "  with the file it needs still there" \
+  "$(same "$WORK/release/docker-compose.yml" "$HOME_DIR/docker-compose.yml.old")" same
+check "  and the application not started on mixed files" "$(app_state):$(starts)" stopped:0
+disarm
+
+for injection in "mv_fail $HOME_DIR/Caddyfile" "mv_signal $HOME_DIR/Caddyfile"; do
+  clean_slate
+  upd update --from "$WORK/next"
+  echo "${injection#* }" >"$WORK/${injection%% *}"
+  upd rollback
+  check "rollback, ${injection%% *}: fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+  check "  leaving the newer files" \
+    "$(same "$WORK/next/docker-compose.yml" "$HOME_DIR/docker-compose.yml"):$(same "$WORK/next/Caddyfile" "$HOME_DIR/Caddyfile")" same:same
+  check "  and nothing behind" "$(leftovers)" 0
+  disarm
+  upd rollback
+  check "  and repeating it works" "$STATUS:$(same "$WORK/release/Caddyfile" "$HOME_DIR/Caddyfile")" 0:same
+done
+
+clean_slate
+: >"$WORK/stall_up"
+rm -f "${WORK:?}/holding"
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" TEJENTE_BIN_DIR="$WORK/cmd" "$(command -v setsid)" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" update --from "$WORK/next" >"$WORK/interrupted" 2>&1 </dev/null &
+updater=$!
+wait_for "$WORK/holding"
+rm -f "${WORK:?}/stall_up"
+kill -TERM -- "-$updater" 2>/dev/null || true
+wait "$updater" 2>/dev/null || true
+contains "a signal while the new version starts: says how to go on" "$(cat "$WORK/interrupted")" "sudo tejente start"
+contains "  and how to go back" "$(cat "$WORK/interrupted")" "sudo tejente rollback"
+check "  with the services told to start" "$(app_state)" running
+check "  keeping the new files, with nothing left behind" \
+  "$(same "$WORK/next/Caddyfile" "$HOME_DIR/Caddyfile"):$(leftovers)" same:0
+
+clean_slate
+upd update --from "$WORK/next"
+cp "$HOME_DIR/previous/version" "$WORK/own.state"
+"$DEPLOY_DIR/release_assets.sh" v9.9.1 "$WORK/fix"
+echo "$HOME_DIR/previous.old" >"$WORK/cp_fail"
+upd update --from "$WORK/fix"
+check "what to go back to cannot be copied: the update fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+check "  and it stays as it was" "$(same "$WORK/own.state" "$HOME_DIR/previous/version")" same
+check "  with nothing left behind" "$(leftovers)" 0
+disarm
+
+echo "== 2: a reader that goes away"
+clean_slate
+: >"$WORK/slow_dump"
+rm -f "${WORK:?}/reader_gone"
+STATUS=0
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" TEJENTE_BIN_DIR="$WORK/cmd" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" update --from "$WORK/next" 2>&1 </dev/null | {
+    head -n 2 >/dev/null
+    exec <&-
+    echo gone >"$WORK/reader_gone"
+  } ||
+  STATUS=${PIPESTATUS[0]}
+check "update into head -n 2 does not succeed" "$([ "$STATUS" != 0 ] && echo failed)" failed
+check "  the application runs" "$(app_state)" running
+check "  and no temporary with a copy of .env stays" "$(leftovers)" 0
+disarm
+
+echo "== 3: how far back"
+"$DEPLOY_DIR/release_assets.sh" v9.9.2 "$WORK/far"
+clean_slate
+upd update --from "$WORK/next"
+contains "the update says where it went" "$(cat "$HOME_DIR/previous/version")" "to=v9.9.0"
+sed -i "s/^TEJENTE_TAG=$/TEJENTE_TAG='v9.9.5'/" "$ENV_FILE"
+cp "$HOME_DIR/docker-compose.yml" "$WORK/own.compose"
+: >"$WORK/calls"
+upd rollback
+check "set to another version since: rollback is refused" "$STATUS:$(starts)" 1:0
+contains "  it needs a restore" "$OUT" "tejente restore"
+check "  and nothing changes" "$(same "$WORK/own.compose" "$HOME_DIR/docker-compose.yml")" same
+sed -i "s/^TEJENTE_TAG=.*/TEJENTE_TAG=/" "$ENV_FILE"
+echo ghcr.io/tejente/tejente:v9.9.5 >"$WORK/image"
+upd rollback
+check "running another version: rollback is refused" "$STATUS" 1
+
+clean_slate
+upd update --from "$WORK/far"
+check "an update that skips releases goes on" "$STATUS" 0
+contains "  warning before it starts" "${OUT%%Stopping the application*}" "skips releases"
+lacks "  without offering a rollback" "$OUT" "tejente rollback' goes back"
+saved="$(the_backup)"
+: >"$WORK/calls"
+cp "$HOME_DIR/docker-compose.yml" "$WORK/own.compose"
+upd rollback
+check "  and rollback changes nothing" "$STATUS:$(starts):$(same "$WORK/own.compose" "$HOME_DIR/docker-compose.yml")" 1:0:same
+contains "  naming both versions" "$OUT" "from v9.8.7 to v9.9.2"
+contains "  the backup" "$OUT" "$saved"
+contains "  and how to restore it" "$OUT" "--version v9.8.7"
+contains "  with this command" "$OUT" "sh ./tejente restore"
+clean_slate
+echo 1 >"$WORK/up_status"
+upd update --from "$WORK/far"
+lacks "a failed update that skipped releases offers no rollback" "$OUT" "sudo tejente rollback"
+contains "  but the restore" "$OUT" "tejente restore"
+
+echo "== 4: a second update after an unhealthy one"
+"$DEPLOY_DIR/release_assets.sh" v9.9.1 "$WORK/fix"
+clean_slate
+echo 1 >"$WORK/up_status"
+upd update --from "$WORK/next"
+first_backup="$(the_backup)"
+echo ghcr.io/tejente/tejente:v9.9.0 >"$WORK/image"
+rm -f "${WORK:?}/up_status"
+upd update --from "$WORK/fix"
+check "the second update succeeds" "$STATUS" 0
+kept="$(cat "$HOME_DIR/previous/version")"
+contains "  keeping the version to go back to" "$kept" "version=v9.8.7"
+contains "  and its backup" "$kept" "backup=$first_backup"
+contains "  now towards the new target" "$kept" "to=v9.9.1"
+check "  with its files" "$(same "$WORK/release/Caddyfile" "$HOME_DIR/previous/Caddyfile")" same
+contains "  and the distance is measured from the kept one" "$OUT" "from v9.8.7 to v9.9.1 skips releases"
+
+clean_slate
+echo 1 >"$WORK/up_status"
+upd update --from "$WORK/next"
+rm -f "${WORK:?}/up_status"
+echo ghcr.io/tejente/tejente:v9.9.0 >"$WORK/image"
+contains "an unhealthy update is marked" "$(cat "$HOME_DIR/previous/version")" "pending=yes"
+upd restart
+contains "  and a restart that gets it healthy clears the mark" "$(cat "$HOME_DIR/previous/version")" "pending=no"
+upd update --from "$WORK/fix"
+contains "  so the next update keeps that one" "$(cat "$HOME_DIR/previous/version")" "version=v9.9.0"
+
+echo "== 5: a restore checks and says what it left"
+installed
+echo 1 >"$WORK/config_status"
+cp "$ENV_FILE" "$WORK/own.env"
+run -- restore --yes "$WORK/good.tar"
+check "an .env compose does not read is refused" "$STATUS" 1
+check "  before anything is replaced" "$(same "$WORK/own.env" "$ENV_FILE"):$(grep -c ' stop ' "$WORK/calls" || true)" same:0
+rm -f "${WORK:?}/config_status"
+installed
+echo 1 >"$WORK/up_status"
+run -- restore --yes "$WORK/good.tar"
+contains "when only the start fails, the data is said restored" "$OUT" "the data of the backup is restored"
+lacks "  not that it must be restored again" "$OUT" "run the same restore again"
+installed
+echo 1 >"$WORK/restore_status"
+run -- restore --yes "$WORK/good.tar"
+contains "a database that does not load: what was replaced" "$OUT" "stored files are untouched"
+contains "  and where the .env it had is" "$OUT" "$ENV_FILE.before-restore"
+
+echo "== 6 and 7: what a restore that stops leaves"
+installed
+mkdir -p "$HOME_DIR/previous" && echo version=v9.0.0 >"$HOME_DIR/previous/version"
+echo 1 >"$WORK/restore_status"
+run -- restore --yes "$WORK/good.tar"
+check "6: there is no rollback to the data that was replaced" "$([ -e "$HOME_DIR/previous" ] && echo there)" ""
+installed
+echo "an .env of before" >"$ENV_FILE.before-restore"
+cp "$ENV_FILE" "$WORK/own.env"
+run -- restore --yes "$WORK/good.tar"
+check "7: an earlier .env.before-restore is not overwritten" "$(cat "$ENV_FILE.before-restore")" "an .env of before"
+check "  and the one it had is kept beside it" "$(same "$WORK/own.env" "$ENV_FILE.before-restore.2")" same
+check "  readable only by its owner" "$(stat -c %a "$ENV_FILE.before-restore.2")" 600
+
+echo "== 8: an application in a crash loop"
+installed
+echo restarting >"$WORK/app_state"
+run -- backup
+check "backup stops an app that is restarting" "$STATUS:$(grep -c ' stop app' "$WORK/calls" || true)" 0:1
+contains "  and starts it again" "$(cat "$WORK/calls")" "start app"
+
+echo "== 9: one at a time"
+installed
+: >"$WORK/stall_dump"
+rm -f "${WORK:?}/holding"
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
+  "$DEPLOY_DIR/tejente" backup >>"$ALL_OUTPUT" 2>&1 &
+holder=$!
+wait_for "$WORK/holding"
+rm -f "${WORK:?}/stall_dump"
+for arguments in start stop restart "config restart"; do
+  : >"$WORK/calls"
+  # shellcheck disable=SC2086
+  run TEJENTE_LOCK_SECONDS=1 -- $arguments
+  check "$arguments waits for a backup" "$STATUS:$(grep -cE ' (up|stop)( |$)' "$WORK/calls" || true)" 1:0
+  contains "  saying what may hold it" "$OUT" "backup"
+done
+kill -TERM -- "-$holder" 2>/dev/null || true
+wait "$holder" 2>/dev/null || true
+run -- start
+check "and start works once it ends" "$STATUS" 0
+
+echo "== 10: checksums one by one"
+opened
+echo changed >>"$WORK/opened/database.dump"
+sed -i 's/^[0-9a-f]*  database.dump$/nothash  database.dump/' "$WORK/opened/SHA256SUMS"
+(cd "$WORK/opened" && tar -cf "$WORK/bad.tar" manifest env database.dump vault.tar SHA256SUMS)
+refused_file "a checksum line sha256sum would skip" "$WORK/bad.tar"
+
+echo "== 11: update from the releases of the repository"
+cat >"$WORK/bin/curl" <<CURL
+#!/bin/sh
+printf '%s\n' "curl \$*" >>"$WORK/argv"
+printf '%s\n' "curl \$*" >>"$WORK/calls"
+[ ! -f "$WORK/curl_status" ] || exit 22
+out="" url=""
+while [ \$# -gt 0 ]; do
+  case "\$1" in
+    -o) out="\$2"; shift ;;
+    https://*) url="\$1" ;;
+  esac
+  shift
+done
+case "\$url" in
+  */releases/latest) printf '%s' "\${url%/latest}/tag/v9.9.0" ;;
+  */releases/download/v9.9.0/*) /bin/cp "$WORK/published/\${url##*/}" "\$out" ;;
+  *) exit 22 ;;
+esac
+CURL
+chmod +x "$WORK/bin/curl"
+published() { rm -rf "${WORK:?}/published"; cp -r "$WORK/next" "$WORK/published"; }
+for arguments in update "update v9.9.0"; do
+  clean_slate
+  published
+  # shellcheck disable=SC2086
+  upd $arguments
+  check "$arguments downloads and updates" "$STATUS:$(same "$WORK/next/Caddyfile" "$HOME_DIR/Caddyfile")" 0:same
+  contains "  from the release" "$(cat "$WORK/calls")" "/releases/download/v9.9.0/tejente"
+  contains "  over https only" "$(grep curl "$WORK/calls" | head -n 1)" "--proto =https"
+done
+clean_slate
+published
+echo '# x' >>"$WORK/published/Caddyfile"
+upd update
+check "a tampered download changes nothing" "$STATUS:$(old_files):$(backups | wc -l)" 1:old:0
+clean_slate
+published
+: >"$WORK/curl_status"
+upd update v9.9.0
+check "a failed download changes nothing" "$STATUS:$(old_files):$(backups | wc -l)" 1:old:0
+contains "  saying so" "$OUT" "cannot download"
+echo "== 12: the second review"
+# a signal while the application is started again at the end of a backup
+installed
+: >"$WORK/stall_up"
+rm -f "${WORK:?}/holding"
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
+  "$DEPLOY_DIR/tejente" backup >"$WORK/interrupted" 2>&1 </dev/null &
+backing=$!
+wait_for "$WORK/holding"
+rm -f "${WORK:?}/stall_up"
+kill -TERM -- "-$backing" 2>/dev/null || true
+wait "$backing" 2>/dev/null || true
+check "a signal while a backup starts the application again: it runs" "$(app_state)" running
+contains "  and it says it is starting it" "$(cat "$WORK/interrupted")" "Starting the application again"
+
+# an update that got healthy only after the wait had ended
+for health in healthy starting; do
+  clean_slate
+  echo 1 >"$WORK/up_status"
+  upd update --from "$WORK/next"
+  rm -f "${WORK:?}/up_status"
+  echo ghcr.io/tejente/tejente:v9.9.0 >"$WORK/image"
+  echo running >"$WORK/app_state"
+  echo "$health" >"$WORK/health"
+  upd update --from "$WORK/fix"
+  kept=v9.9.0
+  [ "$health" = healthy ] || kept=v9.8.7
+  contains "the version is $health when the next update starts: it keeps $kept" \
+    "$(cat "$HOME_DIR/previous/version")" "version=$kept"
+  disarm
+done
+
+clean_slate
+echo 1 >"$WORK/up_status"
+upd update --from "$WORK/far"
+contains "a skipped update that fails: first, what loses nothing" "$OUT" "nothing is lost"
+lacks "  before the restore" "${OUT%%nothing is lost*}" "To go back to"
+contains "  which says to copy the files out first" "$OUT" "$ENV_FILE"
+contains "  and what to do with one server" "$OUT" "only one server"
+disarm
+
+installed
+cp "$ENV_FILE" "$WORK/own.env"
+echo "$ENV_FILE.new" >"$WORK/cp_signal"
+run -- restore --yes "$WORK/good.tar"
+check "a signal while restore writes the .env leaves no copy of it" \
+  "$([ "$STATUS" != 0 ] && echo failed):$([ -e "$ENV_FILE.new" ] && echo there)" failed:
+disarm
+clean_slate
+echo "$HOME_DIR/previous.new/env.example" >"$WORK/cp_signal"
+upd update --from "$WORK/next"
+check "a signal while the previous files are kept leaves nothing" \
+  "$([ "$STATUS" != 0 ] && echo failed):$(leftovers)" failed:0
+disarm
+
+echo "== 13: two backups in the same second"
+installed_with_command
+cp "$WORK/bin/date" "$WORK/date.shim"
+printf '#!/bin/sh\nexec %s -d @1767225600 "$@"\n' "$(PATH=/usr/bin:/bin command -v date)" >"$WORK/bin/date"
+stamp="$HOME_DIR/backups/tejente-backup-20260101T000000Z"
+run -- backup
+check "the first has the usual name" "$STATUS:$([ -f "$stamp.tar" ] && echo there)" 0:there
+first="$(cksum <"$stamp.tar")"
+run -- backup
+check "a second one in the same second succeeds, with a number" \
+  "$STATUS:$([ -f "$stamp-2.tar" ] && echo there)" 0:there
+contains "  and says its name" "$OUT" "$stamp-2.tar"
+check "  without touching the first" "$(cksum <"$stamp.tar")" "$first"
+check "  private as the others" "$(stat -c %a "$stamp-2.tar")" 600
+run -- restore --yes "$stamp-2.tar"
+check "  and it restores" "$STATUS" 0
+upd update --from "$WORK/next"
+check "an update in that second goes on" "$STATUS" 0
+contains "  and records the name of its backup" "$(cat "$HOME_DIR/previous/version")" "backup=$stamp-3.tar"
+cp "$WORK/date.shim" "$WORK/bin/date"
+
+rm -f "${WORK:?}/bin/curl"
+disarm
+reset_state
+
+run -- help
+for word in backup restore update rollback; do contains "help names $word" "$OUT" "tejente $word"; done
 
 echo "== no secret in output or process arguments"
 argv="$(cat "$WORK/argv" 2>/dev/null || true)"

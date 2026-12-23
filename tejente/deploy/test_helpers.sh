@@ -20,7 +20,7 @@ tool_path() {
   local bin="$1" tool real
   mkdir -p "$bin"
   for tool in awk base64 cat chmod cmp cp cut date dirname env find flock grep head id install ln ls mkdir mktemp mv od \
-    readlink rm rmdir sed sh sha256sum sleep sort stat stty tail tee touch tr uname wc df; do
+    readlink rm rmdir sed sh sha256sum sleep sort stat stty tail tar tee touch tr uname wc df grep uniq; do
     # only the tools of the system: a wrapper found on the PATH of the test could call the shim back
     real="$(PATH=/usr/bin:/bin command -v "$tool")" || continue
     printf '#!/bin/sh\nprintf "%%s\\n" "%s $*" >>"%s"\nexec "%s" "$@"\n' "$tool" "$bin/../argv" "$real" >"$bin/$tool"
@@ -30,7 +30,10 @@ tool_path() {
 
 # A stand-in for `docker`, in <directory>/docker, that records each call and its environment.
 # Its behaviour comes from files of <state>: engine, compose_version, volumes, config_status, config_output,
-# up_status, rpc_output, daemon_status. While the file stall exists, `docker volume` writes its process id to
+# up_status, rpc_output, daemon_status, and for backup, restore and update: image (the one the application
+# container runs), app_state (stopped when it is), vault/ (the files of the volume), dump_status, tar_status,
+# check_status, restore_status, vault_status and pull_status. A restore leaves what it was given in sql,
+# restored_dump and restored_vault.tar. While the file stall exists, `docker volume` writes its process id to
 # holding and does not return: an installer stays inside its lock. A stand-in for docker is run by every shell,
 # unlike one for a tool that busybox ash has built in.
 docker_stub() {
@@ -48,6 +51,19 @@ case "$1" in
     get volumes ''
     exit 0
     ;;
+  inspect)
+    case "$*" in
+      *Health*) get health ''; echo ;;
+      *) get image ghcr.io/tejente/tejente:v9.8.7; echo ;;
+    esac
+    exit 0
+    ;;
+  pull) exit "$(get pull_status 0)" ;;
+  run)
+    # the dump is read whole, on its own
+    cat >/dev/null
+    exit "$(get check_status 0)"
+    ;;
   compose)
     shift
     env >"$state/compose_env"
@@ -60,9 +76,61 @@ case "$1" in
     case "$1" in
       version) get compose_version 2.40.0; echo ;;
       config) get config_output ''; exit "$(get config_status 0)" ;;
-      up) exit "$(get up_status 0)" ;;
-      exec) get rpc_output TEJENTE_ADMIN_OK; echo ;;
-      ps) echo 'NAME STATUS' ;;
+      up)
+        # `up ... db` starts the database alone, which up_status does not touch
+        case " $* " in *" db ") exit 0 ;; esac
+        [ ! -f "$state/stall_up" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
+        status="$(get up_status 0)"
+        [ "$status" != 0 ] || echo running >"$state/app_state"
+        exit "$status"
+        ;;
+      stop) echo stopped >"$state/app_state" ;;
+      exec)
+        case " $* " in
+          *" pg_dump "*)
+            [ ! -f "$state/stall_dump" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
+            # until the reader of the output has gone
+            if [ -f "$state/slow_dump" ]; then
+              waited=0
+              while [ ! -f "$state/reader_gone" ] && [ "$waited" -lt 600 ]; do sleep 0.1; waited=$((waited + 1)); done
+            fi
+            printf 'PGDMP of the stand-in\n'
+            exit "$(get dump_status 0)"
+            ;;
+          *" pg_restore "*)
+            cat >"$state/restored_dump"
+            exit "$(get restore_status 0)"
+            ;;
+          *" psql "*) cat >>"$state/sql" ;;
+          *) get rpc_output TEJENTE_ADMIN_OK; echo ;;
+        esac
+        ;;
+      run)
+        case " $* " in
+          *" -cf - "*)
+            mkdir -p "$state/vault"
+            /bin/tar -C "$state/vault" -cf - .
+            exit "$(get tar_status 0)"
+            ;;
+          *)
+            cat >"$state/restored_vault.tar"
+            exit "$(get vault_status 0)"
+            ;;
+        esac
+        ;;
+      ps)
+        case " $* " in
+          *" -q "*)
+            case " $* " in
+              *" running "*" app "*) [ "$(get app_state running)" != running ] || echo app-container ;;
+              *" restarting "*" app "*) [ "$(get app_state running)" != restarting ] || echo app-container ;;
+              *" restarting "*) ;;
+              *) echo app-container ;;
+            esac
+            ;;
+          *) echo 'NAME STATUS' ;;
+        esac
+        ;;
     esac
     ;;
 esac

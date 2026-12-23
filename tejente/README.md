@@ -109,7 +109,8 @@ Sign in at `https://your-domain/log-in` with the administrator account. That ope
 the installation, creates the first network and names its administrator with **their everyday e-mail**.
 
 Running the installer or `tejente install` again never overwrites `.env`, and asks for no memory, disk or ports
-of a server that is already installed. The installer does not update an installation.
+of a server that is already installed. The installer does not update an installation:
+[`tejente update`](#update-and-roll-back) does.
 
 ### The manual way: download, read, run
 
@@ -142,6 +143,10 @@ Run it with `sudo`:
 | `tejente start`, `stop`, `status` | The services |
 | `tejente logs [-f] [app\|db\|caddy]` | The last lines of a log (`app` by default). Read them before sharing them: they may hold personal data |
 | `tejente admin <e-mail>` | Makes an account that already exists an administrator of the instance. Use one that belongs to no network |
+| `tejente backup [directory]` | [Backs up](#back-up) the database, the stored files and `.env` in one file |
+| `tejente restore [--yes] <file>` | [Restores](#restore) a backup, replacing the data of the installation |
+| `tejente update [vX.Y.Z]` | [Updates](#update-and-roll-back), with a backup first |
+| `tejente rollback` | [Undoes](#update-and-roll-back) the last update, unless it skipped releases |
 
 `config set` refuses to change `TEJENTE_VAULT_KEY`, `TEJENTE_EMBEDDING_MODEL`, `TEJENTE_EMBEDDING_DIMENSIONS`,
 `SECRET_KEY_BASE`, `EVENT_SECRET_KEY` and `POSTGRES_PASSWORD`: the stored data depends on the values of the first
@@ -170,18 +175,121 @@ writing secrets on a command line, and run `sh install.sh --unattended`.
 ### Data, updates and the compose by hand
 
 - **Data:** the volumes `pgdata` (database), `vault` (encrypted originals) and `caddy_data` (certificates) of the
-  project `tejente-prod`. `docker compose down` keeps them; `docker compose down -v` deletes them. See
-  [Backups](#backups).
-- **Update and roll back:** back up, then `sudo tejente config set TEJENTE_TAG vX.Y.Z` and `sudo tejente restart`.
-  The start migrates.
+  project `tejente-prod`. `docker compose down` keeps them; `docker compose down -v` deletes them.
 - **Without the installer:** `deploy/` has `docker-compose.yml` (application, PostgreSQL with pgvector and Caddy),
   `Caddyfile` and `.env.example`. Copy `.env.example` to `.env`, `chmod 600 .env`, fill it in (the file says how to
   generate each value) and run `docker compose up -d --wait`. In a checkout set `TEJENTE_TAG`, or build the image:
   `docker build -t tejente:local ..`, with `TEJENTE_IMAGE=tejente` and `TEJENTE_TAG=local`.
 - **Tests of these files:** `deploy/tejente_test.sh` and `deploy/install_test.sh` (with stand-ins, nothing is
   installed), `deploy/smoke.sh` (starts the compose from scratch; with ports 80 and 443 taken, set
-  `SMOKE_HTTP_PORT` and `SMOKE_HTTPS_PORT`) and `deploy/install_e2e.sh` (the unattended installation on a clean
-  server, a privileged container with its own Docker). CI runs them all.
+  `SMOKE_HTTP_PORT` and `SMOKE_HTTPS_PORT`), `deploy/install_e2e.sh` (the unattended installation on a clean
+  server, a privileged container with its own Docker) and `deploy/recovery_e2e.sh` (on another one: backup, update,
+  rollback, destroy and restore, with data). CI runs them all.
+
+### Back up
+
+```bash
+sudo tejente backup                 # into /opt/tejente/backups
+sudo tejente backup /mnt/backups    # or wherever you want
+```
+
+It writes one file, `tejente-backup-<date in UTC>.tar` (with `-2`, `-3`… before `.tar` when there is already one of
+that second), readable only by root, with the database, the stored files, `.env` and the version they were made with. **The application is stopped while it is copied** and started again at
+the end, also when the backup fails: the database and the files would not match otherwise.
+
+- **The file contains the keys** (`TEJENTE_VAULT_KEY`, the database password, the API keys): whoever has it can read
+  everything stored. Treat it as you would the server.
+- **A copy on the same server dies with it.** Copy each backup to another machine, for example
+  `scp root@your-server:/opt/tejente/backups/tejente-backup-….tar .`. Nothing schedules, rotates or sends backups.
+- It needs free room for about twice the size of the database and the files. Without it the command fails and leaves
+  no file.
+- Caddy's certificates are not in it: they are asked for again.
+- **With `TEJENTE_VAULT_BACKEND=s3` the bucket is not in it.** The files are in the bucket and their keys in the
+  database: back up the bucket too. A document retired after the backup may be gone from the bucket by the time you
+  restore.
+
+### Restore
+
+On a clean server, [install](#install-on-a-server) the version of the backup or a later one (any answers will do:
+the backup brings its `.env`), copy the file to it and run:
+
+```bash
+sudo tejente restore tejente-backup-….tar
+```
+
+The file is checked whole before anything is touched. Then it says that the database, the stored files and `.env`
+of this installation will be replaced, and asks you to type `yes`. Without a terminal it refuses; `--yes` answers for
+you (`sudo tejente restore --yes <file>`), so use it only when you are sure of the server you are on.
+
+- The restored `.env` is that of the backup, with its domain, secrets and database password. If this server has
+  another domain: `sudo tejente config set TEJENTE_PUBLIC_URL https://new.example.com` and `sudo tejente restart`.
+  The one the installation had is kept in `/opt/tejente/.env.before-restore`.
+- It refuses to run a version older than the one of the backup, which could not read its database.
+- If it stops half way, it says what was replaced. The application stays stopped: correct what failed and run the
+  same command again, which starts over from the file. If only the services fail to start, the data is already
+  restored: see `tejente logs` and run `sudo tejente start`.
+- An earlier `.env.before-restore` is never overwritten: the next copy is `.env.before-restore.2`.
+- With S3, restoring points to the same bucket as the old installation. Do not run both at once: each removes from
+  the bucket what it has retired.
+
+### Update and roll back
+
+```bash
+sudo tejente update            # the latest release
+sudo tejente update v1.4.0     # or a given one
+```
+
+It downloads the release and verifies its checksums, fetches the new image, **makes a backup** and only then puts
+the new files and command in place and starts them (the start migrates the database). If anything before the new
+version starts fails or is interrupted, the backup included, the previous version keeps running with its files. It
+refuses an older version, and a version that is not a release (`latest`, a local build). A `TEJENTE_TAG` set in
+`.env` is moved to the new version. `--from <directory>` takes the files of a release from disk.
+
+**Update one release at a time to be able to roll back.** When the new version is not the next patch, minor or
+major of yours (from `v1.2.3`: `v1.2.4`, `v1.3.0` or `v2.0.0`), `update` warns that it skips releases, and going
+back needs a restore. It only looks at the numbers: from `v1.0.0` to `v1.1.0` it cannot know that `v1.0.1` was also
+published.
+
+```bash
+sudo tejente rollback          # the version before the last update
+```
+
+It puts back the previous files and version and **keeps the data**, what was written since the update included: the
+database only grows within a release, so the previous version still runs on it. It goes back one update, once, also
+when the new version never started. If you update again before a new version gets healthy, it still goes back to the
+last one that worked. It changes nothing, and tells you how to restore, when the update skipped releases or the
+version was changed since.
+
+To go back then, or further, restore a backup on a clean server. Copy to it the backup (`update` writes one in
+`/opt/tejente/backups` before each update) and `/usr/local/bin/tejente`, install the old version there and restore
+with the copied command, which the old release may not have:
+
+```bash
+curl -fsSL https://github.com/tejente/tejente/releases/download/vX.Y.Z/install.sh | sudo sh -s -- --version vX.Y.Z
+sudo sh ./tejente restore tejente-backup-….tar
+```
+
+What was written after that backup is lost. If `update` says the new version did not get healthy, first see
+`sudo tejente logs`: a cause such as a port in use or the network can be corrected and followed by
+`sudo tejente start`, with nothing lost.
+
+**With only one server,** it has to be made clean before installing the old version, which deletes its database,
+stored files and certificates. First copy the backup, `/opt/tejente/.env` and `/usr/local/bin/tejente` to another
+machine and check that they arrived. Then delete the volumes, as in
+[Data, updates and the compose by hand](#data-updates-and-the-compose-by-hand), and set the `.env` aside, since the
+installer leaves an installation that has one as it is:
+
+```bash
+cd /opt/tejente
+sudo docker compose down -v
+sudo mv .env .env.old
+```
+
+Then install the old version and restore as above.
+
+An installation made before these commands existed gets them from the new command itself: download `tejente` and
+`SHA256SUMS` of the release, check them (`sha256sum --check --ignore-missing SHA256SUMS`) and run
+`sudo sh tejente update`.
 
 ## Deploy on Coolify
 
@@ -204,6 +312,8 @@ The image is built from the `Dockerfile` of this directory; `bin/start` migrates
 MCP `whoami` response show them next to the version.
 
 ### Backups
+
+An installation with `install.sh` has [`tejente backup`](#back-up). Elsewhere, do it by hand.
 
 With `TEJENTE_VAULT_BACKEND=s3` the originals are in the bucket and their keys in the database: back up both
 (the bucket by the means of its provider or yours) together with `TEJENTE_VAULT_KEY`. A server with its files
