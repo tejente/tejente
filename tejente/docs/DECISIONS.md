@@ -3640,6 +3640,8 @@ the lock (an external call while locks are held).
 ### Consequences
 
 - A failure leaves no record, so repeating the call, with the same `requestId`, is the whole recovery.
+- A vault says it cannot give bytes with `VaultReadError` (domain), disk and S3 alike, so a use case never takes
+  another error for it. The disk vault answers `{:error, reason}` to what it cannot write, as S3 does.
 - It rests on every shred of a content taking the vault lock. The purge of a deleted network does not, and
   stays as it was.
 - The writes that keep a file are serialized per network with each other and with retirements for the time of
