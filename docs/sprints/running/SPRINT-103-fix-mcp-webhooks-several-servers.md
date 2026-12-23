@@ -35,11 +35,11 @@ With several servers on the same database, each MCP webhook subscription is deli
 
 ### Dentro
 
-- [ ] One delivering server per subscription at a time. If it stops or dies, another takes over from the saved cursor.
-- [ ] `events/unsubscribe` on any server stops the delivery and the row does not come back.
-- [ ] A new secret or expiry given on any server is the one used, with the grace period of the library.
-- [ ] A late write of a server that no longer has the subscription changes nothing.
-- [ ] ADR with the chosen design, SPEC with new R-ids, `docs/FILE_UPLOADS.md` ("Several servers") updated.
+- [x] One delivering server per subscription at a time. If it stops or dies, another takes over from the saved cursor.
+- [x] `events/unsubscribe` on any server stops the delivery and the row does not come back.
+- [x] A new secret or expiry given on any server is the one used, with the grace period of the library.
+- [x] A late write of a server that no longer has the subscription changes nothing.
+- [x] ADR with the chosen design, SPEC with new R-ids, `docs/FILE_UPLOADS.md` ("Several servers") updated.
 
 ### Fuera
 
@@ -67,11 +67,11 @@ With several servers on the same database, each MCP webhook subscription is deli
 
 ## Criterios de aceptación
 
-- [ ] Two servers start with a stored subscription and one event happens: the receiver gets it once — test with two servers.
-- [ ] Unsubscribing on the server that does not deliver: no more posts and no row after the next cursor save — test.
-- [ ] New secret on the server that does not deliver: the following posts are signed with it and the row keeps it — test.
-- [ ] The delivering server is killed: the other goes on from the saved cursor within a stated time and no event is lost — test.
-- [ ] With one server the existing tests of `mcp/events_test.exs` pass unchanged.
+- [x] Two servers start with a stored subscription and one event happens: the receiver gets it once — test with two servers.
+- [x] Unsubscribing on the server that does not deliver: no more posts and no row after the next cursor save — test.
+- [x] New secret on the server that does not deliver: the following posts are signed with it and the row keeps it — test.
+- [x] The delivering server is killed: the other goes on from the saved cursor within a stated time and no event is lost — test.
+- [x] With one server the existing tests of `mcp/events_test.exs` pass unchanged.
 
 ## Verificación
 
@@ -104,3 +104,24 @@ mix test --include outbox_e2e
 - Notes / blockers:
 - Start: 2026-12-23T18:54:30+01:00
 - Branch: sprint/sprint-103-fix-mcp-webhooks-several-servers
+
+### Executor evidence (2026-12-23, worktree and branch shared with SPRINT-101 and 102)
+
+- Design: ADR-112 (lease per subscription in `knowledge.event_subscriptions`: 30 s, round every 10 s, stop 25 s
+  without renewing; takeover at most 40 s after a death and 10 s after an orderly stop). R-ids MC26-MC29.
+  `phantom_mcp` is unchanged; no new dependency.
+- Red on the previous code (`lib/` stashed, "boot" as `restore_webhooks/0`): 8 of 12 tests failed, among them
+  the four criteria with two servers.
+- Green: `mcp/webhooks_two_servers_test.exs` 12 passed; `mcp/events_test.exs` passes unchanged (not edited).
+- Mutations, each caught: no ownership check before posting (3 fail), unguarded delivery writes (9 fail), a
+  lost database read as a refusal in authorization (1 fails).
+- Ten runs in a row: first series 8/10, both failures by the library's limit of 10 verifications a minute for
+  one host (every test receiver is 127.0.0.1); fixed in the test module, second series 10/10. An assertion on
+  the expiry was added afterwards (12 passed, one run).
+- Related: web (events, transport, listen, oauth, member tool, no leak and others) 133 passed; knowledge
+  (tenancy, purge, RLS, S3 vault with its server) 58 passed.
+- `mix format --check-formatted`, `mix compile --force --warnings-as-errors`, `mix credo --strict` on the
+  changed files, `scripts/verify_boundaries.sh` and `MIX_ENV=test mix ddd.check_migrations` (after `--lock`):
+  clean.
+- Not run here: `scripts/verify.sh` and the whole `outbox_e2e` suite (once, at the end of the three sprints).
+  CI needs no change: the new tests are untagged files of `tejente_web`, run by its partitions.
