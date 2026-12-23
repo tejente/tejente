@@ -12,6 +12,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   `"format": "blocks-v1"`. A file whose record says nothing is the single block `put/3` has always written, and
   opens as it did. Parts wait encrypted under `<network>/.stage/<upload>/` until the file is completed.
 
+  `purge/1` removes the whole folder of a network (TN10). It raises, removing nothing, on an id that is not the
+  name of a folder, with no directory, or when the folder or its `.stage` is a symbolic link: it follows none,
+  so what the link points at has to be removed by hand.
+
   `config :tejente_knowledge, #{inspect(__MODULE__)}, dir: path, key: <<32 bytes>>`; optional
   `max_whole_bytes` (what `get/2` holds in memory of a file of blocks, 25,000,000) and `write` (a
   `fn io, data -> :ok | {:error, reason}`, what the files are written with: tests make the disk fill up).
@@ -23,6 +27,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   @ref ~r/^vault_[0-9a-f]{64}$/
   @upload ~r/^[A-Za-z0-9_-]{16,64}$/
   @stage ".stage"
+  # a network id is a lowercase slug; `_` is that of the scope of the system check
+  @folder ~r/\A[a-z0-9_][a-z0-9_-]*\z/
   @blocks "blocks-v1"
   @max_whole 25_000_000
   @salt 16
@@ -294,8 +300,28 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   @impl true
   def purge(scope) do
-    File.rm_rf!(network_dir(scope))
+    File.rm_rf!(folder_to_purge!(scope))
     :ok
+  end
+
+  # What goes cannot be brought back: only the folder of this network, and only if all of it is there.
+  defp folder_to_purge!(%{network_id: network} = scope) do
+    if not (is_binary(network) and Regex.match?(@folder, network)) do
+      raise ArgumentError,
+            "vault: #{inspect(network)} is not a network folder name, nothing removed"
+    end
+
+    if config()[:dir] in [nil, ""],
+      do: raise(ArgumentError, "vault: no directory, nothing removed")
+
+    folder = network_dir(scope)
+
+    for path <- [folder, Path.join(folder, @stage)],
+        match?({:ok, %{type: :symlink}}, File.lstat(path)) do
+      raise "vault: #{path} is a symbolic link, nothing removed: remove by hand what it points at, then the link"
+    end
+
+    folder
   end
 
   # -- parts of a file that is being sent (CU19, CU23) ---------------------------------
