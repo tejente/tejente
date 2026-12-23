@@ -35,13 +35,13 @@ The administrator names their agent, gets its first full key ready to paste, and
 
 ### Dentro
 
-- [ ] Step 2a: choose the assistant and write the name of the agent. "Create key and connect" creates a full key of 90 days for this network, and says so before.
-- [ ] Step 2b: what to paste, from `Connect.Clients`, with a copy button; notice that the key is not shown again; "Listening. Waiting for <name>…" with what to ask the assistant.
-- [ ] While it waits, and only then, it looks every 2 or 3 seconds. On the first use it changes by itself to "connected": agent, on whose behalf, permissions, expiry, a first request to copy and "Enter the network".
-- [ ] Reload: it keeps listening to the same key without showing it, and offers to create another, which revokes the previous one if it was never used.
-- [ ] Claude and ChatGPT: no key and no name; it shows the address to add and listens for a new OAuth connection of this person in this network. Without mail, or with OAuth off, they are disabled with the reason.
-- [ ] "I will do it later" ends the onboarding and enters the network. Connecting ends it too.
-- [ ] R-ids (next free prefix) in `docs/SPEC.md` and `docs/SPEC_INDEX.md`; texts in English with their Spanish translation.
+- [x] Step 2a: choose the assistant and write the name of the agent. "Create key and connect" creates a full key of 90 days for this network, and says so before.
+- [x] Step 2b: what to paste, from `Connect.Clients`, with a copy button; notice that the key is not shown again; "Listening. Waiting for <name>…" with what to ask the assistant.
+- [x] While it waits, and only then, it looks every 2 or 3 seconds. On the first use it changes by itself to "connected": agent, on whose behalf, permissions, expiry, a first request to copy and "Enter the network".
+- [x] Reload: it keeps listening to the same key without showing it, and offers to create another, which revokes the previous one if it was never used.
+- [x] Claude and ChatGPT: no key and no name; it shows the address to add and listens for a new OAuth connection of this person in this network. Without mail, or with OAuth off, they are disabled with the reason.
+- [x] "I will do it later" ends the onboarding and enters the network. Connecting ends it too.
+- [x] R-ids (next free prefix) in `docs/SPEC.md` and `docs/SPEC_INDEX.md`; texts in English with their Spanish translation.
 
 ### Fuera
 
@@ -74,14 +74,14 @@ Proposed by the planner and not objected (correct if wrong):
 
 ## Criterios de aceptación
 
-- [ ] The key created is full, of 90 days, for this network and with the given name; an empty name is refused — test.
-- [ ] A real MCP call with the key changes the waiting screen to connected in less than 5 s, without touching the page — test through the MCP endpoint.
-- [ ] A call with another key, or of another person, does not — test.
-- [ ] After reloading, the page does not contain the key; creating another revokes the previous one when unused and keeps it when used — tests.
-- [ ] The id of a key of another person or network is ignored — test.
-- [ ] Claude and ChatGPT create no key, change to connected with a new OAuth connection, and are disabled with the reason without mail or with OAuth off — tests.
-- [ ] It stops looking once connected or when the page is closed — test.
-- [ ] The tests of `ConnectLive` pass unchanged, and so do `mix gettext.check` and the accessibility tests.
+- [x] The key created is full, of 90 days, for this network and with the given name; an empty name is refused — test. Evidence: `welcome_agent_live_test.exs` ON29 (one full key of 90 days with the name; empty and 81 characters refused).
+- [x] A real MCP call with the key changes the waiting screen to connected in less than 5 s, without touching the page — test through the MCP endpoint. Evidence: ON32, through the MCP endpoint served by Bandit, at the real 2.5 s interval, within 5 s; also `journey_test.exs` ON36.
+- [x] A call with another key, or of another person, does not — test. Evidence: ON32 (another key of the same person and a key of another one).
+- [x] After reloading, the page does not contain the key; creating another revokes the previous one when unused and keeps it when used — tests. Evidence: ON30 (no key in the page or the address; unused revoked, used kept).
+- [x] The id of a key of another person or network is ignored — test. Evidence: ON31 (other person, other network, read, 30 days, revoked, unsigned, malformed).
+- [x] Claude and ChatGPT create no key, change to connected with a new OAuth connection, and are disabled with the reason without mail or with OAuth off — tests. Evidence: ON34 and ON35.
+- [x] It stops looking once connected or when the page is closed — test. Evidence: ON33 (counts the reads of the store after connected and after closing).
+- [x] The tests of `ConnectLive` pass unchanged, and so do `mix gettext.check` and the accessibility tests. Evidence: `connect_live_test.exs` untouched and passing; `mix gettext.check` ok; `screens_accessibility_test.exs` passing, step 2 added.
 - [ ] A person connects a real agent on a disposable installation, and compares the screens with the design, desktop and mobile, in both languages — the PR, with screenshots.
 
 ## Verificación
@@ -117,3 +117,17 @@ By hand, on a disposable installation and never on a real network:
 - Notes / blockers:
 - Start: 2026-12-23T02:15:38+01:00
 - Branch: sprint/sprint-099-onboarding-connect-agent
+- Executor (2026-12-23): commits after d5751ba on `onboarding`. Verification with the local copy of verify.sh: format,
+  compile, gettext.check, boundaries and tests passed (web 355+423+772+333, other apps 2388, networks 196; S3 not
+  tested); credo failed on one alias order, fixed, then `mix credo --strict` (no issues), the affected tests (104
+  passed), `mix ddd.check_migrations` and rollback/migrate run on their own.
+  Pending a person: a real agent on a disposable installation and the comparison of the screens (screenshots outside
+  the repo, desktop and mobile, es and en).
+- Where who leaves step 2 comes back: step 1 (nothing about step 2 is stored; the id lives only in the address). If
+  they then create a key again, the earlier unused one stays and can be revoked on the Connect screen. An agent that
+  connects while no step 2 page is open does not end the onboarding until its address is opened again, or "later".
+- The address carries the key id signed by the server (the same for the OAuth baseline), so a crafted link cannot
+  name another key of the person.
+- Left as they are: revoking the unused key reads and then revokes (a first call in between is served, then the key
+  revoked); a call of the new key to the MCP of another network is refused but counts as its first use
+  (`FindActorByApiKey`); the look reads the person's keys of this network with `ListApiKeys`.
