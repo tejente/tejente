@@ -33,14 +33,14 @@ The administrator of a new network is received by its own onboarding, once per n
 
 ### Dentro
 
-- [ ] Migration in the networks context: when the onboarding of a network ended. Existing networks are marked as ended.
-- [ ] An administrator of the network who opens `/n/:network` while it has not ended goes to `/n/:network/welcome`. Other members and other addresses are not affected.
-- [ ] Header of the network and two steps on top: invite your team, connect your agent.
-- [ ] Step 1: e-mails, one per line, up to 20. They join as Member; the member id comes from the e-mail, with a number when it is taken.
-- [ ] Valid lines are invited and the wrong ones stay in the box with their reason. Repeated e-mails count once.
-- [ ] E-mails sent are listed; those that could not be sent show their link to copy, with a notice that it is not shown again and lasts 7 days.
-- [ ] "I will do it later" and "Continue" lead to step 2, which for now is the current Connect screen and ends the onboarding.
-- [ ] R-ids (next free prefix) in `docs/SPEC.md` and `docs/SPEC_INDEX.md`; texts in English with their Spanish translation.
+- [x] Migration in the networks context: when the onboarding of a network ended. Existing networks are marked as ended.
+- [x] An administrator of the network who opens `/n/:network` while it has not ended goes to `/n/:network/welcome`. Other members and other addresses are not affected.
+- [x] Header of the network and two steps on top: invite your team, connect your agent.
+- [x] Step 1: e-mails, one per line, up to 20. They join as Member; the member id comes from the e-mail, with a number when it is taken.
+- [x] Valid lines are invited and the wrong ones stay in the box with their reason. Repeated e-mails count once.
+- [x] E-mails sent are listed; those that could not be sent show their link to copy, with a notice that it is not shown again and lasts 7 days.
+- [x] "I will do it later" and "Continue" lead to step 2, which for now is the current Connect screen and ends the onboarding.
+- [x] R-ids (next free prefix) in `docs/SPEC.md` and `docs/SPEC_INDEX.md`; texts in English with their Spanish translation.
 
 ### Fuera
 
@@ -72,13 +72,13 @@ Proposed by the planner and not objected (correct if wrong):
 
 ## Criterios de aceptación
 
-- [ ] After the migration every existing network is ended and a new one is not — migration test and `mix ddd.check_migrations`.
-- [ ] The administrator is sent to the welcome; a member, an instance account and an administrator of another network are not, and cannot open or end it — tests.
-- [ ] Three valid lines, one wrong, one repeated and one already a member give the right invitations and reasons — LiveView test.
-- [ ] Two e-mails with the same local part get different member ids — test.
-- [ ] Links are shown when there is no mail and when sending fails, and not after reloading — tests.
-- [ ] Skipping ends the onboarding and it does not come back — test.
-- [ ] `mix gettext.check` and the accessibility tests pass.
+- [x] After the migration every existing network is ended and a new one is not — migration test and `mix ddd.check_migrations`. Evidence: onboarding_migration_test.exs (ON21) and `mix ddd.check_migrations`: no issues.
+- [x] The administrator is sent to the welcome; a member, an instance account and an administrator of another network are not, and cannot open or end it — tests. Evidence: welcome_live_test.exs ON19/ON20, network_onboarding_test.exs ON20.
+- [x] Three valid lines, one wrong, one repeated and one already a member give the right invitations and reasons — LiveView test. Evidence: welcome_live_test.exs ON23.
+- [x] Two e-mails with the same local part get different member ids — test. Evidence: welcome_live_test.exs ON24.
+- [x] Links are shown when there is no mail and when sending fails, and not after reloading — tests. Evidence: welcome_live_test.exs ON25.
+- [x] Skipping ends the onboarding and it does not come back — test. Evidence: welcome_live_test.exs ON27.
+- [x] `mix gettext.check` and the accessibility tests pass. Evidence: verify-local.sh: gettext.check ok, accessibility tests pass.
 - [ ] A person compares the screens with the design, desktop and mobile, in both languages — the PR, with screenshots.
 
 ## Verificación
@@ -114,3 +114,7 @@ By hand, on a disposable installation and never on a real network:
 - Notes / blockers:
 - Start: 2026-12-23T01:50:12+01:00
 - Branch: sprint/sprint-098-onboarding-network-invite
+- Executor (2026-12-23): commits 9617bc5..161bac4 plus docs 8561a1f on `onboarding`. Verification with the local copy of
+  verify.sh: all green (S3 not tested; web 303+838+336+373 passed, networks 196 passed, migrations check and rollback
+  ok). Pending a person: the comparison with the design (screenshots taken outside the repo, desktop and mobile, es and
+  en) and the check by hand on a disposable installation.
