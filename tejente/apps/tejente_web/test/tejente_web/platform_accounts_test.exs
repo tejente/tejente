@@ -26,7 +26,7 @@ defmodule TejenteWeb.PlatformAccountsTest do
   alias Tejente.Networks.Networks.Application.{DeleteNetwork, SuspendNetwork}
   alias Tejente.Networks.Shared.Infrastructure.Repo, as: NetworksRepo
   alias Tejente.Shared.Actor
-  alias TejenteWeb.Test.AuthHelpers
+  alias TejenteWeb.Test.{AuthHelpers, OAuthFlow}
 
   @endpoint TejenteWeb.Endpoint
   @roles ~w(instance_admin admin operator)
@@ -241,12 +241,16 @@ defmodule TejenteWeb.PlatformAccountsTest do
     end
 
     test "AUTH21 a refused creation revokes no key or connection", %{
+      port: port,
       network: network,
       boss: boss
     } do
       former = AuthHelpers.create_user()
       :ok = join(network, former)
       token = key(former, network, ["knowledge.claim.read"])
+      OAuthFlow.pilot([network])
+      access = OAuthFlow.connect(former.email, network)["access_token"]
+      assert rpc(port, access, network, "tools/list").status == 200
       leave(network, boss)
       :ok = grant(former, "operator")
 
@@ -256,6 +260,11 @@ defmodule TejenteWeb.PlatformAccountsTest do
                TejenteWeb.AccountsAdmin.create(boss.actor, network, fields)
 
       assert {:ok, _} = FindActorByApiKey.run(%{token: token})
+
+      # the connection was not revoked either: it enters again once the account is a member
+      :ok = RevokeRole.run(%{user_id: former.id, role: "operator", actor: Actor.system()})
+      :ok = join(network, former, "vuelve")
+      assert rpc(port, access, network, "tools/list").status == 200
     end
 
     test "AUTH21 a platform account that accepts an invitation is told why, and the link stays open",
