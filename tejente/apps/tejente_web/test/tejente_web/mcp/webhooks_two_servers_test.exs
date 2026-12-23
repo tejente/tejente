@@ -26,9 +26,11 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
   setup %{port: port} do
     Repo.query!("DELETE FROM knowledge.event_subscriptions", [])
     before = Application.get_env(:tejente_web, Deliveries)
+    forget_verifications()
 
     on_exit(fn ->
       stop_webhook_deliveries()
+      forget_verifications()
 
       if before,
         do: Application.put_env(:tejente_web, Deliveries, before),
@@ -49,6 +51,11 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
      two: other.port,
      other: other}
   end
+
+  # The library allows 10 verifications a minute to one host, and every receiver here is 127.0.0.1: without
+  # this a quick run is refused, and so could be the tests that follow.
+  defp forget_verifications,
+    do: :ets.match_delete(Phantom.Event.Webhook.Verified, {{:host, :_, :_}, :_, :_})
 
   # -- two servers ------------------------------------------------------------------
 
