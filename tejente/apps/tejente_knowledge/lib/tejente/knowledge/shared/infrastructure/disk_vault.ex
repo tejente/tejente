@@ -41,7 +41,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     hash = :crypto.hash(:sha256, content) |> Base.encode16(case: :lower)
     ref = "vault_" <> hash
 
-    written(scope, ref, fn -> put_file(scope, ref, content, meta) end)
+    written(scope, ref, fn ->
+      over_kept(scope, ref, fn -> put_file(scope, ref, content, meta) end)
+    end)
   end
 
   defp put_file(scope, ref, content, meta) do
@@ -59,15 +61,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
       stored? = stored?(dir, ref)
       previous = if stored?, do: previous, else: without_format(previous)
 
-      unless previous && stored?,
-        do: write(dir, ref <> ".bin", seal(content, file_key, ref))
+      wrote? = !(previous && stored?)
+      if wrote?, do: write(dir, ref <> ".bin", seal(content, file_key, ref))
 
       try do
         write_record(scope, dir, ref, meta, previous, file_key, nil)
       rescue
         error ->
           # a content whose key was not recorded cannot be opened: nothing of it stays
-          unless previous, do: File.rm(Path.join(dir, ref <> ".bin"))
+          if wrote?, do: File.rm(Path.join(dir, ref <> ".bin"))
           reraise error, __STACKTRACE__
       end
 
@@ -76,18 +78,34 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
   end
 
   # A write the disk refuses (full, permissions, something in the way) is an error to answer, not a crash. The
-  # log names the file and the reason, never its content or a key.
+  # log names the file, the path and the reason, never its content or a key.
   defp written(scope, ref, write) do
     write.()
   rescue
-    error in [File.Error, File.RenameError, VaultReadError] ->
-      reason = reason(error.reason)
+    error in File.Error ->
+      refused(scope, ref, error.reason, error.path)
 
-      Logger.error(
-        "vault file #{ref} of network #{scope.network_id} could not be written: #{inspect(reason)}"
-      )
+    error in File.RenameError ->
+      refused(scope, ref, error.reason, "#{error.source} to #{error.destination}")
+  end
 
-      {:error, reason}
+  # What is already kept is read before writing over it. Not around the source of a stream: what it raises
+  # when it cannot be read is for its caller, who knows where it came from.
+  defp over_kept(scope, ref, write) do
+    write.()
+  rescue
+    error in VaultReadError ->
+      refused(scope, ref, error.reason, Path.join(network_dir(scope), ref <> ".json"))
+  end
+
+  defp refused(scope, ref, reason, path) do
+    reason = reason(reason)
+
+    Logger.error(
+      "vault file #{ref} of network #{scope.network_id} could not be written: #{inspect(reason)} at #{path}"
+    )
+
+    {:error, reason}
   end
 
   @impl true
@@ -109,7 +127,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     case seal_stream(temp, file_key, ref, source) do
       {:ok, %{sha256: ^hash}} ->
         try do
-          commit_stream(scope, dir, ref, meta, temp, file_key)
+          over_kept(scope, ref, fn -> commit_stream(scope, dir, ref, meta, temp, file_key) end)
         after
           # renamed into place or already removed, unless the commit failed before either
           File.rm(temp)

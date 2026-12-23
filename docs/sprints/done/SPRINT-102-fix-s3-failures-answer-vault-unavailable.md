@@ -138,3 +138,23 @@ Commits 120819f, f7d9ebb, 8df1aa3.
 `tejente_knowledge` whole suite on the final code: 2540 passed, 2 excluded. `tejente_web` (custody, vault,
 transport, member_tool): 100 passed, `outbox_e2e` excluded. Format, compile, credo, boundaries: clean.
 - End: 2026-12-23T18:54:30+01:00
+
+#### Fix round 2 (after review, on top of af6fdf7)
+
+1. Round 1 regression, disk only: `put_stream` answered for the `VaultReadError` of its own source, so a
+   damaged part said `vault_unavailable`. Only file errors are rescued around a write now, and
+   `VaultReadError` only around the read of the record already kept. "CU35 a damaged part asks to send the
+   parts again, and sending them again works" and "CU35 a part the disk does not give ...", red before.
+2. `history`, `Source.read!` and the skill package rescue it: `copy: false` and `content_unavailable`. "a
+   record the disk does not give (CU35, disk)", three tests, red before.
+3. The log line of a failed disk write names the path. "CU33 the log of a failed write says which path and
+   why", red before. The line of the system check still carries the reason only; the path is in the line
+   of the vault.
+4. "CU23 a record that fails after the content took its name takes the content with it"
+   (`vault_blocks_test.exs`): red without the `File.rm` of `commit_new`.
+5. `put` removes the `.bin` it wrote when the record then fails. "CU33 a content written over a record whose
+   content is gone does not stay without its record", red before.
+
+`tejente_knowledge` whole suite: 2548 passed, 2 excluded. `tejente_web` (vault, custody, transport, skills,
+history, ingest, member_tool files): 164 passed, `outbox_e2e` excluded. Format, compile, credo,
+boundaries: clean.

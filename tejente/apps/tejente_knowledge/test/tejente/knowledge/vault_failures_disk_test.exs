@@ -8,8 +8,10 @@ defmodule Tejente.Knowledge.VaultFailuresDiskTest do
 
   alias Tejente.Knowledge.Claims.Application.Propose
   alias Tejente.Knowledge.Documents.Application.{CompleteUpload, Deposit, GetDocument}
+  alias Tejente.Knowledge.History.Application.History
   alias Tejente.Knowledge.Ingest.Application.Ingest
   alias Tejente.Knowledge.Shared.Infrastructure.DiskVault
+  alias Tejente.Knowledge.Skills.Application.{Get, Publish}
   alias Tejente.Knowledge.Test.{Fixture, ScriptedVault}
 
   @content "The roof was checked."
@@ -206,6 +208,138 @@ defmodule Tejente.Knowledge.VaultFailuresDiskTest do
       visibility: "internal",
       retain_until: nil
     }
+
+  # the writer of the vault fails on a record (the only JSON it writes), whatever it wrote before
+  defp refusing_records(config) do
+    write = fn io, data ->
+      if IO.iodata_to_binary(data) =~ ~s("fingerprint"),
+        do: {:error, :enospc},
+        else: :file.write(io, data)
+    end
+
+    Application.put_env(:tejente_knowledge, DiskVault, config ++ [write: write])
+  end
+
+  test "CU33 a content written over a record whose content is gone does not stay without its record",
+       %{d: d, network: network, config: config} do
+    {:ok, %{ref: ref}} = d.vault.put(d.scope, @content, meta())
+    File.rm!(Path.join(network, ref <> ".bin"))
+    refusing_records(config)
+
+    capture_log(fn -> assert {:error, :no_space} = d.vault.put(d.scope, @content, meta()) end)
+
+    refute File.exists?(Path.join(network, ref <> ".bin"))
+    assert File.exists?(Path.join(network, ref <> ".json"))
+  end
+
+  test "CU33 the log of a failed write says which path and why", %{d: d, network: network} do
+    File.mkdir_p!(Path.dirname(network))
+    File.write!(network, "not a folder")
+
+    log =
+      capture_log(fn ->
+        assert {:error, _} = d.vault.put(d.scope, @content, meta())
+        assert {:error, _} = d.vault.put_stream(d.scope, [@content], meta(), sha(@content))
+      end)
+
+    assert length(String.split(log, network)) > 2
+    assert log =~ ":enotdir" or log =~ ":eexist"
+    refute log =~ @content
+  end
+
+  describe "a part that cannot be read back (CU35, disk)" do
+    test "CU35 a damaged part asks to send the parts again, and sending them again works", %{
+      d: d,
+      network: network
+    } do
+      {:ok, _} = stage(d, @content)
+      part = Path.join([network, ".stage", @upload, "1.part"])
+      bytes = File.read!(part)
+      kept = binary_part(bytes, 0, byte_size(bytes) - 1)
+      File.write!(part, kept <> <<Bitwise.bxor(:binary.last(bytes), 1)>>)
+      before = written(d)
+
+      assert {:error, %{code: :content_unavailable, message: message}} = complete(d)
+      assert message =~ "send the parts again"
+      assert written(d) == before
+      assert Path.wildcard(Path.join(network, "*"), match_dot: false) == []
+
+      {:ok, _} = stage(d, @content)
+      assert {:ok, _} = complete(d)
+    end
+  end
+
+  test "CU35 a part the disk does not give reaches the caller of the store as it is", %{
+    d: d,
+    network: network
+  } do
+    {:ok, _} = stage(d, @content)
+    folder_in_place_of(Path.join([network, ".stage", @upload, "1.part"]))
+    source = Stream.flat_map([1], &d.vault.stage_stream(d.scope, @upload, &1))
+
+    error =
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, fn ->
+        d.vault.put_stream(d.scope, source, meta(), sha(@content))
+      end
+
+    assert error.reason == :unavailable
+  end
+
+  describe "a record the disk does not give (CU35, disk)" do
+    defp break_record(network, content),
+      do: folder_in_place_of(Path.join(network, ref(content) <> ".json"))
+
+    test "CU35 the history shows that there is no copy to read", %{d: d, network: network} do
+      {:ok, proposed} = propose(d)
+      id = proposed[:claim_id] || proposed.id
+
+      assert {:ok, %{source: %{copy: true}}} =
+               History.run(d, "marta", %{id: id, open_source: true})
+
+      break_record(network, @content)
+
+      assert {:ok, %{source: %{copy: false}}} =
+               History.run(d, "marta", %{id: id, open_source: true})
+    end
+
+    test "CU35 reading a document in custody answers content_unavailable", %{
+      d: d,
+      network: network
+    } do
+      {:ok, %{document_id: id}} =
+        Deposit.run(d, "pedro", %{
+          request_id: req(),
+          area: "projects",
+          title: "Report",
+          file: file()
+        })
+
+      break_record(network, @content)
+
+      assert {:error, %{code: :content_unavailable}} =
+               Ingest.run(d, "pedro", %{request_id: req(), area: "projects", document_id: id})
+    end
+
+    test "CU35 the package of a skill answers content_unavailable", %{d: d, network: network} do
+      zip = "PK-fake-zip"
+
+      {:ok, _} =
+        Publish.run(d, "pedro", %{
+          request_id: req(),
+          area: "projects",
+          name: "review-plans",
+          version: "1.0.0",
+          notes: "First one",
+          file: %{content: zip, name: "review-plans.zip", media_type: "application/zip"},
+          confirm: true
+        })
+
+      break_record(network, zip)
+
+      assert {:error, %{code: :content_unavailable}} =
+               Get.run(d, "pedro", %{area: "projects", name: "review-plans", version: "1.0.0"})
+    end
+  end
 
   describe "the disk vault cannot read (CU35)" do
     # `before` happens between the opening of the file and the reading of its bytes

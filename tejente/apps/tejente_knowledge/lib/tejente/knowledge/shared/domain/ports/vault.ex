@@ -24,7 +24,8 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.Vault do
   Stores a file that arrives as a stream, sealed in blocks, without holding it whole (CU20, ADR-092).
   `fingerprint` is the sha256 the bytes must have (`"sha256:<hex>"`): they are hashed as they go and, if they
   are not that, nothing is stored (`{:error, :hash_mismatch}`). A disk without room answers `{:error, :no_space}`
-  and leaves nothing.
+  and leaves nothing. What `source` raises while it is read (a part that cannot be read back) is not
+  answered here: it reaches the caller.
   """
   @callback put_stream(Scope.t(), Enumerable.t(), meta(), fingerprint :: String.t()) ::
               {:ok, %{ref: String.t(), fingerprint: String.t()}}

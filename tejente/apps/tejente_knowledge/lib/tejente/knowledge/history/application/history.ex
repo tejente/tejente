@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.History.Application.History do
   alias Tejente.Knowledge.Documents.Application.Source
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.{DomainError, FileTypes}
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, FileTypes, VaultReadError}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -250,11 +250,18 @@ defmodule Tejente.Knowledge.History.Application.History do
   defp open_source(d, actor, claim) do
     s = claim.source
     base = %{location: s.location, fingerprint: s[:excerpt_fingerprint], mode: s[:mode]}
-    stored = if s[:vault_ref] && may_open?(d, actor, s), do: d.vault.get(d.scope, s.vault_ref)
+    stored = if s[:vault_ref] && may_open?(d, actor, s), do: kept(d, s.vault_ref)
 
     if stored,
       do: Map.merge(base, copy(d, s, stored)),
       else: Map.put(base, :copy, false)
+  end
+
+  # a copy that cannot be read now is no copy to show; the rest of the history is
+  defp kept(d, ref) do
+    d.vault.get(d.scope, ref)
+  rescue
+    VaultReadError -> nil
   end
 
   # Only a text file travels as content (EV14): of the others, where to download it.

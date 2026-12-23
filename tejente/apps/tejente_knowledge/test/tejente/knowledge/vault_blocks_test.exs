@@ -249,6 +249,33 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       assert File.ls!(Path.join(dir, scope.network_id)) == []
     end
 
+    test "CU23 a record that fails after the content took its name takes the content with it", %{
+      dir: dir,
+      scope: scope
+    } do
+      config = Application.get_env(:tejente_knowledge, DiskVault)
+      fp = fingerprint(source(3_000, 5))
+      ref = "vault_" <> String.replace_prefix(fp, "sha256:", "")
+      bin = Path.join([dir, scope.network_id, ref <> ".bin"])
+      me = self()
+
+      write = fn io, data ->
+        if IO.iodata_to_binary(data) =~ ~s("fingerprint") do
+          send(me, {:content_in_place, File.regular?(bin)})
+          {:error, :enospc}
+        else
+          :file.write(io, data)
+        end
+      end
+
+      Application.put_env(:tejente_knowledge, DiskVault, config ++ [write: write])
+      on_exit(fn -> Application.put_env(:tejente_knowledge, DiskVault, config) end)
+
+      assert {:error, :no_space} = DiskVault.put_stream(scope, source(3_000, 5), meta(), fp)
+      assert_received {:content_in_place, true}
+      assert File.ls!(Path.join(dir, scope.network_id)) == []
+    end
+
     test "CU23 a record that cannot be written leaves no file of the content behind", %{
       dir: dir,
       scope: scope
