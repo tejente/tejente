@@ -139,3 +139,8 @@ By hand, on a disposable installation and never on a real network:
   row, no `config set` of what the compose sets; SPEC ON6, README "Install on a server").
 - Noted, not changed: two tabs can create two keys; the list of known connections signed into the OAuth address
   grows with them.
+- Verification of the fix round (local copy of verify.sh, S3 not tested): the run ended `FAILED: tests` because web
+  partitions 1 and 2 did not start (the script asks for 300 connections and the test Postgres allows 100). Compile,
+  format, credo, gettext.check, boundaries, partitions 3 and 4 and the other apps passed in that run; partitions 1
+  and 2 (355 and 432 tests), `mix ddd.check_migrations` and rollback/migrate passed afterwards, one at a time, on the
+  same code. No single run ended "all green".
