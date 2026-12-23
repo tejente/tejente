@@ -112,6 +112,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
       "delivery" => %{"mode" => "webhook", "url" => opts[:url] || w.url, "secret" => secret}
     }
 
+    params = if ttl = opts[:ttl], do: Map.put(params, "ttlMs", ttl), else: params
     assert %{"result" => result} = events_call(port, w, "events/subscribe", params)
     result
   end
@@ -263,7 +264,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     delivered(w, sub, "Still followed.")
   end
 
-  test "MC27 a new secret given to the other server signs what follows and is kept", w do
+  test "MC27 a new secret and expiry given to the other server are the ones used and kept", w do
     old = secret()
     new = secret()
     %{"id" => sub} = subscribe(w, w.one, old)
@@ -271,7 +272,8 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     boot(w.other)
     delivered(w, sub, "Before the new secret.")
 
-    subscribe(w, w.two, new)
+    day = stored(sub).refresh_before
+    %{"refreshBefore" => hour} = subscribe(w, w.two, new, ttl: to_timeout(hour: 1))
 
     id = publish(w, "After the new secret.")
     assert {^id, _, _, _} = post = next_post()
@@ -283,6 +285,8 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     tick(:here)
     tick(w.other)
     assert stored(sub).secret == new
+    assert DateTime.to_iso8601(stored(sub).refresh_before) =~ String.slice(hour, 0, 19)
+    assert DateTime.before?(stored(sub).refresh_before, day)
     assert delivering(:here) == 0 and delivering(w.other) == 1
   end
 
