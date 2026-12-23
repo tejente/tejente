@@ -15,11 +15,86 @@ defmodule TejenteWeb.Mail do
 
   @callback deliver(message(), keyword()) :: :ok | {:error, :mail_unavailable | :mail_failed}
 
+  @typedoc "Why a delivery failed (ML3): a closed list, with no text of the server."
+  @type reason ::
+          :cannot_connect
+          | :encryption
+          | :credentials_refused
+          | :sender_or_recipient_refused
+          | :timeout
+          | :other
+
+  @doc "Like `deliver/2`, answering the reason of a failure (ML4)."
+  @callback check_delivery(message(), keyword()) :: :ok | {:error, :mail_unavailable | reason()}
+
+  @optional_callbacks check_delivery: 2
+
   @spec deliver(message()) :: :ok | {:error, :mail_unavailable | :mail_failed}
   def deliver(message) do
     config = config()
     adapter = config[:adapter] || TejenteWeb.Mail.None
     adapter.deliver(message, config)
+  end
+
+  @doc """
+  Sends the message and, when it fails, says which of the reasons it was (ML4). It never raises: what a
+  provider or a crash says may carry a secret.
+  """
+  @spec check_delivery(message()) :: :ok | {:error, :mail_unavailable | reason()}
+  def check_delivery(message) do
+    config = config()
+    adapter = config[:adapter] || TejenteWeb.Mail.None
+
+    if Code.ensure_loaded?(adapter) and function_exported?(adapter, :check_delivery, 2) do
+      adapter.check_delivery(message, config)
+    else
+      case adapter.deliver(message, config) do
+        {:error, :mail_failed} -> {:error, :other}
+        answer -> answer
+      end
+    end
+  rescue
+    exception ->
+      Logger.warning("mail not sent: #{inspect(exception.__struct__)}")
+      {:error, :other}
+  catch
+    _, _ -> {:error, :other}
+  end
+
+  @doc """
+  What is configured, as it may be shown (ML4): of the key, the user and the password only whether they are
+  set.
+  """
+  @spec summary() :: %{
+          provider: :resend | :smtp | :console | :none | :other,
+          from: String.t() | nil,
+          host: String.t() | nil,
+          port: non_neg_integer() | nil,
+          key?: boolean(),
+          username?: boolean(),
+          password?: boolean()
+        }
+  def summary do
+    config = config()
+
+    provider =
+      case config[:adapter] || TejenteWeb.Mail.None do
+        TejenteWeb.Mail.Resend -> :resend
+        TejenteWeb.Mail.Smtp -> :smtp
+        TejenteWeb.Mail.Console -> :console
+        TejenteWeb.Mail.None -> :none
+        _ -> :other
+      end
+
+    %{
+      provider: provider,
+      from: config[:from],
+      host: config[:host],
+      port: config[:port],
+      key?: config[:api_key] not in [nil, ""],
+      username?: config[:username] not in [nil, ""],
+      password?: config[:password] not in [nil, ""]
+    }
   end
 
   @doc """
@@ -142,6 +217,14 @@ defmodule TejenteWeb.Mail.Resend do
 
   @impl true
   def deliver(message, config) do
+    case check_delivery(message, config) do
+      :ok -> :ok
+      {:error, _} -> {:error, :mail_failed}
+    end
+  end
+
+  @impl true
+  def check_delivery(message, config) do
     body =
       JSON.encode!(%{
         from: config[:from],
@@ -165,13 +248,22 @@ defmodule TejenteWeb.Mail.Resend do
 
       {:ok, status, _body} ->
         Logger.warning("mail refused by Resend: status #{status}")
-        {:error, :mail_failed}
+        {:error, refusal(status)}
 
       {:error, reason} ->
         Logger.warning("mail not sent: #{inspect(reason)}")
-        {:error, :mail_failed}
+        {:error, failure(reason)}
     end
   end
+
+  # Resend answers 401 or 403 to a key it does not take, and 403 to a sender it has not verified
+  defp refusal(status) when status in [401, 403], do: :credentials_refused
+  defp refusal(422), do: :sender_or_recipient_refused
+  defp refusal(_status), do: :other
+
+  defp failure(:timeout), do: :timeout
+  defp failure({:failed_connect, _}), do: :cannot_connect
+  defp failure(_), do: :other
 end
 
 defmodule TejenteWeb.Mail.InvitationMail do

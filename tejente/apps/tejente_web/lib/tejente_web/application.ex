@@ -35,6 +35,8 @@ defmodule TejenteWeb.Application do
       {Registry, keys: :duplicate, name: TejenteWeb.ListenWaits},
       # mail goes out of the request (a code must not make an answer slower for the accounts that exist)
       {Task.Supervisor, name: TejenteWeb.MailTasks},
+      # tests of the mail per account and hour (ML4)
+      TejenteWeb.Mail.TestLimit,
       # the probes of the system check outlive the page that asked, so they always clean up (ON7)
       {Task.Supervisor, name: TejenteWeb.SetupTasks},
       TejenteWeb.Setup.Runner,

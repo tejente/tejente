@@ -28,6 +28,14 @@ defmodule TejenteWeb.Mail.Smtp do
 
   @impl true
   def deliver(message, config) do
+    case check_delivery(message, config) do
+      :ok -> :ok
+      {:error, _} -> {:error, :mail_failed}
+    end
+  end
+
+  @impl true
+  def check_delivery(message, config) do
     # apart, so that the time limit covers it all and ending it closes its connection
     task = Task.async(fn -> attempt(message, config) end)
 
@@ -44,7 +52,7 @@ defmodule TejenteWeb.Mail.Smtp do
 
       {:error, reason} ->
         Logger.warning("mail not sent by SMTP: #{Map.fetch!(@reasons, reason)}")
-        {:error, :mail_failed}
+        {:error, reason}
     end
   end
 
