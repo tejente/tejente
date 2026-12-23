@@ -369,6 +369,24 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
     end
   end
 
+  describe "the onboarding of a network" do
+    test "AX2 its form, what is refused and the links", %{ana: conn} do
+      McpHelpers.create_network("nueva", McpHelpers.areas(), onboarding: :pending)
+      user = create_user()
+      McpHelpers.add_member("nueva", user, "admin", ["role:admin"], true)
+      admin = Phoenix.ConnTest.init_test_session(conn, %{"user_token" => user.token})
+
+      {:ok, view, html} = live(admin, "/n/nueva/welcome")
+      assert audit(html) == []
+
+      for text <- ["", "no-es-un-correo", "marta@example.com\nmal"] do
+        view |> element("#welcome-invite") |> render_submit(%{"emails" => text})
+        render_async(view, 5_000)
+        assert audit_connected(render(view)) == []
+      end
+    end
+  end
+
   describe "a member" do
     test "AX2 Decidir, Explorar, Aportar and Conectar", %{ana: conn} do
       for path <- ~w(/n/estudio /n/estudio/explore /n/estudio/contribute /n/estudio/connect),

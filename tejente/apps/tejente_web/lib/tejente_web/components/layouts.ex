@@ -182,7 +182,8 @@ defmodule TejenteWeb.Layouts do
     """
   end
 
-  defp initials(name) do
+  @doc "The letters of the avatar of a member."
+  def initials(name) do
     name
     |> String.split(~r/[\s._-]+/u, trim: true)
     |> Enum.take(2)

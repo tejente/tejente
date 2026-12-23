@@ -88,6 +88,67 @@ defmodule TejenteWeb.Onboarding do
   end
 
   @doc """
+  The page of the onboarding of a network (ON22): the network and who administers it on top, and its two
+  steps. `step` is 1 (invite) or 2 (connect the agent).
+  """
+  attr :flash, :map, required: true
+  attr :network_name, :string, required: true
+  attr :member_name, :string, required: true
+  attr :step, :integer, required: true
+  attr :return_to, :string, default: nil
+  slot :inner_block, required: true
+
+  def network_shell(assigns) do
+    assigns = assign(assigns, :steps, network_steps())
+
+    ~H"""
+    <div class="cj">
+      <header class="cj-header">
+        <Layouts.brand class="cj-brand" />
+        <div id="welcome-network" class="cj-netname cj-welcome-netname">
+          <span class="cj-net-label">{gettext("Network")}</span>
+          <span class="cj-net-name">{@network_name}</span>
+        </div>
+        <div id="welcome-account" class="cj-account">
+          <span class="cj-avatar" aria-hidden="true">{Layouts.initials(@member_name)}</span>
+          <span>
+            <span class="cj-label cj-welcome-role">{gettext("Administers the network")}</span>
+            <span class="cj-welcome-name">{@member_name}</span>
+          </span>
+        </div>
+      </header>
+      <Layouts.flash_group flash={@flash} />
+      <main class="cj-main cj-welcome-main">
+        <div class="cj-welcome">
+          <ol id="welcome-steps" class="cj-stepbar">
+            <li
+              :for={{title, number} <- Enum.with_index(@steps, 1)}
+              data-state={state(number, @step)}
+              aria-current={number == @step && "step"}
+            >
+              <span class="cj-step-number" aria-hidden="true">
+                {if number < @step, do: "✓", else: number}
+              </span>
+              <span>
+                <span class="cj-label">{state_word(state(number, @step))}</span>
+                <strong>{title}</strong>
+              </span>
+            </li>
+          </ol>
+          <div class="cj-welcome-body">
+            <div class="cj-onboarding-top">
+              <span class="cj-label">{gettext("First steps in the network")}</span>
+              <.language_picker :if={@return_to} return_to={@return_to} />
+            </div>
+            {render_slot(@inner_block)}
+          </div>
+        </div>
+      </main>
+    </div>
+    """
+  end
+
+  @doc """
   Step 3 (ON14): who will administer the network, with the form of each way. The choice only shows its form
   (CSS), so it works on the page of the LiveView and on the one of a refused request alike.
   """
@@ -290,6 +351,12 @@ defmodule TejenteWeb.Onboarding do
       gettext("Check the system"),
       gettext("Create the first network"),
       gettext("Name its administrator")
+    ]
+
+  defp network_steps,
+    do: [
+      pgettext("network onboarding step", "Invite your team"),
+      pgettext("network onboarding step", "Connect your agent")
     ]
 
   defp position(step, total) when step > total, do: gettext("Installation finished")

@@ -17,12 +17,24 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   def areas, do: @areas
 
-  @doc "Creates network `id` (instance admin) with the reference areas."
-  def create_network(id, areas \\ @areas) do
+  @doc """
+  Creates network `id` (instance admin) with the reference areas, its onboarding ended (ON19) so that its
+  admins reach its screens; with `onboarding: :pending`, as a new one is.
+  """
+  def create_network(id, areas \\ @areas, opts \\ []) do
     {:ok, _} =
       CreateNetwork.run(%{actor: Actor.system(), id: id, name: id, settings: %{areas: areas}})
 
+    unless opts[:onboarding] == :pending, do: end_onboarding(id)
     id
+  end
+
+  # no member yet who could end it, so straight to the store
+  defp end_onboarding(id) do
+    alias Tejente.Networks.Networks.Domain.NetworkId
+    alias Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkRepository
+
+    :ok = EctoNetworkRepository.end_onboarding(NetworkId.new!(id), DateTime.utc_now())
   end
 
   @doc "Puts `roles` (ids) in the catalog of `network`: a role is given only if the catalog has it (RO3)."

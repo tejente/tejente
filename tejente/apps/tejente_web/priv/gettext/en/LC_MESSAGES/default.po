@@ -75,6 +75,7 @@ msgstr ""
 msgid "Administer the network (areas and members)"
 msgstr ""
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/live/account_new_live.ex
 #: lib/tejente_web/live/member_live.ex
 #, elixir-autogen, elixir-format
@@ -184,6 +185,7 @@ msgid "Connect an agent"
 msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/welcome_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Continue"
@@ -1241,6 +1243,7 @@ msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
 #: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/secret_paste_html/details.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
@@ -6126,6 +6129,7 @@ msgid "Invitation revoked."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
+#: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Invitations"
 msgstr ""
@@ -9884,6 +9888,7 @@ msgid "This installation uses local models: there is no external service to chec
 msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "This takes a few seconds."
 msgstr ""
@@ -10184,4 +10189,151 @@ msgstr ""
 #: lib/tejente_web/setup/administrator.ex
 #, elixir-autogen, elixir-format
 msgid "The password needs between 12 and 72 characters; accented letters and emoji count as more than one."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Already a member of the network."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Already has a pending invitation."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "At most %{count} e-mails at a time. Nobody has been invited."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy link"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy link for %{email}"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy them now: they will not be shown again. They work once and expire in 7 days."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mails, one per line"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Each person has received their link by e-mail."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "First steps in the network"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "I will do it later"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invitations sent"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite and continue"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite the first people. They will be able to read and contribute in the internal areas, and you can change their permissions whenever you want."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite your team"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Inviting…"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is not a valid e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured, so each person needs you to pass theirs."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send these links"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sending the invitations"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sending…"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sent by e-mail"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Some e-mails could not be sent. Pass those links yourself."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "The text is too long. Nobody has been invited."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Up to %{count} at a time."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write at least one e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "You are in. Who else?"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "network onboarding step"
+msgid "Connect your agent"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "network onboarding step"
+msgid "Invite your team"
 msgstr ""

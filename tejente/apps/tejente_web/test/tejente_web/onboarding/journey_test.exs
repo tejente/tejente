@@ -1,5 +1,5 @@
 defmodule TejenteWeb.Onboarding.JourneyTest do
-  # ON10–ON18: the whole onboarding of the instance, in each language.
+  # ON10–ON19: the whole onboarding of the instance, in each language, into the one of the network.
   use TejenteWeb.Test.ConnCase, async: false
 
   alias TejenteWeb.Test.SetupFakes
@@ -14,13 +14,15 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
       ready: "All set to start",
       network: "Create your first network",
       who: "Who will administer Estudio Norte?",
-      create: "Create the account and enter the network"
+      create: "Create the account and enter the network",
+      welcome: "You are in. Who else?"
     },
     "es" => %{
       ready: "Todo listo para empezar",
       network: "Crea tu primera red",
       who: "¿Quién administrará Estudio Norte?",
-      create: "Crear cuenta y entrar en la red"
+      create: "Crear cuenta y entrar en la red",
+      welcome: "Ya estás dentro. ¿Quién más?"
     }
   }
 
@@ -66,8 +68,14 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
         })
 
       assert redirected_to(conn) == "/n/estudio-norte"
+      # the new network receives its administrator in its own onboarding
       conn = conn |> recycle() |> get("/n/estudio-norte")
-      assert html_response(conn, 200) =~ ~s(lang="#{unquote(locale)}")
+      assert redirected_to(conn) == "/n/estudio-norte/welcome"
+
+      conn = conn |> recycle() |> get("/n/estudio-norte/welcome")
+      page = html_response(conn, 200)
+      assert page =~ ~s(lang="#{unquote(locale)}")
+      assert page =~ texts.welcome
     end
   end
 end

@@ -360,6 +360,27 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-check-body > strong, .cj-check-body > span { display: block; }
 .cj-check-command { display: block; margin-top: 8px; padding: 8px 10px; background: var(--cj-page); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 /* Onboarding steps 2 and 3: the address with its prefix, who administers and the link to copy. */
+.cj-welcome-netname { flex: 1; }
+.cj-welcome-netname:hover { background: #fff; }
+.cj-welcome-role, .cj-welcome-name { display: block; }
+.cj-welcome-main { max-width: 900px; }
+.cj-welcome { background: #fff; border: 2px solid var(--cj-ink); }
+.cj-stepbar { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--cj-ink); }
+.cj-stepbar li { flex: 1 1 220px; display: flex; align-items: center; gap: 12px; padding: 12px 18px; }
+.cj-stepbar li + li { border-left: 1px solid var(--cj-ink); }
+.cj-stepbar li[aria-current="step"] { background: var(--cj-selected); }
+.cj-stepbar .cj-step-number { flex: none; box-sizing: border-box; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--cj-ink); background: #fff; font-weight: 700; }
+.cj-stepbar .cj-label, .cj-stepbar strong { display: block; }
+.cj-welcome-body { display: flex; flex-direction: column; gap: 20px; padding: 24px 30px 30px; }
+.cj-onboarding-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.cj-onboarding-form textarea[aria-invalid="true"] { border: 2px solid #7f1d1d; }
+.cj-refused { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.cj-links { list-style: none; margin: 0; padding: 0; border: 1px solid var(--cj-ink); }
+.cj-links li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 16px; }
+.cj-links li + li { border-top: 1px solid var(--cj-ink); }
+.cj-links li > div { min-width: 0; }
+.cj-links strong, .cj-links code, .cj-links li > div > span { display: block; overflow-wrap: anywhere; }
+.cj-links code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--cj-muted); }
 .cj-onboarding-form, .cj-who, .cj-who-form { display: flex; flex-direction: column; gap: 16px; }
 .cj-who input:not([type="radio"]):not([type="checkbox"]), .cj-onboarding-form input { width: 100%; box-sizing: border-box; }
 /* the gap shows the ink behind: the line between the two parts, also when they wrap */
