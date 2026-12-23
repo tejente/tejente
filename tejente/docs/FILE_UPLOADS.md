@@ -131,6 +131,47 @@ Disk = sum of the sizes of the different files kept + 2 × the files being uploa
 Back up the vault directory and keep the key apart from it. Importing a document with `ingest` also stores its
 text in Postgres.
 
+## Files of a deleted network
+
+Deleting a network removes its files, parts of uploads included (TN10). On disk they are the folder
+`<TEJENTE_VAULT_DIR>/<network>/`. Tejente removes nothing through a symbolic link: if that folder, or its
+`.stage`, is one, it removes nothing, and the server log names the path (`is a symbolic link`). The removal is tried
+again a number of times. Remove by hand what the link points at, and the link.
+
+### Folders left by earlier releases
+
+With the files on disk (the default), releases before this fix deleted the rows of a network and **left its
+folder**, encrypted. Updating does not remove those folders: a command cannot tell a deleted network from a
+wrong database, so it is yours to check. On a server installed with `install.sh`:
+
+```bash
+cd /opt/tejente
+sudo docker compose exec -T db psql -U postgres -d tejente -c "SELECT id, status FROM networks.networks ORDER BY id"
+sudo docker compose exec -T app ls -A /data/vault
+```
+
+Elsewhere, run the same query on the database of the server (the one of its `DATABASE_URL`) and list its
+`TEJENTE_VAULT_DIR`.
+
+A folder was left by a deletion only if its name is the `id` of a network with status `deleted`: a deleted
+network stays in that table. **Do not remove a folder whose name is not in the list.** It means that you may be
+looking at another database (another installation, an old copy, a restore of before the network existed), and
+those files may be the only copy of a network in use. If no folder matches any `id`, the database is surely the
+wrong one.
+
+Move each folder of a deleted network aside first, inside the same directory (no network name starts with a dot):
+
+```bash
+sudo docker compose exec -T app mkdir -p /data/vault/.removed
+sudo docker compose exec -T app mv -n /data/vault/<network> /data/vault/.removed/<network>
+```
+
+Check that the documents of the other networks still download, and then delete it. **This cannot be undone.**
+
+```bash
+sudo docker compose exec -T app rm -rf /data/vault/.removed/<network>
+```
+
 ## Keeping the files in S3
 
 `TEJENTE_VAULT_BACKEND=s3` keeps the files in an S3-compatible bucket (ADR-102); `.env.example` lists the
@@ -278,7 +319,7 @@ retired. Run the copy and the removal again in any case and read what they say.
 - **Recorded by an earlier run, not read again** (`copy`): those files are skipped. The dry run of the removal
   reads every one of them.
 - **Folders of deleted networks, or of networks this database does not have**, are neither copied nor removed.
-  A deleted network may have left its files on disk: remove its folder by hand.
+  A deleted network may have left its files on disk: see [Files of a deleted network](#files-of-a-deleted-network).
 - **Parts of uploads that were not completed** (`<network>/.stage/`) are not copied and not removed: send those
   files again, and remove the folders by hand.
 - **Gone from the disk but not shredded** (`copy`): the file is not on disk and no record says it was retired.

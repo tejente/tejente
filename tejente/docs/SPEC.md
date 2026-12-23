@@ -186,7 +186,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **TN7** Area locks of one network shall never block another (`hash64({network_id, area_id})`). — `t-locks`
 - **TN8** The database shall enforce isolation: RLS on every tenant table, `SET LOCAL app.network_id` per transaction, app role without `BYPASSRLS`, and a query guard that raises on a tenant query without `network_id`. — `t-rls`, `t-guard`
 - **TN9** Vector search recall shall hold with networks of very different size. — `t-recall`
-- **TN10** `delete_network` shall leave no row and no vault file of the network. — `t-delete`
+- **TN10** `delete_network` shall leave no row and no vault file of the network, with the files on disk or on S3. On disk it shall remove the folder of that network, parts of uploads included, and nothing else: it follows no symbolic link, and refuses, removing nothing, a network folder or `.stage` that is one. A purge that fails shall be tried again with the delivery; one with no vault configured shall warn, naming the network. — `t-delete`, `vault_config_test.exs › TN10 …`, `delete_network_vault_test.exs`, `disk_vault_purge_test.exs`
 - **TN11** Scheduled processes shall run once per active network; a suspended network gets no runs and a failing network does not stop the others. — `t-sched-suspended`, `t-sched-isolated`
 
 ### Identity and access (ADR-024, ADR-032)
