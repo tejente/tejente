@@ -2,7 +2,7 @@
 id: SPRINT-094
 title: "install.sh and the tejente command: install, configure and operate"
 slug: install-script-and-command
-status: running
+status: done
 priority: 34
 created_at: 2026-12-22
 depends_on: [SPRINT-093]
@@ -109,3 +109,4 @@ And the shell tests, plus the install by hand on a VPS.
 - Notes / blockers:
 - Start: 2026-12-22T23:36:17+01:00
 - Branch: sprint/sprint-094-install-script-and-command
+- End: 2026-12-23T02:37:38+01:00
