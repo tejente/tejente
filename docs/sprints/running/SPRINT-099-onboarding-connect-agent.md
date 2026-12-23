@@ -134,3 +134,8 @@ By hand, on a disposable installation and never on a real network:
 - Review (2026-12-23): independent, no blockers, 104 focused tests passed. The full verification ended `FAILED: credo` (alias order, fixed in 8b598c1) and was not run again: it is pending.
 - Pending polish from the review, in `welcome_agent_live.ex`: (1) read `email_off` again in `create`; (2) "create another" with Claude or ChatGPT leaves the unused full key alive without saying so; (3) picking another assistant there changes the text of what is still awaited; (4) a store error after the key is committed crashes the page and leaves a key never shown; (7) focus after "Create another key" and the name error in `aria-describedby`.
 - Pending: walk through the whole onboarding in a real browser. Only the sign-in and step 1 were seen, on a disposable server whose document store was not configured, so the check answered "error" as it should.
+- Fix round 1 (2026-12-23, after merging SPRINT-094): done the review's points 1 to 4 and 7, "connected" without
+  "has just entered" for OAuth, and the system check aligned with the `tejente` command (`sudo`, one `restart` per
+  row, no `config set` of what the compose sets; SPEC ON6, README "Install on a server").
+- Noted, not changed: two tabs can create two keys; the list of known connections signed into the OAuth address
+  grows with them.
