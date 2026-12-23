@@ -221,7 +221,8 @@ defmodule TejenteWeb.WelcomeAgentLive do
       # from here on the key exists: it is shown whatever the store does next
       {:ok, %{id: id, token: token}} ->
         ref = ref(actor.id, network, id, client)
-        {:ok, %{value: name}} = ApiKeyName.new(name)
+        # trimmed as the domain stores it
+        name = String.trim(name)
 
         socket
         |> revoke_unused(previous)
