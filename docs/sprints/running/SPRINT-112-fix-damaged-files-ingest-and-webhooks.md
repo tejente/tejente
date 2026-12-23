@@ -2,7 +2,7 @@
 id: SPRINT-112
 title: "Fix: damaged files leave a log line, ingest refuses a mixed request and two webhook windows close"
 slug: fix-damaged-files-ingest-and-webhooks
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-23
 depends_on: []
@@ -45,13 +45,13 @@ Four confirmed bugs of the muse network, area `bugs`. Each case has the reproduc
 - [ ] B: `mode: pre_extracted` with `extract: false` or with a draft is refused with a violation that says what to change.
 - [ ] C: a round never releases a row that was subscribed after the round read it, and a subscribe clears the backoff of its row.
 - [ ] D: an expired subscription is never started.
+- [ ] E: whether the folder of a deleted network can appear again is demonstrated or ruled out through the real use cases (`case_7d6cd8bd-cec7-493e-8124-458e9da1edf7`, a suspicion); fixed only if it is real.
 - [ ] SPEC: IN8, CU35, MC28 and the new behaviour, with new R-ids where one does not fit; ADR-112 where it describes the release and the start.
 
 ### Fuera
 
 - A periodic check of every stored file, a notice on a screen or by mail.
 - A file sent with `pre_extracted` and no `extract: false` is ignored today: that does not change here.
-- The folder of a deleted network that may appear again (`case_7d6cd8bd-cec7-493e-8124-458e9da1edf7`, still a suspicion).
 - The "try again" of several refreshes of one webhook at once: not reproduced in 105 requests.
 - Spreading webhooks among servers, and any change to `phantom_mcp`.
 
@@ -61,11 +61,13 @@ Four confirmed bugs of the muse network, area `bugs`. Each case has the reproduc
 2. B: tests of both combinations, at the use case and over MCP, seen red; then the violation in `validate/4`, and the description of the tool if it needs it.
 3. C: test with the release held back while a subscribe arrives, seen red; then release by id and generation, skip the ids with a request under way, clear the backoff.
 4. D: test with the delete held back, seen red; then leave expired rows out of the queue and check the expiry again when the start reads the row.
+5. E: a write that ends after the purge of its network, through the use cases and the parts of an upload; if it is real, the fix.
 
 ## Decisiones ya tomadas
 
 User, 2026-12-23:
 - The severities above, and the four fixes together in one sprint.
+- "All the bugs" are fixed locally, so E joins this sprint. Nothing is pushed and no PR is opened until the user confirms.
 - B is refused, on Claude's recommendation: the caller asks for two incompatible things.
 
 Settled while planning:
@@ -86,6 +88,7 @@ Settled while planning:
 - [ ] B: `pre_extracted` alone, `extract: false` alone and a draft alone work as before — the existing IN8 tests pass unchanged.
 - [ ] C: a subscribe that crosses the release of its row keeps its delivery, and an event published afterwards is posted without another round — test in `webhooks_two_servers_test.exs`.
 - [ ] D: a held and expired subscription with a pending event posts nothing, with the delete held back, and its row is removed — test in the same file.
+- [ ] E: a test with the real purge crossing a deposit, a part and a completion shows no file left, or the reason why it cannot happen is written down — test or reasoning with file and line.
 - [ ] The new tests of C and D pass 10 times in a row — output in the PR.
 - [ ] Each test of A, B, C and D fails on the code before the fix — output in the PR.
 
@@ -114,3 +117,5 @@ scripts/verify.sh      # includes outbox_e2e; needs the db and s3 containers
 - Commits:
 - Resultado de verificación:
 - Decisiones tomadas durante la ejecución:
+- Start: 2026-12-23T22:35:10+01:00
+- Branch: sprint/sprint-112-fix-damaged-files-ingest-and-webhooks
