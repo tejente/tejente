@@ -34,11 +34,11 @@ When S3 fails in the middle of an operation, the caller gets an answer that says
 
 ### Dentro
 
-- [ ] `ingest` and `propose` answer `vault_unavailable` when the vault cannot store, and record nothing.
-- [ ] `get_document` answers `content_unavailable` when a small text or a link cannot be read, and does not count a download.
-- [ ] A retirement that crosses with a store never leaves a document or a claim without its content, in the four use cases: `ingest`, `propose`, `Deposit`, `CompleteUpload`.
-- [ ] Trying again with the same `request_id` after one of these failures ends with the content stored and one single record.
-- [ ] SPEC with new R-ids; ADR-108 updated if its list of cases changes.
+- [x] `ingest` and `propose` answer `vault_unavailable` when the vault cannot store, and record nothing.
+- [x] `get_document` answers `content_unavailable` when a small text or a link cannot be read, and does not count a download.
+- [x] A retirement that crosses with a store never leaves a document or a claim without its content, in the four use cases: `ingest`, `propose`, `Deposit`, `CompleteUpload`.
+- [x] Trying again with the same `request_id` after one of these failures ends with the content stored and one single record.
+- [x] SPEC with new R-ids; ADR-108 updated if its list of cases changes.
 
 ### Fuera
 
@@ -65,11 +65,11 @@ When S3 fails in the middle of an operation, the caller gets an answer that says
 
 ## Criterios de aceptación
 
-- [ ] `ingest` and `propose` with a vault that fails answer `vault_unavailable`, with no row and no event written — tests.
-- [ ] `get_document` of a small text with S3 down answers `content_unavailable` and the downloads do not change — test on `S3Vault`.
-- [ ] A retirement between the store and the record, in the four use cases: the content can be read afterwards — tests.
-- [ ] The second store of `Deposit` and `CompleteUpload` fails, and the call is repeated with the same `request_id`: one version, readable content — tests.
-- [ ] MCP and HTTP give the error with its code and no internal detail — tests at the edge.
+- [x] `ingest` and `propose` with a vault that fails answer `vault_unavailable`, with no row and no event written — tests.
+- [x] `get_document` of a small text with S3 down answers `content_unavailable` and the downloads do not change — test on `S3Vault`.
+- [x] A retirement between the store and the record, in the four use cases: the content can be read afterwards — tests.
+- [x] The second store of `Deposit` and `CompleteUpload` fails, and the call is repeated with the same `request_id`: one version, readable content — tests.
+- [x] MCP and HTTP give the error with its code and no internal detail — tests at the edge.
 
 ## Verificación
 
@@ -103,3 +103,23 @@ The S3 tests run in CI. Without S3 at hand, `TEJENTE_TEST_S3=off` leaves them ou
 - Notes / blockers:
 - Start: 2026-12-23T18:16:44+01:00
 - Branch: sprint/sprint-102-fix-s3-failures-answer-vault-unavailable
+
+### SPRINT-102, evidence (executor)
+
+Branch in fact: `sprint/sprint-101-fix-network-delete-leaves-disk-files` (one branch and PR for 101 to 103).
+Commits 120819f, f7d9ebb, 8df1aa3.
+
+- Mechanism: no store after the commit; the record is written under the vault lock only if `exists?` says the
+  content is there, and it is stored again once otherwise (`Shared.Application.VaultStore`, ADR-111).
+- Seen red on the old code: 28 of 36 knowledge cases and 4 of 4 edge cases. Those that passed there hold what
+  already worked (deposit and completion stored twice, a shredded content).
+- Criteria 1 to 4: `vault_failures_test.exs` and `vault_failures_s3_test.exs` (real SeaweedFS). Criterion 1 has
+  one nuance: `ingest` of a file it reads deposits it first; when only its own later store fails, that deposit
+  stays (CU33).
+- Criterion 5: `tejente_web/test/tejente_web/mcp/vault_failures_test.exs`. The single upload link keeps its 422
+  for a refused deposit, with the code `vault_unavailable`.
+- `tejente_knowledge`, whole suite: 2529/2530; the one failure was the TX1 test double lacking `exists?/2`
+  (production code unchanged afterwards); it and the new files then passed, 41 tests.
+- `tejente_web` (custody, ingest, documents, transport, vault, write and work tools, member_tool): 177 passed.
+- Format, compile with warnings as errors, credo on the changed files and `verify_boundaries.sh`: clean.
+- Not run here: `scripts/verify.sh` and the `outbox_e2e` suite (once, at the end of the three sprints).
