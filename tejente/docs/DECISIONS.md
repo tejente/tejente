@@ -3532,3 +3532,42 @@ for a folder of a deleted network.
   S3 nothing writes on disk and none of them happens.
 - A release from before this one that serves S3 leaves no mark; the retired documents still keep their content
   out of the copy.
+
+## ADR-109: A server is installed by `install.sh` and operated by the `tejente` command
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** ADR-106 and ADR-107 give a server three files and an image, but the person still installs Docker,
+  invents secrets, writes `.env` (where compose alters `$` and ` #`) and knows which values must never change.
+
+### Decision
+
+- **Two POSIX sh scripts,** `deploy/install.sh` and `deploy/tejente`, assets of each release. sh and not bash:
+  `curl ... | sh` runs the installer with `/bin/sh`, and one language serves both.
+- **The installer of a release is pinned to it,** so that it and the files it downloads are of one version.
+- **Nothing is changed without a yes** on the terminal; `--unattended` is the only other yes. Docker is installed
+  only with the commands of its guide for Debian, Ubuntu, Fedora, CentOS and RHEL, shown first. An old Docker is
+  not upgraded: other services may depend on it.
+- **The minimums of memory, disk and ports are of a new installation.** An existing one took its share of the
+  disk and holds the ports, and refusing to run over its memory would not stop it: a second run only restores
+  missing files and starts it.
+- **`.env` is data, never code.** Values are written in single quotes (only `\'` is an escape there); a value
+  compose cannot read back is refused. Secrets move only through builtins of the shell, never as arguments.
+- **What may be shown is a list;** any other variable is a secret.
+- **The variables the first start fixes cannot be set,** and `tejente install` refuses to generate secrets when data
+  volumes exist without their `.env`.
+- **With mail, OAuth is on for every network** (`TEJENTE_OAUTH_NETWORKS=*`) unless `.env` already has a line for
+  it, even an empty one (a choice of the person): Claude and ChatGPT connect only that way, and its PIN goes by
+  e-mail. So the installer writes no line when there is no mail.
+- **One writer of `.env` at a time,** by `flock`, or by a directory naming its process and start time.
+- **Storage variables are settable with a warning,** not protected: the move of ADR-108 needs them.
+- **`tejente admin`** sends the address to the running release encoded in base64, so it is never read as code.
+- **Tests:** stand-ins for what the scripts change, the real `docker compose config` for the values, and a real
+  unattended install on a privileged container with its own Docker (no access to the socket of the host).
+
+### Consequences
+
+- `SHA256SUMS` proves integrity, not origin: who can replace the release can replace both.
+- Updating, rolling back, backup and restore are not in the command yet.
+- The one line needs the repository and the image public.
+

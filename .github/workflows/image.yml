@@ -44,6 +44,8 @@ jobs:
           deploy/check_image_test.sh
           deploy/release_assets_test.sh
           deploy/previous_release_test.sh
+          deploy/tejente_test.sh
+          deploy/install_test.sh
 
       - name: Tags of the image
         id: tags
@@ -256,6 +258,6 @@ jobs:
           (cd "$out" && sha256sum --check --strict SHA256SUMS)
           # SHA256SUMS goes last: a release that has it has every file
           gh release upload "$RELEASE" "$out/docker-compose.yml" "$out/Caddyfile" "$out/env.example" \
-            --repo "$GITHUB_REPOSITORY" --clobber
+            "$out/install.sh" "$out/tejente" --repo "$GITHUB_REPOSITORY" --clobber
           gh release upload "$RELEASE" "$out/SHA256SUMS" --repo "$GITHUB_REPOSITORY" --clobber
           echo "- Release files attached to \`${RELEASE}\`" >> "$GITHUB_STEP_SUMMARY"

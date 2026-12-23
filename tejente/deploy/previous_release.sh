@@ -5,6 +5,7 @@
 #   deploy/previous_release.sh <directory> [<vX.Y.Z being released>]
 #
 # Prints its tag, or nothing when no release has the files. A release without SHA256SUMS does not have them.
+# It downloads the three files the upgrade test uses; a release also lists the installer and the command.
 # Any failure to ask, download or verify is an error, never "there is none". Needs `gh` (with GH_TOKEN), `jq`
 # and GITHUB_REPOSITORY.
 set -euo pipefail
@@ -38,5 +39,5 @@ for file in "${FILES[@]}"; do
   [ -f "$DIR/$file" ] || fail "$tag has SHA256SUMS but not $file"
   grep -qE "^[0-9a-f]{64}  $file\$" "$DIR/SHA256SUMS" || fail "SHA256SUMS of $tag does not cover $file"
 done
-(cd "$DIR" && sha256sum --check --strict SHA256SUMS >&2) || fail "the files of $tag do not verify"
+(cd "$DIR" && sha256sum --check --strict --ignore-missing SHA256SUMS >&2) || fail "the files of $tag do not verify"
 echo "$tag"

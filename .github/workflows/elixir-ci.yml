@@ -233,21 +233,38 @@ jobs:
       - name: Forbidden dependencies must break compilation (R9)
         run: scripts/verify_boundaries.sh
 
-  # INS5: from an empty state, the production compose of tejente/deploy/ with the image built here
+  # INS5 and INS12: from an empty state, the production compose of tejente/deploy/ with the image built here,
+  # and the unattended install of install.sh on a clean server
   install-smoke:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-      - name: Tests of the release scripts
+      - name: Shell scripts of the installation
+        run: shellcheck -x deploy/*.sh deploy/tejente
+      - name: Tests of the release scripts, the installer and the command
         run: |
           deploy/check_image_test.sh
           deploy/release_assets_test.sh
           deploy/previous_release_test.sh
+          deploy/tejente_test.sh
+          deploy/install_test.sh
+      - name: Build the image of this branch
+        run: docker build --quiet --tag tejente:ci .
       - name: Start the compose, sign in as the administrator and remove it
-        run: deploy/smoke.sh
+        run: SMOKE_IMAGE=tejente:ci deploy/smoke.sh
+      # the clean server of the next step keeps its images on this disk, and install.sh asks it for 10 GB free:
+      # the build cache is not needed once the image exists. What is left is printed, so that a failure explains itself
+      - name: Free the disk the build took
+        run: |
+          df -h / /var/lib/docker
+          docker system df
+          docker builder prune --all --force
+          df -h / /var/lib/docker
+      - name: Install unattended on a clean server, and operate it with the tejente command
+        run: E2E_IMAGE=tejente:ci deploy/install_e2e.sh
 
   # Conventional commit rules for PR titles and commit subjects (CONTRIBUTING.md).
   # The rules live in commitlint.config.cjs; this job is independent from the
