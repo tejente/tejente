@@ -135,7 +135,12 @@ defmodule TejenteWeb.CustodyPlug do
         end
 
       :error ->
-        error(conn, 409, "content_unavailable", "The stored file cannot be read")
+        error(
+          conn,
+          409,
+          "content_unavailable",
+          "The stored file cannot be read now: try again in a moment"
+        )
     end
   end
 
@@ -278,7 +283,13 @@ defmodule TejenteWeb.CustodyPlug do
     do: error(conn, 507, "insufficient_storage", "The server has no room to keep this file now")
 
   defp storage_error(conn, _other),
-    do: error(conn, 503, "vault_unavailable", "This server cannot keep files now")
+    do:
+      error(
+        conn,
+        503,
+        "vault_unavailable",
+        "This server cannot keep files now: try again in a moment"
+      )
 
   # -- completing ----------------------------------------------------------------------
 
