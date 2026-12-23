@@ -24,7 +24,7 @@ defmodule TejenteWeb.ClaimsLiveTest do
     assert has_element?(view, "#claims-count", "2 fichas")
     assert html =~ @wool
     refute html =~ "Secret partner pay"
-    assert has_element?(view, ~s(a#nav-explore[aria-current="page"]))
+    assert has_element?(view, "#net-section", "Fichas")
   end
 
   test "VF3 keywords and filters are chips that can be removed", %{conn: conn} do

@@ -111,14 +111,22 @@ The seven principles that decide what enters Tejente and what does not:
 
 [Business Source License 1.1](LICENSE). Each version becomes Apache 2.0 four years after its release.
 
-| Use | Price |
-|---|---|
-| Internal use, organizations under US$100,000 of annual revenue | Free |
-| Personal use, non-profits and public administrations | Free |
-| Internal use from US$100,000 of annual revenue | US$999 / year |
-| Offering Tejente to third parties as a hosted service | US$9,999 / year |
+Production use is free for organizations under €100,000 of annual revenue, and for personal use,
+non-profits and public administrations. Above that, each instance needs an annual license, whether you
+use Tejente internally or offer it to third parties.
 
-No limits on members or networks for internal use. The [license text](LICENSE) is what counts.
+| Annual revenue | List price | Launch offer |
+|---|---|---|
+| Under €100,000 | Free | Free |
+| €100,000 to under €1 million | €599 / year | €399 / year |
+| €1 million to under €10 million | €1,499 / year | €999 / year |
+| €10 million to under €100 million | €4,499 / year | €2,999 / year |
+| €100 million or more | €14,999 / year | €9,999 / year |
+
+Renew every year, with 15 days of grace, and you keep for 3 years the offer and prices you first bought at. If a
+later price or offer is better, you pay that one.
+
+No limits on members or networks. The [license text](LICENSE) is what counts.
 
 ## Support
 

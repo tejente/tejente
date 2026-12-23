@@ -220,7 +220,7 @@ defmodule TejenteWeb.ClaimLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:claims} {net_assigns(assigns)}>
       <.link navigate={"/n/#{@network}/explore"}>← {gettext("Explore")}</.link>
       <Cajetin.notice :if={@info} kind={:ok}>✓ {@info}</Cajetin.notice>
       <Cajetin.notice :if={@error} kind={:error}>! {@error}</Cajetin.notice>
@@ -481,7 +481,7 @@ defmodule TejenteWeb.ClaimLive do
   defp pending_text(%{text: text}),
     do: gettext("There is a proposed change: “%{text}”", text: text)
 
-  defp decide_href(network, text), do: "/n/#{network}?" <> URI.encode_query(q: text)
+  defp decide_href(network, text), do: "/n/#{network}/decide?" <> URI.encode_query(q: text)
 
   defp claim(c) do
     %{

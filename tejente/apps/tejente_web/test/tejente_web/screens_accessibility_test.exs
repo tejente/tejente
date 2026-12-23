@@ -419,7 +419,8 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
   describe "a member" do
     test "AX2 Decidir, Explorar, Aportar and Conectar", %{ana: conn} do
-      for path <- ~w(/n/estudio /n/estudio/explore /n/estudio/contribute /n/estudio/connect),
+      for path <-
+            ~w(/n/estudio /n/estudio/decide /n/estudio/explore /n/estudio/contribute /n/estudio/connect),
           do: assert_accessible(conn, path)
     end
 
@@ -439,7 +440,7 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
       assert_accessible(conn, "/n/estudio/claims/#{id}")
 
       {:ok, page, _} = live(conn, "/n/estudio/claims/#{id}")
-      {:ok, review, _} = live(conn, "/n/estudio")
+      {:ok, review, _} = live(conn, "/n/estudio/decide")
       review |> element(~s(#row-#{id} button.cj-list-summary)) |> render_click()
       assert audit_connected(render(review)) == []
 

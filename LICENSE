@@ -7,39 +7,73 @@ Licensed Work:        Tejente, the software in this repository and the
                       packages and images released from it, in each
                       version released by the Licensor.
                       The Licensed Work is (c) 2026 the Licensor.
-Additional Use Grant: You may make production use of the Licensed Work
-                      for the internal purposes of your organization,
-                      with no limit on members or networks, under the
-                      following terms:
+Additional Use Grant: You may make production use of the Licensed Work,
+                      including offering it to third parties as a hosted
+                      or managed service, with no limit on members or
+                      networks, under the following terms:
 
                       (a) Free use. Production use is free of charge if
                           your organization had annual revenue of less
-                          than US$100,000 in its last financial year.
+                          than EUR 100,000 in its last financial year.
                           Production use is also free of charge for
                           personal use, non-profit organizations and
                           public administrations.
 
-                      (b) Paid internal use. If your organization had
-                          annual revenue of US$100,000 or more in its
-                          last financial year, production use requires
-                          a paid license of US$999 per year, with no
-                          limit on members or networks.
+                      (b) Paid use. In any other case, production use
+                          requires a paid annual license for each
+                          instance, priced by annual revenue:
 
-                      (c) Offering to third parties. Offering the
-                          Licensed Work to third parties as a hosted
-                          or managed service requires a paid license of
-                          US$9,999 per year per organization offering
-                          it. You may state that your service is
+                          Annual revenue          List price  Launch offer
+                                                  per year    per year
+                          EUR 100,000 to under
+                          EUR 1 million            EUR 599     EUR 399
+                          EUR 1 million to under
+                          EUR 10 million           EUR 1,499   EUR 999
+                          EUR 10 million to under
+                          EUR 100 million          EUR 4,499   EUR 2,999
+                          EUR 100 million or more  EUR 14,999  EUR 9,999
+
+                          The launch offer applies while it appears in
+                          this License; later versions may remove it.
+
+                      (c) Price of a period. A first license period is
+                          priced by the table in this License, as
+                          published in the Licensor's official
+                          repository,
+                          https://github.com/tejente/tejente, on the day
+                          it is bought. Later changes do not affect a
+                          period already paid.
+
+                          While the license is renewed every year
+                          without interruption, you keep the table in
+                          force on the day of the first purchase,
+                          including its offers. Each renewal is priced at
+                          the lowest price for your revenue band, offers
+                          included, in either that table or the one in
+                          force on the day of the renewal. Paying a lower
+                          price does not give up the first table. The
+                          first table is kept for 3 years from the first
+                          purchase; after that, each renewal is priced at
+                          the table in force on its day.
+
+                          A renewal made within 15 days after a period
+                          ends counts as without interruption, and the new
+                          period starts on the day the previous one ended.
+                          A license renewed later is bought again at the
+                          price in force on that day.
+
+                      (d) Name. If you offer the Licensed Work to third
+                          parties, you may state that your service is
                           "based on Tejente", but you may not use the
                           Tejente name or logo as your own, nor
                           sublicense the Licensed Work.
 
                       "Annual revenue" means the revenue of the whole
-                      organization, including its group, in its last
-                      financial year. This is an honor system: there
-                      is no technical blocking or crippled software;
-                      you declare your case when installing or
-                      updating.
+                      organization that runs the instance, including its
+                      group, in its last financial year. This is an
+                      honor system: there is no technical blocking or
+                      crippled software; you declare your case when
+                      installing or updating.
 
                       If a paid license expires, the version already
                       installed remains usable; only updates expire.

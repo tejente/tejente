@@ -173,7 +173,7 @@ defmodule TejenteWeb.ClaimLiveTest do
 
     owner = WebHelpers.owner_conn("estudio", "marta")
     {:ok, view, _} = live(owner, "/n/estudio/claims/#{wool}")
-    assert has_element?(view, ~s(#pending a[href^="/n/estudio?q="]), "Decidir")
+    assert has_element?(view, ~s(#pending a[href^="/n/estudio/decide?q="]), "Decidir")
   end
 
   test "VF1 the history shows my own questions and never those of others", %{

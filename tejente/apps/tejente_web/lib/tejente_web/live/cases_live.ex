@@ -85,7 +85,7 @@ defmodule TejenteWeb.CasesLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:cases} {net_assigns(assigns)}>
       <%= if @id do %>
         {detail(assigns)}
       <% else %>

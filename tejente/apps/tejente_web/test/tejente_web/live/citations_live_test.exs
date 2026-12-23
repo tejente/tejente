@@ -154,7 +154,7 @@ defmodule TejenteWeb.CitationsLiveTest do
   end
 
   defp open(conn, id) do
-    {:ok, view, _} = live(conn, "/n/estudio")
+    {:ok, view, _} = live(conn, "/n/estudio/decide")
     view |> element(~s(#row-#{id} button.cj-list-summary)) |> render_click()
     view
   end

@@ -240,7 +240,7 @@ defmodule TejenteWeb.ClaimsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:claims} {net_assigns(assigns)}>
       <.link navigate={"/n/#{@network}/explore"}>← {gettext("Explore")}</.link>
       <Cajetin.page_header
         title={gettext("All claims")}

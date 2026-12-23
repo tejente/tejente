@@ -19,15 +19,13 @@ defmodule TejenteWeb.AskLive do
      |> assign(
        page_title: gettext("Explore"),
        question: "",
-       asking: nil,
+       # a question asked in the box of the menu (UX3) counts as one asked here
+       asking: Phoenix.Flash.get(socket.assigns.flash, :asked),
        answer: nil,
        gap: nil,
        gap_request: nil,
        error: nil,
-       tab: "claims",
-       skills?: Net.can?(socket, :skill_read),
-       entities?: Net.can?(socket, :entity_read),
-       pointers?: Net.can?(socket, :pointer_read)
+       tab: "claims"
      )
      |> assign(:popular, popular(socket))}
   end
@@ -262,26 +260,6 @@ defmodule TejenteWeb.AskLive do
           </ul>
         </div>
       </section>
-      <nav id="also" class="cj-also" aria-label={gettext("Also in this network")}>
-        <span class="cj-label">{gettext("Also in this network")}</span>
-        <.link id="also-secrets" navigate={~p"/n/#{@network}/secrets"}>{gettext("Secrets")}</.link>
-        <.link navigate={~p"/n/#{@network}/documents"}>{gettext("Documents (%{count})",
-          count: @documents_count
-        )}</.link>
-        <.link :if={@work_count} navigate={~p"/n/#{@network}/work"}>{gettext("Work (%{count})",
-          count: @work_count
-        )}</.link>
-        <.link :if={@work_count} id="also-cases" navigate={~p"/n/#{@network}/cases"}>
-          {gettext("Cases")}
-        </.link>
-        <.link :if={@skills?} navigate={~p"/n/#{@network}/skills"}>Skills</.link>
-        <.link :if={@entities?} id="also-entities" navigate={~p"/n/#{@network}/entities"}>
-          {gettext("Entities")}
-        </.link>
-        <.link :if={@pointers?} id="also-pointers" navigate={~p"/n/#{@network}/pointers"}>
-          {gettext("Pointers")}
-        </.link>
-      </nav>
     </Layouts.net>
     """
   end

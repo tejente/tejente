@@ -312,7 +312,7 @@ defmodule TejenteWeb.ActivityLive do
 
   defp link_path(network, %{link: {:claim, _}, result: :pending, kind: kind})
        when kind in [:propose, :dispute],
-       do: "/n/#{network}"
+       do: "/n/#{network}/decide"
 
   defp link_path(network, %{link: {:claim, id}}), do: "/n/#{network}/claims/#{id}"
   defp link_path(network, %{link: {:document, id}}), do: "/n/#{network}/documents/#{id}"
