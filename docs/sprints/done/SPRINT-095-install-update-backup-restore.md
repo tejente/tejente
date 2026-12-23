@@ -140,3 +140,6 @@ And the recovery test of `tejente/deploy/`.
   `shellcheck -x`: clean. `tejente_test.sh`: 553 ok in five parallel dash runs, once with the clock frozen for the
   whole suite and once under busybox; `install_test.sh`: 107 ok. `recovery_e2e.sh` not repeated: nothing it runs
   changed beyond the backup name. CI has not run on these commits.
+- Merge (2026-12-23): PR https://github.com/tejente/tejente/pull/46, commit 75ea839, CI green on c174481.
+- Pending after the merge, by decision of the user (2026-12-23): the restore on a real VPS following the guide. Its
+  acceptance criterion stays unticked until a person does it.
