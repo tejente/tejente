@@ -1,6 +1,6 @@
 defmodule TejenteWeb.NetworkMailLive do
   @moduledoc """
-  The mail of a network (ML6, ADR-116), for its administrators: whether it uses its own, the one of the instance
+  The mail of a network (ML6, ADR-118), for its administrators: whether it uses its own, the one of the instance
   or none, why its own last failed, and the form. «Test and save» sends a mail to the address of the
   administrator and saves only if the server accepts it. The secret is never shown: the field is always empty,
   and it is not kept in the state of the page. Each use case checks the admin flag again.

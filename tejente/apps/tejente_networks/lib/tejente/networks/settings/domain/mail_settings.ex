@@ -1,6 +1,6 @@
 defmodule Tejente.Networks.Settings.Domain.MailSettings do
   @moduledoc """
-  The mail a network sends with instead of the one of the instance (ML5, ADR-116): Resend or an SMTP server,
+  The mail a network sends with instead of the one of the instance (ML5, ADR-118): Resend or an SMTP server,
   always encrypted. Pure: the secret (SMTP password or API key) is only ever held here already encrypted, and
   `change/4` says whether the stored one is kept or a new one is to be encrypted.
 

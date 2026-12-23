@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mail.NetworkMail do
   @moduledoc """
-  The mail of a network (ML7, ADR-116): a message of a network goes out by its own mail when it has one; if that
+  The mail of a network (ML7, ADR-118): a message of a network goes out by its own mail when it has one; if that
   fails, by the one of the instance, and the failure is kept for its administrator. Every send reads the
   configuration of its network and nothing is shared between two, so they never mix.
 

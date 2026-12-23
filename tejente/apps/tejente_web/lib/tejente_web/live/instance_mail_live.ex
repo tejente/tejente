@@ -1,8 +1,8 @@
 defmodule TejenteWeb.InstanceMailLive do
   @moduledoc """
-  The mail of the instance (ML4, ADR-114): what is configured, a test to the address of the account itself and
+  The mail of the instance (ML4, ADR-116): what is configured, a test to the address of the account itself and
   the commands that change it on the server. Nothing here changes anything: who could point the mail elsewhere
-  could read the recovery link of a network's admin (ADR-111). Of the key, the user and the password it says
+  could read the recovery link of a network's admin (ADR-113). Of the key, the user and the password it says
   only that they are set, and it knows nothing of the mail of any network.
   """
   use TejenteWeb, :live_view

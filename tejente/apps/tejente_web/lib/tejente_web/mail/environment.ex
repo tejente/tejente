@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mail.Environment do
   @moduledoc """
-  What a release reads of the mail from the variables of the server (ML1, ML3, ADR-113), for
+  What a release reads of the mail from the variables of the server (ML1, ML3, ADR-115), for
   `config/runtime.exs`. `RESEND_API_KEY` chooses Resend and any `TEJENTE_SMTP_*` variable chooses SMTP, whose
   `TEJENTE_SMTP_HOST` is then required; both at once are refused, and so is a missing or invalid value. An error
   names variables and never repeats what one holds.

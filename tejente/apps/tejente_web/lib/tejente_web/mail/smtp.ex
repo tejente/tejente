@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mail.Smtp do
   @moduledoc """
-  Sends through an SMTP server, always over an encrypted connection (ML3, ADR-113): TLS from the start
+  Sends through an SMTP server, always over an encrypted connection (ML3, ADR-115): TLS from the start
   (`tls: :tls`) or `STARTTLS` (`tls: :starttls`), and in both the certificate must be valid for the name of the
   server. Without that, neither the user, the password nor the message is sent.
 

@@ -572,7 +572,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
   - Retiring an area is two-phase and asynchronous (request event, the core's confirmation or rejection) with a `retiring` state that blocks writes meanwhile.
 - **Amendment (2026-12-12, ADR-034):** an API key is **scoped to one network** (`api_keys.network_id`); it acts as its owner's member in that network, capped by its permissions. Agent identity with its own membership and delegation is still a later phase.
 - **Amendment (2026-12-23, SPRINT-100, a platform account is never a member):** "the instance admin has no membership" is now enforced, for every platform role (`instance_admin`, `admin`, `operator`) and both ways: joining a network refuses an account with a role, and granting a role refuses a member of a network that is not deleted. Whoever needs both uses two accounts. `networks` and `accounts` still do not call each other: each has a port that the web implements with a use case of the other. Because the two writes live in different transactions and repos, both sides first take the same PostgreSQL advisory lock of the account (`Tejente.EventBus.AccountLock`, a transaction lock, READ COMMITTED) and hold it until they commit, so the second one sees what the first did. **The lock only works while both contexts share one database**; splitting them needs another way to serialize the two writes. Behaviour changes: the start and `make_instance_admin/1` no longer promote an account that is a member; `default_roles` must be empty. Nothing is migrated: no account held both.
-- **Amendment (2026-12-23, SPRINT-105, ADR-111):** the instance account does not enter or manage networks: of their people it only invites the first administrator, and it resets no password.
+- **Amendment (2026-12-23, SPRINT-105, ADR-113):** the instance account does not enter or manage networks: of their people it only invites the first administrator, and it resets no password.
 
 ## ADR-033: Periodic processes without Oban
 
@@ -3784,7 +3784,7 @@ has ended. The rest ends when the last old server stops.
 - The router depends on how the library derives the id of a subscription, and the process on the names of its
   delivery processes; both are checked by the tests with two servers when `phantom_mcp` is updated.
 
-## ADR-111: The instance account names only the first administrator of a network
+## ADR-113: The instance account names only the first administrator of a network
 
 - **Date:** 2026-12-23
 - **Status:** Accepted (SPRINT-105; amends ADR-032)
@@ -3815,11 +3815,11 @@ has ended. The rest ends when the last old server stops.
 - Whoever controls the server or the database can always do more than the app.
 - Existing members, administrators and open invitations are not changed. No migration.
 
-## ADR-112: The onboarding confirms the administrator's e-mail and sends a test mail
+## ADR-114: The onboarding confirms the administrator's e-mail and sends a test mail
 
 - **Date:** 2026-12-23
 - **Status:** Accepted (SPRINT-106)
-- **Context:** passwords of a network's people are recovered by mail (ADR-111). "Me, with another account" created
+- **Context:** passwords of a network's people are recovered by mail (ADR-113). "Me, with another account" created
   the account at once, so a mistyped e-mail, or mail that did not work, went unnoticed until the password was lost.
   The system check only read whether mail was configured.
 
@@ -3841,7 +3841,7 @@ has ended. The rest ends when the last old server stops.
 - Accepted by the provider is not received: no text promises it arrived.
 - One new table, expand only; going back leaves it unused.
 
-## ADR-113: The instance sends its mail over SMTP, besides Resend, always encrypted
+## ADR-115: The instance sends its mail over SMTP, besides Resend, always encrypted
 
 - **Date:** 2026-12-23
 - **Status:** Accepted (SPRINT-107)
@@ -3872,13 +3872,13 @@ has ended. The rest ends when the last old server stops.
   OAuth.
 - Accepted by the server is not received.
 
-## ADR-114: The instance account has a grid menu, and sees its mail without being able to change it
+## ADR-116: The instance account has a grid menu, and sees its mail without being able to change it
 
 **Status:** accepted, SPRINT-108.
 
 **Context.** The instance account landed on the list of networks and had no way to know whether its mail worked.
 Whoever can change the mail of the instance could point it to a server of their own, ask for the recovery of a
-network administrator's password, read the link and enter the network, which ADR-111 closes.
+network administrator's password, read the link and enter the network, which ADR-113 closes.
 
 **Decision.** `/admin` is a grid menu of the platform accounts, each tile under its own permission, and is where
 the instance account lands. `/admin/settings/email` shows the mail, tests it and gives the commands of the
@@ -3889,11 +3889,11 @@ and hour, counted in memory: a restart forgets, and each server counts its own.
 **Consequences.** The mail is still changed with `tejente config set`. The reason of a failed delivery reaches the
 screen as one of the closed list of ML3, never the text of the provider.
 
-## ADR-115: The menu of the instance says its state and what needs attention, and runs the system check again
+## ADR-117: The menu of the instance says its state and what needs attention, and runs the system check again
 
 **Status:** accepted, SPRINT-111.
 
-**Context.** The menu of ADR-114 led to the sections but said nothing of them, and the system check existed only
+**Context.** The menu of ADR-116 led to the sections but said nothing of them, and the system check existed only
 during the onboarding.
 
 **Decision.** `/admin` reads, when it opens, one aggregate per source: the networks with their status and whether
@@ -3906,7 +3906,7 @@ who may create networks. Its last result is kept in memory per sign-in, for the 
 another sign-in, shows «Run the check» again; with several servers each keeps its own. A test mail is part of the
 check, as in the onboarding (ON39: one per start while it goes well).
 
-## ADR-116: A network may send its messages through its own mail
+## ADR-118: A network may send its messages through its own mail
 
 **Status:** accepted, SPRINT-109.
 

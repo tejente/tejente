@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mail.AccountMail do
   @moduledoc """
-  ML8 (ADR-116): what lets a person into their account (recovery link, sign-in code, PIN to connect an agent,
+  ML8 (ADR-118): what lets a person into their account (recovery link, sign-in code, PIN to connect an agent,
   password notice). **Every such message is sent through here**: the choice of the mail lives only in this
   module. A person of exactly one network, suspended ones counted, and no platform account gets it as a message
   of that network (`Mail.deliver_for/2`) while it is active; anyone else only by the mail of the instance,

@@ -286,7 +286,7 @@ if config_env() == :prod do
       raise "Set both TEJENTE_ADMIN_EMAIL and TEJENTE_ADMIN_PASSWORD (or neither)"
   end
 
-  # Outgoing mail (ML1, ML3, ADR-113): Resend or SMTP; without either, invitations show the link only.
+  # Outgoing mail (ML1, ML3, ADR-115): Resend or SMTP; without either, invitations show the link only.
   case TejenteWeb.Mail.Environment.read(env) do
     {:ok, mail} -> config :tejente_web, TejenteWeb.Mail, mail
     {:error, message} -> raise message

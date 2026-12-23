@@ -45,7 +45,7 @@ defmodule TejenteWeb.MixProject do
       # MCP 2026-07-28 and the Events extension: events are on main, not in 0.9.0 (docs/plans/2026-12-12-phantom-spike.md)
       {:phantom_mcp, github: "dbernheisel/phantom_mcp", ref: "1de2b8c"},
       {:mint, "~> 1.10"},
-      # SMTP (ADR-113): its low-level commands, so the adapter can require encryption
+      # SMTP (ADR-115): its low-level commands, so the adapter can require encryption
       {:mua, "~> 0.2.6"},
       {:group, "~> 0.3.2"},
       {:phoenix_ecto, "~> 4.5"},

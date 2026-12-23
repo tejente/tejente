@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mail.Address do
   @moduledoc """
-  Where the mail of a network may be sent (ML6, ADR-116). A network writes the server, so without this check it
+  Where the mail of a network may be sent (ML6, ADR-118). A network writes the server, so without this check it
   could explore the internal network of whoever hosts Tejente: only ports 465, 587 and 2525, and only when
   every address of the name is a public one. The name is resolved here, once, and the connection goes to the
   address this answers. `allow_private` (`TEJENTE_MAIL_ALLOW_PRIVATE=true`) lifts both limits.
