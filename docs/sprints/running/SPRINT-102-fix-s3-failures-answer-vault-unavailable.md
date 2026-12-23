@@ -123,3 +123,17 @@ Commits 120819f, f7d9ebb, 8df1aa3.
 - `tejente_web` (custody, ingest, documents, transport, vault, write and work tools, member_tool): 177 passed.
 - Format, compile with warnings as errors, credo on the changed files and `verify_boundaries.sh`: clean.
 - Not run here: `scripts/verify.sh` and the `outbox_e2e` suite (once, at the end of the three sprints).
+
+#### Fix round 1 (after review, on top of c34245b)
+
+1. Disk reads raise `VaultReadError` (also used by S3) and `get_document` answers `content_unavailable`:
+   `vault_failures_disk_test.exs`, "CU35 ...", red before.
+2. Disk writes (`put`, `put_stream`, parts) answer `{:error, reason}`, log it and leave nothing half kept:
+   `vault_failures_disk_test.exs`, "CU33 ...", red before.
+3. The `ingest` second-store case now reaches `ingest`'s own store (`puts() == 2`); the old shape fails it.
+4. "CU34 each of the four records its content under the vault lock": red without the lock in `ingest`,
+   `propose` or `Deposit.commit` (the one `CompleteUpload` uses).
+5. CU35 says which streamed downloads count; `vault_failures_s3_test.exs` pins the one counted with S3 down.
+
+`tejente_knowledge` whole suite on the final code: 2540 passed, 2 excluded. `tejente_web` (custody, vault,
+transport, member_tool): 100 passed, `outbox_e2e` excluded. Format, compile, credo, boundaries: clean.
