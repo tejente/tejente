@@ -4,8 +4,8 @@ defmodule Tejente.Accounts.Users.Application.UserUseCasesTest do
   alias Tejente.Accounts.Test.{Clock, Deps, Mothers}
 
   alias Tejente.Accounts.Users.Application.{
-    FindActorBySessionToken,
     CheckPlatformAccount,
+    FindActorBySessionToken,
     GrantRole,
     LogIn,
     LogOut,
