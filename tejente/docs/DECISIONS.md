@@ -3523,9 +3523,9 @@ for a folder of a deleted network.
 - A server still on disk cannot be told from the command: the guide says to remove the local copy only once
   every server is on S3.
 - What is left of the window with a server on disk. The vault lock does not cover a store: it runs from
-  `DiskVault.put` to the commit of the record, which in `ingest` and `propose` is the only store (`Deposit` and
-  `CompleteUpload` store again after they record, which writes the content back). While it is uncommitted
-  nothing says the content is held. A file that would go as shredded is kept for an hour after it was written,
+  `DiskVault.put` to the commit of the record, and while that is uncommitted nothing says the content is held.
+  The record is written under the vault lock only if the content is still on disk, and it is stored again
+  otherwise (ADR-111). A file that would go as shredded is kept for an hour after it was written,
   which covers that time; one that goes as stored in S3 does not need it while S3 keeps it, but a retirement on
   another server that is on S3 can then remove it before the import commits. Besides, a store that read the
   record before it was renamed and writes it after the last look leaves a record without content. In those
@@ -3614,3 +3614,35 @@ for a folder of a deleted network.
 - With the vault on S3 the bucket is not copied: its backup is the provider's matter.
 - An update that skips releases has no rollback: its backup is the way back, and what was written since is lost.
 - Scheduled backups, rotation and external destinations are not here.
+
+## ADR-111: A content is recorded only while the vault still has it
+
+- **Status:** Accepted (2026-12-23), by the sprint SPRINT-102. Refines ADR-009 and what ADR-108 says of a store
+  that crosses a retirement
+- **Context:** A content is stored outside any transaction and recorded afterwards, so a retirement of the
+  same content may shred it in between. `ingest` and `propose` stored once and lost it. `deposit` and the
+  completion of an upload stored again after committing: when that second store failed, the document was
+  already recorded, its answer saved, and its content perhaps gone.
+
+### Decision
+
+- The four write their record under the vault lock, the one a retirement takes to shred, and before its
+  first write ask the vault whether the content is there (`exists?`: a query to the database on S3, the local
+  folder on disk, so no external call while locks are held).
+- When it is not, nothing is recorded, it is stored again outside the transaction and the record is tried once
+  more; then `vault_unavailable`. There is no store after the commit (`Shared.Application.VaultStore`).
+- A claim proposed with a file takes the vault lock too, and so does an ingest that keeps one.
+
+Rejected: keeping the store after the commit and undoing or marking the record when it fails (the events and
+notices of the record are already out, and a repetition with the saved answer stores nothing); storing inside
+the lock (an external call while locks are held).
+
+### Consequences
+
+- A failure leaves no record, so repeating the call, with the same `requestId`, is the whole recovery.
+- It rests on every shred of a content taking the vault lock. The purge of a deleted network does not, and
+  stays as it was.
+- The writes that keep a file are serialized per network with each other and with retirements for the time of
+  their transaction, as deposits already were.
+- What S3 holds is taken from its row in the database: an object lost in the bucket with its row still there
+  is not noticed here.
