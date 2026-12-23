@@ -324,7 +324,7 @@ defmodule TejenteWeb.SetupLiveTest do
     assert status(view, "url") == "ok"
     assert row(view, "url") =~ "https://tejente.example.com, con conexión segura."
     assert status(view, "mail") == "ok"
-    assert row(view, "mail") =~ "Configurado."
+    assert row(view, "mail") =~ "Se ha enviado un correo de prueba a"
   end
 
   test "ON7 Check again repeats the checks, and Continue leads to the first network", %{

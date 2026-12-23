@@ -1,5 +1,8 @@
 defmodule TejenteWeb.SetupHTML do
-  @moduledoc "Step 3 of the onboarding when it is refused, and the page after inviting (ON15, ON18)."
+  @moduledoc """
+  Step 3 of the onboarding when it is refused, the page of the code of the e-mail and the page after inviting
+  (ON15, ON18, ON37).
+  """
   use TejenteWeb, :html
 
   alias TejenteWeb.{Cajetin, Onboarding}
@@ -10,6 +13,22 @@ defmodule TejenteWeb.SetupHTML do
       <Onboarding.administrator
         network={@network}
         who={@who}
+        values={@values}
+        errors={@errors}
+        notice={@notice}
+        confirm_email={@confirm_email}
+      />
+    </Onboarding.shell>
+    """
+  end
+
+  def confirm(assigns) do
+    ~H"""
+    <Onboarding.shell flash={@flash} step={3} email={@email} return_to={~p"/setup"}>
+      <Onboarding.confirm_email
+        address={@address}
+        request_id={@request_id}
+        sent={@sent}
         values={@values}
         errors={@errors}
         notice={@notice}

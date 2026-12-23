@@ -739,6 +739,26 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
       assert audit_connected(render(view)) == []
 
+      # ON37: the page of the code, with mail configured
+      mail = Application.get_env(:tejente_web, TejenteWeb.Mail)
+
+      Application.put_env(:tejente_web, TejenteWeb.Mail,
+        adapter: TejenteWeb.Test.MailCapture,
+        public_url: "https://tejente.example.com"
+      )
+
+      code_page =
+        post(conn, "/setup/administrator/code", %{
+          "who" => "me",
+          "admin" => %{"email" => "ana@example.com"}
+        })
+
+      assert audit(response(code_page, 200)) == []
+
+      if mail,
+        do: Application.put_env(:tejente_web, TejenteWeb.Mail, mail),
+        else: Application.delete_env(:tejente_web, TejenteWeb.Mail)
+
       for params <- [
             %{"who" => "me", "admin" => %{}},
             %{"who" => "other", "admin" => %{}},

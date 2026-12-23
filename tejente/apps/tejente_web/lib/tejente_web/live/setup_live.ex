@@ -9,7 +9,7 @@ defmodule TejenteWeb.SetupLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Networks.Application.CreateNetwork
-  alias TejenteWeb.{Cajetin, Onboarding, Setup}
+  alias TejenteWeb.{Cajetin, Mail, Onboarding, Setup}
   alias TejenteWeb.Setup.Checks
 
   @max_name 100
@@ -161,17 +161,20 @@ defmodule TejenteWeb.SetupLive do
   def handle_async(:checks, {:exit, _reason}, socket),
     do: {:noreply, assign(socket, results: :failed, checking: false)}
 
-  defp check(socket),
-    do:
-      socket
-      |> assign(results: nil, checking: true)
-      |> start_async(:checks, &Checks.run/0)
+  defp check(socket) do
+    # read here: the check runs in another process, which knows neither
+    asker = %{email: socket.assigns.email, locale: Gettext.get_locale(TejenteWeb.Gettext)}
+
+    socket
+    |> assign(results: nil, checking: true)
+    |> start_async(:checks, fn -> Checks.run(asker) end)
+  end
 
   @impl true
   def render(%{step: :admin} = assigns) do
     ~H"""
     <Onboarding.shell flash={@flash} step={3} email={@email} return_to={~p"/setup"}>
-      <Onboarding.administrator network={@network} />
+      <Onboarding.administrator network={@network} confirm_email={Mail.enabled?()} />
     </Onboarding.shell>
     """
   end
@@ -446,8 +449,19 @@ defmodule TejenteWeb.SetupLive do
     do:
       gettext("OpenRouter answered in an unexpected way. You can continue and check again later.")
 
-  defp sentence(%{id: :mail, status: :ok}),
-    do: gettext("Configured. Invitations are sent by e-mail.")
+  defp sentence(%{id: :mail, reason: :sent, to: email}),
+    do:
+      gettext(
+        "A test mail was sent to %{email}. Look at its inbox: that the provider accepted it does not mean it arrived.",
+        email: email
+      )
+
+  defp sentence(%{id: :mail, reason: :failed, variables: variables}),
+    do:
+      gettext(
+        "Mail does not work: the test mail was not accepted, so invitations and codes will not arrive. Check %{variables} on the server and restart Tejente:",
+        variables: Enum.join(variables, ", ")
+      )
 
   defp sentence(%{id: :mail, variables: variables}),
     do:

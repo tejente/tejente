@@ -5,13 +5,21 @@ defmodule TejenteWeb.Setup.Administrator do
   admin log stay in one place; only one can be made (`first_admin`). Nothing is written while a value is
   refused, and an invitation that could not be used is withdrawn.
 
+  With mail configured "Me" needs the code sent to its e-mail (`send_code/3`, ON37).
+
   `name_first_admin/3` is what `/admin/networks` offers for any network without one (AUTH22).
   """
   use Gettext, backend: TejenteWeb.Gettext
 
   require Logger
 
-  alias Tejente.Accounts.Users.Application.{CheckPlatformAccount, FindUserIdByEmail, RegisterUser}
+  alias Tejente.Accounts.Users.Application.{
+    CheckPlatformAccount,
+    FindUserIdByEmail,
+    RegisterUser,
+    RequestEmailCode,
+    VerifyEmailCode
+  }
 
   alias Tejente.Networks.Memberships.Application.{
     AcceptInvitation,
@@ -21,18 +29,45 @@ defmodule TejenteWeb.Setup.Administrator do
   }
 
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{InvitationLink, Setup, Uuid}
+  alias TejenteWeb.{InvitationLink, Mail, Setup, Uuid}
+  alias TejenteWeb.Mail.EmailCodeMail
 
   @role "role:admin"
   # when nothing of the name can be part of an id
   @fallback_id "admin"
 
-  @type errors :: %{optional(:name | :email | :password | :terms) => String.t()}
+  @type errors :: %{optional(:name | :email | :password | :terms | :code) => String.t()}
   @type network :: %{id: String.t(), name: String.t()}
 
   @doc """
+  ON37: sends a code to the e-mail of "Me", judged first as when the account is created. `sent` is false when
+  the mail could not be sent; the code is nowhere else. The mail goes out after the use case, in the
+  language of the process.
+  """
+  @spec send_code(Actor.t(), String.t() | term(), String.t()) ::
+          {:ok, %{email: String.t(), request_id: String.t(), sent: boolean()}}
+          | {:error, errors() | :too_many_requests}
+  def send_code(actor, email, ip) do
+    email = text(email)
+
+    with nil <- email_error(actor, email, :own),
+         {:ok, %{request_id: id, delivery: delivery}} <-
+           RequestEmailCode.run(%{email: email, ip: ip}) do
+      sent? = Mail.deliver(EmailCodeMail.build(delivery)) == :ok
+      {:ok, %{email: delivery.to, request_id: id, sent: sent?}}
+    else
+      message when is_binary(message) -> {:error, %{email: message}}
+      {:error, :too_many_requests} = error -> error
+      # taken meanwhile
+      {:error, :email_taken} -> {:error, %{email: taken_message(email)}}
+      {:error, :invalid_email} -> {:error, %{email: gettext("Write a valid e-mail.")}}
+    end
+  end
+
+  @doc """
   "Me, with another account": creates the account and makes it the administrator. `params`: `name`, `email`,
-  `password`, `terms`. `:not_needed` when the network already has one or an open invitation;
+  `password`, `terms` and, with mail
+  configured, `request_id` and `code` (ON37), which is spent only once the rest is right. `:not_needed` when the network already has one or an open invitation;
   `:account_left` when the account was created and could not join.
   """
   @spec create_own(Actor.t(), network(), map()) ::
@@ -51,6 +86,7 @@ defmodule TejenteWeb.Setup.Administrator do
       |> put(:terms, terms_error(params["terms"]))
 
     with true <- errors == %{} || {:error, errors},
+         :ok <- confirmed(email, params),
          {:ok, invitation, token} <- invitation(actor, network, name, email, true) do
       withdrawing(actor, invitation, fn ->
         register_and_join(network, name, email, password, token)
@@ -70,6 +106,22 @@ defmodule TejenteWeb.Setup.Administrator do
   @spec name_first_admin(Actor.t(), network(), map()) ::
           {:ok, TejenteWeb.InvitationLink.sent()} | {:error, errors() | :not_needed}
   def name_first_admin(actor, network, params), do: someone_else(actor, network, params, false)
+
+  # the configuration decides, never what the form says
+  defp confirmed(email, params) do
+    input = %{email: email, request_id: params["request_id"], code: params["code"]}
+
+    with true <- Mail.enabled?(),
+         {:error, :invalid_code} <- VerifyEmailCode.run(input) do
+      {:error,
+       %{
+         code:
+           gettext("The code is not valid. It may have expired or been used: send another one.")
+       }}
+    else
+      _ -> :ok
+    end
+  end
 
   defp someone_else(actor, network, params, onboarding?) do
     name = text(params["name"])

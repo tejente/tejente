@@ -2,7 +2,7 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
   # ON10–ON36: the whole onboarding of the instance, in each language, into the one of the network.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias TejenteWeb.Test.{McpHelpers, SetupFakes}
+  alias TejenteWeb.Test.{EmailCode, McpHelpers, SetupFakes}
 
   setup do
     SetupFakes.use!()
@@ -77,6 +77,58 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
       assert page =~ ~s(lang="#{unquote(locale)}")
       assert page =~ texts.welcome
     end
+  end
+
+  # ON37: the same with mail configured, where the e-mail is confirmed before the account exists
+  test "ON15 ON37 with mail: the checks send their mail and the code opens the network" do
+    mail = Application.get_env(:tejente_web, TejenteWeb.Mail)
+
+    on_exit(fn ->
+      if mail,
+        do: Application.put_env(:tejente_web, TejenteWeb.Mail, mail),
+        else: Application.delete_env(:tejente_web, TejenteWeb.Mail)
+    end)
+
+    Application.put_env(:tejente_web, TejenteWeb.Mail,
+      adapter: TejenteWeb.Test.MailCapture,
+      public_url: "https://tejente.example.com",
+      notify: self()
+    )
+
+    instance = create_user(["instance_admin"])
+
+    conn =
+      build_conn()
+      |> post("/log-in", %{
+        "user" => %{"email" => instance.email, "password" => instance.password}
+      })
+      |> recycle()
+
+    {:ok, view, _} = live(conn, "/setup")
+    render_async(view, 30_000)
+    email = instance.email
+    assert_received {:mail, %{to: ^email}}
+    view |> element("#setup-continue") |> render_click()
+
+    view
+    |> element("#setup-network")
+    |> render_submit(%{"network" => %{"name" => "Estudio Norte", "address" => "estudio-norte"}})
+
+    params = %{
+      "who" => "me",
+      "admin" => %{
+        "name" => "Ana Ruiz",
+        "email" => "ana@tuempresa.com",
+        "password" => "correct horse battery",
+        "terms" => "true"
+      }
+    }
+
+    conn = post(conn, "/setup/administrator", EmailCode.confirmed(conn, params))
+
+    assert redirected_to(conn) == "/n/estudio-norte"
+    conn = conn |> recycle() |> get("/n/estudio-norte")
+    assert redirected_to(conn) == "/n/estudio-norte/welcome"
   end
 
   # ON28: from the first sign-in of the administrator to the network, with an agent connected for real

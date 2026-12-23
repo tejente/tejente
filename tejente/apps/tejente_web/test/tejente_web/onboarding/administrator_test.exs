@@ -7,7 +7,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
   alias Tejente.Accounts.Users.Application.{FindUserIdByEmail, LogIn}
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
   alias Tejente.Shared.Actor
-  alias TejenteWeb.Test.McpHelpers
+  alias TejenteWeb.Test.{EmailCode, McpHelpers}
 
   @password "correct horse battery"
   @new "ana@tuempresa.com"
@@ -58,7 +58,9 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
       "admin" => Map.merge(%{"name" => "Marta Gil", "email" => "marta@tuempresa.com"}, params)
     }
 
-  defp submit(conn, params), do: post(conn, "/setup/administrator", params)
+  # ON37: with mail configured "Me" carries the code sent to its e-mail
+  defp submit(conn, params),
+    do: post(conn, "/setup/administrator", EmailCode.confirmed(conn, params))
 
   defp user_id(email) do
     case FindUserIdByEmail.run(%{actor: Actor.system(), email: email}) do
@@ -87,6 +89,8 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
   end
 
   test "ON14 step 3 offers both ways", %{conn: conn, user: user} do
+    # with mail "Me" asks for the e-mail first (ON37, email_confirmation_test)
+    put_mail(adapter: TejenteWeb.Mail.None)
     {:ok, view, html} = live(conn, "/setup")
 
     assert html =~ "¿Quién administrará estudio?"

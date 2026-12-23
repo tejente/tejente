@@ -500,11 +500,13 @@ msgstr "Roles (separados por comas, opcional)"
 msgid "Save and sign in"
 msgstr "Guardar y entrar"
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/login_code_html.ex
 #, elixir-autogen, elixir-format
 msgid "Send another code"
 msgstr "Enviar otro código"
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/login_code_html.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
@@ -9628,11 +9630,6 @@ msgstr "Comprobando…"
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
-msgid "Configured. Invitations are sent by e-mail."
-msgstr "Configurado. Las invitaciones se envían por correo."
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
 msgid "Connected and up to date."
 msgstr "Conectada y con la última versión."
 
@@ -10620,3 +10617,69 @@ msgstr "No puedes restablecer esta contraseña: la cuenta tiene un rol en la ins
 #, elixir-autogen, elixir-format
 msgid "You cannot reset this password: they are also in other networks. They recover it by e-mail, with “Forgot it?” on the sign-in page; without mail configured, it has to be configured first."
 msgstr "No puedes restablecer esta contraseña: también está en otras redes. La recupera por correo, con «¿La has olvidado?» en la pantalla de entrada; si no hay correo configurado, hay que configurarlo antes."
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "A test mail was sent to %{email}. Look at its inbox: that the provider accepted it does not mean it arrived."
+msgstr "Se ha enviado un correo de prueba a %{email}. Mira su bandeja de entrada: que el proveedor lo haya aceptado no significa que haya llegado."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Change the e-mail"
+msgstr "Cambiar el correo"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Code"
+msgstr "Código"
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Confirm your e-mail"
+msgstr "Confirma tu correo"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "If no code arrives, correct the mail on the server, or remove its configuration and restart Tejente; nothing is lost:"
+msgstr "Si no llega ningún código, corrige el correo en el servidor, o quita su configuración y reinicia Tejente; no se pierde nada:"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail does not work: the test mail was not accepted, so invitations and codes will not arrive. Check %{variables} on the server and restart Tejente:"
+msgstr "El correo no funciona: el correo de prueba no se ha aceptado, así que no llegarán invitaciones ni códigos. Revisa %{variables} en el servidor y reinicia Tejente:"
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Send a code to your e-mail first."
+msgstr "Envía antes un código a tu correo."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The code could not be sent to %{email}."
+msgstr "No se ha podido enviar el código a %{email}."
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "The code is not valid. It may have expired or been used: send another one."
+msgstr "El código no es válido. Puede haber caducado o haberse usado: envía otro."
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Too many codes have been asked for this e-mail or from this address. Wait an hour."
+msgstr "Se han pedido demasiados códigos para este correo o desde esta dirección. Espera una hora."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent a six-digit code to %{email}. It works once, for 10 minutes."
+msgstr "Hemos enviado un código de seis cifras a %{email}. Sirve una vez, durante 10 minutos."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "We send it a code, to check that you read it: it is what recovers the password."
+msgstr "Le enviamos un código para comprobar que lo lees: es lo que recupera la contraseña."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Without mail the e-mail is not confirmed, and it is what recovers the password: check it."
+msgstr "Sin correo saliente la dirección no se confirma, y es la que recupera la contraseña: revísala."

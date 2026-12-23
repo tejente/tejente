@@ -53,11 +53,14 @@ defmodule TejenteWeb.Test.SetupFakes do
     )
 
     Application.put_env(:tejente_web, :setup_database, {__MODULE__, :database})
+    # ON39: as after a start of the server, no test mail has been sent yet
+    Application.delete_env(:tejente_web, :setup_test_mail)
 
     ExUnit.Callbacks.on_exit(fn ->
       restore(Composition, composition)
       restore(:setup_database, database)
       Application.delete_env(:tejente_web, @key)
+      Application.delete_env(:tejente_web, :setup_test_mail)
     end)
   end
 

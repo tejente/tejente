@@ -500,11 +500,13 @@ msgstr ""
 msgid "Save and sign in"
 msgstr ""
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/login_code_html.ex
 #, elixir-autogen, elixir-format
 msgid "Send another code"
 msgstr ""
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/login_code_html.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
@@ -9628,11 +9630,6 @@ msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
-msgid "Configured. Invitations are sent by e-mail."
-msgstr ""
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
 msgid "Connected and up to date."
 msgstr ""
 
@@ -10619,4 +10616,70 @@ msgstr ""
 #: lib/tejente_web/live/password_reset_live.ex
 #, elixir-autogen, elixir-format
 msgid "You cannot reset this password: they are also in other networks. They recover it by e-mail, with “Forgot it?” on the sign-in page; without mail configured, it has to be configured first."
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "A test mail was sent to %{email}. Look at its inbox: that the provider accepted it does not mean it arrived."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Change the e-mail"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Code"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Confirm your e-mail"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "If no code arrives, correct the mail on the server, or remove its configuration and restart Tejente; nothing is lost:"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail does not work: the test mail was not accepted, so invitations and codes will not arrive. Check %{variables} on the server and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Send a code to your e-mail first."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The code could not be sent to %{email}."
+msgstr ""
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "The code is not valid. It may have expired or been used: send another one."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Too many codes have been asked for this e-mail or from this address. Wait an hour."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent a six-digit code to %{email}. It works once, for 10 minutes."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "We send it a code, to check that you read it: it is what recovers the password."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Without mail the e-mail is not confirmed, and it is what recovers the password: check it."
 msgstr ""

@@ -178,6 +178,7 @@ msgstr ""
 msgid "Your code to sign in: %{code}"
 msgstr ""
 
+#: lib/tejente_web/mail/email_code_mail.ex
 #: lib/tejente_web/mail/login_code_mail.ex
 #, elixir-autogen, elixir-format
 msgid "Your code: %{code}"
@@ -271,4 +272,34 @@ msgstr ""
 #: lib/tejente_web/mail/secret_pin_mail.ex
 #, elixir-autogen, elixir-format
 msgid "Your PIN to send a secret"
+msgstr ""
+
+#: lib/tejente_web/mail/email_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "An administrator account is being created in Tejente with this e-mail."
+msgstr ""
+
+#: lib/tejente_web/mail/email_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you were not expecting it, ignore this e-mail."
+msgstr ""
+
+#: lib/tejente_web/mail/test_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente: test mail"
+msgstr ""
+
+#: lib/tejente_web/mail/email_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente: your code to confirm the e-mail"
+msgstr ""
+
+#: lib/tejente_web/mail/test_mail.ex
+#, elixir-autogen, elixir-format
+msgid "This is the test mail of the system check of Tejente. If you read it, the mail works."
+msgstr ""
+
+#: lib/tejente_web/mail/email_code_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Type it on the page within the next 10 minutes. It works once."
 msgstr ""
