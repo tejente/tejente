@@ -8,7 +8,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.TenantGuard do
   `Sql.instance_rows/2`). Row Level Security is the third barrier.
   """
 
-  defmodule MissingNetwork do
+  defmodule MissingNetworkError do
     @moduledoc "A tenant table was queried without filtering by `network_id`."
     defexception [:message]
   end
@@ -32,7 +32,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.TenantGuard do
         prefix in [nil, "knowledge"],
         table in @tables,
         not filtered?(query, index) do
-      raise MissingNetwork, "query on #{table} without a network_id filter"
+      raise MissingNetworkError, "query on #{table} without a network_id filter"
     end
 
     :ok
@@ -45,7 +45,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.TenantGuard do
   def check_sql!(sql) do
     with [_, table] <- Regex.run(@sql_table, sql),
          false <- String.contains?(sql, "network_id") do
-      raise MissingNetwork, "SQL on #{table} without a network_id filter"
+      raise MissingNetworkError, "SQL on #{table} without a network_id filter"
     else
       _ -> :ok
     end

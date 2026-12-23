@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
 
   @cascade_links [:depends_on, :uses]
 
-  defmodule ScopeChanged do
+  defmodule ScopeChangedError do
     @moduledoc "The set of areas touched by a cascade changed while acquiring locks. The caller retries."
     defexception message: "Cascade scope changed while locking; retry"
   end
@@ -40,7 +40,7 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
     try do
       d.uow.in_areas(d.scope, MapSet.to_list(locked), &work.(&1, locked))
     rescue
-      e in ScopeChanged ->
+      e in ScopeChangedError ->
         if attempt < d.config.max_lock_retries,
           do: with_lock(d, area, roots, work, extra_areas, attempt + 1),
           else: reraise(e, __STACKTRACE__)
@@ -49,7 +49,7 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
 
   defp locked_dependents(d, tx, root, locked) do
     claims = dependent_claims(d, root, tx)
-    if Enum.any?(claims, &(not MapSet.member?(locked, &1.area))), do: raise(ScopeChanged)
+    if Enum.any?(claims, &(not MapSet.member?(locked, &1.area))), do: raise(ScopeChangedError)
     claims
   end
 

@@ -270,7 +270,7 @@ defmodule Tejente.Knowledge.AiMeteringTest do
     end
 
     test "a query on the table without a network is refused" do
-      assert_raise Tejente.Knowledge.Shared.Infrastructure.TenantGuard.MissingNetwork, fn ->
+      assert_raise Tejente.Knowledge.Shared.Infrastructure.TenantGuard.MissingNetworkError, fn ->
         Sql.rows("SELECT count(*) FROM knowledge.ai_usage_log WHERE at > $2", [
           "acme",
           ~U[2026-12-01 00:00:00Z]
