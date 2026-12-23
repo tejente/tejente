@@ -125,3 +125,9 @@ And the recovery test of `tejente/deploy/`.
     runs used a local wrapper that routes them to the stubs. CI does not run the tests under busybox.
   - `deploy/recovery_e2e.sh` and `deploy/install_e2e.sh`: all checks passed. `member_tool_test.exs`: 11 passed.
     `scripts/verify.sh` not repeated: only `deploy/`, the guide and docs changed. CI has not run on GitHub.
+- Small fixes after the re-review (2026-12-23), executor: a signal while `backup` restarts the application no
+  longer leaves it stopped; `update` clears the pending mark when that version is healthy; the unhealthy message
+  says first what loses nothing; the restore steps and the guide say how to make a single server clean; no `.env`
+  copy or `previous.new` stays after a signal; interrupted while the new version starts, it runs `up --detach`.
+  `shellcheck -x`: clean. `tejente_test.sh`: 544 ok, `install_test.sh`: 107 ok (dash and busybox sh, the latter
+  with the local wrapper). `recovery_e2e.sh`: all checks passed. The single-server steps were not run.
