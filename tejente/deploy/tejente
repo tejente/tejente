@@ -28,7 +28,8 @@ WAIT_SECONDS=600
 LOCK_SECONDS="${TEJENTE_LOCK_SECONDS:-30}"
 
 # what may be shown and given as an argument; every other variable, known or not, is a secret
-SHOWN="TEJENTE_IMAGE TEJENTE_TAG TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_MAIL_FROM TEJENTE_OAUTH_NETWORKS \
+SHOWN="TEJENTE_IMAGE TEJENTE_TAG TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_MAIL_FROM TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_TLS \
+TEJENTE_OAUTH_NETWORKS \
 TEJENTE_EMBEDDING_MODEL TEJENTE_EMBEDDING_DIMENSIONS TEJENTE_LLM_MODEL TEJENTE_JUDGE_MODEL TEJENTE_OPENROUTER_ZDR \
 TEJENTE_VAULT_BACKEND TEJENTE_S3_BUCKET TEJENTE_S3_REGION TEJENTE_S3_PREFIX TEJENTE_S3_PATH_STYLE \
 TEJENTE_POOL_BUDGET TEJENTE_POOL_KNOWLEDGE TEJENTE_POOL_ACCOUNTS TEJENTE_POOL_NETWORKS TEJENTE_DB_MAX_CONNECTIONS \
@@ -46,6 +47,8 @@ EVENT_SECRET_KEY POSTGRES_PASSWORD"
 STORAGE="TEJENTE_VAULT_BACKEND TEJENTE_S3_BUCKET TEJENTE_S3_PREFIX"
 # the compose sets these itself, whatever .env says
 COMPOSE_OWNED="DATABASE_URL TEJENTE_VAULT_DIR PORT"
+# the own SMTP server, the other provider of mail besides Resend
+SMTP="TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_USERNAME TEJENTE_SMTP_PASSWORD TEJENTE_SMTP_TLS"
 REQUIRED="TEJENTE_IMAGE TEJENTE_PUBLIC_URL POSTGRES_PASSWORD SECRET_KEY_BASE TEJENTE_VAULT_KEY OPENROUTER_API_KEY"
 
 NEWLINE='
@@ -341,6 +344,16 @@ unfit() {
       ;;
     TEJENTE_ADMIN_EMAIL) valid_email "$2" || say "it is not an e-mail address" ;;
     TEJENTE_MAIL_FROM) case "$2" in *@*) ;; *) say "it has no e-mail address" ;; esac ;;
+    TEJENTE_SMTP_HOST)
+      case "$2" in *[!A-Za-z0-9._-]*) say "it must be only the name of the server, with no port" ;; esac
+      ;;
+    TEJENTE_SMTP_PORT)
+      case "$2" in
+        *[!0-9]* | ??????*) say "it is not a number from 1 to 65535" ;;
+        *) { [ "$2" -ge 1 ] && [ "$2" -le 65535 ]; } || say "it is not a number from 1 to 65535" ;;
+      esac
+      ;;
+    TEJENTE_SMTP_TLS) case "$2" in tls | starttls) ;; *) say "it must be tls or starttls" ;; esac ;;
     TEJENTE_PUBLIC_URL)
       case "$2" in
         http://*/* | https://*/* | *@* | *' '*) say "it must be only the address, with no path nor user" ;;
@@ -457,6 +470,47 @@ need_readable() {
   said_by_compose="$(compose_reads)" || die "$said_by_compose"
 }
 
+# smtp_variable <file>: sets SMTP_VARIABLE to the first TEJENTE_SMTP_* that holds something, or to nothing
+smtp_variable() {
+  SMTP_VARIABLE=""
+  for s_name in $SMTP; do
+    get_value "$1" "$s_name"
+    [ -z "$FOUND" ] || {
+      SMTP_VARIABLE="$s_name"
+      return 0
+    }
+  done
+}
+
+# mail_problems <file>: why the application would not start with the mail of that file, one per line
+mail_problems() {
+  get_value "$1" RESEND_API_KEY
+  m_resend="${FOUND:+yes}"
+  get_value "$1" TEJENTE_MAIL_FROM
+  m_from="${FOUND:+yes}"
+  get_value "$1" TEJENTE_SMTP_HOST
+  m_host="${FOUND:+yes}"
+  get_value "$1" TEJENTE_SMTP_USERNAME
+  m_user="${FOUND:+yes}"
+  get_value "$1" TEJENTE_SMTP_PASSWORD
+  m_password="${FOUND:+yes}"
+  smtp_variable "$1"
+  if [ -n "$m_resend" ] && [ -n "$SMTP_VARIABLE" ]; then
+    say "RESEND_API_KEY and $SMTP_VARIABLE are both set: the mail has one provider, clear the other"
+  fi
+  if [ -n "$SMTP_VARIABLE" ] && [ -z "$m_host" ]; then
+    say "TEJENTE_SMTP_HOST is empty and $SMTP_VARIABLE is set: set it, or clear the other TEJENTE_SMTP_ variables"
+  fi
+  [ "$m_user" = "$m_password" ] ||
+    say "set both TEJENTE_SMTP_USERNAME and TEJENTE_SMTP_PASSWORD, or neither: the application does not start with only one"
+  if [ -n "$m_resend$SMTP_VARIABLE" ] && [ -z "$m_from" ]; then
+    say "TEJENTE_MAIL_FROM is empty: the application needs a sender to start with mail"
+  fi
+  if [ -z "$m_resend$SMTP_VARIABLE" ] && [ -n "$m_from" ]; then
+    say "TEJENTE_MAIL_FROM is set with no provider: set RESEND_API_KEY or TEJENTE_SMTP_HOST, or clear it"
+  fi
+}
+
 # prints what is wrong and fails; prints nothing when the configuration is valid
 problems() {
   wrong=""
@@ -465,18 +519,23 @@ problems() {
     wrong=yes
   }
   [ -z "$(find "$ENV_FILE" -perm /077)" ] || problem "$ENV_FILE can be read by others: chmod 600 $ENV_FILE"
-  for variable in $REQUIRED TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD TEJENTE_MAIL_FROM; do
+  for variable in $REQUIRED TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD TEJENTE_MAIL_FROM TEJENTE_SMTP_HOST \
+    TEJENTE_SMTP_PORT TEJENTE_SMTP_TLS; do
     get_value "$ENV_FILE" "$variable"
     why="$(unfit "$variable" "$FOUND")"
     [ -z "$why" ] || problem "$variable: $why"
   done
-  for pair in "TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD" "RESEND_API_KEY TEJENTE_MAIL_FROM"; do
-    get_value "$ENV_FILE" "${pair% *}"
-    first="${FOUND:+yes}"
-    get_value "$ENV_FILE" "${pair#* }"
-    [ "$first" = "${FOUND:+yes}" ] ||
-      problem "set both ${pair% *} and ${pair#* }, or neither: the application does not start with only one"
-  done
+  get_value "$ENV_FILE" TEJENTE_ADMIN_EMAIL
+  first="${FOUND:+yes}"
+  get_value "$ENV_FILE" TEJENTE_ADMIN_PASSWORD
+  [ "$first" = "${FOUND:+yes}" ] ||
+    problem "set both TEJENTE_ADMIN_EMAIL and TEJENTE_ADMIN_PASSWORD, or neither: the application does not start with only one"
+  mail_wrong="$(mail_problems "$ENV_FILE")"
+  if [ -n "$mail_wrong" ]; then
+    while IFS= read -r line; do problem "$line"; done <<PROBLEMS
+$mail_wrong
+PROBLEMS
+  fi
   get_value "$ENV_FILE" SECRET_KEY_BASE
   { [ -z "$FOUND" ] || [ "${#FOUND}" -ge 64 ]; } || problem "SECRET_KEY_BASE needs 64 characters or more"
   if ! said_by_compose="$(compose_reads)"; then problem "$said_by_compose"; fi
@@ -539,7 +598,10 @@ show() {
 # OAuth is the only way Claude and ChatGPT connect, and it sends a PIN by e-mail (MC, ADR-109)
 oauth_with_mail() {
   get_value "$1" RESEND_API_KEY
-  [ -n "$FOUND" ] || return 0
+  if [ -z "$FOUND" ]; then
+    get_value "$1" TEJENTE_SMTP_HOST
+    [ -n "$FOUND" ] || return 0
+  fi
   get_value "$1" TEJENTE_MAIL_FROM
   [ -n "$FOUND" ] || return 0
   # a line that leaves it empty is a choice of the person, and is kept
@@ -601,15 +663,31 @@ Run 'tejente config set $name' and type it, or give it on stdin with --stdin."
   [ -z "$why" ] || die "$name cannot be set: $why"
   lock
   check_lines "$ENV_FILE"
+  if [ -n "$value" ]; then
+    case "$name" in
+      RESEND_API_KEY)
+        smtp_variable "$ENV_FILE"
+        [ -z "$SMTP_VARIABLE" ] || die "$name cannot be set: $SMTP_VARIABLE is set, and the mail has one provider.
+Clear the TEJENTE_SMTP_ variables first: tejente config set NAME --clear"
+        ;;
+      TEJENTE_SMTP_*)
+        get_value "$ENV_FILE" RESEND_API_KEY
+        [ -z "$FOUND" ] || die "$name cannot be set: RESEND_API_KEY is set, and the mail has one provider.
+Clear it first: tejente config set RESEND_API_KEY --clear"
+        ;;
+    esac
+  fi
   set_value "$ENV_FILE" "$name" "$value"
   if [ -n "$value" ]; then say "$name is set."; else say "$name is cleared."; fi
   case "$name" in
-    RESEND_API_KEY | TEJENTE_MAIL_FROM)
+    RESEND_API_KEY | TEJENTE_MAIL_FROM | TEJENTE_SMTP_*)
       oauth_with_mail "$ENV_FILE"
-      for other in RESEND_API_KEY TEJENTE_MAIL_FROM; do
-        get_value "$ENV_FILE" "$other"
-        [ -n "$FOUND" ] || warn "$other is empty: the application needs both, or neither, to start"
-      done
+      mail_wrong="$(mail_problems "$ENV_FILE")"
+      if [ -n "$mail_wrong" ]; then
+        while IFS= read -r line; do warn "$line"; done <<PROBLEMS
+$mail_wrong
+PROBLEMS
+      fi
       ;;
     TEJENTE_ADMIN_PASSWORD | TEJENTE_ADMIN_EMAIL)
       get_value "$ENV_FILE" TEJENTE_ADMIN_EMAIL
@@ -688,13 +766,50 @@ end"
 # generate <bytes>: that many random bytes of the system, in hexadecimal
 random_hex() { head -c "$1" /dev/urandom | od -An -v -tx1 | tr -d ' \n'; }
 
-# what install asks for is required, but for the key of Resend, whose absence skips mail
+# what install asks for is required, but for the port of SMTP (587) and its user (a relay may ask for none)
 required_answer() {
-  if [ -z "$2" ] && [ "$1" != RESEND_API_KEY ]; then
+  if [ -z "$2" ] && [ "$1" != TEJENTE_SMTP_PORT ] && [ "$1" != TEJENTE_SMTP_USERNAME ]; then
     say "it is required"
   else
     rejected "$1" "$2"
   fi
+}
+
+# the questions about mail, on a terminal: sets resend, smtp_host, smtp_port, smtp_user, smtp_password and from
+ask_mail() {
+  say ""
+  say "Mail sends the invitations, and lets Claude and ChatGPT connect. It goes through Resend or through your own"
+  say "SMTP server, always encrypted. Enter to skip it; you can set it later with 'tejente config set'."
+  tries=0
+  while :; do
+    ask "Mail: resend, smtp or none"
+    case "$REPLY" in
+      '' | none | None) return 0 ;;
+      resend | Resend)
+        answer RESEND_API_KEY "" "Resend API key" hidden
+        resend="$REPLY"
+        answer TEJENTE_MAIL_FROM "" "Sender, of a domain verified in Resend (Tejente <red@example.com>)"
+        from="$REPLY"
+        return 0
+        ;;
+      smtp | SMTP) break ;;
+    esac
+    say "Write resend, smtp or none" >/dev/tty
+    tries=$((tries + 1))
+    [ "$tries" -lt 3 ] || die "nothing was changed"
+  done
+  answer TEJENTE_SMTP_HOST "" "SMTP server (smtp.example.com)"
+  smtp_host="$REPLY"
+  answer TEJENTE_SMTP_PORT "" "SMTP port (Enter for 587; 465 is TLS from the start)"
+  smtp_port="$REPLY"
+  answer TEJENTE_SMTP_USERNAME "" "SMTP user (Enter if the server authorizes by address)"
+  smtp_user="$REPLY"
+  if [ -n "$smtp_user" ]; then
+    answer TEJENTE_SMTP_PASSWORD "" "SMTP password" hidden
+    smtp_password="$REPLY"
+  fi
+  answer TEJENTE_MAIL_FROM "" "Sender (Tejente <red@example.com>)"
+  from="$REPLY"
 }
 
 # answer <name> <variable given in the environment> <question> [hidden]: sets REPLY to an acceptable value
@@ -721,11 +836,15 @@ configure() {
   given_url="${TEJENTE_PUBLIC_URL:-}" given_email="${TEJENTE_ADMIN_EMAIL:-}"
   given_password="${TEJENTE_ADMIN_PASSWORD:-}" given_key="${OPENROUTER_API_KEY:-}"
   given_resend="${RESEND_API_KEY:-}" given_from="${TEJENTE_MAIL_FROM:-}"
+  given_smtp_host="${TEJENTE_SMTP_HOST:-}" given_smtp_port="${TEJENTE_SMTP_PORT:-}"
+  given_smtp_user="${TEJENTE_SMTP_USERNAME:-}" given_smtp_password="${TEJENTE_SMTP_PASSWORD:-}"
+  given_smtp_tls="${TEJENTE_SMTP_TLS:-}"
   given_oauth="${TEJENTE_OAUTH_NETWORKS:-}" given_image="${TEJENTE_IMAGE:-}" given_tag="${TEJENTE_TAG:-}"
   given_model="${TEJENTE_EMBEDDING_MODEL:-}" given_dimensions="${TEJENTE_EMBEDDING_DIMENSIONS:-}"
   unset TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD OPENROUTER_API_KEY RESEND_API_KEY \
     TEJENTE_MAIL_FROM TEJENTE_OAUTH_NETWORKS TEJENTE_IMAGE TEJENTE_TAG TEJENTE_EMBEDDING_MODEL \
-    TEJENTE_EMBEDDING_DIMENSIONS
+    TEJENTE_EMBEDDING_DIMENSIONS TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_USERNAME \
+    TEJENTE_SMTP_PASSWORD TEJENTE_SMTP_TLS
 
   if [ -n "$UNATTENDED" ]; then
     for pair in "TEJENTE_PUBLIC_URL:${given_url:+x}" "TEJENTE_ADMIN_EMAIL:${given_email:+x}" \
@@ -764,22 +883,24 @@ configure() {
 
   resend="$given_resend"
   from="$given_from"
+  smtp_host="$given_smtp_host"
+  smtp_port="$given_smtp_port"
+  smtp_user="$given_smtp_user"
+  smtp_password="$given_smtp_password"
+  smtp_tls="$given_smtp_tls"
   if [ -n "$UNATTENDED" ]; then
-    why="$(rejected RESEND_API_KEY "$resend")"
-    [ -z "$why" ] || die "RESEND_API_KEY: $why"
-    why="$(rejected TEJENTE_MAIL_FROM "$from")"
-    [ -z "$why" ] || die "TEJENTE_MAIL_FROM: $why"
-    [ "${resend:+x}" = "${from:+x}" ] || die "set both RESEND_API_KEY and TEJENTE_MAIL_FROM, or neither"
+    # the provider is the one whose variables are given; what is missing or in excess is found on the new file
+    for pair in "RESEND_API_KEY:$resend" "TEJENTE_MAIL_FROM:$from" "TEJENTE_SMTP_HOST:$smtp_host" \
+      "TEJENTE_SMTP_PORT:$smtp_port" "TEJENTE_SMTP_TLS:$smtp_tls"; do
+      why="$(rejected "${pair%%:*}" "${pair#*:}")"
+      [ -z "$why" ] || die "${pair%%:*}: $why"
+    done
+    why="$(rejected TEJENTE_SMTP_USERNAME "$smtp_user")"
+    [ -z "$why" ] || die "TEJENTE_SMTP_USERNAME: $why"
+    why="$(rejected TEJENTE_SMTP_PASSWORD "$smtp_password")"
+    [ -z "$why" ] || die "TEJENTE_SMTP_PASSWORD: $why"
   else
-    say ""
-    say "Mail through Resend sends the invitations, and lets Claude and ChatGPT connect. Enter to skip it;"
-    say "you can set it later with 'tejente config set'."
-    answer RESEND_API_KEY "" "Resend API key" hidden
-    resend="$REPLY"
-    if [ -n "$resend" ]; then
-      answer TEJENTE_MAIL_FROM "" "Sender, of a domain verified in Resend (Tejente <red@example.com>)"
-      from="$REPLY"
-    fi
+    ask_mail
   fi
 
   postgres="$(random_hex 24)"
@@ -803,6 +924,13 @@ configure() {
   set_value "$new" TEJENTE_ADMIN_PASSWORD "$password"
   [ -z "$resend" ] || set_value "$new" RESEND_API_KEY "$resend"
   [ -z "$from" ] || set_value "$new" TEJENTE_MAIL_FROM "$from"
+  [ -z "$smtp_host" ] || set_value "$new" TEJENTE_SMTP_HOST "$smtp_host"
+  [ -z "$smtp_port" ] || set_value "$new" TEJENTE_SMTP_PORT "$smtp_port"
+  [ -z "$smtp_user" ] || set_value "$new" TEJENTE_SMTP_USERNAME "$smtp_user"
+  [ -z "$smtp_password" ] || set_value "$new" TEJENTE_SMTP_PASSWORD "$smtp_password"
+  [ -z "$smtp_tls" ] || set_value "$new" TEJENTE_SMTP_TLS "$smtp_tls"
+  mail_wrong="$(mail_problems "$new")"
+  [ -z "$mail_wrong" ] || die "$mail_wrong"
   [ -z "$given_oauth" ] || set_value "$new" TEJENTE_OAUTH_NETWORKS "$given_oauth"
   [ -z "$given_image" ] || set_value "$new" TEJENTE_IMAGE "$given_image"
   [ -z "$given_tag" ] || set_value "$new" TEJENTE_TAG "$given_tag"
