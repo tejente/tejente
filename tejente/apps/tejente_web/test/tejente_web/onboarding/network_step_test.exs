@@ -184,7 +184,7 @@ defmodule TejenteWeb.Onboarding.NetworkStepTest do
     assert networks() == [{"estudio", "Estudio"}]
   end
 
-  test "ON11 two pages submitting at once make one network", %{conn: conn} do
+  test "ON11 a page left open cannot make a second network", %{conn: conn} do
     first = step_two(conn)
     second = step_two(conn)
 

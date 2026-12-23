@@ -93,7 +93,8 @@ defmodule TejenteWeb.SetupController do
     |> render(:administrator,
       network: network,
       who: who,
-      values: Map.take(params, ["name", "email"]),
+      # only text goes back to the form, whatever was sent
+      values: params |> Map.take(["name", "email"]) |> Map.filter(fn {_, v} -> is_binary(v) end),
       errors: errors,
       notice: notice,
       email: Setup.email(conn.assigns.current_actor),

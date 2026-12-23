@@ -10106,11 +10106,6 @@ msgstr ""
 msgid "The network needs its own account, with an e-mail other than the instance one. So whoever manages the server does not see what is inside."
 msgstr ""
 
-#: lib/tejente_web/setup/administrator.ex
-#, elixir-autogen, elixir-format
-msgid "The password needs 12 to 72 characters."
-msgstr ""
-
 #: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "Their e-mail"
@@ -10184,4 +10179,9 @@ msgstr ""
 #: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "Your work e-mail"
+msgstr ""
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "The password needs 12 to 72 bytes: an accented letter or an emoji counts as more than one."
 msgstr ""

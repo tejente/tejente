@@ -161,9 +161,10 @@ defmodule TejenteWeb.Onboarding do
             placeholder={gettext("Choose a password")}
             error={errors[:password]}
             autocomplete="new-password"
+            describedby="own-password-hint"
             required
           />
-          <p class="cj-hint cj-muted">{gettext("12 characters or more.")}</p>
+          <p id="own-password-hint" class="cj-hint cj-muted">{gettext("12 characters or more.")}</p>
         </div>
         <div>
           <label class="cj-terms">
@@ -244,7 +245,13 @@ defmodule TejenteWeb.Onboarding do
 
   defp who_form(assigns) do
     ~H"""
-    <form id={@id} class="cj-who-form" action={~p"/setup/administrator"} method="post">
+    <form
+      id={@id}
+      class="cj-who-form"
+      action={~p"/setup/administrator"}
+      method="post"
+      data-submit-once
+    >
       <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
       <input type="hidden" name="who" value={@who} />
       {render_slot(@inner_block)}

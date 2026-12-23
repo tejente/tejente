@@ -10106,11 +10106,6 @@ msgstr "La red ya tiene administrador o una invitación."
 msgid "The network needs its own account, with an e-mail other than the instance one. So whoever manages the server does not see what is inside."
 msgstr "La red necesita su propia cuenta, con un correo distinto del de instancia. Así, quien gestiona el servidor no ve lo que hay dentro."
 
-#: lib/tejente_web/setup/administrator.ex
-#, elixir-autogen, elixir-format
-msgid "The password needs 12 to 72 characters."
-msgstr "La contraseña necesita entre 12 y 72 caracteres."
-
 #: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "Their e-mail"
@@ -10185,3 +10180,8 @@ msgstr "Tu parte acaba aquí. %{name} verá los primeros pasos de la red cuando 
 #, elixir-autogen, elixir-format
 msgid "Your work e-mail"
 msgstr "Tu correo de trabajo"
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "The password needs 12 to 72 bytes: an accented letter or an emoji counts as more than one."
+msgstr "La contraseña necesita entre 12 y 72 bytes: una letra con tilde o un emoji cuentan más de uno."

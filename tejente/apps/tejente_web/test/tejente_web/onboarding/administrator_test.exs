@@ -97,16 +97,24 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert has_element?(view, ~s(#setup-own a[href="/legal/terms"]))
   end
 
+  # the test configuration logs only warnings: at :debug the parameters and the queries are written too
+  defp debug_log(fun) do
+    level = Logger.level()
+    Logger.configure(level: :debug)
+
+    try do
+      with_log(fun)
+    after
+      Logger.configure(level: level)
+    end
+  end
+
   test "ON15 Me: the new account is the only member and administrator, and the browser is it",
        %{conn: conn, user: user} do
-    log =
-      capture_log(fn ->
-        conn = submit(conn, mine())
-        assert redirected_to(conn) == "/n/estudio"
-        send(self(), {:conn, conn})
-      end)
-
-    assert_received {:conn, conn}
+    {conn, log} = debug_log(fn -> submit(conn, mine()) end)
+    assert redirected_to(conn) == "/n/estudio"
+    # the request was logged, its password filtered
+    assert log =~ "[FILTERED]"
     refute log =~ @password
 
     assert members() == [["ana-ruiz", "Ana Ruiz", ["role:admin"], true]]
@@ -162,6 +170,25 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert html_response(conn, 422) =~ "ya tiene una cuenta"
     assert members() == []
     assert invitations() == []
+  end
+
+  test "ON15 ON18 fields that are not text are refused like empty ones", %{conn: conn, user: user} do
+    crafted = %{"name" => ["a"], "email" => %{"a" => "b"}, "password" => %{"a" => "b"}}
+
+    for params <- [mine(crafted), theirs(crafted), mine(%{"terms" => %{"a" => "b"}})] do
+      assert conn |> submit(params) |> html_response(422)
+    end
+
+    untouched(user)
+  end
+
+  test "ON15 the password hint is tied to its field, and the limit is told in bytes",
+       %{conn: conn} do
+    html = conn |> submit(mine(%{"password" => String.duplicate("ñ", 37)})) |> html_response(422)
+
+    assert html =~ ~s(aria-describedby="own-password-error own-password-hint")
+    assert html =~ "bytes"
+    assert html =~ "data-submit-once"
   end
 
   test "ON17 refuses the instance e-mail and any platform account, in both ways",
@@ -239,8 +266,9 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     test "ON18 the link is shown once when there is #{case_name}", %{conn: conn} do
       put_mail(adapter: unquote(adapter), public_url: "https://tejente.example.com")
 
-      {conn, log} = with_log(fn -> submit(conn, theirs()) end)
+      {conn, log} = debug_log(fn -> submit(conn, theirs()) end)
       html = html_response(conn, 200)
+      assert log =~ "/setup/administrator"
 
       assert html =~ unquote(sentence)
 
@@ -248,6 +276,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
                Regex.run(~r{(https://tejente\.example\.com/invitations/inv_[^<\s]+)}, html)
 
       refute log =~ link
+      refute log =~ link |> String.split("/") |> List.last()
       refute inspect(get_session(conn)) =~ "inv_"
 
       token = link |> String.split("/") |> List.last()

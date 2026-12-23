@@ -208,8 +208,13 @@ defmodule TejenteWeb.Setup.Administrator do
   # the e-mail is judged apart: a valid one here keeps the answer about the password alone
   defp password_error(password) do
     case RegisterUser.check(%{email: "any@example.com", password: password}) do
-      :ok -> nil
-      {:error, _} -> gettext("The password needs 12 to 72 characters.")
+      :ok ->
+        nil
+
+      {:error, _} ->
+        gettext(
+          "The password needs 12 to 72 bytes: an accented letter or an emoji counts as more than one."
+        )
     end
   end
 
