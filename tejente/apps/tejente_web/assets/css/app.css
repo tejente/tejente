@@ -350,6 +350,8 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-steps li[aria-current="step"] .cj-step-number { background: #ffffff; color: var(--cj-ink); border-color: #ffffff; }
 .cj-step-state { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #aeb8c3; }
 .cj-steps strong { display: block; font-size: 14px; }
+.cj-steps li[data-state="done"] .cj-step-number { color: #4bd9cb; border-color: #17979a; }
+.cj-steps li[data-state="done"]:not(:last-child)::after { background: #17979a; }
 .cj-checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--cj-ink); }
 .cj-checks li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 13px 16px; }
 .cj-checks li + li { border-top: 1px solid var(--cj-ink); }
@@ -360,9 +362,10 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 /* Onboarding steps 2 and 3: the address with its prefix, who administers and the link to copy. */
 .cj-onboarding-form, .cj-who, .cj-who-form { display: flex; flex-direction: column; gap: 16px; }
 .cj-who input:not([type="radio"]):not([type="checkbox"]), .cj-onboarding-form input { width: 100%; box-sizing: border-box; }
-.cj-address { display: flex; flex-wrap: wrap; border: 1px solid var(--cj-ink); }
-.cj-address-prefix { display: flex; align-items: center; min-height: 46px; padding: 0 12px; background: var(--cj-page); color: var(--cj-muted); overflow-wrap: anywhere; }
-.cj-field .cj-address input { flex: 1 1 160px; width: auto; min-width: 0; min-height: 46px; border: 0; border-left: 1px solid var(--cj-ink); }
+/* the gap shows the ink behind: the line between the two parts, also when they wrap */
+.cj-address { display: flex; flex-wrap: wrap; gap: 1px; background: var(--cj-ink); border: 1px solid var(--cj-ink); }
+.cj-address-prefix { flex: 0 1 auto; display: flex; align-items: center; min-height: 46px; padding: 0 12px; background: var(--cj-page); color: var(--cj-muted); overflow-wrap: anywhere; }
+.cj-field .cj-address input { flex: 1 1 160px; width: auto; min-width: 0; min-height: 46px; border: 0; }
 .cj-who-options { display: flex; flex-wrap: wrap; gap: 10px; border: 0; margin: 0; padding: 0; }
 .cj-who-options .cj-choice { flex: 1 1 220px; border-left-width: 1px; border-left-color: var(--cj-ink); }
 .cj-who-options .cj-choice:has(input:checked) { background: #e0f4f2; }

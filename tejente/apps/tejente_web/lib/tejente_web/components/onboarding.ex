@@ -59,7 +59,9 @@ defmodule TejenteWeb.Onboarding do
                 data-state={state(number, @step)}
                 aria-current={number == @step && "step"}
               >
-                <span class="cj-step-number" aria-hidden="true">{number}</span>
+                <span class="cj-step-number" aria-hidden="true">
+                  {if number < @step, do: "✓", else: number}
+                </span>
                 <span>
                   <span class="cj-step-state">{state_word(state(number, @step))}</span>
                   <strong>{title}</strong>
@@ -174,19 +176,7 @@ defmodule TejenteWeb.Onboarding do
               aria-describedby={errors[:terms] && "own-terms-error"}
               required
             />
-            <Cajetin.sentence text={
-              gettext("I accept the %{terms} and the %{privacy}.",
-                terms: "%{terms}",
-                privacy: "%{privacy}"
-              )
-            }>
-              <:part name="terms">
-                <.link href={~p"/legal/terms"} target="_blank">{gettext("terms of use")}</.link>
-              </:part>
-              <:part name="privacy">
-                <.link href={~p"/legal/privacy"} target="_blank">{gettext("privacy policy")}</.link>
-              </:part>
-            </Cajetin.sentence>
+            <.terms_sentence />
           </label>
           <div :if={errors[:terms]} id="own-terms-error" class="cj-notice cj-error" role="alert">
             ! {errors[:terms]}
@@ -230,6 +220,21 @@ defmodule TejenteWeb.Onboarding do
         </div>
       </.who_form>
     </div>
+    """
+  end
+
+  # one line per part, and `phx-no-format`: a space added around a link would be shown before the full stop
+  defp terms_sentence(assigns) do
+    ~H"""
+    <Cajetin.sentence
+      text={
+        gettext("I accept the %{terms} and the %{privacy}.", terms: "%{terms}", privacy: "%{privacy}")
+      }
+      phx-no-format
+    >
+      <:part name="terms"><.link href={~p"/legal/terms"} target="_blank">{gettext("terms of use")}</.link></:part>
+      <:part name="privacy"><.link href={~p"/legal/privacy"} target="_blank">{gettext("privacy policy")}</.link></:part>
+    </Cajetin.sentence>
     """
   end
 
