@@ -58,6 +58,7 @@ defmodule TejenteWeb.Router do
     post "/language", LanguageController, :update
     # ON15, ON18: the first administrator; a plain request, since it may sign another account in
     post "/setup/administrator", SetupController, :create
+    get "/setup/administrator/code", SetupController, :resume
     post "/setup/administrator/code", SetupController, :code
     get "/legal/terms", LegalController, :terms
     get "/legal/privacy", LegalController, :privacy

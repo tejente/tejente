@@ -10,6 +10,9 @@ defmodule TejenteWeb.SetupController do
   alias TejenteWeb.{Auth, ClientIp, Hidden, Locale, Mail, Setup}
   alias TejenteWeb.Setup.Administrator
 
+  # the page of the code to come back to after changing the language: never the code nor the password
+  @code_page "setup_code_page"
+
   plug :require_authenticated
   plug :require_instance
 
@@ -35,6 +38,19 @@ defmodule TejenteWeb.SetupController do
 
   def code(conn, _params), do: redirect(conn, to: ~p"/setup")
 
+  @doc "ON37, ON1: the page of the code again, where the language selector of that page returns to."
+  def resume(conn, _params) do
+    page = get_session(conn, @code_page)
+
+    case {Setup.state(conn.assigns.current_actor), Mail.enabled?(), page} do
+      {{:needs_admin, _}, true, %{"email" => email, "request_id" => id, "sent" => sent}} ->
+        confirm(conn, email, id, sent: sent)
+
+      _ ->
+        redirect(conn, to: ~p"/setup")
+    end
+  end
+
   defp send_code(conn, network, params) do
     case Administrator.send_code(conn.assigns.current_actor, params["email"], ClientIp.of(conn)) do
       {:ok, sent} ->
@@ -54,7 +70,10 @@ defmodule TejenteWeb.SetupController do
             form(conn, "me", network, params, %{email: notice}, nil)
 
           request_id ->
-            confirm(conn, text(params["email"]), request_id, notice: notice)
+            confirm(conn, text(params["email"]), request_id,
+              sent: sent?(params),
+              notice: notice
+            )
         end
 
       {:error, errors} ->
@@ -64,8 +83,18 @@ defmodule TejenteWeb.SetupController do
     end
   end
 
+  # what the page said of its own code; it only words the page
+  defp sent?(params), do: params["sent"] != "false"
+
   defp confirm(conn, address, request_id, assigns) do
+    page = %{
+      "email" => address,
+      "request_id" => request_id,
+      "sent" => Keyword.get(assigns, :sent, true)
+    }
+
     conn
+    |> put_session(@code_page, page)
     |> put_resp_header("cache-control", "no-store")
     |> render(
       :confirm,
@@ -122,6 +151,7 @@ defmodule TejenteWeb.SetupController do
     case result do
       {:ok, token} ->
         conn
+        |> delete_session(@code_page)
         |> delete_session("invitation_token")
         |> Locale.carry()
         |> put_flash(:info, gettext("Account created."))
@@ -159,6 +189,7 @@ defmodule TejenteWeb.SetupController do
       # ON37: a refused value of the page of the code goes back to it, with the request it had
       notice == nil and code_page?(params, errors) ->
         confirm(conn, text(params["email"]), text(params["request_id"]),
+          sent: sent?(params),
           values: typed(params),
           errors: errors
         )

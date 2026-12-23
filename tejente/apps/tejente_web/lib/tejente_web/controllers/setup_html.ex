@@ -24,7 +24,12 @@ defmodule TejenteWeb.SetupHTML do
 
   def confirm(assigns) do
     ~H"""
-    <Onboarding.shell flash={@flash} step={3} email={@email} return_to={~p"/setup"}>
+    <Onboarding.shell
+      flash={@flash}
+      step={3}
+      email={@email}
+      return_to={~p"/setup/administrator/code"}
+    >
       <Onboarding.confirm_email
         address={@address}
         request_id={@request_id}

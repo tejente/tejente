@@ -53,8 +53,7 @@ defmodule TejenteWeb.Setup.Administrator do
     with nil <- email_error(actor, email, :own),
          {:ok, %{request_id: id, delivery: delivery}} <-
            RequestEmailCode.run(%{email: email, ip: ip}) do
-      sent? = Mail.deliver(EmailCodeMail.build(delivery)) == :ok
-      {:ok, %{email: delivery.to, request_id: id, sent: sent?}}
+      {:ok, %{email: delivery.to, request_id: id, sent: mailed?(delivery)}}
     else
       message when is_binary(message) -> {:error, %{email: message}}
       {:error, :too_many_requests} = error -> error
@@ -62,6 +61,15 @@ defmodule TejenteWeb.Setup.Administrator do
       {:error, :email_taken} -> {:error, %{email: taken_message(email)}}
       {:error, :invalid_email} -> {:error, %{email: gettext("Write a valid e-mail.")}}
     end
+  end
+
+  # what an adapter says when it breaks may carry the message, and with it the code: only its kind is logged
+  defp mailed?(delivery) do
+    Mail.deliver(EmailCodeMail.build(delivery)) == :ok
+  rescue
+    exception ->
+      Logger.warning("the code of the e-mail was not sent: #{inspect(exception.__struct__)}")
+      false
   end
 
   @doc """

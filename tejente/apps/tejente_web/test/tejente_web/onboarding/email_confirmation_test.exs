@@ -18,6 +18,13 @@ defmodule TejenteWeb.Onboarding.EmailConfirmationTest do
     def deliver(_message, _config), do: {:error, :mail_failed}
   end
 
+  # what an adapter says when it breaks may carry the message, and with it the code
+  defmodule RaisingMail do
+    @behaviour TejenteWeb.Mail
+    @impl true
+    def deliver(message, _config), do: raise("could not send #{message.text}")
+  end
+
   setup %{conn: conn} do
     mail = Application.get_env(:tejente_web, TejenteWeb.Mail)
     on_exit(fn -> put_mail(mail) end)
@@ -254,5 +261,97 @@ defmodule TejenteWeb.Onboarding.EmailConfirmationTest do
     # there is no code to ask for
     assert conn |> ask_code(@new) |> redirected_to() == "/setup"
     assert conn |> submit(%{}) |> redirected_to() == "/n/estudio"
+  end
+
+  test "ON37 an adapter that raises gives the page of an unsent code, logging only its kind", %{
+    conn: conn,
+    user: user
+  } do
+    put_mail(adapter: RaisingMail, public_url: "https://tejente.example.com")
+
+    {conn, log} = with_log(fn -> ask_code(conn, @new) end)
+
+    assert html_response(conn, 200) =~ "No se ha podido enviar el código"
+    assert log =~ "RuntimeError"
+    refute log =~ "could not send"
+    refute log =~ ~r/\b\d{6}\b/
+    untouched(user)
+  end
+
+  # what the page of the code sends back, besides what the person types
+  defp page_fields(conn) do
+    for [_, name, value] <-
+          Regex.scan(
+            ~r/name="admin\[(email|request_id|sent)\]" value="([^"]*)"/,
+            conn.resp_body
+          ),
+        into: %{},
+        do: {name, value}
+  end
+
+  test "ON37 the page never says a code was sent when it was not", %{conn: conn} do
+    put_mail(adapter: FailingMail, public_url: "https://tejente.example.com")
+    first = ask_code(conn, @new)
+    fields = page_fields(first)
+
+    refused = submit(conn, Map.merge(fields, %{"password" => "short", "code" => "000000"}))
+    wrong_code = submit(conn, Map.put(fields, "code", "000000"))
+
+    for _ <- 1..2, do: ask_code(conn, @new)
+
+    limited =
+      post(conn, "/setup/administrator/code", %{"who" => "me", "admin" => fields})
+
+    for {page, status} <- [{first, 200}, {refused, 422}, {wrong_code, 422}, {limited, 429}] do
+      html = html_response(page, status)
+      assert html =~ "No se ha podido enviar el código"
+      refute html =~ "Hemos enviado"
+    end
+  end
+
+  test "ON37 a code that was sent is still said to be sent after a refused field", %{conn: conn} do
+    fields = conn |> ask_code(@new) |> page_fields()
+
+    html =
+      conn
+      |> submit(Map.merge(fields, %{"password" => "short", "code" => "000000"}))
+      |> html_response(422)
+
+    assert html =~ "Hemos enviado"
+    refute html =~ "No se ha podido enviar el código"
+  end
+
+  test "ON37 ON1 changing the language on the page of the code keeps the code usable", %{
+    conn: conn
+  } do
+    page = ask_code(conn, @new)
+    fields = page_fields(page)
+    assert_received {:mail, %{text: text}}
+    [code] = Regex.run(~r/\b\d{6}\b/, text)
+
+    assert page.resp_body =~ ~s(name="return_to" value="/setup/administrator/code")
+
+    switched =
+      post(recycle(page), "/language", %{
+        "locale" => "en",
+        "return_to" => "/setup/administrator/code"
+      })
+
+    back = get(recycle(switched), redirected_to(switched))
+    html = html_response(back, 200)
+
+    assert html =~ "Confirm your e-mail"
+    assert html =~ "We have sent"
+    assert page_fields(back) == fields
+    refute html =~ code
+    refute inspect(get_session(back)) =~ code
+    assert get_resp_header(back, "cache-control") == ["no-store"]
+
+    done = submit(recycle(back), Map.put(fields, "code", code))
+    assert redirected_to(done) == "/n/estudio"
+  end
+
+  test "ON37 without a code asked for, its page leads to step 3", %{conn: conn} do
+    assert conn |> get("/setup/administrator/code") |> redirected_to() == "/setup"
   end
 end

@@ -299,6 +299,7 @@ defmodule TejenteWeb.Onboarding do
       <input type="hidden" name="who" value="me" />
       <input type="hidden" name="admin[email]" value={@address} />
       <input type="hidden" name="admin[request_id]" value={@request_id} />
+      <input type="hidden" name="admin[sent]" value={to_string(@sent)} />
       <Cajetin.field
         id="own-code"
         name="admin[code]"
@@ -322,6 +323,7 @@ defmodule TejenteWeb.Onboarding do
       <input type="hidden" name="who" value="me" />
       <input type="hidden" name="admin[email]" value={@address} />
       <input type="hidden" name="admin[request_id]" value={@request_id} />
+      <input type="hidden" name="admin[sent]" value={to_string(@sent)} />
       <div class="cj-actions">
         <Cajetin.button type="submit" quiet>{gettext("Send another code")}</Cajetin.button>
         <.link id="setup-change-email" href={~p"/setup"}>{gettext("Change the e-mail")}</.link>
