@@ -255,6 +255,14 @@ jobs:
         run: docker build --quiet --tag tejente:ci .
       - name: Start the compose, sign in as the administrator and remove it
         run: SMOKE_IMAGE=tejente:ci deploy/smoke.sh
+      # the clean server of the next step keeps its images on this disk, and install.sh asks it for 10 GB free:
+      # the build cache is not needed once the image exists. What is left is printed, so that a failure explains itself
+      - name: Free the disk the build took
+        run: |
+          df -h / /var/lib/docker
+          docker system df
+          docker builder prune --all --force
+          df -h / /var/lib/docker
       - name: Install unattended on a clean server, and operate it with the tejente command
         run: E2E_IMAGE=tejente:ci deploy/install_e2e.sh
 
