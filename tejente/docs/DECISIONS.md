@@ -3685,6 +3685,8 @@ of ours; the library is not changed.
   it is delivered or waiting for its turn. A subscribe answered as done ends that wait. The release names each
   row by id and generation, and leaves out a row with a request under way or a delivery, so a round never
   releases one subscribed after it read it (SPRINT-112). The orderly stop releases every row of the server.
+- **An expired subscription is never started:** it is left out of the queue, the start checks again when it
+  reads the row, and a round removes it, only if it is still expired.
 - **Guarded writes.** A delivery only updates or deletes the row while `owner` and `generation` are those it
   started with; it never inserts. Only a real `events/subscribe` inserts, and on a row that is already there
   it keeps the saved cursor.

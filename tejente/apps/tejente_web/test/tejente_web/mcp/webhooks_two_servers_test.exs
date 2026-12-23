@@ -857,6 +857,50 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     assert_quiet()
   end
 
+  test "MC27 an expired subscription whose row is still held is never started", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    boot_here([])
+    tick(:here)
+    delivered(w, sub, "Received before the expiry.")
+    stop_webhook_deliveries()
+    publish(w, "Pending at the expiry.")
+    expire(sub)
+    hold_back("DELETE", "DELETE FROM knowledge.event_subscriptions", 1)
+
+    tick(:here)
+
+    assert_quiet()
+    assert EventSubscriptions.fetch(sub) == :error
+    assert delivering(:here) == 0
+  end
+
+  test "MC27 a subscription that expires while it waits for its start is not started", w do
+    subs =
+      for n <- 1..2, do: subscribe(w, w.one, secret(), url: w.url <> "?n=#{n}")["id"]
+
+    [first, second] = Enum.sort(subs)
+    as_stored()
+    pending = publish(w, "Pending for both.")
+    held = held_start()
+    boot_here(start_concurrency: 1, on_start: fn id -> if id == first, do: held.(id) end)
+    assert_receive {:held, ^first, starter}, 10_000
+    expire(second)
+    send(starter, :go)
+
+    eventually(fn ->
+      state = :sys.get_state(Deliveries)
+      state.starting == %{} and :queue.is_empty(state.queue)
+    end)
+
+    # posted by the one that is alive, once
+    assert {^pending, _, _, _} = next_post()
+    assert_quiet()
+    assert delivering(:here) == 1
+
+    tick(:here)
+    assert EventSubscriptions.fetch(second) == :error
+  end
+
   test "MC27 a request refused for its arguments moves nothing", w do
     delivery = %{"mode" => "webhook", "url" => w.url, "secret" => secret()}
     headers = %{"mcp-name" => "knowledge.handoff"}

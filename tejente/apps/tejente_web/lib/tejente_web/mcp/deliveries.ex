@@ -345,7 +345,7 @@ defmodule TejenteWeb.Mcp.Deliveries do
         do: stop(delivery)
 
     state = watch(%{state | deadline: started_at + setting(:stop_ms)})
-    {:noreply, state |> enqueue(Map.keys(held)) |> pump()}
+    {:noreply, state |> enqueue(alive(held)) |> pump()}
   end
 
   def handle_info({:EXIT, pid, result}, %{round: {pid, _}} = state),
@@ -466,7 +466,7 @@ defmodule TejenteWeb.Mcp.Deliveries do
 
   defp round_over(state, {:done, held, ended}) do
     Enum.each(ended, &stop_local/1)
-    enqueue(state, Map.keys(held))
+    enqueue(state, alive(held))
   end
 
   defp round_over(state, {:failed, what}) do
@@ -477,6 +477,9 @@ defmodule TejenteWeb.Mcp.Deliveries do
   defp round_over(state, _killed), do: state
 
   # -- the starts -------------------------------------------------------------------
+
+  # An expired subscription is never started, only removed.
+  defp alive(held), do: for({id, %{expired: false}} <- held, do: id)
 
   # The rows held and not delivered wait their turn, unless one is being started or just failed.
   defp enqueue(state, ids) do

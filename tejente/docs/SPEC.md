@@ -227,6 +227,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **MC28** *(SPRINT-103, ADR-112)* When the delivering server stops or dies, another shall go on from the saved cursor, within 10 s of an orderly stop and 40 s of a death; events may repeat, with their id, and none is lost. A late write of the server that lost it shall change nothing. — `webhooks_two_servers ›`
 - **MC29** *(SPRINT-103, ADR-112)* A server that cannot renew its hold shall stop delivering before another can take over, without ending the subscription, and go on by itself when the database answers again. — `webhooks_two_servers ›`
 - **MC30** *(SPRINT-112, ADR-112)* A round shall never release or remove a subscription subscribed after the round read it: a `events/subscribe` answered as done keeps its delivery, and clears the wait that a failed start had left, so what is published afterwards is posted without another round. — `webhooks_two_servers ›`
+- **MC31** *(SPRINT-112, ADR-112)* An expired subscription shall never be started, whether its row is held or free and also when it expires while it waits for its start: nothing pending is posted to it and a round removes its row. — `webhooks_two_servers ›`
 
 ## External adapters (ADR-026, ADR-027)
 - **AD1** The disk vault shall encrypt every file (AES-256-GCM, per-file key wrapped by the network key), store the same content once, never shorten retention, refuse another key or swapped files, shred on request, and keep refs inside its folder. — `adapters › disk vault ›` (4)

@@ -71,12 +71,13 @@ defmodule TejenteWeb.Mcp.WebhookStore do
 
   @doc """
   The subscription `id` as its delivery takes it, with its lease: `:gone` when this server does not hold the
-  row, `:error` when it cannot be read or its session cannot be rebuilt.
+  row or the subscription has expired, `:error` when it cannot be read or its session cannot be rebuilt.
   """
   def prepare(router, id) do
     quietly(:error, fn ->
       with {:ok, row} <- EventSubscriptions.fetch(id),
-           %{live: true} = held <- EventSubscriptions.state(row.network_id, id, row.principal),
+           %{live: true, expired: false} = held <-
+             EventSubscriptions.state(row.network_id, id, row.principal),
            true <- held.owner == Deliveries.owner() do
         leased(router, row, held)
       else
