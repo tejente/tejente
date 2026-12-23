@@ -2,7 +2,7 @@
 id: SPRINT-102
 title: "Fix: a failure of S3 gives a clear answer and never loses a content"
 slug: fix-s3-failures-answer-vault-unavailable
-status: queue
+status: running
 priority: 38
 created_at: 2026-12-22
 depends_on: []
@@ -101,3 +101,5 @@ The S3 tests run in CI. Without S3 at hand, `TEJENTE_TEST_S3=off` leaves them ou
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T18:16:44+01:00
+- Branch: sprint/sprint-102-fix-s3-failures-answer-vault-unavailable

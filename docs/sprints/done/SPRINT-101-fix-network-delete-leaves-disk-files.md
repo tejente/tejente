@@ -2,7 +2,7 @@
 id: SPRINT-101
 title: "Fix: deleting a network leaves its files on the disk vault"
 slug: fix-network-delete-leaves-disk-files
-status: running
+status: done
 priority: 40
 created_at: 2026-12-22
 depends_on: []
@@ -121,3 +121,4 @@ By hand, on a disposable installation with `disk`: create a network, deposit a f
 - `mix test --include outbox_e2e` on `196b414`: exit 0 (web 1905 passed).
 - `scripts/verify.sh` on `196b414`: **not green**, twice. Only `no_leak_test.exs:259` (NL5) failed, on its 60 s timeout (web partition 1: 779/780). Alone it passed in 56.2 s. `ddd.check_migrations` and the rollback step did not run.
 - Fix round 1 (review: wording of the instructions for a linked folder): format, compile with warnings as errors, credo on the changed files and the affected tests, green. The full verification is run again with SPRINT-102 and SPRINT-103 on this branch.
+- End: 2026-12-23T18:16:44+01:00
