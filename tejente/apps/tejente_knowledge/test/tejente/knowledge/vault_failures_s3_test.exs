@@ -111,12 +111,18 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
         refute log =~ @content
       end
 
+      # streamed: the line is the vault's
       assert {:ok, got} = GetDocument.run(d, "pedro", %{document_id: blocks}, %{content: :stream})
 
-      assert %{reason: :unavailable} =
-               assert_raise(Tejente.Knowledge.Shared.Domain.VaultReadError, fn ->
-                 Enum.join(got.stream)
-               end)
+      log =
+        capture_log(fn ->
+          assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, fn ->
+            Enum.join(got.stream)
+          end
+        end)
+
+      assert [_] = lines(log)
+      assert log =~ "unavailable"
 
       configure(config)
       :ok = S3.put(config, Records.find(d.scope, ref).object_key, :binary.copy(<<0>>, 90))

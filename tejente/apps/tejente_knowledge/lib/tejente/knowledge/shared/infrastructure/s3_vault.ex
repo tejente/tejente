@@ -276,12 +276,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   end
 
   defp unavailable(ref, why) do
-    Logger.warning(
-      "vault file #{ref} is unavailable: could not be fetched from S3: #{inspect(why)}"
-    )
-
+    log_unavailable(ref, why)
     nil
   end
+
+  defp log_unavailable(ref, why),
+    do:
+      Logger.warning(
+        "vault file #{ref} is unavailable: could not be fetched from S3: #{inspect(why)}"
+      )
 
   @impl true
   def open(scope, ref) do
@@ -307,9 +310,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
     end
   end
 
-  # an object that is not there cannot be opened; a server that does not answer is to be asked again
+  # A stream raises that it cannot open either way. When the server does not answer, the line that says so
+  # is written here (CU36).
   defp not_fetched({:s3, 404, _}, ref), do: VaultSeal.cannot_open(ref)
-  defp not_fetched(_reason, ref), do: raise(VaultReadError, label: ref, reason: :unavailable)
+
+  defp not_fetched(why, ref) do
+    log_unavailable(ref, why)
+    raise VaultReadError, label: ref, reason: :cannot_open, logged: true
+  end
 
   # The blocks of a file, a few per request, each checked as `BlockFile` checks them. The record gives the
   # size, so the object is known to be neither cut nor longer than it was. `failed` is what an object that
