@@ -360,6 +360,10 @@ if config_env() == :prod do
       env.("EVENT_SECRET_KEY") ||
         Base.encode64(:crypto.hash(:sha256, secret_key_base <> "event-subscriptions"))
 
+  # ML5: derived, so there is one secret to manage; changing SECRET_KEY_BASE makes the stored ones unreadable
+  config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
+    key: Base.encode64(:crypto.hash(:sha256, secret_key_base <> "network-mail"))
+
   # derived, so there is one secret to manage; set MCP_SECRET_KEY_BASE to rotate it apart
   config :tejente_web,
     mcp_secret_key_base:

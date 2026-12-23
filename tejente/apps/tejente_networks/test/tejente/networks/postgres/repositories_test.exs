@@ -49,6 +49,8 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
         Tejente.Networks.Memberships.Infrastructure.Persistence.EctoInvitationRepository,
       clock: Tejente.Shared.Clock,
       settings: SettingsRepo,
+      mail_settings:
+        Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsRepository,
       admin_log: Tejente.Networks.AdminLog.Infrastructure.Persistence.EctoAdminLog,
       roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
       event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,

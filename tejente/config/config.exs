@@ -64,6 +64,10 @@ config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.EventNotifier
 config :tejente_knowledge,
   event_secret_key: Base.encode64(binary_part(String.duplicate("dev-event-key-", 3), 0, 32))
 
+# Encrypts the secrets of the mail of the networks at rest (ML5; 32 bytes, base64); replaced in production.
+config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
+  key: Base.encode64(binary_part(String.duplicate("dev-mail-key-", 3), 0, 32))
+
 # `hnsw.iterative_scan`: keep reading the HNSW index until enough rows pass the area, kind and
 # network filters (pgvector >= 0.8), so a filtered search never comes back short (ADR-031).
 config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.Repo,
@@ -149,6 +153,8 @@ config :tejente_networks, Tejente.Networks.Networks,
   account_lock: Tejente.Networks.Memberships.Infrastructure.EctoAccountLock,
   platform_accounts: TejenteWeb.PlatformAccounts,
   settings: Tejente.Networks.Settings.Infrastructure.Persistence.EctoSettingsRepository,
+  mail_settings: Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsRepository,
+  mail_cipher: Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
   roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
   event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,
   transaction: Tejente.Networks.Shared.Infrastructure.Transaction
