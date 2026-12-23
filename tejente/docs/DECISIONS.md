@@ -3672,3 +3672,34 @@ for a folder of a deleted network.
   the server restarted; nothing is lost (ON13).
 - Accepted by the provider is not received: no text promises it arrived.
 - One new table, expand only; going back leaves it unused.
+
+## ADR-113: The instance sends its mail over SMTP, besides Resend, always encrypted
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-107)
+- **Context:** an installation could only send mail through Resend. Whoever installs Tejente may have, and be bound
+  to, their own mail server.
+
+### Decision
+
+- A second adapter, `TejenteWeb.Mail.Smtp`, configured on the server as Resend is. It takes all its settings from
+  the configuration it receives, so that a network's own mail can use it later (SPRINT-109).
+- The connection is always encrypted and the certificate verified. There is no setting to turn either off.
+- Library: `mua` 0.2.6 (MIT, no processes, verifies certificates by default), used through its low-level commands:
+  its `easy_send` uses STARTTLS only when offered and would send the password in clear. It does not build the
+  message, so `Mail.Smtp.Message` does (base64 parts, RFC 2047 words for what is not short ASCII).
+- One provider only: any `TEJENTE_SMTP_*` variable chooses SMTP, and then `TEJENTE_SMTP_HOST` is required. With
+  `RESEND_API_KEY` as well, the release does not start. A half-written configuration stops the start instead of
+  leaving the instance silently without mail.
+- One attempt, 15 seconds in all, in a process of its own that is killed at the limit. No queue, no retries.
+- The log says which of six reasons failed, and nothing the server said; `:ssl`'s own alerts are silenced for this
+  connection.
+
+### Consequences
+
+- Turning SMTP off means clearing every `TEJENTE_SMTP_*` variable that is set, not only the server; the page of the
+  e-mail code and the `tejente` command say which.
+- Addresses with characters outside ASCII are refused (they need SMTPUTF8).
+- A server without encryption or with a certificate signed by itself cannot be used; neither can one that only takes
+  OAuth.
+- Accepted by the server is not received.

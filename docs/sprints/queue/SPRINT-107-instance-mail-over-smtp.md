@@ -95,6 +95,15 @@ configured on the server as Resend is today.
   `mua` turns out not to run in the shipped image or not to allow this, use `gen_smtp` with encryption required
   and the certificate verified, and say so in the PR.
 
+- Settled while implementing (brain-fra, 2026-12-23). Doubt: `TEJENTE_SMTP_PORT`, `_USERNAME`, `_PASSWORD` or
+  `_TLS` set without `TEJENTE_SMTP_HOST`: stop the start, or ignore them and start without mail? Decision: stop,
+  naming `TEJENTE_SMTP_HOST`. Why: it is what "a required one is missing" asks, and a half-written configuration
+  would otherwise leave the instance silently without mail; easy to relax later. Turning SMTP off means clearing
+  every variable set (ADR-113).
+- Settled while implementing (narrowest reading, not a product change): `TEJENTE_SMTP_USERNAME` stays hidden in
+  `config show` like any other variable not listed as shown; unattended installs deduce the provider from the
+  variables given.
+
 ## Preguntas abiertas
 
 - (ninguna)
