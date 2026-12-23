@@ -263,6 +263,8 @@ writing secrets on a command line, and run `sh install.sh --unattended`.
 
 - **Data:** the volumes `pgdata` (database), `vault` (encrypted originals) and `caddy_data` (certificates) of the
   project `tejente-prod`. `docker compose down` keeps them; `docker compose down -v` deletes them.
+- **Stopping:** the application is given 45 seconds (`stop_grace_period`) so that a recovery link, code or PIN
+  being sent when it stops or updates still goes out. Keep at least that in a deployment of your own.
 - **Without the installer:** `deploy/` has `docker-compose.yml` (application, PostgreSQL with pgvector and Caddy),
   `Caddyfile` and `.env.example`. Copy `.env.example` to `.env`, `chmod 600 .env`, fill it in (the file says how to
   generate each value) and run `docker compose up -d --wait`. In a checkout set `TEJENTE_TAG`, or build the image:

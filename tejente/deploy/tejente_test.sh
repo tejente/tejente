@@ -88,6 +88,10 @@ check "the vault key is 32 bytes" "$(secret_of TEJENTE_VAULT_KEY | base64 -d | w
 check "the password reaches compose as typed" "$(compose_value TEJENTE_ADMIN_PASSWORD)" "$PASSWORD"
 check "the provider key reaches compose as typed" "$(compose_value OPENROUTER_API_KEY)" "$KEY"
 check "without mail OAuth stays off" "$(compose_value TEJENTE_OAUTH_NETWORKS)" ""
+# ML9: a mail under way when the application stops has 40 s; Docker would kill it after 10
+check "a stop gives the application time to send" "$(env -i PATH="$PATH" HOME="$HOME" "$REAL_DOCKER" compose \
+  --project-directory "$HOME_DIR" --env-file "$ENV_FILE" -f "$HOME_DIR/docker-compose.yml" config --format json |
+  python3 -I -c 'import json,sys; print(json.load(sys.stdin)["services"]["app"].get("stop_grace_period",""))')" 45s
 contains "the services are started and waited for" "$(cat "$WORK/calls")" "up --detach --wait"
 contains "it prints the address" "$OUT" "https://tejente.localhost/log-in"
 contains "it says to keep the vault key outside the server" "$OUT" "outside this server"

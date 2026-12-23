@@ -3772,3 +3772,5 @@ Recovery and code exist while the instance or an active network has mail, and th
 account exists, which networks it has or which mail was used. A documented limit: whoever runs the mail server of
 a network can enter the accounts that belong only to it. The mail of a suspended network carries none of these
 messages. A link already delivered stays valid for its hour even if the person joins a second network afterwards.
+A send under way when the server stops has 40 seconds (one send and its fallback), so the shipped compose gives
+the application `stop_grace_period: 45s`; Docker would kill it after 10.
