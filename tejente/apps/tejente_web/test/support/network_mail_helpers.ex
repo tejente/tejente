@@ -11,17 +11,15 @@ defmodule TejenteWeb.Test.NetworkMailHelpers do
 
   @doc "Puts the configuration of both ways back when the test ends."
   def restore_mail do
-    for key <- [Mail, Mail.NetworkMail] do
-      previous = Application.get_env(:tejente_web, key)
+    Enum.each([Mail, Mail.NetworkMail], &restore(&1, Application.get_env(:tejente_web, &1)))
+  end
 
-      ExUnit.Callbacks.on_exit(fn ->
-        if previous,
-          do: Application.put_env(:tejente_web, key, previous),
-          else: Application.delete_env(:tejente_web, key)
-      end)
-    end
-
-    :ok
+  defp restore(key, previous) do
+    ExUnit.Callbacks.on_exit(fn ->
+      if previous,
+        do: Application.put_env(:tejente_web, key, previous),
+        else: Application.delete_env(:tejente_web, key)
+    end)
   end
 
   @doc "The mail of the instance, answering `status`."
