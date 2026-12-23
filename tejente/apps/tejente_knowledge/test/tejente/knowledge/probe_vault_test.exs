@@ -62,6 +62,30 @@ defmodule Tejente.Knowledge.ProbeVaultTest do
     assert probe(:cannot_remove) == {:error, :remove_failed}
   end
 
+  test "ON6 it reports what failed: the path and the reason of a file error, the kind of any other" do
+    assert reported(:raises_on_write) ==
+             [{:write_failed, "could not write file \"/x\": read-only file system"}]
+
+    assert reported(:cannot_write) == [{:write_failed, ":no_space"}]
+    assert reported(:other_content) == [{:mismatch, ":other_content"}]
+    assert reported(:not_there) == [{:read_failed, ":not_found"}]
+    assert reported(:raises_on_read) == [{:read_failed, "RuntimeError"}]
+    assert reported(:cannot_remove) == [{:remove_failed, "RuntimeError"}]
+    assert reported(:ok) == []
+  end
+
+  defp reported(mode) do
+    Process.put(:mode, mode)
+    me = self()
+    ProbeVault.run(%{vault: Faulty, report: &send(me, {:reported, {&1, &2}})})
+
+    receive do
+      {:reported, what} -> [what]
+    after
+      0 -> []
+    end
+  end
+
   test "ON7 the reserved scope cannot be a network id, and is purged also when the probe fails" do
     assert probe(:other_content) == {:error, :mismatch}
     assert_received {:purged, scope}

@@ -157,6 +157,12 @@ defmodule TejenteWeb.SetupLiveTest do
         do: assert(row =~ text)
   end
 
+  test "ON6 what failed in the vault is written in the log, where the page sends the person",
+       %{conn: conn} do
+    assert capture_log(fn -> setup_page(conn, vault: :cannot_write) end) =~
+             "the document store failed the system check (write_failed): "
+  end
+
   test "ON6 no failure offers to set what the installed command refuses", %{conn: conn} do
     refused = refused_by_tejente()
     assert "DATABASE_URL" in refused and "TEJENTE_VAULT_DIR" in refused

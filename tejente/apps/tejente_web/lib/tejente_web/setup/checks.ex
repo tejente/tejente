@@ -9,6 +9,8 @@ defmodule TejenteWeb.Setup.Checks do
   way does not stop the clean-up of the vault (ON7), and whoever asks meanwhile gets the same answer instead of
   paying for another. It runs outside any transaction.
   """
+  require Logger
+
   alias Tejente.EventBus.Admin
   alias Tejente.Knowledge.Shared.Application.{ProbeAi, ProbeVault}
   alias TejenteWeb.{Composition, Endpoint, Mail}
@@ -47,7 +49,7 @@ defmodule TejenteWeb.Setup.Checks do
   defp check(:vault) do
     probes = Composition.probes()
 
-    case ProbeVault.run(%{vault: probes.vault}) do
+    case ProbeVault.run(%{vault: probes.vault, report: &log_vault/2}) do
       :ok -> result(:vault, :ok, :ok)
       {:error, reason} -> result(:vault, :blocked, reason, vault_variables(probes.vault))
     end
@@ -94,6 +96,10 @@ defmodule TejenteWeb.Setup.Checks do
 
     Map.put(checked, :url, url)
   end
+
+  # the page sends the person to the log for the detail (ON6)
+  defp log_vault(outcome, detail),
+    do: Logger.error("the document store failed the system check (#{outcome}): #{detail}")
 
   defp database do
     {module, function} = Application.get_env(:tejente_web, :setup_database, {Admin, :database})

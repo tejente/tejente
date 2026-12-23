@@ -4,6 +4,9 @@ defmodule Tejente.Knowledge.Shared.Application.ProbeVault do
   id of a network (ids have no `_`). The scope is purged whatever happens, so nothing is left behind, also
   when the run fails half way. One run at a time in the installation (one application server, INS1); it
   runs outside any transaction, since the vault may be a remote service.
+
+  `report`, optional, is told what failed (ON6): the outcome and a text with the path and the reason of a file
+  error, or only the kind of any other, since a remote store may answer with more than should be written.
   """
   alias Tejente.Knowledge.Shared.Domain.Scope
 
@@ -11,9 +14,16 @@ defmodule Tejente.Knowledge.Shared.Application.ProbeVault do
 
   @type answer :: :ok | {:error, :write_failed | :read_failed | :mismatch | :remove_failed}
 
-  @spec run(%{vault: module()}) :: answer()
-  def run(%{vault: vault}) do
-    :global.trans({__MODULE__, self()}, fn -> probe(vault, Scope.new(@scope)) end, [node()])
+  @spec run(%{required(:vault) => module(), optional(:report) => (atom(), String.t() -> any())}) ::
+          answer()
+  def run(%{vault: vault} = input) do
+    report = Map.get(input, :report, fn _outcome, _detail -> :ok end)
+
+    :global.trans(
+      {__MODULE__, self()},
+      fn -> vault |> probe(Scope.new(@scope)) |> told(report) end,
+      [node()]
+    )
   end
 
   defp probe(vault, scope) do
@@ -39,24 +49,24 @@ defmodule Tejente.Knowledge.Shared.Application.ProbeVault do
 
     case vault.put(scope, content, meta) do
       {:ok, %{ref: ref}} -> {:ok, ref}
-      {:error, _} -> {:error, :write_failed}
+      {:error, reason} -> {:error, :write_failed, reason}
     end
   rescue
-    _ -> {:error, :write_failed}
+    exception -> {:error, :write_failed, exception}
   catch
-    _, _ -> {:error, :write_failed}
+    _, reason -> {:error, :write_failed, reason}
   end
 
   defp read(vault, scope, ref, content) do
     case vault.get(scope, ref) do
       %{content: ^content} -> :ok
-      %{content: _} -> {:error, :mismatch}
-      nil -> {:error, :read_failed}
+      %{content: _} -> {:error, :mismatch, :other_content}
+      nil -> {:error, :read_failed, :not_found}
     end
   rescue
-    _ -> {:error, :read_failed}
+    exception -> {:error, :read_failed, exception}
   catch
-    _, _ -> {:error, :read_failed}
+    _, reason -> {:error, :read_failed, reason}
   end
 
   # a vault that only marks for removal (S3) removes now what it marked
@@ -65,8 +75,20 @@ defmodule Tejente.Knowledge.Shared.Application.ProbeVault do
     if function_exported?(vault, :flush, 1), do: :ok = vault.flush(scope)
     :ok
   rescue
-    _ -> {:error, :remove_failed}
+    exception -> {:error, :remove_failed, exception}
   catch
-    _, _ -> {:error, :remove_failed}
+    _, reason -> {:error, :remove_failed, reason}
   end
+
+  defp told(:ok, _report), do: :ok
+
+  defp told({:error, outcome, reason}, report) do
+    report.(outcome, detail(reason))
+    {:error, outcome}
+  end
+
+  defp detail(%File.Error{} = error), do: Exception.message(error)
+  defp detail(%kind{}), do: inspect(kind)
+  defp detail(reason) when is_atom(reason), do: inspect(reason)
+  defp detail(_reason), do: "unexpected answer"
 end
