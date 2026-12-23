@@ -2,7 +2,7 @@
 id: SPRINT-100
 title: A platform account is never a member of a network
 slug: platform-accounts-outside-networks
-status: running
+status: done
 priority: 36
 created_at: 2026-12-22
 depends_on: []
@@ -131,3 +131,5 @@ By hand, on a disposable installation: add the instance account to a network fro
   - Hardening done: only grant and revoke write the roles of an existing account (`save_roles/1`), and `RevokeRole` takes the account lock.
   - Finding, not changed: no key of an ordinary network admin gets `knowledge.entity.trust`, neither before nor after this sprint (it needs an account role); the web form works. For the user to decide.
   - `scripts/seed_map_benchmark.exs` fails on `role_not_in_catalog` before adding members (it never fills the role catalog); not from this sprint, not changed. Its `AddMember` start-up path works.
+- End: 2026-12-23T01:17:09+01:00
+- Orchestrator: one independent review; its blocker (`mix setup` on an empty database) did not reproduce when run twice. Hardening of the roles write added in round 1 and checked in the diff.

@@ -2,7 +2,7 @@
 id: SPRINT-097
 title: "Instance onboarding: first network and its administrator"
 slug: onboarding-first-network
-status: queue
+status: running
 priority: 31
 created_at: 2026-12-22
 depends_on: [SPRINT-096, SPRINT-100]
@@ -113,3 +113,5 @@ By hand, on a disposable installation and never on a real network:
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T01:17:09+01:00
+- Branch: sprint/sprint-097-onboarding-first-network
