@@ -2,7 +2,7 @@
 id: SPRINT-103
 title: "Fix: MCP webhooks are delivered once and obey changes with several servers"
 slug: fix-mcp-webhooks-several-servers
-status: running
+status: done
 priority: 28
 created_at: 2026-12-22
 depends_on: []
@@ -145,3 +145,4 @@ Evidence on `f061e55`: 11 new tests, 8 seen red on the previous code (with only 
 other 3 caught by mutation. `mcp/webhooks_two_servers_test.exs` 23 passed, 10 runs out of 10. Events, transport,
 listen, oauth, process, boot and member tool: 96 passed. Format, forced compile with warnings as errors, credo
 on the changed files, `verify_boundaries.sh` and `ddd.check_migrations`: clean. `verify.sh` not run here.
+- End: 2026-12-23T20:39:13+01:00
