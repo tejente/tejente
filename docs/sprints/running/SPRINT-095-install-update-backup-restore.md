@@ -1,8 +1,8 @@
 ---
 id: SPRINT-095
-title: "tejente update, rollback, backup and restore"
+title: tejente update, rollback, backup and restore
 slug: install-update-backup-restore
-status: queue
+status: running
 priority: 33
 created_at: 2026-12-22
 depends_on: [SPRINT-094]
@@ -100,3 +100,5 @@ And the recovery test of `tejente/deploy/`.
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T11:33:03+01:00
+- Branch: sprint/sprint-095-install-update-backup-restore
