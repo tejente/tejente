@@ -105,9 +105,8 @@ It generates the database password and the secrets, writes `/opt/tejente/.env` (
 everything, waits until it is healthy and prints the address. **Copy `TEJENTE_VAULT_KEY` out of the server**
 (`sudo grep '^TEJENTE_VAULT_KEY=' /opt/tejente/.env`): without it the stored documents cannot be read.
 
-Sign in at `https://your-domain/log-in` with the administrator account, create the first network in
-`/admin/networks` and, under "Add a member", invite its first administrator with **their everyday e-mail** and
-"Administers the network" ticked.
+Sign in at `https://your-domain/log-in` with the administrator account. That opens the onboarding, which checks
+the installation, creates the first network and names its administrator with **their everyday e-mail**.
 
 Running the installer or `tejente install` again never overwrites `.env`, and asks for no memory, disk or ports
 of a server that is already installed. The installer does not update an installation.

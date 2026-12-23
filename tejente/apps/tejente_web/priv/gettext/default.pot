@@ -9869,17 +9869,7 @@ msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
-msgid "Tejente cannot use the database. Check DATABASE_URL on the server and restart Tejente:"
-msgstr ""
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
 msgid "The OpenRouter account has no credit. Add credit, or set another OPENROUTER_API_KEY and restart Tejente:"
-msgstr ""
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
-msgid "The database is not up to date. Restart Tejente; if it stays so, check DATABASE_URL:"
 msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
@@ -10529,4 +10519,29 @@ msgstr ""
 #: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Until you disconnect it"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check that the disk is not full and that Tejente may write in the document folder (TEJENTE_VAULT_DIR, if you set it yourself). The log has the detail:"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connected. %{agent} can now enter %{network}."
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente cannot use the database. See how its services are on the server; if you run it without the tejente command, check DATABASE_URL:"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "The database is not up to date. Restart Tejente, which updates it; if it stays so, check DATABASE_URL:"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your agent is connected"
 msgstr ""

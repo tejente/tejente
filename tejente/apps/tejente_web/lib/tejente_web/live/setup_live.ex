@@ -333,14 +333,27 @@ defmodule TejenteWeb.SetupLive do
   defp intro(_, _, _),
     do: gettext("Correct it on the server and check again. You will not lose anything.")
 
+  defp vault_failure(:write_failed), do: gettext("Tejente cannot save files.")
+  defp vault_failure(:read_failed), do: gettext("Tejente cannot read back what it saves.")
+  defp vault_failure(:mismatch), do: gettext("What Tejente reads back is not what it saved.")
+  defp vault_failure(:remove_failed), do: gettext("Tejente cannot remove files.")
+
   defp name(:database), do: gettext("Database")
   defp name(:vault), do: gettext("Document store")
   defp name(:ai), do: gettext("Artificial intelligence")
   defp name(:mail), do: gettext("Mail")
   defp name(:url), do: gettext("Public address")
 
-  # the commands of `tejente` that change the settings a failure names
-  defp commands(row), do: Enum.map(Map.get(row, :variables, []), &("tejente config set " <> &1))
+  # What to type on the server (ON6). A changed setting is read by the next start, so it ends with one.
+  # `tejente config set` refuses what the compose sets itself: no command of it names those.
+  defp commands(%{id: :database, reason: :pending_migrations}), do: ["sudo tejente restart"]
+  defp commands(%{id: :database, status: :blocked}), do: ["sudo tejente status"]
+  defp commands(%{id: :vault, status: :blocked, variables: []}), do: ["sudo tejente logs"]
+
+  defp commands(%{variables: [_ | _] = variables}),
+    do: Enum.map(variables, &("sudo tejente config set " <> &1)) ++ ["sudo tejente restart"]
+
+  defp commands(_row), do: []
 
   defp sentence(%{status: :checking}), do: gettext("Checking…")
 
@@ -349,32 +362,32 @@ defmodule TejenteWeb.SetupLive do
   defp sentence(%{id: :database, reason: :pending_migrations}),
     do:
       gettext(
-        "The database is not up to date. Restart Tejente; if it stays so, check DATABASE_URL:"
+        "The database is not up to date. Restart Tejente, which updates it; if it stays so, check DATABASE_URL:"
       )
 
   defp sentence(%{id: :database}),
     do:
       gettext(
-        "Tejente cannot use the database. Check DATABASE_URL on the server and restart Tejente:"
+        "Tejente cannot use the database. See how its services are on the server; if you run it without the tejente command, check DATABASE_URL:"
       )
 
   defp sentence(%{id: :vault, status: :ok}), do: gettext("It stores and returns encrypted files.")
 
-  defp sentence(%{id: :vault, reason: reason, variables: variables}) do
-    what =
-      case reason do
-        :write_failed -> gettext("Tejente cannot save files.")
-        :read_failed -> gettext("Tejente cannot read back what it saves.")
-        :mismatch -> gettext("What Tejente reads back is not what it saved.")
-        :remove_failed -> gettext("Tejente cannot remove files.")
-      end
+  defp sentence(%{id: :vault, reason: reason, variables: []}),
+    do:
+      vault_failure(reason) <>
+        " " <>
+        gettext(
+          "Check that the disk is not full and that Tejente may write in the document folder (TEJENTE_VAULT_DIR, if you set it yourself). The log has the detail:"
+        )
 
-    what <>
-      " " <>
-      gettext("Check %{variables} on the server and restart Tejente:",
-        variables: Enum.join(variables, ", ")
-      )
-  end
+  defp sentence(%{id: :vault, reason: reason, variables: variables}),
+    do:
+      vault_failure(reason) <>
+        " " <>
+        gettext("Check %{variables} on the server and restart Tejente:",
+          variables: Enum.join(variables, ", ")
+        )
 
   defp sentence(%{id: :ai, reason: :ok}), do: gettext("OpenRouter answers with your key.")
 

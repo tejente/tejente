@@ -9869,18 +9869,8 @@ msgstr "Tejente no puede guardar ficheros."
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
-msgid "Tejente cannot use the database. Check DATABASE_URL on the server and restart Tejente:"
-msgstr "Tejente no puede usar la base de datos. Revisa DATABASE_URL en el servidor y reinicia Tejente:"
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
 msgid "The OpenRouter account has no credit. Add credit, or set another OPENROUTER_API_KEY and restart Tejente:"
 msgstr "La cuenta de OpenRouter no tiene saldo. Añade saldo, o pon otra OPENROUTER_API_KEY y reinicia Tejente:"
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
-msgid "The database is not up to date. Restart Tejente; if it stays so, check DATABASE_URL:"
-msgstr "La base de datos no está en la última versión. Reinicia Tejente; si sigue igual, revisa DATABASE_URL:"
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
@@ -10530,3 +10520,28 @@ msgstr "«%{name}» se revocará si no se ha usado nunca."
 #, elixir-autogen, elixir-format
 msgid "Until you disconnect it"
 msgstr "Hasta que lo desconectes"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check that the disk is not full and that Tejente may write in the document folder (TEJENTE_VAULT_DIR, if you set it yourself). The log has the detail:"
+msgstr "Comprueba que el disco no está lleno y que Tejente tiene permiso para escribir en la carpeta de documentos (TEJENTE_VAULT_DIR, si la has configurado tú). El registro tiene el detalle:"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connected. %{agent} can now enter %{network}."
+msgstr "Conectado. %{agent} ya puede entrar en %{network}."
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente cannot use the database. See how its services are on the server; if you run it without the tejente command, check DATABASE_URL:"
+msgstr "Tejente no puede usar la base de datos. Mira en el servidor cómo están sus servicios; si lo ejecutas sin el comando tejente, revisa DATABASE_URL:"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "The database is not up to date. Restart Tejente, which updates it; if it stays so, check DATABASE_URL:"
+msgstr "La base de datos no está en la última versión. Reinicia Tejente, que la actualiza; si sigue igual, revisa DATABASE_URL:"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your agent is connected"
+msgstr "Tu agente está conectado"

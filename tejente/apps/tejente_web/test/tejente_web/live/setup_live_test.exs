@@ -39,6 +39,25 @@ defmodule TejenteWeb.SetupLiveTest do
 
   defp disabled?(view), do: has_element?(view, "button#{@continue}[disabled]")
 
+  # the commands of a row, in order
+  defp offered(view, id) do
+    view
+    |> row(id)
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("code")
+    |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
+  end
+
+  # what `tejente config set` refuses, read from the command itself
+  defp refused_by_tejente do
+    script = File.read!(Path.expand("../../../../../deploy/tejente", __DIR__))
+
+    Enum.flat_map(~w(COMPOSE_OWNED PROTECTED), fn list ->
+      [_, names] = Regex.run(~r/^#{list}="([^"]*)"/m, script)
+      names |> String.replace("\\\n", " ") |> String.split()
+    end)
+  end
+
   test "ON5 every check has a row, and warnings do not block", %{conn: conn, user: user} do
     view = setup_page(conn)
 
@@ -97,29 +116,80 @@ defmodule TejenteWeb.SetupLiveTest do
     refute disabled?(view)
   end
 
-  for {answers, id, variable} <- [
-        {[database: :unreachable], "database", "DATABASE_URL"},
-        {[database: :pending_migrations], "database", "DATABASE_URL"},
-        {[vault: :cannot_write], "vault", "TEJENTE_VAULT_DIR"},
-        {[vault: :other_content], "vault", "TEJENTE_VAULT_DIR"},
-        {[llm: :rejected_key], "ai", "OPENROUTER_API_KEY"},
-        {[embedding: :rejected_key], "ai", "OPENROUTER_API_KEY"},
-        {[llm: :no_credit], "ai", "OPENROUTER_API_KEY"},
-        {[llm: :unknown_model], "ai", "TEJENTE_LLM_MODEL"},
-        {[llm: :timeout, embedding: :rejected_key], "ai", "OPENROUTER_API_KEY"}
+  for {answers, id, commands} <- [
+        {[database: :unreachable], "database", ["sudo tejente status"]},
+        {[database: :pending_migrations], "database", ["sudo tejente restart"]},
+        {[vault: :cannot_write], "vault", ["sudo tejente logs"]},
+        {[vault: :other_content], "vault", ["sudo tejente logs"]},
+        {[llm: :rejected_key], "ai", ["sudo tejente config set OPENROUTER_API_KEY"]},
+        {[embedding: :rejected_key], "ai", ["sudo tejente config set OPENROUTER_API_KEY"]},
+        {[llm: :no_credit], "ai", ["sudo tejente config set OPENROUTER_API_KEY"]},
+        {[llm: :unknown_model], "ai", ["sudo tejente config set TEJENTE_LLM_MODEL"]},
+        {[llm: :timeout, embedding: :rejected_key], "ai",
+         ["sudo tejente config set OPENROUTER_API_KEY"]}
       ] do
     test "ON6 #{inspect(answers)} blocks and says what to do", %{conn: conn} do
       view = setup_page(conn, unquote(answers))
+      # a changed setting needs the start that reads it
+      commands =
+        case unquote(commands) do
+          ["sudo tejente config set" <> _ | _] = set -> set ++ ["sudo tejente restart"]
+          other -> other
+        end
 
       assert status(view, unquote(id)) == "blocked"
       assert row(view, unquote(id)) =~ "! Error"
-      assert row(view, unquote(id)) =~ "tejente config set #{unquote(variable)}"
+      assert offered(view, unquote(id)) == commands
       assert disabled?(view)
       assert render(view) =~ "Falta arreglar una cosa"
 
       # also when the event is sent by hand
       render_click(view, "continue")
       refute_redirected(view, "/admin/networks")
+    end
+  end
+
+  test "ON6 the disk vault says what can be wrong and names its variable, with no command for it",
+       %{conn: conn} do
+    row = conn |> setup_page(vault: :cannot_write) |> row("vault")
+
+    for text <- ["disco", "permiso para escribir", "TEJENTE_VAULT_DIR"],
+        do: assert(row =~ text)
+  end
+
+  test "ON6 no failure offers to set what the installed command refuses", %{conn: conn} do
+    refused = refused_by_tejente()
+    assert "DATABASE_URL" in refused and "TEJENTE_VAULT_DIR" in refused
+    put_mail(adapter: TejenteWeb.Mail.None)
+
+    failing =
+      [
+        [database: :unreachable],
+        [database: :pending_migrations],
+        [vault: :cannot_write],
+        [vault: :other_content]
+      ] ++
+        for(
+          model <- [:llm, :embedding],
+          reason <- [:rejected_key, :no_credit, :unknown_model, :wrong_dimensions, :timeout],
+          do: [{model, reason}]
+        )
+
+    s3 = Tejente.Knowledge.Shared.Infrastructure.S3Vault
+    composition = Application.get_env(:tejente_web, Composition)
+
+    views =
+      for(answers <- failing, do: setup_page(conn, answers)) ++
+        [
+          (
+            Application.put_env(:tejente_web, Composition, Keyword.put(composition, :vault, s3))
+            setup_page(conn)
+          )
+        ]
+
+    for view <- views, id <- ~w(database vault ai mail url) do
+      for "sudo tejente config set " <> name <- offered(view, id),
+          do: refute(name in refused, "#{id} offers to set #{name}")
     end
   end
 
@@ -197,8 +267,10 @@ defmodule TejenteWeb.SetupLiveTest do
     row = conn |> setup_page() |> row("mail")
 
     for name <- ~w(TEJENTE_MAIL_FROM TEJENTE_PUBLIC_URL RESEND_API_KEY) do
-      assert row =~ "tejente config set #{name}"
+      assert row =~ "sudo tejente config set #{name}"
     end
+
+    assert Enum.count(Regex.scan(~r/sudo tejente restart/, row)) == 1
 
     put_mail(
       adapter: TejenteWeb.Mail.None,
@@ -207,7 +279,7 @@ defmodule TejenteWeb.SetupLiveTest do
     )
 
     row = conn |> setup_page() |> row("mail")
-    assert row =~ "tejente config set RESEND_API_KEY"
+    assert row =~ "sudo tejente config set RESEND_API_KEY"
     refute row =~ "TEJENTE_MAIL_FROM"
     refute row =~ "TEJENTE_PUBLIC_URL"
   end
@@ -228,9 +300,9 @@ defmodule TejenteWeb.SetupLiveTest do
 
     assert status(view, "mail") == "warning"
     assert row(view, "mail") =~ "Claude y ChatGPT lo necesitan para conectarse."
-    assert row(view, "mail") =~ "tejente config set RESEND_API_KEY"
+    assert row(view, "mail") =~ "sudo tejente config set RESEND_API_KEY"
     assert status(view, "url") == "warning"
-    assert row(view, "url") =~ "tejente config set TEJENTE_PUBLIC_URL"
+    assert row(view, "url") =~ "sudo tejente config set TEJENTE_PUBLIC_URL"
     refute disabled?(view)
   end
 

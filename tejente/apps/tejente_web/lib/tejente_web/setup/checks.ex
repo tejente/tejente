@@ -40,7 +40,7 @@ defmodule TejenteWeb.Setup.Checks do
   defp check(:database) do
     case database() do
       :ok -> result(:database, :ok, :ok)
-      reason -> result(:database, :blocked, reason, ["DATABASE_URL"])
+      reason -> result(:database, :blocked, reason)
     end
   end
 
@@ -131,7 +131,8 @@ defmodule TejenteWeb.Setup.Checks do
   defp vault_variables(Tejente.Knowledge.Shared.Infrastructure.S3Vault),
     do: Enum.map(~w(ENDPOINT BUCKET REGION ACCESS_KEY SECRET_KEY), &("TEJENTE_S3_" <> &1))
 
-  defp vault_variables(_), do: ["TEJENTE_VAULT_DIR"]
+  # the folder of the disk vault is set by the compose of the installation: there is nothing to set
+  defp vault_variables(_), do: []
 
   defp result(id, status, reason, variables \\ []),
     do: %{id: id, status: status, reason: reason, variables: variables}
