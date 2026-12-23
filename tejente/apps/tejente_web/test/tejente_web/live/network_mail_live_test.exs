@@ -250,6 +250,27 @@ defmodule TejenteWeb.NetworkMailLiveTest do
     assert has_element?(view, "#mail-state", "no tiene correo")
   end
 
+  test "ML6 an administrator demoted with the page open is sent away at the next refresh", %{
+    conn: conn,
+    network: network
+  } do
+    {_, eva} = log_in(build_conn())
+    McpHelpers.add_member(network, eva, "eva", [], true)
+    {:ok, view, _} = open(conn, network)
+
+    {:ok, _} =
+      Tejente.Networks.Memberships.Application.SetNetworkAdmin.run(%{
+        actor: Tejente.Shared.Actor.user(eva.id, []),
+        network: network,
+        actor_id: "ana",
+        admin: false
+      })
+
+    send(view.pid, {:network_changed, network})
+    flash = assert_redirect(view, "/n/#{network}")
+    assert flash["error"] =~ "administr"
+  end
+
   test "ML5 the export of the network by the instance account has nothing of its mail", %{
     admin: admin,
     network: network

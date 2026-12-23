@@ -50,7 +50,8 @@ defmodule TejenteWeb.Test.FakeSmtp do
   Starts a server. Options: `mode` (`:starttls`, `:tls`), `certs` (of `certificates/1`), `starttls: false`
   (does not offer it), `silent: true` (accepts and never says anything), `silent_quit: true` (never answers
   `QUIT`), `auth` (the methods it offers, `"PLAIN LOGIN"`) and `refuse` (`:auth`, `:mail`, `:rcpt` or
-  `:data`), refused with a text a log must not show.
+  `:data`), refused with a text a log must not show; `flood: {:greeting | :ehlo, :lines | :line}` answers
+  that step without ever ending: lines of a reply one after another, or a single line with no end.
   """
   def start(opts) do
     {:ok, log} = Agent.start_link(fn -> [] end)
@@ -145,14 +146,33 @@ defmodule TejenteWeb.Test.FakeSmtp do
 
   defp serve(socket, %{mode: :tls} = config, log) do
     with {:ok, secure} <- handshake(socket, config) do
-      reply({:ssl, secure}, "220 fake ESMTP")
+      greet({:ssl, secure}, config)
       talk({:ssl, secure}, config, log)
     end
   end
 
   defp serve(socket, config, log) do
-    reply({:gen_tcp, socket}, "220 fake ESMTP")
+    greet({:gen_tcp, socket}, config)
     talk({:gen_tcp, socket}, config, log)
+  end
+
+  defp greet(conn, %{flood: {:greeting, kind}}), do: flood(conn, "220-", kind)
+  defp greet(conn, _config), do: reply(conn, "220 fake ESMTP")
+
+  # until the client leaves
+  defp flood({transport, socket} = conn, code, kind) do
+    chunk =
+      case kind do
+        :lines -> String.duplicate(code <> String.duplicate("x", 200) <> "\r\n", 500)
+        :line -> String.duplicate("x", 100_000)
+      end
+
+    if kind == :line, do: transport.send(socket, code)
+    keep_sending(conn, chunk)
+  end
+
+  defp keep_sending({transport, socket} = conn, chunk) do
+    with :ok <- transport.send(socket, chunk), do: keep_sending(conn, chunk)
   end
 
   defp handshake(socket, config),
@@ -171,6 +191,8 @@ defmodule TejenteWeb.Test.FakeSmtp do
 
   defp record(log, line, transport),
     do: Agent.update(log, &[{line, transport == :ssl} | &1])
+
+  defp command("EHLO" <> _, conn, %{flood: {:ehlo, kind}}, _log), do: flood(conn, "250-", kind)
 
   defp command("EHLO" <> _, {transport, _} = conn, config, log) do
     offered =

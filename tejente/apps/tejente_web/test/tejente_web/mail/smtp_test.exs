@@ -75,6 +75,27 @@ defmodule TejenteWeb.Mail.SmtpTest do
     end
   end
 
+  for mode <- [:starttls, :tls], step <- [:greeting, :ehlo], kind <- [:lines, :line] do
+    test "ML3 ML6 #{mode}: a server that never ends its #{step} (#{kind}) is cut off at once",
+         ctx do
+      server =
+        FakeSmtp.start(
+          mode: unquote(mode),
+          certs: ctx.certs,
+          flood: {unquote(step), unquote(kind)}
+        )
+
+      config = config(server, ctx.certs, unquote(mode), timeout: 20_000)
+
+      capture_log(fn ->
+        {elapsed, answer} = :timer.tc(Smtp, :check_delivery, [@message, config], :millisecond)
+        assert {:error, reason} = answer
+        assert reason != :timeout
+        assert elapsed < 8_000
+      end)
+    end
+  end
+
   test "ML3 a relay that authorizes by address gets no AUTH", ctx do
     {result, server} = deliver(:starttls, ctx.certs, [], username: nil, password: nil)
     assert result == :ok

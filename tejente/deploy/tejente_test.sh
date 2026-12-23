@@ -212,6 +212,10 @@ lacks "without printing it" "$OUT" "$SMTP_PASSWORD"
 run -- config validate
 check "validate accepts SMTP" "$STATUS" 0
 lacks "and does not print the password" "$OUT" "$SMTP_PASSWORD"
+run -- config set TEJENTE_MAIL_ALLOW_PRIVATE true
+check "the mail of the networks may be let into the internal network" "$STATUS" 0
+run -- config show
+contains "which is no secret" "$OUT" "TEJENTE_MAIL_ALLOW_PRIVATE=true"
 run_stdin re_other123 config set RESEND_API_KEY --stdin
 check "config set refuses a second provider" "$STATUS" 1
 contains "naming the one that is set" "$OUT" "TEJENTE_SMTP_HOST"

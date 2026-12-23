@@ -8,7 +8,8 @@ defmodule TejenteWeb.Mail.Smtp do
   `tls`, `from`, and `username` and `password` when the server asks for them (`ssl:` and `timeout:` are for
   tests). With `address:` (and `inet6:`) the connection goes to that address and the certificate is still
   verified for the name in `host` (ML6). Any failure is `{:error, :mail_failed}` and the log names only which of a closed list of reasons it
-  was. The whole delivery has 15 seconds.
+  was. The whole delivery has 15 seconds, and what the server may send is bounded: a line by its size, and all of
+  it by the memory of the process that talks to it, which is ended past the limit.
   """
   @behaviour TejenteWeb.Mail
 
@@ -17,6 +18,10 @@ defmodule TejenteWeb.Mail.Smtp do
   require Logger
 
   @timeout 15_000
+  # a reply line has at most 512 bytes by RFC 5321; a longer one ends the delivery
+  @line_bytes 8_192
+  # far above what a delivery needs, decoded authorities included, and what a server never ending a reply reaches
+  @memory_bytes 64 * 1024 * 1024
 
   @reasons %{
     cannot_connect: "cannot connect",
@@ -37,8 +42,13 @@ defmodule TejenteWeb.Mail.Smtp do
 
   @impl true
   def check_delivery(message, config) do
-    # apart, so that the time limit covers it all and ending it closes its connection
-    task = Task.async(fn -> attempt(message, config) end)
+    # apart, so that the time limit covers it all and ending it closes its connection; not linked, so that one
+    # ended for its memory leaves the caller alive
+    task =
+      Task.Supervisor.async_nolink(TejenteWeb.MailTasks, fn ->
+        bound_memory()
+        attempt(message, config)
+      end)
 
     result =
       case Task.yield(task, config[:timeout] || @timeout) || Task.shutdown(task, :brutal_kill) do
@@ -55,6 +65,15 @@ defmodule TejenteWeb.Mail.Smtp do
         Logger.warning("mail not sent by SMTP: #{Map.fetch!(@reasons, reason)}")
         {:error, reason}
     end
+  end
+
+  defp bound_memory do
+    Process.flag(:max_heap_size, %{
+      size: div(@memory_bytes, :erlang.system_info(:wordsize)),
+      kill: true,
+      error_logger: false,
+      include_shared_binaries: true
+    })
   end
 
   # nothing that fails here may reach a crash report, which would carry the password and the message
@@ -88,7 +107,8 @@ defmodule TejenteWeb.Mail.Smtp do
   end
 
   # :ssl logs the alerts of a failed handshake by itself, with what the server sent
-  defp ssl_options(config), do: [log_level: :none] ++ (config[:ssl] || [])
+  defp ssl_options(config),
+    do: [log_level: :none, packet_size: @line_bytes] ++ (config[:ssl] || [])
 
   defp address(config), do: config[:address] || config[:host]
 
@@ -102,8 +122,10 @@ defmodule TejenteWeb.Mail.Smtp do
     connected(Mua.connect(:ssl, address(config), config[:port], options, step(config)))
   end
 
-  defp open(:starttls, config),
-    do: connected(Mua.connect(:tcp, address(config), config[:port], family(config), step(config)))
+  defp open(:starttls, config) do
+    options = [packet_size: @line_bytes] ++ family(config)
+    connected(Mua.connect(:tcp, address(config), config[:port], options, step(config)))
+  end
 
   defp family(config), do: if(config[:inet6], do: [inet6: true], else: [])
 

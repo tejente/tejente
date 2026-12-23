@@ -203,6 +203,33 @@ defmodule TejenteWeb.Mail.NetworkMailTest do
   defp resolved(:inet), do: {:ok, [{127, 0, 0, 1}]}
   defp resolved(:inet6), do: {:error, :nxdomain}
 
+  test "ML6 looking the name up counts in the time of the whole delivery" do
+    Application.put_env(:tejente_web, Mail.NetworkMail,
+      allow_private: true,
+      timeout: 300,
+      lookup: fn _, _ ->
+        Process.sleep(3_000)
+        {:ok, [{127, 0, 0, 1}]}
+      end
+    )
+
+    delivery = %{
+      provider: "smtp",
+      from: "a@own.es",
+      host: "slow.test",
+      port: 587,
+      encryption: "starttls",
+      username: nil,
+      secret: fn -> nil end
+    }
+
+    {elapsed, answer} =
+      :timer.tc(NetworkMail, :check_delivery, [delivery, @message], :millisecond)
+
+    assert answer == {:error, :timeout}
+    assert elapsed < 2_000
+  end
+
   test "ML6 an internal address or an unusual port is refused without connecting", %{admin: admin} do
     certs = FakeSmtp.certificates()
     server = FakeSmtp.start(mode: :starttls, certs: certs)

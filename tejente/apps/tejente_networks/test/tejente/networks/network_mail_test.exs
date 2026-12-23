@@ -265,6 +265,38 @@ defmodule Tejente.Networks.NetworkMailTest do
     assert [%{detail: %{"mail" => "removed"}} | _] = changes(deps)
   end
 
+  defp meanwhile(:deleted, deps),
+    do: {:ok, _} = DeleteNetwork.run(%{actor: @instance, id: "estudio"}, deps)
+
+  defp meanwhile(:suspended, deps),
+    do: {:ok, _} = SuspendNetwork.run(%{actor: @instance, id: "estudio"}, deps)
+
+  defp meanwhile(:demoted, deps) do
+    member = deps.memberships.search("u-ana", "estudio")
+    :ok = deps.memberships.update(%{member | admin: false})
+  end
+
+  for {change, error} <- [
+        deleted: {:network_deleted, "estudio"},
+        suspended: {:network_suspended, "estudio"},
+        demoted: {:forbidden, :network_admin}
+      ] do
+    test "ML5 TN10 the network or its admin #{change} during the test: nothing is kept" do
+      deps = world()
+
+      test = fn _ ->
+        meanwhile(unquote(change), deps)
+        :ok
+      end
+
+      assert {:error, unquote(Macro.escape(error))} =
+               SaveNetworkMail.run(input(Map.put(@smtp, :test, test)), deps)
+
+      assert deps.mail_settings.get("estudio") == nil
+      assert changes(deps) == []
+    end
+  end
+
   test "ML5 a suspended network takes no writes, TN10 deleting it deletes the row, and it is not exported" do
     deps = world()
     assert :ok = SaveNetworkMail.run(input(ok()), deps)

@@ -27,14 +27,27 @@ defmodule TejenteWeb.NetworkMailLive do
         error: nil,
         version: 0
       )
+      |> assign(mail: nil)
       |> load()
 
     {:ok, assign(socket, form: form_of(socket.assigns.mail))}
   end
 
+  # no longer theirs to administer (demoted or removed with the page open, or the network gone): away, as the
+  # other pages of the administrators of a network
   defp load(socket) do
-    {:ok, mail} = GetNetworkMail.run(base(socket))
-    assign(socket, mail: mail)
+    case GetNetworkMail.run(base(socket)) do
+      {:ok, mail} ->
+        assign(socket, mail: mail)
+
+      {:error, _} ->
+        socket
+        |> put_flash(
+          :error,
+          dgettext("errors", "Only the administrators of the network can enter there.")
+        )
+        |> redirect(to: ~p"/n/#{socket.assigns.network}")
+    end
   end
 
   defp base(socket), do: %{actor: socket.assigns.current_actor, network: socket.assigns.network}

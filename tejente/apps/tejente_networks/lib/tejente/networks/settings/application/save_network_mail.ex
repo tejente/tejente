@@ -10,18 +10,18 @@ defmodule Tejente.Networks.Settings.Application.SaveNetworkMail do
   `{:error, {:invalid, module, field}}` refuses what was written; `{:error, {:test_failed, reason}}` is the
   answer of the test. In both nothing changes.
   """
-  alias Tejente.Networks.Networks.Domain.Network
+  alias Tejente.Networks.Networks.Domain.{Network, NetworkId}
   alias Tejente.Networks.Settings.Application.NetworkMailAccess
   alias Tejente.Networks.Settings.Domain.MailSettings
 
   @spec run(map(), map()) :: :ok | {:error, term()}
   def run(input, deps \\ deps()) do
-    with {:ok, network, caller} <- NetworkMailAccess.admin(input, deps),
+    with {:ok, network, _caller} <- NetworkMailAccess.admin(input, deps),
          :ok <- writable(network),
          id = network.id.value,
          {:ok, settings, plain} <- candidate(input, id, deps),
          :ok <- tested(input.test, settings, plain) do
-      save(settings, caller, deps)
+      save(input, settings, deps)
     end
   end
 
@@ -59,18 +59,27 @@ defmodule Tejente.Networks.Settings.Application.SaveNetworkMail do
     end
   end
 
-  defp save(settings, caller, deps) do
-    settings = %{settings | updated_at: deps.clock.utc_now(), failed_at: nil, failure: nil}
-
+  # the test took its time: the network and who asks are read again, with the row of the network locked until
+  # the commit, so that one deleted or suspended meanwhile keeps nothing
+  defp save(input, settings, deps) do
     deps.transaction.run(fn ->
-      :ok = deps.mail_settings.save(settings)
-      :ok = NetworkMailAccess.log(deps, settings.network_id, caller, "saved", settings.provider)
-      {:ok, :saved}
+      with %{} <- deps.repository.lock(NetworkId.new!(settings.network_id)),
+           {:ok, network, caller} <- NetworkMailAccess.admin(input, deps),
+           :ok <- writable(network) do
+        store(settings, caller, deps)
+      end
     end)
     |> case do
       {:ok, _} -> :ok
       error -> error
     end
+  end
+
+  defp store(settings, caller, deps) do
+    settings = %{settings | updated_at: deps.clock.utc_now(), failed_at: nil, failure: nil}
+    :ok = deps.mail_settings.save(settings)
+    :ok = NetworkMailAccess.log(deps, settings.network_id, caller, "saved", settings.provider)
+    {:ok, :saved}
   end
 
   defp deps, do: Tejente.Shared.Deps.fetch(:tejente_networks, Tejente.Networks.Networks)

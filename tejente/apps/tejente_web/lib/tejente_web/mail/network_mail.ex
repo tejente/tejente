@@ -16,6 +16,8 @@ defmodule TejenteWeb.Mail.NetworkMail do
 
   require Logger
 
+  @timeout 15_000
+
   @doc "Whether a message of `network` has a way out."
   @spec enabled?(String.t()) :: boolean()
   def enabled?(network), do: match?({:ok, {:ready, _}}, load(network)) or Mail.enabled?()
@@ -53,9 +55,15 @@ defmodule TejenteWeb.Mail.NetworkMail do
     )
   end
 
+  # looking the name up and the delivery share one time limit
   defp attempt(%{provider: "smtp"} = delivery, message, config) do
-    case Address.resolve(delivery.host, delivery.port, config) do
+    total = config[:timeout] || @timeout
+    started = System.monotonic_time(:millisecond)
+
+    case resolve(delivery, config, total) do
       {:ok, ip} ->
+        left = total - (System.monotonic_time(:millisecond) - started)
+
         Smtp.check_delivery(message,
           host: delivery.host,
           address: to_string(:inet.ntoa(ip)),
@@ -66,7 +74,7 @@ defmodule TejenteWeb.Mail.NetworkMail do
           username: delivery.username,
           password: delivery.username && delivery.secret.(),
           ssl: config[:ssl],
-          timeout: config[:timeout]
+          timeout: max(left, 1)
         )
 
       {:error, :unresolved} ->
@@ -74,6 +82,19 @@ defmodule TejenteWeb.Mail.NetworkMail do
 
       refused ->
         refused
+    end
+  end
+
+  defp resolve(delivery, config, timeout) do
+    task =
+      Task.Supervisor.async_nolink(TejenteWeb.MailTasks, fn ->
+        Address.resolve(delivery.host, delivery.port, config)
+      end)
+
+    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
+      {:ok, resolved} -> resolved
+      nil -> {:error, :timeout}
+      {:exit, _} -> {:error, :other}
     end
   end
 

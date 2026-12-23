@@ -166,6 +166,17 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     assert {:error, {:already_exists, Membership, "ana"}} = MemberRepo.save(again)
   end
 
+  test "ML5 the row of a network is read locked, inside a transaction" do
+    id = Tejente.Networks.Networks.Domain.NetworkId.new!("acme")
+    {network, _events} = Tejente.Networks.Networks.Domain.Network.create(id, "Acme")
+    :ok = NetworkRepo.save(network)
+
+    assert {:ok, %{status: :active}} =
+             Tejente.Networks.Shared.Infrastructure.Transaction.run(fn ->
+               {:ok, NetworkRepo.lock(id)}
+             end)
+  end
+
   test "TN6 the lifecycle use cases write rows and events in one transaction" do
     {:ok, created} =
       CreateNetwork.run(

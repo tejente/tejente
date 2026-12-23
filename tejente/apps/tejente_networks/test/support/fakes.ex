@@ -34,6 +34,9 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
   def search(id), do: Map.get(Process.get(@key, %{}), id.value)
 
   @impl true
+  def lock(id), do: search(id)
+
+  @impl true
   def list, do: @key |> Process.get(%{}) |> Map.values() |> Enum.sort_by(& &1.id.value)
 end
 
