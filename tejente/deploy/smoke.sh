@@ -367,7 +367,11 @@ for command in AUTH "MAIL FROM: <smoke@example.com>" "RCPT TO: <smoke-to@example
 done
 ok "a mail with user and password, all of it encrypted:"
 grep -E '^tls (MAIL|RCPT|Subject|From|To)|^clear ' "$WORK/smtp.log" | sed 's/^/     /'
-if compose logs --no-color app | grep -qF "$SMTP_PASSWORD"; then fail "the password is in the log"; fi
+# to a file and not a pipe: `grep -q` leaves at the first match, and under pipefail the SIGPIPE of the writer
+# would make the check pass with the password there
+compose logs --no-color app >"$WORK/app.log"
+[ -s "$WORK/app.log" ] || fail "the log of the application could not be read"
+if grep -qF "$SMTP_PASSWORD" "$WORK/app.log"; then fail "the password is in the log"; fi
 ok "the password is not in the log of the application"
 
 step "All checks passed"
