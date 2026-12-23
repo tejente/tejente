@@ -2,7 +2,7 @@
 id: SPRINT-098
 title: "Network onboarding: welcome and first invitations"
 slug: onboarding-network-invite
-status: queue
+status: running
 priority: 30
 created_at: 2026-12-22
 depends_on: [SPRINT-097]
@@ -112,3 +112,5 @@ By hand, on a disposable installation and never on a real network:
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T01:50:12+01:00
+- Branch: sprint/sprint-098-onboarding-network-invite

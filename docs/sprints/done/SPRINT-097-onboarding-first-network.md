@@ -2,7 +2,7 @@
 id: SPRINT-097
 title: "Instance onboarding: first network and its administrator"
 slug: onboarding-first-network
-status: running
+status: done
 priority: 31
 created_at: 2026-12-22
 depends_on: [SPRINT-096, SPRINT-100]
@@ -117,3 +117,5 @@ By hand, on a disposable installation and never on a real network:
 - Branch: sprint/sprint-097-onboarding-first-network
 - Known limit: in "Someone else" the typed name gives the member id and is not kept as the display name (invitations carry no name; keeping it needs a schema change, out of scope).
 - Known limit: a process killed between the invitation and the registration leaves the network with an open invitation nobody holds. It is recovered from `/admin/networks` by adding the administrator with another member id, or when the invitation expires.
+- End: 2026-12-23T01:50:12+01:00
+- Orchestrator: one independent review without blockers and one polish round. The person's comparison of the screens is pending, in the final pull request of `onboarding`.
