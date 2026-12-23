@@ -245,6 +245,47 @@ check "and is valid" "$STATUS" 0
 run -- config set TEJENTE_SMTP_HOST smtp.example.com
 check "with Resend set, SMTP is refused" "$STATUS:$(compose_value TEJENTE_SMTP_HOST)" "1:"
 
+# the sender as the application takes it: an address, or a name and the address between < and >
+for sender in 'Tejente red@example.com' 'red@example.com>' 'Tejente <red at example.com>' 'a@x.es, b@x.es' \
+  '<a@x.es>c>'; do
+  fresh
+  unattended TEJENTE_SMTP_HOST=smtp.example.com TEJENTE_MAIL_FROM="$sender"
+  check "unattended SMTP refuses the sender $sender" "$STATUS:$(written)" "1:"
+  contains "  naming it" "$OUT" "TEJENTE_MAIL_FROM"
+done
+for sender in red@example.com 'Tejente, SL <red+1@mail.example.com>' '<red@example.com>'; do
+  fresh
+  unattended TEJENTE_SMTP_HOST=smtp.example.com TEJENTE_MAIL_FROM="$sender"
+  check "unattended SMTP takes the sender $sender" "$STATUS" 0
+done
+run -- config set TEJENTE_MAIL_FROM 'Tejente red@example.com'
+check "config set refuses that sender with SMTP" "$STATUS:$(compose_value TEJENTE_MAIL_FROM)" "1:<red@example.com>"
+sed -i.bak "s/^TEJENTE_MAIL_FROM=.*/TEJENTE_MAIL_FROM='Tejente red@example.com'/" "$ENV_FILE"
+rm -f "$ENV_FILE.bak"
+run -- config validate
+check "validate refuses it too" "$STATUS" 1
+contains "naming it" "$OUT" "TEJENTE_MAIL_FROM"
+
+fresh
+STATUS=0
+answers="$(printf '%s\t%s\n' \
+  "Domain" localhost \
+  "Administrator e-mail:" owner@example.com \
+  "Administrator password" typed-password-4 \
+  "again" typed-password-4 \
+  "OpenRouter API key" sk-or-typed4 \
+  "Mail:" smtp \
+  "SMTP server" smtp.example.com \
+  "SMTP port" '' \
+  "SMTP user" '' \
+  "Sender" 'Tejente red@example.com' \
+  "Sender" 'Tejente <red@example.com>')"
+OUT="$(on_tty "$answers" env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install 2>&1)" || STATUS=$?
+printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+check "install asks for the sender again" "$STATUS" 0
+check "  and keeps the good one" "$(compose_value TEJENTE_MAIL_FROM 2>/dev/null)" 'Tejente <red@example.com>'
+
 fresh
 unattended RESEND_API_KEY=re_secret123 TEJENTE_SMTP_HOST=smtp.example.com TEJENTE_MAIL_FROM=red@example.com
 check "unattended with both providers is refused" "$STATUS:$(written)" "1:"

@@ -482,6 +482,23 @@ smtp_variable() {
   done
 }
 
+# smtp_sender <value>: whether it is a sender the application takes over SMTP, an address or a name followed by
+# the address between < and > (the rule of TejenteWeb.Mail.Smtp.Message)
+smtp_sender() {
+  case "$1" in
+    *'<'*'>')
+      address="${1##*<}"
+      address="${address%>}"
+      ;;
+    *) address="$1" ;;
+  esac
+  [ "${#address}" -le 254 ] || return 1
+  case "$address" in *@*@* | @* | *@) return 1 ;; *@*) ;; *) return 1 ;; esac
+  [ -z "$(printf '%s' "${address%@*}" | tr -d "A-Za-z0-9.!#\$%&'*+/=?^_\`{|}~-")" ] || return 1
+  case "${address#*@}" in *[!A-Za-z0-9.-]*) return 1 ;; esac
+}
+SENDER_RULE="over SMTP it must be address@domain or Name <address@domain>"
+
 # mail_problems <file>: why the application would not start with the mail of that file, one per line
 mail_problems() {
   get_value "$1" RESEND_API_KEY
@@ -505,6 +522,10 @@ mail_problems() {
     say "set both TEJENTE_SMTP_USERNAME and TEJENTE_SMTP_PASSWORD, or neither: the application does not start with only one"
   if [ -n "$m_resend$SMTP_VARIABLE" ] && [ -z "$m_from" ]; then
     say "TEJENTE_MAIL_FROM is empty: the application needs a sender to start with mail"
+  fi
+  if [ -n "$SMTP_VARIABLE" ] && [ -n "$m_from" ]; then
+    get_value "$1" TEJENTE_MAIL_FROM
+    smtp_sender "$FOUND" || say "TEJENTE_MAIL_FROM: $SENDER_RULE"
   fi
   if [ -z "$m_resend$SMTP_VARIABLE" ] && [ -n "$m_from" ]; then
     say "TEJENTE_MAIL_FROM is set with no provider: set RESEND_API_KEY or TEJENTE_SMTP_HOST, or clear it"
@@ -670,6 +691,10 @@ Run 'tejente config set $name' and type it, or give it on stdin with --stdin."
         [ -z "$SMTP_VARIABLE" ] || die "$name cannot be set: $SMTP_VARIABLE is set, and the mail has one provider.
 Clear the TEJENTE_SMTP_ variables first: tejente config set NAME --clear"
         ;;
+      TEJENTE_MAIL_FROM)
+        smtp_variable "$ENV_FILE"
+        [ -z "$SMTP_VARIABLE" ] || smtp_sender "$value" || die "$name cannot be set: $SENDER_RULE"
+        ;;
       TEJENTE_SMTP_*)
         get_value "$ENV_FILE" RESEND_API_KEY
         [ -z "$FOUND" ] || die "$name cannot be set: RESEND_API_KEY is set, and the mail has one provider.
@@ -808,7 +833,14 @@ ask_mail() {
     answer TEJENTE_SMTP_PASSWORD "" "SMTP password" hidden
     smtp_password="$REPLY"
   fi
-  answer TEJENTE_MAIL_FROM "" "Sender (Tejente <red@example.com>)"
+  sender_tries=0
+  while :; do
+    answer TEJENTE_MAIL_FROM "" "Sender (Tejente <red@example.com>)"
+    ! smtp_sender "$REPLY" || break
+    printf 'TEJENTE_MAIL_FROM: %s\n' "$SENDER_RULE" >/dev/tty
+    sender_tries=$((sender_tries + 1))
+    [ "$sender_tries" -lt 3 ] || die "nothing was changed"
+  done
   from="$REPLY"
 }
 
