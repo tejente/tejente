@@ -16,7 +16,6 @@ defmodule TejenteWeb.FirstAdminRuleConcurrencyTest do
     as: Invitations
 
   alias Tejente.Networks.Shared.Infrastructure.Repo
-  alias Tejente.Shared.Actor
   alias TejenteWeb.Test.{AuthHelpers, McpHelpers}
 
   setup_all do: McpHelpers.real_connections()

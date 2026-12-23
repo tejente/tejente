@@ -87,11 +87,7 @@ defmodule TejenteWeb.Setup.Administrator do
   end
 
   defp invitation(actor, network, name, email, onboarding?) do
-    actor_id =
-      case Setup.slug(name) do
-        "" -> @fallback_id
-        slug -> slug
-      end
+    actor_id = actor_id(name)
 
     input = %{
       actor: actor,
@@ -109,6 +105,17 @@ defmodule TejenteWeb.Setup.Administrator do
       {:error, :first_admin_not_needed} -> {:error, :not_needed}
       {:error, taken} when taken in [:actor_taken, :actor_reserved] -> {:error, name_taken()}
       {:error, _} -> {:error, %{email: gettext("The invitation could not be created.")}}
+    end
+  end
+
+  # AUTH22: never a name the log keeps for who is not a member
+  defp actor_id(name) do
+    slug = Setup.slug(name)
+
+    cond do
+      slug == "" -> @fallback_id
+      Setup.reserved_id?(slug) -> slug <> "-2"
+      true -> slug
     end
   end
 

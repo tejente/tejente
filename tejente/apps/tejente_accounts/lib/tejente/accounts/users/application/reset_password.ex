@@ -7,12 +7,16 @@ defmodule Tejente.Accounts.Users.Application.ResetPassword do
   read by the web from `networks`) and `revoke_agents` (only recorded here: the keys and connections are
   revoked by their own use cases) and `log` (see `NetworkAdminActed.new/5`).
 
-  Only a network admin resets (`reset_password`), and only
-  a member of **their** network who belongs to no other: `networks` must be exactly `[network]`. That limit
-  is checked here, not only hidden in the screen, so an admin cannot take over an account that also works
-  in another network. Nor does it reset an account that holds an instance role (any role beyond the default
-  ones), `{:error, {:forbidden, :instance_account}}`: joining such a person to a network and resetting them
-  would take the instance over (AUTH20). Nobody else resets it: its owner recovers it by mail (AUTH22).
+  What is checked here: the actor holds `reset_password`; `networks` is exactly `[network]`, so an account that
+  also works in another network cannot be taken over (`{:error, {:forbidden, :user_in_other_networks}}`); and
+  the account holds no instance role (any role beyond the default ones),
+  `{:error, {:forbidden, :instance_account}}` (AUTH20). There is no permission that skips either limit: whoever
+  cannot be reset recovers the password by mail (AUTH22).
+
+  What is **not** checked here: that the actor administers `network`, nor that `network` and `networks` are
+  true. This context does not know memberships; the caller reads both from `networks`. The network-admin rule
+  is enforced by `AccountAdminRole` of `networks`, which `TejenteWeb.AccountsAdmin` asks before building the
+  actor that calls this.
   """
   use Tejente.Shared.UseCase
 

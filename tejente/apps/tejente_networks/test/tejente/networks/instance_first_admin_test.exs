@@ -196,6 +196,18 @@ defmodule Tejente.Networks.InstanceFirstAdminTest do
              FirstAdminStatus.run(%{actor: Actor.user("u", []), network: "estudio"}, deps)
   end
 
+  test "AUTH22 a network admin whose actor id is instance-admin invites as any admin" do
+    deps = network()
+    member(deps, "u-eva", "instance-admin", true)
+    eva = Actor.user("u-eva", [])
+
+    assert {:ok, %{invitation: %{created_by: "instance-admin"}}} =
+             invite(deps, %{actor: eva, roles: [], admin: false})
+
+    assert {:ok, _} =
+             invite(deps, %{actor: eva, email: "leo@example.com", actor_id: "leo"})
+  end
+
   # an invitation as it is already stored, whatever rule made it
   defp stored(deps, actor_id, admin, by) do
     {:ok, invitation, token} =

@@ -13,6 +13,8 @@ defmodule TejenteWeb.Setup do
   alias TejenteWeb.Mail
 
   @create "networks.network.create"
+  # the names the log and the permissions give to who is not a member
+  @not_names ~w(system instance-admin)
 
   # letters the decomposition of an accent does not reach
   @folds %{"ß" => "ss", "æ" => "ae", "œ" => "oe", "ø" => "o", "đ" => "d", "ł" => "l"}
@@ -70,6 +72,10 @@ defmodule TejenteWeb.Setup do
     |> String.slice(0, 63)
     |> String.trim("-")
   end
+
+  @doc "AUTH22: whether `id` is kept for who is not a member, so no member is given it."
+  @spec reserved_id?(String.t()) :: boolean()
+  def reserved_id?(id), do: id in @not_names
 
   @doc "What comes before the id in the address of a network, without the scheme."
   @spec address_prefix() :: String.t()

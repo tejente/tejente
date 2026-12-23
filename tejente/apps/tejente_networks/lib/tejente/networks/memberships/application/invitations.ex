@@ -17,8 +17,8 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
 
   @doc """
   Who may invite in a network: its admin, as its actor, or whoever may name the first administrator
-  (the instance account, AUTH22), which has no membership and acts as `instance-admin`.
-  `{:ok, network, who}`, or `{:error, {:forbidden, :network_admin}}`.
+  (the instance account, AUTH22), which has no membership. `{:ok, network, who}`, where `who` is the admin's
+  actor id or the atom `:instance` (a tag no actor id can equal: the log records it as `instance-admin`), or `{:error, {:forbidden, :network_admin}}`.
   """
   def inviter(input, deps) do
     case admin_of(input, deps) do
@@ -45,7 +45,7 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
     with {:ok, id} <- Lifecycle.parse_id(input[:network]),
          {:ok, network} <- Lifecycle.find(deps, id),
          :ok <- not_deleted(network) do
-      {:ok, network, @instance_admin}
+      {:ok, network, :instance}
     end
   end
 

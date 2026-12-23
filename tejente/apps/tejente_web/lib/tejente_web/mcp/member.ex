@@ -243,7 +243,7 @@ defmodule TejenteWeb.Mcp.Member do
          do: sent(result, network)
   end
 
-  # The membership flag, read on this call (MAN2): the accounts composition also lets the instance admin in.
+  # The membership flag, read on this call (MAN2), before the call says anything about the account.
   defp administers(actor, network) do
     with {:ok, _} <- ListMembers.run(%{actor: actor, network: network}), do: :ok
   end

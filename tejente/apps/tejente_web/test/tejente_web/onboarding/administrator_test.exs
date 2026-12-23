@@ -300,6 +300,15 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert [["marta@tuempresa.com", "marta-gil", ["role:admin"], true, "pending"]] = invitations()
   end
 
+  for {name, id} <- [{"Instance Admin", "instance-admin-2"}, {"System", "system-2"}] do
+    test "ON15 AUTH22 the name #{name} does not give an id the log keeps for others", %{
+      conn: conn
+    } do
+      assert conn |> submit(theirs(%{"name" => unquote(name)})) |> html_response(200)
+      assert [[_, unquote(id), _, true, "pending"]] = invitations()
+    end
+  end
+
   test "ON18 an e-mail with an ordinary account can be invited", %{conn: conn} do
     other = create_user()
 

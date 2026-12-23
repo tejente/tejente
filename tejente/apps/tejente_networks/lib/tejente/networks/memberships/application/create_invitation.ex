@@ -22,9 +22,10 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
   @spec run(map(), map()) ::
           {:ok, %{invitation: Invitation.t(), token: String.t()}} | {:error, term()}
   def run(input, deps \\ deps()) do
-    with {:ok, network, created_by} <- Invitations.inviter(input, deps),
+    with {:ok, network, who} <- Invitations.inviter(input, deps),
          net = network.id.value,
-         :ok <- allowed_fields(created_by, input),
+         created_by = recorded(who),
+         :ok <- allowed_fields(who, input),
          :ok <- Invitations.valid_member_fields(deps, net, input),
          :ok <- Invitations.actor_free?(deps, net, input[:actor_id]),
          {:ok, invitation, token} <-
@@ -40,38 +41,40 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
              },
              Invitations.now(deps)
            ),
-         :ok <- deps.transaction.run(fn -> save(deps, invitation, created_by, input) end) do
+         :ok <- deps.transaction.run(fn -> save(deps, invitation, who, input) end) do
       {:ok, %{invitation: invitation, token: token}}
     end
   end
 
-  defp save(deps, invitation, by, input) do
-    with :ok <- only_admin(deps, invitation.network_id, by),
+  defp recorded(:instance), do: Invitations.instance_admin()
+  defp recorded(actor_id), do: actor_id
+
+  defp save(deps, invitation, who, input) do
+    with :ok <- only_admin(deps, invitation.network_id, who),
          :ok <- first_admin(deps, invitation.network_id, input),
          :ok <- deps.invitations.save(invitation),
-         do: Invitations.log_invitation(deps, "invitation.sent", invitation, by)
+         do:
+           Invitations.log_invitation(deps, "invitation.sent", invitation, invitation.created_by)
   end
 
-  defp allowed_fields(by, input) do
-    if by != Invitations.instance_admin() or Invitations.first_admin?(input),
-      do: :ok,
-      else: {:error, {:forbidden, :network_admin}}
+  defp allowed_fields(:instance, input) do
+    if Invitations.first_admin?(input), do: :ok, else: {:error, {:forbidden, :network_admin}}
   end
+
+  defp allowed_fields(_admin, _input), do: :ok
 
   # AUTH22: the invitations are read before the memberships, so an acceptance that lands in between is seen
   # as one or the other
-  defp only_admin(deps, network, by) do
-    if by == Invitations.instance_admin() do
-      :ok = Invitations.lock_first_admin(deps, network)
+  defp only_admin(deps, network, :instance) do
+    :ok = Invitations.lock_first_admin(deps, network)
 
-      if Invitations.open_admin_invitations(deps, network) == [] and
-           not Invitations.has_admin?(deps, network),
-         do: :ok,
-         else: {:error, :first_admin_not_needed}
-    else
-      :ok
-    end
+    if Invitations.open_admin_invitations(deps, network) == [] and
+         not Invitations.has_admin?(deps, network),
+       do: :ok,
+       else: {:error, :first_admin_not_needed}
   end
+
+  defp only_admin(_deps, _network, _admin), do: :ok
 
   defp first_admin(deps, network, %{first_admin: true}) do
     :ok = SetupState.lock(deps)
