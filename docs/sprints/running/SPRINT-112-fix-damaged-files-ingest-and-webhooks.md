@@ -41,12 +41,12 @@ Four confirmed bugs of the muse network, area `bugs`. Each case has the reproduc
 
 ### Dentro
 
-- [ ] A: a stored content that cannot be read leaves one warning in the server log, in every place listed above, on disk and on S3.
-- [ ] B: `mode: pre_extracted` with `extract: false` or with a draft is refused with a violation that says what to change.
-- [ ] C: a round never releases a row that was subscribed after the round read it, and a subscribe clears the backoff of its row.
-- [ ] D: an expired subscription is never started.
-- [ ] E: whether the folder of a deleted network can appear again is demonstrated or ruled out through the real use cases (`case_7d6cd8bd-cec7-493e-8124-458e9da1edf7`, a suspicion); fixed only if it is real.
-- [ ] SPEC: IN8, CU35, MC28 and the new behaviour, with new R-ids where one does not fit; ADR-112 where it describes the release and the start.
+- [x] A: a stored content that cannot be read leaves one warning in the server log, in every place listed above, on disk and on S3.
+- [x] B: `mode: pre_extracted` with `extract: false` or with a draft is refused with a violation that says what to change.
+- [x] C: a round never releases a row that was subscribed after the round read it, and a subscribe clears the backoff of its row.
+- [x] D: an expired subscription is never started.
+- [x] E: whether the folder of a deleted network can appear again is demonstrated or ruled out through the real use cases (`case_7d6cd8bd-cec7-493e-8124-458e9da1edf7`, a suspicion); fixed only if it is real.
+- [x] SPEC: IN8, CU35, MC28 and the new behaviour, with new R-ids where one does not fit; ADR-112 where it describes the release and the start.
 
 ### Fuera
 
@@ -82,13 +82,13 @@ Settled while planning:
 
 ## Criterios de aceptación
 
-- [ ] A: with a damaged file, `get_document`, `history`, `ingest` of a document, the package of a skill, a part of an upload and a download by link give today's answer and exactly one warning with the reference and the reason, and without the content — tests with captured log.
-- [ ] A: a read that fails on S3 leaves one line, not two and not none — test on the S3 vault or its stub.
-- [ ] B: `pre_extracted` with `extract: false`, and with a draft, answer `rejected` with the new code and write no document, claim, job or event other than the saved answer — tests at the use case and over MCP.
-- [ ] B: `pre_extracted` alone, `extract: false` alone and a draft alone work as before — the existing IN8 tests pass unchanged.
-- [ ] C: a subscribe that crosses the release of its row keeps its delivery, and an event published afterwards is posted without another round — test in `webhooks_two_servers_test.exs`.
-- [ ] D: a held and expired subscription with a pending event posts nothing, with the delete held back, and its row is removed — test in the same file.
-- [ ] E: a test with the real purge crossing a deposit, a part and a completion shows no file left, or the reason why it cannot happen is written down — test or reasoning with file and line.
+- [x] A: with a damaged file, `get_document`, `history`, `ingest` of a document, the package of a skill, a part of an upload and a download by link give today's answer and exactly one warning with the reference and the reason, and without the content — tests with captured log.
+- [x] A: a read that fails on S3 leaves one line, not two and not none — test on the S3 vault or its stub.
+- [x] B: `pre_extracted` with `extract: false`, and with a draft, answer `rejected` with the new code and write no document, claim, job or event other than the saved answer — tests at the use case and over MCP.
+- [x] B: `pre_extracted` alone, `extract: false` alone and a draft alone work as before — the existing IN8 tests pass unchanged.
+- [x] C: a subscribe that crosses the release of its row keeps its delivery, and an event published afterwards is posted without another round — test in `webhooks_two_servers_test.exs`.
+- [x] D: a held and expired subscription with a pending event posts nothing, with the delete held back, and its row is removed — test in the same file.
+- [x] E: a test with the real purge crossing a deposit, a part and a completion shows no file left, or the reason why it cannot happen is written down — test or reasoning with file and line.
 - [ ] The new tests of C and D pass 10 times in a row — output in the PR.
 - [ ] Each test of A, B, C and D fails on the code before the fix — output in the PR.
 
@@ -112,10 +112,21 @@ scripts/verify.sh      # includes outbox_e2e; needs the db and s3 containers
 
 > Filled in by the orchestrator/executor. Do not edit by hand while planning.
 
-- Rama:
-- PR:
-- Commits:
-- Resultado de verificación:
+- Rama: sprint/sprint-112-fix-damaged-files-ingest-and-webhooks (local; nothing pushed, by the user's order).
+- PR: none until the user confirms.
+- Commits: 79c6fb1 (A), 3c9e24b (B), d5bcc1f (C), 626ebc5 (D), ef8d1cb (E), e5df73d (A, follow-up).
+- Resultado de verificación: format, compile with warnings as errors, `mix credo --strict` (whole project),
+  `scripts/verify_boundaries.sh` and `mix ddd.check_migrations` clean; `mix test --stale` in place of the whole
+  suites (user, during the sprint), `member_tool_test.exs` by name; the six new tests of C and D 10 times in a
+  row. `scripts/verify.sh` not run by the executor. The two criteria left unticked ask for the output in the PR:
+  the runs were made (red before each fix, ten green), and the output has to be copied there when it is opened.
 - Decisiones tomadas durante la ejecución:
+  - A: one helper, `VaultRead`; `Logger` added to the boundary of `Shared.Application`. No line for a content
+    that is kept and not given whole. `list_expired` of the disk vault still skips an unreadable record in
+    silence: nothing calls it. Not covered: a streamed download that breaks after its first block, and an
+    import already queued (`run_imports`, its job keeps the error).
+  - C: the same crossing was in the removal of expired rows; it now removes only what is still expired.
+  - E: real, on disk and on S3 (files and rows of a deleted network, and a late part). Fixed for the files
+    (TN12). Left: a record whose transaction is open while the delete removes the rows can leave rows.
 - Start: 2026-12-23T22:35:10+01:00
 - Branch: sprint/sprint-112-fix-damaged-files-ingest-and-webhooks
