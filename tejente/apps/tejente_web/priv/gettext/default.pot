@@ -10683,3 +10683,13 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{resend} (with Resend) or %{smtp} (with your own SMTP server) before restarting Tejente:"
 msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "With Resend"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "With your own SMTP server"
+msgstr ""

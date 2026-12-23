@@ -270,17 +270,22 @@ defmodule TejenteWeb.SetupLiveTest do
 
   test "ON6 the mail warning names every variable a start would ask for", %{conn: conn} do
     put_mail(adapter: TejenteWeb.Mail.None)
-    row = conn |> setup_page() |> row("mail")
+    view = setup_page(conn)
+    both = ~w(TEJENTE_MAIL_FROM TEJENTE_PUBLIC_URL)
 
-    # both ways: Resend or the own SMTP server
-    for name <- ~w(TEJENTE_MAIL_FROM TEJENTE_PUBLIC_URL RESEND_API_KEY TEJENTE_SMTP_HOST) do
-      assert row =~ "sudo tejente config set #{name}"
+    # one block of commands for each way, never both in one sequence
+    for {way, title, own, other} <- [
+          {"resend", "Con Resend", "RESEND_API_KEY", "TEJENTE_SMTP_HOST"},
+          {"smtp", "Con tu propio servidor SMTP", "TEJENTE_SMTP_HOST", "RESEND_API_KEY"}
+        ] do
+      block = view |> element("#check-mail-#{way}") |> render()
+      assert block =~ title
+
+      for name <- [own | both], do: assert(block =~ "sudo tejente config set #{name}")
+
+      refute block =~ other
+      assert Enum.count(Regex.scan(~r/sudo tejente restart/, block)) == 1
     end
-
-    assert row =~ "Resend"
-    assert row =~ "SMTP"
-
-    assert Enum.count(Regex.scan(~r/sudo tejente restart/, row)) == 1
 
     put_mail(
       adapter: TejenteWeb.Mail.None,

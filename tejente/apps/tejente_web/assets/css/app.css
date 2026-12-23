@@ -389,6 +389,8 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-check-body { min-width: 0; overflow-wrap: anywhere; }
 .cj-check-body > strong, .cj-check-body > span { display: block; }
 .cj-check-command { display: block; margin-top: 8px; padding: 8px 10px; background: var(--cj-page); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.cj-check-way { margin-top: 14px; }
+.cj-check-way > strong { display: block; font-size: 13px; }
 /* Onboarding steps 2 and 3: the address with its prefix, who administers and the link to copy. */
 .cj-welcome-netname { flex: 1; }
 .cj-welcome-netname:hover { background: #fff; }

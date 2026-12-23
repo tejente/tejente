@@ -104,7 +104,7 @@ defmodule TejenteWeb.Onboarding.TestMailTest do
     assert has_element?(view, ~s(#check-mail[data-status="warning"]), "no funciona")
 
     for name <- ~w(TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_USERNAME TEJENTE_SMTP_PASSWORD
-                   TEJENTE_MAIL_FROM) do
+                   TEJENTE_SMTP_TLS TEJENTE_MAIL_FROM) do
       assert has_element?(view, "#check-mail code", "sudo tejente config set " <> name)
     end
 

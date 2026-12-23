@@ -10683,3 +10683,13 @@ msgstr "Sin correo saliente la dirección no se confirma, y es la que recupera l
 #, elixir-autogen, elixir-format
 msgid "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{resend} (with Resend) or %{smtp} (with your own SMTP server) before restarting Tejente:"
 msgstr "Sin configurar. Las invitaciones se copian a mano. Claude y ChatGPT lo necesitan para conectarse. Para configurarlo, define %{resend} (con Resend) o %{smtp} (con tu propio servidor SMTP) antes de reiniciar Tejente:"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "With Resend"
+msgstr "Con Resend"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "With your own SMTP server"
+msgstr "Con tu propio servidor SMTP"

@@ -137,7 +137,7 @@ defmodule TejenteWeb.Setup.Checks do
   defp failed_variables do
     if Application.get_env(:tejente_web, Mail, [])[:adapter] == Mail.Smtp,
       do:
-        Enum.map(~w(HOST PORT USERNAME PASSWORD), &("TEJENTE_SMTP_" <> &1)) ++
+        Enum.map(~w(HOST PORT USERNAME PASSWORD TLS), &("TEJENTE_SMTP_" <> &1)) ++
           ["TEJENTE_MAIL_FROM"],
       else: ["RESEND_API_KEY", "TEJENTE_MAIL_FROM"]
   end

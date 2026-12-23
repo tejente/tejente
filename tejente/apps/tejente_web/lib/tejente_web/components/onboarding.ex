@@ -454,6 +454,7 @@ defmodule TejenteWeb.Onboarding do
   attr :name, :string, required: true
   attr :status, :atom, required: true, values: [:ok, :warning, :blocked, :checking]
   attr :commands, :list, default: []
+  attr :ways, :list, default: [], doc: "alternative ways, each `%{id:, title:, commands:}`"
   slot :inner_block, required: true
 
   def check_row(assigns) do
@@ -466,6 +467,10 @@ defmodule TejenteWeb.Onboarding do
         <strong>{@name}</strong>
         <span class="cj-muted">{render_slot(@inner_block)}</span>
         <code :for={command <- @commands} class="cj-check-command">{command}</code>
+        <div :for={way <- @ways} id={"#{@id}-#{way.id}"} class="cj-check-way">
+          <strong>{way.title}</strong>
+          <code :for={command <- way.commands} class="cj-check-command">{command}</code>
+        </div>
       </div>
       <span class={["cj-mark px-2 py-0.5 text-xs", @kind]}>{@symbol} {@word}</span>
     </li>

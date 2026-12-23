@@ -264,6 +264,7 @@ defmodule TejenteWeb.SetupLive do
           name={name(row.id)}
           status={row.status}
           commands={commands(row)}
+          ways={ways(row)}
         >
           {sentence(row)}
         </Onboarding.check_row>
@@ -353,13 +354,24 @@ defmodule TejenteWeb.SetupLive do
   defp commands(%{id: :database, status: :blocked}), do: ["sudo tejente status"]
   defp commands(%{id: :vault, status: :blocked, variables: []}), do: ["sudo tejente logs"]
 
-  defp commands(%{smtp: smtp, variables: variables} = result),
-    do: commands(%{Map.delete(result, :smtp) | variables: Enum.uniq(variables ++ smtp)})
+  # mail that is not configured has two ways, each with its own commands (`ways/1`)
+  defp commands(%{smtp: _}), do: []
 
-  defp commands(%{variables: [_ | _] = variables}),
-    do: Enum.map(variables, &("sudo tejente config set " <> &1)) ++ ["sudo tejente restart"]
+  defp commands(%{variables: [_ | _] = variables}), do: set_and_restart(variables)
 
   defp commands(_row), do: []
+
+  defp ways(%{smtp: smtp, variables: resend}) do
+    [
+      %{id: "resend", title: gettext("With Resend"), commands: set_and_restart(resend)},
+      %{id: "smtp", title: gettext("With your own SMTP server"), commands: set_and_restart(smtp)}
+    ]
+  end
+
+  defp ways(_row), do: []
+
+  defp set_and_restart(variables),
+    do: Enum.map(variables, &("sudo tejente config set " <> &1)) ++ ["sudo tejente restart"]
 
   defp sentence(%{status: :checking}), do: gettext("Checking…")
 
