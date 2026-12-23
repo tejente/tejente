@@ -24,7 +24,8 @@ env:
 
 jobs:
   mix:
-    runs-on: ubuntu-latest
+    # the same machine as elixir-ci.yml: what is compiled here is used there
+    runs-on: self-hosted
     timeout-minutes: 15
     defaults:
       run:
