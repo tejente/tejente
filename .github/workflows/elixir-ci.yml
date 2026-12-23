@@ -233,13 +233,13 @@ jobs:
       - name: Forbidden dependencies must break compilation (R9)
         run: scripts/verify_boundaries.sh
 
-  # INS5 and INS12: from an empty state, the production compose of tejente/deploy/ with the image built here,
-  # and the unattended install of install.sh on a clean server
+  # INS5, INS12 and INS17: from an empty state, the production compose of tejente/deploy/ with the image built
+  # here, the unattended install of install.sh on a clean server, and the recovery of an installation with data
   install-smoke:
     needs: changes
     if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - name: Shell scripts of the installation
@@ -265,6 +265,8 @@ jobs:
           df -h / /var/lib/docker
       - name: Install unattended on a clean server, and operate it with the tejente command
         run: E2E_IMAGE=tejente:ci deploy/install_e2e.sh
+      - name: Back up, update, roll back and restore an installation with data
+        run: E2E_IMAGE=tejente:ci deploy/recovery_e2e.sh
 
   # Conventional commit rules for PR titles and commit subjects (CONTRIBUTING.md).
   # The rules live in commitlint.config.cjs; this job is independent from the
