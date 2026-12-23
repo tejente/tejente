@@ -3584,16 +3584,25 @@ for a folder of a deleted network.
 
 - **A backup is one tar** of `pg_dump -Fc`, the vault, `.env`, a manifest with the version of the running image and
   their checksums. Not encrypted: it holds the keys that would open it, and says so.
-- **The application is stopped while it is copied.** The vault is written before the row but shredded inside the
+- **The application is stopped while it is copied,** also when it is in a crash loop. The vault is written before the row but shredded inside the
   transaction of a retirement, so no order of copying a live system keeps every row with its file.
 - **Restore checks the file whole first,** then replaces `.env`, sets the password of `postgres` to the restored one,
   creates the role, loads the dump into a new database in one transaction and fills the vault. It refuses a version
   that would be older than the backup's: migrations only go forward. Versions that are not releases must be equal.
 - **Update** verifies the files of the release as the installer does, fetches the image, backs up and only then
-  switches. A downgrade and a tag that is not a release are refused.
+  switches. A downgrade and a tag that is not a release are refused. Every new file is written beside its place
+  before any is renamed; a failure or signal in between puts the previous ones back.
 - **Rollback is one step,** with the files and version that `update` kept, keeping the data, because a release only
-  expands the schema. It keeps the newer command, which `update` had installed: an older one might not know how to
-  restore. Further back is a restore on a clean installation of that version.
+  expands the schema: the previous release runs on the schema of the next one, and nothing is promised further. It
+  keeps the newer command, which `update` had installed: an older one might not know how to restore. It is refused,
+  and a restore on a clean installation of that version is what is left, when the installation is no longer on the
+  version the update went to, or when the update skipped releases.
+- **Skipped releases are told by the numbers:** only X.Y.Z+1, X.Y+1.0 and X+1.0.0 follow X.Y.Z. A patch of the
+  earlier line that was published in between (v1.0.0 to v1.1.0 when v1.0.1 existed) is not seen: telling it
+  needs the list of releases, which the command does not ask for.
+- **An update is pending until it gets healthy,** at once or by a later `start` or `restart`. While it is, another
+  update keeps what to go back to, and only records its new target.
+- **One command that changes or copies the installation at a time,** `start`, `stop` and `restart` included.
 - **Tests:** the docker stand-in of ADR-109 for the refusals and failures, and `deploy/recovery_e2e.sh` for the
   recovery, on a server of its own with the models replaced by a stand-in inside the running application.
 
@@ -3602,6 +3611,5 @@ for a folder of a deleted network.
 - A backup and an update have downtime, which grows with the data.
 - A backup needs about twice the size of the data free on the disk.
 - With the vault on S3 the bucket is not copied: its backup is the provider's matter.
-- An update that skips several releases may leave a previous version that does not run on the new schema; the backup
-  is then the way back.
+- An update that skips releases has no rollback: its backup is the way back, and what was written since is lost.
 - Scheduled backups, rotation and external destinations are not here.

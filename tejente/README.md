@@ -146,7 +146,7 @@ Run it with `sudo`:
 | `tejente backup [directory]` | [Backs up](#back-up) the database, the stored files and `.env` in one file |
 | `tejente restore [--yes] <file>` | [Restores](#restore) a backup, replacing the data of the installation |
 | `tejente update [vX.Y.Z]` | [Updates](#update-and-roll-back), with a backup first |
-| `tejente rollback` | [Goes back](#update-and-roll-back) to the version before the last update |
+| `tejente rollback` | [Undoes](#update-and-roll-back) the last update, unless it skipped releases |
 
 `config set` refuses to change `TEJENTE_VAULT_KEY`, `TEJENTE_EMBEDDING_MODEL`, `TEJENTE_EMBEDDING_DIMENSIONS`,
 `SECRET_KEY_BASE`, `EVENT_SECRET_KEY` and `POSTGRES_PASSWORD`: the stored data depends on the values of the first
@@ -225,8 +225,10 @@ you (`sudo tejente restore --yes <file>`), so use it only when you are sure of t
   another domain: `sudo tejente config set TEJENTE_PUBLIC_URL https://new.example.com` and `sudo tejente restart`.
   The one the installation had is kept in `/opt/tejente/.env.before-restore`.
 - It refuses to run a version older than the one of the backup, which could not read its database.
-- If it stops half way, it says where. The application stays stopped: correct what failed and run the same command
-  again, which starts over from the file.
+- If it stops half way, it says what was replaced. The application stays stopped: correct what failed and run the
+  same command again, which starts over from the file. If only the services fail to start, the data is already
+  restored: see `tejente logs` and run `sudo tejente start`.
+- An earlier `.env.before-restore` is never overwritten: the next copy is `.env.before-restore.2`.
 - With S3, restoring points to the same bucket as the old installation. Do not run both at once: each removes from
   the bucket what it has retired.
 
@@ -238,21 +240,36 @@ sudo tejente update v1.4.0     # or a given one
 ```
 
 It downloads the release and verifies its checksums, fetches the new image, **makes a backup** and only then puts
-the new files and command in place and starts them (the start migrates the database). If anything before that fails,
-the backup included, the previous version keeps running. It refuses an older version, and a version that is not a
-release (`latest`, a local build). A `TEJENTE_TAG` set in `.env` is moved to the new version. `--from <directory>`
-takes the files of a release from disk.
+the new files and command in place and starts them (the start migrates the database). If anything before the new
+version starts fails or is interrupted, the backup included, the previous version keeps running with its files. It
+refuses an older version, and a version that is not a release (`latest`, a local build). A `TEJENTE_TAG` set in
+`.env` is moved to the new version. `--from <directory>` takes the files of a release from disk.
+
+**Update one release at a time to be able to roll back.** When the new version is not the next patch, minor or
+major of yours (from `v1.2.3`: `v1.2.4`, `v1.3.0` or `v2.0.0`), `update` warns that it skips releases, and going
+back needs a restore. It only looks at the numbers: from `v1.0.0` to `v1.1.0` it cannot know that `v1.0.1` was also
+published.
 
 ```bash
 sudo tejente rollback          # the version before the last update
 ```
 
 It puts back the previous files and version and **keeps the data**, what was written since the update included: the
-database only grows within a release, so the previous version still runs on it. It goes back one update, once. If the
-new version does not start, run it; if the previous one does not start either, or if the update skipped several
-releases and the old one fails, or if you need to go further back, restore: on a clean server, install the old
-version (`sudo sh install.sh --version vX.Y.Z`) and restore a backup made with it (`update` writes one in
-`/opt/tejente/backups` before each update). What was written after that backup is lost.
+database only grows within a release, so the previous version still runs on it. It goes back one update, once, also
+when the new version never started. If you update again before a new version gets healthy, it still goes back to the
+last one that worked. It changes nothing, and tells you how to restore, when the update skipped releases or the
+version was changed since.
+
+To go back then, or further, restore a backup on a clean server. Copy to it the backup (`update` writes one in
+`/opt/tejente/backups` before each update) and `/usr/local/bin/tejente`, install the old version there and restore
+with the copied command, which the old release may not have:
+
+```bash
+curl -fsSL https://github.com/tejente/tejente/releases/download/vX.Y.Z/install.sh | sudo sh -s -- --version vX.Y.Z
+sudo sh ./tejente restore tejente-backup-….tar
+```
+
+What was written after that backup is lost.
 
 An installation made before these commands existed gets them from the new command itself: download `tejente` and
 `SHA256SUMS` of the release, check them (`sha256sum --check --ignore-missing SHA256SUMS`) and run
