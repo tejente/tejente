@@ -48,13 +48,17 @@ Nothing is read from a `.env` file by itself: you load it into the shell.
 4. **The instance admin**: set `TEJENTE_ADMIN_EMAIL` and `TEJENTE_ADMIN_PASSWORD` in `.env` (12 characters or more) before
    starting. At every start the account is created if it does not exist and given the instance admin role; an
    existing account keeps its own password, so after the first start you can remove **both** lines (the release refuses
-   to start with only one). Sign in at `/log-in` with it. (To promote an account that already registered, without those variables, run against the
-   running release: `bin/tejente rpc 'IO.inspect(TejenteWeb.Release.make_instance_admin("you@example.com"))'`.)
-5. **The network, from the web** (`/admin/networks`): create it (id, name and, optionally, the areas as JSON), then
-   under "Add a member" add its first administrator (their everyday e-mail, a name in the network, roles) with
-   "Administers the network" ticked, not the account of step 4, which stays out of every network. There is no open
-   registration: an e-mail without an account gets an invitation. Later the network's admin invites people from
-   "Administrar" → "Miembros".
+   to start with only one). Sign in at `/log-in` with it. **This account is never a member of a network** (nor is any
+   account with a platform role): to use a network too, you need a second account with another e-mail. If the address
+   belongs to a member, the application starts without giving the role and the log says so. (To promote an account that
+   already registered and is in no network, without those variables, run against the running release:
+   `bin/tejente rpc 'IO.inspect(TejenteWeb.Release.make_instance_admin("you@example.com"))'`.)
+5. **The first network, from the web**: signing in with that account opens `/setup`, which checks the installation,
+   creates the network and names its administrator, who then invites people and connects an agent. More networks are
+   created in `/admin/networks`: under "Add a member" add the first administrator (their everyday e-mail, a name in the
+   network, roles) with "Administers the network" ticked, not the account of step 4. There is no open registration: an
+   e-mail without an account gets an invitation. Later the network's admin invites people from "Administrar" →
+   "Miembros".
    From then on `/networks` lists it and its admin manages areas and members from the "Administrar" menu.
    Each member creates their API keys inside the network (network menu → "Claves de API"); a key only
    works in that network. Keys created before network scoping have no network: revoke and recreate them.
@@ -101,9 +105,8 @@ It generates the database password and the secrets, writes `/opt/tejente/.env` (
 everything, waits until it is healthy and prints the address. **Copy `TEJENTE_VAULT_KEY` out of the server**
 (`sudo grep '^TEJENTE_VAULT_KEY=' /opt/tejente/.env`): without it the stored documents cannot be read.
 
-Sign in at `https://your-domain/log-in` with the administrator account, create the first network in
-`/admin/networks` and, under "Add a member", invite its first administrator with **their everyday e-mail** and
-"Administers the network" ticked.
+Sign in at `https://your-domain/log-in` with the administrator account. That opens the onboarding, which checks
+the installation, creates the first network and names its administrator with **their everyday e-mail**.
 
 Running the installer or `tejente install` again never overwrites `.env`, and asks for no memory, disk or ports
 of a server that is already installed. The installer does not update an installation.

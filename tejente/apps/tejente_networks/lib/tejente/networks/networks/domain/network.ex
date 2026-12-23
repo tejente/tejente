@@ -3,6 +3,9 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   One tenant: an independent Tejente network (ADR-031). State machine only:
   `active` ⇄ `suspended`, both → `deleted` (final). Repeating a transition is a
   no-op without events.
+
+  It also keeps when its onboarding ended (ON19), `nil` while it has not. Only
+  `NetworkRepository.end_onboarding/2` writes it, so that the first date stays.
   """
   alias Tejente.Networks.Networks.Domain.NetworkId
 
@@ -15,10 +18,15 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   }
 
   @enforce_keys [:id, :name, :status]
-  defstruct [:id, :name, :status]
+  defstruct [:id, :name, :status, :onboarding_ended_at]
 
   @type status :: :active | :suspended | :deleted
-  @type t :: %__MODULE__{id: NetworkId.t(), name: String.t(), status: status()}
+  @type t :: %__MODULE__{
+          id: NetworkId.t(),
+          name: String.t(),
+          status: status(),
+          onboarding_ended_at: DateTime.t() | nil
+        }
   @type result :: {:ok, {t(), [struct()]}} | {:error, {:network_deleted, String.t()}}
 
   @spec create(NetworkId.t(), String.t()) :: {t(), [NetworkCreated.t()]}
@@ -65,13 +73,28 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   @spec readable?(t()) :: boolean()
   def readable?(%__MODULE__{status: status}), do: status in [:active, :suspended]
 
+  @doc "Whether its administrator is still to go through the onboarding (ON19): never while suspended."
+  @spec onboarding_pending?(t()) :: boolean()
+  def onboarding_pending?(%__MODULE__{status: :active, onboarding_ended_at: nil}), do: true
+  def onboarding_pending?(%__MODULE__{}), do: false
+
   @spec restore(map()) :: t()
-  def restore(%{id: id, name: name, status: status})
+  def restore(%{id: id, name: name, status: status} = primitives)
       when status in ["active", "suspended", "deleted"],
-      do: %__MODULE__{id: NetworkId.new!(id), name: name, status: String.to_existing_atom(status)}
+      do: %__MODULE__{
+        id: NetworkId.new!(id),
+        name: name,
+        status: String.to_existing_atom(status),
+        onboarding_ended_at: Map.get(primitives, :onboarding_ended_at)
+      }
 
   @spec to_primitives(t()) :: map()
   def to_primitives(%__MODULE__{} = n),
+    do: Map.put(summary(n), :onboarding_ended_at, n.onboarding_ended_at)
+
+  @doc "What the use cases answer about a network."
+  @spec summary(t()) :: %{id: String.t(), name: String.t(), status: String.t()}
+  def summary(%__MODULE__{} = n),
     do: %{id: n.id.value, name: n.name, status: Atom.to_string(n.status)}
 
   defp deleted(n), do: {:error, {:network_deleted, n.id.value}}

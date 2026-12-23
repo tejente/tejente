@@ -4,6 +4,8 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   # roles on the notices. The contrast, the targets, the focus and the motion live in `contrast_test.exs`.
   use TejenteWeb.Test.ConnCase, async: false
 
+  alias Tejente.Accounts.ApiKeys.Application.ListApiKeys
+  alias Tejente.Accounts.ApiKeys.Infrastructure.Persistence.EctoApiKeyRepository
   alias Tejente.Knowledge.Documents.Application.Deposit
   alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports}
   alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, OpenRouter, OpenRouterLlm}
@@ -214,7 +216,12 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
   # ── fixtures ─────────────────────────────────────────────────────────────────────────────────
 
-  setup %{conn: conn} do
+  # the onboarding only exists while there has never been a network: its tests make none
+  setup %{conn: conn} = context do
+    if context[:no_network], do: :ok, else: fixtures(conn)
+  end
+
+  defp fixtures(conn) do
     McpHelpers.use_disk_vault()
 
     McpHelpers.create_network("estudio", [
@@ -361,6 +368,52 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
       assert_static_accessible(conn, "/password/recover")
       assert_static_accessible(conn, "/password/reset?token=nope", 410)
       assert_static_accessible(conn, "/log-in/code")
+    end
+  end
+
+  describe "the onboarding of a network" do
+    test "AX2 its form, what is refused and the links", %{ana: conn} do
+      McpHelpers.create_network("nueva", McpHelpers.areas(), onboarding: :pending)
+      user = create_user()
+      McpHelpers.add_member("nueva", user, "admin", ["role:admin"], true)
+      admin = Phoenix.ConnTest.init_test_session(conn, %{"user_token" => user.token})
+
+      {:ok, view, html} = live(admin, "/n/nueva/welcome")
+      assert audit(html) == []
+
+      for text <- ["", "no-es-un-correo", "marta@example.com\nmal"] do
+        view |> element("#welcome-invite") |> render_submit(%{"emails" => text})
+
+        for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
+          ref = Process.monitor(pid)
+          assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+        end
+
+        assert audit_connected(render(view)) == []
+      end
+
+      # step 2: the form, listening, the reload and connected
+      {:ok, view, html} = live(admin, "/n/nueva/welcome/agent")
+      assert audit(html) == []
+
+      view |> element("#welcome-agent-form") |> render_submit(%{"name" => ""})
+      assert audit_connected(render(view)) == []
+
+      view |> element("#welcome-agent-form") |> render_submit(%{"name" => "Agent"})
+      assert audit_connected(render(view)) == []
+      path = assert_patch(view)
+
+      {:ok, again, html} = live(admin, path)
+      assert audit(html) == []
+      assert audit_connected(again |> element("#agent-another") |> render_click()) == []
+
+      [%{id: id}] =
+        ListApiKeys.run(%{actor: user.actor, network: "nueva"}) |> then(fn {:ok, k} -> k end)
+
+      :ok = EctoApiKeyRepository.touch(%{value: id}, DateTime.utc_now())
+      send(again.pid, :poll)
+      assert has_element?(again, "#agent-connected")
+      assert audit_connected(render(again)) == []
     end
   end
 
@@ -640,6 +693,61 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
             "/outbox"
           ],
           do: assert_accessible(conn, path)
+    end
+  end
+
+  describe "the onboarding of the instance" do
+    @describetag :no_network
+
+    test "AX2 the system check: correct, blocked and unreadable", %{conn: conn} do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin"])
+
+      for answers <- [[], [llm: :rejected_key, database: :unreachable]] do
+        TejenteWeb.Test.SetupFakes.set(answers)
+        {:ok, view, html} = live(conn, "/setup")
+        # the first render says it is checking, and the next the result
+        assert audit(html) == []
+        render_async(view, 30_000)
+        assert audit_connected(render(view)) == []
+      end
+    end
+  end
+
+  describe "steps 2 to 4 of the onboarding" do
+    @describetag :no_network
+
+    test "AX2 the first network, its administrator, what is refused and the invitation", %{
+      conn: conn
+    } do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin"])
+
+      {:ok, view, _html} = live(conn, "/setup")
+      render_async(view, 30_000)
+      assert audit_connected(view |> element("#setup-continue") |> render_click()) == []
+
+      taken =
+        render_submit(view, "create_network", %{
+          "network" => %{"name" => "Estudio", "address" => "No Vale"}
+        })
+
+      assert audit_connected(taken) == []
+
+      render_submit(view, "create_network", %{
+        "network" => %{"name" => "Estudio", "address" => "estudio"}
+      })
+
+      assert audit_connected(render(view)) == []
+
+      for params <- [
+            %{"who" => "me", "admin" => %{}},
+            %{"who" => "other", "admin" => %{}},
+            %{"who" => "other", "admin" => %{"name" => "Marta", "email" => "marta@example.com"}}
+          ] do
+        conn = post(conn, "/setup/administrator", params)
+        assert audit(response(conn, conn.status)) == []
+      end
     end
   end
 

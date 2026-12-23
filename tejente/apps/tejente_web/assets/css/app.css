@@ -325,6 +325,93 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-split-invite strong { color: #fff; font-size: 15px; }
 .cj-register-note { background: var(--cj-info); color: var(--cj-info-ink); padding: 10px 12px; font-size: 13px; font-weight: 700; }
 .cj-muted { margin: 0; color: var(--cj-muted); }
+
+/* The language selector (ON1) */
+.cj-lang-row { display: flex; justify-content: flex-end; }
+.cj-lang { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--cj-ink); }
+.cj-lang button { min-height: 44px; min-width: 76px; padding: 0 12px; font: inherit; font-size: 13px; border: 0; background: #ffffff; color: var(--cj-ink); cursor: pointer; }
+.cj-lang button[aria-pressed="true"] { background: var(--cj-ink); color: #ffffff; font-weight: 700; }
+
+/* The onboarding of the instance (ON9): the split card of the registration, wider, with its steps */
+.cj-onboarding-main { max-width: 1008px; }
+.cj-onboarding { display: flex; flex-wrap: wrap; width: 100%; background: #ffffff; border: 2px solid var(--cj-ink); }
+.cj-onboarding > .cj-split-aside { flex: 1 1 270px; gap: 26px; }
+.cj-onboarding > .cj-split-main { flex: 999 1 460px; gap: 20px; }
+.cj-onboarding-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.08em; padding-bottom: 16px; border-bottom: 1px solid #7b8794; }
+.cj-onboarding-account { margin-top: auto; overflow-wrap: anywhere; }
+.cj-onboarding-account p { margin: 4px 0 0; font-size: 13px; color: #c9d0d8; }
+.cj-onboarding-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--cj-ink); padding-bottom: 16px; }
+.cj-onboarding-steps { list-style: none; margin: 0; padding: 0; }
+.cj-onboarding-steps li { display: flex; align-items: center; gap: 14px; position: relative; padding-bottom: 22px; }
+.cj-onboarding-steps li:last-child { padding-bottom: 0; }
+.cj-onboarding-steps li:not(:last-child)::after { content: ""; position: absolute; left: 17px; bottom: 0; width: 3px; height: 22px; background: #4a5560; }
+.cj-onboarding-steps li:not(:last-child) .cj-step-number, .cj-onboarding-steps li:not(:last-child) > span:last-child { align-self: flex-start; }
+.cj-step-number { flex: none; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #c9d0d8; border: 2px solid #7b8794; }
+.cj-onboarding-steps li[aria-current="step"] .cj-step-number { background: #ffffff; color: var(--cj-ink); border-color: #ffffff; }
+.cj-step-state { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #aeb8c3; }
+.cj-onboarding-steps strong { display: block; font-size: 14px; }
+.cj-onboarding-steps li[data-state="done"] .cj-step-number { color: #4bd9cb; border-color: #17979a; }
+.cj-onboarding-steps li[data-state="done"]:not(:last-child)::after { background: #17979a; }
+.cj-checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--cj-ink); }
+.cj-checks li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 13px 16px; }
+.cj-checks li + li { border-top: 1px solid var(--cj-ink); }
+.cj-checks .cj-mark { flex: none; }
+.cj-check-body { min-width: 0; overflow-wrap: anywhere; }
+.cj-check-body > strong, .cj-check-body > span { display: block; }
+.cj-check-command { display: block; margin-top: 8px; padding: 8px 10px; background: var(--cj-page); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+/* Onboarding steps 2 and 3: the address with its prefix, who administers and the link to copy. */
+.cj-welcome-netname { flex: 1; }
+.cj-welcome-netname:hover { background: #fff; }
+.cj-welcome-role, .cj-welcome-name { display: block; }
+.cj-welcome-main { max-width: 900px; }
+.cj-welcome { background: #fff; border: 2px solid var(--cj-ink); }
+.cj-stepbar { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 1px; background: var(--cj-ink); border-bottom: 2px solid var(--cj-ink); }
+.cj-stepbar li { flex: 1 1 220px; display: flex; align-items: center; gap: 12px; padding: 12px 18px; background: #fff; }
+.cj-stepbar li[aria-current="step"] { background: var(--cj-selected); }
+.cj-stepbar .cj-step-number { flex: none; box-sizing: border-box; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 2px solid var(--cj-ink); background: #fff; color: var(--cj-ink); font-weight: 700; }
+.cj-stepbar .cj-label, .cj-stepbar strong { display: block; }
+.cj-welcome-body { display: flex; flex-direction: column; gap: 20px; padding: 24px 30px 30px; }
+.cj-onboarding-form textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.cj-onboarding-form textarea[aria-invalid="true"] { border: 2px solid #7f1d1d; }
+.cj-refused { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.cj-links { list-style: none; margin: 0; padding: 0; border: 1px solid var(--cj-ink); }
+.cj-links li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 16px; }
+.cj-links li + li { border-top: 1px solid var(--cj-ink); }
+.cj-links li > div { flex: 1 1 320px; min-width: 0; }
+.cj-links strong, .cj-links code, .cj-links li > div > span { display: block; overflow-wrap: anywhere; }
+.cj-links code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--cj-muted); }
+.cj-onboarding-form, .cj-who, .cj-who-form { display: flex; flex-direction: column; gap: 16px; }
+.cj-who input:not([type="radio"]):not([type="checkbox"]), .cj-onboarding-form input { width: 100%; box-sizing: border-box; }
+/* the gap shows the ink behind: the line between the two parts, also when they wrap */
+.cj-address { display: flex; flex-wrap: wrap; gap: 1px; background: var(--cj-ink); border: 1px solid var(--cj-ink); }
+.cj-address-prefix { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; min-height: 46px; padding: 0 12px; background: var(--cj-page); color: var(--cj-muted); overflow-wrap: anywhere; }
+.cj-field .cj-address input { flex: 999 1 160px; width: auto; min-width: 0; min-height: 46px; border: 0; }
+.cj-who-options { display: flex; flex-wrap: wrap; gap: 10px; border: 0; margin: 0; padding: 0; }
+.cj-who-options .cj-choice { flex: 1 1 220px; border-left-width: 1px; border-left-color: var(--cj-ink); }
+.cj-who-options .cj-choice:has(input:checked) { background: #e0f4f2; }
+/* the choice shows its form without a request: the same page serves the LiveView and a refused form */
+.cj-who:has(#who-me:checked) > #setup-other, .cj-who:has(#who-other:checked) > #setup-own { display: none; }
+.cj-terms { display: flex; gap: 10px; align-items: flex-start; min-height: 24px; }
+.cj-terms input { margin-top: 3px; accent-color: var(--cj-action); }
+.cj-copy { display: flex; flex-wrap: wrap; border: 2px solid var(--cj-ink); }
+.cj-copy code { flex: 1 1 260px; min-width: 0; padding: 14px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
+/* Onboarding step 2 (ON29): the assistant, the name, what to paste and what connected. */
+/* the box as the design has it: no frame around the text, the button to its full height */
+.cj-welcome-body .cj-code { padding: 0; gap: 0; font-family: inherit; }
+.cj-welcome-body .cj-code > button { height: auto; min-height: 48px; }
+.cj-welcome-body .cj-code > pre { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cj-welcome-body .cj-pill:disabled { border-style: dashed; }
+.cj-welcome-body .cj-field input { width: 100%; box-sizing: border-box; }
+.cj-agent-group { display: flex; flex-direction: column; gap: 10px; }
+.cj-agent-group > .cj-mark { align-self: flex-start; }
+.cj-agent-note { margin: 0; padding: 12px 14px; background: var(--cj-page); }
+/* empty, it takes no room but stays in the accessibility tree, so what appears in it is announced */
+.cj-agent-status:not(:has(*)) { position: absolute; }
+.cj-agent-status p { margin: 6px 0 0; font-weight: 400; }
+.cj-agent-facts { display: flex; flex-wrap: wrap; gap: 1px; margin: 0; background: var(--cj-ink); border: 1px solid var(--cj-ink); }
+.cj-agent-facts > div { flex: 1 1 150px; min-width: 0; padding: 12px 16px; background: #fff; overflow-wrap: anywhere; }
+.cj-agent-facts dt { font-size: 12px; color: var(--cj-muted); text-transform: uppercase; letter-spacing: 0.02em; }
+.cj-agent-facts dd { margin: 0; font-weight: 700; }
 /* Cases (SPRINT-063): the list and the diagram of the phases. */
 .cj-case-list { list-style: none; margin: 0; padding: 0; }
 .cj-case-list p { margin: 0; }

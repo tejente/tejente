@@ -58,17 +58,18 @@ defmodule TejenteWeb.Test.AuthHelpers do
   end
 
   @doc "A conn with `Authorization: Bearer <key>` of an agent of a new user."
-  def with_api_key(conn, permissions, roles \\ ["admin"], network \\ "acme"),
+  def with_api_key(conn, permissions, roles \\ [], network \\ "acme"),
     do: conn |> with_api_key_of(create_user(roles), permissions, network)
 
   @doc "A conn with a new key of `user` (a map from `create_user/1`) in `network`."
-  def with_api_key_of(conn, user, permissions, network \\ "acme") do
+  def with_api_key_of(conn, user, permissions, network \\ "acme", admin_of \\ nil) do
     {:ok, %{token: token}} =
       CreateApiKey.run(%{
         id: Ecto.UUID.generate(),
         name: "test agent",
         permissions: permissions,
         network: network,
+        admin_of: admin_of,
         actor: user.actor
       })
 

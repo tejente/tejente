@@ -36,7 +36,8 @@ defmodule TejenteWeb.FirstAdminTest do
     assert :ok = Boot.ensure_instance_admin!()
 
     conn = login(conn, @password)
-    assert redirected_to(conn) == "/networks"
+    # no network yet: the onboarding comes first (ON3)
+    assert redirected_to(conn) == "/setup"
     assert {:ok, _view, html} = live(recycle(conn), ~p"/admin/networks")
     assert html =~ "Redes de la instancia"
   end
@@ -50,7 +51,7 @@ defmodule TejenteWeb.FirstAdminTest do
 
     configure(@email, "another password entirely")
     assert :ok = Boot.ensure_instance_admin!()
-    assert redirected_to(login(conn, @password)) == "/networks"
+    assert redirected_to(login(conn, @password)) == "/setup"
 
     assert {:error, :invalid_credentials} =
              LogIn.run(%{email: @email, password: "another password entirely"})

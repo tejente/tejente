@@ -121,6 +121,19 @@ defmodule TejenteWeb.AccountNewLive do
   defp fail(socket, {:role_not_in_catalog, _} = error),
     do: field(socket, "roles", TejenteWeb.RoleErrors.describe(error))
 
+  # AUTH21: a network admin does not learn why
+  defp fail(%{assigns: %{instance: false}} = socket, :account_not_eligible),
+    do: assign(socket, error: gettext("This account cannot be a member of the network."))
+
+  defp fail(socket, :account_not_eligible),
+    do:
+      assign(socket,
+        error:
+          gettext(
+            "That account has a role on the platform, so it cannot be a member of a network. Whoever needs both uses two accounts."
+          )
+      )
+
   defp fail(socket, {:email_taken, _}),
     do: assign(socket, error: gettext("That e-mail has just been registered: try again."))
 

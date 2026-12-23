@@ -198,6 +198,13 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   defp describe({:not_found, _, id}), do: gettext("“%{id}” was not found.", id: id)
   defp describe({:network_deleted, id}), do: gettext("“%{id}” has been deleted.", id: id)
+  # AUTH21: only the instance admin adds members here
+  defp describe(:account_not_eligible),
+    do:
+      gettext(
+        "that account has a role on the platform, so it cannot be a member of a network: whoever needs both uses two accounts."
+      )
+
   defp describe(:actor_taken), do: gettext("that name is already in use in the network.")
 
   defp describe(:actor_reserved),

@@ -49,7 +49,6 @@ defmodule TejenteWeb.Test.TwoServers do
   alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, Repo, S3, S3Vault}
   alias TejenteWeb.Test.{AuthHelpers, Instance}
 
-  @all Tejente.Knowledge.Shared.Application.Permissions.permissions()
   @part 1_000_000
 
   def setup(port, s3) do
@@ -102,9 +101,11 @@ defmodule TejenteWeb.Test.TwoServers do
     on_exit(fn -> Instance.stop(other) end)
 
     network = create_network(unique("two"), areas())
-    user = AuthHelpers.create_user(["admin"])
+    user = AuthHelpers.create_user()
     add_member(network, user, "root", ["role:partner"])
-    conn = AuthHelpers.with_api_key_of(Plug.Test.conn(:get, "/"), user, @all, network)
+
+    conn =
+      AuthHelpers.with_api_key_of(Plug.Test.conn(:get, "/"), user, member_permissions(), network)
 
     {:ok,
      network: network,

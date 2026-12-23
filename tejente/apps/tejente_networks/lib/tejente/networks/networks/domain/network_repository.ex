@@ -2,7 +2,10 @@ defmodule Tejente.Networks.Networks.Domain.NetworkRepository do
   @moduledoc "Port for the Network aggregate (ADR-031)."
   alias Tejente.Networks.Networks.Domain.{Network, NetworkId}
 
+  @doc "Stores a new network, or the name and status of one that exists."
   @callback save(Network.t()) :: :ok | {:error, term()}
+  @doc "Records when the onboarding of the network ended (ON19), only if it has not yet."
+  @callback end_onboarding(NetworkId.t(), DateTime.t()) :: :ok
   @callback search(NetworkId.t()) :: Network.t() | nil
   @doc "Every network, deleted ones included (tombstones), by id."
   @callback list() :: [Network.t()]

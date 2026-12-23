@@ -1,5 +1,9 @@
 defmodule Tejente.Accounts.Users.Application.GrantRole do
-  @moduledoc "AUTH3: grants a configured role; needs `accounts.user.manage_roles`."
+  @moduledoc """
+  AUTH3: grants a configured role; needs `accounts.user.manage_roles`. A member of a network gets none,
+  `{:error, {:account_in_network, user_id}}` (AUTH21): the account is locked, then asked about. Granting a
+  role the account already has changes nothing, as before.
+  """
   use Tejente.Shared.UseCase
 
   alias Tejente.Accounts.Shared.Domain.UserId
@@ -26,14 +30,28 @@ defmodule Tejente.Accounts.Users.Application.GrantRole do
       )
 
   defp change(deps, user_id, role) do
+    :ok = deps.account_lock.lock(UserId.value(user_id))
+
     case deps.repository.search(user_id) do
       nil ->
         {:error, {:not_found, User, user_id.value}}
 
       user ->
-        {user, events} = User.grant_role(user, role)
-        Tejente.Shared.UseCase.save_and_publish(deps, user, events)
+        with :ok <- outside_networks(deps, user, role), do: grant(deps, user, role)
     end
+  end
+
+  defp grant(deps, user, role) do
+    {user, events} = User.grant_role(user, role)
+    with :ok <- deps.repository.save_roles(user), do: deps.event_bus.publish(events)
+  end
+
+  defp outside_networks(deps, user, role) do
+    id = UserId.value(user.id)
+
+    if Role.value(role) not in user.roles and deps.network_memberships.member?(id),
+      do: {:error, {:account_in_network, id}},
+      else: :ok
   end
 
   defp deps, do: Tejente.Shared.Deps.fetch(:tejente_accounts, Tejente.Accounts.Users)

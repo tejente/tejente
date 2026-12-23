@@ -23,6 +23,8 @@ defmodule TejenteWeb do
       Tejente.KnowledgeContracts,
       Tejente.AccountsContracts,
       Tejente.Accounts.Users.Application,
+      # the NetworkMemberships port, implemented here (AUTH21)
+      Tejente.Accounts.Users.Domain,
       Tejente.Accounts.ApiKeys.Application,
       Tejente.Accounts.OAuth,
       Tejente.Shared,

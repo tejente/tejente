@@ -3,6 +3,7 @@ defmodule TejenteWeb.UserSessionHTML do
   use TejenteWeb, :html
 
   import TejenteWeb.Cajetin, only: [field: 1, notice: 1]
+  import TejenteWeb.Onboarding, only: [language_picker: 1]
   alias TejenteWeb.{Cajetin, Mail}
 
   def new(assigns) do
@@ -11,6 +12,9 @@ defmodule TejenteWeb.UserSessionHTML do
       <section class="cj-card">
         <Layouts.brand class="tj-brand-row" />
         <div class="cj-pad cj-stack">
+          <div class="cj-lang-row">
+            <.language_picker return_to={~p"/log-in"} />
+          </div>
           <h1 class="cj-page-title">{gettext("Sign in")}</h1>
           <p class="cj-muted">
             {gettext(

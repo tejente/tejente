@@ -12,7 +12,7 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
   alias TejenteWeb.Test.AuthHelpers
   import TejenteWeb.Test.Memory, only: [peak: 2]
 
-  @all Tejente.Knowledge.Shared.Application.Permissions.permissions()
+  @all TejenteWeb.Test.McpHelpers.member_permissions()
   @read ~w(knowledge.document.read knowledge.claim.read)
 
   setup_all do
@@ -44,7 +44,7 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
   end
 
   defp person(network, name, roles, permissions) do
-    user = AuthHelpers.create_user(["admin"])
+    user = AuthHelpers.create_user()
     add_member(network, user, name, roles)
     conn = AuthHelpers.with_api_key_of(Plug.Test.conn(:get, "/"), user, permissions, network)
     token = token(conn)
@@ -677,7 +677,7 @@ defmodule TejenteWeb.Mcp.CustodyPartsTest do
     # the person leaves the network
     theirs = link.("muse")
     assert ok?.(theirs)
-    admin = AuthHelpers.create_user(["admin"])
+    admin = AuthHelpers.create_user()
     add_member(network, admin, "boss", [], true)
     :ok = RemoveMember.run(%{actor: admin.actor, network: network, actor_id: "root"})
     assert {403, _, _} = put_part(theirs, 1, binary_part(data, 0, 1_000))

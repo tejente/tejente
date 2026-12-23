@@ -43,7 +43,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Event bus | R5–6, BUS1–3 |  | event_bus |
 | Web | R7–8, R10–11 |  | web |
 | Architecture | R9 |  |  |
-| Accounts context (identity) | AUTH1–20 | 034 | accounts, networks, web |
+| Accounts context (identity) | AUTH1–21 | 034 | accounts, networks, web |
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
 | Inbox administration through MCP | IB1–3 | 037 | web |
 | Network audit and administration tools | LC1–3, LS1, DU1 | 042 | knowledge, web |
@@ -73,6 +73,10 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | F7d — Agentes tab (AG) | AG1–8 |  | accounts, web |
 | Accessibility pass (F8b) | AX1–5 |  | web |
 | Languages |  | 059 |  |
+| Instance onboarding: language and system check | ON1–9 | 048, 059 | event_bus, knowledge, web |
+| Instance onboarding: first network and its administrator | ON10–18 | 032 | accounts, networks, web |
+| Network onboarding: welcome and first invitations | ON19–27 | 032 | networks, web |
+| Network onboarding: name the agent, listen and see it connected | ON28–36 | 032 | web, accounts |
 | Entities | EN1–32 | 060 | knowledge, web |
 | Pointers | PT1–16 | 049, 061 | knowledge, web |
 | Cut 2 of 4 (SPRINT-025, ADR-062): links, answers, retiring and the old pointer claims | PT17–35 | 062 | knowledge, web |

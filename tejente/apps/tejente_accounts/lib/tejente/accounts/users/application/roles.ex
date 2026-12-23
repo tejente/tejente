@@ -8,7 +8,7 @@ defmodule Tejente.Accounts.Users.Application.Roles do
         session_validity_days: 14
 
   Permissions are declared by every context (`Tejente.Shared.Permissions`, listed in
-  `config :tejente_shared, Tejente.Shared.Permissions, sources: [...]`). `validate!/0` runs at boot
+  `config :tejente_shared, Tejente.Shared.Permissions, sources: [...]`). `default_roles` must stay empty (AUTH21). `validate!/0` runs at boot
   in the composition root, so a role cannot grant a permission nobody declares nor
   an internal one (those are for the system actor only; `:all` still includes them).
   """
@@ -105,8 +105,17 @@ defmodule Tejente.Accounts.Users.Application.Roles do
   @spec delegable_permissions() :: [String.t()]
   def delegable_permissions, do: Permissions.configured_delegable()
 
-  @doc "Raises unless every source is compiled in and every role grants only declared, non-internal permissions."
+  @doc """
+  Raises unless every source is compiled in, every role grants only declared, non-internal permissions and
+  `default_roles` is empty: an account with a role is a platform one and is never a member of a network
+  (AUTH21), so a default role would keep everybody out.
+  """
   def validate! do
+    if default_roles() != [] do
+      raise ArgumentError,
+            "default_roles must be empty: an account with a role cannot be a member of a network"
+    end
+
     case Permissions.missing_sources() do
       [] ->
         :ok

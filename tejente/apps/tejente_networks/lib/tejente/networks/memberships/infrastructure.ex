@@ -4,6 +4,7 @@ defmodule Tejente.Networks.Memberships.Infrastructure do
     top_level?: true,
     deps: [
       Tejente.Shared,
+      Tejente.EventBus,
       Tejente.Networks.Shared.Domain,
       Tejente.Networks.Shared.Infrastructure,
       Tejente.Networks.Memberships.Domain,

@@ -53,7 +53,7 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
   end
 
   defp person(network, name, roles, permissions) do
-    user = AuthHelpers.create_user(["admin"])
+    user = AuthHelpers.create_user()
     add_member(network, user, name, roles)
     conn = AuthHelpers.with_api_key_of(Plug.Test.conn(:get, "/"), user, permissions, network)
     %{user: user, token: token(conn)}
@@ -495,7 +495,7 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
 
   test "DG4 without networks.member.read people are drawn by actor id", ctx do
     workflow!(ctx.tool)
-    admin = AuthHelpers.create_user(["admin"])
+    admin = AuthHelpers.create_user()
     add_member(ctx.network, admin, "root", [], true)
 
     {:ok, _} =
@@ -547,7 +547,7 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
     assert {200, _, _} = open(ctx, url)
     assert {200, _, _} = open(ctx, case_url)
 
-    admin = AuthHelpers.create_user(["admin"])
+    admin = AuthHelpers.create_user()
     add_member(ctx.network, admin, "root", [], true)
 
     {:ok, _} =
@@ -633,7 +633,7 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
   test "DG10 the link of somebody removed from the network serves nothing", ctx do
     id = workflow!(ctx.tool)
     {_, %{"url" => url}} = diagram(ctx, "pedro", %{"id" => id})
-    admin = AuthHelpers.create_user(["admin"])
+    admin = AuthHelpers.create_user()
     add_member(ctx.network, admin, "root", [], true)
     :ok = RemoveMember.run(%{actor: admin.actor, network: ctx.network, actor_id: "pedro"})
     assert {403, _, _} = open(ctx, url)

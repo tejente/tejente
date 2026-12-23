@@ -87,7 +87,8 @@ defmodule TejenteWeb.Boot do
   email:, password:`, set by `TEJENTE_ADMIN_EMAIL` and `TEJENTE_ADMIN_PASSWORD`). Idempotent, run at every start:
   the account is created if it does not exist and given the `instance_admin` role. An account that already
   exists keeps its password (the variable never resets it). Without the setting it does nothing; a password
-  the account rules refuse stops the start, so a bad setting is seen at once. Never logs the password.
+  the account rules refuse stops the start, so a bad setting is seen at once. Never logs the password. When the account is a member of
+  a network the start goes on without the role and the log says what to do (AUTH21).
   """
   @spec ensure_instance_admin!() :: :ok
   def ensure_instance_admin! do
@@ -117,8 +118,20 @@ defmodule TejenteWeb.Boot do
            email: email,
            role: "instance_admin"
          }) do
-      :ok -> :ok
-      {:error, reason} -> raise "could not make #{email} the instance admin: #{inspect(reason)}"
+      :ok ->
+        :ok
+
+      # AUTH21: a wrong address must not take the installation down
+      {:error, {:account_in_network, _}} ->
+        Logger.warning(
+          "TEJENTE_ADMIN_EMAIL (#{email}) is the address of a member of a network, so it was not " <>
+            "made the instance admin: an instance account is never a member of a network. Set " <>
+            "TEJENTE_ADMIN_EMAIL to a different address, or remove the account from its networks " <>
+            "(suspended ones included), and start again."
+        )
+
+      {:error, reason} ->
+        raise "could not make #{email} the instance admin: #{inspect(reason)}"
     end
   end
 end

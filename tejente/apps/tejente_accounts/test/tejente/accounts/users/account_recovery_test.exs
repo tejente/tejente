@@ -95,7 +95,7 @@ defmodule Tejente.Accounts.Users.AccountRecoveryTest do
       {staff, _} =
         Tejente.Accounts.Users.Domain.User.grant_role(user, Role.new!("instance_admin"))
 
-      :ok = deps.repository.save(staff)
+      :ok = deps.repository.save_roles(staff)
 
       reset = fn permissions ->
         ResetPassword.run(

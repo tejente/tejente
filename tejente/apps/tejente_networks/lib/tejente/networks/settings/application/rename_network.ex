@@ -12,7 +12,7 @@ defmodule Tejente.Networks.Settings.Application.RenameNetwork do
          {:ok, name} <- name(input[:name]),
          {:ok, {renamed, events}} <- Network.rename(network, name),
          :ok <- Tejente.Shared.UseCase.commit(deps, renamed, events) do
-      {:ok, Network.to_primitives(renamed)}
+      {:ok, Network.summary(renamed)}
     end
   end
 

@@ -1,0 +1,377 @@
+defmodule TejenteWeb.Onboarding do
+  @moduledoc """
+  The shell of the onboarding of the instance (ON9): the side panel with its three steps and the instance
+  account, the step number and the language selector. Each step puts its own content in it. Also the language
+  selector itself, which the sign-in page uses too (ON1).
+  """
+  use TejenteWeb, :html
+
+  alias TejenteWeb.{Cajetin, Locale}
+
+  @steps 3
+
+  @doc "A button per supported language; the one in use is pressed. `return_to` is the page it is on."
+  attr :return_to, :string, required: true
+
+  def language_picker(assigns) do
+    assigns = assign(assigns, :current, Gettext.get_locale(TejenteWeb.Gettext))
+
+    ~H"""
+    <form id="language-picker" action={~p"/language"} method="post">
+      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+      <input type="hidden" name="return_to" value={@return_to} />
+      <div class="cj-lang" role="group" aria-label={gettext("Language")}>
+        <button
+          :for={{code, name} <- Locale.options()}
+          type="submit"
+          name="locale"
+          value={code}
+          lang={code}
+          aria-pressed={to_string(code == @current)}
+        >
+          {name}
+        </button>
+      </div>
+    </form>
+    """
+  end
+
+  @doc "The page of one step (1 to 3), or the page once it is over (4), which has no language selector."
+  attr :flash, :map, required: true
+  attr :step, :integer, required: true
+  attr :email, :string, default: nil
+  attr :return_to, :string, default: nil
+  slot :inner_block, required: true
+
+  def shell(assigns) do
+    assigns = assign(assigns, total: @steps, steps: steps())
+
+    ~H"""
+    <div class="cj cj-access-page">
+      <Layouts.flash_group flash={@flash} />
+      <main class="cj-main cj-onboarding-main">
+        <div class="cj-onboarding">
+          <aside class="cj-split-aside">
+            <Layouts.brand class="cj-onboarding-brand" />
+            <ol id="onboarding-steps" class="cj-onboarding-steps">
+              <li
+                :for={{title, number} <- Enum.with_index(@steps, 1)}
+                data-state={state(number, @step)}
+                aria-current={number == @step && "step"}
+              >
+                <span class="cj-step-number" aria-hidden="true">
+                  {if number < @step, do: "✓", else: number}
+                </span>
+                <span>
+                  <span class="cj-step-state">{state_word(state(number, @step))}</span>
+                  <strong>{title}</strong>
+                </span>
+              </li>
+            </ol>
+            <div class="cj-split-invite cj-onboarding-account">
+              <span>{gettext("Instance account")}</span>
+              <strong>{@email}</strong>
+              <p>{gettext("Creates and manages networks. It does not enter them.")}</p>
+            </div>
+          </aside>
+          <div class="cj-split-main">
+            <div class="cj-onboarding-top">
+              <span class="cj-label">{position(@step, @total)}</span>
+              <.language_picker :if={@return_to} return_to={@return_to} />
+            </div>
+            {render_slot(@inner_block)}
+          </div>
+        </div>
+      </main>
+    </div>
+    """
+  end
+
+  @doc """
+  The page of the onboarding of a network (ON22): the network and who administers it on top, and its two
+  steps. `step` is 1 (invite), 2 (connect the agent) or 3 (both done).
+  """
+  attr :flash, :map, required: true
+  attr :network_name, :string, required: true
+  attr :member_name, :string, required: true
+  attr :step, :integer, required: true
+  attr :return_to, :string, default: nil
+  slot :inner_block, required: true
+
+  def network_shell(assigns) do
+    assigns = assign(assigns, :steps, network_steps())
+
+    ~H"""
+    <div class="cj">
+      <header class="cj-header">
+        <Layouts.brand class="cj-brand" />
+        <div id="welcome-network" class="cj-netname cj-welcome-netname">
+          <span class="cj-net-label">{gettext("Network")}</span>
+          <span class="cj-net-name">{@network_name}</span>
+        </div>
+        <div id="welcome-account" class="cj-account">
+          <span class="cj-avatar" aria-hidden="true">{Layouts.initials(@member_name)}</span>
+          <span>
+            <span class="cj-label cj-welcome-role">{gettext("Administers the network")}</span>
+            <span class="cj-welcome-name">{@member_name}</span>
+          </span>
+        </div>
+      </header>
+      <Layouts.flash_group flash={@flash} />
+      <main class="cj-main cj-welcome-main">
+        <div class="cj-welcome">
+          <ol id="welcome-steps" class="cj-stepbar">
+            <li
+              :for={{title, number} <- Enum.with_index(@steps, 1)}
+              data-state={state(number, @step)}
+              aria-current={number == @step && "step"}
+            >
+              <span class="cj-step-number" aria-hidden="true">
+                {if number < @step, do: "✓", else: number}
+              </span>
+              <span>
+                <span class="cj-label">{state_word(state(number, @step))}</span>
+                <strong>{title}</strong>
+              </span>
+            </li>
+          </ol>
+          <div class="cj-welcome-body">
+            <div class="cj-onboarding-top">
+              <span class="cj-label">{gettext("First steps in the network")}</span>
+              <.language_picker :if={@return_to} return_to={@return_to} />
+            </div>
+            {render_slot(@inner_block)}
+          </div>
+        </div>
+      </main>
+    </div>
+    """
+  end
+
+  @doc """
+  Step 3 (ON14): who will administer the network, with the form of each way. The choice only shows its form
+  (CSS), so it works on the page of the LiveView and on the one of a refused request alike.
+  """
+  attr :network, :map, required: true
+  attr :who, :string, default: "me", values: ["me", "other"]
+  attr :values, :map, default: %{}
+  attr :errors, :map, default: %{}
+  attr :notice, :string, default: nil
+
+  def administrator(assigns) do
+    ~H"""
+    <div>
+      <h1 class="cj-page-title">
+        {gettext("Who will administer %{network}?", network: @network.name)}
+      </h1>
+      <p class="cj-page-intro">
+        {gettext(
+          "The network needs its own account, with an e-mail other than the instance one. So whoever manages the server does not see what is inside."
+        )}
+      </p>
+    </div>
+    <Cajetin.notice :if={@notice} kind={:error}>! {@notice}</Cajetin.notice>
+    <div class="cj-who">
+      <fieldset class="cj-who-options">
+        <legend class="cj-sr-only">{gettext("Who administers the network")}</legend>
+        <label class="cj-choice">
+          <input type="radio" id="who-me" name="who-choice" checked={@who == "me"} />
+          <span>
+            <strong>{gettext("Me, with another account")}</strong>
+            <small>{gettext("You create it now and enter the network.")}</small>
+          </span>
+        </label>
+        <label class="cj-choice">
+          <input type="radio" id="who-other" name="who-choice" checked={@who == "other"} />
+          <span>
+            <strong>{gettext("Someone else")}</strong>
+            <small>{gettext("They receive an invitation and create their account.")}</small>
+          </span>
+        </label>
+      </fieldset>
+
+      <.who_form id="setup-own" who="me">
+        <% mine = if @who == "me", do: {@values, @errors}, else: {%{}, %{}} %>
+        <% {values, errors} = mine %>
+        <Cajetin.field
+          id="own-name"
+          name="admin[name]"
+          label={gettext("Your name")}
+          value={values["name"]}
+          error={errors[:name]}
+          autocomplete="name"
+          maxlength="60"
+          required
+        />
+        <Cajetin.field
+          id="own-email"
+          name="admin[email]"
+          type="email"
+          label={gettext("Your work e-mail")}
+          value={values["email"]}
+          error={errors[:email]}
+          autocomplete="off"
+          required
+        />
+        <div>
+          <Cajetin.field
+            id="own-password"
+            name="admin[password]"
+            type="password"
+            label={gettext("Password")}
+            placeholder={gettext("Choose a password")}
+            error={errors[:password]}
+            autocomplete="new-password"
+            describedby="own-password-hint"
+            required
+          />
+          <p id="own-password-hint" class="cj-hint cj-muted">{gettext("12 characters or more.")}</p>
+        </div>
+        <div>
+          <label class="cj-terms">
+            <input
+              id="own-terms"
+              type="checkbox"
+              name="admin[terms]"
+              value="true"
+              aria-invalid={errors[:terms] && "true"}
+              aria-describedby={errors[:terms] && "own-terms-error"}
+              required
+            />
+            <.terms_sentence />
+          </label>
+          <div :if={errors[:terms]} id="own-terms-error" class="cj-notice cj-error" role="alert">
+            ! {errors[:terms]}
+          </div>
+        </div>
+        <div class="cj-actions">
+          <Cajetin.button type="submit">
+            {gettext("Create the account and enter the network")}
+          </Cajetin.button>
+        </div>
+        <p class="cj-small">
+          {gettext("The instance session will be closed and you will enter with the new account.")}
+        </p>
+      </.who_form>
+
+      <.who_form id="setup-other" who="other">
+        <% theirs = if @who == "other", do: {@values, @errors}, else: {%{}, %{}} %>
+        <% {values, errors} = theirs %>
+        <Cajetin.field
+          id="other-name"
+          name="admin[name]"
+          label={gettext("Their name")}
+          value={values["name"]}
+          error={errors[:name]}
+          autocomplete="off"
+          maxlength="60"
+          required
+        />
+        <Cajetin.field
+          id="other-email"
+          name="admin[email]"
+          type="email"
+          label={gettext("Their e-mail")}
+          value={values["email"]}
+          error={errors[:email]}
+          autocomplete="off"
+          required
+        />
+        <div class="cj-actions">
+          <Cajetin.button type="submit">{gettext("Create invitation")}</Cajetin.button>
+        </div>
+      </.who_form>
+    </div>
+    """
+  end
+
+  # one line per part, and `phx-no-format`: a space added around a link would be shown before the full stop
+  defp terms_sentence(assigns) do
+    ~H"""
+    <Cajetin.sentence
+      text={
+        gettext("I accept the %{terms} and the %{privacy}.", terms: "%{terms}", privacy: "%{privacy}")
+      }
+      phx-no-format
+    >
+      <:part name="terms"><.link href={~p"/legal/terms"} target="_blank">{gettext("terms of use")}</.link></:part>
+      <:part name="privacy"><.link href={~p"/legal/privacy"} target="_blank">{gettext("privacy policy")}</.link></:part>
+    </Cajetin.sentence>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :who, :string, required: true
+  slot :inner_block, required: true
+
+  defp who_form(assigns) do
+    ~H"""
+    <form
+      id={@id}
+      class="cj-who-form"
+      action={~p"/setup/administrator"}
+      method="post"
+      data-submit-once
+    >
+      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+      <input type="hidden" name="who" value={@who} />
+      {render_slot(@inner_block)}
+    </form>
+    """
+  end
+
+  @doc """
+  One row of a list of checks: what is checked, a sentence, what to type when something is wrong, and its
+  state with symbol and word.
+  """
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :status, :atom, required: true, values: [:ok, :warning, :blocked, :checking]
+  attr :commands, :list, default: []
+  slot :inner_block, required: true
+
+  def check_row(assigns) do
+    {symbol, word, kind} = mark(assigns.status)
+    assigns = assign(assigns, symbol: symbol, word: word, kind: kind)
+
+    ~H"""
+    <li id={@id} data-status={@status}>
+      <div class="cj-check-body">
+        <strong>{@name}</strong>
+        <span class="cj-muted">{render_slot(@inner_block)}</span>
+        <code :for={command <- @commands} class="cj-check-command">{command}</code>
+      </div>
+      <span class={["cj-mark px-2 py-0.5 text-xs", @kind]}>{@symbol} {@word}</span>
+    </li>
+    """
+  end
+
+  defp steps,
+    do: [
+      gettext("Check the system"),
+      gettext("Create the first network"),
+      gettext("Name its administrator")
+    ]
+
+  defp network_steps,
+    do: [
+      pgettext("network onboarding step", "Invite your team"),
+      pgettext("network onboarding step", "Connect your agent")
+    ]
+
+  defp position(step, total) when step > total, do: gettext("Installation finished")
+  defp position(step, total), do: gettext("Step %{step} of %{total}", step: step, total: total)
+
+  defp state(number, step) when number < step, do: "done"
+  defp state(step, step), do: "now"
+  defp state(_, _), do: "pending"
+
+  defp state_word("done"), do: pgettext("onboarding step", "Done")
+  defp state_word("now"), do: pgettext("onboarding step", "Now")
+  defp state_word("pending"), do: pgettext("onboarding step", "Pending")
+
+  defp mark(:ok), do: {"✓", pgettext("system check", "Correct"), "cj-active"}
+  defp mark(:warning), do: {"!", pgettext("system check", "Warning"), "cj-warn"}
+  defp mark(:blocked), do: {"!", pgettext("system check", "Error"), "cj-error"}
+  defp mark(:checking), do: {"…", pgettext("system check", "Checking"), "cj-todo"}
+end

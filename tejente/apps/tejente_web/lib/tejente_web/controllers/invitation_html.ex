@@ -30,9 +30,11 @@ defmodule TejenteWeb.InvitationHTML do
               "Sign in or create your account and come back here to join. If the link was already used or expired, ask for another."
             )}
           </Cajetin.notice>
+          <Cajetin.notice :if={@error} kind={:error}>! {@error}</Cajetin.notice>
+          <.link :if={@error} href={~p"/log-out"} method="delete">{gettext("Sign out")}</.link>
           <div class="cj-actions">
             <.form
-              :if={@logged_in}
+              :if={@logged_in && !@error}
               for={%{}}
               action={~p"/invitations/#{@token}/accept"}
               method="post"

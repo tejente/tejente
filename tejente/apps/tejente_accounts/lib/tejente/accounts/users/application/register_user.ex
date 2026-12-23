@@ -18,6 +18,21 @@ defmodule Tejente.Accounts.Users.Application.RegisterUser do
     end
   end
 
+  @doc """
+  ON15: whether `run/2` would accept the values, without writing anything. `input`: `email` and, when a
+  password will be chosen now, `password`.
+  """
+  @spec check(map()) :: :ok | {:error, term()}
+  def check(input) do
+    with {:ok, _email} <- Email.new(input[:email]), do: password(input)
+  end
+
+  defp password(%{password: password}) do
+    with {:ok, _} <- Password.new(password), do: :ok
+  end
+
+  defp password(_input), do: :ok
+
   defp register(deps, id, email, hashed, roles) do
     if deps.repository.search_by_email(email) do
       {:error, {:email_taken, Email.value(email)}}

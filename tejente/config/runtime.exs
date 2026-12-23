@@ -258,6 +258,8 @@ if config_env() == :prod do
 
   config :tejente_web, TejenteWeb.Composition,
     embedder: Tejente.Knowledge.Shared.Infrastructure.OpenRouterEmbedder,
+    # the system check of the onboarding (ON5): a real call to the models above
+    ai_probe: Tejente.Knowledge.Shared.Infrastructure.OpenRouterProbe,
     llm:
       if(settings.open_router.llm_model,
         do: Tejente.Knowledge.Shared.Infrastructure.OpenRouterLlm,
@@ -304,7 +306,9 @@ if config_env() == :prod do
   else
     config :tejente_web, TejenteWeb.Mail,
       adapter: TejenteWeb.Mail.None,
-      public_url: env.("TEJENTE_PUBLIC_URL")
+      public_url: env.("TEJENTE_PUBLIC_URL"),
+      # nothing is sent: the system check reads it to name only the variables still missing (ON6)
+      from: env.("TEJENTE_MAIL_FROM")
   end
 
   config :tejente_web,

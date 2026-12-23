@@ -9,8 +9,6 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   import ExUnit.Assertions
   import TejenteWeb.Test.McpHelpers
 
-  alias Tejente.Knowledge.Shared.Application.Permissions
-
   @networks ~w(networks.role.read networks.role.write networks.member.read networks.member.manage
                networks.area.manage)
 
@@ -71,11 +69,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     content = Keyword.get(opts, :content, %{})
     network = create_network(unique("noleak"), Enum.map(areas, &area/1))
     seed_roles(network, ["role:director"])
-    all = Permissions.permissions() ++ @networks
+    boss = member_permissions(true) ++ @networks
+    asker = member_permissions() ++ @networks
 
     tokens = %{
-      "boss" => member(network, "boss", :person, ["role:boss", "role:director"], all, true),
-      "asker" => member(network, "asker", :agent, [], all, false)
+      "boss" => member(network, "boss", :person, ["role:boss", "role:director"], boss, true),
+      "asker" => member(network, "asker", :agent, [], asker, false)
     }
 
     w = %{network: network, port: port, tokens: tokens, ids: %{}}

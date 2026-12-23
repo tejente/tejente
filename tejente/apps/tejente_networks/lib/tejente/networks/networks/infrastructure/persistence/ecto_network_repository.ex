@@ -17,6 +17,16 @@ defmodule Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkReposi
   end
 
   @impl true
+  def end_onboarding(id, at) do
+    import Ecto.Query, only: [from: 2]
+
+    from(n in NetworkSchema, where: n.id == ^id.value and is_nil(n.onboarding_ended_at))
+    |> Repo.update_all(set: [onboarding_ended_at: at, updated_at: at])
+
+    :ok
+  end
+
+  @impl true
   def search(id), do: NetworkSchema |> Repo.get(id.value) |> to_domain()
 
   @impl true

@@ -1,0 +1,145 @@
+defmodule TejenteWeb.Setup.Checks do
+  @moduledoc """
+  ON5, ON6: what the system check of the onboarding asks, in the order the page shows it: database and
+  migrations, vault, AI, mail and public address. The database, the vault and the AI are real calls; mail and
+  address are read from the configuration. Only what prevents working blocks. A result carries no text of a
+  provider and no setting but the public address.
+
+  `run/0` probes in a task of `TejenteWeb.Setup.Runner`, not linked to who asks, so a page that is closed half
+  way does not stop the clean-up of the vault (ON7), and whoever asks meanwhile gets the same answer instead of
+  paying for another. It runs outside any transaction.
+  """
+  require Logger
+
+  alias Tejente.EventBus.Admin
+  alias Tejente.Knowledge.Shared.Application.{ProbeAi, ProbeVault}
+  alias TejenteWeb.{Composition, Endpoint, Mail}
+  alias TejenteWeb.Setup.Runner
+
+  @type check :: :database | :vault | :ai | :mail | :url
+  @type status :: :ok | :warning | :blocked
+  @type result :: %{
+          required(:id) => check(),
+          required(:status) => status(),
+          required(:reason) => atom(),
+          optional(:variables) => [String.t()],
+          optional(:dimensions) => pos_integer(),
+          optional(:url) => String.t()
+        }
+
+  @doc "The checks, in the order of the page."
+  @spec ids() :: [check()]
+  def ids, do: [:database, :vault, :ai, :mail, :url]
+
+  @spec run() :: [result()]
+  def run, do: Runner.run(fn -> Enum.map(ids(), &check/1) end)
+
+  @doc "Whether the onboarding may go on: every check is there and none blocks."
+  @spec passed?([result()] | term()) :: boolean()
+  def passed?([_ | _] = results), do: Enum.all?(results, &(&1.status != :blocked))
+  def passed?(_), do: false
+
+  defp check(:database) do
+    case database() do
+      :ok -> result(:database, :ok, :ok)
+      reason -> result(:database, :blocked, reason)
+    end
+  end
+
+  defp check(:vault) do
+    probes = Composition.probes()
+
+    case ProbeVault.run(%{vault: probes.vault, report: &log_vault/2}) do
+      :ok -> result(:vault, :ok, :ok)
+      {:error, reason} -> result(:vault, :blocked, reason, vault_variables(probes.vault))
+    end
+  end
+
+  defp check(:ai) do
+    answers = ProbeAi.run(%{ai: Composition.probes().ai})
+
+    failures =
+      for {model, {:error, reason}} <- [llm: answers.llm, embedding: answers.embedding],
+          do: {model, reason}
+
+    blocking = Enum.find(failures, fn {_, reason} -> blocking?(reason) end)
+
+    cond do
+      blocking ->
+        {model, reason} = blocking
+        ai_blocked(model, reason)
+
+      failures != [] ->
+        result(:ai, :warning, failures |> hd() |> elem(1))
+
+      answers.embedding == :disabled ->
+        result(:ai, :ok, :disabled)
+
+      true ->
+        result(:ai, :ok, :ok)
+    end
+  end
+
+  defp check(:mail) do
+    if Mail.enabled?(),
+      do: result(:mail, :ok, :ok),
+      else: result(:mail, :warning, :not_configured, mail_variables())
+  end
+
+  defp check(:url) do
+    url = Endpoint.url()
+
+    checked =
+      if String.starts_with?(url, "https://"),
+        do: result(:url, :ok, :ok),
+        else: result(:url, :warning, :no_https, ["TEJENTE_PUBLIC_URL"])
+
+    Map.put(checked, :url, url)
+  end
+
+  # the page sends the person to the log for the detail (ON6)
+  defp log_vault(outcome, detail),
+    do: Logger.error("the document store failed the system check (#{outcome}): #{detail}")
+
+  defp database do
+    {module, function} = Application.get_env(:tejente_web, :setup_database, {Admin, :database})
+    apply(module, function, [])
+  rescue
+    _ -> :unreachable
+  catch
+    _, _ -> :unreachable
+  end
+
+  # a start with a mail key stops without a sender and a public address: name those still missing
+  defp mail_variables do
+    missing =
+      for {key, variable} <- [from: "TEJENTE_MAIL_FROM", public_url: "TEJENTE_PUBLIC_URL"],
+          Application.get_env(:tejente_web, Mail, [])[key] in [nil, ""],
+          do: variable
+
+    missing ++ ["RESEND_API_KEY"]
+  end
+
+  defp blocking?(reason),
+    do: reason in [:rejected_key, :no_credit, :unknown_model, :wrong_dimensions]
+
+  # the embedding model is not offered to `config set`: its size is fixed by the first migration
+  defp ai_blocked(:embedding, reason) when reason in [:unknown_model, :wrong_dimensions] do
+    size = Application.get_env(:tejente_knowledge, :embedding_dimensions)
+    Map.put(result(:ai, :blocked, reason), :dimensions, size)
+  end
+
+  defp ai_blocked(:llm, :unknown_model),
+    do: result(:ai, :blocked, :unknown_model, ["TEJENTE_LLM_MODEL"])
+
+  defp ai_blocked(_, reason), do: result(:ai, :blocked, reason, ["OPENROUTER_API_KEY"])
+
+  defp vault_variables(Tejente.Knowledge.Shared.Infrastructure.S3Vault),
+    do: Enum.map(~w(ENDPOINT BUCKET REGION ACCESS_KEY SECRET_KEY), &("TEJENTE_S3_" <> &1))
+
+  # the folder of the disk vault is set by the compose of the installation: there is nothing to set
+  defp vault_variables(_), do: []
+
+  defp result(id, status, reason, variables \\ []),
+    do: %{id: id, status: status, reason: reason, variables: variables}
+end

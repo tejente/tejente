@@ -216,25 +216,6 @@ defmodule TejenteWeb.Mcp.AdminAccountsToolTest do
     assert message == "There is no member nadie."
   end
 
-  test "AUTH20 an instance account cannot be taken over by creating and resetting it", ctx do
-    staff = AuthHelpers.create_user(["instance_admin"])
-
-    assert %{"outcome" => "joined"} =
-             ok(people(ctx, "create", create_args(%{"email" => staff.email})))
-
-    assert {"instance_account", message} =
-             refused(
-               people(ctx, "reset_password", reset_args("nueva", %{"revokeAgents" => true}))
-             )
-
-    assert message =~ "instance"
-    assert {:ok, _} = LogIn.run(%{email: staff.email, password: staff.password})
-    assert {:ok, _} = FindActorBySessionToken.run(%{token: staff.token})
-
-    assert {:error, {:forbidden, :instance_account}} =
-             TejenteWeb.AccountsAdmin.reset(ctx.boss.actor, ctx.network, "nueva", false)
-  end
-
   test "AUTH20 reset_password over MCP refuses the caller's own account", ctx do
     assert {"own_account", _} = refused(people(ctx, "reset_password", reset_args("root")))
     assert {:ok, _} = LogIn.run(%{email: ctx.boss.email, password: ctx.boss.password})
@@ -409,37 +390,6 @@ defmodule TejenteWeb.Mcp.AdminAccountsToolTest do
     end
 
     assert {:ok, _} = LogIn.run(%{email: ctx.boss.email, password: ctx.boss.password})
-  end
-
-  # an instance admin who only belongs to the network does not administer it over MCP
-  test "MAN13 the instance permissions of a plain member give nothing here", ctx do
-    staff = AuthHelpers.create_user(["instance_admin"])
-    add_member(ctx.network, staff, "staff")
-
-    permissions = @manage ++ ["networks.membership.add"]
-
-    token =
-      case Tejente.Accounts.ApiKeys.Application.CreateApiKey.run(%{
-             id: Ecto.UUID.generate(),
-             name: "staff",
-             permissions: permissions,
-             network: ctx.network,
-             actor: staff.actor
-           }) do
-        {:ok, %{token: token}} -> token
-        {:error, _} -> key(staff, ctx.network, @manage)
-      end
-
-    ctx = put_in(ctx.tokens["staff"], token)
-
-    for {name, action, args} <- [
-          {"member", "create", create_args(%{})},
-          {"member", "reset_password", reset_args("ana")},
-          {"agent_key", "list", %{}}
-        ] do
-      assert {"forbidden", _} =
-               refused(tool(ctx, "staff", name, Map.put(args, "action", action)))
-    end
   end
 
   test "MAN6 a suspended network lists the agents and changes nothing", ctx do

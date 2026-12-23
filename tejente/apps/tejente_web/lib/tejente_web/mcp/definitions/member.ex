@@ -137,6 +137,7 @@ defmodule TejenteWeb.Mcp.Definitions.Member do
         "list and get need the capability networks.member.read; the rest need networks.member.manage and an admin of the network.",
         "confirm repeats the actorId of who you remove or whose password you reset.",
         "Give the temporary password to its person once; it is not stored, so repeating create answers already_created: use reset_password only if a password created then was lost.",
+        "create refuses an account that cannot be a member of this network (account_not_eligible): use another e-mail.",
         "reset_password is refused for your own account (own_account) and for one with a role on the instance (instance_account).",
         "A network admin cannot reset the password of a person who is also in another network (user_in_other_networks).",
         "Only roles of the catalog can be given to people and invitations: list shows the catalog; role create adds one first.",

@@ -14,6 +14,7 @@ defmodule TejenteWeb.Auth do
 
   alias Tejente.Accounts.Users.Application.{FindActorBySessionToken, LogOut}
   alias Tejente.Shared.{Actor, Authorization}
+  alias TejenteWeb.{Locale, Setup}
 
   @session_key "user_token"
   @change_key "change_token"
@@ -68,8 +69,7 @@ defmodule TejenteWeb.Auth do
   """
   def log_in_to_change(conn, token, email) do
     conn
-    |> configure_session(renew: true)
-    |> clear_session()
+    |> Locale.renew_session()
     |> put_session(@change_key, token)
     |> put_session("change_email", email)
     |> redirect(to: ~p"/change-password")
@@ -83,15 +83,23 @@ defmodule TejenteWeb.Auth do
     end
   end
 
-  @doc "Starts a fresh session (prevents fixation) holding `token`."
-  def log_in(conn, token) do
+  @doc """
+  Starts a fresh session (prevents fixation) holding `token`. A language chosen as a visitor is saved in the
+  account (ON2). `to:` replaces the landing of the account.
+  """
+  def log_in(conn, token, opts \\ []) do
+    actor = actor_for(token)
     # an invitation link opened before signing in: come back to it after
     invitation = get_session(conn, "invitation_token")
-    to = if invitation, do: "/invitations/" <> invitation, else: ~p"/networks"
+
+    to =
+      if invitation,
+        do: "/invitations/" <> invitation,
+        else: opts[:to] || Setup.landing(actor)
 
     conn
-    |> configure_session(renew: true)
-    |> clear_session()
+    |> Locale.save_choice(actor)
+    |> Locale.renew_session()
     |> put_session(@session_key, token)
     |> redirect(to: to)
   end

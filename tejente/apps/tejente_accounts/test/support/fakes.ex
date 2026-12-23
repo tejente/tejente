@@ -13,9 +13,26 @@ defmodule Tejente.Accounts.Test.InMemoryUserRepository do
     if Enum.any?(users, fn {id, u} -> u.email == user.email and id != user.id.value end) do
       {:error, {:email_taken, user.email.value}}
     else
-      Process.put(@key, Map.put(users, user.id.value, user))
+      # as the real one: the roles of a user that exists are written by `save_roles/1` only
+      stored =
+        case users[user.id.value] do
+          nil -> user
+          %{roles: roles} -> %{user | roles: roles}
+        end
+
+      Process.put(@key, Map.put(users, user.id.value, stored))
       :ok
     end
+  end
+
+  @impl true
+  def save_roles(user) do
+    users = Process.get(@key, %{})
+
+    with %{} = stored <- users[user.id.value],
+         do: Process.put(@key, Map.put(users, user.id.value, %{stored | roles: user.roles}))
+
+    :ok
   end
 
   @impl true
@@ -349,6 +366,32 @@ defmodule Tejente.Accounts.Test.Clock do
   def advance(amount, unit), do: set(DateTime.add(utc_now(), amount, unit))
 end
 
+defmodule Tejente.Accounts.Test.InMemoryAccountLock do
+  @moduledoc "Records which accounts were locked, per test process."
+  @behaviour Tejente.Accounts.Users.Domain.AccountLock
+
+  @impl true
+  def lock(user_id) do
+    Process.put(__MODULE__, locked() ++ [user_id])
+    :ok
+  end
+
+  def locked, do: Process.get(__MODULE__, [])
+end
+
+defmodule Tejente.Accounts.Test.InMemoryNetworkMemberships do
+  @moduledoc "No account is in a network unless the test says so with `join/1`."
+  @behaviour Tejente.Accounts.Users.Domain.NetworkMemberships
+
+  @impl true
+  def member?(user_id) do
+    true = user_id in Tejente.Accounts.Test.InMemoryAccountLock.locked()
+    user_id in Process.get(__MODULE__, [])
+  end
+
+  def join(user_id), do: Process.put(__MODULE__, [user_id | Process.get(__MODULE__, [])])
+end
+
 defmodule Tejente.Accounts.Test.Deps do
   @moduledoc "In-memory adapters for use case tests."
   alias Tejente.Accounts.Test
@@ -365,7 +408,9 @@ defmodule Tejente.Accounts.Test.Deps do
         login_codes: Test.InMemoryLoginCodeRepository,
         event_bus: Tejente.EventBus.InMemory,
         transaction: Tejente.Shared.InMemoryTransaction,
-        clock: Test.Clock
+        clock: Test.Clock,
+        account_lock: Test.InMemoryAccountLock,
+        network_memberships: Test.InMemoryNetworkMemberships
       },
       overrides
     )

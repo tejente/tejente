@@ -49,7 +49,7 @@ defmodule TejenteWeb.ListenTest do
   end
 
   defp agent(port, network, actor_id, roles) do
-    user = AuthHelpers.create_user(["admin"])
+    user = AuthHelpers.create_user()
     add_member(network, user, actor_id, roles)
     conn = AuthHelpers.with_api_key_of(Plug.Test.conn(:get, "/"), user, @all, network)
     token = token(conn)
@@ -187,7 +187,7 @@ defmodule TejenteWeb.ListenTest do
     assert {401, _} = listen(ctx, token)
 
     bob = listen_token(ctx, ctx.bob)
-    admin = AuthHelpers.create_user(["admin"])
+    admin = AuthHelpers.create_user()
     add_member(ctx.network, admin, "root", [], true)
     :ok = RemoveMember.run(%{actor: admin.actor, network: ctx.network, actor_id: "bob"})
     assert {401, _} = listen(ctx, bob)

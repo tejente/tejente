@@ -1,0 +1,225 @@
+defmodule TejenteWeb.Setup.Administrator do
+  @moduledoc """
+  ON15–ON18: the first administrator of the first network, always an account other than the one of the
+  instance. It goes through the ordinary invitation (create, register, accept), so names, limits and the
+  admin log stay in one place; only one can be made (`first_admin`). Nothing is written while a value is
+  refused, and an invitation that could not be used is withdrawn.
+  """
+  use Gettext, backend: TejenteWeb.Gettext
+
+  require Logger
+
+  alias Tejente.Accounts.Users.Application.{CheckPlatformAccount, FindUserIdByEmail, RegisterUser}
+
+  alias Tejente.Networks.Memberships.Application.{
+    AcceptInvitation,
+    CreateInvitation,
+    UpdateMember,
+    WithdrawFirstInvitation
+  }
+
+  alias Tejente.Shared.Actor
+  alias TejenteWeb.{InvitationLink, Setup, Uuid}
+
+  @role "role:admin"
+  # when nothing of the name can be part of an id
+  @fallback_id "admin"
+
+  @type errors :: %{optional(:name | :email | :password | :terms) => String.t()}
+  @type network :: %{id: String.t(), name: String.t()}
+
+  @doc """
+  "Me, with another account": creates the account and makes it the administrator. `params`: `name`, `email`,
+  `password`, `terms`. `:not_needed` when the network already has one or an open invitation;
+  `:account_left` when the account was created and could not join.
+  """
+  @spec create_own(Actor.t(), network(), map()) ::
+          {:ok, %{email: String.t(), password: String.t()}}
+          | {:error, errors() | :not_needed | {:account_left, String.t()}}
+  def create_own(actor, network, params) do
+    name = text(params["name"])
+    email = text(params["email"])
+    password = params["password"]
+
+    errors =
+      %{}
+      |> put(:name, name_error(name))
+      |> put(:email, email_error(actor, email, :own))
+      |> put(:password, password_error(password))
+      |> put(:terms, terms_error(params["terms"]))
+
+    with true <- errors == %{} || {:error, errors},
+         {:ok, invitation, token} <- invitation(actor, network, name, email) do
+      withdrawing(actor, invitation, fn ->
+        register_and_join(network, name, email, password, token)
+      end)
+    end
+  end
+
+  @doc "\"Someone else\": invites them as administrator and sends the invitation. `params`: `name`, `email`."
+  @spec invite(Actor.t(), network(), map()) ::
+          {:ok, TejenteWeb.InvitationLink.sent()} | {:error, errors() | :not_needed}
+  def invite(actor, network, params) do
+    name = text(params["name"])
+    email = text(params["email"])
+
+    errors =
+      %{}
+      |> put(:name, name_error(name))
+      |> put(:email, email_error(actor, email, :other))
+
+    with true <- errors == %{} || {:error, errors},
+         {:ok, invitation, token} <- invitation(actor, network, name, email) do
+      {:ok, InvitationLink.deliver(invitation, token, network.name)}
+    end
+  end
+
+  defp invitation(actor, network, name, email) do
+    actor_id =
+      case Setup.slug(name) do
+        "" -> @fallback_id
+        slug -> slug
+      end
+
+    input = %{
+      actor: actor,
+      network: network.id,
+      email: email,
+      actor_id: actor_id,
+      kind: :person,
+      roles: [@role],
+      admin: true,
+      first_admin: true
+    }
+
+    case CreateInvitation.run(input) do
+      {:ok, %{invitation: invitation, token: token}} -> {:ok, invitation, token}
+      {:error, :first_admin_not_needed} -> {:error, :not_needed}
+    end
+  end
+
+  # an open invitation left behind would end the onboarding with no administrator
+  defp withdrawing(actor, invitation, fun) do
+    case fun.() do
+      {:ok, _} = done ->
+        done
+
+      error ->
+        withdraw(actor, invitation)
+        error
+    end
+  catch
+    kind, reason ->
+      withdraw(actor, invitation)
+      :erlang.raise(kind, reason, __STACKTRACE__)
+  end
+
+  defp withdraw(actor, invitation) do
+    input = %{actor: actor, network: invitation.network_id, id: invitation.id}
+
+    with {:error, reason} <- WithdrawFirstInvitation.run(input) do
+      Logger.warning("the first invitation was not withdrawn: #{inspect(reason)}")
+    end
+  end
+
+  defp register_and_join(network, name, email, password, token) do
+    id = Uuid.generate()
+
+    case RegisterUser.run(%{id: id, email: email, password: password}) do
+      :ok -> join(network, id, name, email, password, token)
+      # taken meanwhile
+      {:error, {:email_taken, _}} -> {:error, %{email: taken_message(email)}}
+    end
+  end
+
+  defp join(network, id, name, email, password, token) do
+    case AcceptInvitation.run(%{user_id: id, token: token}) do
+      {:ok, %{actor_id: actor_id}} ->
+        rename(network, id, actor_id, name)
+        {:ok, %{email: email, password: password}}
+
+      {:error, reason} ->
+        Logger.warning("the first administrator could not join: #{inspect(reason)}")
+        {:error, {:account_left, email}}
+    end
+  end
+
+  # the invitation carries no name: the new administrator sets their own, as on the members screen
+  defp rename(network, user_id, actor_id, name) do
+    input = %{actor: Actor.user(user_id, []), network: network.id, actor_id: actor_id, name: name}
+
+    with {:error, reason} <- UpdateMember.run(input) do
+      Logger.warning("the name of the first administrator was not saved: #{inspect(reason)}")
+    end
+  end
+
+  defp text(value) when is_binary(value), do: String.trim(value)
+  defp text(_value), do: ""
+
+  defp put(errors, _field, nil), do: errors
+  defp put(errors, field, message), do: Map.put(errors, field, message)
+
+  defp name_error(name) do
+    case UpdateMember.check_name(name) do
+      :ok -> nil
+      {:error, _} -> gettext("Write a name of up to 60 characters, without “@”.")
+    end
+  end
+
+  defp email_error(actor, email, who) do
+    case RegisterUser.check(%{email: email}) do
+      :ok -> account_error(actor, email, who)
+      {:error, _} -> gettext("Write a valid e-mail.")
+    end
+  end
+
+  # ON17: whoever reads this is the instance account, so the reason may be told
+  defp account_error(actor, email, who) do
+    case FindUserIdByEmail.run(%{actor: actor, email: email}) do
+      {:ok, user_id} ->
+        {:ok, platform?} = CheckPlatformAccount.run(%{actor: Actor.system(), user_id: user_id})
+
+        cond do
+          platform? ->
+            gettext(
+              "%{email} is an account with permissions on the whole instance: it cannot be a member of a network. Use another e-mail.",
+              email: email
+            )
+
+          who == :own ->
+            taken_message(email)
+
+          true ->
+            nil
+        end
+
+      {:error, {:not_found, _, _}} ->
+        nil
+    end
+  end
+
+  defp taken_message(email),
+    do:
+      gettext(
+        "%{email} already has an account. Use another e-mail, or choose “Someone else” to invite it.",
+        email: email
+      )
+
+  # the e-mail is judged apart: a valid one here keeps the answer about the password alone
+  defp password_error(password) do
+    case RegisterUser.check(%{email: "any@example.com", password: password}) do
+      :ok ->
+        nil
+
+      {:error, _} ->
+        gettext(
+          "The password needs between 12 and 72 characters; accented letters and emoji count as more than one."
+        )
+    end
+  end
+
+  defp terms_error("true"), do: nil
+
+  defp terms_error(_),
+    do: gettext("Accept the terms of use and the privacy policy to create the account.")
+end

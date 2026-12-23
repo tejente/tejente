@@ -119,7 +119,7 @@ defmodule TejenteWeb.LayeredAccessTest do
 
   # a key of a new member `actor`, `full` (AK1) or with `permissions`
   defp full_key(network, actor, admin \\ false) do
-    user = AuthHelpers.create_user(["admin"])
+    user = AuthHelpers.create_user()
     :ok = add_member(network, user, actor, [], admin)
 
     {:ok, %{token: token}} =

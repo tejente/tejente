@@ -7,5 +7,6 @@ defmodule Tejente.Accounts.Users.Application.Permissions do
   use Tejente.Shared.Permissions,
     public:
       ~w(accounts.user.manage_roles accounts.user.find accounts.user.create_temporary accounts.user.reset_password accounts.user.reset_password_any),
-    internal: ~w(accounts.user.read_email accounts.user.read_login_info)
+    internal:
+      ~w(accounts.user.read_email accounts.user.read_login_info accounts.user.check_platform)
 end

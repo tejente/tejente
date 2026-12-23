@@ -8,9 +8,9 @@ defmodule TejenteWeb.Mcp.TransportTest do
 
   setup %{conn: conn, port: port} do
     acme = create_network(unique("acme"))
-    user = create_user(["admin"])
+    user = create_user()
     add_member(acme, user, "luis", ["role:technical-architect"])
-    token = conn |> with_api_key_of(user, ["ops.outbox.manage"], acme) |> token()
+    token = conn |> with_api_key_of(user, ["knowledge.claim.read"], acme) |> token()
     {:ok, acme: acme, token: token, port: port}
   end
 
@@ -119,7 +119,7 @@ defmodule TejenteWeb.Mcp.TransportTest do
     acme: acme
   } do
     globex = create_network(unique("globex"))
-    user = create_user(["admin"])
+    user = create_user()
     add_member(acme, user, "ana", ["role:technical-architect"])
     add_member(globex, user, "ana", ["role:technical-architect"])
 
@@ -127,7 +127,7 @@ defmodule TejenteWeb.Mcp.TransportTest do
       Plug.Test.conn(:get, "/")
       |> with_api_key_of(
         user,
-        Tejente.Knowledge.Shared.Application.Permissions.permissions(),
+        member_permissions(),
         acme
       )
       |> token()

@@ -26,6 +26,22 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
 
   setup_all do
     real_connections()
+
+    # NOT what production does: today it grants `knowledge.entity.trust` to no key of a network admin. It was
+    # only reachable with the account role `admin`, which a member cannot hold (AUTH21). This module gives it
+    # to the network admins, as `knowledge.skill.govern` is given (SS14), so the edge rule stays tested.
+    config = Application.get_env(:tejente_accounts, Tejente.Accounts.Authorization)
+
+    on_exit(fn ->
+      Application.put_env(:tejente_accounts, Tejente.Accounts.Authorization, config)
+    end)
+
+    Application.put_env(
+      :tejente_accounts,
+      Tejente.Accounts.Authorization,
+      Keyword.update!(config, :network_admin_permissions, &["knowledge.entity.trust" | &1])
+    )
+
     start_server()
   end
 
@@ -37,10 +53,10 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
       # writes in the area, does not own it
       "pedro" => member(network, "pedro", :person, ["role:employee"]),
       "ana" => member(network, "ana", :person, ["role:manager"]),
-      # holds every capability, and is not an administrator of the network
-      "trustee" => member(network, "trustee", :person, ["role:employee"]),
       # the administrator of the network
       "boss" => member(network, "boss", :person, ["role:employee"], nil, true),
+      # holds every capability, and is not an administrator of the network (any more)
+      "trustee" => member(network, "trustee", :person, ["role:employee"], nil, true),
       # may write entities, may not trust them
       "editor" => member(network, "editor", :person, ["role:employee"], @entity_perms),
       "reader" =>
@@ -55,6 +71,14 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
           "knowledge.claim.propose"
         ])
     }
+
+    {:ok, _} =
+      Tejente.Networks.Memberships.Application.UpdateMember.run(%{
+        actor: Tejente.Shared.Actor.user(user_id_of(network, "boss"), ["networks.member.manage"]),
+        network: network,
+        actor_id: "trustee",
+        admin: false
+      })
 
     call = fn who, args -> call(port, Map.fetch!(tokens, who), network, "entity", args) end
     {:ok, call: call, network: network, tokens: tokens, port: port}

@@ -85,4 +85,12 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.Vault do
 
   @doc "Removes every file of the scope's network and its key (a deleted network). Idempotent."
   @callback purge(Scope.t()) :: :ok
+
+  @doc """
+  Removes now what a purge of this scope left to be removed later (a vault whose files are remote). A vault
+  that removes at once does not have it.
+  """
+  @callback flush(Scope.t()) :: :ok
+
+  @optional_callbacks flush: 1
 end

@@ -22,11 +22,12 @@ defmodule TejenteWeb.Application do
     # the network status projection the scheduler reads at every start (idempotent)
     TejenteWeb.Boot.ensure_network_status!()
 
+    # composition root: every role must grant only permissions some context declares, and no role is a
+    # default one (AUTH21); checked before the first account is made
+    Tejente.Accounts.Users.Application.Roles.validate!()
+
     # the first instance admin from TEJENTE_ADMIN_EMAIL / TEJENTE_ADMIN_PASSWORD (idempotent)
     TejenteWeb.Boot.ensure_instance_admin!()
-
-    # composition root: every role must grant only permissions some context declares
-    Tejente.Accounts.Users.Application.Roles.validate!()
 
     children = [
       TejenteWeb.Telemetry,
@@ -34,6 +35,9 @@ defmodule TejenteWeb.Application do
       {Registry, keys: :duplicate, name: TejenteWeb.ListenWaits},
       # mail goes out of the request (a code must not make an answer slower for the accounts that exist)
       {Task.Supervisor, name: TejenteWeb.MailTasks},
+      # the probes of the system check outlive the page that asked, so they always clean up (ON7)
+      {Task.Supervisor, name: TejenteWeb.SetupTasks},
+      TejenteWeb.Setup.Runner,
       # at most two pictures drawn at a time (DG8)
       TejenteWeb.Diagrams.Limiter,
       # large transfers of files in custody at once (CU22, ADR-092)

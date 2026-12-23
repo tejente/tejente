@@ -5,7 +5,28 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
 
   @impl true
   def save(network) do
-    Process.put(@key, Map.put(Process.get(@key, %{}), network.id.value, network))
+    networks = Process.get(@key, %{})
+
+    # as the database: a save never touches the end of the onboarding of a network that exists
+    network =
+      case networks[network.id.value] do
+        nil -> network
+        stored -> %{network | onboarding_ended_at: stored.onboarding_ended_at}
+      end
+
+    Process.put(@key, Map.put(networks, network.id.value, network))
+    :ok
+  end
+
+  @impl true
+  def end_onboarding(id, at) do
+    with %{onboarding_ended_at: nil} = network <- search(id) do
+      Process.put(
+        @key,
+        Map.put(Process.get(@key), id.value, %{network | onboarding_ended_at: at})
+      )
+    end
+
     :ok
   end
 
@@ -435,6 +456,32 @@ defmodule Tejente.Networks.Test.AreaValidator do
   def reject_areas(problems), do: Process.put({__MODULE__, :reject}, {:error, problems})
 end
 
+defmodule Tejente.Networks.Test.InMemoryAccountLock do
+  @moduledoc "Records which accounts were locked, per test process."
+  @behaviour Tejente.Networks.Memberships.Domain.AccountLock
+
+  @impl true
+  def lock(user_id) do
+    Process.put(__MODULE__, locked() ++ [user_id])
+    :ok
+  end
+
+  def locked, do: Process.get(__MODULE__, [])
+end
+
+defmodule Tejente.Networks.Test.InMemoryPlatformAccounts do
+  @moduledoc "No account is a platform one unless the test says so with `mark/1`."
+  @behaviour Tejente.Networks.Memberships.Domain.PlatformAccounts
+
+  @impl true
+  def platform?(user_id) do
+    true = user_id in Tejente.Networks.Test.InMemoryAccountLock.locked()
+    user_id in Process.get(__MODULE__, [])
+  end
+
+  def mark(user_id), do: Process.put(__MODULE__, [user_id | Process.get(__MODULE__, [])])
+end
+
 defmodule Tejente.Networks.Test.Deps do
   @moduledoc "In-memory ports of the networks use cases."
   def networks,
@@ -445,6 +492,8 @@ defmodule Tejente.Networks.Test.Deps do
       admin_log: Tejente.Networks.Test.InMemoryAdminLog,
       clock: Tejente.Networks.Test.FixedClock,
       area_validator: Tejente.Networks.Test.AreaValidator,
+      account_lock: Tejente.Networks.Test.InMemoryAccountLock,
+      platform_accounts: Tejente.Networks.Test.InMemoryPlatformAccounts,
       settings: Tejente.Networks.Test.InMemorySettingsRepository,
       roles: Tejente.Networks.Test.InMemoryRoleRepository,
       event_bus: Tejente.EventBus.InMemory,

@@ -24,7 +24,7 @@ defmodule TejenteWeb.Mcp.ReadToolsTest do
     network = create_network(unique("r"), @areas)
     marta = member(network, "marta", :person, ["role:partner", "role:auditor"])
     pedro = member(network, "pedro")
-    limited = member(network, "limited", :person, [], ["ops.outbox.manage"])
+    limited = member(network, "limited", :person, [], ["knowledge.document.read"])
     reader = member(network, "reader", :person, [], ["knowledge.claim.read"])
     call = fn token, name, args -> call(port, token, network, name, args) end
 
