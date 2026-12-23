@@ -192,9 +192,9 @@ msgid "Continue"
 msgstr ""
 
 #: lib/tejente_web/accounts_admin_html.ex
+#: lib/tejente_web/connect/components.ex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/controllers/setup_html.ex
-#: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy"
@@ -422,6 +422,7 @@ msgstr ""
 msgid "Password saved."
 msgstr ""
 
+#: lib/tejente_web/live/welcome_agent_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Permissions"
@@ -1804,6 +1805,7 @@ msgstr ""
 #: lib/tejente_web/live/admin_members_live.ex
 #: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/skills_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Agent"
 msgstr ""
@@ -2289,6 +2291,7 @@ msgid "Configure areas"
 msgstr ""
 
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connect your agent"
 msgstr ""
@@ -2710,6 +2713,7 @@ msgstr ""
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/inbox_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Expires"
 msgstr ""
@@ -5306,6 +5310,7 @@ msgid "unassigned"
 msgstr ""
 
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "unconfirmed"
 msgstr ""
@@ -10231,6 +10236,7 @@ msgstr ""
 msgid "First steps in the network"
 msgstr ""
 
+#: lib/tejente_web/live/welcome_agent_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "I will do it later"
@@ -10336,4 +10342,191 @@ msgstr ""
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "We have sent each person their link by e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}'s agent"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Acts for"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Choose another assistant"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claude and ChatGPT connect with your e-mail, and this installation does not have it set up yet."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claude and ChatGPT connect with your e-mail, and this network does not have it turned on."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connected. %{agent} has just entered %{network}."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connecting…"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy it now: it will not be shown again."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the first request"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy what to paste"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create another key"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create key and connect"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enter the network"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "From here on you will work from the assistant you already use."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "From now on you can manage the network by talking to it."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Help me create the first areas of our network."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "In %{count} day"
+msgid_plural "In %{count} days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Key created for %{name}."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listening. Waiting for %{name}…"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name of your agent"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "No key to keep: you add an address and sign in with your e-mail, and there you choose what it will be able to do."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open %{client} and ask it: “Who am I in Tejente?”. If it was already open, close it and open it again."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read only"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Show the address and wait"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key is not shown again."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "The ones you chose"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "This is how you will see it in the network. You can change it."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "To start, ask it this"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "We will create its first key, a full one: it will be able to do in this network the same as you. It expires in 90 days."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write a name for your agent, of at most 80 characters."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your agent is in"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your assistant"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Yours"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "your assistant"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "“%{name}” could not be revoked: revoke it on the Connect screen."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "“%{name}” will be revoked if it has never been used."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Until you disconnect it"
 msgstr ""

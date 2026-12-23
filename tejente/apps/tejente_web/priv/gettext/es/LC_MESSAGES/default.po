@@ -192,9 +192,9 @@ msgid "Continue"
 msgstr "Continuar"
 
 #: lib/tejente_web/accounts_admin_html.ex
+#: lib/tejente_web/connect/components.ex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/controllers/setup_html.ex
-#: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy"
@@ -422,6 +422,7 @@ msgstr "Contraseña restablecida, sesiones cerradas y agentes desconectados."
 msgid "Password saved."
 msgstr "Contraseña guardada."
 
+#: lib/tejente_web/live/welcome_agent_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Permissions"
@@ -1804,6 +1805,7 @@ msgstr "Administrar · Roles"
 #: lib/tejente_web/live/admin_members_live.ex
 #: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/skills_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Agent"
 msgstr "Agente"
@@ -2289,6 +2291,7 @@ msgid "Configure areas"
 msgstr "Configurar áreas"
 
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connect your agent"
 msgstr "Conecta tu agente"
@@ -2710,6 +2713,7 @@ msgstr "Caducó el %{date}: renuévala o archívala"
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/inbox_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Expires"
 msgstr "Caduca"
@@ -5306,6 +5310,7 @@ msgid "unassigned"
 msgstr "sin asignar"
 
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "unconfirmed"
 msgstr "sin confirmar"
@@ -10231,6 +10236,7 @@ msgstr "Correos, uno por línea"
 msgid "First steps in the network"
 msgstr "Primeros pasos en la red"
 
+#: lib/tejente_web/live/welcome_agent_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "I will do it later"
@@ -10337,3 +10343,190 @@ msgstr "Invitar a tu equipo"
 #, elixir-autogen, elixir-format
 msgid "We have sent each person their link by e-mail."
 msgstr "Hemos enviado a cada persona su enlace por correo."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}'s agent"
+msgstr "Agente de %{name}"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Acts for"
+msgstr "Actúa por"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Choose another assistant"
+msgstr "Elegir otro asistente"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claude and ChatGPT connect with your e-mail, and this installation does not have it set up yet."
+msgstr "Claude y ChatGPT se conectan con tu correo, y esta instalación aún no lo tiene configurado."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claude and ChatGPT connect with your e-mail, and this network does not have it turned on."
+msgstr "Claude y ChatGPT se conectan con tu correo, y esta red no lo tiene activado."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connected. %{agent} has just entered %{network}."
+msgstr "Conectado. %{agent} acaba de entrar en %{network}."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connecting…"
+msgstr "Conectando…"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy it now: it will not be shown again."
+msgstr "Cópialo ahora: no se volverá a mostrar."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the first request"
+msgstr "Copiar la primera petición"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy what to paste"
+msgstr "Copiar lo que hay que pegar"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create another key"
+msgstr "Crear otra clave"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create key and connect"
+msgstr "Crear clave y conectar"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enter the network"
+msgstr "Entrar en la red"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "From here on you will work from the assistant you already use."
+msgstr "A partir de aquí trabajarás desde el asistente que ya usas."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "From now on you can manage the network by talking to it."
+msgstr "Desde ahora puedes administrar la red hablando con él."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Help me create the first areas of our network."
+msgstr "Ayúdame a crear las primeras áreas de nuestra red."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "In %{count} day"
+msgid_plural "In %{count} days"
+msgstr[0] "En %{count} día"
+msgstr[1] "En %{count} días"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Key created for %{name}."
+msgstr "Clave creada para %{name}."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listening. Waiting for %{name}…"
+msgstr "Escuchando. Esperando a %{name}…"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name of your agent"
+msgstr "Nombre de tu agente"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "No key to keep: you add an address and sign in with your e-mail, and there you choose what it will be able to do."
+msgstr "No hay clave que guardar: añades una dirección, entras con tu correo y allí eliges lo que podrá hacer."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open %{client} and ask it: “Who am I in Tejente?”. If it was already open, close it and open it again."
+msgstr "Abre %{client} y pídele: «¿quién soy en Tejente?». Si ya estaba abierto, ciérralo y vuelve a abrirlo."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read only"
+msgstr "Solo leer"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Show the address and wait"
+msgstr "Ver la dirección y esperar"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key is not shown again."
+msgstr "La clave no se vuelve a mostrar."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "The ones you chose"
+msgstr "Los que elegiste"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "This is how you will see it in the network. You can change it."
+msgstr "Así lo verás en la red. Podrás cambiarlo."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "To start, ask it this"
+msgstr "Para empezar, pídele esto"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "We will create its first key, a full one: it will be able to do in this network the same as you. It expires in 90 days."
+msgstr "Crearemos su primera clave, completa: podrá hacer en esta red lo mismo que tú. Caduca en 90 días."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write a name for your agent, of at most 80 characters."
+msgstr "Escribe un nombre para tu agente, de como mucho 80 caracteres."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your agent is in"
+msgstr "Tu agente ya está dentro"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your assistant"
+msgstr "Tu asistente"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Yours"
+msgstr "Los tuyos"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "your assistant"
+msgstr "tu asistente"
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "“%{name}” could not be revoked: revoke it on the Connect screen."
+msgstr "No se ha podido revocar «%{name}»: revócala en la pantalla Conectar."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "“%{name}” will be revoked if it has never been used."
+msgstr "«%{name}» se revocará si no se ha usado nunca."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Until you disconnect it"
+msgstr "Hasta que lo desconectes"

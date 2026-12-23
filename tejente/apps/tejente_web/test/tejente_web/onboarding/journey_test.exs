@@ -1,8 +1,8 @@
 defmodule TejenteWeb.Onboarding.JourneyTest do
-  # ON10–ON19: the whole onboarding of the instance, in each language, into the one of the network.
+  # ON10–ON36: the whole onboarding of the instance, in each language, into the one of the network.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias TejenteWeb.Test.SetupFakes
+  alias TejenteWeb.Test.{McpHelpers, SetupFakes}
 
   setup do
     SetupFakes.use!()
@@ -76,6 +76,80 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
       page = html_response(conn, 200)
       assert page =~ ~s(lang="#{unquote(locale)}")
       assert page =~ texts.welcome
+    end
+  end
+
+  # ON28: from the first sign-in of the administrator to the network, with an agent connected for real
+  test "ON36 invite, continue, create the key, call with it, see it connected and enter" do
+    %{port: port} = McpHelpers.start_server()
+    instance = create_user(["instance_admin"])
+
+    conn =
+      build_conn()
+      |> post("/log-in", %{
+        "user" => %{"email" => instance.email, "password" => instance.password}
+      })
+      |> recycle()
+
+    {:ok, view, _} = live(conn, "/setup")
+    render_async(view, 30_000)
+    view |> element("#setup-continue") |> render_click()
+
+    view
+    |> element("#setup-network")
+    |> render_submit(%{"network" => %{"name" => "Estudio Norte", "address" => "estudio-norte"}})
+
+    conn =
+      conn
+      |> post("/setup/administrator", %{
+        "who" => "me",
+        "admin" => %{
+          "name" => "Ana Ruiz",
+          "email" => "ana@tuempresa.com",
+          "password" => "correct horse battery",
+          "terms" => "true"
+        }
+      })
+      |> recycle()
+
+    {:ok, welcome, _} = live(conn, "/n/estudio-norte/welcome")
+
+    welcome
+    |> element("#welcome-invite")
+    |> render_submit(%{"emails" => "marta@tuempresa.com"})
+
+    for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
+      ref = Process.monitor(pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+    end
+
+    assert {:error, {:live_redirect, %{to: "/n/estudio-norte/welcome/agent" = step_2}}} =
+             welcome |> element("#welcome-continue") |> render_click()
+
+    {:ok, agent, _} = live(conn, step_2)
+
+    html =
+      agent |> element("#welcome-agent-form") |> render_submit(%{"name" => "Agente de Ana"})
+
+    [token] = Regex.run(~r/ak_[a-z2-7]{8}_[\w-]+/, html)
+
+    assert %{error?: false, body: me} =
+             McpHelpers.call(port, token, "estudio-norte", "whoami", %{})
+
+    assert inspect(me) =~ "ana"
+
+    send(agent.pid, :poll)
+    assert has_element?(agent, "#agent-connected", "Agente de Ana")
+    assert has_element?(agent, "#agent-facts", "Ana Ruiz")
+
+    assert {:error, {:live_redirect, %{to: "/n/estudio-norte"}}} =
+             agent |> element("#agent-enter") |> render_click()
+
+    assert {:ok, _, _} = live(conn, "/n/estudio-norte")
+
+    for path <- ~w(welcome welcome/agent) do
+      assert {:error, {:live_redirect, %{to: "/n/estudio-norte"}}} =
+               live(conn, "/n/estudio-norte/#{path}")
     end
   end
 end

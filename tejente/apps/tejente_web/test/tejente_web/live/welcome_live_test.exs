@@ -164,11 +164,11 @@ defmodule TejenteWeb.WelcomeLiveTest do
       assert has_element?(view, "textarea#welcome-emails[maxlength]")
     end
 
-    test "ON27 \"later\" ends the onboarding, leads to Conectar and it does not come back",
+    test "ON27 \"later\" ends the onboarding, enters the network and it does not come back",
          %{conn: conn} do
       {:ok, view, _} = live(conn, @welcome)
 
-      assert {:error, {:live_redirect, %{to: "/n/estudio/connect"}}} =
+      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} =
                view |> element("#welcome-later") |> render_click()
 
       assert {:ok, _, _} = live(conn, "/n/estudio")
@@ -388,14 +388,16 @@ defmodule TejenteWeb.WelcomeLiveTest do
       refute has_element?(view, "#language-picker")
       render_hook(view, "invite", %{"emails" => "b@example.com"})
       render_hook(view, "finish", %{})
+      render_hook(view, "continue", %{})
       sent(view)
 
       assert Map.keys(invitations(ana)) == ["a@example.com"]
 
-      assert {:error, {:live_redirect, %{to: "/n/estudio/connect"}}} =
+      assert {:error, {:live_redirect, %{to: "/n/estudio/welcome/agent"}}} =
                view |> element("#welcome-continue") |> render_click()
 
-      assert {:ok, _, _} = live(conn, "/n/estudio")
+      # ON28: continuing does not end it
+      assert {:error, {:live_redirect, %{to: @welcome}}} = live(conn, "/n/estudio")
     end
 
     test "ON26 the e-mails leave also when the page is closed, and a failure is logged without them",

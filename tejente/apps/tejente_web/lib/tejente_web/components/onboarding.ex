@@ -89,7 +89,7 @@ defmodule TejenteWeb.Onboarding do
 
   @doc """
   The page of the onboarding of a network (ON22): the network and who administers it on top, and its two
-  steps. `step` is 1 (invite) or 2 (connect the agent).
+  steps. `step` is 1 (invite), 2 (connect the agent) or 3 (both done).
   """
   attr :flash, :map, required: true
   attr :network_name, :string, required: true

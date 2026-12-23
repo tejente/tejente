@@ -94,6 +94,7 @@ defmodule TejenteWeb.Router do
       live "/n/:network", InboxLive
       # ON19: the onboarding of a network; who it is not for goes back to the network
       live "/n/:network/welcome", WelcomeLive
+      live "/n/:network/welcome/agent", WelcomeAgentLive
       live "/n/:network/today", TodayLive
       live "/n/:network/explore", AskLive
       live "/n/:network/secrets", SecretsLive

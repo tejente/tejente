@@ -1,7 +1,7 @@
 defmodule TejenteWeb.WelcomeLive do
   @moduledoc """
-  The onboarding of a network (ON19–ON27), for an administrator of it while it has not ended: invite the
-  first people, or leave it for later. The invitations are saved on the submission and their e-mails sent in a
+  Step 1 of the onboarding of a network (ON19–ON28), for an administrator of it while it has not ended:
+  invite the first people and go on to step 2, or leave it for later. The invitations are saved on the submission and their e-mails sent in a
   supervised task that closing or reloading the page does not stop. A link that could not be sent lives only
   in this page: in no address, flash or log (`Hidden`), and a reload does not bring it back.
   """
@@ -44,6 +44,10 @@ defmodule TejenteWeb.WelcomeLive do
       {:error, error} -> {:noreply, assign(socket, error: error, refused: [])}
     end
   end
+
+  # ON28: on to step 2; the onboarding goes on
+  def handle_event("continue", _params, socket),
+    do: {:noreply, push_navigate(socket, to: ~p"/n/#{socket.assigns.network}/welcome/agent")}
 
   def handle_event("finish", _params, socket) do
     to = NetworkWelcome.finish(socket.assigns.current_actor, socket.assigns.network)
@@ -192,7 +196,12 @@ defmodule TejenteWeb.WelcomeLive do
           disabled={@sending}
         />
         <div class="cj-actions">
-          <Cajetin.button id="welcome-continue" type="button" phx-click="finish" disabled={@sending}>
+          <Cajetin.button
+            id="welcome-continue"
+            type="button"
+            phx-click="continue"
+            disabled={@sending}
+          >
             {gettext("Continue")}
           </Cajetin.button>
         </div>

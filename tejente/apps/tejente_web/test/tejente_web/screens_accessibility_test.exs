@@ -4,6 +4,8 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   # roles on the notices. The contrast, the targets, the focus and the motion live in `contrast_test.exs`.
   use TejenteWeb.Test.ConnCase, async: false
 
+  alias Tejente.Accounts.ApiKeys.Application.ListApiKeys
+  alias Tejente.Accounts.ApiKeys.Infrastructure.Persistence.EctoApiKeyRepository
   alias Tejente.Knowledge.Documents.Application.Deposit
   alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports}
   alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, OpenRouter, OpenRouterLlm}
@@ -389,6 +391,29 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
         assert audit_connected(render(view)) == []
       end
+
+      # step 2: the form, listening, the reload and connected
+      {:ok, view, html} = live(admin, "/n/nueva/welcome/agent")
+      assert audit(html) == []
+
+      view |> element("#welcome-agent-form") |> render_submit(%{"name" => ""})
+      assert audit_connected(render(view)) == []
+
+      view |> element("#welcome-agent-form") |> render_submit(%{"name" => "Agent"})
+      assert audit_connected(render(view)) == []
+      path = assert_patch(view)
+
+      {:ok, again, html} = live(admin, path)
+      assert audit(html) == []
+      assert audit_connected(again |> element("#agent-another") |> render_click()) == []
+
+      [%{id: id}] =
+        ListApiKeys.run(%{actor: user.actor, network: "nueva"}) |> then(fn {:ok, k} -> k end)
+
+      :ok = EctoApiKeyRepository.touch(%{value: id}, DateTime.utc_now())
+      send(again.pid, :poll)
+      assert has_element?(again, "#agent-connected")
+      assert audit_connected(render(again)) == []
     end
   end
 
