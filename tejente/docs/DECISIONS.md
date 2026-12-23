@@ -3759,4 +3759,6 @@ instance account does not see whether a network has its own.
 **Consequences.** One new table; going back leaves it unused. Changing `SECRET_KEY_BASE` makes the stored secrets
 unreadable: they are asked again. Whoever runs the mail server of a network reads what goes through it, links of
 invitations included. A server that accepts a message and then cuts the connection may give a repeated mail when
-the other way is tried. With several servers each counts its own tests.
+the other way is tried. With several servers each counts its own tests. Only one of the checked addresses is used
+(an IPv4 one when there is): if it does not answer, the others of the name are not tried. What a server may send is
+bounded: a line by its size, and all of it by the memory of the process that talks to it.
