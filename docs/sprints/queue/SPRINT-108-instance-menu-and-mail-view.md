@@ -89,6 +89,15 @@ and copies the commands to change it on the server.
   `MenuInstancia`; the state strip, notices and system check go in SPRINT-111.
 - Settled while planning, not asked: the menu becomes the first page of the instance account; the outbox has a tile
   for who may use it; 5 tests per hour.
+- Settled while implementing (brain-fra, 2026-12-23). Doubt: the greeting and the avatar take a name, and a
+  platform account has none (names belong to network memberships, which it never has, AUTH21). Decision: what
+  comes before the `@` of its e-mail. Why: no migration or field, and easy to change once accounts have a name.
+- Settled while implementing (details the sprint leaves open; none changes what it states):
+  - The last button of the onboarding leads to the menu of the instance too (ON18 amended), with its new label.
+  - `/outbox` takes the header of the instance, as the other pages its tiles lead to.
+  - The limit of tests is counted in memory, as the sign-in throttle: no migration; per server.
+  - The reasons of SPRINT-107 are used for Resend too: 401 and 403 as refused credentials (the text says to check
+    the key and the verified sender), 422 as refused sender or recipient.
 
 ## Preguntas abiertas
 

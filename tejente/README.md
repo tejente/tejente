@@ -118,6 +118,11 @@ sudo tejente restart
 From SMTP to Resend, clear `TEJENTE_SMTP_HOST`, `TEJENTE_SMTP_USERNAME`, `TEJENTE_SMTP_PASSWORD` and, if set,
 `TEJENTE_SMTP_PORT` and `TEJENTE_SMTP_TLS`, then set `RESEND_API_KEY`. `TEJENTE_MAIL_FROM` stays.
 
+**Seeing whether it works.** The instance account signs in to the menu of the instance (`/admin`). Under
+**Settings > E-mail** it sees the provider, the sender and, over SMTP, the server and port (of the key, the user
+and the password only that they are set), sends a test to its own address (at most 5 an hour) and copies the
+commands above. Nothing is changed from that screen.
+
 ### Three limits
 
 - Without mail, whoever sees the link of the first administrator could join with it.

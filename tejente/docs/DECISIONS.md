@@ -3703,3 +3703,20 @@ for a folder of a deleted network.
 - A server without encryption or with a certificate signed by itself cannot be used; neither can one that only takes
   OAuth.
 - Accepted by the server is not received.
+
+## ADR-114: The instance account has a grid menu, and sees its mail without being able to change it
+
+**Status:** accepted, SPRINT-108.
+
+**Context.** The instance account landed on the list of networks and had no way to know whether its mail worked.
+Whoever can change the mail of the instance could point it to a server of their own, ask for the recovery of a
+network administrator's password, read the link and enter the network, which ADR-111 closes.
+
+**Decision.** `/admin` is a grid menu of the platform accounts, each tile under its own permission, and is where
+the instance account lands. `/admin/settings/email` shows the mail, tests it and gives the commands of the
+server; it changes nothing. A new permission, `ops.mail.read`, goes to `instance_admin` (and so to `admin`); as
+every `ops.*`, no full API key carries it. A test goes only to the address of the account, at most 5 per account
+and hour, counted in memory: a restart forgets, and each server counts its own.
+
+**Consequences.** The mail is still changed with `tejente config set`. The reason of a failed delivery reaches the
+screen as one of the closed list of ML3, never the text of the provider.

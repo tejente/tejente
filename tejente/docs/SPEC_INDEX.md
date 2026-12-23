@@ -47,8 +47,8 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
 | Inbox administration through MCP | IB1–3 | 037 | web |
 | Network audit and administration tools | LC1–3, LS1, DU1 | 042 | knowledge, web |
-| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16 |  | knowledge, networks, web |
-| Area and member administration | AR1–7, MB1–4, ML1–3, IV1–4, WB17–19, AD1–2 | 035, 036, 113 | knowledge, knowledge_contracts, networks, web |
+| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16, WB20 |  | knowledge, networks, web |
+| Area and member administration | AR1–7, MB1–4, ML1–4, IV1–4, WB17–19, AD1–2 | 035, 036, 113, 114 | knowledge, knowledge_contracts, networks, web |
 | Network administration through MCP | MAN1–13 | 031, 035, 042, 076 | web |
 | Custody | CU1–32 | 043, 091, 092, 094, 105 | knowledge, web |
 | Member directory | MB5–9 | 044 | web |
