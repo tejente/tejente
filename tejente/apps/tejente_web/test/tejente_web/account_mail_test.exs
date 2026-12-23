@@ -117,7 +117,7 @@ defmodule TejenteWeb.AccountMailTest do
   defp all_four(user) do
     for send <- [&recover(&1.email), &ask_code(&1.email), &ask_pin(&1.email), &change_password/1] do
       send.(user)
-      sent()
+      for {way, _} <- sent(), do: way
     end
   end
 
@@ -195,23 +195,17 @@ defmodule TejenteWeb.AccountMailTest do
   for who <- [:two, :platform, :none] do
     test "ML8 #{who}: never through the mail of a network, with no mail of the instance" do
       user = person(unquote(who))
-      all_four(user)
-      assert collect([]) == []
+      assert all_four(user) == [[], [], [], []]
     end
 
     test "ML8 #{who}: never through the mail of a network, when that of the instance fails" do
       instance_mail(500)
       user = person(unquote(who))
 
-      for send <- [
-            &recover(&1.email),
-            &ask_code(&1.email),
-            &ask_pin(&1.email),
-            &change_password/1
-          ] do
-        send.(user)
-        assert Enum.all?(sent(), &match?({:instance_mail, _}, &1))
-      end
+      # recovery, code, PIN and notice: each tried by the instance and by nothing else; an account without
+      # networks gets no PIN at all (OA3)
+      pin = if unquote(who) == :none, do: [], else: [:instance_mail]
+      assert all_four(user) == [[:instance_mail], [:instance_mail], pin, [:instance_mail]]
     end
   end
 
@@ -353,14 +347,21 @@ defmodule TejenteWeb.AccountMailTest do
       capture_log([level: :debug], fn ->
         # by the network, failing with no other way, then with one, and with no mail for the person
         network_answers(500)
-        Enum.each([&recover/1, &ask_code/1, &ask_pin/1], &{&1.(ana.email), sent()})
+
+        by_network =
+          Enum.flat_map([&recover/1, &ask_code/1, &ask_pin/1], &(&1.(ana.email) && sent()))
+
         instance_mail(500)
         recover(ana.email)
+        by_both = sent()
         no_instance_mail()
         recover(two.email)
         ask_code(two.email)
         ask_pin(two.email)
+        send(self(), {:messages, by_network ++ by_both ++ sent()})
       end)
+
+    assert_received {:messages, messages}
 
     assert log =~ "account mail not sent"
     assert log =~ "no mail for this account"
@@ -368,10 +369,15 @@ defmodule TejenteWeb.AccountMailTest do
     refute log =~ two.email
     refute log =~ "password/reset?token="
 
-    for {_way, %{"text" => text}} <- sent() do
-      for [secret] <- Regex.scan(~r/\b\d{6}\b|token=[A-Za-z0-9_-]+/, text),
-          do: refute(log =~ secret)
-    end
+    secrets =
+      for {_way, %{"text" => text}} <- messages,
+          [secret] <- Regex.scan(~r/(?<=token=)[A-Za-z0-9_-]+|(?<=: )\d{6}\b|^\d{6}$/m, text),
+          uniq: true,
+          do: secret
+
+    # the link's token, the code and the PIN
+    assert length(secrets) >= 3
+    for secret <- secrets, do: refute(log =~ secret)
   end
 
   test "ML10 the E-mail page of the network says who will not recover and what OAuth needs",
