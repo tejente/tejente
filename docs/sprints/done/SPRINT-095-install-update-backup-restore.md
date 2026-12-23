@@ -133,3 +133,10 @@ And the recovery test of `tejente/deploy/`.
   with the local wrapper). `recovery_e2e.sh`: all checks passed. The single-server steps were not run.
 - PR: https://github.com/tejente/tejente/pull/46
 - End: 2026-12-23T13:41:02+01:00
+- Fix round 2 of 2 (2026-12-23), executor: `install-smoke` failed on GitHub in `deploy/tejente_test.sh`. Cause:
+  two backups in the same second had the same name, and the second stopped with "exists already". The second one
+  now gets `-2`, `-3`... A test with a stand-in `date` shows it. Also fixed: a secret could be echoed when typed
+  as soon as its question showed (echo now goes off first), and two tests depended on the speed of the machine.
+  `shellcheck -x`: clean. `tejente_test.sh`: 553 ok in five parallel dash runs, once with the clock frozen for the
+  whole suite and once under busybox; `install_test.sh`: 107 ok. `recovery_e2e.sh` not repeated: nothing it runs
+  changed beyond the backup name. CI has not run on these commits.
