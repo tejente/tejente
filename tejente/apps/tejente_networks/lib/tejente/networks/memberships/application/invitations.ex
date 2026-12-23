@@ -11,6 +11,9 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
   @add Permissions.fetch!("networks.membership.add")
   @instance_admin "instance-admin"
 
+  @doc "What an invitation made by the instance admin records as its creator."
+  def instance_admin, do: @instance_admin
+
   @doc """
   Who acts on a network's members: its admin, as its actor, or the instance admin, who has no membership
   and acts as `instance-admin`. `{:ok, network, who}`, or `{:error, {:forbidden, :network_admin}}`.
