@@ -281,7 +281,7 @@ put() {
 install_files() {
   if [ -n "$INSTALLED" ] && [ -x "$BIN_DIR/tejente" ] && [ -f "$HOME_DIR/docker-compose.yml" ]; then
     say "Tejente is already installed in $HOME_DIR: its files and .env are left as they are."
-    say "This installer does not update an installation."
+    say "This installer does not update an installation: run 'sudo tejente update' for that."
     return 0
   fi
   if [ -n "$INSTALLED" ]; then

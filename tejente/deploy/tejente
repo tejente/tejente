@@ -15,6 +15,12 @@ umask 077
 # TEJENTE_HOME is for the tests; `sudo` drops it
 HOME_DIR="${TEJENTE_HOME:-/opt/tejente}"
 ENV_FILE="$HOME_DIR/.env"
+# the command that `update` replaces: TEJENTE_BIN_DIR is for the tests
+COMMAND_FILE="${TEJENTE_BIN_DIR:-/usr/local/bin}/tejente"
+REPOSITORY=https://github.com/tejente/tejente
+# what a release attaches to install and update, and what `update` keeps of the previous one
+RELEASE_FILES="docker-compose.yml Caddyfile env.example tejente"
+SERVER_FILES="docker-compose.yml Caddyfile env.example"
 COMPOSE_MINIMUM=2.24.0
 ENGINE_MINIMUM=25
 WAIT_SECONDS=600
@@ -50,6 +56,16 @@ WORK_FILE=""
 NEW_FILE=""
 ECHO_OFF=""
 LOCK_ENTRY=""
+# another compose file than the installed one, to check that of a release before it is put in place
+COMPOSE_YML=""
+# temporary directories, removed however the command ends: that of a backup, and that of a restore or an update
+BACKUP_DIR=""
+WORK_DIR=""
+# set while this command has the application (or the database) in another state than it found it
+APP_STOPPED=""
+DB_STARTED=""
+# what a restore that stops has to say
+RESTORING=""
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -60,9 +76,16 @@ die() {
 cleanup() {
   status=$?
   trap - EXIT
+  # a second interrupt must not stop what puts the application back
+  trap '' INT TERM HUP
+  set +e
   [ -z "$ECHO_OFF" ] || stty echo </dev/tty 2>/dev/null || true
   [ -z "$WORK_FILE" ] || rm -f "$WORK_FILE"
   [ -z "$NEW_FILE" ] || rm -f "$NEW_FILE"
+  [ -z "$BACKUP_DIR" ] || rm -rf "${BACKUP_DIR:?}"
+  [ -z "$WORK_DIR" ] || rm -rf "${WORK_DIR:?}"
+  put_back
+  [ -z "$RESTORING" ] || restore_stopped
   unlock
   exit "$status"
 }
@@ -357,7 +380,8 @@ compose() {
     ${DOCKER_CONFIG:+"DOCKER_CONFIG=$DOCKER_CONFIG"} \
     ${DOCKER_CONTEXT:+"DOCKER_CONTEXT=$DOCKER_CONTEXT"} \
     ${XDG_RUNTIME_DIR:+"XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"} \
-    docker compose --project-directory "$HOME_DIR" --env-file "$ENV_FILE" -f "$HOME_DIR/docker-compose.yml" "$@"
+    docker compose --project-directory "$HOME_DIR" --env-file "$ENV_FILE" \
+    -f "${COMPOSE_YML:-$HOME_DIR/docker-compose.yml}" "$@"
 }
 
 # version_at_least <version> <minimum>, on the numbers of both
@@ -812,6 +836,498 @@ volumes yourself (docker volume ls) and run this again."
   say "It is in $ENV_FILE:  sudo grep '^TEJENTE_VAULT_KEY=' $ENV_FILE"
 }
 
+# ── Versions ────────────────────────────────────────────────────────────────────────────────────
+
+release_tag() {
+  case "$1" in v*.*.*) ;; *) return 1 ;; esac
+  case "${1#v}" in *[!0-9.]* | .* | *. | *..* | *.*.*.*) return 1 ;; esac
+}
+
+# older <release> <than release>
+older() { ! version_at_least "$1" "${2#v}"; }
+
+# default_tag <compose file>: the release its application image names when .env sets none
+default_tag() {
+  # shellcheck disable=SC2016  # the text of the compose, not an expansion
+  sed -n 's/^ *image: .*TEJENTE_IMAGE.*:${TEJENTE_TAG:-\([A-Za-z0-9._-]*\)}$/\1/p' "$1"
+}
+
+# configured_tag <env file> <compose file>: the tag compose would run with them
+configured_tag() {
+  get_value "$1" TEJENTE_TAG
+  [ -n "$FOUND" ] || FOUND="$(default_tag "$2")"
+}
+
+# sets RUNNING to the tag of the image the application container was created with, empty when there is none:
+# it is what migrated the database, whatever .env says now
+running_tag() {
+  RUNNING=""
+  container="$(compose ps --all -q app)" || die "cannot ask Docker for the application"
+  [ -n "$container" ] || return 0
+  image="$(docker inspect --format '{{.Config.Image}}' "$container")" || die "cannot inspect the application"
+  RUNNING="${image##*:}"
+}
+
+# ── The application, stopped and started again ──────────────────────────────────────────────────
+
+# stops the application, remembering that this command did, and starts the database if it was not running
+stop_application() {
+  database="$(compose ps --status running -q db)" || die "cannot ask Docker for the services"
+  [ -n "$database" ] || DB_STARTED=yes
+  application="$(compose ps --status running -q app)" || die "cannot ask Docker for the services"
+  if [ -n "$application" ]; then
+    APP_STOPPED=yes
+    compose stop app || die "the application could not be stopped"
+  fi
+  compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" db || die "the database did not start"
+}
+
+# leaves the services as stop_application found them
+put_back() {
+  if [ -n "$APP_STOPPED" ]; then
+    APP_STOPPED="" DB_STARTED=""
+    compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" app ||
+      warn "the application did not come back: run 'sudo tejente start' and see 'tejente logs'"
+  elif [ -n "$DB_STARTED" ]; then
+    DB_STARTED=""
+    compose stop db || warn "the database was started for this and is still running"
+  fi
+}
+
+# ── backup ──────────────────────────────────────────────────────────────────────────────────────
+
+# what the archive of a backup holds, sorted
+MEMBERS="SHA256SUMS database.dump env manifest vault.tar"
+
+bucket_note() {
+  get_value "$1" TEJENTE_VAULT_BACKEND
+  [ "$FOUND" = s3 ] || return 0
+  say "TEJENTE_VAULT_BACKEND is s3: the S3 bucket is NOT in this backup. The stored files are in the bucket, and"
+  say "their keys in the database: back up the bucket by the means of its provider."
+}
+
+# whether pg_restore can read the whole dump: a plain `docker run`, with no volume of the installation
+dump_is_readable() {
+  database_image="$(sed -n '/^  db:/,/^    image:/s/^    image: *//p' "$HOME_DIR/docker-compose.yml")"
+  [ -n "$database_image" ] || die "$HOME_DIR/docker-compose.yml names no image for the database"
+  docker run --rm -i --network none --entrypoint pg_restore "$database_image" -f /dev/null <"$1"
+}
+
+# make_backup <directory>: sets BACKUP. The caller holds the lock. The application is left stopped, and
+# put_back (or the end of the command) starts it again: nothing is written to the database nor to the vault
+# between the two copies.
+make_backup() {
+  directory="$1"
+  # umask 077: a directory made here is private
+  [ -d "$directory" ] || mkdir -p "$directory" || die "cannot create $directory"
+  running_tag
+  version="$RUNNING"
+  if [ -z "$version" ]; then
+    configured_tag "$ENV_FILE" "$HOME_DIR/docker-compose.yml"
+    version="$FOUND"
+  fi
+  [ -n "$version" ] || die "cannot tell which version this installation runs: set TEJENTE_TAG"
+  BACKUP_DIR="$(mktemp -d "$directory/.tejente-backup.XXXXXX")" || die "cannot write in $directory"
+  short="the backup was not made: check the free space of $directory (df -h $directory) and 'tejente logs db'"
+
+  say "Stopping the application while the database and the files are copied..."
+  stop_application
+  compose exec -T db pg_dump -U postgres -d tejente -Fc </dev/null >"$BACKUP_DIR/database.dump" || die "$short"
+  compose run --rm --no-deps -T app tar -C /data/vault -cf - . </dev/null >"$BACKUP_DIR/vault.tar" || die "$short"
+  dump_is_readable "$BACKUP_DIR/database.dump" || die "the copy of the database cannot be read: $short"
+  tar -tf "$BACKUP_DIR/vault.tar" >/dev/null || die "the copy of the files cannot be read: $short"
+
+  get_value "$ENV_FILE" TEJENTE_IMAGE
+  image="$FOUND"
+  get_value "$ENV_FILE" TEJENTE_VAULT_BACKEND
+  printf 'format=1\ncreated=%s\nimage=%s\nversion=%s\nvault_backend=%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$image" "$version" "${FOUND:-disk}" >"$BACKUP_DIR/manifest" || die "$short"
+  cp "$ENV_FILE" "$BACKUP_DIR/env" || die "$short"
+  (cd "$BACKUP_DIR" && sha256sum database.dump env manifest vault.tar >SHA256SUMS) || die "$short"
+  # shellcheck disable=SC2086  # the names of the members
+  tar -C "$BACKUP_DIR" -cf "$BACKUP_DIR/backup.tar" $MEMBERS || die "$short"
+  tar -tf "$BACKUP_DIR/backup.tar" >/dev/null || die "$short"
+
+  BACKUP="$directory/tejente-backup-$(date -u +%Y%m%dT%H%M%SZ).tar"
+  [ ! -e "$BACKUP" ] || die "$BACKUP exists already: run this again"
+  mv "$BACKUP_DIR/backup.tar" "$BACKUP" || die "$short"
+  rm -rf "${BACKUP_DIR:?}"
+  BACKUP_DIR=""
+}
+
+backup_notes() {
+  say "Backup written to $BACKUP (readable only by its owner)."
+  say "It contains the keys: whoever has this file can read everything stored. Keep it private."
+  say "A copy on this server dies with it: copy the file to another machine."
+  bucket_note "$ENV_FILE"
+}
+
+backup() {
+  [ $# -le 1 ] || die "usage: tejente backup [directory]"
+  need_docker
+  need_readable
+  lock
+  make_backup "${1:-$HOME_DIR/backups}"
+  put_back
+  unlock
+  backup_notes
+}
+
+# ── restore ─────────────────────────────────────────────────────────────────────────────────────
+
+not_a_backup() { die "$1 $2: nothing was changed"; }
+
+# unpack <file>: every check of the file, into WORK_DIR, before anything of the installation is touched
+unpack() {
+  WORK_DIR="$(mktemp -d "$HOME_DIR/.restore.XXXXXX")" || die "cannot write in $HOME_DIR"
+  tar -tf "$1" >"$WORK_DIR/names" 2>/dev/null || not_a_backup "$1" "is not a complete archive"
+  [ "$(sort "$WORK_DIR/names" | tr '\n' ' ')" = "$MEMBERS " ] ||
+    not_a_backup "$1" "does not hold exactly what a backup of Tejente holds"
+  tar -tvf "$1" >"$WORK_DIR/types" 2>/dev/null || not_a_backup "$1" "is not a complete archive"
+  ! grep -qv '^-' "$WORK_DIR/types" || not_a_backup "$1" "holds something that is not a regular file"
+  mkdir "$WORK_DIR/files"
+  tar -xf "$1" -C "$WORK_DIR/files" ||
+    not_a_backup "$1" "could not be unpacked (is there room in $HOME_DIR?)"
+  unpacked="$WORK_DIR/files"
+  # exactly the four members, each on a line of its own
+  [ "$(awk '{ print $2 }' "$unpacked/SHA256SUMS" | sort | tr '\n' ' ')" = "database.dump env manifest vault.tar " ] ||
+    not_a_backup "$1" "has no checksum for each of its files"
+  (cd "$unpacked" && sha256sum -c SHA256SUMS >/dev/null 2>&1) || not_a_backup "$1" "is damaged: a checksum fails"
+
+  get_value "$unpacked/manifest" format
+  [ "$FOUND" = 1 ] || not_a_backup "$1" "has a format this command does not know (update it first)"
+  get_value "$unpacked/manifest" version
+  BACKUP_VERSION="$FOUND"
+  case "$BACKUP_VERSION" in '' | *[!A-Za-z0-9._-]*) not_a_backup "$1" "names no version" ;; esac
+
+  tar -tf "$unpacked/vault.tar" >"$WORK_DIR/names" 2>/dev/null || not_a_backup "$1" "has a damaged copy of the files"
+  while IFS= read -r name; do
+    case "$name" in . | ./*) ;; *) not_a_backup "$1" "has a file path that is not of the vault" ;; esac
+    case "/$name/" in */../*) not_a_backup "$1" "has a file path that leaves the vault" ;; esac
+  done <"$WORK_DIR/names"
+  tar -tvf "$unpacked/vault.tar" >"$WORK_DIR/types" 2>/dev/null || not_a_backup "$1" "has a damaged copy of the files"
+  ! grep -qv '^[-d]' "$WORK_DIR/types" || not_a_backup "$1" "has a link or a special file among the stored files"
+
+  (check_lines "$unpacked/env") || not_a_backup "$1" "has a .env that cannot be read"
+  for variable in $REQUIRED; do
+    get_value "$unpacked/env" "$variable"
+    [ -n "$FOUND" ] || not_a_backup "$1" "has a .env without $variable"
+  done
+  dump_is_readable "$unpacked/database.dump" || not_a_backup "$1" "has a copy of the database that cannot be read"
+}
+
+# the version that would run afterwards must read the database of the backup: migrations only go forward
+check_version() {
+  configured_tag "$WORK_DIR/files/env" "$HOME_DIR/docker-compose.yml"
+  target="$FOUND"
+  [ "$target" != "$BACKUP_VERSION" ] || return 0
+  if release_tag "$target" && release_tag "$BACKUP_VERSION"; then
+    older "$target" "$BACKUP_VERSION" || return 0
+    die "the backup was made with $BACKUP_VERSION and this would run $target, which is older and cannot read its
+database: nothing was changed. Install $BACKUP_VERSION or later ('sudo tejente update $BACKUP_VERSION') and restore
+again. The .env of the backup sets the version when its TEJENTE_TAG is not empty."
+  fi
+  die "the backup was made with version $BACKUP_VERSION and this would run ${target:-none}, and they cannot be
+compared: nothing was changed. Install $BACKUP_VERSION (TEJENTE_TAG) and restore again."
+}
+
+confirm_restore() {
+  volumes="$(docker volume ls -q)" || die "cannot list the volumes of Docker"
+  case "$NEWLINE$volumes$NEWLINE" in
+    *"${NEWLINE}tejente-prod_pgdata$NEWLINE"* | *"${NEWLINE}tejente-prod_vault$NEWLINE"*) ;;
+    *) [ -f "$ENV_FILE" ] || return 0 ;;
+  esac
+  [ -z "$1" ] || return 0
+  have_terminal ||
+    die "this replaces the data and the .env of this installation, and there is no terminal to confirm it on:
+nothing was changed. To do it without a question: sudo tejente restore --yes <file>"
+  say "The database, the stored files and the .env of this installation will be replaced by those of the backup."
+  say "What is in them now is lost."
+  ask "Type yes to go on"
+  [ "$REPLY" = yes ] || die "nothing was changed"
+}
+
+restore_stopped() {
+  cat >&2 <<STOPPED
+
+tejente: the restore stopped while $RESTORING. This installation is now partly replaced and the application is
+stopped: do not start it. Its .env is that of the backup, and the one it had is in $ENV_FILE.before-restore.
+Correct what failed (see 'tejente logs db', and the free space with df -h) and run the same restore again: it
+starts over from the file.
+STOPPED
+}
+
+# the role of the application is not in a dump, and the password of the database is fixed when its volume is
+# created: both are set before the data arrives. Written to a file, so that no program takes it as an argument.
+prepare_database() {
+  get_value "$ENV_FILE" POSTGRES_PASSWORD
+  escaped=""
+  rest="$FOUND"
+  while :; do
+    case "$rest" in *\'*) ;; *) break ;; esac
+    escaped="$escaped${rest%%\'*}''"
+    rest="${rest#*\'}"
+  done
+  {
+    printf "ALTER ROLE postgres PASSWORD '%s';\n" "$escaped$rest"
+    cat <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tejente_app') THEN
+    CREATE ROLE tejente_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  END IF;
+END $$;
+GRANT tejente_app TO postgres;
+DROP DATABASE IF EXISTS tejente WITH (FORCE);
+CREATE DATABASE tejente;
+SQL
+  } >"$WORK_DIR/prepare.sql"
+  # what psql says about a statement that fails quotes it, password included
+  compose exec -T db psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 <"$WORK_DIR/prepare.sql" >/dev/null 2>&1 ||
+    die "the database could not be prepared"
+}
+
+restore() {
+  assumed=""
+  if [ "${1:-}" = --yes ]; then
+    assumed=yes
+    shift
+  fi
+  [ $# -eq 1 ] || die "usage: tejente restore [--yes] <file of tejente backup>"
+  file="$1"
+  [ -f "$file" ] && [ -r "$file" ] || die "cannot read $file (run this with sudo)"
+  for needed in $SERVER_FILES; do
+    [ -f "$HOME_DIR/$needed" ] || die "$HOME_DIR/$needed is missing: run install.sh first"
+  done
+  [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace"
+  need_docker
+  lock
+  say "Checking $file..."
+  unpack "$file"
+  check_version
+  get_value "$WORK_DIR/files/env" TEJENTE_IMAGE
+  image="$FOUND"
+  configured_tag "$WORK_DIR/files/env" "$HOME_DIR/docker-compose.yml"
+  docker image inspect "$image:$FOUND" >/dev/null 2>&1 || docker pull "$image:$FOUND" ||
+    die "cannot get the image $image:$FOUND: nothing was changed"
+  confirm_restore "$assumed"
+
+  say "Restoring the backup of version $BACKUP_VERSION..."
+  if [ -f "$ENV_FILE" ]; then
+    cp "$ENV_FILE" "$ENV_FILE.before-restore" || die "cannot keep a copy of $ENV_FILE: nothing was changed"
+    chmod 600 "$ENV_FILE.before-restore"
+  fi
+  cp "$WORK_DIR/files/env" "$ENV_FILE.new" || die "cannot write $ENV_FILE: nothing was changed"
+  chmod 600 "$ENV_FILE.new"
+  NEW_FILE="$ENV_FILE.new"
+  mv -f "$ENV_FILE.new" "$ENV_FILE"
+  NEW_FILE=""
+  RESTORING="stopping the application"
+  need_readable
+  compose stop app || die "the application could not be stopped"
+  RESTORING="starting the database"
+  compose up --detach --wait --wait-timeout "$WAIT_SECONDS" db || die "the database did not start"
+  RESTORING="preparing the database"
+  prepare_database
+  RESTORING="loading the database"
+  compose exec -T db pg_restore -U postgres -d tejente --single-transaction --exit-on-error \
+    <"$WORK_DIR/files/database.dump" || die "the database could not be loaded"
+  RESTORING="copying the stored files"
+  compose run --rm --no-deps -T app sh -c 'find /data/vault -mindepth 1 -delete && tar -C /data/vault -xf -' \
+    <"$WORK_DIR/files/vault.tar" || die "the stored files could not be copied"
+  RESTORING="starting the services"
+  up --force-recreate
+  RESTORING=""
+  # what `rollback` would go back to belongs to what was replaced
+  rm -rf "${HOME_DIR:?}/previous"
+  rm -rf "${WORK_DIR:?}"
+  WORK_DIR=""
+  unlock
+  say "Restored. Tejente is running version $BACKUP_VERSION or later, with the data and the .env of the backup."
+  get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
+  say "Address: $FOUND (the one of the backup: change it with 'tejente config set TEJENTE_PUBLIC_URL' if this"
+  say "server answers to another)."
+  bucket_note "$ENV_FILE"
+}
+
+# ── update and rollback ─────────────────────────────────────────────────────────────────────────
+
+https_get() {
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "$@"
+}
+
+# fetch_release <version or empty> <directory or empty>: the files of a release into WORK_DIR, verified, and
+# TARGET set to its version
+fetch_release() {
+  TARGET="$1"
+  if [ -n "$2" ]; then
+    for name in $RELEASE_FILES SHA256SUMS; do
+      cp "$2/$name" "$WORK_DIR/$name" || die "$2/$name cannot be read: nothing was changed"
+    done
+  else
+    command -v curl >/dev/null 2>&1 || die "this server lacks 'curl'"
+    if [ -z "$TARGET" ]; then
+      latest="$(curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLI -o /dev/null -w '%{url_effective}' \
+        "$REPOSITORY/releases/latest")" || die "cannot ask $REPOSITORY for its latest release"
+      TARGET="${latest##*/releases/tag/}"
+      release_tag "$TARGET" || die "$REPOSITORY has no release"
+    fi
+    say "Downloading Tejente $TARGET"
+    for name in SHA256SUMS $RELEASE_FILES; do
+      https_get -o "$WORK_DIR/$name" "$REPOSITORY/releases/download/$TARGET/$name" ||
+        die "cannot download $name of $TARGET: nothing was changed"
+    done
+  fi
+  # as install.sh does: `sha256sum -c` skips a line it cannot parse and still succeeds
+  for name in $RELEASE_FILES; do
+    expected="$(awk -v file="$name" '
+      $2 == file { lines++; if (NF == 2 && length($1) == 64 && $1 !~ /[^0-9a-f]/) hash = $1 }
+      END { if (lines == 1) print hash }' "$WORK_DIR/SHA256SUMS")"
+    [ -n "$expected" ] || die "SHA256SUMS has no single valid checksum for $name: nothing was changed"
+    actual="$(sha256sum "$WORK_DIR/$name" | awk '{ print $1 }')"
+    [ "$actual" = "$expected" ] || die "$name does not match its checksum in SHA256SUMS: nothing was changed"
+  done
+  pinned="$(default_tag "$WORK_DIR/docker-compose.yml")"
+  release_tag "$pinned" || die "the docker-compose.yml is not that of a release: nothing was changed"
+  [ -n "$TARGET" ] || TARGET="$pinned"
+  [ "$TARGET" = "$pinned" ] || die "the files are of $pinned and not of $TARGET: nothing was changed"
+  sh -n "$WORK_DIR/tejente" || die "the new command cannot be read by sh: nothing was changed"
+}
+
+# put <source> <destination> <mode>: replaced in one step
+put() {
+  { cp "$1" "$2.new" && chmod "$3" "$2.new" && mv -f "$2.new" "$2"; } || die "cannot write $2"
+}
+
+# keep_previous <tag that runs> <value of TEJENTE_TAG that rollback must write> <backup>
+keep_previous() {
+  rm -rf "${HOME_DIR:?}/previous.new"
+  mkdir -m 700 "$HOME_DIR/previous.new" || die "cannot write in $HOME_DIR"
+  for name in $SERVER_FILES; do
+    cp "$HOME_DIR/$name" "$HOME_DIR/previous.new/$name" || die "cannot keep the previous files"
+  done
+  printf 'version=%s\npin=%s\nbackup=%s\n' "$1" "$2" "$3" >"$HOME_DIR/previous.new/version" ||
+    die "cannot keep the previous version"
+  rm -rf "${HOME_DIR:?}/previous"
+  mv "$HOME_DIR/previous.new" "$HOME_DIR/previous" || die "cannot keep the previous files"
+}
+
+update() {
+  wanted="" from=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --from)
+        [ $# -ge 2 ] || die "--from needs a directory"
+        from="$2"
+        shift
+        ;;
+      *)
+        { [ -z "$wanted" ] && release_tag "$1"; } || die "usage: tejente update [vX.Y.Z] [--from <directory>]"
+        wanted="$1"
+        ;;
+    esac
+    shift
+  done
+  validate
+  [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace"
+  lock
+  WORK_DIR="$(mktemp -d "$HOME_DIR/.update.XXXXXX")" || die "cannot write in $HOME_DIR"
+  release="$WORK_DIR"
+  fetch_release "$wanted" "$from"
+
+  configured_tag "$ENV_FILE" "$HOME_DIR/docker-compose.yml"
+  configured="$FOUND"
+  running_tag
+  running="${RUNNING:-$configured}"
+  for current in "$configured" "$running"; do
+    release_tag "$current" || die "this installation runs '$current', which is not a release: its order with $TARGET
+cannot be known, and nothing was changed. Set TEJENTE_TAG to the release it matches."
+    ! older "$TARGET" "$current" || die "$TARGET is older than $current, which this installation has: nothing was
+changed. To go back one version: 'sudo tejente rollback'; further, restore a backup on a clean installation."
+  done
+  if [ "$TARGET" = "$configured" ]; then
+    if [ "$running" = "$TARGET" ]; then
+      say "Tejente is already on $TARGET: nothing to update."
+    else
+      say "Tejente is set to $TARGET and runs $running: apply it with 'sudo tejente restart'."
+    fi
+    return 0
+  fi
+
+  # the new compose with this .env, and its image, before anything stops
+  COMPOSE_YML="$release/docker-compose.yml"
+  said_by_compose="$(compose_reads)" || die "with $TARGET: $said_by_compose. Nothing was changed."
+  COMPOSE_YML=""
+  get_value "$ENV_FILE" TEJENTE_IMAGE
+  say "Fetching $FOUND:$TARGET..."
+  docker pull "$FOUND:$TARGET" || die "cannot get the image of $TARGET: nothing was changed"
+
+  get_value "$ENV_FILE" TEJENTE_TAG
+  pin="$FOUND"
+  previous_pin="$running"
+  if [ -z "$pin" ] && [ "$(default_tag "$HOME_DIR/docker-compose.yml")" = "$running" ]; then previous_pin=""; fi
+
+  # a failure ends the command here, with the previous version put back by the cleanup. Not in an `||`, which
+  # would turn `set -e` off inside it.
+  make_backup "$HOME_DIR/backups"
+  backup_notes
+
+  say "Updating to $TARGET..."
+  keep_previous "$running" "$previous_pin" "$BACKUP"
+  # from here on the application is not put back with the old files: the new ones are started
+  APP_STOPPED="" DB_STARTED=""
+  for name in $SERVER_FILES; do put "$release/$name" "$HOME_DIR/$name" 644; done
+  mkdir -p "${COMMAND_FILE%/*}"
+  put "$release/tejente" "$COMMAND_FILE" 755
+  [ -z "$pin" ] || set_value "$ENV_FILE" TEJENTE_TAG "$TARGET"
+  if ! compose up --detach --wait --wait-timeout "$WAIT_SECONDS" --force-recreate; then
+    compose ps --all || true
+    die "$TARGET did not get healthy: see 'tejente logs'. To go back to $running: sudo tejente rollback
+(the data is kept; the backup made before the update is $BACKUP)."
+  fi
+  rm -rf "${WORK_DIR:?}"
+  WORK_DIR=""
+  unlock
+  say "Tejente is running $TARGET. 'sudo tejente rollback' goes back to $running."
+}
+
+rollback() {
+  [ $# -le 1 ] || die "usage: tejente rollback [vX.Y.Z]"
+  need_env
+  check_lines "$ENV_FILE"
+  [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace"
+  need_docker
+  lock
+  kept="$HOME_DIR/previous"
+  restore_needed="going further back needs a restore: install that version on a clean server
+(sh install.sh --version vX.Y.Z) and run 'sudo tejente restore <file>' with a backup made with it."
+  [ -f "$kept/version" ] || die "there is no previous version to go back to: $restore_needed"
+  get_value "$kept/version" version
+  previous="$FOUND"
+  get_value "$kept/version" pin
+  pin="$FOUND"
+  get_value "$kept/version" backup
+  saved="$FOUND"
+  [ -z "${1:-}" ] || [ "$1" = "$previous" ] ||
+    die "only the version before the last update ($previous) can be rolled back to: $restore_needed"
+  for name in $SERVER_FILES; do
+    [ -f "$kept/$name" ] || die "$kept/$name is missing: restore the backup $saved with 'sudo tejente restore'"
+  done
+
+  say "Going back to $previous (the data is kept)..."
+  for name in $SERVER_FILES; do put "$kept/$name" "$HOME_DIR/$name" 644; done
+  get_value "$ENV_FILE" TEJENTE_TAG
+  [ "$FOUND" = "$pin" ] || set_value "$ENV_FILE" TEJENTE_TAG "$pin"
+  need_readable
+  if ! compose up --detach --wait --wait-timeout "$WAIT_SECONDS" --force-recreate; then
+    compose ps --all || true
+    die "$previous did not get healthy: see 'tejente logs'. It may not run on the database of the newer version:
+restore the backup made before the update with 'sudo tejente restore $saved'."
+  fi
+  rm -rf "${kept:?}"
+  unlock
+  say "Tejente is running $previous."
+}
+
 help() {
   cat <<'HELP'
 tejente: configure and operate this installation of Tejente (run it with sudo)
@@ -826,6 +1342,10 @@ tejente: configure and operate this installation of Tejente (run it with sudo)
   tejente status                   state of the services
   tejente logs [-f] [app|db|caddy] the last lines of the log of a service (check them before sharing them)
   tejente admin <e-mail>           make an account that already exists an administrator of the instance
+  tejente backup [directory]       database, stored files and .env in one file (it holds the keys)
+  tejente restore [--yes] <file>   replace the data of this installation with that of a backup
+  tejente update [vX.Y.Z]          back up and move to a newer release (--from <directory> takes its files)
+  tejente rollback                 go back to the version before the last update, keeping the data
   tejente help
 HELP
 }
@@ -855,6 +1375,10 @@ case "$command" in
     ;;
   logs) logs "$@" ;;
   admin) admin "$@" ;;
+  backup) backup "$@" ;;
+  restore) restore "$@" ;;
+  update) update "$@" ;;
+  rollback) rollback "$@" ;;
   help | -h | --help) help ;;
   *)
     help >&2

@@ -153,6 +153,7 @@ check ".env is kept byte for byte" "$(cmp -s "$WORK/first.env" "$ENV_FILE" && ec
 check "the installed files are not replaced" \
   "$(cmp -s "$WORK/first.caddy" "$HOME_DIR/Caddyfile" && echo same || echo changed)" same
 contains "it says that it does not update" "$OUT" "does not update"
+contains "  and points to the command that does" "$OUT" "sudo tejente update"
 
 echo "== a second run on a server that is short of disk or memory"
 # the minimums are of a new installation: the one that is there took its share of the disk
