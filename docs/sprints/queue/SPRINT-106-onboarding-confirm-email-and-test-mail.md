@@ -90,6 +90,14 @@ is typed, and the system check sends a real mail instead of only reading the con
 - Settled while planning, not asked: without mail "Me" works without a code, since none can be sent; the e-mail
   is asked first so that the password is not kept between requests; the test mail goes to the instance account,
   once per start while it goes well; its failure warns and does not block.
+- Settled while implementing (details the sprint leaves open; none changes what it states):
+  - The two new use cases ask no permission, as those of the sign-in code: the web keeps them to who may create
+    networks (ON16), and no permission is added.
+  - The limits count the codes made. A request refused for being over them is told so and leaves the codes already
+    sent valid, as sending another one does (the sign-in code behaves so).
+  - The wrong codes of the onboarding do not count in the sign-in throttle (AUTH18): that is another door.
+  - The test mail goes to the instance account that runs the check; with several, to the one that ran it first.
+  - The page of the code gives the commands that remove the mail configuration (`config set ... --clear`).
 
 ## Preguntas abiertas
 

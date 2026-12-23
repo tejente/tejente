@@ -76,6 +76,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Languages |  | 059 |  |
 | Instance onboarding: language and system check | ON1–9 | 048, 059 | event_bus, knowledge, web |
 | Instance onboarding: first network and its administrator | ON10–18 | 032 | accounts, networks, web |
+| Instance onboarding: confirmed e-mail and test mail | ON37–39 | 112 | accounts, web |
 | Network onboarding: welcome and first invitations | ON19–27 | 032 | networks, web |
 | Network onboarding: name the agent, listen and see it connected | ON28–36 | 032 | web, accounts |
 | Entities | EN1–32 | 060 | knowledge, web |

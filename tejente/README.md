@@ -53,8 +53,9 @@ Nothing is read from a `.env` file by itself: you load it into the shell.
    belongs to a member, the application starts without giving the role and the log says so. (To promote an account that
    already registered and is in no network, without those variables, run against the running release:
    `bin/tejente rpc 'IO.inspect(TejenteWeb.Release.make_instance_admin("you@example.com"))'`.)
-5. **The first network, from the web**: signing in with that account opens `/setup`, which checks the installation,
-   creates the network and names its administrator. More networks are created in `/admin/networks`. From then on
+5. **The first network, from the web**: signing in with that account opens `/setup`, which checks the installation
+   (with mail configured it sends a test mail to that account), creates the network and names its administrator. With
+   mail configured, naming yourself asks for a code sent to that e-mail before the account is created. More networks are created in `/admin/networks`. From then on
    `/networks` lists a network to its members, and its admin manages areas and members from the "Administrar" menu.
    Each member creates their API keys inside the network (network menu → "Claves de API"); a key only
    works in that network. Keys created before network scoping have no network: revoke and recreate them.
@@ -132,7 +133,10 @@ everything, waits until it is healthy and prints the address. **Copy `TEJENTE_VA
 (`sudo grep '^TEJENTE_VAULT_KEY=' /opt/tejente/.env`): without it the stored documents cannot be read.
 
 Sign in at `https://your-domain/log-in` with the administrator account. That opens the onboarding, which checks
-the installation, creates the first network and names its administrator with **their everyday e-mail**.
+the installation, creates the first network and names its administrator with **their everyday e-mail**. With Resend
+configured, the check sends a test mail to the administrator account (look at its inbox), and "Me, with another
+account" first confirms your e-mail with a code. Without it the e-mail is not confirmed: check it, since it is what
+recovers the password.
 
 Running the installer or `tejente install` again never overwrites `.env`, and asks for no memory, disk or ports
 of a server that is already installed. The installer does not update an installation:

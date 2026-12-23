@@ -3647,3 +3647,28 @@ for a folder of a deleted network.
 - Whoever controls the server or the database can always do more than the app.
 - Existing members, administrators and open invitations are not changed. No migration.
 
+## ADR-112: The onboarding confirms the administrator's e-mail and sends a test mail
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-106)
+- **Context:** passwords of a network's people are recovered by mail (ADR-111). "Me, with another account" created
+  the account at once, so a mistyped e-mail, or mail that did not work, went unnoticed until the password was lost.
+  The system check only read whether mail was configured.
+
+### Decision
+
+- With mail configured, "Me" confirms the e-mail with a six-digit code before anything is created. The e-mail is
+  asked alone first, so no password is kept between requests. The server decides from its configuration whether a
+  code is needed. Without mail "Me" works as before and says the e-mail is not confirmed.
+- The codes have their own table (`accounts.email_codes`): `login_codes` needs an account to be verified, and a code
+  asked for one thing must not serve for the other. Same duration, attempts and limits as the sign-in code. The
+  limits count the codes made; a refused request is told so, since whoever asks is the instance account.
+- The system check sends a real mail to the account that runs it, once per start of the server while it goes well.
+  A failure warns and does not block, as missing mail.
+
+### Consequences
+
+- With mail configured but failing, "Me" cannot go on until the mail is corrected or its configuration removed and
+  the server restarted; nothing is lost (ON13).
+- Accepted by the provider is not received: no text promises it arrived.
+- One new table, expand only; going back leaves it unused.
