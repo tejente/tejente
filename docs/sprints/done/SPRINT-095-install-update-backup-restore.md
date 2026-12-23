@@ -2,7 +2,7 @@
 id: SPRINT-095
 title: tejente update, rollback, backup and restore
 slug: install-update-backup-restore
-status: running
+status: done
 priority: 33
 created_at: 2026-12-22
 depends_on: [SPRINT-094]
@@ -131,3 +131,5 @@ And the recovery test of `tejente/deploy/`.
   copy or `previous.new` stays after a signal; interrupted while the new version starts, it runs `up --detach`.
   `shellcheck -x`: clean. `tejente_test.sh`: 544 ok, `install_test.sh`: 107 ok (dash and busybox sh, the latter
   with the local wrapper). `recovery_e2e.sh`: all checks passed. The single-server steps were not run.
+- PR: https://github.com/tejente/tejente/pull/46
+- End: 2026-12-23T13:41:02+01:00
