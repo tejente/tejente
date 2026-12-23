@@ -59,6 +59,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Image deployment | IMG1–5 | 051 |  |
 | Server installation with Docker Compose | INS1–5 (checked by `deploy/smoke.sh`, not by ExUnit) | 106 |  |
 | Installer and `tejente` command | INS8–12 (checked by `deploy/tejente_test.sh`, `deploy/install_test.sh` and `deploy/install_e2e.sh`) | 109 |  |
+| Backup, restore, update and rollback | INS13–17 (checked by `deploy/tejente_test.sh` and `deploy/recovery_e2e.sh`) | 110 |  |
 | Release files and multi-architecture image | INS6–7, IMG1–2 (checked by `deploy/*_test.sh`, `deploy/smoke.sh` and `image.yml`) | 107 |  |
 | AI metering and budgets | AI1–9 | 048 | knowledge, web |
 | Map as a graph | F8a, MG1–12 | 071 | knowledge, web |

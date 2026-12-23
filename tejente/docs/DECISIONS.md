@@ -3572,3 +3572,36 @@ for a folder of a deleted network.
 - Updating, rolling back, backup and restore are not in the command yet.
 - The one line needs the repository and the image public.
 
+## ADR-110: Updating makes a backup first, and a backup rebuilds an installation
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+- **Context:** ADR-109 left updating, rolling back, backup and restore out of the command. The data is in PostgreSQL
+  and in the `vault` volume, readable only with the keys of `.env`; the role `tejente_app` is in no dump, and the
+  password of the database is fixed when its volume is created.
+
+### Decision
+
+- **A backup is one tar** of `pg_dump -Fc`, the vault, `.env`, a manifest with the version of the running image and
+  their checksums. Not encrypted: it holds the keys that would open it, and says so.
+- **The application is stopped while it is copied.** The vault is written before the row but shredded inside the
+  transaction of a retirement, so no order of copying a live system keeps every row with its file.
+- **Restore checks the file whole first,** then replaces `.env`, sets the password of `postgres` to the restored one,
+  creates the role, loads the dump into a new database in one transaction and fills the vault. It refuses a version
+  that would be older than the backup's: migrations only go forward. Versions that are not releases must be equal.
+- **Update** verifies the files of the release as the installer does, fetches the image, backs up and only then
+  switches. A downgrade and a tag that is not a release are refused.
+- **Rollback is one step,** with the files and version that `update` kept, keeping the data, because a release only
+  expands the schema. It keeps the newer command, which `update` had installed: an older one might not know how to
+  restore. Further back is a restore on a clean installation of that version.
+- **Tests:** the docker stand-in of ADR-109 for the refusals and failures, and `deploy/recovery_e2e.sh` for the
+  recovery, on a server of its own with the models replaced by a stand-in inside the running application.
+
+### Consequences
+
+- A backup and an update have downtime, which grows with the data.
+- A backup needs about twice the size of the data free on the disk.
+- With the vault on S3 the bucket is not copied: its backup is the provider's matter.
+- An update that skips several releases may leave a previous version that does not run on the new schema; the backup
+  is then the way back.
+- Scheduled backups, rotation and external destinations are not here.
