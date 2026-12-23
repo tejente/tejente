@@ -81,6 +81,7 @@ case "$1" in
       exec)
         case " $* " in
           *" pg_dump "*)
+            [ ! -f "$state/stall_dump" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
             printf 'PGDMP of the stand-in\n'
             exit "$(get dump_status 0)"
             ;;

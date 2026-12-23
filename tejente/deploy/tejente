@@ -1051,7 +1051,7 @@ restore_stopped() {
   cat >&2 <<STOPPED
 
 tejente: the restore stopped while $RESTORING. This installation is now partly replaced and the application is
-stopped: do not start it. Its .env is that of the backup, and the one it had is in $ENV_FILE.before-restore.
+stopped: do not start it. Its .env is that of the backup; one it had before is in $ENV_FILE.before-restore.
 Correct what failed (see 'tejente logs db', and the free space with df -h) and run the same restore again: it
 starts over from the file.
 STOPPED
@@ -1112,7 +1112,8 @@ restore() {
   confirm_restore "$assumed"
 
   say "Restoring the backup of version $BACKUP_VERSION..."
-  if [ -f "$ENV_FILE" ]; then
+  # not when it is already that of the backup: a second run would lose the one the installation had
+  if [ -f "$ENV_FILE" ] && ! cmp -s "$ENV_FILE" "$WORK_DIR/files/env"; then
     cp "$ENV_FILE" "$ENV_FILE.before-restore" || die "cannot keep a copy of $ENV_FILE: nothing was changed"
     chmod 600 "$ENV_FILE.before-restore"
   fi
@@ -1142,7 +1143,7 @@ restore() {
   rm -rf "${WORK_DIR:?}"
   WORK_DIR=""
   unlock
-  say "Restored. Tejente is running version $BACKUP_VERSION or later, with the data and the .env of the backup."
+  say "Restored. Tejente is running $target with the data and the .env of the backup."
   get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
   say "Address: $FOUND (the one of the backup: change it with 'tejente config set TEJENTE_PUBLIC_URL' if this"
   say "server answers to another)."

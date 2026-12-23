@@ -624,6 +624,22 @@ run -- backup
 check "backup of a stopped installation" "$STATUS" 0
 check "  leaves the application stopped" "$(app_state)" stopped
 
+# Ctrl-C reaches the whole process group, as here: the copy in progress dies and the command cleans up
+installed
+: >"$WORK/stall_dump"
+rm -f "${WORK:?}/holding"
+env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" "$(command -v setsid)" "$SHELL_UNDER_TEST" \
+  "$DEPLOY_DIR/tejente" backup >>"$ALL_OUTPUT" 2>&1 &
+interrupted=$!
+for _ in $(seq 100); do [ -s "$WORK/holding" ] && break; sleep 0.1; done
+kill -TERM -- "-$interrupted" 2>/dev/null || true
+STATUS=0
+wait "$interrupted" || STATUS=$?
+rm -f "${WORK:?}/stall_dump"
+check "an interrupted backup fails" "$([ "$STATUS" != 0 ] && echo failed)" failed
+check "  leaving no file behind" "$(find "$HOME_DIR/backups" -mindepth 1 | wc -l)" 0
+check "  and the application running" "$(app_state)" running
+
 installed
 printf "TEJENTE_VAULT_BACKEND=s3\n" >>"$ENV_FILE"
 run -- backup
@@ -661,6 +677,11 @@ check "  the application stops first and starts at the end" \
 contains "  it says the bucket is not in the backup" "$OUT" "bucket is NOT in this backup"
 lacks "  no password in the arguments of a program" "$(cat "$WORK/argv")" "$(secret_of POSTGRES_PASSWORD)"
 lacks "  nor in the output" "$OUT" "$(secret_of POSTGRES_PASSWORD)"
+check "  the .env it had is kept" "$(cmp -s "$WORK/own.env" "$ENV_FILE.before-restore" && echo same)" same
+check "  readable only by its owner" "$(stat -c %a "$ENV_FILE.before-restore")" 600
+run -- restore --yes "$WORK/good.tar"
+check "  and a second run does not overwrite it with the backup's" \
+  "$(cmp -s "$WORK/own.env" "$ENV_FILE.before-restore" && echo same)" same
 
 installed
 STATUS=0
