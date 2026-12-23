@@ -30,7 +30,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | subscribe and list_areas | SU1–6 | 012 | knowledge |
 | explore | EX1–5 | 014, 029, 038 | knowledge |
 | Review queue | RQ1–4 | 025 | knowledge, web |
-| ingest | IN1–8, IN13–18, IN21–22 (IN19–20 under Evidence) | 015, 026, 028, 098, 099, 101 | knowledge, web |
+| ingest | IN1–8, IN13–18, IN21–23 (IN19–20 under Evidence) | 015, 026, 028, 098, 099, 101 | knowledge, web |
 | Embeddings | EM1–2 | 019, 027 | knowledge |
 | Visibility on writes | VI1 | 025 | knowledge |
 | Concurrency | CC1–3 | 017, 023 | knowledge |

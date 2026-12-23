@@ -443,6 +443,48 @@ defmodule Tejente.Knowledge.IngestTest do
       assert OMap.size(db(w).imports) == 0
     end
 
+    test "IN23 pre_extracted with extract: false or a draft is rejected and writes nothing" do
+      w = world()
+      line = "Flat roofs use EPDM."
+      claim = %{text: line, excerpt: line, excerpt_fingerprint: TargetKind.fingerprint(line)}
+
+      {:ok, %{document_id: id}} =
+        Tejente.Knowledge.Documents.Application.Deposit.run(w.d, "marta", %{
+          request_id: Tejente.Knowledge.Test.Fixture.req(),
+          area: "projects",
+          title: "Report",
+          file: file(@doc_text)
+        })
+
+      written = fn ->
+        {w.d.documents.list(w.d.scope, %{}), w.d.claims.list(w.d.scope, %{}),
+         w.d.imports.runnable(w.d.scope), w.d.events.read(w.d.scope, %{}), db(w).imports}
+      end
+
+      before = written.()
+
+      for fields <- [%{extract: false}, %{document_state: :draft}],
+          source <- [
+            %{source: %{location: "drive://q.txt", file: file(@doc_text)}},
+            %{source: %{location: "local://notes"}},
+            %{source: %{location: "drive://p.pdf", file: file(@doc_text, "p.pdf")}},
+            # custody already keeps it: only a draft gets this far
+            if(fields[:document_state], do: %{document_id: id}, else: %{source: %{location: "x"}})
+          ] do
+        cmd =
+          %{area: "projects", mode: :pre_extracted, claims: [claim]}
+          |> Map.merge(fields)
+          |> Map.merge(source)
+
+        assert %{status: :rejected, violations: [%{code: :pre_extracted_not_kept} = v]} =
+                 ingest(w, "marta", cmd)
+
+        assert v.message =~ "remove"
+      end
+
+      assert written.() == before
+    end
+
     test "IN8 validates context ids, official sources and links" do
       w = world()
 

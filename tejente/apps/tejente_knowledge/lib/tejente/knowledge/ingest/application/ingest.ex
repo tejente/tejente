@@ -352,6 +352,14 @@ defmodule Tejente.Knowledge.Ingest.Application.Ingest do
       not custody_only?(cmd) ->
         []
 
+      # IN23: nothing is kept of a pre_extracted call, so there is nothing to only keep
+      cmd[:mode] == :pre_extracted ->
+        [
+          {:pre_extracted_not_kept,
+           "Mode pre_extracted proposes your claims and keeps no file: to propose them remove " <>
+             "extract: false and documentState draft; to only keep the file remove mode and claims"}
+        ]
+
       !file ->
         [{:file_required, "Keeping a document in the vault needs the file"}]
 
