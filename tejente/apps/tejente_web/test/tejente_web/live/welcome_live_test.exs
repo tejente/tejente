@@ -102,6 +102,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
       end
 
       assert {:ok, _, _} = live(conn, "/n/estudio/decide?tipo=propuestas")
+      assert {:ok, _, _} = live(conn, "/n/estudio?tipo=propuestas")
     end
 
     test "ON20 a member who is not an administrator is not sent, and cannot open it" do

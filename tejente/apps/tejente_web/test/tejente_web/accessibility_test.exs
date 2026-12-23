@@ -59,6 +59,13 @@ defmodule TejenteWeb.AccessibilityTest do
     refute @css =~ "position: fixed; bottom: 0"
   end
 
+  test "UX5 on a phone the word Language leaves the sight, not the name of the button" do
+    [rule] = Regex.run(~r/\.cj-langdrop \.cj-net-label \{[^}]*\}/, @css)
+    refute rule =~ "display: none"
+    assert rule =~ "position: absolute"
+    assert rule =~ "clip: rect(0, 0, 0, 0)"
+  end
+
   test "WB16 a network screen has a viewport, landmarks, one h1 and a labelled way to the menu",
        %{
          conn: conn

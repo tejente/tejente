@@ -86,6 +86,7 @@ html { background: var(--cj-page); }
 .cj-netname:hover { background: var(--cj-page); }
 .cj-net-label { font-size: 11px; color: var(--cj-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .cj-net-name { font-size: 15px; font-weight: 700; }
+/* the links of the header outside a network (Layouts.access) */
 .cj-nav { display: flex; flex-wrap: wrap; flex: 1; padding: 0; }
 .cj-header > .cj-nav { padding: 0; }
 .cj-nav a { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 18px 22px; text-decoration: none; color: var(--cj-ink); border-left: 1px solid var(--cj-ink); }
@@ -196,7 +197,8 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
   .cj-net .cj-header > .cj-netname { order: 1; flex: 1 0 50%; min-width: 0; border-right: 0; border-top: 1px solid var(--cj-ink); overflow-wrap: anywhere; }
   .cj-net .cj-header > .cj-section { order: 2; flex: 1 0 50%; border-top: 1px solid var(--cj-ink); justify-content: flex-end; }
   .cj-net .cj-header > .cj-menu-btn { border-right: 0; margin-right: auto; }
-  .cj-net .cj-header > .cj-langdrop .cj-net-label { display: none; }
+  /* out of sight as .cj-sr-only, so the button is still named "Language" */
+  .cj-net .cj-header > .cj-langdrop .cj-net-label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
   .cj-lang-menu { top: 50px; }
   .cj-account-name { display: none; }
   .cj-main { padding: 20px 12px; gap: 18px; }

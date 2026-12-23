@@ -12,13 +12,17 @@ defmodule TejenteWeb.MenuLive do
 
   @day 86_400
 
-  # ON19: the address of a network gives way to its onboarding while its admin has not ended it
+  # ON19: the address of a network, and only it, gives way to its onboarding while its admin has not ended it
   @impl true
-  def mount(%{"network" => network}, _session, socket) do
+  def mount(%{"network" => network} = params, _session, socket) when map_size(params) == 1 do
     if NetworkWelcome.pending?(socket.assigns),
       do: {:ok, push_navigate(socket, to: ~p"/n/#{network}/welcome")},
-      else: {:ok, socket |> assign(menu_assigns(socket)) |> load()}
+      else: mounted(socket)
   end
+
+  def mount(_params, _session, socket), do: mounted(socket)
+
+  defp mounted(socket), do: {:ok, socket |> assign(menu_assigns(socket)) |> load()}
 
   defp menu_assigns(socket) do
     [

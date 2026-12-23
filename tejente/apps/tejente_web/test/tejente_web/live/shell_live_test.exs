@@ -338,6 +338,8 @@ defmodule TejenteWeb.ShellLiveTest do
     McpHelpers.add_member("nueva", user, "rosa", [], true)
 
     assert {:error, {:live_redirect, %{to: "/n/nueva/welcome"}}} = live(conn, "/n/nueva")
+    # only the address itself: with a query it stays, as ON19 says
+    assert {:ok, _, _} = live(conn, "/n/nueva?tipo=propuestas")
   end
 
   test "UX3 Explorar has no row of other sections, and keeps the list of every claim", %{
