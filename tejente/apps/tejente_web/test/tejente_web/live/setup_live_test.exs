@@ -249,7 +249,9 @@ defmodule TejenteWeb.SetupLiveTest do
     assert row(view, "mail") =~ "Configurado."
   end
 
-  test "ON7 Check again repeats the checks, and Continue leads to the networks", %{conn: conn} do
+  test "ON7 Check again repeats the checks, and Continue leads to the first network", %{
+    conn: conn
+  } do
     view = setup_page(conn, llm: :rejected_key)
     assert disabled?(view)
 
@@ -259,15 +261,17 @@ defmodule TejenteWeb.SetupLiveTest do
     assert status(view, "ai") == "ok"
 
     view |> element(@continue) |> render_click()
-    assert_redirect(view, "/admin/networks")
+    assert has_element?(view, "#setup-network")
   end
 
-  test "ON3 a network created meanwhile ends the onboarding", %{conn: conn} do
+  test "ON3 a network set up meanwhile ends the onboarding", %{conn: conn} do
     view = setup_page(conn)
     McpHelpers.create_network("estudio")
+    McpHelpers.add_member("estudio", create_user(), "ana")
 
     view |> element("#setup-recheck") |> render_click()
-    assert_redirect(view, "/admin/networks")
+    assert_redirect(view, "/setup")
+    assert {:error, {:live_redirect, %{to: "/admin/networks"}}} = live(conn, "/setup")
   end
 
   test "ON8 neither the page nor the log holds the key", %{conn: conn} do

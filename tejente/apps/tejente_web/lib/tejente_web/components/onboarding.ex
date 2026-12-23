@@ -6,7 +6,7 @@ defmodule TejenteWeb.Onboarding do
   """
   use TejenteWeb, :html
 
-  alias TejenteWeb.Locale
+  alias TejenteWeb.{Cajetin, Locale}
 
   @steps 3
 
@@ -36,11 +36,11 @@ defmodule TejenteWeb.Onboarding do
     """
   end
 
-  @doc "The page of one step (1 to 3)."
+  @doc "The page of one step (1 to 3), or the page once it is over (4), which has no language selector."
   attr :flash, :map, required: true
   attr :step, :integer, required: true
   attr :email, :string, default: nil
-  attr :return_to, :string, required: true
+  attr :return_to, :string, default: nil
   slot :inner_block, required: true
 
   def shell(assigns) do
@@ -74,16 +74,176 @@ defmodule TejenteWeb.Onboarding do
           </aside>
           <div class="cj-split-main">
             <div class="cj-onboarding-top">
-              <span class="cj-label">
-                {gettext("Step %{step} of %{total}", step: @step, total: @total)}
-              </span>
-              <.language_picker return_to={@return_to} />
+              <span class="cj-label">{position(@step, @total)}</span>
+              <.language_picker :if={@return_to} return_to={@return_to} />
             </div>
             {render_slot(@inner_block)}
           </div>
         </div>
       </main>
     </div>
+    """
+  end
+
+  @doc """
+  Step 3 (ON14): who will administer the network, with the form of each way. The choice only shows its form
+  (CSS), so it works on the page of the LiveView and on the one of a refused request alike.
+  """
+  attr :network, :map, required: true
+  attr :who, :string, default: "me", values: ["me", "other"]
+  attr :values, :map, default: %{}
+  attr :errors, :map, default: %{}
+  attr :notice, :string, default: nil
+
+  def administrator(assigns) do
+    ~H"""
+    <div>
+      <h1 class="cj-page-title">
+        {gettext("Who will administer %{network}?", network: @network.name)}
+      </h1>
+      <p class="cj-page-intro">
+        {gettext(
+          "The network needs its own account, with an e-mail other than the instance one. So whoever manages the server does not see what is inside."
+        )}
+      </p>
+    </div>
+    <Cajetin.notice :if={@notice} kind={:error}>! {@notice}</Cajetin.notice>
+    <div class="cj-who">
+      <fieldset class="cj-who-options">
+        <legend class="cj-sr-only">{gettext("Who administers the network")}</legend>
+        <label class="cj-choice">
+          <input type="radio" id="who-me" name="who-choice" checked={@who == "me"} />
+          <span>
+            <strong>{gettext("Me, with another account")}</strong>
+            <small>{gettext("You create it now and enter the network.")}</small>
+          </span>
+        </label>
+        <label class="cj-choice">
+          <input type="radio" id="who-other" name="who-choice" checked={@who == "other"} />
+          <span>
+            <strong>{gettext("Someone else")}</strong>
+            <small>{gettext("They receive an invitation and create their account.")}</small>
+          </span>
+        </label>
+      </fieldset>
+
+      <.who_form id="setup-own" who="me">
+        <% mine = if @who == "me", do: {@values, @errors}, else: {%{}, %{}} %>
+        <% {values, errors} = mine %>
+        <Cajetin.field
+          id="own-name"
+          name="admin[name]"
+          label={gettext("Your name")}
+          value={values["name"]}
+          error={errors[:name]}
+          autocomplete="name"
+          maxlength="60"
+          required
+        />
+        <Cajetin.field
+          id="own-email"
+          name="admin[email]"
+          type="email"
+          label={gettext("Your work e-mail")}
+          value={values["email"]}
+          error={errors[:email]}
+          autocomplete="off"
+          required
+        />
+        <div>
+          <Cajetin.field
+            id="own-password"
+            name="admin[password]"
+            type="password"
+            label={gettext("Password")}
+            placeholder={gettext("Choose a password")}
+            error={errors[:password]}
+            autocomplete="new-password"
+            required
+          />
+          <p class="cj-hint cj-muted">{gettext("12 characters or more.")}</p>
+        </div>
+        <div>
+          <label class="cj-terms">
+            <input
+              id="own-terms"
+              type="checkbox"
+              name="admin[terms]"
+              value="true"
+              aria-invalid={errors[:terms] && "true"}
+              aria-describedby={errors[:terms] && "own-terms-error"}
+              required
+            />
+            <Cajetin.sentence text={
+              gettext("I accept the %{terms} and the %{privacy}.",
+                terms: "%{terms}",
+                privacy: "%{privacy}"
+              )
+            }>
+              <:part name="terms">
+                <.link href={~p"/legal/terms"} target="_blank">{gettext("terms of use")}</.link>
+              </:part>
+              <:part name="privacy">
+                <.link href={~p"/legal/privacy"} target="_blank">{gettext("privacy policy")}</.link>
+              </:part>
+            </Cajetin.sentence>
+          </label>
+          <div :if={errors[:terms]} id="own-terms-error" class="cj-notice cj-error" role="alert">
+            ! {errors[:terms]}
+          </div>
+        </div>
+        <div class="cj-actions">
+          <Cajetin.button type="submit">
+            {gettext("Create the account and enter the network")}
+          </Cajetin.button>
+        </div>
+        <p class="cj-small">
+          {gettext("The instance session will be closed and you will enter with the new account.")}
+        </p>
+      </.who_form>
+
+      <.who_form id="setup-other" who="other">
+        <% theirs = if @who == "other", do: {@values, @errors}, else: {%{}, %{}} %>
+        <% {values, errors} = theirs %>
+        <Cajetin.field
+          id="other-name"
+          name="admin[name]"
+          label={gettext("Their name")}
+          value={values["name"]}
+          error={errors[:name]}
+          autocomplete="off"
+          maxlength="60"
+          required
+        />
+        <Cajetin.field
+          id="other-email"
+          name="admin[email]"
+          type="email"
+          label={gettext("Their e-mail")}
+          value={values["email"]}
+          error={errors[:email]}
+          autocomplete="off"
+          required
+        />
+        <div class="cj-actions">
+          <Cajetin.button type="submit">{gettext("Create invitation")}</Cajetin.button>
+        </div>
+      </.who_form>
+    </div>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :who, :string, required: true
+  slot :inner_block, required: true
+
+  defp who_form(assigns) do
+    ~H"""
+    <form id={@id} class="cj-who-form" action={~p"/setup/administrator"} method="post">
+      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+      <input type="hidden" name="who" value={@who} />
+      {render_slot(@inner_block)}
+    </form>
     """
   end
 
@@ -119,6 +279,9 @@ defmodule TejenteWeb.Onboarding do
       gettext("Create the first network"),
       gettext("Name its administrator")
     ]
+
+  defp position(step, total) when step > total, do: gettext("Installation finished")
+  defp position(step, total), do: gettext("Step %{step} of %{total}", step: step, total: total)
 
   defp state(number, step) when number < step, do: "done"
   defp state(step, step), do: "now"

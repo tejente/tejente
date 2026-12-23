@@ -42,7 +42,9 @@ defmodule Tejente.Accounts.Users.Application.UserUseCasesTest do
   end
 
   describe "RegisterUser.check (ON15)" do
-    test "ON15 says what registering would refuse in the values, and writes nothing", %{deps: deps} do
+    test "ON15 says what registering would refuse in the values, and writes nothing", %{
+      deps: deps
+    } do
       assert :ok = RegisterUser.check(%{email: " Ana@Example.com ", password: "a long password"})
       assert :ok = RegisterUser.check(%{email: "ana@example.com"})
 

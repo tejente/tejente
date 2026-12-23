@@ -56,6 +56,8 @@ defmodule TejenteWeb.Router do
     delete "/log-out", UserSessionController, :delete
     # ON1: the language selector of the sign-in and the onboarding
     post "/language", LanguageController, :update
+    # ON15, ON18: the first administrator; a plain request, since it may sign another account in
+    post "/setup/administrator", SetupController, :create
     get "/legal/terms", LegalController, :terms
     get "/legal/privacy", LegalController, :privacy
     get "/change-password", PasswordChangeController, :new

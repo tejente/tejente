@@ -357,6 +357,21 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-check-body { min-width: 0; overflow-wrap: anywhere; }
 .cj-check-body > strong, .cj-check-body > span { display: block; }
 .cj-check-command { display: block; margin-top: 8px; padding: 8px 10px; background: var(--cj-page); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+/* Onboarding steps 2 and 3: the address with its prefix, who administers and the link to copy. */
+.cj-onboarding-form, .cj-who, .cj-who-form { display: flex; flex-direction: column; gap: 16px; }
+.cj-who input:not([type="radio"]):not([type="checkbox"]), .cj-onboarding-form input { width: 100%; box-sizing: border-box; }
+.cj-address { display: flex; flex-wrap: wrap; border: 1px solid var(--cj-ink); }
+.cj-address-prefix { display: flex; align-items: center; min-height: 46px; padding: 0 12px; background: var(--cj-page); color: var(--cj-muted); overflow-wrap: anywhere; }
+.cj-field .cj-address input { flex: 1 1 160px; width: auto; min-width: 0; min-height: 46px; border: 0; border-left: 1px solid var(--cj-ink); }
+.cj-who-options { display: flex; flex-wrap: wrap; gap: 10px; border: 0; margin: 0; padding: 0; }
+.cj-who-options .cj-choice { flex: 1 1 220px; border-left-width: 1px; border-left-color: var(--cj-ink); }
+.cj-who-options .cj-choice:has(input:checked) { background: #e0f4f2; }
+/* the choice shows its form without a request: the same page serves the LiveView and a refused form */
+.cj-who:has(#who-me:checked) > #setup-other, .cj-who:has(#who-other:checked) > #setup-own { display: none; }
+.cj-terms { display: flex; gap: 10px; align-items: flex-start; min-height: 24px; }
+.cj-terms input { margin-top: 3px; accent-color: var(--cj-action); }
+.cj-copy { display: flex; flex-wrap: wrap; border: 2px solid var(--cj-ink); }
+.cj-copy code { flex: 1 1 260px; min-width: 0; padding: 14px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; overflow-wrap: anywhere; }
 /* Cases (SPRINT-063): the list and the diagram of the phases. */
 .cj-case-list { list-style: none; margin: 0; padding: 0; }
 .cj-case-list p { margin: 0; }

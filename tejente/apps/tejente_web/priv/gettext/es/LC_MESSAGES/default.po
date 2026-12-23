@@ -43,6 +43,7 @@ msgid "6-digit code"
 msgstr "Código de 6 cifras"
 
 #: lib/tejente_web/controllers/user_registration_controller.ex
+#: lib/tejente_web/setup/administrator.ex
 #, elixir-autogen, elixir-format
 msgid "Accept the terms of use and the privacy policy to create the account."
 msgstr "Acepta las condiciones de uso y la política de privacidad para crear la cuenta."
@@ -52,11 +53,13 @@ msgstr "Acepta las condiciones de uso y la política de privacidad para crear la
 msgid "Account"
 msgstr "Cuenta"
 
+#: lib/tejente_web/controllers/setup_controller.ex
 #: lib/tejente_web/controllers/user_registration_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Account created."
 msgstr "Cuenta creada."
 
+#: lib/tejente_web/controllers/setup_controller.ex
 #: lib/tejente_web/controllers/user_registration_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Account created. Wait a few minutes and sign in with your e-mail and password."
@@ -188,6 +191,7 @@ msgstr "Continuar"
 
 #: lib/tejente_web/accounts_admin_html.ex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#: lib/tejente_web/controllers/setup_html.ex
 #: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -393,6 +397,7 @@ msgstr "Solo este navegador"
 msgid "Only whoever administers the instance can reset this person's password: they are also in other networks."
 msgstr "Solo quien administra la instancia puede restablecer la contraseña de esta persona: también está en otras redes."
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -944,6 +949,7 @@ msgstr "Tu contraseña"
 msgid "and the"
 msgstr "y la"
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
 msgid "privacy policy"
@@ -954,6 +960,7 @@ msgstr "política de privacidad"
 msgid "single use"
 msgstr "un solo uso"
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
 msgid "terms of use"
@@ -2072,6 +2079,7 @@ msgid "Author and area"
 msgstr "Autor y área"
 
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/setup_live.ex
 #: lib/tejente_web/live/work_form_live.ex
 #, elixir-autogen, elixir-format
 msgid "Back"
@@ -5907,6 +5915,7 @@ msgid "Create and pause networks. This screen does not read claims: administrati
 msgstr "Crea y pausa redes. Esta pantalla no lee fichas: la administración no pertenece a ninguna red."
 
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "Create network"
 msgstr "Crear red"
@@ -6095,6 +6104,7 @@ msgstr "Instancia · sonda de embeddings"
 msgid "Invitation created for %{email}: they had no account, they will create one when opening the link."
 msgstr "Invitación creada para %{email}: no tenía cuenta, la creará al abrir el enlace."
 
+#: lib/tejente_web/controllers/setup_html.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #, elixir-autogen, elixir-format
 msgid "Invitation for %{email}"
@@ -7199,6 +7209,7 @@ msgstr[0] "%{count} trabajo"
 msgstr[1] "%{count} trabajos"
 
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "Address"
 msgstr "Dirección"
@@ -9730,6 +9741,7 @@ msgid "Correct it on the server and check again. You will not lose anything."
 msgstr "Corrígelo en el servidor y vuelve a comprobar. No perderás nada."
 
 #: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "Create the first network"
 msgstr "Crear la primera red"
@@ -9770,6 +9782,8 @@ msgid "Mail"
 msgstr "Correo"
 
 #: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "Name its administrator"
 msgstr "Nombrar a su administrador"
@@ -9970,3 +9984,204 @@ msgstr "Esta cuenta tiene un rol en la plataforma, así que no puede ser miembro
 #, elixir-autogen, elixir-format
 msgid "that account has a role on the platform, so it cannot be a member of a network: whoever needs both uses two accounts."
 msgstr "esa cuenta tiene un rol en la plataforma, así que no puede ser miembro de una red: quien necesite ambas cosas usa dos cuentas."
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "%{email} already has an account. Use another e-mail, or choose “Someone else” to invite it."
+msgstr "%{email} ya tiene una cuenta. Usa otro correo, o elige «Otra persona» para invitarla."
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "%{email} is an account with permissions on the whole instance: it cannot be a member of a network. Use another e-mail."
+msgstr "%{email} es una cuenta con permisos sobre toda la instancia: no puede ser miembro de una red. Usa otro correo."
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} now has someone to administer it"
+msgstr "%{network} ya tiene quien la administre"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "12 characters or more."
+msgstr "12 caracteres o más."
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "A network gathers what a team or a company knows. You can create more later."
+msgstr "Una red reúne lo que sabe un equipo o una empresa. Después podrás crear más."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Choose a password"
+msgstr "Elige una contraseña"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Create invitation"
+msgstr "Crear invitación"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Create the account and enter the network"
+msgstr "Crear cuenta y entrar en la red"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create your first network"
+msgstr "Crea tu primera red"
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "Go to network management"
+msgstr "Ir a la gestión de redes"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "I accept the %{terms} and the %{privacy}."
+msgstr "Acepto las %{terms} y la %{privacy}."
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Installation finished"
+msgstr "Instalación terminada"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "It comes from the name. The name can be changed later; the address cannot."
+msgstr "Sale del nombre. El nombre se puede cambiar más adelante; la dirección, no."
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "It works once and expires in 7 days. It will not be shown again."
+msgstr "Sirve una vez y caduca en 7 días. No se volverá a mostrar."
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured: send this link to %{name} yourself."
+msgstr "El correo no está configurado: envía tú este enlace a %{name}."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Me, with another account"
+msgstr "Yo, con otra cuenta"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Network name"
+msgstr "Nombre de la red"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Someone else"
+msgstr "Otra persona"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "That address is already taken. A deleted network keeps its address too. Choose another one."
+msgstr "Esa dirección ya está en uso. Una red eliminada también conserva la suya. Elige otra."
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The account %{email} was created, but it could not join the network. Choose “Someone else” and invite that address: then sign in with the password you chose."
+msgstr "La cuenta %{email} se ha creado, pero no ha podido entrar en la red. Elige «Otra persona» e invita ese correo: después entra con la contraseña que has elegido."
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail could not be sent: send this link to %{name} yourself."
+msgstr "No se ha podido enviar el correo: envía tú este enlace a %{name}."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The instance session will be closed and you will enter with the new account."
+msgstr "Se cerrará la sesión de instancia y entrarás con la cuenta nueva."
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The network already has an administrator or an invitation."
+msgstr "La red ya tiene administrador o una invitación."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The network needs its own account, with an e-mail other than the instance one. So whoever manages the server does not see what is inside."
+msgstr "La red necesita su propia cuenta, con un correo distinto del de instancia. Así, quien gestiona el servidor no ve lo que hay dentro."
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "The password needs 12 to 72 characters."
+msgstr "La contraseña necesita entre 12 y 72 caracteres."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Their e-mail"
+msgstr "Su correo"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Their name"
+msgstr "Su nombre"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "They receive an invitation and create their account."
+msgstr "Recibe una invitación y crea su cuenta."
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "We have e-mailed the invitation to %{email}."
+msgstr "Hemos enviado la invitación a %{email}."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Who administers the network"
+msgstr "Quién administra la red"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Who will administer %{network}?"
+msgstr "¿Quién administrará %{network}?"
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write a name of up to %{count} characters."
+msgstr "Escribe un nombre de hasta %{count} caracteres."
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "Write a name of up to 60 characters, without “@”."
+msgstr "Escribe un nombre de hasta 60 caracteres, sin «@»."
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "Write a valid e-mail."
+msgstr "Escribe un correo válido."
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write up to 63 lower case letters, numbers and hyphens, starting with a letter or a number."
+msgstr "Escribe hasta 63 letras minúsculas, números y guiones, empezando por una letra o un número."
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "You are not allowed to access this page."
+msgstr "No tienes permiso para acceder a esta página."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "You create it now and enter the network."
+msgstr "La creas ahora y entras en la red."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Your name"
+msgstr "Tu nombre"
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "Your part ends here. %{name} will see the network's first steps when they accept."
+msgstr "Tu parte acaba aquí. %{name} verá los primeros pasos de la red cuando acepte."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Your work e-mail"
+msgstr "Tu correo de trabajo"

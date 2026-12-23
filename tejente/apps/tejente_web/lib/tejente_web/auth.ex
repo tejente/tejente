@@ -85,13 +85,17 @@ defmodule TejenteWeb.Auth do
 
   @doc """
   Starts a fresh session (prevents fixation) holding `token`. A language chosen as a visitor is saved in the
-  account (ON2).
+  account (ON2). `to:` replaces the landing of the account.
   """
-  def log_in(conn, token) do
+  def log_in(conn, token, opts \\ []) do
     actor = actor_for(token)
     # an invitation link opened before signing in: come back to it after
     invitation = get_session(conn, "invitation_token")
-    to = if invitation, do: "/invitations/" <> invitation, else: Setup.landing(actor)
+
+    to =
+      if invitation,
+        do: "/invitations/" <> invitation,
+        else: opts[:to] || Setup.landing(actor)
 
     conn
     |> Locale.save_choice(actor)

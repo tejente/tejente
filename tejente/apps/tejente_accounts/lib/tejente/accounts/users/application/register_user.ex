@@ -24,9 +24,7 @@ defmodule Tejente.Accounts.Users.Application.RegisterUser do
   """
   @spec check(map()) :: :ok | {:error, term()}
   def check(input) do
-    with {:ok, _email} <- Email.new(input[:email]),
-         :ok <- password(input),
-         do: :ok
+    with {:ok, _email} <- Email.new(input[:email]), do: password(input)
   end
 
   defp password(%{password: password}) do

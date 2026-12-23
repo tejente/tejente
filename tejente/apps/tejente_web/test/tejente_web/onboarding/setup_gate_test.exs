@@ -29,6 +29,7 @@ defmodule TejenteWeb.Onboarding.SetupGateTest do
 
   test "ON3 once there was a network, even deleted, it lands on /admin/networks", %{conn: conn} do
     McpHelpers.create_network("estudio")
+    McpHelpers.add_member("estudio", create_user(), "ana")
     user = create_user(["instance_admin"])
 
     assert user |> sign_in() |> redirected_to() == "/admin/networks"
@@ -40,8 +41,20 @@ defmodule TejenteWeb.Onboarding.SetupGateTest do
     assert {:error, {:live_redirect, %{to: "/admin/networks"}}} = live(conn, "/setup")
   end
 
+  test "ON13 a first network without anybody in it is still the onboarding", %{conn: conn} do
+    McpHelpers.create_network("estudio")
+    user = create_user(["instance_admin"])
+
+    assert user |> sign_in() |> redirected_to() == "/setup"
+
+    conn = Plug.Test.init_test_session(conn, %{"user_token" => user.token})
+    assert {:ok, _view, html} = live(conn, "/setup")
+    assert html =~ "estudio"
+  end
+
   test "ON4 an instance account without networks never sees the empty picker", %{conn: conn} do
     McpHelpers.create_network("estudio")
+    McpHelpers.add_member("estudio", create_user(), "ana")
     {conn, _user} = log_in(conn, ["instance_admin"])
 
     for path <- ["/networks", "/networks?todas=1"] do

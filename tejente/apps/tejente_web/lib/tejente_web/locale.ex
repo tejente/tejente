@@ -145,6 +145,13 @@ defmodule TejenteWeb.Locale do
     end
   end
 
+  @doc """
+  ON15: the language of this page is chosen for whoever signs in next in this browser, as `save_choice/2`
+  does: the account just created takes it.
+  """
+  @spec carry(Plug.Conn.t()) :: Plug.Conn.t()
+  def carry(conn), do: put_session(conn, @choice_key, conn.assigns.locale)
+
   @doc "At sign-in (ON2): what the visitor chose becomes the language of the account."
   @spec save_choice(Plug.Conn.t(), Actor.t()) :: Plug.Conn.t()
   def save_choice(conn, %Actor{kind: :user} = actor) do

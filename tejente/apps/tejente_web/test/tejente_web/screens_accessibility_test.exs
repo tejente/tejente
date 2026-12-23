@@ -666,6 +666,43 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
     end
   end
 
+  describe "steps 2 to 4 of the onboarding" do
+    @describetag :no_network
+
+    test "AX2 the first network, its administrator, what is refused and the invitation", %{
+      conn: conn
+    } do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin"])
+
+      {:ok, view, _html} = live(conn, "/setup")
+      render_async(view, 30_000)
+      assert audit_connected(view |> element("#setup-continue") |> render_click()) == []
+
+      taken =
+        render_submit(view, "create_network", %{
+          "network" => %{"name" => "Estudio", "address" => "No Vale"}
+        })
+
+      assert audit_connected(taken) == []
+
+      render_submit(view, "create_network", %{
+        "network" => %{"name" => "Estudio", "address" => "estudio"}
+      })
+
+      assert audit_connected(render(view)) == []
+
+      for params <- [
+            %{"who" => "me", "admin" => %{}},
+            %{"who" => "other", "admin" => %{}},
+            %{"who" => "other", "admin" => %{"name" => "Marta", "email" => "marta@example.com"}}
+          ] do
+        conn = post(conn, "/setup/administrator", params)
+        assert audit(response(conn, conn.status)) == []
+      end
+    end
+  end
+
   describe "the OAuth door" do
     alias TejenteWeb.OAuth.Pages
 
