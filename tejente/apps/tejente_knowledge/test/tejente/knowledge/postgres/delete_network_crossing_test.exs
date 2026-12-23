@@ -157,7 +157,7 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkCrossingTest do
     d
   end
 
-  test "TN10 a write that crosses the delete of its network leaves nothing on disk", %{
+  test "TN12 a write that crosses the delete of its network leaves nothing on disk", %{
     d: d,
     network: network
   } do
@@ -176,7 +176,7 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkCrossingTest do
   end
 
   @tag :s3
-  test "TN10 a write that crosses the delete of its network leaves no object on S3", %{d: d} do
+  test "TN12 a write that crosses the delete of its network leaves no object on S3", %{d: d} do
     config = S3Server.config()
     S3Server.ready!(config)
     Application.put_env(:tejente_knowledge, S3Vault, s3: config)

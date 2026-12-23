@@ -782,7 +782,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     assert stored(sub).secret == new
   end
 
-  test "MC28 a subscribe that crosses the release of its row keeps its delivery", w do
+  test "MC30 a subscribe that crosses the release of its row keeps its delivery", w do
     key = secret()
     %{"id" => sub} = subscribe(w, w.one, key)
     as_stored()
@@ -801,7 +801,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     assert holder(sub) == Deliveries.owner()
   end
 
-  test "MC28 a row with a request under way is not released", w do
+  test "MC30 a row with a request under way is not released", w do
     %{"id" => sub} = subscribe(w, w.one, secret())
     as_stored()
     boot_failing_first(sub)
@@ -815,7 +815,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     assert holder(sub) == nil
   end
 
-  test "MC28 a subscribe clears the backoff of its row", w do
+  test "MC30 a subscribe clears the backoff of its row", w do
     key = secret()
     %{"id" => sub} = subscribe(w, w.one, key)
     as_stored()
@@ -831,7 +831,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     assert {^id, _, _, _} = next_post()
   end
 
-  test "MC27 a round does not remove the subscription made again after it read it as expired",
+  test "MC30 a round does not remove the subscription made again after it read it as expired",
        w do
     subs =
       for n <- 1..2, into: %{} do
@@ -857,7 +857,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     assert_quiet()
   end
 
-  test "MC27 an expired subscription whose row is still held is never started", w do
+  test "MC31 an expired subscription whose row is still held is never started", w do
     %{"id" => sub} = subscribe(w, w.one, secret())
     boot_here([])
     tick(:here)
@@ -874,7 +874,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     assert delivering(:here) == 0
   end
 
-  test "MC27 a subscription that expires while it waits for its start is not started", w do
+  test "MC31 a subscription that expires while it waits for its start is not started", w do
     subs =
       for n <- 1..2, do: subscribe(w, w.one, secret(), url: w.url <> "?n=#{n}")["id"]
 
