@@ -3,10 +3,17 @@ defmodule TejenteWeb.Mcp.Deliveries do
   Which server delivers each webhook subscription (MC26-MC29, ADR-112). The row of a subscription is held
   by one server under a lease; this process renews the leases of its own, takes the rows nobody holds,
   starts and stops the deliveries of `phantom_mcp` to match, and releases everything on an orderly stop.
+
+  The round that renews and claims only talks to the database. The deliveries it finds missing are started
+  apart, a few at a time, so no number of them, nor a slow one, delays the renewal. Both run in processes
+  linked to this one.
+
   The router calls `subscribe/4` and `unsubscribe/4`, so both work on whichever server gets them.
 
-  `config :tejente_web, TejenteWeb.Mcp.Deliveries`: `lease_ms`, `renew_ms` (between rounds) and `stop_ms`
-  (without renewing for this long, a server stops its deliveries; below `lease_ms`).
+  `config :tejente_web, TejenteWeb.Mcp.Deliveries`: `lease_ms`, `renew_ms` (between rounds), `stop_ms`
+  (without renewing for this long, a server stops its deliveries; below `lease_ms`), `start_concurrency`,
+  `start_timeout_ms`, `hand_off_ms` (the orderly stop) and `on_start` (tests: a function of the id, run
+  before a delivery is started).
 
   Nothing here holds a secret.
   """
@@ -19,14 +26,25 @@ defmodule TejenteWeb.Mcp.Deliveries do
   alias Phantom.Session
   alias Phantom.Tool.JSONSchema
   alias Tejente.Knowledge.Infrastructure.EventSubscriptions
+  alias TejenteWeb.Mcp.WebhookStore
 
   require Logger
 
-  # the delivery processes of this server (`{:delivery, id}`, their lease) and the ids being refreshed
+  # The delivery processes of this server (`{:delivery, id}`, their lease), the ids being refreshed or
+  # subscribed, and what has been read for a delivery about to start (`{:prepared, id}`).
   @registry TejenteWeb.Mcp.DeliveryRegistry
   @router TejenteWeb.Mcp.Router
-  @defaults %{lease_ms: 30_000, renew_ms: 10_000, stop_ms: 25_000}
+  @defaults %{
+    lease_ms: 30_000,
+    renew_ms: 10_000,
+    stop_ms: 25_000,
+    start_concurrency: 4,
+    start_timeout_ms: 15_000,
+    hand_off_ms: 7_000,
+    on_start: nil
+  }
   @max_wait 32
+  @retries 2
 
   @doc "The registry `start_link/1` and the store need, started before the endpoint serves."
   def registry_spec, do: {Registry, keys: :duplicate, name: @registry}
@@ -35,16 +53,21 @@ defmodule TejenteWeb.Mcp.Deliveries do
   def new_boot do
     owner = Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
     :persistent_term.put(__MODULE__, owner)
+    :persistent_term.put({__MODULE__, :epoch}, :atomics.new(1, []))
   end
 
   def owner, do: :persistent_term.get(__MODULE__)
+
+  @doc "Grows each time this server stops all its deliveries: what was read before is not started."
+  def epoch, do: :atomics.get(:persistent_term.get({__MODULE__, :epoch}), 1)
+  defp next_epoch, do: :atomics.add(:persistent_term.get({__MODULE__, :epoch}), 1, 1)
 
   def setting(key),
     do: Keyword.get(Application.get_env(:tejente_web, __MODULE__, []), key, @defaults[key])
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
-  @doc "Runs one round now and answers when it is done (tests)."
+  @doc "Runs one round now and answers when it and the starts it asked for are done (tests)."
   def sync, do: GenServer.call(__MODULE__, :sync, 60_000)
 
   # -- the delivery processes -------------------------------------------------------
@@ -63,6 +86,19 @@ defmodule TejenteWeb.Mcp.Deliveries do
     end
   end
 
+  @doc """
+  What a start has read for the delivery of `id` that is starting, with the epoch it was read in. None while a
+  request for `id` is being handled, which may have changed the row since.
+  """
+  def prepared(id) do
+    with [] <- Registry.lookup(@registry, {:requesting, id}),
+         [{_pid, prepared} | _] <- Registry.lookup(@registry, {:prepared, id}) do
+      prepared
+    else
+      _ -> nil
+    end
+  end
+
   defp local(id), do: Registry.lookup(@registry, {:delivery, id})
 
   defp all_local do
@@ -71,16 +107,29 @@ defmodule TejenteWeb.Mcp.Deliveries do
     ])
   end
 
-  defp stop(pid), do: DynamicSupervisor.terminate_child(Phantom.Event.Supervisor, pid)
+  # Not through the supervisor, which may be busy starting one. A `:shutdown` exit is not restarted.
+  defp stop(pid) do
+    ref = Process.monitor(pid)
+    Process.exit(pid, :shutdown)
+
+    receive do
+      {:DOWN, ^ref, :process, _, _} -> :ok
+    after
+      5_000 -> :ok
+    end
+  end
+
   defp stop_local(id), do: Enum.each(local(id), fn {pid, _lease} -> stop(pid) end)
 
   @doc """
   Whether a delivery may post what it has just read: its lease still holds the row and no refresh is
   being applied to it. Without an answer of the database, it may not.
   """
-  def may_post?(%{id: id} = lease) do
-    Registry.lookup(@registry, {:refreshing, id}) == [] and
-      EventSubscriptions.holds?(lease.network, id, lease)
+  def may_post?(%{id: id} = lease),
+    do: Registry.lookup(@registry, {:refreshing, id}) == [] and holds?(lease)
+
+  defp holds?(lease) do
+    EventSubscriptions.holds?(lease.network, lease.id, lease)
   rescue
     _ -> false
   catch
@@ -91,24 +140,71 @@ defmodule TejenteWeb.Mcp.Deliveries do
 
   @doc """
   `events/subscribe` on this server. When the subscription is held elsewhere (or by nobody), it is taken and
-  started here from what is saved, so the library finds a delivery and refreshes it, as with one server.
+  started here from what is saved, so the library finds a delivery and refreshes it, as with one server. It is
+  answered as done only when the row holds the secret and expiry asked for.
   """
   def subscribe(router, params, %Session{} = session, handle) do
     case target(router, params, session, &authorized?/4) do
-      {:ok, network, id} -> attempt(router, network, id, session, handle, 1)
-      :error -> handle.()
+      {:ok, network, id} ->
+        asked = %{network: network, id: id, secret: params["delivery"]["secret"]}
+        attempt(router, asked, session, handle, @retries)
+
+      :error ->
+        handle.()
     end
   end
 
-  # The library asks the delivery with a call whose arguments carry the secret: an exit must not reach a
-  # crash report. It happens when another server takes the row in the middle of the request.
-  defp attempt(router, network, id, session, handle, retries) do
-    refreshed(router, network, id, session.principal, handle)
+  # A write lost to another server (a refresh at the same time there, or a delivery still starting here) is
+  # made again. The library asks the delivery with a call whose arguments carry the secret: an exit must not
+  # reach a crash report.
+  defp attempt(router, asked, session, handle, retries) do
+    with {:reply, answer, _} = reply <- requested(router, asked, session.principal, handle) do
+      case saved(asked, session.principal, answer) do
+        :ok -> reply
+        :stale when retries > 0 -> attempt(router, asked, session, handle, retries - 1)
+        _lost -> try_again(session)
+      end
+    end
   catch
     :exit, _reason ->
       if retries > 0,
-        do: attempt(router, network, id, session, handle, retries - 1),
-        else: {:error, Request.internal_error("Could not subscribe; try again"), session}
+        do: attempt(router, asked, session, handle, retries - 1),
+        else: try_again(session)
+  end
+
+  defp try_again(session),
+    do: {:error, Request.internal_error("Could not subscribe; try again"), session}
+
+  # A row that is gone was unsubscribed meanwhile: it is not made again.
+  defp saved(%{network: network, id: id, secret: secret}, principal, answer) do
+    case EventSubscriptions.fetch(id) do
+      {:ok, %{network_id: ^network, principal: ^principal} = row} ->
+        if row.secret == secret and same_expiry?(row.refresh_before, answer[:refreshBefore]),
+          do: :ok,
+          else: :stale
+
+      _ ->
+        :gone
+    end
+  end
+
+  defp same_expiry?(nil, nil), do: true
+  defp same_expiry?(nil, _asked), do: false
+  defp same_expiry?(_saved, nil), do: false
+
+  defp same_expiry?(saved, asked) do
+    {:ok, asked, _} = DateTime.from_iso8601(asked)
+    DateTime.compare(saved, asked) == :eq
+  end
+
+  defp requested(router, %{id: id} = asked, principal, handle) do
+    {:ok, _} = Registry.register(@registry, {:requesting, id}, nil)
+
+    try do
+      refreshed(router, asked.network, id, principal, handle)
+    after
+      Registry.unregister(@registry, {:requesting, id})
+    end
   end
 
   defp refreshed(router, network, id, principal, handle) do
@@ -176,7 +272,7 @@ defmodule TejenteWeb.Mcp.Deliveries do
          when is_binary(name) and is_binary(url) <- params,
          {:ok, event} <- Event.fetch_type(router, session, name),
          true <- :webhook in event.delivery,
-         args when is_map(args) <- params["arguments"] || %{},
+         args when is_map(args) <- arguments(params),
          {:ok, args} <- JSONSchema.maybe_validate(event.input_schema, args),
          true <- allowed?.(router, event, args, session) do
       {:ok, session.assigns.network, Webhook.derive_id(router, principal, url, event.name, args)}
@@ -187,41 +283,95 @@ defmodule TejenteWeb.Mcp.Deliveries do
 
   defp target(_router, _params, _session, _allowed?), do: :error
 
+  # as the library: only a missing value is no arguments
+  defp arguments(params) do
+    case params["arguments"] do
+      nil -> %{}
+      arguments -> arguments
+    end
+  end
+
   defp authorized?(router, event, args, session),
     do: Phantom.Router.authorize_event_subscription(router, event, args, session) == :ok
 
-  # -- the rounds -------------------------------------------------------------------
+  # -- the coordinator --------------------------------------------------------------
 
   @impl true
   def init(_opts) do
     Process.flag(:trap_exit, true)
-    send(self(), :round)
-    state = %{task: nil, backoff: %{}, deadline: now() + setting(:stop_ms), check: nil}
+    send(self(), :tick)
+
+    state = %{
+      round: nil,
+      rounds: 0,
+      starting: %{},
+      queue: :queue.new(),
+      queued: MapSet.new(),
+      backoff: %{},
+      waiting: [],
+      deadline: now() + setting(:stop_ms),
+      check: nil
+    }
+
     {:ok, watch(state)}
   end
 
   @impl true
-  def handle_call(:sync, _from, state) do
-    state = stop_task(state)
-    {:reply, :ok, finished(state, round_of(state.backoff))}
+  def handle_call(:sync, from, state) do
+    state = stop_round(state)
+    {:noreply, start_round(%{state | waiting: [from | state.waiting]})}
   end
 
   @impl true
-  def handle_info(:round, state) do
-    Process.send_after(self(), :round, setting(:renew_ms))
-    {:noreply, start_round(state)}
+  def handle_info(:tick, state) do
+    Process.send_after(self(), :tick, setting(:renew_ms))
+    {:noreply, next_round(state)}
   end
 
-  def handle_info({:DOWN, ref, :process, _pid, result}, %{task: {_, ref, _}} = state),
-    do: {:noreply, finished(%{state | task: nil}, result)}
+  # What was renewed moves the deadline at once, whatever the rest of the round takes.
+  def handle_info({:renewed, pid, started_at, local, held}, %{round: {pid, _}} = state) do
+    for {id, delivery, lease} <- local,
+        get_in(held, [id, :generation]) != lease.generation,
+        do: stop(delivery)
+
+    state = watch(%{state | deadline: started_at + setting(:stop_ms)})
+    {:noreply, state |> enqueue(Map.keys(held)) |> pump()}
+  end
+
+  def handle_info({:EXIT, pid, result}, %{round: {pid, _}} = state),
+    do: {:noreply, %{state | round: nil} |> round_over(result) |> pump() |> answer()}
+
+  def handle_info({:EXIT, pid, result}, state) do
+    case Map.pop(state.starting, pid) do
+      {nil, _} ->
+        {:noreply, state}
+
+      {{id, timer}, starting} ->
+        :erlang.cancel_timer(timer)
+        state = %{state | starting: starting}
+        {:noreply, state |> start_over(id, result) |> pump() |> answer()}
+    end
+  end
+
+  # One that does not end gives its place to the others.
+  def handle_info({:timeout, timer, {:slow, pid}}, state) do
+    case state.starting do
+      %{^pid => {_id, ^timer}} -> Process.exit(pid, :kill)
+      _ -> :ok
+    end
+
+    {:noreply, state}
+  end
 
   # The deadline: what could not be renewed is stopped before another server may take it.
   def handle_info({:timeout, timer, :check}, %{check: timer} = state) do
     state = %{state | check: nil}
 
     if now() >= state.deadline do
+      next_epoch()
+      state = state |> stop_starts() |> forget_queue()
       stop_all(all_local())
-      {:noreply, watch(%{state | deadline: now() + setting(:stop_ms)})}
+      {:noreply, answer(watch(%{state | deadline: now() + setting(:stop_ms)}))}
     else
       {:noreply, watch(state)}
     end
@@ -231,7 +381,8 @@ defmodule TejenteWeb.Mcp.Deliveries do
 
   @impl true
   def terminate(_reason, state) do
-    stop_task(state)
+    next_epoch()
+    state |> stop_round() |> stop_starts()
     hand_off()
     release()
   end
@@ -248,69 +399,196 @@ defmodule TejenteWeb.Mcp.Deliveries do
     %{state | check: :erlang.start_timer(max(state.deadline - now(), 0), self(), :check)}
   end
 
-  # One at a time, in a process of its own, so a database that does not answer cannot delay the deadline.
-  defp start_round(%{task: nil, backoff: backoff} = state) do
-    {pid, ref} = spawn_monitor(fn -> exit(round_of(backoff)) end)
-    %{state | task: {pid, ref, now()}}
+  defp answer(%{round: nil, starting: starting, waiting: [_ | _] = waiting} = state)
+       when map_size(starting) == 0 do
+    if :queue.is_empty(state.queue) do
+      Enum.each(waiting, &GenServer.reply(&1, :ok))
+      %{state | waiting: []}
+    else
+      state
+    end
   end
 
-  defp start_round(%{task: {_pid, _ref, since}} = state) do
+  defp answer(state), do: state
+
+  # One round at a time; one the database never answers is given up.
+  defp next_round(%{round: nil} = state), do: start_round(state)
+
+  defp next_round(%{round: {_, since}} = state) do
     if now() - since > setting(:lease_ms),
-      do: state |> stop_task() |> start_round(),
+      do: state |> stop_round() |> start_round(),
       else: state
   end
 
-  defp stop_task(%{task: nil} = state), do: state
+  defp start_round(state) do
+    number = state.rounds + 1
+    skip = for {id, {until, _}} <- state.backoff, number <= until, into: MapSet.new(), do: id
+    parent = self()
+    pid = spawn_link(fn -> exit(round_of(parent, skip)) end)
+    %{state | round: {pid, now()}, rounds: number}
+  end
 
-  defp stop_task(%{task: {pid, ref, _}} = state) do
+  defp stop_round(%{round: nil} = state), do: state
+
+  defp stop_round(%{round: {pid, _}} = state) do
+    kill(pid)
+    %{state | round: nil}
+  end
+
+  defp stop_starts(state) do
+    Enum.each(state.starting, fn {pid, {_id, timer}} ->
+      :erlang.cancel_timer(timer)
+      kill(pid)
+    end)
+
+    %{state | starting: %{}}
+  end
+
+  defp kill(pid) do
     Process.exit(pid, :kill)
 
     receive do
-      {:DOWN, ^ref, :process, _, _} -> :ok
+      {:EXIT, ^pid, _} -> :ok
     end
-
-    %{state | task: nil}
   end
 
-  defp finished(state, {:done, started_at, backoff}),
-    do: watch(%{state | backoff: backoff, deadline: started_at + setting(:stop_ms)})
+  defp forget_queue(state), do: %{state | queue: :queue.new(), queued: MapSet.new()}
 
-  defp finished(state, {:failed, what}) do
+  defp round_over(state, {:done, held, ended}) do
+    Enum.each(ended, &stop_local/1)
+    enqueue(state, Map.keys(held))
+  end
+
+  defp round_over(state, {:failed, what}) do
     Logger.warning("MCP webhooks: could not renew the leases (#{inspect(what)})")
     state
   end
 
-  defp finished(state, _killed), do: state
+  defp round_over(state, _killed), do: state
+
+  # -- the starts -------------------------------------------------------------------
+
+  # The rows held and not delivered wait their turn, unless one is being started or just failed.
+  defp enqueue(state, ids) do
+    busy = MapSet.new(state.starting, fn {_pid, {id, _}} -> id end)
+
+    Enum.reduce(ids, state, fn id, state ->
+      if MapSet.member?(state.queued, id) or MapSet.member?(busy, id) or waits?(state, id) or
+           local(id) != [],
+         do: state,
+         else: %{
+           state
+           | queue: :queue.in(id, state.queue),
+             queued: MapSet.put(state.queued, id)
+         }
+    end)
+  end
+
+  defp waits?(state, id) do
+    case state.backoff do
+      %{^id => {until, _}} -> state.rounds <= until
+      _ -> false
+    end
+  end
+
+  defp pump(state) do
+    with true <- map_size(state.starting) < setting(:start_concurrency),
+         true <- now() < state.deadline,
+         {{:value, id}, queue} <- :queue.out(state.queue) do
+      state = %{state | queue: queue, queued: MapSet.delete(state.queued, id)}
+      pump(if local(id) == [], do: start_one(state, id), else: state)
+    else
+      _ -> state
+    end
+  end
+
+  defp start_one(state, id) do
+    epoch = epoch()
+    pid = spawn_link(fn -> exit(start(id, epoch)) end)
+    timer = :erlang.start_timer(setting(:start_timeout_ms), self(), {:slow, pid})
+    put_in(state.starting[pid], {id, timer})
+  end
+
+  # What did not start is released by the next round, and claimed again after 1, 2, 4... of them.
+  defp start_over(state, id, result) when result in [:started, :gone],
+    do: %{state | backoff: Map.delete(state.backoff, id)}
+
+  defp start_over(state, id, _failed) do
+    interval =
+      case state.backoff do
+        %{^id => {_, interval}} -> min(interval * 2, @max_wait)
+        _ -> 1
+      end
+
+    put_in(state.backoff[id], {state.rounds + 1 + interval, interval})
+  end
+
+  # In a process of its own. What the delivery needs is read here, not in its `init`, which the supervisor of
+  # the library runs one at a time.
+  defp start(id, epoch) do
+    case WebhookStore.prepare(@router, id) do
+      {:ok, subscription} ->
+        if hook = setting(:on_start), do: hook.(id)
+        {:ok, _} = Registry.register(@registry, {:prepared, id}, {subscription, epoch})
+        keep_or_stop(Delivery.start(@router, id), id, epoch)
+
+      :gone ->
+        :gone
+
+      :error ->
+        :failed
+    end
+  rescue
+    _ -> :failed
+  catch
+    :exit, _ -> :failed
+  end
+
+  # The row may have been unsubscribed, taken or left to run out while the delivery was starting.
+  defp keep_or_stop({:ok, pid}, id, epoch) do
+    lease = Enum.find_value(local(id), fn {delivery, lease} -> delivery == pid && lease end)
+
+    if lease && epoch == epoch() && holds?(lease) do
+      :started
+    else
+      stop(pid)
+      :gone
+    end
+  end
+
+  defp keep_or_stop(_not_started, id, _epoch),
+    do: if(local(id) == [], do: :failed, else: :started)
+
+  # -- the round --------------------------------------------------------------------
 
   # Only the kind of failure goes out: a message could carry the parameters of a query.
-  defp round_of(backoff) do
-    started_at = now()
-    {:done, started_at, run(backoff, started_at + setting(:stop_ms))}
+  defp round_of(parent, skip) do
+    run(parent, skip)
   rescue
     exception -> {:failed, exception.__struct__}
   catch
     :exit, _ -> {:failed, :exit}
   end
 
-  defp run(backoff, deadline) do
+  # Renews what is mine, says so, and then takes what is free. Rows are `id => %{network_id, name, generation,
+  # expired}`; those in `skip` did not start here and are left for another server.
+  defp run(parent, skip) do
+    started_at = now()
     local = all_local()
-    held = hold()
-    held = Map.reject(held, fn {id, row} -> ended?(id, row, local) end)
-
-    for {id, pid, lease} <- local,
-        get_in(held, [id, :generation]) != lease.generation,
-        do: stop(pid)
-
-    Enum.reduce(held, %{}, fn {id, _row}, next ->
-      start(id, Map.get(backoff, id, {0, 1}), next, deadline)
-    end)
-  end
-
-  # Renews what is mine and takes what is free: `id => %{network_id, name, generation, expired}`.
-  defp hold do
+    delivering = MapSet.new(local, &elem(&1, 0))
     me = owner()
     lease_ms = setting(:lease_ms)
     {mine, free} = me |> EventSubscriptions.candidates() |> Enum.split_with(&(&1.owner == me))
+
+    {given_up, mine} =
+      Enum.split_with(
+        mine,
+        &(MapSet.member?(skip, &1.id) and not MapSet.member?(delivering, &1.id))
+      )
+
+    for {network, rows} <- Enum.group_by(given_up, & &1.network_id),
+        do: EventSubscriptions.release(network, me, Enum.map(rows, & &1.id))
+
     rows = Map.new(mine, &{&1.id, &1})
 
     renewed =
@@ -322,17 +600,28 @@ defmodule TejenteWeb.Mcp.Deliveries do
         {id, Map.put(row, :generation, generation)}
       end
 
-    for row <- free,
-        {:ok, generation} <- [EventSubscriptions.claim(row.network_id, row.id, me, lease_ms)],
-        into: renewed,
-        do: {row.id, %{row | generation: generation}}
+    send(parent, {:renewed, self(), started_at, local, renewed})
+
+    free = Enum.reject(free, &MapSet.member?(skip, &1.id))
+    by_id = Map.new(free, &{&1.id, &1})
+
+    claimed =
+      for {network, rows} <- Enum.group_by(free, & &1.network_id),
+          {id, generation} <-
+            EventSubscriptions.claim(network, Enum.map(rows, & &1.id), me, lease_ms),
+          into: %{},
+          do: {id, Map.put(by_id[id], :generation, generation)}
+
+    held = Map.merge(renewed, claimed)
+    ended = for {id, row} <- held, ended?(id, row, delivering), do: id
+    {:done, Map.drop(held, ended), ended}
   end
 
   # As the restore of one server did: expired ones and those of a type that is gone are removed. An expired
   # one with a delivery is left to it.
-  defp ended?(id, row, local) do
+  defp ended?(id, row, delivering) do
     cond do
-      row.expired and not List.keymember?(local, id, 0) ->
+      row.expired and not MapSet.member?(delivering, id) ->
         remove(id, row)
 
       row.name && Event.fetch_type(@router, row.name) == :error ->
@@ -349,45 +638,33 @@ defmodule TejenteWeb.Mcp.Deliveries do
     true
   end
 
-  # One that does not start (its member is gone, its network is not active) is tried again after 1, 2, 4...
-  # rounds. `next` keeps the wait of each.
-  defp start(id, {wait, interval}, next, deadline) do
-    cond do
-      local(id) != [] ->
-        next
-
-      wait > 0 ->
-        Map.put(next, id, {wait - 1, interval})
-
-      now() >= deadline ->
-        next
-
-      true ->
-        case Delivery.start(@router, id) do
-          {:ok, _pid} -> next
-          _ -> Map.put(next, id, {interval - 1, min(interval * 2, @max_wait)})
-        end
-    end
-  end
-
   # -- the orderly stop -------------------------------------------------------------
 
-  # Each delivery finishes its posts in flight and saves its cursor before its row is released.
+  # Every delivery finishes its posts in flight and saves its cursor, all at once and within `hand_off_ms`
+  # in all; one that has not is stopped. The release must fit in what is left of the shutdown.
   defp hand_off do
-    all_local()
-    |> Task.async_stream(
-      fn {_id, pid, _lease} ->
-        try do
-          Delivery.hand_off(pid)
-        catch
-          :exit, _ -> :ok
-        end
-      end,
-      max_concurrency: 100,
-      timeout: 8_000,
-      on_timeout: :kill_task
-    )
-    |> Stream.run()
+    deadline = now() + setting(:hand_off_ms)
+
+    helpers =
+      for {_id, pid, _lease} <- all_local() do
+        spawn_monitor(fn ->
+          try do
+            Delivery.hand_off(pid)
+          catch
+            :exit, _ -> :ok
+          end
+        end)
+      end
+
+    Enum.each(helpers, fn {helper, ref} ->
+      receive do
+        {:DOWN, ^ref, :process, _, _} -> :ok
+      after
+        max(deadline - now(), 0) -> Process.exit(helper, :kill)
+      end
+    end)
+
+    Enum.each(all_local(), fn {_id, pid, _lease} -> stop(pid) end)
   end
 
   defp release do

@@ -197,6 +197,98 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     published
   end
 
+  # -- many subscriptions, and starts that are slow ----------------------------------
+
+  # `sub` and copies of it until there are `count`, as stored by servers that stopped; the ids in the order a
+  # round reads them
+  defp copies(sub, count) do
+    row = stored(sub)
+    ids = for n <- 1..(count - 1), do: "#{sub}-#{n}"
+    Enum.each(ids, &EventSubscriptions.put(%{row | id: &1}, "gone", 1_000))
+    as_stored()
+    Enum.sort([sub | ids])
+  end
+
+  defp boot_here(extra), do: boot(:here, Keyword.merge(@by_hand, extra))
+
+  # a start that waits, saying who it is, until it is told to go on
+  defp held_start do
+    test = self()
+
+    fn id ->
+      send(test, {:held, id, self()})
+
+      receive do
+        :go -> :ok
+      end
+    end
+  end
+
+  # `fun` for the first start of `id` only; every other start goes on
+  defp first_start_of(id, fun) do
+    once = :atomics.new(1, [])
+
+    fn started ->
+      if started == id and :atomics.add_get(once, 1, 1) == 1, do: fun.(started)
+    end
+  end
+
+  defp running,
+    do: for({_, pid, _, _} <- DynamicSupervisor.which_children(Phantom.Event.Supervisor), do: pid)
+
+  defp starts(seen \\ 0) do
+    receive do
+      {:starting, _} -> starts(seen + 1)
+    after
+      0 -> seen
+    end
+  end
+
+  defp generation(id) do
+    %{rows: [[generation]]} =
+      Repo.query!("SELECT generation FROM knowledge.event_subscriptions WHERE id = $1", [id])
+
+    generation
+  end
+
+  # how long the longest lease has left, by the clock of the database
+  defp lease_left do
+    %{rows: [[ms]]} =
+      Repo.query!(
+        "SELECT (max(extract(epoch FROM lease_until - now())) * 1000)::float FROM knowledge.event_subscriptions"
+      )
+
+    ms
+  end
+
+  # The database drops the writes of a refresh (those that change the expiry and take nothing), as if they
+  # came from a server that had just lost the row. `:once` drops the first one only.
+  defp lose_refreshes(times) do
+    once = if times == :once, do: "AND nextval('knowledge.test_lost') = 1", else: ""
+
+    Repo.query!("CREATE SEQUENCE IF NOT EXISTS knowledge.test_lost")
+
+    Repo.query!("""
+    CREATE OR REPLACE FUNCTION knowledge.test_lose() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.refresh_before IS DISTINCT FROM OLD.refresh_before AND NEW.generation = OLD.generation #{once}
+      THEN RETURN NULL; END IF;
+      RETURN NEW;
+    END $$
+    """)
+
+    Repo.query!("""
+    CREATE TRIGGER test_lose BEFORE UPDATE ON knowledge.event_subscriptions
+    FOR EACH ROW EXECUTE FUNCTION knowledge.test_lose()
+    """)
+
+    on_exit(fn ->
+      Repo.query!("DROP TRIGGER IF EXISTS test_lose ON knowledge.event_subscriptions")
+      Repo.query!("DROP FUNCTION IF EXISTS knowledge.test_lose()")
+      Repo.query!("DROP SEQUENCE IF EXISTS knowledge.test_lost")
+    end)
+  end
+
   # -- the tests --------------------------------------------------------------------
 
   test "MC26 two servers start with a stored subscription and an event is posted once", w do
@@ -329,6 +421,9 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     boot(:here, times)
 
     Instance.kill(w.other)
+
+    # the lease it left ends within its length; a round after that takes the row (the manual test above)
+    assert lease_left() <= 4_000
     missed = publish(w, "Published after the death.")
 
     # lease and one round, 4.2 s; the rest is room for a busy machine
@@ -411,5 +506,231 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     assert_quiet()
     %{rows: [[count]]} = Repo.query!("SELECT count(*) FROM knowledge.event_subscriptions")
     assert count == 2
+  end
+
+  test "MC28 starts that take longer than the deadline stop nothing, and each is made once", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    copies(sub, 6)
+    test = self()
+
+    boot_here(
+      lease_ms: 60_000,
+      renew_ms: 200,
+      stop_ms: 1_500,
+      start_concurrency: 1,
+      on_start: fn id ->
+        send(test, {:starting, id})
+        Process.sleep(500)
+      end
+    )
+
+    eventually(fn -> length(running()) == 6 end)
+    pids = Enum.sort(running())
+    Process.sleep(2_000)
+
+    assert Enum.sort(running()) == pids
+    assert starts() == 6
+  end
+
+  test "MC28 a start that does not end holds up no other, and another server gets it", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    [first | _] = copies(sub, 3)
+
+    boot_here(
+      renew_ms: 200,
+      start_concurrency: 2,
+      start_timeout_ms: 1_000,
+      on_start: fn id -> if id == first, do: Process.sleep(:infinity) end
+    )
+
+    eventually(fn -> delivering(:here) == 2 end)
+    boot(w.other)
+
+    eventually(fn ->
+      tick(w.other)
+      delivering(w.other) == 1
+    end)
+
+    assert delivering(:here) == 2
+  end
+
+  test "MC28 a start that dies is made again, and only once", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    [first | _] = copies(sub, 3)
+
+    boot_here(
+      renew_ms: 200,
+      on_start: first_start_of(first, fn _ -> Process.exit(self(), :kill) end)
+    )
+
+    eventually(fn -> delivering(:here) == 3 end)
+    id = publish(w, "Posted once by each.")
+    for _ <- 1..3, do: assert({^id, _, _, _} = next_post())
+    assert_quiet()
+  end
+
+  test "MC28 a coordinator that dies takes its starts with it and leaves no delivery twice", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    [_, _, last] = copies(sub, 3)
+    test = self()
+
+    boot_here(
+      renew_ms: 200,
+      on_start:
+        first_start_of(last, fn id ->
+          send(test, {:held, id, self()})
+          Process.sleep(:infinity)
+        end)
+    )
+
+    assert_receive {:held, _, starter}, 10_000
+    eventually(fn -> delivering(:here) == 2 end)
+    running = running()
+    ref = Process.monitor(starter)
+
+    Process.exit(Process.whereis(Deliveries), :kill)
+
+    assert_receive {:DOWN, ^ref, _, _, _}, 5_000
+    eventually(fn -> delivering(:here) == 3 end)
+    assert Enum.all?(running, &(&1 in running()))
+    id = publish(w, "Posted once by each after the restart.")
+    for _ <- 1..3, do: assert({^id, _, _, _} = next_post())
+    assert_quiet()
+  end
+
+  test "MC27 a subscription unsubscribed while it starts is not delivered", w do
+    subscribe(w, w.one, secret())
+    as_stored()
+    boot_here(on_start: held_start())
+    assert_receive {:held, _, starter}, 10_000
+
+    unsubscribe(w, w.one)
+    ref = Process.monitor(starter)
+    send(starter, :go)
+    assert_receive {:DOWN, ^ref, _, _, _}, 10_000
+
+    assert delivering(:here) == 0
+    publish(w, "Nobody follows it.")
+    assert_quiet()
+  end
+
+  test "MC28 a subscription taken by another server while it starts is not delivered here", w do
+    subscribe(w, w.one, secret())
+    as_stored()
+    boot_here(on_start: held_start())
+    assert_receive {:held, _, starter}, 10_000
+    boot(w.other)
+
+    subscribe(w, w.two, secret())
+    ref = Process.monitor(starter)
+    send(starter, :go)
+    assert_receive {:DOWN, ^ref, _, _, _}, 10_000
+
+    assert delivering(:here) == 0
+    assert delivering(w.other) == 1
+  end
+
+  test "MC29 a deadline that passes while a subscription starts leaves no start and no delivery",
+       w do
+    subscribe(w, w.one, secret())
+    as_stored()
+    boot_here(stop_ms: 1_500, on_start: held_start())
+    assert_receive {:held, _, starter}, 10_000
+    ref = Process.monitor(starter)
+
+    assert_receive {:DOWN, ^ref, _, _, :killed}, 10_000
+    assert delivering(:here) == 0
+  end
+
+  # Stand-ins: with real connections every real delivery keeps one of the pool, so a hundred do not fit.
+  defp silent_delivery(row) do
+    test = self()
+
+    pid =
+      spawn(fn ->
+        Deliveries.started(%{
+          id: row.id,
+          network: row.network_id,
+          owner: Deliveries.owner(),
+          generation: 1
+        })
+
+        send(test, :registered)
+        Process.sleep(:infinity)
+      end)
+
+    assert_receive :registered
+    pid
+  end
+
+  test "MC28 an orderly stop with many deliveries that do not answer releases every row", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    row = stored(sub)
+    stop_webhook_deliveries()
+
+    silent =
+      for n <- 1..101 do
+        copy = %{row | id: "#{sub}-#{n}"}
+        EventSubscriptions.put(copy, Deliveries.owner(), 120_000)
+        silent_delivery(copy)
+      end
+
+    EventSubscriptions.delete(sub)
+    on_exit(fn -> Enum.each(silent, &Process.exit(&1, :kill)) end)
+    boot_here([])
+    tick(:here)
+
+    stop_supervised!(Deliveries)
+
+    %{rows: [[held]]} =
+      Repo.query!("SELECT count(*) FROM knowledge.event_subscriptions WHERE owner IS NOT NULL")
+
+    assert held == 0
+    refute Enum.any?(silent, &Process.alive?/1)
+  end
+
+  test "MC27 a refresh whose writes are lost is refused, never answered as done", w do
+    old = secret()
+    %{"id" => sub} = subscribe(w, w.one, old)
+    lose_refreshes(:always)
+
+    params = %{
+      "name" => "knowledge.change",
+      "arguments" => %{"area" => "projects"},
+      "ttlMs" => to_timeout(hour: 1),
+      "delivery" => %{"mode" => "webhook", "url" => w.url, "secret" => secret()}
+    }
+
+    assert %{"error" => %{"code" => -32_603}} =
+             events_call(w.one, w, "events/subscribe", params)
+
+    assert stored(sub).secret == old
+  end
+
+  test "MC27 a refresh whose first write is lost is made again", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    lose_refreshes(:once)
+    new = secret()
+
+    subscribe(w, w.one, new, ttl: to_timeout(hour: 1))
+
+    assert stored(sub).secret == new
+  end
+
+  test "MC27 a request refused for its arguments moves nothing", w do
+    delivery = %{"mode" => "webhook", "url" => w.url, "secret" => secret()}
+    headers = %{"mcp-name" => "knowledge.handoff"}
+
+    call = fn port, arguments ->
+      params = %{"name" => "knowledge.handoff", "arguments" => arguments, "delivery" => delivery}
+      rpc(port, w.pedro, w.network, "events/subscribe", params, headers).message
+    end
+
+    assert %{"result" => %{"id" => sub}} = call.(w.one, %{})
+    before = generation(sub)
+
+    # `false` is not "no arguments": the library refuses it
+    assert %{"error" => _} = call.(w.two, false)
+    assert generation(sub) == before
   end
 end

@@ -42,27 +42,64 @@ defmodule TejenteWeb.Mcp.WebhookStore do
     end
   end
 
-  # What a delivery starts with: nothing unless this server holds the row.
+  # What a delivery starts with: nothing unless this server holds the row. A start of the coordinator has
+  # read it already (`Deliveries.prepared/1`), so it does not wait for the database here, where the
+  # supervisor of the library waits too.
   @impl true
   def fetch(router, id) do
+    case Deliveries.prepared(id) do
+      {subscription, epoch} ->
+        # recorded before the epoch is looked at, so a stop of everything either finds it or is seen
+        Deliveries.started(subscription.assigns.lease)
+        if epoch == Deliveries.epoch(), do: {:ok, subscription}, else: :error
+
+      nil ->
+        read_now(router, id)
+    end
+  end
+
+  defp read_now(router, id) do
+    case prepare(router, id) do
+      {:ok, subscription} ->
+        Deliveries.started(subscription.assigns.lease)
+        {:ok, subscription}
+
+      _ ->
+        :error
+    end
+  end
+
+  @doc """
+  The subscription `id` as its delivery takes it, with its lease: `:gone` when this server does not hold the
+  row, `:error` when it cannot be read or its session cannot be rebuilt.
+  """
+  def prepare(router, id) do
     quietly(:error, fn ->
       with {:ok, row} <- EventSubscriptions.fetch(id),
            %{live: true} = held <- EventSubscriptions.state(row.network_id, id, row.principal),
-           true <- held.owner == Deliveries.owner(),
-           %Webhook{} = webhook <- rebuild(router, row) do
+           true <- held.owner == Deliveries.owner() do
+        leased(router, row, held)
+      else
+        _ -> :gone
+      end
+    end)
+  end
+
+  defp leased(router, row, held) do
+    case rebuild(router, row) do
+      %Webhook{} = webhook ->
         lease = %{
-          id: id,
+          id: row.id,
           network: row.network_id,
           owner: held.owner,
           generation: held.generation
         }
 
-        Deliveries.started(lease)
         {:ok, %{webhook | assigns: Map.put(webhook.assigns, :lease, lease)}}
-      else
-        _ -> :error
-      end
-    end)
+
+      nil ->
+        :error
+    end
   end
 
   defp row(%Webhook{assigns: %{network: network, member: member}} = s) do

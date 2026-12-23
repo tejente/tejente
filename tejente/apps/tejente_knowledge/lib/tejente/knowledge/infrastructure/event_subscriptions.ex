@@ -125,20 +125,28 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
     |> Enum.map(&List.to_tuple/1)
   end
 
-  @doc "Takes a row nobody holds. Of two servers only one gets it."
-  @spec claim(String.t(), String.t(), String.t(), pos_integer()) :: {:ok, pos_integer()} | :error
-  def claim(network, id, owner, lease_ms),
-    do: take(network, id, owner, lease_ms, " AND (owner IS NULL OR lease_until <= now())")
+  @doc "Takes those of `ids` that nobody holds; answers `{id, generation}` of each. Of two servers one gets it."
+  @spec claim(String.t(), [String.t()], String.t(), pos_integer()) :: [
+          {String.t(), pos_integer()}
+        ]
+  def claim(network, ids, owner, lease_ms) do
+    """
+    UPDATE knowledge.event_subscriptions
+    SET owner = $2, generation = COALESCE(generation, 0) + 1, lease_until = #{lease("$3")}
+    WHERE network_id = $1 AND id = ANY($4) AND (owner IS NULL OR lease_until <= now())
+    RETURNING id, generation
+    """
+    |> Sql.rows([network, owner, lease_ms, ids])
+    |> Enum.map(&List.to_tuple/1)
+  end
 
   @doc "Takes a row whoever holds it: a subscribe or a refresh arrived here."
   @spec adopt(String.t(), String.t(), String.t(), pos_integer()) :: {:ok, pos_integer()} | :error
-  def adopt(network, id, owner, lease_ms), do: take(network, id, owner, lease_ms, "")
-
-  defp take(network, id, owner, lease_ms, condition) do
+  def adopt(network, id, owner, lease_ms) do
     """
     UPDATE knowledge.event_subscriptions
     SET owner = $3, generation = COALESCE(generation, 0) + 1, lease_until = #{lease("$4")}
-    WHERE network_id = $1 AND id = $2#{condition} RETURNING generation
+    WHERE network_id = $1 AND id = $2 RETURNING generation
     """
     |> Sql.rows([network, id, owner, lease_ms])
     |> case do
@@ -177,6 +185,20 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
       [] ->
         nil
     end
+  end
+
+  @doc "Releases those of `ids` that `owner` holds in `network`."
+  @spec release(String.t(), String.t(), [String.t()]) :: :ok
+  def release(network, owner, ids) do
+    Sql.run(
+      """
+      UPDATE knowledge.event_subscriptions SET owner = NULL, lease_until = NULL
+      WHERE network_id = $1 AND owner = $2 AND id = ANY($3)
+      """,
+      [network, owner, ids]
+    )
+
+    :ok
   end
 
   @doc "Releases every row of `owner` in `network`, for another server to take at once."
