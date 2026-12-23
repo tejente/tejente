@@ -3737,3 +3737,26 @@ who may create networks. Its last result is kept in memory per sign-in, for the 
 **Consequences.** No migration. The read across networks names no person and reads no content. A restart, or
 another sign-in, shows «Run the check» again; with several servers each keeps its own. A test mail is part of the
 check, as in the onboarding (ON39: one per start while it goes well).
+
+## ADR-116: A network may send its messages through its own mail
+
+**Status:** accepted, SPRINT-109.
+
+**Context.** One configuration sent the mail of every network. A network wants its messages to come from its own
+sender, and whoever writes a server name on a web page must not reach the network of whoever hosts Tejente, nor
+get a stored password sent elsewhere.
+
+**Decision.** `networks` keeps at most one mail per network, its secret encrypted with AES-256-GCM (key derived
+from `SECRET_KEY_BASE`, the network as additional data) behind a port, apart from the encryption of `knowledge`,
+which `networks` cannot depend on. Only an administrator by membership changes it, on the web: an agent key is
+refused, so the key never goes through the chat of an agent. It is saved only after a test with exactly what is
+stored, and the stored secret is kept only while provider, server, port and user stay. The web refuses ports other
+than 465, 587 and 2525 and servers that are not on the public internet, resolves the name once and connects to the
+checked address verifying the certificate for the name (`TEJENTE_MAIL_ALLOW_PRIVATE` lifts it). A message of a
+network goes by its mail, else once by the one of the instance, and the failure is shown to the administrator. The
+instance account does not see whether a network has its own.
+
+**Consequences.** One new table; going back leaves it unused. Changing `SECRET_KEY_BASE` makes the stored secrets
+unreadable: they are asked again. Whoever runs the mail server of a network reads what goes through it, links of
+invitations included. A server that accepts a message and then cuts the connection may give a repeated mail when
+the other way is tried. With several servers each counts its own tests.

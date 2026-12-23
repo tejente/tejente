@@ -341,4 +341,6 @@ Cut 3 (SPRINT-034) is the acceptance of the work.
 
 Admin by MCP, cut 1 (SPRINT-040, ADR-076): the web edge exposes the memberships use cases through the `member` tool (`TejenteWeb.Mcp.Member`: the directory of `ListDirectory` for any member, the administration view for an admin) and `role assign`/`unassign` (`GrantRole`/`RevokeRole`). The earlier member tools are gone. `ListMembers` also returns `role_until`. No new context, event or migration.
 
+Mail of a network (ML5–ML7, ADR-116): `networks` → `settings` gains the aggregate `MailSettings` (one per network), the ports `MailSettingsRepository` and `MailSecretCipher`, and the use cases `GetNetworkMail`, `SaveNetworkMail`, `RemoveNetworkMail` (the network's admin, by membership) and `LoadNetworkMail`, `RecordNetworkMailDelivery` (system actor, for the web). Schema `networks.mail_settings`, purged by `DeleteNetwork`, not exported. No event: the web reads it before each message.
+
 Menu of the instance (WB21–WB23, ADR-115): `networks` gains `SummarizeNetworks` (status and whether there is an administrator, per network) over the new `MembershipRepository.networks_with_admin/0`. No event. `tejente_web` composes it with `AiCosts.report`, `EventBus.Admin.stats` and the mail configuration (`InstanceOverview`), and keeps the last system check of each sign-in in memory.

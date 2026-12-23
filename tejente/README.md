@@ -123,6 +123,14 @@ From SMTP to Resend, clear `TEJENTE_SMTP_HOST`, `TEJENTE_SMTP_USERNAME`, `TEJENT
 and the password only that they are set), sends a test to its own address (at most 5 an hour) and copies the
 commands above. Nothing is changed from that screen.
 
+**The mail of a network.** The administrator of a network may configure its own Resend or SMTP under **Settings >
+E-mail** of the network; its invitations, notices and PINs of secrets then go out through it, and through the one of
+the instance if it fails. The messages that let a person into their account always use the one of the instance.
+Only public servers on the ports 465, 587 or 2525 are taken, unless the server sets
+`TEJENTE_MAIL_ALLOW_PRIVATE=true`. Passwords and keys are stored encrypted with a key derived from
+`SECRET_KEY_BASE`: **changing it makes them unreadable** and each network has to write its own again. Whoever runs a
+mail server can read what goes through it, the links of the invitations included.
+
 ### Three limits
 
 - Without mail, whoever sees the link of the first administrator could join with it.
