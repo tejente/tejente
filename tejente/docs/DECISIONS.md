@@ -572,6 +572,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
   - Retiring an area is two-phase and asynchronous (request event, the core's confirmation or rejection) with a `retiring` state that blocks writes meanwhile.
 - **Amendment (2026-12-12, ADR-034):** an API key is **scoped to one network** (`api_keys.network_id`); it acts as its owner's member in that network, capped by its permissions. Agent identity with its own membership and delegation is still a later phase.
 - **Amendment (2026-12-23, SPRINT-100, a platform account is never a member):** "the instance admin has no membership" is now enforced, for every platform role (`instance_admin`, `admin`, `operator`) and both ways: joining a network refuses an account with a role, and granting a role refuses a member of a network that is not deleted. Whoever needs both uses two accounts. `networks` and `accounts` still do not call each other: each has a port that the web implements with a use case of the other. Because the two writes live in different transactions and repos, both sides first take the same PostgreSQL advisory lock of the account (`Tejente.EventBus.AccountLock`, a transaction lock, READ COMMITTED) and hold it until they commit, so the second one sees what the first did. **The lock only works while both contexts share one database**; splitting them needs another way to serialize the two writes. Behaviour changes: the start and `make_instance_admin/1` no longer promote an account that is a member; `default_roles` must be empty. Nothing is migrated: no account held both.
+- **Amendment (2026-12-23, SPRINT-105, ADR-111):** the instance account does not enter or manage networks: of their people it only invites the first administrator, and it resets no password.
 
 ## ADR-033: Periodic processes without Oban
 
@@ -3614,3 +3615,35 @@ for a folder of a deleted network.
 - With the vault on S3 the bucket is not copied: its backup is the provider's matter.
 - An update that skips releases has no rollback: its backup is the way back, and what was written since is lost.
 - Scheduled backups, rotation and external destinations are not here.
+
+## ADR-111: The instance account names only the first administrator of a network
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-105; amends ADR-032)
+- **Context:** ADR-032 kept the instance account out of the networks and SPRINT-100 made it impossible for one
+  account to be both. It still reached a network by other doors: it reset any member's password and received the new
+  one, created accounts with a password it saw, added members and administrators to any network and was always shown
+  invitation links.
+
+### Decision
+
+- Of the people of a network, whoever is not its admin by membership may only invite the first administrator
+  (permission `networks.membership.invite_first_admin`, which replaces `networks.membership.add`). The limit is in
+  the use cases, not in the role: the platform role `admin` holds every permission and is limited the same way.
+- "First" is asked inside the transaction under an advisory lock of the network, reading invitations before
+  memberships, so two at once make one and an acceptance in between is seen as one or the other.
+- `accounts.user.reset_password_any` is removed. A lost password is recovered by mail; a custom key that still
+  carries the old name grants nothing, and an unknown permission does not stop the start.
+- With mail configured the instance never sees an invitation link, also when sending fails.
+- The screens of the instance about members, new accounts and resets are removed.
+
+### Consequences
+
+- The instance starts without mail, but then whoever sees the link of the first administrator could join with it.
+- A person in two networks, or an administrator who lost their password, recovers it only by mail; without mail,
+  it has to be configured first.
+- A network whose only administrator also loses their mailbox is not recovered from the app: two administrators
+  are recommended.
+- Whoever controls the server or the database can always do more than the app.
+- Existing members, administrators and open invitations are not changed. No migration.
+

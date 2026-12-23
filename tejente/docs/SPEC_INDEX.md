@@ -43,7 +43,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Event bus | R5–6, BUS1–3 |  | event_bus |
 | Web | R7–8, R10–11 |  | web |
 | Architecture | R9 |  |  |
-| Accounts context (identity) | AUTH1–21 | 034 | accounts, networks, web |
+| Accounts context (identity) | AUTH1–22 | 034, 111 | accounts, networks, web |
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
 | Inbox administration through MCP | IB1–3 | 037 | web |
 | Network audit and administration tools | LC1–3, LS1, DU1 | 042 | knowledge, web |

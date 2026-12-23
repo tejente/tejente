@@ -54,14 +54,40 @@ Nothing is read from a `.env` file by itself: you load it into the shell.
    already registered and is in no network, without those variables, run against the running release:
    `bin/tejente rpc 'IO.inspect(TejenteWeb.Release.make_instance_admin("you@example.com"))'`.)
 5. **The first network, from the web**: signing in with that account opens `/setup`, which checks the installation,
-   creates the network and names its administrator, who then invites people and connects an agent. More networks are
-   created in `/admin/networks`: under "Add a member" add the first administrator (their everyday e-mail, a name in the
-   network, roles) with "Administers the network" ticked, not the account of step 4. There is no open registration: an
-   e-mail without an account gets an invitation. Later the network's admin invites people from "Administrar" →
-   "Miembros".
-   From then on `/networks` lists it and its admin manages areas and members from the "Administrar" menu.
+   creates the network and names its administrator. More networks are created in `/admin/networks`. From then on
+   `/networks` lists a network to its members, and its admin manages areas and members from the "Administrar" menu.
    Each member creates their API keys inside the network (network menu → "Claves de API"); a key only
    works in that network. Keys created before network scoping have no network: revoke and recreate them.
+
+## How a network gets its people
+
+**The instance account creates networks and invites only the first administrator of each one.** It does not add
+members, create accounts for them or reset their passwords.
+
+- **First administrator.** In `/admin/networks`, a network without one offers «Name its administrator» (name and
+  e-mail; not the instance account, nor any account with a platform role). They get an invitation, also when the
+  e-mail already has an account. With mail configured it is e-mailed and the instance never sees the link; if
+  sending fails, withdraw the invitation and make another. Without mail the link is shown once, to be passed on.
+  While the network has no administrator, the invitation can be withdrawn and another made.
+- **Everybody else** is invited by the network's admin ("Administrar" → "Miembros"), who may make them
+  administrators too, or create an account with a temporary password.
+
+### A lost password
+
+- **With mail:** «Forgot it?» on the sign-in page sends a link to choose a new one. It works for everybody.
+- **Without mail:** a network's admin resets, from the members screen, a member who belongs to no other network.
+  Nobody else can: for an administrator, or a person in several networks, configure the instance's mail first.
+- **To configure the mail** of an installation that has none, set `RESEND_API_KEY` and `TEJENTE_MAIL_FROM` (a sender
+  of a domain verified in Resend) and `TEJENTE_PUBLIC_URL`, and restart. On a server installed with `install.sh`:
+  `sudo tejente config set RESEND_API_KEY`, `sudo tejente config set TEJENTE_MAIL_FROM` and
+  `sudo tejente config restart`.
+
+### Three limits
+
+- Without mail, whoever sees the link of the first administrator could join with it.
+- Whoever controls the server or the database can always do more than the app.
+- A network whose only administrator also loses their mailbox is not recovered from the app: **have two
+  administrators**.
 
 ## Languages
 
