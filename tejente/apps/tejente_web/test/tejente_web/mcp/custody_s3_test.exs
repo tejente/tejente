@@ -10,7 +10,7 @@ defmodule TejenteWeb.Mcp.CustodyS3Test do
   alias TejenteWeb.Test.VaultStart
 
   @moduletag :s3
-  @all Tejente.Knowledge.Shared.Application.Permissions.permissions()
+  @all TejenteWeb.Test.McpHelpers.member_permissions()
 
   setup_all do
     real_connections()
@@ -63,7 +63,7 @@ defmodule TejenteWeb.Mcp.CustodyS3Test do
     network = create_network(unique("s3c"), areas())
     Process.put(:port, port)
 
-    user = TejenteWeb.Test.AuthHelpers.create_user(["admin"])
+    user = TejenteWeb.Test.AuthHelpers.create_user()
     add_member(network, user, "root", ["role:partner"])
 
     conn =

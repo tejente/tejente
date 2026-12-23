@@ -37,7 +37,11 @@ defmodule TejenteWeb.Test.McpHelpers do
     :ok
   end
 
-  @doc "Makes `user` (from `create_user/1`) a member of `network` acting as domain actor `actor_id`."
+  @doc """
+  Makes `user` (from `create_user/1`) a member of `network` acting as domain actor `actor_id`. The user has
+  no account role (AUTH21). A test where one account both gets a role and joins needs `real_connections/0`:
+  under the sandbox each repo keeps the lock of the account until the test ends, and the other one waits.
+  """
   def add_member(network, user, actor_id, roles \\ [], admin \\ false) do
     seed_roles(network, roles)
 
@@ -125,12 +129,12 @@ defmodule TejenteWeb.Test.McpHelpers do
   end
 
   @doc """
-  A new member of `network`: a user with an API key, acting as domain actor `actor_id`. Returns the token.
+  A new member of `network`: a user without account roles with an API key, acting as domain actor `actor_id`. Returns the token.
   By default the key carries every knowledge capability; pass `permissions` to restrict it and `admin` to
   make the member a network admin (ADR-035).
   """
   def member(network, actor_id, kind \\ :person, roles \\ [], permissions \\ nil, admin \\ false) do
-    user = TejenteWeb.Test.AuthHelpers.create_user(["admin"])
+    user = TejenteWeb.Test.AuthHelpers.create_user()
     seed_roles(network, roles)
 
     :ok =
@@ -144,17 +148,32 @@ defmodule TejenteWeb.Test.McpHelpers do
         admin: admin
       })
 
-    permissions = permissions || Tejente.Knowledge.Shared.Application.Permissions.permissions()
+    permissions = permissions || member_permissions(admin)
 
     conn =
       TejenteWeb.Test.AuthHelpers.with_api_key_of(
         Plug.Test.conn(:get, "/"),
         user,
         permissions,
-        network
+        network,
+        if(admin, do: network)
       )
 
     token(conn)
+  end
+
+  @doc """
+  The knowledge capabilities a key of a member can carry: those every user holds and, for an admin of the
+  network, those of its admins (SS14). A member has no account role (AUTH21).
+  """
+  def member_permissions(admin \\ false) do
+    config = Application.get_env(:tejente_accounts, Tejente.Accounts.Authorization)
+    admins = if admin, do: config[:network_admin_permissions], else: []
+
+    Enum.filter(
+      Tejente.Knowledge.Shared.Application.Permissions.permissions(),
+      &(&1 in config[:implicit_permissions] or &1 in admins)
+    )
   end
 
   @doc "Serves the tools with the real encrypted vault in a temporary folder, until the module ends."

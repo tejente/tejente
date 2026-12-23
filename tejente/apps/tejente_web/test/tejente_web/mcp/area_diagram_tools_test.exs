@@ -76,7 +76,7 @@ defmodule TejenteWeb.Mcp.AreaDiagramToolsTest do
   end
 
   defp person(network, name, roles, permissions, admin \\ false) do
-    user = AuthHelpers.create_user(["admin"])
+    user = AuthHelpers.create_user()
     add_member(network, user, name, roles, admin)
     conn = AuthHelpers.with_api_key_of(Plug.Test.conn(:get, "/"), user, permissions, network)
     %{user: user, token: token(conn)}

@@ -5,7 +5,6 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Tejente.Accounts.ApiKeys.Application.{CreateApiKey, RevokeApiKey}
-  alias Tejente.Knowledge.Shared.Application.Permissions
 
   @areas [%{"id" => "producto", "owner" => "role:partner", "policy" => %{"level" => "open"}}]
 
@@ -16,7 +15,7 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
 
   setup %{port: port} do
     network = create_network(unique("claim"), @areas)
-    user = TejenteWeb.Test.AuthHelpers.create_user(["admin"])
+    user = TejenteWeb.Test.AuthHelpers.create_user()
     add_member(network, user, "ana", ["role:partner"])
 
     {agent_a, token_a} = key(network, user, "agent-a")
@@ -31,7 +30,7 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
           "pedro",
           :person,
           ["role:partner"],
-          Permissions.permissions() ++ ["networks.member.read"]
+          member_permissions() ++ ["networks.member.read"]
         )
     }
 
@@ -47,7 +46,7 @@ defmodule TejenteWeb.Mcp.WorkClaimToolsTest do
       CreateApiKey.run(%{
         id: id,
         name: name,
-        permissions: Permissions.permissions(),
+        permissions: member_permissions(),
         network: network,
         actor: user.actor,
         available_for_handoffs: true

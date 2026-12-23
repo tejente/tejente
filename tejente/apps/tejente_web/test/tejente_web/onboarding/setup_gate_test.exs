@@ -65,9 +65,9 @@ defmodule TejenteWeb.Onboarding.SetupGateTest do
     assert ["admin"] |> create_user() |> sign_in() |> redirected_to() == "/setup"
   end
 
-  test "ON4 the role admin of an account that belongs to a network still reaches it" do
+  test "ON4 an account that belongs to a network reaches it" do
     McpHelpers.create_network("estudio")
-    user = create_user(["admin"])
+    user = create_user()
     McpHelpers.add_member("estudio", user, "ana")
 
     conn = sign_in(user)

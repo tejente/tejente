@@ -101,7 +101,7 @@ defmodule TejenteWeb.Mcp.MembersDirectoryTest do
     actor =
       Tejente.Shared.Actor.user(
         user,
-        Tejente.Knowledge.Shared.Application.Permissions.permissions()
+        TejenteWeb.Test.McpHelpers.member_permissions()
       )
 
     {:ok, [key | _]} =

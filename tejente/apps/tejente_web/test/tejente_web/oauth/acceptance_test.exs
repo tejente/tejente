@@ -258,14 +258,14 @@ defmodule TejenteWeb.OAuth.AcceptanceTest do
     token = OAuthFlow.connect(ctx.ricardo.email, ctx.net, "read")["access_token"]
 
     # an existing API key of the same network still works with OAuth on
-    admin = AuthHelpers.create_user(["admin"])
+    admin = AuthHelpers.create_user()
     join(ctx.net, admin, "key-holder")
 
     key =
       Plug.Test.conn(:get, "/")
       |> AuthHelpers.with_api_key_of(
         admin,
-        Tejente.Knowledge.Shared.Application.Permissions.permissions(),
+        TejenteWeb.Test.McpHelpers.member_permissions(),
         ctx.net
       )
       |> token()

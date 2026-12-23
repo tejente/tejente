@@ -469,9 +469,9 @@ defmodule TejenteWeb.ConnectLiveTest do
       assert {:error, {:redirect, %{to: "/log-in"}}} = live(build_conn(), "/n/estudio/connect")
     end
 
-    test "AUTH5 internal permissions are never offered, not even to :all" do
-      {conn, user} = log_in(build_conn(), ["admin"])
-      McpHelpers.add_member("estudio", user, "root", [])
+    test "AUTH5 internal permissions are never offered, not even to an admin of the network" do
+      {conn, user} = log_in(build_conn())
+      McpHelpers.add_member("estudio", user, "root", [], true)
 
       {:ok, view, _html} = live(conn, "/n/estudio/connect")
       view |> form("#key-form", key: %{profile: "custom"}) |> render_change()

@@ -7,7 +7,6 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
 
   alias Tejente.Knowledge.Gaps.Domain.Gap
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
-  alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias TejenteWeb.ApiKeyProfiles
   alias TejenteWeb.Composition
@@ -51,7 +50,7 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
           "old",
           :agent,
           ["role:partner"],
-          Permissions.permissions() -- ["knowledge.pending.read"]
+          member_permissions() -- ["knowledge.pending.read"]
         ),
       "narrow" =>
         member(network, "narrow", :agent, ["role:partner"], [

@@ -9,7 +9,7 @@ defmodule TejenteWeb.Mcp.CustodyS3MemoryTest do
   alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, S3Vault}
   alias Tejente.Knowledge.Test.S3Stub
 
-  @all Tejente.Knowledge.Shared.Application.Permissions.permissions()
+  @all TejenteWeb.Test.McpHelpers.member_permissions()
   @part 20_000_000
 
   setup_all do
@@ -53,7 +53,7 @@ defmodule TejenteWeb.Mcp.CustodyS3MemoryTest do
     )
 
     network = create_network(unique("s3m"), areas())
-    user = TejenteWeb.Test.AuthHelpers.create_user(["admin"])
+    user = TejenteWeb.Test.AuthHelpers.create_user()
     add_member(network, user, "root", ["role:partner"])
 
     conn =
