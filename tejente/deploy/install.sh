@@ -118,13 +118,14 @@ check_machine() {
     die "there is no image for the architecture $machine: it needs amd64 (x86_64) or arm64"
     ;;
   esac
-  memory="$(awk '$1 == "MemTotal:" { print $2 }' "$PROC/meminfo")"
-  [ "${memory:-0}" -ge "$MEMORY_MINIMUM_KB" ] || die "not enough memory: Tejente needs a server with 2 GB or more"
-  for disk in /var/lib/docker /var /; do [ -d "$disk" ] && break; done
-  free="$(df -Pk "$disk" | awk 'NR == 2 { print $4 }')"
-  [ "${free:-0}" -ge "$DISK_MINIMUM_KB" ] || die "not enough free disk in $disk: Tejente needs 10 GB or more"
-  # an installation that exists holds its own ports
+  # the minimums are of a new installation: one that exists took its share of the disk and holds its ports,
+  # and refusing over its memory would not stop it
   if [ -z "$INSTALLED" ]; then
+    memory="$(awk '$1 == "MemTotal:" { print $2 }' "$PROC/meminfo")"
+    [ "${memory:-0}" -ge "$MEMORY_MINIMUM_KB" ] || die "not enough memory: Tejente needs a server with 2 GB or more"
+    for disk in /var/lib/docker /var /; do [ -d "$disk" ] && break; done
+    free="$(df -Pk "$disk" | awk 'NR == 2 { print $4 }')"
+    [ "${free:-0}" -ge "$DISK_MINIMUM_KB" ] || die "not enough free disk in $disk: Tejente needs 10 GB or more"
     for busy in "tcp 0050 80" "tcp 01BB 443" "udp 01BB 443"; do
       # shellcheck disable=SC2086  # three words
       set -- $busy

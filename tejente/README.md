@@ -105,8 +105,8 @@ Sign in at `https://your-domain/log-in` with the administrator account, create t
 `/admin/networks` and, under "Add a member", invite its first administrator with **their everyday e-mail** and
 "Administers the network" ticked.
 
-Running the installer or `tejente install` again never overwrites `.env`. The installer does not update an
-installation.
+Running the installer or `tejente install` again never overwrites `.env`, and asks for no memory, disk or ports
+of a server that is already installed. The installer does not update an installation.
 
 ### The manual way: download, read, run
 

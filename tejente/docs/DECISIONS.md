@@ -3548,6 +3548,9 @@ for a folder of a deleted network.
 - **Nothing is changed without a yes** on the terminal; `--unattended` is the only other yes. Docker is installed
   only with the commands of its guide for Debian, Ubuntu, Fedora, CentOS and RHEL, shown first. An old Docker is
   not upgraded: other services may depend on it.
+- **The minimums of memory, disk and ports are of a new installation.** An existing one took its share of the
+  disk and holds the ports, and refusing to run over its memory would not stop it: a second run only restores
+  missing files and starts it.
 - **`.env` is data, never code.** Values are written in single quotes (only `\'` is an escape there); a value
   compose cannot read back is refused. Secrets move only through builtins of the shell, never as arguments.
 - **What may be shown is a list;** any other variable is a secret.

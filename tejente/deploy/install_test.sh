@@ -154,6 +154,22 @@ check "the installed files are not replaced" \
   "$(cmp -s "$WORK/first.caddy" "$HOME_DIR/Caddyfile" && echo same || echo changed)" same
 contains "it says that it does not update" "$OUT" "does not update"
 
+echo "== a second run on a server that is short of disk or memory"
+# the minimums are of a new installation: the one that is there took its share of the disk
+for short in "little disk:disk:2000000" "little memory:proc/meminfo:MemTotal: 900000 kB"; do
+  name="${short%%:*}" rest="${short#*:}"
+  fresh
+  install_with "$RELEASE/install.sh" --unattended
+  cp "$ENV_FILE" "$WORK/first.env"
+  printf '%s\n' "${rest#*:}" >"$WORK/${rest%%:*}"
+  : >"$WORK/calls"
+  install_with "$RELEASE/install.sh" --unattended
+  check "an installation goes on with $name" "$STATUS" 0
+  [ "$STATUS" = 0 ] || echo "$OUT"
+  check "  and keeps .env" "$(cmp -s "$ENV_FILE" "$WORK/first.env" && echo same)" same
+  contains "  and is started" "$(cat "$WORK/calls")" "up --detach"
+done
+
 echo "== the latest release, resolved once"
 fresh
 install_with "$DEPLOY_DIR/install.sh" --unattended
