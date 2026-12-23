@@ -48,10 +48,12 @@ Nothing is read from a `.env` file by itself: you load it into the shell.
 4. **The instance admin**: set `TEJENTE_ADMIN_EMAIL` and `TEJENTE_ADMIN_PASSWORD` in `.env` (12 characters or more) before
    starting. At every start the account is created if it does not exist and given the instance admin role; an
    existing account keeps its own password, so you can remove `TEJENTE_ADMIN_PASSWORD` after the first start. Sign in
-   at `/log-in` with it. (To promote an account that already registered, without those variables, run against the
-   running release: `bin/tejente rpc 'IO.inspect(TejenteWeb.Release.make_instance_admin("you@example.com"))'`.)
+   at `/log-in` with it. **This account is never a member of a network** (nor is any account with a platform role):
+   to use a network too, you need a second account with another e-mail. If the address belongs to a member, the
+   application starts without giving the role and the log says so. (To promote an account that already registered, without those variables, run against the
+   running release, for an account that is in no network: `bin/tejente rpc 'IO.inspect(TejenteWeb.Release.make_instance_admin("you@example.com"))'`.)
 5. **The network, from the web** (`/admin/networks`): create it (id, name and, optionally, the areas as JSON), then
-   under "Añadir un miembro" add yourself (the e-mail of an account that already exists, a name in the network, roles) with "Administra la red" ticked. Anyone else must register first at `/register`; later the network's admin invites people from "Administrar" → "Miembros".
+   under "Añadir un miembro" add the network's admin (the e-mail of an account other than the instance admin's, a name in the network, roles) with "Administra la red" ticked; an e-mail without an account gets an invitation. Later the network's admin invites people from "Administrar" → "Miembros".
    From then on `/networks` lists it and its admin manages areas and members from the "Administrar" menu.
    Each member creates their API keys inside the network (network menu → "Claves de API"); a key only
    works in that network. Keys created before network scoping have no network: revoke and recreate them.
