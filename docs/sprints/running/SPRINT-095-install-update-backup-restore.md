@@ -112,3 +112,16 @@ And the recovery test of `tejente/deploy/`.
   - `deploy/install_e2e.sh`: all checks passed. `scripts/verify.sh`: all green (1194s).
     `member_tool_test.exs`: 11 passed.
   - Not met here: the restore on a real VPS, which a person does.
+- Fix round 1 of 2 (2026-12-23), executor, on the independent review:
+  - Blockers fixed in `deploy/tejente`: the files of `update` and `rollback` are staged and then renamed, and put
+    back on a failure or signal; a closed pipe runs the cleanup; `rollback` is refused after skipped releases or a
+    changed version; a second update before a healthy one keeps what to go back to.
+  - Also: `restore` checks `.env` with compose first, says what it replaced, drops `previous/` when it starts to
+    replace, never overwrites `.env.before-restore` and compares each checksum; a restarting application is
+    stopped for a backup; `start`, `stop` and `restart` take the lock; the download path is tested.
+  - Skipped releases are told by the version numbers only; a patch published in between is not seen (ADR-110).
+  - `shellcheck -x`: clean. `deploy/tejente_test.sh`: 533 ok under dash and busybox sh; the other `*_test.sh`
+    pass under both. The busybox of this machine runs its own `mv`, `cp` and `id` whatever `PATH` says, so those
+    runs used a local wrapper that routes them to the stubs. CI does not run the tests under busybox.
+  - `deploy/recovery_e2e.sh` and `deploy/install_e2e.sh`: all checks passed. `member_tool_test.exs`: 11 passed.
+    `scripts/verify.sh` not repeated: only `deploy/`, the guide and docs changed. CI has not run on GitHub.
