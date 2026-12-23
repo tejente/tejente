@@ -37,11 +37,13 @@ defmodule Tejente.Accounts.Users.Application.GrantRole do
         {:error, {:not_found, User, user_id.value}}
 
       user ->
-        with :ok <- outside_networks(deps, user, role) do
-          {user, events} = User.grant_role(user, role)
-          with :ok <- deps.repository.save_roles(user), do: deps.event_bus.publish(events)
-        end
+        with :ok <- outside_networks(deps, user, role), do: grant(deps, user, role)
     end
+  end
+
+  defp grant(deps, user, role) do
+    {user, events} = User.grant_role(user, role)
+    with :ok <- deps.repository.save_roles(user), do: deps.event_bus.publish(events)
   end
 
   defp outside_networks(deps, user, role) do

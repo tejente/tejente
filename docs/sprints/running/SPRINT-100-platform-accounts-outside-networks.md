@@ -124,10 +124,10 @@ By hand, on a disposable installation: add the instance account to a network fro
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T00:41:04+01:00
+- Branch: sprint/sprint-100-platform-accounts-outside-networks
 - Fix round 1 (2026-12-23), from the independent review:
   - Blocker "`mix setup` fails on an empty database because `seeds.exs` cannot load `TejenteWeb.NetworkMemberships`": **not reproduced**, nothing changed. On a throwaway `tejente_dev` on port 5436 with a fresh build path, `mix setup` (twice), `mix ecto.setup` and `mix do --app tejente_accounts ecto.setup` from the umbrella root all passed; every app is compiled before the seed and the port runs. `mix ecto.setup` inside `apps/tejente_accounts` fails in `config/runtime.exs` before reaching the seed, as on `dev`.
   - Hardening done: only grant and revoke write the roles of an existing account (`save_roles/1`), and `RevokeRole` takes the account lock.
   - Finding, not changed: no key of an ordinary network admin gets `knowledge.entity.trust`, neither before nor after this sprint (it needs an account role); the web form works. For the user to decide.
   - `scripts/seed_map_benchmark.exs` fails on `role_not_in_catalog` before adding members (it never fills the role catalog); not from this sprint, not changed. Its `AddMember` start-up path works.
-- Start: 2026-12-23T00:41:04+01:00
-- Branch: sprint/sprint-100-platform-accounts-outside-networks
