@@ -33,16 +33,16 @@ No account can hold a platform role and belong to a network at the same time, wh
 
 ### Dentro
 
-- [ ] Platform account: one with any configured role (`instance_admin`, `admin`, `operator`). `default_roles` must stay empty, checked at start with the rest of the roles.
-- [ ] `AddMember` and `AcceptInvitation` refuse a platform account. The invitation stays open.
-- [ ] `GrantRole` refuses a platform role to a member of any network that is not deleted, suspended ones included.
-- [ ] Each context asks through its own port; the web implements both with use cases of the other context.
-- [ ] Both sides take the same PostgreSQL transaction lock, by account, before asking, and keep it until they commit.
-- [ ] Creating an account for a network (`AccountsAdmin.create`) is refused before it revokes any agent.
-- [ ] Start: when `TEJENTE_ADMIN_EMAIL` belongs to a member, the application starts, does not grant the role and logs what to do. Any other failure stops the start as today.
-- [ ] `make_instance_admin/1` answers that the account belongs to a network and a different one is needed.
-- [ ] Messages: the account itself (invitation page) and the instance admin read that two accounts are needed. A network admin, on the web and over MCP, reads only that this account cannot be a member.
-- [ ] Test helpers and tests stop mixing both. `docs/SPEC.md`, its index, an amendment to ADR-032, the README, and the help of the `member` tool if it changes.
+- [x] Platform account: one with any configured role (`instance_admin`, `admin`, `operator`). `default_roles` must stay empty, checked at start with the rest of the roles.
+- [x] `AddMember` and `AcceptInvitation` refuse a platform account. The invitation stays open.
+- [x] `GrantRole` refuses a platform role to a member of any network that is not deleted, suspended ones included.
+- [x] Each context asks through its own port; the web implements both with use cases of the other context.
+- [x] Both sides take the same PostgreSQL transaction lock, by account, before asking, and keep it until they commit.
+- [x] Creating an account for a network (`AccountsAdmin.create`) is refused before it revokes any agent.
+- [x] Start: when `TEJENTE_ADMIN_EMAIL` belongs to a member, the application starts, does not grant the role and logs what to do. Any other failure stops the start as today.
+- [x] `make_instance_admin/1` answers that the account belongs to a network and a different one is needed.
+- [x] Messages: the account itself (invitation page) and the instance admin read that two accounts are needed. A network admin, on the web and over MCP, reads only that this account cannot be a member.
+- [x] Test helpers and tests stop mixing both. `docs/SPEC.md`, its index, an amendment to ADR-032, the README, and the help of the `member` tool if it changes.
 
 ### Fuera
 
@@ -78,16 +78,18 @@ Proposed by the planner and not objected (correct if wrong):
 
 ## Criterios de aceptación
 
-- [ ] Adding an account with each of the three roles is refused by the use case, `/admin/networks`, the account form and the `member` tool — tests.
-- [ ] A platform account that accepts an invitation gets the explanation and no membership, and another account can still accept it — controller test.
-- [ ] Granting each role to a member is refused, also in a suspended network; it works once they left or the network was deleted — tests.
-- [ ] Revoking the role lets the account join a network — test.
-- [ ] With `TEJENTE_ADMIN_EMAIL` of a member the start goes on, the role is not granted and the log says so without the password — test.
-- [ ] Granting and joining at the same time, in both orders, never leave both; the second waits and is refused — test with real connections, as `role_race_test`.
-- [ ] A refused creation revokes no key or connection — test.
-- [ ] The answer to a network admin does not say that the account is a platform one — tests on web and MCP.
-- [ ] No test helper creates a member with an account role — `grep` and the suite.
-- [ ] A configuration with `default_roles` not empty stops the start — test.
+- [x] Adding an account with each of the three roles is refused by the use case, `/admin/networks`, the account form and the `member` tool — tests.
+- [x] A platform account that accepts an invitation gets the explanation and no membership, and another account can still accept it — controller test.
+- [x] Granting each role to a member is refused, also in a suspended network; it works once they left or the network was deleted — tests.
+- [x] Revoking the role lets the account join a network — test.
+- [x] With `TEJENTE_ADMIN_EMAIL` of a member the start goes on, the role is not granted and the log says so without the password — test.
+- [x] Granting and joining at the same time, in both orders, never leave both; the second waits and is refused — test with real connections, as `role_race_test`.
+- [x] A refused creation revokes no key or connection — test.
+- [x] The answer to a network admin does not say that the account is a platform one — tests on web and MCP.
+- [x] No test helper creates a member with an account role — `grep` and the suite.
+- [x] A configuration with `default_roles` not empty stops the start — test.
+
+Evidence (2026-12-23): `apps/tejente_web/test/tejente_web/platform_accounts_test.exs` (21 passed, real connections), the `AUTH21` tests of `invitations_test.exs` and `user_use_cases_test.exs`; `grep 'create_user(\[' apps/tejente_web/test/support` finds nothing. Full verification: every test passed with `--include outbox_e2e` (web 685+390+374+344, other apps 2388 and 178; S3 not tested); credo found one unsorted alias, fixed and re-run clean; `ddd.check_migrations` and the rollback passed. Not done: the check by hand on a disposable installation.
 
 ## Verificación
 
