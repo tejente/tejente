@@ -96,6 +96,17 @@ PINs of secrets of that network go out through it, with the mail of the instance
   nothing without the link, which is not in that mail.
 - Settled while planning, not asked: the ports, 10 tests per hour, the key derived from `SECRET_KEY_BASE`, and asking
   for the secret again when server or user change, so that a stored password is never sent to another server.
+- Settled while implementing (details the sprint leaves open; none changes what it states):
+  - A change of provider also asks for the secret again: it is another destination.
+  - A suspended network takes no writes of its mail (TN5), as its other settings that refuse them.
+  - The admin log uses the existing event `settings.changed` (saved or removed, and the provider), so the MCP
+    tool `admin_log` does not change.
+  - Every IPv4-in-IPv6 address is refused, NAT64 included; the setting of the server lifts it.
+  - An address or port refused while sending is kept as «cannot connect»; in the form it is said as it is.
+  - The invitation of the instance account goes by the mail of the network when it has one, and its link stays
+    hidden as whenever a mail is configured.
+  - The password notice of the account page stays on the mail of the instance, with the other mails of the
+    account (SPRINT-110).
 
 ## Preguntas abiertas
 
