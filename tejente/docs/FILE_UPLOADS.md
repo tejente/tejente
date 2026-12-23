@@ -134,15 +134,31 @@ text in Postgres.
 ## Files of a deleted network
 
 Deleting a network removes its files, parts of uploads included (TN10). On disk they are the folder
-`<TEJENTE_VAULT_DIR>/<network>/`. Tejente removes nothing through a symbolic link: if that folder, or its
-`.stage`, is one, it removes nothing, and the server log names the path (`is a symbolic link`). The removal is tried
-again a number of times. Remove by hand what the link points at, and the link.
+`<TEJENTE_VAULT_DIR>/<network>/`. You only have to do something by hand in the two cases below.
+
+### A folder or `.stage` that is a symbolic link
+
+Tejente removes nothing through a symbolic link: if the folder of the network, or its `.stage`, is one, it removes
+nothing, and the server log names the path (`is a symbolic link`). The removal is tried 10 times and then given up:
+**removing the link after that does not make Tejente remove anything**, so finish by hand.
+
+1. Look at where the link points (`ls -l <path>`). Remove there only what belongs to the deleted network and
+   nothing else. **Never remove the folder of another network nor the vault directory**, whatever the link says.
+   A link may point at one of them, or at a place several networks share: if you cannot tell what is of the
+   deleted network, leave it.
+2. Remove the link itself, with `rm <path>` (no slash at the end, no `-r`).
+3. If the folder of the network is still there (the link was its `.stage`), remove it with the steps of
+   [Removing the folder by hand](#removing-the-folder-by-hand).
 
 ### Folders left by earlier releases
 
 With the files on disk (the default), releases before this fix deleted the rows of a network and **left its
 folder**, encrypted. Updating does not remove those folders: a command cannot tell a deleted network from a
-wrong database, so it is yours to check. On a server installed with `install.sh`:
+wrong database, so it is yours to check, and to remove them by hand.
+
+### Removing the folder by hand
+
+On a server installed with `install.sh`:
 
 ```bash
 cd /opt/tejente
@@ -153,18 +169,24 @@ sudo docker compose exec -T app ls -A /data/vault
 Elsewhere, run the same query on the database of the server (the one of its `DATABASE_URL`) and list its
 `TEJENTE_VAULT_DIR`.
 
-A folder was left by a deletion only if its name is the `id` of a network with status `deleted`: a deleted
-network stays in that table. **Do not remove a folder whose name is not in the list.** It means that you may be
-looking at another database (another installation, an old copy, a restore of before the network existed), and
-those files may be the only copy of a network in use. If no folder matches any `id`, the database is surely the
-wrong one.
+Every folder must be explained by that list, as a network that is active, suspended or deleted (a deleted network
+stays in the table). The only other names to expect are `_system_check`, `.removed` and `lost+found`. **If any
+other folder is not in the list, remove nothing until you know why.** You may be looking at another database
+(another installation, an old copy, a restore of before the network existed), and those files may be the only copy
+of a network in use.
 
-Move each folder of a deleted network aside first, inside the same directory (no network name starts with a dot):
+Remove only the folders whose name is the `id` of a network with status `deleted`. Move each one aside first,
+inside the same directory (no network name starts with a dot):
 
 ```bash
 sudo docker compose exec -T app mkdir -p /data/vault/.removed
-sudo docker compose exec -T app mv -n /data/vault/<network> /data/vault/.removed/<network>
+sudo docker compose exec -T app mv -nT /data/vault/<network> /data/vault/.removed/<network>
+sudo docker compose exec -T app ls -A /data/vault /data/vault/.removed
 ```
+
+If `<network>` is still in `/data/vault`, nothing was moved: there was already a `.removed/<network>`, from an
+earlier time. Look at what each one holds, and move this one under a free name, such as
+`/data/vault/.removed/<network>-2`.
 
 Check that the documents of the other networks still download, and then delete it. **This cannot be undone.**
 

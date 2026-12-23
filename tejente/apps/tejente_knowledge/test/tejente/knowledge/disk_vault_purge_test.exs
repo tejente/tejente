@@ -76,6 +76,7 @@ defmodule Tejente.Knowledge.DiskVaultPurgeTest do
 
       error = assert_raise RuntimeError, fn -> DiskVault.purge(scope(to_string(name))) end
       assert error.message =~ "is a symbolic link"
+      assert error.message =~ ~s(read "Files of a deleted network" in docs/FILE_UPLOADS.md)
       assert tree(base) == before
     end
   end

@@ -83,14 +83,17 @@ defmodule TejenteWeb.DeleteNetworkVaultTest do
     assert files(Path.join(dir, "kept")) == kept
   end
 
+  # made to fail with a linked `.stage`, which is refused whoever runs the tests (permissions do not stop root)
   test "TN10 a purge that fails is raised, so the delivery is tried again", %{dir: dir} do
-    stage = Path.join([dir, "gone", ".stage", @upload])
-    File.chmod!(stage, 0o500)
-    on_exit(fn -> File.chmod(stage, 0o700) end)
+    stage = Path.join([dir, "gone", ".stage"])
+    aside = Path.join(dir, "aside")
+    File.rename!(stage, aside)
+    File.ln_s!(aside, stage)
 
-    assert_raise File.Error, &deliver/0
+    assert_raise RuntimeError, ~r/is a symbolic link/, &deliver/0
 
-    File.chmod!(stage, 0o700)
+    File.rm!(stage)
+    File.rename!(aside, stage)
     assert :ok = deliver()
     refute File.exists?(Path.join(dir, "gone"))
   end

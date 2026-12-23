@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
   `purge/1` removes the whole folder of a network (TN10). It raises, removing nothing, on an id that is not the
   name of a folder, with no directory, or when the folder or its `.stage` is a symbolic link: it follows none,
-  so what the link points at has to be removed by hand.
+  and what to do by hand is in "Files of a deleted network" of `docs/FILE_UPLOADS.md`.
 
   `config :tejente_knowledge, #{inspect(__MODULE__)}, dir: path, key: <<32 bytes>>`; optional
   `max_whole_bytes` (what `get/2` holds in memory of a file of blocks, 25,000,000) and `write` (a
@@ -318,7 +318,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
 
     for path <- [folder, Path.join(folder, @stage)],
         match?({:ok, %{type: :symlink}}, File.lstat(path)) do
-      raise "vault: #{path} is a symbolic link, nothing removed: remove by hand what it points at, then the link"
+      raise "vault: #{path} is a symbolic link, nothing removed. Before removing anything by hand " <>
+              "read \"Files of a deleted network\" in docs/FILE_UPLOADS.md"
     end
 
     folder
