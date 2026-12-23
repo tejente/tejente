@@ -12,7 +12,7 @@ defmodule TejenteWeb.InboxLive do
   alias Tejente.Knowledge.Ingest.Application.DropLink
   alias Tejente.Knowledge.Search.Application.{Explore, ListPending}
   alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Citations, Format, Net, NetworkWelcome}
+  alias TejenteWeb.{Cajetin, Citations, Format, Net}
 
   @page 20
 
@@ -26,17 +26,8 @@ defmodule TejenteWeb.InboxLive do
   @tiles ~w(propuestas disputas sin-respuesta caducan)
   @sorts %{"impacto" => :impact, "plazo" => :deadline, "antiguedad" => :age}
 
-  # ON19: the address of a network, and only it, gives way to its onboarding while its admin has not ended it
   @impl true
-  def mount(%{"network" => network} = params, _session, socket) when map_size(params) == 1 do
-    if NetworkWelcome.pending?(socket.assigns),
-      do: {:ok, push_navigate(socket, to: ~p"/n/#{network}/welcome")},
-      else: mounted(socket)
-  end
-
-  def mount(_params, _session, socket), do: mounted(socket)
-
-  defp mounted(socket) do
+  def mount(_params, _session, socket) do
     {:ok,
      assign(socket,
        page_title: gettext("Decide"),
@@ -278,8 +269,8 @@ defmodule TejenteWeb.InboxLive do
   defp default?("orden", "impacto"), do: true
   defp default?(_key, value), do: value in [nil, ""]
 
-  defp here(network, query) when map_size(query) == 0, do: "/n/#{network}"
-  defp here(network, query), do: "/n/#{network}?" <> URI.encode_query(query)
+  defp here(network, query) when map_size(query) == 0, do: "/n/#{network}/decide"
+  defp here(network, query), do: "/n/#{network}/decide?" <> URI.encode_query(query)
 
   # The filters in words, each with the list without it (UX2).
   defp chips(network, filters) do

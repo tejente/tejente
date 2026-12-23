@@ -148,12 +148,12 @@ defmodule TejenteWeb.EntitiesLiveTest do
       assert has_element?(view, "#entity-results-empty")
     end
 
-    test "EN25 the entry is in the menu of Explore, and the tree follows the network", %{
+    test "EN25 the entry is in the menu, and the tree follows the network", %{
       ana: conn,
       d: d
     } do
-      {:ok, explore, _} = live(conn, "/n/estudio/explore")
-      assert has_element?(explore, "#also-entities")
+      {:ok, explore, _} = live(conn, "/n/estudio")
+      assert has_element?(explore, "#tile-entities")
 
       {:ok, view, _} = live(conn, "/n/estudio/entities")
       refute has_element?(view, "#area-projects", "1 ")

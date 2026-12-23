@@ -237,7 +237,7 @@ defmodule TejenteWeb.SecretsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:secrets} {net_assigns(assigns)}>
       <Cajetin.page_header
         title={gettext("Secrets")}
         intro={gettext("Send a password or a key that can be read once, or ask somebody for one.")}

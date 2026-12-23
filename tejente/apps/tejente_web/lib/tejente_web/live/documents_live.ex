@@ -344,7 +344,7 @@ defmodule TejenteWeb.DocumentsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:documents} {net_assigns(assigns)}>
       <Cajetin.notice :if={@info} kind={:ok}>✓ {@info}</Cajetin.notice>
       <Cajetin.notice :if={@error} kind={:error}>! {@error}</Cajetin.notice>
       <.listing

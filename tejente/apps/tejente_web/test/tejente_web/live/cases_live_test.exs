@@ -136,7 +136,7 @@ defmodule TejenteWeb.CasesLiveTest do
     assert has_element?(view, ~s(svg#case-diagram [data-edge="blocked"]))
     assert has_element?(view, ~s(svg#case-diagram [data-current]), "Draft")
     assert has_element?(view, "#case-phases", "Send")
-    refute has_element?(view, "form")
+    refute has_element?(view, "main form")
     refute has_element?(view, "[phx-click=cancel]")
   end
 
@@ -198,7 +198,7 @@ defmodule TejenteWeb.CasesLiveTest do
     end
   end
 
-  test "WF32 done cases are listed on demand, and Explore leads to the panel", %{conn: conn} do
+  test "WF32 done cases are listed on demand, and the menu leads to the panel", %{conn: conn} do
     workflow!("projects", "One", [phase("Only", %{})])
     started = start!("projects", "Acme")
     close!("ana", started.work_id)
@@ -209,7 +209,7 @@ defmodule TejenteWeb.CasesLiveTest do
     {:ok, view, _} = live(conn, "/n/estudio/cases?estado=todos")
     assert has_element?(view, ~s([data-case="#{started.case_id}"]))
 
-    {:ok, view, _} = live(conn, "/n/estudio/explore")
+    {:ok, view, _} = live(conn, "/n/estudio")
     assert has_element?(view, ~s(a[href="/n/estudio/cases"]))
   end
 end

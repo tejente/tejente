@@ -43,7 +43,7 @@ defmodule TejenteWeb.TodayLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:decide} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:today} {net_assigns(assigns)}>
       <Cajetin.page_header
         title={gettext("Today")}
         intro={gettext("What waits for you and your agents. Nothing is decided from here.")}
@@ -117,15 +117,15 @@ defmodule TejenteWeb.TodayLive do
   end
 
   # Where each thing is seen; most are closed by an agent, a decision also on the Decide screen.
-  defp where(network, {:decide, nil}), do: "/n/#{network}"
-  defp where(network, {:decide, kind}), do: "/n/#{network}?tipo=#{kind}"
+  defp where(network, {:decide, nil}), do: "/n/#{network}/decide"
+  defp where(network, {:decide, kind}), do: "/n/#{network}/decide?tipo=#{kind}"
   defp where(network, {:claim, id}), do: "/n/#{network}/claims/#{id}"
   defp where(network, {:work, id}), do: "/n/#{network}/work/#{id}"
   defp where(network, {:document, id}), do: "/n/#{network}/documents/#{id}"
   defp where(network, {:pointer, id}), do: "/n/#{network}/pointers/#{id}"
-  defp where(network, {:gap, _id}), do: "/n/#{network}?tipo=sin-respuesta"
+  defp where(network, {:gap, _id}), do: "/n/#{network}/decide?tipo=sin-respuesta"
   defp where(network, {:skill, _id}), do: "/n/#{network}/skills"
-  defp where(network, {:access_request, _id}), do: "/n/#{network}"
+  defp where(network, {:access_request, _id}), do: "/n/#{network}/decide"
   defp where(network, {:case, id}), do: "/n/#{network}/cases/#{id}"
   defp where(network, {:area, _id}), do: "/n/#{network}/explore"
 

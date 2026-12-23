@@ -93,7 +93,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
          %{conn: conn} do
       assert {:error, {:live_redirect, %{to: @welcome}}} = live(conn, "/n/estudio")
       assert redirected_to(get(conn, "/n/estudio")) == @welcome
-      assert redirected_to(get(conn, "/n/estudio/inbox")) == "/n/estudio"
+      assert redirected_to(get(conn, "/n/estudio/inbox")) == "/n/estudio/decide"
     end
 
     test "ON19 leaves every other address of the network alone", %{conn: conn} do
@@ -101,7 +101,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
         assert {:ok, _, _} = live(conn, "/n/estudio/#{path}")
       end
 
-      assert {:ok, _, _} = live(conn, "/n/estudio?tipo=propuestas")
+      assert {:ok, _, _} = live(conn, "/n/estudio/decide?tipo=propuestas")
     end
 
     test "ON20 a member who is not an administrator is not sent, and cannot open it" do

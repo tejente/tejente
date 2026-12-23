@@ -278,9 +278,9 @@ defmodule TejenteWeb.SkillsLiveTest do
     refute has_element?(view, "#skills-catalog", "_network")
   end
 
-  test "SK29 the page is reachable from Explorar", %{ana: conn} do
-    {:ok, view, _} = live(conn, "/n/estudio/explore")
-    assert has_element?(view, ~s(#also a[href="/n/estudio/skills"]), "Skills")
+  test "SK29 the page is reachable from the menu", %{ana: conn} do
+    {:ok, view, _} = live(conn, "/n/estudio")
+    assert has_element?(view, ~s(#tile-skills[href="/n/estudio/skills"]), "Skills")
   end
 
   test "SK29 nobody is let in without a session", %{conn: conn} do

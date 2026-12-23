@@ -89,13 +89,40 @@ html { background: var(--cj-page); }
 .cj-nav { display: flex; flex-wrap: wrap; flex: 1; padding: 0; }
 .cj-header > .cj-nav { padding: 0; }
 .cj-nav a { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 18px 22px; text-decoration: none; color: var(--cj-ink); border-left: 1px solid var(--cj-ink); }
-.cj .cj-nav a[aria-current="page"] { background: var(--cj-ink); color: #fff; font-weight: 700; }
 .cj-count { background: var(--cj-ink); color: #fff; padding: 0 7px; font-size: 13px; font-weight: 700; }
-.cj-nav a[aria-current="page"] .cj-count { background: #fff; color: var(--cj-ink); }
 .cj-header > .cj-account { display: flex; align-items: center; gap: 10px; padding-top: 0; padding-bottom: 0; border-left: 2px solid var(--cj-ink); text-decoration: none; }
 .cj a.cj-account { color: var(--cj-ink); }
 .cj-avatar { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; background: var(--cj-ink); color: #fff; font-weight: 700; font-size: 13px; }
-.cj-also { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; background: #fff; border: 2px solid var(--cj-ink); padding: 14px 18px; font-weight: 700; }
+/* The header of a network screen (UX4, UX5) and the grid menu (UX3) */
+.cj-header > .cj-menu-btn { display: flex; align-items: center; justify-content: center; min-width: 64px; min-height: 44px; border-right: 1px solid var(--cj-ink); }
+.cj a.cj-menu-btn { color: var(--cj-ink); }
+.cj a.cj-menu-btn:hover { background: var(--cj-page); }
+.cj a.cj-menu-btn[aria-current="page"] { background: var(--cj-ink); color: #fff; }
+.cj-header > .cj-section { flex: 1; display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; }
+.cj-header > .cj-langdrop { display: flex; padding: 0; margin-left: auto; border-left: 1px solid var(--cj-ink); }
+.cj-lang-button { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 8px 18px; font: inherit; text-align: left; border: 0; background: #fff; color: var(--cj-ink); cursor: pointer; }
+.cj-lang-button:hover { background: var(--cj-page); }
+/* a popover is in the top layer: placed against the document, under the header */
+.cj-lang-menu { position: absolute; inset: auto; top: 62px; right: 12px; margin: 0; padding: 0; min-width: 180px; border: 2px solid var(--cj-ink); background: #fff; color: var(--cj-ink); }
+.cj-lang-menu button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px; font: inherit; border: 0; background: #fff; color: var(--cj-ink); text-align: left; cursor: pointer; }
+.cj-lang-menu button + button { border-top: 1px solid var(--cj-ink); }
+.cj-lang-menu button:hover { background: var(--cj-page); }
+.cj-lang-menu button[aria-current="true"] { background: var(--cj-selected); font-weight: 700; }
+.cj-lang-check { width: 1em; }
+.cj-menu-group { display: flex; flex-direction: column; gap: 10px; }
+.cj-menu-title { margin: 0; font-size: 12px; font-weight: 700; color: var(--cj-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.cj-menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.cj a.cj-menu-tile { display: flex; min-height: 72px; min-width: 0; background: #fff; border: 2px solid var(--cj-ink); color: var(--cj-ink); text-decoration: none; }
+.cj a.cj-menu-tile:hover { background: var(--cj-selected); }
+.cj-menu-icon { flex: 0 0 56px; display: flex; align-items: center; justify-content: center; border-right: 1px solid var(--cj-ink); color: var(--cj-action); }
+.cj-menu-body { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; min-width: 0; padding: 10px 14px; }
+.cj-menu-name { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 700; }
+.cj-menu-text { font-size: 13px; color: var(--cj-muted); }
+.cj-menu-warning { background: #ffedc7; color: #6e4300; padding: 2px 7px; font-size: 12px; font-weight: 700; }
+.cj-menu-day { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.cj-menu-day .cj-menu-body { padding: 18px 14px; }
+.cj-menu-day .cj-menu-name { font-size: 20px; }
+.cj-menu-admin { border: 2px dashed var(--cj-ink); padding: 14px; }
 .cj-readonly { background: #ffedc7; color: #6e4300; font-weight: 700; padding: 8px 22px; border-bottom: 2px solid var(--cj-ink); }
 
 .cj-main { max-width: 1100px; margin: 0 auto; padding: 36px 24px; display: flex; flex-direction: column; gap: 28px; }
@@ -162,15 +189,16 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
 @media (max-width: 560px) {
   .cj-header > * { padding: 12px 16px; }
   .cj-brand { width: 100%; border-right: 0; border-bottom: 1px solid var(--cj-ink); }
-  .cj-net .cj-header { flex-wrap: nowrap; }
   .cj-net .cj-brand { width: auto; border-right: 2px solid var(--cj-ink); border-bottom: 0; display: flex; align-items: center; }
   .cj-net .cj-brand span { display: none; }
-  .cj-net .cj-netname { flex: 1; min-width: 0; border-right: 0; }
+  /* UX4: brand, grid icon, language and avatar on one row; the names of the network and the section below */
+  .cj-net .cj-header { flex-wrap: wrap; }
+  .cj-net .cj-header > .cj-netname { order: 1; flex: 1 0 50%; min-width: 0; border-right: 0; border-top: 1px solid var(--cj-ink); overflow-wrap: anywhere; }
+  .cj-net .cj-header > .cj-section { order: 2; flex: 1 0 50%; border-top: 1px solid var(--cj-ink); justify-content: flex-end; }
+  .cj-net .cj-header > .cj-menu-btn { border-right: 0; margin-right: auto; }
+  .cj-net .cj-header > .cj-langdrop .cj-net-label { display: none; }
+  .cj-lang-menu { top: 50px; }
   .cj-account-name { display: none; }
-  .cj-net .cj-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 20; flex-wrap: nowrap; background: #fff; border-top: 2px solid var(--cj-ink); }
-  .cj-net .cj-nav a { flex: 1; min-height: 56px; padding: 0 4px; font-size: 13px; gap: 4px; }
-  .cj-net .cj-nav a:first-child { border-left: 0; }
-  .cj-net { padding-bottom: 58px; }
   .cj-main { padding: 20px 12px; gap: 18px; }
   .cj-statement { font-size: 22px; padding: 18px; }
   .cj-key-side { align-items: flex-start; text-align: left; }
@@ -729,11 +757,12 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 @media (max-width: 560px) {
   .cj-btn, .cj-btn-quiet, .cj-btn-ghost, .cj-tab, .cj-w-seg, .cj-pill, .cj-chip-btn,
   .cj-notice-close, .cj-list-summary, .cj-w-tile, .cj a.cj-tile, .cj a.cj-filter-chip,
-  .cj-choice, .cj-list-leading, .cj-account, .cj-netname, .cj-brand,
-  .cj-notice label, .cj summary, .cj-main > a, .cj-also a, .cj-row > a, .cj-actions > a,
+  .cj-choice, .cj-list-leading, .cj-account, .cj-netname, .cj-brand, .cj a.cj-menu-tile,
+  .cj-menu-btn, .cj-lang-button, .cj-lang-menu button, .cj-nav a,
+  .cj-notice label, .cj summary, .cj-main > a, .cj-row > a, .cj-actions > a,
   .cj-cell > a { min-height: 44px; }
   /* plain links that stand alone (the «← Back» link, the links of a row of actions) */
-  .cj-main > a, .cj-also a, .cj-row > a, .cj-actions > a, .cj-cell > a { display: inline-flex; align-items: center; }
+  .cj-main > a, .cj-row > a, .cj-actions > a, .cj-cell > a { display: inline-flex; align-items: center; }
   .cj-main > a, .cj-notice label { display: flex; align-items: center; }
   /* a summary keeps display: list-item, or the disclosure triangle disappears */
   .cj summary { display: list-item; padding-block: 11px; }
