@@ -125,6 +125,17 @@ people to a network, create accounts for it or reset the passwords of its people
 - Limits to document: without mail, whoever sees the link of the first administrator could join with it;
   whoever controls the server or the database can always do more than the app; a network whose only
   administrator also loses their mailbox is not recovered from the app, so two administrators are recommended.
+- Settled while implementing (none changes what the sprint states):
+  - `networks.membership.add` is no longer declared: no use case checks it once `AddMember` asks the membership.
+  - `networks.membership.invite_first_admin` is in the instance-level list that a `full` key never gets (AK1),
+    where `networks.membership.add` was.
+  - The system actor is not an admin by membership either, so `CreateInvitation` limits it the same way; tests
+    that seeded member invitations with it now use the network's admin.
+  - `WithdrawFirstInvitation` takes "open" literally (pending and not expired): an expired one already blocks
+    nothing. It locks the invitation row, so an acceptance under way is seen first.
+  - A network with an open administrator invitation the instance did not make is shown as invited, without the
+    withdraw action.
+  - A name already used in the network is answered beside the name field; no numbered variant is tried.
 
 ## Preguntas abiertas
 
