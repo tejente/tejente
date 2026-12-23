@@ -3720,3 +3720,20 @@ and hour, counted in memory: a restart forgets, and each server counts its own.
 
 **Consequences.** The mail is still changed with `tejente config set`. The reason of a failed delivery reaches the
 screen as one of the closed list of ML3, never the text of the provider.
+
+## ADR-115: The menu of the instance says its state and what needs attention, and runs the system check again
+
+**Status:** accepted, SPRINT-111.
+
+**Context.** The menu of ADR-114 led to the sections but said nothing of them, and the system check existed only
+during the onboarding.
+
+**Decision.** `/admin` reads, when it opens, one aggregate per source: the networks with their status and whether
+some member is their administrator (`SummarizeNetworks`, `networks.network.list`, two queries in all), the AI
+cost report with the states it already computes, the dead deliveries of each outbox and whether mail is
+configured. Each only under the permission of its tile. `/admin/system` shows the check of the onboarding, for
+who may create networks. Its last result is kept in memory per sign-in, for the tile; the menu never runs it.
+
+**Consequences.** No migration. The read across networks names no person and reads no content. A restart, or
+another sign-in, shows «Run the check» again; with several servers each keeps its own. A test mail is part of the
+check, as in the onboarding (ON39: one per start while it goes well).

@@ -89,6 +89,21 @@ tiles need attention and why, and can run the system check again whenever they w
 - Settled while planning: the budget notice uses the status `AdminAiCostsLive` already computes, not a new fixed
   80 %; the menu does not run the system check by itself, so opening it stays cheap.
 
+- Settled while implementing (brain-fra, 2026-12-23). Doubt: with several networks at their budget, what does
+  «and N more» count? Decision: the others in the same state as the one shown, so that «over its budget and 1
+  more» never counts a warning as over. Why: it is the reading the sentence allows; one line to change.
+- Settled while implementing (brain-fra, 2026-12-23). Doubt: what is «the last run in this session»? Decision:
+  the last run of `/admin/system` under this sign-in, kept in the memory of the server; the check of the
+  onboarding does not count. Why: the literal reading, no migration, easy to widen.
+- Settled while implementing (details the sprint leaves open; none changes what it states):
+  - Only a network in use (not suspended) counts as without an administrator; administrator is the membership
+    flag, as `FirstAdminStatus` reads it.
+  - «N need attention» counts warnings too: only a correct check is in order.
+  - The greeting line counts the three notices of the sprint: not the mail cell nor the system check.
+  - The new read is `Networks.Application.SummarizeNetworks` (`networks.network.list`) with one new query,
+    `MembershipRepository.networks_with_admin/0`. An account that reads AI costs and may not list networks sees
+    the network id in the notice.
+
 ## Preguntas abiertas
 
 - (ninguna)

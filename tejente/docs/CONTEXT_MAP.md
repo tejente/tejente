@@ -340,3 +340,5 @@ Events (internal, ids only): `AccessRequested`, `AccessGranted`, `AccessRejected
 Cut 3 (SPRINT-034) is the acceptance of the work.
 
 Admin by MCP, cut 1 (SPRINT-040, ADR-076): the web edge exposes the memberships use cases through the `member` tool (`TejenteWeb.Mcp.Member`: the directory of `ListDirectory` for any member, the administration view for an admin) and `role assign`/`unassign` (`GrantRole`/`RevokeRole`). The earlier member tools are gone. `ListMembers` also returns `role_until`. No new context, event or migration.
+
+Menu of the instance (WB21–WB23, ADR-115): `networks` gains `SummarizeNetworks` (status and whether there is an administrator, per network) over the new `MembershipRepository.networks_with_admin/0`. No event. `tejente_web` composes it with `AiCosts.report`, `EventBus.Admin.stats` and the mail configuration (`InstanceOverview`), and keeps the last system check of each sign-in in memory.
