@@ -2,7 +2,7 @@
 id: SPRINT-102
 title: "Fix: a failure of S3 gives a clear answer and never loses a content"
 slug: fix-s3-failures-answer-vault-unavailable
-status: running
+status: done
 priority: 38
 created_at: 2026-12-22
 depends_on: []
@@ -137,3 +137,4 @@ Commits 120819f, f7d9ebb, 8df1aa3.
 
 `tejente_knowledge` whole suite on the final code: 2540 passed, 2 excluded. `tejente_web` (custody, vault,
 transport, member_tool): 100 passed, `outbox_e2e` excluded. Format, compile, credo, boundaries: clean.
+- End: 2026-12-23T18:54:30+01:00

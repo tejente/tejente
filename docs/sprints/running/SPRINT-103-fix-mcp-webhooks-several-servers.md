@@ -2,7 +2,7 @@
 id: SPRINT-103
 title: "Fix: MCP webhooks are delivered once and obey changes with several servers"
 slug: fix-mcp-webhooks-several-servers
-status: queue
+status: running
 priority: 28
 created_at: 2026-12-22
 depends_on: []
@@ -102,3 +102,5 @@ mix test --include outbox_e2e
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-23T18:54:30+01:00
+- Branch: sprint/sprint-103-fix-mcp-webhooks-several-servers
