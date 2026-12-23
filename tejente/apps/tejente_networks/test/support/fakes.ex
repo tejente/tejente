@@ -63,6 +63,10 @@ defmodule Tejente.Networks.Test.InMemoryMembershipRepository do
   def list_for_user(user_id), do: Enum.filter(all(), &(&1.user_id == user_id))
 
   @impl true
+  def networks_with_admin,
+    do: all() |> Enum.filter(& &1.admin) |> Enum.map(& &1.network_id) |> Enum.uniq()
+
+  @impl true
   def update(m) do
     if search(m.user_id, m.network_id) do
       Process.put(

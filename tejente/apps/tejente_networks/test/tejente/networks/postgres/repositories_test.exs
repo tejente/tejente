@@ -66,6 +66,29 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     network
   end
 
+  test "WB22 the networks with an administrator, in one read" do
+    for id <- ~w(uno dos), do: saved_network(id)
+
+    for {network, user, admin} <- [
+          {"uno", "u1", true},
+          {"uno", "u2", true},
+          {"dos", "u3", false}
+        ] do
+      {:ok, member} =
+        Membership.new(%{
+          user_id: user,
+          network_id: network,
+          actor_id: user,
+          kind: :person,
+          admin: admin
+        })
+
+      :ok = MemberRepo.save(member)
+    end
+
+    assert MemberRepo.networks_with_admin() == ["uno"]
+  end
+
   test "TN6 a network is saved, found and updated by its id" do
     network = saved_network()
     assert NetworkRepo.search(network.id) == network

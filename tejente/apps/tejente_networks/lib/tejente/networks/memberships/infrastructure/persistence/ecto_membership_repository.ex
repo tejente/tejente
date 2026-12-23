@@ -42,6 +42,12 @@ defmodule Tejente.Networks.Memberships.Infrastructure.Persistence.EctoMembership
   end
 
   @impl true
+  def networks_with_admin do
+    from(m in MembershipSchema, where: m.admin, distinct: true, select: m.network_id)
+    |> Repo.all()
+  end
+
+  @impl true
   def list_for_user(user_id) do
     from(m in MembershipSchema, where: m.user_id == ^user_id, order_by: [m.network_id])
     |> Repo.all()
