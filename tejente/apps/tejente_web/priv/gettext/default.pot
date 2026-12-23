@@ -10994,13 +10994,6 @@ msgstr[1] ""
 
 #: lib/tejente_web/live/instance_menu_live.ex
 #, elixir-autogen, elixir-format
-msgid "%{count} need attention"
-msgid_plural "%{count} need attention"
-msgstr[0] ""
-msgstr[1] ""
-
-#: lib/tejente_web/live/instance_menu_live.ex
-#, elixir-autogen, elixir-format
 msgid "%{count} network without an administrator"
 msgid_plural "%{count} networks without an administrator"
 msgstr[0] ""
@@ -11134,3 +11127,10 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "on time"
 msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} needs attention"
+msgid_plural "%{count} need attention"
+msgstr[0] ""
+msgstr[1] ""

@@ -36,9 +36,14 @@ defmodule TejenteWeb.Setup.Checks do
   @spec ids() :: [check()]
   def ids, do: [:database, :vault, :ai, :mail, :url]
 
-  @doc "`email` is where the test mail goes, written in `locale`."
-  @spec run(%{email: String.t() | nil, locale: String.t()}) :: [result()]
-  def run(asker), do: Runner.run(fn -> Enum.map(ids(), &check(&1, asker)) end)
+  @doc """
+  `email` is where the test mail goes, written in `locale`. `done` gets the results, or `:failed`, even if
+  who asked is gone (see `Runner.run/2`).
+  """
+  @spec run(%{email: String.t() | nil, locale: String.t()}, ([result()] | :failed -> term())) ::
+          [result()]
+  def run(asker, done \\ fn _ -> :ok end),
+    do: Runner.run(fn -> Enum.map(ids(), &check(&1, asker)) end, done)
 
   @doc "Whether the onboarding may go on: every check is there and none blocks."
   @spec passed?([result()] | term()) :: boolean()

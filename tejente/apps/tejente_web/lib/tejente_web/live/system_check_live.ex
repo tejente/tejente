@@ -30,21 +30,22 @@ defmodule TejenteWeb.SystemCheckLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
-  def handle_async(:checks, {:ok, results}, socket), do: {:noreply, done(socket, results)}
-  def handle_async(:checks, {:exit, _reason}, socket), do: {:noreply, done(socket, :failed)}
+  def handle_async(:checks, {:ok, results}, socket),
+    do: {:noreply, assign(socket, results: results, checking: false)}
 
-  defp done(socket, results) do
-    :ok = LastRun.put(socket.assigns.session_key, results)
-    assign(socket, results: results, checking: false)
-  end
+  def handle_async(:checks, {:exit, _reason}, socket),
+    do: {:noreply, assign(socket, results: :failed, checking: false)}
 
   defp check(socket) do
     # read here: the check runs in another process, which knows neither
     asker = %{email: socket.assigns.email, locale: Gettext.get_locale(TejenteWeb.Gettext)}
 
+    key = socket.assigns.session_key
+
+    # kept by the runner, not by this page, which may be closed before the run ends
     socket
     |> assign(results: nil, checking: true)
-    |> start_async(:checks, fn -> Checks.run(asker) end)
+    |> start_async(:checks, fn -> Checks.run(asker, &LastRun.put(key, &1)) end)
   end
 
   @impl true

@@ -80,7 +80,7 @@ defmodule TejenteWeb.InstanceMenuLive do
     do: {:ok, gettext("%{ok} of %{total} in order", ok: total, total: total)}
 
   defp check_note(%{ok: ok, total: total}),
-    do: {:warn, ngettext("%{count} need attention", "%{count} need attention", total - ok)}
+    do: {:warn, ngettext("%{count} needs attention", "%{count} need attention", total - ok)}
 
   # the line under the greeting; `nil` for who sees none of the three sources
   defp summary(%{networks: nil, budget: nil, failed_events: nil}), do: nil

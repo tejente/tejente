@@ -105,7 +105,7 @@ defmodule TejenteWeb.SystemCheckLiveTest do
 
     # no https in the tests: the public address warns
     page(conn, [])
-    assert tile(conn) == "! 1 need attention"
+    assert tile(conn) == "! 1 needs attention"
 
     {:ok, view, _} = live(conn, "/admin")
     assert has_element?(view, "#tile-system.cj-tile-warn")
@@ -129,6 +129,29 @@ defmodule TejenteWeb.SystemCheckLiveTest do
 
     page(conn, [])
     assert tile(conn) == "✓ 5 of 5 in order"
+  end
+
+  test "WB23 a page closed half way still leaves its result", %{conn: conn} do
+    SetupFakes.set(hold: self())
+    {:ok, view, _} = live(conn, "/admin/system")
+    assert_receive {:checking, probe}, 30_000
+
+    Process.flag(:trap_exit, true)
+    GenServer.stop(view.pid, :shutdown)
+    SetupFakes.set([])
+    send(probe, :go)
+    wait_for_runner()
+
+    assert tile(conn) == "! 1 needs attention"
+  end
+
+  # the run outlives its page: nothing left to wait on but the runner being idle, at most 30 s
+  defp wait_for_runner(left \\ 1500) do
+    cond do
+      :sys.get_state(TejenteWeb.Setup.Runner) == nil -> :ok
+      left == 0 -> flunk("the run did not end")
+      true -> Process.sleep(20) && wait_for_runner(left - 1)
+    end
   end
 
   test "WB23 the result is of the sign-in that ran it", %{conn: conn, user: user} do
