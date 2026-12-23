@@ -121,6 +121,38 @@ defmodule TejenteWeb.AccountMailTest do
     end
   end
 
+  defp suspend(network) do
+    {:ok, _} =
+      SuspendNetwork.run(%{actor: Actor.user("root", ~w(networks.network.suspend)), id: network})
+  end
+
+  # a send under way: its task, once it has started
+  defp slow_send(email, takes) do
+    test = self()
+
+    AccountMail.deliver_later(fn ->
+      send(test, :sending)
+      Process.sleep(takes)
+      message(email)
+    end)
+
+    assert_receive :sending, 2_000
+    [task] = Task.Supervisor.children(TejenteWeb.MailTasks)
+    task
+  end
+
+  defp put_env(key, value) do
+    previous = Application.fetch_env(:tejente_web, key)
+    Application.put_env(:tejente_web, key, value)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} -> Application.put_env(:tejente_web, key, value)
+        :error -> Application.delete_env(:tejente_web, key)
+      end
+    end)
+  end
+
   # ── tests ──
 
   test "ML8 a person of one network recovers the password through its mail", %{ana: ana} do
@@ -173,23 +205,61 @@ defmodule TejenteWeb.AccountMailTest do
     assert to == ana.email
   end
 
-  test "ML8 a suspended network still counts as one: its mail, or one more", %{ana: ana} do
+  test "ML8 a suspended network still counts as one more", %{ana: ana} do
     two = person(:two)
-
-    {:ok, _} =
-      SuspendNetwork.run(%{actor: Actor.user("root", ~w(networks.network.suspend)), id: "taller"})
+    suspend("taller")
 
     recover(two.email)
     assert sent() == []
 
-    {:ok, _} =
-      SuspendNetwork.run(%{
-        actor: Actor.user("root", ~w(networks.network.suspend)),
-        id: "estudio"
-      })
+    instance_mail()
+    AccountMail.deliver(message(two.email))
+    assert [{:instance_mail, _}] = sent()
+    assert ana
+  end
+
+  test "ML8 the mail of a suspended network carries no message of an account", %{ana: ana} do
+    suspend("estudio")
 
     AccountMail.deliver(message(ana.email))
+    assert sent() == []
+
+    instance_mail()
+    AccountMail.deliver(message(ana.email))
+    assert [{:instance_mail, _}] = sent()
+  end
+
+  test "ML8 ML10 the PIN door of a suspended network does not count its mail" do
+    suspend("estudio")
+
+    conn =
+      OAuthFlow.register()
+      |> OAuthFlow.authorize_params("estudio", OAuthFlow.verifier())
+      |> OAuthFlow.open()
+
+    assert conn.status == 503
+  end
+
+  test "ML9 a send under way when the server stops is finished", %{ana: ana} do
+    task = slow_send(ana.email, 300)
+    :ok = Task.Supervisor.terminate_child(TejenteWeb.MailTasks, task)
     assert [{:network_mail, _}] = sent()
+  end
+
+  test "ML8 ML9 a send cut short by the server stopping is logged, with nothing of it", %{
+    ana: ana
+  } do
+    put_env(AccountMail, shutdown: 50)
+    task = slow_send(ana.email, 5_000)
+
+    log =
+      capture_log(fn ->
+        :ok = Task.Supervisor.terminate_child(TejenteWeb.MailTasks, task)
+      end)
+
+    assert log =~ "account mail not sent: cut short by the server stopping"
+    refute log =~ ana.email
+    assert sent() == []
   end
 
   for who <- [:two, :platform, :none] do
@@ -343,8 +413,14 @@ defmodule TejenteWeb.AccountMailTest do
   test "ML8 no log holds an address, a link, a code or a PIN", %{ana: ana} do
     two = person(:two)
 
+    # config/test.exs keeps only warnings: the level of production, so its info lines are really checked
+    # (at debug, Phoenix and Ecto dump the parameters of every request and query)
+    previous = Logger.level()
+    Logger.configure(level: :info)
+    on_exit(fn -> Logger.configure(level: previous) end)
+
     log =
-      capture_log([level: :debug], fn ->
+      capture_log([level: :info], fn ->
         # by the network, failing with no other way, then with one, and with no mail for the person
         network_answers(500)
 
@@ -365,6 +441,8 @@ defmodule TejenteWeb.AccountMailTest do
 
     assert log =~ "account mail not sent"
     assert log =~ "no mail for this account"
+    # the capture does hold the lines of the lower level
+    assert log =~ "[info] POST /password/recover"
     refute log =~ ana.email
     refute log =~ two.email
     refute log =~ "password/reset?token="

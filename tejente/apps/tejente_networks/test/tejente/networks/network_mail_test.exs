@@ -322,6 +322,10 @@ defmodule Tejente.Networks.NetworkMailTest do
     assert :ok = SaveNetworkMail.run(input(ok()), deps)
     assert {:ok, true} = any.()
 
+    of = &AnyNetworkMail.run(%{actor: Actor.system(), network: &1}, deps)
+    assert {:ok, true} = of.("estudio")
+    assert {:ok, false} = of.("taller")
+
     FakeMailCipher.change_key()
     assert {:ok, false} = any.()
   end

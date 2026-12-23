@@ -3770,4 +3770,5 @@ counted, and is no platform account; anybody else only by the mail of the instan
 fails. One module of the web decides (`Mail.AccountMail`), when the message is sent and outside the request.
 Recovery and code exist while the instance or an active network has mail, and their answer never tells whether an
 account exists, which networks it has or which mail was used. A documented limit: whoever runs the mail server of
-a network can enter the accounts that belong only to it.
+a network can enter the accounts that belong only to it. The mail of a suspended network carries none of these
+messages. A link already delivered stays valid for its hour even if the person joins a second network afterwards.

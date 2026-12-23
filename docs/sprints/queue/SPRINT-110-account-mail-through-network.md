@@ -87,9 +87,13 @@ through the mail of that network, also when the instance has none.
   - The password notice is still sent within its request: the person is signed in and the page says whether it went.
   - A network "has mail" for recovery to exist when it is active and its stored mail has a secret that can be read;
     no server is tried.
-  - The onboarding of a network asks only whether the network has mail: its first administrator, if they belong to
-    several networks and the instance has none, can choose Claude and no PIN arrives.
   - The page that refuses to connect without mail keeps its sentence.
+- Settled after the independent review (asked for by the coordinator):
+  - The mail of a suspended network carries no message of an account: it falls back to the one of the instance, so
+    that delivery agrees with the pages of recovery, which only count active networks. The network still counts as
+    one more.
+  - The onboarding disables Claude and ChatGPT, with the reason, for a person no PIN could reach.
+  - A send under way when the server stops has 40 seconds; cut short, the log says so.
 
 ## Preguntas abiertas
 

@@ -129,7 +129,9 @@ defmodule TejenteWeb.Test.McpHelpers do
       repo.query!(
         """
         SELECT format('%I.%I', schemaname, tablename) FROM pg_tables
-        WHERE schemaname IN ('accounts', 'networks', 'knowledge') AND tablename NOT LIKE '%schema_migrations'
+        WHERE (schemaname IN ('accounts', 'networks', 'knowledge') AND tablename NOT LIKE '%schema_migrations')
+          -- the OAuth clients registered by a module count against the limit of the next run
+          OR (schemaname = 'public' AND tablename IN ('oauth_clients', 'oauth_tokens'))
         """,
         []
       )

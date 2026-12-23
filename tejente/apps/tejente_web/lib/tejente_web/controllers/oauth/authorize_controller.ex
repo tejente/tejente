@@ -35,9 +35,9 @@ defmodule TejenteWeb.OAuth.AuthorizeController do
     end
   end
 
-  # ML10: the mail of the network of the request, its own or the one of the instance
+  # ML10: the mail of the network of the request, its own while it is active or the one of the instance
   defp email_page(conn, req) do
-    if Mail.enabled_for?(req.network) do
+    if AccountMail.network_has_mail?(req.network) do
       page(conn, 200, Pages.email(req, sign(req), csrf()))
     else
       page(

@@ -763,6 +763,32 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       end
     end
 
+    test "ON35 ML10 in several networks with no mail of the instance, no PIN would arrive", %{
+      conn: conn,
+      ana: ana
+    } do
+      McpHelpers.create_network("taller", [])
+      McpHelpers.add_member("taller", ana, "ana")
+      OAuthFlow.pilot(["estudio"])
+      restore_mail()
+      instance_mail()
+      own_mail("estudio", ana)
+      no_instance_mail()
+
+      {view, html} = open(conn)
+
+      for client <- ~w(claude chatgpt) do
+        assert has_element?(view, ~s(button[data-client="#{client}"][disabled]))
+      end
+
+      assert html =~ "perteneces a varias redes"
+
+      instance_mail()
+      {view, html} = open(conn)
+      refute has_element?(view, ~s(button[data-client="claude"][disabled]))
+      refute html =~ "perteneces a varias redes"
+    end
+
     test "ON35 mail lost while the page is open is seen when it is asked for", %{
       conn: conn,
       ana: ana
