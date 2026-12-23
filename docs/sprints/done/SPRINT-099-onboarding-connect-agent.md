@@ -2,7 +2,7 @@
 id: SPRINT-099
 title: "Network onboarding: name the agent, listen and see it connected"
 slug: onboarding-connect-agent
-status: running
+status: done
 priority: 29
 created_at: 2026-12-22
 depends_on: [SPRINT-098]
@@ -144,3 +144,6 @@ By hand, on a disposable installation and never on a real network:
   format, credo, gettext.check, boundaries, partitions 3 and 4 and the other apps passed in that run; partitions 1
   and 2 (355 and 432 tests), `mix ddd.check_migrations` and rollback/migrate passed afterwards, one at a time, on the
   same code. No single run ended "all green".
+- End: 2026-12-23T04:10:03+01:00
+- Closed (2026-12-23): the pending polish above is done, and SPRINT-094 was merged into the branch: the system check now names the commands the installed `tejente` accepts, and what failed in the document store is written in the log (5d850cd). The full verification ended all green in one run (297 s, S3 not tested).
+- Walked through in a real browser on a disposable server: check, network, administrator (the instance e-mail is refused), invitations from a messy list, key, reload while waiting, connected after a call to the MCP endpoint, network entered and no more onboarding. The call was made by hand, not by a real assistant: that and the comparison of the screens are left to a person, in the pull request.
