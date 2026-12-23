@@ -3643,7 +3643,9 @@ the lock (an external call while locks are held).
 - A vault says it cannot give bytes with `VaultReadError` (domain), disk and S3 alike, so a use case never takes
   another error for it. The disk vault answers `{:error, reason}` to what it cannot write, as S3 does.
 - It rests on every shred of a content taking the vault lock. The purge of a deleted network does not, and
-  stays as it was.
+  stays as it was. Instead, each write looks at the status of the network after storing and removes the files
+  of a deleted one (TN12, SPRINT-112): the delete records `deleted` before it purges, so one of the two removes
+  them.
 - The writes that keep a file are serialized per network with each other and with retirements for the time of
   their transaction, as deposits already were.
 - What S3 holds is taken from its row in the database: an object lost in the bucket with its row still there

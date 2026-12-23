@@ -15,7 +15,7 @@ defmodule TejenteWeb.CustodyPlug do
   import Plug.Conn
 
   alias Tejente.Knowledge.Documents.Application.{CompleteUpload, Deposit, GetDocument}
-  alias Tejente.Knowledge.Shared.Application.{Permissions, VaultRead}
+  alias Tejente.Knowledge.Shared.Application.{Permissions, VaultRead, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.VaultReadError
   alias Tejente.Networks.Memberships.Application.ResolveMember
   alias Tejente.Shared.Authorization
@@ -210,6 +210,8 @@ defmodule TejenteWeb.CustodyPlug do
     do: {:error, 400, "size_mismatch", "The body is not the #{expected} bytes of this part"}
 
   defp receive_part(conn, deps, claims, n, expected) do
+    # TN10: the network may be deleted while the part is written: whatever the answer, nothing of it stays
+    conn = register_before_send(conn, &purged_if_deleted(&1, deps))
     vault = deps.vault
     _ = vault.stage_sweep(deps.scope, DateTime.add(DateTime.utc_now(), -stage_seconds()))
 
@@ -221,6 +223,11 @@ defmodule TejenteWeb.CustodyPlug do
       {:error, reason} ->
         storage_error(conn, reason)
     end
+  end
+
+  defp purged_if_deleted(conn, deps) do
+    _ = VaultStore.purge_if_deleted(deps)
+    conn
   end
 
   # the parts of a new version of a document go with it when it is retired

@@ -26,6 +26,18 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkCrossingTest do
   @content "The roof was checked."
   @upload "u" <> String.duplicate("g", 30)
 
+  defmodule DeletingUnitOfWork do
+    # the real one, after running once what the test left
+    alias Tejente.Knowledge.Shared.Infrastructure.EctoUnitOfWork
+
+    def in_area(scope, area, work), do: in_areas(scope, [area], work)
+
+    def in_areas(scope, areas, work) do
+      if delete = Process.delete(__MODULE__), do: delete.()
+      EctoUnitOfWork.in_areas(scope, areas, work)
+    end
+  end
+
   setup_all do: Postgres.real_connections()
 
   setup do
@@ -58,7 +70,8 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkCrossingTest do
   defp delete(d),
     do: :ok = NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: "acme"}, d)
 
-  # the delete arrives just before the first store of the content, or just after it
+  # the delete arrives just before the first store of the content, just after it, or just before the
+  # transaction of its record
   defp crossing(d, :before) do
     ScriptedVault.script(d,
       fail: [1],
@@ -70,6 +83,11 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkCrossingTest do
   end
 
   defp crossing(d, :after), do: ScriptedVault.script(d, after_put: %{1 => fn _ -> delete(d) end})
+
+  defp crossing(d, :at_record) do
+    Process.put(DeletingUnitOfWork, fn -> delete(d) end)
+    %{d | uow: DeletingUnitOfWork}
+  end
 
   defp file, do: %{content: @content, name: "report.txt", media_type: "text/plain"}
   defp sha, do: "sha256:" <> Base.encode16(:crypto.hash(:sha256, @content), case: :lower)
@@ -144,7 +162,7 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkCrossingTest do
     network: network
   } do
     left =
-      for {name, write} <- writes(), moment <- [:before, :after] do
+      for {name, write} <- writes(), moment <- [:before, :after, :at_record] do
         d = again(d)
         if name == :completion, do: stage(d)
         answer = write.(crossing(d, moment))
@@ -165,7 +183,7 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkCrossingTest do
     d = %{d | vault: S3Vault}
 
     left =
-      for {name, write} <- writes(), moment <- [:before, :after] do
+      for {name, write} <- writes(), moment <- [:before, :after, :at_record] do
         d = again(d)
         if name == :completion, do: stage(d)
         answer = write.(crossing(d, moment))

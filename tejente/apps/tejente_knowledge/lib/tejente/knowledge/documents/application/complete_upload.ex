@@ -133,7 +133,7 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
     source = Stream.flat_map(1..count, &d.vault.stage_stream(d.scope, cmd.upload, &1))
     meta = Deposit.vault_meta(area, cmd.name, cmd.media_type)
 
-    case put(d, source, meta, cmd.sha256) do
+    case VaultStore.written(d, fn -> put(d, source, meta, cmd.sha256) end) do
       {:ok, stored} ->
         stored
 
