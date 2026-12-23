@@ -73,6 +73,7 @@ case "$1" in
       up)
         # `up ... db` starts the database alone, which up_status does not touch
         case " $* " in *" db ") exit 0 ;; esac
+        [ ! -f "$state/stall_up" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
         status="$(get up_status 0)"
         [ "$status" != 0 ] || echo running >"$state/app_state"
         exit "$status"
@@ -82,6 +83,7 @@ case "$1" in
         case " $* " in
           *" pg_dump "*)
             [ ! -f "$state/stall_dump" ] || { echo "$$" >"$state/holding"; exec sleep 60; }
+            [ ! -f "$state/slow_dump" ] || sleep 1
             printf 'PGDMP of the stand-in\n'
             exit "$(get dump_status 0)"
             ;;
@@ -110,7 +112,9 @@ case "$1" in
         case " $* " in
           *" -q "*)
             case " $* " in
-              *" running "*" app "*) [ "$(get app_state running)" = stopped ] || echo app-container ;;
+              *" running "*" app "*) [ "$(get app_state running)" != running ] || echo app-container ;;
+              *" restarting "*" app "*) [ "$(get app_state running)" != restarting ] || echo app-container ;;
+              *" restarting "*) ;;
               *) echo app-container ;;
             esac
             ;;
