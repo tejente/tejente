@@ -204,9 +204,9 @@ defmodule TejenteWeb.DocumentsLiveTest do
     {:ok, view, html} = live(luis, "/n/estudio/documents")
     assert html =~ "Plan de obra"
     assert html =~ "sin abrir"
-    assert has_element?(view, "#nav-explore[aria-current=page]")
-    {:ok, _explore, html} = live(luis, "/n/estudio/explore")
-    assert html =~ "Documentos (1)"
+    assert has_element?(view, "#net-section", "Documentos")
+    {:ok, menu, _html} = live(luis, "/n/estudio")
+    assert has_element?(menu, "#tile-documents .cj-count", "1")
 
     view |> element("#row-#{id} button.cj-list-summary") |> render_click()
 

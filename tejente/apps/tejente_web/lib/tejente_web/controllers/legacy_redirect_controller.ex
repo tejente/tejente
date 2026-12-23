@@ -12,7 +12,7 @@ defmodule TejenteWeb.LegacyRedirectController do
 
   plug :require_authenticated when action in [:connect_global]
 
-  def decide(conn, %{"network" => network}), do: redirect(conn, to: ~p"/n/#{network}")
+  def decide(conn, %{"network" => network}), do: redirect(conn, to: ~p"/n/#{network}/decide")
 
   # F8a: the Mapa is gone; every address under it leads to Explorar.
   def explore(conn, %{"network" => network}), do: redirect(conn, to: ~p"/n/#{network}/explore")

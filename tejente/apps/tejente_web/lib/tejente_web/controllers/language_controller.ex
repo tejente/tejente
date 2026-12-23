@@ -1,6 +1,6 @@
 defmodule TejenteWeb.LanguageController do
   @moduledoc """
-  ON1: the language selector of the sign-in page and the onboarding. A plain POST (CSRF protected), since only
+  ON1, UX5: the language selector of the sign-in page, the onboarding and the header of a network. A plain POST (CSRF protected), since only
   a request can write the session; it goes back to where it came from, which may only be a path of this
   application.
   """

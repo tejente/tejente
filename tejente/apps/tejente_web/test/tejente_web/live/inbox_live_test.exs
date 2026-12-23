@@ -57,8 +57,8 @@ defmodule TejenteWeb.InboxLiveTest do
   end
 
   test "WB9 the owner sees proposals, disputes and the nav counter", %{owner: owner} do
-    {:ok, view, _html} = live(owner, "/n/estudio")
-    assert has_element?(view, "#nav-decide .cj-count", "3")
+    {:ok, view, _html} = live(owner, "/n/estudio/decide")
+    assert has_element?(view, "#net-section .cj-count", "3")
     assert has_element?(view, "[data-proposal]", "8 cm of mineral wool")
     assert has_element?(view, "[data-proposal]", "12 cm of mineral wool")
     assert has_element?(view, "[data-dispute]", "Benimaclet site opens")
@@ -79,7 +79,7 @@ defmodule TejenteWeb.InboxLiveTest do
 
     d.uow.in_area(d.scope, "rules", &d.access_requests.save_request(&1, request))
 
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
     assert has_element?(view, "[data-access=areq_web1]", "To check the facades.")
     open(view, "areq_web1")
     assert render(view) =~ "Decídelo desde tu agente"
@@ -91,7 +91,7 @@ defmodule TejenteWeb.InboxLiveTest do
     one: one,
     two: two
   } do
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
 
     view |> open(one) |> element(~s(#approve-#{one})) |> render_click()
     refute has_element?(view, "[data-proposal=#{one}]")
@@ -104,15 +104,15 @@ defmodule TejenteWeb.InboxLiveTest do
     view |> form("#reject-#{two}", reject: %{reason: "Out of date."}) |> render_submit()
     refute has_element?(view, "[data-proposal]")
 
-    {:ok, view, _html} = live(owner, "/n/estudio")
-    assert has_element?(view, "#nav-decide .cj-count", "1")
+    {:ok, view, _html} = live(owner, "/n/estudio/decide")
+    assert has_element?(view, "#net-section .cj-count", "1")
   end
 
   test "AC1 a decision made on the screen is marked as a person's, with no key", %{
     owner: owner,
     one: one
   } do
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
     view |> open(one) |> element(~s(#approve-#{one})) |> render_click()
 
     d = WebHelpers.deps("estudio")
@@ -131,7 +131,7 @@ defmodule TejenteWeb.InboxLiveTest do
     two: two,
     dispute: dispute
   } do
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
     refute has_element?(view, "#selection")
     refute has_element?(view, "#select-#{dispute}")
 
@@ -150,7 +150,7 @@ defmodule TejenteWeb.InboxLiveTest do
     dispute: dispute,
     live: live
   } do
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
     view |> open(dispute) |> element(~s(#keep-#{dispute})) |> render_click()
     refute has_element?(view, "[data-dispute]")
 
@@ -164,7 +164,7 @@ defmodule TejenteWeb.InboxLiveTest do
   } do
     weak_search("estudio", "ana", "Que lana usamos en la fachada?", live, "projects")
 
-    {:ok, view, html} = live(conn, "/n/estudio")
+    {:ok, view, html} = live(conn, "/n/estudio/decide")
     assert html =~ "Nada pendiente"
     refute has_element?(view, "[data-proposal]")
     # WB19: no weak section for someone who decides nowhere
@@ -178,7 +178,7 @@ defmodule TejenteWeb.InboxLiveTest do
     claim = WebHelpers.propose("estudio", "marta", "projects", "The site closes at 18:00.")
     weak_search("estudio", "ana", q, claim.claim_id, "projects")
 
-    {:ok, view, html} = live(owner, "/n/estudio")
+    {:ok, view, html} = live(owner, "/n/estudio/decide")
 
     assert html =~ "Preguntas que no encuentran su afirmación"
     assert has_element?(view, "[data-weak]", q)
@@ -202,7 +202,7 @@ defmodule TejenteWeb.InboxLiveTest do
     claim = WebHelpers.propose("estudio", "marta", "projects", "The site opens at 18:00.")
     weak_search("estudio", "ana", q, claim.claim_id, "projects")
 
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
     assert has_element?(view, "[data-weak]", q)
 
     view |> element("#weak-dismiss-0") |> render_click()
@@ -232,15 +232,15 @@ defmodule TejenteWeb.InboxLiveTest do
           count: 0
       })
 
-    {:ok, view, html} = live(owner, "/n/estudio")
-    assert has_element?(view, "#nav-decide .cj-count", "4")
+    {:ok, view, html} = live(owner, "/n/estudio/decide")
+    assert has_element?(view, "#net-section .cj-count", "4")
     assert has_element?(view, "[data-predicted]", q)
 
     view |> open(gap_id) |> element("#dismiss-predicted-#{gap_id}") |> render_click()
     refute has_element?(view, "[data-predicted]", q)
 
     send(view.pid, {:network_changed, "estudio"})
-    assert has_element?(view, "#nav-decide .cj-count", "3")
+    assert has_element?(view, "#net-section .cj-count", "3")
   end
 
   test "WB19 a suspended network shows weak questions read-only", %{owner: owner} do
@@ -254,7 +254,7 @@ defmodule TejenteWeb.InboxLiveTest do
         id: "estudio"
       })
 
-    {:ok, view, html} = live(owner, "/n/estudio")
+    {:ok, view, html} = live(owner, "/n/estudio/decide")
     assert html =~ "La red está en solo lectura"
     refute has_element?(view, "#weak-form-0")
   end
@@ -263,7 +263,7 @@ defmodule TejenteWeb.InboxLiveTest do
     owner: owner,
     one: one
   } do
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
 
     {:ok, _} =
       Tejente.Knowledge.Claims.Application.Decide.run(WebHelpers.deps("estudio"), "marta", %{
@@ -274,7 +274,7 @@ defmodule TejenteWeb.InboxLiveTest do
 
     send(view.pid, {:network_changed, "estudio"})
     html = render(view)
-    assert has_element?(view, "#nav-decide .cj-count", "2")
+    assert has_element?(view, "#net-section .cj-count", "2")
     refute html =~ "8 cm of mineral wool"
   end
 
@@ -288,7 +288,7 @@ defmodule TejenteWeb.InboxLiveTest do
         id: "estudio"
       })
 
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
     refute has_element?(view, "#select-#{one}")
     refute has_element?(open(view, one), "#approve-#{one}")
   end
@@ -318,7 +318,7 @@ defmodule TejenteWeb.InboxLiveTest do
         }
       )
 
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
 
     assert has_element?(
              open(view, id),
@@ -375,7 +375,7 @@ defmodule TejenteWeb.InboxLiveTest do
 
   test "IN16 a proposal shows the links that leave it and drops one with a click", %{owner: owner} do
     %{wool: wool, anchors: anchors} = linked_proposals()
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
     refute has_element?(open(view, wool), "[data-links=#{wool}]")
     open(view, anchors)
 
@@ -395,7 +395,7 @@ defmodule TejenteWeb.InboxLiveTest do
     %{wool: wool, anchors: anchors} = linked_proposals()
     d = WebHelpers.deps("estudio")
 
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
     view |> open(wool) |> element(~s(#approve-#{wool})) |> render_click()
 
     doubtful =
@@ -412,7 +412,7 @@ defmodule TejenteWeb.InboxLiveTest do
 
   test "IN16 approving several together keeps their links", %{owner: owner} do
     %{wool: wool, anchors: anchors} = linked_proposals()
-    {:ok, view, _} = live(owner, "/n/estudio")
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
 
     view |> element("#select-#{wool}") |> render_click()
     view |> element("#select-#{anchors}") |> render_click()
@@ -425,7 +425,7 @@ defmodule TejenteWeb.InboxLiveTest do
 
   describe "the list (DQ1–DQ3)" do
     test "DQ1 the tiles count each type and filter the list", %{owner: owner} do
-      {:ok, view, _} = live(owner, "/n/estudio")
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
 
       assert has_element?(view, "#tile-all", "3")
       assert has_element?(view, "#tile-propuestas", "2")
@@ -434,7 +434,7 @@ defmodule TejenteWeb.InboxLiveTest do
       assert has_element?(view, "#tile-caducan", "0")
 
       view |> element("#tile-disputas") |> render_click()
-      assert_patch(view, "/n/estudio?tipo=disputas")
+      assert_patch(view, "/n/estudio/decide?tipo=disputas")
       assert has_element?(view, "[data-dispute]")
       refute has_element?(view, "[data-proposal]")
       assert has_element?(view, "#pending-count", "1 asunto")
@@ -442,7 +442,7 @@ defmodule TejenteWeb.InboxLiveTest do
     end
 
     test "DQ2 keywords and filters are chips that can be removed", %{owner: owner} do
-      {:ok, view, _} = live(owner, "/n/estudio?q=roofs&quien=persona")
+      {:ok, view, _} = live(owner, "/n/estudio/decide?q=roofs&quien=persona")
 
       assert has_element?(view, "#pending-count", "1 asunto")
       assert has_element?(view, "[data-proposal]", "Roofs in zone B")
@@ -450,18 +450,18 @@ defmodule TejenteWeb.InboxLiveTest do
       assert has_element?(view, "#pending-count a[aria-label='Quitar el filtro Una persona']")
 
       view |> element("#pending-count a", "Quitar filtros") |> render_click()
-      assert_patch(view, "/n/estudio")
+      assert_patch(view, "/n/estudio/decide")
       assert has_element?(view, "#pending-count", "3 asuntos")
 
       view |> form("#pending-filters", f: %{quien: "agente"}) |> render_change()
-      assert_patch(view, "/n/estudio?quien=agente")
+      assert_patch(view, "/n/estudio/decide?quien=agente")
       assert render(view) =~ "Nada coincide con los filtros"
     end
 
     test "DQ1 pages of 20 with «Ver 20 más»", %{owner: owner} do
       for i <- 1..19, do: WebHelpers.propose("estudio", "ana", "rules", "Site rule number #{i}.")
 
-      {:ok, view, _} = live(owner, "/n/estudio")
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
       assert render(view) =~ "Mostrando 20 de 22"
 
       view |> element("#pending-more") |> render_click()
@@ -485,7 +485,7 @@ defmodule TejenteWeb.InboxLiveTest do
           d.uow.in_area(d.scope, "projects", &d.claims.save(&1, %{claim | valid_until: soon}))
       end
 
-      {:ok, view, _} = live(owner, "/n/estudio?tipo=caducan")
+      {:ok, view, _} = live(owner, "/n/estudio/decide?tipo=caducan")
       assert has_element?(view, "#tile-caducan", "2")
       refute has_element?(view, "[data-expiry=#{live}]")
 
@@ -512,7 +512,7 @@ defmodule TejenteWeb.InboxLiveTest do
           suggested_area: "rules"
         })
 
-      {:ok, view, _} = live(owner, "/n/estudio")
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
       open(view, gap)
 
       href = "/n/estudio/contribute?" <> URI.encode_query(question: "Who signs the handover?")
@@ -536,7 +536,7 @@ defmodule TejenteWeb.InboxLiveTest do
           source: %{location: "drive://seed", excerpt: "Scaffolds are inspected weekly."}
         })
 
-      {:ok, view, _} = live(owner, "/n/estudio?quien=agente")
+      {:ok, view, _} = live(owner, "/n/estudio/decide?quien=agente")
       assert has_element?(view, "#row-#{id}", "Agente «Claude laptop» · por ana")
     end
   end

@@ -92,7 +92,7 @@ defmodule TejenteWeb.ActivityLiveTest do
 
     {:ok, view, html} = live(conn, "/n/estudio/activity")
 
-    assert has_element?(view, "#nav-activity[aria-current=page]")
+    assert has_element?(view, "#net-section", "Actividad")
     assert has_element?(view, "#activity-count", "3 acciones")
     assert length(rows(view)) == 3
     assert html =~ "Claude portátil"

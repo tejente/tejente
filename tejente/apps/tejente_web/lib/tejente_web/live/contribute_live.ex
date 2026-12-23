@@ -169,7 +169,7 @@ defmodule TejenteWeb.ContributeLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:contribute} {net_assigns(assigns)}>
       <Cajetin.page_header
         title={gettext("Contribute")}
         intro={
@@ -315,7 +315,7 @@ defmodule TejenteWeb.ContributeLive do
             </span>
           </li>
         </ul>
-        <.link navigate={"/n/#{@network}"}>{gettext("See what is pending →")}</.link>
+        <.link navigate={"/n/#{@network}/decide"}>{gettext("See what is pending →")}</.link>
       </section>
     </Layouts.net>
     """

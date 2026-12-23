@@ -501,7 +501,7 @@ defmodule TejenteWeb.EntitiesLive do
   @impl true
   def render(%{live_action: :index} = assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:entities} {net_assigns(assigns)}>
       <Cajetin.page_header
         title={gettext("Entities")}
         intro={
@@ -707,7 +707,7 @@ defmodule TejenteWeb.EntitiesLive do
 
   def render(%{live_action: :show, tombstone: tombstone} = assigns) when not is_nil(tombstone) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:entities} {net_assigns(assigns)}>
       <div class="cj-row">
         <.link navigate={~p"/n/#{@network}/entities"}>← {gettext("Entities")}</.link>
       </div>
@@ -752,7 +752,7 @@ defmodule TejenteWeb.EntitiesLive do
 
   def render(%{live_action: :show} = assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:entities} {net_assigns(assigns)}>
       <div class="cj-row">
         <.link navigate={~p"/n/#{@network}/entities"}>← {gettext("Entities")}</.link>
       </div>
@@ -946,7 +946,7 @@ defmodule TejenteWeb.EntitiesLive do
       )
 
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:entities} {net_assigns(assigns)}>
       <div class="cj-row">
         <.link navigate={@back}>← {gettext("Back")}</.link>
       </div>

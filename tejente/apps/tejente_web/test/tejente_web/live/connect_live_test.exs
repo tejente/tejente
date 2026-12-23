@@ -107,7 +107,7 @@ defmodule TejenteWeb.ConnectLiveTest do
       {:ok, view, _html} = live(conn, "/n/estudio/connect")
 
       assert has_element?(view, "h1", "Conecta tu agente")
-      assert has_element?(view, ~s(a#nav-connect[aria-current="page"]))
+      assert has_element?(view, "#net-section", "Conectar")
       assert has_element?(view, "#clients")
       assert has_element?(view, "#methods")
       assert has_element?(view, "#install")

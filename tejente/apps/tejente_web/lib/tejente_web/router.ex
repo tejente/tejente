@@ -91,7 +91,8 @@ defmodule TejenteWeb.Router do
 
     live_session :network,
       on_mount: [{TejenteWeb.NetScope, :network}, {TejenteWeb.Locale, :default}] do
-      live "/n/:network", InboxLive
+      live "/n/:network", MenuLive
+      live "/n/:network/decide", InboxLive
       # ON19: the onboarding of a network; who it is not for goes back to the network
       live "/n/:network/welcome", WelcomeLive
       live "/n/:network/welcome/agent", WelcomeAgentLive

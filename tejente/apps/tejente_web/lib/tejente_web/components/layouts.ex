@@ -103,17 +103,25 @@ defmodule TejenteWeb.Layouts do
   end
 
   @doc """
-  The layout of a network screen (UX1): brand, network name, the four sections and the member's
-  avatar, which leads to the account. `active` is `:connect`, `:decide`, `:activity`, `:explore`
-  or `:admin` (no section marked). At phone width the sections become a bottom bar.
+  The layout of a network screen (UX4): brand, network name, the grid icon that leads back to the menu,
+  the name of the section, the language dropdown (UX5) and the member's avatar, which leads to the account.
+  `active` is the section of the screen; `:menu` is the menu itself. `current_path` is the address the
+  language dropdown comes back to.
   """
   attr :flash, :map, required: true
   attr :network, :string, required: true
   attr :network_name, :string, required: true
   attr :member_name, :string, required: true
-  attr :active, :atom, required: true
+
+  attr :active, :atom,
+    required: true,
+    values:
+      ~w(menu decide connect activity explore today claims documents work cases skills entities pointers
+         secrets contribute admin)a
+
   attr :inbox_count, :integer, default: 0
   attr :read_only, :boolean, default: false
+  attr :current_path, :string, default: nil
   slot :inner_block, required: true
 
   def net(assigns) do
@@ -130,24 +138,23 @@ defmodule TejenteWeb.Layouts do
           <span class="cj-net-label">{gettext("Network")}</span>
           <span class="cj-net-name">{@network_name} <span aria-hidden="true">▾</span></span>
         </.link>
-        <nav class="cj-nav" aria-label={gettext("Sections")}>
-          <.section id="nav-connect" path={~p"/n/#{@network}/connect"} current={@active == :connect}>
-            {gettext("Connect")}
-          </.section>
-          <.section id="nav-decide" path={~p"/n/#{@network}"} current={@active == :decide}>
-            {gettext("Decide")} <span :if={@inbox_count > 0} class="cj-count">{@inbox_count}</span>
-          </.section>
-          <.section
-            id="nav-activity"
-            path={~p"/n/#{@network}/activity"}
-            current={@active == :activity}
-          >
-            {gettext("Activity")}
-          </.section>
-          <.section id="nav-explore" path={~p"/n/#{@network}/explore"} current={@active == :explore}>
-            {gettext("Explore")}
-          </.section>
-        </nav>
+        <.link
+          id="nav-menu"
+          class="cj-menu-btn"
+          navigate={~p"/n/#{@network}"}
+          aria-current={@active == :menu && "page"}
+          aria-label={gettext("Go to the menu")}
+          title={gettext("Go to the menu")}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z" />
+          </svg>
+        </.link>
+        <p :if={@active != :menu} id="net-section" class="cj-section">
+          {section_name(@active)}
+          <span :if={@active == :decide and @inbox_count > 0} class="cj-count">{@inbox_count}</span>
+        </p>
+        <.language_menu return_to={@current_path || ~p"/n/#{@network}"} />
         <.link
           id="account"
           class="cj-account"
@@ -169,16 +176,62 @@ defmodule TejenteWeb.Layouts do
     """
   end
 
-  attr :id, :string, required: true
-  attr :path, :string, required: true
-  attr :current, :boolean, required: true
-  slot :inner_block, required: true
+  defp section_name(:decide), do: gettext("Decide")
+  defp section_name(:connect), do: gettext("Connect")
+  defp section_name(:activity), do: gettext("Activity")
+  defp section_name(:explore), do: gettext("Explore")
+  defp section_name(:today), do: gettext("Today")
+  defp section_name(:claims), do: gettext("Claims")
+  defp section_name(:documents), do: gettext("Documents")
+  defp section_name(:work), do: gettext("Work")
+  defp section_name(:cases), do: gettext("Cases")
+  defp section_name(:skills), do: "Skills"
+  defp section_name(:entities), do: gettext("Entities")
+  defp section_name(:pointers), do: gettext("Pointers")
+  defp section_name(:secrets), do: gettext("Secrets")
+  defp section_name(:contribute), do: gettext("Contribute")
+  defp section_name(:admin), do: gettext("Administration")
 
-  defp section(assigns) do
+  # A native popover: it opens with the keyboard and closes with Escape or a click outside, with no script.
+  # Choosing is a plain POST to `/language`, since only a request can write the session.
+  attr :return_to, :string, required: true
+
+  defp language_menu(assigns) do
+    current = Gettext.get_locale(TejenteWeb.Gettext)
+    options = TejenteWeb.Locale.options()
+
+    assigns =
+      assign(assigns,
+        current: current,
+        options: options,
+        current_name:
+          Enum.find_value(options, current, fn {code, name} -> code == current && name end)
+      )
+
     ~H"""
-    <.link id={@id} navigate={@path} aria-current={@current && "page"}>
-      {render_slot(@inner_block)}
-    </.link>
+    <div class="cj-langdrop">
+      <button type="button" id="lang-button" class="cj-lang-button" popovertarget="lang-menu">
+        <span class="cj-net-label">{gettext("Language")}</span>
+        <span class="cj-net-name">{@current_name} <span aria-hidden="true">▾</span></span>
+      </button>
+      <div id="lang-menu" class="cj-lang-menu" popover="auto">
+        <form id="lang-form" action={~p"/language"} method="post">
+          <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+          <input type="hidden" name="return_to" value={@return_to} />
+          <button
+            :for={{code, name} <- @options}
+            type="submit"
+            name="locale"
+            value={code}
+            lang={code}
+            aria-current={code == @current && "true"}
+          >
+            <span class="cj-lang-check" aria-hidden="true">{if code == @current, do: "✓"}</span>
+            {name}
+          </button>
+        </form>
+      </div>
+    </div>
     """
   end
 

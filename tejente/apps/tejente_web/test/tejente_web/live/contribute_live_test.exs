@@ -40,7 +40,7 @@ defmodule TejenteWeb.ContributeLiveTest do
     {:ok, view, _} = live(conn, "/n/estudio/contribute")
     assert write(view, "rules", @wool) =~ "Enviada a revisión"
 
-    {:ok, _view, html} = live(owner, "/n/estudio")
+    {:ok, _view, html} = live(owner, "/n/estudio/decide")
     assert html =~ "8 cm mineral wool"
   end
 

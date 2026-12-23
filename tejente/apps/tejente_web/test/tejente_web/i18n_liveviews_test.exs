@@ -76,7 +76,7 @@ defmodule TejenteWeb.I18nLiveViewsTest do
     test "Decidir", %{conn: conn} do
       both(
         conn,
-        "/n/estudio",
+        "/n/estudio/decide",
         "What waits for your decision",
         "Lo que espera tu decisión"
       )
@@ -137,7 +137,7 @@ defmodule TejenteWeb.I18nLiveViewsTest do
     end
 
     test "the layout of a network screen", %{conn: conn} do
-      both(conn, "/n/estudio/claims", "Sections", "Secciones")
+      both(conn, "/n/estudio/claims", "Go to the menu", "Ir al menú")
     end
 
     test "the edit form of a work", %{admin: admin, work: work} do

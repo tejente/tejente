@@ -11,6 +11,7 @@ msgstr ""
 "Language: en\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -1066,6 +1067,7 @@ msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/activity_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Activity"
 msgstr ""
@@ -1105,6 +1107,7 @@ msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connect"
@@ -1129,6 +1132,7 @@ msgstr ""
 #: lib/tejente_web/api_key_profiles.ex
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/inbox_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Decide"
 msgstr ""
@@ -1333,11 +1337,6 @@ msgstr ""
 #: lib/tejente_web/network_options.ex
 #, elixir-autogen, elixir-format
 msgid "Reviewed by whoever answers"
-msgstr ""
-
-#: lib/tejente_web/components/layouts.ex
-#, elixir-autogen, elixir-format
-msgid "Sections"
 msgstr ""
 
 #: lib/tejente_web/claim_history.ex
@@ -1783,6 +1782,7 @@ msgid "Administer the installation"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Administer the network"
@@ -1864,11 +1864,6 @@ msgstr ""
 #: lib/tejente_web/live/ask_live.ex
 #, elixir-autogen, elixir-format
 msgid "Also asked"
-msgstr ""
-
-#: lib/tejente_web/live/ask_live.ex
-#, elixir-autogen, elixir-format
-msgid "Also in this network"
 msgstr ""
 
 #: lib/tejente_web/live/inbox_live.ex
@@ -2208,8 +2203,10 @@ msgid "Claim renewed."
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Claims"
 msgstr ""
@@ -2291,6 +2288,7 @@ msgid "Configure areas"
 msgstr ""
 
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connect your agent"
@@ -2316,7 +2314,9 @@ msgstr ""
 msgid "Consult, search and explore. It changes nothing."
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/contribute_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Contribute"
 msgstr ""
@@ -2573,17 +2573,14 @@ msgid "Document sent: it is being read."
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Documents"
-msgstr ""
-
-#: lib/tejente_web/live/ask_live.ex
-#, elixir-autogen, elixir-format
-msgid "Documents (%{count})"
 msgstr ""
 
 #: lib/tejente_web/live/inbox_live.ex
@@ -3215,6 +3212,7 @@ msgid "Name (lowercase letters, numbers and hyphens)"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -3649,6 +3647,7 @@ msgid "Published. It already answers questions."
 msgstr ""
 
 #: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Question"
 msgstr ""
@@ -3883,6 +3882,7 @@ msgid "Save changes"
 msgstr ""
 
 #: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Search"
 msgstr ""
@@ -4523,10 +4523,12 @@ msgstr ""
 msgid "To decide"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Today"
@@ -4931,16 +4933,13 @@ msgid "Words of the title or the description"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Work"
-msgstr ""
-
-#: lib/tejente_web/live/ask_live.ex
-#, elixir-autogen, elixir-format
-msgid "Work (%{count})"
 msgstr ""
 
 #: lib/tejente_web/live/activity_live.ex
@@ -5754,8 +5753,10 @@ msgstr ""
 msgid "Administers the network (the instance names the first one)"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_hub_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Administration"
 msgstr ""
@@ -7173,8 +7174,9 @@ msgid "Declare trusted systems"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
-#: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Entities"
 msgstr ""
@@ -7632,8 +7634,9 @@ msgid "Manage pointers"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/diagrams/pending_sheet.ex
-#: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
@@ -8400,8 +8403,9 @@ msgstr ""
 msgid "Case started"
 msgstr ""
 
-#: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/cases_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Cases"
@@ -9149,7 +9153,8 @@ msgid "Secret"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
-#: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Secrets"
@@ -10544,4 +10549,123 @@ msgstr ""
 #: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Your agent is connected"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} in Today"
+msgid_plural "%{count} in Today"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} item waits in Decide"
+msgid_plural "%{count} items wait in Decide"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add knowledge without an agent"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Areas · Members · Roles · Agents · Costs"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Ask what the network knows"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cases of the workflows"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Documents of the network"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Escalates in less than a day"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Every claim, with filters"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Go to the menu"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Hello, %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Live data the network points to"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Menu"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name, language and limits"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "People, companies and things"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Proposals waiting for your decision"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Secrets kept in custody"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Skills to install in your agent"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "What the agents did"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "What the network knows"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "What waits for you today"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works and their state"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your day"
 msgstr ""

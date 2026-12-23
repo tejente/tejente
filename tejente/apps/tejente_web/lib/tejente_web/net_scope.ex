@@ -46,7 +46,15 @@ defmodule TejenteWeb.NetScope do
 
   @doc "What `Layouts.net` needs from the assigns of a network screen."
   def net_assigns(assigns),
-    do: Map.take(assigns, [:network, :network_name, :member_name, :inbox_count, :read_only])
+    do:
+      Map.take(assigns, [
+        :network,
+        :network_name,
+        :member_name,
+        :inbox_count,
+        :read_only,
+        :current_path
+      ])
 
   # The name the network gives the member, for the avatar.
   defp member_name(actor, network, actor_id) do
@@ -96,12 +104,21 @@ defmodule TejenteWeb.NetScope do
         work_count: Net.work_count(deps, member.actor.id, socket.assigns.current_actor)
       )
 
+    # UX5: the language dropdown comes back to the address being seen
+    socket = LiveView.attach_hook(socket, :current_path, :handle_params, &current_path/3)
+
     if LiveView.connected?(socket) do
       PubSubRelay.subscribe(member.network)
       LiveView.attach_hook(socket, :net_scope, :handle_info, &refresh/2)
     else
       socket
     end
+  end
+
+  defp current_path(_params, uri, socket) do
+    %URI{path: path, query: query} = URI.parse(uri)
+    path = if query, do: path <> "?" <> query, else: path
+    {:cont, assign(socket, current_path: path)}
   end
 
   # The nav counter follows the network; the screen reloads its own data in its `handle_info`.
