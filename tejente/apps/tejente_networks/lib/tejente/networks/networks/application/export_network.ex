@@ -29,7 +29,7 @@ defmodule Tejente.Networks.Networks.Application.ExportNetwork do
 
       {:ok,
        %{
-         "network" => Network.to_primitives(network),
+         "network" => Network.summary(network),
          "areas" => settings.areas,
          "actors" => actors
        }}

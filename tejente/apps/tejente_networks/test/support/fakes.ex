@@ -5,7 +5,28 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
 
   @impl true
   def save(network) do
-    Process.put(@key, Map.put(Process.get(@key, %{}), network.id.value, network))
+    networks = Process.get(@key, %{})
+
+    # as the database: a save never touches the end of the onboarding of a network that exists
+    network =
+      case networks[network.id.value] do
+        nil -> network
+        stored -> %{network | onboarding_ended_at: stored.onboarding_ended_at}
+      end
+
+    Process.put(@key, Map.put(networks, network.id.value, network))
+    :ok
+  end
+
+  @impl true
+  def end_onboarding(id, at) do
+    with %{onboarding_ended_at: nil} = network <- search(id) do
+      Process.put(
+        @key,
+        Map.put(Process.get(@key), id.value, %{network | onboarding_ended_at: at})
+      )
+    end
+
     :ok
   end
 

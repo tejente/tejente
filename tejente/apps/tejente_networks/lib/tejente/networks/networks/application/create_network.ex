@@ -34,7 +34,7 @@ defmodule Tejente.Networks.Networks.Application.CreateNetwork do
          :ok <- Tejente.Shared.UseCase.save_and_publish(deps, network, events),
          :ok <- deps.settings.save(settings),
          :ok <- seed_catalog(deps, network.id.value, settings.areas),
-         do: {:ok, Network.to_primitives(network)}
+         do: {:ok, Network.summary(network)}
   end
 
   defp first(_deps, false), do: :ok

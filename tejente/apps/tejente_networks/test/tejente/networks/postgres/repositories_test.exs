@@ -76,6 +76,21 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     assert NetworkRepo.search(network.id).status == :suspended
   end
 
+  test "ON19 the end of the onboarding is stored once, and no later save removes it" do
+    network = saved_network()
+    first = ~U[2026-01-02 03:04:05.000006Z]
+
+    assert NetworkRepo.search(network.id).onboarding_ended_at == nil
+    :ok = NetworkRepo.end_onboarding(network.id, first)
+    :ok = NetworkRepo.end_onboarding(network.id, ~U[2026-02-02 00:00:00.000000Z])
+    assert NetworkRepo.search(network.id).onboarding_ended_at == first
+
+    # a save of what was read before the end
+    {:ok, {suspended, _}} = Network.suspend(network)
+    :ok = NetworkRepo.save(suspended)
+    assert %{status: :suspended, onboarding_ended_at: ^first} = NetworkRepo.search(network.id)
+  end
+
   test "TN6 settings come back as the network.json they were saved from" do
     saved_network()
 
