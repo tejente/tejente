@@ -1,9 +1,9 @@
 defmodule TejenteWeb.WelcomeLive do
   @moduledoc """
   The onboarding of a network (ON19–ON27), for an administrator of it while it has not ended: invite the
-  first people, one e-mail per line, or leave it for later. The invitations are saved on the submission and
-  their e-mails sent one at a time, off the page. A link that could not be sent lives only in this page: in
-  no address, flash or log, and a reload does not bring it back.
+  first people, or leave it for later. The invitations are saved on the submission and their e-mails sent in a
+  supervised task that closing or reloading the page does not stop. A link that could not be sent lives only
+  in this page: in no address, flash or log (`Hidden`), and a reload does not bring it back.
   """
   use TejenteWeb, :live_view
 
@@ -20,7 +20,8 @@ defmodule TejenteWeb.WelcomeLive do
          error: nil,
          refused: [],
          sent: [],
-         queue: []
+         queue: [],
+         sender: nil
        )}
     else
       {:ok, push_navigate(socket, to: ~p"/n/#{socket.assigns.network}")}
@@ -71,7 +72,7 @@ defmodule TejenteWeb.WelcomeLive do
           sent: socket.assigns.sent ++ rows,
           queue: Enum.zip(Enum.map(rows, & &1.id), created)
         )
-        |> send_next()
+        |> send_batch()
 
       # no longer an administrator
       {:error, _} ->
@@ -79,22 +80,37 @@ defmodule TejenteWeb.WelcomeLive do
     end
   end
 
-  defp send_next(%{assigns: %{queue: []}} = socket), do: socket
+  defp send_batch(%{assigns: %{queue: []}} = socket), do: socket
 
-  defp send_next(%{assigns: %{queue: [{_id, one} | _]}} = socket) do
-    name = socket.assigns.network_name
-    locale = socket.assigns.locale
-    start_async(socket, :deliver, fn -> Invite.deliver(one, name, locale) end)
+  defp send_batch(socket) do
+    %{queue: batch, network_name: name, locale: locale} = socket.assigns
+    page = self()
+
+    {:ok, pid} =
+      Task.Supervisor.start_child(TejenteWeb.MailTasks, fn ->
+        Invite.deliver_all(batch, page, name, locale)
+      end)
+
+    assign(socket, sender: Process.monitor(pid))
   end
 
   @impl true
-  def handle_async(:deliver, result, %{assigns: %{queue: [{id, one} | rest]}} = socket) do
-    result =
-      case result do
-        {:ok, sent} -> sent
-        {:exit, _reason} -> Invite.failed(one.email, one.token)
-      end
+  def handle_info({:invitation_sent, id, result}, socket),
+    do: {:noreply, answered(socket, id, result)}
 
+  # the sender died: what it did not answer for is shown to copy
+  def handle_info({:DOWN, ref, :process, _, _}, %{assigns: %{sender: ref}} = socket) do
+    socket =
+      Enum.reduce(socket.assigns.queue, socket, fn {id, one}, socket ->
+        answered(socket, id, Invite.failed(one.email, one.token))
+      end)
+
+    {:noreply, socket}
+  end
+
+  def handle_info(_message, socket), do: {:noreply, socket}
+
+  defp answered(socket, id, result) do
     rows =
       Enum.map(socket.assigns.sent, fn
         %{id: ^id} = row ->
@@ -104,7 +120,7 @@ defmodule TejenteWeb.WelcomeLive do
           row
       end)
 
-    {:noreply, socket |> assign(sent: rows, queue: rest) |> send_next()}
+    assign(socket, sent: rows, queue: List.keydelete(socket.assigns.queue, id, 0))
   end
 
   @impl true
@@ -148,7 +164,7 @@ defmodule TejenteWeb.WelcomeLive do
           <li :for={row <- @sent} id={"invitation-#{row.id}"}>
             <div>
               <strong>{row.email}</strong>
-              <code :if={row.link} id={"invitation-link-#{row.id}"}>{row.link}</code>
+              <code :if={row.link} id={"invitation-link-#{row.id}"}>{row.link.value}</code>
               <span :if={!row.link} class="cj-small cj-muted">{mail_word(row.mail)}</span>
             </div>
             <Cajetin.button
@@ -245,7 +261,7 @@ defmodule TejenteWeb.WelcomeLive do
         gettext("Mail is not configured, so each person needs you to pass theirs.")
 
       true ->
-        gettext("Each person has received their link by e-mail.")
+        gettext("We have sent each person their link by e-mail.")
     end
   end
 

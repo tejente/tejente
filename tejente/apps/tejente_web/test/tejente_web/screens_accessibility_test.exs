@@ -381,7 +381,12 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
       for text <- ["", "no-es-un-correo", "marta@example.com\nmal"] do
         view |> element("#welcome-invite") |> render_submit(%{"emails" => text})
-        render_async(view, 5_000)
+
+        for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
+          ref = Process.monitor(pid)
+          assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+        end
+
         assert audit_connected(render(view)) == []
       end
     end

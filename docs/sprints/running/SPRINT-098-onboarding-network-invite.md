@@ -118,3 +118,9 @@ By hand, on a disposable installation and never on a real network:
   verify.sh: all green (S3 not tested; web 303+838+336+373 passed, networks 196 passed, migrations check and rollback
   ok). Pending a person: the comparison with the design (screenshots taken outside the repo, desktop and mobile, es and
   en) and the check by hand on a disposable installation.
+- Fix round 1 (2026-12-23): punctuation and invisible characters of a pasted list, several addresses on a line; the
+  batch of e-mails leaves in a supervised task; links and tokens redacted in crash reports.
+- Pre-existing, out of scope (not changed): two admins inviting at once can give the same member id to two open
+  invitations (memberships are unique, so the second acceptance is refused as an invalid invitation; the welcome does
+  not fail); a suspended network can still be invited to; `AccountAdminRole` takes a caller whose member id is
+  `instance-admin` for the instance admin.

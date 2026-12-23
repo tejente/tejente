@@ -7,7 +7,7 @@ defmodule TejenteWeb.SetupController do
   use TejenteWeb, :controller
 
   alias Tejente.Accounts.Users.Application.{LogIn, LogOut}
-  alias TejenteWeb.{Auth, Locale, Setup}
+  alias TejenteWeb.{Auth, Hidden, Locale, Setup}
   alias TejenteWeb.Setup.Administrator
 
   plug :require_authenticated
@@ -39,7 +39,8 @@ defmodule TejenteWeb.SetupController do
         |> put_resp_header("cache-control", "no-store")
         |> render(:invited,
           network: network,
-          sent: sent,
+          # a crash report must not print the link
+          sent: %{sent | link: Hidden.new(sent.link)},
           name: String.trim(params["name"]),
           email: Setup.email(conn.assigns.current_actor),
           page_title: gettext("Installation finished")

@@ -72,11 +72,14 @@ defmodule TejenteWeb.WelcomeLiveTest do
     sent(view)
   end
 
-  # the e-mails leave one after another: waits for the last
+  # the batch leaves in a task of its own: waits for it to end, then the page has every answer
   defp sent(view) do
-    render_async(view, 5_000)
+    for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
+      ref = Process.monitor(pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+    end
 
-    if has_element?(view, "#welcome-continue[disabled]"), do: sent(view), else: render(view)
+    render(view)
   end
 
   defp text_of(html, selector),
@@ -257,6 +260,61 @@ defmodule TejenteWeb.WelcomeLiveTest do
              }
     end
 
+    test "ON23 takes the addresses out of what a list is pasted with", %{conn: conn, ana: ana} do
+      {:ok, view, _} = live(conn, @welcome)
+
+      html =
+        submit(view, """
+        marta@example.com,
+        marta@example.com
+        luis@example.com;
+        \u200Bz@example.com\uFEFF
+        a@example.com, b@example.com;c@example.com d@example.com\te@example.com
+        "f@example.com"
+        <g@example.com>,
+        Marta Gil <h@example.com>
+        "Gil, Iker" <i@example.com>;
+        o'brien@example.com
+        """)
+
+      assert invitations(ana) |> Map.keys() |> Enum.sort() ==
+               Enum.sort(~w(a@example.com b@example.com c@example.com d@example.com e@example.com
+                    f@example.com g@example.com h@example.com i@example.com luis@example.com
+                    marta@example.com o'brien@example.com z@example.com))
+
+      refute has_element?(view, "#welcome-refused")
+      assert length(links(html)) == 13
+    end
+
+    test "ON23 refuses whole what it cannot tell apart, and punctuation inside an address",
+         %{conn: conn, ana: ana} do
+      wrong = [
+        "Marta Gil marta@example.com",
+        "A <a@example.com>, B <b@example.com>",
+        "Marta <marta at example>",
+        "no es un correo",
+        "mailto:c@example.com",
+        "d@example.com.",
+        "e@exa,mple.com",
+        "f(x)@example.com",
+        "g..h@example.com"
+      ]
+
+      {:ok, view, _} = live(conn, @welcome)
+      html = submit(view, Enum.join(wrong, "\n"))
+
+      assert invitations(ana) == %{}
+
+      assert text_of(html, "#welcome-emails") == Enum.join(wrong, "\n")
+    end
+
+    test "ON23 counts the addresses, not the lines", %{conn: conn, ana: ana} do
+      {:ok, view, _} = live(conn, @welcome)
+
+      assert submit(view, Enum.map_join(1..21, ", ", &"p#{&1}@example.com")) =~ "Como mucho 20"
+      assert invitations(ana) == %{}
+    end
+
     test "ON23 more than 20 are all refused and the text stays", %{conn: conn, ana: ana} do
       {:ok, view, _} = live(conn, @welcome)
       text = Enum.map_join(1..21, "\n", &"p#{&1}@example.com")
@@ -338,6 +396,59 @@ defmodule TejenteWeb.WelcomeLiveTest do
                view |> element("#welcome-continue") |> render_click()
 
       assert {:ok, _, _} = live(conn, "/n/estudio")
+    end
+
+    test "ON26 the e-mails leave also when the page is closed, and a failure is logged without them",
+         %{conn: conn, ana: ana} do
+      with_mail(delay: 200)
+      {:ok, view, _} = live(conn, @welcome)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          view
+          |> element("#welcome-invite")
+          |> render_submit(%{"emails" => "a@example.com\nfail@example.com\nb@example.com"})
+
+          Process.flag(:trap_exit, true)
+          GenServer.stop(view.pid, {:shutdown, :closed})
+
+          assert_receive {:mail, %{to: "a@example.com"}}, 5_000
+          assert_receive {:mail, %{to: "b@example.com"}}, 5_000
+
+          for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
+            ref = Process.monitor(pid)
+            assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+          end
+        end)
+
+      assert log =~ "invitation mail not sent"
+      refute log =~ "fail@example.com"
+      refute log =~ "inv_"
+      assert invitations(ana)["fail@example.com"].state == :pending
+    end
+
+    test "ON25 a crash of the page prints no link nor token", %{conn: conn} do
+      {:ok, view, _} = live(conn, @welcome)
+      assert submit(view, "a@example.com") =~ "/invitations/inv_"
+
+      level = Logger.level()
+      Logger.configure(level: :debug)
+      on_exit(fn -> Logger.configure(level: level) end)
+      Process.flag(:trap_exit, true)
+
+      log =
+        ExUnit.CaptureLog.capture_log([level: :debug], fn ->
+          ref = Process.monitor(view.pid)
+          GenServer.cast(view.pid, :boom)
+          assert_receive {:DOWN, ^ref, :process, _, _}, 5_000
+          Logger.flush()
+        end)
+
+      Logger.configure(level: level)
+
+      # the report does print the assigns of the page
+      assert log =~ "a@example.com"
+      refute log =~ "inv_"
     end
 
     test "ON23 only an administrator invites: one who stopped being it goes back",

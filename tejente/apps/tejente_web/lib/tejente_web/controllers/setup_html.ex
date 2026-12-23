@@ -41,7 +41,7 @@ defmodule TejenteWeb.SetupHTML do
         <div class="cj-field">
           <span class="cj-label">{gettext("Invitation for %{email}", email: @sent.email)}</span>
           <div class="cj-copy">
-            <code id="invitation-link">{@sent.link}</code>
+            <code id="invitation-link">{@sent.link.value}</code>
             <Cajetin.button
               id="copy-invitation"
               type="button"

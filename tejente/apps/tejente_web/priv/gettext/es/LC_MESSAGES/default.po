@@ -10226,11 +10226,6 @@ msgstr "Cópialos ahora: no se volverán a mostrar. Sirven una vez y caducan en 
 msgid "E-mails, one per line"
 msgstr "Correos, uno por línea"
 
-#: lib/tejente_web/live/welcome_live.ex
-#, elixir-autogen, elixir-format
-msgid "Each person has received their link by e-mail."
-msgstr "Cada persona ha recibido su enlace por correo."
-
 #: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "First steps in the network"
@@ -10337,3 +10332,8 @@ msgstr "Conectar tu agente"
 msgctxt "network onboarding step"
 msgid "Invite your team"
 msgstr "Invitar a tu equipo"
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent each person their link by e-mail."
+msgstr "Hemos enviado a cada persona su enlace por correo."
