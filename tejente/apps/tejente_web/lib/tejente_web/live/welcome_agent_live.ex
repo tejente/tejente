@@ -14,10 +14,10 @@ defmodule TejenteWeb.WelcomeAgentLive do
   alias Tejente.Accounts.ApiKeys.Application.{CreateApiKey, ListApiKeys, RevokeApiKey}
   alias Tejente.Accounts.ApiKeys.Domain.ApiKeyName
   alias Tejente.Accounts.OAuth.ListConnections
-  alias TejenteWeb.{ApiKeyProfiles, Cajetin, DomainErrorTranslator, Hidden, NetworkWelcome}
+  alias TejenteWeb.{ApiKeyProfiles, Cajetin, DomainErrorTranslator, Hidden, Mail}
   alias TejenteWeb.Connect.{Clients, Components}
+  alias TejenteWeb.{NetworkWelcome, Onboarding, Uuid}
   alias TejenteWeb.OAuth.Pilot
-  alias TejenteWeb.{Mail, Onboarding, Uuid}
 
   require Logger
 
