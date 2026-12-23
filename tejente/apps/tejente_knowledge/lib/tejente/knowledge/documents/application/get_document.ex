@@ -40,11 +40,7 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
           "A link has no file to download: get gives its address"
         )
 
-    stored =
-      d.vault.open(d.scope, version.vault_ref) ||
-        Context.fail!(:content_unavailable, "The stored file cannot be read")
-
-    body = body(stored, version, opts[:content])
+    body = read(d, version, opts[:content])
     instruction = if Document.link?(version), do: @link_instruction, else: @instruction
 
     document =
@@ -93,6 +89,33 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
 
       updated
     end)
+  end
+
+  # A stream is read by its caller, after the download is recorded.
+  defp read(d, version, :stream), do: body(open!(d, version), version, :stream)
+
+  # What is read here is read before anything is recorded: a content the vault does not give now counts no
+  # download (CU35). The vault opens lazily, so it raises while the bytes are read; only its own failures to
+  # read are answered for, any other error is left as it is.
+  defp read(d, version, content) do
+    body(open!(d, version), version, content)
+  rescue
+    error in RuntimeError ->
+      case error.message do
+        "vault file " <> _ ->
+          Context.fail!(
+            :content_unavailable,
+            "The stored file cannot be read now: try again in a moment"
+          )
+
+        _ ->
+          reraise(error, __STACKTRACE__)
+      end
+  end
+
+  defp open!(d, version) do
+    d.vault.open(d.scope, version.vault_ref) ||
+      Context.fail!(:content_unavailable, "The stored file cannot be read")
   end
 
   # A link is read whole: it is at most 2000 characters and it is what `get` gives instead of bytes.
