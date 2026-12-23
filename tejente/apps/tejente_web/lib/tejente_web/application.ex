@@ -5,6 +5,8 @@ defmodule TejenteWeb.Application do
 
   use Application
 
+  alias TejenteWeb.Mcp.Deliveries
+
   @impl true
   def start(_type, _args) do
     # TEJENTE_START_POOLS=0 (ADR-075): without repos there is nothing to check at boot nor to serve
@@ -15,6 +17,9 @@ defmodule TejenteWeb.Application do
 
   defp start_web do
     # hex:boot
+    # MC26: the name this server holds the rows of its webhook deliveries with (ADR-112)
+    Deliveries.new_boot()
+
     # MC6: refuse to serve with another embedding model than the index was built with
     if Application.get_env(:tejente_web, :check_embedding_model, false),
       do: TejenteWeb.Boot.check_embedding_model!()
@@ -33,6 +38,7 @@ defmodule TejenteWeb.Application do
       TejenteWeb.Telemetry,
       {Phoenix.PubSub, name: TejenteWeb.PubSub},
       {Registry, keys: :duplicate, name: TejenteWeb.ListenWaits},
+      Deliveries.registry_spec(),
       # mail goes out of the request (a code must not make an answer slower for the accounts that exist)
       {Task.Supervisor, name: TejenteWeb.MailTasks},
       # the probes of the system check outlive the page that asked, so they always clean up (ON7)
@@ -48,11 +54,11 @@ defmodule TejenteWeb.Application do
       TejenteWeb.Endpoint
     ]
 
-    # MCP events: start delivering the webhook subscriptions kept in the database (MC7),
-    # once the endpoint is up. Not in tests, which own their connections.
+    # MCP events: deliver the webhook subscriptions this server holds (MC7, MC26), once the endpoint is up;
+    # it is stopped before the endpoint, and releases them. Not in tests, which own their connections.
     children =
       if Application.get_env(:tejente_web, :restore_webhooks, true),
-        do: children ++ [Supervisor.child_spec({Task, &restore_webhooks/0}, restart: :temporary)],
+        do: children ++ [Deliveries],
         else: children
 
     # SS8 (ADR-084): the skill of every network, once the endpoint can say its address. Off in tests.
@@ -75,9 +81,6 @@ defmodule TejenteWeb.Application do
   end
 
   defp ensure_system_skills, do: TejenteWeb.Boot.ensure_system_skills!()
-
-  @doc false
-  def restore_webhooks, do: Phantom.Event.Webhook.restore(TejenteWeb.Mcp.Router)
 
   # Tell Phoenix to update the endpoint configuration
   # whenever the application is updated.
