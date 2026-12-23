@@ -193,8 +193,8 @@ sudo tejente backup                 # into /opt/tejente/backups
 sudo tejente backup /mnt/backups    # or wherever you want
 ```
 
-It writes one file, `tejente-backup-<date in UTC>.tar`, readable only by root, with the database, the stored files,
-`.env` and the version they were made with. **The application is stopped while it is copied** and started again at
+It writes one file, `tejente-backup-<date in UTC>.tar` (with `-2`, `-3`… before `.tar` when there is already one of
+that second), readable only by root, with the database, the stored files, `.env` and the version they were made with. **The application is stopped while it is copied** and started again at
 the end, also when the backup fails: the database and the files would not match otherwise.
 
 - **The file contains the keys** (`TEJENTE_VAULT_KEY`, the database password, the API keys): whoever has it can read
