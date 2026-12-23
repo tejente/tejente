@@ -42,6 +42,13 @@ and copies the commands to change it on the server.
 - `/admin`: a grid menu for platform accounts, with the tiles of SPRINT-104, each one only for who may use it:
   Networks (`networks.network.list`), AI costs (`knowledge.ai_cost.read`), Settings (the new permission below) and,
   for who holds `ops.outbox.manage`, the outbox. An account that may use none is sent away.
+- Its look follows the canvas screen `MenuInstancia` ("Variante · Menú en cuadrícula del administrador de
+  instancia", https://claude.ai/artifact/4DrJ7mgsQrVxjY4wcXpGMj): header with brand · "Instance" and the host of
+  the instance (no network selector) · grid icon · section name inside a section · language · avatar with the
+  role; group "The instance" with large tiles (Networks, AI costs, Event delivery for the outbox); group "Settings"
+  with a medium tile; and below them the line "This account is not a member of any network: it does not read their
+  claims or decide in them. Use your member account for that." SPRINT-111 adds the state strip, the notices on the
+  tiles and the System check tile.
 - `/admin/settings`: a second grid, today with one tile, E-mail.
 - `/admin/settings/email`: provider (Resend, SMTP or none), sender and, with SMTP, server and port; whether it is
   configured; "Send a test e-mail" to the address of the account itself, with the result; and the commands of
@@ -78,6 +85,8 @@ and copies the commands to change it on the server.
 - Ricardo, 2026-12-23, accepting this recommendation: the instance account does not see whether a network has its
   own mail.
 - Discarded: editing it on the screen, for the door described in "Contexto".
+- Ricardo, 2026-12-23 (case `case_dfbd03ef-2339-4ae6-b7f2-e7d09f72bc1e`): the menu follows the canvas screen
+  `MenuInstancia`; the state strip, notices and system check go in SPRINT-111.
 - Settled while planning, not asked: the menu becomes the first page of the instance account; the outbox has a tile
   for who may use it; 5 tests per hour.
 
