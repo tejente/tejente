@@ -165,7 +165,10 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       refuse = fn name, data ->
         File.write!(path, data)
 
-        assert_raise RuntimeError, ~r/cannot be opened/, fn -> read_all(scope, ref) end
+        assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+          read_all(scope, ref)
+        end
+
         assert name
       end
 
@@ -208,10 +211,16 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       {a, _} = put!(scope, 2 * @block, 1)
       {b, _} = put!(scope, 2 * @block, 2)
       File.cp!(bin(dir, scope, b), bin(dir, scope, a))
-      assert_raise RuntimeError, ~r/cannot be opened/, fn -> read_all(scope, a) end
+
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+        read_all(scope, a)
+      end
 
       configure(dir, :binary.copy(<<8>>, 32))
-      assert_raise RuntimeError, ~r/cannot be opened/, fn -> read_all(scope, b) end
+
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+        read_all(scope, b)
+      end
     end
 
     test "CU20 a file above what get holds in memory is not given whole, and open still streams it",
@@ -240,6 +249,33 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       assert File.ls!(Path.join(dir, scope.network_id)) == []
     end
 
+    test "CU23 a record that fails after the content took its name takes the content with it", %{
+      dir: dir,
+      scope: scope
+    } do
+      config = Application.get_env(:tejente_knowledge, DiskVault)
+      fp = fingerprint(source(3_000, 5))
+      ref = "vault_" <> String.replace_prefix(fp, "sha256:", "")
+      bin = Path.join([dir, scope.network_id, ref <> ".bin"])
+      me = self()
+
+      write = fn io, data ->
+        if IO.iodata_to_binary(data) =~ ~s("fingerprint") do
+          send(me, {:content_in_place, File.regular?(bin)})
+          {:error, :enospc}
+        else
+          :file.write(io, data)
+        end
+      end
+
+      Application.put_env(:tejente_knowledge, DiskVault, config ++ [write: write])
+      on_exit(fn -> Application.put_env(:tejente_knowledge, DiskVault, config) end)
+
+      assert {:error, :no_space} = DiskVault.put_stream(scope, source(3_000, 5), meta(), fp)
+      assert_received {:content_in_place, true}
+      assert File.ls!(Path.join(dir, scope.network_id)) == []
+    end
+
     test "CU23 a record that cannot be written leaves no file of the content behind", %{
       dir: dir,
       scope: scope
@@ -249,7 +285,7 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       # a folder where the record goes: the write fails after the content was sealed
       File.mkdir_p!(Path.join([dir, scope.network_id, ref <> ".json"]))
 
-      assert {:error, :no_space} = DiskVault.put_stream(scope, source(3_000, 5), meta(), fp)
+      assert {:error, :unavailable} = DiskVault.put_stream(scope, source(3_000, 5), meta(), fp)
       left = File.ls!(Path.join(dir, scope.network_id))
       assert left == [ref <> ".json"]
     end
@@ -344,7 +380,7 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
 
       File.cp!(Path.join(stage, "2.part"), Path.join(stage, "1.part"))
 
-      assert_raise RuntimeError, ~r/cannot be opened/, fn ->
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
         Enum.join(DiskVault.stage_stream(scope, @upload, 1))
       end
 
@@ -352,7 +388,7 @@ defmodule Tejente.Knowledge.VaultBlocksTest do
       data = File.read!(Path.join(stage, "1.part"))
       File.write!(Path.join(stage, "1.part"), flip(data, byte_size(data) - 3))
 
-      assert_raise RuntimeError, ~r/cannot be opened/, fn ->
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
         Enum.join(DiskVault.stage_stream(scope, @upload, 1))
       end
     end

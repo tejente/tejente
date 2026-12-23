@@ -6,6 +6,7 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
   """
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
   import Tejente.Knowledge.Test.Contracts.Helpers, only: [claim: 2, req: 0]
 
   alias Tejente.Knowledge.Disputes.Application.Dispute
@@ -96,6 +97,21 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
     assert rows("acme") |> Enum.reject(fn {_table, count} -> count == 0 end) == []
     assert Vault.files(s.d.scope) == %{}
     assert s.d.network_status.status(s.d.scope) == :deleted
+  end
+
+  test "TN10 a purge with no vault says so, naming only the network", %{s: s} do
+    log =
+      capture_log(fn ->
+        :ok =
+          NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: "acme"}, %{s.d | vault: nil})
+      end)
+
+    assert log =~ "[warning]"
+
+    assert log =~
+             "network acme was deleted with no vault configured: its files were not removed"
+
+    assert rows("acme") |> Map.values() |> Enum.sum() == 0
   end
 
   test "TN10 purging again is harmless", %{s: s} do

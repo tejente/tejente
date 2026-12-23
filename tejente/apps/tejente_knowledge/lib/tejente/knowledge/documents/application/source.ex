@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
   alias Tejente.Knowledge.Shared.Application.{Context, Deps, ReadingError}
-  alias Tejente.Knowledge.Shared.Domain.FileTypes
+  alias Tejente.Knowledge.Shared.Domain.{FileTypes, VaultReadError}
 
   @doc "`%{file: %{content, name, media_type}, version}`; raises when it cannot be used."
   def read!(%Deps{} = d, actor, id, number) do
@@ -37,13 +37,19 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
             "#{version.size}: it stays in custody and can be downloaded"
         )
 
-    stored =
-      d.vault.get(d.scope, version.vault_ref) ||
-        Context.fail!(:content_unavailable, "The stored file cannot be read")
+    stored = kept!(d, version.vault_ref)
 
     file = %{content: stored.content, name: version.name, media_type: media_type}
     %{file: file, version: version.number}
   end
+
+  defp kept!(d, ref) do
+    d.vault.get(d.scope, ref) || unreadable!()
+  rescue
+    VaultReadError -> unreadable!()
+  end
+
+  defp unreadable!, do: Context.fail!(:content_unavailable, "The stored file cannot be read")
 
   @doc "Whether the actor may download the document a claim was taken from (CU9)."
   def readable?(%Deps{} = d, actor, id) do

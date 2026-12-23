@@ -2,16 +2,14 @@ defmodule Tejente.Knowledge.Documents.Application.CustodyEnd do
   @moduledoc false
   # Ending a custody (CU5, CU7): the record stays; the bytes go only when nothing else points at
   # them, because the vault keeps one copy per content. The check and the shred happen under the
-  # vault lock, which a deposit also takes to commit (and stores again afterwards), so a content
-  # deposited at the same moment is not lost.
+  # vault lock, which whoever records a content it has just stored also takes, to see that it is still
+  # there (`VaultStore`), so a content stored at the same moment is not lost.
   alias Tejente.Knowledge.Documents.Application.Notices
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.Tx
 
-  @vault_lock "_vault"
-
-  def vault_lock, do: @vault_lock
+  def vault_lock, do: VaultStore.lock()
 
   @doc "Retires `document` (already read under the lock) and shreds what nothing else holds."
   def retire(%Context{deps: d, actor: actor} = ctx, tx, document) do

@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
   # that is not approved, and the shape a skill and its versions are shown in.
   alias Tejente.Knowledge.Documents.Domain.Document
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.TargetKind
+  alias Tejente.Knowledge.Shared.Domain.{TargetKind, VaultReadError}
   alias Tejente.Knowledge.Skills.Domain.{AgentProfile, Skill, SkillInstall, SkillVersion}
 
   @max_notes 2000
@@ -199,12 +199,18 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
   def package!(%Deps{} = d, %SkillVersion{package: pkg}) do
     with %Document{} = document <- d.documents.get(d.scope, pkg.document_id),
          %{vault_ref: ref} <- Document.version(document, pkg.document_version),
-         %{content: content} <- d.vault.get(d.scope, ref),
+         %{content: content} <- kept(d, ref),
          true <- TargetKind.fingerprint(content) == pkg.sha256 do
       encoded(pkg, content)
     else
       _ -> unreadable!()
     end
+  end
+
+  defp kept(d, ref) do
+    d.vault.get(d.scope, ref)
+  rescue
+    VaultReadError -> nil
   end
 
   defp encoded(pkg, content) do

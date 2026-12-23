@@ -4,7 +4,7 @@ defmodule TejenteWeb.VaultConfigTest do
 
   alias Tejente.Knowledge.Secrets.Infrastructure.VaultKeyCipher
   alias Tejente.Knowledge.Shared.Domain.Scope
-  alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, S3Vault}
+  alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, NetworkStatusSubscriber, S3Vault}
   alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner
   alias TejenteWeb.Test.VaultStart
 
@@ -24,7 +24,35 @@ defmodule TejenteWeb.VaultConfigTest do
     assert config[:tejente_knowledge][DiskVault][:dir] == "/tmp/none"
     assert config[:tejente_knowledge][S3Vault] == nil
     assert config[:tejente_knowledge][Cleaner] == nil
-    assert config[:tejente_knowledge][:vault] == nil
+  end
+
+  # the vault the subscriber of a release started with `vars` purges a deleted network with
+  defp purge_vault(vars) do
+    previous = Application.fetch_env(:tejente_knowledge, :vault)
+    config = VaultStart.read(vars)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, vault} -> Application.put_env(:tejente_knowledge, :vault, vault)
+        :error -> Application.delete_env(:tejente_knowledge, :vault)
+      end
+    end)
+
+    case Keyword.fetch(config[:tejente_knowledge], :vault) do
+      {:ok, vault} -> Application.put_env(:tejente_knowledge, :vault, vault)
+      :error -> Application.delete_env(:tejente_knowledge, :vault)
+    end
+
+    {NetworkStatusSubscriber.deps("acme").vault,
+     config[:tejente_web][TejenteWeb.Composition][:vault]}
+  end
+
+  test "TN10 on disk a deleted network is purged from the vault that keeps the files" do
+    assert purge_vault(%{}) == {DiskVault, DiskVault}
+  end
+
+  test "TN10 AD8 on s3 a deleted network is purged from the vault that keeps the files" do
+    assert purge_vault(@s3) == {S3Vault, S3Vault}
   end
 
   test "AD7 s3 serves and purges with the S3 vault, and runs the job that removes objects" do

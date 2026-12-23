@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, VaultReadError}
 
   # More than this would flood an agent's context.
   @inline_limit 256 * 1024
@@ -40,11 +40,7 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
           "A link has no file to download: get gives its address"
         )
 
-    stored =
-      d.vault.open(d.scope, version.vault_ref) ||
-        Context.fail!(:content_unavailable, "The stored file cannot be read")
-
-    body = body(stored, version, opts[:content])
+    body = read(d, version, opts[:content])
     instruction = if Document.link?(version), do: @link_instruction, else: @instruction
 
     document =
@@ -93,6 +89,24 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
 
       updated
     end)
+  end
+
+  # What is read here is read before anything is recorded: a content the vault does not give now counts no
+  # download (CU35). The vault opens lazily, so most failures raise while the bytes are read; only its own are
+  # answered for. A stream is read by its caller, after the download is recorded: here only its opening.
+  defp read(d, version, content) do
+    body(open!(d, version), version, content)
+  rescue
+    VaultReadError ->
+      Context.fail!(
+        :content_unavailable,
+        "The stored file cannot be read now: try again in a moment"
+      )
+  end
+
+  defp open!(d, version) do
+    d.vault.open(d.scope, version.vault_ref) ||
+      Context.fail!(:content_unavailable, "The stored file cannot be read")
   end
 
   # A link is read whole: it is at most 2000 characters and it is what `get` gives instead of bytes.

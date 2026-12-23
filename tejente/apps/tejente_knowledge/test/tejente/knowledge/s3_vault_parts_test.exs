@@ -152,7 +152,9 @@ defmodule Tejente.Knowledge.S3VaultPartsTest do
 
     S3Stub.fail(ctx.stub, fn method, _ -> if method == "GET", do: 500 end)
 
-    assert_raise RuntimeError, ~r/part 1 is unavailable/, fn -> read(ctx.scope, ctx.upload, 1) end
+    assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/part 1 is unavailable/, fn ->
+      read(ctx.scope, ctx.upload, 1)
+    end
 
     S3Stub.fail(ctx.stub, fn _, _ -> nil end)
 
@@ -163,20 +165,26 @@ defmodule Tejente.Knowledge.S3VaultPartsTest do
         ] do
       :ok = S3.put(ctx.stub.config, key, altered)
 
-      assert_raise RuntimeError, ~r/part 1 cannot be opened/, fn ->
-        read(ctx.scope, ctx.upload, 1)
-      end
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError,
+                   ~r/part 1 cannot be opened/,
+                   fn ->
+                     read(ctx.scope, ctx.upload, 1)
+                   end
     end
 
     :ok = S3.delete(ctx.stub.config, key)
 
-    assert_raise RuntimeError, ~r/part 1 cannot be opened/, fn ->
-      read(ctx.scope, ctx.upload, 1)
-    end
+    assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError,
+                 ~r/part 1 cannot be opened/,
+                 fn ->
+                   read(ctx.scope, ctx.upload, 1)
+                 end
 
-    assert_raise RuntimeError, ~r/part 2 cannot be opened/, fn ->
-      read(ctx.scope, ctx.upload, 2)
-    end
+    assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError,
+                 ~r/part 2 cannot be opened/,
+                 fn ->
+                   read(ctx.scope, ctx.upload, 2)
+                 end
   end
 
   defp age(upload, seconds) do

@@ -17,6 +17,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.BlockFile do
   file when reading, and from `finish/1` when writing; an empty file is one empty last block.
   """
 
+  alias Tejente.Knowledge.Shared.Domain.VaultReadError
+  alias Tejente.Knowledge.Shared.Infrastructure.VaultSeal
+
   @block 1_048_576
   @tag 16
   @magic "TJVB"
@@ -125,17 +128,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.BlockFile do
 
   @doc """
   The plaintext of the file as a stream of blocks, opened as it is read. `header_bytes` are skipped (the
-  caller has checked them). A block that does not open raises `"... cannot be opened"` naming `label`.
+  caller has checked them). A block that does not open, or a file that cannot be read, raises `VaultReadError`
+  naming `label`.
   """
   @spec stream(Path.t(), binary(), binary(), non_neg_integer(), String.t()) :: Enumerable.t()
   def stream(path, key, aad, header_bytes, label) do
     Stream.resource(
-      fn ->
-        {:ok, io} = :file.open(path, [:read, :raw, :binary, :read_ahead])
-        total = File.stat!(path).size
-        {:ok, _} = :file.position(io, header_bytes)
-        {io, 0, header_bytes, total}
-      end,
+      fn -> start_reading(path, header_bytes, label) end,
       fn
         {:end, _io} = ended ->
           {:halt, ended}
@@ -150,7 +149,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.BlockFile do
                plain when is_binary(plain) <- open_block(key, aad, index, last?, sealed) do
             {[plain], if(last?, do: {:end, io}, else: {io, index + 1, offset + want, total})}
           else
-            _ -> raise "vault file #{label} cannot be opened"
+            {:error, reason} -> VaultSeal.read_failed!(label, reason)
+            _ -> raise VaultReadError, label: label, reason: :cannot_open
           end
       end,
       fn
@@ -158,6 +158,22 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.BlockFile do
         {io, _, _, _} -> :file.close(io)
       end
     )
+  end
+
+  defp start_reading(path, header_bytes, label) do
+    with {:ok, %{size: total}} <- File.stat(path),
+         {:ok, io} <- :file.open(path, [:read, :raw, :binary, :read_ahead]) do
+      case :file.position(io, header_bytes) do
+        {:ok, _} ->
+          {io, 0, header_bytes, total}
+
+        {:error, reason} ->
+          :file.close(io)
+          VaultSeal.read_failed!(label, reason)
+      end
+    else
+      {:error, reason} -> VaultSeal.read_failed!(label, reason)
+    end
   end
 
   defp seal(file, plain, last?),
