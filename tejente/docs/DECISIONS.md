@@ -3524,9 +3524,9 @@ for a folder of a deleted network.
 - A server still on disk cannot be told from the command: the guide says to remove the local copy only once
   every server is on S3.
 - What is left of the window with a server on disk. The vault lock does not cover a store: it runs from
-  `DiskVault.put` to the commit of the record, which in `ingest` and `propose` is the only store (`Deposit` and
-  `CompleteUpload` store again after they record, which writes the content back). While it is uncommitted
-  nothing says the content is held. A file that would go as shredded is kept for an hour after it was written,
+  `DiskVault.put` to the commit of the record, and while that is uncommitted nothing says the content is held.
+  The record is written under the vault lock only if the content is still on disk, and it is stored again
+  otherwise (ADR-111). A file that would go as shredded is kept for an hour after it was written,
   which covers that time; one that goes as stored in S3 does not need it while S3 keeps it, but a retirement on
   another server that is on S3 can then remove it before the import commits. Besides, a store that read the
   record before it was renamed and writes it after the last look leaves a record without content. In those
@@ -3615,6 +3615,174 @@ for a folder of a deleted network.
 - With the vault on S3 the bucket is not copied: its backup is the provider's matter.
 - An update that skips releases has no rollback: its backup is the way back, and what was written since is lost.
 - Scheduled backups, rotation and external destinations are not here.
+
+## ADR-111: A content is recorded only while the vault still has it
+
+- **Status:** Accepted (2026-12-23), by the sprint SPRINT-102. Refines ADR-009 and what ADR-108 says of a store
+  that crosses a retirement
+- **Context:** A content is stored outside any transaction and recorded afterwards, so a retirement of the
+  same content may shred it in between. `ingest` and `propose` stored once and lost it. `deposit` and the
+  completion of an upload stored again after committing: when that second store failed, the document was
+  already recorded, its answer saved, and its content perhaps gone.
+
+### Decision
+
+- The four write their record under the vault lock, the one a retirement takes to shred, and before its
+  first write ask the vault whether the content is there (`exists?`: a query to the database on S3, the local
+  folder on disk, so no external call while locks are held).
+- When it is not, nothing is recorded, it is stored again outside the transaction and the record is tried once
+  more; then `vault_unavailable`. There is no store after the commit (`Shared.Application.VaultStore`).
+- A claim proposed with a file takes the vault lock too, and so does an ingest that keeps one.
+
+Rejected: keeping the store after the commit and undoing or marking the record when it fails (the events and
+notices of the record are already out, and a repetition with the saved answer stores nothing); storing inside
+the lock (an external call while locks are held).
+
+### Consequences
+
+- A failure leaves no record, so repeating the call, with the same `requestId`, is the whole recovery.
+- A vault says it cannot give bytes with `VaultReadError` (domain), disk and S3 alike, so a use case never takes
+  another error for it. The disk vault answers `{:error, reason}` to what it cannot write, as S3 does.
+- It rests on every shred of a content taking the vault lock. The purge of a deleted network does not, and
+  stays as it was.
+- The writes that keep a file are serialized per network with each other and with retirements for the time of
+  their transaction, as deposits already were.
+- What S3 holds is taken from its row in the database: an object lost in the bucket with its row still there
+  is not noticed here.
+
+## ADR-112: One server delivers each webhook subscription, under a lease in PostgreSQL
+
+- **Date:** 2026-12-23
+- **Status:** Accepted by the sprint SPRINT-103; the design is reviewed by a person in its pull request
+- **Context:** Every server started the delivery of every stored subscription (MC7), so each event was posted
+  once per server, and `events/unsubscribe` or a new secret given on one server did not reach the process of
+  another, which wrote the old row back with its next cursor. `phantom_mcp` (ref `1de2b8c`) finds the process
+  of a subscription with `Group`, which only sees connected nodes; ours are not connected. Connecting them is
+  not enough: a delivery that finds its key taken on another node deletes the row, because the library expects
+  one store per node.
+
+### Decision
+
+PostgreSQL says which server delivers each subscription. All of it is our store, our router and one process
+of ours; the library is not changed.
+
+- **Lease.** `knowledge.event_subscriptions` gets `owner` (a random id of each boot), `generation` (grows each
+  time somebody takes the row) and `lease_until`, all nullable. The times are those of the database.
+- **One process per server** (`TejenteWeb.Mcp.Deliveries`) replaces the unconditional restore. It does two
+  things apart, so that one never waits for the other.
+  - **The round**, every 10 s, only talks to the database: it renews its rows (one `UPDATE` per network, under
+    RLS) and reports that at once, which moves the deadline; then it claims the rows with no owner or an
+    expired lease (one conditional `UPDATE` per network, so of two servers one gets each row) and removes
+    expired subscriptions and those to event types that are gone. The local deliveries whose row it no longer
+    holds are stopped.
+  - **The starts** of the rows it holds and does not deliver wait in a queue and run at most 4 at a time, each
+    in a process of its own that reads the subscription and its network before handing them to the
+    supervisor of the library, which starts one child at a time and so must not wait for the database.
+    After starting, it looks again: if the row is no longer the server's, the delivery is stopped. One that
+    takes more than 15 s is killed. Those processes end with the coordinator; a new coordinator finds the
+    deliveries that are there and queues the rest.
+- **A start that fails** (the database, a member removed, a network suspended, a process that dies) releases the
+  row, so another server may try; this one claims it again after 1, 2, 4 ... 32 rounds. A row is held only while
+  it is delivered or waiting for its turn.
+- **Guarded writes.** A delivery only updates or deletes the row while `owner` and `generation` are those it
+  started with; it never inserts. Only a real `events/subscribe` inserts, and on a row that is already there
+  it keeps the saved cursor.
+- **Ownership before posting.** When a delivery reads events, the server asks the database whether it still
+  holds the row before handing them to the library. If not, or if the database does not answer, the read
+  gives nothing and the cursor stays. A read that finds nothing asks nothing more.
+- **Subscribe or refresh on a server that does not deliver.** Before the library handles the request, the
+  router takes the row (whoever holds it) and starts its delivery here with the saved cursor and the old
+  secret. The library then finds a local process and refreshes it as on one server: new secret and expiry,
+  five minutes of grace for the old secret, no new challenge, and the saved cursor in the answer. The answer is
+  given only when the row holds the secret and the expiry asked for; otherwise it is done again (twice at
+  most) and then refused with an error the client may retry. The row moves before the library checks the secret
+  and `ttlMs` (only its private functions know the rules): a request refused for those moves the subscription
+  to this server and changes nothing else. A request for an unknown event, wrong arguments or a claim the
+  caller cannot see moves nothing.
+- **Unsubscribe on any server** deletes the row (of that principal and network). The owner reads nothing from
+  then on and stops the delivery in its next round.
+- **Orderly stop.** All deliveries hand off at the same time, within 7 s in all; those that have not finished
+  are stopped, and the rows are released, inside the 10 s the supervisor gives.
+
+### Numbers
+
+| | |
+|---|---|
+| Lease | 30 s |
+| Renewal and claim round | 10 s |
+| A server that has not renewed stops all its deliveries | 25 s after the start of its last renewal (5 s before the lease ends), however long the starts take |
+| Takeover after a death | the rows are claimed within 40 s (lease and one round), then started in turn |
+| Takeover after an orderly stop | claimed within 10 s; the stop takes at most 7 s: posts in flight finish and save the cursor |
+| Starts | 4 at a time, 15 s at most each |
+| Change or unsubscribe made on another server | no new event is posted from then on; the old process ends within 10 s |
+
+The times are in `config :tejente_web, TejenteWeb.Mcp.Deliveries` (`lease_ms`, `renew_ms`, `stop_ms`,
+`start_concurrency`, `start_timeout_ms`, `hand_off_ms`); keep `renew_ms` < `stop_ms` < `lease_ms`. The last one
+of many rows starts after about rows x time of one start / 4: 500 rows at 50 ms each, some 6 s.
+
+The 40 s are the sum of two things the tests check apart: a lease never ends later than `lease_ms` after its
+renewal, by the clock of the database, and a row whose lease ended is claimed in the next round. The seconds
+measured on a machine depend on it, so no test asserts them.
+
+**Repeated events** (same `eventId`): delivery is at least once, and nothing is lost, because a takeover
+starts from the saved cursor, which only passes an event once it and all before it were answered or given up.
+After a death or a takeover, what is after the cursor is posted again: with an endpoint that answers, the
+posts in flight; with one that fails, everything published since the first unanswered event. After an orderly
+stop, nothing is repeated unless a post took more than the time of the hand off.
+
+Events a server had already read may still be retried by it for up to 10 s after an unsubscribe or a new
+secret made elsewhere (25 s when it has lost the database).
+
+**A refresh on a server that does not deliver moves the subscription there.** Posts in flight are repeated, the
+count of failures towards suspension starts again, and a second move within 5 minutes of a change of secret
+loses the grace of the old one.
+
+**Idle cost per server:** 6 rounds a minute, each one `SELECT` plus one `UPDATE` per network it holds rows in
+(each in its own short transaction); one claim `UPDATE` per network with rows to take. A start reads the row,
+its lease and the configuration of the network, and looks at the lease once more. No query per delivery
+while there are no events, and one primary key `SELECT` per read that finds some. A row that cannot start
+costs one claim, one attempt and one release each time it is tried.
+
+**Pool** (ADR-075): the round uses one connection of the knowledge pool and each start under way one at a time,
+so at most 5 of its share (15 of the default budget of 30), and at most 4 of the networks pool while the
+configurations are read. A pool smaller than that only makes them wait. No external call inside a
+transaction.
+
+### During a rolling update
+
+The migration only adds nullable columns, and the previous release keeps working on them: it names its columns,
+and its writes leave the new ones as they are. While both run, the old server delivers every subscription it
+restored, so events may be posted twice, as before. Its cursor writes and its `events/subscribe` do not move the
+lease: a secret or expiry changed there may be written over by the new owner, or go unnoticed by it, until the
+client refreshes on a new server. An unsubscribe made on a new server may be undone by an old one saving its
+cursor, which inserts the row again. **That row stays after the update ends**, is taken by a new server and is
+delivered, for ever when it has no expiry: whoever unsubscribed during the update must unsubscribe again once it
+has ended. The rest ends when the last old server stops.
+
+### Rejected
+
+- Connecting the nodes: the library deletes the row of a delivery taken elsewhere, and it needs distribution
+  between servers that today share only the database.
+- A lease checked only by the periodic round: a change made elsewhere would be ignored for up to 10 s.
+- Starting inside the round (the first version of this decision): with enough rows a round outlasted the
+  deadline, which stopped everything it had started, every time.
+- Keeping the row of a delivery that cannot start: a failure of this server alone would keep the others away.
+- Telling the owner with `LISTEN/NOTIFY`: a second channel to keep alive for what the check before posting
+  and the next round already do.
+- Stopping a delivery by raising in the store: several restarts in a row would end every delivery.
+
+### Consequences
+
+- The server that runs first takes every free subscription: they are not spread between servers.
+- A member removed or a network suspended or reactivated: the subscription starts again by itself from the saved
+  cursor, within 32 rounds, and posts the events of the time without access, filtered by the permissions of
+  now.
+- A subscription suspended for failures starts active on the server that takes it over, and the grace of an
+  old secret does not survive a takeover (nor did it a restart).
+- After a crash, a single server waits for its own old lease (at most 40 s) before delivering again; a refresh
+  of the client brings it at once.
+- The router depends on how the library derives the id of a subscription, and the process on the names of its
+  delivery processes; both are checked by the tests with two servers when `phantom_mcp` is updated.
 
 ## ADR-111: The instance account names only the first administrator of a network
 

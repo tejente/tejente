@@ -5,19 +5,105 @@ defmodule TejenteWeb.Mcp.WebhookStore do
   them and the server may grant ones that never expire. What a subscription keeps of its session
   (`assigns`: network, member and deps) is rebuilt from the network's current configuration, so a
   member removed since, or a network deleted, ends the subscription.
+
+  With several servers (MC26-MC29, ADR-112) a row is delivered by one of them. What a delivery reads of its
+  subscription carries the lease it holds it with (`assigns.lease`), so its writes change nothing once the
+  row is another's; only a write without it (`events/subscribe`) inserts. No callback raises inside a
+  delivery process: restarts of one would end the deliveries of all.
   """
   @behaviour Phantom.Event.Webhook.Store
 
   alias Phantom.Event.Webhook
   alias Tejente.Knowledge.Infrastructure.EventSubscriptions
   alias TejenteWeb.Composition
+  alias TejenteWeb.Mcp.Deliveries
+
+  require Logger
 
   @impl true
   def durable?, do: true
 
   @impl true
-  def put(_router, %Webhook{assigns: %{network: network, member: member}} = s) do
-    EventSubscriptions.put(%{
+  def put(_router, %Webhook{assigns: %{lease: lease}} = s),
+    do: quietly(:ok, fn -> EventSubscriptions.save(row(s), lease) end)
+
+  def put(_router, %Webhook{} = s),
+    do: EventSubscriptions.put(row(s), Deliveries.owner(), Deliveries.setting(:lease_ms))
+
+  @impl true
+  def delete(_router, id) do
+    case Deliveries.own_lease(id) do
+      nil ->
+        EventSubscriptions.delete(id)
+
+      # a delivery ending its subscription (expired, refused): only while the row is its own
+      lease ->
+        quietly(:ok, fn -> EventSubscriptions.delete(lease.network, id, {:lease, lease}) end)
+    end
+  end
+
+  # What a delivery starts with: nothing unless this server holds the row. A start of the coordinator has
+  # read it already (`Deliveries.prepared/1`), so it does not wait for the database here, where the
+  # supervisor of the library waits too.
+  @impl true
+  def fetch(router, id) do
+    case Deliveries.prepared(id) do
+      {subscription, epoch} ->
+        # recorded before the epoch is looked at, so a stop of everything either finds it or is seen
+        Deliveries.started(subscription.assigns.lease)
+        if epoch == Deliveries.epoch(), do: {:ok, subscription}, else: :error
+
+      nil ->
+        read_now(router, id)
+    end
+  end
+
+  defp read_now(router, id) do
+    case prepare(router, id) do
+      {:ok, subscription} ->
+        Deliveries.started(subscription.assigns.lease)
+        {:ok, subscription}
+
+      _ ->
+        :error
+    end
+  end
+
+  @doc """
+  The subscription `id` as its delivery takes it, with its lease: `:gone` when this server does not hold the
+  row, `:error` when it cannot be read or its session cannot be rebuilt.
+  """
+  def prepare(router, id) do
+    quietly(:error, fn ->
+      with {:ok, row} <- EventSubscriptions.fetch(id),
+           %{live: true} = held <- EventSubscriptions.state(row.network_id, id, row.principal),
+           true <- held.owner == Deliveries.owner() do
+        leased(router, row, held)
+      else
+        _ -> :gone
+      end
+    end)
+  end
+
+  defp leased(router, row, held) do
+    case rebuild(router, row) do
+      %Webhook{} = webhook ->
+        lease = %{
+          id: row.id,
+          network: row.network_id,
+          owner: held.owner,
+          generation: held.generation
+        }
+
+        {:ok, %{webhook | assigns: Map.put(webhook.assigns, :lease, lease)}}
+
+      nil ->
+        :error
+    end
+  end
+
+  defp row(%Webhook{assigns: %{network: network, member: member}} = s) do
+    %{
       network_id: network,
       id: s.id,
       name: s.name,
@@ -28,20 +114,20 @@ defmodule TejenteWeb.Mcp.WebhookStore do
       member_id: member.id,
       cursor: s.cursor,
       refresh_before: s.refresh_before
-    })
+    }
   end
 
-  @impl true
-  def delete(_router, id), do: EventSubscriptions.delete(id)
-
-  @impl true
-  def fetch(router, id) do
-    with {:ok, row} <- EventSubscriptions.fetch(id),
-         %Webhook{} = webhook <- rebuild(router, row) do
-      {:ok, webhook}
-    else
-      _ -> :error
-    end
+  # Only the kind of failure is logged: a message could carry the parameters of the query.
+  defp quietly(otherwise, fun) do
+    fun.()
+  rescue
+    exception ->
+      Logger.warning("MCP webhooks: the store failed (#{inspect(exception.__struct__)})")
+      otherwise
+  catch
+    :exit, _ ->
+      Logger.warning("MCP webhooks: the store failed (exit)")
+      otherwise
   end
 
   @impl true

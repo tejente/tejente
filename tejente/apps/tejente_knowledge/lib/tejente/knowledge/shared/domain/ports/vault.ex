@@ -13,7 +13,7 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.Vault do
           retain_until: DateTime.t() | nil
         }
 
-  @doc "Stores content; the same content is stored once."
+  @doc "Stores content; the same content is stored once. A failure to store is `{:error, reason}`, nothing half kept."
   @callback put(Scope.t(), content :: binary(), meta()) ::
               {:ok, %{ref: String.t(), fingerprint: String.t()}} | {:error, term()}
 
@@ -24,15 +24,17 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.Vault do
   Stores a file that arrives as a stream, sealed in blocks, without holding it whole (CU20, ADR-092).
   `fingerprint` is the sha256 the bytes must have (`"sha256:<hex>"`): they are hashed as they go and, if they
   are not that, nothing is stored (`{:error, :hash_mismatch}`). A disk without room answers `{:error, :no_space}`
-  and leaves nothing.
+  and leaves nothing. What `source` raises while it is read (a part that cannot be read back) is not
+  answered here: it reaches the caller.
   """
   @callback put_stream(Scope.t(), Enumerable.t(), meta(), fingerprint :: String.t()) ::
               {:ok, %{ref: String.t(), fingerprint: String.t()}}
               | {:error, :hash_mismatch | :no_space | term()}
 
   @doc """
-  The file as a stream of its content, its size and its meta, or nil. A file that cannot be opened (altered,
-  truncated, another key) raises while it is read.
+  The file as a stream of its content, its size and its meta, or nil. A file that cannot be read (altered,
+  truncated, another key, gone, the storage not giving it) raises `VaultReadError`, when it is opened or while
+  it is read; so does `get/2`.
   """
   @callback open(Scope.t(), ref :: String.t()) ::
               %{stream: Enumerable.t(), size: non_neg_integer(), meta: map()} | nil
@@ -58,7 +60,7 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.Vault do
   @doc "The parts kept for an upload: number to size."
   @callback stage_parts(Scope.t(), upload :: String.t()) :: %{pos_integer() => non_neg_integer()}
 
-  @doc "The content of a kept part, as a stream that raises when it cannot be opened."
+  @doc "The content of a kept part, as a stream that raises `VaultReadError` when it cannot be read."
   @callback stage_stream(Scope.t(), upload :: String.t(), number :: pos_integer()) ::
               Enumerable.t()
 

@@ -20,6 +20,7 @@ defmodule TejenteWeb.Mcp.Events do
   alias Tejente.Knowledge.History.Application.ListEvents
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Shared.Authorization
+  alias TejenteWeb.Mcp.Deliveries
 
   @permission Permissions.fetch!("knowledge.claim.subscribe")
 
@@ -72,7 +73,36 @@ defmodule TejenteWeb.Mcp.Events do
   def knowledge_handoff(args, cursor, session), do: feed(:handoff, args, cursor, session)
   def knowledge_work(args, cursor, session), do: feed(:work, args, cursor, session)
 
-  defp feed(kind, args, cursor, session) do
+  # A webhook delivery (its session carries a lease, ADR-112) posts only what it reads while its server
+  # holds the row; otherwise it reads nothing and keeps its cursor. A poll or a stream just reads.
+  defp feed(kind, args, cursor, %{assigns: %{lease: lease}} = session) do
+    if Process.delete(__MODULE__) do
+      {:error, unavailable()}
+    else
+      kind |> read(args, cursor, session) |> while_held(lease, cursor)
+    end
+  rescue
+    _ -> {:error, unavailable()}
+  catch
+    :exit, _ -> {:error, unavailable()}
+  end
+
+  defp feed(kind, args, cursor, session), do: read(kind, args, cursor, session)
+
+  # a read that found nothing asks nothing more of the database
+  defp while_held({:ok, %{events: [], truncated: false}} = nothing, _lease, _cursor), do: nothing
+
+  defp while_held({:ok, batch}, lease, cursor) do
+    if Deliveries.may_post?(lease),
+      do: {:ok, batch},
+      else: {:ok, Event.batch([], cursor: cursor)}
+  end
+
+  defp while_held(error, _lease, _cursor), do: error
+
+  defp unavailable, do: Phantom.Request.internal_error("The events could not be read")
+
+  defp read(kind, args, cursor, session) do
     with {:ok, target} <- target(kind, args),
          {:ok, position} <- position(cursor),
          {:ok, %{events: events, cursor: next}} <-
@@ -156,8 +186,26 @@ defmodule TejenteWeb.Mcp.Events do
       end
 
     if key_allowed?(session, permission),
-      do: visible?(args, session),
+      do: still_visible?(args, session),
       else: {:error, "This API key does not hold the permission #{permission}"}
+  end
+
+  # A delivery asks before every read. A database that does not answer is no refusal, which would end the
+  # subscription for good: the read that follows gives nothing instead (MC29).
+  defp still_visible?(args, %{assigns: %{lease: _}} = session) do
+    Process.delete(__MODULE__)
+    visible?(args, session)
+  rescue
+    _ -> unknown()
+  catch
+    :exit, _ -> unknown()
+  end
+
+  defp still_visible?(args, session), do: visible?(args, session)
+
+  defp unknown do
+    Process.put(__MODULE__, :unknown)
+    :ok
   end
 
   # A webhook delivery rebuilds the session from the stored subscription: it has no

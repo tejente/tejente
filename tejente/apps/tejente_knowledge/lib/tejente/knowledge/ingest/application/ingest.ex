@@ -19,9 +19,9 @@ defmodule Tejente.Knowledge.Ingest.Application.Ingest do
   Returns `{:ok, %{status: :custodied, vault_ref, note}}`,
   `{:ok, %{status: :queued, job_id}}` or `{:ok, %{status: :rejected, violations}}`.
   """
-  alias Tejente.Knowledge.Documents.Application.{Deposit, Limits, Source}
+  alias Tejente.Knowledge.Documents.Application.{CustodyEnd, Deposit, Limits, Source}
   alias Tejente.Knowledge.Ingest.Domain.ImportJob
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps, ReadingError}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, ReadingError, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, FileTypes, IsoDuration, TargetKind}
 
   @node ~r/^[a-z][a-z0-9-]*:.+$/
@@ -71,11 +71,16 @@ defmodule Tejente.Knowledge.Ingest.Application.Ingest do
       cmd = custody_first(d, actor, area, cmd)
 
       # Vault first, outside the transaction: it is content-addressed, so a retry is harmless (ADR-009).
-      stored = store(d, area, cmd)
       ctx = Context.new(d, actor)
 
-      d.uow.in_area(d.scope, area.id, &record(ctx, &1, area, cmd, stored, key))
+      VaultStore.keep(fn -> store(d, area, cmd) end, &commit(ctx, area, cmd, &1, key))
     end
+  end
+
+  # A record that holds a content takes the vault lock too (`VaultStore`).
+  defp commit(%Context{deps: d} = ctx, area, cmd, stored, key) do
+    locks = if stored, do: [area.id, CustodyEnd.vault_lock()], else: [area.id]
+    d.uow.in_areas(d.scope, locks, &record(ctx, &1, area, cmd, stored, key))
   end
 
   # Nothing is kept or queued of a file that will not be read (IN19). Runs before any transaction.
@@ -157,13 +162,15 @@ defmodule Tejente.Knowledge.Ingest.Application.Ingest do
   defp from_custody(_d, _actor, cmd), do: cmd
 
   defp record(%Context{deps: d} = ctx, tx, area, cmd, stored, key) do
-    res =
-      if custody_only?(cmd),
-        do: custody(ctx, tx, area, cmd, stored),
-        else: queue(ctx, tx, area, cmd, stored)
+    VaultStore.if_kept(d, stored && stored.ref, fn ->
+      res =
+        if custody_only?(cmd),
+          do: custody(ctx, tx, area, cmd, stored),
+          else: queue(ctx, tx, area, cmd, stored)
 
-    :ok = d.idempotency.save(tx, key, res)
-    res
+      :ok = d.idempotency.save(tx, key, res)
+      res
+    end)
   end
 
   defp custody_only?(cmd), do: cmd[:extract] == false or cmd[:document_state] == :draft
@@ -172,16 +179,13 @@ defmodule Tejente.Knowledge.Ingest.Application.Ingest do
     if cmd[:mode] != :pre_extracted do
       rule = custody_rule(area, file)
 
-      {:ok, stored} =
-        d.vault.put(d.scope, file.content, %{
-          name: file.name,
-          media_type: file.media_type,
-          area: area.id,
-          visibility: (rule && rule[:visibility]) || area.policy.default_visibility,
-          retain_until: rule && IsoDuration.add(Context.now(d), IsoDuration.new!(rule.keep))
-        })
-
-      stored
+      VaultStore.put!(d, file.content, %{
+        name: file.name,
+        media_type: file.media_type,
+        area: area.id,
+        visibility: (rule && rule[:visibility]) || area.policy.default_visibility,
+        retain_until: rule && IsoDuration.add(Context.now(d), IsoDuration.new!(rule.keep))
+      })
     end
   end
 

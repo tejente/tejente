@@ -13,7 +13,7 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
   """
   alias Tejente.Knowledge.Documents.Application.{Access, CustodyEnd, Limits, Notices}
   alias Tejente.Knowledge.Documents.Domain.{Address, Document}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @description_max 2000
@@ -67,25 +67,26 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
           byte_size(content.content)
         )
 
-    stored = store(d, area, content)
-
     attrs =
       Map.merge(
         %{name: content.name, media_type: content.media_type, size: byte_size(content.content)},
         if(content[:link], do: %{link: true}, else: %{})
       )
 
-    result = commit(d, actor, area, cmd, key, idempotency, stored, attrs)
+    # outside the transaction: the vault is content-addressed, so a retry is harmless (ADR-009)
+    meta = vault_meta(area, content.name, content.media_type)
 
-    # again after committing: a retirement of the same content may have shredded it meanwhile
-    _ = store(d, area, content)
-    result
+    VaultStore.keep(
+      fn -> VaultStore.put!(d, content.content, meta) end,
+      &commit(d, actor, area, cmd, key, idempotency, &1, attrs)
+    )
   end
 
   @doc false
   # The record of a stored file, in one transaction with the idempotency of the request: what a deposit and the
   # completion of a file sent in parts (`CompleteUpload`) have in common. `file`: `name`, `media_type`, `size`
-  # and, optionally, `guard`: what the caller needs to hold at the moment of the record (CU31).
+  # and, optionally, `guard`: what the caller needs to hold at the moment of the record (CU31). `:content_gone`,
+  # with nothing written, when the content is no longer in the vault (`VaultStore`).
   def commit(d, actor, area, cmd, key, idempotency, stored, file) do
     ctx = Context.new(d, actor)
 
@@ -106,9 +107,10 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
 
       attrs = Map.merge(attrs, Map.take(file, [:link]))
 
-      result = record(ctx, tx, area, cmd, attrs)
-      :ok = d.idempotency.save(tx, idempotency, result)
-      result
+      with %{} = result <- record(ctx, tx, area, cmd, attrs) do
+        :ok = d.idempotency.save(tx, idempotency, result)
+        result
+      end
     end)
   end
 
@@ -120,24 +122,29 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
     document = described(document, cmd)
     {with_version, version, existing?} = Document.add_version(document, attrs)
     shared = share(d, with_version, viewer, cmd)
-    :ok = d.documents.save(tx, shared)
 
-    if not existing? do
-      event =
-        Context.emit(ctx, tx, "DocumentDeposited", "document:#{document.id}", area.id, %{
-          version: version.number,
-          sha256: version.sha256
-        })
+    # whatever may refuse the record has been said; nothing is written yet
+    VaultStore.if_kept(d, attrs.vault_ref, fn ->
+      :ok = d.documents.save(tx, shared)
+      if not existing?, do: tell(ctx, tx, area, shared, version)
 
-      Notices.tell(ctx, tx, event, shared, Notices.recipients(shared, Context.now(d)))
-    end
+      %{
+        document_id: document.id,
+        version: version.number,
+        sha256: version.sha256,
+        existing: existing?
+      }
+    end)
+  end
 
-    %{
-      document_id: document.id,
-      version: version.number,
-      sha256: version.sha256,
-      existing: existing?
-    }
+  defp tell(%Context{deps: d} = ctx, tx, area, document, version) do
+    event =
+      Context.emit(ctx, tx, "DocumentDeposited", "document:#{document.id}", area.id, %{
+        version: version.number,
+        sha256: version.sha256
+      })
+
+    Notices.tell(ctx, tx, event, document, Notices.recipients(document, Context.now(d)))
   end
 
   defp share(d, document, viewer, cmd) do
@@ -284,15 +291,5 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
       visibility: area.policy.default_visibility,
       retain_until: nil
     }
-  end
-
-  # Outside the transaction: the vault is content-addressed, so a retry is harmless (ADR-009).
-  defp store(d, area, content) do
-    meta = vault_meta(area, content.name, content.media_type)
-
-    case d.vault.put(d.scope, content.content, meta) do
-      {:ok, stored} -> stored
-      {:error, _} -> Context.fail!(:vault_unavailable, "This server cannot keep files now")
-    end
   end
 end

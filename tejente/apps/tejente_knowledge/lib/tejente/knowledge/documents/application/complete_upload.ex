@@ -19,8 +19,8 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
   Returns what `Deposit.run/4` returns.
   """
   alias Tejente.Knowledge.Documents.Application.{Access, ClaimKeeper, Deposit}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultStore}
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, VaultReadError}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -83,15 +83,19 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
     kept = d.vault.stage_parts(d.scope, cmd.upload)
     :ok = parts!(cmd, count, kept)
 
-    stored = seal!(d, area, cmd, count)
     guard = fn tx -> if holds?(d, tx, claim), do: :ok, else: busy!() end
     file = %{name: cmd.name, media_type: cmd.media_type, size: cmd.size, guard: guard}
-    result = Deposit.commit(d, actor, area, cmd, key, idempotency, stored, file)
+
+    # sealed again from the parts, still there, if a retirement shredded it before the record
+    result =
+      VaultStore.keep(
+        fn -> seal!(d, area, cmd, count) end,
+        &Deposit.commit(d, actor, area, cmd, key, idempotency, &1, file)
+      )
+
     # a retirement of the document removes these parts, should they stay
     :ok = d.vault.stage_bind(d.scope, cmd.upload, result.document_id)
 
-    # again after committing, as a deposit does: a retirement of the same content may have shredded it meanwhile
-    _ = if d.vault.exists?(d.scope, stored.ref), do: stored, else: seal!(d, area, cmd, count)
     # parts another completion has claimed meanwhile are left to it, and to the sweep
     _ = holds?(d, d.scope, claim) && d.vault.stage_drop(d.scope, cmd.upload)
     result
@@ -143,7 +147,7 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
         Context.fail!(:insufficient_storage, "The server has no room to keep this file now")
 
       {:error, _} ->
-        Context.fail!(:vault_unavailable, "This server cannot keep files now")
+        VaultStore.unavailable!()
     end
   end
 
@@ -152,16 +156,13 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
   defp put(d, source, meta, fingerprint) do
     d.vault.put_stream(d.scope, source, meta, fingerprint)
   rescue
-    error in RuntimeError ->
-      cond do
-        error.message =~ "cannot be opened" ->
+    error in VaultReadError ->
+      case error.reason do
+        :cannot_open ->
           Context.fail!(:content_unavailable, "A part cannot be read back: send the parts again")
 
-        error.message =~ "is unavailable" ->
-          Context.fail!(:vault_unavailable, "This server cannot keep files now")
-
-        true ->
-          reraise(error, __STACKTRACE__)
+        :unavailable ->
+          VaultStore.unavailable!()
       end
   end
 end

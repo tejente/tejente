@@ -157,7 +157,10 @@ defmodule Tejente.Knowledge.S3VaultTest do
       acme_key
     ])
 
-    assert_raise RuntimeError, ~r/cannot be opened/, fn -> S3Vault.get(other, ref) end
+    assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+      S3Vault.get(other, ref)
+    end
+
     assert %{content: "acme only"} = S3Vault.get(scope, ref)
   end
 

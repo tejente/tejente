@@ -131,6 +131,69 @@ Disk = sum of the sizes of the different files kept + 2 × the files being uploa
 Back up the vault directory and keep the key apart from it. Importing a document with `ingest` also stores its
 text in Postgres.
 
+## Files of a deleted network
+
+Deleting a network removes its files, parts of uploads included (TN10). On disk they are the folder
+`<TEJENTE_VAULT_DIR>/<network>/`. You only have to do something by hand in the two cases below.
+
+### A folder or `.stage` that is a symbolic link
+
+Tejente removes nothing through a symbolic link: if the folder of the network, or its `.stage`, is one, it removes
+nothing, and the server log names the path (`is a symbolic link`). The removal is tried 10 times and then given up:
+**removing the link after that does not make Tejente remove anything**, so finish by hand.
+
+1. Look at where the link points (`ls -l <path>`). Remove there only what belongs to the deleted network and
+   nothing else. **Never remove the folder of another network nor the vault directory**, whatever the link says.
+   A link may point at one of them, or at a place several networks share: if you cannot tell what is of the
+   deleted network, leave it.
+2. Remove the link itself, with `rm <path>` (no slash at the end, no `-r`).
+3. If the folder of the network is still there (the link was its `.stage`), remove it with the steps of
+   [Removing the folder by hand](#removing-the-folder-by-hand).
+
+### Folders left by earlier releases
+
+With the files on disk (the default), releases before this fix deleted the rows of a network and **left its
+folder**, encrypted. Updating does not remove those folders: a command cannot tell a deleted network from a
+wrong database, so it is yours to check, and to remove them by hand.
+
+### Removing the folder by hand
+
+On a server installed with `install.sh`:
+
+```bash
+cd /opt/tejente
+sudo docker compose exec -T db psql -U postgres -d tejente -c "SELECT id, status FROM networks.networks ORDER BY id"
+sudo docker compose exec -T app ls -A /data/vault
+```
+
+Elsewhere, run the same query on the database of the server (the one of its `DATABASE_URL`) and list its
+`TEJENTE_VAULT_DIR`.
+
+Every folder must be explained by that list, as a network that is active, suspended or deleted (a deleted network
+stays in the table). The only other names to expect are `_system_check`, `.removed` and `lost+found`. **If any
+other folder is not in the list, remove nothing until you know why.** You may be looking at another database
+(another installation, an old copy, a restore of before the network existed), and those files may be the only copy
+of a network in use.
+
+Remove only the folders whose name is the `id` of a network with status `deleted`. Move each one aside first,
+inside the same directory (no network name starts with a dot):
+
+```bash
+sudo docker compose exec -T app mkdir -p /data/vault/.removed
+sudo docker compose exec -T app mv -nT /data/vault/<network> /data/vault/.removed/<network>
+sudo docker compose exec -T app ls -A /data/vault /data/vault/.removed
+```
+
+If `<network>` is still in `/data/vault`, nothing was moved: there was already a `.removed/<network>`, from an
+earlier time. Look at what each one holds, and move this one under a free name, such as
+`/data/vault/.removed/<network>-2`.
+
+Check that the documents of the other networks still download, and then delete it. **This cannot be undone.**
+
+```bash
+sudo docker compose exec -T app rm -rf /data/vault/.removed/<network>
+```
+
 ## Keeping the files in S3
 
 `TEJENTE_VAULT_BACKEND=s3` keeps the files in an S3-compatible bucket (ADR-102); `.env.example` lists the
@@ -173,9 +236,29 @@ DELETE FROM knowledge.upload_claims WHERE network_id = '<network>';
 COMMIT;
 ```
 
-This covers files. Other things each server still keeps to itself (screens that do not refresh, webhooks of MCP
-events delivered more than once, limits counted per server) are not solved: see the list of SPRINT-088 before
-running more than one.
+**Webhooks of MCP events** (MC26-MC29, ADR-112) work with several servers on one database, which need not be
+connected to each other: they also need the same `EVENT_SECRET_KEY` (or `SECRET_KEY_BASE`). One server delivers
+each subscription; `events/subscribe` and `events/unsubscribe` may go to any of them.
+
+| What happens | What the receiver sees |
+|---|---|
+| The delivering server stops in order | another claims its subscriptions within 10 s and starts them in turn; nothing repeated, unless a post took over 6 s |
+| It dies | another claims them within 40 s and goes on from the last saved position; what came after it is posted again |
+| It loses the database | it stops posting new events at once and drops its deliveries 25 s after its last renewal |
+| Unsubscribe or new secret on another server | no new event is posted by the old one; retries of events it had read may go on for 10 s (25 s without the database) |
+| Refresh on another server | the subscription moves there: posts in flight are repeated, the count towards suspension starts again, and a second move within 5 minutes loses the grace of the old secret |
+| Member removed or network suspended, later back | it resumes by itself from the saved position, with the events of that time, filtered by the permissions of now |
+
+A repeated event has the same `eventId`. The server that starts first takes all the free subscriptions.
+
+**During a rolling update** to the release with this (any backend of files that allows one): the old servers go on
+delivering every subscription, so events may be posted twice until the last one stops; an unsubscribe or a new
+secret sent to one kind of server may be undone or missed by the other. An old server saving its position may
+bring back a subscription unsubscribed on a new one, and **it stays after the update**, for ever if it has no
+expiry: unsubscribe again once the last old server has stopped. Refreshing settles a secret or an expiry. With `s3`, the rule above (no rolling update from a release before ADR-105) still comes first.
+
+This covers files and webhooks. Other things each server still keeps to itself (screens that do not refresh,
+limits counted per server) are not solved: see the list of SPRINT-088 before running more than one.
 
 ## Moving a disk vault to S3
 
@@ -278,7 +361,7 @@ retired. Run the copy and the removal again in any case and read what they say.
 - **Recorded by an earlier run, not read again** (`copy`): those files are skipped. The dry run of the removal
   reads every one of them.
 - **Folders of deleted networks, or of networks this database does not have**, are neither copied nor removed.
-  A deleted network may have left its files on disk: remove its folder by hand.
+  A deleted network may have left its files on disk: see [Files of a deleted network](#files-of-a-deleted-network).
 - **Parts of uploads that were not completed** (`<network>/.stage/`) are not copied and not removed: send those
   files again, and remove the folders by hand.
 - **Gone from the disk but not shredded** (`copy`): the file is not on disk and no record says it was retired.

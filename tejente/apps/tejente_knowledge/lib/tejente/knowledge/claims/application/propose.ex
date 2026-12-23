@@ -24,7 +24,7 @@ defmodule Tejente.Knowledge.Claims.Application.Propose do
   """
   alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.Pointers.Application.Suggestions
-  alias Tejente.Knowledge.Shared.Application.{Cascade, Context, Deps, Publish}
+  alias Tejente.Knowledge.Shared.Application.{Cascade, Context, Deps, Publish, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.TargetKind
 
   @kind %{new: :claim, pointer: :claim, change: :change, note: :note, translation: :translation}
@@ -96,52 +96,61 @@ defmodule Tejente.Knowledge.Claims.Application.Propose do
   end
 
   defp write(d, actor, area, cmd, opts, key, vector, possible_duplicate) do
-    # Outside the transaction: the vault is content-addressed, so a retry is harmless.
-    source = source_with_options(build_source(d, area, cmd), opts)
-    candidate = candidate_with_options(build_candidate(d, actor, area, cmd, source), opts)
-
     # the area's policy and the matrix compose, the more restrictive wins: publishing directly takes `write`
     publish_now =
       area.policy.level == :open and !opts[:force_review] and
         Context.level?(d, actor, area.id, :write)
 
+    w = %{area: area, cmd: cmd, opts: opts, key: key}
+    p = %{publish_now: publish_now, vector: vector, possible_duplicate: possible_duplicate}
+
+    # Outside the transaction: the vault is content-addressed, so a retry is harmless.
+    VaultStore.keep(
+      fn -> source_with_options(build_source(d, area, cmd), opts) end,
+      &commit(d, actor, w, &1, p)
+    )
+  end
+
+  defp commit(d, actor, %{area: area, cmd: cmd, opts: opts} = w, source, p) do
+    candidate = candidate_with_options(build_candidate(d, actor, area, cmd, source), opts)
     ctx = Context.new(d, actor)
     # The gap may live in another area: its writers must be locked out too (ADR-017).
     gap_area = gap_area(d, cmd)
 
-    roots = if publish_now and cmd.type == :change, do: cmd.about
+    lock = if stored_ref(opts, source), do: VaultStore.lock()
+
+    roots = if p.publish_now and cmd.type == :change, do: cmd.about
 
     Cascade.with_lock(
       d,
       area.id,
       roots,
       fn tx, locked ->
-        gap = if cmd[:resolves_gap], do: d.gaps.get(tx, cmd.resolves_gap)
-
-        # A predicted gap is a question nobody answered: a document that answers it promotes it
-        # on the way to review, as `report_gap` does when someone asks it (ADR-036/039).
-        if gap && gap.state not in [:open, :predicted] do
-          rejected = %{status: :rejected, violations: [not_open(gap.id)]}
-          :ok = d.idempotency.save(tx, key, rejected)
-          rejected
-        else
-          record(
-            ctx,
-            tx,
-            %{area: area, cmd: cmd, opts: opts, key: key, locked: locked, gap: gap},
-            candidate,
-            source,
-            %{
-              publish_now: publish_now,
-              vector: vector,
-              possible_duplicate: possible_duplicate
-            }
-          )
-        end
+        record_kept(ctx, tx, Map.put(w, :locked, locked), candidate, source, p)
       end,
-      if(gap_area, do: [gap_area], else: [])
+      Enum.reject([gap_area, lock], &is_nil/1)
     )
   end
+
+  # Inside the transaction: the gap is looked at again, and the content asked for, before anything is written.
+  defp record_kept(%Context{deps: d} = ctx, tx, %{cmd: cmd} = w, candidate, source, p) do
+    gap = if cmd[:resolves_gap], do: d.gaps.get(tx, cmd.resolves_gap)
+
+    # A predicted gap is a question nobody answered: a document that answers it promotes it
+    # on the way to review, as `report_gap` does when someone asks it (ADR-036/039).
+    if gap && gap.state not in [:open, :predicted] do
+      rejected = %{status: :rejected, violations: [not_open(gap.id)]}
+      :ok = d.idempotency.save(tx, w.key, rejected)
+      rejected
+    else
+      VaultStore.if_kept(d, stored_ref(w.opts, source), fn ->
+        record(ctx, tx, Map.put(w, :gap, gap), candidate, source, p)
+      end)
+    end
+  end
+
+  # What this call stored; a `vault_ref` of the options is already held by what gives it (an import).
+  defp stored_ref(opts, source), do: if(!opts[:vault_ref], do: source.vault_ref)
 
   defp record(%Context{deps: d} = ctx, tx, w, candidate, source, p) do
     :ok = d.claims.save(tx, candidate)
@@ -434,8 +443,8 @@ defmodule Tejente.Knowledge.Claims.Application.Propose do
 
     {vault_ref, file_fingerprint} =
       if s[:file] && mode != :reference do
-        {:ok, put} =
-          d.vault.put(d.scope, s.file.content, %{
+        put =
+          VaultStore.put!(d, s.file.content, %{
             name: s.file.name,
             media_type: s.file.media_type,
             area: area.id,

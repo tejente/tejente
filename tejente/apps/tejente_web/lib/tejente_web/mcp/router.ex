@@ -39,7 +39,7 @@ defmodule TejenteWeb.Mcp.Router do
   alias TejenteWeb.Composition
   alias TejenteWeb.Mcp.Tools
 
-  alias TejenteWeb.Mcp.{Definitions, Events, PublishedSchema}
+  alias TejenteWeb.Mcp.{Definitions, Deliveries, Events, PublishedSchema}
 
   tool(:whoami, Tools,
     description: Definitions.Whoami.description(),
@@ -61,6 +61,19 @@ defmodule TejenteWeb.Mcp.Router do
         other
     end
   end
+
+  # MC26-MC29 (ADR-112): the webhook of a subscription may be delivered by another server
+  def dispatch_method("events/subscribe" = method, params, request, session),
+    do:
+      Deliveries.subscribe(__MODULE__, params, session, fn ->
+        super(method, params, request, session)
+      end)
+
+  def dispatch_method("events/unsubscribe" = method, params, request, session),
+    do:
+      Deliveries.unsubscribe(__MODULE__, params, session, fn ->
+        super(method, params, request, session)
+      end)
 
   def dispatch_method(method, params, request, session),
     do: super(method, params, request, session)

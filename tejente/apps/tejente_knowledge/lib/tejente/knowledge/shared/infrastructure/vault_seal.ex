@@ -4,6 +4,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.VaultSeal do
   key derived from the master key, which wraps the key of each file, and every seal is AES-256-GCM bound to
   the ref, so a file swapped for another does not open.
   """
+  alias Tejente.Knowledge.Shared.Domain.VaultReadError
+
+  @doc """
+  Raises for a file the storage did not give (`reason` of a file operation): one that is not there cannot be
+  opened, any other failure may pass.
+  """
+  @spec read_failed!(String.t(), File.posix() | term()) :: no_return()
+  def read_failed!(label, :enoent), do: cannot_open(label)
+  def read_failed!(label, _), do: raise(VaultReadError, label: label, reason: :unavailable)
 
   @doc "The key of a network."
   @spec network_key(binary(), String.t()) :: binary()
@@ -49,5 +58,5 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.VaultSeal do
   def open(_sealed, _key, ref), do: cannot_open(ref)
 
   @spec cannot_open(String.t()) :: no_return()
-  def cannot_open(ref), do: raise("vault file #{ref} cannot be opened")
+  def cannot_open(ref), do: raise(VaultReadError, label: ref, reason: :cannot_open)
 end

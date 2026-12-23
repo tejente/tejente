@@ -21,7 +21,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Vault
 
-  alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Shared.Domain.{Scope, VaultReadError}
   alias Tejente.Knowledge.Shared.Infrastructure.{BlockFile, DiskVault, S3, Sql, VaultSeal}
   alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.{Parts, Records, Scratch}
 
@@ -643,7 +643,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   defp part_failed(reason, label, _cannot_open) do
     Logger.warning("vault #{label} could not be fetched from S3: #{inspect(reason)}")
-    raise "vault file #{label} is unavailable"
+    raise VaultReadError, label: label, reason: :unavailable
   end
 
   @impl true
