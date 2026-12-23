@@ -30,13 +30,13 @@ defmodule TejenteWeb.SecretPickupController do
   end
 
   def pin(conn, params) do
-    with :ok <- mail(),
-         {:ok, deps, network} <- SecretLink.context(params["network"]),
+    with {:ok, deps, network} <- SecretLink.context(params["network"]),
+         :ok <- mail(network),
          {:ok, %{delivery: delivery}} <-
            RequestPin.run(deps, %{token: params["token"], ip: ClientIp.of(conn)}),
          {:ok, sender} <-
            SecretSender.find(delivery.owner_user_id, delivery.owner, network) do
-      send_pin(delivery, sender)
+      send_pin(network, delivery, sender)
 
       json(conn, %{
         message:
@@ -64,11 +64,12 @@ defmodule TejenteWeb.SecretPickupController do
     end
   end
 
-  defp mail, do: if(Mail.enabled?(), do: :ok, else: :no_mail)
+  defp mail(network), do: if(Mail.enabled_for?(network), do: :ok, else: :no_mail)
 
   # ML2: after the use case returned, outside the request. Never logged.
-  defp send_pin(%{to: to, pin: pin}, sender) do
-    Mail.deliver_later(
+  defp send_pin(network, %{to: to, pin: pin}, sender) do
+    Mail.deliver_later_for(
+      network,
       SecretPinMail.build(%{
         to: to,
         pin: pin,

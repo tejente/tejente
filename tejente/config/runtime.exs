@@ -291,6 +291,10 @@ if config_env() == :prod do
     {:error, message} -> raise message
   end
 
+  # ML6: a network may only name public servers on the usual ports, unless this lifts it
+  config :tejente_web, TejenteWeb.Mail.NetworkMail,
+    allow_private: env.("TEJENTE_MAIL_ALLOW_PRIVATE") == "true"
+
   config :tejente_web,
     thresholds: settings.thresholds,
     check_embedding_model: true

@@ -6,7 +6,8 @@ defmodule TejenteWeb.Mail.Smtp do
 
   Everything comes from the configuration it is given, never from the application environment: `host`, `port`,
   `tls`, `from`, and `username` and `password` when the server asks for them (`ssl:` and `timeout:` are for
-  tests). Any failure is `{:error, :mail_failed}` and the log names only which of a closed list of reasons it
+  tests). With `address:` (and `inet6:`) the connection goes to that address and the certificate is still
+  verified for the name in `host` (ML6). Any failure is `{:error, :mail_failed}` and the log names only which of a closed list of reasons it
   was. The whole delivery has 15 seconds.
   """
   @behaviour TejenteWeb.Mail
@@ -89,14 +90,22 @@ defmodule TejenteWeb.Mail.Smtp do
   # :ssl logs the alerts of a failed handshake by itself, with what the server sent
   defp ssl_options(config), do: [log_level: :none] ++ (config[:ssl] || [])
 
+  defp address(config), do: config[:address] || config[:host]
+
   defp step(config), do: config[:timeout] || @timeout
 
   defp open(:tls, config) do
-    connected(Mua.connect(:ssl, config[:host], config[:port], ssl_options(config), step(config)))
+    options =
+      [server_name_indication: to_charlist(config[:host])] ++
+        ssl_options(config) ++ family(config)
+
+    connected(Mua.connect(:ssl, address(config), config[:port], options, step(config)))
   end
 
   defp open(:starttls, config),
-    do: connected(Mua.connect(:tcp, config[:host], config[:port], [], step(config)))
+    do: connected(Mua.connect(:tcp, address(config), config[:port], family(config), step(config)))
+
+  defp family(config), do: if(config[:inet6], do: [inet6: true], else: [])
 
   defp connected({:ok, socket, _banner}), do: {:ok, socket}
 

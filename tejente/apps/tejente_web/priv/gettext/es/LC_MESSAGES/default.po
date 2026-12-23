@@ -250,6 +250,8 @@ msgstr "¿Dejas que se conecte?"
 #: lib/tejente_web/live/instance_mail_live.ex
 #: lib/tejente_web/live/instance_settings_live.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/network_config_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "E-mail"
@@ -404,6 +406,7 @@ msgstr "Solo este navegador"
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Password"
@@ -3211,7 +3214,6 @@ msgid "Name (lowercase letters, numbers and hyphens)"
 msgstr "Nombre (minúsculas, números y guiones)"
 
 #: lib/tejente_web/live/admin_hub_live.ex
-#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -3383,6 +3385,7 @@ msgstr "Nada coincide con los filtros."
 msgid "Nothing pending."
 msgstr "Nada pendiente."
 
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Now"
@@ -3748,6 +3751,7 @@ msgstr "Quitar el filtro %{label}"
 msgid "Remove this link"
 msgstr "Quitar este enlace"
 
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Removed."
@@ -6134,6 +6138,7 @@ msgstr "No se puede cambiar después ni reutilizar si se quita."
 msgid "It could not be done: %{reason}"
 msgstr "No se ha podido: %{reason}"
 
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "It could not be saved."
@@ -6530,6 +6535,7 @@ msgstr "Ese rol ya no está en el catálogo."
 msgid "That role is not in the catalog."
 msgstr "Ese rol no está en el catálogo."
 
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "That value is not among the ones that can be chosen."
@@ -6602,11 +6608,13 @@ msgstr "La red todavía no tiene áreas."
 
 #: lib/tejente_web/live/admin_hub/roles_tab.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "The network is suspended: read only."
 msgstr "La red está suspendida: solo lectura."
 
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "The network no longer exists."
@@ -6798,6 +6806,7 @@ msgid "Whoever administers the instance suspends, exports or deletes the network
 msgstr "Suspender, exportar o borrar la red lo hace quien administra la instancia. Así nadie puede borrarla desde dentro por error."
 
 #: lib/tejente_web/live/admin_hub/roles_tab.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/role_live.ex
 #, elixir-autogen, elixir-format
@@ -10166,6 +10175,7 @@ msgid "Sending the invitations"
 msgstr "Enviando las invitaciones"
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Sending…"
@@ -10500,7 +10510,7 @@ msgstr "Datos vivos a los que apunta la red"
 msgid "Menu"
 msgstr "Menú"
 
-#: lib/tejente_web/live/menu_live.ex
+#: lib/tejente_web/live/network_config_live.ex
 #, elixir-autogen, elixir-format
 msgid "Name, language and limits"
 msgstr "Nombre, idioma y límites"
@@ -10707,6 +10717,7 @@ msgid "With your own SMTP server"
 msgstr "Con tu propio servidor SMTP"
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "API key"
 msgstr "Clave de API"
@@ -10834,11 +10845,13 @@ msgid "Outboxes, lag and failed events"
 msgstr "Bandejas, retraso y eventos fallidos"
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Port"
 msgstr "Puerto"
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Provider"
 msgstr "Proveedor"
@@ -10864,11 +10877,13 @@ msgid "Send a test e-mail"
 msgstr "Enviar un correo de prueba"
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Sender"
 msgstr "Remitente"
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Server"
 msgstr "Servidor"
@@ -10946,6 +10961,7 @@ msgstr[0] "Demasiadas pruebas: como mucho 5 por hora. Espera %{count} minuto."
 msgstr[1] "Demasiadas pruebas: como mucho 5 por hora. Espera %{count} minutos."
 
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "User"
 msgstr "Usuario"
@@ -11134,3 +11150,212 @@ msgid "%{count} needs attention"
 msgid_plural "%{count} need attention"
 msgstr[0] "%{count} pide atención"
 msgstr[1] "%{count} piden atención"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "465, 587 or 2525."
+msgstr "465, 587 o 2525."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cannot connect. Check the server and the port."
+msgstr "No se puede conectar. Comprueba el servidor y el puerto."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Encryption"
+msgstr "Cifrado"
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "General"
+msgstr "General"
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "General and e-mail of the network"
+msgstr "General y correo de la red"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It failed for another reason."
+msgstr "Ha fallado por otro motivo."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its own mail failed on %{day}. %{reason}"
+msgstr "Su propio correo falló el %{day}. %{reason}"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Messages go out by the mail of the instance."
+msgstr "Los mensajes salen por el correo de la instancia."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing has been saved. %{reason}"
+msgstr "No se ha guardado nada. %{reason}"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only the ports 465, 587 and 2525 can be used."
+msgstr "Solo se pueden usar los puertos 465, 587 y 2525."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop using it"
+msgstr "Dejar de usarlo"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stored. Leave it empty to keep it."
+msgstr "Guardada. Déjalo vacío para conservarla."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "TLS from the start"
+msgstr "TLS desde el principio"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Test and save"
+msgstr "Probar y guardar"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "That server is not on the public internet, so it cannot be used."
+msgstr "Ese servidor no está en la internet pública, así que no se puede usar."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The connection could not be encrypted. Check the encryption, the port and that the certificate is valid for the name of the server."
+msgstr "No se ha podido cifrar la conexión. Revisa el cifrado, el puerto y que el certificado valga para el nombre del servidor."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key was refused. Check it and that the sender's domain is verified in Resend."
+msgstr "La clave ha sido rechazada. Revísala y que el dominio del remitente esté verificado en Resend."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail of this network"
+msgstr "El correo de esta red"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail that invitations, notices and PINs of this network go out with."
+msgstr "El correo con el que salen las invitaciones, los avisos y los PIN de esta red."
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail the network sends with"
+msgstr "El correo con el que envía la red"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The port is not valid."
+msgstr "El puerto no es válido."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The sender is not valid: address@domain or Name <address@domain>."
+msgstr "El remitente no es válido: direccion@dominio o Nombre <direccion@dominio>."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The sender or your address was refused."
+msgstr "El remitente o tu dirección han sido rechazados."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server accepted the test mail: saved. Look at your inbox."
+msgstr "El servidor ha aceptado el correo de prueba: guardado. Mira tu bandeja de entrada."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server did not answer in time."
+msgstr "El servidor no ha respondido a tiempo."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server is not valid: only its name, with no scheme or port."
+msgstr "El servidor no es válido: solo su nombre, sin protocolo ni puerto."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The stored password or key cannot be read any more: write it again."
+msgstr "La contraseña o la clave guardada ya no se puede leer: escríbela de nuevo."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The test is sent to the address of your account, %{email}."
+msgstr "La prueba se envía a la dirección de tu cuenta, %{email}."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The user and the password go together: write both or neither."
+msgstr "El usuario y la contraseña van juntos: escribe los dos o ninguno."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The user or the password was refused."
+msgstr "El usuario o la contraseña han sido rechazados."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no mail of the instance: nothing is being sent."
+msgstr "La instancia no tiene correo: no se está enviando nada."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This network has no mail"
+msgstr "Esta red no tiene correo"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This network uses its own mail"
+msgstr "Esta red usa su propio correo"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This network uses the mail of the instance"
+msgstr "Esta red usa el correo de la instancia"
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Too many tests: at most 10 an hour in a network. Wait %{count} minute."
+msgid_plural "Too many tests: at most 10 an hour in a network. Wait %{count} minutes."
+msgstr[0] "Demasiadas pruebas: como mucho 10 por hora en una red. Espera %{count} minuto."
+msgstr[1] "Demasiadas pruebas: como mucho 10 por hora en una red. Espera %{count} minutos."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whoever runs the mail server can read what goes through it."
+msgstr "Quien gestiona el servidor de correo puede leer lo que pasa por él."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without mail, an invitation shows its link to be passed on by hand."
+msgstr "Sin correo, una invitación muestra su enlace para pasarlo a mano."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write the API key."
+msgstr "Escribe la clave de API."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write the password: it is asked again when the server, the port or the user changes."
+msgstr "Escribe la contraseña: se pide de nuevo cuando cambian el servidor, el puerto o el usuario."
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "← Settings"
+msgstr "← Configuraciones"
+
+#: lib/tejente_web/live/menu_live.ex
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "network menu"
+msgid "Settings"
+msgstr "Configuraciones"

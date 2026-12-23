@@ -308,3 +308,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "This is the test mail you asked for in the settings of Tejente. If you read it, the mail works."
 msgstr ""
+
+#: lib/tejente_web/mail/test_mail.ex
+#, elixir-autogen, elixir-format
+msgid "This is the test mail of the mail of the network “%{network}” in Tejente. If you read it, the mail works."
+msgstr ""

@@ -18,7 +18,8 @@ defmodule TejenteWeb.InvitationLink do
     link = url(token)
 
     mail =
-      case Mail.deliver(
+      case Mail.deliver_for(
+             invitation.network_id,
              InvitationMail.build(%{
                email: invitation.email,
                network_name: network_name,

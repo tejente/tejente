@@ -34,7 +34,11 @@ defmodule TejenteWeb.SecretsLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: gettext("Secrets"), mail?: Mail.enabled?(), audit: [])
+     |> assign(
+       page_title: gettext("Secrets"),
+       mail?: Mail.enabled_for?(socket.assigns.network),
+       audit: []
+     )
      |> load()}
   end
 

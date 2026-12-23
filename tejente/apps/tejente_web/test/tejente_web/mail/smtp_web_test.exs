@@ -59,6 +59,7 @@ defmodule TejenteWeb.Mail.SmtpWebTest do
       assert %{mail: :sent, link: link} =
                InvitationLink.deliver(
                  %{
+                   network_id: "estudio",
                    email: "nueva@example.com",
                    actor_id: "nueva",
                    expires_at: ~U[2026-12-30 10:00:00Z]

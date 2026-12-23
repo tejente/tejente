@@ -235,9 +235,9 @@ defmodule TejenteWeb.MenuLive do
           />
           <.tile
             id="settings"
-            path={~p"/n/#{@network}/settings/network"}
-            label={gettext("Network settings")}
-            text={gettext("Name, language and limits")}
+            path={~p"/n/#{@network}/settings"}
+            label={pgettext("network menu", "Settings")}
+            text={gettext("General and e-mail of the network")}
           />
         </div>
       </section>

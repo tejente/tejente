@@ -674,7 +674,9 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
             "/n/estudio/admin/areas/projects",
             "/n/estudio/admin/members/ana",
             "/n/estudio/roles/site-manager",
+            "/n/estudio/settings",
             "/n/estudio/settings/network",
+            "/n/estudio/settings/email",
             "/n/estudio/members/new-account",
             "/n/estudio/members/ana/reset"
           ],

@@ -34,8 +34,9 @@ defmodule TejenteWeb.RoleExpiredNotifier do
   end
 
   defp notify(network, role_id, email) do
-    if Mail.enabled?() do
-      Mail.deliver(
+    if Mail.enabled_for?(network) do
+      Mail.deliver_for(
+        network,
         RoleExpiredMail.build(%{
           email: email,
           network_name: network_name(network),

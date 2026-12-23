@@ -134,7 +134,9 @@ defmodule TejenteWeb.Router do
       live "/n/:network/admin/areas/:area", AreaLive, :edit
       live "/n/:network/admin/members/:actor", MemberLive
       live "/n/:network/roles/:slug", RoleLive
+      live "/n/:network/settings", NetworkConfigLive
       live "/n/:network/settings/network", NetworkSettingsLive
+      live "/n/:network/settings/email", NetworkMailLive
       live "/n/:network/members/new-account", AccountNewLive
       live "/n/:network/members/:actor/reset", PasswordResetLive
     end

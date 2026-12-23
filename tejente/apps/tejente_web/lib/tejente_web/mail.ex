@@ -107,14 +107,14 @@ defmodule TejenteWeb.Mail do
   def deliver_later(message) do
     {:ok, _pid} =
       Task.Supervisor.start_child(TejenteWeb.MailTasks, fn ->
-        deliver_quietly(message)
+        deliver_quietly(fn -> deliver(message) end)
       end)
 
     :ok
   end
 
-  defp deliver_quietly(message) do
-    case deliver(message) do
+  defp deliver_quietly(send) do
+    case send.() do
       :ok -> :ok
       {:error, reason} -> Logger.warning("mail not sent: #{inspect(reason)}")
     end
@@ -140,6 +140,25 @@ defmodule TejenteWeb.Mail do
         else: ["RESEND_API_KEY"]
 
     provider ++ ["TEJENTE_MAIL_FROM"]
+  end
+
+  @doc "Whether a message of `network` can be sent: by its own mail or by the one of the instance (ML7)."
+  @spec enabled_for?(String.t()) :: boolean()
+  defdelegate enabled_for?(network), to: TejenteWeb.Mail.NetworkMail, as: :enabled?
+
+  @doc "`deliver/1` for a message of a network: by its own mail first (ML7)."
+  @spec deliver_for(String.t(), message()) :: :ok | {:error, :mail_unavailable | :mail_failed}
+  defdelegate deliver_for(network, message), to: TejenteWeb.Mail.NetworkMail, as: :deliver
+
+  @doc "`deliver_later/1` for a message of a network (ML7)."
+  @spec deliver_later_for(String.t(), message()) :: :ok
+  def deliver_later_for(network, message) do
+    {:ok, _pid} =
+      Task.Supervisor.start_child(TejenteWeb.MailTasks, fn ->
+        deliver_quietly(fn -> deliver_for(network, message) end)
+      end)
+
+    :ok
   end
 
   @doc "Base of absolute links: `public_url` without a trailing slash."

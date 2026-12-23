@@ -328,7 +328,7 @@ defmodule TejenteWeb.Mcp.Member do
         locale: Mail.recipient_locale(invitation.email)
       })
 
-    case Mail.deliver(message) do
+    case Mail.deliver_for(network, message) do
       :ok -> :sent
       {:error, :mail_unavailable} -> :unavailable
       {:error, _} -> :failed

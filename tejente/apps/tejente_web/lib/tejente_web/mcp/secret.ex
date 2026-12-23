@@ -44,7 +44,7 @@ defmodule TejenteWeb.Mcp.Secret do
   def call(_args, session), do: ToolKit.missing(session, :secret, "secret", ["action"])
 
   defp dispatch(args, session, action, permission, required) do
-    case Enum.reject(required ++ with_mail(action), &Map.has_key?(args, &1)) do
+    case Enum.reject(required ++ with_mail(action, session), &Map.has_key?(args, &1)) do
       [] ->
         ToolKit.call(session, Map.delete(args, "action"), run(action, session),
           permission: permission,
@@ -58,8 +58,10 @@ defmodule TejenteWeb.Mcp.Secret do
   end
 
   # OS21: with mail a PIN goes to who must paste, so their address is needed
-  defp with_mail("request"), do: if(Mail.enabled?(), do: ["email"], else: [])
-  defp with_mail(_action), do: []
+  defp with_mail("request", session),
+    do: if(Mail.enabled_for?(session.assigns.network), do: ["email"], else: [])
+
+  defp with_mail(_action, _session), do: []
 
   defp run("request", session) do
     %{actor: key, network: network} = session.assigns
@@ -69,7 +71,7 @@ defmodule TejenteWeb.Mcp.Secret do
         subject: cmd.subject,
         recipient_email: cmd[:email],
         ttl_seconds: cmd[:hours] && cmd.hours * 3600,
-        mail?: Mail.enabled?(),
+        mail?: Mail.enabled_for?(network),
         owner_user_id: Actor.principal_id(key)
       }
 
