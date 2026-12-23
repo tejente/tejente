@@ -117,7 +117,7 @@ defmodule TejenteWeb.OutboxLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.access flash={@flash} current_actor={@current_actor} width={:wide}>
+    <Layouts.instance flash={@flash} active={:outbox} width={:wide} {header_assigns(assigns)}>
       <Cajetin.page_header
         title="Outbox"
         intro={gettext("Event deliveries by subscriber, lag and dead deliveries.")}
@@ -247,7 +247,7 @@ defmodule TejenteWeb.OutboxLive do
           </table>
         </div>
       </section>
-    </Layouts.access>
+    </Layouts.instance>
     """
   end
 end

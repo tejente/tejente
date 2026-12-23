@@ -303,3 +303,8 @@ msgstr "Este es el correo de prueba de la comprobación del sistema de Tejente. 
 #, elixir-autogen, elixir-format
 msgid "Type it on the page within the next 10 minutes. It works once."
 msgstr "Escríbelo en la página en los próximos 10 minutos. Sirve una sola vez."
+
+#: lib/tejente_web/mail/test_mail.ex
+#, elixir-autogen, elixir-format
+msgid "This is the test mail you asked for in the settings of Tejente. If you read it, the mail works."
+msgstr "Este es el correo de prueba que has pedido en la configuración de Tejente. Si lo lees, el correo funciona."

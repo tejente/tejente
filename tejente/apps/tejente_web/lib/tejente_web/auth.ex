@@ -118,7 +118,8 @@ defmodule TejenteWeb.Auth do
   # -------------------------------------------------------------- LiveView
   @doc """
   `live_session` hooks:
-  `:mount_current_actor`, `:require_authenticated`, `{:require_permission, permission}`.
+  `:mount_current_actor`, `:require_authenticated`, `{:require_permission, permission}`,
+  `{:require_any_permission, permissions}`.
   """
   def on_mount(:mount_current_actor, _params, session, socket),
     do: {:cont, mount_current_actor(socket, session)}
@@ -138,11 +139,14 @@ defmodule TejenteWeb.Auth do
     end
   end
 
-  def on_mount({:require_permission, permission}, _params, session, socket) do
+  def on_mount({:require_permission, permission}, params, session, socket),
+    do: on_mount({:require_any_permission, [permission]}, params, session, socket)
+
+  def on_mount({:require_any_permission, permissions}, _params, session, socket) do
     socket = mount_current_actor(socket, session)
 
     cond do
-      Authorization.allowed?(socket.assigns.current_actor, permission) ->
+      Enum.any?(permissions, &Authorization.allowed?(socket.assigns.current_actor, &1)) ->
         {:cont, socket}
 
       socket.assigns.current_actor.kind == :anonymous ->
@@ -151,6 +155,16 @@ defmodule TejenteWeb.Auth do
       true ->
         {:halt, deny(socket, "You are not allowed to access this page.", ~p"/")}
     end
+  end
+
+  @doc """
+  A function that reads the actor of this session again, for what asks its permission on every action and not
+  only when the page opens (ML4). A closure, so the token is in no assign that could be printed.
+  """
+  @spec actor_reader(map()) :: (-> Actor.t())
+  def actor_reader(session) do
+    token = session[@session_key]
+    fn -> actor_for(token) end
   end
 
   defp mount_current_actor(socket, session) do

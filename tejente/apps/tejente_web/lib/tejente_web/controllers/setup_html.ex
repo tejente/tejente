@@ -91,8 +91,8 @@ defmodule TejenteWeb.SetupHTML do
           </div>
       <% end %>
       <div class="cj-actions">
-        <Cajetin.button id="setup-networks" href={~p"/admin/networks"}>
-          {gettext("Go to network management")}
+        <Cajetin.button id="setup-menu" href={~p"/admin"}>
+          {gettext("Go to the instance menu")}
         </Cajetin.button>
       </div>
     </Onboarding.shell>

@@ -145,7 +145,7 @@ defmodule TejenteWeb.SetupLiveTest do
 
       # also when the event is sent by hand
       render_click(view, "continue")
-      refute_redirected(view, "/admin/networks")
+      refute_redirected(view, "/admin")
     end
   end
 
@@ -229,7 +229,7 @@ defmodule TejenteWeb.SetupLiveTest do
     assert render(view) =~ "No se ha podido comprobar el sistema"
     assert disabled?(view)
     render_click(view, "continue")
-    refute_redirected(view, "/admin/networks")
+    refute_redirected(view, "/admin")
 
     SetupFakes.set([])
     view |> element("#setup-recheck") |> render_click()
@@ -358,7 +358,7 @@ defmodule TejenteWeb.SetupLiveTest do
 
     view |> element("#setup-recheck") |> render_click()
     assert_redirect(view, "/setup")
-    assert {:error, {:live_redirect, %{to: "/admin/networks"}}} = live(conn, "/setup")
+    assert {:error, {:live_redirect, %{to: "/admin"}}} = live(conn, "/setup")
   end
 
   test "ON8 neither the page nor the log holds the key", %{conn: conn} do

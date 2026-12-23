@@ -138,18 +138,7 @@ defmodule TejenteWeb.Layouts do
           <span class="cj-net-label">{gettext("Network")}</span>
           <span class="cj-net-name">{@network_name} <span aria-hidden="true">▾</span></span>
         </.link>
-        <.link
-          id="nav-menu"
-          class="cj-menu-btn"
-          navigate={~p"/n/#{@network}"}
-          aria-current={@active == :menu && "page"}
-          aria-label={gettext("Go to the menu")}
-          title={gettext("Go to the menu")}
-        >
-          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path fill="currentColor" d="M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z" />
-          </svg>
-        </.link>
+        <.menu_button path={~p"/n/#{@network}"} current={@active == :menu} />
         <p :if={@active != :menu} id="net-section" class="cj-section">
           {section_name(@active)}
           <span :if={@active == :decide and @inbox_count > 0} class="cj-count">{@inbox_count}</span>
@@ -173,6 +162,80 @@ defmodule TejenteWeb.Layouts do
       <.flash_group flash={@flash} />
       <main class="cj-main">{render_slot(@inner_block)}</main>
     </div>
+    """
+  end
+
+  @doc """
+  The layout of the pages of the platform accounts (WB20): brand, the instance and its host (no network
+  selector), the grid icon that leads to `/admin`, the name of the section, the language dropdown and the
+  account. `active` is the section of the page; `:menu` is the menu itself.
+  """
+  attr :flash, :map, required: true
+  attr :account_name, :string, required: true
+  attr :current_path, :string, default: nil
+
+  attr :active, :atom, required: true, values: ~w(menu networks costs outbox settings email)a
+
+  attr :width, :atom, default: :narrow, values: [:narrow, :wide]
+  slot :inner_block, required: true
+
+  def instance(assigns) do
+    ~H"""
+    <div class="cj cj-net">
+      <header class="cj-header">
+        <.brand class="cj-brand" />
+        <span id="instance-name" class="cj-netname">
+          <span class="cj-net-label">{gettext("Instance")}</span>
+          <span class="cj-net-name">{TejenteWeb.Setup.host()}</span>
+        </span>
+        <.menu_button path={~p"/admin"} current={@active == :menu} />
+        <p :if={@active != :menu} id="net-section" class="cj-section">
+          {instance_section_name(@active)}
+        </p>
+        <.language_menu return_to={@current_path || ~p"/admin"} />
+        <.link
+          id="account"
+          class="cj-account"
+          navigate={~p"/settings"}
+          aria-label={gettext("%{name}: account settings", name: @account_name)}
+        >
+          <span class="cj-avatar" aria-hidden="true">{initials(@account_name)}</span>
+          <span class="cj-account-name">
+            {@account_name}
+            <span class="cj-account-role">{gettext("Instance administration")}</span>
+          </span>
+        </.link>
+      </header>
+      <.flash_group flash={@flash} />
+      <main class={["cj-main", @width == :wide && "cj-main-wide"]}>{render_slot(@inner_block)}</main>
+    </div>
+    """
+  end
+
+  defp instance_section_name(:networks), do: gettext("Networks")
+  defp instance_section_name(:costs), do: gettext("AI costs")
+  defp instance_section_name(:outbox), do: gettext("Event delivery")
+  defp instance_section_name(:settings), do: pgettext("instance menu", "Settings")
+  defp instance_section_name(:email), do: gettext("E-mail")
+
+  # The grid icon that leads back to a menu: of a network or of the instance.
+  attr :path, :string, required: true
+  attr :current, :boolean, required: true
+
+  defp menu_button(assigns) do
+    ~H"""
+    <.link
+      id="nav-menu"
+      class="cj-menu-btn"
+      navigate={@path}
+      aria-current={@current && "page"}
+      aria-label={gettext("Go to the menu")}
+      title={gettext("Go to the menu")}
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path fill="currentColor" d="M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z" />
+      </svg>
+    </.link>
     """
   end
 

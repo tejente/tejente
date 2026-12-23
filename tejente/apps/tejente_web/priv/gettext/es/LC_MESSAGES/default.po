@@ -196,6 +196,7 @@ msgstr "Continuar"
 #: lib/tejente_web/connect/components.ex
 #: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/controllers/setup_html.ex
+#: lib/tejente_web/live/instance_mail_live.ex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy"
@@ -238,6 +239,7 @@ msgstr "No permitir"
 msgid "Do you let it connect?"
 msgstr "¿Dejas que se conecte?"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/controllers/login_code_html.ex
 #: lib/tejente_web/controllers/password_change_html.ex
 #: lib/tejente_web/controllers/password_recovery_html.ex
@@ -245,6 +247,8 @@ msgstr "¿Dejas que se conecte?"
 #: lib/tejente_web/live/account_new_live.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/instance_settings_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -352,7 +356,9 @@ msgstr "Miembro"
 msgid "Name in the network"
 msgstr "Nombre en la red"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/instance_menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Networks"
 msgstr "Redes"
@@ -397,6 +403,7 @@ msgstr "Solo este navegador"
 
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/instance_mail_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Password"
@@ -1055,6 +1062,7 @@ msgstr "7 días antes"
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
+#: lib/tejente_web/live/instance_menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "AI costs"
 msgstr "Costes de IA"
@@ -3328,6 +3336,7 @@ msgid "Nobody yet."
 msgstr "Nadie todavía."
 
 #: lib/tejente_web/live/area_live.ex
+#: lib/tejente_web/live/instance_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "None"
 msgstr "Ninguno"
@@ -6061,6 +6070,7 @@ msgstr "Ingesta · preguntas por afirmación"
 msgid "Ingest · verify claims"
 msgstr "Ingesta · verificar afirmaciones"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/costs.ex
 #, elixir-autogen, elixir-format
 msgid "Instance"
@@ -6427,6 +6437,7 @@ msgid "Send invitation"
 msgstr "Enviar invitación"
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
+#: lib/tejente_web/live/instance_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Set"
 msgstr "Fijar"
@@ -9905,11 +9916,6 @@ msgstr "Crear cuenta y entrar en la red"
 msgid "Create your first network"
 msgstr "Crea tu primera red"
 
-#: lib/tejente_web/controllers/setup_html.ex
-#, elixir-autogen, elixir-format
-msgid "Go to network management"
-msgstr "Ir a la gestión de redes"
-
 #: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "I accept the %{terms} and the %{privacy}."
@@ -10029,6 +10035,7 @@ msgid "Write up to 63 lower case letters, numbers and hyphens, starting with a l
 msgstr "Escribe hasta 63 letras minúsculas, números y guiones, empezando por una letra o un número."
 
 #: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/live/instance_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "You are not allowed to access this page."
 msgstr "No tienes permiso para acceder a esta página."
@@ -10155,6 +10162,7 @@ msgstr "Envía estos enlaces"
 msgid "Sending the invitations"
 msgstr "Enviando las invitaciones"
 
+#: lib/tejente_web/live/instance_mail_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Sending…"
@@ -10483,6 +10491,7 @@ msgstr "Hola, %{name}"
 msgid "Live data the network points to"
 msgstr "Datos vivos a los que apunta la red"
 
+#: lib/tejente_web/live/instance_menu_live.ex
 #: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Menu"
@@ -10693,3 +10702,260 @@ msgstr "Con Resend"
 #, elixir-autogen, elixir-format
 msgid "With your own SMTP server"
 msgstr "Con tu propio servidor SMTP"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "API key"
+msgstr "Clave de API"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cannot connect. Check TEJENTE_SMTP_HOST and TEJENTE_SMTP_PORT, and that the server lets this machine out."
+msgstr "No se puede conectar. Revisa TEJENTE_SMTP_HOST y TEJENTE_SMTP_PORT, y que el servidor deje salir a esta máquina."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cannot connect. Check that the server can reach api.resend.com."
+msgstr "No se puede conectar. Comprueba que el servidor llega a api.resend.com."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change it"
+msgstr "Cambiarlo"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change provider, to Resend"
+msgstr "Cambiar de proveedor, a Resend"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change provider, to SMTP"
+msgstr "Cambiar de proveedor, a SMTP"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Commands on the server"
+msgstr "Órdenes en el servidor"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Configured"
+msgstr "Configurado"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy: %{what}"
+msgstr "Copiar: %{what}"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create, suspend, export and delete networks"
+msgstr "Crear, suspender, exportar y eliminar redes"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Current configuration"
+msgstr "Configuración actual"
+
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Event delivery"
+msgstr "Entrega de eventos"
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "Go to the instance menu"
+msgstr "Ir al menú de la instancia"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Good morning, %{name}"
+msgstr "Hola, %{name}"
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Instance administration"
+msgstr "Administración de la instancia"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It failed for another reason. Read the log of the server: sudo tejente logs app"
+msgstr "Ha fallado por otro motivo. Lee el registro del servidor: sudo tejente logs app"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is sent to the address of your account, %{email}."
+msgstr "Se envía a la dirección de tu cuenta, %{email}."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It was accepted by the server; look at your inbox."
+msgstr "El servidor lo ha aceptado; mira tu bandeja de entrada."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured."
+msgstr "El correo no está configurado."
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/live/instance_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail of the instance: state and test mail"
+msgstr "Correo de la instancia: estado y correo de prueba"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Networks may send their own mail. What they have configured is not seen from here."
+msgstr "Las redes pueden enviar con su propio correo. Lo que tengan configurado no se ve desde aquí."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not configured"
+msgstr "Sin configurar"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not set"
+msgstr "Sin definir"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Other"
+msgstr "Otro"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Outboxes, lag and failed events"
+msgstr "Bandejas, retraso y eventos fallidos"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Port"
+msgstr "Puerto"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Provider"
+msgstr "Proveedor"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove it"
+msgstr "Quitarlo"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Resend did not answer in time. Try again later."
+msgstr "Resend no ha respondido a tiempo. Inténtalo más tarde."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run them on the server of Tejente. A password or a key is asked without showing it."
+msgstr "Ejecútalas en el servidor de Tejente. La contraseña o la clave se piden sin mostrarlas."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a test e-mail"
+msgstr "Enviar un correo de prueba"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sender"
+msgstr "Remitente"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Server"
+msgstr "Servidor"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Server log (development)"
+msgstr "Registro del servidor (desarrollo)"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Set it with Resend"
+msgstr "Configurarlo con Resend"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Set it with your own SMTP server"
+msgstr "Configurarlo con un servidor SMTP propio"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Test"
+msgstr "Prueba"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The connection could not be encrypted. Check TEJENTE_SMTP_TLS, the port and that the certificate is valid for the name of the server."
+msgstr "No se ha podido cifrar la conexión. Revisa TEJENTE_SMTP_TLS, el puerto y que el certificado valga para el nombre del servidor."
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "The instance"
+msgstr "La instancia"
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key was refused. Check RESEND_API_KEY and that the domain of TEJENTE_MAIL_FROM is verified in Resend."
+msgstr "La clave ha sido rechazada. Revisa RESEND_API_KEY y que el dominio de TEJENTE_MAIL_FROM esté verificado en Resend."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail of the instance. It is changed on the server, not here."
+msgstr "El correo de la instancia. Se cambia en el servidor, no aquí."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The sender or your address was refused. Check TEJENTE_MAIL_FROM."
+msgstr "El remitente o tu dirección han sido rechazados. Revisa TEJENTE_MAIL_FROM."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server did not answer in time. Check TEJENTE_SMTP_HOST and TEJENTE_SMTP_PORT."
+msgstr "El servidor no ha respondido a tiempo. Revisa TEJENTE_SMTP_HOST y TEJENTE_SMTP_PORT."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The user or the password was refused. Check TEJENTE_SMTP_USERNAME and TEJENTE_SMTP_PASSWORD."
+msgstr "El usuario o la contraseña han sido rechazados. Revisa TEJENTE_SMTP_USERNAME y TEJENTE_SMTP_PASSWORD."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no mail to test until it is configured on the server."
+msgstr "No hay correo que probar hasta que se configure en el servidor."
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "This account is not a member of any network: it does not read their claims or decide in them. Use your member account for that."
+msgstr "Esta cuenta no es miembro de ninguna red: no lee sus fichas ni decide en ellas. Para eso usa tu cuenta de miembro."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Too many tests: at most 5 an hour. Wait %{count} minute."
+msgid_plural "Too many tests: at most 5 an hour. Wait %{count} minutes."
+msgstr[0] "Demasiadas pruebas: como mucho 5 por hora. Espera %{count} minuto."
+msgstr[1] "Demasiadas pruebas: como mucho 5 por hora. Espera %{count} minutos."
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "User"
+msgstr "Usuario"
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "What each network spends this month and its budget"
+msgstr "Lo que gasta cada red este mes y su presupuesto"
+
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/live/instance_settings_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "instance menu"
+msgid "Settings"
+msgstr "Configuración"

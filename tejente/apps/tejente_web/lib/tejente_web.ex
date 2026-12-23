@@ -69,6 +69,7 @@ defmodule TejenteWeb do
       use Phoenix.LiveView
 
       import TejenteWeb.NetScope, only: [net_assigns: 1]
+      import TejenteWeb.InstanceScope, only: [header_assigns: 1]
 
       unquote(html_helpers())
     end

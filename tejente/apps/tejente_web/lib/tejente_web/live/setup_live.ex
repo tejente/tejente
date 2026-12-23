@@ -33,7 +33,7 @@ defmodule TejenteWeb.SetupLive do
         {:ok, socket |> assign(email: Setup.email(actor), network: network) |> show(:admin)}
 
       :done ->
-        {:ok, push_navigate(socket, to: ~p"/admin/networks")}
+        {:ok, push_navigate(socket, to: ~p"/admin")}
     end
   end
 

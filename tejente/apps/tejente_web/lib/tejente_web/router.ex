@@ -151,10 +151,32 @@ defmodule TejenteWeb.Router do
       live "/setup", SetupLive
     end
 
+    # WB20: the grid menu of the platform accounts, for who may use any of its tiles
+    live_session :instance_menu,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_any_permission, TejenteWeb.InstanceScope.menu_permissions()}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin", InstanceMenuLive
+    end
+
+    # ML4: the settings of the instance, today only its mail, which is changed on the server
+    live_session :instance_settings,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "ops.mail.read"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/settings", InstanceSettingsLive
+      live "/admin/settings/email", InstanceMailLive
+    end
+
     live_session :admin,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "networks.network.list"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/admin/networks", AdminNetworksLive
     end
@@ -162,7 +184,8 @@ defmodule TejenteWeb.Router do
     live_session :instance_costs,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "knowledge.ai_cost.read"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/admin/ai-costs", AdminAiCostsLive
     end
@@ -173,7 +196,8 @@ defmodule TejenteWeb.Router do
     live_session :ops,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "ops.outbox.manage"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/outbox", OutboxLive
     end

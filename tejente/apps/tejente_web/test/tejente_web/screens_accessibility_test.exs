@@ -687,6 +687,9 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
       {conn, _} = log_in(conn, ["instance_admin", "operator"])
 
       for path <- [
+            "/admin",
+            "/admin/settings",
+            "/admin/settings/email",
             "/admin/networks",
             "/admin/ai-costs",
             "/outbox"

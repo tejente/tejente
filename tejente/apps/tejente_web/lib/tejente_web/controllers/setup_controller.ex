@@ -237,7 +237,7 @@ defmodule TejenteWeb.SetupController do
   defp over(conn) do
     conn
     |> put_flash(:info, gettext("The network already has an administrator or an invitation."))
-    |> redirect(to: ~p"/admin/networks")
+    |> redirect(to: ~p"/admin")
   end
 
   defp require_authenticated(conn, _opts), do: Auth.require_authenticated(conn, [])

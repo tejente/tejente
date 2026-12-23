@@ -209,7 +209,7 @@ defmodule TejenteWeb.AdminNetworksLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.access flash={@flash} current_actor={@current_actor} width={:wide}>
+    <Layouts.instance flash={@flash} active={:networks} width={:wide} {header_assigns(assigns)}>
       <Cajetin.page_header
         title={gettext("Networks of the instance")}
         intro={
@@ -401,7 +401,7 @@ defmodule TejenteWeb.AdminNetworksLive do
         />
         <Cajetin.button type="submit">{gettext("Create network")}</Cajetin.button>
       </.form>
-    </Layouts.access>
+    </Layouts.instance>
     """
   end
 

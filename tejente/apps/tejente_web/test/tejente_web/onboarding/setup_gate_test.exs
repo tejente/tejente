@@ -27,18 +27,18 @@ defmodule TejenteWeb.Onboarding.SetupGateTest do
     assert {:ok, _view, _html} = live(conn, "/setup")
   end
 
-  test "ON3 once there was a network, even deleted, it lands on /admin/networks", %{conn: conn} do
+  test "ON3 once there was a network, even deleted, it lands on /admin", %{conn: conn} do
     McpHelpers.create_network("estudio")
     McpHelpers.add_member("estudio", create_user(), "ana")
     user = create_user(["instance_admin"])
 
-    assert user |> sign_in() |> redirected_to() == "/admin/networks"
+    assert user |> sign_in() |> redirected_to() == "/admin"
 
     {:ok, _} = DeleteNetwork.run(%{actor: Tejente.Shared.Actor.system(), id: "estudio"})
-    assert user |> sign_in() |> redirected_to() == "/admin/networks"
+    assert user |> sign_in() |> redirected_to() == "/admin"
 
     conn = Plug.Test.init_test_session(conn, %{"user_token" => user.token})
-    assert {:error, {:live_redirect, %{to: "/admin/networks"}}} = live(conn, "/setup")
+    assert {:error, {:live_redirect, %{to: "/admin"}}} = live(conn, "/setup")
   end
 
   test "ON13 a first network without anybody in it is still the onboarding", %{conn: conn} do
@@ -58,7 +58,7 @@ defmodule TejenteWeb.Onboarding.SetupGateTest do
     {conn, _user} = log_in(conn, ["instance_admin"])
 
     for path <- ["/networks", "/networks?todas=1"] do
-      assert {:error, {:live_redirect, %{to: "/admin/networks"}}} = live(conn, path)
+      assert {:error, {:live_redirect, %{to: "/admin"}}} = live(conn, path)
     end
   end
 

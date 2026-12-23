@@ -297,7 +297,7 @@ defmodule TejenteWeb.AdminAiCostsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.access flash={@flash} current_actor={@current_actor}>
+    <Layouts.instance flash={@flash} active={:costs} {header_assigns(assigns)}>
       <Cajetin.page_header
         title={gettext("AI costs of the instance")}
         intro={
@@ -743,7 +743,7 @@ defmodule TejenteWeb.AdminAiCostsLive do
           {gettext("Pick a network to see its detail, or leave “All” to see only the summary.")}
         </div>
       </section>
-    </Layouts.access>
+    </Layouts.instance>
     """
   end
 

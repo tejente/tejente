@@ -256,7 +256,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert html =~ "estudio ya tiene quien la administre"
     assert html =~ "Hemos enviado la invitación a marta@tuempresa.com"
     refute html =~ "/invitations/"
-    assert html =~ ~s(href="/admin/networks")
+    assert html =~ ~s(href="/admin")
     refute html =~ "language-picker"
 
     assert_received {:mail, %{to: "marta@tuempresa.com"}}
@@ -284,7 +284,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
 
     # a reload sends the form again: the onboarding is over
     conn = submit(recycle(conn), theirs())
-    assert redirected_to(conn) == "/admin/networks"
+    assert redirected_to(conn) == "/admin"
     assert length(invitations()) == 1
   end
 
@@ -300,7 +300,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     refute html =~ "/invitations/"
     refute html =~ "inv_"
     assert html =~ "retira la invitación"
-    assert html =~ ~s(href="/admin/networks")
+    assert html =~ ~s(href="/admin")
     assert [["marta@tuempresa.com", "marta-gil", ["role:admin"], true, "pending"]] = invitations()
   end
 
@@ -341,7 +341,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert conn |> submit(theirs()) |> html_response(200)
 
     for params <- [mine(), theirs(%{"email" => "eva@tuempresa.com", "name" => "Eva"})] do
-      assert conn |> submit(params) |> redirected_to() == "/admin/networks"
+      assert conn |> submit(params) |> redirected_to() == "/admin"
     end
 
     assert length(invitations()) == 1
@@ -350,7 +350,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     Tejente.Networks.Shared.Infrastructure.Repo.query!("DELETE FROM networks.invitations")
     McpHelpers.add_member("estudio", create_user(), "eva")
 
-    assert conn |> submit(mine()) |> redirected_to() == "/admin/networks"
+    assert conn |> submit(mine()) |> redirected_to() == "/admin"
     assert length(members()) == 1
     assert user_id(@new) == nil
   end

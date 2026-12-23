@@ -1,14 +1,13 @@
 defmodule TejenteWeb.Mail.TestMail do
-  @moduledoc "The mail the system check of the onboarding sends to the instance account (ON39)."
+  @moduledoc """
+  The test mail to the instance account: of the system check of the onboarding (ON39) or of the E-mail page
+  of the settings of the instance (ML4).
+  """
   use Gettext, backend: TejenteWeb.Gettext
 
-  @spec build(String.t()) :: TejenteWeb.Mail.message()
-  def build(to) do
-    body =
-      dgettext(
-        "mail",
-        "This is the test mail of the system check of Tejente. If you read it, the mail works."
-      )
+  @spec build(String.t(), :system_check | :settings) :: TejenteWeb.Mail.message()
+  def build(to, origin \\ :system_check) do
+    body = body(origin)
 
     %{
       to: to,
@@ -16,5 +15,19 @@ defmodule TejenteWeb.Mail.TestMail do
       text: body <> "\n",
       html: "<p>#{body |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()}</p>\n"
     }
+  end
+
+  defp body(:system_check) do
+    dgettext(
+      "mail",
+      "This is the test mail of the system check of Tejente. If you read it, the mail works."
+    )
+  end
+
+  defp body(:settings) do
+    dgettext(
+      "mail",
+      "This is the test mail you asked for in the settings of Tejente. If you read it, the mail works."
+    )
   end
 end

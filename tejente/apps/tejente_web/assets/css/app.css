@@ -124,6 +124,17 @@ html { background: var(--cj-page); }
 .cj-menu-day .cj-menu-body { padding: 18px 14px; }
 .cj-menu-day .cj-menu-name { font-size: 20px; }
 .cj-menu-admin { border: 2px dashed var(--cj-ink); padding: 14px; }
+/* WB20: the pages of the instance. Its large tiles put the icon on top, in a square. */
+.cj-header > span.cj-netname { padding-top: 10px; padding-bottom: 10px; }
+.cj-account-role { display: block; font-size: 12px; color: var(--cj-muted); }
+.cj-menu-big a.cj-menu-tile, .cj .cj-menu-big a.cj-menu-tile { flex-direction: column; align-items: flex-start; gap: 12px; min-height: 160px; padding: 20px; }
+.cj-menu-big .cj-menu-icon { flex: 0 0 48px; width: 48px; border: 2px solid var(--cj-ink); }
+.cj-menu-big .cj-menu-body { padding: 0; }
+.cj-menu-big .cj-menu-name { font-size: 21px; }
+.cj-menu-note { margin: 0; padding: 12px 16px; background: #fff; border: 1px solid var(--cj-ink); border-left-width: 4px; font-size: 14px; }
+.cj-mail-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0; }
+.cj-mail-facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.cj-command-block { margin: 0; overflow-x: auto; }
 .cj-readonly { background: #ffedc7; color: #6e4300; font-weight: 700; padding: 8px 22px; border-bottom: 2px solid var(--cj-ink); }
 
 .cj-main { max-width: 1100px; margin: 0 auto; padding: 36px 24px; display: flex; flex-direction: column; gap: 28px; }
