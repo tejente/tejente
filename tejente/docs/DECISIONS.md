@@ -3682,7 +3682,9 @@ of ours; the library is not changed.
     deliveries that are there and queues the rest.
 - **A start that fails** (the database, a member removed, a network suspended, a process that dies) releases the
   row, so another server may try; this one claims it again after 1, 2, 4 ... 32 rounds. A row is held only while
-  it is delivered or waiting for its turn.
+  it is delivered or waiting for its turn. A subscribe answered as done ends that wait. The release names each
+  row by id and generation, and leaves out a row with a request under way or a delivery, so a round never
+  releases one subscribed after it read it (SPRINT-112). The orderly stop releases every row of the server.
 - **Guarded writes.** A delivery only updates or deletes the row while `owner` and `generation` are those it
   started with; it never inserts. Only a real `events/subscribe` inserts, and on a row that is already there
   it keeps the saved cursor.
