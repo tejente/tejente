@@ -125,3 +125,23 @@ mix test --include outbox_e2e
   clean.
 - Not run here: `scripts/verify.sh` and the whole `outbox_e2e` suite (once, at the end of the three sprints).
   CI needs no change: the new tests are untagged files of `tejente_web`, run by its partitions.
+
+### Fix round 1 of 2 (2026-12-23)
+
+The review accepted the design and found one blocker at scale: a round longer than 25 s stopped every delivery
+it had started. Commits `c38d2a7` (ADR-112 and guide) and `f061e55` (fix and tests).
+
+- Blocker: the round only talks to the database and moves the deadline as soon as it has renewed; starts wait
+  in a queue, 4 at a time, 15 s each at most, outside the supervisor of the library; a start that fails releases
+  the row; a lost row, a deadline or a dead coordinator leaves no start running.
+- A refresh is answered as done only when the row holds the secret and expiry asked for.
+- The orderly stop hands off within 7 s in all and always releases.
+- `arguments: false` no longer moves a row; a bad secret or `ttlMs` still does, said in the ADR.
+- ADR-112 and `FILE_UPLOADS.md`: what stays after a rolling update, what a move repeats or loses, how long
+  retries go on, and the resumption of a suspended network or removed member.
+- The 40 s bound: the test asserts that a lease ends within `lease_ms`; the seconds on a machine are not tested.
+
+Evidence on `f061e55`: 11 new tests, 8 seen red on the previous code (with only the `on_start` seam added); the
+other 3 caught by mutation. `mcp/webhooks_two_servers_test.exs` 23 passed, 10 runs out of 10. Events, transport,
+listen, oauth, process, boot and member tool: 96 passed. Format, forced compile with warnings as errors, credo
+on the changed files, `verify_boundaries.sh` and `ddd.check_migrations`: clean. `verify.sh` not run here.
