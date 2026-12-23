@@ -135,6 +135,6 @@ defmodule TejenteWeb.Mcp.VaultReadLogTest do
         assert JSON.decode!(answer)["error"]["code"] == "content_unavailable"
       end)
 
-    one_warning(log, "part 2")
+    one_warning(log, "upload #{upload} part 2")
   end
 end

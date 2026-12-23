@@ -199,7 +199,7 @@ defmodule Tejente.Knowledge.VaultReadLogTest do
                  })
       end)
 
-    one_warning(log, "part 1")
+    one_warning(log, "upload #{@upload} part 1")
   end
 
   # what the vault does not give whole because it is too big is not damaged

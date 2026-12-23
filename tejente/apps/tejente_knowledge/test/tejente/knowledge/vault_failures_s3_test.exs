@@ -13,6 +13,9 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
   alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records
   alias Tejente.Knowledge.Test.{Postgres, S3Server}
 
+  # CU36: the same fields in every line: reference, network and reason
+  @line ~r/vault file vault_[0-9a-f]{64} of network acme cannot be read: unavailable/
+
   setup_all do
     S3Server.ready!(S3Server.config())
     :ok
@@ -41,7 +44,7 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
   end
 
   # the lines that say a file or a part of the vault could not be had
-  defp lines(log), do: Regex.scan(~r/vault (file )?(vault_|part )[^\n]*/, log)
+  defp lines(log), do: Regex.scan(~r/vault file (vault_|upload )[^\n]*/, log)
 
   defp out_of_reach, do: configure(%{Process.get(:s3) | endpoint: "http://127.0.0.1:1"})
 
@@ -102,12 +105,12 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
         end)
 
       assert [_] = lines(log)
-      assert log =~ "unavailable"
+      assert log =~ @line
 
       for document <- [id, blocks] do
         log = capture_log(fn -> not_read(d, d, document) end)
         assert [_] = lines(log)
-        assert log =~ "unavailable"
+        assert log =~ @line
         refute log =~ @content
       end
 
@@ -122,7 +125,7 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
         end)
 
       assert [_] = lines(log)
-      assert log =~ "unavailable"
+      assert log =~ @line
 
       configure(config)
       :ok = S3.put(config, Records.find(d.scope, ref).object_key, :binary.copy(<<0>>, 90))
@@ -131,6 +134,21 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
       assert log =~ "vault file #{ref} of network"
       assert log =~ "cannot be read: cannot_open"
       refute log =~ @content
+    end
+
+    test "CU36 a content that S3 no longer has leaves one line saying it cannot be opened", %{
+      config: config
+    } do
+      %{d: d} = start()
+      {:ok, _} = deposit(d)
+      [%{versions: [%{vault_ref: ref}]}] = d.documents.list(d.scope, %{})
+      {:ok, [key]} = S3.list(config, config.prefix)
+      :ok = S3.delete(config, key)
+
+      log = capture_log(fn -> assert S3Vault.get(d.scope, ref) == nil end)
+
+      assert [_] = lines(log)
+      assert log =~ "vault file #{ref} of network acme cannot be read: cannot_open"
     end
 
     test "CU36 a part that S3 does not give leaves one line" do
@@ -148,7 +166,7 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
         end)
 
       assert [_] = lines(log)
-      assert log =~ "part 1"
+      assert log =~ ~r/vault file upload u\w+ part 1 of network acme cannot be read: unavailable/
       assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, source
     end
 
