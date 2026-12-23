@@ -17,7 +17,6 @@ defmodule Tejente.Accounts.Users.Infrastructure.Persistence.EctoUserRepository d
          [
            :email,
            :hashed_password,
-           :roles,
            :must_change_password,
            :temporary_until,
            :password_changed_at,
@@ -30,6 +29,14 @@ defmodule Tejente.Accounts.Users.Infrastructure.Persistence.EctoUserRepository d
       {:error, %{errors: [email: _]}} -> {:error, {:email_taken, user.email.value}}
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  @impl true
+  def save_roles(user) do
+    from(u in UserSchema, where: u.id == ^user.id.value)
+    |> Repo.update_all(set: [roles: user.roles, updated_at: DateTime.utc_now()])
+
+    :ok
   end
 
   @impl true

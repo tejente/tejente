@@ -39,7 +39,7 @@ defmodule Tejente.Accounts.Users.Application.GrantRole do
       user ->
         with :ok <- outside_networks(deps, user, role) do
           {user, events} = User.grant_role(user, role)
-          Tejente.Shared.UseCase.save_and_publish(deps, user, events)
+          with :ok <- deps.repository.save_roles(user), do: deps.event_bus.publish(events)
         end
     end
   end

@@ -1,5 +1,8 @@
 defmodule Tejente.Accounts.Users.Application.RevokeRole do
-  @moduledoc "AUTH3: revokes a configured role; needs `accounts.user.manage_roles`."
+  @moduledoc """
+  AUTH3: revokes a configured role; needs `accounts.user.manage_roles`. It takes the lock of the account
+  before loading it, as `GrantRole` does, so two changes of roles never write over each other (AUTH21).
+  """
   use Tejente.Shared.UseCase
 
   alias Tejente.Accounts.Shared.Domain.UserId
@@ -26,13 +29,15 @@ defmodule Tejente.Accounts.Users.Application.RevokeRole do
       )
 
   defp change(deps, user_id, role) do
+    :ok = deps.account_lock.lock(UserId.value(user_id))
+
     case deps.repository.search(user_id) do
       nil ->
         {:error, {:not_found, User, user_id.value}}
 
       user ->
         {user, events} = User.revoke_role(user, role)
-        Tejente.Shared.UseCase.save_and_publish(deps, user, events)
+        with :ok <- deps.repository.save_roles(user), do: deps.event_bus.publish(events)
     end
   end
 

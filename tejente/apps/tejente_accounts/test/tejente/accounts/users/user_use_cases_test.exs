@@ -165,6 +165,34 @@ defmodule Tejente.Accounts.Users.Application.UserUseCasesTest do
     end
   end
 
+  describe "who writes the roles (AUTH21)" do
+    test "AUTH21 a stale save neither restores a revoked role nor erases a granted one", %{
+      deps: deps
+    } do
+      user = Mothers.registered_user(["operator"], deps)
+      id = Tejente.Accounts.Shared.Domain.UserId.new!(user.id)
+      change = %{user_id: user.id, role: "operator", actor: Actor.system()}
+
+      with_role = deps.repository.search(id)
+      :ok = RevokeRole.run(change, deps)
+      :ok = deps.repository.save(with_role)
+      assert deps.repository.search(id).roles == []
+
+      without_role = deps.repository.search(id)
+      :ok = GrantRole.run(change, deps)
+      :ok = deps.repository.save(without_role)
+      assert deps.repository.search(id).roles == ["operator"]
+    end
+
+    test "AUTH21 revoking takes the lock of the account too", %{deps: deps} do
+      user = Mothers.registered_user([], deps)
+
+      :ok = RevokeRole.run(%{user_id: user.id, role: "operator", actor: Actor.system()}, deps)
+
+      assert user.id in Tejente.Accounts.Test.InMemoryAccountLock.locked()
+    end
+  end
+
   defp platform?(id, deps),
     do: CheckPlatformAccount.run(%{user_id: id, actor: Actor.system()}, deps)
 end

@@ -13,9 +13,26 @@ defmodule Tejente.Accounts.Test.InMemoryUserRepository do
     if Enum.any?(users, fn {id, u} -> u.email == user.email and id != user.id.value end) do
       {:error, {:email_taken, user.email.value}}
     else
-      Process.put(@key, Map.put(users, user.id.value, user))
+      # as the real one: the roles of a user that exists are written by `save_roles/1` only
+      stored =
+        case users[user.id.value] do
+          nil -> user
+          %{roles: roles} -> %{user | roles: roles}
+        end
+
+      Process.put(@key, Map.put(users, user.id.value, stored))
       :ok
     end
+  end
+
+  @impl true
+  def save_roles(user) do
+    users = Process.get(@key, %{})
+
+    with %{} = stored <- users[user.id.value],
+         do: Process.put(@key, Map.put(users, user.id.value, %{stored | roles: user.roles}))
+
+    :ok
   end
 
   @impl true

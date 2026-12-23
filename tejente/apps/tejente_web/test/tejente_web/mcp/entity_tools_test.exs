@@ -27,8 +27,9 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
   setup_all do
     real_connections()
 
-    # A member holds no account role (AUTH21), and no other grant gives a key `knowledge.entity.trust`: the
-    # admins of the network are given it here as they are given `knowledge.skill.govern` (SS14).
+    # NOT what production does: today it grants `knowledge.entity.trust` to no key of a network admin. It was
+    # only reachable with the account role `admin`, which a member cannot hold (AUTH21). This module gives it
+    # to the network admins, as `knowledge.skill.govern` is given (SS14), so the edge rule stays tested.
     config = Application.get_env(:tejente_accounts, Tejente.Accounts.Authorization)
 
     on_exit(fn ->
