@@ -131,3 +131,6 @@ By hand, on a disposable installation and never on a real network:
 - Left as they are: revoking the unused key reads and then revokes (a first call in between is served, then the key
   revoked); a call of the new key to the MCP of another network is refused but counts as its first use
   (`FindActorByApiKey`); the look reads the person's keys of this network with `ListApiKeys`.
+- Review (2026-12-23): independent, no blockers, 104 focused tests passed. The full verification ended `FAILED: credo` (alias order, fixed in 8b598c1) and was not run again: it is pending.
+- Pending polish from the review, in `welcome_agent_live.ex`: (1) read `email_off` again in `create`; (2) "create another" with Claude or ChatGPT leaves the unused full key alive without saying so; (3) picking another assistant there changes the text of what is still awaited; (4) a store error after the key is committed crashes the page and leaves a key never shown; (7) focus after "Create another key" and the name error in `aria-describedby`.
+- Pending: walk through the whole onboarding in a real browser. Only the sign-in and step 1 were seen, on a disposable server whose document store was not configured, so the check answered "error" as it should.
