@@ -25,9 +25,15 @@ defmodule Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsR
   def get(network_id) do
     case Repo.get(MailSettingsSchema, network_id) do
       nil -> nil
-      row -> struct!(MailSettings, row |> Map.take(@same) |> Map.put(:from, row.sender))
+      row -> settings(row)
     end
   end
+
+  @impl true
+  def list, do: MailSettingsSchema |> Repo.all() |> Enum.map(&settings/1)
+
+  defp settings(row),
+    do: struct!(MailSettings, row |> Map.take(@same) |> Map.put(:from, row.sender))
 
   @impl true
   def save(%MailSettings{} = settings) do

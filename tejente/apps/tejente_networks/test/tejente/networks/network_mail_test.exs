@@ -12,6 +12,7 @@ defmodule Tejente.Networks.NetworkMailTest do
   }
 
   alias Tejente.Networks.Settings.Application.{
+    AnyNetworkMail,
     GetNetworkMail,
     LoadNetworkMail,
     RecordNetworkMailDelivery,
@@ -311,5 +312,26 @@ defmodule Tejente.Networks.NetworkMailTest do
 
     {:ok, _} = DeleteNetwork.run(%{actor: @instance, id: "estudio"}, deps)
     assert deps.mail_settings.get("estudio") == nil
+  end
+
+  test "ML9 there is mail of a network when an active one has a mail that can be read" do
+    deps = world()
+    any = fn -> AnyNetworkMail.run(%{actor: Actor.system()}, deps) end
+    assert {:ok, false} = any.()
+
+    assert :ok = SaveNetworkMail.run(input(ok()), deps)
+    assert {:ok, true} = any.()
+
+    FakeMailCipher.change_key()
+    assert {:ok, false} = any.()
+  end
+
+  test "ML9 the mail of a suspended network does not count, and only the system asks" do
+    deps = world()
+    assert :ok = SaveNetworkMail.run(input(ok()), deps)
+    {:ok, _} = SuspendNetwork.run(%{actor: @instance, id: "estudio"}, deps)
+
+    assert {:ok, false} = AnyNetworkMail.run(%{actor: Actor.system()}, deps)
+    assert {:error, {:forbidden, :system}} = AnyNetworkMail.run(%{actor: ana()}, deps)
   end
 end

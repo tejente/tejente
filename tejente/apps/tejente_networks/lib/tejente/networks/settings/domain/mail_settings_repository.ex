@@ -3,6 +3,7 @@ defmodule Tejente.Networks.Settings.Domain.MailSettingsRepository do
   alias Tejente.Networks.Settings.Domain.MailSettings
 
   @callback get(network_id :: String.t()) :: MailSettings.t() | nil
+  @callback list() :: [MailSettings.t()]
   @doc "Inserts or replaces the row of the network; a saved row has no failure."
   @callback save(MailSettings.t()) :: :ok
   @callback delete(network_id :: String.t()) :: :ok

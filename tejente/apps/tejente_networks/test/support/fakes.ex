@@ -326,6 +326,9 @@ defmodule Tejente.Networks.Test.InMemoryMailSettingsRepository do
   def get(network_id), do: Map.get(all(), network_id)
 
   @impl true
+  def list, do: Map.values(all())
+
+  @impl true
   def save(settings), do: put(Map.put(all(), settings.network_id, settings))
 
   @impl true
