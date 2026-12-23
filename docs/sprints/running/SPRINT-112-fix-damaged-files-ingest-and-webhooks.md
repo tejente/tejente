@@ -132,8 +132,8 @@ scripts/verify.sh      # includes outbox_e2e; needs the db and s3 containers
   - Fix round 1: the id of an upload goes into the line of a part. It opens no link (the link is signed and no
     tool takes the id), and the request ids of MCP carry the actor, so none can name the `upload:<id>` record.
 - Gap left open (rows of a deleted network). It was so before this sprint and is not fixed here. Any write with
-  no stored file that looked at the network before the delete (an `ingest` by `documentId`, a `propose` without a
-  file while it waits for the embedder) can commit rows after it, since nothing looks at the status again at the
+  no stored file that looked at the network before the delete (an `ingest` with `mode: pre_extracted`, a `propose`
+  without a file while it waits for the embedder) can commit rows after it, since nothing looks at the status again at the
   record; so can a record whose transaction is open while the delete removes the rows. Read from the code, not
   reproduced. Options:
   1. A lock per network in the knowledge database (`pg_advisory_xact_lock`): the unit of work takes it shared
