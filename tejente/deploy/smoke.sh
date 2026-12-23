@@ -162,10 +162,24 @@ else
   BUILT=yes
 fi
 
+# who holds the ports, for a start that fails: without root `ss` names no process of another user
+listeners() {
+  step "Who listens on ports 80, 443, $HTTP_PORT and $HTTPS_PORT"
+  if command -v ss >/dev/null 2>&1; then
+    { sudo -n ss -lntup 2>/dev/null || ss -lntup; } |
+      awk -v ports=":(80|443|$HTTP_PORT|$HTTPS_PORT)$" 'NR == 1 || $5 ~ ports'
+  else
+    echo "ss is not installed"
+  fi
+  docker ps --format '{{.Names}}: {{.Ports}}'
+}
+
 up() {
   STARTED=yes
-  compose up --detach --wait --wait-timeout 300 ||
+  if ! compose up --detach --wait --wait-timeout 300; then
+    listeners
     fail "the services did not become healthy (are ports $HTTP_PORT and $HTTPS_PORT free?)"
+  fi
 }
 
 # http and https requests go to this machine whatever the port mapping, keeping the name and the Host header

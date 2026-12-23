@@ -50,6 +50,11 @@ assets() {
   for file in Caddyfile docker-compose.yml env.example; do echo "$1 $file" >"$dir/$file"; done
   (cd "$dir" && sha256sum Caddyfile docker-compose.yml env.example >SHA256SUMS)
 }
+# a release with the installer and the command, which the upgrade test does not download
+full_assets() {
+  assets "$1"
+  (cd "$WORK/assets/$1" && printf '%064d  install.sh\n%064d  tejente\n' 0 0 >>SHA256SUMS)
+}
 ALL=(Caddyfile docker-compose.yml env.example SHA256SUMS)
 for tag in v0.6.0 v0.9.0 v0.10.0; do assets "$tag"; done
 
@@ -87,5 +92,10 @@ rm "$WORK/assets/v0.9.0/Caddyfile"
 check "a missing file is an error" "$(run)" error
 rm -rf "$WORK/assets/v0.9.0"
 check "a failing download is an error" "$(run)" error
+
+release v0.10.0 '' "${ALL[@]}" install.sh tejente | list
+full_assets v0.10.0
+# the stub downloads the whole directory, and `gh` only what was asked for: neither of the two is there
+check "a release that also lists the installer and the command" "$(run)" v0.10.0
 
 exit "$failed"
