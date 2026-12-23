@@ -1,11 +1,13 @@
 defmodule TejenteWeb.Mail do
   @moduledoc """
-  Outgoing e-mail of the web (ML1, ML2). A port with two adapters: `Mail.Resend` when a key is configured and
-  `Mail.None` otherwise (the screens then show the link to copy). The web sends **after** the use case
-  committed, never inside a transaction, and never puts a token in an event or in the log.
+  Outgoing e-mail of the web (ML1, ML2, ML3). A port whose adapters are `Mail.Resend` when a key is
+  configured, `Mail.Smtp` when a server is, and `Mail.None` otherwise (the screens then show the link to
+  copy). The web sends **after** the use case committed, never inside a transaction, and never puts a token in
+  an event or in the log.
 
-  `config :tejente_web, #{inspect(__MODULE__)}, adapter:, api_key:, from:, public_url:`
-  (`post:` is for tests: `(url, headers, body) -> {:ok, status, body} | {:error, reason}`).
+  `config :tejente_web, #{inspect(__MODULE__)}, adapter:, from:, public_url:` and what the adapter needs
+  (`Mail.Environment` builds it from the variables of the server; for Resend, `api_key:`, and `post:` for
+  tests: `(url, headers, body) -> {:ok, status, body} | {:error, reason}`).
   """
   require Logger
 
@@ -48,6 +50,22 @@ defmodule TejenteWeb.Mail do
   @doc "Whether mail can be sent at all (the screens say so before offering it)."
   def enabled?,
     do: (config()[:adapter] || TejenteWeb.Mail.None) != TejenteWeb.Mail.None
+
+  @doc """
+  The variables that hold the configuration of the provider and its sender: what the screens say to remove
+  to turn mail off. For SMTP, those the server was started with.
+  """
+  @spec variables() :: [String.t()]
+  def variables do
+    config = config()
+
+    provider =
+      if config[:adapter] == TejenteWeb.Mail.Smtp,
+        do: config[:variables] || ["TEJENTE_SMTP_HOST"],
+        else: ["RESEND_API_KEY"]
+
+    provider ++ ["TEJENTE_MAIL_FROM"]
+  end
 
   @doc "Base of absolute links: `public_url` without a trailing slash."
   def public_url, do: config()[:public_url] |> to_string() |> String.trim_trailing("/")

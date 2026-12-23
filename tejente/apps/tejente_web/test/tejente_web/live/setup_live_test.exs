@@ -272,9 +272,13 @@ defmodule TejenteWeb.SetupLiveTest do
     put_mail(adapter: TejenteWeb.Mail.None)
     row = conn |> setup_page() |> row("mail")
 
-    for name <- ~w(TEJENTE_MAIL_FROM TEJENTE_PUBLIC_URL RESEND_API_KEY) do
+    # both ways: Resend or the own SMTP server
+    for name <- ~w(TEJENTE_MAIL_FROM TEJENTE_PUBLIC_URL RESEND_API_KEY TEJENTE_SMTP_HOST) do
       assert row =~ "sudo tejente config set #{name}"
     end
+
+    assert row =~ "Resend"
+    assert row =~ "SMTP"
 
     assert Enum.count(Regex.scan(~r/sudo tejente restart/, row)) == 1
 

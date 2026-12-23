@@ -353,6 +353,9 @@ defmodule TejenteWeb.SetupLive do
   defp commands(%{id: :database, status: :blocked}), do: ["sudo tejente status"]
   defp commands(%{id: :vault, status: :blocked, variables: []}), do: ["sudo tejente logs"]
 
+  defp commands(%{smtp: smtp, variables: variables} = result),
+    do: commands(%{Map.delete(result, :smtp) | variables: Enum.uniq(variables ++ smtp)})
+
   defp commands(%{variables: [_ | _] = variables}),
     do: Enum.map(variables, &("sudo tejente config set " <> &1)) ++ ["sudo tejente restart"]
 
@@ -463,11 +466,12 @@ defmodule TejenteWeb.SetupLive do
         variables: Enum.join(variables, ", ")
       )
 
-  defp sentence(%{id: :mail, variables: variables}),
+  defp sentence(%{id: :mail, variables: variables, smtp: smtp}),
     do:
       gettext(
-        "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{variables} before restarting Tejente:",
-        variables: Enum.join(variables, ", ")
+        "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{resend} (with Resend) or %{smtp} (with your own SMTP server) before restarting Tejente:",
+        resend: Enum.join(variables, ", "),
+        smtp: Enum.join(smtp, ", ")
       )
 
   defp sentence(%{id: :url, status: :ok, url: url}),

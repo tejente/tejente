@@ -9837,11 +9837,6 @@ msgstr "Revisa %{variables} en el servidor y reinicia Tejente:"
 
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
-msgid "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{variables} before restarting Tejente:"
-msgstr "Sin configurar. Las invitaciones se copian a mano. Claude y ChatGPT lo necesitan para conectarse. Para configurarlo, define %{variables} antes de reiniciar Tejente:"
-
-#: lib/tejente_web/live/setup_live.ex
-#, elixir-autogen, elixir-format
 msgid "OpenRouter does not serve the model of TEJENTE_EMBEDDING_MODEL. Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
 msgstr "OpenRouter no sirve el modelo de TEJENTE_EMBEDDING_MODEL. Pon en TEJENTE_EMBEDDING_MODEL, en la configuración del servidor, un modelo de %{size} dimensiones y reinicia Tejente."
 
@@ -10683,3 +10678,8 @@ msgstr "Le enviamos un código para comprobar que lo lees: es lo que recupera la
 #, elixir-autogen, elixir-format
 msgid "Without mail the e-mail is not confirmed, and it is what recovers the password: check it."
 msgstr "Sin correo saliente la dirección no se confirma, y es la que recupera la contraseña: revísala."
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{resend} (with Resend) or %{smtp} (with your own SMTP server) before restarting Tejente:"
+msgstr "Sin configurar. Las invitaciones se copian a mano. Claude y ChatGPT lo necesitan para conectarse. Para configurarlo, define %{resend} (con Resend) o %{smtp} (con tu propio servidor SMTP) antes de reiniciar Tejente:"

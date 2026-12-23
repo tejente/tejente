@@ -335,18 +335,14 @@ defmodule TejenteWeb.Onboarding do
           "If no code arrives, correct the mail on the server, or remove its configuration and restart Tejente; nothing is lost:"
         )}
       </p>
-      <code
-        :for={
-          command <- [
-            "sudo tejente config set RESEND_API_KEY --clear",
-            "sudo tejente config set TEJENTE_MAIL_FROM --clear",
-            "sudo tejente restart"
-          ]
-        }
-        class="cj-check-command"
-      >{command}</code>
+      <code :for={command <- mail_off_commands()} class="cj-check-command">{command}</code>
     </div>
     """
+  end
+
+  defp mail_off_commands do
+    Enum.map(TejenteWeb.Mail.variables(), &"sudo tejente config set #{&1} --clear") ++
+      ["sudo tejente restart"]
   end
 
   attr :values, :map, required: true

@@ -26,6 +26,7 @@ defmodule TejenteWeb.Setup.Checks do
           required(:status) => status(),
           required(:reason) => atom(),
           optional(:variables) => [String.t()],
+          optional(:smtp) => [String.t()],
           optional(:dimensions) => pos_integer(),
           optional(:to) => String.t(),
           optional(:url) => String.t()
@@ -88,7 +89,7 @@ defmodule TejenteWeb.Setup.Checks do
   defp check(:mail, asker) do
     cond do
       not Mail.enabled?() ->
-        result(:mail, :warning, :not_configured, mail_variables())
+        not_configured()
 
       sent = Application.get_env(:tejente_web, :setup_test_mail) ->
         mail_sent(sent)
@@ -130,8 +131,16 @@ defmodule TejenteWeb.Setup.Checks do
 
   defp mail_sent(email), do: Map.put(result(:mail, :ok, :sent), :to, email)
 
-  defp mail_failed,
-    do: result(:mail, :warning, :failed, ["RESEND_API_KEY", "TEJENTE_MAIL_FROM"])
+  defp mail_failed, do: result(:mail, :warning, :failed, failed_variables())
+
+  # what to look at on the server, of the provider that was tried
+  defp failed_variables do
+    if Application.get_env(:tejente_web, Mail, [])[:adapter] == Mail.Smtp,
+      do:
+        Enum.map(~w(HOST PORT USERNAME PASSWORD), &("TEJENTE_SMTP_" <> &1)) ++
+          ["TEJENTE_MAIL_FROM"],
+      else: ["RESEND_API_KEY", "TEJENTE_MAIL_FROM"]
+  end
 
   # the page sends the person to the log for the detail (ON6)
   defp log_vault(outcome, detail),
@@ -146,14 +155,16 @@ defmodule TejenteWeb.Setup.Checks do
     _, _ -> :unreachable
   end
 
-  # a start with a mail key stops without a sender and a public address: name those still missing
-  defp mail_variables do
+  # a start with a provider stops without a sender and a public address: name those still missing, for each
+  # of the two ways, Resend or the own SMTP server
+  defp not_configured do
     missing =
       for {key, variable} <- [from: "TEJENTE_MAIL_FROM", public_url: "TEJENTE_PUBLIC_URL"],
           Application.get_env(:tejente_web, Mail, [])[key] in [nil, ""],
           do: variable
 
-    missing ++ ["RESEND_API_KEY"]
+    result(:mail, :warning, :not_configured, missing ++ ["RESEND_API_KEY"])
+    |> Map.put(:smtp, missing ++ ["TEJENTE_SMTP_HOST"])
   end
 
   defp blocking?(reason),

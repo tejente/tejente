@@ -90,6 +90,27 @@ defmodule TejenteWeb.Onboarding.TestMailTest do
     assert has_element?(view, "#setup-network")
   end
 
+  test "ON6 ON39 with SMTP, a failing mail names the variables of SMTP", ctx do
+    Application.put_env(:tejente_web, TejenteWeb.Mail,
+      adapter: TejenteWeb.Mail.Smtp,
+      host: "localhost",
+      port: 1,
+      tls: :starttls,
+      from: "red@example.com",
+      public_url: "https://tejente.example.com"
+    )
+
+    view = open(ctx.conn)
+    assert has_element?(view, ~s(#check-mail[data-status="warning"]), "no funciona")
+
+    for name <- ~w(TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_USERNAME TEJENTE_SMTP_PASSWORD
+                   TEJENTE_MAIL_FROM) do
+      assert has_element?(view, "#check-mail code", "sudo tejente config set " <> name)
+    end
+
+    refute has_element?(view, "#check-mail code", "RESEND_API_KEY")
+  end
+
   test "ON39 after a failure, checking again sends another", ctx do
     use_mail(Refused)
     view = open(ctx.conn)

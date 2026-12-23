@@ -108,6 +108,32 @@ defmodule TejenteWeb.Onboarding.EmailConfirmationTest do
     untouched(user)
   end
 
+  test "ON37 with SMTP, the page of the code says how to remove the configuration of SMTP", %{
+    conn: conn
+  } do
+    Application.put_env(:tejente_web, TejenteWeb.Mail,
+      adapter: TejenteWeb.Mail.Smtp,
+      host: "localhost",
+      port: 1,
+      tls: :starttls,
+      from: "red@example.com",
+      public_url: "https://tejente.example.com",
+      variables: ~w(TEJENTE_SMTP_HOST TEJENTE_SMTP_USERNAME TEJENTE_SMTP_PASSWORD)
+    )
+
+    html =
+      conn
+      |> post("/setup/administrator/code", %{"who" => "me", "admin" => %{"email" => @new}})
+      |> html_response(200)
+
+    for name <-
+          ~w(TEJENTE_SMTP_HOST TEJENTE_SMTP_USERNAME TEJENTE_SMTP_PASSWORD TEJENTE_MAIL_FROM) do
+      assert html =~ "sudo tejente config set #{name} --clear"
+    end
+
+    refute html =~ "RESEND_API_KEY"
+  end
+
   test "ON37 the right code creates the account and enters the network", %{conn: conn} do
     %{"code" => code} = sent = EmailCode.ask(conn, @new)
     conn = submit(conn, sent)
