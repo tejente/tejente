@@ -19,7 +19,7 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
   Returns what `Deposit.run/4` returns.
   """
   alias Tejente.Knowledge.Documents.Application.{Access, ClaimKeeper, Deposit}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultStore}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultRead, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, VaultReadError}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
@@ -157,6 +157,8 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
     d.vault.put_stream(d.scope, source, meta, fingerprint)
   rescue
     error in VaultReadError ->
+      VaultRead.failed(d.scope, error)
+
       case error.reason do
         :cannot_open ->
           Context.fail!(:content_unavailable, "A part cannot be read back: send the parts again")

@@ -15,7 +15,7 @@ defmodule TejenteWeb.CustodyPlug do
   import Plug.Conn
 
   alias Tejente.Knowledge.Documents.Application.{CompleteUpload, Deposit, GetDocument}
-  alias Tejente.Knowledge.Shared.Application.Permissions
+  alias Tejente.Knowledge.Shared.Application.{Permissions, VaultRead}
   alias Tejente.Knowledge.Shared.Domain.VaultReadError
   alias Tejente.Networks.Memberships.Application.ResolveMember
   alias Tejente.Shared.Authorization
@@ -100,7 +100,7 @@ defmodule TejenteWeb.CustodyPlug do
            Map.take(claims, [:document_id, :version]),
            claims |> Map.take([:key, :key_id]) |> Map.put(:content, :stream)
          ) do
-      {:ok, got} -> send_stream(conn, got.name, got.stream)
+      {:ok, got} -> send_stream(conn, deps.scope, got.name, got.stream)
       {:error, error} -> error(conn, 404, to_string(error.code), error.message)
     end
   end
@@ -125,8 +125,8 @@ defmodule TejenteWeb.CustodyPlug do
 
   # The first block is opened before the headers go, so a file that cannot be opened is an error and not half a
   # file; a failure after that cuts the response.
-  defp send_stream(conn, name, stream) do
-    case first(stream) do
+  defp send_stream(conn, scope, name, stream) do
+    case first(scope, stream) do
       {:ok, first, rest} ->
         conn = conn |> download_headers(name) |> send_chunked(200)
 
@@ -145,13 +145,15 @@ defmodule TejenteWeb.CustodyPlug do
     end
   end
 
-  defp first(stream) do
+  defp first(scope, stream) do
     case Enumerable.reduce(stream, {:cont, nil}, fn piece, _ -> {:suspend, piece} end) do
       {:suspended, piece, rest} -> {:ok, piece, rest}
       {:done, _} -> {:ok, "", fn _ -> {:done, nil} end}
     end
   rescue
-    VaultReadError -> :error
+    error in VaultReadError ->
+      VaultRead.failed(scope, error)
+      :error
   end
 
   defp pump(conn, rest) do

@@ -50,7 +50,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16 |  | knowledge, networks, web |
 | Area and member administration | AR1–7, MB1–4, ML1–2, IV1–4, WB17–19, AD1–2 | 035, 036 | knowledge, knowledge_contracts, networks, web |
 | Network administration through MCP | MAN1–13 | 031, 035, 042, 076 | web |
-| Custody | CU1–35 | 043, 091, 092, 094, 105, 111 | knowledge, web |
+| Custody | CU1–36 | 043, 091, 092, 094, 105, 111 | knowledge, web |
 | Member directory | MB5–9 | 044 | web |
 | API key editing | AU9–13 | 045 | accounts, web |
 | Handoff | HO1–16 | 046, 070 | knowledge, web |

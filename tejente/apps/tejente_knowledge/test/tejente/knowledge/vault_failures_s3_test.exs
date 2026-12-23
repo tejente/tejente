@@ -7,6 +7,8 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
 
   use Tejente.Knowledge.Test.VaultFailureCases
 
+  import ExUnit.CaptureLog
+
   alias Tejente.Knowledge.Shared.Infrastructure.{S3, S3Vault}
   alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records
   alias Tejente.Knowledge.Test.{Postgres, S3Server}
@@ -37,6 +39,9 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
   after
     configure(Process.get(:s3))
   end
+
+  # the lines that say a file or a part of the vault could not be had
+  defp lines(log), do: Regex.scan(~r/vault (file )?(vault_|part )[^\n]*/, log)
 
   defp out_of_reach, do: configure(%{Process.get(:s3) | endpoint: "http://127.0.0.1:1"})
 
@@ -74,6 +79,71 @@ defmodule Tejente.Knowledge.VaultFailuresS3Test do
       configure(config)
       assert readable?(d, text) == true
       assert [_] = downloads(d, text)
+    end
+
+    test "CU36 a read that fails on S3 or an object that does not open leaves one line", %{
+      config: config
+    } do
+      %{d: d} = start()
+      {:ok, %{document_id: id}} = deposit(d)
+      [%{versions: [%{vault_ref: ref}]}] = d.documents.list(d.scope, %{})
+      stage!(d, "A file of blocks")
+
+      {:ok, %{document_id: blocks}} =
+        CompleteUpload.run(d, "pedro", complete_cmd("A file of blocks"))
+
+      out_of_reach()
+
+      # read whole, where the vault says it itself: no second line
+      log =
+        capture_log(fn ->
+          assert {:error, %{code: :content_unavailable}} =
+                   Ingest.run(d, "pedro", %{request_id: req(), area: "projects", document_id: id})
+        end)
+
+      assert [_] = lines(log)
+      assert log =~ "unavailable"
+
+      for document <- [id, blocks] do
+        log = capture_log(fn -> not_read(d, d, document) end)
+        assert [_] = lines(log)
+        assert log =~ "unavailable"
+        refute log =~ @content
+      end
+
+      assert {:ok, got} = GetDocument.run(d, "pedro", %{document_id: blocks}, %{content: :stream})
+
+      assert %{reason: :unavailable} =
+               assert_raise(Tejente.Knowledge.Shared.Domain.VaultReadError, fn ->
+                 Enum.join(got.stream)
+               end)
+
+      configure(config)
+      :ok = S3.put(config, Records.find(d.scope, ref).object_key, :binary.copy(<<0>>, 90))
+      log = capture_log(fn -> not_read(d, d, id) end)
+      assert [_] = lines(log)
+      assert log =~ "vault file #{ref} of network"
+      assert log =~ "cannot be read: cannot_open"
+      refute log =~ @content
+    end
+
+    test "CU36 a part that S3 does not give leaves one line" do
+      %{d: d} = start()
+      stage!(d, "A file of blocks")
+      stream = d.vault.stage_stream(d.scope, @upload, 1)
+      # found in the database, then not fetched
+      source = fn -> Enum.join(stream) end
+      out_of_reach()
+
+      log =
+        capture_log(fn ->
+          assert {:error, %{code: :vault_unavailable}} =
+                   CompleteUpload.run(d, "pedro", complete_cmd("A file of blocks"))
+        end)
+
+      assert [_] = lines(log)
+      assert log =~ "part 1"
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, source
     end
 
     test "CU35 an object that does not authenticate counts no download", %{config: config} do

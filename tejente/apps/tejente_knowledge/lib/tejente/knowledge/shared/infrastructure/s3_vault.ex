@@ -276,7 +276,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   end
 
   defp unavailable(ref, why) do
-    Logger.warning("vault file #{ref} could not be fetched from S3: #{inspect(why)}")
+    Logger.warning(
+      "vault file #{ref} is unavailable: could not be fetched from S3: #{inspect(why)}"
+    )
+
     nil
   end
 
@@ -293,16 +296,20 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   # the content of a file as it is read: nothing is fetched before
   defp lazy(scope, ref, %{format: @blocks} = record),
-    do: stream(scope, ref, record, fn _ -> VaultSeal.cannot_open(ref) end)
+    do: stream(scope, ref, record, &not_fetched(&1, ref))
 
   defp lazy(scope, ref, record), do: Stream.map([:file], fn _ -> single(scope, ref, record) end)
 
   defp single(scope, ref, record) do
     case S3.get(config(), record.object_key) do
       {:ok, 200, _, sealed} -> VaultSeal.open(sealed, file_key(scope, ref, record), ref)
-      {:error, _} -> VaultSeal.cannot_open(ref)
+      {:error, reason} -> not_fetched(reason, ref)
     end
   end
+
+  # an object that is not there cannot be opened; a server that does not answer is to be asked again
+  defp not_fetched({:s3, 404, _}, ref), do: VaultSeal.cannot_open(ref)
+  defp not_fetched(_reason, ref), do: raise(VaultReadError, label: ref, reason: :unavailable)
 
   # The blocks of a file, a few per request, each checked as `BlockFile` checks them. The record gives the
   # size, so the object is known to be neither cut nor longer than it was. `failed` is what an object that
@@ -643,7 +650,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   defp part_failed(reason, label, _cannot_open) do
     Logger.warning("vault #{label} could not be fetched from S3: #{inspect(reason)}")
-    raise VaultReadError, label: label, reason: :unavailable
+    raise VaultReadError, label: label, reason: :unavailable, logged: true
   end
 
   @impl true
