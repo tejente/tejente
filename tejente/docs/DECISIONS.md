@@ -3600,7 +3600,8 @@ for a folder of a deleted network.
 - **Skipped releases are told by the numbers:** only X.Y.Z+1, X.Y+1.0 and X+1.0.0 follow X.Y.Z. A patch of the
   earlier line that was published in between (v1.0.0 to v1.1.0 when v1.0.1 existed) is not seen: telling it
   needs the list of releases, which the command does not ask for.
-- **An update is pending until it gets healthy,** at once or by a later `start` or `restart`. While it is, another
+- **An update is pending until it gets healthy,** at once, by a later `start` or `restart`, or found healthy by the
+  next `update`. While it is, another
   update keeps what to go back to, and only records its new target.
 - **One command that changes or copies the installation at a time,** `start`, `stop` and `restart` included.
 - **Tests:** the docker stand-in of ADR-109 for the refusals and failures, and `deploy/recovery_e2e.sh` for the

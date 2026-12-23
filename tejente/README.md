@@ -269,7 +269,23 @@ curl -fsSL https://github.com/tejente/tejente/releases/download/vX.Y.Z/install.s
 sudo sh ./tejente restore tejente-backup-….tar
 ```
 
-What was written after that backup is lost.
+What was written after that backup is lost. If `update` says the new version did not get healthy, first see
+`sudo tejente logs`: a cause such as a port in use or the network can be corrected and followed by
+`sudo tejente start`, with nothing lost.
+
+**With only one server,** it has to be made clean before installing the old version, which deletes its database,
+stored files and certificates. First copy the backup, `/opt/tejente/.env` and `/usr/local/bin/tejente` to another
+machine and check that they arrived. Then delete the volumes, as in
+[Data, updates and the compose by hand](#data-updates-and-the-compose-by-hand), and set the `.env` aside, since the
+installer leaves an installation that has one as it is:
+
+```bash
+cd /opt/tejente
+sudo docker compose down -v
+sudo mv .env .env.old
+```
+
+Then install the old version and restore as above.
 
 An installation made before these commands existed gets them from the new command itself: download `tejente` and
 `SHA256SUMS` of the release, check them (`sha256sum --check --ignore-missing SHA256SUMS`) and run
