@@ -25,7 +25,7 @@ defmodule Tejente.Networks.NetworkOnboardingTest do
   @instance Actor.user(
               "root",
               ~w(networks.network.create networks.network.suspend networks.network.delete
-                 networks.network.export networks.membership.add)
+                 networks.network.export networks.membership.invite_first_admin)
             )
 
   defp world do
@@ -44,7 +44,7 @@ defmodule Tejente.Networks.NetworkOnboardingTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: network,
             user_id: user,
             actor_id: actor,

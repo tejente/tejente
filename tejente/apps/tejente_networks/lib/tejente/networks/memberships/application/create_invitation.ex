@@ -4,9 +4,12 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
   The actor name must be free (not a member, not reserved by a member who left, not promised to another
   open invitation). The caller sends the e-mail after this commits (ML2).
 
-  Accounts are created only by accepting an invitation (AUTH11), so the instance admin, who has no
-  membership, may also invite (`networks.membership.add`): that is how a new network gets its first
-  admin. Such an invitation is recorded as created by `instance-admin`.
+  Accounts are created only by accepting an invitation (AUTH11), so whoever holds
+  `networks.membership.invite_first_admin` without being an admin of the network (the instance account,
+  AUTH22) may invite one thing: its first administrator, a person with `admin` and `role:admin`. Anything else
+  is refused, `{:forbidden, :network_admin}`; and `:first_admin_not_needed` when the network already has an
+  administrator or an open administrator invitation. It is asked inside the transaction, holding the lock of
+  the network. Such an invitation is recorded as created by `instance-admin`.
 
   `input`: `actor`, `network`, `email`, `actor_id`, `kind`, `roles`, `admin`. With `first_admin: true` it
   is refused, `:first_admin_not_needed`, unless the network is the one the onboarding waits for (ON16):
@@ -21,6 +24,7 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
   def run(input, deps \\ deps()) do
     with {:ok, network, created_by} <- Invitations.inviter(input, deps),
          net = network.id.value,
+         :ok <- allowed_fields(created_by, input),
          :ok <- Invitations.valid_member_fields(deps, net, input),
          :ok <- Invitations.actor_free?(deps, net, input[:actor_id]),
          {:ok, invitation, token} <-
@@ -42,9 +46,31 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
   end
 
   defp save(deps, invitation, by, input) do
-    with :ok <- first_admin(deps, invitation.network_id, input),
+    with :ok <- only_admin(deps, invitation.network_id, by),
+         :ok <- first_admin(deps, invitation.network_id, input),
          :ok <- deps.invitations.save(invitation),
          do: Invitations.log_invitation(deps, "invitation.sent", invitation, by)
+  end
+
+  defp allowed_fields(by, input) do
+    if by != Invitations.instance_admin() or Invitations.first_admin?(input),
+      do: :ok,
+      else: {:error, {:forbidden, :network_admin}}
+  end
+
+  # AUTH22: the invitations are read before the memberships, so an acceptance that lands in between is seen
+  # as one or the other
+  defp only_admin(deps, network, by) do
+    if by == Invitations.instance_admin() do
+      :ok = Invitations.lock_first_admin(deps, network)
+
+      if Invitations.open_admin_invitations(deps, network) == [] and
+           not Invitations.has_admin?(deps, network),
+         do: :ok,
+         else: {:error, :first_admin_not_needed}
+    else
+      :ok
+    end
   end
 
   defp first_admin(deps, network, %{first_admin: true}) do

@@ -7,12 +7,12 @@ defmodule Tejente.Accounts.Users.Application.ResetPassword do
   read by the web from `networks`) and `revoke_agents` (only recorded here: the keys and connections are
   revoked by their own use cases) and `log` (see `NetworkAdminActed.new/5`).
 
-  The instance admin (`reset_password_any`) resets anyone. A network admin (`reset_password`) resets only
+  Only a network admin resets (`reset_password`), and only
   a member of **their** network who belongs to no other: `networks` must be exactly `[network]`. That limit
   is checked here, not only hidden in the screen, so an admin cannot take over an account that also works
   in another network. Nor does it reset an account that holds an instance role (any role beyond the default
   ones), `{:error, {:forbidden, :instance_account}}`: joining such a person to a network and resetting them
-  would take the instance over (AUTH20). Only `reset_password_any` does.
+  would take the instance over (AUTH20). Nobody else resets it: its owner recovers it by mail (AUTH22).
   """
   use Tejente.Shared.UseCase
 
@@ -23,14 +23,13 @@ defmodule Tejente.Accounts.Users.Application.ResetPassword do
   alias Tejente.Shared.Authorization
 
   @limited Permissions.fetch!("accounts.user.reset_password")
-  @any Permissions.fetch!("accounts.user.reset_password_any")
 
   @impl true
   def run(input, deps \\ deps()) do
     with :ok <- authorize(input),
          {:ok, id} <- UserId.new(input[:user_id]),
          %User{} = user <- deps.repository.search(id) || {:error, {:not_found, User, id.value}},
-         :ok <- not_above(input[:actor], user) do
+         :ok <- not_above(user) do
       password = deps.password_generator.generate()
       hashed = deps.password_hasher.hash(password)
       now = deps.clock.utc_now()
@@ -68,18 +67,15 @@ defmodule Tejente.Accounts.Users.Application.ResetPassword do
   end
 
   defp authorize(input) do
-    actor = input[:actor]
-
     cond do
-      Authorization.allowed?(actor, @any) -> :ok
-      not Authorization.allowed?(actor, @limited) -> {:error, {:forbidden, @limited}}
+      not Authorization.allowed?(input[:actor], @limited) -> {:error, {:forbidden, @limited}}
       own_network_only?(input) -> :ok
       true -> {:error, {:forbidden, :user_in_other_networks}}
     end
   end
 
-  defp not_above(actor, user) do
-    if Authorization.allowed?(actor, @any) or user.roles -- Roles.default_roles() == [],
+  defp not_above(user) do
+    if user.roles -- Roles.default_roles() == [],
       do: :ok,
       else: {:error, {:forbidden, :instance_account}}
   end

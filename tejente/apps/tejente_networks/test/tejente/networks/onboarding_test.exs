@@ -17,7 +17,7 @@ defmodule Tejente.Networks.OnboardingTest do
 
   @instance Actor.user(
               "root",
-              ~w(networks.network.create networks.network.list networks.network.delete networks.membership.add)
+              ~w(networks.network.create networks.network.list networks.network.delete networks.membership.invite_first_admin)
             )
 
   defp state(deps) do
@@ -73,7 +73,13 @@ defmodule Tejente.Networks.OnboardingTest do
 
     :ok =
       AddMember.run(
-        %{actor: @instance, network: "estudio", user_id: "u-ana", actor_id: "ana", kind: :person},
+        %{
+          actor: Actor.system(),
+          network: "estudio",
+          user_id: "u-ana",
+          actor_id: "ana",
+          kind: :person
+        },
         deps
       )
 

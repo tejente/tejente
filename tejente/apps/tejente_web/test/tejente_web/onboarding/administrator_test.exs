@@ -260,34 +260,44 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert get_resp_header(conn, "cache-control") == ["no-store"]
   end
 
-  for {case_name, adapter, sentence} <- [
-        {"no mail", TejenteWeb.Mail.None, "El correo no está configurado"},
-        {"sending fails", FailingMail, "No se ha podido enviar el correo"}
-      ] do
-    test "ON18 the link is shown once when there is #{case_name}", %{conn: conn} do
-      put_mail(adapter: unquote(adapter), public_url: "https://tejente.example.com")
+  test "ON18 AUTH22 without mail the link is shown once", %{conn: conn} do
+    put_mail(adapter: TejenteWeb.Mail.None, public_url: "https://tejente.example.com")
 
-      {conn, log} = debug_log(fn -> submit(conn, theirs()) end)
-      html = html_response(conn, 200)
-      assert log =~ "/setup/administrator"
+    {conn, log} = debug_log(fn -> submit(conn, theirs()) end)
+    html = html_response(conn, 200)
+    assert log =~ "/setup/administrator"
+    assert html =~ "El correo no está configurado"
 
-      assert html =~ unquote(sentence)
+    assert [_, link] =
+             Regex.run(~r{(https://tejente\.example\.com/invitations/inv_[^<\s]+)}, html)
 
-      assert [_, link] =
-               Regex.run(~r{(https://tejente\.example\.com/invitations/inv_[^<\s]+)}, html)
+    refute log =~ link
+    refute log =~ link |> String.split("/") |> List.last()
+    refute inspect(get_session(conn)) =~ "inv_"
 
-      refute log =~ link
-      refute log =~ link |> String.split("/") |> List.last()
-      refute inspect(get_session(conn)) =~ "inv_"
+    token = link |> String.split("/") |> List.last()
+    assert {:ok, _} = Tejente.Networks.Memberships.Application.FindInvitation.run(token)
 
-      token = link |> String.split("/") |> List.last()
-      assert {:ok, _} = Tejente.Networks.Memberships.Application.FindInvitation.run(token)
+    # a reload sends the form again: the onboarding is over
+    conn = submit(recycle(conn), theirs())
+    assert redirected_to(conn) == "/admin/networks"
+    assert length(invitations()) == 1
+  end
 
-      # a reload sends the form again: the onboarding is over
-      conn = submit(recycle(conn), theirs())
-      assert redirected_to(conn) == "/admin/networks"
-      assert length(invitations()) == 1
-    end
+  test "ON18 AUTH22 when sending fails with mail configured, the link is not shown", %{
+    conn: conn
+  } do
+    put_mail(adapter: FailingMail, public_url: "https://tejente.example.com")
+
+    conn = submit(conn, theirs())
+    html = html_response(conn, 200)
+
+    assert html =~ "No se ha podido enviar el correo"
+    refute html =~ "/invitations/"
+    refute html =~ "inv_"
+    assert html =~ "retira la invitación"
+    assert html =~ ~s(href="/admin/networks")
+    assert [["marta@tuempresa.com", "marta-gil", ["role:admin"], true, "pending"]] = invitations()
   end
 
   test "ON18 an e-mail with an ordinary account can be invited", %{conn: conn} do

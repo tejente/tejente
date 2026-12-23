@@ -244,6 +244,7 @@ msgstr ""
 #: lib/tejente_web/controllers/user_html.ex
 #: lib/tejente_web/live/account_new_live.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
+#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -339,7 +340,6 @@ msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/member_live.ex
 #, elixir-autogen, elixir-format
@@ -395,11 +395,6 @@ msgstr ""
 msgid "Only this browser"
 msgstr ""
 
-#: lib/tejente_web/live/password_reset_live.ex
-#, elixir-autogen, elixir-format
-msgid "Only whoever administers the instance can reset this person's password: they are also in other networks."
-msgstr ""
-
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #: lib/tejente_web/live/settings_live.ex
@@ -430,8 +425,6 @@ msgid "Permissions"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
 #, elixir-autogen, elixir-format
@@ -489,7 +482,6 @@ msgstr[1] ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_hub_live.ex
-#: lib/tejente_web/live/admin_members_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
 #: lib/tejente_web/live/settings_live.ex
@@ -1802,8 +1794,6 @@ msgstr ""
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/admin_hub/agents_tab.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/skills_live.ex
 #: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
@@ -3180,7 +3170,6 @@ msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
 #: lib/tejente_web/live/admin_hub_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Members"
@@ -4572,8 +4561,6 @@ msgstr ""
 #: lib/tejente_web/cajetin.ex
 #: lib/tejente_web/live/admin_hub/agents_tab.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/entities_live.ex
@@ -5671,11 +5658,6 @@ msgstr ""
 msgid "%{name} has passed %{percent} of its budget: %{spent} of %{limit}."
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "%{roles} is not in the network's role catalog: create it first under Roles."
-msgstr ""
-
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
 #, elixir-autogen, elixir-format
@@ -5732,25 +5714,14 @@ msgstr ""
 msgid "Account created"
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/role_live.ex
 #, elixir-autogen, elixir-format
 msgid "Add"
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Add a member"
-msgstr ""
-
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #, elixir-autogen, elixir-format
 msgid "Administering does not give access to claims: each member reads according to their roles."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Administers the network (the instance names the first one)"
 msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
@@ -5992,11 +5963,6 @@ msgstr ""
 msgid "Disconnect this agent? It will stop getting in at once."
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "E-mail (without an account, they get an invitation)"
-msgstr ""
-
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #, elixir-autogen, elixir-format
 msgid "E-mail notices of shared documents"
@@ -6108,11 +6074,6 @@ msgstr ""
 msgid "Instance · embeddings probe"
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Invitation created for %{email}: they had no account, they will create one when opening the link."
-msgstr ""
-
 #: lib/tejente_web/controllers/setup_html.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #, elixir-autogen, elixir-format
@@ -6165,11 +6126,6 @@ msgstr ""
 msgid "It could not be saved."
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "It could not be sent by e-mail: pass them the link another way."
-msgstr ""
-
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #, elixir-autogen, elixir-format
 msgid "It is not given a budget"
@@ -6218,19 +6174,9 @@ msgstr ""
 msgid "Let this role answer"
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Member added."
-msgstr ""
-
 #: lib/tejente_web/live/member_live.ex
 #, elixir-autogen, elixir-format
 msgid "Member since"
-msgstr ""
-
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "Members of %{network}"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
@@ -6258,11 +6204,6 @@ msgstr ""
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #, elixir-autogen, elixir-format
 msgid "Monthly limit (USD)"
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Name in the network (actor)"
 msgstr ""
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
@@ -6340,22 +6281,12 @@ msgstr ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
-msgid "Not added: %{reason}"
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
 msgid "Not created: %{reason}"
 msgstr ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "Not created: invalid JSON."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Not invited: %{reason}"
 msgstr ""
 
 #: lib/tejente_web/live/network_settings_live.ex
@@ -6422,7 +6353,6 @@ msgid "Resend"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
 #: lib/tejente_web/live/member_live.ex
 #, elixir-autogen, elixir-format
 msgid "Reset password"
@@ -6460,7 +6390,6 @@ msgid "Role “%{name}” deleted."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "Roles (separated by commas)"
 msgstr ""
@@ -6511,8 +6440,6 @@ msgid "Set by you"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "Sign up with a password"
 msgstr ""
@@ -6742,11 +6669,6 @@ msgstr ""
 msgid "This network has gone over its monthly budget: %{spent} of %{limit}."
 msgstr ""
 
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "This network has no members yet."
-msgstr ""
-
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
 #, elixir-autogen, elixir-format
 msgid "This network has passed %{percent} of its budget: %{spent} of %{limit}."
@@ -6796,19 +6718,9 @@ msgstr ""
 msgid "We could not find that member in this network."
 msgstr ""
 
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "We could not find that network."
-msgstr ""
-
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #, elixir-autogen, elixir-format
 msgid "We have e-mailed the link. If it does not arrive, you can copy it here."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "We have e-mailed them the link."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
@@ -6859,11 +6771,6 @@ msgstr ""
 #: lib/tejente_web/live/role_live.ex
 #, elixir-autogen, elixir-format
 msgid "Who holds it (%{count})"
-msgstr ""
-
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "Who is in the network. From here a password is reset or an account is created."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub_live.ex
@@ -7032,16 +6939,6 @@ msgstr[1] ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
-msgid "that name is already in use in the network."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "that name was used by someone who has left the network."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
 msgid "the field %{field} is not valid (use lowercase letters, numbers and hyphens)."
 msgstr ""
 
@@ -7105,11 +7002,6 @@ msgstr ""
 #: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "“%{id}” was not found."
-msgstr ""
-
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "← Networks of the instance"
 msgstr ""
 
 #: lib/tejente_web/user_agent_label.ex
@@ -8280,11 +8172,6 @@ msgstr ""
 #: lib/tejente_web/components/layouts.ex
 #, elixir-autogen, elixir-format
 msgid "Commit"
-msgstr ""
-
-#: lib/tejente_web/live/password_reset_live.ex
-#, elixir-autogen, elixir-format
-msgid "Only whoever administers the instance can reset this person's password: the account has a role on the instance."
 msgstr ""
 
 #: lib/tejente_web/work_view.ex
@@ -9797,6 +9684,7 @@ msgstr ""
 
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "Name its administrator"
@@ -9972,22 +9860,12 @@ msgstr ""
 
 #: lib/tejente_web/live/account_new_live.ex
 #, elixir-autogen, elixir-format
-msgid "That account has a role on the platform, so it cannot be a member of a network. Whoever needs both uses two accounts."
-msgstr ""
-
-#: lib/tejente_web/live/account_new_live.ex
-#, elixir-autogen, elixir-format
 msgid "This account cannot be a member of the network."
 msgstr ""
 
 #: lib/tejente_web/controllers/invitation_controller.ex
 #, elixir-autogen, elixir-format
 msgid "This account has a role on the platform, so it cannot be a member of a network. You need two accounts: sign out and open this link again with a different one."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "that account has a role on the platform, so it cannot be a member of a network: whoever needs both uses two accounts."
 msgstr ""
 
 #: lib/tejente_web/setup/administrator.ex
@@ -10091,17 +9969,13 @@ msgstr ""
 msgid "The account %{email} was created, but it could not join the network. Choose “Someone else” and invite that address: then sign in with the password you chose."
 msgstr ""
 
-#: lib/tejente_web/controllers/setup_html.ex
-#, elixir-autogen, elixir-format
-msgid "The e-mail could not be sent: send this link to %{name} yourself."
-msgstr ""
-
 #: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "The instance session will be closed and you will enter with the new account."
 msgstr ""
 
 #: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "The network already has an administrator or an invitation."
 msgstr ""
@@ -10127,6 +10001,7 @@ msgid "They receive an invitation and create their account."
 msgstr ""
 
 #: lib/tejente_web/controllers/setup_html.ex
+#: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "We have e-mailed the invitation to %{email}."
 msgstr ""
@@ -10242,6 +10117,7 @@ msgstr ""
 msgid "Invitations sent"
 msgstr ""
 
+#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Invite"
@@ -10668,4 +10544,79 @@ msgstr ""
 #: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Your day"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Administrator invited: %{email}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Has an administrator"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invitation withdrawn."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured: pass the link to %{email} yourself."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name the administrator of %{network}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "No administrator"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "That invitation can no longer be withdrawn."
+msgstr ""
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "That name is already used in this network. Write another one."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail to %{email} could not be sent. In network management, withdraw the invitation and make another."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail to %{email} could not be sent. Withdraw the invitation and make another."
+msgstr ""
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "The invitation could not be created."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "They get an invitation, also when the e-mail already has an account: nobody is added without accepting."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Withdraw the invitation"
+msgstr ""
+
+#: lib/tejente_web/live/password_reset_live.ex
+#, elixir-autogen, elixir-format
+msgid "You cannot reset this password: the account has a role on the instance. Its owner recovers it by e-mail, with “Forgot it?” on the sign-in page."
+msgstr ""
+
+#: lib/tejente_web/live/password_reset_live.ex
+#, elixir-autogen, elixir-format
+msgid "You cannot reset this password: they are also in other networks. They recover it by e-mail, with “Forgot it?” on the sign-in page; without mail configured, it has to be configured first."
 msgstr ""

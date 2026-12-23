@@ -23,7 +23,7 @@ defmodule Tejente.Networks.AdminLogTest do
   alias Tejente.Networks.Test.{Catalog, Deps, FixedClock}
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @ana Actor.user("u-ana", [])
   @luis Actor.user("u-luis", [])
   @otto Actor.user("u-otto", [])
@@ -44,7 +44,7 @@ defmodule Tejente.Networks.AdminLogTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: network,
             user_id: user,
             actor_id: actor,
@@ -95,11 +95,30 @@ defmodule Tejente.Networks.AdminLogTest do
     result
   end
 
-  test "ADM1 creating a member records who added whom, the instance admin by its name" do
+  test "ADM1 creating a member records who added whom, and the instance account is named by its name" do
     deps = world()
 
-    assert [%{event: "member.added", by: "instance-admin", on: "luis"}, _ana] = entries(deps)
+    assert [%{event: "member.added", by: "system", on: "luis"}, _ana] = entries(deps)
     refute inspect(entries(deps)) =~ "u-luis"
+
+    {:ok, _} = CreateNetwork.run(%{actor: @instance, id: "nueva", name: "Nueva"}, deps)
+
+    {:ok, _} =
+      CreateInvitation.run(
+        %{
+          actor: @instance,
+          network: "nueva",
+          email: "mar@example.com",
+          actor_id: "mar",
+          kind: :person,
+          roles: ["role:admin"],
+          admin: true
+        },
+        deps
+      )
+
+    assert [%{event: "invitation.sent", by: "instance-admin", on: "mar"}] =
+             deps.admin_log.list("nueva", %{limit: 10})
   end
 
   test "ADM1 invite, resend, revoke and accept each leave one entry without e-mail or token" do
@@ -255,7 +274,7 @@ defmodule Tejente.Networks.AdminLogTest do
              {:error, _} =
                AddMember.run(
                  %{
-                   actor: @instance,
+                   actor: Actor.system(),
                    network: "estudio",
                    user_id: "u-luis",
                    actor_id: "luis2",

@@ -58,7 +58,7 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
 
   defp admin,
     do: Actor.user("admin-1", ~w(networks.network.create networks.network.suspend
-          networks.network.export networks.network.delete networks.membership.add))
+          networks.network.export networks.network.delete networks.membership.invite_first_admin))
 
   defp saved_network(id \\ "acme") do
     {network, _events} = Network.create(NetworkId.new!(id), "Acme")
@@ -154,7 +154,7 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     :ok =
       AddMember.run(
         %{
-          actor: admin(),
+          actor: Actor.system(),
           network: "acme",
           user_id: "u1",
           actor_id: "ana",
@@ -219,12 +219,11 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
 
   test "NS1 a refused setting leaves the old name: name and settings commit together" do
     saved_network()
-    root = Actor.user("root", ~w(networks.membership.add))
 
     :ok =
       AddMember.run(
         %{
-          actor: root,
+          actor: Actor.system(),
           network: "acme",
           user_id: "u-ana",
           actor_id: "ana",
@@ -291,8 +290,6 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
       )
       |> Map.put(:clock, Tejente.Shared.Clock)
 
-    admin = Actor.user("admin-1", ~w(networks.membership.add))
-
     :ok =
       deps.roles.save(%Tejente.Networks.Roles.Domain.Role{
         network_id: "acme",
@@ -303,7 +300,7 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     :ok =
       AddMember.run(
         %{
-          actor: admin,
+          actor: Actor.system(),
           network: "acme",
           user_id: "u1",
           actor_id: "ana",

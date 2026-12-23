@@ -124,15 +124,6 @@ defmodule TejenteWeb.I18nAdminTest do
       both(instance, "/admin/networks", "Create a network", "Crear una red")
     end
 
-    test "the members of a network for the instance", %{instance: instance} do
-      both(
-        instance,
-        "/admin/networks/estudio/members",
-        "← Networks of the instance",
-        "← Redes de la instancia"
-      )
-    end
-
     test "the AI costs of the instance", %{instance: instance} do
       both(
         instance,
@@ -159,7 +150,6 @@ defmodule TejenteWeb.I18nAdminTest do
           {admin, "/n/estudio/roles/partner"},
           {admin, "/n/estudio/admin/areas/projects"},
           {instance, "/admin/networks"},
-          {instance, "/admin/networks/estudio/members"},
           {instance, "/admin/ai-costs"}
         ]
 

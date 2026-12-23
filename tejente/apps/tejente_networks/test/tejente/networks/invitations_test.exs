@@ -20,7 +20,7 @@ defmodule Tejente.Networks.InvitationsTest do
 
   @instance Actor.user(
               "root",
-              ~w(networks.network.create networks.network.delete networks.membership.add)
+              ~w(networks.network.create networks.network.delete networks.membership.invite_first_admin)
             )
   @ana Actor.user("u-ana", [])
 
@@ -32,7 +32,7 @@ defmodule Tejente.Networks.InvitationsTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "estudio",
           user_id: "u-ana",
           actor_id: "ana",
@@ -154,7 +154,7 @@ defmodule Tejente.Networks.InvitationsTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "estudio",
           user_id: "u-luis",
           actor_id: "luis",
@@ -202,7 +202,7 @@ defmodule Tejente.Networks.InvitationsTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "otra",
           user_id: "u-pepe",
           actor_id: "pepe",
@@ -236,7 +236,7 @@ defmodule Tejente.Networks.InvitationsTest do
     assert {:error, :account_not_eligible} =
              AddMember.run(
                %{
-                 actor: @instance,
+                 actor: Actor.system(),
                  network: "estudio",
                  user_id: "u-staff",
                  actor_id: "staff",

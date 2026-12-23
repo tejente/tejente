@@ -14,7 +14,7 @@ defmodule Tejente.Networks.MembersTest do
   alias Tejente.Networks.Test.{Catalog, Deps}
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @ana Actor.user("u-ana", [])
 
   defp world do
@@ -30,7 +30,7 @@ defmodule Tejente.Networks.MembersTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: user,
             actor_id: actor,
@@ -156,7 +156,7 @@ defmodule Tejente.Networks.MembersTest do
     assert {:error, {:already_exists, _, _}} =
              AddMember.run(
                %{
-                 actor: @instance,
+                 actor: Actor.system(),
                  network: "estudio",
                  user_id: "u-new",
                  actor_id: "luis",
@@ -176,7 +176,7 @@ defmodule Tejente.Networks.MembersTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "estudio",
           user_id: "u-marta",
           actor_id: "marta",

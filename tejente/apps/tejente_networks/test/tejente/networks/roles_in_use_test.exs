@@ -8,7 +8,7 @@ defmodule Tejente.Networks.RolesInUseTest do
   alias Tejente.Networks.Test.Deps
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @ana Actor.user("u-ana", [])
 
   @areas [
@@ -44,7 +44,7 @@ defmodule Tejente.Networks.RolesInUseTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "estudio",
           user_id: "u-ana",
           actor_id: "ana",

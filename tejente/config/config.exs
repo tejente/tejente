@@ -182,7 +182,7 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     "operator" => ~w(ops.outbox.manage),
     # outside every network: manages networks, never reads claims (ADR-031/032)
     "instance_admin" =>
-      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.membership.add accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage accounts.user.create_temporary accounts.user.reset_password accounts.user.reset_password_any)
+      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage)
   },
   # What the web lets an admin of a network put in a custom key of that network with no role that holds it
   # (SS14, ADR-085). Only for capabilities whose use case checks the membership `admin` flag on every call.

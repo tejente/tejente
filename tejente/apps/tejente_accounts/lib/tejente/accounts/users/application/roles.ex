@@ -67,12 +67,12 @@ defmodule Tejente.Accounts.Users.Application.Roles do
   # AK1: what an agent never gets by following its owner: operator tooling, instance administration
   # and account administration. A custom key may still carry some of them one by one.
   @never_full_prefixes ~w(ops. accounts. networks.network.)
-  @never_full ~w(networks.membership.add knowledge.ai_cost.read knowledge.ai_cost.manage)
+  @never_full ~w(networks.membership.invite_first_admin knowledge.ai_cost.read knowledge.ai_cost.manage)
 
   @doc """
   What a `full` key or connection may do (AK1): the owner's **current** effective permissions (roles plus
   implicit capabilities; every delegable permission for `:all`), minus internal permissions and the
-  instance-level ones (`ops.*`, `accounts.*`, `networks.network.*`, `networks.membership.add`, the
+  instance-level ones (`ops.*`, `accounts.*`, `networks.network.*`, `networks.membership.invite_first_admin`, the
   instance AI cost). Resolved at every call, so it shrinks and grows with the owner's roles.
   """
   @spec full_permissions([String.t()]) :: [String.t()]

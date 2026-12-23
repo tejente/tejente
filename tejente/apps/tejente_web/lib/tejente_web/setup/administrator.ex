@@ -4,6 +4,8 @@ defmodule TejenteWeb.Setup.Administrator do
   instance. It goes through the ordinary invitation (create, register, accept), so names, limits and the
   admin log stay in one place; only one can be made (`first_admin`). Nothing is written while a value is
   refused, and an invitation that could not be used is withdrawn.
+
+  `name_first_admin/3` is what `/admin/networks` offers for any network without one (AUTH22).
   """
   use Gettext, backend: TejenteWeb.Gettext
 
@@ -49,7 +51,7 @@ defmodule TejenteWeb.Setup.Administrator do
       |> put(:terms, terms_error(params["terms"]))
 
     with true <- errors == %{} || {:error, errors},
-         {:ok, invitation, token} <- invitation(actor, network, name, email) do
+         {:ok, invitation, token} <- invitation(actor, network, name, email, true) do
       withdrawing(actor, invitation, fn ->
         register_and_join(network, name, email, password, token)
       end)
@@ -59,7 +61,17 @@ defmodule TejenteWeb.Setup.Administrator do
   @doc "\"Someone else\": invites them as administrator and sends the invitation. `params`: `name`, `email`."
   @spec invite(Actor.t(), network(), map()) ::
           {:ok, TejenteWeb.InvitationLink.sent()} | {:error, errors() | :not_needed}
-  def invite(actor, network, params) do
+  def invite(actor, network, params), do: someone_else(actor, network, params, true)
+
+  @doc """
+  AUTH22: invites the first administrator of any network without one, as `invite/3` does but whatever the
+  stage of the onboarding. `:not_needed` when the network has one or an open invitation.
+  """
+  @spec name_first_admin(Actor.t(), network(), map()) ::
+          {:ok, TejenteWeb.InvitationLink.sent()} | {:error, errors() | :not_needed}
+  def name_first_admin(actor, network, params), do: someone_else(actor, network, params, false)
+
+  defp someone_else(actor, network, params, onboarding?) do
     name = text(params["name"])
     email = text(params["email"])
 
@@ -69,12 +81,12 @@ defmodule TejenteWeb.Setup.Administrator do
       |> put(:email, email_error(actor, email, :other))
 
     with true <- errors == %{} || {:error, errors},
-         {:ok, invitation, token} <- invitation(actor, network, name, email) do
-      {:ok, InvitationLink.deliver(invitation, token, network.name)}
+         {:ok, invitation, token} <- invitation(actor, network, name, email, onboarding?) do
+      {:ok, InvitationLink.deliver_as_instance(invitation, token, network.name)}
     end
   end
 
-  defp invitation(actor, network, name, email) do
+  defp invitation(actor, network, name, email, onboarding?) do
     actor_id =
       case Setup.slug(name) do
         "" -> @fallback_id
@@ -89,12 +101,14 @@ defmodule TejenteWeb.Setup.Administrator do
       kind: :person,
       roles: [@role],
       admin: true,
-      first_admin: true
+      first_admin: onboarding?
     }
 
     case CreateInvitation.run(input) do
       {:ok, %{invitation: invitation, token: token}} -> {:ok, invitation, token}
       {:error, :first_admin_not_needed} -> {:error, :not_needed}
+      {:error, taken} when taken in [:actor_taken, :actor_reserved] -> {:error, name_taken()}
+      {:error, _} -> {:error, %{email: gettext("The invitation could not be created.")}}
     end
   end
 
@@ -152,6 +166,9 @@ defmodule TejenteWeb.Setup.Administrator do
       Logger.warning("the name of the first administrator was not saved: #{inspect(reason)}")
     end
   end
+
+  defp name_taken,
+    do: %{name: gettext("That name is already used in this network. Write another one.")}
 
   defp text(value) when is_binary(value), do: String.trim(value)
   defp text(_value), do: ""

@@ -21,7 +21,7 @@ defmodule Tejente.Networks.RoleAssignmentTest do
   alias Tejente.Shared.Actor
 
   @perms ~w(networks.role.manage networks.role.read networks.role.write)
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @ana Actor.user("u-ana", @perms)
   @eva Actor.user("u-eva", @perms)
   @today FixedClock.utc_now()
@@ -38,7 +38,7 @@ defmodule Tejente.Networks.RoleAssignmentTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: user,
             actor_id: actor,

@@ -155,9 +155,6 @@ defmodule TejenteWeb.Router do
         {TejenteWeb.Locale, :default}
       ] do
       live "/admin/networks", AdminNetworksLive
-      live "/admin/networks/:network/members", AdminMembersLive
-      live "/admin/networks/:network/accounts/new", AccountNewLive
-      live "/admin/networks/:network/members/:actor/reset", PasswordResetLive
     end
 
     live_session :instance_costs,

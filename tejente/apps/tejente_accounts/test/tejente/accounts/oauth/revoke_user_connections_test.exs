@@ -65,7 +65,8 @@ defmodule Tejente.Accounts.OAuth.RevokeUserConnectionsTest do
     assert {:error, {:forbidden, "accounts.user.reset_password"}} =
              RevokeUserConnections.run(%{actor: Actor.user(@other, []), user_id: @user}, deps())
 
-    assert {:ok, 0} =
+    # AUTH22: the permission that reset anybody is gone and opens nothing
+    assert {:error, {:forbidden, "accounts.user.reset_password"}} =
              RevokeUserConnections.run(
                %{actor: Actor.user(@other, ["accounts.user.reset_password_any"]), user_id: @user},
                deps()

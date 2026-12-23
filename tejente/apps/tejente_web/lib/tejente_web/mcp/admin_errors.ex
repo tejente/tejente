@@ -107,14 +107,14 @@ defmodule TejenteWeb.Mcp.AdminErrors do
   def render({:forbidden, :user_in_other_networks}),
     do:
       {"user_in_other_networks",
-       "Only whoever administers the instance can reset this person's password: they are also in other " <>
-         "networks."}
+       "You cannot reset this person's password: they are also in other networks. They recover it by " <>
+         "e-mail from the sign-in page; if the installation sends no mail, it has to be configured first."}
 
   def render({:forbidden, :instance_account}),
     do:
       {"instance_account",
-       "That account has a role on the instance: only whoever administers the instance can reset its " <>
-         "password."}
+       "That account has a role on the instance, so you cannot reset its password: its owner recovers it " <>
+         "by e-mail from the sign-in page."}
 
   def render(:own_account),
     do:

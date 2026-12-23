@@ -683,13 +683,11 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   end
 
   describe "the instance admin and the operator" do
-    test "AX2 networks, members, costs and the outbox", %{conn: conn} do
+    test "AX2 networks, costs and the outbox", %{conn: conn} do
       {conn, _} = log_in(conn, ["instance_admin", "operator"])
 
       for path <- [
             "/admin/networks",
-            "/admin/networks/estudio/members",
-            "/admin/networks/estudio/accounts/new",
             "/admin/ai-costs",
             "/outbox"
           ],

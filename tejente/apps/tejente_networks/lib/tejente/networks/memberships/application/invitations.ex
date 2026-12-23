@@ -8,15 +8,17 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
   alias Tejente.Networks.Roles.Domain.Catalog
   alias Tejente.Shared.Authorization
 
-  @add Permissions.fetch!("networks.membership.add")
+  @invite_first_admin Permissions.fetch!("networks.membership.invite_first_admin")
+  @admin_role "role:admin"
   @instance_admin "instance-admin"
 
   @doc "What an invitation made by the instance admin records as its creator."
   def instance_admin, do: @instance_admin
 
   @doc """
-  Who acts on a network's members: its admin, as its actor, or the instance admin, who has no membership
-  and acts as `instance-admin`. `{:ok, network, who}`, or `{:error, {:forbidden, :network_admin}}`.
+  Who may invite in a network: its admin, as its actor, or whoever may name the first administrator
+  (the instance account, AUTH22), which has no membership and acts as `instance-admin`.
+  `{:ok, network, who}`, or `{:error, {:forbidden, :network_admin}}`.
   """
   def inviter(input, deps) do
     case admin_of(input, deps) do
@@ -24,7 +26,7 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
         {:ok, network, caller.actor_id}
 
       {:error, {:forbidden, :network_admin}} = denied ->
-        if Authorization.allowed?(input[:actor], @add),
+        if may_name_first_admin?(input[:actor]),
           do: instance_network(input, deps),
           else: denied
 
@@ -33,6 +35,12 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
     end
   end
 
+  def may_name_first_admin?(actor), do: Authorization.allowed?(actor, @invite_first_admin)
+
+  @doc "Whether `fields` are those of a first administrator: a person, `admin`, with `role:admin` alone."
+  def first_admin?(%{kind: :person, admin: true, roles: [@admin_role]}), do: true
+  def first_admin?(_fields), do: false
+
   defp instance_network(input, deps) do
     with {:ok, id} <- Lifecycle.parse_id(input[:network]),
          {:ok, network} <- Lifecycle.find(deps, id),
@@ -40,6 +48,20 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
       {:ok, network, @instance_admin}
     end
   end
+
+  @doc """
+  Holds, until the transaction ends, the lock under which the first administrator of `network` is named:
+  of two at once only one is made.
+  """
+  def lock_first_admin(deps, network), do: deps.account_lock.lock("first_admin:" <> network)
+
+  @doc "The open administrator invitations of `network`."
+  def open_admin_invitations(deps, network) do
+    now = now(deps)
+    Enum.filter(deps.invitations.list(network), &(&1.admin and Invitation.open?(&1, now)))
+  end
+
+  def has_admin?(deps, network), do: Enum.any?(deps.memberships.list(network), & &1.admin)
 
   @doc """
   The actor id the admin log names `actor` by in `network`: their membership's, `system`, or `instance-admin`.

@@ -9,7 +9,7 @@ defmodule Tejente.Networks.ListMyNetworksTest do
 
   @admin Actor.user(
            "admin-1",
-           ~w(networks.network.create networks.network.suspend networks.network.delete networks.membership.add)
+           ~w(networks.network.create networks.network.suspend networks.network.delete networks.membership.invite_first_admin)
          )
 
   defp network(deps, id, name) do
@@ -22,7 +22,7 @@ defmodule Tejente.Networks.ListMyNetworksTest do
       :ok =
         AddMember.run(
           %{
-            actor: @admin,
+            actor: Actor.system(),
             network: network,
             user_id: user,
             actor_id: actor,

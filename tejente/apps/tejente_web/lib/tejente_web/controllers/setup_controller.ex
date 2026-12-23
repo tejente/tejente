@@ -40,7 +40,7 @@ defmodule TejenteWeb.SetupController do
         |> render(:invited,
           network: network,
           # a crash report must not print the link
-          sent: %{sent | link: Hidden.new(sent.link)},
+          sent: %{sent | link: sent.link && Hidden.new(sent.link)},
           name: String.trim(params["name"]),
           email: Setup.email(conn.assigns.current_actor),
           page_title: gettext("Installation finished")

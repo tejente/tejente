@@ -25,7 +25,7 @@ defmodule Tejente.Networks.RolesTest do
   alias Tejente.NetworksContracts.{RoleCreated, RoleDeleted, RoleUpdated}
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @manage ~w(networks.role.manage networks.role.read)
   @ana Actor.user("u-ana", @manage)
   @luis Actor.user("u-luis", @manage)
@@ -38,7 +38,7 @@ defmodule Tejente.Networks.RolesTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: user,
             actor_id: actor,
@@ -187,7 +187,7 @@ defmodule Tejente.Networks.RolesTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: "u-eva",
             actor_id: "eva",
@@ -391,7 +391,7 @@ defmodule Tejente.Networks.RolesTest do
         &AddMember.run(
           Map.merge(
             %{
-              actor: @instance,
+              actor: Actor.system(),
               network: "estudio",
               user_id: "u-n",
               actor_id: "nuria",

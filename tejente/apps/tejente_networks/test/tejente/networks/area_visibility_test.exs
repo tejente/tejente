@@ -9,7 +9,7 @@ defmodule Tejente.Networks.AreaVisibilityTest do
   alias Tejente.Shared.Actor
 
   @perms ~w(networks.area.manage)
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @ana Actor.user("u-ana", @perms)
   @boss Actor.user("u-boss", @perms)
   @luis Actor.user("u-luis", @perms)
@@ -40,7 +40,7 @@ defmodule Tejente.Networks.AreaVisibilityTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: user,
             actor_id: actor,

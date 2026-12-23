@@ -32,28 +32,39 @@ defmodule TejenteWeb.SetupHTML do
           )}
         </p>
       </div>
-      <%= if @sent.mail == :sent do %>
-        <Cajetin.notice kind={:ok}>
-          ✓ {gettext("We have e-mailed the invitation to %{email}.", email: @sent.email)}
-        </Cajetin.notice>
-      <% else %>
-        <Cajetin.notice>! {not_sent(@sent.mail, @name)}</Cajetin.notice>
-        <div class="cj-field">
-          <span class="cj-label">{gettext("Invitation for %{email}", email: @sent.email)}</span>
-          <div class="cj-copy">
-            <code id="invitation-link">{@sent.link.value}</code>
-            <Cajetin.button
-              id="copy-invitation"
-              type="button"
-              phx-click={JS.dispatch("tejente:copy", to: "#invitation-link")}
-            >
-              {gettext("Copy")}
-            </Cajetin.button>
+      <%= case @sent.mail do %>
+        <% :sent -> %>
+          <Cajetin.notice kind={:ok}>
+            ✓ {gettext("We have e-mailed the invitation to %{email}.", email: @sent.email)}
+          </Cajetin.notice>
+        <% :failed -> %>
+          <%!-- AUTH22: with mail configured the instance never sees the link --%>
+          <Cajetin.notice kind={:error}>
+            ! {gettext(
+              "The e-mail to %{email} could not be sent. In network management, withdraw the invitation and make another.",
+              email: @sent.email
+            )}
+          </Cajetin.notice>
+        <% :unavailable -> %>
+          <Cajetin.notice>
+            ! {gettext("Mail is not configured: send this link to %{name} yourself.", name: @name)}
+          </Cajetin.notice>
+          <div class="cj-field">
+            <span class="cj-label">{gettext("Invitation for %{email}", email: @sent.email)}</span>
+            <div class="cj-copy">
+              <code id="invitation-link">{@sent.link.value}</code>
+              <Cajetin.button
+                id="copy-invitation"
+                type="button"
+                phx-click={JS.dispatch("tejente:copy", to: "#invitation-link")}
+              >
+                {gettext("Copy")}
+              </Cajetin.button>
+            </div>
+            <p class="cj-small">
+              {gettext("It works once and expires in 7 days. It will not be shown again.")}
+            </p>
           </div>
-          <p class="cj-small">
-            {gettext("It works once and expires in 7 days. It will not be shown again.")}
-          </p>
-        </div>
       <% end %>
       <div class="cj-actions">
         <Cajetin.button id="setup-networks" href={~p"/admin/networks"}>
@@ -63,10 +74,4 @@ defmodule TejenteWeb.SetupHTML do
     </Onboarding.shell>
     """
   end
-
-  defp not_sent(:unavailable, name),
-    do: gettext("Mail is not configured: send this link to %{name} yourself.", name: name)
-
-  defp not_sent(:failed, name),
-    do: gettext("The e-mail could not be sent: send this link to %{name} yourself.", name: name)
 end
