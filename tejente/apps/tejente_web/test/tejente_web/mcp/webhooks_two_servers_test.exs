@@ -289,6 +289,71 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     end)
   end
 
+  defp expire(id) do
+    Repo.query!(
+      "UPDATE knowledge.event_subscriptions SET refresh_before = now() - interval '1 second' " <>
+        "WHERE id = $1",
+      [id]
+    )
+  end
+
+  defp holder(id) do
+    %{rows: [[owner]]} =
+      Repo.query!("SELECT owner FROM knowledge.event_subscriptions WHERE id = $1", [id])
+
+    owner
+  end
+
+  # booted with the first start of `id` failing, once that start is over
+  defp boot_failing_first(id) do
+    test = self()
+
+    boot_here(
+      on_start:
+        first_start_of(id, fn _ ->
+          send(test, :failing)
+          raise "the first start fails"
+        end)
+    )
+
+    assert_receive :failing, 10_000
+    eventually(fn -> :sys.get_state(Deliveries).starting == %{} end)
+  end
+
+  # The database holds back, `seconds` each, the statements of `operation` that contain `part`; with `:once`
+  # only the first of them.
+  defp hold_back(operation, part, seconds, times \\ :always) do
+    once = if times == :once, do: "AND nextval('knowledge.test_held') = 1", else: ""
+
+    on_exit(fn ->
+      Repo.query!("DROP TRIGGER IF EXISTS test_hold ON knowledge.event_subscriptions")
+      Repo.query!("DROP FUNCTION IF EXISTS knowledge.test_hold()")
+      Repo.query!("DROP SEQUENCE IF EXISTS knowledge.test_held")
+    end)
+
+    Repo.query!("CREATE SEQUENCE IF NOT EXISTS knowledge.test_held")
+
+    Repo.query!("""
+    CREATE OR REPLACE FUNCTION knowledge.test_hold() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF position($q$#{part}$q$ in current_query()) > 0 #{once} THEN PERFORM pg_sleep(#{seconds}); END IF;
+      RETURN NULL;
+    END $$
+    """)
+
+    Repo.query!("""
+    CREATE TRIGGER test_hold BEFORE #{operation} ON knowledge.event_subscriptions
+    FOR EACH STATEMENT EXECUTE FUNCTION knowledge.test_hold()
+    """)
+  end
+
+  # a round that runs while the test does something else, started a moment before
+  defp crossing_round do
+    round = Task.async(fn -> tick(:here) end)
+    Process.sleep(500)
+    round
+  end
+
   # -- the tests --------------------------------------------------------------------
 
   test "MC26 two servers start with a stored subscription and an event is posted once", w do
@@ -715,6 +780,125 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     subscribe(w, w.one, new, ttl: to_timeout(hour: 1))
 
     assert stored(sub).secret == new
+  end
+
+  test "MC30 a subscribe that crosses the release of its row keeps its delivery", w do
+    key = secret()
+    %{"id" => sub} = subscribe(w, w.one, key)
+    as_stored()
+    boot_failing_first(sub)
+    hold_back("UPDATE", "SET owner = NULL, lease_until = NULL", 2)
+
+    round = crossing_round()
+    subscribe(w, w.one, key)
+    Task.await(round, 60_000)
+
+    # no other round
+    id = publish(w, "Published after the subscribe.")
+    assert {^id, _, _, _} = next_post()
+    assert_quiet()
+    assert delivering(:here) == 1
+    assert holder(sub) == Deliveries.owner()
+  end
+
+  test "MC30 a row with a request under way is not released", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    as_stored()
+    boot_failing_first(sub)
+
+    {:ok, _} = Registry.register(TejenteWeb.Mcp.DeliveryRegistry, {:requesting, sub}, nil)
+    tick(:here)
+    assert holder(sub) == Deliveries.owner()
+
+    Registry.unregister(TejenteWeb.Mcp.DeliveryRegistry, {:requesting, sub})
+    tick(:here)
+    assert holder(sub) == nil
+  end
+
+  test "MC30 a subscribe clears the backoff of its row", w do
+    key = secret()
+    %{"id" => sub} = subscribe(w, w.one, key)
+    as_stored()
+    boot_failing_first(sub)
+
+    subscribe(w, w.one, key)
+    stop_webhook_deliveries()
+    # the next round, which would have skipped it
+    tick(:here)
+
+    assert delivering(:here) == 1
+    id = publish(w, "Delivered again at once.")
+    assert {^id, _, _, _} = next_post()
+  end
+
+  test "MC30 a round does not remove the subscription made again after it read it as expired",
+       w do
+    subs =
+      for n <- 1..2, into: %{} do
+        url = w.url <> "?n=#{n}"
+        {subscribe(w, w.one, secret(), url: url)["id"], url}
+      end
+
+    boot_here([])
+    tick(:here)
+    stop_webhook_deliveries()
+    Enum.each(Map.keys(subs), &expire/1)
+    # the round removes them in the order of their ids
+    [_first, second] = Enum.sort(Map.keys(subs))
+    hold_back("DELETE", "DELETE FROM knowledge.event_subscriptions", 2, :once)
+
+    round = crossing_round()
+    subscribe(w, w.one, secret(), url: subs[second])
+    Task.await(round, 60_000)
+
+    assert {:ok, _} = EventSubscriptions.fetch(second)
+    id = publish(w, "Followed by the new one.")
+    assert {^id, _, _, _} = next_post()
+    assert_quiet()
+  end
+
+  test "MC31 an expired subscription whose row is still held is never started", w do
+    %{"id" => sub} = subscribe(w, w.one, secret())
+    boot_here([])
+    tick(:here)
+    delivered(w, sub, "Received before the expiry.")
+    stop_webhook_deliveries()
+    publish(w, "Pending at the expiry.")
+    expire(sub)
+    hold_back("DELETE", "DELETE FROM knowledge.event_subscriptions", 1)
+
+    tick(:here)
+
+    assert_quiet()
+    assert EventSubscriptions.fetch(sub) == :error
+    assert delivering(:here) == 0
+  end
+
+  test "MC31 a subscription that expires while it waits for its start is not started", w do
+    subs =
+      for n <- 1..2, do: subscribe(w, w.one, secret(), url: w.url <> "?n=#{n}")["id"]
+
+    [first, second] = Enum.sort(subs)
+    as_stored()
+    pending = publish(w, "Pending for both.")
+    held = held_start()
+    boot_here(start_concurrency: 1, on_start: fn id -> if id == first, do: held.(id) end)
+    assert_receive {:held, ^first, starter}, 10_000
+    expire(second)
+    send(starter, :go)
+
+    eventually(fn ->
+      state = :sys.get_state(Deliveries)
+      state.starting == %{} and :queue.is_empty(state.queue)
+    end)
+
+    # posted by the one that is alive, once
+    assert {^pending, _, _, _} = next_post()
+    assert_quiet()
+    assert delivering(:here) == 1
+
+    tick(:here)
+    assert EventSubscriptions.fetch(second) == :error
   end
 
   test "MC27 a request refused for its arguments moves nothing", w do

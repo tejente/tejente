@@ -187,15 +187,21 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
     end
   end
 
-  @doc "Releases those of `ids` that `owner` holds in `network`."
-  @spec release(String.t(), String.t(), [String.t()]) :: :ok
-  def release(network, owner, ids) do
+  @doc """
+  Releases those of `held`, `{id, generation}`, that `owner` still holds as it read them: a row taken or
+  subscribed again since is left alone.
+  """
+  @spec release(String.t(), String.t(), [{String.t(), pos_integer()}]) :: :ok
+  def release(network, owner, held) do
+    {ids, generations} = Enum.unzip(held)
+
     Sql.run(
       """
-      UPDATE knowledge.event_subscriptions SET owner = NULL, lease_until = NULL
-      WHERE network_id = $1 AND owner = $2 AND id = ANY($3)
+      UPDATE knowledge.event_subscriptions AS s SET owner = NULL, lease_until = NULL
+      FROM unnest($3::text[], $4::bigint[]) AS held(id, generation)
+      WHERE s.network_id = $1 AND s.owner = $2 AND s.id = held.id AND s.generation = held.generation
       """,
-      [network, owner, ids]
+      [network, owner, ids, generations]
     )
 
     :ok

@@ -24,7 +24,9 @@ defmodule Tejente.Knowledge.Shared.Application do
       Tejente.Knowledge.Pointers.Domain,
       Tejente.Knowledge.AccessRequests.Domain,
       Tejente.Knowledge.Workflows.Domain,
-      Tejente.KnowledgeContracts
+      Tejente.KnowledgeContracts,
+      # CU36: the line about a stored content that cannot be read (`VaultRead`)
+      Logger
     ],
     exports: :all
 end

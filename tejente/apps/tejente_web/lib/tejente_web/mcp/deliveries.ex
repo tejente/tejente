@@ -160,7 +160,7 @@ defmodule TejenteWeb.Mcp.Deliveries do
   defp attempt(router, asked, session, handle, retries) do
     with {:reply, answer, _} = reply <- requested(router, asked, session.principal, handle) do
       case saved(asked, session.principal, answer) do
-        :ok -> reply
+        :ok -> subscribed(asked.id, reply)
         :stale when retries > 0 -> attempt(router, asked, session, handle, retries - 1)
         _lost -> try_again(session)
       end
@@ -170,6 +170,12 @@ defmodule TejenteWeb.Mcp.Deliveries do
       if retries > 0,
         do: attempt(router, asked, session, handle, retries - 1),
         else: try_again(session)
+  end
+
+  # what failed to start before has nothing to wait for now
+  defp subscribed(id, reply) do
+    GenServer.cast(__MODULE__, {:subscribed, id})
+    reply
   end
 
   defp try_again(session),
@@ -323,6 +329,10 @@ defmodule TejenteWeb.Mcp.Deliveries do
   end
 
   @impl true
+  def handle_cast({:subscribed, id}, state),
+    do: {:noreply, %{state | backoff: Map.delete(state.backoff, id)}}
+
+  @impl true
   def handle_info(:tick, state) do
     Process.send_after(self(), :tick, setting(:renew_ms))
     {:noreply, next_round(state)}
@@ -335,7 +345,7 @@ defmodule TejenteWeb.Mcp.Deliveries do
         do: stop(delivery)
 
     state = watch(%{state | deadline: started_at + setting(:stop_ms)})
-    {:noreply, state |> enqueue(Map.keys(held)) |> pump()}
+    {:noreply, state |> enqueue(alive(held)) |> pump()}
   end
 
   def handle_info({:EXIT, pid, result}, %{round: {pid, _}} = state),
@@ -456,7 +466,7 @@ defmodule TejenteWeb.Mcp.Deliveries do
 
   defp round_over(state, {:done, held, ended}) do
     Enum.each(ended, &stop_local/1)
-    enqueue(state, Map.keys(held))
+    enqueue(state, alive(held))
   end
 
   defp round_over(state, {:failed, what}) do
@@ -467,6 +477,9 @@ defmodule TejenteWeb.Mcp.Deliveries do
   defp round_over(state, _killed), do: state
 
   # -- the starts -------------------------------------------------------------------
+
+  # An expired subscription is never started, only removed.
+  defp alive(held), do: for({id, %{expired: false}} <- held, do: id)
 
   # The rows held and not delivered wait their turn, unless one is being started or just failed.
   defp enqueue(state, ids) do
@@ -580,14 +593,16 @@ defmodule TejenteWeb.Mcp.Deliveries do
     lease_ms = setting(:lease_ms)
     {mine, free} = me |> EventSubscriptions.candidates() |> Enum.split_with(&(&1.owner == me))
 
+    # a subscribe may have arrived since the two lists were read: `idle?` sees it while it runs or once it
+    # has started its delivery, and the generation in the release sees one that takes the row after this
     {given_up, mine} =
       Enum.split_with(
         mine,
-        &(MapSet.member?(skip, &1.id) and not MapSet.member?(delivering, &1.id))
+        &(MapSet.member?(skip, &1.id) and not MapSet.member?(delivering, &1.id) and idle?(&1.id))
       )
 
     for {network, rows} <- Enum.group_by(given_up, & &1.network_id),
-        do: EventSubscriptions.release(network, me, Enum.map(rows, & &1.id))
+        do: EventSubscriptions.release(network, me, Enum.map(rows, &{&1.id, &1.generation}))
 
     rows = Map.new(mine, &{&1.id, &1})
 
@@ -613,29 +628,31 @@ defmodule TejenteWeb.Mcp.Deliveries do
           do: {id, Map.put(by_id[id], :generation, generation)}
 
     held = Map.merge(renewed, claimed)
-    ended = for {id, row} <- held, ended?(id, row, delivering), do: id
+    expired = remove_expired(held, delivering)
+    held = Map.drop(held, expired)
+    ended = for {id, row} <- held, gone_type?(row), do: remove(id, row)
     {:done, Map.drop(held, ended), ended}
   end
 
   # As the restore of one server did: expired ones and those of a type that is gone are removed. An expired
-  # one with a delivery is left to it.
-  defp ended?(id, row, delivering) do
-    cond do
-      row.expired and not MapSet.member?(delivering, id) ->
-        remove(id, row)
-
-      row.name && Event.fetch_type(@router, row.name) == :error ->
-        remove(id, row)
-
-      true ->
-        false
+  # one with a delivery is left to it. Only what is still expired goes, not one subscribed again since it was
+  # read, and no delivery is stopped for it: there was none.
+  defp remove_expired(held, delivering) do
+    for {id, %{expired: true} = row} <- held, not MapSet.member?(delivering, id) do
+      EventSubscriptions.delete(row.network_id, id, :expired)
+      id
     end
   end
+
+  defp gone_type?(%{name: name}),
+    do: name != nil and Event.fetch_type(@router, name) == :error
+
+  defp idle?(id), do: Registry.lookup(@registry, {:requesting, id}) == [] and local(id) == []
 
   defp remove(id, row) do
     lease = %{owner: owner(), generation: row.generation}
     EventSubscriptions.delete(row.network_id, id, {:lease, lease})
-    true
+    id
   end
 
   # -- the orderly stop -------------------------------------------------------------

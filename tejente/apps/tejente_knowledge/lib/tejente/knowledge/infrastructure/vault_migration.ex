@@ -274,8 +274,9 @@ defmodule Tejente.Knowledge.Infrastructure.VaultMigration do
 
   defp held?(scope, ref), do: CustodyEnd.custody_of(deps(scope), scope, ref) == :held
 
+  # Whatever the status: what records a file looks at it under the lock of `Parts`, and the rest only removes.
   defp in_vault_lock(scope, fun),
-    do: EctoUnitOfWork.in_areas(scope, [CustodyEnd.vault_lock()], fn _tx -> fun.() end)
+    do: EctoUnitOfWork.whatever_status(scope, [CustodyEnd.vault_lock()], fn _tx -> fun.() end)
 
   # -- the copy -------------------------------------------------------------------------
 

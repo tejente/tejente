@@ -15,7 +15,7 @@ defmodule TejenteWeb.CustodyPlug do
   import Plug.Conn
 
   alias Tejente.Knowledge.Documents.Application.{CompleteUpload, Deposit, GetDocument}
-  alias Tejente.Knowledge.Shared.Application.Permissions
+  alias Tejente.Knowledge.Shared.Application.{Permissions, VaultRead, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.VaultReadError
   alias Tejente.Networks.Memberships.Application.ResolveMember
   alias Tejente.Shared.Authorization
@@ -100,7 +100,7 @@ defmodule TejenteWeb.CustodyPlug do
            Map.take(claims, [:document_id, :version]),
            claims |> Map.take([:key, :key_id]) |> Map.put(:content, :stream)
          ) do
-      {:ok, got} -> send_stream(conn, got.name, got.stream)
+      {:ok, got} -> send_stream(conn, deps.scope, got.name, got.stream)
       {:error, error} -> error(conn, 404, to_string(error.code), error.message)
     end
   end
@@ -125,8 +125,8 @@ defmodule TejenteWeb.CustodyPlug do
 
   # The first block is opened before the headers go, so a file that cannot be opened is an error and not half a
   # file; a failure after that cuts the response.
-  defp send_stream(conn, name, stream) do
-    case first(stream) do
+  defp send_stream(conn, scope, name, stream) do
+    case first(scope, stream) do
       {:ok, first, rest} ->
         conn = conn |> download_headers(name) |> send_chunked(200)
 
@@ -145,13 +145,15 @@ defmodule TejenteWeb.CustodyPlug do
     end
   end
 
-  defp first(stream) do
+  defp first(scope, stream) do
     case Enumerable.reduce(stream, {:cont, nil}, fn piece, _ -> {:suspend, piece} end) do
       {:suspended, piece, rest} -> {:ok, piece, rest}
       {:done, _} -> {:ok, "", fn _ -> {:done, nil} end}
     end
   rescue
-    VaultReadError -> :error
+    error in VaultReadError ->
+      VaultRead.failed(scope, error)
+      :error
   end
 
   defp pump(conn, rest) do
@@ -208,6 +210,21 @@ defmodule TejenteWeb.CustodyPlug do
     do: {:error, 400, "size_mismatch", "The body is not the #{expected} bytes of this part"}
 
   defp receive_part(conn, deps, claims, n, expected) do
+    # TN12: the network may be deleted while the part is written. Nothing of it stays: looked at before the
+    # answer is sent, or, when the request raises and this connection sends none (a sender that goes away),
+    # as it raises
+    conn = register_before_send(conn, &purged_if_deleted(&1, deps))
+
+    try do
+      open_part(conn, deps, claims, n, expected)
+    catch
+      kind, reason ->
+        _ = VaultStore.purge_if_deleted(deps)
+        :erlang.raise(kind, reason, __STACKTRACE__)
+    end
+  end
+
+  defp open_part(conn, deps, claims, n, expected) do
     vault = deps.vault
     _ = vault.stage_sweep(deps.scope, DateTime.add(DateTime.utc_now(), -stage_seconds()))
 
@@ -216,9 +233,18 @@ defmodule TejenteWeb.CustodyPlug do
         :ok = bind(deps, claims)
         pour(conn, %{vault: vault, number: n, expected: expected}, handle, 0)
 
+      # TN13: deleted since the link was checked
+      {:error, :upload_expired} ->
+        error(conn, 404, "not_found", "The network of this link does not exist")
+
       {:error, reason} ->
         storage_error(conn, reason)
     end
+  end
+
+  defp purged_if_deleted(conn, deps) do
+    _ = VaultStore.purge_if_deleted(deps)
+    conn
   end
 
   # the parts of a new version of a document go with it when it is retired

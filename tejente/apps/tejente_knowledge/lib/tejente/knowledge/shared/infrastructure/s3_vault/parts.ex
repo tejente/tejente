@@ -37,7 +37,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
   Whoever records an object removes its announcement, a row of the queue that nobody else holds under the
   lock of the network, before it touches the rest.
   """
-  alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, Scope}
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoUnitOfWork, Repo, Sql}
   alias Tejente.Knowledge.Shared.Infrastructure.S3Vault.Records
 
@@ -48,13 +48,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
 
   @doc """
   Runs `fun` in one transaction of the network: the caller's unit of work when it is in one, or else one of
-  its own.
+  its own, whatever the status of the network: only for what removes parts, the purge of the vault included.
   """
   @spec atomically(Scope.t(), (-> result)) :: result when result: term()
   def atomically(%Scope{network_id: network} = scope, fun) do
     if Sql.in_unit_of_work?(network),
       do: fun.(),
-      else: EctoUnitOfWork.in_areas(scope, [], fn _tx -> fun.() end)
+      else: EctoUnitOfWork.whatever_status(scope, fn _tx -> fun.() end)
   end
 
   @doc "Takes the lock of the network until the transaction ends (see the lock order above)."
@@ -67,11 +67,30 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
     :ok
   end
 
-  @doc "Says that a part is going to be sent to `object_key`: the upload is being written."
-  @spec announce(Scope.t(), String.t(), String.t(), DateTime.t()) :: :ok
-  def announce(%Scope{network_id: network} = scope, upload, object_key, until) do
-    atomically(scope, fn ->
+  # What writes a part: refused as an upload that is over when the network is deleted (TN13).
+  defp writing(%Scope{network_id: network} = scope, fun) do
+    EctoUnitOfWork.in_areas(scope, [], fn _tx ->
       :ok = lock_network!(network, :shared)
+      fun.()
+    end)
+  rescue
+    error in DomainError ->
+      if error.code == :not_found,
+        do: {:error, :upload_expired},
+        else: reraise(error, __STACKTRACE__)
+  catch
+    # thrown so that the touch is undone too: nothing of a refused part stays
+    :upload_expired -> {:error, :upload_expired}
+  end
+
+  @doc """
+  Says that a part is going to be sent to `object_key`: the upload is being written. Refused when the network
+  is deleted.
+  """
+  @spec announce(Scope.t(), String.t(), String.t(), DateTime.t()) ::
+          :ok | {:error, :upload_expired}
+  def announce(scope, upload, object_key, until) do
+    writing(scope, fn ->
       :ok = touch(scope, upload)
       Records.start_upload(scope, object_key, until)
     end)
@@ -82,14 +101,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
   good: the job took it, or the network was deleted.
   """
   @spec goes_on(Scope.t(), String.t(), String.t(), DateTime.t()) :: boolean()
-  def goes_on(%Scope{network_id: network} = scope, upload, object_key, until) do
-    atomically(scope, fn ->
-      :ok = lock_network!(network, :shared)
+  def goes_on(scope, upload, object_key, until) do
+    writing(scope, fn ->
       :ok = touch(scope, upload)
       Records.upload_goes_on(scope, object_key, nil, until) || throw(:upload_expired)
-    end)
-  catch
-    :upload_expired -> false
+    end) == true
   end
 
   @doc "Says that the upload is being written."
@@ -141,8 +157,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
   """
   @spec commit(Scope.t(), String.t(), pos_integer(), part()) :: :ok | {:error, :upload_expired}
   def commit(%Scope{network_id: network} = scope, upload, number, part) do
-    atomically(scope, fn ->
-      :ok = lock_network!(network, :shared)
+    writing(scope, fn ->
       # first the row of the upload: the sweep skips it while it is locked
       :ok = touch(scope, upload)
 
@@ -151,12 +166,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
       |> Sql.run([network, part.object_key])
       |> case do
         1 -> replace(network, upload, number, part)
-        # thrown so that the touch is undone too: nothing of a refused part stays
         0 -> throw(:upload_expired)
       end
     end)
-  catch
-    :upload_expired -> {:error, :upload_expired}
   end
 
   defp replace(network, upload, number, part) do

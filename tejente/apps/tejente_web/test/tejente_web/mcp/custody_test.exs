@@ -424,6 +424,43 @@ defmodule TejenteWeb.Mcp.CustodyTest do
              call.("muse", "ingest", %{"requestId" => uuid(), "area" => "projects"})
   end
 
+  test "IN23 ingest refuses pre_extracted with extract false or a draft, with no internal error",
+       %{call: call} do
+    line = "Build custody first."
+    claims = [%{"text" => line, "excerpt" => line, "excerptFingerprint" => sha(line)}]
+
+    file = %{
+      "content" => Base.encode64(@plan),
+      "name" => "plan.txt",
+      "mediaType" => "text/plain"
+    }
+
+    for fields <- [%{"extract" => false}, %{"documentState" => "draft"}],
+        source <- [
+          %{"location" => "drive://plan.txt", "file" => file},
+          %{"location" => "drive://plan.txt"}
+        ] do
+      args =
+        Map.merge(
+          %{
+            "requestId" => uuid(),
+            "area" => "projects",
+            "mode" => "pre_extracted",
+            "source" => source,
+            "claims" => claims
+          },
+          fields
+        )
+
+      assert %{error?: false, body: body} = call.("muse", "ingest", args)
+
+      assert %{"status" => "rejected", "violations" => [%{"code" => "pre_extracted_not_kept"}]} =
+               body
+    end
+
+    assert %{body: %{"documents" => []}} = call.("muse", "custody", %{"action" => "list"})
+  end
+
   test "writing needs the write permission and reading the read one", %{call: call} do
     assert %{error?: true, body: %{"error" => %{"message" => message}}} =
              call.("ana", "custody", %{

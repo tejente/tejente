@@ -30,15 +30,15 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | subscribe and list_areas | SU1–6 | 012 | knowledge |
 | explore | EX1–5 | 014, 029, 038 | knowledge |
 | Review queue | RQ1–4 | 025 | knowledge, web |
-| ingest | IN1–8, IN13–18, IN21–22 (IN19–20 under Evidence) | 015, 026, 028, 098, 099, 101 | knowledge, web |
+| ingest | IN1–8, IN13–18, IN21–23 (IN19–20 under Evidence) | 015, 026, 028, 098, 099, 101 | knowledge, web |
 | Embeddings | EM1–2 | 019, 027 | knowledge |
 | Visibility on writes | VI1 | 025 | knowledge |
 | Concurrency | CC1–3 | 017, 023 | knowledge |
 | Stores | ST1–5 | 020, 039 | knowledge |
 | Networks context |  | 031, 032 |  |
-| Tenancy | TN1–11 |  | knowledge, networks, networks_contracts, web |
+| Tenancy | TN1–13 | 119 | knowledge, networks, networks_contracts, web |
 | Identity and access | ID1–4 | 024, 032, 047 | knowledge, networks |
-| MCP server | MC1–29 | 024, 030, 049, 053, 071, 093, 096, 112 | accounts, knowledge, networks, web |
+| MCP server | MC1–31 | 024, 030, 049, 053, 071, 093, 096, 112 | accounts, knowledge, networks, web |
 | External adapters | AD1–13 | 026, 027, 057, 102, 105, 108 | knowledge, web |
 | Event bus | R5–6, BUS1–3 |  | event_bus |
 | Web | R7–8, R10–11 |  | web |
@@ -50,7 +50,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16, WB20–23 | 117 | knowledge, networks, web |
 | Area and member administration | AR1–7, MB1–4, ML1–10, IV1–4, WB17–19, AD1–2 | 035, 036, 115, 116, 118 | knowledge, knowledge_contracts, networks, web |
 | Network administration through MCP | MAN1–13 | 031, 035, 042, 076 | web |
-| Custody | CU1–35 | 043, 091, 092, 094, 105, 111 | knowledge, web |
+| Custody | CU1–36 | 043, 091, 092, 094, 105, 111 | knowledge, web |
 | Member directory | MB5–9 | 044 | web |
 | API key editing | AU9–13 | 045 | accounts, web |
 | Handoff | HO1–16 | 046, 070 | knowledge, web |

@@ -498,7 +498,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.DiskVault do
     header = BlockFile.header()
     size = byte_size(header)
 
-    label = "part #{number}"
+    label = "upload #{upload} part #{number}"
 
     with true <- Regex.match?(@upload, upload),
          {:ok, bytes} when is_binary(bytes) <-

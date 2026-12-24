@@ -3,7 +3,7 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
   # What the use cases of the skill library share (ADR-058): who sees a skill, who may review a version
   # that is not approved, and the shape a skill and its versions are shown in.
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultRead}
   alias Tejente.Knowledge.Shared.Domain.{TargetKind, VaultReadError}
   alias Tejente.Knowledge.Skills.Domain.{AgentProfile, Skill, SkillInstall, SkillVersion}
 
@@ -208,9 +208,14 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
   end
 
   defp kept(d, ref) do
-    d.vault.get(d.scope, ref)
+    with nil <- d.vault.get(d.scope, ref) do
+      VaultRead.missing(d.vault, d.scope, ref)
+      nil
+    end
   rescue
-    VaultReadError -> nil
+    error in VaultReadError ->
+      VaultRead.failed(d.scope, error)
+      nil
   end
 
   defp encoded(pkg, content) do

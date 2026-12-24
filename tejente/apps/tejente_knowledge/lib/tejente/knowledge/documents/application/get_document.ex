@@ -8,7 +8,7 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
   """
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultRead}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, VaultReadError}
 
   # More than this would flood an agent's context.
@@ -97,7 +97,9 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
   defp read(d, version, content) do
     body(open!(d, version), version, content)
   rescue
-    VaultReadError ->
+    error in VaultReadError ->
+      VaultRead.failed(d.scope, error)
+
       Context.fail!(
         :content_unavailable,
         "The stored file cannot be read now: try again in a moment"
@@ -105,8 +107,14 @@ defmodule Tejente.Knowledge.Documents.Application.GetDocument do
   end
 
   defp open!(d, version) do
-    d.vault.open(d.scope, version.vault_ref) ||
-      Context.fail!(:content_unavailable, "The stored file cannot be read")
+    case d.vault.open(d.scope, version.vault_ref) do
+      nil ->
+        VaultRead.missing(d.vault, d.scope, version.vault_ref)
+        Context.fail!(:content_unavailable, "The stored file cannot be read")
+
+      stored ->
+        stored
+    end
   end
 
   # A link is read whole: it is at most 2000 characters and it is what `get` gives instead of bytes.

@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.Shared.Application.VaultStore do
   # the vault still has the content (`exists?/2` asks the database or the local disk, no external call). If it
   # does not, nothing is recorded and it is stored again. A success is never answered for a content that is
   # gone, and whatever fails leaves no record, so repeating the call is enough (ADR-111).
-  alias Tejente.Knowledge.Shared.Application.Context
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
   # the store and one more, should a retirement shred between it and the record
   @attempts 2
@@ -17,10 +17,34 @@ defmodule Tejente.Knowledge.Shared.Application.VaultStore do
 
   @doc "Stores a content that is whole in memory; `vault_unavailable` when the vault cannot keep it."
   def put!(d, content, meta) do
-    case d.vault.put(d.scope, content, meta) do
+    case written(d, fn -> d.vault.put(d.scope, content, meta) end) do
       {:ok, stored} -> stored
       {:error, _} -> unavailable!()
     end
+  end
+
+  @doc """
+  Runs a write to the vault, outside any transaction, and then sees whether the network was deleted meanwhile
+  (TN10): the purge may have passed before the content arrived. Fails with `not_found` when it was, with
+  nothing of the network left in the vault, whatever the write answered or raised.
+  """
+  def written(d, write) do
+    write.()
+  after
+    if purge_if_deleted(d),
+      do: Context.fail!(:not_found, "Network #{d.scope.network_id} not found")
+  end
+
+  @doc """
+  Removes the files of the network when it is deleted, and says whether it is. The delete records `:deleted`
+  before it purges, so a write that does not see it here is one the purge has yet to remove. `:deleted` is
+  final, so nothing of a network that lives is ever removed.
+  """
+  @spec purge_if_deleted(Deps.t()) :: boolean()
+  def purge_if_deleted(d) do
+    deleted? = d.network_status.status(d.scope) == :deleted
+    if deleted?, do: :ok = d.vault.purge(d.scope)
+    deleted?
   end
 
   @spec unavailable!() :: no_return()

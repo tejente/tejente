@@ -11,7 +11,10 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus do
   @doc "The current status; a network Knowledge never heard of is `:active` until told otherwise."
   @callback status(Scope.t()) :: status()
 
-  @doc "Records a new status."
+  @doc """
+  Records a new status. `:deleted` is recorded once every write under way has ended, and from then on none is
+  accepted (TN13).
+  """
   @callback record(Scope.t(), status()) :: :ok
 
   @doc """
