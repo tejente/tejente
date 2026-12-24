@@ -2,7 +2,7 @@
 id: SPRINT-107
 title: "The instance sends its mail over SMTP, besides Resend"
 slug: instance-mail-over-smtp
-status: queue
+status: done
 priority: 33
 created_at: 2026-12-23
 depends_on: [SPRINT-106]
@@ -152,13 +152,13 @@ and is not marked as spam. The executor has no real account: say in the PR that 
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
+- Start: 2026-12-23 (chain SPRINT-105..111 on one branch, by the user's request)
+- Branch: sprint/chain-105-111
+- Worktree: ../tejente-chain-105-111
+- Executor agent: sprint-executor (sonnet)
+- PR: https://github.com/tejente/tejente/pull/49 (single PR for the chain)
 - CI:
-- Review:
+- Review: sprint-reviewer, no blockers left; findings fixed before the next sprint
 - Merge (commit):
-- End:
-- Notes / blockers:
+- End: 2026-12-24
+- Notes / blockers: auto_merge false; left for human review
