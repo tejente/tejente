@@ -67,6 +67,7 @@ defmodule TejenteWeb.AdminHub.CostsTab do
       range: AiCosts.window(%{range: :month}),
       totals: %{
         cost: Decimal.new(0),
+        own_key_cost: Decimal.new(0),
         calls: 0,
         prompt_tokens: 0,
         completion_tokens: 0,
@@ -82,6 +83,9 @@ defmodule TejenteWeb.AdminHub.CostsTab do
       budget: nil
     }
   end
+
+  defp payer("network"), do: gettext("paid by the network")
+  defp payer(_instance), do: gettext("paid by the instance")
 
   defp blank(nil), do: nil
   defp blank(""), do: nil
@@ -182,6 +186,12 @@ defmodule TejenteWeb.AdminHub.CostsTab do
             <span class="cj-metric-value">{Costs.money(@report.totals.cost)}</span>
             <span class="cj-metric-label">{gettext("Spend in the period")}</span>
             <span class="cj-small">{Costs.range_label(@report.range)}</span>
+            <span :if={Costs.own_key?(@report.totals)} id="costs-by-payer" class="cj-small">
+              {gettext("%{own} with the network's key · %{instance} with the instance's",
+                own: Costs.money(@report.totals.own_key_cost),
+                instance: Costs.money(Costs.by_instance(@report.totals))
+              )}
+            </span>
           </div>
         </div>
         <div class="cj-cell">
@@ -268,6 +278,9 @@ defmodule TejenteWeb.AdminHub.CostsTab do
                 )}
               </span>
             </div>
+            <p :if={@report.budget && Costs.own_key?(@report.totals)} class="cj-small">
+              {gettext("The budget counts only what the instance pays.")}
+            </p>
 
             <h3 class="cj-cost-title" style="margin-top: 18px">
               {gettext("By function")}
@@ -368,7 +381,12 @@ defmodule TejenteWeb.AdminHub.CostsTab do
                 <td class="cj-num">
                   {Costs.number(call.prompt_tokens)} / {Costs.number(call.completion_tokens)}
                 </td>
-                <td class="cj-num">{Costs.money(call.cost, 5)}</td>
+                <td class="cj-num">
+                  {Costs.money(call.cost, 5)}
+                  <span :if={Costs.own_key?(@report.totals)} class="cj-label">
+                    <br />{payer(call.key_source)}
+                  </span>
+                </td>
                 <td>
                   <span class={[
                     "cj-mark",

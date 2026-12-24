@@ -1,8 +1,8 @@
 ---
 id: SPRINT-114
-title: "A network may pay its AI with its own OpenRouter key"
+title: A network may pay its AI with its own OpenRouter key
 slug: network-own-openrouter-key
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-24
 depends_on: []
@@ -19,7 +19,7 @@ tags: [ai, networks, settings, security]
 
 ## Objetivo
 
-An administrator of a network can, if they want, store the network's own OpenRouter key on the web, and every AI call of that network is made and paid with it. A network without one works as today, with the key of the instance.
+An administrator of a network can, if they want, store the network's own OpenRouter key on the web, and every AI call of that network is made and paid with it. A network without one works as today, with the key of the instance, unless the instance account demands that it brings its own.
 
 ## Contexto
 
@@ -44,6 +44,7 @@ Requested by Ricardo on 2026-12-24. Case `case_3a817938-ea3f-49e9-b972-7d604d13c
 - **What people read.** A search or a write that fails for this reason says that the AI key of the network does not work and that its administrators can check it in the settings, in the web and in the MCP tools, instead of the generic message of today.
 - **Page** `/n/:network/settings/ai`, a third tile «AI» in the settings grid: whether the network uses its own key (last four characters and date) or the one of the instance; the failure when there is one; the form with «Test and save»; «Stop using it». It says that with its own key the network pays its AI, that searching stops if the key stops working, and that a spending limit is set on the key in OpenRouter.
 - **Metering:** a column `key_source` (`instance` or `network`) in `knowledge.ai_usage_log`, written on every call, `instance` for the rows that exist. The calls of the test are metered in the network as `network`.
+- **Demanded by the instance** (added on 2026-12-24, during the implementation): the instance account can make the own key mandatory for a network, and undo it. While it is missing the network's setup is pending: its AI calls fail before leaving, the list of networks says so, and its administrators see a message on every screen with the way to the page.
 - Texts in English with their Spanish translation; `docs/SPEC.md` and its index, `CONTEXT_MAP.md`, `DECISIONS.md` (the next free ADR) and README.
 
 ### Fuera
@@ -66,6 +67,8 @@ Requested by Ricardo on 2026-12-24. Case `case_3a817938-ea3f-49e9-b972-7d604d13c
 
 - Ricardo, 2026-12-24 (chat): administrators of a network may set its OpenRouter key; it is optional.
 - Ricardo, 2026-12-24, accepting these recommendations: if the key of the network fails the one of the instance is not used, since the instance would pay without knowing; the network sees a clear notice and may remove its key; Ricardo looks at the page before the merge.
+- Ricardo, 2026-12-24 (chat, during the implementation): the instance account has an action on a network to demand its own key; without it the setup is pending and the administrator is told that it is missing for it to work. Both sprints are implemented directly on `feat/onboarding-sign-out`.
+- Settled while implementing, not asked: demanded and missing, only what needs AI stops; the demand does not suspend the network; the message is for the administrators of the network.
 - Part of the design Ricardo approved: only from the web, never through an agent; tested with the real models before saving; never shown again; used also in imports and background work.
 - Settled while planning, not asked: the last four characters are shown so that an administrator knows which key it is; 10 tests per hour; the test includes the judge; the key is read on every call, so a change counts from the next one, also in an import under way; `key_source` is recorded from this sprint so that no spend is left unclassified.
 - The key of an agent (`api_key_id` in the log) and `is_byok` (a provider key inside OpenRouter) are other things: do not reuse those columns or names.
@@ -76,19 +79,20 @@ Requested by Ricardo on 2026-12-24. Case `case_3a817938-ea3f-49e9-b972-7d604d13c
 
 ## Criterios de aceptación
 
-- [ ] An administrator saves, replaces and removes the key; a test that fails saves nothing and keeps what there was — LiveView and use case tests.
-- [ ] A key that is not valid, a management key, one with no credit and one that cannot use a configured model are each refused with their reason — tests with a fake transport.
-- [ ] A member, an administrator of another network, an agent key and the instance account can neither read nor change it — use case and web tests.
-- [ ] Embeddings, language model and judge of a network with its own key send that key; those of another network, and the calls with no network, send the one of the instance — tests that look at the `authorization` header, with two networks at once.
-- [ ] An import and a scheduled run of the network use its key — tests.
-- [ ] With 401, 402, 403 and an unreadable key, no request goes out with the key of the instance — test.
-- [ ] The failure appears on the page and goes away with the next good call; a 429, a 5xx and a timeout do not mark it; the failure of a replaced key does not mark the new one — tests.
-- [ ] A search with the key failing gives the message that names the settings of the network, in web and MCP — tests.
-- [ ] The key is in no answer, HTML, log, event, admin log, export or metering row, and is stored encrypted; the row of one network does not open with the identity of another — tests.
-- [ ] Every metered call has its `key_source`; the existing rows read `instance` — tests.
-- [ ] Deleting the network deletes the row — `DeleteNetwork` test.
-- [ ] No transaction is open while the key is tested — test or reading by the reviewer.
-- [ ] `mcp/no_leak_test.exs` and `MIX_ENV=test mix ddd.check_migrations` pass — real output in the PR.
+- [x] An administrator saves, replaces and removes the key; a test that fails saves nothing and keeps what there was — LiveView and use case tests.
+- [x] A key that is not valid, a management key, one with no credit and one that cannot use a configured model are each refused with their reason — tests with a fake transport.
+- [x] A member, an administrator of another network, an agent key and the instance account can neither read nor change it — use case and web tests.
+- [x] Embeddings, language model and judge of a network with its own key send that key; those of another network, and the calls with no network, send the one of the instance — tests that look at the `authorization` header, with two networks at once.
+- [x] An import and a scheduled run of the network use its key — tests.
+- [x] With 401, 402, 403 and an unreadable key, no request goes out with the key of the instance — test.
+- [x] The failure appears on the page and goes away with the next good call; a 429, a 5xx and a timeout do not mark it; the failure of a replaced key does not mark the new one — tests.
+- [x] A search with the key failing gives the message that names the settings of the network, in web and MCP — tests.
+- [x] The key is in no answer, HTML, log, event, admin log, export or metering row, and is stored encrypted; the row of one network does not open with the identity of another — tests.
+- [x] Every metered call has its `key_source`; the existing rows read `instance` — tests.
+- [x] Deleting the network deletes the row — `DeleteNetwork` test.
+- [x] No transaction is open while the key is tested — test or reading by the reviewer.
+- [x] A network that must bring its own key and has none sends and meters no AI call, appears as pending in the list of the instance and tells its administrators; saving a key ends it; nobody but the instance account changes the demand — tests.
+- [x] `mcp/no_leak_test.exs` and `MIX_ENV=test mix ddd.check_migrations` pass — real output in the PR.
 
 ## Verificación
 
@@ -115,13 +119,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
+- Start: 2026-12-24
+- Branch: feat/onboarding-sign-out, by Ricardo's request, with its other changes
+- Worktree: none, in the main checkout
+- Executor agent: none, implemented in the planning session
 - PR:
 - CI:
 - Review:
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: implemented and tested; the tests that need a local S3 server were not run here. Ricardo still has to try a real key on the page before the merge.

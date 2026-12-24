@@ -5,12 +5,14 @@ defmodule TejenteWeb.AdminNetworksLive do
   administrator of each one (AUTH22): by invitation, whether or not the e-mail has an account, which it may
   withdraw while the network has no administrator. It lives outside `/n/:network` and has no way to a
   network's claims: the admin has no membership (ADR-032). Every action is a use case of `networks` that
-  authorizes the actor itself.
+  authorizes the actor itself. It may also demand that a network pays its AI with its own OpenRouter key (AIK6),
+  and sees whether it has one, never which.
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Memberships.Application.{FirstAdminStatus, WithdrawFirstInvitation}
-  alias TejenteWeb.Cajetin
+  alias Tejente.Networks.Settings.Application.RequireNetworkAiKey
+  alias TejenteWeb.{Cajetin, PubSubRelay}
   alias TejenteWeb.Setup.Administrator
 
   alias Tejente.Networks.Networks.Application.{
@@ -72,6 +74,19 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   def handle_event("resume", %{"id" => id}, socket),
     do: lifecycle(socket, ResumeNetwork, id, gettext("Network resumed."))
+
+  def handle_event("require_key", %{"id" => id}, socket),
+    do:
+      require_key(socket, id, true, gettext("The network must now have its own OpenRouter key."))
+
+  def handle_event("free_key", %{"id" => id}, socket),
+    do:
+      require_key(
+        socket,
+        id,
+        false,
+        gettext("The network may use the OpenRouter key of the instance again.")
+      )
 
   def handle_event("ask_delete", %{"id" => id}, socket),
     do: {:noreply, assign(socket, deleting: id, error: nil, info: nil)}
@@ -172,6 +187,22 @@ defmodule TejenteWeb.AdminNetworksLive do
     end
   end
 
+  defp require_key(socket, id, required, done) do
+    case RequireNetworkAiKey.run(%{actor: actor(socket), id: id, required: required}) do
+      :ok ->
+        # its administrators see the notice at once in the screens they have open
+        PubSubRelay.network_changed(id)
+        {:noreply, socket |> load() |> assign(info: done, error: nil)}
+
+      {:error, error} ->
+        {:noreply,
+         assign(socket,
+           error: gettext("It could not be done: %{reason}", reason: describe(error)),
+           info: nil
+         )}
+    end
+  end
+
   defp actor(socket), do: socket.assigns.current_actor
 
   defp describe({:already_exists, _, id}), do: gettext("“%{id}” already exists.", id: id)
@@ -251,6 +282,9 @@ defmodule TejenteWeb.AdminNetworksLive do
                 <div :if={@first_admins[n.id]} id={"admin-state-#{n.id}"}>
                   <.first_admin network={n.id} state={@first_admins[n.id]} />
                 </div>
+                <div :if={n.status != :deleted} id={"ai-key-#{n.id}"}>
+                  <.ai_key state={n.ai_key} />
+                </div>
               </td>
               <td>
                 <span
@@ -275,6 +309,41 @@ defmodule TejenteWeb.AdminNetworksLive do
                     phx-value-id={n.id}
                   >
                     {gettext("Resume")}
+                  </button>
+                  <button
+                    :if={!n.ai_key.required}
+                    id={"require-key-#{n.id}"}
+                    class="cj-btn cj-btn-quiet"
+                    phx-click="require_key"
+                    phx-value-id={n.id}
+                    data-confirm={
+                      if(!n.ai_key.set,
+                        do:
+                          gettext(
+                            "The AI of “%{network}” stops working until its administrators add their own OpenRouter key. Continue?",
+                            network: n.name
+                          )
+                      )
+                    }
+                  >
+                    {gettext("Require its own AI key")}
+                  </button>
+                  <button
+                    :if={n.ai_key.required}
+                    id={"free-key-#{n.id}"}
+                    class="cj-btn cj-btn-quiet"
+                    phx-click="free_key"
+                    phx-value-id={n.id}
+                    data-confirm={
+                      if(!n.ai_key.set,
+                        do:
+                          gettext("The instance will pay the AI of “%{network}”. Continue?",
+                            network: n.name
+                          )
+                      )
+                    }
+                  >
+                    {gettext("Stop requiring its own AI key")}
                   </button>
                   <button
                     id={"delete-#{n.id}"}
@@ -376,6 +445,32 @@ defmodule TejenteWeb.AdminNetworksLive do
         <Cajetin.button type="submit">{gettext("Create network")}</Cajetin.button>
       </.form>
     </Layouts.instance>
+    """
+  end
+
+  attr :state, :map, required: true
+
+  defp ai_key(%{state: %{required: true, set: false}} = assigns) do
+    ~H"""
+    <span class="cj-mark cj-warn px-2 py-0.5 text-xs">
+      ! {gettext("Setup pending: its own OpenRouter key is missing")}
+    </span>
+    """
+  end
+
+  defp ai_key(%{state: %{set: true}} = assigns) do
+    ~H"""
+    <span>
+      {if @state.required,
+        do: gettext("AI paid with its own key (required)"),
+        else: gettext("AI paid with its own key")}
+    </span>
+    """
+  end
+
+  defp ai_key(assigns) do
+    ~H"""
+    <span>{gettext("AI paid by the instance")}</span>
     """
   end
 

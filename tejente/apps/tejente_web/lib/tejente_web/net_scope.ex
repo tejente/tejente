@@ -5,7 +5,7 @@ defmodule TejenteWeb.NetScope do
   `Deps` of the core, and keeps the screen fresh when the network has something new.
 
   Assigns: `network`, `network_name`, `member` (domain actor), `me` (roles and areas it decides in),
-  `deps`, `admin` (network admin: areas and members), `read_only` (suspended network), `networks` (the user's), `member_name`, `inbox_count`.
+  `deps`, `admin` (network admin: areas and members), `ai_key_alert` (AIK4, AIK6, only for its admins), `read_only` (suspended network), `networks` (the user's), `member_name`, `inbox_count`.
 
   A user who is not a member and a network that does not exist look the same: back to the picker
   with "no encuentras esa red". The instance admin has no membership, so it never gets in.
@@ -20,7 +20,7 @@ defmodule TejenteWeb.NetScope do
   alias Tejente.Networks.Memberships.Application.{ListDirectory, ListMyNetworks, ResolveMember}
   alias Tejente.NetworksContracts.{MemberRemoved, RoleExpired}
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{Auth, Composition, Net, PubSubRelay}
+  alias TejenteWeb.{Auth, Composition, Net, NetworkAiKey, PubSubRelay}
 
   def on_mount(:network, %{"network" => network}, session, socket) do
     case Auth.on_mount(:require_authenticated, %{}, session, socket) do
@@ -53,6 +53,7 @@ defmodule TejenteWeb.NetScope do
         :member_name,
         :inbox_count,
         :read_only,
+        :ai_key_alert,
         :current_path
       ])
 
@@ -104,6 +105,8 @@ defmodule TejenteWeb.NetScope do
         work_count: Net.work_count(deps, member.actor.id, socket.assigns.current_actor)
       )
 
+    socket = assign(socket, ai_key_alert: NetworkAiKey.alert(socket.assigns))
+
     # UX5: the language dropdown comes back to the address being seen
     socket = LiveView.attach_hook(socket, :current_path, :handle_params, &current_path/3)
 
@@ -126,6 +129,7 @@ defmodule TejenteWeb.NetScope do
     do:
       {:cont,
        assign(socket,
+         ai_key_alert: NetworkAiKey.alert(socket.assigns),
          inbox_count:
            Net.inbox_count(socket.assigns.deps, socket.assigns.me, socket.assigns.current_actor),
          work_count:

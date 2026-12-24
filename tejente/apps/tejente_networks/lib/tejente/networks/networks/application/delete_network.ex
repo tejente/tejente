@@ -20,14 +20,15 @@ defmodule Tejente.Networks.Networks.Application.DeleteNetwork do
          do: {:ok, deleted}
   end
 
-  # TN10: what the network configured goes with it (settings and mail, members, invitations, roles); the network row
-  # stays as a tombstone, so the id cannot be created again and the status `deleted` is final.
+  # TN10: what the network configured goes with it (settings, mail and AI key, members, invitations, roles); the
+  # network row stays as a tombstone, so the id cannot be created again and the status `deleted` is final.
   defp purge(deps, network_id) do
     with :ok <- deps.settings.delete(network_id),
          :ok <- deps.memberships.delete_all(network_id),
          :ok <- deps.roles.delete_all(network_id),
          :ok <- deps.invitations.delete_all(network_id),
-         do: deps.mail_settings.delete(network_id)
+         :ok <- deps.mail_settings.delete(network_id),
+         do: deps.ai_keys.delete(network_id)
   end
 
   defp deps, do: Tejente.Shared.Deps.fetch(:tejente_networks, Tejente.Networks.Networks)

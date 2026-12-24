@@ -3991,3 +3991,40 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - The delete waits for the longest transaction open in the network, and new writes of it wait meanwhile. No
   external call runs inside a unit of work, so it is short.
 - A read that saves something (the usage of a search) answers `not_found` when the network is deleted meanwhile.
+
+## ADR-120: A network may pay its AI with its own OpenRouter key, and the instance may demand it
+
+- **Date:** 2026-12-24
+- **Status:** Accepted, SPRINT-114 and SPRINT-115
+- **Context:** One key paid the AI of every network. A network wants to manage its own spend, and whoever runs an
+  instance wants some networks to bring their own key.
+
+### Decision
+
+- **`networks` keeps the key**, as it does with the mail of a network (ADR-118): encrypted with a key derived from
+  `SECRET_KEY_BASE`, changed only on the web by an administrator by membership, and saved only after a test with the
+  configured models. `knowledge` gets it through a function of its configuration, once per call.
+- **No fallback to the key of the instance**, unlike the mail: the instance would pay without knowing. The call
+  fails, whoever made it reads why, and the administrators see a notice until a call works.
+- **The instance may demand it.** The demand is a column of the network, not of the key, so it exists before there
+  is one. Demanded and missing, the calls stop before leaving: nothing is sent, paid or metered. Everything that
+  needs no AI keeps working.
+- **What marks a key as failing** is a 401, 402 or 403, or not being able to read it. OpenRouter also answers 403 to
+  a text it moderates, with `error.metadata.reasons`: that is not the key.
+- **Each call records who paid it** (`key_source`). The budget (ADR-048) warns only about what the instance pays,
+  and the total of the instance leaves out what the networks pay, shown next to it. The instance sees that spend,
+  never the key, its last characters or its failures.
+
+### Alternatives
+
+- Falling back and warning: the warning arrives after the spend.
+- Keeping the key in `knowledge`: the settings of a network and who administers it are in `networks`.
+- Suspending a network with no key: it would also stop reading and writing what needs no AI.
+
+### Consequences
+
+- With the key failing, searching stops in that network until it is fixed or removed.
+- One more read of the database per AI call, outside the transactions of the use cases.
+- Changing `SECRET_KEY_BASE` makes the stored keys unreadable: they are asked again.
+- The migrations only add. Going back to the version before this one makes **every network use the key of the
+  instance again**, also those that must bring their own, and its calls are recorded as paid by the instance.

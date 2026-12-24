@@ -51,6 +51,7 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
       settings: SettingsRepo,
       mail_settings:
         Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsRepository,
+      ai_keys: Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiKeyRepository,
       admin_log: Tejente.Networks.AdminLog.Infrastructure.Persistence.EctoAdminLog,
       roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
       event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,

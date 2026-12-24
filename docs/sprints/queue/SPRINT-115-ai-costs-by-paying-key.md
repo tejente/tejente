@@ -65,13 +65,13 @@ Requested by Ricardo on 2026-12-24. Case `case_3a817938-ea3f-49e9-b972-7d604d13c
 
 ## Criterios de aceptación
 
-- [ ] With spend of both keys in one month, the budget and its state count only the one of the instance, in both screens — repository contract and LiveView tests.
-- [ ] A network that spends only with its own key never goes over its budget — test.
-- [ ] The split of the network screen adds up to its total, and does not appear without spend of its own key — LiveView tests.
-- [ ] The instance screen separates both amounts per network and in the total, and the CSV has the new column at the end with the others unchanged — tests.
-- [ ] The instance screen shows neither the last characters of a key nor its failures — test.
-- [ ] A network sees only its own rows — the existing isolation tests pass with the new queries.
-- [ ] A network without its own key sees the same amounts as before — the existing tests of both screens pass.
+- [x] With spend of both keys in one month, the budget and its state count only the one of the instance, in both screens — repository contract and LiveView tests.
+- [x] A network that spends only with its own key never goes over its budget — test.
+- [x] The split of the network screen adds up to its total, and does not appear without spend of its own key — LiveView tests.
+- [x] The instance screen separates both amounts per network and in the total, and the CSV has the new column at the end with the others unchanged — tests.
+- [x] The instance screen shows neither the last characters of a key nor its failures — test.
+- [x] A network sees only its own rows — the existing isolation tests pass with the new queries.
+- [x] A network without its own key sees the same amounts as before — the existing tests of both screens pass.
 
 ## Verificación
 
@@ -94,13 +94,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
+- Start: 2026-12-24
+- Branch: feat/onboarding-sign-out, by Ricardo's request, with its other changes
+- Worktree: none, in the main checkout
+- Executor agent: none, implemented in the planning session
 - PR:
 - CI:
 - Review:
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: implemented together with SPRINT-114, do not execute it again; it stays in queue/ only because one sprint runs at a time, and moves with the pull request.

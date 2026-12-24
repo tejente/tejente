@@ -137,6 +137,14 @@ Only public servers on the ports 465, 587 or 2525 are taken, unless the server s
 `SECRET_KEY_BASE`: **changing it makes them unreadable** and each network has to write its own again. Whoever runs a
 mail server can read what goes through it, the links of the invitations included.
 
+**The AI key of a network.** The administrator of a network may write its own OpenRouter key under **Settings > AI**
+of the network: it is tested before it is saved, and from then on that network pays its AI with it. Set a spending
+limit on the key in OpenRouter. If the key stops working the one of the instance is **not** used: searching stops in
+that network until its administrator fixes or removes it. The instance account may demand it, network by network, in
+**Networks > Require its own AI key**; until the network has one, its AI does not work and its administrators see
+what is missing. **AI costs** shows what each network pays apart, and the budgets count only what the instance pays.
+The key is encrypted like the passwords above, and is also lost when `SECRET_KEY_BASE` changes.
+
 ### Four limits
 
 - Without mail, whoever sees the link of the first administrator could join with it.

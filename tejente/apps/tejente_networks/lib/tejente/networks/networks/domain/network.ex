@@ -5,7 +5,8 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   no-op without events.
 
   It also keeps when its onboarding ended (ON19), `nil` while it has not. Only
-  `NetworkRepository.end_onboarding/2` writes it, so that the first date stays.
+  `NetworkRepository.end_onboarding/2` writes it, so that the first date stays. And whether the instance demands
+  that it pays its AI with a key of its own (AIK6), which only `NetworkRepository.require_ai_key/2` writes.
   """
   alias Tejente.Networks.Networks.Domain.NetworkId
 
@@ -18,14 +19,15 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   }
 
   @enforce_keys [:id, :name, :status]
-  defstruct [:id, :name, :status, :onboarding_ended_at]
+  defstruct [:id, :name, :status, :onboarding_ended_at, own_ai_key_required: false]
 
   @type status :: :active | :suspended | :deleted
   @type t :: %__MODULE__{
           id: NetworkId.t(),
           name: String.t(),
           status: status(),
-          onboarding_ended_at: DateTime.t() | nil
+          onboarding_ended_at: DateTime.t() | nil,
+          own_ai_key_required: boolean()
         }
   @type result :: {:ok, {t(), [struct()]}} | {:error, {:network_deleted, String.t()}}
 
@@ -85,12 +87,17 @@ defmodule Tejente.Networks.Networks.Domain.Network do
         id: NetworkId.new!(id),
         name: name,
         status: String.to_existing_atom(status),
-        onboarding_ended_at: Map.get(primitives, :onboarding_ended_at)
+        onboarding_ended_at: Map.get(primitives, :onboarding_ended_at),
+        own_ai_key_required: Map.get(primitives, :own_ai_key_required, false)
       }
 
   @spec to_primitives(t()) :: map()
   def to_primitives(%__MODULE__{} = n),
-    do: Map.put(summary(n), :onboarding_ended_at, n.onboarding_ended_at)
+    do:
+      Map.merge(
+        summary(n),
+        Map.take(n, [:onboarding_ended_at, :own_ai_key_required])
+      )
 
   @doc "What the use cases answer about a network."
   @spec summary(t()) :: %{id: String.t(), name: String.t(), status: String.t()}

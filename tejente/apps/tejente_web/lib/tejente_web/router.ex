@@ -137,6 +137,7 @@ defmodule TejenteWeb.Router do
       live "/n/:network/settings", NetworkConfigLive
       live "/n/:network/settings/network", NetworkSettingsLive
       live "/n/:network/settings/email", NetworkMailLive
+      live "/n/:network/settings/ai", NetworkAiKeyLive
       live "/n/:network/members/new-account", AccountNewLive
       live "/n/:network/members/:actor/reset", PasswordResetLive
     end

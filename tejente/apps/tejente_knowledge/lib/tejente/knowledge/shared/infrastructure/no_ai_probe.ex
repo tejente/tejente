@@ -4,4 +4,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.NoAiProbe do
 
   @impl true
   def probe(_model), do: :disabled
+
+  @impl true
+  def check_key(_scope, _secret, _models), do: {:error, {:key, :disabled}}
 end

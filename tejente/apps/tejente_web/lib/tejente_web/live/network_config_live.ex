@@ -1,5 +1,5 @@
 defmodule TejenteWeb.NetworkConfigLive do
-  @moduledoc "The settings of a network for its administrators (ML6): a second grid, General and E-mail."
+  @moduledoc "The settings of a network for its administrators (ML6): a second grid, General, E-mail and AI."
   use TejenteWeb, :live_view
 
   import TejenteWeb.MenuTiles
@@ -31,8 +31,19 @@ defmodule TejenteWeb.NetworkConfigLive do
           label={gettext("E-mail")}
           text={gettext("The mail the network sends with")}
         />
+        <.tile
+          id="ai"
+          path={~p"/n/#{@network}/settings/ai"}
+          label={gettext("AI")}
+          text={gettext("The OpenRouter key its AI is paid with")}
+          note={ai_note(@ai_key_alert)}
+        />
       </div>
     </Layouts.net>
     """
   end
+
+  defp ai_note(:missing), do: {:warn, gettext("Key missing")}
+  defp ai_note(:failing), do: {:bad, gettext("The key does not work")}
+  defp ai_note(nil), do: nil
 end

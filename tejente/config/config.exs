@@ -68,6 +68,10 @@ config :tejente_knowledge,
 config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
   key: Base.encode64(binary_part(String.duplicate("dev-mail-key-", 3), 0, 32))
 
+# Encrypts the OpenRouter keys of the networks at rest (AIK1; 32 bytes, base64); replaced in production.
+config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
+  key: Base.encode64(binary_part(String.duplicate("dev-ai-key-", 3), 0, 32))
+
 # `hnsw.iterative_scan`: keep reading the HNSW index until enough rows pass the area, kind and
 # network filters (pgvector >= 0.8), so a filtered search never comes back short (ADR-031).
 config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.Repo,
@@ -155,6 +159,8 @@ config :tejente_networks, Tejente.Networks.Networks,
   settings: Tejente.Networks.Settings.Infrastructure.Persistence.EctoSettingsRepository,
   mail_settings: Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsRepository,
   mail_cipher: Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
+  ai_keys: Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiKeyRepository,
+  ai_key_cipher: Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
   roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
   event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,
   transaction: Tejente.Networks.Shared.Infrastructure.Transaction
@@ -189,7 +195,7 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     "operator" => ~w(ops.outbox.manage),
     # outside every network: manages networks, never reads claims (ADR-031/032)
     "instance_admin" =>
-      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage ops.mail.read)
+      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.network.require_ai_key networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage ops.mail.read)
   },
   # What the web lets an admin of a network put in a custom key of that network with no role that holds it
   # (SS14, ADR-085). Only for capabilities whose use case checks the membership `admin` flag on every call.

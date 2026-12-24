@@ -226,7 +226,10 @@ if config_env() == :prod do
     llm_model: settings.open_router.llm_model,
     judge_model: settings.open_router.judge_model,
     zero_retention: settings.open_router.zero_retention,
-    usage_log: Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog
+    usage_log: Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog,
+    # AIK3, AIK4: a network may pay with its own key, or have to
+    network_key: {TejenteWeb.NetworkAiKey, :load},
+    network_key_result: {TejenteWeb.NetworkAiKey, :record}
 
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.DiskVault,
     dir: settings.vault.dir,
@@ -368,6 +371,10 @@ if config_env() == :prod do
   # ML5: derived, so there is one secret to manage; changing SECRET_KEY_BASE makes the stored ones unreadable
   config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
     key: Base.encode64(:crypto.hash(:sha256, secret_key_base <> "network-mail"))
+
+  # AIK1: derived as the one above, and apart from it
+  config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
+    key: Base.encode64(:crypto.hash(:sha256, secret_key_base <> "network-ai-key"))
 
   # derived, so there is one secret to manage; set MCP_SECRET_KEY_BASE to rotate it apart
   config :tejente_web,

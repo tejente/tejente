@@ -3386,6 +3386,7 @@ msgstr ""
 msgid "Nothing pending."
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -3752,6 +3753,7 @@ msgstr ""
 msgid "Remove this link"
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
@@ -6134,6 +6136,7 @@ msgstr ""
 msgid "It could not be done: %{reason}"
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
@@ -6599,12 +6602,14 @@ msgstr ""
 
 #: lib/tejente_web/live/admin_hub/roles_tab.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "The network is suspended: read only."
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
@@ -6797,6 +6802,7 @@ msgid "Whoever administers the instance suspends, exports or deletes the network
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/roles_tab.ex
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/role_live.ex
@@ -11162,11 +11168,7 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-#: lib/tejente_web/live/menu_live.ex
-#, elixir-autogen, elixir-format
-msgid "General and e-mail of the network"
-msgstr ""
-
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "It failed for another reason."
@@ -11182,6 +11184,7 @@ msgstr ""
 msgid "Messages go out by the mail of the instance."
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Nothing has been saved. %{reason}"
@@ -11207,6 +11210,7 @@ msgstr ""
 msgid "TLS from the start"
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Test and save"
@@ -11272,6 +11276,7 @@ msgstr ""
 msgid "The server is not valid: only its name, with no scheme or port."
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "The stored password or key cannot be read any more: write it again."
@@ -11312,6 +11317,7 @@ msgstr ""
 msgid "This network uses the mail of the instance"
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Too many tests: at most 10 an hour in a network. Wait %{count} minute."
@@ -11339,6 +11345,7 @@ msgstr ""
 msgid "Write the password: it is asked again when the server, the port or the user changes."
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "← Settings"
@@ -11370,4 +11377,306 @@ msgstr ""
 #: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Claude and ChatGPT connect with your e-mail, and you belong to several networks: that needs the mail of the installation, which is not set up."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid by the instance"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid with its own key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid with its own key (required)"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Before saving, the key is tested with a minimal call to each model."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "If the key stops working or runs out of credit, the AI of the network stops: the instance does not pay in its place."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "If you stop using the key, the instance pays again."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is a management key, which cannot use models. Create a normal API key in OpenRouter."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is stored encrypted and is not shown again."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Key ending in %{last4}, saved on %{date}."
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Key missing"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "New OpenRouter key"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter accepted the key: saved. The next AI calls are paid with it."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter does not answer now. Try again later."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter is limiting the requests now. Try again later."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter key"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter refuses to use the key: it may have reached its spending limit or lack permission."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter rejects the key. Check that it is whole and has not been deleted."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Require its own AI key"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Set the key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Setup pending: its own OpenRouter key is missing"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop requiring its own AI key"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Testing…"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "That is not an OpenRouter key. Copy it whole, with no spaces inside."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The AI of the network is stopped until it is fixed."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The AI of “%{network}” stops working until its administrators add their own OpenRouter key. Continue?"
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "The OpenRouter key its AI is paid with"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The OpenRouter key of the network does not work, so its AI is stopped."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The OpenRouter key that pays searching, writing and importing in this network. With its own, the network manages its AI spending."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The account or the key has no credit left in OpenRouter."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The administrator of the instance asks this network to have its own key: without it, its AI does not work."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The instance will pay the AI of “%{network}”. Continue?"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key cannot use the %{model} of this installation. Check the privacy settings and the allowed models of your OpenRouter account."
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key does not work"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key is deleted and the instance pays the AI again. Remove it?"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key of this network"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The network is not fully set up: it needs its own OpenRouter key, and until it has one its AI does not work."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network may use the OpenRouter key of the instance again."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network must now have its own OpenRouter key."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "This installation does not use OpenRouter, so a key has no use here."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "To limit the spending, set a limit on the key in OpenRouter:"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without a key of its own the AI of this network stops working. Remove it?"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "answer checking model"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "language model"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "model"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "search model"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "setup pending: the key of the network is missing"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the instance pays the AI of this network"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the key of the network does not work"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the network pays its AI with its own key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_ai_costs_live.ex
+#: lib/tejente_web/live/admin_hub/costs_tab.ex
+#, elixir-autogen, elixir-format
+msgid "%{own} with the network's key · %{instance} with the instance's"
+msgstr ""
+
+#: lib/tejente_web/live/admin_ai_costs_live.ex
+#, elixir-autogen, elixir-format
+msgid "+ %{own} with its own key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_ai_costs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Apart, %{own} paid by networks with their own key"
+msgstr ""
+
+#: lib/tejente_web/costs.ex
+#, elixir-autogen, elixir-format
+msgid "Settings · test of the network's key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/costs_tab.ex
+#, elixir-autogen, elixir-format
+msgid "The budget counts only what the instance pays."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/costs_tab.ex
+#, elixir-autogen, elixir-format
+msgid "paid by the instance"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/costs_tab.ex
+#, elixir-autogen, elixir-format
+msgid "paid by the network"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "General, e-mail and AI of the network"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop using the key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_ai_costs_live.ex
+#, elixir-autogen, elixir-format
+msgid "per call, whoever pays it"
 msgstr ""

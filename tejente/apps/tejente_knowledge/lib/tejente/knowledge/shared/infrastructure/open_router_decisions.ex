@@ -30,16 +30,26 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouterDecisions do
 
   @impl true
   def judge(scope, question, claim) do
-    payload = %{
-      model: model(scope),
-      state: state(claim),
-      questions: %{@key => %{type: "noul", instructions: @rules <> "\n\nQuestion: " <> question}}
-    }
+    payload = payload(model(scope), question, claim)
 
     with {:ok, json} <-
            OpenRouter.post(scope, "/decisions", payload, @timeout, operation: "judge_answer"),
          do: verdict(json, payload.model)
   end
+
+  @doc "What is sent to judge one claim."
+  @spec payload(String.t(), String.t(), map()) :: map()
+  def payload(model, question, claim) do
+    %{
+      model: model,
+      state: state(claim),
+      questions: %{@key => %{type: "noul", instructions: @rules <> "\n\nQuestion: " <> question}}
+    }
+  end
+
+  @doc "Whether an answer is one that `judge/3` would accept."
+  @spec usable?(map()) :: boolean()
+  def usable?(json), do: match?({:ok, _}, verdict(json, ""))
 
   defp state(%{text: text, scope: scope}) when is_map(scope) and map_size(scope) > 0,
     do: text <> "\n\nScope: " <> JSON.encode!(scope)

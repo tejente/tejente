@@ -162,7 +162,7 @@ defmodule TejenteWeb.AdminAiCostsLive do
   defp rows(networks, report) do
     spent = Map.new(report.networks, &{&1.network_id, &1})
     budgets = Map.new(report.budgets, &{&1.network_id, &1})
-    total = report.totals.cost
+    total = Costs.by_instance(report.totals)
 
     rows =
       for network <- networks, network.status != :deleted do
@@ -187,7 +187,7 @@ defmodule TejenteWeb.AdminAiCostsLive do
           [row(nil, gettext("Instance (no network)"), :instance, 0, spent, budgets, total)]
       end
 
-    Enum.sort_by(rows ++ orphans, & &1.spend.cost, :desc) ++ instance
+    Enum.sort_by(rows ++ orphans, & &1.spend.cost, {:desc, Decimal}) ++ instance
   end
 
   defp row(id, name, status, members, spent, budgets, total) do
@@ -201,7 +201,7 @@ defmodule TejenteWeb.AdminAiCostsLive do
       members: members,
       spend: spend,
       budget: budget,
-      share: share(spend.cost, total),
+      share: share(Costs.by_instance(spend), total),
       deleted?: status == :deleted
     }
   end
@@ -209,6 +209,7 @@ defmodule TejenteWeb.AdminAiCostsLive do
   defp empty_spend do
     %{
       cost: Decimal.new(0),
+      own_key_cost: Decimal.new(0),
       calls: 0,
       prompt_tokens: 0,
       completion_tokens: 0,
@@ -254,6 +255,7 @@ defmodule TejenteWeb.AdminAiCostsLive do
       range: AiCosts.window(%{range: :month}),
       totals: %{
         cost: Decimal.new(0),
+        own_key_cost: Decimal.new(0),
         calls: 0,
         prompt_tokens: 0,
         completion_tokens: 0,
@@ -369,9 +371,16 @@ defmodule TejenteWeb.AdminAiCostsLive do
       <div class="cj-strip" style="border: 2px solid var(--cj-ink); background: #fff">
         <div class="cj-cell">
           <div class="cj-metric">
-            <span class="cj-metric-value">{Costs.money(@report.totals.cost)}</span>
+            <span id="instance-spend" class="cj-metric-value">
+              {Costs.money(Costs.by_instance(@report.totals))}
+            </span>
             <span class="cj-metric-label">{gettext("Spend in the period")}</span>
             <span class="cj-small">{Costs.range_label(@report.range)}</span>
+            <span :if={Costs.own_key?(@report.totals)} id="own-keys-spend" class="cj-small">
+              {gettext("Apart, %{own} paid by networks with their own key",
+                own: Costs.money(@report.totals.own_key_cost)
+              )}
+            </span>
           </div>
         </div>
         <div class="cj-cell">
@@ -404,7 +413,11 @@ defmodule TejenteWeb.AdminAiCostsLive do
           <div class="cj-metric">
             <span class="cj-metric-value">{Costs.money(average(@report.totals), 4)}</span>
             <span class="cj-metric-label">{gettext("Average cost")}</span>
-            <span class="cj-small">{gettext("per call")}</span>
+            <span class="cj-small">
+              {if Costs.own_key?(@report.totals),
+                do: gettext("per call, whoever pays it"),
+                else: gettext("per call")}
+            </span>
           </div>
         </div>
       </div>
@@ -438,7 +451,14 @@ defmodule TejenteWeb.AdminAiCostsLive do
                     <% end %>
                   </span>
                 </td>
-                <td class="cj-num"><strong>{Costs.money(row.spend.cost)}</strong></td>
+                <td class="cj-num">
+                  <strong>{Costs.money(Costs.by_instance(row.spend))}</strong>
+                  <span :if={Costs.own_key?(row.spend)} class="cj-label">
+                    <br />{gettext("+ %{own} with its own key",
+                      own: Costs.money(row.spend.own_key_cost)
+                    )}
+                  </span>
+                </td>
                 <td class="cj-num cj-col-secondary">{Costs.percent(row.share)}</td>
                 <td class="cj-num">{Costs.number(row.spend.calls)}</td>
                 <td class="cj-num cj-col-secondary">
@@ -580,6 +600,12 @@ defmodule TejenteWeb.AdminAiCostsLive do
             <h2>{@detail_name}</h2>
             <span class="cj-small">
               {Costs.range_label(@detail.range)} · {Costs.calls(@detail.totals.calls)}
+              <span :if={Costs.own_key?(@detail.totals)}>
+                · {gettext("%{own} with the network's key · %{instance} with the instance's",
+                  own: Costs.money(@detail.totals.own_key_cost),
+                  instance: Costs.money(Costs.by_instance(@detail.totals))
+                )}
+              </span>
             </span>
           </div>
           <span class="cj-small">{gettext("Detail of the selected network")}</span>

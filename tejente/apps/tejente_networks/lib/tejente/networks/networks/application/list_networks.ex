@@ -1,7 +1,7 @@
 defmodule Tejente.Networks.Networks.Application.ListNetworks do
   @moduledoc """
   WB14: the instance admin lists every network with its status and how many members it has (the admin
-  screen). Deleted networks stay listed as tombstones. Never claims, never member names.
+  screen), and whether it has and must have an OpenRouter key of its own (AIK6). Deleted networks stay listed as tombstones. Never claims, never member names.
   """
   use Tejente.Shared.UseCase
 
@@ -13,13 +13,16 @@ defmodule Tejente.Networks.Networks.Application.ListNetworks do
   @impl true
   def run(input, deps \\ deps()) do
     with :ok <- Authorization.authorize(input[:actor], @permission) do
+      with_key = MapSet.new(deps.ai_keys.networks())
+
       {:ok,
        for n <- deps.repository.list() do
          %{
            id: n.id.value,
            name: n.name,
            status: n.status,
-           members: length(deps.memberships.list(n.id.value))
+           members: length(deps.memberships.list(n.id.value)),
+           ai_key: %{required: n.own_ai_key_required, set: n.id.value in with_key}
          }
        end}
     end

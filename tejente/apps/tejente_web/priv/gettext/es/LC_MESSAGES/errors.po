@@ -371,6 +371,7 @@ msgstr "«%{id}» perteneció a alguien que se fue de la red y no se puede reuti
 msgid "“%{id}” is already in use in this network. Choose another name."
 msgstr "«%{id}» ya está en uso en esta red. Elige otro nombre."
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/net_scope.ex
 #, elixir-autogen, elixir-format
@@ -478,3 +479,13 @@ msgstr "El servidor está leyendo otros documentos: envíalo de nuevo en un mome
 #, elixir-autogen, elixir-format
 msgid "This server cannot read this kind of file now."
 msgstr "Este servidor no puede leer ahora este tipo de archivo."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The network is not fully set up: it needs its own OpenRouter key for its AI to work. Its administrators can add it in Settings, AI."
+msgstr "La configuración de la red está sin terminar: necesita su propia clave de OpenRouter para que funcione su IA. Sus administradores pueden ponerla en Configuraciones, IA."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The network's own OpenRouter key does not work, so its AI is stopped. Its administrators can check it in Settings, AI."
+msgstr "La clave de OpenRouter de la red no funciona, así que su IA está parada. Sus administradores pueden revisarla en Configuraciones, IA."

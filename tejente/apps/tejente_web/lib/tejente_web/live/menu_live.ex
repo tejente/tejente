@@ -237,7 +237,7 @@ defmodule TejenteWeb.MenuLive do
             id="settings"
             path={~p"/n/#{@network}/settings"}
             label={pgettext("network menu", "Settings")}
-            text={gettext("General and e-mail of the network")}
+            text={gettext("General, e-mail and AI of the network")}
           />
         </div>
       </section>

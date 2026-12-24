@@ -203,6 +203,16 @@ defmodule TejenteWeb.Net do
       forbidden: dgettext("errors", "You are not allowed to do that."),
       not_found: dgettext("errors", "Not found."),
       network_suspended: dgettext("errors", "The network is suspended: it can only be read."),
+      network_ai_key:
+        dgettext(
+          "errors",
+          "The network's own OpenRouter key does not work, so its AI is stopped. Its administrators can check it in Settings, AI."
+        ),
+      network_ai_key_missing:
+        dgettext(
+          "errors",
+          "The network is not fully set up: it needs its own OpenRouter key for its AI to work. Its administrators can add it in Settings, AI."
+        ),
       duplicate_request: dgettext("errors", "That action had already been sent."),
       invalid_transition:
         dgettext("errors", "That can no longer be done: someone changed it before."),

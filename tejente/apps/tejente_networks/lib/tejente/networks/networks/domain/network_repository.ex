@@ -6,6 +6,8 @@ defmodule Tejente.Networks.Networks.Domain.NetworkRepository do
   @callback save(Network.t()) :: :ok | {:error, term()}
   @doc "Records when the onboarding of the network ended (ON19), only if it has not yet."
   @callback end_onboarding(NetworkId.t(), DateTime.t()) :: :ok
+  @doc "Records whether the network must have an OpenRouter key of its own (AIK6)."
+  @callback require_ai_key(NetworkId.t(), boolean()) :: :ok
   @callback search(NetworkId.t()) :: Network.t() | nil
   @doc """
   As `search/1`, holding the row until the transaction ends: a suspension or a deletion of the network waits,
