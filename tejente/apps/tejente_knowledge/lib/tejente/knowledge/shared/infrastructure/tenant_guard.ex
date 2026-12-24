@@ -17,11 +17,27 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.TenantGuard do
              guide_examples usage_log question_cache edges vector_index lexical_index
              notice_outbox network_status event_subscriptions documents handoffs
              ai_usage_log ai_budgets document_fragments claim_fragments work_items skills skill_versions skill_installs skill_refusals pointers pointer_revisions pointer_links answer_verdicts entities entity_types entity_links entity_names entity_tombstones access_requests access_grants pending_trays pending_items pending_changes workflows workflow_versions cases vault_files vault_deletions vault_uploads vault_parts vault_shredded upload_claims secrets secret_pins secret_audit secret_requests)
+  # The projection of the status stays: a deleted network must keep answering `:not_found`. The queue of
+  # objects to remove from S3 stays until the job removes them.
+  @kept ["network_status", "vault_deletions"]
+  @sql_insert ~r/\bINSERT INTO knowledge\.(\w+)/
   @sql_table ~r/knowledge\.(#{Enum.join(@tables, "|")})\b/
 
   @doc "The tables whose rows belong to a network."
   @spec tables() :: [String.t()]
   def tables, do: @tables
+
+  @doc "The tables a network that is deleted leaves empty (TN10, TN13): all but its status and the queue of S3."
+  @spec purged_tables() :: [String.t()]
+  def purged_tables, do: @tables -- @kept
+
+  @doc """
+  Whether the SQL can add a row the delete of a network has to remove (TN13). Only an insert can: an update or
+  a delete that crosses the purge waits for its rows, or finds none.
+  """
+  @spec adds_rows?(String.t()) :: boolean()
+  def adds_rows?(sql),
+    do: @sql_insert |> Regex.scan(sql) |> Enum.any?(fn [_, table] -> table not in @kept end)
 
   @doc "Raises unless every tenant table of the query is filtered by `network_id`."
   @spec check_query!(term()) :: :ok

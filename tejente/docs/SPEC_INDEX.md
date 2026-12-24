@@ -36,7 +36,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Concurrency | CC1–3 | 017, 023 | knowledge |
 | Stores | ST1–5 | 020, 039 | knowledge |
 | Networks context |  | 031, 032 |  |
-| Tenancy | TN1–12 |  | knowledge, networks, networks_contracts, web |
+| Tenancy | TN1–13 |  | knowledge, networks, networks_contracts, web |
 | Identity and access | ID1–4 | 024, 032, 047 | knowledge, networks |
 | MCP server | MC1–31 | 024, 030, 049, 053, 071, 093, 096, 112 | accounts, knowledge, networks, web |
 | External adapters | AD1–13 | 026, 027, 057, 102, 105, 108 | knowledge, web |

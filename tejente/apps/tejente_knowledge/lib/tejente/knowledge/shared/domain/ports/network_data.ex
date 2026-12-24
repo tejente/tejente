@@ -8,4 +8,7 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.NetworkData do
 
   @doc "Removes every row of the scope's network, in one transaction. Idempotent."
   @callback purge(Scope.t()) :: :ok
+
+  @doc "Whether something of what `purge/1` removes is still there."
+  @callback any?(Scope.t()) :: boolean()
 end

@@ -48,13 +48,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault.Parts do
 
   @doc """
   Runs `fun` in one transaction of the network: the caller's unit of work when it is in one, or else one of
-  its own.
+  its own, whatever the status of the network: the purge of the vault comes through here, and the lock below
+  is what keeps the writers of files apart from it.
   """
   @spec atomically(Scope.t(), (-> result)) :: result when result: term()
   def atomically(%Scope{network_id: network} = scope, fun) do
     if Sql.in_unit_of_work?(network),
       do: fun.(),
-      else: EctoUnitOfWork.in_areas(scope, [], fn _tx -> fun.() end)
+      else: EctoUnitOfWork.whatever_status(scope, fn _tx -> fun.() end)
   end
 
   @doc "Takes the lock of the network until the transaction ends (see the lock order above)."

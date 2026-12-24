@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus do
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus
 
-  alias Tejente.Knowledge.Shared.Infrastructure.Sql
+  alias Tejente.Knowledge.Shared.Infrastructure.{Repo, Sql}
 
   @impl true
   def status(scope) do
@@ -20,13 +20,22 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus do
 
   @impl true
   def record(scope, status) do
-    Sql.run(
-      """
-      INSERT INTO knowledge.network_status (network_id, status, updated_at) VALUES ($1, $2, now())
-      ON CONFLICT (network_id) DO UPDATE SET status = $2, updated_at = now()
-      """,
-      [Sql.network(scope), Atom.to_string(status)]
-    )
+    network = Sql.network(scope)
+
+    {:ok, _} =
+      Repo.transaction(fn ->
+        if status == :deleted, do: Sql.wait_for_writers!(network)
+
+        Sql.run(
+          """
+          INSERT INTO knowledge.network_status AS s (network_id, status, updated_at)
+          VALUES ($1, $2, now())
+          ON CONFLICT (network_id) DO UPDATE SET status = $2, updated_at = now()
+          WHERE s.status <> 'deleted'
+          """,
+          [network, Atom.to_string(status)]
+        )
+      end)
 
     :ok
   end
