@@ -16,6 +16,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
     quote do
       use Tejente.Knowledge.Test.Contracts.PersistenceContract
       use Tejente.Knowledge.Test.Contracts.UploadClaimsContract
+      use Tejente.Knowledge.Test.Contracts.StorageLedgerContract
       use Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract
       use Tejente.Knowledge.Test.Contracts.OtherStoresContract
       use Tejente.Knowledge.Test.Contracts.QuestionGraphVectorContract

@@ -282,10 +282,27 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
   @doc "Embeds texts outside any transaction; a failing embedder is a business error."
   def embed!(%Deps{} = d, texts, input) do
     case d.embedder.embed(d.scope, texts, input) do
-      {:ok, vectors} -> vectors
-      {:error, reason} -> fail!(:embedding_failed, "Embedding failed: #{inspect(reason)}")
+      {:ok, vectors} ->
+        vectors
+
+      {:error, code} when code in [:network_ai_key, :network_ai_key_missing] ->
+        fail!(code, own_key(code))
+
+      {:error, reason} ->
+        fail!(:embedding_failed, "Embedding failed: #{inspect(reason)}")
     end
   end
+
+  # AIK4, AIK6: the reason is for the administrators, on their page
+  defp own_key(:network_ai_key),
+    do:
+      "The network's own OpenRouter key does not work, so its AI is stopped. " <>
+        "The administrators of the network can check it in its settings (AI)."
+
+  defp own_key(:network_ai_key_missing),
+    do:
+      "The network is not fully set up: it needs its own OpenRouter key for its AI to work. " <>
+        "The administrators of the network can add it in its settings (AI)."
 
   @doc "Drops nil values: results omit the fields that have no value."
   def compact(map), do: map |> Enum.reject(fn {_k, v} -> is_nil(v) end) |> Map.new()

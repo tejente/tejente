@@ -6,40 +6,15 @@ defmodule Tejente.Networks.Settings.Infrastructure.NetworkMailCipher do
   """
   @behaviour Tejente.Networks.Settings.Domain.MailSecretCipher
 
-  @impl true
-  def encrypt(network_id, plain) do
-    iv = :crypto.strong_rand_bytes(12)
-
-    {cipher, tag} =
-      :crypto.crypto_one_time_aead(:aes_256_gcm, key(), iv, plain, aad(network_id), true)
-
-    iv <> tag <> cipher
-  end
+  alias Tejente.Networks.Settings.Infrastructure.Sealed
 
   @impl true
-  def decrypt(network_id, <<iv::binary-12, tag::binary-16, cipher::binary>>) do
-    case :crypto.crypto_one_time_aead(
-           :aes_256_gcm,
-           key(),
-           iv,
-           cipher,
-           aad(network_id),
-           tag,
-           false
-         ) do
-      :error -> :error
-      plain -> {:ok, plain}
-    end
-  end
+  def encrypt(network_id, plain),
+    do: Sealed.encrypt(Sealed.key(__MODULE__), aad(network_id), plain)
 
-  def decrypt(_network_id, _other), do: :error
+  @impl true
+  def decrypt(network_id, stored),
+    do: Sealed.decrypt(Sealed.key(__MODULE__), aad(network_id), stored)
 
   defp aad(network_id), do: "network-mail:" <> network_id
-
-  defp key do
-    :tejente_networks
-    |> Application.fetch_env!(__MODULE__)
-    |> Keyword.fetch!(:key)
-    |> Base.decode64!()
-  end
 end

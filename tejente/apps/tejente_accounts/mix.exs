@@ -30,6 +30,7 @@ defmodule Tejente.Accounts.MixProject do
       # hex:deps
       {:tejente_shared, in_umbrella: true},
       {:tejente_accounts_contracts, in_umbrella: true},
+      {:tejente_networks_contracts, in_umbrella: true},
       {:tejente_event_bus, in_umbrella: true},
       {:ecto, "~> 3.13"},
       {:ecto_sql, "~> 3.13"},

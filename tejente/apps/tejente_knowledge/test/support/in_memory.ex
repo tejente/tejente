@@ -20,6 +20,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       lexical: M.LexicalIndex,
       vault: M.Vault,
       upload_claims: M.UploadClaims,
+      storage: M.StorageLedger,
       access: M.AccessControl,
       notifier: M.Notifier,
       clock: M.Clock,

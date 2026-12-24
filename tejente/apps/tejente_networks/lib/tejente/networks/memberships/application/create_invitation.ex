@@ -11,6 +11,9 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
   administrator or an open administrator invitation. It is asked inside the transaction, holding the lock of
   the network. Such an invitation is recorded as created by `instance-admin`.
 
+  In a network born from open registration it is refused, `{:invitation_limit, n}`, past the invitations of a
+  day (OR6).
+
   `input`: `actor`, `network`, `email`, `actor_id`, `kind`, `roles`, `admin`. With `first_admin: true` it
   is refused, `:first_admin_not_needed`, unless the network is the one the onboarding waits for (ON16):
   asked holding the lock, so that of two at once only one is made.
@@ -41,7 +44,7 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
              },
              Invitations.now(deps)
            ),
-         :ok <- deps.transaction.run(fn -> save(deps, invitation, who, input) end) do
+         :ok <- deps.transaction.run(fn -> save(deps, network, invitation, who, input) end) do
       {:ok, %{invitation: invitation, token: token}}
     end
   end
@@ -49,8 +52,9 @@ defmodule Tejente.Networks.Memberships.Application.CreateInvitation do
   defp recorded(:instance), do: Invitations.instance_admin()
   defp recorded(actor_id), do: actor_id
 
-  defp save(deps, invitation, who, input) do
-    with :ok <- only_admin(deps, invitation.network_id, who),
+  defp save(deps, network, invitation, who, input) do
+    with :ok <- Invitations.daily_limit(deps, network),
+         :ok <- only_admin(deps, invitation.network_id, who),
          :ok <- first_admin(deps, invitation.network_id, input),
          :ok <- deps.invitations.save(invitation),
          do:

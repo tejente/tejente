@@ -54,6 +54,11 @@ defmodule TejenteWeb.Router do
     get "/log-in", UserSessionController, :new
     post "/log-in", UserSessionController, :create
     delete "/log-out", UserSessionController, :delete
+    # OR7: the first two steps of open registration, while the instance has it open
+    get "/sign-up", SignUpController, :new
+    post "/sign-up", SignUpController, :create
+    get "/sign-up/code", SignUpController, :resume
+    post "/sign-up/code", SignUpController, :code
     # ON1: the language selector of the sign-in and the onboarding
     post "/language", LanguageController, :update
     # ON15, ON18: the first administrator; a plain request, since it may sign another account in
@@ -89,6 +94,9 @@ defmodule TejenteWeb.Router do
       ] do
       live "/settings", SettingsLive
       live "/networks", NetworksLive
+      # OR8, OR9: the rest of it, for the account just created
+      live "/sign-up/network", SignUpLive
+      live "/sign-up/mail/:network", SignUpMailLive
     end
 
     live_session :network,
@@ -137,6 +145,7 @@ defmodule TejenteWeb.Router do
       live "/n/:network/settings", NetworkConfigLive
       live "/n/:network/settings/network", NetworkSettingsLive
       live "/n/:network/settings/email", NetworkMailLive
+      live "/n/:network/settings/ai", NetworkAiKeyLive
       live "/n/:network/members/new-account", AccountNewLive
       live "/n/:network/members/:actor/reset", PasswordResetLive
     end
@@ -173,7 +182,7 @@ defmodule TejenteWeb.Router do
       live "/admin/system", SystemCheckLive
     end
 
-    # ML4: the settings of the instance, today only its mail, which is changed on the server
+    # ML4: the settings of the instance; its mail is changed on the server
     live_session :instance_settings,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "ops.mail.read"}},
@@ -182,6 +191,16 @@ defmodule TejenteWeb.Router do
       ] do
       live "/admin/settings", InstanceSettingsLive
       live "/admin/settings/email", InstanceMailLive
+    end
+
+    # OR1: whether strangers may register
+    live_session :instance_registration,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.registration.manage"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/settings/registration", RegistrationLive
     end
 
     live_session :admin,

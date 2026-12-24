@@ -99,3 +99,6 @@ config :tejente_knowledge, Tejente.Knowledge.Infrastructure.PendingTrays, start:
 
 # role expiry sweep is exercised directly by tests; no background tick in tests
 config :tejente_networks, Tejente.Networks.Memberships.Infrastructure.ExpiryTicker, interval: 0
+
+config :tejente_networks, Tejente.Networks.Networks.Infrastructure.NetworkExpiryTicker,
+  interval: 0

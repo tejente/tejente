@@ -567,7 +567,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 - **Consequences:** The TS `config.test.ts` checks of actors and tokens map to membership and API key validation. Web log-in uses the framework pages; the `Acceso` mock-up adds a network picker.
 - **Amendment (2026-12-12, area and member administration):**
   - A membership has an `admin` flag: the **network admin** manages the areas and members of its own network (not its life cycle, which stays with the instance admin) and **does not read claims by being admin**. It is read from the membership, never from the caller's word, and only for a user session (an API key never carries it). A network never loses its last admin.
-  - Members join by **invitation link** (single use, 7 days, token shown once, SHA-256 stored), e-mailed through Resend; registration stays open because an account alone gives access to nothing. Accounts are never looked up by e-mail.
+  - Members join by **invitation link** (single use, 7 days, token shown once, SHA-256 stored), e-mailed through Resend; an account alone gives access to nothing. (Registration was left open then; AUTH11 closed it on 2026-12-16, and ADR-121 lets an instance open it.) Accounts are never looked up by e-mail.
   - The id of a retired area and the actor name of a removed member are **reserved for ever** in that network, so history and events never point at something else.
   - Retiring an area is two-phase and asynchronous (request event, the core's confirmation or rejection) with a `retiring` state that blocks writes meanwhile.
 - **Amendment (2026-12-12, ADR-034):** an API key is **scoped to one network** (`api_keys.network_id`); it acts as its owner's member in that network, capped by its permissions. Agent identity with its own membership and delegation is still a later phase.
@@ -3991,3 +3991,101 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - The delete waits for the longest transaction open in the network, and new writes of it wait meanwhile. No
   external call runs inside a unit of work, so it is short.
 - A read that saves something (the usage of a search) answers `not_found` when the network is deleted meanwhile.
+
+## ADR-120: A network may pay its AI with its own OpenRouter key, and the instance may demand it
+
+- **Date:** 2026-12-24
+- **Status:** Accepted, SPRINT-114 and SPRINT-115
+- **Context:** One key paid the AI of every network. A network wants to manage its own spend, and whoever runs an
+  instance wants some networks to bring their own key.
+
+### Decision
+
+- **`networks` keeps the key**, as it does with the mail of a network (ADR-118): encrypted with a key derived from
+  `SECRET_KEY_BASE`, changed only on the web by an administrator by membership, and saved only after a test with the
+  configured models. `knowledge` gets it through a function of its configuration, once per call.
+- **No fallback to the key of the instance**, unlike the mail: the instance would pay without knowing. The call
+  fails, whoever made it reads why, and the administrators see a notice until a call works.
+- **The instance may demand it.** The demand is a column of the network, not of the key, so it exists before there
+  is one. Demanded and missing, the calls stop before leaving: nothing is sent, paid or metered. Everything that
+  needs no AI keeps working.
+- **What marks a key as failing** is a 401, 402 or 403, or not being able to read it. OpenRouter also answers 403 to
+  a text it moderates, with `error.metadata.reasons`: that is not the key.
+- **Each call records who paid it** (`key_source`). The budget (ADR-048) warns only about what the instance pays,
+  and the total of the instance leaves out what the networks pay, shown next to it. The instance sees that spend,
+  never the key, its last characters or its failures.
+
+### Alternatives
+
+- Falling back and warning: the warning arrives after the spend.
+- Keeping the key in `knowledge`: the settings of a network and who administers it are in `networks`.
+- Suspending a network with no key: it would also stop reading and writing what needs no AI.
+
+### Consequences
+
+- With the key failing, searching stops in that network until it is fixed or removed.
+- One more read of the database per AI call, outside the transactions of the use cases.
+- Changing `SECRET_KEY_BASE` makes the stored keys unreadable: they are asked again.
+- The migrations only add. Going back to the version before this one makes **every network use the key of the
+  instance again**, also those that must bring their own, and its calls are recorded as paid by the instance.
+
+## ADR-121: An instance may open registration, and each stranger gets a network of their own
+
+- **Date:** 2026-12-24
+- **Status:** Accepted, SPRINT-116 to SPRINT-118 (amends AUTH11, TN6 and ADR-032)
+- **Context:** Trying Tejente needed somebody of an instance to create a network and invite. A public demo needs a
+  stranger to do it alone, without costing the instance its AI nor its good name as a sender of mail.
+
+### Decision
+
+- **Closed by default, opened by the instance account**, and only with mail and legal texts. Both are asked again
+  each time, so losing one closes it without anybody doing anything.
+- **A use case of its own**, `OpenNetwork`, not `CreateNetwork` with fewer checks: being open is what allows it, not
+  a permission, so nobody gains `networks.network.create`. The birth of a network is shared code.
+- **The key goes first and is tested outside the transaction**; the rest is stored at once, under the lock of the
+  account (AUTH21) and then one for the whole registration, which is also taken to change it. That order makes the
+  maximum and the one per person hold with requests at once.
+- **The network keeps where it came from.** Every limit of this kind applies only to `open`, so the networks of the
+  instance are never touched by them.
+- **The invitations of a day are counted in the admin log**, which already has them, under the lock of the network.
+  They count also with a mail of its own, since a failure of that one sends by the instance's.
+- **Nothing says whether an e-mail has an account**: the page, the status and the refusals are the same, the mail
+  tells its owner, and it leaves in a task so that the time of the answer is the same too.
+- **The legal texts are files** beside the compose file: they belong to whoever runs the instance and an update
+  must not touch them.
+- **Files are counted in a ledger of `knowledge`** (SPRINT-117), above the vault and not in it: the disk has no record
+  of sizes, and one count for both vaults cannot differ. The bytes are noted in a short transaction under a lock of
+  the network *before* the file is written, outside any call to the vault, so two at once see each other; a write
+  that fails takes its note back, and one left by a server that died is settled by the next file after an hour.
+  Only networks with a limit have notes, and they have had it since they were born, so nothing is ever recounted.
+- **The refusal says the limit, not what is used** (SPRINT-117): that number, asked again and again, would tell a
+  member the size of files they cannot see (ADR-071). The administrators have it in the settings.
+- **The end of a network is a date of its own, not a sum** (SPRINT-118): what a person was told when they signed up
+  does not change with the setting. It lives in its own table, so a network with none has no row and no process
+  can delete it.
+- **Nothing is deleted without having said it.** The rule is in the aggregate: the date is only the earliest day, and
+  what allows the deletion is a last notice that went out a day ago. With the mail broken nothing is deleted. The
+  notice is sent outside any transaction and noted after it, only for the date it told.
+- **The account goes by an event**, not by a call: `networks` says that a network ended and who had created it, and
+  `accounts` decides under the lock of the account (AUTH21) whether something else needs it. The outbox tries again.
+- **`networks` runs its own ticker**, as for the roles that end (SPRINT-030); both share the sweep that one server
+  does at a time (`LockedSweep`).
+
+### Alternatives
+
+- A shared network to try: strangers would read each other.
+- The instance paying the AI of whoever tries: its cost has no limit.
+- A CAPTCHA: a third party in the sign-in page, for what the code, the key and the maximum already stop.
+- Creating the network before the key: networks that never work would fill the maximum.
+
+### Consequences
+
+- A person with several e-mails gets several networks; the maximum of the instance is what stops it.
+- The address of a deleted network stays reserved, so strangers use up names.
+- The previous version ignores the table and the columns: registration is closed and the networks stay. A file it
+  stores in a network with a limit is not counted.
+- An account keeps its data in the backups until they rotate, and so does a network. The README says it.
+- A server that dies between sending a notice and noting it sends that one again.
+- The other people of a network that ends keep their accounts, with no network.
+- The parts of an upload that is abandoned, also when its document is retired, keep their room until its link ends.
+- A member can still tell that something fills the network, because a file that should fit is refused.

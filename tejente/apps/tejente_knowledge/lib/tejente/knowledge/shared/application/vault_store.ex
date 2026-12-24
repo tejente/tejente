@@ -6,7 +6,8 @@ defmodule Tejente.Knowledge.Shared.Application.VaultStore do
   # the vault still has the content (`exists?/2` asks the database or the local disk, no external call). If it
   # does not, nothing is recorded and it is stored again. A success is never answered for a content that is
   # gone, and whatever fails leaves no record, so repeating the call is enough (ADR-111).
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Storage}
+  alias Tejente.Knowledge.Shared.Domain.TargetKind
 
   # the store and one more, should a retirement shred between it and the record
   @attempts 2
@@ -15,9 +16,15 @@ defmodule Tejente.Knowledge.Shared.Application.VaultStore do
   @doc "Held by whoever shreds (`CustodyEnd`) and by whoever records a content it has just stored."
   def lock, do: @lock
 
-  @doc "Stores a content that is whole in memory; `vault_unavailable` when the vault cannot keep it."
+  @doc """
+  Stores a content that is whole in memory; `vault_unavailable` when the vault cannot keep it and `storage_full` when
+  it passes the limit of the network (OR10).
+  """
   def put!(d, content, meta) do
-    case written(d, fn -> d.vault.put(d.scope, content, meta) end) do
+    file = %{fingerprint: TargetKind.fingerprint(content), bytes: byte_size(content)}
+    write = fn -> written(d, fn -> d.vault.put(d.scope, content, meta) end) end
+
+    case Storage.storing(d, file, write) do
       {:ok, stored} -> stored
       {:error, _} -> unavailable!()
     end

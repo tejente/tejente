@@ -180,6 +180,7 @@ msgstr ""
 
 #: lib/tejente_web/mail/email_code_mail.ex
 #: lib/tejente_web/mail/login_code_mail.ex
+#: lib/tejente_web/mail/sign_up_mail.ex
 #, elixir-autogen, elixir-format
 msgid "Your code: %{code}"
 msgstr ""
@@ -280,6 +281,7 @@ msgid "An administrator account is being created in Tejente with this e-mail."
 msgstr ""
 
 #: lib/tejente_web/mail/email_code_mail.ex
+#: lib/tejente_web/mail/sign_up_mail.ex
 #, elixir-autogen, elixir-format
 msgid "If you were not expecting it, ignore this e-mail."
 msgstr ""
@@ -290,6 +292,7 @@ msgid "Tejente: test mail"
 msgstr ""
 
 #: lib/tejente_web/mail/email_code_mail.ex
+#: lib/tejente_web/mail/sign_up_mail.ex
 #, elixir-autogen, elixir-format
 msgid "Tejente: your code to confirm the e-mail"
 msgstr ""
@@ -300,6 +303,7 @@ msgid "This is the test mail of the system check of Tejente. If you read it, the
 msgstr ""
 
 #: lib/tejente_web/mail/email_code_mail.ex
+#: lib/tejente_web/mail/sign_up_mail.ex
 #, elixir-autogen, elixir-format
 msgid "Type it on the page within the next 10 minutes. It works once."
 msgstr ""
@@ -312,4 +316,49 @@ msgstr ""
 #: lib/tejente_web/mail/test_mail.ex
 #, elixir-autogen, elixir-format
 msgid "This is the test mail of the mail of the network “%{network}” in Tejente. If you read it, the mail works."
+msgstr ""
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If it was not you, ignore this e-mail: nothing has changed."
+msgstr ""
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Sign in, or recover your password, here: %{url}"
+msgstr ""
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Somebody is creating an account in Tejente with this e-mail, which already has one."
+msgstr ""
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente: you already have an account"
+msgstr ""
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You are creating an account in Tejente with this e-mail."
+msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you need more time, ask whoever runs this Tejente before that day."
+msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The account that created it is deleted too, unless it belongs to another network."
+msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The network “%{network}” will be deleted on %{day}, with all its knowledge and its files. It cannot be undone."
+msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "“%{network}” will be deleted on %{day}"
 msgstr ""

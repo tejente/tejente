@@ -5,25 +5,28 @@ defmodule Tejente.Networks.Application do
 
   use Boundary,
     top_level?: true,
-    deps: [Tejente.Networks.Shared.Infrastructure, Tejente.Networks.Memberships.Infrastructure]
+    deps: [
+      Tejente.Networks.Shared.Infrastructure,
+      Tejente.Networks.Memberships.Infrastructure,
+      Tejente.Networks.Networks.Infrastructure
+    ]
 
   use Application
 
   alias Tejente.Networks.Memberships.Infrastructure.ExpiryTicker
+  alias Tejente.Networks.Networks.Infrastructure.NetworkExpiryTicker
 
   @impl true
   def start(_type, _args) do
-    ticker =
-      if ExpiryTicker.interval() > 0,
-        do: [{ExpiryTicker, interval: ExpiryTicker.interval()}],
-        else: []
+    tickers =
+      for ticker <- [ExpiryTicker, NetworkExpiryTicker], ticker.interval() > 0, do: ticker
 
     children =
       [
         Tejente.Networks.Shared.Infrastructure.Repo,
         # after the repo: consumers of this context's outbox
         Tejente.Networks.Shared.Infrastructure.Outbox
-      ] ++ ticker
+      ] ++ tickers
 
     # See https://hexdocs.pm/elixir/Supervisor.html
     # for other strategies and supported options

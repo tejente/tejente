@@ -13,6 +13,7 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.AiUsage do
           required(:model) => String.t(),
           required(:cost) => Decimal.t(),
           required(:cost_source) => String.t(),
+          optional(:key_source) => String.t() | nil,
           required(:status) => String.t(),
           optional(atom()) => term()
         }

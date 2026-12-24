@@ -121,6 +121,8 @@ defmodule TejenteWeb.Layouts do
 
   attr :inbox_count, :integer, default: 0
   attr :read_only, :boolean, default: false
+  attr :ai_key_alert, :atom, default: nil, values: [nil, :missing, :failing]
+  attr :ends_at, :any, default: nil
   attr :current_path, :string, default: nil
   slot :inner_block, required: true
 
@@ -159,11 +161,30 @@ defmodule TejenteWeb.Layouts do
           "This network is suspended: you can read, but not propose or decide until it resumes."
         )}
       </div>
+      <div :if={@ends_at} id="network-ends" class="cj-readonly" role="status">
+        ! {gettext(
+          "This network will be deleted on %{day}, with everything in it. It cannot be undone. If you need more time, ask whoever runs this Tejente.",
+          day: TejenteWeb.Format.date(@ends_at)
+        )}
+      </div>
+      <div :if={@ai_key_alert} id="ai-key-alert" class="cj-readonly" role="status">
+        ! {ai_key_alert(@ai_key_alert)}
+        <.link navigate={~p"/n/#{@network}/settings/ai"}>{gettext("Set the key")}</.link>
+      </div>
       <.flash_group flash={@flash} />
       <main class="cj-main">{render_slot(@inner_block)}</main>
     </div>
     """
   end
+
+  defp ai_key_alert(:missing),
+    do:
+      gettext(
+        "The network is not fully set up: it needs its own OpenRouter key, and until it has one its AI does not work."
+      )
+
+  defp ai_key_alert(:failing),
+    do: gettext("The OpenRouter key of the network does not work, so its AI is stopped.")
 
   @doc """
   The layout of the pages of the platform accounts (WB20): brand, the instance and its host (no network

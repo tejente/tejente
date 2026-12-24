@@ -11,9 +11,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
   from the `Scope`'s caller. Recording never changes the answer: a failure is logged and emitted as
   telemetry.
 
+  A network may pay with its own key (AIK3): `network_key` is asked on every call that has a network. When that
+  key fails, cannot be read or is missing where the instance demands one, the call fails with `:network_ai_key` or
+  `:network_ai_key_missing`: the key of the instance is never used in its place, since the instance would pay
+  without knowing (AIK4, AIK6). Only a 401, 402 or 403 is a failure of the key; `network_key_result` keeps it and
+  forgets it with the next good call.
+
   `config :tejente_knowledge, #{inspect(__MODULE__)}, api_key:, embedding_model:, llm_model:,
-  zero_retention:, base_url:, usage_log:` (`post:` and `retry_delay:` are for tests; `usage_log:
-  nil` turns metering off, as in tests).
+  zero_retention:, base_url:, usage_log:, network_key:, network_key_result:` (`post:`, `get:` and
+  `retry_delay:` are for tests; `usage_log: nil` turns metering off, as in tests). `network_key: {m, f}` takes the
+  network and answers `:none`, `:required`, `{:ready, %{secret: fun, revision:, failing?:}}` or
+  `{:unreadable, revision}`; `network_key_result: {m, f}` takes the network, the revision and `:ok` or
+  `{:failed, reason}`.
   """
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.Http
@@ -25,7 +34,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
 
   def config, do: Application.get_env(:tejente_knowledge, __MODULE__, [])
 
-  @type failure :: {:status, integer(), String.t()} | {:transport, term()}
+  @type failure ::
+          {:status, integer(), String.t()}
+          | {:moderated, String.t()}
+          | {:transport, term()}
+          | {:network_key, :rejected_key | :no_credit | :refused | :unavailable | :missing}
 
   @spec post(
           Scope.t() | nil,
@@ -33,23 +46,150 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
           map(),
           pos_integer(),
           keyword()
-        ) :: {:ok, map()} | {:error, String.t()}
+        ) ::
+          {:ok, map()} | {:error, String.t() | :network_ai_key | :network_ai_key_missing}
   def post(scope, path, payload, timeout, opts \\ []) do
     case post_classified(scope, path, payload, timeout, opts) do
       {:ok, json} -> {:ok, json}
+      {:error, _message, {:network_key, :missing}} -> {:error, :network_ai_key_missing}
+      {:error, _message, {:network_key, _reason}} -> {:error, :network_ai_key}
       {:error, message, _failure} -> {:error, message}
     end
   end
 
   @doc """
+  What OpenRouter says of a key (`GET /key`), which costs nothing: `{:ok, data}`. `secret` is a function, so
+  that nothing prints the key.
+  """
+  @spec describe_key((-> String.t()), pos_integer()) :: {:ok, map()} | {:error, failure()}
+  def describe_key(secret, timeout) do
+    config = config()
+    get = config[:get] || fn url, headers -> Http.get(url, headers, timeout: timeout) end
+
+    answer =
+      case get.((config[:base_url] || @base_url) <> "/key", headers(secret.())) do
+        {:ok, status, body} -> response(status, body)
+        {:error, reason} -> {{:error, "", {:transport, reason}}, false}
+      end
+
+    case answer do
+      {{:ok, %{"data" => %{} = data}}, _} -> {:ok, data}
+      {{:ok, _}, _} -> {:error, {:status, 200, ""}}
+      {{:error, _message, failure}, _} -> {:error, failure}
+    end
+  end
+
+  @doc """
   `post/5` with the failure told apart: the status of the refusal, or the reason the request did not get an
-  answer. `opts[:attempts]` limits the attempts (3 by default).
+  answer. `opts[:attempts]` limits the attempts (3 by default); `opts[:key]` is a function with a key of the
+  network of `scope` that is being tested: it is used as it is, and how it goes is not kept.
   """
   @spec post_classified(Scope.t() | nil, String.t(), map(), pos_integer(), keyword()) ::
           {:ok, map()} | {:error, String.t(), failure()}
   def post_classified(scope, path, payload, timeout, opts \\ []) do
     config = config()
     model = payload[:model] || config[:embedding_model]
+
+    case paying_key(scope, config, opts) do
+      {:ok, paid} ->
+        call(scope, path, model, payload, timeout, paid, opts)
+
+      # nothing was asked: there is no call to meter
+      :missing ->
+        {:error, "The network has to set its own OpenRouter key", {:network_key, :missing}}
+
+      :unavailable ->
+        message = "The OpenRouter key of the network cannot be read"
+        opts = Keyword.put(opts, :key_source, "network")
+        record_failure(scope, path, model, 0, 0, message, opts)
+        {:error, message, {:network_key, :unavailable}}
+    end
+  end
+
+  # ── which key pays (AIK3) ────────────────────────────────────────────────────────────────
+
+  defp paying_key(scope, config, opts) do
+    cond do
+      opts[:key] -> {:ok, %{key: opts[:key].(), source: "network", report: nil}}
+      is_nil(scope) or scope.network_id == "_instance" -> instance_key(config)
+      is_nil(config[:network_key]) -> instance_key(config)
+      true -> network_key(scope.network_id, config)
+    end
+  end
+
+  defp instance_key(config),
+    do: {:ok, %{key: to_string(config[:api_key]), source: "instance", report: nil}}
+
+  defp network_key(network, config) do
+    {module, function} = config[:network_key]
+
+    case apply(module, function, [network]) do
+      :none ->
+        instance_key(config)
+
+      :required ->
+        :missing
+
+      {:unreadable, _revision} ->
+        :unavailable
+
+      {:ready, own} ->
+        report = {network, own.revision, own.failing?}
+        {:ok, %{key: own.secret.(), source: "network", report: report}}
+    end
+  rescue
+    # not knowing whether it has one is not having none
+    error ->
+      Logger.warning(
+        "the OpenRouter key of a network was not loaded: #{inspect(error.__struct__)}"
+      )
+
+      :unavailable
+  end
+
+  defp settle(%{source: "instance"}, result), do: result
+  defp settle(%{report: nil}, result), do: result
+
+  defp settle(%{report: {network, revision, failing?}}, {:ok, _, _} = result) do
+    if failing?, do: report(network, revision, :ok)
+    result
+  end
+
+  defp settle(%{report: {network, revision, _}}, {:error, message, failure, attempts} = result) do
+    case key_failure(failure) do
+      nil ->
+        result
+
+      reason ->
+        report(network, revision, {:failed, reason})
+        {:error, message, {:network_key, reason}, attempts}
+    end
+  end
+
+  defp key_failure({:status, 401, _}), do: :rejected_key
+  defp key_failure({:status, 402, _}), do: :no_credit
+  defp key_failure({:status, 403, _}), do: :refused
+  defp key_failure(_failure), do: nil
+
+  # keeping it never changes the answer
+  defp report(network, revision, result) do
+    with {module, function} <- config()[:network_key_result],
+         do: apply(module, function, [network, revision, result])
+
+    :ok
+  rescue
+    error ->
+      Logger.warning(
+        "how the OpenRouter key of a network went was not recorded: #{inspect(error.__struct__)}"
+      )
+  end
+
+  defp headers(key),
+    do: [{"authorization", "Bearer " <> key}, {"content-type", "application/json"}]
+
+  defp call(scope, path, model, payload, timeout, paid, opts) do
+    config = config()
+    opts = Keyword.put(opts, :key_source, paid.source)
     zdr? = Keyword.get(config, :zero_retention, true)
 
     payload =
@@ -59,12 +199,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
 
     body = JSON.encode!(payload)
     url = (config[:base_url] || @base_url) <> path
-    key = to_string(config[:api_key])
-
-    headers = [
-      {"authorization", "Bearer " <> key},
-      {"content-type", "application/json"}
-    ]
+    headers = headers(paid.key)
 
     send =
       config[:post] ||
@@ -74,13 +209,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
       send: fn -> send.(url, headers, body) end,
       path: path,
       model: model,
-      key: key,
+      key: paid.key,
       attempts: opts[:attempts] || @attempts,
       delay: config[:retry_delay] || 500
     }
 
     started = System.monotonic_time(:millisecond)
-    result = attempt(1, request)
+    result = settle(paid, attempt(1, request))
     latency = System.monotonic_time(:millisecond) - started
 
     case result do
@@ -129,10 +264,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
     else
       said = get_in(json, ["error", "message"]) || ""
       message = String.trim("#{status} #{said}")
-      failure = {:status, code(status, json), to_string(said)}
+      failure = failure(code(status, json), to_string(said), json)
       {{:error, message, failure}, status == 429 or status >= 500}
     end
   end
+
+  # a 403 is also how OpenRouter refuses a text its moderation flagged: nothing is wrong with the key
+  defp failure(403, said, %{"error" => %{"metadata" => %{"reasons" => _}}}),
+    do: {:moderated, said}
+
+  defp failure(status, said, _json), do: {:status, status, said}
 
   defp code(status, json) when status in 200..299 do
     case get_in(json, ["error", "code"]) do
@@ -177,6 +318,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
       cost: cost(usage["cost"]),
       cost_source: cost_source(usage["cost"]),
       is_byok: usage["is_byok"] == true,
+      key_source: opts[:key_source],
       latency_ms: latency,
       status: "ok",
       openrouter_id: json["id"],
@@ -201,6 +343,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
       model: requested_model,
       cost: Decimal.new(0),
       cost_source: "none",
+      key_source: opts[:key_source],
       latency_ms: latency,
       status: "error",
       error: String.slice(to_string(message), 0, 500),

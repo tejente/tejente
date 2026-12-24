@@ -50,6 +50,23 @@ defmodule Tejente.Accounts.Users.EmailCodeTest do
     assert InMemoryEmailCodeRepository.all() == []
   end
 
+  test "OR7 a visitor is answered the same for an e-mail with an account, and no code confirms it",
+       ctx do
+    user = Mothers.registered_user([], ctx.deps)
+    ask = fn email -> RequestEmailCode.run(%{email: email, ip: "1", visitor: true}, ctx.deps) end
+
+    assert {:ok, %{request_id: id, delivery: %{to: to, code: nil}} = known} = ask.(user.email)
+    assert to == user.email
+    assert {:ok, %{delivery: %{code: <<_::binary-size(6)>>}} = new} = ask.(@email)
+    assert Map.keys(known) == Map.keys(new)
+    assert {:error, :invalid_code} = verify(ctx.deps, id, nil, user.email)
+    assert {:error, :invalid_code} = verify(ctx.deps, id, "", user.email)
+
+    # and it counts for the limit just the same
+    for _ <- 1..2, do: assert({:ok, _} = ask.(user.email))
+    assert {:error, :too_many_requests} = ask.(user.email)
+  end
+
   test "ON38 the right code is accepted once, ignoring case and spaces of the e-mail", ctx do
     {id, code} = issue(ctx.deps)
 

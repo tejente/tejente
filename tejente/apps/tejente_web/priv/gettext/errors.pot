@@ -378,6 +378,7 @@ msgstr ""
 msgid "“%{id}” is already in use in this network. Choose another name."
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/net_scope.ex
 #, elixir-autogen, elixir-format
@@ -485,3 +486,20 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "This server cannot read this kind of file now."
 msgstr ""
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The network is not fully set up: it needs its own OpenRouter key for its AI to work. Its administrators can add it in Settings, AI."
+msgstr ""
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The network's own OpenRouter key does not work, so its AI is stopped. Its administrators can check it in Settings, AI."
+msgstr ""
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "This network may send %{count} invitation a day, and it has. Try again tomorrow."
+msgid_plural "This network may send %{count} invitations a day, and it has. Try again tomorrow."
+msgstr[0] ""
+msgstr[1] ""

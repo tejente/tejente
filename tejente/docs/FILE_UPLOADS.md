@@ -46,6 +46,9 @@ curl -X POST "<completeUrl>"             # answers the document, with its sha256
 - The link for parts is checked at each request: the person must still be a member, the key must be alive and
   allowed to write documents, and the area must still take the file.
 - A full disk answers `507 insufficient_storage` and leaves nothing of the part that failed.
+- A network born from open registration has a limit of storage (OR10): past it the link is refused, or the part with
+  `507 storage_full` when the room went meanwhile. The parts already sent count until the file is completed or its
+  link ends.
 - With the defaults (maximum and part both 25 MB) nothing goes in parts.
 
 The document exists only if the bytes have the announced size and `sha256`. Downloads use a signed link too and

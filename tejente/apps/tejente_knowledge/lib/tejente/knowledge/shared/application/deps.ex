@@ -124,6 +124,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :ids,
     :idempotency,
     :upload_claims,
+    :storage,
     :forbidden,
     :guides,
     :usage,

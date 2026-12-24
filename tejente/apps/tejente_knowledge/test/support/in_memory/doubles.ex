@@ -213,7 +213,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Vault do
   @impl true
   def put(scope, content, meta) do
     fp = TargetKind.fingerprint(content)
-    ref = "vault_" <> String.slice(fp, 7, 12)
+    ref = "vault_" <> String.slice(fp, 7, 64)
 
     Env.update_net(
       scope,
@@ -836,4 +836,99 @@ defmodule Tejente.Knowledge.Test.InMemory.SynonymEmbedder do
     do: HashingEmbedder.embed(scope, Enum.map(texts, &synonyms/1), input)
 
   defp synonyms(text), do: String.replace(text, ~r/stock/iu, "existencias")
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.StorageLedger do
+  @moduledoc "The bytes of the files in memory, on the clock of the test. `limit/2` gives the network a limit."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.StorageLedger
+  alias Tejente.Knowledge.Shared.Domain.Tx
+  alias Tejente.Knowledge.Test.InMemory.{Clock, Env}
+
+  def limit(scope, bytes), do: Env.update_net(scope, &%{&1 | storage_limit: bytes})
+
+  @impl true
+  def limit(scope), do: Env.net(scope).storage_limit
+
+  @impl true
+  def used(scope, except, part_seconds) do
+    entries = Env.net(scope).storage
+    alive = DateTime.add(Clock.now(scope), -part_seconds)
+    made = for {_, e} <- entries, not e.part?, e.upload, do: e.upload
+
+    for {key, e} <- entries,
+        key != except[:key],
+        not e.part? or
+          (e.upload != except[:upload] and e.upload not in made and
+             DateTime.after?(e.at, alive)),
+        reduce: 0,
+        do: (sum -> sum + e.bytes)
+  end
+
+  @impl true
+  def reserve(scope, entry, limit, part_seconds) do
+    before = Env.net(scope).storage[entry.key]
+    except = %{key: entry.key, upload: if(entry.part?, do: nil, else: entry.upload)}
+
+    if used(scope, except, part_seconds) + entry.bytes <= limit or
+         (before && entry.bytes <= before.bytes) do
+      now = Clock.now(scope)
+      kept = (before && before.kept) || false
+
+      update(scope, &put_entry(&1, entry, now, kept))
+    else
+      :full
+    end
+  end
+
+  defp put_entry(entries, entry, now, kept) do
+    entries
+    |> Map.new(fn {key, e} -> {key, touched(e, entry, now)} end)
+    |> Map.put(entry.key, Map.merge(entry, %{at: now, kept: kept}))
+  end
+
+  # a new part keeps the room of the earlier ones of its upload
+  defp touched(%{part?: true, upload: upload} = e, %{part?: true, upload: upload}, now),
+    do: %{e | at: now}
+
+  defp touched(e, _entry, _now), do: e
+
+  @impl true
+  def keep(scope, %{bytes: nil, key: key}),
+    do: update(scope, &Map.update!(&1, key, fn e -> %{e | kept: true} end))
+
+  def keep(scope, entry) do
+    kept = Map.merge(entry, %{at: Clock.now(scope), kept: true})
+    update(scope, &Map.put(&1, entry.key, kept))
+  end
+
+  @impl true
+  def release(scope, key) do
+    update(scope, fn entries ->
+      if match?(%{^key => %{kept: false}}, entries), do: Map.delete(entries, key), else: entries
+    end)
+  end
+
+  @impl true
+  def pending(scope, seconds) do
+    limit = DateTime.add(Clock.now(scope), -seconds)
+
+    for {key, %{part?: false, kept: false, at: at}} <- Env.net(scope).storage,
+        not DateTime.after?(at, limit),
+        do: key
+  end
+
+  @impl true
+  def forget(reader, key), do: update(Tx.scope(reader), &Map.delete(&1, key))
+
+  @impl true
+  def forget_upload(reader, upload) do
+    update(Tx.scope(reader), fn entries ->
+      Map.reject(entries, fn {_, e} -> e.part? and e.upload == upload end)
+    end)
+  end
+
+  defp update(scope, fun) do
+    Env.update_net(scope, &%{&1 | storage: fun.(&1.storage)})
+    :ok
+  end
 end

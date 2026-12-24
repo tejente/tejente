@@ -92,14 +92,18 @@ defmodule TejenteWeb.Composition do
     deps(network_id, config, caller: %{actor: "system"})
   end
 
-  @doc "The adapters the system check probes (ON5): those the application works with."
-  @spec probes() :: %{vault: module(), ai: module()}
+  @doc """
+  The adapters the system check probes (ON5): those the application works with. `judge?` says whether answers are
+  judged with a model of OpenRouter (AIK2).
+  """
+  @spec probes() :: %{vault: module(), ai: module(), judge?: boolean()}
   def probes do
     adapters = Keyword.merge(@defaults, Application.get_env(:tejente_web, __MODULE__, []))
 
     %{
       vault: adapters[:vault],
-      ai: Keyword.get(adapters, :ai_probe, Infrastructure.NoAiProbe)
+      ai: Keyword.get(adapters, :ai_probe, Infrastructure.NoAiProbe),
+      judge?: adapters[:judge] == Infrastructure.OpenRouterDecisions
     }
   end
 

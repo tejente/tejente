@@ -1,8 +1,10 @@
 defmodule TejenteWeb.InstanceSettingsLive do
-  @moduledoc "The settings of the instance (ML4): a second grid, today with its mail."
+  @moduledoc "The settings of the instance (ML4): a second grid, with its mail and its registration (OR1)."
   use TejenteWeb, :live_view
 
   import TejenteWeb.MenuTiles
+
+  alias Tejente.Shared.Authorization
 
   @impl true
   def mount(_params, _session, socket),
@@ -21,6 +23,13 @@ defmodule TejenteWeb.InstanceSettingsLive do
           path={~p"/admin/settings/email"}
           label={gettext("E-mail")}
           text={gettext("Mail of the instance: state and test mail")}
+        />
+        <.tile
+          :if={Authorization.allowed?(@current_actor, "networks.registration.manage")}
+          id="registration"
+          path={~p"/admin/settings/registration"}
+          label={gettext("Registration")}
+          text={gettext("Whether anybody can create an account and a network")}
         />
       </div>
     </Layouts.instance>

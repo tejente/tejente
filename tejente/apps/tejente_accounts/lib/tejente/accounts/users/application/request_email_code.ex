@@ -8,6 +8,10 @@ defmodule Tejente.Accounts.Users.Application.RequestEmailCode do
   instance account on its onboarding, so it is told why there is none: `{:error, :invalid_email}`,
   `{:error, :email_taken}` or `{:error, :too_many_requests}` (3 per e-mail and 10 per IP and hour, counting
   the codes made). No event is published.
+
+  With `visitor: true` (OR7) whoever asks is a stranger, so the answer is the same for an e-mail that has an
+  account: a request that no code will ever confirm, and a `delivery` whose `code` is nil, for the web to tell the
+  owner of the address, and only them. It counts for the limits just the same.
   """
   use Tejente.Shared.UseCase
 
@@ -21,15 +25,19 @@ defmodule Tejente.Accounts.Users.Application.RequestEmailCode do
     ip_hash = RequestLimit.ip_hash("email-code", input[:ip])
 
     with {:ok, key, email} <- email(input[:email]),
-         nil <- deps.repository.search_by_email(email),
+         account? = deps.repository.search_by_email(email) != nil,
+         :ok <- told(account?, input[:visitor] == true),
          true <- RequestLimit.allowed?(deps.email_codes, key, ip_hash, now) do
-      issue(deps, key, ip_hash, now)
+      {:ok, issued} = issue(deps, key, ip_hash, now)
+      {:ok, if(account?, do: put_in(issued.delivery.code, nil), else: issued)}
     else
       false -> {:error, :too_many_requests}
-      {:error, :invalid_email} = error -> error
-      _account -> {:error, :email_taken}
+      error -> error
     end
   end
+
+  defp told(true, false), do: {:error, :email_taken}
+  defp told(_account?, _visitor?), do: :ok
 
   defp email(value) do
     with key when is_binary(key) <- LoginPolicy.key(value),

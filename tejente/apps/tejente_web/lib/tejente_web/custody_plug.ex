@@ -15,8 +15,8 @@ defmodule TejenteWeb.CustodyPlug do
   import Plug.Conn
 
   alias Tejente.Knowledge.Documents.Application.{CompleteUpload, Deposit, GetDocument}
-  alias Tejente.Knowledge.Shared.Application.{Permissions, VaultRead, VaultStore}
-  alias Tejente.Knowledge.Shared.Domain.VaultReadError
+  alias Tejente.Knowledge.Shared.Application.{Permissions, Storage, VaultRead, VaultStore}
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, VaultReadError}
   alias Tejente.Networks.Memberships.Application.ResolveMember
   alias Tejente.Shared.Authorization
   alias TejenteWeb.{Composition, CustodyLimits, Listen, SignedLinks, TransferGate}
@@ -69,6 +69,7 @@ defmodule TejenteWeb.CustodyPlug do
 
       case Deposit.run(deps, actor, cmd, Map.take(claims, [:key, :key_id])) do
         {:ok, result} -> json(conn, 201, ToolKit.output(result))
+        {:error, %{code: :storage_full} = error} -> refused(conn, error)
         {:error, error} -> error(conn, 422, to_string(error.code), error.message)
       end
     else
@@ -228,10 +229,15 @@ defmodule TejenteWeb.CustodyPlug do
     vault = deps.vault
     _ = vault.stage_sweep(deps.scope, DateTime.add(DateTime.utc_now(), -stage_seconds()))
 
-    case vault.stage_open(deps.scope, claims.nonce, n) do
-      {:ok, handle} ->
-        :ok = bind(deps, claims)
-        pour(conn, %{vault: vault, number: n, expected: expected}, handle, 0)
+    # its bytes are noted before one is read (OR10). A part that fails keeps its place until it is sent again or its
+    # upload ends: the vault may still have the one sent before
+    with :ok <- Storage.part(deps, claims.nonce, n, expected),
+         {:ok, handle} <- vault.stage_open(deps.scope, claims.nonce, n) do
+      :ok = bind(deps, claims)
+      pour(conn, %{vault: vault, number: n, expected: expected}, handle, 0)
+    else
+      {:error, %DomainError{} = error} ->
+        conn |> put_resp_header("connection", "close") |> refused(error)
 
       # TN13: deleted since the link was checked
       {:error, :upload_expired} ->
@@ -375,6 +381,7 @@ defmodule TejenteWeb.CustodyPlug do
     hash_mismatch: 400,
     file_too_large: 413,
     insufficient_storage: 507,
+    storage_full: 507,
     content_unavailable: 409,
     completing: 409,
     vault_unavailable: 503
@@ -410,7 +417,12 @@ defmodule TejenteWeb.CustodyPlug do
   end
 
   defp area(deps, actor, claims) do
-    case Deposit.prepare(deps, actor, Map.put(claims.cmd, :size, claims.size)) do
+    file =
+      claims.cmd
+      |> Map.merge(Map.take(claims, [:size, :sha256]))
+      |> Map.put(:upload, claims.nonce)
+
+    case Deposit.prepare(deps, actor, file) do
       {:ok, _} ->
         :ok
 

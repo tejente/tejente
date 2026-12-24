@@ -2,7 +2,8 @@ defmodule TejenteWeb.AiCostsExportController do
   @moduledoc """
   ADR-048: the instance AI cost report as CSV, one row per network. Same permission and same
   report as the panel; the use case authorizes the actor. The CSV is an exchange format: its headers and
-  words are English whatever the language of the person who downloads it (ADR-059).
+  words are English whatever the language of the person who downloads it (ADR-059). `spend` is everything the
+  network spent and `own_key_spend`, the last column, the part it paid with its own key (AIK5).
   """
   use TejenteWeb, :controller
 
@@ -21,7 +22,8 @@ defmodule TejenteWeb.AiCostsExportController do
     "average_cost",
     "monthly_budget",
     "spent_month",
-    "budget_status"
+    "budget_status",
+    "own_key_spend"
   ]
 
   def show(conn, params) do
@@ -71,8 +73,9 @@ defmodule TejenteWeb.AiCostsExportController do
       Integer.to_string(spend.prompt_tokens),
       Integer.to_string(spend.completion_tokens),
       Costs.amount(average(spend), 6)
-      | budget_columns(Map.get(budgets, spend.network_id))
-    ]
+    ] ++
+      budget_columns(Map.get(budgets, spend.network_id)) ++
+      [Costs.amount(spend.own_key_cost, 6)]
   end
 
   defp average(%{calls: 0}), do: Decimal.new(0)

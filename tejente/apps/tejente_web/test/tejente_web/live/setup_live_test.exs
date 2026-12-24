@@ -89,6 +89,19 @@ defmodule TejenteWeb.SetupLiveTest do
     assert render(view) =~ "Crea y gestiona redes. No entra en ellas."
   end
 
+  test "ON9 the instance account signs out from the panel of every step", %{conn: conn} do
+    view = setup_page(conn)
+    sign_out = ~s(#onboarding-account a#setup-sign-out[href="/log-out"][data-method="delete"])
+    assert has_element?(view, sign_out, "Salir")
+
+    view |> element(@continue) |> render_click()
+    assert has_element?(view, "#setup-network")
+    assert has_element?(view, sign_out, "Salir")
+
+    conn = delete(conn, "/log-out")
+    assert {:error, {:redirect, %{to: "/log-in"}}} = conn |> recycle() |> live("/setup")
+  end
+
   test "ON5 the database check reads the real databases and their migrations" do
     assert Tejente.EventBus.Admin.database() == :ok
 

@@ -53,31 +53,97 @@ defmodule TejenteWeb.Onboarding do
         <div class="cj-onboarding">
           <aside class="cj-split-aside">
             <Layouts.brand class="cj-onboarding-brand" />
-            <ol id="onboarding-steps" class="cj-onboarding-steps">
-              <li
-                :for={{title, number} <- Enum.with_index(@steps, 1)}
-                data-state={state(number, @step)}
-                aria-current={number == @step && "step"}
-              >
-                <span class="cj-step-number" aria-hidden="true">
-                  {if number < @step, do: "✓", else: number}
-                </span>
-                <span>
-                  <span class="cj-step-state">{state_word(state(number, @step))}</span>
-                  <strong>{title}</strong>
-                </span>
-              </li>
-            </ol>
-            <div class="cj-split-invite cj-onboarding-account">
+            <.step_list steps={@steps} step={@step} />
+            <div id="onboarding-account" class="cj-split-invite cj-onboarding-account">
               <span>{gettext("Instance account")}</span>
               <strong>{@email}</strong>
               <p>{gettext("Creates and manages networks. It does not enter them.")}</p>
+              <.link id="setup-sign-out" href={~p"/log-out"} method="delete">
+                {gettext("Sign out")}
+              </.link>
             </div>
           </aside>
           <div class="cj-split-main">
             <div class="cj-onboarding-top">
               <span class="cj-label">{position(@step, @total)}</span>
               <.language_picker :if={@return_to} return_to={@return_to} />
+            </div>
+            {render_slot(@inner_block)}
+          </div>
+        </div>
+      </main>
+    </div>
+    """
+  end
+
+  attr :steps, :list, required: true
+  attr :step, :integer, required: true
+
+  defp step_list(assigns) do
+    ~H"""
+    <ol id="onboarding-steps" class="cj-onboarding-steps">
+      <li
+        :for={{title, number} <- Enum.with_index(@steps, 1)}
+        data-state={state(number, @step)}
+        aria-current={number == @step && "step"}
+      >
+        <span class="cj-step-number" aria-hidden="true">
+          {if number < @step, do: "✓", else: number}
+        </span>
+        <span>
+          <span class="cj-step-state">{state_word(state(number, @step))}</span>
+          <strong>{title}</strong>
+        </span>
+      </li>
+    </ol>
+    """
+  end
+
+  @doc """
+  The page of one step of open registration (OR7, OR8): the frame of `shell/1` with its five steps. On a narrow
+  screen the list gives way to its number. `email` is the account, once there is one; `network` is its network,
+  once it is created.
+  """
+  attr :flash, :map, required: true
+  attr :step, :integer, required: true
+  attr :email, :string, default: nil
+  attr :network, :string, default: nil
+  attr :return_to, :string, required: true
+  slot :inner_block, required: true
+
+  def sign_up_shell(assigns) do
+    assigns = assign(assigns, :steps, sign_up_steps())
+
+    ~H"""
+    <div class="cj cj-access-page">
+      <Layouts.flash_group flash={@flash} />
+      <main class="cj-main cj-onboarding-main">
+        <div class="cj-onboarding cj-sign-up">
+          <aside class="cj-split-aside">
+            <Layouts.brand class="cj-onboarding-brand" />
+            <.step_list steps={@steps} step={@step} />
+            <div id="sign-up-side" class="cj-split-invite cj-onboarding-account">
+              <%= if @email do %>
+                <span>{gettext("Your account")}</span>
+                <strong>{@email}</strong>
+                <p :if={!@network}>
+                  {gettext("If you leave now, signing in brings you back to this step.")}
+                </p>
+                <p :if={@network}>{gettext("Administers %{network}.", network: @network)}</p>
+                <.link id="sign-up-sign-out" href={~p"/log-out"} method="delete">
+                  {gettext("Sign out")}
+                </.link>
+              <% else %>
+                <span>{gettext("Do you have an account?")}</span>
+                <p>{gettext("Sign in with your e-mail and your password.")}</p>
+                <.link id="sign-up-sign-in" href={~p"/log-in"}>{gettext("Sign in")}</.link>
+              <% end %>
+            </div>
+          </aside>
+          <div class="cj-split-main">
+            <div class="cj-onboarding-top">
+              <span class="cj-label">{position(@step, length(@steps))}</span>
+              <.language_picker return_to={@return_to} />
             </div>
             {render_slot(@inner_block)}
           </div>
@@ -391,23 +457,7 @@ defmodule TejenteWeb.Onboarding do
       />
       <p id="own-password-hint" class="cj-hint cj-muted">{gettext("12 characters or more.")}</p>
     </div>
-    <div>
-      <label class="cj-terms">
-        <input
-          id="own-terms"
-          type="checkbox"
-          name="admin[terms]"
-          value="true"
-          aria-invalid={@errors[:terms] && "true"}
-          aria-describedby={@errors[:terms] && "own-terms-error"}
-          required
-        />
-        <.terms_sentence />
-      </label>
-      <div :if={@errors[:terms]} id="own-terms-error" class="cj-notice cj-error" role="alert">
-        ! {@errors[:terms]}
-      </div>
-    </div>
+    <.terms id="own-terms" name="admin[terms]" error={@errors[:terms]} />
     <div class="cj-actions">
       <Cajetin.button type="submit">
         {gettext("Create the account and enter the network")}
@@ -416,6 +466,86 @@ defmodule TejenteWeb.Onboarding do
     <p class="cj-small">
       {gettext("The instance session will be closed and you will enter with the new account.")}
     </p>
+    """
+  end
+
+  @doc "The name and the address of a network that is about to be created (ON12, OR8)."
+  attr :form, :map, required: true
+  attr :errors, :map, required: true
+  attr :address_prefix, :string, required: true
+
+  def network_fields(assigns) do
+    ~H"""
+    <Cajetin.field
+      id="network-name"
+      name="network[name]"
+      label={gettext("Network name")}
+      value={@form["name"]}
+      error={@errors[:name]}
+      autocomplete="off"
+      maxlength="100"
+      required
+    />
+    <div class="cj-field">
+      <label for="network-address">{gettext("Address")}</label>
+      <div class="cj-address">
+        <span class="cj-address-prefix" id="network-address-prefix">{@address_prefix}</span>
+        <input
+          id="network-address"
+          name="network[address]"
+          type="text"
+          value={@form["address"]}
+          maxlength="63"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          aria-invalid={@errors[:address] && "true"}
+          aria-describedby={
+            if @errors[:address],
+              do: "network-address-error network-address-hint",
+              else: "network-address-hint"
+          }
+        />
+      </div>
+      <div
+        :if={@errors[:address]}
+        id="network-address-error"
+        class="cj-notice cj-error"
+        role="alert"
+      >
+        ! {@errors[:address]}
+      </div>
+      <p id="network-address-hint" class="cj-small">
+        {gettext("It comes from the name. The name can be changed later; the address cannot.")}
+      </p>
+    </div>
+    """
+  end
+
+  @doc "The terms and the privacy policy, to accept."
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+  attr :error, :string, default: nil
+
+  def terms(assigns) do
+    ~H"""
+    <div>
+      <label class="cj-terms">
+        <input
+          id={@id}
+          type="checkbox"
+          name={@name}
+          value="true"
+          aria-invalid={@error && "true"}
+          aria-describedby={@error && "#{@id}-error"}
+          required
+        />
+        <.terms_sentence />
+      </label>
+      <div :if={@error} id={"#{@id}-error"} class="cj-notice cj-error" role="alert">
+        ! {@error}
+      </div>
+    </div>
     """
   end
 
@@ -501,6 +631,15 @@ defmodule TejenteWeb.Onboarding do
     do: [
       pgettext("network onboarding step", "Invite your team"),
       pgettext("network onboarding step", "Connect your agent")
+    ]
+
+  defp sign_up_steps,
+    do: [
+      pgettext("sign-up step", "Your e-mail"),
+      pgettext("sign-up step", "Your account"),
+      pgettext("sign-up step", "Your network"),
+      pgettext("sign-up step", "The AI key"),
+      pgettext("sign-up step", "The mail (optional)")
     ]
 
   defp position(step, total) when step > total, do: gettext("Installation finished")

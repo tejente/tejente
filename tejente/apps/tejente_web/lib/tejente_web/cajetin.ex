@@ -129,6 +129,7 @@ defmodule TejenteWeb.Cajetin do
 
   def button(%{rest: %{href: _}} = assigns), do: link_button(assigns)
   def button(%{rest: %{navigate: _}} = assigns), do: link_button(assigns)
+  def button(%{rest: %{patch: _}} = assigns), do: link_button(assigns)
 
   def button(assigns) do
     ~H"""

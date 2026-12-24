@@ -56,6 +56,8 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       stage: %{},
       bound: %{},
       claims_held: %{},
+      storage: %{},
+      storage_limit: nil,
       usage: [],
       ai_usage: [],
       questions: %{},

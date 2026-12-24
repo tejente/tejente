@@ -99,6 +99,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert has_element?(view, ~s(#setup-other[action="/setup/administrator"]))
     assert has_element?(view, "#who-me[checked]")
     assert has_element?(view, ~s(#setup-own a[href="/legal/terms"]))
+    assert has_element?(view, ~s(#onboarding-account a#setup-sign-out[href="/log-out"]))
   end
 
   # the test configuration logs only warnings: at :debug the parameters and the queries are written too
@@ -258,6 +259,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     refute html =~ "/invitations/"
     assert html =~ ~s(href="/admin")
     refute html =~ "language-picker"
+    assert html =~ "setup-sign-out"
 
     assert_received {:mail, %{to: "marta@tuempresa.com"}}
     assert [["marta@tuempresa.com", "marta-gil", ["role:admin"], true, "pending"]] = invitations()

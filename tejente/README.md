@@ -137,6 +137,34 @@ Only public servers on the ports 465, 587 or 2525 are taken, unless the server s
 `SECRET_KEY_BASE`: **changing it makes them unreadable** and each network has to write its own again. Whoever runs a
 mail server can read what goes through it, the links of the invitations included.
 
+**The AI key of a network.** The administrator of a network may write its own OpenRouter key under **Settings > AI**
+of the network: it is tested before it is saved, and from then on that network pays its AI with it. Set a spending
+limit on the key in OpenRouter. If the key stops working the one of the instance is **not** used: searching stops in
+that network until its administrator fixes or removes it. The instance account may demand it, network by network, in
+**Networks > Require its own AI key**; until the network has one, its AI does not work and its administrators see
+what is missing. **AI costs** shows what each network pays apart, and the budgets count only what the instance pays.
+The key is encrypted like the passwords above, and is also lost when `SECRET_KEY_BASE` changes.
+
+**Open registration.** The instance account may let anybody create an account and a network of their own, in
+**Settings > Registration**. It is closed until you open it, and it needs two things:
+
+- Mail of the instance, to check the address of whoever registers.
+- The terms of use and the privacy policy: write `terms.md` and `privacy.md` in `/opt/tejente/legal` (or in the
+  folder of `TEJENTE_LEGAL_DIR` without Docker). `terms.es.md` or `privacy.en.md` beside them are for one language.
+  They take headings, lists, bold and links. They are yours: Tejente brings none, an update does not touch them, and `tejente backup` does not copy them.
+
+Each person gets one network, which they administer and whose AI they pay with their own OpenRouter key. You set how
+many networks there may be, how many invitations each one sends a day and how many MB of files it keeps. **Networks** marks them, and you may
+suspend or delete them. For Claude and ChatGPT to connect to them, `TEJENTE_OAUTH_NETWORKS` has to be `*`. Offering
+Tejente to third parties may need a paid license: see [License](../README.md#license).
+
+You may also say how many days those networks last (0, the default: they do not end). The date is fixed when each
+one is created; **Networks** shows it, and you may change it or remove it there. Its administrators get an e-mail 7
+days and 1 day before, and nothing is deleted until a day has passed since the last one went out: if the mail of the
+instance fails, the network waits. Then it is deleted with its knowledge and its files, and with the account that
+created it unless that account is in another network. It cannot be undone, and the people of the network have no way
+to export its knowledge. The backups made before keep that data until they are replaced.
+
 ### Four limits
 
 - Without mail, whoever sees the link of the first administrator could join with it.

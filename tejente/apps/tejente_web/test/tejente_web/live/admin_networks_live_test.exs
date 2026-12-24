@@ -40,35 +40,19 @@ defmodule TejenteWeb.AdminNetworksLiveTest do
     assert {:error, {:redirect, %{to: "/networks"}}} = live(conn, ~p"/n/otra")
   end
 
-  test "WB15 creates a network, refuses a repeated or invalid id, and reads the areas JSON", %{
+  test "WB15 creates a network from its id and name, and refuses a repeated or invalid id", %{
     conn: conn
   } do
     {:ok, view, _} = live(conn, ~p"/admin/networks")
+    refute has_element?(view, "#create-form textarea")
+
+    for create <- [%{id: "Bad Id", name: "X"}, %{id: "estudio", name: "Dup"}] do
+      assert view |> form("#create-form", create: create) |> render_submit() =~ "No se ha creado"
+    end
 
     html =
       view
-      |> form("#create-form", create: %{id: "Bad Id", name: "X", areas: ""})
-      |> render_submit()
-
-    assert html =~ "No se ha creado"
-
-    html =
-      view
-      |> form("#create-form", create: %{id: "estudio", name: "Dup", areas: ""})
-      |> render_submit()
-
-    assert html =~ "No se ha creado"
-
-    assert view
-           |> form("#create-form", create: %{id: "nueva", name: "Nueva", areas: "{not json"})
-           |> render_submit() =~
-             "JSON no válido"
-
-    areas = ~s([{"id":"projects","owner":"role:partner","policy":{"level":"open"}}])
-
-    html =
-      view
-      |> form("#create-form", create: %{id: "nueva", name: "Nueva", areas: areas})
+      |> form("#create-form", create: %{id: "nueva", name: "Nueva"})
       |> render_submit()
 
     assert html =~ "Red creada"

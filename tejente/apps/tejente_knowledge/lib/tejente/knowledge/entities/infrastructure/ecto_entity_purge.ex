@@ -38,6 +38,7 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "vault_deletions" => {:none, "names of objects to be removed from S3: no text"},
     "vault_uploads" => {:none, "uploads with parts being sent: ids and a time, no text"},
     "vault_parts" => {:none, "where the parts of uploads are in S3: names and sizes, no text"},
+    "storage_ledger" => {:none, "how many bytes each file takes: a hash and a size, no text"},
     "upload_claims" => {:none, "who is completing an upload: ids and a time, no text"},
     "events" =>
       {:neutralized,

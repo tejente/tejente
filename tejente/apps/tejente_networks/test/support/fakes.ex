@@ -7,14 +7,27 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
   def save(network) do
     networks = Process.get(@key, %{})
 
-    # as the database: a save never touches the end of the onboarding of a network that exists
+    # as the database: a save never touches the end of the onboarding nor the demanded key of one that exists
     network =
       case networks[network.id.value] do
-        nil -> network
-        stored -> %{network | onboarding_ended_at: stored.onboarding_ended_at}
+        nil ->
+          network
+
+        stored ->
+          kept =
+            Map.take(stored, [:onboarding_ended_at, :own_ai_key_required, :origin, :opened_by])
+
+          struct!(network, kept)
       end
 
     Process.put(@key, Map.put(networks, network.id.value, network))
+    :ok
+  end
+
+  @impl true
+  def require_ai_key(id, required) do
+    network = %{search(id) | own_ai_key_required: required}
+    Process.put(@key, Map.put(Process.get(@key), id.value, network))
     :ok
   end
 
@@ -38,6 +51,71 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
 
   @impl true
   def list, do: @key |> Process.get(%{}) |> Map.values() |> Enum.sort_by(& &1.id.value)
+end
+
+defmodule Tejente.Networks.Test.InMemoryRegistration do
+  @moduledoc "In-memory `RegistrationRepository`."
+  @behaviour Tejente.Networks.Networks.Domain.RegistrationRepository
+
+  @impl true
+  def get, do: Process.get(__MODULE__, %Tejente.Networks.Networks.Domain.Registration{})
+
+  @impl true
+  def save(registration) do
+    Process.put(__MODULE__, registration)
+    :ok
+  end
+end
+
+defmodule Tejente.Networks.Test.InMemoryExpiries do
+  @moduledoc "In-memory `ExpiryRepository`."
+  @behaviour Tejente.Networks.Networks.Domain.ExpiryRepository
+
+  @impl true
+  def get(network), do: all()[network]
+
+  @impl true
+  def list, do: all() |> Map.values() |> Enum.sort_by(& &1.network_id)
+
+  @impl true
+  def save(expiry), do: put(Map.put(all(), expiry.network_id, expiry))
+
+  @impl true
+  def delete(network), do: put(Map.delete(all(), network))
+
+  defp all, do: Process.get(__MODULE__, %{})
+
+  defp put(expiries) do
+    Process.put(__MODULE__, expiries)
+    :ok
+  end
+end
+
+defmodule Tejente.Networks.Test.ExpiryNotifier do
+  @moduledoc "Sends each notice to the test; `answer/1` says what the mail does (a value or a function)."
+  @behaviour Tejente.Networks.Networks.Domain.ExpiryNotifier
+
+  @impl true
+  def notify(notice) do
+    send(self(), {:notice, notice})
+
+    case Process.get(__MODULE__, :ok) do
+      fun when is_function(fun) -> fun.()
+      answer -> answer
+    end
+  end
+
+  def answer(answer), do: Process.put(__MODULE__, answer)
+end
+
+defmodule Tejente.Networks.Test.RegistrationConditions do
+  @moduledoc "Nothing is missing unless the test says so with `missing/1`."
+  @behaviour Tejente.Networks.Networks.Domain.RegistrationConditions
+
+  @impl true
+  def missing, do: Process.get(__MODULE__, [])
+
+  def missing(what), do: Process.put(__MODULE__, what)
 end
 
 defmodule Tejente.Networks.Test.InMemoryMembershipRepository do
@@ -357,6 +435,46 @@ defmodule Tejente.Networks.Test.InMemoryMailSettingsRepository do
   end
 end
 
+defmodule Tejente.Networks.Test.InMemoryAiKeyRepository do
+  @moduledoc "In-memory `AiKeyRepository`."
+  @behaviour Tejente.Networks.Settings.Domain.AiKeyRepository
+  @key {__MODULE__, :ai_keys}
+
+  @impl true
+  def networks, do: Map.keys(all())
+
+  @impl true
+  def get(network_id), do: Map.get(all(), network_id)
+
+  @impl true
+  def save(key), do: put(Map.put(all(), key.network_id, key))
+
+  @impl true
+  def delete(network_id), do: put(Map.delete(all(), network_id))
+
+  @impl true
+  def mark_failed(network_id, revision, at, reason),
+    do: update(network_id, revision, &%{&1 | failed_at: at, failure: reason})
+
+  @impl true
+  def clear_failure(network_id, revision),
+    do: update(network_id, revision, &%{&1 | failed_at: nil, failure: nil})
+
+  defp update(network_id, revision, fun) do
+    case get(network_id) do
+      %{updated_at: ^revision} = key -> save(fun.(key))
+      _ -> :ok
+    end
+  end
+
+  defp all, do: Process.get(@key, %{})
+
+  defp put(map) do
+    Process.put(@key, map)
+    :ok
+  end
+end
+
 defmodule Tejente.Networks.Test.FakeMailCipher do
   @moduledoc "Reversible stand-in: keeps the tie to the network and can be told the key changed."
   @behaviour Tejente.Networks.Settings.Domain.MailSecretCipher
@@ -554,6 +672,10 @@ defmodule Tejente.Networks.Test.Deps do
   def networks,
     do: %{
       repository: Tejente.Networks.Test.InMemoryNetworkRepository,
+      registration: Tejente.Networks.Test.InMemoryRegistration,
+      registration_conditions: Tejente.Networks.Test.RegistrationConditions,
+      expiries: Tejente.Networks.Test.InMemoryExpiries,
+      expiry_notifier: Tejente.Networks.Test.ExpiryNotifier,
       memberships: Tejente.Networks.Test.InMemoryMembershipRepository,
       invitations: Tejente.Networks.Test.InMemoryInvitationRepository,
       admin_log: Tejente.Networks.Test.InMemoryAdminLog,
@@ -565,6 +687,8 @@ defmodule Tejente.Networks.Test.Deps do
       roles: Tejente.Networks.Test.InMemoryRoleRepository,
       mail_settings: Tejente.Networks.Test.InMemoryMailSettingsRepository,
       mail_cipher: Tejente.Networks.Test.FakeMailCipher,
+      ai_keys: Tejente.Networks.Test.InMemoryAiKeyRepository,
+      ai_key_cipher: Tejente.Networks.Test.FakeMailCipher,
       event_bus: Tejente.EventBus.InMemory,
       transaction: Tejente.Shared.InMemoryTransaction
     }

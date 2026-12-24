@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.Documents.Application.CustodyEnd do
   # there (`VaultStore`), so a content stored at the same moment is not lost.
   alias Tejente.Knowledge.Documents.Application.Notices
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultStore}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Storage, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.Tx
 
   def vault_lock, do: VaultStore.lock()
@@ -25,8 +25,10 @@ defmodule Tejente.Knowledge.Documents.Application.CustodyEnd do
     :ok = d.vault.stage_drop_document(d.scope, document.id)
 
     for ref <- document.versions |> Enum.map(& &1.vault_ref) |> Enum.uniq(),
-        not held?(d, tx, ref, document.id),
-        do: :ok = d.vault.shred(d.scope, ref)
+        not held?(d, tx, ref, document.id) do
+      :ok = d.vault.shred(d.scope, ref)
+      :ok = Storage.forget(d, tx, ref)
+    end
 
     retired
   end

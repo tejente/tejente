@@ -67,6 +67,10 @@ end
 
 config :tejente_web, TejenteWeb.Endpoint, http: [port: String.to_integer(env.("PORT") || "4000")]
 
+# AUTH17: the folder with the terms and the privacy policy of the instance (`terms.md`, `privacy.md`). Without them
+# the legal pages say that the text is pending and registration cannot be opened (OR2).
+config :tejente_web, TejenteWeb.Legal, dir: env.("TEJENTE_LEGAL_DIR")
+
 # The OAuth door of the MCP (request 12): off unless networks are listed, comma separated
 # (`TEJENTE_OAUTH_NETWORKS=red-de-pruebas`), or `*` for every network. Without it the OAuth endpoints answer 404
 # and nothing changes. Read in every environment, so it can be tried on a local server too.
@@ -226,7 +230,14 @@ if config_env() == :prod do
     llm_model: settings.open_router.llm_model,
     judge_model: settings.open_router.judge_model,
     zero_retention: settings.open_router.zero_retention,
-    usage_log: Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog
+    usage_log: Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog,
+    # AIK3, AIK4: a network may pay with its own key, or have to
+    network_key: {TejenteWeb.NetworkAiKey, :load},
+    network_key_result: {TejenteWeb.NetworkAiKey, :record}
+
+  # OR10: the limit of files of the networks born from open registration
+  config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.EctoStorageLedger,
+    limit: {TejenteWeb.OpenRegistration, :storage_limit}
 
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.DiskVault,
     dir: settings.vault.dir,
@@ -368,6 +379,10 @@ if config_env() == :prod do
   # ML5: derived, so there is one secret to manage; changing SECRET_KEY_BASE makes the stored ones unreadable
   config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
     key: Base.encode64(:crypto.hash(:sha256, secret_key_base <> "network-mail"))
+
+  # AIK1: derived as the one above, and apart from it
+  config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
+    key: Base.encode64(:crypto.hash(:sha256, secret_key_base <> "network-ai-key"))
 
   # derived, so there is one secret to manage; set MCP_SECRET_KEY_BASE to rotate it apart
   config :tejente_web,

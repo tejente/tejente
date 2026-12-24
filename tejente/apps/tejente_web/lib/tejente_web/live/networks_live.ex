@@ -3,13 +3,14 @@ defmodule TejenteWeb.NetworksLive do
   The picker of networks (states 3, 4 and 5 of the mock-up `AccesoRedes`, WB6): one card per network
   with the member's papel, the network's state and what it has to decide there. A single network is
   entered directly (unless the user asks for the list with `?todas=1`); none shows how to get in, except to
-  who may create networks, who is taken to the onboarding or the administration (ON4).
+  who may create networks, who is taken to the onboarding or the administration (ON4). With registration open, who has no network of their
+  own is offered to create it (OR8).
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{Cajetin, Net, Setup}
+  alias TejenteWeb.{Cajetin, Net, OpenRegistration, Setup}
 
   @impl true
   def mount(params, _session, socket) do
@@ -26,6 +27,7 @@ defmodule TejenteWeb.NetworksLive do
         {:ok,
          assign(socket,
            page_title: gettext("Your networks"),
+           may_open: OpenRegistration.available?(socket.assigns.current_actor),
            networks: Enum.map(networks, &with_pending(&1, socket.assigns.current_actor))
          )}
     end
@@ -86,6 +88,9 @@ defmodule TejenteWeb.NetworksLive do
           </div>
         </div>
       </section>
+      <p :if={@may_open} id="own-network">
+        <.link navigate={~p"/sign-up/network"}>{gettext("Create a network of your own")}</.link>
+      </p>
     </Layouts.access>
     """
   end

@@ -121,6 +121,7 @@ defmodule TejenteWeb.I18nAdminTest do
       )
 
       both(admin, "/n/estudio/settings/email", "Test and save", "Probar y guardar")
+      both(admin, "/n/estudio/settings/ai", "The key of this network", "La clave de esta red")
     end
 
     test "one member", %{admin: admin} do
@@ -159,6 +160,7 @@ defmodule TejenteWeb.I18nAdminTest do
           {admin, "/n/estudio/settings"},
           {admin, "/n/estudio/settings/network"},
           {admin, "/n/estudio/settings/email"},
+          {admin, "/n/estudio/settings/ai"},
           {admin, "/n/estudio/admin/members/ana"},
           {admin, "/n/estudio/roles/partner"},
           {admin, "/n/estudio/admin/areas/projects"},
@@ -278,10 +280,10 @@ defmodule TejenteWeb.I18nAdminTest do
         [header | rows] = conn |> response(200) |> String.split("\n", trim: true)
 
         assert header ==
-                 "network,name,spend,calls,prompt_tokens,completion_tokens,average_cost,monthly_budget,spent_month,budget_status"
+                 "network,name,spend,calls,prompt_tokens,completion_tokens,average_cost,monthly_budget,spent_month,budget_status,own_key_spend"
 
         assert Enum.any?(rows, &String.starts_with?(&1, "estudio,estudio,"))
-        assert Enum.any?(rows, &String.ends_with?(&1, "no_budget"))
+        assert Enum.any?(rows, &(&1 =~ ~r/,no_budget,[\d.]+$/))
       end
     end
   end

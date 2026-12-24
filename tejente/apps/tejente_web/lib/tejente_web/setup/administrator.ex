@@ -29,12 +29,10 @@ defmodule TejenteWeb.Setup.Administrator do
   }
 
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{InvitationLink, Mail, Setup, Uuid}
+  alias TejenteWeb.{AccountFields, InvitationLink, Mail, Uuid}
   alias TejenteWeb.Mail.EmailCodeMail
 
   @role "role:admin"
-  # when nothing of the name can be part of an id
-  @fallback_id "admin"
 
   @type errors :: %{optional(:name | :email | :password | :terms | :code) => String.t()}
   @type network :: %{id: String.t(), name: String.t()}
@@ -88,10 +86,10 @@ defmodule TejenteWeb.Setup.Administrator do
 
     errors =
       %{}
-      |> put(:name, name_error(name))
+      |> put(:name, AccountFields.name_error(name))
       |> put(:email, email_error(actor, email, :own))
-      |> put(:password, password_error(password))
-      |> put(:terms, terms_error(params["terms"]))
+      |> put(:password, AccountFields.password_error(password))
+      |> put(:terms, AccountFields.terms_error(params["terms"]))
 
     with true <- errors == %{} || {:error, errors},
          :ok <- confirmed(email, params),
@@ -137,7 +135,7 @@ defmodule TejenteWeb.Setup.Administrator do
 
     errors =
       %{}
-      |> put(:name, name_error(name))
+      |> put(:name, AccountFields.name_error(name))
       |> put(:email, email_error(actor, email, :other))
 
     with true <- errors == %{} || {:error, errors},
@@ -147,7 +145,7 @@ defmodule TejenteWeb.Setup.Administrator do
   end
 
   defp invitation(actor, network, name, email, onboarding?) do
-    actor_id = actor_id(name)
+    actor_id = AccountFields.actor_id(name)
 
     input = %{
       actor: actor,
@@ -165,17 +163,6 @@ defmodule TejenteWeb.Setup.Administrator do
       {:error, :first_admin_not_needed} -> {:error, :not_needed}
       {:error, taken} when taken in [:actor_taken, :actor_reserved] -> {:error, name_taken()}
       {:error, _} -> {:error, %{email: gettext("The invitation could not be created.")}}
-    end
-  end
-
-  # AUTH22: never a name the log keeps for who is not a member
-  defp actor_id(name) do
-    slug = Setup.slug(name)
-
-    cond do
-      slug == "" -> @fallback_id
-      Setup.reserved_id?(slug) -> slug <> "-2"
-      true -> slug
     end
   end
 
@@ -243,13 +230,6 @@ defmodule TejenteWeb.Setup.Administrator do
   defp put(errors, _field, nil), do: errors
   defp put(errors, field, message), do: Map.put(errors, field, message)
 
-  defp name_error(name) do
-    case UpdateMember.check_name(name) do
-      :ok -> nil
-      {:error, _} -> gettext("Write a name of up to 60 characters, without “@”.")
-    end
-  end
-
   defp email_error(actor, email, who) do
     case RegisterUser.check(%{email: email}) do
       :ok -> account_error(actor, email, who)
@@ -288,22 +268,4 @@ defmodule TejenteWeb.Setup.Administrator do
         "%{email} already has an account. Use another e-mail, or choose “Someone else” to invite it.",
         email: email
       )
-
-  # the e-mail is judged apart: a valid one here keeps the answer about the password alone
-  defp password_error(password) do
-    case RegisterUser.check(%{email: "any@example.com", password: password}) do
-      :ok ->
-        nil
-
-      {:error, _} ->
-        gettext(
-          "The password needs between 12 and 72 characters; accented letters and emoji count as more than one."
-        )
-    end
-  end
-
-  defp terms_error("true"), do: nil
-
-  defp terms_error(_),
-    do: gettext("Accept the terms of use and the privacy policy to create the account.")
 end

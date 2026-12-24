@@ -6,6 +6,7 @@ defmodule Tejente.NetworksContracts.EventsTest do
     Tejente.NetworksContracts.NetworkSuspended,
     Tejente.NetworksContracts.NetworkResumed,
     Tejente.NetworksContracts.NetworkDeleted,
+    Tejente.NetworksContracts.NetworkExpired,
     Tejente.NetworksContracts.MemberRemoved,
     Tejente.NetworksContracts.MemberChanged,
     Tejente.NetworksContracts.AreasChanged,
