@@ -1,8 +1,8 @@
 ---
 id: SPRINT-113
-title: "Leave no row of a deleted network"
+title: Leave no row of a deleted network
 slug: no-rows-of-a-deleted-network
-status: running
+status: done
 priority: 60
 created_at: 2026-12-24
 depends_on: [SPRINT-112]
@@ -153,3 +153,5 @@ scripts/verify.sh
     looked at one table (now at all).
   - Cost of an empty unit of work, four rounds of 2,000: before 2272, 2498, 2327, 2287 us; after 2458, 2346,
     2403, 2343 us (2%).
+- PR: https://github.com/tejente/tejente/pull/50
+- End: 2026-12-24T08:57:55+01:00

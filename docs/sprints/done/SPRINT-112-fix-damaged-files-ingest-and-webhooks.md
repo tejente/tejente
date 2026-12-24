@@ -2,7 +2,7 @@
 id: SPRINT-112
 title: "Fix: damaged files leave a log line, ingest refuses a mixed request and two webhook windows close"
 slug: fix-damaged-files-ingest-and-webhooks
-status: running
+status: done
 priority: 40
 created_at: 2026-12-23
 depends_on: []
@@ -200,3 +200,5 @@ scripts/verify.sh      # includes outbox_e2e; needs the db and s3 containers
   Result: 6 passed, 23 excluded
   exit 0
   ```
+- PR: https://github.com/tejente/tejente/pull/50
+- End: 2026-12-24T08:57:55+01:00
