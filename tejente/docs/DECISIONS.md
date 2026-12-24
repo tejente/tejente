@@ -572,6 +572,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
   - Retiring an area is two-phase and asynchronous (request event, the core's confirmation or rejection) with a `retiring` state that blocks writes meanwhile.
 - **Amendment (2026-12-12, ADR-034):** an API key is **scoped to one network** (`api_keys.network_id`); it acts as its owner's member in that network, capped by its permissions. Agent identity with its own membership and delegation is still a later phase.
 - **Amendment (2026-12-23, SPRINT-100, a platform account is never a member):** "the instance admin has no membership" is now enforced, for every platform role (`instance_admin`, `admin`, `operator`) and both ways: joining a network refuses an account with a role, and granting a role refuses a member of a network that is not deleted. Whoever needs both uses two accounts. `networks` and `accounts` still do not call each other: each has a port that the web implements with a use case of the other. Because the two writes live in different transactions and repos, both sides first take the same PostgreSQL advisory lock of the account (`Tejente.EventBus.AccountLock`, a transaction lock, READ COMMITTED) and hold it until they commit, so the second one sees what the first did. **The lock only works while both contexts share one database**; splitting them needs another way to serialize the two writes. Behaviour changes: the start and `make_instance_admin/1` no longer promote an account that is a member; `default_roles` must be empty. Nothing is migrated: no account held both.
+- **Amendment (2026-12-23, SPRINT-105, ADR-113):** the instance account does not enter or manage networks: of their people it only invites the first administrator, and it resets no password.
 
 ## ADR-033: Periodic processes without Oban
 
@@ -3789,7 +3790,166 @@ has ended. The rest ends when the last old server stops.
 - The router depends on how the library derives the id of a subscription, and the process on the names of its
   delivery processes; both are checked by the tests with two servers when `phantom_mcp` is updated.
 
-## ADR-113: A deleted network accepts no write, and its delete waits for those under way
+## ADR-113: The instance account names only the first administrator of a network
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-105; amends ADR-032)
+- **Context:** ADR-032 kept the instance account out of the networks and SPRINT-100 made it impossible for one
+  account to be both. It still reached a network by other doors: it reset any member's password and received the new
+  one, created accounts with a password it saw, added members and administrators to any network and was always shown
+  invitation links.
+
+### Decision
+
+- Of the people of a network, whoever is not its admin by membership may only invite the first administrator
+  (permission `networks.membership.invite_first_admin`, which replaces `networks.membership.add`). The limit is in
+  the use cases, not in the role: the platform role `admin` holds every permission and is limited the same way.
+- "First" is asked inside the transaction under an advisory lock of the network, reading invitations before
+  memberships, so two at once make one and an acceptance in between is seen as one or the other.
+- `accounts.user.reset_password_any` is removed. A lost password is recovered by mail; a custom key that still
+  carries the old name grants nothing, and an unknown permission does not stop the start.
+- With mail configured the instance never sees an invitation link, also when sending fails.
+- The screens of the instance about members, new accounts and resets are removed.
+
+### Consequences
+
+- The instance starts without mail, but then whoever sees the link of the first administrator could join with it.
+- A person in two networks, or an administrator who lost their password, recovers it only by mail; without mail,
+  it has to be configured first.
+- A network whose only administrator also loses their mailbox is not recovered from the app: two administrators
+  are recommended.
+- Whoever controls the server or the database can always do more than the app.
+- Existing members, administrators and open invitations are not changed. No migration.
+
+## ADR-114: The onboarding confirms the administrator's e-mail and sends a test mail
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-106)
+- **Context:** passwords of a network's people are recovered by mail (ADR-113). "Me, with another account" created
+  the account at once, so a mistyped e-mail, or mail that did not work, went unnoticed until the password was lost.
+  The system check only read whether mail was configured.
+
+### Decision
+
+- With mail configured, "Me" confirms the e-mail with a six-digit code before anything is created. The e-mail is
+  asked alone first, so no password is kept between requests. The server decides from its configuration whether a
+  code is needed. Without mail "Me" works as before and says the e-mail is not confirmed.
+- The codes have their own table (`accounts.email_codes`): `login_codes` needs an account to be verified, and a code
+  asked for one thing must not serve for the other. Same duration, attempts and limits as the sign-in code. The
+  limits count the codes made; a refused request is told so, since whoever asks is the instance account.
+- The system check sends a real mail to the account that runs it, once per start of the server while it goes well.
+  A failure warns and does not block, as missing mail.
+
+### Consequences
+
+- With mail configured but failing, "Me" cannot go on until the mail is corrected or its configuration removed and
+  the server restarted; nothing is lost (ON13).
+- Accepted by the provider is not received: no text promises it arrived.
+- One new table, expand only; going back leaves it unused.
+
+## ADR-115: The instance sends its mail over SMTP, besides Resend, always encrypted
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-107)
+- **Context:** an installation could only send mail through Resend. Whoever installs Tejente may have, and be bound
+  to, their own mail server.
+
+### Decision
+
+- A second adapter, `TejenteWeb.Mail.Smtp`, configured on the server as Resend is. It takes all its settings from
+  the configuration it receives, so that a network's own mail can use it later (SPRINT-109).
+- The connection is always encrypted and the certificate verified. There is no setting to turn either off.
+- Library: `mua` 0.2.6 (MIT, no processes, verifies certificates by default), used through its low-level commands:
+  its `easy_send` uses STARTTLS only when offered and would send the password in clear. It does not build the
+  message, so `Mail.Smtp.Message` does (base64 parts, RFC 2047 words for what is not short ASCII).
+- One provider only: any `TEJENTE_SMTP_*` variable chooses SMTP, and then `TEJENTE_SMTP_HOST` is required. With
+  `RESEND_API_KEY` as well, the release does not start. A half-written configuration stops the start instead of
+  leaving the instance silently without mail.
+- One attempt, 15 seconds in all, in a process of its own that is killed at the limit. No queue, no retries.
+- The log says which of six reasons failed, and nothing the server said; `:ssl`'s own alerts are silenced for this
+  connection.
+
+### Consequences
+
+- Turning SMTP off means clearing every `TEJENTE_SMTP_*` variable that is set, not only the server; the page of the
+  e-mail code and the `tejente` command say which.
+- Addresses with characters outside ASCII are refused (they need SMTPUTF8).
+- A server without encryption or with a certificate signed by itself cannot be used; neither can one that only takes
+  OAuth.
+- Accepted by the server is not received.
+
+## ADR-116: The instance account has a grid menu, and sees its mail without being able to change it
+
+**Status:** accepted, SPRINT-108.
+
+**Context.** The instance account landed on the list of networks and had no way to know whether its mail worked.
+Whoever can change the mail of the instance could point it to a server of their own, ask for the recovery of a
+network administrator's password, read the link and enter the network, which ADR-113 closes.
+
+**Decision.** `/admin` is a grid menu of the platform accounts, each tile under its own permission, and is where
+the instance account lands. `/admin/settings/email` shows the mail, tests it and gives the commands of the
+server; it changes nothing. A new permission, `ops.mail.read`, goes to `instance_admin` (and so to `admin`); as
+every `ops.*`, no full API key carries it. A test goes only to the address of the account, at most 5 per account
+and hour, counted in memory: a restart forgets, and each server counts its own.
+
+**Consequences.** The mail is still changed with `tejente config set`. The reason of a failed delivery reaches the
+screen as one of the closed list of ML3, never the text of the provider.
+
+## ADR-117: The menu of the instance says its state and what needs attention, and runs the system check again
+
+**Status:** accepted, SPRINT-111.
+
+**Context.** The menu of ADR-116 led to the sections but said nothing of them, and the system check existed only
+during the onboarding.
+
+**Decision.** `/admin` reads, when it opens, one aggregate per source: the networks with their status and whether
+some member is their administrator (`SummarizeNetworks`, `networks.network.list`, two queries in all), the AI
+cost report with the states it already computes, the dead deliveries of each outbox and whether mail is
+configured. Each only under the permission of its tile. `/admin/system` shows the check of the onboarding, for
+who may create networks. Its last result is kept in memory per sign-in, for the tile; the menu never runs it.
+
+**Consequences.** No migration. The read across networks names no person and reads no content. A restart, or
+another sign-in, shows «Run the check» again; with several servers each keeps its own. A test mail is part of the
+check, as in the onboarding (ON39: one per start while it goes well).
+
+## ADR-118: A network may send its messages through its own mail
+
+**Status:** accepted, SPRINT-109.
+
+**Context.** One configuration sent the mail of every network. A network wants its messages to come from its own
+sender, and whoever writes a server name on a web page must not reach the network of whoever hosts Tejente, nor
+get a stored password sent elsewhere.
+
+**Decision.** `networks` keeps at most one mail per network, its secret encrypted with AES-256-GCM (key derived
+from `SECRET_KEY_BASE`, the network as additional data) behind a port, apart from the encryption of `knowledge`,
+which `networks` cannot depend on. Only an administrator by membership changes it, on the web: an agent key is
+refused, so the key never goes through the chat of an agent. It is saved only after a test with exactly what is
+stored, and the stored secret is kept only while provider, server, port and user stay. The web refuses ports other
+than 465, 587 and 2525 and servers that are not on the public internet, resolves the name once and connects to the
+checked address verifying the certificate for the name (`TEJENTE_MAIL_ALLOW_PRIVATE` lifts it). A message of a
+network goes by its mail, else once by the one of the instance, and the failure is shown to the administrator. The
+instance account does not see whether a network has its own.
+
+**Consequences.** One new table; going back leaves it unused. Changing `SECRET_KEY_BASE` makes the stored secrets
+unreadable: they are asked again. Whoever runs the mail server of a network reads what goes through it, links of
+invitations included. A server that accepts a message and then cuts the connection may give a repeated mail when
+the other way is tried. With several servers each counts its own tests. Only one of the checked addresses is used
+(an IPv4 one when there is): if it does not answer, the others of the name are not tried. What a server may send is
+bounded: a line by its size, and all of it by the memory of the process that talks to it.
+
+**Amended by SPRINT-110.** An account is one for all its networks, and whoever runs the mail server of a network
+reads what goes through it. So what lets a person in (recovery link, sign-in code, PIN to connect an agent,
+password notice) goes by the mail of a network only when the person belongs to no other network, suspended ones
+counted, and is no platform account; anybody else only by the mail of the instance, also when it is missing or
+fails. One module of the web decides (`Mail.AccountMail`), when the message is sent and outside the request.
+Recovery and code exist while the instance or an active network has mail, and their answer never tells whether an
+account exists, which networks it has or which mail was used. A documented limit: whoever runs the mail server of
+a network can enter the accounts that belong only to it. The mail of a suspended network carries none of these
+messages. A link already delivered stays valid for its hour even if the person joins a second network afterwards.
+A send under way when the server stops has 40 seconds (one send and its fallback), so the shipped compose gives
+the application `stop_grace_period: 45s`; Docker would kill it after 10.
+
+## ADR-119: A deleted network accepts no write, and its delete waits for those under way
 
 - **Date:** 2026-12-24
 - **Status:** Accepted by the sprint SPRINT-113

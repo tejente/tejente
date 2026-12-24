@@ -58,6 +58,8 @@ defmodule TejenteWeb.Router do
     post "/language", LanguageController, :update
     # ON15, ON18: the first administrator; a plain request, since it may sign another account in
     post "/setup/administrator", SetupController, :create
+    get "/setup/administrator/code", SetupController, :resume
+    post "/setup/administrator/code", SetupController, :code
     get "/legal/terms", LegalController, :terms
     get "/legal/privacy", LegalController, :privacy
     get "/change-password", PasswordChangeController, :new
@@ -132,7 +134,9 @@ defmodule TejenteWeb.Router do
       live "/n/:network/admin/areas/:area", AreaLive, :edit
       live "/n/:network/admin/members/:actor", MemberLive
       live "/n/:network/roles/:slug", RoleLive
+      live "/n/:network/settings", NetworkConfigLive
       live "/n/:network/settings/network", NetworkSettingsLive
+      live "/n/:network/settings/email", NetworkMailLive
       live "/n/:network/members/new-account", AccountNewLive
       live "/n/:network/members/:actor/reset", PasswordResetLive
     end
@@ -149,21 +153,51 @@ defmodule TejenteWeb.Router do
       live "/setup", SetupLive
     end
 
+    # WB20: the grid menu of the platform accounts, for who may use any of its tiles
+    live_session :instance_menu,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_any_permission, TejenteWeb.InstanceScope.menu_permissions()}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin", InstanceMenuLive
+    end
+
+    # WB23: the system check after the onboarding, for who may run it there
+    live_session :instance_system,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.network.create"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/system", SystemCheckLive
+    end
+
+    # ML4: the settings of the instance, today only its mail, which is changed on the server
+    live_session :instance_settings,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "ops.mail.read"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/settings", InstanceSettingsLive
+      live "/admin/settings/email", InstanceMailLive
+    end
+
     live_session :admin,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "networks.network.list"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/admin/networks", AdminNetworksLive
-      live "/admin/networks/:network/members", AdminMembersLive
-      live "/admin/networks/:network/accounts/new", AccountNewLive
-      live "/admin/networks/:network/members/:actor/reset", PasswordResetLive
     end
 
     live_session :instance_costs,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "knowledge.ai_cost.read"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/admin/ai-costs", AdminAiCostsLive
     end
@@ -174,7 +208,8 @@ defmodule TejenteWeb.Router do
     live_session :ops,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "ops.outbox.manage"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/outbox", OutboxLive
     end

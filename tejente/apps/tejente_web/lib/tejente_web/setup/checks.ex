@@ -1,11 +1,13 @@
 defmodule TejenteWeb.Setup.Checks do
   @moduledoc """
-  ON5, ON6: what the system check of the onboarding asks, in the order the page shows it: database and
-  migrations, vault, AI, mail and public address. The database, the vault and the AI are real calls; mail and
-  address are read from the configuration. Only what prevents working blocks. A result carries no text of a
+  ON5, ON6, ON39: what the system check of the onboarding asks, in the order the page shows it: database and
+  migrations, vault, AI, mail and public address. The database, the vault, the AI and, when configured, the
+  mail are real calls; the address is read from the configuration. Only what prevents working blocks. A result carries no text of a
   provider and no setting but the public address.
 
-  `run/0` probes in a task of `TejenteWeb.Setup.Runner`, not linked to who asks, so a page that is closed half
+  The mail is a test one to the account that asks, one per start of the server while it goes well (ON39).
+
+  `run/1` probes in a task of `TejenteWeb.Setup.Runner`, not linked to who asks, so a page that is closed half
   way does not stop the clean-up of the vault (ON7), and whoever asks meanwhile gets the same answer instead of
   paying for another. It runs outside any transaction.
   """
@@ -14,6 +16,7 @@ defmodule TejenteWeb.Setup.Checks do
   alias Tejente.EventBus.Admin
   alias Tejente.Knowledge.Shared.Application.{ProbeAi, ProbeVault}
   alias TejenteWeb.{Composition, Endpoint, Mail}
+  alias TejenteWeb.Mail.TestMail
   alias TejenteWeb.Setup.Runner
 
   @type check :: :database | :vault | :ai | :mail | :url
@@ -23,7 +26,9 @@ defmodule TejenteWeb.Setup.Checks do
           required(:status) => status(),
           required(:reason) => atom(),
           optional(:variables) => [String.t()],
+          optional(:smtp) => [String.t()],
           optional(:dimensions) => pos_integer(),
+          optional(:to) => String.t(),
           optional(:url) => String.t()
         }
 
@@ -31,22 +36,28 @@ defmodule TejenteWeb.Setup.Checks do
   @spec ids() :: [check()]
   def ids, do: [:database, :vault, :ai, :mail, :url]
 
-  @spec run() :: [result()]
-  def run, do: Runner.run(fn -> Enum.map(ids(), &check/1) end)
+  @doc """
+  `email` is where the test mail goes, written in `locale`. `done` gets the results, or `:failed`, even if
+  who asked is gone (see `Runner.run/2`).
+  """
+  @spec run(%{email: String.t() | nil, locale: String.t()}, ([result()] | :failed -> term())) ::
+          [result()]
+  def run(asker, done \\ fn _ -> :ok end),
+    do: Runner.run(fn -> Enum.map(ids(), &check(&1, asker)) end, done)
 
   @doc "Whether the onboarding may go on: every check is there and none blocks."
   @spec passed?([result()] | term()) :: boolean()
   def passed?([_ | _] = results), do: Enum.all?(results, &(&1.status != :blocked))
   def passed?(_), do: false
 
-  defp check(:database) do
+  defp check(:database, _asker) do
     case database() do
       :ok -> result(:database, :ok, :ok)
       reason -> result(:database, :blocked, reason)
     end
   end
 
-  defp check(:vault) do
+  defp check(:vault, _asker) do
     probes = Composition.probes()
 
     case ProbeVault.run(%{vault: probes.vault, report: &log_vault/2}) do
@@ -55,7 +66,7 @@ defmodule TejenteWeb.Setup.Checks do
     end
   end
 
-  defp check(:ai) do
+  defp check(:ai, _asker) do
     answers = ProbeAi.run(%{ai: Composition.probes().ai})
 
     failures =
@@ -80,13 +91,20 @@ defmodule TejenteWeb.Setup.Checks do
     end
   end
 
-  defp check(:mail) do
-    if Mail.enabled?(),
-      do: result(:mail, :ok, :ok),
-      else: result(:mail, :warning, :not_configured, mail_variables())
+  defp check(:mail, asker) do
+    cond do
+      not Mail.enabled?() ->
+        not_configured()
+
+      sent = Application.get_env(:tejente_web, :setup_test_mail) ->
+        mail_sent(sent)
+
+      true ->
+        send_test_mail(asker)
+    end
   end
 
-  defp check(:url) do
+  defp check(:url, _asker) do
     url = Endpoint.url()
 
     checked =
@@ -95,6 +113,38 @@ defmodule TejenteWeb.Setup.Checks do
         else: result(:url, :warning, :no_https, ["TEJENTE_PUBLIC_URL"])
 
     Map.put(checked, :url, url)
+  end
+
+  # the runner lets one check at a time through, so two cannot both find no mail sent yet
+  defp send_test_mail(%{email: email, locale: locale}) do
+    message = Mail.in_locale(locale, fn -> TestMail.build(email) end)
+
+    case Mail.deliver(message) do
+      :ok ->
+        Application.put_env(:tejente_web, :setup_test_mail, email)
+        mail_sent(email)
+
+      {:error, _} ->
+        mail_failed()
+    end
+  rescue
+    # what a provider says may carry the key (ON8): only its kind is logged
+    exception ->
+      Logger.warning("the test mail was not sent: #{inspect(exception.__struct__)}")
+      mail_failed()
+  end
+
+  defp mail_sent(email), do: Map.put(result(:mail, :ok, :sent), :to, email)
+
+  defp mail_failed, do: result(:mail, :warning, :failed, failed_variables())
+
+  # what to look at on the server, of the provider that was tried
+  defp failed_variables do
+    if Application.get_env(:tejente_web, Mail, [])[:adapter] == Mail.Smtp,
+      do:
+        Enum.map(~w(HOST PORT USERNAME PASSWORD TLS), &("TEJENTE_SMTP_" <> &1)) ++
+          ["TEJENTE_MAIL_FROM"],
+      else: ["RESEND_API_KEY", "TEJENTE_MAIL_FROM"]
   end
 
   # the page sends the person to the log for the detail (ON6)
@@ -110,14 +160,16 @@ defmodule TejenteWeb.Setup.Checks do
     _, _ -> :unreachable
   end
 
-  # a start with a mail key stops without a sender and a public address: name those still missing
-  defp mail_variables do
+  # a start with a provider stops without a sender and a public address: name those still missing, for each
+  # of the two ways, Resend or the own SMTP server
+  defp not_configured do
     missing =
       for {key, variable} <- [from: "TEJENTE_MAIL_FROM", public_url: "TEJENTE_PUBLIC_URL"],
           Application.get_env(:tejente_web, Mail, [])[key] in [nil, ""],
           do: variable
 
-    missing ++ ["RESEND_API_KEY"]
+    result(:mail, :warning, :not_configured, missing ++ ["RESEND_API_KEY"])
+    |> Map.put(:smtp, missing ++ ["TEJENTE_SMTP_HOST"])
   end
 
   defp blocking?(reason),

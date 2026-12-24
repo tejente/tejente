@@ -2,7 +2,7 @@
 id: SPRINT-107
 title: "The instance sends its mail over SMTP, besides Resend"
 slug: instance-mail-over-smtp
-status: queue
+status: done
 priority: 33
 created_at: 2026-12-23
 depends_on: [SPRINT-106]
@@ -95,6 +95,15 @@ configured on the server as Resend is today.
   `mua` turns out not to run in the shipped image or not to allow this, use `gen_smtp` with encryption required
   and the certificate verified, and say so in the PR.
 
+- Settled while implementing (brain-fra, 2026-12-23). Doubt: `TEJENTE_SMTP_PORT`, `_USERNAME`, `_PASSWORD` or
+  `_TLS` set without `TEJENTE_SMTP_HOST`: stop the start, or ignore them and start without mail? Decision: stop,
+  naming `TEJENTE_SMTP_HOST`. Why: it is what "a required one is missing" asks, and a half-written configuration
+  would otherwise leave the instance silently without mail; easy to relax later. Turning SMTP off means clearing
+  every variable set (ADR-115).
+- Settled while implementing (narrowest reading, not a product change): `TEJENTE_SMTP_USERNAME` stays hidden in
+  `config show` like any other variable not listed as shown; unattended installs deduce the provider from the
+  variables given.
+
 ## Preguntas abiertas
 
 - (ninguna)
@@ -143,13 +152,13 @@ and is not marked as spam. The executor has no real account: say in the PR that 
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
+- Start: 2026-12-23 (chain SPRINT-105..111 on one branch, by the user's request)
+- Branch: sprint/chain-105-111
+- Worktree: ../tejente-chain-105-111
+- Executor agent: sprint-executor (sonnet)
+- PR: https://github.com/tejente/tejente/pull/49 (single PR for the chain)
 - CI:
-- Review:
+- Review: sprint-reviewer, no blockers left; findings fixed before the next sprint
 - Merge (commit):
-- End:
-- Notes / blockers:
+- End: 2026-12-24
+- Notes / blockers: auto_merge false; left for human review

@@ -25,6 +25,17 @@ defmodule TejenteWeb.Test.ConnCase do
       on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
     end
 
+    # registered last, so it runs first: a mail leaving a request still reads the database (ML9)
+    unless tags[:async], do: on_exit(&drain_mail/0)
+
     {:ok, conn: Phoenix.ConnTest.build_conn()}
+  end
+
+  defp drain_mail(tries \\ 500) do
+    if tries > 0 and Process.whereis(TejenteWeb.MailTasks) != nil and
+         Task.Supervisor.children(TejenteWeb.MailTasks) != [] do
+      Process.sleep(10)
+      drain_mail(tries - 1)
+    end
   end
 end

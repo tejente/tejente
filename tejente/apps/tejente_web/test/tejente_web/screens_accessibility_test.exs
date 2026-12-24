@@ -674,7 +674,9 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
             "/n/estudio/admin/areas/projects",
             "/n/estudio/admin/members/ana",
             "/n/estudio/roles/site-manager",
+            "/n/estudio/settings",
             "/n/estudio/settings/network",
+            "/n/estudio/settings/email",
             "/n/estudio/members/new-account",
             "/n/estudio/members/ana/reset"
           ],
@@ -683,13 +685,24 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   end
 
   describe "the instance admin and the operator" do
-    test "AX2 networks, members, costs and the outbox", %{conn: conn} do
+    test "AX2 the system check of the instance and the menu after it", %{conn: conn} do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin", "operator"])
+      {:ok, view, html} = live(conn, "/admin/system")
+      assert audit(html) == []
+      render_async(view, 30_000)
+      assert audit_connected(render(view)) == []
+      assert_accessible(conn, "/admin")
+    end
+
+    test "AX2 networks, costs and the outbox", %{conn: conn} do
       {conn, _} = log_in(conn, ["instance_admin", "operator"])
 
       for path <- [
+            "/admin",
+            "/admin/settings",
+            "/admin/settings/email",
             "/admin/networks",
-            "/admin/networks/estudio/members",
-            "/admin/networks/estudio/accounts/new",
             "/admin/ai-costs",
             "/outbox"
           ],
@@ -740,6 +753,26 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
       })
 
       assert audit_connected(render(view)) == []
+
+      # ON37: the page of the code, with mail configured
+      mail = Application.get_env(:tejente_web, TejenteWeb.Mail)
+
+      Application.put_env(:tejente_web, TejenteWeb.Mail,
+        adapter: TejenteWeb.Test.MailCapture,
+        public_url: "https://tejente.example.com"
+      )
+
+      code_page =
+        post(conn, "/setup/administrator/code", %{
+          "who" => "me",
+          "admin" => %{"email" => "ana@example.com"}
+        })
+
+      assert audit(response(code_page, 200)) == []
+
+      if mail,
+        do: Application.put_env(:tejente_web, TejenteWeb.Mail, mail),
+        else: Application.delete_env(:tejente_web, TejenteWeb.Mail)
 
       for params <- [
             %{"who" => "me", "admin" => %{}},

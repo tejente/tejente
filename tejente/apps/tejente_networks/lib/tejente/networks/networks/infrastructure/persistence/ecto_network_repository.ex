@@ -30,6 +30,15 @@ defmodule Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkReposi
   def search(id), do: NetworkSchema |> Repo.get(id.value) |> to_domain()
 
   @impl true
+  def lock(id) do
+    import Ecto.Query, only: [from: 2]
+
+    from(n in NetworkSchema, where: n.id == ^id.value, lock: "FOR UPDATE")
+    |> Repo.one()
+    |> to_domain()
+  end
+
+  @impl true
   def list do
     import Ecto.Query, only: [from: 2]
     from(n in NetworkSchema, order_by: n.id) |> Repo.all() |> Enum.map(&NetworkSchema.to_domain/1)

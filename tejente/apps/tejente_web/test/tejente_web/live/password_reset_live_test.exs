@@ -85,18 +85,16 @@ defmodule TejenteWeb.PasswordResetLiveTest do
     McpHelpers.add_member("globex", ana, "ana-g", [])
     {:ok, view, html} = live(conn, "/n/estudio/members/ana/reset")
 
-    assert html =~ "Solo quien administra la instancia"
+    assert html =~ "también está en otras redes"
     refute has_element?(view, "#reset-form button[type=submit]")
     assert {:ok, _} = LogIn.run(%{email: ana.email, password: ana.password})
   end
 
-  test "AUTH15 the instance admin resets that person", %{ana: ana} do
-    McpHelpers.add_member("globex", ana, "ana-g", [])
+  test "AUTH22 the instance account has no screen to reset anybody" do
     {conn, _} = log_in(build_conn(), ["instance_admin"])
 
-    {:ok, view, _} = live(conn, "/admin/networks/estudio/members/ana/reset")
-    view |> form("#reset-form", reset: %{agents: "false"}) |> render_submit()
-    assert has_element?(view, "#temporary-password")
+    assert get(conn, "/admin/networks/estudio/members/ana/reset").status == 404
+    assert {:error, {:redirect, %{to: "/networks"}}} = live(conn, "/n/estudio/members/ana/reset")
   end
 
   test "AUTH15 somebody who is not in the network is not found; a non-admin is sent away", %{

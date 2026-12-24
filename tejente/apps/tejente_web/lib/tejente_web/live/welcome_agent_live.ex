@@ -14,8 +14,9 @@ defmodule TejenteWeb.WelcomeAgentLive do
   alias Tejente.Accounts.ApiKeys.Application.{CreateApiKey, ListApiKeys, RevokeApiKey}
   alias Tejente.Accounts.ApiKeys.Domain.ApiKeyName
   alias Tejente.Accounts.OAuth.ListConnections
-  alias TejenteWeb.{ApiKeyProfiles, Cajetin, DomainErrorTranslator, Hidden, Mail}
+  alias TejenteWeb.{ApiKeyProfiles, Cajetin, DomainErrorTranslator, Hidden}
   alias TejenteWeb.Connect.{Clients, Components}
+  alias TejenteWeb.Mail.AccountMail
   alias TejenteWeb.{NetworkWelcome, Onboarding, Uuid}
   alias TejenteWeb.OAuth.Pilot
 
@@ -49,7 +50,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
        socket
        |> assign(
          page_title: gettext("Connect your agent"),
-         email_off: email_off(socket.assigns.network),
+         email_off: email_off(socket),
          address: :unread,
          timer: nil
        )}
@@ -58,14 +59,18 @@ defmodule TejenteWeb.WelcomeAgentLive do
     end
   end
 
-  # why the e-mail way is not there, or nil
-  defp email_off(network) do
+  # why the e-mail way is not there, or nil (ON35, ML10): no mail for the network, or none that a PIN of this
+  # person, who is in several, could go by
+  defp email_off(%{assigns: %{network: network, current_actor: %{id: user_id}}}) do
     cond do
-      not Mail.enabled?() -> :mail
+      not AccountMail.reaches?(user_id) -> no_mail(network)
       not Pilot.enabled?(network) -> :oauth
       true -> nil
     end
   end
+
+  defp no_mail(network),
+    do: if(AccountMail.network_has_mail?(network), do: :several, else: :mail)
 
   @impl true
   def handle_params(params, _uri, socket) do
@@ -158,7 +163,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
   # sent twice, the second finds no form
   def handle_event("create", params, socket) do
     # mail or OAuth may have gone since the page opened
-    socket = assign(socket, email_off: email_off(socket.assigns.network))
+    socket = assign(socket, email_off: email_off(socket))
 
     cond do
       not form?(socket.assigns) -> {:noreply, socket}
@@ -519,6 +524,11 @@ defmodule TejenteWeb.WelcomeAgentLive do
           <p :if={@email_off == :mail} class="cj-small">
             {gettext(
               "Claude and ChatGPT connect with your e-mail, and this installation does not have it set up yet."
+            )}
+          </p>
+          <p :if={@email_off == :several} class="cj-small">
+            {gettext(
+              "Claude and ChatGPT connect with your e-mail, and you belong to several networks: that needs the mail of the installation, which is not set up."
             )}
           </p>
           <p :if={@email_off == :oauth} class="cj-small">

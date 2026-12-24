@@ -32,8 +32,6 @@ defmodule TejenteWeb.NetworkWelcome.Invite do
   @role "role:member"
   # when nothing of the address can be part of an id
   @fallback_id "member"
-  # the names the log and the permissions give to who is not a member
-  @not_names ~w(system instance-admin)
   # how many numbers a taken id is tried with
   @attempts 100
 
@@ -182,7 +180,7 @@ defmodule TejenteWeb.NetworkWelcome.Invite do
   defp with_free_id(input, email, base, number) do
     id = if number == 1, do: base, else: "#{base}-#{number}"
 
-    if id in @not_names do
+    if Setup.reserved_id?(id) do
       with_free_id(input, email, base, number + 1)
     else
       fields = %{email: email, actor_id: id, kind: :person, roles: [@role], admin: false}

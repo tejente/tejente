@@ -104,8 +104,8 @@ defmodule TejenteWeb.ShellLiveTest do
 
     assert has_element?(
              view,
-             ~s(a#tile-settings[href="/n/estudio/settings/network"]),
-             "Ajustes de la red"
+             ~s(a#tile-settings[href="/n/estudio/settings"]),
+             "Configuraciones"
            )
   end
 

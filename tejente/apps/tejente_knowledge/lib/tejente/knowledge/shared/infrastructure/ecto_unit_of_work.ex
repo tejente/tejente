@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoUnitOfWork do
   exception raised by the work rolls everything back and is raised again.
 
   A deleted network has no unit of work: `:not_found`, also when the delete arrives while the use case runs
-  (TN13, ADR-113). The delete waits for the units that are open and then removes what they wrote.
+  (TN13, ADR-119). The delete waits for the units that are open and then removes what they wrote.
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.UnitOfWork
 

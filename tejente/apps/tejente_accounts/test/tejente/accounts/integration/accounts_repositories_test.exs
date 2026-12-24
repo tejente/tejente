@@ -268,10 +268,10 @@ defmodule Tejente.Accounts.Integration.AccountsRepositoriesTest do
 
       {:ok, %{temporary_password: reset}} =
         ResetPassword.run(%{
-          actor: admin(["accounts.user.reset_password_any"]),
+          actor: admin(["accounts.user.reset_password"]),
           user_id: user.id,
-          network: nil,
-          networks: [],
+          network: "estudio",
+          networks: ["estudio"],
           revoke_agents: false
         })
 

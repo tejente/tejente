@@ -64,6 +64,10 @@ config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.EventNotifier
 config :tejente_knowledge,
   event_secret_key: Base.encode64(binary_part(String.duplicate("dev-event-key-", 3), 0, 32))
 
+# Encrypts the secrets of the mail of the networks at rest (ML5; 32 bytes, base64); replaced in production.
+config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
+  key: Base.encode64(binary_part(String.duplicate("dev-mail-key-", 3), 0, 32))
+
 # `hnsw.iterative_scan`: keep reading the HNSW index until enough rows pass the area, kind and
 # network filters (pgvector >= 0.8), so a filtered search never comes back short (ADR-031).
 config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.Repo,
@@ -114,6 +118,7 @@ config :tejente_accounts, Tejente.Accounts.Users,
   login_throttle: Tejente.Accounts.Users.Infrastructure.LoginThrottle,
   recovery_requests: Tejente.Accounts.Users.Infrastructure.Persistence.EctoRecoveryRequestLog,
   login_codes: Tejente.Accounts.Users.Infrastructure.Persistence.EctoLoginCodeRepository,
+  email_codes: Tejente.Accounts.Users.Infrastructure.Persistence.EctoEmailCodeRepository,
   account_lock: Tejente.Accounts.Users.Infrastructure.EctoAccountLock,
   network_memberships: TejenteWeb.NetworkMemberships,
   event_bus: Tejente.Accounts.Shared.Infrastructure.Outbox,
@@ -148,6 +153,8 @@ config :tejente_networks, Tejente.Networks.Networks,
   account_lock: Tejente.Networks.Memberships.Infrastructure.EctoAccountLock,
   platform_accounts: TejenteWeb.PlatformAccounts,
   settings: Tejente.Networks.Settings.Infrastructure.Persistence.EctoSettingsRepository,
+  mail_settings: Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsRepository,
+  mail_cipher: Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
   roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
   event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,
   transaction: Tejente.Networks.Shared.Infrastructure.Transaction
@@ -182,7 +189,7 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     "operator" => ~w(ops.outbox.manage),
     # outside every network: manages networks, never reads claims (ADR-031/032)
     "instance_admin" =>
-      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.membership.add accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage accounts.user.create_temporary accounts.user.reset_password accounts.user.reset_password_any)
+      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage ops.mail.read)
   },
   # What the web lets an admin of a network put in a custom key of that network with no role that holds it
   # (SS14, ADR-085). Only for capabilities whose use case checks the membership `admin` flag on every call.

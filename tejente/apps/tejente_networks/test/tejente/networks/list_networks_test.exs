@@ -16,7 +16,7 @@ defmodule Tejente.Networks.ListNetworksTest do
 
   @admin Actor.user(
            "admin-1",
-           ~w(networks.network.create networks.network.suspend networks.network.delete networks.network.list networks.membership.add)
+           ~w(networks.network.create networks.network.suspend networks.network.delete networks.network.list networks.membership.invite_first_admin)
          )
 
   test "WB14 lists every network by id with its status and member count, tombstones included" do
@@ -27,7 +27,14 @@ defmodule Tejente.Networks.ListNetworksTest do
 
     :ok =
       AddMember.run(
-        %{actor: @admin, network: "a", user_id: "u1", actor_id: "ana", kind: :person, roles: []},
+        %{
+          actor: Actor.system(),
+          network: "a",
+          user_id: "u1",
+          actor_id: "ana",
+          kind: :person,
+          roles: []
+        },
         deps
       )
 

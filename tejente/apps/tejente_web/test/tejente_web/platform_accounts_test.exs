@@ -84,10 +84,11 @@ defmodule TejenteWeb.PlatformAccountsTest do
   defp key(user, network, permissions),
     do: build_conn() |> AuthHelpers.with_api_key_of(user, permissions, network) |> token()
 
-  defp invite(network, actor_id) do
+  # only a network admin invites a member (AUTH22)
+  defp invite(network, boss, actor_id) do
     {:ok, %{token: token}} =
       CreateInvitation.run(%{
-        actor: Actor.system(),
+        actor: boss.actor,
         network: network,
         email: "#{actor_id}-#{System.unique_integer([:positive])}@example.com",
         actor_id: actor_id,
@@ -124,31 +125,21 @@ defmodule TejenteWeb.PlatformAccountsTest do
       assert {:error, {:already_exists, _, _}} = join(network, boss, "otra")
     end
 
-    test "AUTH21 /admin/networks tells the instance admin that two accounts are needed", %{
-      network: network
-    } do
+    test "AUTH21 /admin/networks tells the instance admin that two accounts are needed" do
+      empty = create_network(unique("plt"), [])
       staff = AuthHelpers.create_user(["instance_admin"])
 
       for role <- @roles do
         target = AuthHelpers.create_user([role])
         {:ok, view, _} = live(conn_of(staff), "/admin/networks")
+        view |> element("#name-admin-#{empty}") |> render_click()
 
         html =
           view
-          |> form("#member-form",
-            member: %{
-              network: network,
-              email: target.email,
-              actor_id: "nueva",
-              kind: "person",
-              roles: "",
-              admin: "false"
-            }
-          )
+          |> form("#name-admin-form", admin: %{name: "Nueva", email: target.email})
           |> render_submit()
 
-        assert html =~ "No se ha añadido"
-        assert html =~ "dos cuentas"
+        assert html =~ "permisos sobre toda la instancia"
         assert networks_of(target) == []
       end
     end
@@ -170,24 +161,6 @@ defmodule TejenteWeb.PlatformAccountsTest do
         refute notice =~ ~r/plataforma|instancia|dos cuentas|\brol\b/i
         assert networks_of(target) == []
       end
-    end
-
-    test "AUTH21 the account form tells the instance admin that two accounts are needed", %{
-      network: network
-    } do
-      staff = AuthHelpers.create_user(["instance_admin"])
-      target = AuthHelpers.create_user(["operator"])
-      {:ok, view, _} = live(conn_of(staff), "/admin/networks/#{network}/accounts/new")
-
-      html =
-        view
-        |> form("#account-form",
-          account: %{email: target.email, actor_id: "nueva", roles: "", admin: "false"}
-        )
-        |> render_submit()
-
-      assert html =~ "dos cuentas"
-      assert networks_of(target) == []
     end
 
     test "AUTH21 member create over MCP refuses without saying that it is a platform account", %{
@@ -268,8 +241,8 @@ defmodule TejenteWeb.PlatformAccountsTest do
     end
 
     test "AUTH21 a platform account that accepts an invitation is told why, and the link stays open",
-         %{network: network} do
-      token = invite(network, "nuria")
+         %{network: network, boss: boss} do
+      token = invite(network, boss, "nuria")
       staff = AuthHelpers.create_user(["instance_admin"])
 
       conn = post(conn_of(staff), "/invitations/#{token}/accept")
@@ -285,12 +258,15 @@ defmodule TejenteWeb.PlatformAccountsTest do
       assert networks_of(other) == [network]
     end
 
-    test "AUTH21 inviting the address of a platform account says nothing", %{network: network} do
+    test "AUTH21 inviting the address of a platform account says nothing", %{
+      network: network,
+      boss: boss
+    } do
       staff = AuthHelpers.create_user(["instance_admin"])
 
       assert {:ok, _} =
                CreateInvitation.run(%{
-                 actor: Actor.system(),
+                 actor: boss.actor,
                  network: network,
                  email: staff.email,
                  actor_id: "staff",
@@ -436,9 +412,10 @@ defmodule TejenteWeb.PlatformAccountsTest do
 
     test "AUTH21 a grant in progress makes accepting an invitation wait and be refused", %{
       network: network,
+      boss: boss,
       user: user
     } do
-      token = invite(network, "nuria")
+      token = invite(network, boss, "nuria")
 
       assert {:error, :account_not_eligible} =
                race(AccountsRepo, fn -> grant(user, "admin") end, fn ->
@@ -450,9 +427,10 @@ defmodule TejenteWeb.PlatformAccountsTest do
 
     test "AUTH21 an accept in progress makes granting wait and be refused", %{
       network: network,
+      boss: boss,
       user: user
     } do
-      token = invite(network, "nuria")
+      token = invite(network, boss, "nuria")
 
       accept = fn ->
         with {:ok, _} <- AcceptInvitation.run(%{user_id: user.id, token: token}), do: :ok

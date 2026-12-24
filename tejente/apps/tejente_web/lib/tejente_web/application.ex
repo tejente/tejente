@@ -44,9 +44,13 @@ defmodule TejenteWeb.Application do
       Deliveries.registry_spec(),
       # mail goes out of the request (a code must not make an answer slower for the accounts that exist)
       {Task.Supervisor, name: TejenteWeb.MailTasks},
+      # tests of the mail per account and hour (ML4)
+      TejenteWeb.Mail.TestLimit,
       # the probes of the system check outlive the page that asked, so they always clean up (ON7)
       {Task.Supervisor, name: TejenteWeb.SetupTasks},
       TejenteWeb.Setup.Runner,
+      # what each sign-in saw in its last system check (WB23)
+      TejenteWeb.Setup.LastRun,
       # at most two pictures drawn at a time (DG8)
       TejenteWeb.Diagrams.Limiter,
       # large transfers of files in custody at once (CU22, ADR-092)

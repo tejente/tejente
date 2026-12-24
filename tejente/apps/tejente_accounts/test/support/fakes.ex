@@ -314,6 +314,69 @@ defmodule Tejente.Accounts.Test.InMemoryLoginCodeRepository do
   def all, do: Process.get(@key, %{}) |> Map.values()
 end
 
+defmodule Tejente.Accounts.Test.InMemoryEmailCodeRepository do
+  @moduledoc "In-memory `EmailCodeRepository` (process dictionary: async-safe)."
+  @behaviour Tejente.Accounts.Users.Domain.EmailCodeRepository
+  @key {__MODULE__, :codes}
+
+  @impl true
+  def next_id, do: Tejente.Accounts.Test.Generators.random_uuid()
+
+  @impl true
+  def insert(code) do
+    Process.put(
+      @key,
+      Process.get(@key, %{}) |> Map.put(code.id, Map.merge(code, %{attempts: 0, used_at: nil}))
+    )
+
+    :ok
+  end
+
+  @impl true
+  def count(field, value, since) do
+    all()
+    |> Enum.count(
+      &(Map.fetch!(&1, field) == value and DateTime.compare(&1.inserted_at, since) == :gt)
+    )
+  end
+
+  @impl true
+  def claim_attempt(id, now, max) do
+    codes = Process.get(@key, %{})
+
+    case Map.get(codes, id) do
+      %{used_at: nil, attempts: attempts, expires_at: expires_at} = code when attempts < max ->
+        if DateTime.compare(expires_at, now) == :gt do
+          claimed = %{code | attempts: attempts + 1}
+          Process.put(@key, Map.put(codes, id, claimed))
+          {:ok, claimed}
+        else
+          :error
+        end
+
+      _ ->
+        :error
+    end
+  end
+
+  @impl true
+  def mark_used(id, now) do
+    codes = Process.get(@key, %{})
+
+    case Map.get(codes, id) do
+      %{used_at: nil} = code ->
+        Process.put(@key, Map.put(codes, id, %{code | used_at: now}))
+        :ok
+
+      _ ->
+        :error
+    end
+  end
+
+  @doc "Every code row held, for tests that look at what is stored."
+  def all, do: Process.get(@key, %{}) |> Map.values()
+end
+
 defmodule Tejente.Accounts.Test.SpyHasher do
   @moduledoc "A `PasswordHasher` that says when it was asked to do anything."
   @behaviour Tejente.Accounts.Users.Domain.PasswordHasher
@@ -406,6 +469,7 @@ defmodule Tejente.Accounts.Test.Deps do
         login_throttle: Test.InMemoryLoginThrottle,
         recovery_requests: Test.InMemoryRecoveryRequestLog,
         login_codes: Test.InMemoryLoginCodeRepository,
+        email_codes: Test.InMemoryEmailCodeRepository,
         event_bus: Tejente.EventBus.InMemory,
         transaction: Tejente.Shared.InMemoryTransaction,
         clock: Test.Clock,

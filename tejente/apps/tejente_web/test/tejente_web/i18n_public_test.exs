@@ -382,6 +382,7 @@ defmodule TejenteWeb.I18nPublicTest do
 
     test "I18N2 an invitation is written in the language of whoever invites, when the person has no account" do
       invitation = %{
+        network_id: "estudio",
         email: "nuria-#{System.unique_integer([:positive])}@estudio.es",
         actor_id: "nuria",
         expires_at: DateTime.add(DateTime.utc_now(), 86_400, :second)
@@ -406,6 +407,7 @@ defmodule TejenteWeb.I18nPublicTest do
 
       Gettext.with_locale(TejenteWeb.Gettext, "en", fn ->
         invitation = %{
+          network_id: "estudio",
           email: user.email,
           actor_id: "nuria",
           expires_at: DateTime.add(DateTime.utc_now(), 86_400, :second)

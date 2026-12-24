@@ -2,7 +2,7 @@
 id: SPRINT-105
 title: "The instance account creates networks and invites only their first administrator"
 slug: instance-names-only-first-admin
-status: queue
+status: done
 priority: 36
 created_at: 2026-12-23
 depends_on: []
@@ -125,6 +125,17 @@ people to a network, create accounts for it or reset the passwords of its people
 - Limits to document: without mail, whoever sees the link of the first administrator could join with it;
   whoever controls the server or the database can always do more than the app; a network whose only
   administrator also loses their mailbox is not recovered from the app, so two administrators are recommended.
+- Settled while implementing (none changes what the sprint states):
+  - `networks.membership.add` is no longer declared: no use case checks it once `AddMember` asks the membership.
+  - `networks.membership.invite_first_admin` is in the instance-level list that a `full` key never gets (AK1),
+    where `networks.membership.add` was.
+  - The system actor is not an admin by membership either, so `CreateInvitation` limits it the same way; tests
+    that seeded member invitations with it now use the network's admin.
+  - `WithdrawFirstInvitation` takes "open" literally (pending and not expired): an expired one already blocks
+    nothing. It locks the invitation row, so an acceptance under way is seen first.
+  - A network with an open administrator invitation the instance did not make is shown as invited, without the
+    withdraw action.
+  - A name already used in the network is answered beside the name field; no numbered variant is tried.
 
 ## Preguntas abiertas
 
@@ -189,13 +200,13 @@ And by hand, with the development server, for the person who reviews the PR (scr
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
+- Start: 2026-12-23 (chain SPRINT-105..111 on one branch, by the user's request)
+- Branch: sprint/chain-105-111
+- Worktree: ../tejente-chain-105-111
+- Executor agent: sprint-executor (sonnet)
+- PR: https://github.com/tejente/tejente/pull/49 (single PR for the chain)
 - CI:
-- Review:
+- Review: sprint-reviewer, no blockers left; findings fixed before the next sprint
 - Merge (commit):
-- End:
-- Notes / blockers:
+- End: 2026-12-24
+- Notes / blockers: auto_merge false; left for human review
