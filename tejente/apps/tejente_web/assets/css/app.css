@@ -394,6 +394,8 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-onboarding-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.08em; padding-bottom: 16px; border-bottom: 1px solid #7b8794; }
 .cj-onboarding-account { margin-top: auto; overflow-wrap: anywhere; }
 .cj-onboarding-account p { margin: 4px 0 0; font-size: 13px; color: #c9d0d8; }
+.cj .cj-onboarding-account a { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; color: #ffffff; }
+.cj .cj-onboarding-account a:focus-visible { outline-color: #ffffff; }
 .cj-onboarding-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 2px solid var(--cj-ink); padding-bottom: 16px; }
 .cj-onboarding-steps { list-style: none; margin: 0; padding: 0; }
 .cj-onboarding-steps li { display: flex; align-items: center; gap: 14px; position: relative; padding-bottom: 22px; }

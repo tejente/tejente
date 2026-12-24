@@ -575,6 +575,7 @@ msgid "Sign in with your e-mail and your password. Then you will choose the Teje
 msgstr "Entra con tu correo y tu contraseña. Después elegirás la red de Tejente."
 
 #: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/invitation_html.ex
 #: lib/tejente_web/controllers/password_change_html.ex
 #: lib/tejente_web/live/settings_live.ex
@@ -5784,11 +5785,6 @@ msgstr "Responde %{role}"
 msgid "Answers"
 msgstr "Responde"
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Areas and policies (JSON, like network.json; optional)"
-msgstr "Áreas y políticas (JSON, como network.json; opcional)"
-
 #: lib/tejente_web/live/role_live.ex
 #, elixir-autogen, elixir-format
 msgid "Areas it answers for"
@@ -6301,11 +6297,6 @@ msgstr "Nadie tiene este rol."
 #, elixir-autogen, elixir-format
 msgid "Not created: %{reason}"
 msgstr "No se ha creado: %{reason}"
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Not created: invalid JSON."
-msgstr "No se ha creado: JSON no válido."
 
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format

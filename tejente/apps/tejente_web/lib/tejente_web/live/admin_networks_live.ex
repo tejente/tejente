@@ -53,18 +53,10 @@ defmodule TejenteWeb.AdminNetworksLive do
   end
 
   @impl true
-  def handle_event(
-        "create",
-        %{"create" => %{"id" => id, "name" => name, "areas" => areas}},
-        socket
-      ) do
-    with {:ok, settings} <- settings(areas),
-         {:ok, _} <-
-           CreateNetwork.run(%{actor: actor(socket), id: id, name: name, settings: settings}) do
-      {:noreply, socket |> load() |> assign(info: gettext("Network created."), error: nil)}
-    else
-      {:error, :json} ->
-        {:noreply, assign(socket, error: gettext("Not created: invalid JSON."), info: nil)}
+  def handle_event("create", %{"create" => %{"id" => id, "name" => name}}, socket) do
+    case CreateNetwork.run(%{actor: actor(socket), id: id, name: name}) do
+      {:ok, _} ->
+        {:noreply, socket |> load() |> assign(info: gettext("Network created."), error: nil)}
 
       {:error, error} ->
         {:noreply,
@@ -181,17 +173,6 @@ defmodule TejenteWeb.AdminNetworksLive do
   end
 
   defp actor(socket), do: socket.assigns.current_actor
-
-  # `network.json`: either the areas list or an object with `areas`.
-  defp settings(""), do: {:ok, %{}}
-
-  defp settings(text) do
-    case JSON.decode(text) do
-      {:ok, areas} when is_list(areas) -> {:ok, %{areas: areas}}
-      {:ok, %{"areas" => areas}} -> {:ok, %{areas: areas}}
-      _ -> {:error, :json}
-    end
-  end
 
   defp describe({:already_exists, _, id}), do: gettext("“%{id}” already exists.", id: id)
 
@@ -392,13 +373,6 @@ defmodule TejenteWeb.AdminNetworksLive do
           label={gettext("Identifier (lowercase letters and hyphens)")}
         />
         <Cajetin.field id="create_name" name="create[name]" label={gettext("Name")} />
-        <Cajetin.field
-          id="create_areas"
-          name="create[areas]"
-          label={gettext("Areas and policies (JSON, like network.json; optional)")}
-          type="textarea"
-          rows="4"
-        />
         <Cajetin.button type="submit">{gettext("Create network")}</Cajetin.button>
       </.form>
     </Layouts.instance>

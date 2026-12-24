@@ -68,10 +68,13 @@ defmodule TejenteWeb.Onboarding do
                 </span>
               </li>
             </ol>
-            <div class="cj-split-invite cj-onboarding-account">
+            <div id="onboarding-account" class="cj-split-invite cj-onboarding-account">
               <span>{gettext("Instance account")}</span>
               <strong>{@email}</strong>
               <p>{gettext("Creates and manages networks. It does not enter them.")}</p>
+              <.link id="setup-sign-out" href={~p"/log-out"} method="delete">
+                {gettext("Sign out")}
+              </.link>
             </div>
           </aside>
           <div class="cj-split-main">
