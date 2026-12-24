@@ -139,7 +139,12 @@ defmodule TejenteWeb.SignUpController do
 
   defp email_page(conn, email, error),
     do:
-      render(conn, :email, email: email, error: error, page_title: gettext("Create your network"))
+      render(conn, :email,
+        email: email,
+        error: error,
+        days: OpenRegistration.days(),
+        page_title: gettext("Create your network")
+      )
 
   defp account_page(conn, email, id, assigns \\ []) do
     conn

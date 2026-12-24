@@ -4032,7 +4032,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 ## ADR-121: An instance may open registration, and each stranger gets a network of their own
 
 - **Date:** 2026-12-24
-- **Status:** Accepted, SPRINT-116 (amends AUTH11, TN6 and ADR-032)
+- **Status:** Accepted, SPRINT-116 to SPRINT-118 (amends AUTH11, TN6 and ADR-032)
 - **Context:** Trying Tejente needed somebody of an instance to create a network and invite. A public demo needs a
   stranger to do it alone, without costing the instance its AI nor its good name as a sender of mail.
 
@@ -4060,6 +4060,16 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   Only networks with a limit have notes, and they have had it since they were born, so nothing is ever recounted.
 - **The refusal says the limit, not what is used** (SPRINT-117): that number, asked again and again, would tell a
   member the size of files they cannot see (ADR-071). The administrators have it in the settings.
+- **The end of a network is a date of its own, not a sum** (SPRINT-118): what a person was told when they signed up
+  does not change with the setting. It lives in its own table, so a network with none has no row and no process
+  can delete it.
+- **Nothing is deleted without having said it.** The rule is in the aggregate: the date is only the earliest day, and
+  what allows the deletion is a last notice that went out a day ago. With the mail broken nothing is deleted. The
+  notice is sent outside any transaction and noted after it, only for the date it told.
+- **The account goes by an event**, not by a call: `networks` says that a network ended and who had created it, and
+  `accounts` decides under the lock of the account (AUTH21) whether something else needs it. The outbox tries again.
+- **`networks` runs its own ticker**, as for the roles that end (SPRINT-030); both share the sweep that one server
+  does at a time (`LockedSweep`).
 
 ### Alternatives
 
@@ -4074,5 +4084,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - The address of a deleted network stays reserved, so strangers use up names.
 - The previous version ignores the table and the columns: registration is closed and the networks stay. A file it
   stores in a network with a limit is not counted.
+- An account keeps its data in the backups until they rotate, and so does a network. The README says it.
+- A server that dies between sending a notice and noting it sends that one again.
+- The other people of a network that ends keep their accounts, with no network.
 - The parts of an upload that is abandoned, also when its document is retired, keep their room until its link ends.
 - A member can still tell that something fills the network, because a file that should fit is refused.

@@ -9,7 +9,7 @@ defmodule TejenteWeb.RegistrationLive do
   alias Tejente.Networks.Networks.Application.{ChangeRegistration, GetRegistration}
   alias TejenteWeb.{Auth, Cajetin}
 
-  @limits ~w(max_networks invitations_per_day storage_mb)a
+  @limits ~w(max_networks invitations_per_day storage_mb days)a
 
   @impl true
   def mount(_params, session, socket) do
@@ -68,6 +68,9 @@ defmodule TejenteWeb.RegistrationLive do
 
   defp describe({:invalid, _, :storage_mb}),
     do: gettext("The storage is a number of MB from 1 to 1,000,000.")
+
+  defp describe({:invalid, _, :days}),
+    do: gettext("The days are a number from 0 to 3,650.")
 
   defp describe({:forbidden, _}), do: gettext("You are not allowed to access this page.")
   defp describe(_other), do: gettext("It could not be saved.")
@@ -162,7 +165,7 @@ defmodule TejenteWeb.RegistrationLive do
           <h2 class="font-bold">{gettext("Limits")}</h2>
           <p class="cj-small">
             {gettext(
-              "They apply only to the networks created this way, also to those that already exist."
+              "They apply only to the networks created this way, also to those that already exist, except the days."
             )}
           </p>
           <Cajetin.field
@@ -189,6 +192,22 @@ defmodule TejenteWeb.RegistrationLive do
             inputmode="numeric"
             maxlength="7"
           />
+          <div>
+            <Cajetin.field
+              id="limits_days"
+              name="limits[days]"
+              label={gettext("Days each new network lasts (0: it does not end)")}
+              value={@form["days"]}
+              inputmode="numeric"
+              maxlength="4"
+              describedby="limits_days_hint"
+            />
+            <p id="limits_days_hint" class="cj-hint cj-muted">
+              {gettext(
+                "Then it is deleted, with the account that created it. Its administrators are told 7 days and 1 day before. It does not change the networks that already exist: put their date in Networks."
+              )}
+            </p>
+          </div>
           <div class="cj-actions">
             <Cajetin.button type="submit">{gettext("Save the limits")}</Cajetin.button>
           </div>

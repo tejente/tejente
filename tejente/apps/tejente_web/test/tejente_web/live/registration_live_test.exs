@@ -47,7 +47,10 @@ defmodule TejenteWeb.RegistrationLiveTest do
     assert limits.(%{max_networks: "0"}) =~ "de 1 a 10"
     assert limits.(%{max_networks: "x"}) =~ "de 1 a 10"
     assert limits.(%{storage_mb: "0"}) =~ "de 1 a 1"
-    limits.(%{max_networks: "7", invitations_per_day: "3", storage_mb: "40"})
+    assert limits.(%{days: "-1"}) =~ "de 0 a 3"
+    limits.(%{max_networks: "7", invitations_per_day: "3", storage_mb: "40", days: "30"})
+    assert has_element?(view, ~s(#limits_days[value="30"]))
+    assert OpenRegistration.days() == 30
     assert has_element?(view, ~s(#limits_storage_mb[value="40"]))
     assert has_element?(view, "#registration-networks", "0 de 7")
 

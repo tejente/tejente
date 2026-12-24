@@ -342,3 +342,23 @@ msgstr "Tejente: ya tienes una cuenta"
 #, elixir-autogen, elixir-format
 msgid "You are creating an account in Tejente with this e-mail."
 msgstr "Estás creando una cuenta en Tejente con este correo."
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you need more time, ask whoever runs this Tejente before that day."
+msgstr "Si necesitas más tiempo, pídeselo antes de ese día a quien lleva este Tejente."
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The account that created it is deleted too, unless it belongs to another network."
+msgstr "También se borra la cuenta que la creó, salvo que pertenezca a otra red."
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The network “%{network}” will be deleted on %{day}, with all its knowledge and its files. It cannot be undone."
+msgstr "La red «%{network}» se borrará el %{day}, con todo su conocimiento y sus archivos. No se puede deshacer."
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "“%{network}” will be deleted on %{day}"
+msgstr "«%{network}» se borrará el %{day}"

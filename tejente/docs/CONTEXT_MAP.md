@@ -51,6 +51,7 @@ that is why they are modules of one context, not contexts (plan D4).
 | Event (name) | Published by | Consumed by (subscriber) |
 |---|---|---|
 | `accounts.user.registered.v1` | accounts | — |
+| `accounts.user.deleted.v1` | accounts | — |
 | `accounts.user.role_granted.v1` / `role_revoked.v1` | accounts | — |
 | `accounts.user.password_recovered.v1` | accounts | — |
 | `accounts.user.code_login.v1` | accounts | — |
@@ -350,5 +351,7 @@ AI key of a network (AIK1–AIK6, ADR-120): `networks` → `settings` gains the 
 Open registration (OR1–OR9, ADR-121): `networks` → `networks` gains `Registration` (one per instance), the ports `RegistrationRepository` and `RegistrationConditions` (mail and legal texts, implemented by `TejenteWeb.OpenRegistration`) and the use cases `GetRegistration`, `ChangeRegistration` (the instance admin), `CheckRegistration` (anybody) and `OpenNetwork` (a signed-in person). Table `networks.registration`; `networks.networks` gains `origin` and `opened_by`. `accounts` gives `RequestEmailCode` an answer for a visitor. The web composes both: the account is created by one context and the network by the other, in two requests. No new event.
 
 Storage of those networks (OR10, OR11, ADR-121): `knowledge` → `shared` gains the port `StorageLedger` (`EctoStorageLedger`, tenant table `knowledge.storage_ledger`) and `Shared.Application.Storage`, which every write to the vault goes through; `documents` gains `GetStorage`. The limit is `storage_mb` of `networks.registration`, read by `GetStorageLimit` (system actor) and handed to `knowledge` by configuration (`TejenteWeb.OpenRegistration.storage_limit/1`), as the AI key of a network is. No new event.
+
+End of those networks (OR12–OR15, ADR-121): `networks` → `networks` gains the aggregate `Expiry` (table `networks.network_expiries`), the ports `ExpiryRepository` and `ExpiryNotifier` (implemented by `TejenteWeb.ExpiryNotifier`: the addresses are of `accounts`, the mail of the instance), the use cases `ExpireNetworks` (run by `NetworkExpiryTicker`), `SetExpiry`, `GetExpiry` and `GetLifetime`, and the event `networks.network.expired.v1` (`network_id`, `opened_by`), next to `networks.network.deleted.v1`. `accounts` subscribes to it (`NetworkExpiredSubscriber`) and runs `DeleteAccount`, which asks for the other networks through `NetworkMemberships` and publishes `accounts.user.deleted.v1`.
 
 Menu of the instance (WB21–WB23, ADR-117): `networks` gains `SummarizeNetworks` (status and whether there is an administrator, per network) over the new `MembershipRepository.networks_with_admin/0`. No event. `tejente_web` composes it with `AiCosts.report`, `EventBus.Admin.stats` and the mail configuration (`InstanceOverview`), and keeps the last system check of each sign-in in memory.

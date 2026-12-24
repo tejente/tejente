@@ -24,6 +24,13 @@ defmodule TejenteWeb.SignUpHTML do
           </li>
         </ul>
       </div>
+      <Cajetin.notice :if={@days > 0} id="sign-up-days" kind={:warn}>
+        ! {ngettext(
+          "The network lasts %{count} day. Then it is deleted with everything in it, and your account too. We e-mail you before.",
+          "The network lasts %{count} days. Then it is deleted with everything in it, and your account too. We e-mail you before.",
+          @days
+        )}
+      </Cajetin.notice>
       <form
         id="sign-up-email"
         class="cj-onboarding-form"

@@ -16,7 +16,7 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
   alias Tejente.Networks.AdminLog.Domain, as: AdminLog
   alias Tejente.Networks.Memberships.Domain.Membership
   alias Tejente.Networks.Networks.Application.{NewNetwork, Registrations}
-  alias Tejente.Networks.Networks.Domain.Network
+  alias Tejente.Networks.Networks.Domain.{Expiry, Network}
   alias Tejente.Networks.Settings.Domain.{AiKey, Settings}
 
   @impl true
@@ -106,6 +106,7 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
          :ok <- NewNetwork.absent(deps, network.id),
          :ok <- NewNetwork.save(deps, network, events, Settings.new(network.id.value, %{})),
          :ok <- deps.repository.require_ai_key(network.id, true),
+         :ok <- expiry(network.id.value, deps),
          :ok <- deps.memberships.save(member),
          :ok <- save_key(network.id.value, plain, deps),
          :ok <- log(member, deps),
@@ -116,6 +117,14 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
     if deps.platform_accounts.platform?(user_id),
       do: {:error, :account_not_eligible},
       else: :ok
+  end
+
+  # OR12: the date is that of the days there are now; changing them later does not move it
+  defp expiry(network, deps) do
+    case deps.registration.get().days do
+      0 -> :ok
+      days -> deps.expiries.save(Expiry.after_days(network, days, deps.clock.utc_now()))
+    end
   end
 
   defp save_key(network, plain, deps) do

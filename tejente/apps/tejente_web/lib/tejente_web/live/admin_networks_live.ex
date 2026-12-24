@@ -6,13 +6,14 @@ defmodule TejenteWeb.AdminNetworksLive do
   withdraw while the network has no administrator. It lives outside `/n/:network` and has no way to a
   network's claims: the admin has no membership (ADR-032). Every action is a use case of `networks` that
   authorizes the actor itself. It may also demand that a network pays its AI with its own OpenRouter key (AIK6),
-  and sees whether it has one, never which.
+  and sees whether it has one, never which. Of a network born from open registration it sees the day it is deleted,
+  if it has one, and may change it or take it away (OR12, OR14).
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Memberships.Application.{FirstAdminStatus, WithdrawFirstInvitation}
   alias Tejente.Networks.Settings.Application.RequireNetworkAiKey
-  alias TejenteWeb.{Cajetin, PubSubRelay}
+  alias TejenteWeb.{Cajetin, Format, PubSubRelay}
   alias TejenteWeb.Setup.Administrator
 
   alias Tejente.Networks.Networks.Application.{
@@ -20,6 +21,7 @@ defmodule TejenteWeb.AdminNetworksLive do
     DeleteNetwork,
     ListNetworks,
     ResumeNetwork,
+    SetExpiry,
     SuspendNetwork
   }
 
@@ -33,6 +35,7 @@ defmodule TejenteWeb.AdminNetworksLive do
          info: nil,
          error: nil,
          deleting: nil,
+         dating: nil,
          naming: nil,
          naming_values: %{},
          naming_errors: %{},
@@ -107,6 +110,31 @@ defmodule TejenteWeb.AdminNetworksLive do
     else
       {:noreply,
        assign(socket, error: gettext("Type the network identifier to confirm."), info: nil)}
+    end
+  end
+
+  def handle_event("ask_date", %{"id" => id}, socket),
+    do: {:noreply, assign(socket, dating: id, error: nil, info: nil)}
+
+  def handle_event("cancel_date", _params, socket),
+    do: {:noreply, assign(socket, :dating, nil)}
+
+  def handle_event("no_date", %{"id" => id}, socket),
+    do: {:noreply, set_expiry(socket, id, nil, gettext("The network no longer has an end."))}
+
+  def handle_event(
+        "set_date",
+        %{"expiry" => %{"date" => date}},
+        %{assigns: %{dating: id}} = socket
+      )
+      when is_binary(id) do
+    case Date.from_iso8601(date) do
+      {:ok, day} ->
+        at = DateTime.new!(day, ~T[00:00:00], "Etc/UTC")
+        {:noreply, set_expiry(socket, id, at, gettext("Date saved."))}
+
+      _ ->
+        {:noreply, assign(socket, error: bad_date(), info: nil)}
     end
   end
 
@@ -186,6 +214,25 @@ defmodule TejenteWeb.AdminNetworksLive do
          )}
     end
   end
+
+  defp set_expiry(socket, id, at, done) do
+    case SetExpiry.run(%{actor: actor(socket), id: id, expires_at: at}) do
+      {:ok, _} ->
+        PubSubRelay.network_changed(id)
+        socket |> load() |> assign(dating: nil, info: done, error: nil)
+
+      {:error, {:invalid, _, :expires_at}} ->
+        assign(socket, error: bad_date(), info: nil)
+
+      {:error, error} ->
+        assign(socket,
+          error: gettext("It could not be done: %{reason}", reason: describe(error)),
+          info: nil
+        )
+    end
+  end
+
+  defp bad_date, do: gettext("The date must be after today and within ten years.")
 
   defp require_key(socket, id, required, done) do
     case RequireNetworkAiKey.run(%{actor: actor(socket), id: id, required: required}) do
@@ -288,6 +335,9 @@ defmodule TejenteWeb.AdminNetworksLive do
                 <div :if={n.status != :deleted} id={"ai-key-#{n.id}"}>
                   <.ai_key state={n.ai_key} />
                 </div>
+                <div :if={n.expiry} id={"expiry-#{n.id}"}>
+                  <.expiry expiry={n.expiry} />
+                </div>
               </td>
               <td>
                 <span
@@ -349,6 +399,24 @@ defmodule TejenteWeb.AdminNetworksLive do
                     {gettext("Stop requiring its own AI key")}
                   </button>
                   <button
+                    :if={n.origin == :open}
+                    id={"date-#{n.id}"}
+                    class="cj-btn cj-btn-quiet"
+                    phx-click="ask_date"
+                    phx-value-id={n.id}
+                  >
+                    {if n.expiry, do: gettext("Change its end…"), else: gettext("Give it an end…")}
+                  </button>
+                  <button
+                    :if={n.expiry}
+                    id={"no-date-#{n.id}"}
+                    class="cj-btn cj-btn-quiet"
+                    phx-click="no_date"
+                    phx-value-id={n.id}
+                  >
+                    {gettext("Remove its end")}
+                  </button>
+                  <button
                     id={"delete-#{n.id}"}
                     class="cj-btn cj-btn-quiet"
                     phx-click="ask_delete"
@@ -382,6 +450,37 @@ defmodule TejenteWeb.AdminNetworksLive do
         <div style="display: flex; gap: 16px; margin-top: 12px">
           <Cajetin.button type="submit" danger>{gettext("Delete forever")}</Cajetin.button>
           <Cajetin.button type="button" quiet phx-click="cancel_delete">
+            {gettext("Cancel")}
+          </Cajetin.button>
+        </div>
+      </.form>
+
+      <.form
+        :if={@dating}
+        for={%{}}
+        as={:expiry}
+        id="date-form"
+        phx-submit="set_date"
+        class="cj-card cj-pad cj-stack"
+      >
+        <h2 class="font-bold">
+          {gettext("End of %{network}", network: network_label(@networks, @dating))}
+        </h2>
+        <p class="cj-small">
+          {gettext(
+            "That day it is deleted, with the account that created it if it is in no other network. It cannot be undone. Its administrators are told 7 days and 1 day before."
+          )}
+        </p>
+        <Cajetin.field
+          id="expiry_date"
+          name="expiry[date]"
+          type="date"
+          label={gettext("Day it is deleted")}
+          required
+        />
+        <div class="cj-row">
+          <Cajetin.button type="submit">{gettext("Save the date")}</Cajetin.button>
+          <Cajetin.button type="button" quiet phx-click="cancel_date">
             {gettext("Cancel")}
           </Cajetin.button>
         </div>
@@ -448,6 +547,22 @@ defmodule TejenteWeb.AdminNetworksLive do
         <Cajetin.button type="submit">{gettext("Create network")}</Cajetin.button>
       </.form>
     </Layouts.instance>
+    """
+  end
+
+  attr :expiry, :map, required: true
+
+  defp expiry(%{expiry: %{waiting?: true}} = assigns) do
+    ~H"""
+    <span class="cj-mark cj-warn px-2 py-0.5 text-xs">
+      ! {gettext("Its administrators could not be told: it is not deleted until they are")}
+    </span>
+    """
+  end
+
+  defp expiry(assigns) do
+    ~H"""
+    <span>{gettext("It is deleted on %{day}", day: Format.date(@expiry.ends_at))}</span>
     """
   end
 

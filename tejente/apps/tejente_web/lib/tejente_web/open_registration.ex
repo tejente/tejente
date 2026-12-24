@@ -10,6 +10,8 @@ defmodule TejenteWeb.OpenRegistration do
 
   alias Tejente.Networks.Networks.Application.{
     CheckRegistration,
+    GetExpiry,
+    GetLifetime,
     GetStorageLimit,
     OpenNetwork
   }
@@ -42,6 +44,22 @@ defmodule TejenteWeb.OpenRegistration do
     {:ok, limit} = GetStorageLimit.run(%{actor: Actor.system(), network: network})
     limit
   end
+
+  @doc "OR12: the days a network created now lasts, 0 for no end."
+  @spec days() :: non_neg_integer()
+  def days do
+    {:ok, days} = GetLifetime.run(%{})
+    days
+  end
+
+  @doc "OR13: when `network` is deleted, for its administrators and in its last 7 days; nil otherwise."
+  @spec ends_at(%{network: String.t(), admin: boolean()}) :: DateTime.t() | nil
+  def ends_at(%{network: network, admin: true}) do
+    {:ok, ends_at} = GetExpiry.run(%{network: network})
+    ends_at
+  end
+
+  def ends_at(_scope), do: nil
 
   @doc "OR8: whether `actor` left the sign-up half way, so that signing in goes on with it."
   @spec pending?(Actor.t()) :: boolean()

@@ -67,6 +67,47 @@ defmodule Tejente.Networks.Test.InMemoryRegistration do
   end
 end
 
+defmodule Tejente.Networks.Test.InMemoryExpiries do
+  @moduledoc "In-memory `ExpiryRepository`."
+  @behaviour Tejente.Networks.Networks.Domain.ExpiryRepository
+
+  @impl true
+  def get(network), do: all()[network]
+
+  @impl true
+  def list, do: all() |> Map.values() |> Enum.sort_by(& &1.network_id)
+
+  @impl true
+  def save(expiry), do: put(Map.put(all(), expiry.network_id, expiry))
+
+  @impl true
+  def delete(network), do: put(Map.delete(all(), network))
+
+  defp all, do: Process.get(__MODULE__, %{})
+
+  defp put(expiries) do
+    Process.put(__MODULE__, expiries)
+    :ok
+  end
+end
+
+defmodule Tejente.Networks.Test.ExpiryNotifier do
+  @moduledoc "Sends each notice to the test; `answer/1` says what the mail does (a value or a function)."
+  @behaviour Tejente.Networks.Networks.Domain.ExpiryNotifier
+
+  @impl true
+  def notify(notice) do
+    send(self(), {:notice, notice})
+
+    case Process.get(__MODULE__, :ok) do
+      fun when is_function(fun) -> fun.()
+      answer -> answer
+    end
+  end
+
+  def answer(answer), do: Process.put(__MODULE__, answer)
+end
+
 defmodule Tejente.Networks.Test.RegistrationConditions do
   @moduledoc "Nothing is missing unless the test says so with `missing/1`."
   @behaviour Tejente.Networks.Networks.Domain.RegistrationConditions
@@ -633,6 +674,8 @@ defmodule Tejente.Networks.Test.Deps do
       repository: Tejente.Networks.Test.InMemoryNetworkRepository,
       registration: Tejente.Networks.Test.InMemoryRegistration,
       registration_conditions: Tejente.Networks.Test.RegistrationConditions,
+      expiries: Tejente.Networks.Test.InMemoryExpiries,
+      expiry_notifier: Tejente.Networks.Test.ExpiryNotifier,
       memberships: Tejente.Networks.Test.InMemoryMembershipRepository,
       invitations: Tejente.Networks.Test.InMemoryInvitationRepository,
       admin_log: Tejente.Networks.Test.InMemoryAdminLog,

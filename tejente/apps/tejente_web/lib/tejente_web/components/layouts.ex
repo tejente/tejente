@@ -122,6 +122,7 @@ defmodule TejenteWeb.Layouts do
   attr :inbox_count, :integer, default: 0
   attr :read_only, :boolean, default: false
   attr :ai_key_alert, :atom, default: nil, values: [nil, :missing, :failing]
+  attr :ends_at, :any, default: nil
   attr :current_path, :string, default: nil
   slot :inner_block, required: true
 
@@ -158,6 +159,12 @@ defmodule TejenteWeb.Layouts do
       <div :if={@read_only} class="cj-readonly" role="status">
         ! {gettext(
           "This network is suspended: you can read, but not propose or decide until it resumes."
+        )}
+      </div>
+      <div :if={@ends_at} id="network-ends" class="cj-readonly" role="status">
+        ! {gettext(
+          "This network will be deleted on %{day}, with everything in it. It cannot be undone. If you need more time, ask whoever runs this Tejente.",
+          day: TejenteWeb.Format.date(@ends_at)
         )}
       </div>
       <div :if={@ai_key_alert} id="ai-key-alert" class="cj-readonly" role="status">

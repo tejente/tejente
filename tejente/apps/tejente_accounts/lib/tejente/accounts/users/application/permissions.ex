@@ -8,5 +8,6 @@ defmodule Tejente.Accounts.Users.Application.Permissions do
     public:
       ~w(accounts.user.manage_roles accounts.user.find accounts.user.create_temporary accounts.user.reset_password),
     internal:
-      ~w(accounts.user.read_email accounts.user.read_login_info accounts.user.check_platform)
+      ~w(accounts.user.read_email accounts.user.read_login_info accounts.user.check_platform
+         accounts.user.delete)
 end

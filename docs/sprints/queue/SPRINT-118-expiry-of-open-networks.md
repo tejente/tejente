@@ -104,8 +104,8 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
+- Start: 2026-12-24 (implemented in the session that planned it, at Ricardo's request; do not execute it again)
+- Branch: feat/onboarding-sign-out
 - Worktree:
 - Executor agent:
 - PR:
@@ -113,4 +113,4 @@ scripts/verify.sh
 - Review:
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: OR12 to OR15. `networks` did have a scheduled process (the roles that end), against what the context says: the new one shares its lock. A notice may go out twice if the server dies between sending it and noting it. Still to do by hand: Ricardo sees the notice, the mail and the page.

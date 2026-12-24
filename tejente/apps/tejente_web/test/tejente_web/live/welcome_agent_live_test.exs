@@ -438,9 +438,25 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       {view, _} = open(conn)
       token = view |> create("Agente secreto") |> token()
 
+      # the whole state: cut short, what is looked for may be in the part left out
       level = Logger.level()
-      Logger.configure(level: :debug)
-      on_exit(fn -> Logger.configure(level: level) end)
+      truncate = Application.get_env(:logger, :truncate, 8096)
+      inspect_opts = Application.get_env(:logger, :translator_inspect_opts, [])
+
+      Logger.configure(
+        level: :debug,
+        truncate: :infinity,
+        translator_inspect_opts: [limit: :infinity]
+      )
+
+      on_exit(fn ->
+        Logger.configure(
+          level: level,
+          truncate: truncate,
+          translator_inspect_opts: inspect_opts
+        )
+      end)
+
       Process.flag(:trap_exit, true)
 
       log =

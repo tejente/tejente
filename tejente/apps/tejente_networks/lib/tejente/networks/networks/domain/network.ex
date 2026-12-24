@@ -16,6 +16,7 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   alias Tejente.NetworksContracts.{
     NetworkCreated,
     NetworkDeleted,
+    NetworkExpired,
     NetworkRenamed,
     NetworkResumed,
     NetworkSuspended
@@ -78,6 +79,15 @@ defmodule Tejente.Networks.Networks.Domain.Network do
 
   def delete(%__MODULE__{} = n),
     do: {:ok, {%{n | status: :deleted}, [%NetworkDeleted{network_id: n.id.value}]}}
+
+  @doc "OR14: as `delete/1`, because its date came. Only one of open origin."
+  @spec expire(t()) :: result()
+  def expire(%__MODULE__{origin: :open} = n) do
+    with {:ok, {deleted, [_ | _] = events}} <- delete(n),
+         do:
+           {:ok,
+            {deleted, events ++ [%NetworkExpired{network_id: n.id.value, opened_by: n.opened_by}]}}
+  end
 
   @doc "The admin gives the network another name; the id never changes (NS1). Same name: no event."
   @spec rename(t(), String.t()) :: result()

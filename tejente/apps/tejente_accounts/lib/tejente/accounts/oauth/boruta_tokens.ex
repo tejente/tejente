@@ -34,6 +34,23 @@ defmodule Tejente.Accounts.OAuth.BorutaTokens do
     length(rows)
   end
 
+  @doc """
+  Removes every token of a person (OR15). They are revoked first: Boruta answers from a memory of its own, which
+  only revoking clears.
+  """
+  @spec delete_all(String.t()) :: :ok
+  def delete_all(user_id) do
+    # one whose client is gone is in no memory: Boruta cannot even load it
+    %{rows: rows} =
+      Repo.query!("SELECT value FROM oauth_tokens WHERE sub = $1 AND client_id IS NOT NULL", [
+        user_id
+      ])
+
+    for [value] <- rows, is_binary(value), do: revoke(value)
+    Repo.query!("DELETE FROM oauth_tokens WHERE sub = $1", [user_id])
+    :ok
+  end
+
   defp revoke(value) do
     case Boruta.AccessTokensAdapter.get_by(value: value) do
       %Boruta.Oauth.Token{} = token ->

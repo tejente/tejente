@@ -62,7 +62,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Backup, restore, update and rollback | INS13–17 (checked by `deploy/tejente_test.sh` and `deploy/recovery_e2e.sh`) | 110 |  |
 | Release files and multi-architecture image | INS6–7, IMG1–2 (checked by `deploy/*_test.sh`, `deploy/smoke.sh` and `image.yml`) | 107 |  |
 | AI metering and budgets | AI1–9, AIK1–6 | 048, 120 | knowledge, networks, web |
-| Open registration | OR1–11 | 121 | accounts, networks, knowledge, web |
+| Open registration | OR1–15 | 121 | accounts, networks, knowledge, web |
 | Map as a graph | F8a, MG1–12 | 071 | knowledge, web |
 | Evidence under the claims | EV1–17, IN19–20 | 098, 099, 101 | knowledge, web |
 | Gaps as the cold-start instrument | GP1–12 | 048 | knowledge, web |

@@ -342,3 +342,23 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "You are creating an account in Tejente with this e-mail."
 msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If you need more time, ask whoever runs this Tejente before that day."
+msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The account that created it is deleted too, unless it belongs to another network."
+msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The network “%{network}” will be deleted on %{day}, with all its knowledge and its files. It cannot be undone."
+msgstr ""
+
+#: lib/tejente_web/mail/network_expiry_mail.ex
+#, elixir-autogen, elixir-format
+msgid "“%{network}” will be deleted on %{day}"
+msgstr ""

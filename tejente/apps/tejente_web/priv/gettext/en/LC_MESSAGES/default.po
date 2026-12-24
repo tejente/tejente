@@ -11957,11 +11957,6 @@ msgstr ""
 msgid "There is no room for more networks now. Try again another day."
 msgstr ""
 
-#: lib/tejente_web/live/registration_live.ex
-#, elixir-autogen, elixir-format
-msgid "They apply only to the networks created this way, also to those that already exist."
-msgstr ""
-
 #: lib/tejente_web/live/sign_up_live.ex
 #, elixir-autogen, elixir-format
 msgid "This account cannot have a network of its own."
@@ -12092,4 +12087,96 @@ msgstr ""
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "The storage is a number of MB from 1 to 1,000,000."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change its end…"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Date saved."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Day it is deleted"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Days each new network lasts (0: it does not end)"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "End of %{network}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Give it an end…"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is deleted on %{day}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove its end"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Save the date"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "That day it is deleted, with the account that created it if it is in no other network. It cannot be undone. Its administrators are told 7 days and 1 day before."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The date must be after today and within ten years."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The days are a number from 0 to 3,650."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "The network lasts %{count} day. Then it is deleted with everything in it, and your account too. We e-mail you before."
+msgid_plural "The network lasts %{count} days. Then it is deleted with everything in it, and your account too. We e-mail you before."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network no longer has an end."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Then it is deleted, with the account that created it. Its administrators are told 7 days and 1 day before. It does not change the networks that already exist: put their date in Networks."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "They apply only to the networks created this way, also to those that already exist, except the days."
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "This network will be deleted on %{day}, with everything in it. It cannot be undone. If you need more time, ask whoever runs this Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its administrators could not be told: it is not deleted until they are"
 msgstr ""

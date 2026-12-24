@@ -3,6 +3,7 @@ defmodule Tejente.AccountsContracts.EventsTest do
 
   @events [
     Tejente.AccountsContracts.UserRegistered,
+    Tejente.AccountsContracts.UserDeleted,
     Tejente.AccountsContracts.UserRoleGranted,
     Tejente.AccountsContracts.UserRoleRevoked,
     Tejente.AccountsContracts.ApiKeyCreated,

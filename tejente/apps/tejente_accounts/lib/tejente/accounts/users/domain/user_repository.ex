@@ -16,6 +16,9 @@ defmodule Tejente.Accounts.Users.Domain.UserRepository do
   """
   @callback save_roles(User.t()) :: :ok
   @callback search(UserId.t()) :: User.t() | nil
+
+  @doc "OR15: removes the account with its sessions, API keys, and the codes and requests of its e-mail."
+  @callback delete(User.t()) :: :ok
   @callback search_by_email(Email.t()) :: User.t() | nil
   @callback search_many([UserId.t()]) :: [User.t()]
 

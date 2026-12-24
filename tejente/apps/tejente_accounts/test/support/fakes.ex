@@ -39,6 +39,12 @@ defmodule Tejente.Accounts.Test.InMemoryUserRepository do
   def search(id), do: Map.get(Process.get(@key, %{}), id.value)
 
   @impl true
+  def delete(user) do
+    Process.put(@key, Map.delete(Process.get(@key, %{}), user.id.value))
+    :ok
+  end
+
+  @impl true
   def search_by_email(email),
     do: Process.get(@key, %{}) |> Map.values() |> Enum.find(&(&1.email == email))
 
@@ -455,6 +461,19 @@ defmodule Tejente.Accounts.Test.InMemoryNetworkMemberships do
   def join(user_id), do: Process.put(__MODULE__, [user_id | Process.get(__MODULE__, [])])
 end
 
+defmodule Tejente.Accounts.Test.InMemoryAccountConnections do
+  @moduledoc "Records whose connections were deleted."
+  @behaviour Tejente.Accounts.Users.Domain.AccountConnections
+
+  @impl true
+  def delete_all(user_id) do
+    Process.put(__MODULE__, [user_id | deleted()])
+    :ok
+  end
+
+  def deleted, do: Process.get(__MODULE__, [])
+end
+
 defmodule Tejente.Accounts.Test.Deps do
   @moduledoc "In-memory adapters for use case tests."
   alias Tejente.Accounts.Test
@@ -474,7 +493,8 @@ defmodule Tejente.Accounts.Test.Deps do
         transaction: Tejente.Shared.InMemoryTransaction,
         clock: Test.Clock,
         account_lock: Test.InMemoryAccountLock,
-        network_memberships: Test.InMemoryNetworkMemberships
+        network_memberships: Test.InMemoryNetworkMemberships,
+        connections: Test.InMemoryAccountConnections
       },
       overrides
     )

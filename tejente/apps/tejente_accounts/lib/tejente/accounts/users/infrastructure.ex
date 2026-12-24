@@ -8,7 +8,8 @@ defmodule Tejente.Accounts.Users.Infrastructure do
       Tejente.Accounts.Shared.Domain,
       Tejente.Accounts.Shared.Infrastructure,
       Tejente.Accounts.Users.Domain,
-      Tejente.Accounts.Users.Application
+      Tejente.Accounts.Users.Application,
+      Tejente.NetworksContracts
     ],
     exports: :all
 end

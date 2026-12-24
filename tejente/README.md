@@ -158,6 +158,13 @@ many networks there may be, how many invitations each one sends a day and how ma
 suspend or delete them. For Claude and ChatGPT to connect to them, `TEJENTE_OAUTH_NETWORKS` has to be `*`. Offering
 Tejente to third parties may need a paid license: see [License](../README.md#license).
 
+You may also say how many days those networks last (0, the default: they do not end). The date is fixed when each
+one is created; **Networks** shows it, and you may change it or remove it there. Its administrators get an e-mail 7
+days and 1 day before, and nothing is deleted until a day has passed since the last one went out: if the mail of the
+instance fails, the network waits. Then it is deleted with its knowledge and its files, and with the account that
+created it unless that account is in another network. It cannot be undone, and the people of the network have no way
+to export its knowledge. The backups made before keep that data until they are replaced.
+
 ### Four limits
 
 - Without mail, whoever sees the link of the first administrator could join with it.

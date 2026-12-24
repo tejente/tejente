@@ -125,6 +125,7 @@ config :tejente_accounts, Tejente.Accounts.Users,
   email_codes: Tejente.Accounts.Users.Infrastructure.Persistence.EctoEmailCodeRepository,
   account_lock: Tejente.Accounts.Users.Infrastructure.EctoAccountLock,
   network_memberships: TejenteWeb.NetworkMemberships,
+  connections: Tejente.Accounts.OAuth.AccountConnections,
   event_bus: Tejente.Accounts.Shared.Infrastructure.Outbox,
   transaction: Tejente.Accounts.Shared.Infrastructure.Transaction,
   clock: Tejente.Shared.Clock
@@ -151,6 +152,8 @@ config :tejente_networks, Tejente.Networks.Networks,
   repository: Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkRepository,
   registration: Tejente.Networks.Networks.Infrastructure.Persistence.EctoRegistrationRepository,
   registration_conditions: TejenteWeb.OpenRegistration,
+  expiries: Tejente.Networks.Networks.Infrastructure.Persistence.EctoExpiryRepository,
+  expiry_notifier: TejenteWeb.ExpiryNotifier,
   memberships: Tejente.Networks.Memberships.Infrastructure.Persistence.EctoMembershipRepository,
   invitations: Tejente.Networks.Memberships.Infrastructure.Persistence.EctoInvitationRepository,
   admin_log: Tejente.Networks.AdminLog.Infrastructure.Persistence.EctoAdminLog,
@@ -170,6 +173,10 @@ config :tejente_networks, Tejente.Networks.Networks,
 # Periodic sweep that closes role assignments whose until was reached (SPRINT-030). 0 = off.
 config :tejente_networks, Tejente.Networks.Memberships.Infrastructure.ExpiryTicker,
   interval: 60_000
+
+# The networks that end on a date: their notices and their deletion (OR13, OR14). 0 = off.
+config :tejente_networks, Tejente.Networks.Networks.Infrastructure.NetworkExpiryTicker,
+  interval: 300_000
 
 # hex:ports
 
@@ -280,6 +287,7 @@ config :tejente_knowledge, Tejente.Knowledge.Subscriptions.Infrastructure.Member
 config :tejente_networks, Tejente.Networks.Shared.Infrastructure.Outbox,
   subscribers: [
     # hex:subscribers:networks
+    Tejente.Accounts.Users.Infrastructure.NetworkExpiredSubscriber,
     Tejente.Knowledge.Shared.Infrastructure.NetworkStatusSubscriber,
     Tejente.Knowledge.Subscriptions.Infrastructure.MemberRemovedSubscriber,
     Tejente.Knowledge.History.Infrastructure.AreasChangedSubscriber,
