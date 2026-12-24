@@ -7,6 +7,7 @@ defmodule TejenteWeb.NetworkSettingsLive do
   """
   use TejenteWeb, :live_view
 
+  alias Tejente.Knowledge.Documents.Application.GetStorage
   alias Tejente.Networks.Settings.Application.{GetNetworkSettings, UpdateNetworkProfile}
   alias TejenteWeb.{Cajetin, NetworkOptions}
 
@@ -18,7 +19,8 @@ defmodule TejenteWeb.NetworkSettingsLive do
 
   defp load(socket) do
     {:ok, settings} = GetNetworkSettings.run(base(socket))
-    assign(socket, settings: settings, network_name: settings.name)
+    {:ok, storage} = GetStorage.run(socket.assigns.deps)
+    assign(socket, settings: settings, network_name: settings.name, storage: storage)
   end
 
   defp base(socket), do: %{actor: socket.assigns.current_actor, network: socket.assigns.network}
@@ -48,6 +50,9 @@ defmodule TejenteWeb.NetworkSettingsLive do
       expiry_warning: blank_to_nil(f["expiry_warning"])
     }
   end
+
+  # one decimal, rounded up: a small file is not zero
+  defp megabytes(bytes), do: Cajetin.number(ceil(bytes / 100_000) / 10)
 
   defp blank_to_nil(value), do: if(value in [nil, ""], do: nil, else: value)
 
@@ -115,6 +120,14 @@ defmodule TejenteWeb.NetworkSettingsLive do
           </Cajetin.strip_cell>
           <Cajetin.strip_cell label={gettext("Areas")}>
             <span id="network-areas">{@settings.areas}</span>
+          </Cajetin.strip_cell>
+          <Cajetin.strip_cell :if={@storage} label={gettext("Files")}>
+            <span id="network-storage">
+              {gettext("%{used} of %{limit} MB",
+                used: megabytes(@storage.used),
+                limit: div(@storage.limit, 1_000_000)
+              )}
+            </span>
           </Cajetin.strip_cell>
         </div>
       </section>

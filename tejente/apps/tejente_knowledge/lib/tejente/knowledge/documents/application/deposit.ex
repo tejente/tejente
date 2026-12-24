@@ -13,7 +13,7 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
   """
   alias Tejente.Knowledge.Documents.Application.{Access, CustodyEnd, Limits, Notices}
   alias Tejente.Knowledge.Documents.Domain.{Address, Document}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultStore}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Storage, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @description_max 2000
@@ -34,6 +34,7 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
       viewer = Access.viewer(d, actor, area.id)
       _ = Access.recipients(d, viewer, area.id, cmd[:share_with], cmd[:share_until])
       :ok = Limits.check!(d.config, area, cmd.name, cmd.media_type, cmd.size)
+      :ok = Storage.fits!(d, cmd)
       %{area: area.id}
     end)
   end

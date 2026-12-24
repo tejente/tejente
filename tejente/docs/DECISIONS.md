@@ -4053,6 +4053,13 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   tells its owner, and it leaves in a task so that the time of the answer is the same too.
 - **The legal texts are files** beside the compose file: they belong to whoever runs the instance and an update
   must not touch them.
+- **Files are counted in a ledger of `knowledge`** (SPRINT-117), above the vault and not in it: the disk has no record
+  of sizes, and one count for both vaults cannot differ. The bytes are noted in a short transaction under a lock of
+  the network *before* the file is written, outside any call to the vault, so two at once see each other; a write
+  that fails takes its note back, and one left by a server that died is settled by the next file after an hour.
+  Only networks with a limit have notes, and they have had it since they were born, so nothing is ever recounted.
+- **The refusal says the limit, not what is used** (SPRINT-117): that number, asked again and again, would tell a
+  member the size of files they cannot see (ADR-071). The administrators have it in the settings.
 
 ### Alternatives
 
@@ -4065,4 +4072,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 
 - A person with several e-mails gets several networks; the maximum of the instance is what stops it.
 - The address of a deleted network stays reserved, so strangers use up names.
-- The previous version ignores the table and the columns: registration is closed and the networks stay.
+- The previous version ignores the table and the columns: registration is closed and the networks stay. A file it
+  stores in a network with a limit is not counted.
+- The parts of an upload that is abandoned, also when its document is retired, keep their room until its link ends.
+- A member can still tell that something fills the network, because a file that should fit is refused.

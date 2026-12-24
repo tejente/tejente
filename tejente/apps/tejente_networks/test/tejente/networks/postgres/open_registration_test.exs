@@ -46,8 +46,8 @@ defmodule Tejente.Networks.Postgres.OpenRegistrationTest do
   test "OR1 one row, with its defaults until it is saved" do
     assert Registrations.get() == %Registration{}
     :ok = Registrations.save(%Registration{open: true, max_networks: 3})
-    :ok = Registrations.save(%Registration{open: true, max_networks: 4})
-    assert %Registration{open: true, max_networks: 4} = Registrations.get()
+    :ok = Registrations.save(%Registration{open: true, max_networks: 4, storage_mb: 9})
+    assert %Registration{open: true, max_networks: 4, storage_mb: 9} = Registrations.get()
     assert Repo.aggregate("registration", :count, prefix: "networks") == 1
   end
 

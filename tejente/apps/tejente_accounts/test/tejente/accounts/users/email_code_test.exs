@@ -50,7 +50,8 @@ defmodule Tejente.Accounts.Users.EmailCodeTest do
     assert InMemoryEmailCodeRepository.all() == []
   end
 
-  test "OR7 a visitor is answered the same for an e-mail with an account, and no code confirms it", ctx do
+  test "OR7 a visitor is answered the same for an e-mail with an account, and no code confirms it",
+       ctx do
     user = Mothers.registered_user([], ctx.deps)
     ask = fn email -> RequestEmailCode.run(%{email: email, ip: "1", visitor: true}, ctx.deps) end
 

@@ -235,6 +235,10 @@ if config_env() == :prod do
     network_key: {TejenteWeb.NetworkAiKey, :load},
     network_key_result: {TejenteWeb.NetworkAiKey, :record}
 
+  # OR10: the limit of files of the networks born from open registration
+  config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.EctoStorageLedger,
+    limit: {TejenteWeb.OpenRegistration, :storage_limit}
+
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.DiskVault,
     dir: settings.vault.dir,
     key: settings.vault.key

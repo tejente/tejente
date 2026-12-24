@@ -46,7 +46,9 @@ defmodule TejenteWeb.RegistrationLiveTest do
 
     assert limits.(%{max_networks: "0"}) =~ "de 1 a 10"
     assert limits.(%{max_networks: "x"}) =~ "de 1 a 10"
-    limits.(%{max_networks: "7", invitations_per_day: "3"})
+    assert limits.(%{storage_mb: "0"}) =~ "de 1 a 1"
+    limits.(%{max_networks: "7", invitations_per_day: "3", storage_mb: "40"})
+    assert has_element?(view, ~s(#limits_storage_mb[value="40"]))
     assert has_element?(view, "#registration-networks", "0 de 7")
 
     # stopped, not closed: what it needs went away

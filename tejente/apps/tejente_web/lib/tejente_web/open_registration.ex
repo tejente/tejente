@@ -7,7 +7,13 @@ defmodule TejenteWeb.OpenRegistration do
   @behaviour Tejente.Networks.Networks.Domain.RegistrationConditions
 
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
-  alias Tejente.Networks.Networks.Application.{CheckRegistration, OpenNetwork}
+
+  alias Tejente.Networks.Networks.Application.{
+    CheckRegistration,
+    GetStorageLimit,
+    OpenNetwork
+  }
+
   alias Tejente.Shared.Actor
   alias TejenteWeb.{Legal, Mail, PlatformAccounts}
 
@@ -28,6 +34,13 @@ defmodule TejenteWeb.OpenRegistration do
   def available?(actor) do
     OpenNetwork.available(%{actor: actor}) == :ok and
       not PlatformAccounts.platform?(Actor.principal_id(actor))
+  end
+
+  @doc "OR10: the most bytes of files `network` may keep, or nil: what `EctoStorageLedger` asks."
+  @spec storage_limit(String.t()) :: pos_integer() | nil
+  def storage_limit(network) do
+    {:ok, limit} = GetStorageLimit.run(%{actor: Actor.system(), network: network})
+    limit
   end
 
   @doc "OR8: whether `actor` left the sign-up half way, so that signing in goes on with it."

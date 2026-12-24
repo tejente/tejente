@@ -154,7 +154,7 @@ The key is encrypted like the passwords above, and is also lost when `SECRET_KEY
   They take headings, lists, bold and links. They are yours: Tejente brings none, an update does not touch them, and `tejente backup` does not copy them.
 
 Each person gets one network, which they administer and whose AI they pay with their own OpenRouter key. You set how
-many networks there may be and how many invitations each one sends a day. **Networks** marks them, and you may
+many networks there may be, how many invitations each one sends a day and how many MB of files it keeps. **Networks** marks them, and you may
 suspend or delete them. For Claude and ChatGPT to connect to them, `TEJENTE_OAUTH_NETWORKS` has to be `*`. Offering
 Tejente to third parties may need a paid license: see [License](../README.md#license).
 

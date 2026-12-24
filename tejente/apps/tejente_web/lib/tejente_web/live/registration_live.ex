@@ -9,7 +9,7 @@ defmodule TejenteWeb.RegistrationLive do
   alias Tejente.Networks.Networks.Application.{ChangeRegistration, GetRegistration}
   alias TejenteWeb.{Auth, Cajetin}
 
-  @limits ~w(max_networks invitations_per_day)a
+  @limits ~w(max_networks invitations_per_day storage_mb)a
 
   @impl true
   def mount(_params, session, socket) do
@@ -65,6 +65,9 @@ defmodule TejenteWeb.RegistrationLive do
 
   defp describe({:invalid, _, :invitations_per_day}),
     do: gettext("The invitations of a day are a number from 0 to 1,000.")
+
+  defp describe({:invalid, _, :storage_mb}),
+    do: gettext("The storage is a number of MB from 1 to 1,000,000.")
 
   defp describe({:forbidden, _}), do: gettext("You are not allowed to access this page.")
   defp describe(_other), do: gettext("It could not be saved.")
@@ -177,6 +180,14 @@ defmodule TejenteWeb.RegistrationLive do
             value={@form["invitations_per_day"]}
             inputmode="numeric"
             maxlength="4"
+          />
+          <Cajetin.field
+            id="limits_storage_mb"
+            name="limits[storage_mb]"
+            label={gettext("MB of files of each network")}
+            value={@form["storage_mb"]}
+            inputmode="numeric"
+            maxlength="7"
           />
           <div class="cj-actions">
             <Cajetin.button type="submit">{gettext("Save the limits")}</Cajetin.button>

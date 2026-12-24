@@ -19,7 +19,7 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
   Returns what `Deposit.run/4` returns.
   """
   alias Tejente.Knowledge.Documents.Application.{Access, ClaimKeeper, Deposit}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultRead, VaultStore}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Storage, VaultRead, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, VaultReadError}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
@@ -97,8 +97,13 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
     :ok = d.vault.stage_bind(d.scope, cmd.upload, result.document_id)
 
     # parts another completion has claimed meanwhile are left to it, and to the sweep
-    _ = holds?(d, d.scope, claim) && d.vault.stage_drop(d.scope, cmd.upload)
+    _ = holds?(d, d.scope, claim) && drop_parts(d, cmd.upload)
     result
+  end
+
+  defp drop_parts(d, upload) do
+    :ok = d.vault.stage_drop(d.scope, upload)
+    :ok = Storage.forget_upload(d, upload)
   end
 
   defp unwrap!({:ok, _} = ok), do: ok
@@ -133,7 +138,10 @@ defmodule Tejente.Knowledge.Documents.Application.CompleteUpload do
     source = Stream.flat_map(1..count, &d.vault.stage_stream(d.scope, cmd.upload, &1))
     meta = Deposit.vault_meta(area, cmd.name, cmd.media_type)
 
-    case VaultStore.written(d, fn -> put(d, source, meta, cmd.sha256) end) do
+    file = %{fingerprint: cmd.sha256, bytes: cmd.size, upload: cmd.upload}
+    write = fn -> VaultStore.written(d, fn -> put(d, source, meta, cmd.sha256) end) end
+
+    case Storage.storing(d, file, write) do
       {:ok, stored} ->
         stored
 

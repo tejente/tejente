@@ -15,6 +15,7 @@ defmodule Tejente.Networks.OpenRegistrationTest do
     CreateNetwork,
     DeleteNetwork,
     GetRegistration,
+    GetStorageLimit,
     ListNetworks,
     OpenNetwork
   }
@@ -78,6 +79,26 @@ defmodule Tejente.Networks.OpenRegistrationTest do
     )
   end
 
+  describe "the storage of a network" do
+    test "OR10 the networks born from registration have the limit of the instance, as it is now" do
+      deps = opened()
+      {:ok, _} = create(deps)
+      {:ok, _} = CreateNetwork.run(%{actor: @instance, id: "nuestra", name: "Nuestra"}, deps)
+      limit = &GetStorageLimit.run(%{actor: Actor.system(), network: &1}, deps)
+
+      assert limit.("estudio") == {:ok, 200_000_000}
+      assert limit.("nuestra") == {:ok, nil}
+      assert limit.("ninguna") == {:ok, nil}
+      assert limit.("_instance") == {:ok, nil}
+
+      {:ok, _} = change(deps, %{storage_mb: 5})
+      assert limit.("estudio") == {:ok, 5_000_000}
+
+      assert {:error, {:forbidden, :system}} =
+               GetStorageLimit.run(%{actor: @ana, network: "estudio"}, deps)
+    end
+  end
+
   describe "the setting of the instance" do
     test "OR1 registration is closed until the instance opens it" do
       deps = Deps.networks()
@@ -131,7 +152,9 @@ defmodule Tejente.Networks.OpenRegistrationTest do
             max_networks: 10_001,
             max_networks: "7",
             invitations_per_day: -1,
-            invitations_per_day: 1_001
+            invitations_per_day: 1_001,
+            storage_mb: 0,
+            storage_mb: 1_000_001
           ] do
         assert {:error, {:invalid, _, ^field}} = change(deps, %{field => value})
       end

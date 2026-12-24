@@ -94,8 +94,8 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
+- Start: 2026-12-24 (implemented in the session that planned it, at Ricardo's request; do not execute it again)
+- Branch: feat/onboarding-sign-out
 - Worktree:
 - Executor agent:
 - PR:
@@ -103,4 +103,4 @@ scripts/verify.sh
 - Review:
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: OR10 and OR11. The refusal says the limit and not the space used, against what the scope says: it would tell a member about files they cannot see (ADR-071). The count is a ledger above the vault, so it is the same on disk and on S3 by construction; the tests that need the S3 server were not run here.

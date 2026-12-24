@@ -12073,3 +12073,23 @@ msgstr ""
 msgctxt "sign-up step"
 msgid "Your network"
 msgstr ""
+
+#: lib/tejente_web/live/network_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{used} of %{limit} MB"
+msgstr ""
+
+#: lib/tejente_web/live/network_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Files"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "MB of files of each network"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The storage is a number of MB from 1 to 1,000,000."
+msgstr ""
