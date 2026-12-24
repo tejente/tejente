@@ -1,8 +1,8 @@
 ---
 id: SPRINT-118
-title: "Networks born from open registration expire, with notice, and take their account with them"
+title: Networks born from open registration expire, with notice, and take their account with them
 slug: expiry-of-open-networks
-status: queue
+status: done
 priority: 50
 created_at: 2026-12-24
 depends_on: [SPRINT-116]
@@ -114,3 +114,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers: OR12 to OR15. `networks` did have a scheduled process (the roles that end), against what the context says: the new one shares its lock. A notice may go out twice if the server dies between sending it and noting it. Still to do by hand: Ricardo sees the notice, the mail and the page.
+- PR: https://github.com/tejente/tejente/pull/51
+- End: 2026-12-24T15:56:53+01:00

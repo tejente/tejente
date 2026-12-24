@@ -1,8 +1,8 @@
 ---
 id: SPRINT-115
-title: "AI costs say which key paid, and the budget counts only the instance's"
+title: AI costs say which key paid, and the budget counts only the instance's
 slug: ai-costs-by-paying-key
-status: queue
+status: done
 priority: 50
 created_at: 2026-12-24
 depends_on: [SPRINT-114]
@@ -104,3 +104,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers: implemented together with SPRINT-114, do not execute it again; it stays in queue/ only because one sprint runs at a time, and moves with the pull request.
+- PR: https://github.com/tejente/tejente/pull/51
+- End: 2026-12-24T15:56:53+01:00

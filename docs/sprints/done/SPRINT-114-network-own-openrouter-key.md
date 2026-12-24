@@ -2,7 +2,7 @@
 id: SPRINT-114
 title: A network may pay its AI with its own OpenRouter key
 slug: network-own-openrouter-key
-status: running
+status: done
 priority: 50
 created_at: 2026-12-24
 depends_on: []
@@ -129,3 +129,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers: implemented and tested; the tests that need a local S3 server were not run here. Ricardo still has to try a real key on the page before the merge.
+- PR: https://github.com/tejente/tejente/pull/51
+- End: 2026-12-24T15:56:45+01:00

@@ -1,8 +1,8 @@
 ---
 id: SPRINT-117
-title: "A network born from open registration has a storage limit"
+title: A network born from open registration has a storage limit
 slug: storage-limit-open-networks
-status: queue
+status: done
 priority: 50
 created_at: 2026-12-24
 depends_on: [SPRINT-116]
@@ -104,3 +104,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers: OR10 and OR11. The refusal says the limit and not the space used, against what the scope says: it would tell a member about files they cannot see (ADR-071). The count is a ledger above the vault, so it is the same on disk and on S3 by construction; the tests that need the S3 server were not run here.
+- PR: https://github.com/tejente/tejente/pull/51
+- End: 2026-12-24T15:56:53+01:00

@@ -2,7 +2,7 @@
 id: SPRINT-116
 title: "An instance may open registration: a stranger creates an account and a network"
 slug: open-registration-own-network
-status: queue
+status: done
 priority: 50
 created_at: 2026-12-24
 depends_on: [SPRINT-114]
@@ -134,3 +134,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers: ADR-121, OR1 to OR9. Two migrations in `networks`, locked. Pending: the tests that need the S3 server, and the trial by hand with a real key and another e-mail.
+- PR: https://github.com/tejente/tejente/pull/51
+- End: 2026-12-24T15:56:53+01:00
