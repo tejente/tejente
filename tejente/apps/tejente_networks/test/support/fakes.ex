@@ -14,7 +14,9 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
           network
 
         stored ->
-          kept = Map.take(stored, [:onboarding_ended_at, :own_ai_key_required])
+          kept =
+            Map.take(stored, [:onboarding_ended_at, :own_ai_key_required, :origin, :opened_by])
+
           struct!(network, kept)
       end
 
@@ -49,6 +51,30 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
 
   @impl true
   def list, do: @key |> Process.get(%{}) |> Map.values() |> Enum.sort_by(& &1.id.value)
+end
+
+defmodule Tejente.Networks.Test.InMemoryRegistration do
+  @moduledoc "In-memory `RegistrationRepository`."
+  @behaviour Tejente.Networks.Networks.Domain.RegistrationRepository
+
+  @impl true
+  def get, do: Process.get(__MODULE__, %Tejente.Networks.Networks.Domain.Registration{})
+
+  @impl true
+  def save(registration) do
+    Process.put(__MODULE__, registration)
+    :ok
+  end
+end
+
+defmodule Tejente.Networks.Test.RegistrationConditions do
+  @moduledoc "Nothing is missing unless the test says so with `missing/1`."
+  @behaviour Tejente.Networks.Networks.Domain.RegistrationConditions
+
+  @impl true
+  def missing, do: Process.get(__MODULE__, [])
+
+  def missing(what), do: Process.put(__MODULE__, what)
 end
 
 defmodule Tejente.Networks.Test.InMemoryMembershipRepository do
@@ -605,6 +631,8 @@ defmodule Tejente.Networks.Test.Deps do
   def networks,
     do: %{
       repository: Tejente.Networks.Test.InMemoryNetworkRepository,
+      registration: Tejente.Networks.Test.InMemoryRegistration,
+      registration_conditions: Tejente.Networks.Test.RegistrationConditions,
       memberships: Tejente.Networks.Test.InMemoryMembershipRepository,
       invitations: Tejente.Networks.Test.InMemoryInvitationRepository,
       admin_log: Tejente.Networks.Test.InMemoryAdminLog,

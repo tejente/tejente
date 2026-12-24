@@ -79,6 +79,27 @@ defmodule Tejente.Networks.Memberships.Application.Invitations do
   def log(deps, network, attrs),
     do: AdminLog.record(deps, network, Map.put_new_lazy(attrs, :at, fn -> now(deps) end))
 
+  @doc """
+  OR6: whether a network born from open registration may still send an invitation: those sent and sent again in the
+  last 24 hours are in its admin log. Inside the transaction, before anything else is locked: the row of the network
+  makes the next one wait. A network of the instance has no limit.
+  """
+  def daily_limit(_deps, %{origin: :instance}), do: :ok
+
+  def daily_limit(deps, %{id: id}) do
+    _locked = deps.repository.lock(id)
+    limit = deps.registration.get().invitations_per_day
+    since = DateTime.add(now(deps), -86_400 + 1)
+
+    sent =
+      Enum.sum_by(
+        ["invitation.sent", "invitation.resent"],
+        &deps.admin_log.count(id.value, %{event: &1, from: since})
+      )
+
+    if sent < limit, do: :ok, else: {:error, {:invitation_limit, limit}}
+  end
+
   @doc "The entry of an invitation: who was invited, as what. Never the e-mail or the token."
   def log_invitation(deps, event, invitation, by) do
     log(deps, invitation.network_id, %{

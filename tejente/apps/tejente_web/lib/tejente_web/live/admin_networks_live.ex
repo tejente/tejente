@@ -275,6 +275,9 @@ defmodule TejenteWeb.AdminNetworksLive do
             <tr :for={n <- @networks} data-network={n.id}>
               <td>
                 <strong>{n.name}</strong><br /><span class="cj-label">{n.id}</span>
+                <span :if={n.origin == :open} id={"origin-#{n.id}"} class="cj-label">
+                  · {gettext("created by registration")}
+                </span>
               </td>
               <td>
                 <Cajetin.state_mark state={status(n.status)} />

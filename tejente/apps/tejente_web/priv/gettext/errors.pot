@@ -496,3 +496,10 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "The network's own OpenRouter key does not work, so its AI is stopped. Its administrators can check it in Settings, AI."
 msgstr ""
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "This network may send %{count} invitation a day, and it has. Try again tomorrow."
+msgid_plural "This network may send %{count} invitations a day, and it has. Try again tomorrow."
+msgstr[0] ""
+msgstr[1] ""

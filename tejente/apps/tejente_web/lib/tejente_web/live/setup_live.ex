@@ -9,10 +9,8 @@ defmodule TejenteWeb.SetupLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Networks.Application.CreateNetwork
-  alias TejenteWeb.{Cajetin, Mail, Onboarding, Setup}
+  alias TejenteWeb.{Cajetin, Mail, NetworkForm, Onboarding, Setup}
   alias TejenteWeb.Setup.{CheckReport, Checks}
-
-  @max_name 100
 
   @impl true
   def mount(params, _session, socket) do
@@ -62,19 +60,13 @@ defmodule TejenteWeb.SetupLive do
         %{"network" => typed} = params,
         %{assigns: %{step: :network}} = socket
       ) do
-    form = Map.merge(socket.assigns.network_form, Map.take(typed, ["name", "address"]))
-
-    # the address follows the name until somebody writes in it; emptied, it follows again
-    edited =
-      case params["_target"] do
-        ["network", "address"] -> form["address"] != ""
-        _ -> socket.assigns.edited
-      end
-
-    form =
-      if edited or params["_target"] == ["network", "address"],
-        do: form,
-        else: %{form | "address" => Setup.slug(form["name"])}
+    {form, edited} =
+      NetworkForm.typed(
+        socket.assigns.network_form,
+        socket.assigns.edited,
+        typed,
+        params["_target"]
+      )
 
     {:noreply, assign(socket, network_form: form, edited: edited, errors: %{})}
   end
@@ -84,20 +76,12 @@ defmodule TejenteWeb.SetupLive do
         %{"network" => %{"name" => name, "address" => address}},
         %{assigns: %{step: :network}} = socket
       ) do
-    form = %{"name" => name, "address" => address}
-    name = String.trim(name)
+    {form, id, name} = NetworkForm.sent(name, address)
+    socket = assign(socket, network_form: form)
 
-    address =
-      case String.trim(address) do
-        "" -> Setup.slug(name)
-        typed -> typed
-      end
-
-    socket = assign(socket, network_form: %{form | "address" => address})
-
-    if String.length(name) > @max_name,
-      do: {:noreply, assign(socket, errors: %{name: name_error()})},
-      else: {:noreply, create(socket, address, name)}
+    if NetworkForm.long_name?(name),
+      do: {:noreply, assign(socket, errors: NetworkForm.errors({:invalid, nil, :name}))},
+      else: {:noreply, create(socket, id, name)}
   end
 
   # an event of another step, or one that was not offered
@@ -114,32 +98,10 @@ defmodule TejenteWeb.SetupLive do
       {:error, :not_first_network} ->
         push_navigate(socket, to: ~p"/setup")
 
-      {:error, {:already_exists, _, _}} ->
-        assign(socket,
-          errors: %{
-            address:
-              gettext(
-                "That address is already taken. A deleted network keeps its address too. Choose another one."
-              )
-          }
-        )
-
-      {:error, {:invalid, _, :name}} ->
-        assign(socket, errors: %{name: name_error()})
-
-      {:error, {:invalid, _, :id}} ->
-        assign(socket,
-          errors: %{
-            address:
-              gettext(
-                "Write up to 63 lower case letters, numbers and hyphens, starting with a letter or a number."
-              )
-          }
-        )
+      {:error, error} ->
+        assign(socket, errors: NetworkForm.errors(error))
     end
   end
-
-  defp name_error, do: gettext("Write a name of up to %{count} characters.", count: @max_name)
 
   defp still_empty?(socket), do: Setup.state(socket.assigns.current_actor) == :no_network
 
@@ -194,49 +156,11 @@ defmodule TejenteWeb.SetupLive do
         phx-change="change_network"
         phx-submit="create_network"
       >
-        <Cajetin.field
-          id="network-name"
-          name="network[name]"
-          label={gettext("Network name")}
-          value={@network_form["name"]}
-          error={@errors[:name]}
-          autocomplete="off"
-          maxlength="100"
-          required
+        <Onboarding.network_fields
+          form={@network_form}
+          errors={@errors}
+          address_prefix={@address_prefix}
         />
-        <div class="cj-field">
-          <label for="network-address">{gettext("Address")}</label>
-          <div class="cj-address">
-            <span class="cj-address-prefix" id="network-address-prefix">{@address_prefix}</span>
-            <input
-              id="network-address"
-              name="network[address]"
-              type="text"
-              value={@network_form["address"]}
-              maxlength="63"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              aria-invalid={@errors[:address] && "true"}
-              aria-describedby={
-                if @errors[:address],
-                  do: "network-address-error network-address-hint",
-                  else: "network-address-hint"
-              }
-            />
-          </div>
-          <div
-            :if={@errors[:address]}
-            id="network-address-error"
-            class="cj-notice cj-error"
-            role="alert"
-          >
-            ! {@errors[:address]}
-          </div>
-          <p id="network-address-hint" class="cj-small">
-            {gettext("It comes from the name. The name can be changed later; the address cannot.")}
-          </p>
-        </div>
         <div class="cj-actions">
           <Cajetin.button type="submit">{gettext("Create network")}</Cajetin.button>
           <Cajetin.button id="setup-back" type="button" quiet phx-click="back">

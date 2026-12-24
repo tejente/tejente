@@ -124,8 +124,8 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
+- Start: 2026-12-24 (implemented in the session that planned it, at Ricardo's request; do not execute it again)
+- Branch: feat/onboarding-sign-out
 - Worktree:
 - Executor agent:
 - PR:
@@ -133,4 +133,4 @@ scripts/verify.sh
 - Review:
 - Merge (commit):
 - End:
-- Notes / blockers:
+- Notes / blockers: ADR-121, OR1 to OR9. Two migrations in `networks`, locked. Pending: the tests that need the S3 server, and the trial by hand with a real key and another e-mail.

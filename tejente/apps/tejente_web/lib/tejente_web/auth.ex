@@ -85,7 +85,8 @@ defmodule TejenteWeb.Auth do
 
   @doc """
   Starts a fresh session (prevents fixation) holding `token`. A language chosen as a visitor is saved in the
-  account (ON2). `to:` replaces the landing of the account.
+  account (ON2). `to:` replaces the landing of the account, and `keep:` is a map of what else the new session
+  holds.
   """
   def log_in(conn, token, opts \\ []) do
     actor = actor_for(token)
@@ -101,6 +102,11 @@ defmodule TejenteWeb.Auth do
     |> Locale.save_choice(actor)
     |> Locale.renew_session()
     |> put_session(@session_key, token)
+    |> then(
+      &Enum.reduce(opts[:keep] || %{}, &1, fn {key, value}, conn ->
+        put_session(conn, key, value)
+      end)
+    )
     |> redirect(to: to)
   end
 

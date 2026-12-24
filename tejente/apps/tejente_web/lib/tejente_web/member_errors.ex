@@ -70,6 +70,15 @@ defmodule TejenteWeb.MemberErrors do
         "The name has at most 60 characters, no “@” and cannot start with “role:”."
       )
 
+  def describe({:invitation_limit, limit}, _),
+    do:
+      dngettext(
+        "errors",
+        "This network may send %{count} invitation a day, and it has. Try again tomorrow.",
+        "This network may send %{count} invitations a day, and it has. Try again tomorrow.",
+        limit
+      )
+
   def describe(:not_pending, _), do: dgettext("errors", "That invitation is no longer pending.")
   def describe({:not_found, _, _}, _), do: dgettext("errors", "Not found.")
   def describe(:not_found, _), do: dgettext("errors", "Not found.")

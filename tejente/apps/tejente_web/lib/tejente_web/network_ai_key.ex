@@ -4,6 +4,8 @@ defmodule TejenteWeb.NetworkAiKey do
   neither knows the other. `load/1` and `record/3` are what `config :tejente_knowledge, OpenRouter, network_key:,
   network_key_result:` names; they are called on every AI call, outside any transaction.
   """
+  use Gettext, backend: TejenteWeb.Gettext
+
   alias Tejente.Knowledge.Shared.Application.CheckNetworkAiKey
 
   alias Tejente.Networks.Settings.Application.{
@@ -64,4 +66,47 @@ defmodule TejenteWeb.NetworkAiKey do
   end
 
   def alert(_assigns), do: nil
+
+  @doc "Why a key does not serve, as a sentence with no text of OpenRouter: the step of the test and its reason."
+  @spec reason(atom(), atom()) :: String.t()
+  def reason(_step, :rejected_key),
+    do: gettext("OpenRouter rejects the key. Check that it is whole and has not been deleted.")
+
+  def reason(_step, :management_key),
+    do:
+      gettext(
+        "It is a management key, which cannot use models. Create a normal API key in OpenRouter."
+      )
+
+  def reason(_step, :no_credit),
+    do: gettext("The account or the key has no credit left in OpenRouter.")
+
+  def reason(_step, :refused),
+    do:
+      gettext(
+        "OpenRouter refuses to use the key: it may have reached its spending limit or lack permission."
+      )
+
+  def reason(step, :unknown_model),
+    do:
+      gettext(
+        "The key cannot use the %{model} of this installation. Check the privacy settings and the allowed models of your OpenRouter account.",
+        model: model(step)
+      )
+
+  def reason(_step, :rate_limited),
+    do: gettext("OpenRouter is limiting the requests now. Try again later.")
+
+  def reason(_step, reason) when reason in [:timeout, :unreachable, :provider_error],
+    do: gettext("OpenRouter does not answer now. Try again later.")
+
+  def reason(_step, :disabled),
+    do: gettext("This installation does not use OpenRouter, so a key has no use here.")
+
+  def reason(_step, _other), do: gettext("It failed for another reason.")
+
+  defp model(:embedding), do: gettext("search model")
+  defp model(:llm), do: gettext("language model")
+  defp model(:judge), do: gettext("answer checking model")
+  defp model(_), do: gettext("model")
 end

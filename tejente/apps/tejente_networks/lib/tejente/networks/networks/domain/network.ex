@@ -7,6 +7,9 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   It also keeps when its onboarding ended (ON19), `nil` while it has not. Only
   `NetworkRepository.end_onboarding/2` writes it, so that the first date stays. And whether the instance demands
   that it pays its AI with a key of its own (AIK6), which only `NetworkRepository.require_ai_key/2` writes.
+
+  `origin` says whether the instance created it or somebody who registered (OR3), and then `opened_by` is their
+  account; both are written once.
   """
   alias Tejente.Networks.Networks.Domain.NetworkId
 
@@ -19,7 +22,15 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   }
 
   @enforce_keys [:id, :name, :status]
-  defstruct [:id, :name, :status, :onboarding_ended_at, own_ai_key_required: false]
+  defstruct [
+    :id,
+    :name,
+    :status,
+    :onboarding_ended_at,
+    :opened_by,
+    origin: :instance,
+    own_ai_key_required: false
+  ]
 
   @type status :: :active | :suspended | :deleted
   @type t :: %__MODULE__{
@@ -27,7 +38,9 @@ defmodule Tejente.Networks.Networks.Domain.Network do
           name: String.t(),
           status: status(),
           onboarding_ended_at: DateTime.t() | nil,
-          own_ai_key_required: boolean()
+          own_ai_key_required: boolean(),
+          origin: :instance | :open,
+          opened_by: String.t() | nil
         }
   @type result :: {:ok, {t(), [struct()]}} | {:error, {:network_deleted, String.t()}}
 
@@ -35,6 +48,13 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   def create(%NetworkId{} = id, name) when is_binary(name) do
     {%__MODULE__{id: id, name: name, status: :active},
      [%NetworkCreated{network_id: id.value, name: name}]}
+  end
+
+  @doc "OR3: as `create/2`, by whoever registers with the account `user_id`."
+  @spec open(NetworkId.t(), String.t(), String.t()) :: {t(), [NetworkCreated.t()]}
+  def open(%NetworkId{} = id, name, user_id) when is_binary(user_id) do
+    {network, events} = create(id, name)
+    {%{network | origin: :open, opened_by: user_id}, events}
   end
 
   @spec suspend(t()) :: result()
@@ -88,7 +108,9 @@ defmodule Tejente.Networks.Networks.Domain.Network do
         name: name,
         status: String.to_existing_atom(status),
         onboarding_ended_at: Map.get(primitives, :onboarding_ended_at),
-        own_ai_key_required: Map.get(primitives, :own_ai_key_required, false)
+        own_ai_key_required: Map.get(primitives, :own_ai_key_required, false),
+        origin: origin(Map.get(primitives, :origin)),
+        opened_by: Map.get(primitives, :opened_by)
       }
 
   @spec to_primitives(t()) :: map()
@@ -96,8 +118,13 @@ defmodule Tejente.Networks.Networks.Domain.Network do
     do:
       Map.merge(
         summary(n),
-        Map.take(n, [:onboarding_ended_at, :own_ai_key_required])
+        n
+        |> Map.take([:onboarding_ended_at, :own_ai_key_required, :opened_by])
+        |> Map.put(:origin, Atom.to_string(n.origin))
       )
+
+  defp origin("open"), do: :open
+  defp origin(_instance), do: :instance
 
   @doc "What the use cases answer about a network."
   @spec summary(t()) :: %{id: String.t(), name: String.t(), status: String.t()}

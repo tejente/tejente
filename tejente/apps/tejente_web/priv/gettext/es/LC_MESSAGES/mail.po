@@ -180,6 +180,7 @@ msgstr "Tu código para entrar: %{code}"
 
 #: lib/tejente_web/mail/email_code_mail.ex
 #: lib/tejente_web/mail/login_code_mail.ex
+#: lib/tejente_web/mail/sign_up_mail.ex
 #, elixir-autogen, elixir-format
 msgid "Your code: %{code}"
 msgstr "Tu código: %{code}"
@@ -280,6 +281,7 @@ msgid "An administrator account is being created in Tejente with this e-mail."
 msgstr "Se está creando una cuenta de administrador en Tejente con este correo."
 
 #: lib/tejente_web/mail/email_code_mail.ex
+#: lib/tejente_web/mail/sign_up_mail.ex
 #, elixir-autogen, elixir-format
 msgid "If you were not expecting it, ignore this e-mail."
 msgstr "Si no lo esperabas, ignora este correo."
@@ -290,6 +292,7 @@ msgid "Tejente: test mail"
 msgstr "Tejente: correo de prueba"
 
 #: lib/tejente_web/mail/email_code_mail.ex
+#: lib/tejente_web/mail/sign_up_mail.ex
 #, elixir-autogen, elixir-format
 msgid "Tejente: your code to confirm the e-mail"
 msgstr "Tejente: tu código para confirmar el correo"
@@ -300,6 +303,7 @@ msgid "This is the test mail of the system check of Tejente. If you read it, the
 msgstr "Este es el correo de prueba de la comprobación del sistema de Tejente. Si lo lees, el correo funciona."
 
 #: lib/tejente_web/mail/email_code_mail.ex
+#: lib/tejente_web/mail/sign_up_mail.ex
 #, elixir-autogen, elixir-format
 msgid "Type it on the page within the next 10 minutes. It works once."
 msgstr "Escríbelo en la página en los próximos 10 minutos. Sirve una sola vez."
@@ -313,3 +317,28 @@ msgstr "Este es el correo de prueba que has pedido en la configuración de Tejen
 #, elixir-autogen, elixir-format
 msgid "This is the test mail of the mail of the network “%{network}” in Tejente. If you read it, the mail works."
 msgstr "Este es el correo de prueba del correo de la red «%{network}» en Tejente. Si lo lees, el correo funciona."
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "If it was not you, ignore this e-mail: nothing has changed."
+msgstr "Si no has sido tú, ignora este correo: no ha cambiado nada."
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Sign in, or recover your password, here: %{url}"
+msgstr "Entra, o recupera tu contraseña, aquí: %{url}"
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Somebody is creating an account in Tejente with this e-mail, which already has one."
+msgstr "Alguien está creando una cuenta en Tejente con este correo, que ya tiene una."
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente: you already have an account"
+msgstr "Tejente: ya tienes una cuenta"
+
+#: lib/tejente_web/mail/sign_up_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You are creating an account in Tejente with this e-mail."
+msgstr "Estás creando una cuenta en Tejente con este correo."

@@ -43,8 +43,8 @@ msgstr "(solo si lo marcas tú)"
 msgid "6-digit code"
 msgstr "Código de 6 cifras"
 
+#: lib/tejente_web/account_fields.ex
 #: lib/tejente_web/controllers/user_registration_controller.ex
-#: lib/tejente_web/setup/administrator.ex
 #, elixir-autogen, elixir-format
 msgid "Accept the terms of use and the privacy policy to create the account."
 msgstr "Acepta las condiciones de uso y la política de privacidad para crear la cuenta."
@@ -55,12 +55,14 @@ msgid "Account"
 msgstr "Cuenta"
 
 #: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/controllers/sign_up_controller.ex
 #: lib/tejente_web/controllers/user_registration_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Account created."
 msgstr "Cuenta creada."
 
 #: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/controllers/sign_up_controller.ex
 #: lib/tejente_web/controllers/user_registration_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Account created. Wait a few minutes and sign in with your e-mail and password."
@@ -186,6 +188,7 @@ msgid "Connect an agent"
 msgstr "Conectar un agente"
 
 #: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
@@ -404,10 +407,11 @@ msgid "Only this browser"
 msgstr "Solo este navegador"
 
 #: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #: lib/tejente_web/controllers/user_html.ex
 #: lib/tejente_web/live/instance_mail_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/settings_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Password"
 msgstr "Contraseña"
@@ -447,7 +451,6 @@ msgid "Prefer not to type the password?"
 msgstr "¿Prefieres no escribir la contraseña?"
 
 #: lib/tejente_web/controllers/legal_controller.ex
-#: lib/tejente_web/controllers/legal_html.ex
 #, elixir-autogen, elixir-format
 msgid "Privacy policy"
 msgstr "Política de privacidad"
@@ -512,12 +515,14 @@ msgstr "Guardar y entrar"
 
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/login_code_html.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #, elixir-autogen, elixir-format
 msgid "Send another code"
 msgstr "Enviar otro código"
 
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/login_code_html.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
 msgid "Send me a code"
@@ -540,6 +545,7 @@ msgstr "Enviarme el enlace"
 msgid "Session"
 msgstr "Sesión"
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/home_controller.ex
 #: lib/tejente_web/controllers/login_code_html.ex
 #: lib/tejente_web/controllers/user_html.ex
@@ -604,7 +610,6 @@ msgid "Start again with another e-mail"
 msgstr "Empezar de nuevo con otro correo"
 
 #: lib/tejente_web/controllers/legal_controller.ex
-#: lib/tejente_web/controllers/legal_html.ex
 #, elixir-autogen, elixir-format
 msgid "Terms of use"
 msgstr "Condiciones de uso"
@@ -2084,6 +2089,7 @@ msgstr "Autor y área"
 
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
 #: lib/tejente_web/live/work_form_live.ex
 #, elixir-autogen, elixir-format
 msgid "Back"
@@ -3388,6 +3394,7 @@ msgstr "Nada pendiente."
 
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/registration_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Now"
@@ -6137,8 +6144,9 @@ msgid "It could not be done: %{reason}"
 msgstr "No se ha podido: %{reason}"
 
 #: lib/tejente_web/live/network_ai_key_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/live/registration_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "It could not be saved."
 msgstr "No se ha podido guardar."
@@ -6529,8 +6537,8 @@ msgstr "Ese rol ya no está en el catálogo."
 msgid "That role is not in the catalog."
 msgstr "Ese rol no está en el catálogo."
 
-#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "That value is not among the ones that can be chosen."
 msgstr "Ese valor no está entre los que se pueden elegir."
@@ -6605,13 +6613,14 @@ msgstr "La red todavía no tiene áreas."
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The network is suspended: read only."
 msgstr "La red está suspendida: solo lectura."
 
 #: lib/tejente_web/live/network_ai_key_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The network no longer exists."
 msgstr "La red ya no existe."
@@ -6803,9 +6812,9 @@ msgstr "Suspender, exportar o borrar la red lo hace quien administra la instanci
 
 #: lib/tejente_web/live/admin_hub/roles_tab.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/role_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "You are not allowed to administer this network."
 msgstr "No tienes permiso para administrar esta red."
@@ -7131,8 +7140,8 @@ msgid_plural "%{count} works"
 msgstr[0] "%{count} trabajo"
 msgstr[1] "%{count} trabajos"
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/live/entities_live.ex
-#: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "Address"
 msgstr "Dirección"
@@ -9896,6 +9905,7 @@ msgid "%{network} now has someone to administer it"
 msgstr "%{network} ya tiene quien la administre"
 
 #: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #, elixir-autogen, elixir-format
 msgid "12 characters or more."
 msgstr "12 caracteres o más."
@@ -9906,6 +9916,7 @@ msgid "A network gathers what a team or a company knows. You can create more lat
 msgstr "Una red reúne lo que sabe un equipo o una empresa. Después podrás crear más."
 
 #: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #, elixir-autogen, elixir-format
 msgid "Choose a password"
 msgstr "Elige una contraseña"
@@ -9936,7 +9947,7 @@ msgstr "Acepto las %{terms} y la %{privacy}."
 msgid "Installation finished"
 msgstr "Instalación terminada"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "It comes from the name. The name can be changed later; the address cannot."
 msgstr "Sale del nombre. El nombre se puede cambiar más adelante; la dirección, no."
@@ -9956,7 +9967,7 @@ msgstr "El correo no está configurado: envía tú este enlace a %{name}."
 msgid "Me, with another account"
 msgstr "Yo, con otra cuenta"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "Network name"
 msgstr "Nombre de la red"
@@ -9966,7 +9977,7 @@ msgstr "Nombre de la red"
 msgid "Someone else"
 msgstr "Otra persona"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/network_form.ex
 #, elixir-autogen, elixir-format
 msgid "That address is already taken. A deleted network keeps its address too. Choose another one."
 msgstr "Esa dirección ya está en uso. Una red eliminada también conserva la suya. Elige otra."
@@ -10023,28 +10034,30 @@ msgstr "Quién administra la red"
 msgid "Who will administer %{network}?"
 msgstr "¿Quién administrará %{network}?"
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/network_form.ex
 #, elixir-autogen, elixir-format
 msgid "Write a name of up to %{count} characters."
 msgstr "Escribe un nombre de hasta %{count} caracteres."
 
-#: lib/tejente_web/setup/administrator.ex
+#: lib/tejente_web/account_fields.ex
 #, elixir-autogen, elixir-format
 msgid "Write a name of up to 60 characters, without “@”."
 msgstr "Escribe un nombre de hasta 60 caracteres, sin «@»."
 
+#: lib/tejente_web/controllers/sign_up_controller.ex
 #: lib/tejente_web/setup/administrator.ex
 #, elixir-autogen, elixir-format
 msgid "Write a valid e-mail."
 msgstr "Escribe un correo válido."
 
-#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/network_form.ex
 #, elixir-autogen, elixir-format
 msgid "Write up to 63 lower case letters, numbers and hyphens, starting with a letter or a number."
 msgstr "Escribe hasta 63 letras minúsculas, números y guiones, empezando por una letra o un número."
 
 #: lib/tejente_web/controllers/setup_controller.ex
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "You are not allowed to access this page."
 msgstr "No tienes permiso para acceder a esta página."
@@ -10055,6 +10068,8 @@ msgid "You create it now and enter the network."
 msgstr "La creas ahora y entras en la red."
 
 #: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
+#: lib/tejente_web/live/sign_up_live.ex
 #, elixir-autogen, elixir-format
 msgid "Your name"
 msgstr "Tu nombre"
@@ -10069,7 +10084,7 @@ msgstr "Tu parte acaba aquí. %{name} verá los primeros pasos de la red cuando 
 msgid "Your work e-mail"
 msgstr "Tu correo de trabajo"
 
-#: lib/tejente_web/setup/administrator.ex
+#: lib/tejente_web/account_fields.ex
 #, elixir-autogen, elixir-format
 msgid "The password needs between 12 and 72 characters; accented letters and emoji count as more than one."
 msgstr "La contraseña necesita entre 12 y 72 caracteres; las letras con tilde y los emojis cuentan más de uno."
@@ -10173,6 +10188,7 @@ msgstr "Enviando las invitaciones"
 
 #: lib/tejente_web/live/instance_mail_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/sign_up_mail_live.ex
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Sending…"
@@ -10638,11 +10654,13 @@ msgid "A test mail was sent to %{email}. Look at its inbox: that the provider ac
 msgstr "Se ha enviado un correo de prueba a %{email}. Mira su bandeja de entrada: que el proveedor lo haya aceptado no significa que haya llegado."
 
 #: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #, elixir-autogen, elixir-format
 msgid "Change the e-mail"
 msgstr "Cambiar el correo"
 
 #: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #, elixir-autogen, elixir-format
 msgid "Code"
 msgstr "Código"
@@ -10673,12 +10691,14 @@ msgstr "Envía antes un código a tu correo."
 msgid "The code could not be sent to %{email}."
 msgstr "No se ha podido enviar el código a %{email}."
 
+#: lib/tejente_web/controllers/sign_up_controller.ex
 #: lib/tejente_web/setup/administrator.ex
 #, elixir-autogen, elixir-format
 msgid "The code is not valid. It may have expired or been used: send another one."
 msgstr "El código no es válido. Puede haber caducado o haberse usado: envía otro."
 
 #: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/controllers/sign_up_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Too many codes have been asked for this e-mail or from this address. Wait an hour."
 msgstr "Se han pedido demasiados códigos para este correo o desde esta dirección. Espera una hora."
@@ -10714,7 +10734,7 @@ msgid "With your own SMTP server"
 msgstr "Con tu propio servidor SMTP"
 
 #: lib/tejente_web/live/instance_mail_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "API key"
 msgstr "Clave de API"
@@ -10842,13 +10862,13 @@ msgid "Outboxes, lag and failed events"
 msgstr "Bandejas, retraso y eventos fallidos"
 
 #: lib/tejente_web/live/instance_mail_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Port"
 msgstr "Puerto"
 
 #: lib/tejente_web/live/instance_mail_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Provider"
 msgstr "Proveedor"
@@ -10874,13 +10894,13 @@ msgid "Send a test e-mail"
 msgstr "Enviar un correo de prueba"
 
 #: lib/tejente_web/live/instance_mail_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Sender"
 msgstr "Remitente"
 
 #: lib/tejente_web/live/instance_mail_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Server"
 msgstr "Servidor"
@@ -10958,7 +10978,7 @@ msgstr[0] "Demasiadas pruebas: como mucho 5 por hora. Espera %{count} minuto."
 msgstr[1] "Demasiadas pruebas: como mucho 5 por hora. Espera %{count} minutos."
 
 #: lib/tejente_web/live/instance_mail_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "User"
 msgstr "Usuario"
@@ -11148,17 +11168,17 @@ msgid_plural "%{count} need attention"
 msgstr[0] "%{count} pide atención"
 msgstr[1] "%{count} piden atención"
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "465, 587 or 2525."
 msgstr "465, 587 o 2525."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Cannot connect. Check the server and the port."
 msgstr "No se puede conectar. Comprueba el servidor y el puerto."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Encryption"
 msgstr "Cifrado"
@@ -11168,8 +11188,8 @@ msgstr "Cifrado"
 msgid "General"
 msgstr "General"
 
-#: lib/tejente_web/live/network_ai_key_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_ai_key.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "It failed for another reason."
 msgstr "Ha fallado por otro motivo."
@@ -11185,12 +11205,12 @@ msgid "Messages go out by the mail of the instance."
 msgstr "Los mensajes salen por el correo de la instancia."
 
 #: lib/tejente_web/live/network_ai_key_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Nothing has been saved. %{reason}"
 msgstr "No se ha guardado nada. %{reason}"
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Only the ports 465, 587 and 2525 can be used."
 msgstr "Solo se pueden usar los puertos 465, 587 y 2525."
@@ -11200,33 +11220,34 @@ msgstr "Solo se pueden usar los puertos 465, 587 y 2525."
 msgid "Stop using it"
 msgstr "Dejar de usarlo"
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Stored. Leave it empty to keep it."
 msgstr "Guardada. Déjalo vacío para conservarla."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "TLS from the start"
 msgstr "TLS desde el principio"
 
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/sign_up_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Test and save"
 msgstr "Probar y guardar"
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "That server is not on the public internet, so it cannot be used."
 msgstr "Ese servidor no está en la internet pública, así que no se puede usar."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The connection could not be encrypted. Check the encryption, the port and that the certificate is valid for the name of the server."
 msgstr "No se ha podido cifrar la conexión. Revisa el cifrado, el puerto y que el certificado valga para el nombre del servidor."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The key was refused. Check it and that the sender's domain is verified in Resend."
 msgstr "La clave ha sido rechazada. Revísala y que el dominio del remitente esté verificado en Resend."
@@ -11246,53 +11267,55 @@ msgstr "El correo con el que salen las invitaciones, los avisos y los PIN de est
 msgid "The mail the network sends with"
 msgstr "El correo con el que envía la red"
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The port is not valid."
 msgstr "El puerto no es válido."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The sender is not valid: address@domain or Name <address@domain>."
 msgstr "El remitente no es válido: direccion@dominio o Nombre <direccion@dominio>."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The sender or your address was refused."
 msgstr "El remitente o tu dirección han sido rechazados."
 
 #: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/sign_up_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "The server accepted the test mail: saved. Look at your inbox."
 msgstr "El servidor ha aceptado el correo de prueba: guardado. Mira tu bandeja de entrada."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The server did not answer in time."
 msgstr "El servidor no ha respondido a tiempo."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The server is not valid: only its name, with no scheme or port."
 msgstr "El servidor no es válido: solo su nombre, sin protocolo ni puerto."
 
 #: lib/tejente_web/live/network_ai_key_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The stored password or key cannot be read any more: write it again."
 msgstr "La contraseña o la clave guardada ya no se puede leer: escríbela de nuevo."
 
 #: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/sign_up_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "The test is sent to the address of your account, %{email}."
 msgstr "La prueba se envía a la dirección de tu cuenta, %{email}."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The user and the password go together: write both or neither."
 msgstr "El usuario y la contraseña van juntos: escribe los dos o ninguno."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The user or the password was refused."
 msgstr "El usuario o la contraseña han sido rechazados."
@@ -11318,7 +11341,7 @@ msgid "This network uses the mail of the instance"
 msgstr "Esta red usa el correo de la instancia"
 
 #: lib/tejente_web/live/network_ai_key_live.ex
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Too many tests: at most 10 an hour in a network. Wait %{count} minute."
 msgid_plural "Too many tests: at most 10 an hour in a network. Wait %{count} minutes."
@@ -11335,18 +11358,19 @@ msgstr "Quien gestiona el servidor de correo puede leer lo que pasa por él."
 msgid "Without mail, an invitation shows its link to be passed on by hand."
 msgstr "Sin correo, una invitación muestra su enlace para pasarlo a mano."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Write the API key."
 msgstr "Escribe la clave de API."
 
-#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Write the password: it is asked again when the server, the port or the user changes."
 msgstr "Escribe la contraseña: se pide de nuevo cuando cambian el servidor, el puerto o el usuario."
 
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "← Settings"
 msgstr "← Configuraciones"
@@ -11415,7 +11439,7 @@ msgstr "Si la clave deja de funcionar o se queda sin saldo, la IA de la red se p
 msgid "If you stop using the key, the instance pays again."
 msgstr "Si dejas de usar la clave, vuelve a pagar la instancia."
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "It is a management key, which cannot use models. Create a normal API key in OpenRouter."
 msgstr "Es una clave de gestión, que no puede usar modelos. Crea una clave de API normal en OpenRouter."
@@ -11445,27 +11469,28 @@ msgstr "Nueva clave de OpenRouter"
 msgid "OpenRouter accepted the key: saved. The next AI calls are paid with it."
 msgstr "OpenRouter ha aceptado la clave: guardada. Las próximas llamadas de IA se pagan con ella."
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter does not answer now. Try again later."
 msgstr "OpenRouter no responde ahora. Vuelve a intentarlo más tarde."
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter is limiting the requests now. Try again later."
 msgstr "OpenRouter está limitando las peticiones ahora. Vuelve a intentarlo más tarde."
 
 #: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter key"
 msgstr "Clave de OpenRouter"
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter refuses to use the key: it may have reached its spending limit or lack permission."
 msgstr "OpenRouter no deja usar la clave: puede haber llegado a su límite de gasto o no tener permiso."
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "OpenRouter rejects the key. Check that it is whole and has not been deleted."
 msgstr "OpenRouter rechaza la clave. Comprueba que está completa y que no se ha borrado."
@@ -11491,11 +11516,13 @@ msgid "Stop requiring its own AI key"
 msgstr "Dejar de exigir clave de IA propia"
 
 #: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
 #, elixir-autogen, elixir-format
 msgid "Testing…"
 msgstr "Probando…"
 
 #: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
 #, elixir-autogen, elixir-format
 msgid "That is not an OpenRouter key. Copy it whole, with no spaces inside."
 msgstr "No es una clave de OpenRouter. Cópiala entera, sin espacios dentro."
@@ -11525,7 +11552,7 @@ msgstr "La clave de OpenRouter de la red no funciona, así que su IA está parad
 msgid "The OpenRouter key that pays searching, writing and importing in this network. With its own, the network manages its AI spending."
 msgstr "La clave de OpenRouter que paga las búsquedas, las propuestas y las importaciones de esta red. Con una propia, la red gestiona su gasto de IA."
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "The account or the key has no credit left in OpenRouter."
 msgstr "La cuenta o la clave no tiene saldo en OpenRouter."
@@ -11540,7 +11567,7 @@ msgstr "El administrador de la instancia exige que esta red tenga su propia clav
 msgid "The instance will pay the AI of “%{network}”. Continue?"
 msgstr "La instancia pagará la IA de «%{network}». ¿Continuar?"
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "The key cannot use the %{model} of this installation. Check the privacy settings and the allowed models of your OpenRouter account."
 msgstr "La clave no puede usar el %{model} de esta instalación. Revisa los ajustes de privacidad y los modelos permitidos de tu cuenta de OpenRouter."
@@ -11575,7 +11602,7 @@ msgstr "La red ya puede volver a usar la clave de OpenRouter de la instancia."
 msgid "The network must now have its own OpenRouter key."
 msgstr "La red está obligada desde ahora a tener su propia clave de OpenRouter."
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "This installation does not use OpenRouter, so a key has no use here."
 msgstr "Esta instalación no usa OpenRouter, así que aquí una clave no sirve de nada."
@@ -11590,22 +11617,22 @@ msgstr "Para limitar el gasto, pon un límite a la clave en OpenRouter:"
 msgid "Without a key of its own the AI of this network stops working. Remove it?"
 msgstr "Sin una clave propia, la IA de esta red deja de funcionar. ¿Quitarla?"
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "answer checking model"
 msgstr "modelo que comprueba las respuestas"
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "language model"
 msgstr "modelo de lenguaje"
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "model"
 msgstr "modelo"
 
-#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_ai_key.ex
 #, elixir-autogen, elixir-format
 msgid "search model"
 msgstr "modelo de búsqueda"
@@ -11680,3 +11707,369 @@ msgstr "Dejar de usarla"
 #, elixir-autogen, elixir-format
 msgid "per call, whoever pays it"
 msgstr "por llamada, la pague quien la pague"
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{reason} Nothing has been created."
+msgstr "%{reason} No se ha creado nada."
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "A network gathers what a team or a company knows. You administer it."
+msgstr "Una red reúne lo que sabe un equipo o una empresa. Tú la administras."
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add credit in %{link}. A few dollars are enough to try."
+msgstr "Añade saldo en %{link}. Con unos pocos dólares basta para probar."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Administers %{network}."
+msgstr "Administra %{network}."
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "An OpenRouter key with credit: you pay the AI of your network. The fourth step explains how to create one."
+msgstr "Una clave de OpenRouter con saldo: la IA de tu red la pagas tú. El cuarto paso explica cómo crearla."
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "An e-mail you can open now."
+msgstr "Un correo que puedas abrir ahora."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Anybody will be able to create an account and a network here. Open it?"
+msgstr "Cualquiera podrá crear una cuenta y una red aquí. ¿Abrirlo?"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Close registration"
+msgstr "Cerrar el registro"
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Confirm your e-mail and create your account"
+msgstr "Confirma tu correo y crea tu cuenta"
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connect the AI of your network"
+msgstr "Conecta la IA de tu red"
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create a key in %{link} and set a spending limit on it."
+msgstr "Crea una clave en %{link} y ponle un límite de gasto."
+
+#: lib/tejente_web/live/networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create a network of your own"
+msgstr "Crear una red propia"
+
+#: lib/tejente_web/controllers/user_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create account and network"
+msgstr "Crear cuenta y red"
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create an account in %{link}."
+msgstr "Crea una cuenta en %{link}."
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create the account"
+msgstr "Crear la cuenta"
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Create your account"
+msgstr "Crea tu cuenta"
+
+#: lib/tejente_web/controllers/user_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create your account and a network of your own, installing nothing."
+msgstr "Crea tu cuenta y tu propia red, sin instalar nada."
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create your network"
+msgstr "Crea tu red"
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create your network in Tejente"
+msgstr "Crea tu red en Tejente"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Do you have an account?"
+msgstr "¿Ya tienes cuenta?"
+
+#: lib/tejente_web/controllers/user_html.ex
+#, elixir-autogen, elixir-format
+msgid "Do you want to try Tejente?"
+msgstr "¿Quieres probar Tejente?"
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Have at hand"
+msgstr "Ten a mano"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "If you leave now, signing in brings you back to this step."
+msgstr "Si lo dejas aquí, al entrar sigues por este paso."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invitations a day of each network"
+msgstr "Invitaciones al día de cada red"
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be created. Nothing has been saved: try again."
+msgstr "No se ha podido crear. No se ha guardado nada: inténtalo de nuevo."
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is saved only if the server accepts it."
+msgstr "Solo se guarda si el servidor lo acepta."
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is stored encrypted and is not shown again. You can change it in Settings > AI."
+msgstr "Se guarda cifrada y no se vuelve a mostrar. Puedes cambiarla en Configuraciones > IA."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Limits"
+msgstr "Límites"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Limits saved."
+msgstr "Límites guardados."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Maximum of networks"
+msgstr "Máximo de redes"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Networks created this way: %{count} of %{max}."
+msgstr "Redes creadas así: %{count} de %{max}."
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not now"
+msgstr "Ahora no"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open registration"
+msgstr "Abrir el registro"
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Paste it here: we test it before creating the network."
+msgstr "Pégala aquí: la probamos antes de crear la red."
+
+#: lib/tejente_web/live/instance_settings_live.ex
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Registration"
+msgstr "Registro"
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Registration is closed on this instance."
+msgstr "El registro está cerrado en esta instancia."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Registration is closed."
+msgstr "El registro está cerrado."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Registration is open."
+msgstr "El registro está abierto."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Save the limits"
+msgstr "Guardar los límites"
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Should your network send with your own mail?"
+msgstr "¿Quieres que tu red envíe con tu propio correo?"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Sign in with your e-mail and your password."
+msgstr "Entra con tu correo y tu contraseña."
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente uses OpenRouter to search and to read documents. The spending goes to your account, not to ours."
+msgstr "Tejente usa OpenRouter para buscar y leer documentos. El gasto va a tu cuenta, no a la nuestra."
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Test the key and create the network"
+msgstr "Probar la clave y crear la red"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The instance has no mail, so it cannot check the address of whoever registers."
+msgstr "La instancia no tiene correo, así que no puede comprobar la dirección de quien se registra."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The invitations of a day are a number from 0 to 1,000."
+msgstr "Las invitaciones al día son un número de 0 a 1000."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The legal texts are not published: put terms.md and privacy.md in the legal folder of the server."
+msgstr "Los textos legales no están publicados: pon terms.md y privacy.md en la carpeta legal del servidor."
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail of your network"
+msgstr "El correo de tu red"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The maximum of networks is a number from 1 to 10,000."
+msgstr "El máximo de redes es un número de 1 a 10 000."
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no room for more networks now. Try again another day."
+msgstr "Ahora no caben más redes. Inténtalo otro día."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "They apply only to the networks created this way, also to those that already exist."
+msgstr "Solo se aplican a las redes creadas así, también a las que ya existen."
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "This account cannot have a network of its own."
+msgstr "Esta cuenta no puede tener una red propia."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "To open it:"
+msgstr "Para abrirlo:"
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Too many tests: at most 10 an hour. Wait %{count} minute."
+msgid_plural "Too many tests: at most 10 an hour. Wait %{count} minutes."
+msgstr[0] "Demasiadas pruebas: como máximo 10 por hora. Espera %{count} minuto."
+msgstr[1] "Demasiadas pruebas: como máximo 10 por hora. Espera %{count} minutos."
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "We are sending a six-digit code to %{email}. It works once, for 10 minutes."
+msgstr "Te enviamos un código de seis cifras a %{email}. Sirve una vez, durante 10 minutos."
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "We send it a code, to check that it is yours."
+msgstr "Le enviamos un código, para comprobar que es tuyo."
+
+#: lib/tejente_web/live/instance_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whether anybody can create an account and a network"
+msgstr "Si cualquiera puede crear una cuenta y una red"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whether anybody can create an account and a network of their own on this instance. They pay the AI with their own OpenRouter key."
+msgstr "Si cualquiera puede crear una cuenta y una red propia en esta instancia. La IA la pagan con su clave de OpenRouter."
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "You already have a network of your own."
+msgstr "Ya tienes una red propia."
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "You will be its administrator. It takes a few minutes and you install nothing."
+msgstr "Serás su administrador. Se tarda unos minutos y no instalas nada."
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Your account"
+msgstr "Tu cuenta"
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Your e-mail"
+msgstr "Tu correo"
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your network is created. The invitations to your team will carry your sender. If you leave it for later, they go out by the mail of this instance."
+msgstr "Tu red ya está creada. Las invitaciones a tu equipo saldrán con tu remitente. Si lo dejas para después, salen con el correo de esta instancia."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "closed for now: something it needs is missing"
+msgstr "cerrado por ahora: falta algo que necesita"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "closed: accounts come from invitations"
+msgstr "cerrado: las cuentas vienen de invitaciones"
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "created by registration"
+msgstr "creada por registro abierto"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "open: anybody can create an account and a network"
+msgstr "abierto: cualquiera puede crear una cuenta y una red"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "The AI key"
+msgstr "La clave de IA"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "The mail (optional)"
+msgstr "El correo (opcional)"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "Your account"
+msgstr "Tu cuenta"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "Your e-mail"
+msgstr "Tu correo"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "Your network"
+msgstr "Tu red"

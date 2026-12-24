@@ -10,7 +10,7 @@ defmodule TejenteWeb.Setup do
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
   alias Tejente.Networks.Networks.Application.GetSetupState
   alias Tejente.Shared.{Actor, Authorization}
-  alias TejenteWeb.Mail
+  alias TejenteWeb.{Mail, OpenRegistration}
 
   @create "networks.network.create"
   # the names the log and the permissions give to who is not a member
@@ -44,6 +44,8 @@ defmodule TejenteWeb.Setup do
     cond do
       pending?(actor) -> ~p"/setup"
       may_create?(actor) and no_networks?(actor) -> ~p"/admin"
+      # OR8: who left the sign-up half way
+      OpenRegistration.pending?(actor) -> ~p"/sign-up/network"
       true -> ~p"/networks"
     end
   end

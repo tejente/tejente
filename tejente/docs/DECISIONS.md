@@ -567,7 +567,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 - **Consequences:** The TS `config.test.ts` checks of actors and tokens map to membership and API key validation. Web log-in uses the framework pages; the `Acceso` mock-up adds a network picker.
 - **Amendment (2026-12-12, area and member administration):**
   - A membership has an `admin` flag: the **network admin** manages the areas and members of its own network (not its life cycle, which stays with the instance admin) and **does not read claims by being admin**. It is read from the membership, never from the caller's word, and only for a user session (an API key never carries it). A network never loses its last admin.
-  - Members join by **invitation link** (single use, 7 days, token shown once, SHA-256 stored), e-mailed through Resend; registration stays open because an account alone gives access to nothing. Accounts are never looked up by e-mail.
+  - Members join by **invitation link** (single use, 7 days, token shown once, SHA-256 stored), e-mailed through Resend; an account alone gives access to nothing. (Registration was left open then; AUTH11 closed it on 2026-12-16, and ADR-121 lets an instance open it.) Accounts are never looked up by e-mail.
   - The id of a retired area and the actor name of a removed member are **reserved for ever** in that network, so history and events never point at something else.
   - Retiring an area is two-phase and asynchronous (request event, the core's confirmation or rejection) with a `retiring` state that blocks writes meanwhile.
 - **Amendment (2026-12-12, ADR-034):** an API key is **scoped to one network** (`api_keys.network_id`); it acts as its owner's member in that network, capped by its permissions. Agent identity with its own membership and delegation is still a later phase.
@@ -4028,3 +4028,41 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - Changing `SECRET_KEY_BASE` makes the stored keys unreadable: they are asked again.
 - The migrations only add. Going back to the version before this one makes **every network use the key of the
   instance again**, also those that must bring their own, and its calls are recorded as paid by the instance.
+
+## ADR-121: An instance may open registration, and each stranger gets a network of their own
+
+- **Date:** 2026-12-24
+- **Status:** Accepted, SPRINT-116 (amends AUTH11, TN6 and ADR-032)
+- **Context:** Trying Tejente needed somebody of an instance to create a network and invite. A public demo needs a
+  stranger to do it alone, without costing the instance its AI nor its good name as a sender of mail.
+
+### Decision
+
+- **Closed by default, opened by the instance account**, and only with mail and legal texts. Both are asked again
+  each time, so losing one closes it without anybody doing anything.
+- **A use case of its own**, `OpenNetwork`, not `CreateNetwork` with fewer checks: being open is what allows it, not
+  a permission, so nobody gains `networks.network.create`. The birth of a network is shared code.
+- **The key goes first and is tested outside the transaction**; the rest is stored at once, under the lock of the
+  account (AUTH21) and then one for the whole registration, which is also taken to change it. That order makes the
+  maximum and the one per person hold with requests at once.
+- **The network keeps where it came from.** Every limit of this kind applies only to `open`, so the networks of the
+  instance are never touched by them.
+- **The invitations of a day are counted in the admin log**, which already has them, under the lock of the network.
+  They count also with a mail of its own, since a failure of that one sends by the instance's.
+- **Nothing says whether an e-mail has an account**: the page, the status and the refusals are the same, the mail
+  tells its owner, and it leaves in a task so that the time of the answer is the same too.
+- **The legal texts are files** beside the compose file: they belong to whoever runs the instance and an update
+  must not touch them.
+
+### Alternatives
+
+- A shared network to try: strangers would read each other.
+- The instance paying the AI of whoever tries: its cost has no limit.
+- A CAPTCHA: a third party in the sign-in page, for what the code, the key and the maximum already stop.
+- Creating the network before the key: networks that never work would fill the maximum.
+
+### Consequences
+
+- A person with several e-mails gets several networks; the maximum of the instance is what stops it.
+- The address of a deleted network stays reserved, so strangers use up names.
+- The previous version ignores the table and the columns: registration is closed and the networks stay.

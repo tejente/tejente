@@ -149,6 +149,8 @@ config :tejente_accounts, Tejente.Accounts.OAuth,
 
 config :tejente_networks, Tejente.Networks.Networks,
   repository: Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkRepository,
+  registration: Tejente.Networks.Networks.Infrastructure.Persistence.EctoRegistrationRepository,
+  registration_conditions: TejenteWeb.OpenRegistration,
   memberships: Tejente.Networks.Memberships.Infrastructure.Persistence.EctoMembershipRepository,
   invitations: Tejente.Networks.Memberships.Infrastructure.Persistence.EctoInvitationRepository,
   admin_log: Tejente.Networks.AdminLog.Infrastructure.Persistence.EctoAdminLog,
@@ -195,7 +197,7 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     "operator" => ~w(ops.outbox.manage),
     # outside every network: manages networks, never reads claims (ADR-031/032)
     "instance_admin" =>
-      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.network.require_ai_key networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage ops.mail.read)
+      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.network.require_ai_key networks.registration.manage networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage ops.mail.read)
   },
   # What the web lets an admin of a network put in a custom key of that network with no role that holds it
   # (SS14, ADR-085). Only for capabilities whose use case checks the membership `admin` flag on every call.

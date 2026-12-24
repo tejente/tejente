@@ -126,61 +126,19 @@ defmodule TejenteWeb.NetworkAiKeyLive do
       )
 
   defp describe({:test_failed, {step, reason}}),
-    do: gettext("Nothing has been saved. %{reason}", reason: reason_text(step, reason))
+    do: gettext("Nothing has been saved. %{reason}", reason: NetworkAiKey.reason(step, reason))
 
   defp describe({:forbidden, _}), do: gettext("You are not allowed to administer this network.")
   defp describe({:network_suspended, _}), do: gettext("The network is suspended: read only.")
   defp describe({:network_deleted, _}), do: gettext("The network no longer exists.")
   defp describe(_other), do: gettext("It could not be saved.")
 
-  # with no text of OpenRouter
-  defp reason_text(_step, :rejected_key),
-    do: gettext("OpenRouter rejects the key. Check that it is whole and has not been deleted.")
-
-  defp reason_text(_step, :management_key),
-    do:
-      gettext(
-        "It is a management key, which cannot use models. Create a normal API key in OpenRouter."
-      )
-
-  defp reason_text(_step, :no_credit),
-    do: gettext("The account or the key has no credit left in OpenRouter.")
-
-  defp reason_text(_step, :refused),
-    do:
-      gettext(
-        "OpenRouter refuses to use the key: it may have reached its spending limit or lack permission."
-      )
-
-  defp reason_text(step, :unknown_model),
-    do:
-      gettext(
-        "The key cannot use the %{model} of this installation. Check the privacy settings and the allowed models of your OpenRouter account.",
-        model: model(step)
-      )
-
-  defp reason_text(_step, :rate_limited),
-    do: gettext("OpenRouter is limiting the requests now. Try again later.")
-
-  defp reason_text(_step, reason) when reason in [:timeout, :unreachable, :provider_error],
-    do: gettext("OpenRouter does not answer now. Try again later.")
-
-  defp reason_text(_step, :disabled),
-    do: gettext("This installation does not use OpenRouter, so a key has no use here.")
-
-  defp reason_text(_step, _other), do: gettext("It failed for another reason.")
-
-  defp model(:embedding), do: gettext("search model")
-  defp model(:llm), do: gettext("language model")
-  defp model(:judge), do: gettext("answer checking model")
-  defp model(_), do: gettext("model")
-
   defp stored_text("unreadable"),
     do: gettext("The stored password or key cannot be read any more: write it again.")
 
-  defp stored_text("rejected_key"), do: reason_text(:key, :rejected_key)
-  defp stored_text("no_credit"), do: reason_text(:key, :no_credit)
-  defp stored_text(_refused), do: reason_text(:key, :refused)
+  defp stored_text("rejected_key"), do: NetworkAiKey.reason(:key, :rejected_key)
+  defp stored_text("no_credit"), do: NetworkAiKey.reason(:key, :no_credit)
+  defp stored_text(_refused), do: NetworkAiKey.reason(:key, :refused)
 
   defp state(%{failure: nil}, _required?), do: :own
   defp state(%{}, _required?), do: :failing

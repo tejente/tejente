@@ -1,7 +1,7 @@
 defmodule TejenteWeb.Mail.TestLimit do
   @moduledoc """
   ML4: at most 5 tests of the mail of the instance per account and hour; ML6: at most 10 of the mail of a
-  network per network and hour. Kept in memory, as the throttle of
+  network per network and hour; and of the key of a new network per person and hour (OR3). Kept in memory, as the throttle of
   the sign-in: a restart forgets, and with several servers the limit is one per server.
   """
   use GenServer

@@ -145,6 +145,19 @@ that network until its administrator fixes or removes it. The instance account m
 what is missing. **AI costs** shows what each network pays apart, and the budgets count only what the instance pays.
 The key is encrypted like the passwords above, and is also lost when `SECRET_KEY_BASE` changes.
 
+**Open registration.** The instance account may let anybody create an account and a network of their own, in
+**Settings > Registration**. It is closed until you open it, and it needs two things:
+
+- Mail of the instance, to check the address of whoever registers.
+- The terms of use and the privacy policy: write `terms.md` and `privacy.md` in `/opt/tejente/legal` (or in the
+  folder of `TEJENTE_LEGAL_DIR` without Docker). `terms.es.md` or `privacy.en.md` beside them are for one language.
+  They take headings, lists, bold and links. They are yours: Tejente brings none, an update does not touch them, and `tejente backup` does not copy them.
+
+Each person gets one network, which they administer and whose AI they pay with their own OpenRouter key. You set how
+many networks there may be and how many invitations each one sends a day. **Networks** marks them, and you may
+suspend or delete them. For Claude and ChatGPT to connect to them, `TEJENTE_OAUTH_NETWORKS` has to be `*`. Offering
+Tejente to third parties may need a paid license: see [License](../README.md#license).
+
 ### Four limits
 
 - Without mail, whoever sees the link of the first administrator could join with it.

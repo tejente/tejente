@@ -489,3 +489,10 @@ msgstr "La configuración de la red está sin terminar: necesita su propia clave
 #, elixir-autogen, elixir-format
 msgid "The network's own OpenRouter key does not work, so its AI is stopped. Its administrators can check it in Settings, AI."
 msgstr "La clave de OpenRouter de la red no funciona, así que su IA está parada. Sus administradores pueden revisarla en Configuraciones, IA."
+
+#: lib/tejente_web/member_errors.ex
+#, elixir-autogen, elixir-format
+msgid "This network may send %{count} invitation a day, and it has. Try again tomorrow."
+msgid_plural "This network may send %{count} invitations a day, and it has. Try again tomorrow."
+msgstr[0] "Esta red puede enviar %{count} invitación al día y ya la ha enviado. Inténtalo mañana."
+msgstr[1] "Esta red puede enviar %{count} invitaciones al día y ya las ha enviado. Inténtalo mañana."

@@ -4,11 +4,15 @@ defmodule TejenteWeb.UserSessionHTML do
 
   import TejenteWeb.Cajetin, only: [field: 1, notice: 1]
   import TejenteWeb.Onboarding, only: [language_picker: 1]
-  alias TejenteWeb.Cajetin
+  alias TejenteWeb.{Cajetin, OpenRegistration}
   alias TejenteWeb.Mail.AccountMail
 
   def new(assigns) do
-    assigns = Map.put(assigns, :recovery?, AccountMail.available?())
+    assigns =
+      Map.merge(assigns, %{
+        recovery?: AccountMail.available?(),
+        sign_up?: OpenRegistration.state() == :open
+      })
 
     ~H"""
     <Layouts.access flash={@flash} current_actor={@current_actor} chrome={false}>
@@ -59,9 +63,18 @@ defmodule TejenteWeb.UserSessionHTML do
             {gettext("Prefer not to type the password?")}
             <.link href={~p"/log-in/code"}>{gettext("Send me a code")}</.link>
           </p>
-          <p class="cj-small">
+          <p :if={!@sign_up?} class="cj-small">
             {gettext("No account? It is created when you accept the invitation of your organization.")}
           </p>
+        </div>
+        <div :if={@sign_up?} id="sign-up" class="cj-pad cj-stack cj-try">
+          <h2 class="font-bold">{gettext("Do you want to try Tejente?")}</h2>
+          <p class="cj-muted">
+            {gettext("Create your account and a network of your own, installing nothing.")}
+          </p>
+          <Cajetin.button quiet href={~p"/sign-up"} class="w-full">
+            {gettext("Create account and network")}
+          </Cajetin.button>
         </div>
         <div class="cj-strip">
           <div class="cj-cell cj-label">

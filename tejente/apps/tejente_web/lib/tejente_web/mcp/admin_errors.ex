@@ -170,6 +170,12 @@ defmodule TejenteWeb.Mcp.AdminErrors do
          "role assign, or with member update when it adds role:admin; prefer role assign): say why the role is " <>
          "granted or revoked."}
 
+  # OR6: a network born from open registration
+  def render({:invitation_limit, limit}),
+    do:
+      {"invitation_limit",
+       "This network may send #{limit} invitations in 24 hours, sent again included, and it has. Try later."}
+
   def render(:not_pending), do: {"not_pending", "That invitation is no longer pending."}
   def render(:actor_taken), do: {"actor_taken", "That actor name is taken or promised."}
   def render(:actor_reserved), do: {"actor_reserved", "That actor name is reserved for ever."}

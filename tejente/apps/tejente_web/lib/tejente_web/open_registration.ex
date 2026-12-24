@@ -1,0 +1,39 @@
+defmodule TejenteWeb.OpenRegistration do
+  @moduledoc """
+  Open registration at the web edge (OR1–OR8). It is the adapter of `RegistrationConditions`: strangers are taken in
+  only while the instance has mail, to check their address, and published legal texts. And it says who is still
+  to create their network: a person with an account and no network, while there is room.
+  """
+  @behaviour Tejente.Networks.Networks.Domain.RegistrationConditions
+
+  alias Tejente.Networks.Memberships.Application.ListMyNetworks
+  alias Tejente.Networks.Networks.Application.{CheckRegistration, OpenNetwork}
+  alias Tejente.Shared.Actor
+  alias TejenteWeb.{Legal, Mail, PlatformAccounts}
+
+  @impl true
+  def missing do
+    for {what, false} <- [mail: Mail.enabled?(), legal: Legal.published?()], do: what
+  end
+
+  @doc "Whether a stranger may register now."
+  @spec state() :: :open | :full | :closed
+  def state do
+    {:ok, state} = CheckRegistration.run(%{})
+    state
+  end
+
+  @doc "Whether `actor` may create a network of their own now."
+  @spec available?(Actor.t()) :: boolean()
+  def available?(actor) do
+    OpenNetwork.available(%{actor: actor}) == :ok and
+      not PlatformAccounts.platform?(Actor.principal_id(actor))
+  end
+
+  @doc "OR8: whether `actor` left the sign-up half way, so that signing in goes on with it."
+  @spec pending?(Actor.t()) :: boolean()
+  def pending?(%{kind: :user} = actor),
+    do: available?(actor) and match?({:ok, []}, ListMyNetworks.run(Actor.principal_id(actor)))
+
+  def pending?(_actor), do: false
+end

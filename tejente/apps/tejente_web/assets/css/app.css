@@ -439,7 +439,14 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-links strong, .cj-links code, .cj-links li > div > span { display: block; overflow-wrap: anywhere; }
 .cj-links code { font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--cj-muted); }
 .cj-onboarding-form, .cj-who, .cj-who-form { display: flex; flex-direction: column; gap: 16px; }
-.cj-who input:not([type="radio"]):not([type="checkbox"]), .cj-onboarding-form input { width: 100%; box-sizing: border-box; }
+.cj-who input:not([type="radio"]):not([type="checkbox"]), .cj-onboarding-form input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+.cj-try { border-top: 2px solid var(--cj-ink); }
+.cj-legal-list { margin: 0; padding-left: 20px; list-style: disc; }
+.cj-legal-list li + li { margin-top: 6px; }
+.cj-guide { list-style: none; counter-reset: guide; margin: 0; padding: 0; border: 1px solid var(--cj-ink); }
+.cj-guide li { counter-increment: guide; position: relative; padding: 12px 16px 12px 46px; overflow-wrap: anywhere; }
+.cj-guide li + li { border-top: 1px solid var(--cj-ink); }
+.cj-guide li::before { content: counter(guide); position: absolute; left: 16px; font-weight: 700; }
 /* the gap shows the ink behind: the line between the two parts, also when they wrap */
 .cj-address { display: flex; flex-wrap: wrap; gap: 1px; background: var(--cj-ink); border: 1px solid var(--cj-ink); }
 .cj-address-prefix { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; min-height: 46px; padding: 0 12px; background: var(--cj-page); color: var(--cj-muted); overflow-wrap: anywhere; }
@@ -518,6 +525,13 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
   .cj-split-main { padding: 20px 16px; }
   .cj-split-title { font-size: 26px; }
   .cj-flashes { padding: 10px 12px 0; }
+}
+
+/* Open registration (OR7): once the side panel wraps above the form, the step is said over it and the list goes. */
+@media (max-width: 800px) {
+  .cj-sign-up .cj-onboarding-steps { display: none; }
+  .cj-sign-up > .cj-split-aside { gap: 14px; padding: 16px; }
+  .cj-sign-up .cj-onboarding-brand { padding-bottom: 10px; }
 }
 
 /* ── AI cost panels (ADR-048) ───────────────────────────────────────────────────────────────
