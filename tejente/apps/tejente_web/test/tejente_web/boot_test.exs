@@ -3,8 +3,8 @@ defmodule TejenteWeb.BootTest do
   # invisible to every periodic process (ADR-031, TN5). The boot seeds it.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Infrastructure.Stores
+  alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoNetworkStatus, Repo, TenantGuard}
   alias Tejente.Networks.Networks.Application.DeleteNetwork
   alias Tejente.Shared.Actor

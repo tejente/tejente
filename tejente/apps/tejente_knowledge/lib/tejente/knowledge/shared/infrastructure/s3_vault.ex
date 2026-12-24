@@ -559,13 +559,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   # before anything of it can be in the bucket
   defp announced(%{file: file} = handle) do
-    with {:error, _} = refused <-
-           Parts.announce(handle.scope, handle.upload, handle.object_key, until()) do
-      BlockFile.abort(file)
-      :ok = Scratch.release(file.path)
-      refused
-    else
-      :ok -> {:ok, handle}
+    case Parts.announce(handle.scope, handle.upload, handle.object_key, until()) do
+      :ok ->
+        {:ok, handle}
+
+      {:error, _} = refused ->
+        BlockFile.abort(file)
+        :ok = Scratch.release(file.path)
+        refused
     end
   end
 
