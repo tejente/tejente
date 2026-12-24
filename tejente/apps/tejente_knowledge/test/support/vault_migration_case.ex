@@ -46,8 +46,10 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase do
   def setup_world(config) do
     {:ok, _} = Application.ensure_all_started(:inets)
     S3Server.configure!(config)
-    dir = Path.join(System.tmp_dir!(), "migration-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
+    # random: `unique_integer` repeats from one run to the next, and would find what an interrupted one left
+    name = "migration-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
+    dir = Path.join(System.tmp_dir!(), name)
+    File.mkdir!(dir)
     Application.put_env(:tejente_knowledge, DiskVault, dir: dir, key: :binary.copy(<<9>>, 32))
     ExUnit.Callbacks.on_exit(fn -> remove_dir(dir) end)
 
