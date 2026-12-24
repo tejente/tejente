@@ -105,9 +105,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
 
   @doc """
   Runs `fun` as the unit of work of `network`: its role and setting for the whole transaction. With `:live`
-  it is refused with `:not_found` when the network is deleted (TN13); `:any` is for what removes it.
+  it is refused with `:not_found` when the network is deleted (TN13); with `:locked` it takes the lock and
+  `fun` looks at the status first; `:any` is for what removes the network.
   """
-  @spec unit_of_work(String.t(), :live | :any, (-> result)) :: result when result: term()
+  @spec unit_of_work(String.t(), :live | :locked | :any, (-> result)) :: result
+        when result: term()
   def unit_of_work(network, mode \\ :live, fun) do
     enter!(network, mode)
     Process.put(@flag, network)
@@ -128,8 +130,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   # TN13. The lock comes before any other of the transaction, shared, so writers do not wait for each other;
   # whoever records that the network is deleted takes it exclusive. The status is read in a later statement:
   # one keeps the picture it started with, so the one that waited would not see the delete.
+  defp enter!(network, :locked), do: Repo.query!("#{@enter}, #{@lock_shared}", [network])
+
   defp enter!(network, :live) do
-    Repo.query!("#{@enter}, #{@lock_shared}", [network])
+    enter!(network, :locked)
     refuse_deleted!(network)
   end
 
@@ -138,17 +142,21 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
     |> Repo.query!([network])
     |> case do
       %{rows: []} -> :ok
-      _ -> raise DomainError.new(:not_found, "Network #{network} not found")
+      _ -> not_found!(network)
     end
   end
+
+  @doc "What a write in a deleted network is answered."
+  @spec not_found!(String.t()) :: no_return()
+  def not_found!(network), do: raise(DomainError.new(:not_found, "Network #{network} not found"))
 
   @doc """
   Waits for every write under way in `network` and lets none begin until the transaction ends (TN13). Whoever
   takes it holds no other lock, so nobody can be waiting for them.
   """
-  @spec wait_for_writers!(String.t()) :: :ok
-  def wait_for_writers!(network) do
-    Repo.query!("SELECT #{@lock_exclusive}", [network])
+  @spec wait_for_writers!(String.t(), timeout()) :: :ok
+  def wait_for_writers!(network, timeout) do
+    Repo.query!("SELECT #{@lock_exclusive}", [network], timeout: timeout)
     :ok
   end
 

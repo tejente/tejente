@@ -144,6 +144,12 @@ scripts/verify.sh
     row or finds none, so only inserts are guarded; `put` is one.
   - Changed from the plan: the old rows are removed at every start, not once, which also covers the release
     before this one during a rolling deploy.
-  - Added: `deleted` is final in the SQL too, and the AI budget of a network is guarded.
+  - Added: the AI budget of a network is guarded.
   - Red: `delete_network_rows_test.exs` 1/10 passed, `boot_test.exs` 2/3. Green: 10 and 3.
-  - Cost: 2.15 ms an empty unit of work before, 2.75 after; with one area about 2.7 and 3.24 (20%).
+  - Review 1 (five blockers, all fixed): two contract tests of the status broken by making `deleted` final in
+    the SQL (taken back, the contract is as it was); the copy and the removal of a disk vault failed when a
+    network was deleted meanwhile; parts of uploads were not refused; the cost was 28% over an empty unit of
+    work (the status now goes in a statement that was already there); the test of the removal at the start
+    looked at one table (now at all).
+  - Cost of an empty unit of work, four rounds of 2,000: before 2272, 2498, 2327, 2287 us; after 2458, 2346,
+    2403, 2343 us (2%).

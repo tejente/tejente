@@ -3807,13 +3807,14 @@ has ended. The rest ends when the last old server stops.
   one that crosses the purge waits for the row, or finds none.
 - **Recording `deleted`** takes the lock exclusive in a transaction of its own, which ends before the purge.
   From then on no write is open and none begins, so the purge needs no lock. Whoever takes it exclusive holds no other lock.
-  The status row never leaves `deleted`.
-- **What removes a network** goes through `EctoUnitOfWork.whatever_status/2`: the purge of the rows and the
-  records of files on S3, which keep their own lock (ADR-105).
+  `RecordNetworkStatus` never takes a network out of `deleted` (TN5).
+- **What removes** goes through `EctoUnitOfWork.whatever_status/3`: the purge of the rows, and of the files and
+  parts on S3 (ADR-105). So does the copy of a disk vault, which looks at the status itself under the lock of
+  the parts. Who writes a part of an upload is refused like any other write, as an upload that is over.
 - **Consumers** (`MemberRemoved`, `AreasChanged`) take a deleted network as done. One that crosses the delete
   fails once, and its redelivery finds the status.
 - **What older writes left** is removed at the start of the server, for the networks whose status is `deleted`
-  and only when something is left. Doing it at every start also covers a rolling deploy, where the release
+  here and in the `networks` context, and only when something is left. Doing it at every start also covers a rolling deploy, where the release
   before this one does not take the lock.
 
 ### Alternatives
@@ -3825,7 +3826,8 @@ has ended. The rest ends when the last old server stops.
 
 ### Consequences
 
-- About 0.55 ms more per unit of work on a development machine: 20% of an empty one with one area.
+- No statement more per unit of work: the lock goes with the one that sets the network, and the status with the
+  one that asks for the keys of the areas. An empty one took 2.35 ms before and 2.39 after.
 - The delete waits for the longest transaction open in the network, and new writes of it wait meanwhile. No
   external call runs inside a unit of work, so it is short.
 - A read that saves something (the usage of a search) answers `not_found` when the network is deleted meanwhile.

@@ -537,20 +537,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
       case BlockFile.create(path, key, aad, BlockFile.header() <> salt, writer()) do
         {:ok, file} ->
           File.chmod!(path, 0o600)
-          object_key = new_object_key(scope)
-          # announced before anything of it can be in the bucket
-          :ok = Parts.announce(scope, upload, object_key, until())
 
-          {:ok,
-           %{
-             object_key: object_key,
-             scope: scope,
-             upload: upload,
-             number: number,
-             salt: salt,
-             file: file,
-             touched: now_ms()
-           }}
+          announced(%{
+            object_key: new_object_key(scope),
+            scope: scope,
+            upload: upload,
+            number: number,
+            salt: salt,
+            file: file,
+            touched: now_ms()
+          })
 
         {:error, reason} ->
           :ok = Scratch.release(path)
@@ -558,6 +554,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
       end
     else
       {:error, :invalid_upload}
+    end
+  end
+
+  # before anything of it can be in the bucket
+  defp announced(%{file: file} = handle) do
+    with {:error, _} = refused <-
+           Parts.announce(handle.scope, handle.upload, handle.object_key, until()) do
+      BlockFile.abort(file)
+      :ok = Scratch.release(file.path)
+      refused
+    else
+      :ok -> {:ok, handle}
     end
   end
 

@@ -8,6 +8,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus do
 
   alias Tejente.Knowledge.Shared.Infrastructure.{Repo, Sql}
 
+  @writers_timeout 120_000
+
   @impl true
   def status(scope) do
     case Sql.rows("SELECT status FROM knowledge.network_status WHERE network_id = $1", [
@@ -23,19 +25,22 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNetworkStatus do
     network = Sql.network(scope)
 
     {:ok, _} =
-      Repo.transaction(fn ->
-        if status == :deleted, do: Sql.wait_for_writers!(network)
+      Repo.transaction(
+        fn ->
+          # as long as the longest unit of work may take
+          if status == :deleted, do: Sql.wait_for_writers!(network, @writers_timeout)
 
-        Sql.run(
-          """
-          INSERT INTO knowledge.network_status AS s (network_id, status, updated_at)
-          VALUES ($1, $2, now())
-          ON CONFLICT (network_id) DO UPDATE SET status = $2, updated_at = now()
-          WHERE s.status <> 'deleted'
-          """,
-          [network, Atom.to_string(status)]
-        )
-      end)
+          Sql.run(
+            """
+            INSERT INTO knowledge.network_status (network_id, status, updated_at)
+            VALUES ($1, $2, now())
+            ON CONFLICT (network_id) DO UPDATE SET status = $2, updated_at = now()
+            """,
+            [network, Atom.to_string(status)]
+          )
+        end,
+        timeout: @writers_timeout
+      )
 
     :ok
   end

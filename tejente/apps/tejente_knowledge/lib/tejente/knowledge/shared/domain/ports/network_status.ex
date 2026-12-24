@@ -12,8 +12,8 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.NetworkStatus do
   @callback status(Scope.t()) :: status()
 
   @doc """
-  Records a new status. `:deleted` is final, and is recorded once every write under way has ended: from then on
-  none is accepted (TN13).
+  Records a new status. `:deleted` is recorded once every write under way has ended, and from then on none is
+  accepted (TN13).
   """
   @callback record(Scope.t(), status()) :: :ok
 

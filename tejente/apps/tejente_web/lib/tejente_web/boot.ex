@@ -86,14 +86,15 @@ defmodule TejenteWeb.Boot do
 
   @doc """
   Removes what is left of the deleted networks (TN13): the rows of a write that crossed the delete before
-  the writes were refused, or in a server of the release before this one. Only of a network whose status is
-  `:deleted`, which is final. A failure is said and never stops the node: the next start tries again.
+  the writes were refused, or in a server of the release before this one. Only of a network that is
+  deleted both for `networks` and here. A failure is said and never stops the node: the next start tries again.
   """
   @spec purge_deleted_networks() :: :ok
   def purge_deleted_networks do
     case ListNetworks.run(%{actor: Actor.system()}) do
       {:ok, networks} ->
-        Enum.each(networks, &purge_deleted(&1.id))
+        for %{status: :deleted, id: id} <- networks, do: purge_deleted(id)
+        :ok
 
       {:error, reason} ->
         Logger.warning("deleted networks not looked at: #{inspect(reason)}")

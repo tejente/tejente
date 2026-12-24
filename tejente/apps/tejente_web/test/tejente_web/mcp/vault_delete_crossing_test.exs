@@ -179,7 +179,8 @@ defmodule TejenteWeb.Mcp.VaultDeleteCrossingTest do
     end)
 
     {network, url} = part_link(port, DeletingS3Vault)
-    put_whole(url)
+    # TN13: refused when it is announced, before the network is looked at again
+    assert put_whole(url) == 404
 
     :ok = S3Vault.remove_pending(DateTime.add(DateTime.utc_now(), 86_400))
     assert S3.list(config, config.prefix) == {:ok, []}

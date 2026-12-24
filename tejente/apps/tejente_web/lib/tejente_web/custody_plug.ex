@@ -233,6 +233,10 @@ defmodule TejenteWeb.CustodyPlug do
         :ok = bind(deps, claims)
         pour(conn, %{vault: vault, number: n, expected: expected}, handle, 0)
 
+      # TN13: deleted since the link was checked
+      {:error, :upload_expired} ->
+        error(conn, 404, "not_found", "The network of this link does not exist")
+
       {:error, reason} ->
         storage_error(conn, reason)
     end

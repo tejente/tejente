@@ -22,7 +22,7 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkRowsTest do
 
   alias Tejente.Knowledge.Subscriptions.Infrastructure.MemberRemovedSubscriber
   alias Tejente.Knowledge.Test.Postgres
-  alias Tejente.NetworksContracts.{AreasChanged, MemberRemoved, NetworkDeleted, NetworkResumed}
+  alias Tejente.NetworksContracts.{AreasChanged, MemberRemoved, NetworkDeleted}
 
   @moduletag :postgres
 
@@ -222,16 +222,6 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkRowsTest do
 
       assert Task.await(other, 2_000) == :done
     end)
-  end
-
-  test "TN13 a status recorded late does not bring a deleted network back", %{d: d} do
-    delete(d)
-    # what a resume that read the status before the delete writes after it
-    :ok = d.network_status.record(d.scope, :active)
-    assert d.network_status.status(d.scope) == :deleted
-
-    :ok = NetworkStatusSubscriber.handle(%NetworkResumed{network_id: "acme"}, d)
-    assert {:error, %DomainError{code: :not_found}} = propose(d)
   end
 
   test "TN13 a purge finds the rows of a network, whatever its status", %{d: d} do

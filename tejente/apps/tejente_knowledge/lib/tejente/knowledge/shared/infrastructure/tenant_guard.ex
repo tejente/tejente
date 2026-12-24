@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.TenantGuard do
   # The projection of the status stays: a deleted network must keep answering `:not_found`. The queue of
   # objects to remove from S3 stays until the job removes them.
   @kept ["network_status", "vault_deletions"]
-  @sql_insert ~r/\bINSERT INTO knowledge\.(\w+)/
+  @sql_insert ~r/\bINSERT\s+INTO\s+knowledge\.(\w+)/i
   @sql_table ~r/knowledge\.(#{Enum.join(@tables, "|")})\b/
 
   @doc "The tables whose rows belong to a network."

@@ -17,6 +17,8 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkDataContract do
             :ok = a.d.network_status.record(a.d.scope, :deleted)
             full = stored(b)
 
+            assert a.d.network_data.any?(a.d.scope)
+
             # every read finds something before the purge, so an empty one afterwards means it was removed
             for {key, value} <- stored(a),
                 do: assert(value != empty[key], "#{key} has nothing to remove")
@@ -25,6 +27,8 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkDataContract do
             assert stored(a) == empty
             assert a.d.network_status.status(a.d.scope) == :deleted
             assert stored(b) == full
+            refute a.d.network_data.any?(a.d.scope)
+            assert a.d.network_data.any?(b.d.scope)
 
             # it is idempotent
             assert a.d.network_data.purge(a.d.scope) == :ok
