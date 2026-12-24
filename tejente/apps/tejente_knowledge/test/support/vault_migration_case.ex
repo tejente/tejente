@@ -46,6 +46,7 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase do
   def setup_world(config) do
     {:ok, _} = Application.ensure_all_started(:inets)
     S3Server.configure!(config)
+
     # random: `unique_integer` repeats from one run to the next, and would find what an interrupted one left
     name = "migration-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
     dir = Path.join(System.tmp_dir!(), name)
