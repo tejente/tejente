@@ -542,7 +542,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
         Decimal.from_float(budget.alert_at),
         budget.updated_at,
         budget.updated_by
-      ]
+      ],
+      budget.network_id
     )
 
     :ok

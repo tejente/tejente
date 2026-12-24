@@ -19,7 +19,7 @@ defmodule Tejente.Knowledge.History.Application.History do
   """
   alias Tejente.Knowledge.Documents.Application.Source
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultRead}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, FileTypes, VaultReadError}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
@@ -259,9 +259,14 @@ defmodule Tejente.Knowledge.History.Application.History do
 
   # a copy that cannot be read now is no copy to show; the rest of the history is
   defp kept(d, ref) do
-    d.vault.get(d.scope, ref)
+    with nil <- d.vault.get(d.scope, ref) do
+      VaultRead.missing(d.vault, d.scope, ref)
+      nil
+    end
   rescue
-    VaultReadError -> nil
+    error in VaultReadError ->
+      VaultRead.failed(d.scope, error)
+      nil
   end
 
   # Only a text file travels as content (EV14): of the others, where to download it.

@@ -814,6 +814,9 @@ defmodule Tejente.Knowledge.Test.InMemory.NetworkData do
       }
     end)
   end
+
+  @impl true
+  def any?(scope), do: Env.net(scope).db != Env.empty_db()
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.SynonymEmbedder do

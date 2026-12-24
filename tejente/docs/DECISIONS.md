@@ -3644,7 +3644,9 @@ the lock (an external call while locks are held).
 - A vault says it cannot give bytes with `VaultReadError` (domain), disk and S3 alike, so a use case never takes
   another error for it. The disk vault answers `{:error, reason}` to what it cannot write, as S3 does.
 - It rests on every shred of a content taking the vault lock. The purge of a deleted network does not, and
-  stays as it was.
+  stays as it was. Instead, each write looks at the status of the network after storing and removes the files
+  of a deleted one (TN12, SPRINT-112): the delete records `deleted` before it purges, so one of the two removes
+  them.
 - The writes that keep a file are serialized per network with each other and with retirements for the time of
   their transaction, as deposits already were.
 - What S3 holds is taken from its row in the database: an object lost in the bucket with its row still there
@@ -3683,7 +3685,11 @@ of ours; the library is not changed.
     deliveries that are there and queues the rest.
 - **A start that fails** (the database, a member removed, a network suspended, a process that dies) releases the
   row, so another server may try; this one claims it again after 1, 2, 4 ... 32 rounds. A row is held only while
-  it is delivered or waiting for its turn.
+  it is delivered or waiting for its turn. A subscribe answered as done ends that wait. The release names each
+  row by id and generation, and leaves out a row with a request under way or a delivery, so a round never
+  releases one subscribed after it read it (SPRINT-112). The orderly stop releases every row of the server.
+- **An expired subscription is never started:** it is left out of the queue, the start checks again when it
+  reads the row, and a round removes it, only if it is still expired.
 - **Guarded writes.** A delivery only updates or deletes the row while `owner` and `generation` are those it
   started with; it never inserts. Only a real `events/subscribe` inserts, and on a row that is already there
   it keeps the saved cursor.
@@ -3942,3 +3948,46 @@ a network can enter the accounts that belong only to it. The mail of a suspended
 messages. A link already delivered stays valid for its hour even if the person joins a second network afterwards.
 A send under way when the server stops has 40 seconds (one send and its fallback), so the shipped compose gives
 the application `stop_grace_period: 45s`; Docker would kill it after 10.
+
+## ADR-119: A deleted network accepts no write, and its delete waits for those under way
+
+- **Date:** 2026-12-24
+- **Status:** Accepted by the sprint SPRINT-113
+- **Context:** A write looked at the status of its network once, at its start. When the delete arrived after
+  that, the write answered `published` or `queued` and its rows stayed in the database of a network that no
+  longer existed (reproduced for `propose`, `ingest` and a saved rejection). TN12 had closed it for the files.
+
+### Decision
+
+- **One lock per network**, `pg_advisory_xact_lock` on `network:<id>`. Every unit of work takes it shared when it
+  begins, before any other lock, so writers do not wait for each other; then, **in a later statement**, it
+  reads the status and fails with `not_found` when it is `deleted`. One statement would not do: it keeps the
+  picture it started with and would miss the delete it waited for.
+- **An insert outside a unit of work** does the same in its own transaction. Updates and deletes do not need it:
+  one that crosses the purge waits for the row, or finds none.
+- **Recording `deleted`** takes the lock exclusive in a transaction of its own, which ends before the purge.
+  From then on no write is open and none begins, so the purge needs no lock. Whoever takes it exclusive holds no other lock.
+  `RecordNetworkStatus` never takes a network out of `deleted` (TN5).
+- **What removes** goes through `EctoUnitOfWork.whatever_status/3`: the purge of the rows, and of the files and
+  parts on S3 (ADR-105). So does the copy of a disk vault, which looks at the status itself under the lock of
+  the parts. Who writes a part of an upload is refused like any other write, as an upload that is over.
+- **Consumers** (`MemberRemoved`, `AreasChanged`) take a deleted network as done. One that crosses the delete
+  fails once, and its redelivery finds the status.
+- **What older writes left** is removed at the start of the server, for the networks whose status is `deleted`
+  here and in the `networks` context, and only when something is left. Doing it at every start also covers a rolling deploy, where the release
+  before this one does not take the lock.
+
+### Alternatives
+
+- Removing the rows from time to time: they stay until then, and the false `published` remains.
+- Looking at the status again without a lock: it misses a transaction that is open.
+- `FOR SHARE` on the row of the status: a network with no row would not be protected, and every write would
+  write that row's header.
+
+### Consequences
+
+- No statement more per unit of work: the lock goes with the one that sets the network, and the status with the
+  one that asks for the keys of the areas. An empty one took 2.35 ms before and 2.39 after.
+- The delete waits for the longest transaction open in the network, and new writes of it wait meanwhile. No
+  external call runs inside a unit of work, so it is short.
+- A read that saves something (the usage of a search) answers `not_found` when the network is deleted meanwhile.

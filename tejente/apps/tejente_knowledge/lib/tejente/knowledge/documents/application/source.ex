@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
   """
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps, ReadingError}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, ReadingError, VaultRead}
   alias Tejente.Knowledge.Shared.Domain.{FileTypes, VaultReadError}
 
   @doc "`%{file: %{content, name, media_type}, version}`; raises when it cannot be used."
@@ -44,9 +44,18 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
   end
 
   defp kept!(d, ref) do
-    d.vault.get(d.scope, ref) || unreadable!()
+    case d.vault.get(d.scope, ref) do
+      nil ->
+        VaultRead.missing(d.vault, d.scope, ref)
+        unreadable!()
+
+      stored ->
+        stored
+    end
   rescue
-    VaultReadError -> unreadable!()
+    error in VaultReadError ->
+      VaultRead.failed(d.scope, error)
+      unreadable!()
   end
 
   defp unreadable!, do: Context.fail!(:content_unavailable, "The stored file cannot be read")

@@ -27,6 +27,9 @@ defmodule TejenteWeb.Application do
     # the network status projection the scheduler reads at every start (idempotent)
     TejenteWeb.Boot.ensure_network_status!()
 
+    # TN13: what older writes left of the networks already deleted
+    TejenteWeb.Boot.purge_deleted_networks()
+
     # composition root: every role must grant only permissions some context declares, and no role is a
     # default one (AUTH21); checked before the first account is made
     Tejente.Accounts.Users.Application.Roles.validate!()

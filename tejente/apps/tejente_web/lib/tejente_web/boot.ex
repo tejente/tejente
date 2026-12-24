@@ -6,7 +6,9 @@ defmodule TejenteWeb.Boot do
   """
   alias Tejente.Accounts.Users.Application.{GrantRoleByEmail, RegisterUser}
   alias Tejente.Knowledge.Search.Application.CheckEmbeddingModel
+  alias Tejente.Knowledge.Shared.Application.PurgeNetwork
   alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
+  alias Tejente.Knowledge.Shared.Infrastructure.NetworkStatusSubscriber
   alias Tejente.Networks.Networks.Application.ListNetworks
   alias TejenteWeb.{Composition, Uuid}
 
@@ -74,12 +76,42 @@ defmodule TejenteWeb.Boot do
   # `RecordNetworkStatus` treats a missing row as `:active` and skips the write, which is right
   # for events and wrong for a seed: here we upsert, keeping a deleted network deleted.
   defp seed_status(network) do
-    deps = Tejente.Knowledge.Shared.Infrastructure.NetworkStatusSubscriber.deps(network.id)
+    deps = NetworkStatusSubscriber.deps(network.id)
 
     case deps.network_status.status(deps.scope) do
       :deleted -> :ok
       _status -> deps.network_status.record(deps.scope, network.status)
     end
+  end
+
+  @doc """
+  Removes what is left of the deleted networks (TN13): the rows of a write that crossed the delete before
+  the writes were refused, or in a server of the release before this one. Only of a network that is
+  deleted both for `networks` and here. A failure is said and never stops the node: the next start tries again.
+  """
+  @spec purge_deleted_networks() :: :ok
+  def purge_deleted_networks do
+    case ListNetworks.run(%{actor: Actor.system()}) do
+      {:ok, networks} ->
+        for %{status: :deleted, id: id} <- networks, do: purge_deleted(id)
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("deleted networks not looked at: #{inspect(reason)}")
+    end
+  end
+
+  defp purge_deleted(id) do
+    deps = NetworkStatusSubscriber.deps(id)
+
+    if deps.network_status.status(deps.scope) == :deleted and
+         deps.network_data.any?(deps.scope) do
+      :ok = PurgeNetwork.run(deps)
+      Logger.info("removed what was left of the deleted network #{id}")
+    end
+  rescue
+    exception ->
+      Logger.warning("deleted network #{id} not purged: #{Exception.message(exception)}")
   end
 
   @doc """

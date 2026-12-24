@@ -30,16 +30,27 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase do
 
   alias Tejente.Knowledge.Infrastructure.VaultMigration
 
-  alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, Repo, S3, S3Vault}
+  alias Tejente.Knowledge.Shared.Infrastructure.{
+    DiskVault,
+    NetworkStatusSubscriber,
+    Repo,
+    S3,
+    S3Vault
+  }
+
   alias Tejente.Knowledge.Test.{Postgres, S3Server}
+  alias Tejente.NetworksContracts.NetworkDeleted
 
   @part 700_000
 
   def setup_world(config) do
     {:ok, _} = Application.ensure_all_started(:inets)
     S3Server.configure!(config)
-    dir = Path.join(System.tmp_dir!(), "migration-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
+
+    # random: `unique_integer` repeats from one run to the next, and would find what an interrupted one left
+    name = "migration-" <> Base.encode16(:crypto.strong_rand_bytes(8), case: :lower)
+    dir = Path.join(System.tmp_dir!(), name)
+    File.mkdir!(dir)
     Application.put_env(:tejente_knowledge, DiskVault, dir: dir, key: :binary.copy(<<9>>, 32))
     ExUnit.Callbacks.on_exit(fn -> remove_dir(dir) end)
 
@@ -107,6 +118,15 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase do
 
   def retire(d, id),
     do: {:ok, _} = RetireDocument.run(d, "pedro", %{request_id: unique(), document_id: id})
+
+  @doc "The start of the delete, before its purge has run."
+  def record_deleted(d), do: :ok = d.network_status.record(d.scope, :deleted)
+
+  @doc "The real delete: the status, then the purge of the rows and of the files."
+  def delete_network(d) do
+    :ok =
+      NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: d.scope.network_id}, d)
+  end
 
   def download(d, id) do
     {:ok, got} =
@@ -568,6 +588,22 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.CopyTests do
         report = copy(ctx, on_step: meanwhile)
 
         assert report.copied == []
+        assert file_rows() == 0
+        assert settled_objects(ctx) == []
+      end
+
+      test "TN13 a network deleted while it is being copied is not a failure and leaves nothing",
+           ctx do
+        deposit(ctx.disk, "deleted meanwhile")
+
+        meanwhile = fn
+          :verified, _ -> elsewhere(fn -> delete_network(ctx.s3) end)
+          _, _ -> :ok
+        end
+
+        report = copy(ctx, on_step: meanwhile)
+
+        assert report.copied == [] and report.failed == []
         assert file_rows() == 0
         assert settled_objects(ctx) == []
       end
@@ -1080,6 +1116,22 @@ defmodule Tejente.Knowledge.Test.VaultMigrationCase.RemovalTests do
                  VaultMigration.remove_local(ctx.networks, confirm: true, on_step: step)
 
         assert length(report.deleted) == 2
+        assert local_files(ctx) == []
+      end
+
+      test "TN13 a network deleted during the removal does not stop it", ctx do
+        deposit(ctx.disk, "deleted meanwhile")
+        copy(ctx)
+        age_all(ctx)
+
+        step = fn
+          :planned, _ -> elsewhere(fn -> record_deleted(ctx.s3) end)
+          _, _ -> :ok
+        end
+
+        assert {:ok, %{failed: []}} =
+                 VaultMigration.remove_local(ctx.networks, confirm: true, on_step: step)
+
         assert local_files(ctx) == []
       end
 

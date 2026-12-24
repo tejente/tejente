@@ -259,7 +259,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
       %{content: Enum.join(stream), meta: public(ref, record)}
     end
   catch
-    {:unavailable, reason} -> unavailable(ref, reason)
+    {:unavailable, reason} -> unavailable(scope, ref, reason)
   end
 
   defp whole(scope, ref, record) do
@@ -271,14 +271,25 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
         }
 
       {:error, reason} ->
-        unavailable(ref, reason)
+        unavailable(scope, ref, reason)
     end
   end
 
-  defp unavailable(ref, why) do
-    Logger.warning("vault file #{ref} could not be fetched from S3: #{inspect(why)}")
+  defp unavailable(scope, ref, why) do
+    log_not_fetched(scope, ref, why)
     nil
   end
+
+  # CU36: the same fields as every other line, with what S3 answered after them
+  defp log_not_fetched(scope, label, why),
+    do:
+      Logger.warning(
+        "vault file #{label} of network #{scope.network_id} cannot be read: " <>
+          "#{not_fetched_reason(why)} (S3: #{inspect(why)})"
+      )
+
+  defp not_fetched_reason({:s3, 404, _}), do: :cannot_open
+  defp not_fetched_reason(_), do: :unavailable
 
   @impl true
   def open(scope, ref) do
@@ -293,15 +304,24 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
 
   # the content of a file as it is read: nothing is fetched before
   defp lazy(scope, ref, %{format: @blocks} = record),
-    do: stream(scope, ref, record, fn _ -> VaultSeal.cannot_open(ref) end)
+    do: stream(scope, ref, record, &not_fetched(&1, scope, ref))
 
   defp lazy(scope, ref, record), do: Stream.map([:file], fn _ -> single(scope, ref, record) end)
 
   defp single(scope, ref, record) do
     case S3.get(config(), record.object_key) do
       {:ok, 200, _, sealed} -> VaultSeal.open(sealed, file_key(scope, ref, record), ref)
-      {:error, _} -> VaultSeal.cannot_open(ref)
+      {:error, reason} -> not_fetched(reason, scope, ref)
     end
+  end
+
+  # A stream raises that it cannot open either way. When the server does not answer, the line that says so
+  # is written here (CU36).
+  defp not_fetched({:s3, 404, _}, _scope, ref), do: VaultSeal.cannot_open(ref)
+
+  defp not_fetched(why, scope, ref) do
+    log_not_fetched(scope, ref, why)
+    raise VaultReadError, label: ref, reason: :cannot_open, logged: true
   end
 
   # The blocks of a file, a few per request, each checked as `BlockFile` checks them. The record gives the
@@ -517,20 +537,16 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
       case BlockFile.create(path, key, aad, BlockFile.header() <> salt, writer()) do
         {:ok, file} ->
           File.chmod!(path, 0o600)
-          object_key = new_object_key(scope)
-          # announced before anything of it can be in the bucket
-          :ok = Parts.announce(scope, upload, object_key, until())
 
-          {:ok,
-           %{
-             object_key: object_key,
-             scope: scope,
-             upload: upload,
-             number: number,
-             salt: salt,
-             file: file,
-             touched: now_ms()
-           }}
+          announced(%{
+            object_key: new_object_key(scope),
+            scope: scope,
+            upload: upload,
+            number: number,
+            salt: salt,
+            file: file,
+            touched: now_ms()
+          })
 
         {:error, reason} ->
           :ok = Scratch.release(path)
@@ -538,6 +554,19 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
       end
     else
       {:error, :invalid_upload}
+    end
+  end
+
+  # before anything of it can be in the bucket
+  defp announced(%{file: file} = handle) do
+    case Parts.announce(handle.scope, handle.upload, handle.object_key, until()) do
+      :ok ->
+        {:ok, handle}
+
+      {:error, _} = refused ->
+        BlockFile.abort(file)
+        :ok = Scratch.release(file.path)
+        refused
     end
   end
 
@@ -617,7 +646,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
   @impl true
   def stage_stream(scope, upload, number) do
     Stream.flat_map([number], fn number ->
-      label = "part #{number}"
+      label = "upload #{upload} part #{number}"
       cannot_open = fn -> VaultSeal.cannot_open(label) end
 
       case Parts.find(scope, upload, number) do
@@ -632,18 +661,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.S3Vault do
             key: VaultSeal.stage_key(network_key(scope), upload, number, part.salt),
             aad: VaultSeal.stage_aad(upload, number),
             cannot_open: cannot_open,
-            failed: &part_failed(&1, label, cannot_open)
+            failed: &part_failed(&1, scope, label, cannot_open)
           })
       end
     end)
   end
 
   # an object that is not there cannot be opened; a server that does not answer is to be asked again
-  defp part_failed({:s3, 404, _}, _label, cannot_open), do: cannot_open.()
+  defp part_failed({:s3, 404, _}, _scope, _label, cannot_open), do: cannot_open.()
 
-  defp part_failed(reason, label, _cannot_open) do
-    Logger.warning("vault #{label} could not be fetched from S3: #{inspect(reason)}")
-    raise VaultReadError, label: label, reason: :unavailable
+  defp part_failed(reason, scope, label, _cannot_open) do
+    log_not_fetched(scope, label, reason)
+    raise VaultReadError, label: label, reason: :unavailable, logged: true
   end
 
   @impl true
