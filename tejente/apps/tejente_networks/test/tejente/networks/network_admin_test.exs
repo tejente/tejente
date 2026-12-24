@@ -7,7 +7,7 @@ defmodule Tejente.Networks.NetworkAdminTest do
   alias Tejente.Networks.Test.Deps
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
 
   defp world do
     deps = Deps.networks()
@@ -21,7 +21,7 @@ defmodule Tejente.Networks.NetworkAdminTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: user,
             actor_id: actor,
@@ -120,7 +120,7 @@ defmodule Tejente.Networks.NetworkAdminTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "otra",
           user_id: "u-pepe",
           actor_id: "pepe",

@@ -152,18 +152,12 @@ defmodule TejenteWeb.AccountNewLiveTest do
   end
 
   describe "the instance admin" do
-    test "AUTH14 creates in any network from the instance screens" do
+    test "AUTH22 has no screen to create accounts, and is no admin of the network" do
       {conn, _user} = log_in(build_conn(), ["instance_admin"])
-      {:ok, view, html} = live(conn, "/admin/networks/estudio/accounts/new")
+      assert get(conn, "/admin/networks/estudio/accounts/new").status == 404
 
-      assert html =~ "Dar de alta a una persona"
-      create(view)
-      assert has_element?(view, "#temporary-password")
-    end
-
-    test "AUTH14 anybody else is sent away", %{plain_conn: plain_conn} do
-      assert {:error, {:redirect, %{to: "/"}}} =
-               live(plain_conn, "/admin/networks/estudio/accounts/new")
+      assert {:error, {:redirect, %{to: "/networks"}}} =
+               live(conn, "/n/estudio/members/new-account")
     end
   end
 end

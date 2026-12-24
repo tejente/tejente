@@ -286,31 +286,15 @@ if config_env() == :prod do
       raise "Set both TEJENTE_ADMIN_EMAIL and TEJENTE_ADMIN_PASSWORD (or neither)"
   end
 
-  # Outgoing mail (ML1): Resend when a key is given; without it invitations show the link only.
-  # `TEJENTE_PUBLIC_URL` is the base of the links in the e-mails (required with a key).
-  resend_key = env.("RESEND_API_KEY")
-
-  if resend_key do
-    mail_from =
-      env.("TEJENTE_MAIL_FROM") ||
-        raise "TEJENTE_MAIL_FROM is missing (a sender verified in Resend)"
-
-    public_url =
-      env.("TEJENTE_PUBLIC_URL") ||
-        raise "TEJENTE_PUBLIC_URL is missing (used in the links of the e-mails)"
-
-    config :tejente_web, TejenteWeb.Mail,
-      adapter: TejenteWeb.Mail.Resend,
-      api_key: resend_key,
-      from: mail_from,
-      public_url: public_url
-  else
-    config :tejente_web, TejenteWeb.Mail,
-      adapter: TejenteWeb.Mail.None,
-      public_url: env.("TEJENTE_PUBLIC_URL"),
-      # nothing is sent: the system check reads it to name only the variables still missing (ON6)
-      from: env.("TEJENTE_MAIL_FROM")
+  # Outgoing mail (ML1, ML3, ADR-115): Resend or SMTP; without either, invitations show the link only.
+  case TejenteWeb.Mail.Environment.read(env) do
+    {:ok, mail} -> config :tejente_web, TejenteWeb.Mail, mail
+    {:error, message} -> raise message
   end
+
+  # ML6: a network may only name public servers on the usual ports, unless this lifts it
+  config :tejente_web, TejenteWeb.Mail.NetworkMail,
+    allow_private: env.("TEJENTE_MAIL_ALLOW_PRIVATE") == "true"
 
   config :tejente_web,
     thresholds: settings.thresholds,
@@ -380,6 +364,10 @@ if config_env() == :prod do
     event_secret_key:
       env.("EVENT_SECRET_KEY") ||
         Base.encode64(:crypto.hash(:sha256, secret_key_base <> "event-subscriptions"))
+
+  # ML5: derived, so there is one secret to manage; changing SECRET_KEY_BASE makes the stored ones unreadable
+  config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
+    key: Base.encode64(:crypto.hash(:sha256, secret_key_base <> "network-mail"))
 
   # derived, so there is one secret to manage; set MCP_SECRET_KEY_BASE to rotate it apart
   config :tejente_web,

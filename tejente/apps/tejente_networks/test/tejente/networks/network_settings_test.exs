@@ -17,7 +17,7 @@ defmodule Tejente.Networks.NetworkSettingsTest do
   alias Tejente.NetworksContracts.{NetworkRenamed, NetworkSettingsChanged}
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @areas [%{"id" => "sales", "owner" => "role:lead", "policy" => %{"level" => "reviewed"}}]
 
   defp world do
@@ -33,7 +33,7 @@ defmodule Tejente.Networks.NetworkSettingsTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: user,
             actor_id: actor,

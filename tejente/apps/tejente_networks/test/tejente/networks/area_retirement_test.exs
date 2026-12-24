@@ -16,7 +16,7 @@ defmodule Tejente.Networks.AreaRetirementTest do
   alias Tejente.NetworksContracts.AreaRetirementRequested
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @ana Actor.user("u-ana", [])
   @areas [
     %{"id" => "building", "owner" => "role:site-manager"},
@@ -35,7 +35,7 @@ defmodule Tejente.Networks.AreaRetirementTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "estudio",
           user_id: "u-ana",
           actor_id: "ana",

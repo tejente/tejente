@@ -9,8 +9,8 @@ defmodule TejenteWeb.SetupLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Networks.Application.CreateNetwork
-  alias TejenteWeb.{Cajetin, Onboarding, Setup}
-  alias TejenteWeb.Setup.Checks
+  alias TejenteWeb.{Cajetin, Mail, Onboarding, Setup}
+  alias TejenteWeb.Setup.{CheckReport, Checks}
 
   @max_name 100
 
@@ -33,7 +33,7 @@ defmodule TejenteWeb.SetupLive do
         {:ok, socket |> assign(email: Setup.email(actor), network: network) |> show(:admin)}
 
       :done ->
-        {:ok, push_navigate(socket, to: ~p"/admin/networks")}
+        {:ok, push_navigate(socket, to: ~p"/admin")}
     end
   end
 
@@ -161,17 +161,20 @@ defmodule TejenteWeb.SetupLive do
   def handle_async(:checks, {:exit, _reason}, socket),
     do: {:noreply, assign(socket, results: :failed, checking: false)}
 
-  defp check(socket),
-    do:
-      socket
-      |> assign(results: nil, checking: true)
-      |> start_async(:checks, &Checks.run/0)
+  defp check(socket) do
+    # read here: the check runs in another process, which knows neither
+    asker = %{email: socket.assigns.email, locale: Gettext.get_locale(TejenteWeb.Gettext)}
+
+    socket
+    |> assign(results: nil, checking: true)
+    |> start_async(:checks, fn -> Checks.run(asker) end)
+  end
 
   @impl true
   def render(%{step: :admin} = assigns) do
     ~H"""
     <Onboarding.shell flash={@flash} step={3} email={@email} return_to={~p"/setup"}>
-      <Onboarding.administrator network={@network} />
+      <Onboarding.administrator network={@network} confirm_email={Mail.enabled?()} />
     </Onboarding.shell>
     """
   end
@@ -246,25 +249,11 @@ defmodule TejenteWeb.SetupLive do
   end
 
   def render(assigns) do
-    assigns = assign(assigns, :blocking, blocking(assigns.results))
+    assigns = assign(assigns, :blocking, CheckReport.blocking(assigns.results))
 
     ~H"""
     <Onboarding.shell flash={@flash} step={1} email={@email} return_to={~p"/setup"}>
-      <div role="status">
-        <h1 class="cj-page-title">{title(@checking, @results, @blocking)}</h1>
-        <p class="cj-page-intro">{intro(@checking, @results, @blocking)}</p>
-      </div>
-      <ul class="cj-checks" aria-label={gettext("System checks")}>
-        <Onboarding.check_row
-          :for={row <- rows(@results)}
-          id={"check-#{row.id}"}
-          name={name(row.id)}
-          status={row.status}
-          commands={commands(row)}
-        >
-          {sentence(row)}
-        </Onboarding.check_row>
-      </ul>
+      <CheckReport.report results={@results} checking={@checking} />
       <div class="cj-actions">
         <%= if @blocking > 0 do %>
           <.recheck checking={@checking} />
@@ -307,162 +296,4 @@ defmodule TejenteWeb.SetupLive do
     </Cajetin.button>
     """
   end
-
-  defp rows(results) when is_list(results), do: results
-  defp rows(nil), do: Enum.map(Checks.ids(), &%{id: &1, status: :checking, reason: :checking})
-  defp rows(:failed), do: []
-
-  defp blocking(results) when is_list(results),
-    do: Enum.count(results, &(&1.status == :blocked))
-
-  defp blocking(_), do: 0
-
-  defp title(true, _, _), do: gettext("Checking the system")
-  defp title(_, :failed, _), do: gettext("The system could not be checked")
-  defp title(_, _, 0), do: gettext("All set to start")
-
-  defp title(_, _, 1), do: gettext("One thing to fix")
-  defp title(_, _, count), do: gettext("%{count} things to fix", count: count)
-
-  defp intro(true, _, _), do: gettext("This takes a few seconds.")
-  defp intro(_, :failed, _), do: gettext("Check again.")
-
-  defp intro(_, _, 0),
-    do: gettext("We have tried what Tejente needs to work. A warning does not stop you.")
-
-  defp intro(_, _, _),
-    do: gettext("Correct it on the server and check again. You will not lose anything.")
-
-  defp vault_failure(:write_failed), do: gettext("Tejente cannot save files.")
-  defp vault_failure(:read_failed), do: gettext("Tejente cannot read back what it saves.")
-  defp vault_failure(:mismatch), do: gettext("What Tejente reads back is not what it saved.")
-  defp vault_failure(:remove_failed), do: gettext("Tejente cannot remove files.")
-
-  defp name(:database), do: gettext("Database")
-  defp name(:vault), do: gettext("Document store")
-  defp name(:ai), do: gettext("Artificial intelligence")
-  defp name(:mail), do: gettext("Mail")
-  defp name(:url), do: gettext("Public address")
-
-  # What to type on the server (ON6). A changed setting is read by the next start, so it ends with one.
-  # `tejente config set` refuses what the compose sets itself: no command of it names those.
-  defp commands(%{id: :database, reason: :pending_migrations}), do: ["sudo tejente restart"]
-  defp commands(%{id: :database, status: :blocked}), do: ["sudo tejente status"]
-  defp commands(%{id: :vault, status: :blocked, variables: []}), do: ["sudo tejente logs"]
-
-  defp commands(%{variables: [_ | _] = variables}),
-    do: Enum.map(variables, &("sudo tejente config set " <> &1)) ++ ["sudo tejente restart"]
-
-  defp commands(_row), do: []
-
-  defp sentence(%{status: :checking}), do: gettext("Checking…")
-
-  defp sentence(%{id: :database, status: :ok}), do: gettext("Connected and up to date.")
-
-  defp sentence(%{id: :database, reason: :pending_migrations}),
-    do:
-      gettext(
-        "The database is not up to date. Restart Tejente, which updates it; if it stays so, check DATABASE_URL:"
-      )
-
-  defp sentence(%{id: :database}),
-    do:
-      gettext(
-        "Tejente cannot use the database. See how its services are on the server; if you run it without the tejente command, check DATABASE_URL:"
-      )
-
-  defp sentence(%{id: :vault, status: :ok}), do: gettext("It stores and returns encrypted files.")
-
-  defp sentence(%{id: :vault, reason: reason, variables: []}),
-    do:
-      vault_failure(reason) <>
-        " " <>
-        gettext(
-          "Check that the disk is not full and that Tejente may write in the document folder (TEJENTE_VAULT_DIR, if you set it yourself). The log has the detail:"
-        )
-
-  defp sentence(%{id: :vault, reason: reason, variables: variables}),
-    do:
-      vault_failure(reason) <>
-        " " <>
-        gettext("Check %{variables} on the server and restart Tejente:",
-          variables: Enum.join(variables, ", ")
-        )
-
-  defp sentence(%{id: :ai, reason: :ok}), do: gettext("OpenRouter answers with your key.")
-
-  defp sentence(%{id: :ai, reason: :disabled}),
-    do: gettext("This installation uses local models: there is no external service to check.")
-
-  defp sentence(%{id: :ai, reason: :rejected_key}),
-    do:
-      gettext(
-        "OpenRouter rejects the key (OPENROUTER_API_KEY). Change it on the server and restart Tejente:"
-      )
-
-  defp sentence(%{id: :ai, reason: :no_credit}),
-    do:
-      gettext(
-        "The OpenRouter account has no credit. Add credit, or set another OPENROUTER_API_KEY and restart Tejente:"
-      )
-
-  defp sentence(%{id: :ai, reason: :unknown_model, dimensions: size}),
-    do:
-      gettext(
-        "OpenRouter does not serve the model of TEJENTE_EMBEDDING_MODEL. Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente.",
-        size: size
-      )
-
-  defp sentence(%{id: :ai, reason: :unknown_model}),
-    do:
-      gettext(
-        "OpenRouter does not serve the model of TEJENTE_LLM_MODEL. Change it on the server and restart Tejente:"
-      )
-
-  defp sentence(%{id: :ai, reason: :wrong_dimensions, dimensions: size}),
-    do:
-      gettext(
-        "The embedding model does not give vectors of %{size} dimensions, the size of this installation (TEJENTE_EMBEDDING_DIMENSIONS). Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente.",
-        size: size
-      )
-
-  defp sentence(%{id: :ai, reason: :timeout}),
-    do: gettext("OpenRouter took too long to answer. You can continue and check again later.")
-
-  defp sentence(%{id: :ai, reason: :rate_limited}),
-    do:
-      gettext("OpenRouter is limiting the requests now. You can continue and check again later.")
-
-  defp sentence(%{id: :ai, reason: :provider_error}),
-    do: gettext("OpenRouter has a failure now. You can continue and check again later.")
-
-  defp sentence(%{id: :ai, reason: :unreachable}),
-    do:
-      gettext(
-        "OpenRouter cannot be reached. Check that the server has access to the internet; you can continue."
-      )
-
-  defp sentence(%{id: :ai}),
-    do:
-      gettext("OpenRouter answered in an unexpected way. You can continue and check again later.")
-
-  defp sentence(%{id: :mail, status: :ok}),
-    do: gettext("Configured. Invitations are sent by e-mail.")
-
-  defp sentence(%{id: :mail, variables: variables}),
-    do:
-      gettext(
-        "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{variables} before restarting Tejente:",
-        variables: Enum.join(variables, ", ")
-      )
-
-  defp sentence(%{id: :url, status: :ok, url: url}),
-    do: gettext("%{url}, with a secure connection.", url: url)
-
-  defp sentence(%{id: :url, url: url}),
-    do:
-      gettext(
-        "%{url}, without a secure connection. Set TEJENTE_PUBLIC_URL to an https address and restart Tejente:",
-        url: url
-      )
 end

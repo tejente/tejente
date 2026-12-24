@@ -88,6 +88,10 @@ check "the vault key is 32 bytes" "$(secret_of TEJENTE_VAULT_KEY | base64 -d | w
 check "the password reaches compose as typed" "$(compose_value TEJENTE_ADMIN_PASSWORD)" "$PASSWORD"
 check "the provider key reaches compose as typed" "$(compose_value OPENROUTER_API_KEY)" "$KEY"
 check "without mail OAuth stays off" "$(compose_value TEJENTE_OAUTH_NETWORKS)" ""
+# ML9: a mail under way when the application stops has 40 s; Docker would kill it after 10
+check "a stop gives the application time to send" "$(env -i PATH="$PATH" HOME="$HOME" "$REAL_DOCKER" compose \
+  --project-directory "$HOME_DIR" --env-file "$ENV_FILE" -f "$HOME_DIR/docker-compose.yml" config --format json |
+  python3 -I -c 'import json,sys; print(json.load(sys.stdin)["services"]["app"].get("stop_grace_period",""))')" 45s
 contains "the services are started and waited for" "$(cat "$WORK/calls")" "up --detach --wait"
 contains "it prints the address" "$OUT" "https://tejente.localhost/log-in"
 contains "it says to keep the vault key outside the server" "$OUT" "outside this server"
@@ -192,6 +196,147 @@ check "completes Resend and turns OAuth on" "$(compose_value TEJENTE_OAUTH_NETWO
 run -- config set TEJENTE_OAUTH_NETWORKS one
 run_stdin re_other456 config set RESEND_API_KEY --stdin
 check "a value set by the person is kept" "$(compose_value TEJENTE_OAUTH_NETWORKS)" one
+
+echo "== mail over SMTP"
+# shellcheck disable=SC2016
+SMTP_PASSWORD='smtp $ecret #pass'
+fresh
+unattended TEJENTE_SMTP_HOST=smtp.example.com TEJENTE_SMTP_PORT=465 TEJENTE_SMTP_USERNAME=red@example.com \
+  TEJENTE_SMTP_PASSWORD="$SMTP_PASSWORD" TEJENTE_MAIL_FROM='Tejente <red@example.com>'
+check "unattended install with SMTP" "$STATUS" 0
+check "the server arrives" "$(compose_value TEJENTE_SMTP_HOST)" smtp.example.com
+check "and the port" "$(compose_value TEJENTE_SMTP_PORT)" 465
+check "the password arrives whole" "$(compose_value TEJENTE_SMTP_PASSWORD)" "$SMTP_PASSWORD"
+check "with SMTP OAuth is on for every network" "$(compose_value TEJENTE_OAUTH_NETWORKS)" "*"
+lacks "the install does not print the password" "$OUT" "$SMTP_PASSWORD"
+run -- config show
+contains "config show hides the password" "$OUT" "TEJENTE_SMTP_PASSWORD=(set, hidden)"
+contains "and shows the server" "$OUT" "TEJENTE_SMTP_HOST=smtp.example.com"
+lacks "without printing it" "$OUT" "$SMTP_PASSWORD"
+run -- config validate
+check "validate accepts SMTP" "$STATUS" 0
+lacks "and does not print the password" "$OUT" "$SMTP_PASSWORD"
+run -- config set TEJENTE_MAIL_ALLOW_PRIVATE true
+check "the mail of the networks may be let into the internal network" "$STATUS" 0
+run -- config show
+contains "which is no secret" "$OUT" "TEJENTE_MAIL_ALLOW_PRIVATE=true"
+run_stdin re_other123 config set RESEND_API_KEY --stdin
+check "config set refuses a second provider" "$STATUS" 1
+contains "naming the one that is set" "$OUT" "TEJENTE_SMTP_HOST"
+check "and writes nothing" "$(compose_value RESEND_API_KEY)" ""
+run -- config set TEJENTE_SMTP_PORT 70000
+check "a port that is not one is refused" "$STATUS:$(compose_value TEJENTE_SMTP_PORT)" "1:465"
+run -- config set TEJENTE_SMTP_TLS none
+check "a way of encrypting that is not one is refused" "$STATUS" 1
+run -- config set TEJENTE_SMTP_HOST smtp://smtp.example.com
+check "a server with a scheme is refused" "$STATUS:$(compose_value TEJENTE_SMTP_HOST)" "1:smtp.example.com"
+run -- config set TEJENTE_SMTP_PASSWORD typed-as-argument
+check "the password is not taken as an argument" "$STATUS" 1
+run -- config set TEJENTE_SMTP_PASSWORD --clear
+contains "half a login is warned" "$OUT" "TEJENTE_SMTP_USERNAME"
+run -- config validate
+check "and validate refuses it" "$STATUS" 1
+run_stdin smtp-new-s3cret config set TEJENTE_SMTP_PASSWORD --stdin
+check "config set of the password" "$STATUS:$(compose_value TEJENTE_SMTP_PASSWORD)" "0:smtp-new-s3cret"
+lacks "without printing it" "$OUT" smtp-new-s3cret
+run -- config set TEJENTE_SMTP_HOST --clear
+contains "clearing the server alone is warned" "$OUT" "TEJENTE_SMTP_HOST is empty"
+run -- config validate
+check "and validate refuses it" "$STATUS" 1
+for name in TEJENTE_SMTP_PORT TEJENTE_SMTP_USERNAME TEJENTE_SMTP_PASSWORD; do
+  run -- config set "$name" --clear
+done
+run_stdin re_change123 config set RESEND_API_KEY --stdin
+check "after clearing SMTP, Resend can be set" "$STATUS" 0
+run -- config validate
+check "and is valid" "$STATUS" 0
+run -- config set TEJENTE_SMTP_HOST smtp.example.com
+check "with Resend set, SMTP is refused" "$STATUS:$(compose_value TEJENTE_SMTP_HOST)" "1:"
+
+# the sender as the application takes it: an address, or a name and the address between < and >
+for sender in 'Tejente red@example.com' 'red@example.com>' 'Tejente <red at example.com>' 'a@x.es, b@x.es' \
+  '<a@x.es>c>'; do
+  fresh
+  unattended TEJENTE_SMTP_HOST=smtp.example.com TEJENTE_MAIL_FROM="$sender"
+  check "unattended SMTP refuses the sender $sender" "$STATUS:$(written)" "1:"
+  contains "  naming it" "$OUT" "TEJENTE_MAIL_FROM"
+done
+for sender in red@example.com 'Tejente, SL <red+1@mail.example.com>' '<red@example.com>'; do
+  fresh
+  unattended TEJENTE_SMTP_HOST=smtp.example.com TEJENTE_MAIL_FROM="$sender"
+  check "unattended SMTP takes the sender $sender" "$STATUS" 0
+done
+run -- config set TEJENTE_MAIL_FROM 'Tejente red@example.com'
+check "config set refuses that sender with SMTP" "$STATUS:$(compose_value TEJENTE_MAIL_FROM)" "1:<red@example.com>"
+sed -i.bak "s/^TEJENTE_MAIL_FROM=.*/TEJENTE_MAIL_FROM='Tejente red@example.com'/" "$ENV_FILE"
+rm -f "$ENV_FILE.bak"
+run -- config validate
+check "validate refuses it too" "$STATUS" 1
+contains "naming it" "$OUT" "TEJENTE_MAIL_FROM"
+
+fresh
+STATUS=0
+answers="$(printf '%s\t%s\n' \
+  "Domain" localhost \
+  "Administrator e-mail:" owner@example.com \
+  "Administrator password" typed-password-4 \
+  "again" typed-password-4 \
+  "OpenRouter API key" sk-or-typed4 \
+  "Mail:" smtp \
+  "SMTP server" smtp.example.com \
+  "SMTP port" '' \
+  "SMTP user" '' \
+  "Sender" 'Tejente red@example.com' \
+  "Sender" 'Tejente <red@example.com>')"
+OUT="$(on_tty "$answers" env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install 2>&1)" || STATUS=$?
+printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+check "install asks for the sender again" "$STATUS" 0
+check "  and keeps the good one" "$(compose_value TEJENTE_MAIL_FROM 2>/dev/null)" 'Tejente <red@example.com>'
+
+fresh
+unattended RESEND_API_KEY=re_secret123 TEJENTE_SMTP_HOST=smtp.example.com TEJENTE_MAIL_FROM=red@example.com
+check "unattended with both providers is refused" "$STATUS:$(written)" "1:"
+contains "and says so" "$OUT" "one provider"
+fresh
+unattended TEJENTE_SMTP_HOST=smtp.example.com
+check "unattended SMTP without a sender is refused" "$STATUS:$(written)" "1:"
+contains "naming it" "$OUT" "TEJENTE_MAIL_FROM"
+fresh
+unattended TEJENTE_SMTP_PORT=465 TEJENTE_MAIL_FROM=red@example.com
+check "unattended SMTP without a server is refused" "$STATUS:$(written)" "1:"
+contains "naming it" "$OUT" "TEJENTE_SMTP_HOST"
+fresh
+unattended TEJENTE_SMTP_HOST=smtp.example.com TEJENTE_SMTP_PASSWORD="$SMTP_PASSWORD" TEJENTE_MAIL_FROM=red@example.com
+check "unattended SMTP with a password and no user is refused" "$STATUS:$(written)" "1:"
+contains "naming it" "$OUT" "TEJENTE_SMTP_USERNAME"
+lacks "without the password" "$OUT" "$SMTP_PASSWORD"
+fresh
+unattended TEJENTE_SMTP_HOST=relay.example.com TEJENTE_MAIL_FROM=red@example.com
+check "a relay with no user installs" "$STATUS" 0
+
+fresh
+STATUS=0
+answers="$(printf '%s\t%s\n' \
+  "Domain" localhost \
+  "Administrator e-mail:" owner@example.com \
+  "Administrator password" typed-password-3 \
+  "again" typed-password-3 \
+  "OpenRouter API key" sk-or-typed3 \
+  "Mail:" smtp \
+  "SMTP server" smtp.example.com \
+  "SMTP port" '' \
+  "SMTP user" red@example.com \
+  "SMTP password" typed-smtp-s3cret \
+  "Sender" red@example.com)"
+OUT="$(on_tty "$answers" env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
+  "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install 2>&1)" || STATUS=$?
+printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+check "install asks for SMTP and succeeds" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  the password is kept" "$(compose_value TEJENTE_SMTP_PASSWORD 2>/dev/null)" typed-smtp-s3cret
+check "  no port, so the application takes 587" "$(compose_value TEJENTE_SMTP_PORT 2>/dev/null)" ""
+lacks "  and the password is typed without echo" "$OUT" typed-smtp-s3cret
 
 echo "== config set"
 fresh
@@ -514,7 +659,7 @@ answers="$(printf '%s\t%s\n' \
   "Administrator password" "$TTY_PASSWORD" \
   "again" "$TTY_PASSWORD" \
   "OpenRouter API key" sk-or-typed-s3cret \
-  "Resend API key" '')"
+  "Mail:" '')"
 OUT="$(on_tty "$answers" env -i PATH="$WORK/bin" HOME="$WORK" TEJENTE_HOME="$HOME_DIR" \
   "$SHELL_UNDER_TEST" "$DEPLOY_DIR/tejente" install 2>&1)" || STATUS=$?
 printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
@@ -552,6 +697,7 @@ answers="$(printf '%s\t%s\n' \
   "Administrator password" typed-password-2 \
   "again" typed-password-2 \
   "OpenRouter API key" sk-or-typed2 \
+  "Mail:" resend \
   "Resend API key" re_typed \
   "Sender" '' \
   "Sender" red@example.com)"

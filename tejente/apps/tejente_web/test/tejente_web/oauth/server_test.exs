@@ -247,13 +247,13 @@ defmodule TejenteWeb.OAuth.ServerTest do
       conn = OAuthFlow.submit(conn, "/oauth/authorize/email", %{"email" => stranger.email})
       assert html_response(conn, 200) =~ "Escribe tu PIN"
       assert html_response(conn, 200) =~ "Si ese correo es de un miembro"
-      refute_received {:mail, _}
+      refute_receive {:mail, _}, 200
 
       # a member: the same page, and a mail
       conn = OAuthFlow.open(params)
       conn = OAuthFlow.submit(conn, "/oauth/authorize/email", %{"email" => user.email})
       assert html_response(conn, 200) =~ "Escribe tu PIN"
-      assert_received {:mail, %{to: to, subject: subject, text: text}}
+      assert_receive {:mail, %{to: to, subject: subject, text: text}}, 2_000
       assert to == user.email and subject =~ network
       assert text =~ "dice ser «Muse»"
       assert text =~ ~r/Tu PIN: \d{6}/

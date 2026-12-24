@@ -30,7 +30,7 @@ defmodule TejenteWeb.DocumentNotifier do
   defp mail(network, recipient, items) do
     {:ok, directory} = ListDirectory.run(%{actor: Actor.system(), network: network})
 
-    if directory.email_document_notices and Mail.enabled?() do
+    if directory.email_document_notices and Mail.enabled_for?(network) do
       members = Enum.filter(directory.members, &named?(&1, recipient))
       send_all(network, directory.members, members, items)
     else
@@ -60,7 +60,8 @@ defmodule TejenteWeb.DocumentNotifier do
 
     case DescribeDocument.run(deps, member.actor_id, %{document_id: id}) do
       {:ok, document} ->
-        Mail.deliver(
+        Mail.deliver_for(
+          network,
           DocumentMail.build(%{
             email: email,
             network_name: network_name(network),

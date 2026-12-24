@@ -27,7 +27,7 @@ defmodule Tejente.Networks.RoleMatrixTest do
   alias Tejente.NetworksContracts.{RoleArchived, RoleCreated, RoleMatrixChanged, RoleUpdated}
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
   @perms ~w(networks.role.manage networks.role.read networks.role.write)
   @ana Actor.user("u-ana", @perms)
   @luis Actor.user("u-luis", @perms)
@@ -57,7 +57,7 @@ defmodule Tejente.Networks.RoleMatrixTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: user,
             actor_id: actor,

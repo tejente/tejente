@@ -7,7 +7,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
   alias Tejente.Accounts.Users.Application.{FindUserIdByEmail, LogIn}
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
   alias Tejente.Shared.Actor
-  alias TejenteWeb.Test.McpHelpers
+  alias TejenteWeb.Test.{EmailCode, McpHelpers}
 
   @password "correct horse battery"
   @new "ana@tuempresa.com"
@@ -58,7 +58,9 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
       "admin" => Map.merge(%{"name" => "Marta Gil", "email" => "marta@tuempresa.com"}, params)
     }
 
-  defp submit(conn, params), do: post(conn, "/setup/administrator", params)
+  # ON37: with mail configured "Me" carries the code sent to its e-mail
+  defp submit(conn, params),
+    do: post(conn, "/setup/administrator", EmailCode.confirmed(conn, params))
 
   defp user_id(email) do
     case FindUserIdByEmail.run(%{actor: Actor.system(), email: email}) do
@@ -87,6 +89,8 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
   end
 
   test "ON14 step 3 offers both ways", %{conn: conn, user: user} do
+    # with mail "Me" asks for the e-mail first (ON37, email_confirmation_test)
+    put_mail(adapter: TejenteWeb.Mail.None)
     {:ok, view, html} = live(conn, "/setup")
 
     assert html =~ "¿Quién administrará estudio?"
@@ -252,7 +256,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert html =~ "estudio ya tiene quien la administre"
     assert html =~ "Hemos enviado la invitación a marta@tuempresa.com"
     refute html =~ "/invitations/"
-    assert html =~ ~s(href="/admin/networks")
+    assert html =~ ~s(href="/admin")
     refute html =~ "language-picker"
 
     assert_received {:mail, %{to: "marta@tuempresa.com"}}
@@ -260,33 +264,52 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert get_resp_header(conn, "cache-control") == ["no-store"]
   end
 
-  for {case_name, adapter, sentence} <- [
-        {"no mail", TejenteWeb.Mail.None, "El correo no está configurado"},
-        {"sending fails", FailingMail, "No se ha podido enviar el correo"}
-      ] do
-    test "ON18 the link is shown once when there is #{case_name}", %{conn: conn} do
-      put_mail(adapter: unquote(adapter), public_url: "https://tejente.example.com")
+  test "ON18 AUTH22 without mail the link is shown once", %{conn: conn} do
+    put_mail(adapter: TejenteWeb.Mail.None, public_url: "https://tejente.example.com")
 
-      {conn, log} = debug_log(fn -> submit(conn, theirs()) end)
-      html = html_response(conn, 200)
-      assert log =~ "/setup/administrator"
+    {conn, log} = debug_log(fn -> submit(conn, theirs()) end)
+    html = html_response(conn, 200)
+    assert log =~ "/setup/administrator"
+    assert html =~ "El correo no está configurado"
 
-      assert html =~ unquote(sentence)
+    assert [_, link] =
+             Regex.run(~r{(https://tejente\.example\.com/invitations/inv_[^<\s]+)}, html)
 
-      assert [_, link] =
-               Regex.run(~r{(https://tejente\.example\.com/invitations/inv_[^<\s]+)}, html)
+    refute log =~ link
+    refute log =~ link |> String.split("/") |> List.last()
+    refute inspect(get_session(conn)) =~ "inv_"
 
-      refute log =~ link
-      refute log =~ link |> String.split("/") |> List.last()
-      refute inspect(get_session(conn)) =~ "inv_"
+    token = link |> String.split("/") |> List.last()
+    assert {:ok, _} = Tejente.Networks.Memberships.Application.FindInvitation.run(token)
 
-      token = link |> String.split("/") |> List.last()
-      assert {:ok, _} = Tejente.Networks.Memberships.Application.FindInvitation.run(token)
+    # a reload sends the form again: the onboarding is over
+    conn = submit(recycle(conn), theirs())
+    assert redirected_to(conn) == "/admin"
+    assert length(invitations()) == 1
+  end
 
-      # a reload sends the form again: the onboarding is over
-      conn = submit(recycle(conn), theirs())
-      assert redirected_to(conn) == "/admin/networks"
-      assert length(invitations()) == 1
+  test "ON18 AUTH22 when sending fails with mail configured, the link is not shown", %{
+    conn: conn
+  } do
+    put_mail(adapter: FailingMail, public_url: "https://tejente.example.com")
+
+    conn = submit(conn, theirs())
+    html = html_response(conn, 200)
+
+    assert html =~ "No se ha podido enviar el correo"
+    refute html =~ "/invitations/"
+    refute html =~ "inv_"
+    assert html =~ "retira la invitación"
+    assert html =~ ~s(href="/admin")
+    assert [["marta@tuempresa.com", "marta-gil", ["role:admin"], true, "pending"]] = invitations()
+  end
+
+  for {name, id} <- [{"Instance Admin", "instance-admin-2"}, {"System", "system-2"}] do
+    test "ON15 AUTH22 the name #{name} does not give an id the log keeps for others", %{
+      conn: conn
+    } do
+      assert conn |> submit(theirs(%{"name" => unquote(name)})) |> html_response(200)
+      assert [[_, unquote(id), _, true, "pending"]] = invitations()
     end
   end
 
@@ -318,7 +341,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     assert conn |> submit(theirs()) |> html_response(200)
 
     for params <- [mine(), theirs(%{"email" => "eva@tuempresa.com", "name" => "Eva"})] do
-      assert conn |> submit(params) |> redirected_to() == "/admin/networks"
+      assert conn |> submit(params) |> redirected_to() == "/admin"
     end
 
     assert length(invitations()) == 1
@@ -327,7 +350,7 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
     Tejente.Networks.Shared.Infrastructure.Repo.query!("DELETE FROM networks.invitations")
     McpHelpers.add_member("estudio", create_user(), "eva")
 
-    assert conn |> submit(mine()) |> redirected_to() == "/admin/networks"
+    assert conn |> submit(mine()) |> redirected_to() == "/admin"
     assert length(members()) == 1
     assert user_id(@new) == nil
   end

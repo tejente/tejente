@@ -7,7 +7,7 @@ defmodule Tejente.Networks.WakePreferenceTest do
   alias Tejente.Networks.Test.Deps
   alias Tejente.Shared.Actor
 
-  @instance Actor.user("root", ~w(networks.network.create networks.membership.add))
+  @instance Actor.user("root", ~w(networks.network.create networks.membership.invite_first_admin))
 
   setup do
     deps = Deps.networks()
@@ -17,7 +17,7 @@ defmodule Tejente.Networks.WakePreferenceTest do
       :ok =
         AddMember.run(
           %{
-            actor: @instance,
+            actor: Actor.system(),
             network: "estudio",
             user_id: user,
             actor_id: actor,

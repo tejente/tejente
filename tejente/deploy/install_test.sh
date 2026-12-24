@@ -295,7 +295,7 @@ check "no to the files stops" "$STATUS:$(installed)" "1:nothing"
 fresh
 answer "$(printf '%s\t%s\n' 'Install the command' y Domain localhost 'Administrator e-mail:' owner@example.com \
   'Administrator password' typed-password-1 again typed-password-1 'OpenRouter API key' sk-or-typed \
-  'Resend API key' '')" "$RELEASE/install.sh"
+  'Mail:' '')" "$RELEASE/install.sh"
 check "with yes and the answers it installs" "$STATUS:$(installed)" "0:files command env"
 [ "$STATUS" = 0 ] || echo "$OUT"
 cp "$ENV_FILE" "$WORK/first.env"

@@ -34,6 +34,9 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
   def search(id), do: Map.get(Process.get(@key, %{}), id.value)
 
   @impl true
+  def lock(id), do: search(id)
+
+  @impl true
   def list, do: @key |> Process.get(%{}) |> Map.values() |> Enum.sort_by(& &1.id.value)
 end
 
@@ -61,6 +64,10 @@ defmodule Tejente.Networks.Test.InMemoryMembershipRepository do
 
   @impl true
   def list_for_user(user_id), do: Enum.filter(all(), &(&1.user_id == user_id))
+
+  @impl true
+  def networks_with_admin,
+    do: all() |> Enum.filter(& &1.admin) |> Enum.map(& &1.network_id) |> Enum.uniq()
 
   @impl true
   def update(m) do
@@ -310,6 +317,66 @@ defmodule Tejente.Networks.Test.InMemorySettingsRepository do
   end
 end
 
+defmodule Tejente.Networks.Test.InMemoryMailSettingsRepository do
+  @moduledoc "In-memory `MailSettingsRepository`."
+  @behaviour Tejente.Networks.Settings.Domain.MailSettingsRepository
+  @key {__MODULE__, :mail}
+
+  @impl true
+  def get(network_id), do: Map.get(all(), network_id)
+
+  @impl true
+  def list, do: Map.values(all())
+
+  @impl true
+  def save(settings), do: put(Map.put(all(), settings.network_id, settings))
+
+  @impl true
+  def delete(network_id), do: put(Map.delete(all(), network_id))
+
+  @impl true
+  def mark_failed(network_id, revision, at, reason),
+    do: update(network_id, revision, &%{&1 | failed_at: at, failure: reason})
+
+  @impl true
+  def clear_failure(network_id, revision),
+    do: update(network_id, revision, &%{&1 | failed_at: nil, failure: nil})
+
+  defp update(network_id, revision, fun) do
+    case get(network_id) do
+      %{updated_at: ^revision} = settings -> save(fun.(settings))
+      _ -> :ok
+    end
+  end
+
+  defp all, do: Process.get(@key, %{})
+
+  defp put(map) do
+    Process.put(@key, map)
+    :ok
+  end
+end
+
+defmodule Tejente.Networks.Test.FakeMailCipher do
+  @moduledoc "Reversible stand-in: keeps the tie to the network and can be told the key changed."
+  @behaviour Tejente.Networks.Settings.Domain.MailSecretCipher
+
+  @impl true
+  def encrypt(network_id, plain), do: "#{key()}|#{network_id}|" <> String.reverse(plain)
+
+  @impl true
+  def decrypt(network_id, box) do
+    prefix = "#{key()}|#{network_id}|"
+
+    if String.starts_with?(box, prefix),
+      do: {:ok, box |> String.replace_prefix(prefix, "") |> String.reverse()},
+      else: :error
+  end
+
+  def change_key, do: Process.put(__MODULE__, "other")
+  defp key, do: Process.get(__MODULE__, "key")
+end
+
 defmodule Tejente.Networks.Test.InMemoryRoleRepository do
   @moduledoc "In-memory `RoleRepository`."
   @behaviour Tejente.Networks.Roles.Domain.RoleRepository
@@ -496,6 +563,8 @@ defmodule Tejente.Networks.Test.Deps do
       platform_accounts: Tejente.Networks.Test.InMemoryPlatformAccounts,
       settings: Tejente.Networks.Test.InMemorySettingsRepository,
       roles: Tejente.Networks.Test.InMemoryRoleRepository,
+      mail_settings: Tejente.Networks.Test.InMemoryMailSettingsRepository,
+      mail_cipher: Tejente.Networks.Test.FakeMailCipher,
       event_bus: Tejente.EventBus.InMemory,
       transaction: Tejente.Shared.InMemoryTransaction
     }

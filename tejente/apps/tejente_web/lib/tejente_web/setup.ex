@@ -13,6 +13,8 @@ defmodule TejenteWeb.Setup do
   alias TejenteWeb.Mail
 
   @create "networks.network.create"
+  # the names the log and the permissions give to who is not a member
+  @not_names ~w(system instance-admin)
 
   # letters the decomposition of an accent does not reach
   @folds %{"ß" => "ss", "æ" => "ae", "œ" => "oe", "ø" => "o", "đ" => "d", "ł" => "l"}
@@ -41,7 +43,7 @@ defmodule TejenteWeb.Setup do
   def landing(actor) do
     cond do
       pending?(actor) -> ~p"/setup"
-      may_create?(actor) and no_networks?(actor) -> ~p"/admin/networks"
+      may_create?(actor) and no_networks?(actor) -> ~p"/admin"
       true -> ~p"/networks"
     end
   end
@@ -71,12 +73,20 @@ defmodule TejenteWeb.Setup do
     |> String.trim("-")
   end
 
+  @doc "AUTH22: whether `id` is kept for who is not a member, so no member is given it."
+  @spec reserved_id?(String.t()) :: boolean()
+  def reserved_id?(id), do: id in @not_names
+
+  @doc "The public address of the instance, without the scheme."
+  @spec host() :: String.t()
+  def host do
+    base = if Mail.public_url() == "", do: TejenteWeb.Endpoint.url(), else: Mail.public_url()
+    String.replace(base, ~r{^https?://}, "")
+  end
+
   @doc "What comes before the id in the address of a network, without the scheme."
   @spec address_prefix() :: String.t()
-  def address_prefix do
-    base = if Mail.public_url() == "", do: TejenteWeb.Endpoint.url(), else: Mail.public_url()
-    String.replace(base, ~r{^https?://}, "") <> "/n/"
-  end
+  def address_prefix, do: host() <> "/n/"
 
   defp no_networks?(actor),
     do: match?({:ok, []}, ListMyNetworks.run(Actor.principal_id(actor)))

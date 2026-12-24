@@ -43,12 +43,12 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Event bus | R5–6, BUS1–3 |  | event_bus |
 | Web | R7–8, R10–11 |  | web |
 | Architecture | R9 |  |  |
-| Accounts context (identity) | AUTH1–21 | 034 | accounts, networks, web |
+| Accounts context (identity) | AUTH1–22 | 034, 113 | accounts, networks, web |
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
 | Inbox administration through MCP | IB1–3 | 037 | web |
 | Network audit and administration tools | LC1–3, LS1, DU1 | 042 | knowledge, web |
-| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16 |  | knowledge, networks, web |
-| Area and member administration | AR1–7, MB1–4, ML1–2, IV1–4, WB17–19, AD1–2 | 035, 036 | knowledge, knowledge_contracts, networks, web |
+| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16, WB20–23 | 117 | knowledge, networks, web |
+| Area and member administration | AR1–7, MB1–4, ML1–10, IV1–4, WB17–19, AD1–2 | 035, 036, 115, 116, 118 | knowledge, knowledge_contracts, networks, web |
 | Network administration through MCP | MAN1–13 | 031, 035, 042, 076 | web |
 | Custody | CU1–35 | 043, 091, 092, 094, 105, 111 | knowledge, web |
 | Member directory | MB5–9 | 044 | web |
@@ -76,6 +76,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Languages |  | 059 |  |
 | Instance onboarding: language and system check | ON1–9 | 048, 059 | event_bus, knowledge, web |
 | Instance onboarding: first network and its administrator | ON10–18 | 032 | accounts, networks, web |
+| Instance onboarding: confirmed e-mail and test mail | ON37–39 | 114 | accounts, web |
 | Network onboarding: welcome and first invitations | ON19–27 | 032 | networks, web |
 | Network onboarding: name the agent, listen and see it connected | ON28–36 | 032 | web, accounts |
 | Entities | EN1–32 | 060 | knowledge, web |

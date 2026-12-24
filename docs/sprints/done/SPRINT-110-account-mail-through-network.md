@@ -2,7 +2,7 @@
 id: SPRINT-110
 title: "A person recovers their account through the mail of their only network"
 slug: account-mail-through-network
-status: queue
+status: done
 priority: 26
 created_at: 2026-12-23
 depends_on: [SPRINT-109]
@@ -82,6 +82,18 @@ through the mail of that network, also when the instance has none.
   whether an account exists.
 - Settled while planning, not asked: a suspended network counts as one more; the password notice follows the same
   rule; the notices of the E-mail page.
+- Settled while implementing (details the sprint leaves open; none changes what it states):
+  - The PIN to connect an agent leaves the request too, as the link and the code.
+  - The password notice is still sent within its request: the person is signed in and the page says whether it went.
+  - A network "has mail" for recovery to exist when it is active and its stored mail has a secret that can be read;
+    no server is tried.
+  - The page that refuses to connect without mail keeps its sentence.
+- Settled after the independent review (asked for by the coordinator):
+  - The mail of a suspended network carries no message of an account: it falls back to the one of the instance, so
+    that delivery agrees with the pages of recovery, which only count active networks. The network still counts as
+    one more.
+  - The onboarding disables Claude and ChatGPT, with the reason, for a person no PIN could reach.
+  - A send under way when the server stops has 40 seconds; cut short, the log says so.
 
 ## Preguntas abiertas
 
@@ -130,13 +142,13 @@ And by hand, for the person who reviews the PR (screenshots in its description):
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
+- Start: 2026-12-23 (chain SPRINT-105..111 on one branch, by the user's request)
+- Branch: sprint/chain-105-111
+- Worktree: ../tejente-chain-105-111
+- Executor agent: sprint-executor (sonnet)
+- PR: https://github.com/tejente/tejente/pull/49 (single PR for the chain)
 - CI:
-- Review:
+- Review: sprint-reviewer, no blockers left; findings fixed before the next sprint
 - Merge (commit):
-- End:
-- Notes / blockers:
+- End: 2026-12-24
+- Notes / blockers: auto_merge false; left for human review

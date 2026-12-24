@@ -7,6 +7,8 @@ defmodule Tejente.Networks.Memberships.Domain.MembershipRepository do
   @callback search_actor(network_id :: String.t(), actor_id :: String.t()) :: Membership.t() | nil
   @callback list(network_id :: String.t()) :: [Membership.t()]
   @callback delete_all(network_id :: String.t()) :: :ok
+  @doc "The ids of the networks where some member is administrator, of every network, in one read."
+  @callback networks_with_admin() :: [String.t()]
   @callback list_for_user(user_id :: String.t()) :: [Membership.t()]
 
   @doc "Changes kind, roles and admin of the membership of `{network_id, user_id}`."

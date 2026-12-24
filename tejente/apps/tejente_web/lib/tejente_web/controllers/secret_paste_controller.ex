@@ -33,13 +33,13 @@ defmodule TejenteWeb.SecretPasteController do
   end
 
   def pin(conn, params) do
-    with :ok <- mail(),
-         {:ok, deps, network} <- SecretLink.context(params["network"]),
+    with {:ok, deps, network} <- SecretLink.context(params["network"]),
+         :ok <- mail(network),
          {:ok, %{delivery: delivery}} <-
            RequestPastePin.run(deps, %{token: params["token"], ip: ClientIp.of(conn)}),
          {:ok, requester} <-
            SecretSender.find(delivery.owner_user_id, delivery.owner, network) do
-      send_pin(delivery, requester)
+      send_pin(network, delivery, requester)
 
       json(conn, %{
         message:
@@ -79,11 +79,12 @@ defmodule TejenteWeb.SecretPasteController do
     |> put_private(:secret_text, fn -> text end)
   end
 
-  defp mail, do: if(Mail.enabled?(), do: :ok, else: :no_mail)
+  defp mail(network), do: if(Mail.enabled_for?(network), do: :ok, else: :no_mail)
 
   # ML2: after the use case returned, outside the request. Never logged.
-  defp send_pin(%{to: to, pin: pin}, requester) do
-    Mail.deliver_later(
+  defp send_pin(network, %{to: to, pin: pin}, requester) do
+    Mail.deliver_later_for(
+      network,
       SecretPinMail.build(%{
         to: to,
         pin: pin,
@@ -98,8 +99,9 @@ defmodule TejenteWeb.SecretPasteController do
   defp told(network, %{email: email, network_name: name}) do
     PubSubRelay.network_changed(network)
 
-    if Mail.enabled?() do
-      Mail.deliver_later(
+    if Mail.enabled_for?(network) do
+      Mail.deliver_later_for(
+        network,
         SecretPastedMail.build(%{
           to: email,
           network_name: name,

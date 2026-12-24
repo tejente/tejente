@@ -114,12 +114,19 @@ defmodule TejenteWeb.AccountsAdminTest do
                AccountsAdmin.create(boss, "globex", fields())
     end
 
-    test "the instance admin creates in any network" do
-      instance = AuthHelpers.create_user(["instance_admin"]).actor
-      f = fields()
+    test "AUTH22 neither the instance account nor the platform admin creates in a network" do
+      for role <- ["instance_admin", "admin"] do
+        outsider = AuthHelpers.create_user([role]).actor
+        f = fields()
 
-      assert {:ok, %{outcome: :created}} = AccountsAdmin.create(instance, "globex", f)
-      assert member("globex", f.actor_id)
+        assert {:error, {:forbidden, :network_admin}} =
+                 AccountsAdmin.create(outsider, "estudio", f)
+
+        refute member("estudio", f.actor_id)
+
+        assert {:error, {:not_found, _, _}} =
+                 FindUserIdByEmail.run(%{actor: Actor.system(), email: f.email})
+      end
     end
   end
 
@@ -133,10 +140,13 @@ defmodule TejenteWeb.AccountsAdminTest do
       assert {:ok, %{can_reset: false, other_networks: 1}} =
                AccountsAdmin.preview(boss, "estudio", "ana")
 
-      instance = AuthHelpers.create_user(["instance_admin"]).actor
+      # AUTH22
+      for role <- ["instance_admin", "admin"] do
+        outsider = AuthHelpers.create_user([role]).actor
 
-      assert {:ok, %{can_reset: true, other_networks: 1}} =
-               AccountsAdmin.preview(instance, "estudio", "ana")
+        assert {:error, {:forbidden, :network_admin}} =
+                 AccountsAdmin.preview(outsider, "estudio", "ana")
+      end
 
       assert {:error, {:not_found, _, _}} = AccountsAdmin.preview(boss, "estudio", "nadie")
 
@@ -186,12 +196,18 @@ defmodule TejenteWeb.AccountsAdminTest do
                LogIn.run(%{email: ctx.plain_user.email, password: ctx.plain_user.password})
     end
 
-    test "the instance admin can", ctx do
-      McpHelpers.add_member("globex", ctx.plain_user, "ana-g", [])
-      instance = AuthHelpers.create_user(["instance_admin"]).actor
+    test "AUTH22 neither the instance account nor the platform admin resets anybody", ctx do
+      for role <- ["instance_admin", "admin"] do
+        outsider = AuthHelpers.create_user([role]).actor
 
-      assert {:ok, %{temporary_password: _}} =
-               AccountsAdmin.reset(instance, "estudio", "ana", false)
+        assert {:error, {:forbidden, :network_admin}} =
+                 AccountsAdmin.reset(outsider, "estudio", "ana", true)
+      end
+
+      assert {:ok, _} = FindActorBySessionToken.run(%{token: ctx.session})
+
+      assert {:ok, _} =
+               LogIn.run(%{email: ctx.plain_user.email, password: ctx.plain_user.password})
     end
 
     test "only an admin of the network, and only for one of its members", ctx do

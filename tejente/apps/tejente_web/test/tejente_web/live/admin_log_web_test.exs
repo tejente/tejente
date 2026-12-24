@@ -161,14 +161,4 @@ defmodule TejenteWeb.AdminLogWebTest do
              {"member.removed", "ana", "luis"}
            ]
   end
-
-  test "ADM1 a reset by the instance admin, without a membership, names who was reset", ctx do
-    {conn, _} = log_in(build_conn(), ["instance_admin"])
-    {:ok, view, _} = live(conn, "/admin/networks/estudio/members/luis/reset")
-
-    assert [{"password.reset", "instance-admin", "luis"}] =
-             added(ctx, fn ->
-               view |> form("#reset-form", reset: %{agents: "false"}) |> render_submit()
-             end)
-  end
 end

@@ -34,7 +34,7 @@ Nothing is read from a `.env` file by itself: you load it into the shell.
    ```
 2. **Environment**: `cp .env.example .env`, fill the REQUIRED values (`DATABASE_URL`, `SECRET_KEY_BASE`,
    `OPENROUTER_API_KEY`, `TEJENTE_VAULT_DIR`, `TEJENTE_VAULT_KEY`; the file says how to generate each) and, if invitations are
-   to be e-mailed, `RESEND_API_KEY`, `TEJENTE_MAIL_FROM` and `TEJENTE_PUBLIC_URL`. Then load it in the shell you will use:
+   to be e-mailed, `TEJENTE_MAIL_FROM`, `TEJENTE_PUBLIC_URL` and [one of the two providers](#mail). Then load it in the shell you will use:
    ```bash
    set -a; source .env; set +a
    ```
@@ -53,15 +53,97 @@ Nothing is read from a `.env` file by itself: you load it into the shell.
    belongs to a member, the application starts without giving the role and the log says so. (To promote an account that
    already registered and is in no network, without those variables, run against the running release:
    `bin/tejente rpc 'IO.inspect(TejenteWeb.Release.make_instance_admin("you@example.com"))'`.)
-5. **The first network, from the web**: signing in with that account opens `/setup`, which checks the installation,
-   creates the network and names its administrator, who then invites people and connects an agent. More networks are
-   created in `/admin/networks`: under "Add a member" add the first administrator (their everyday e-mail, a name in the
-   network, roles) with "Administers the network" ticked, not the account of step 4. There is no open registration: an
-   e-mail without an account gets an invitation. Later the network's admin invites people from "Administrar" →
-   "Miembros".
-   From then on `/networks` lists it and its admin manages areas and members from the "Administrar" menu.
+5. **The first network, from the web**: signing in with that account opens `/setup`, which checks the installation
+   (with mail configured it sends a test mail to that account), creates the network and names its administrator. With
+   mail configured, naming yourself asks for a code sent to that e-mail before the account is created. More networks are created in `/admin/networks`. From then on
+   `/networks` lists a network to its members, and its admin manages areas and members from the "Administrar" menu.
    Each member creates their API keys inside the network (network menu → "Claves de API"); a key only
    works in that network. Keys created before network scoping have no network: revoke and recreate them.
+
+## How a network gets its people
+
+**The instance account creates networks and invites only the first administrator of each one.** It does not add
+members, create accounts for them or reset their passwords.
+
+- **First administrator.** In `/admin/networks`, a network without one offers «Name its administrator» (name and
+  e-mail; not the instance account, nor any account with a platform role). They get an invitation, also when the
+  e-mail already has an account. With mail configured it is e-mailed and the instance never sees the link; if
+  sending fails, withdraw the invitation and make another. Without mail the link is shown once, to be passed on.
+  While the network has no administrator, the invitation can be withdrawn and another made.
+- **Everybody else** is invited by the network's admin ("Administrar" → "Miembros"), who may make them
+  administrators too, or create an account with a temporary password.
+
+### A lost password
+
+- **With mail of the instance:** «Forgot it?» on the sign-in page sends a link to choose a new one. It works for
+  everybody.
+- **Without it, with the mail of a network:** «Forgot it?» and sign-in with a code work for the people who belong
+  to that network and to no other. Whoever belongs to several networks, or is the account of the instance, gets
+  nothing until the instance has mail.
+- **With no mail anywhere:** a network's admin resets, from the members screen, a member who belongs to no other network.
+  Nobody else can: for an administrator, or a person in several networks, configure the instance's mail first.
+- **To configure the mail** of an installation that has none, see [Mail](#mail).
+
+### Mail
+
+The instance sends its mail (invitations, recovery of passwords, the PIN of Claude and ChatGPT, notices) through
+**Resend** or through **your own SMTP server**, never both; without either, invitations show a link to copy. Both need
+`TEJENTE_MAIL_FROM` (`red@example.com` or `Tejente <red@example.com>`) and `TEJENTE_PUBLIC_URL`. A start with a
+missing or invalid variable stops and names it.
+
+- **Resend:** `RESEND_API_KEY`, and a sender of a domain verified in Resend.
+- **SMTP:** `TEJENTE_SMTP_HOST`, `TEJENTE_SMTP_PORT` (587 by default), and `TEJENTE_SMTP_USERNAME` with
+  `TEJENTE_SMTP_PASSWORD` (both, or neither for a relay that authorizes by address). The connection is always
+  encrypted: TLS from the start on port 465 and STARTTLS on the others (`TEJENTE_SMTP_TLS`, `tls` or `starttls`,
+  overrides it). The certificate must be valid for the name in `TEJENTE_SMTP_HOST` (certificates signed by oneself
+  are not taken, and an IP address rarely matches one). A server without STARTTLS gets nothing sent, not even the
+  password. A delivery has 15 seconds; there is no queue nor retry, and accepted by the server does not mean
+  received.
+- **Microsoft 365** turns SMTP with user and password off by default since the end of December 2026. An
+  administrator of the tenant can turn it on again for the mailbox that sends; Microsoft will announce when it is
+  removed for good in the second half of 2027
+  ([its timeline](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835)).
+  Sending with OAuth is not supported.
+- **Gmail and Google Workspace** usually need an [app password](https://support.google.com/a/answer/176600):
+  `TEJENTE_SMTP_HOST=smtp.gmail.com`, port 587, the address as user.
+
+On a server installed with `install.sh`, set each variable with `sudo tejente config set NAME` (a password is asked
+without showing it) and apply with `sudo tejente restart`. **To change from one provider to the other**, clear every
+variable of the one you leave first (`config set` refuses the two at once), then set the new one:
+
+```bash
+sudo tejente config set RESEND_API_KEY --clear      # from Resend
+sudo tejente config set TEJENTE_SMTP_HOST
+sudo tejente config set TEJENTE_SMTP_USERNAME
+sudo tejente config set TEJENTE_SMTP_PASSWORD
+sudo tejente restart
+```
+
+From SMTP to Resend, clear `TEJENTE_SMTP_HOST`, `TEJENTE_SMTP_USERNAME`, `TEJENTE_SMTP_PASSWORD` and, if set,
+`TEJENTE_SMTP_PORT` and `TEJENTE_SMTP_TLS`, then set `RESEND_API_KEY`. `TEJENTE_MAIL_FROM` stays.
+
+**Seeing whether it works.** The instance account signs in to the menu of the instance (`/admin`). Under
+**Settings > E-mail** it sees the provider, the sender and, over SMTP, the server and port (of the key, the user
+and the password only that they are set), sends a test to its own address (at most 5 an hour) and copies the
+commands above. Nothing is changed from that screen.
+
+**The mail of a network.** The administrator of a network may configure its own Resend or SMTP under **Settings >
+E-mail** of the network; its invitations, notices and PINs of secrets then go out through it, and through the one of
+the instance if it fails. What lets a person into their account (recovery link, sign-in code, PIN of Claude and
+ChatGPT, password notice) goes through it only for those who belong to that network and to no other; for anybody
+else only through the mail of the instance. Claude and ChatGPT also need the network in `TEJENTE_OAUTH_NETWORKS`.
+Only public servers on the ports 465, 587 or 2525 are taken, unless the server sets
+`TEJENTE_MAIL_ALLOW_PRIVATE=true`. Passwords and keys are stored encrypted with a key derived from
+`SECRET_KEY_BASE`: **changing it makes them unreadable** and each network has to write its own again. Whoever runs a
+mail server can read what goes through it, the links of the invitations included.
+
+### Four limits
+
+- Without mail, whoever sees the link of the first administrator could join with it.
+- Whoever runs the mail server of a network can enter the accounts that belong only to that network.
+- Whoever controls the server or the database can always do more than the app.
+- A network whose only administrator also loses their mailbox is not recovered from the app: **have two
+  administrators**.
 
 ## Languages
 
@@ -96,7 +178,8 @@ Then it asks:
   manages networks and never enters them. So **do not use your everyday e-mail**, which you will use inside your
   network.
 - **OpenRouter API key.**
-- **Resend** (optional): a key and a sender of a domain verified there, to e-mail invitations. With mail, the
+- **Mail** (optional): `resend`, `smtp` or `none`. For Resend, a key and a sender of a domain verified there; for
+  SMTP, the server, its port, the user and password if it asks for them, and the sender ([Mail](#mail)). With mail, the
   installer also sets `TEJENTE_OAUTH_NETWORKS=*`, which lets Claude and ChatGPT connect to every network (they need
   a PIN sent by e-mail). Setting both later with `tejente config set` does the same, unless you have set
   `TEJENTE_OAUTH_NETWORKS` yourself: its line in `.env`, even empty, is kept.
@@ -106,7 +189,10 @@ everything, waits until it is healthy and prints the address. **Copy `TEJENTE_VA
 (`sudo grep '^TEJENTE_VAULT_KEY=' /opt/tejente/.env`): without it the stored documents cannot be read.
 
 Sign in at `https://your-domain/log-in` with the administrator account. That opens the onboarding, which checks
-the installation, creates the first network and names its administrator with **their everyday e-mail**.
+the installation, creates the first network and names its administrator with **their everyday e-mail**. With mail
+configured, the check sends a test mail to the administrator account (look at its inbox), and "Me, with another
+account" first confirms your e-mail with a code. Without it the e-mail is not confirmed: check it, since it is what
+recovers the password.
 
 Running the installer or `tejente install` again never overwrites `.env`, and asks for no memory, disk or ports
 of a server that is already installed. The installer does not update an installation:
@@ -151,7 +237,7 @@ Run it with `sudo`:
 `config set` refuses to change `TEJENTE_VAULT_KEY`, `TEJENTE_EMBEDDING_MODEL`, `TEJENTE_EMBEDDING_DIMENSIONS`,
 `SECRET_KEY_BASE`, `EVENT_SECRET_KEY` and `POSTGRES_PASSWORD`: the stored data depends on the values of the first
 start. It also refuses `COMPOSE_*` variables, which would point Compose at other volumes. To turn mail off, clear
-both `RESEND_API_KEY` and `TEJENTE_MAIL_FROM`.
+`TEJENTE_MAIL_FROM` and every variable of the provider (`RESEND_API_KEY`, or the `TEJENTE_SMTP_*` that are set).
 
 Changing `TEJENTE_VAULT_BACKEND`, `TEJENTE_S3_BUCKET` or `TEJENTE_S3_PREFIX` **does not move the stored files**.
 On a server that holds documents, follow [Moving a disk vault to S3](docs/FILE_UPLOADS.md#moving-a-disk-vault-to-s3)
@@ -168,7 +254,8 @@ delete **both** lines (the application refuses to start with only one).
 
 `--unattended` asks nothing and answers yes to every change, including installing Docker. It reads
 `TEJENTE_PUBLIC_URL`, `TEJENTE_ADMIN_EMAIL`, `TEJENTE_ADMIN_PASSWORD` and `OPENROUTER_API_KEY` (required), and
-`RESEND_API_KEY`, `TEJENTE_MAIL_FROM`, `TEJENTE_OAUTH_NETWORKS`, `TEJENTE_EMBEDDING_MODEL`,
+`TEJENTE_MAIL_FROM` with `RESEND_API_KEY` or the `TEJENTE_SMTP_*` variables (not both providers),
+`TEJENTE_OAUTH_NETWORKS`, `TEJENTE_EMBEDDING_MODEL`,
 `TEJENTE_EMBEDDING_DIMENSIONS`, `TEJENTE_IMAGE` and `TEJENTE_TAG` (optional). Export them in a root shell, without
 writing secrets on a command line, and run `sh install.sh --unattended`.
 
@@ -176,6 +263,8 @@ writing secrets on a command line, and run `sh install.sh --unattended`.
 
 - **Data:** the volumes `pgdata` (database), `vault` (encrypted originals) and `caddy_data` (certificates) of the
   project `tejente-prod`. `docker compose down` keeps them; `docker compose down -v` deletes them.
+- **Stopping:** the application is given 45 seconds (`stop_grace_period`) so that a recovery link, code or PIN
+  being sent when it stops or updates still goes out. Keep at least that in a deployment of your own.
 - **Without the installer:** `deploy/` has `docker-compose.yml` (application, PostgreSQL with pgvector and Caddy),
   `Caddyfile` and `.env.example`. Copy `.env.example` to `.env`, `chmod 600 .env`, fill it in (the file says how to
   generate each value) and run `docker compose up -d --wait`. In a checkout set `TEJENTE_TAG`, or build the image:

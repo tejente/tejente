@@ -150,13 +150,15 @@ defmodule TejenteWeb.Onboarding do
 
   @doc """
   Step 3 (ON14): who will administer the network, with the form of each way. The choice only shows its form
-  (CSS), so it works on the page of the LiveView and on the one of a refused request alike.
+  (CSS), so it works on the page of the LiveView and on the one of a refused request alike. With
+  `confirm_email` (mail configured, ON37) "Me" asks for the e-mail alone, to send it a code.
   """
   attr :network, :map, required: true
   attr :who, :string, default: "me", values: ["me", "other"]
   attr :values, :map, default: %{}
   attr :errors, :map, default: %{}
   attr :notice, :string, default: nil
+  attr :confirm_email, :boolean, required: true
 
   def administrator(assigns) do
     ~H"""
@@ -190,71 +192,47 @@ defmodule TejenteWeb.Onboarding do
         </label>
       </fieldset>
 
-      <.who_form id="setup-own" who="me">
+      <.who_form
+        id="setup-own"
+        who="me"
+        action={if @confirm_email, do: ~p"/setup/administrator/code", else: ~p"/setup/administrator"}
+      >
         <% mine = if @who == "me", do: {@values, @errors}, else: {%{}, %{}} %>
         <% {values, errors} = mine %>
-        <Cajetin.field
-          id="own-name"
-          name="admin[name]"
-          label={gettext("Your name")}
-          value={values["name"]}
-          error={errors[:name]}
-          autocomplete="name"
-          maxlength="60"
-          required
-        />
-        <Cajetin.field
-          id="own-email"
-          name="admin[email]"
-          type="email"
-          label={gettext("Your work e-mail")}
-          value={values["email"]}
-          error={errors[:email]}
-          autocomplete="off"
-          required
-        />
+        <.own_name :if={!@confirm_email} values={values} errors={errors} />
         <div>
           <Cajetin.field
-            id="own-password"
-            name="admin[password]"
-            type="password"
-            label={gettext("Password")}
-            placeholder={gettext("Choose a password")}
-            error={errors[:password]}
-            autocomplete="new-password"
-            describedby="own-password-hint"
+            id="own-email"
+            name="admin[email]"
+            type="email"
+            label={gettext("Your work e-mail")}
+            value={values["email"]}
+            error={errors[:email]}
+            autocomplete="off"
+            describedby={if @confirm_email, do: "own-email-hint", else: "email-not-confirmed"}
             required
           />
-          <p id="own-password-hint" class="cj-hint cj-muted">{gettext("12 characters or more.")}</p>
+          <p :if={@confirm_email} id="own-email-hint" class="cj-hint cj-muted">
+            {gettext(
+              "We send it a code, to check that you read it: it is what recovers the password."
+            )}
+          </p>
+          <p :if={!@confirm_email} id="email-not-confirmed" class="cj-hint cj-muted">
+            {gettext(
+              "Without mail the e-mail is not confirmed, and it is what recovers the password: check it."
+            )}
+          </p>
         </div>
-        <div>
-          <label class="cj-terms">
-            <input
-              id="own-terms"
-              type="checkbox"
-              name="admin[terms]"
-              value="true"
-              aria-invalid={errors[:terms] && "true"}
-              aria-describedby={errors[:terms] && "own-terms-error"}
-              required
-            />
-            <.terms_sentence />
-          </label>
-          <div :if={errors[:terms]} id="own-terms-error" class="cj-notice cj-error" role="alert">
-            ! {errors[:terms]}
+        <%= if @confirm_email do %>
+          <div class="cj-actions">
+            <Cajetin.button type="submit">{gettext("Send me a code")}</Cajetin.button>
           </div>
-        </div>
-        <div class="cj-actions">
-          <Cajetin.button type="submit">
-            {gettext("Create the account and enter the network")}
-          </Cajetin.button>
-        </div>
-        <p class="cj-small">
-          {gettext("The instance session will be closed and you will enter with the new account.")}
-        </p>
+        <% else %>
+          <.own_account errors={errors} />
+        <% end %>
       </.who_form>
 
-      <.who_form id="setup-other" who="other">
+      <.who_form id="setup-other" who="other" action={~p"/setup/administrator"}>
         <% theirs = if @who == "other", do: {@values, @errors}, else: {%{}, %{}} %>
         <% {values, errors} = theirs %>
         <Cajetin.field
@@ -285,6 +263,162 @@ defmodule TejenteWeb.Onboarding do
     """
   end
 
+  @doc """
+  ON37: the page of the code. The e-mail is fixed; the code, the name, the password and the terms are sent
+  together, so no password is kept between two requests. `sent` is false when the mail could not be sent.
+  """
+  attr :address, :string, required: true
+  attr :request_id, :string, required: true
+  attr :sent, :boolean, default: true
+  attr :values, :map, default: %{}
+  attr :errors, :map, default: %{}
+  attr :notice, :string, default: nil
+
+  def confirm_email(assigns) do
+    ~H"""
+    <div>
+      <h1 class="cj-page-title">{gettext("Confirm your e-mail")}</h1>
+      <p :if={@sent} class="cj-page-intro">
+        {gettext("We have sent a six-digit code to %{email}. It works once, for 10 minutes.",
+          email: @address
+        )}
+      </p>
+    </div>
+    <Cajetin.notice :if={!@sent} kind={:error}>
+      ! {gettext("The code could not be sent to %{email}.", email: @address)}
+    </Cajetin.notice>
+    <Cajetin.notice :if={@notice} kind={:error}>! {@notice}</Cajetin.notice>
+    <form
+      id="setup-confirm"
+      class="cj-onboarding-form"
+      action={~p"/setup/administrator"}
+      method="post"
+      data-submit-once
+    >
+      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+      <input type="hidden" name="who" value="me" />
+      <input type="hidden" name="admin[email]" value={@address} />
+      <input type="hidden" name="admin[request_id]" value={@request_id} />
+      <input type="hidden" name="admin[sent]" value={to_string(@sent)} />
+      <Cajetin.field
+        id="own-code"
+        name="admin[code]"
+        label={gettext("Code")}
+        error={@errors[:code]}
+        inputmode="numeric"
+        autocomplete="one-time-code"
+        maxlength="6"
+        required
+      />
+      <.own_name values={@values} errors={@errors} />
+      <.own_account errors={@errors} />
+    </form>
+    <form
+      id="setup-another-code"
+      action={~p"/setup/administrator/code"}
+      method="post"
+      data-submit-once
+    >
+      <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+      <input type="hidden" name="who" value="me" />
+      <input type="hidden" name="admin[email]" value={@address} />
+      <input type="hidden" name="admin[request_id]" value={@request_id} />
+      <input type="hidden" name="admin[sent]" value={to_string(@sent)} />
+      <div class="cj-actions">
+        <Cajetin.button type="submit" quiet>{gettext("Send another code")}</Cajetin.button>
+        <.link id="setup-change-email" href={~p"/setup"}>{gettext("Change the e-mail")}</.link>
+      </div>
+    </form>
+    <div class="cj-small">
+      <p>
+        {gettext(
+          "If no code arrives, correct the mail on the server, or remove its configuration and restart Tejente; nothing is lost:"
+        )}
+      </p>
+      <p>{one_at_a_time()}</p>
+      <code :for={command <- mail_off_commands()} class="cj-check-command">{command}</code>
+    </div>
+    """
+  end
+
+  @doc "What goes with several commands of the server: they are not to be pasted as one block."
+  @spec one_at_a_time() :: String.t()
+  def one_at_a_time,
+    do:
+      gettext(
+        "Run them one at a time: config set asks for the value, and a command pasted meanwhile would be stored as that value."
+      )
+
+  defp mail_off_commands do
+    Enum.map(TejenteWeb.Mail.variables(), &"sudo tejente config set #{&1} --clear") ++
+      ["sudo tejente restart"]
+  end
+
+  attr :values, :map, required: true
+  attr :errors, :map, required: true
+
+  defp own_name(assigns) do
+    ~H"""
+    <Cajetin.field
+      id="own-name"
+      name="admin[name]"
+      label={gettext("Your name")}
+      value={@values["name"]}
+      error={@errors[:name]}
+      autocomplete="name"
+      maxlength="60"
+      required
+    />
+    """
+  end
+
+  # what creates the account, on the page that is sent last
+  attr :errors, :map, required: true
+
+  defp own_account(assigns) do
+    ~H"""
+    <div>
+      <Cajetin.field
+        id="own-password"
+        name="admin[password]"
+        type="password"
+        label={gettext("Password")}
+        placeholder={gettext("Choose a password")}
+        error={@errors[:password]}
+        autocomplete="new-password"
+        describedby="own-password-hint"
+        required
+      />
+      <p id="own-password-hint" class="cj-hint cj-muted">{gettext("12 characters or more.")}</p>
+    </div>
+    <div>
+      <label class="cj-terms">
+        <input
+          id="own-terms"
+          type="checkbox"
+          name="admin[terms]"
+          value="true"
+          aria-invalid={@errors[:terms] && "true"}
+          aria-describedby={@errors[:terms] && "own-terms-error"}
+          required
+        />
+        <.terms_sentence />
+      </label>
+      <div :if={@errors[:terms]} id="own-terms-error" class="cj-notice cj-error" role="alert">
+        ! {@errors[:terms]}
+      </div>
+    </div>
+    <div class="cj-actions">
+      <Cajetin.button type="submit">
+        {gettext("Create the account and enter the network")}
+      </Cajetin.button>
+    </div>
+    <p class="cj-small">
+      {gettext("The instance session will be closed and you will enter with the new account.")}
+    </p>
+    """
+  end
+
   # one line per part, and `phx-no-format`: a space added around a link would be shown before the full stop
   defp terms_sentence(assigns) do
     ~H"""
@@ -302,6 +436,7 @@ defmodule TejenteWeb.Onboarding do
 
   attr :id, :string, required: true
   attr :who, :string, required: true
+  attr :action, :string, required: true
   slot :inner_block, required: true
 
   defp who_form(assigns) do
@@ -309,7 +444,7 @@ defmodule TejenteWeb.Onboarding do
     <form
       id={@id}
       class="cj-who-form"
-      action={~p"/setup/administrator"}
+      action={@action}
       method="post"
       data-submit-once
     >
@@ -328,6 +463,7 @@ defmodule TejenteWeb.Onboarding do
   attr :name, :string, required: true
   attr :status, :atom, required: true, values: [:ok, :warning, :blocked, :checking]
   attr :commands, :list, default: []
+  attr :ways, :list, default: [], doc: "alternative ways, each `%{id:, title:, commands:}`"
   slot :inner_block, required: true
 
   def check_row(assigns) do
@@ -339,12 +475,20 @@ defmodule TejenteWeb.Onboarding do
       <div class="cj-check-body">
         <strong>{@name}</strong>
         <span class="cj-muted">{render_slot(@inner_block)}</span>
+        <span :if={several?(@commands, @ways)} class="cj-small">{one_at_a_time()}</span>
         <code :for={command <- @commands} class="cj-check-command">{command}</code>
+        <div :for={way <- @ways} id={"#{@id}-#{way.id}"} class="cj-check-way">
+          <strong>{way.title}</strong>
+          <code :for={command <- way.commands} class="cj-check-command">{command}</code>
+        </div>
       </div>
       <span class={["cj-mark px-2 py-0.5 text-xs", @kind]}>{@symbol} {@word}</span>
     </li>
     """
   end
+
+  defp several?(commands, ways),
+    do: Enum.any?([commands | Enum.map(ways, & &1.commands)], &match?([_, _ | _], &1))
 
   defp steps,
     do: [

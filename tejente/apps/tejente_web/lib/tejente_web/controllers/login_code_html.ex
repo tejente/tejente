@@ -60,6 +60,9 @@ defmodule TejenteWeb.LoginCodeHTML do
               )
             )}
           </p>
+          <p class="cj-muted">
+            {gettext("If you do not receive it, ask who administers your network.")}
+          </p>
           <form id="code-verify-form" action={~p"/log-in/code/verify"} method="post" class="cj-stack">
             <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
             <input type="hidden" name="request_id" value={@request_id} />

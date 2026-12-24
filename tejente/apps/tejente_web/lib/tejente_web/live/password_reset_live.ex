@@ -3,8 +3,8 @@ defmodule TejenteWeb.PasswordResetLive do
   AUTH15 (mock-up `RestablecerClave`): an admin resets the password of a member who lost it. It gives a new
   temporary password, shown once, closes their sessions and, only if asked, disconnects their agents. A
   network admin can reset only a person who belongs to no other network: the screen says so before offering
-  anything, and `accounts` refuses it again. It serves the network's admin
-  (`/n/:network/members/:actor/reset`) and the instance admin (`/admin/networks/:network/members/:actor/reset`).
+  anything, and `accounts` refuses it again (`/n/:network/members/:actor/reset`; AUTH22: not the instance
+  account).
   """
   use TejenteWeb, :live_view
 
@@ -13,7 +13,6 @@ defmodule TejenteWeb.PasswordResetLive do
 
   @impl true
   def mount(%{"network" => network, "actor" => actor_id}, _session, socket) do
-    instance = !Map.has_key?(socket.assigns, :member)
     actor = socket.assigns.current_actor
 
     socket =
@@ -21,7 +20,6 @@ defmodule TejenteWeb.PasswordResetLive do
         page_title: gettext("Reset the password"),
         network: network,
         actor_id: actor_id,
-        instance: instance,
         error: nil,
         result: nil
       )
@@ -35,7 +33,7 @@ defmodule TejenteWeb.PasswordResetLive do
     end
   end
 
-  # What the admin of the network knows about the person; the instance admin sees only the name.
+  # What the admin of the network knows about the person.
   defp person(actor, network, actor_id) do
     input = %{actor: actor, network: network}
 
@@ -85,7 +83,7 @@ defmodule TejenteWeb.PasswordResetLive do
          assign(socket,
            error:
              gettext(
-               "Only whoever administers the instance can reset this person's password: the account has a role on the instance."
+               "You cannot reset this password: the account has a role on the instance. Its owner recovers it by e-mail, with “Forgot it?” on the sign-in page."
              )
          )}
 
@@ -97,14 +95,14 @@ defmodule TejenteWeb.PasswordResetLive do
   defp other_networks,
     do:
       gettext(
-        "Only whoever administers the instance can reset this person's password: they are also in other networks."
+        "You cannot reset this password: they are also in other networks. They recover it by e-mail, with “Forgot it?” on the sign-in page; without mail configured, it has to be configured first."
       )
 
   @impl true
   def render(assigns) do
     ~H"""
-    <AccountsAdminHTML.shell flash={@flash} assigns={assigns} instance={@instance}>
-      <.link navigate={back(@instance, @network)}>{gettext("← Administer · Members")}</.link>
+    <Layouts.net flash={@flash} active={:admin} {TejenteWeb.NetScope.net_assigns(assigns)}>
+      <.link navigate={back(@network)}>{gettext("← Administer · Members")}</.link>
 
       <div :if={!@preview} id="not-found">
         <Cajetin.page_header title={gettext("You cannot find that person")} />
@@ -137,9 +135,7 @@ defmodule TejenteWeb.PasswordResetLive do
           </div>
 
           <Cajetin.notice :if={!@preview.can_reset} kind={:warn}>
-            ○ {gettext(
-              "Only whoever administers the instance can reset this person's password: they are also in other networks."
-            )}
+            ○ {other_networks()}
           </Cajetin.notice>
 
           <.form
@@ -170,7 +166,7 @@ defmodule TejenteWeb.PasswordResetLive do
             </label>
             <div class="cj-row">
               <Cajetin.button type="submit">{gettext("Reset")}</Cajetin.button>
-              <.link navigate={back(@instance, @network)}>{gettext("Cancel")}</.link>
+              <.link navigate={back(@network)}>{gettext("Cancel")}</.link>
             </div>
           </.form>
 
@@ -181,7 +177,7 @@ defmodule TejenteWeb.PasswordResetLive do
                 else: gettext("Password reset and sessions closed. Their agents stay connected.")}
             </Cajetin.notice>
             <AccountsAdminHTML.handover message={@result.message} password={@result.password} />
-            <.link navigate={back(@instance, @network)}>{gettext("Back to Members")}</.link>
+            <.link navigate={back(@network)}>{gettext("Back to Members")}</.link>
           </div>
         </section>
         <p class="cj-small">
@@ -190,10 +186,9 @@ defmodule TejenteWeb.PasswordResetLive do
           )}
         </p>
       </div>
-    </AccountsAdminHTML.shell>
+    </Layouts.net>
     """
   end
 
-  defp back(true, network), do: "/admin/networks/#{network}/members"
-  defp back(false, network), do: "/n/#{network}/admin?tab=members"
+  defp back(network), do: "/n/#{network}/admin?tab=members"
 end

@@ -17,7 +17,7 @@ defmodule TejenteWeb.PasswordRecoveryController do
   }
 
   alias TejenteWeb.{Auth, Mail}
-  alias TejenteWeb.Mail.RecoveryMail
+  alias TejenteWeb.Mail.{AccountMail, RecoveryMail}
 
   plug :private_page when action in [:edit, :update]
 
@@ -90,21 +90,22 @@ defmodule TejenteWeb.PasswordRecoveryController do
     end
   end
 
-  # ML2: after the use case returned, never inside a transaction, and out of the request so the time of the
-  # answer does not tell whether the account exists. The link is not logged.
+  # ML2, ML9: after the use case returned, never inside a transaction, and out of the request, with the choice
+  # of the mail (ML8), so the time of the answer does not tell whether the account exists. Not logged.
   defp send_link(nil), do: :ok
 
   defp send_link(%{to: to, token: token, expires_at: expires_at}) do
     link = Mail.public_url() <> "/password/reset?token=" <> token
+    locale = Gettext.get_locale(TejenteWeb.Gettext)
 
-    Mail.deliver_later(
+    AccountMail.deliver_later(fn ->
       RecoveryMail.build(%{
         to: to,
         link: link,
         expires_at: expires_at,
-        locale: Mail.recipient_locale(to)
+        locale: Mail.recipient_locale(to, locale)
       })
-    )
+    end)
   end
 
   defp private_page(conn, _opts) do

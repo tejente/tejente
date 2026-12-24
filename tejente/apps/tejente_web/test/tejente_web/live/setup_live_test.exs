@@ -145,8 +145,16 @@ defmodule TejenteWeb.SetupLiveTest do
 
       # also when the event is sent by hand
       render_click(view, "continue")
-      refute_redirected(view, "/admin/networks")
+      refute_redirected(view, "/admin")
     end
+  end
+
+  test "ON6 a row with several commands says to run them one at a time", %{conn: conn} do
+    put_mail(adapter: TejenteWeb.Mail.None)
+    view = setup_page(conn, database: :pending_migrations)
+
+    assert row(view, "mail") =~ "de una en una"
+    refute row(view, "database") =~ "de una en una"
   end
 
   test "ON6 the disk vault says what can be wrong and names its variable, with no command for it",
@@ -229,7 +237,7 @@ defmodule TejenteWeb.SetupLiveTest do
     assert render(view) =~ "No se ha podido comprobar el sistema"
     assert disabled?(view)
     render_click(view, "continue")
-    refute_redirected(view, "/admin/networks")
+    refute_redirected(view, "/admin")
 
     SetupFakes.set([])
     view |> element("#setup-recheck") |> render_click()
@@ -270,13 +278,22 @@ defmodule TejenteWeb.SetupLiveTest do
 
   test "ON6 the mail warning names every variable a start would ask for", %{conn: conn} do
     put_mail(adapter: TejenteWeb.Mail.None)
-    row = conn |> setup_page() |> row("mail")
+    view = setup_page(conn)
+    both = ~w(TEJENTE_MAIL_FROM TEJENTE_PUBLIC_URL)
 
-    for name <- ~w(TEJENTE_MAIL_FROM TEJENTE_PUBLIC_URL RESEND_API_KEY) do
-      assert row =~ "sudo tejente config set #{name}"
+    # one block of commands for each way, never both in one sequence
+    for {way, title, own, other} <- [
+          {"resend", "Con Resend", "RESEND_API_KEY", "TEJENTE_SMTP_HOST"},
+          {"smtp", "Con tu propio servidor SMTP", "TEJENTE_SMTP_HOST", "RESEND_API_KEY"}
+        ] do
+      block = view |> element("#check-mail-#{way}") |> render()
+      assert block =~ title
+
+      for name <- [own | both], do: assert(block =~ "sudo tejente config set #{name}")
+
+      refute block =~ other
+      assert Enum.count(Regex.scan(~r/sudo tejente restart/, block)) == 1
     end
-
-    assert Enum.count(Regex.scan(~r/sudo tejente restart/, row)) == 1
 
     put_mail(
       adapter: TejenteWeb.Mail.None,
@@ -324,7 +341,7 @@ defmodule TejenteWeb.SetupLiveTest do
     assert status(view, "url") == "ok"
     assert row(view, "url") =~ "https://tejente.example.com, con conexión segura."
     assert status(view, "mail") == "ok"
-    assert row(view, "mail") =~ "Configurado."
+    assert row(view, "mail") =~ "Se ha enviado un correo de prueba a"
   end
 
   test "ON7 Check again repeats the checks, and Continue leads to the first network", %{
@@ -349,7 +366,7 @@ defmodule TejenteWeb.SetupLiveTest do
 
     view |> element("#setup-recheck") |> render_click()
     assert_redirect(view, "/setup")
-    assert {:error, {:live_redirect, %{to: "/admin/networks"}}} = live(conn, "/setup")
+    assert {:error, {:live_redirect, %{to: "/admin"}}} = live(conn, "/setup")
   end
 
   test "ON8 neither the page nor the log holds the key", %{conn: conn} do
