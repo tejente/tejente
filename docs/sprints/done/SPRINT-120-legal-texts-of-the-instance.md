@@ -170,7 +170,7 @@ This policy may change. The text in force is always on this page.
 - [x] HTML and `javascript:` links in a text, in the name or in the contact are shown as text — test.
 - [x] Registration cannot be opened before the first publication, and can after it, with mail — the tests of OR2, amended.
 - [ ] `git grep -n "LEGAL_DIR"` finds nothing outside `docs/` and the finished sprints, and `deploy/tejente_test.sh` passes — output in the PR.
-- [ ] The PR has captures of the page, of a public text published and not published, and of the sign-in page, on a wide and on a narrow screen — read in the PR.
+- [x] The PR has captures of the page, of a public text published and not published, and of the sign-in page, on a wide and on a narrow screen — read in the PR.
 
 ## Verificación
 

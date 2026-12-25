@@ -2,7 +2,7 @@
 id: SPRINT-121
 title: Each account keeps which legal texts it accepted and is told when they change
 slug: acceptance-of-the-legal-texts
-status: running
+status: done
 priority: 59
 created_at: 2026-12-25
 depends_on: [SPRINT-120]
@@ -86,7 +86,7 @@ Requested by Ricardo on 2026-12-24. Case `case_f05e434d-d65a-4fb0-a4b6-20417c24b
 - [x] The page of the instance shows the totals and no name or e-mail of a member — LiveView test.
 - [x] The tests of OR7 stay green: the page does not say whether an e-mail has an account.
 - [x] `mcp/no_leak_test.exs` passes with no change in the tools — output in the PR.
-- [ ] The PR has captures of the notice on a wide and on a narrow screen, of `/settings` and of the totals — read in the PR.
+- [x] The PR has captures of the notice on a wide and on a narrow screen, of `/settings` and of the totals — read in the PR.
 
 ## Verificación
 
@@ -149,3 +149,10 @@ scripts/verify.sh
   `Layouts.net`); the forms carry a mark `number:language:hash` and the notice the number and the language; with the
   default text in force an acceptance is one per hash; the totals count every account without an instance role,
   whether or not it ever signed in or belongs to a network.
+- Review (2026-12-25): one blocker, fixed with its test: a return address with `/%09` made `POST /legal/accept` answer
+  500. The links of the notice are underlined and it is a named region. After it, the whole web suite in two
+  partitions: 1342/1348 and 884/884, the 6 failures and 2 invalidated modules only for lack of S3; accounts 249;
+  `no_leak_test` 8; static checks green.
+- Known limit: the welcome pages of a new network do not show the notice.
+- PR: one for SPRINT-120 and SPRINT-121, on `feat/legal-texts`. Not merged: Ricardo reviews the texts and the screens.
+- End: 2026-12-25T22:17:15+01:00
