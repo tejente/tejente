@@ -83,15 +83,15 @@ What was read when planning (nothing was compiled or run):
 
 ## Criterios de aceptación
 
-- [ ] `mix.lock` has `phantom_mcp` 0.10.0-rc.1 from Hex and no `:git` entry — `grep -c '{:git' mix.lock` prints 0.
-- [ ] `GET` to `/n/:network/mcp` with a valid key answers 405, with and without `mcp-protocol-version: 2025-06-18` — test in `transport_test.exs`.
-- [ ] An event read after it happened carries its own time by poll, stream and webhook — tests in `events_test.exs`.
-- [ ] `events/poll` with `maxAgeMs` leaves out an older event and answers `truncated: true` — test.
-- [ ] With more than 50 events waiting, the first poll answers `hasMore: true`, and following the cursor gives every event once and ends in `hasMore: false` — test.
-- [ ] `webhooks_two_servers_test.exs`, `events_test.exs`, `handoff_test.exs`, `custody_test.exs` and `work_tools_test.exs` pass, and no existing assertion is loosened — review of the diff.
-- [ ] The release image builds without `git` — the image job of CI.
-- [ ] `@tanstack/ai-mcp` lists the events, subscribes with a local callback, gets a signed event that its own check accepts, refreshes and unsubscribes, after which a new event does not arrive — commands, versions and output in the execution log.
-- [ ] The table of the comparison is in the pull request.
+- [x] `mix.lock` has `phantom_mcp` 0.10.0-rc.1 from Hex and no `:git` entry — `grep -c '{:git' mix.lock` prints 0. Evidence: `grep -c '{:git' mix.lock` prints 0; the entry is `{:hex, :phantom_mcp, "0.10.0-rc.1", ...}`.
+- [x] `GET` to `/n/:network/mcp` with a valid key answers 405, with and without `mcp-protocol-version: 2025-06-18` — test in `transport_test.exs`. Evidence: `transport_test.exs` MC3 (exactly 405) and MC32, seen red as a timeout first.
+- [x] An event read after it happened carries its own time by poll, stream and webhook — tests in `events_test.exs`. Evidence: `events_test.exs` MC33 (poll, stream, webhook), seen red with the time of the read.
+- [x] `events/poll` with `maxAgeMs` leaves out an older event and answers `truncated: true` — test. Evidence: `events_test.exs` MC33 `maxAgeMs`, seen red.
+- [x] With more than 50 events waiting, the first poll answers `hasMore: true`, and following the cursor gives every event once and ends in `hasMore: false` — test. Evidence: `events_test.exs` MC34 (55 events) and `list_events_test.exs` MC34, seen red.
+- [x] `webhooks_two_servers_test.exs`, `events_test.exs`, `handoff_test.exs`, `custody_test.exs` and `work_tools_test.exs` pass, and no existing assertion is loosened — review of the diff. Evidence: in the run of the MCP tests below (S3 tests excluded); the only existing assertion changed is MC3, from `in [405, 400]` to `== 405`.
+- [ ] The release image builds without `git` — the image job of CI. Pending on CI: `git` is out of `Dockerfile`, no image was built.
+- [x] `@tanstack/ai-mcp` lists the events, subscribes with a local callback, gets a signed event that its own check accepts, refreshes and unsubscribes, after which a new event does not arrive — commands, versions and output in the execution log. Evidence: "Real client run" below.
+- [x] The table of the comparison is in the pull request. Evidence: "Comparison with the Events extension" below; there is no pull request, so it is in this log.
 
 ## Verificación
 
@@ -119,15 +119,90 @@ By hand, with the development server on localhost and a test network created for
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Start: 2026-12-25T22:35:34+01:00
+- Branch: feat/sprint-122-to-126 (local, shared by the chain SPRINT-122 to SPRINT-126)
+- Worktree: tejente-SPRINT-122-126
+- Executor agent: sprint-executor
+- PR: none (local chain: nothing pushed; what the sprint asks to put in the pull request is below)
+- CI: pending, nothing was pushed
+- Review: pending
 - Merge (commit):
 - End:
 - Notes / blockers:
 - Start: 2026-12-25T22:35:34+01:00
 - Branch: sprint/sprint-122-phantom-mcp-0-10-and-events
+
+### What the new version broke (step 1)
+
+With only the dependency moved: `GET` opened an SSE stream and never ended, so `transport_test.exs` MC3 hung and the
+tests after it in that module timed out on the same HTTP connection. Nothing else in the MCP tests failed for the
+version; the other failures of that run were the S3 modules, as no S3 server exists here. Only `phantom_mcp` moved in
+`mix.lock`. The `deliveryStatus`, lease and subscription id of ADR-112 hold: `webhooks_two_servers_test.exs` passes.
+
+### Comparison with the Events extension
+
+Against SEP-3415 and `ext-events` (`specification/beta/events/events.mdx`, `schema/beta/schema.ts`), read on
+2026-12-25. "Complies" is from reading our code and the library's, plus the tests and the client run named below; no
+conformance suite was run.
+
+| Method | Complies | Does not, and whose it is |
+|---|---|---|
+| `events/list` | Name, description, delivery modes, `inputSchema`, `payloadSchema`, pagination | Ours, fixed: `knowledge.handoff` declared `claim` and `area` and rejects both (MC35). Ours, listed: `knowledge.custody` and `knowledge.work` declare `claim` and reject it alone; removing it would reject `area` plus `claim`, accepted today. "Exactly one of `claim` or `area`" is not in the schema |
+| `events/poll` | Fields, `Mcp-Name` check, error codes, `maxEvents`, `maxAgeMs`, `truncated`, `nextPollMs` | Ours, fixed: `timestamp` was the time of the read (MC33) and `hasMore` was always false (MC34). Ours, listed: a cursor that is not a number is `InvalidParams`, not a fresh cursor with `truncated` (MC7 asserts it) |
+| `events/stream` | `active` first, subscription id in `_meta`, heartbeat with cursor, `terminated` on lost access, event times (MC33) | Nothing found |
+| `events/subscribe` | Authenticated principal, `https` only (except where private callbacks are allowed), `whsec_` secret, verification before delivery and rate limit per host, SSRF check at delivery, TTL grant and `refreshBefore`, refresh keeps the cursor, `deliveryStatus`, Standard Webhooks headers, retries, `410`/`413` final | Library: `maxAgeMs` with a cursor answers `truncated: true` but still posts the older events when newer ones exist (seen with a throwaway test). Library: `delivery.mode` is not checked. Ours, listed: a revoked key keeps receiving (SPRINT-123); no limit of subscriptions per principal (`ResourceExhausted` is never answered); the grace of an old secret does not survive a move between servers (ADR-112) |
+| `events/unsubscribe` | Resolved by principal, URL, name and arguments, empty result, any server (MC27) | Library: an unknown subscription answers an empty result, not `NotFound` (seen with a throwaway test) |
+
+### Real client run
+
+`@tanstack/ai-mcp` 1.5.2 (with `@modelcontextprotocol/client` 2.6.0), Node 22.23.1, installed with
+`pnpm add --ignore-scripts` in a temporary folder outside the repository (the machine turns `npm` into `pnpm`).
+Development server: `PORT=4022 mix phx.server`, database `tejente_dev` on port 5436, a network and a member key made
+for the run by a throwaway `mix run` script. Client: `node run.mjs`, which subscribes with
+`createMCPClient({experimental_events: {store}})`, receives with `createMCPEventWebhook` on `127.0.0.1:4023` and makes
+the changes with `tools/call propose`. A 204 is the receiver of the library having verified the signature and accepted
+the event. No key nor secret was printed; the key file was deleted and the server stopped afterwards. Output:
+
+```text
+events/list: knowledge.change [poll,push,webhook], knowledge.custody [poll,push,webhook], knowledge.dispute [poll,push,webhook], knowledge.expiry [poll,push,webhook], knowledge.handoff [poll,push,webhook], knowledge.suspicion [poll,push,webhook], knowledge.work [poll,push,webhook]
+POST received: verification -> receiver answered 200
+events/subscribe: {"id":"sub_8fdfa4a1da186864","refreshBefore":"2026-12-25T22:11:09.962Z","cursor":"1","truncated":false}
+change made: HTTP 200, claim_3fc33f90-f058-4ee9-85ec-b00664d0b243, between 2026-12-25T22:01:09.982Z and 2026-12-25T22:01:10.078Z
+POST received: event -> receiver answered 204
+event accepted: {"eventId":"event_81d742c4-d4c9-4021-88a8-68c74230302d","name":"knowledge.change","timestamp":"2026-12-25T22:01:10.068Z","data":{"type":"ClaimPublished","claim":"claim_3fc33f90-f058-4ee9-85ec-b00664d0b243","summary":"ClaimPublished in projects","area":"projects"},"cursor":"1"}
+  same claim: true; timestamp within the change: true
+events/subscribe (refresh): {"id":"sub_8fdfa4a1da186864","refreshBefore":"2026-12-25T22:11:15.111Z","cursor":"2","truncated":false,"deliveryStatus":{"active":true,"lastDeliveryAt":"2026-12-25T22:01:14.995326Z","lastError":null}}
+change made: HTTP 200, claim_f1453599-1608-4416-92dd-ff49e2ada778, between 2026-12-25T22:01:15.114Z and 2026-12-25T22:01:15.189Z
+POST received: event -> receiver answered 204
+event accepted: {"eventId":"event_013f2fce-0f5f-44e9-8852-2063d9da0b55","name":"knowledge.change","timestamp":"2026-12-25T22:01:15.183Z","data":{"type":"ClaimPublished","claim":"claim_f1453599-1608-4416-92dd-ff49e2ada778","summary":"ClaimPublished in projects","area":"projects"},"cursor":"2"}
+  same claim: true; timestamp within the change: true
+events/unsubscribe: done
+change made: HTTP 200, claim_6380f77e-55f8-4023-91df-48865c64c8fe, between 2026-12-25T22:01:20.114Z and 2026-12-25T22:01:20.179Z
+POSTs in the 12 s after the third change: 0
+events accepted in all: 2; distinct eventId: 2; POSTs in all: 3
+```
+
+### Checks
+
+Local, with `TEJENTE_TEST_S3=off` (no S3 server here, so `scripts/verify.sh` was not run whole): see below.
+
+| Command (from `tejente/`) | Result |
+|---|---|
+| `mix format --check-formatted` (root and every app) | exit 0 |
+| `MIX_ENV=test mix compile --force --warnings-as-errors` | exit 0 |
+| `mix credo --strict` | found no issues |
+| `scripts/verify_boundaries.sh` | exit 0 |
+| `MIX_ENV=test mix ddd.check_migrations` | no issues |
+| `mix test apps/tejente_web/test/tejente_web/mcp apps/tejente_knowledge/test/tejente/knowledge/list_events_test.exs` | 928 passed, 13 excluded; 8 passed |
+| `mix test --stale` (all apps) | 0 failed: 23, 1, 1, 36, 249, 1, 2493, 285 and 2234 passed |
+
+No texts changed, so `gettext.check` was not run. No migration, so no rollback was run.
+
+Pending on CI: the release image builds without `git`, and the S3 tests.
+
+### Found and not changed
+
+- The Phoenix parameter filter does not cover `delivery.secret`, so a log at `debug` level (development) has the
+  signing secret of each `events/subscribe`; production logs at `info`. It predates this sprint.
+- With `hasMore` true the library reads the next page of a stream or webhook at once and posts every event of it
+  concurrently, so a long backlog now reaches a webhook as a burst instead of 50 events per read.
