@@ -3658,8 +3658,8 @@ the lock (an external call while locks are held).
 - **Status:** Accepted by the sprint SPRINT-103; the design is reviewed by a person in its pull request
 - **Context:** Every server started the delivery of every stored subscription (MC7), so each event was posted
   once per server, and `events/unsubscribe` or a new secret given on one server did not reach the process of
-  another, which wrote the old row back with its next cursor. `phantom_mcp` (ref `1de2b8c`) finds the process
-  of a subscription with `Group`, which only sees connected nodes; ours are not connected. Connecting them is
+  another, which wrote the old row back with its next cursor. `phantom_mcp` (then ref `1de2b8c`; 0.10.0-rc.1 since
+  ADR-123, which finds it the same way) finds the process of a subscription with `Group`, which only sees connected nodes; ours are not connected. Connecting them is
   not enough: a delivery that finds its key taken on another node deletes the row, because the library expects
   one store per node.
 
@@ -4128,3 +4128,33 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - The default text is not legal advice.
 - One more read for each page of a signed-in person: the number to accept, never the texts.
 - The previous version ignores the new table; accounts it creates get the notice later.
+
+## ADR-123: `phantom_mcp` 0.10.0-rc.1 from Hex, and `GET` on the MCP stays 405
+
+- **Date:** 2026-12-25
+- **Status:** Accepted (SPRINT-122)
+- **Context:** The server ran `phantom_mcp` from a git commit (ref `1de2b8c`), the only git dependency, because
+  the Events extension was not in 0.9.0. The extension is now published (SEP-3415) and 0.10.0-rc.1 is on Hex
+  with it.
+
+### Decision
+
+- **The version from Hex, exact** (`== 0.10.0-rc.1`), with no fork. A release candidate, because no final 0.10
+  has Events, and exact, because a release candidate may break its API. Moving to another version is a change
+  somebody makes, with the tests of two servers (ADR-112) and of the split validation (ADR-049).
+- **`GET` stays 405** (AUTH8, MC32). This version opens an SSE stream on every `GET`, where it used to answer 405
+  without a `pubsub`, and the router cannot turn that off. We send nothing on such a stream and it would hold a
+  connection per client, so `TejenteWeb.McpPlug` answers it, after the host and origin checks and
+  `TejenteWeb.Mcp.Router.connect/2`.
+
+### Consequences
+
+- The release image is built without `git`.
+- What else the version changes is left as it comes: a legacy batch from `2025-06-18` or `2025-11-25` gets 400,
+  `events` announces `listChanged: true` (our event types do not change at run time) and `subscriptions/listen`
+  works without a `pubsub`.
+- With `hasMore` true (MC34) the library reads the next page of a stream or a webhook at once, so a long backlog is
+  posted without waiting for the next read.
+- The library still differs from the extension in two places, listed with the comparison in SPRINT-122:
+  `events/unsubscribe` of an unknown subscription answers an empty result, and `maxAgeMs` on `events/subscribe`
+  does not keep older events from being posted.
