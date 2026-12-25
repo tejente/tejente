@@ -84,7 +84,25 @@ defmodule TejenteWeb.Mcp.TransportTest do
              rpc(port, t, acme, "tools/list", %{}, %{"origin" => "https://evil.example"})
 
     assert %{status: 400} = rpc(port, t, acme, "tools/list", %{}, %{"mcp-method" => "tools/call"})
-    assert get_raw(port, t, acme) in [405, 400]
+    assert get_raw(port, t, acme) == 405
+  end
+
+  test "MC32 GET is 405 with any protocol version, after the same authentication as a POST", %{
+    port: port,
+    token: t,
+    acme: acme
+  } do
+    for version <- ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"] do
+      assert get_raw(port, t, acme, %{"mcp-protocol-version" => version}) == 405
+    end
+
+    legacy = %{"mcp-protocol-version" => "2025-06-18"}
+    globex = create_network(unique("globex"))
+
+    assert get_raw(port, nil, acme, legacy) == 401
+    assert get_raw(port, "ak_nonsense", acme, legacy) == 401
+    assert get_raw(port, t, globex, legacy) == 403
+    assert get_raw(port, t, acme, %{"origin" => "https://evil.example"}) == 403
   end
 
   test "MC3 a body that is not JSON is a JSON-RPC parse error", %{
