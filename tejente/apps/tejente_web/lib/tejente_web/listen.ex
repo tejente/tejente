@@ -60,25 +60,50 @@ defmodule TejenteWeb.Listen do
   """
   # The actor of a token is an API key or an OAuth connection: the id is of one of them.
   def key(key_id, user_id, network) do
+    with :error <- api_key(key_id, user_id, network) do
+      case connected(key_id, user_id, network, true) do
+        {:ok, %{id: ^key_id} = actor} -> {:ok, actor}
+        _ -> :error
+      end
+    end
+  end
+
+  @doc """
+  Like `key/3` for what outlives the token, a webhook (MC36): a connection stands until it is revoked, also
+  after a newer consent of the same client, and then it is what that client may do now. It writes nothing.
+  A database that does not answer raises: that is not an `:error`.
+  """
+  def standing_key(key_id, user_id, network) do
+    with :error <- api_key(key_id, user_id, network),
+         {:ok, actor} <- connected(key_id, user_id, network, false) do
+      if actor.id == key_id,
+        do: {:ok, actor},
+        else: connected(actor.id, user_id, network, false)
+    end
+  end
+
+  defp api_key(key_id, user_id, network) do
     input = %{actor: Actor.system(), key_id: key_id, owner_id: user_id, network: network}
 
     case CheckAgentKey.run(input) do
       {:ok, key} -> {:ok, key}
-      {:error, _} -> connection(key_id, user_id, network)
+      {:error, _} -> :error
     end
   end
 
-  defp connection(id, user_id, network) do
+  # the actor of the client of the connection `id`, while `id` is not revoked
+  defp connected(id, user_id, network, touch?) do
     who = %{user_id: user_id, network: network}
 
     with {:ok, found} <- CheckConnection.run(Map.put(who, :connection_id, id)),
-         {:ok, %{id: ^id} = actor} <-
+         {:ok, actor} <-
            FindActorByToken.run(
              Map.merge(who, %{
                client_id: found.client_id,
                client_name: found.client_name,
                permissions: ApiKeyProfiles.for_scopes(found.scopes),
-               full: ApiKeyProfiles.full_scope?(found.scopes)
+               full: ApiKeyProfiles.full_scope?(found.scopes),
+               touch: touch?
              })
            ) do
       {:ok, actor}
