@@ -42,7 +42,8 @@ Asked for by Ricardo on 2026-12-23 and 2026-12-25. Third of three sprints, over 
 - At most 30 mails per person, network and hour. Above that, what waits goes grouped in one default mail that says so: nothing is lost.
 - `case.finished`: the summary of the case, made when sending with what the person sees then: phases, visits, who closed each, result, durations and total. The default mail includes it.
 - A link in every mail to stop it. The page says which workflow it is and asks to confirm; only the `POST` ends the subscription. It needs no session, works while the subscription lives and does nothing else. A used, forged or unknown link gets the same answer.
-- `help` with an example of each thing, `docs/SPEC.md` (next free WF ids), `docs/SPEC_INDEX.md`, the ADR of SPRINT-125, texts in `en` and `es`.
+- `help`: the table of events of SPRINT-125 gains the fields each one has, from the same table that validates them, with an example of a title, of a body and of a filter by phase, and says how to stop the mails.
+- `docs/SPEC.md` (next free WF ids), `docs/SPEC_INDEX.md`, the ADR of SPRINT-125, texts in `en` and `es`.
 
 ### Fuera
 
@@ -67,6 +68,7 @@ Asked for by Ricardo on 2026-12-23 and 2026-12-25. Third of three sprints, over 
 - Settled when planning: the link is not of a single use by itself; it stops working because the subscription is gone. It asks to confirm because of the scanners.
 - Settled when planning: 30 mails per hour, so that a loop of an agent does not spend the mail quota of the network.
 - `auto_merge: false`: Ricardo looks at the mails and the page.
+- Ricardo, 2026-12-25: the help tells the agent every event and field there is, and a test keeps it so.
 
 ## Preguntas abiertas
 
@@ -83,6 +85,7 @@ Asked for by Ricardo on 2026-12-23 and 2026-12-25. Third of three sprints, over 
 - [ ] A forged link, a used one and one of a deleted network get the same answer; a token of another kind is not taken — tests.
 - [ ] A subscription made in SPRINT-125, without templates, goes on as before — test.
 - [ ] The whole path in simulation, in a network made for it: three events, a filter by phase, own title for the block, final summary and leaving from the mail — the four mails and the page, as captures in the pull request.
+- [ ] `help` lists for each event exactly the fields the code accepts, and its examples are valid calls; adding a field without its text fails — `help_test.exs`.
 
 ## Verificación
 

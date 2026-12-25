@@ -47,7 +47,10 @@ Asked for by Ricardo on 2026-12-23 and 2026-12-25. Second of three sprints: here
 - The mail, in the language of the person: what happened, case, phase, who has it, who did it, reason, and a link to the case. It says how to stop it.
 - `subscribe` answers whether mail can be sent (the network or the instance has mail, and the person has an address) and says so when it cannot.
 - Permissions: `knowledge.workflow.read`, `knowledge.work.read` and `knowledge.claim.subscribe`. No new one.
-- An expand migration with row level security; `help`; `docs/SPEC.md` (next free WF ids), `docs/SPEC_INDEX.md`, `docs/CONTEXT_MAP.md`, an ADR (the next free number), texts in `en` and `es`, and `no_leak_world.ex`.
+- `help` of `workflow`: the four actions with an example each, and a table with the 16 events, when each one happens and whether it takes `phases`. It comes from the same list that validates `events`. The description of the tool says that the names are in `help`, and an unknown event is refused with the valid ones.
+- `help` says how it differs from the `subscribe` tool (that one follows knowledge, this one follows cases) and from the MCP event `knowledge.workflow` (for agents); the help of `subscribe` points here.
+- One line in the core of the network skill (`apps/tejente_knowledge/priv/skills/network_skill_core.md`, with a new core number, not `important`, ADR-084): when the person asks to be told about a workflow, offer `workflow subscribe`.
+- An expand migration with row level security; `docs/SPEC.md` (next free WF ids), `docs/SPEC_INDEX.md`, `docs/CONTEXT_MAP.md`, an ADR (the next free number), texts in `en` and `es`, and `no_leak_world.ex`.
 
 ### Fuera
 
@@ -73,6 +76,7 @@ Asked for by Ricardo on 2026-12-23 and 2026-12-25. Second of three sprints: here
 - Settled when planning: no end date, unlike the 90 days of `subscribe`: a mail that stops coming on its own reads as "nothing happened".
 - Settled when planning: losing access ends the subscription for good; getting it back does not revive it.
 - Settled when planning: `workflow.proposed` and `workflow.rejected` reach only who may see that version (WF5).
+- Ricardo, 2026-12-25: the help tells the agent every event there is, and a test keeps it so; the network skill mentions it.
 
 ## Preguntas abiertas
 
@@ -94,6 +98,9 @@ Asked for by Ricardo on 2026-12-23 and 2026-12-25. Second of three sprints: here
 - [ ] Neither the address nor the text of a mail reaches the log — test.
 - [ ] The migration only adds tables — `MIX_ENV=test mix ddd.check_migrations`.
 - [ ] The no-leak test covers the four actions — `mcp/no_leak_test.exs`.
+- [ ] `help` lists every event the code accepts, with when it happens and whether it takes `phases`; adding one without its text fails — `help_test.exs`.
+- [ ] The help of `subscribe` points to `workflow` — test.
+- [ ] The core of the network skill has the line and a new core number, and the house rules of a network stay — tests of the network skill.
 
 ## Verificación
 
@@ -112,6 +119,7 @@ scripts/verify.sh
 - Every case event now looks for subscriptions inside its transaction: one indexed read, and nothing else when there are none.
 - Whoever runs the mail server of the network reads the reasons that go through it (ADR-118).
 - Tests and simulation use networks made by the test, never a real one.
+- A new core publishes a new version of the network skill in every network: agents that have it installed will be told there is an update.
 - Migrations, schema or public API changes: one expand migration and four actions. To go back, revert; the tables may stay.
 
 ## Registro de ejecución

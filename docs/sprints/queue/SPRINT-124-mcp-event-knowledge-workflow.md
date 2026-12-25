@@ -41,7 +41,9 @@ Asked for by Ricardo on 2026-12-25. First of three sprints. Case `case_c83233b6-
 - The MCP event `knowledge.workflow`, with exactly one of `area` or `case`. Payload: `type`, `area`, `workflow`, `case`, `phase` and `summary`; those that do not apply are left out. Never the reason, the name of the case or any text a person wrote other than the name of the phase.
 - It needs `knowledge.workflow.read` and `knowledge.work.read`, as `case-get` does.
 - Visibility at subscribing and before every read: the area must be visible; a case of an area the caller cannot see answers the same as one that does not exist. `WorkflowProposed` and `WorkflowRejected` reach only who may see that version.
-- `help` and the description of the event; `docs/SPEC.md` (next free MC and WF ids), `docs/SPEC_INDEX.md`, a note in ADR-082 about `CaseBlocked`, fixtures of the event payloads and `no_leak_world.ex`.
+- `help` of `workflow` explains `knowledge.workflow`: how to follow an area or a case, every type of change that may arrive and what each means, the payload and the permissions. The description of the event in `events/list` names the types too. Today `help` says nothing of the MCP events.
+- The types come from one list in the code, which the feed, the description and `help` share.
+- `docs/SPEC.md` (next free MC and WF ids), `docs/SPEC_INDEX.md`, a note in ADR-082 about `CaseBlocked`, fixtures of the event payloads and `no_leak_world.ex`.
 
 ### Fuera
 
@@ -64,6 +66,7 @@ Asked for by Ricardo on 2026-12-25. First of three sprints. Case `case_c83233b6-
 - Ricardo, 2026-12-25: agents get the MCP event now; webhooks to trusted systems are another case.
 - Settled when planning: the payload carries the name of the phase, which the other events do not do with their data, because without it the agent must ask again after each event. Whoever sees the area already reads it with `case-get`.
 - Settled when planning: `area` is enough to follow a workflow, as an area has only one.
+- Ricardo, 2026-12-25: the help tells the agent every event there is, and a test keeps it so.
 
 ## Preguntas abiertas
 
@@ -81,6 +84,7 @@ Asked for by Ricardo on 2026-12-25. First of three sprints. Case `case_c83233b6-
 - [ ] Neither `area` nor `case`, or both, is refused; a key without one of the two permissions is refused — tests.
 - [ ] A claim subscription to the area gets no notice of a case — test.
 - [ ] The no-leak test covers the event — `mcp/no_leak_test.exs`.
+- [ ] `help` of `workflow` and the description of the event name every type the feed gives, compared with the list of the code: adding a type without its text fails — `help_test.exs`.
 
 ## Verificación
 
