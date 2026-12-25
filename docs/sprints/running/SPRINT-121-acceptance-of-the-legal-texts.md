@@ -1,8 +1,8 @@
 ---
 id: SPRINT-121
-title: "Each account keeps which legal texts it accepted and is told when they change"
+title: Each account keeps which legal texts it accepted and is told when they change
 slug: acceptance-of-the-legal-texts
-status: queue
+status: running
 priority: 59
 created_at: 2026-12-25
 depends_on: [SPRINT-120]
@@ -122,3 +122,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-25T21:39:47+01:00
+- Branch: sprint/sprint-121-acceptance-of-the-legal-texts

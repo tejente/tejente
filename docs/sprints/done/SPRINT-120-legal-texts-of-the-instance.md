@@ -2,7 +2,7 @@
 id: SPRINT-120
 title: The instance has legal texts by default, edits them on the web and keeps every version
 slug: legal-texts-of-the-instance
-status: running
+status: done
 priority: 60
 created_at: 2026-12-25
 depends_on: []
@@ -229,4 +229,4 @@ deploy/tejente_test.sh
   privacy policy now starts "Responsible for the data described here: {{operator}}. Contact: {{contact}}." (the text
   above is changed accordingly; it read "the operator of this server runs this server" when unpublished), and «Put the
   default text back» also empties the Spanish fields. The limits of 200 and 50,000 count code points.
-
+- End: 2026-12-25T21:39:47+01:00
