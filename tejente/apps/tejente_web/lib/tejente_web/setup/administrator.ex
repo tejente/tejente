@@ -29,7 +29,7 @@ defmodule TejenteWeb.Setup.Administrator do
   }
 
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{AccountFields, InvitationLink, Mail, Uuid}
+  alias TejenteWeb.{AccountFields, InvitationLink, LegalAcceptance, Mail, Uuid}
   alias TejenteWeb.Mail.EmailCodeMail
 
   @role "role:admin"
@@ -72,7 +72,7 @@ defmodule TejenteWeb.Setup.Administrator do
 
   @doc """
   "Me, with another account": creates the account and makes it the administrator. `params`: `name`, `email`,
-  `password`, `terms` and, with mail
+  `password`, `terms`, `legal_shown` (LT13) and, with mail
   configured, `request_id` and `code` (ON37), which is spent only once the rest is right. `:not_needed` when the network already has one or an open invitation;
   `:account_left` when the account was created and could not join.
   """
@@ -83,19 +83,22 @@ defmodule TejenteWeb.Setup.Administrator do
     name = text(params["name"])
     email = text(params["email"])
     password = params["password"]
+    legal = LegalAcceptance.check(params["legal_shown"])
 
     errors =
       %{}
       |> put(:name, AccountFields.name_error(name))
       |> put(:email, email_error(actor, email, :own))
       |> put(:password, AccountFields.password_error(password))
-      |> put(:terms, AccountFields.terms_error(params["terms"]))
+      |> put(:terms, AccountFields.terms_error(params["terms"], legal))
 
     with true <- errors == %{} || {:error, errors},
+         {:ok, accepted} = legal,
          :ok <- confirmed(email, params),
          {:ok, invitation, token} <- invitation(actor, network, name, email, true) do
       withdrawing(actor, invitation, fn ->
-        register_and_join(network, name, email, password, token)
+        account = %{email: email, password: password, acceptance: accepted}
+        register_and_join(network, name, account, token)
       end)
     end
   end
@@ -190,10 +193,10 @@ defmodule TejenteWeb.Setup.Administrator do
     end
   end
 
-  defp register_and_join(network, name, email, password, token) do
+  defp register_and_join(network, name, %{email: email, password: password} = account, token) do
     id = Uuid.generate()
 
-    case RegisterUser.run(%{id: id, email: email, password: password}) do
+    case RegisterUser.run(Map.put(account, :id, id)) do
       :ok -> join(network, id, name, email, password, token)
       # taken meanwhile
       {:error, {:email_taken, _}} -> {:error, %{email: taken_message(email)}}

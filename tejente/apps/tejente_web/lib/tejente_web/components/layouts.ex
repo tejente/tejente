@@ -65,6 +65,8 @@ defmodule TejenteWeb.Layouts do
   attr :current_actor, :any, default: nil
   attr :width, :atom, default: :narrow, values: [:narrow, :wide]
   attr :chrome, :boolean, default: true, doc: "false for the centered access cards"
+  attr :legal_pending, :integer, default: nil, doc: "LT14: the publication to accept, if any"
+  attr :return_to, :string, default: nil, doc: "where the notice comes back to"
   slot :inner_block, required: true
 
   def access(assigns) do
@@ -96,6 +98,7 @@ defmodule TejenteWeb.Layouts do
           </.link>
         </div>
       </header>
+      <.legal_notice :if={@legal_pending} number={@legal_pending} return_to={@return_to} />
       <.flash_group flash={@flash} />
       <main class={["cj-main", @width == :wide && "cj-main-wide"]}>{render_slot(@inner_block)}</main>
     </div>
@@ -123,6 +126,7 @@ defmodule TejenteWeb.Layouts do
   attr :read_only, :boolean, default: false
   attr :ai_key_alert, :atom, default: nil, values: [nil, :missing, :failing]
   attr :ends_at, :any, default: nil
+  attr :legal_pending, :integer, default: nil, doc: "LT14: the publication to accept, if any"
   attr :current_path, :string, default: nil
   slot :inner_block, required: true
 
@@ -171,9 +175,55 @@ defmodule TejenteWeb.Layouts do
         ! {ai_key_alert(@ai_key_alert)}
         <.link navigate={~p"/n/#{@network}/settings/ai"}>{gettext("Set the key")}</.link>
       </div>
+      <.legal_notice
+        :if={@legal_pending}
+        number={@legal_pending}
+        return_to={@current_path || ~p"/n/#{@network}"}
+      />
       <.flash_group flash={@flash} />
       <main class="cj-main">{render_slot(@inner_block)}</main>
     </div>
+    """
+  end
+
+  # LT14: it blocks nothing, and stays until it is accepted. A plain POST: the answer comes back to the page
+  attr :number, :integer, required: true
+  attr :return_to, :string, required: true
+
+  defp legal_notice(assigns) do
+    ~H"""
+    <section
+      id="legal-pending"
+      class="cj-readonly cj-legal-pending"
+      aria-label={gettext("Terms and privacy")}
+    >
+      <.legal_notice_sentence />
+      <form id="legal-accept" action={~p"/legal/accept"} method="post" data-submit-once>
+        <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+        <input type="hidden" name="number" value={@number} />
+        <input type="hidden" name="locale" value={Gettext.get_locale(TejenteWeb.Gettext)} />
+        <input type="hidden" name="return_to" value={@return_to} />
+        <Cajetin.button type="submit">{gettext("Accept")}</Cajetin.button>
+      </form>
+    </section>
+    """
+  end
+
+  # one line per part, and `phx-no-format`: a space added around a link would be shown before the full stop
+  defp legal_notice_sentence(assigns) do
+    ~H"""
+    <Cajetin.sentence
+      text={
+        gettext("! Your account has not accepted the %{terms} and the %{privacy} in force.",
+          terms: "%{terms}",
+          privacy: "%{privacy}"
+        )
+      }
+      phx-no-format
+    >
+      <:part name="terms"><.link href={~p"/legal/terms"} target="_blank">{gettext("terms of use")}</.link></:part>
+      <:part name="privacy"><.link href={~p"/legal/privacy"} target="_blank">{gettext("privacy policy")}</.link></:part>
+    </Cajetin.sentence>
     """
   end
 

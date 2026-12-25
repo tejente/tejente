@@ -38,6 +38,8 @@ defmodule Tejente.Accounts.Test.InMemoryUserRepository do
   @impl true
   def search(id), do: Map.get(Process.get(@key, %{}), id.value)
 
+  def all, do: Process.get(@key, %{})
+
   @impl true
   def delete(user) do
     Process.put(@key, Map.delete(Process.get(@key, %{}), user.id.value))
@@ -494,7 +496,8 @@ defmodule Tejente.Accounts.Test.Deps do
         clock: Test.Clock,
         account_lock: Test.InMemoryAccountLock,
         network_memberships: Test.InMemoryNetworkMemberships,
-        connections: Test.InMemoryAccountConnections
+        connections: Test.InMemoryAccountConnections,
+        acceptances: Test.InMemoryRegistrationAcceptances
       },
       overrides
     )
@@ -543,5 +546,105 @@ defmodule Tejente.Accounts.Test.Mothers do
             )
 
     input
+  end
+end
+
+defmodule Tejente.Accounts.Test.InMemoryPublicationRepository do
+  @moduledoc "In-memory `PublicationRepository` (process dictionary: async-safe)."
+  @behaviour Tejente.Accounts.LegalTexts.Domain.PublicationRepository
+  @key {__MODULE__, :publications}
+
+  @impl true
+  def latest, do: all() |> List.first()
+
+  @impl true
+  def find(number), do: Enum.find(all(), &(&1.number == number))
+
+  @impl true
+  def history, do: Enum.map(all(), &Map.take(&1, [:number, :published_by, :published_at]))
+
+  @impl true
+  def insert(publication) do
+    if find(publication.number) do
+      {:error, :taken}
+    else
+      Process.put(@key, Enum.sort_by([publication | all()], & &1.number, :desc))
+      :ok
+    end
+  end
+
+  defp all, do: Process.get(@key, [])
+end
+
+defmodule Tejente.Accounts.Test.InMemoryAcceptanceRepository do
+  @moduledoc """
+  In-memory `AcceptanceRepository` (process dictionary: async-safe). It reads the accounts and the publications
+  of the other in-memory adapters, as the real one joins their tables.
+  """
+  @behaviour Tejente.Accounts.LegalTexts.Domain.AcceptanceRepository
+
+  alias Tejente.Accounts.Test.{InMemoryPublicationRepository, InMemoryUserRepository}
+
+  @key {__MODULE__, :acceptances}
+
+  @impl true
+  def add(acceptance) do
+    unless Enum.any?(all(), &same?(&1, acceptance)),
+      do: Process.put(@key, all() ++ [acceptance])
+
+    :ok
+  end
+
+  defp same?(kept, new),
+    do:
+      kept.user_id == new.user_id and kept.number == new.number and
+        (new.number != nil or kept.hash == new.hash)
+
+  @impl true
+  def find(user_id, number),
+    do: Enum.find(all(), &(&1.user_id == user_id and &1.number == number))
+
+  @impl true
+  def latest(user_id) do
+    all()
+    |> Enum.filter(&(&1.user_id == user_id))
+    |> Enum.max_by(& &1.accepted_at, DateTime, fn -> nil end)
+  end
+
+  @impl true
+  def pending(user_id, platform_roles) do
+    with %{number: number} <- InMemoryPublicationRepository.latest(),
+         true <- Enum.any?(people(platform_roles), &(&1 == user_id)),
+         nil <- find(user_id, number) do
+      number
+    else
+      _ -> nil
+    end
+  end
+
+  @impl true
+  def totals(number, platform_roles) do
+    people = people(platform_roles)
+    accepted = Enum.count(people, &find(&1, number))
+    %{accepted: accepted, pending: length(people) - accepted}
+  end
+
+  defp people(platform_roles) do
+    for {id, user} <- InMemoryUserRepository.all(),
+        not Enum.any?(user.roles, &(&1 in platform_roles)),
+        do: id
+  end
+
+  defp all, do: Process.get(@key, [])
+end
+
+defmodule Tejente.Accounts.Test.InMemoryRegistrationAcceptances do
+  @moduledoc "In-memory `LegalAcceptances`: keeps what `RegisterUser` records."
+  @behaviour Tejente.Accounts.Users.Domain.LegalAcceptances
+
+  @impl true
+  def record(user_id, shown, at) do
+    send(self(), {:acceptance, user_id, shown, at})
+    :ok
   end
 end

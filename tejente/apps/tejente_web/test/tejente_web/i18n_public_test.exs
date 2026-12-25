@@ -161,7 +161,13 @@ defmodule TejenteWeb.I18nPublicTest do
     test "I18N2 the terms and the privacy policy" do
       both("/legal/terms", 200, "Terms of use", "Condiciones de uso")
       both("/legal/privacy", 200, "Privacy policy", "Política de privacidad")
-      both("/legal/terms", 200, "The text is pending publication", "pendiente de publicar")
+
+      both(
+        "/legal/terms",
+        200,
+        "This is the default text of Tejente",
+        "Este es el texto por defecto de Tejente"
+      )
     end
 
     test "I18N2 the registration page, from an invitation" do
@@ -181,7 +187,12 @@ defmodule TejenteWeb.I18nPublicTest do
       html =
         conn
         |> post("/register", %{
-          user: %{password: "short", password_confirmation: "other", terms: "true"}
+          user: %{
+            password: "short",
+            password_confirmation: "other",
+            terms: "true",
+            legal_shown: TejenteWeb.Test.LegalHelpers.shown()
+          }
         })
         |> html_response(422)
 

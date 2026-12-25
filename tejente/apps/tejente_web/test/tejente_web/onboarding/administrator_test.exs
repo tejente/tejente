@@ -47,7 +47,13 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
       "who" => "me",
       "admin" =>
         Map.merge(
-          %{"name" => "Ana Ruiz", "email" => @new, "password" => @password, "terms" => "true"},
+          %{
+            "name" => "Ana Ruiz",
+            "email" => @new,
+            "password" => @password,
+            "terms" => "true",
+            "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
+          },
           params
         )
     }
@@ -166,6 +172,14 @@ defmodule TejenteWeb.Onboarding.AdministratorTest do
       refute html =~ @password
       untouched(user)
     end
+  end
+
+  test "LT11 LT13 the first administrator keeps what it was shown", %{conn: conn} do
+    TejenteWeb.Test.OpenRegistrationHelpers.publish()
+    shown = TejenteWeb.Test.LegalHelpers.shown()
+
+    assert conn |> submit(mine(%{"legal_shown" => shown})) |> redirected_to() == "/n/estudio"
+    assert %{number: 1, locale: "es"} = TejenteWeb.Test.LegalHelpers.accepted(@new)
   end
 
   test "ON15 refuses an e-mail that already has an account", %{conn: conn} do

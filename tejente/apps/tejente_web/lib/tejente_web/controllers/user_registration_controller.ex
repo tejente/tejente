@@ -8,7 +8,7 @@ defmodule TejenteWeb.UserRegistrationController do
 
   alias Tejente.Accounts.Users.Application.{LogIn, RegisterUser}
   alias Tejente.Networks.Memberships.Application.FindInvitation
-  alias TejenteWeb.{Auth, DomainErrorTranslator, Uuid}
+  alias TejenteWeb.{AccountFields, Auth, DomainErrorTranslator, LegalAcceptance, Uuid}
 
   def new(conn, _params) do
     with_invitation(conn, fn invitation ->
@@ -23,18 +23,16 @@ defmodule TejenteWeb.UserRegistrationController do
   def create(conn, %{"user" => params}) when is_map(params) do
     with_invitation(conn, fn invitation ->
       password = params["password"]
+      legal = LegalAcceptance.check(params["legal_shown"])
+      terms_error = AccountFields.terms_error(params["terms"], legal)
 
       cond do
-        params["terms"] != "true" ->
-          render_error(
-            conn,
-            invitation,
-            :terms,
-            gettext("Accept the terms of use and the privacy policy to create the account.")
-          )
+        terms_error ->
+          render_error(conn, invitation, :terms, terms_error)
 
         is_binary(password) and params["password_confirmation"] == password ->
-          register(conn, invitation, password)
+          {:ok, accepted} = legal
+          register(conn, invitation, password, accepted)
 
         true ->
           render_error(
@@ -49,10 +47,11 @@ defmodule TejenteWeb.UserRegistrationController do
 
   def create(conn, _params), do: with_invitation(conn, fn _ -> refuse(conn) end)
 
-  defp register(conn, invitation, password) do
+  defp register(conn, invitation, password, accepted) do
     email = invitation.email
+    input = %{id: Uuid.generate(), email: email, password: password, acceptance: accepted}
 
-    with :ok <- RegisterUser.run(%{id: Uuid.generate(), email: email, password: password}),
+    with :ok <- RegisterUser.run(input),
          {:ok, token} <-
            LogIn.run(%{email: email, password: password, user_agent: Auth.user_agent(conn)}) do
       conn |> put_flash(:info, gettext("Account created.")) |> Auth.log_in(token)

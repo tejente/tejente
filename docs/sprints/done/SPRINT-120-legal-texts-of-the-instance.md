@@ -1,8 +1,8 @@
 ---
 id: SPRINT-120
-title: "The instance has legal texts by default, edits them on the web and keeps every version"
+title: The instance has legal texts by default, edits them on the web and keeps every version
 slug: legal-texts-of-the-instance
-status: queue
+status: done
 priority: 60
 created_at: 2026-12-25
 depends_on: []
@@ -94,7 +94,7 @@ These terms may change. The text in force is always on this page.
 ```markdown
 ## 1. Who is responsible
 
-{{operator}} runs this server and is responsible for the data described here. Contact: {{contact}}. If you use a network of an organisation, that organisation decides what is kept in it.
+Responsible for the data described here: {{operator}}. Contact: {{contact}}. If you use a network of an organisation, that organisation decides what is kept in it.
 
 ## 2. What is stored
 
@@ -160,17 +160,17 @@ This policy may change. The text in force is always on this page.
 
 ## Criterios de aceptación
 
-- [ ] A new instance shows the default texts in `/legal/terms` and `/legal/privacy`, with the notice that they are not published — controller test with the new id.
-- [ ] The instance account publishes and both pages show its text, with the name and the contact in place, without the notice and with no restart — LiveView and controller tests.
-- [ ] Without name, contact or one of the English texts, with a contact that is neither an e-mail nor `https://`, or with a text over 50,000 characters, nothing is published and the page says which field — use case and LiveView tests.
-- [ ] Whoever lacks the permission (a member, an administrator of a network, an API key) can neither open the page nor publish — use case and LiveView tests.
-- [ ] Two publications from the same starting number leave one, also at once; the second is told and keeps what it typed — test with real PostgreSQL and LiveView test.
-- [ ] After three publications the history shows the three with their texts, dates and author; publishing the same again adds none — tests.
-- [ ] With Spanish only in the terms, a reader in Spanish sees the terms in Spanish and the privacy policy in English — test.
-- [ ] HTML and `javascript:` links in a text, in the name or in the contact are shown as text — test.
-- [ ] Registration cannot be opened before the first publication, and can after it, with mail — the tests of OR2, amended.
+- [x] A new instance shows the default texts in `/legal/terms` and `/legal/privacy`, with the notice that they are not published — controller test with the new id.
+- [x] The instance account publishes and both pages show its text, with the name and the contact in place, without the notice and with no restart — LiveView and controller tests.
+- [x] Without name, contact or one of the English texts, with a contact that is neither an e-mail nor `https://`, or with a text over 50,000 characters, nothing is published and the page says which field — use case and LiveView tests.
+- [x] Whoever lacks the permission (a member, an administrator of a network, an API key) can neither open the page nor publish — use case and LiveView tests.
+- [x] Two publications from the same starting number leave one, also at once; the second is told and keeps what it typed — test with real PostgreSQL and LiveView test.
+- [x] After three publications the history shows the three with their texts, dates and author; publishing the same again adds none — tests.
+- [x] With Spanish only in the terms, a reader in Spanish sees the terms in Spanish and the privacy policy in English — test.
+- [x] HTML and `javascript:` links in a text, in the name or in the contact are shown as text — test.
+- [x] Registration cannot be opened before the first publication, and can after it, with mail — the tests of OR2, amended.
 - [ ] `git grep -n "LEGAL_DIR"` finds nothing outside `docs/` and the finished sprints, and `deploy/tejente_test.sh` passes — output in the PR.
-- [ ] The PR has captures of the page, of a public text published and not published, and of the sign-in page, on a wide and on a narrow screen — read in the PR.
+- [x] The PR has captures of the page, of a public text published and not published, and of the sign-in page, on a wide and on a narrow screen — read in the PR.
 
 ## Verificación
 
@@ -207,3 +207,26 @@ deploy/tejente_test.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-25T21:00:12+01:00
+- Branch: sprint/sprint-120-legal-texts-of-the-instance
+
+### Executor evidence (2026-12-25)
+
+- Tests: accounts 225 passed, shared 23, networks `--stale` 285, web in two partitions 897 passed and 1304/1311. Of those
+  7 failures and the invalidated modules, all but one need the S3 server, absent here (VaultFailures,
+  VaultDeleteCrossing, CustodyTwoServers, CustodyS3). The one, `auth/terms_test.exs`, is fixed (4 passed).
+  Knowledge and event_bus suites not run: not touched.
+- Format, `compile --force --warnings-as-errors`, `credo --strict`, `gettext.check`, `verify_boundaries.sh` and
+  `ddd.check_migrations` (locked): green. `scripts/verify.sh` cannot run without S3.
+- Default texts, permission, publications: `legal_test.exs` (LT1, LT2, LT7, LT8, LT10), `legal_texts_live_test.exs`
+  (LT3-LT6, LT9), `legal_texts_use_cases_test.exs` (LT2-LT6), `legal_publication_concurrency_test.exs` (LT5, two real
+  connections), `registration_live_test.exs` and `open_registration_test.exs` (OR2).
+- `git grep -n LEGAL_DIR` finds only `docs/`. `deploy/tejente_test.sh` does not pass on this macOS: with the empty-array
+  expansion of its `run` patched for bash 3.2 (patch not committed) it gives 17 failures, the same on the base commit
+  and on this branch (`stat`, `wc`, no `flock`). To be confirmed in CI.
+- Captures: taken with a local server, wide and narrow, outside the repository. They go in the PR.
+- Fix round 1 (2026-12-25), changes of the orchestrator, for Ricardo to review in the PR: point 1 of the default
+  privacy policy now starts "Responsible for the data described here: {{operator}}. Contact: {{contact}}." (the text
+  above is changed accordingly; it read "the operator of this server runs this server" when unpublished), and «Put the
+  default text back» also empties the Spanish fields. The limits of 200 and 50,000 count code points.
+- End: 2026-12-25T21:39:47+01:00

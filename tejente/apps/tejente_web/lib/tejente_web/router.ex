@@ -67,6 +67,8 @@ defmodule TejenteWeb.Router do
     post "/setup/administrator/code", SetupController, :code
     get "/legal/terms", LegalController, :terms
     get "/legal/privacy", LegalController, :privacy
+    # LT16: the button of the notice
+    post "/legal/accept", LegalController, :accept
     get "/change-password", PasswordChangeController, :new
     post "/change-password", PasswordChangeController, :create
 
@@ -201,6 +203,16 @@ defmodule TejenteWeb.Router do
         {TejenteWeb.InstanceScope, :header}
       ] do
       live "/admin/settings/registration", RegistrationLive
+    end
+
+    # LT4: the terms and the privacy policy the instance publishes
+    live_session :instance_legal,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "accounts.legal_texts.manage"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/settings/legal", LegalTextsLive
     end
 
     live_session :admin,

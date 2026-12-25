@@ -1,8 +1,8 @@
 ---
 id: SPRINT-121
-title: "Each account keeps which legal texts it accepted and is told when they change"
+title: Each account keeps which legal texts it accepted and is told when they change
 slug: acceptance-of-the-legal-texts
-status: queue
+status: done
 priority: 59
 created_at: 2026-12-25
 depends_on: [SPRINT-120]
@@ -74,19 +74,19 @@ Requested by Ricardo on 2026-12-24. Case `case_f05e434d-d65a-4fb0-a4b6-20417c24b
 
 ## Criterios de aceptación
 
-- [ ] An account created from an invitation, by open registration and as first administrator has one acceptance with the number in force, the language and the date — one test for each way.
-- [ ] If storing the acceptance fails there is no account — test with real PostgreSQL.
-- [ ] With texts published between showing the form and sending it, nothing is created, the code of the e-mail still works and the page asks again — test for each way that has a code, and for the invitation.
-- [ ] After a new publication a member sees the notice in a network, in `/networks` and in `/settings`, keeps working, and stops seeing it once they accept; a new publication brings it back — LiveView tests.
-- [ ] An account with a temporary password and one from before this sprint see the notice — tests.
-- [ ] A platform account, a visitor and an instance with nothing published see no notice — tests.
-- [ ] Accepting twice, also at once, leaves one acceptance with the first date — test with real PostgreSQL.
-- [ ] Accepting for another account is not possible, and a return address of another site goes to `/networks` — tests.
-- [ ] Deleting an account deletes its acceptances — the test of OR15, extended.
-- [ ] The page of the instance shows the totals and no name or e-mail of a member — LiveView test.
-- [ ] The tests of OR7 stay green: the page does not say whether an e-mail has an account.
-- [ ] `mcp/no_leak_test.exs` passes with no change in the tools — output in the PR.
-- [ ] The PR has captures of the notice on a wide and on a narrow screen, of `/settings` and of the totals — read in the PR.
+- [x] An account created from an invitation, by open registration and as first administrator has one acceptance with the number in force, the language and the date — one test for each way.
+- [x] If storing the acceptance fails there is no account — test with real PostgreSQL.
+- [x] With texts published between showing the form and sending it, nothing is created, the code of the e-mail still works and the page asks again — test for each way that has a code, and for the invitation.
+- [x] After a new publication a member sees the notice in a network, in `/networks` and in `/settings`, keeps working, and stops seeing it once they accept; a new publication brings it back — LiveView tests.
+- [x] An account with a temporary password and one from before this sprint see the notice — tests.
+- [x] A platform account, a visitor and an instance with nothing published see no notice — tests.
+- [x] Accepting twice, also at once, leaves one acceptance with the first date — test with real PostgreSQL.
+- [x] Accepting for another account is not possible, and a return address of another site goes to `/networks` — tests.
+- [x] Deleting an account deletes its acceptances — the test of OR15, extended.
+- [x] The page of the instance shows the totals and no name or e-mail of a member — LiveView test.
+- [x] The tests of OR7 stay green: the page does not say whether an e-mail has an account.
+- [x] `mcp/no_leak_test.exs` passes with no change in the tools — output in the PR.
+- [x] The PR has captures of the notice on a wide and on a narrow screen, of `/settings` and of the totals — read in the PR.
 
 ## Verificación
 
@@ -122,3 +122,37 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-25T21:39:47+01:00
+- Branch: sprint/sprint-121-acceptance-of-the-legal-texts
+
+### Executor evidence (2026-12-25)
+
+- Commits on `feat/legal-texts`: the `accounts` part, the web part, the docs and a layout fix of the totals.
+- Tests seen red first (accounts did not compile; web 20 of 21 failed), then green. Accounts 249 passed
+  (`--include outbox_e2e`). Web in two partitions with separate databases (`--include outbox_e2e`): 1342/1348 and
+  884/884 passed; every failure or invalidated module needs the S3 server, absent here (CustodyS3, VaultFailures,
+  VaultDeleteCrossing TN12, CustodyTwoServers AD9, CU31, CU32). `mcp/no_leak_test.exs` alone: 8 passed, no tool
+  changed. After the layout fix, the legal, accessibility and gettext tests again: 66 passed. Shared, networks,
+  knowledge and event_bus suites not run: not touched.
+- `mix format --check-formatted` (root and each app), `compile --warnings-as-errors`, `credo --strict`,
+  `gettext.check`, `verify_boundaries.sh`, `ddd.check_migrations` (new migration locked): green.
+  `scripts/verify.sh` cannot run without S3.
+- Criteria: one acceptance per way in `legal_acceptance_test.exs` (invitation, open registration) and
+  `onboarding/administrator_test.exs`; no account without it in `register_acceptance_test.exs`; texts changed in
+  `legal_acceptance_test.exs` and `onboarding/email_confirmation_test.exs`; notice, who sees none, accept request,
+  settings and totals in `legal_acceptance_test.exs` (LT14-LT18); twice at once in
+  `legal_acceptance_concurrency_test.exs`; deletion in `delete_account_test.exs` (OR15 LT11); OR7 in
+  `open_registration_test.exs`.
+- Captures, wide and narrow, taken with a local server and kept outside the repository: they go in the PR, and so
+  does the output of the no-leak test.
+- Chosen while implementing: the notice is not on the welcome pages of a new network (they do not use
+  `Layouts.net`); the forms carry a mark `number:language:hash` and the notice the number and the language; with the
+  default text in force an acceptance is one per hash; the totals count every account without an instance role,
+  whether or not it ever signed in or belongs to a network.
+- Review (2026-12-25): one blocker, fixed with its test: a return address with `/%09` made `POST /legal/accept` answer
+  500. The links of the notice are underlined and it is a named region. After it, the whole web suite in two
+  partitions: 1342/1348 and 884/884, the 6 failures and 2 invalidated modules only for lack of S3; accounts 249;
+  `no_leak_test` 8; static checks green.
+- Known limit: the welcome pages of a new network do not show the notice.
+- PR: one for SPRINT-120 and SPRINT-121, on `feat/legal-texts`. Not merged: Ricardo reviews the texts and the screens.
+- End: 2026-12-25T22:17:15+01:00

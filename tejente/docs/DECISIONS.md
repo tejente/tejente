@@ -4052,7 +4052,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **Nothing says whether an e-mail has an account**: the page, the status and the refusals are the same, the mail
   tells its owner, and it leaves in a task so that the time of the answer is the same too.
 - **The legal texts are files** beside the compose file: they belong to whoever runs the instance and an update
-  must not touch them.
+  must not touch them. *(Replaced by ADR-122.)*
 - **Files are counted in a ledger of `knowledge`** (SPRINT-117), above the vault and not in it: the disk has no record
   of sizes, and one count for both vaults cannot differ. The bytes are noted in a short transaction under a lock of
   the network *before* the file is written, outside any call to the vault, so two at once see each other; a write
@@ -4089,3 +4089,42 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - The other people of a network that ends keep their accounts, with no network.
 - The parts of an upload that is abandoned, also when its document is retired, keep their room until its link ends.
 - A member can still tell that something fills the network, because a file that should fit is refused.
+
+## ADR-122: The legal texts are published on the web and every version is kept
+
+- **Date:** 2026-12-25
+- **Status:** Accepted, SPRINT-120 (amends ADR-121); completed by SPRINT-121
+- **Context:** A new instance had no terms nor privacy policy until somebody wrote two files on the server, and no
+  trace of what they said before.
+
+### Decision
+
+- **Two layers**: the licence of the author (`LICENSE`) and the conditions of each instance, which are its own.
+- **In `accounts`**, a module of its own: they are what a person accepts to have an account.
+- **One publication is everything**: operator, both texts in both languages and one number. They are only added.
+- **The number is the key of the table**, so two publications from the same one cannot both be written, with no lock.
+- **A default text ships with the release**, in English. It promises things in the name of whoever runs the server,
+  so it is shown saying so and does not open registration: somebody has to publish.
+- **`{{operator}}` and `{{contact}}` are replaced after the Markdown is read**, so neither can add markup or a link.
+- **No files, no draft, no API.** `TEJENTE_LEGAL_DIR` and its volume are removed; no release had them.
+- **An acceptance is a row, only added** (SPRINT-121): number, hash, language and date, deleted with the account.
+  The hash says which default text it was, which has no number. One per publication; the first date stays.
+- **The account and its acceptance are one transaction**: `Users` asks through a port that `LegalTexts` implements.
+- **What is accepted is what was shown**: a form carries the number, the language and the hash, the notice the number
+  and the language. The server works the texts out again and stores only its own values, if they are the same.
+- **A notice, not a wall**: who has not accepted goes on working. Every publication asks again, a correction included.
+- **The instance sees totals only**, never who.
+
+### Alternatives
+
+- Keeping the files as an override: two places to look at, and no history.
+- Events in the outbox: the table of publications already is the record.
+- Blocking until accepted, a grace period, telling it by e-mail, or marking a change as minor: not now.
+
+### Consequences
+
+- The texts are in the database, so the backup has them.
+- A server deployed from `dev` with files has to publish them on the web; until then registration behaves as closed.
+- The default text is not legal advice.
+- One more read for each page of a signed-in person: the number to accept, never the texts.
+- The previous version ignores the new table; accounts it creates get the notice later.

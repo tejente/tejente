@@ -126,8 +126,15 @@ config :tejente_accounts, Tejente.Accounts.Users,
   account_lock: Tejente.Accounts.Users.Infrastructure.EctoAccountLock,
   network_memberships: TejenteWeb.NetworkMemberships,
   connections: Tejente.Accounts.OAuth.AccountConnections,
+  acceptances: Tejente.Accounts.LegalTexts.Infrastructure.RegistrationAcceptances,
   event_bus: Tejente.Accounts.Shared.Infrastructure.Outbox,
   transaction: Tejente.Accounts.Shared.Infrastructure.Transaction,
+  clock: Tejente.Shared.Clock
+
+config :tejente_accounts, Tejente.Accounts.LegalTexts,
+  repository: Tejente.Accounts.LegalTexts.Infrastructure.Persistence.EctoPublicationRepository,
+  acceptances: Tejente.Accounts.LegalTexts.Infrastructure.Persistence.EctoAcceptanceRepository,
+  platform_roles: Tejente.Accounts.Users.Application.Roles,
   clock: Tejente.Shared.Clock
 
 config :tejente_accounts, Tejente.Accounts.ApiKeys,
@@ -193,6 +200,7 @@ config :tejente_shared, Tejente.Shared.Permissions,
     Tejente.Accounts.Users.Application.Permissions,
     Tejente.Accounts.ApiKeys.Application.Permissions,
     Tejente.Accounts.OAuth.Permissions,
+    Tejente.Accounts.LegalTexts.Application.Permissions,
     Tejente.Knowledge.Shared.Application.Permissions,
     TejenteWeb.Permissions
   ]
@@ -204,7 +212,7 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     "operator" => ~w(ops.outbox.manage),
     # outside every network: manages networks, never reads claims (ADR-031/032)
     "instance_admin" =>
-      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.network.require_ai_key networks.registration.manage networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage ops.mail.read)
+      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.network.require_ai_key networks.registration.manage networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage ops.mail.read accounts.legal_texts.manage)
   },
   # What the web lets an admin of a network put in a custom key of that network with no role that holds it
   # (SS14, ADR-085). Only for capabilities whose use case checks the membership `admin` flag on every call.

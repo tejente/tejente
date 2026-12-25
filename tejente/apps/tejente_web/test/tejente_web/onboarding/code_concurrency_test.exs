@@ -38,6 +38,7 @@ defmodule TejenteWeb.Onboarding.CodeConcurrencyTest do
       "email" => email,
       "password" => "correct horse battery",
       "terms" => "true",
+      "legal_shown" => TejenteWeb.Test.LegalHelpers.shown(),
       "request_id" => request_id,
       "code" => code
     }

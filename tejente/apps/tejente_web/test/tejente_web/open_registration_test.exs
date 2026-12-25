@@ -71,10 +71,10 @@ defmodule TejenteWeb.OpenRegistrationTest do
       assert {:error, {:redirect, %{to: "/networks"}}} = live(conn, "/sign-up/network")
     end
 
-    test "OR2 if the mail or the legal texts go away later, it behaves as closed", %{conn: conn} do
+    test "OR2 if the mail goes away later, it behaves as closed", %{conn: conn} do
       open_registration()
       assert conn |> get("/log-in") |> html_response(200) =~ @block
-      put_web(TejenteWeb.Legal, dir: nil)
+      put_web(TejenteWeb.Mail, adapter: TejenteWeb.Mail.None, public_url: "http://localhost")
       refute conn |> get("/log-in") |> html_response(200) =~ @block
       assert conn |> get("/sign-up") |> redirected_to() == "/"
     end
@@ -142,7 +142,8 @@ defmodule TejenteWeb.OpenRegistrationTest do
         "code" => "123456",
         "name" => "Ana",
         "password" => password(),
-        "terms" => "true"
+        "terms" => "true",
+        "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
       }
 
       answer = post(recycle(page), "/sign-up", %{"user" => user})
@@ -161,7 +162,8 @@ defmodule TejenteWeb.OpenRegistrationTest do
         "code" => code,
         "name" => "Ana Ruiz",
         "password" => password(),
-        "terms" => "true"
+        "terms" => "true",
+        "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
       }
 
       for {field, value} <- [{"password", "short"}, {"terms", nil}, {"name", ""}] do

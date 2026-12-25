@@ -15,7 +15,8 @@ defmodule TejenteWeb.SignUpController do
     VerifyEmailCode
   }
 
-  alias TejenteWeb.{AccountFields, Auth, ClientIp, Locale, Mail, OpenRegistration, Setup, Uuid}
+  alias TejenteWeb.{AccountFields, Auth, ClientIp, LegalAcceptance}
+  alias TejenteWeb.{Locale, Mail, OpenRegistration, Setup, Uuid}
   alias TejenteWeb.Mail.{AccountMail, SignUpMail}
 
   # the page of the code to come back to after changing the language: never the code nor the password
@@ -60,19 +61,21 @@ defmodule TejenteWeb.SignUpController do
     email = text(params["email"])
     id = text(params["request_id"])
     name = text(params["name"])
+    legal = LegalAcceptance.check(params["legal_shown"])
 
     errors =
       for {field, message} when message != nil <- [
             name: AccountFields.name_error(name),
             password: AccountFields.password_error(params["password"]),
-            terms: AccountFields.terms_error(params["terms"])
+            terms: AccountFields.terms_error(params["terms"], legal)
           ],
           into: %{},
           do: {field, message}
 
     # the code is spent only once the rest is right
     with true <- errors == %{} || {:error, errors},
-         :ok <- register(email, id, params) do
+         {:ok, accepted} = legal,
+         :ok <- register(email, id, params, accepted) do
       enter(conn, email, params["password"], name)
     else
       {:error, errors} ->
@@ -85,10 +88,15 @@ defmodule TejenteWeb.SignUpController do
   def create(conn, _params), do: redirect(conn, to: ~p"/sign-up")
 
   # an address that has an account answers as a wrong code: whoever guessed it learns nothing
-  defp register(email, id, params) do
+  defp register(email, id, params, accepted) do
     with :ok <- VerifyEmailCode.run(%{email: email, request_id: id, code: params["code"]}),
          :ok <-
-           RegisterUser.run(%{id: Uuid.generate(), email: email, password: params["password"]}) do
+           RegisterUser.run(%{
+             id: Uuid.generate(),
+             email: email,
+             password: params["password"],
+             acceptance: accepted
+           }) do
       :ok
     else
       {:error, _} ->

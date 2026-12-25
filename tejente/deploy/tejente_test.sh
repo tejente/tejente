@@ -350,7 +350,7 @@ for name in TEJENTE_VAULT_KEY TEJENTE_EMBEDDING_MODEL TEJENTE_EMBEDDING_DIMENSIO
   run_stdin other config set "$name" --stdin
   check "$name is refused from stdin" "$STATUS" 1
 done
-for name in DATABASE_URL TEJENTE_VAULT_DIR TEJENTE_LEGAL_DIR PORT; do
+for name in DATABASE_URL TEJENTE_VAULT_DIR PORT; do
   run -- config set "$name" other
   check "$name, set by the compose, is refused" "$STATUS" 1
 done

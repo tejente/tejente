@@ -27,6 +27,7 @@ defmodule TejenteWeb do
       Tejente.Accounts.Users.Domain,
       Tejente.Accounts.ApiKeys.Application,
       Tejente.Accounts.OAuth,
+      Tejente.Accounts.LegalTexts.Application,
       Tejente.Shared,
       Tejente.EventBus
     ],
