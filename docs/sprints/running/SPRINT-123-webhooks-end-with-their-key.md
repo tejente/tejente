@@ -2,7 +2,7 @@
 id: SPRINT-123
 title: "Fix: the webhooks of an agent end when its key is revoked or loses the permission"
 slug: webhooks-end-with-their-key
-status: queue
+status: running
 priority: 89
 created_at: 2026-12-25
 depends_on: [SPRINT-122]
@@ -112,3 +112,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-25T23:41:44+01:00
+- Branch: sprint/sprint-123-webhooks-end-with-their-key
