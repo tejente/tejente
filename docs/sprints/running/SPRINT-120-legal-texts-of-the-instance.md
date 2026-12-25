@@ -94,7 +94,7 @@ These terms may change. The text in force is always on this page.
 ```markdown
 ## 1. Who is responsible
 
-{{operator}} runs this server and is responsible for the data described here. Contact: {{contact}}. If you use a network of an organisation, that organisation decides what is kept in it.
+Responsible for the data described here: {{operator}}. Contact: {{contact}}. If you use a network of an organisation, that organisation decides what is kept in it.
 
 ## 2. What is stored
 
@@ -225,4 +225,8 @@ deploy/tejente_test.sh
   expansion of its `run` patched for bash 3.2 (patch not committed) it gives 17 failures, the same on the base commit
   and on this branch (`stat`, `wc`, no `flock`). To be confirmed in CI.
 - Captures: taken with a local server, wide and narrow, outside the repository. They go in the PR.
+- Fix round 1 (2026-12-25), changes of the orchestrator, for Ricardo to review in the PR: point 1 of the default
+  privacy policy now starts "Responsible for the data described here: {{operator}}. Contact: {{contact}}." (the text
+  above is changed accordingly; it read "the operator of this server runs this server" when unpublished), and «Put the
+  default text back» also empties the Spanish fields. The limits of 200 and 50,000 count code points.
 

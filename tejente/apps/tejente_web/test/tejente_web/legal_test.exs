@@ -26,7 +26,10 @@ defmodule TejenteWeb.LegalTest do
     privacy = page(english(), "privacy")
     assert privacy =~ "This is the default text of Tejente"
     assert privacy =~ ~r{<h2[^>]*>\s*7\. Cookies\s*</h2>}
-    assert privacy =~ "the operator of this server runs this server"
+
+    assert privacy =~
+             "Responsible for the data described here: the operator of this server. Contact: a contact not published yet."
+
     refute privacy =~ "{{"
   end
 

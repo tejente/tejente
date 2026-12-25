@@ -1,6 +1,6 @@
 ## 1. Who is responsible
 
-{{operator}} runs this server and is responsible for the data described here. Contact: {{contact}}. If you use a network of an organisation, that organisation decides what is kept in it.
+Responsible for the data described here: {{operator}}. Contact: {{contact}}. If you use a network of an organisation, that organisation decides what is kept in it.
 
 ## 2. What is stored
 
