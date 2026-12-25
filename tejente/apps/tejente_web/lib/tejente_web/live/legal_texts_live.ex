@@ -270,11 +270,11 @@ defmodule TejenteWeb.LegalTextsLive do
       <Cajetin.notice :if={@info} id="legal-info" kind={:ok}>✓ {@info}</Cajetin.notice>
       <Cajetin.notice :if={@error} id="legal-error" kind={:error}>! {@error}</Cajetin.notice>
 
-      <section :if={@totals} id="legal-totals" class="cj-card cj-pad cj-stack">
-        <h2 class="font-bold">
+      <section :if={@totals} id="legal-totals" class="cj-card">
+        <h2 class="cj-pad font-bold">
           {gettext("Acceptances of publication %{number}", number: @totals.number)}
         </h2>
-        <dl class="cj-build-info">
+        <dl class="cj-strip">
           <div class="cj-cell">
             <dt class="cj-label">{gettext("Accounts that accepted it")}</dt>
             <dd id="legal-accepted-count" class="font-bold">{Format.number(@totals.accepted)}</dd>
@@ -284,7 +284,7 @@ defmodule TejenteWeb.LegalTextsLive do
             <dd id="legal-pending-count" class="font-bold">{Format.number(@totals.pending)}</dd>
           </div>
         </dl>
-        <p class="cj-hint cj-muted">
+        <p class="cj-pad cj-hint cj-muted">
           {gettext(
             "The accounts of the instance are not counted: nobody asks them. No names or e-mails are shown."
           )}
