@@ -78,11 +78,13 @@ defmodule TejenteWeb.Mcp.Events do
 
   # A webhook delivery (its session carries a lease, ADR-112) posts only what it reads while its server
   # holds the row; otherwise it reads nothing and keeps its cursor. A poll or a stream just reads.
+  # It never tells the library that more wait (MC34): the library would read the next page at once, without
+  # waiting for the posts under way, so a whole backlog would be posted at the same time.
   defp feed(kind, args, cursor, %{assigns: %{lease: lease}} = session) do
     if Process.delete(__MODULE__) do
       {:error, unavailable()}
     else
-      kind |> read(args, cursor, session) |> while_held(lease, cursor)
+      kind |> read(args, cursor, session) |> while_held(lease, cursor) |> one_page()
     end
   rescue
     _ -> {:error, unavailable()}
@@ -93,7 +95,8 @@ defmodule TejenteWeb.Mcp.Events do
   defp feed(kind, args, cursor, session), do: read(kind, args, cursor, session)
 
   # a read that found nothing asks nothing more of the database
-  defp while_held({:ok, %{events: [], truncated: false}} = nothing, _lease, _cursor), do: nothing
+  defp while_held({:ok, %{events: [], truncated: false, has_more: false}} = nothing, _, _),
+    do: nothing
 
   defp while_held({:ok, batch}, lease, cursor) do
     if Deliveries.may_post?(lease),
@@ -102,6 +105,9 @@ defmodule TejenteWeb.Mcp.Events do
   end
 
   defp while_held(error, _lease, _cursor), do: error
+
+  defp one_page({:ok, batch}), do: {:ok, %{batch | has_more: false}}
+  defp one_page(error), do: error
 
   defp unavailable, do: Phantom.Request.internal_error("The events could not be read")
 

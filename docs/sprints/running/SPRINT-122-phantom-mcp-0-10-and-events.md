@@ -129,8 +129,6 @@ By hand, with the development server on localhost and a test network created for
 - Merge (commit):
 - End:
 - Notes / blockers:
-- Start: 2026-12-25T22:35:34+01:00
-- Branch: sprint/sprint-122-phantom-mcp-0-10-and-events
 
 ### What the new version broke (step 1)
 
@@ -198,11 +196,20 @@ Local, with `TEJENTE_TEST_S3=off` (no S3 server here, so `scripts/verify.sh` was
 
 No texts changed, so `gettext.check` was not run. No migration, so no rollback was run.
 
+Review fix round 1 (webhook pacing, the empty scan on a delivery without its row, a forbidden host on `GET`). Red
+first: the second page of a backlog of 55 arrived 21 ms after the first; the delivery without its row moved its cursor
+past the empty scan; the host case answered 405 with the host check disabled. After the fix: the MCP `events`,
+`transport`, `webhooks_two_servers`, `handoff` and `member_tool` files 81 passed, `list_events` 8 passed; format,
+compile with warnings as errors and credo clean; `mix test --stale` 0 failed (23, 1, 1, 36, 248, 1, 2493, 285 and
+2214 passed).
+
 Pending on CI: the release image builds without `git`, and the S3 tests.
 
 ### Found and not changed
 
 - The Phoenix parameter filter does not cover `delivery.secret`, so a log at `debug` level (development) has the
   signing secret of each `events/subscribe`; production logs at `info`. It predates this sprint.
-- With `hasMore` true the library reads the next page of a stream or webhook at once and posts every event of it
-  concurrently, so a long backlog now reaches a webhook as a burst instead of 50 events per read.
+- The library reads the next page at once when told `hasMore`, without waiting for the posts under way nor bounding
+  them: the review measured 300 posts at the same time for 300 waiting events. A webhook delivery is therefore never
+  told (review fix round 1) and reads one page at each read interval, as before; poll and stream get the real value.
+  The posts of one page are still concurrent, as they were.

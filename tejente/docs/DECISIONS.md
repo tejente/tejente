@@ -4153,8 +4153,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - What else the version changes is left as it comes: a legacy batch from `2025-06-18` or `2025-11-25` gets 400,
   `events` announces `listChanged: true` (our event types do not change at run time) and `subscriptions/listen`
   works without a `pubsub`.
-- With `hasMore` true (MC34) the library reads the next page of a stream or a webhook at once, so a long backlog is
-  posted without waiting for the next read.
+- With `hasMore` true the library reads the next page at once. A stream does so (MC34). A webhook delivery is
+  never told that more wait (`TejenteWeb.Mcp.Events`): the library does not wait for the posts under way nor
+  bound them, so a backlog would be posted all at once. It reads one page at each read interval, as before.
 - The library still differs from the extension in two places, listed with the comparison in SPRINT-122:
   `events/unsubscribe` of an unknown subscription answers an empty result, and `maxAgeMs` on `events/subscribe`
   does not keep older events from being posted.

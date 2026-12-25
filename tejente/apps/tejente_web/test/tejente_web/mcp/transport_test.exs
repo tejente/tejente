@@ -103,6 +103,7 @@ defmodule TejenteWeb.Mcp.TransportTest do
     assert get_raw(port, "ak_nonsense", acme, legacy) == 401
     assert get_raw(port, t, globex, legacy) == 403
     assert get_raw(port, t, acme, %{"origin" => "https://evil.example"}) == 403
+    assert get_raw(port, t, acme, %{"host" => "evil.example"}) == 403
   end
 
   test "MC3 a body that is not JSON is a JSON-RPC parse error", %{
