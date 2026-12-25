@@ -192,7 +192,11 @@ defmodule TejenteWeb.Layouts do
 
   defp legal_notice(assigns) do
     ~H"""
-    <div id="legal-pending" class="cj-readonly cj-legal-pending" role="status">
+    <section
+      id="legal-pending"
+      class="cj-readonly cj-legal-pending"
+      aria-label={gettext("Terms and privacy")}
+    >
       <.legal_notice_sentence />
       <form id="legal-accept" action={~p"/legal/accept"} method="post" data-submit-once>
         <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
@@ -201,7 +205,7 @@ defmodule TejenteWeb.Layouts do
         <input type="hidden" name="return_to" value={@return_to} />
         <Cajetin.button type="submit">{gettext("Accept")}</Cajetin.button>
       </form>
-    </div>
+    </section>
     """
   end
 

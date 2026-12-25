@@ -323,6 +323,8 @@ defmodule TejenteWeb.LegalAcceptanceTest do
       for address <- [
             "//evil.example",
             "/\\evil.example",
+            "/%09/evil.example",
+            "/a/%09",
             "https://evil.example/x",
             "javascript:alert(1)",
             "/a\r\nb",
