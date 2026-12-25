@@ -1,8 +1,8 @@
 ---
 id: SPRINT-120
-title: "The instance has legal texts by default, edits them on the web and keeps every version"
+title: The instance has legal texts by default, edits them on the web and keeps every version
 slug: legal-texts-of-the-instance
-status: queue
+status: running
 priority: 60
 created_at: 2026-12-25
 depends_on: []
@@ -207,3 +207,5 @@ deploy/tejente_test.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-25T21:00:12+01:00
+- Branch: sprint/sprint-120-legal-texts-of-the-instance
