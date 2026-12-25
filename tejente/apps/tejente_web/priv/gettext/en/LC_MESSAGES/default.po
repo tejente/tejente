@@ -12360,6 +12360,7 @@ msgstr "Accounts that accepted it"
 msgid "Accounts that have not"
 msgstr "Accounts that have not"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Terms and privacy"

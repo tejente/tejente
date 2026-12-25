@@ -12360,6 +12360,7 @@ msgstr "Cuentas que la han aceptado"
 msgid "Accounts that have not"
 msgstr "Cuentas que no la han aceptado"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Terms and privacy"
