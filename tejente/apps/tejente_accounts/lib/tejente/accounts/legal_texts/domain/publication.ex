@@ -78,13 +78,18 @@ defmodule Tejente.Accounts.LegalTexts.Domain.Publication do
     max = if field in @short, do: @max_short, else: @max_text
 
     cond do
-      not String.valid?(value) or String.contains?(value, <<0>>) -> :format
+      not storable?(value) -> :format
       String.length(value) > max -> {:too_long, max}
-      field == :operator_contact and not contact?(value) -> :format
-      field == :operator_name and value =~ ~r/\R/ -> :format
+      not shaped?(field, value) -> :format
       true -> nil
     end
   end
+
+  defp storable?(value), do: String.valid?(value) and not String.contains?(value, <<0>>)
+
+  defp shaped?(:operator_contact, value), do: contact?(value)
+  defp shaped?(:operator_name, value), do: not (value =~ ~r/\R/)
+  defp shaped?(_text, _value), do: true
 
   defp contact?(value), do: value =~ @email or value =~ @https
 end
