@@ -34,8 +34,8 @@ back to these defaults):
 - `dispatch_mode`: `inline` (default) makes the session that runs `start` the
   autonomous orchestrator of the whole chain; `goal` opens one Goal Mode
   session per sprint.
-- `on_doubt`: `brain-fra` (default) settles doubts with that skill; `block`
-  blocks the sprint.
+- `on_doubt`: `crux-engine` (default) or `brain-fra` settles doubts with that
+  skill; `block` blocks the sprint.
 - `preflight`: `allow_untracked` and untracked prefixes that only warn
   (`.claude/` by default).
 - `watchdog`: `enabled`, `interval_minutes` (15), `resume_paused_goal`,
@@ -110,15 +110,29 @@ it means "continue here".
 
 ## Doubts
 
-With `on_doubt: brain-fra`, run the `brain-fra` skill, choose the narrowest and
-most reversible option, record the doubt, the decision and why in the sprint
-file (and in an ADR if it changes behaviour), continue, and list every such
-decision in the final report.
+With `on_doubt` set to `crux-engine` or `brain-fra`, run that skill, choose the
+narrowest and most reversible option, record the doubt, the decision and why in
+the sprint file (and in an ADR if it changes behaviour), continue, and list
+every such decision in the final report.
+
+`crux-engine` is kept in `.claude/skills/crux-engine/`: an unmodified copy of
+version 1.0.2 of the skill library of the muse network. Update it from there; do
+not edit it here. This section is the explicit request by name that it needs.
+Run it once per doubt, within these limits:
+
+- Objective: settle this doubt within what the sprint states. Hard constraints:
+  the sprint, `tejente/docs/SPEC.md` and `tejente/docs/DECISIONS.md`.
+- At most 3 passes. Check the code, the spec and the tests before reasoning.
+- Never ask the user in the middle of a chain: where the skill would ask, take
+  the narrowest and most reversible option and record it as an assumption.
+- Record also the evidence, the confidence (high, medium or low) and what would
+  change the decision.
 
 Block instead, whatever `on_doubt` says, when the decision could destroy or
 rewrite data irreversibly, changes authorization, permissions or another
-security control beyond what the sprint states, or when `brain-fra` finds no
-clear option.
+security control beyond what the sprint states, or when the skill finds no
+clear option. With `crux-engine`, no clear option means that the best one keeps
+low confidence and is not cheap to undo.
 
 ## Waiting
 
