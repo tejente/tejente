@@ -152,6 +152,9 @@ English one is shown), preview them and publish. They take headings, lists, bold
 `{{contact}}`. Every publication is kept and the last one is in force. They are in the database, so `tejente backup`
 copies them. The default text is not legal advice: read it, it promises things in your name. A person may ask you to
 delete their account and Tejente has no button for it: you do it by hand.
+Each person accepts them when they create their account, and after you publish again (or if they never did) they
+see a notice with «Accept» that does not block them. The page says how many accounts have accepted the
+publication in force, not who.
 
 **Open registration.** The instance account may let anybody create an account and a network of their own, in
 **Settings > Registration**. It is closed until you open it, and it needs two things:
