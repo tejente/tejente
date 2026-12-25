@@ -396,7 +396,7 @@ defmodule TejenteWeb.Mcp.Router do
       ] do
     @description description
     event(name, Events,
-      input_schema: Events.input_schema(),
+      input_schema: Events.input_schema(name),
       payload_schema: Events.payload_schema(),
       delivery: [:poll, :push, :webhook],
       poll_interval: Application.compile_env(:tejente_web, :events_poll_ms, 5_000)

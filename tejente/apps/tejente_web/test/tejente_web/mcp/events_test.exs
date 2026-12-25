@@ -61,6 +61,21 @@ defmodule TejenteWeb.Mcp.EventsTest do
     assert change["inputSchema"]["additionalProperties"] == false
   end
 
+  test "MC35 the schema of knowledge.handoff declares no argument, as none is accepted", %{
+    port: port,
+    pedro: pedro,
+    network: network
+  } do
+    %{message: %{"result" => %{"events" => events}}} = rpc(port, pedro, network, "events/list")
+    handoff = Enum.find(events, &(&1["name"] == "knowledge.handoff"))
+
+    assert handoff["inputSchema"]["properties"] == %{}
+    assert handoff["inputSchema"]["additionalProperties"] == false
+
+    assert %{"error" => %{"code" => -32_602}} =
+             poll(port, pedro, network, "knowledge.handoff", %{"area" => "projects"})
+  end
+
   test "AU5 events require knowledge.claim.subscribe", %{
     port: port,
     limited: limited,

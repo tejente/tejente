@@ -37,8 +37,11 @@ defmodule TejenteWeb.Mcp.Events do
 
   def kinds, do: @kinds
 
-  @doc "JSON Schema of the arguments of every event type."
-  def input_schema do
+  @doc "JSON Schema of the arguments of the event type `name`; `knowledge.handoff` takes none (MC35)."
+  def input_schema("knowledge.handoff"),
+    do: %{type: "object", properties: %{}, additionalProperties: false}
+
+  def input_schema(_name) do
     %{
       type: "object",
       properties: %{
