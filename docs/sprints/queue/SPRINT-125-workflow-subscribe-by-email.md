@@ -1,0 +1,138 @@
+---
+id: SPRINT-125
+title: "A person follows a workflow by e-mail"
+slug: workflow-subscribe-by-email
+status: queue
+priority: 87
+created_at: 2026-12-25
+depends_on: [SPRINT-124]
+base_branch: dev
+target_branch: dev
+executor_model: sonnet
+auto_merge: false
+max_fix_rounds: 2
+estimated_size: M
+tags: [workflows, mail, mcp]
+---
+
+# SPRINT-125 — A person follows a workflow by e-mail
+
+## Objetivo
+
+A person tells their agent which changes of a workflow they want to know, and gets them by e-mail while they can see its area.
+
+## Contexto
+
+Asked for by Ricardo on 2026-12-23 and 2026-12-25. Second of three sprints: here the mail has a default text; SPRINT-126 adds own titles, templates, the final summary and leaving from the mail. Case `case_c83233b6-b514-40d3-a3bf-329f3fedb31b`, planning work `work_c1cecfb0-8baa-46b9-a511-0392871ee9ec`, custody document `document_176ca099-d82e-4b9b-9c96-56b5b7797d92` (its text is summed up here; no need to open it). Code read at `dev` e82873c; nothing was compiled or run. Paths are under `tejente/`.
+
+- `subscribe` (ADR-012) follows a claim, an area or a query, and its notices go to a webhook or the log, one digest per person. It is another mechanism and stays as it is.
+- **Do not send through the notice outbox.** `DeliverNotices` marks a whole digest or none of it, so a mail that fails would repeat the webhook, and the webhook of the instance would receive every workflow notice.
+- `TejenteWeb.DocumentNotifier` is the model of a mail to members: it looks up addresses, checks access again and uses `Mail.enabled_for?/1`, `Mail.deliver_for/2` (the mail of the network first, ADR-118) and `Mail.recipient_locale/1`.
+- The scheduler runs each process for all networks every `TEJENTE_JOBS_INTERVAL` seconds, one node at a time, with 120 s per network.
+- The events carry little: not the name of the case, nor the previous phase, nor the reason of a cancel. When the mail is sent the case may have moved on, so what the mail says is fixed when the event is written.
+- `WorkCreated`, `WorkAssigned`, `WorkStateChanged`, `WorkClosed` and `WorkOverdue` are on the stream of the work; its case and phase are in the work.
+- `MemberRemovedSubscriber` ends the subscriptions of who leaves (MB3).
+
+## Alcance
+
+### Dentro
+
+- Actions of the `workflow` tool: `subscribe` (`requestId`, `area` or `id`, `events`), `subscriptions` (mine), `subscription` (`id`; with `requestId` and `events`, replaces the whole list) and `unsubscribe` (`requestId`, `id`). They are always for the person of the key: nobody subscribes somebody else.
+- `events` is a list of `{event, phases}`. Names: `case.started`, `case.advanced`, `case.finished`, `case.stalled`, `case.blocked`, `case.resumed`, `case.cancelled`, `work.created`, `work.assigned`, `work.state_changed`, `work.closed`, `work.overdue`, `workflow.proposed`, `workflow.approved`, `workflow.rejected`, `workflow.archived`. The `work.*` ones are only of works of a case.
+- `phases` is optional and not allowed in `workflow.*`. For `case.advanced` it is the new phase; for `case.started`, the first one; for the rest, the phase it happens in. A name that is not in the approved version is refused naming it. `subscription` marks the ones a later version no longer has.
+- One subscription per person and workflow. `subscribe` again adds events and replaces those repeated.
+- It has no end date. It ends when the person leaves the network or can no longer see the area, when the network is deleted, and when the workflow is archived and none of its cases is open.
+- A queue of its own in `knowledge`, written in the transaction of the event, unique by subscription and event, with the values the mail needs: names of workflow and case, phase, previous phase, title, state and outcome of the work, assignees, who did it, reason and date.
+- A scheduler process that sends: checks membership and access again, groups what waits for a person in one mail per network, and marks each mail on its own. A failed one is tried again on the next run and dropped after 48 hours.
+- The mail, in the language of the person: what happened, case, phase, who has it, who did it, reason, and a link to the case. It says how to stop it.
+- `subscribe` answers whether mail can be sent (the network or the instance has mail, and the person has an address) and says so when it cannot.
+- Permissions: `knowledge.workflow.read`, `knowledge.work.read` and `knowledge.claim.subscribe`. No new one.
+- `help` of `workflow`: the four actions with an example each, and a table with the 16 events, when each one happens and whether it takes `phases`. It comes from the same list that validates `events`. The description of the tool says that the names are in `help`, and an unknown event is refused with the valid ones.
+- `help` says how it differs from the `subscribe` tool (that one follows knowledge, this one follows cases) and from the MCP event `knowledge.workflow` (for agents); the help of `subscribe` points here.
+- One line in the core of the network skill (`apps/tejente_knowledge/priv/skills/network_skill_core.md`, with a new core number, not `important`, ADR-084): when the person asks to be told about a workflow, offer `workflow subscribe`.
+- An expand migration with row level security; `docs/SPEC.md` (next free WF ids), `docs/SPEC_INDEX.md`, `docs/CONTEXT_MAP.md`, an ADR (the next free number), texts in `en` and `es`, and `no_leak_world.ex`.
+
+### Fuera
+
+- Own titles and templates, the final summary and the link to leave: SPRINT-126.
+- Webhooks, chat or any other channel. A web screen to manage subscriptions.
+- Changing `subscribe`, `list_subscriptions` or `DeliverNotices`.
+- Works that belong to no case.
+
+## Plan de implementación
+
+1. Tests first, seen red, of the use cases and of what each event puts in the queue.
+2. Migration, domain and stores (with the contract tests of the in-memory ones).
+3. The four use cases and the routing from `Context.emit/6`, which already runs in the transaction of the event.
+4. The send use case, its port and the adapter of the web, and the scheduler process (`runtime.exs` and `config.exs` list them).
+5. The actions of the tool, `help`, the no-leak test and docs.
+
+## Decisiones ya tomadas
+
+- Ricardo, 2026-12-23: actions of `workflow`, not a new tool; several events at once, with a filter by phase.
+- Ricardo, 2026-12-25: the mail carries names, phase, who has it, reason and link; never descriptions of works, nor the content of claims or documents. This is an exception to "a notice never carries event data" (ADR-026), and the ADR says so.
+- Ricardo, 2026-12-25: changes made by the person's own user are told too, as their agents act with it.
+- Ricardo, 2026-12-25: events with the default text are grouped in one mail per run.
+- Settled when planning: no end date, unlike the 90 days of `subscribe`: a mail that stops coming on its own reads as "nothing happened".
+- Settled when planning: losing access ends the subscription for good; getting it back does not revive it.
+- Settled when planning: `workflow.proposed` and `workflow.rejected` reach only who may see that version (WF5).
+- Ricardo, 2026-12-25: the help tells the agent every event there is, and a test keeps it so; the network skill mentions it.
+
+## Preguntas abiertas
+
+- (ninguna)
+
+## Criterios de aceptación
+
+- [ ] With `case.advanced` filtered to `implementacion`, starting a case and moving it to `planificacion` sends nothing; moving it to `implementacion` sends one mail — test.
+- [ ] Two quick advances before a run give one mail with both, each with its own phase — test.
+- [ ] A block arrives with its reason, also when the phase has an exit — test.
+- [ ] An event that was not asked for sends nothing — test.
+- [ ] Without access to the area, `subscribe` answers as if the workflow did not exist; losing it between the event and the run sends nothing and ends the subscription — tests.
+- [ ] Leaving the network and deleting it remove subscriptions and queue — tests.
+- [ ] A mail that fails is sent on the next run, without repeating the ones that went out nor touching the notices; after 48 hours it is dropped — tests.
+- [ ] A rolled back transaction leaves nothing in the queue, and the same event twice gives one row — tests.
+- [ ] With no mail configured, `subscribe` works and says that nothing will be sent — test.
+- [ ] A phase that does not exist, an unknown event and `phases` in a `workflow.*` event are refused naming them — tests.
+- [ ] Nobody sees, changes or ends the subscription of another person — test.
+- [ ] Neither the address nor the text of a mail reaches the log — test.
+- [ ] The migration only adds tables — `MIX_ENV=test mix ddd.check_migrations`.
+- [ ] The no-leak test covers the four actions — `mcp/no_leak_test.exs`.
+- [ ] `help` lists every event the code accepts, with when it happens and whether it takes `phases`; adding one without its text fails — `help_test.exs`.
+- [ ] The help of `subscribe` points to `workflow` — test.
+- [ ] The core of the network skill has the line and a new core number, and the house rules of a network stay — tests of the network skill.
+
+## Verificación
+
+```bash
+cd tejente
+mix test --stale
+MIX_ENV=test mix ddd.check_migrations
+scripts/verify.sh
+```
+
+## Riesgos y límites
+
+- Delivery is at least once: a server that stops between sending and marking may repeat a mail.
+- The mail arrives within one interval of the scheduler, not at once.
+- No mail is sent inside a transaction. A slow mail server must not use up the 120 s of the network: bound what one run sends and leave the rest for the next.
+- Every case event now looks for subscriptions inside its transaction: one indexed read, and nothing else when there are none.
+- Whoever runs the mail server of the network reads the reasons that go through it (ADR-118).
+- Tests and simulation use networks made by the test, never a real one.
+- A new core publishes a new version of the network skill in every network: agents that have it installed will be told there is an update.
+- Migrations, schema or public API changes: one expand migration and four actions. To go back, revert; the tables may stay.
+
+## Registro de ejecución
+
+> This section is filled by the orchestrator, not by the sprint author.
+
+- Start:
+- Branch:
+- Worktree:
+- Executor agent:
+- PR:
+- CI:
+- Review:
+- Merge (commit):
+- End:
+- Notes / blockers:
