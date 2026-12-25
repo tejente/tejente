@@ -138,9 +138,47 @@ defmodule Tejente.Accounts.LegalTexts.UseCasesTest do
     assert String.length(text) == 50_000
   end
 
-  test "LT3 a text the database could not keep is refused" do
-    assert publish(%{terms_en: "a" <> <<0>>}) ==
-             {:error, {:invalid_fields, [terms_en: :format]}}
+  # the database counts code points: what a person sees as one character may be several of them
+  test "LT3 the limits count code points, not what is seen as one character" do
+    decomposed = "e\u0301"
+    family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}\u200D\u{1F466}"
+
+    for name <- [String.duplicate(decomposed, 150), String.duplicate(family, 40)] do
+      assert publish(%{operator_name: name}) ==
+               {:error, {:invalid_fields, [operator_name: {:too_long, 200}]}}
+    end
+
+    contact = "https://estudio.example/" <> String.duplicate(decomposed, 100)
+
+    assert publish(%{operator_contact: contact}) ==
+             {:error, {:invalid_fields, [operator_contact: {:too_long, 200}]}}
+
+    for field <- [:terms_en, :terms_es, :privacy_en, :privacy_es],
+        # one character for a reader, and 50,001 or two million code points
+        marks <- [50_000, 2_000_000] do
+      assert publish(%{field => "a" <> String.duplicate("\u0301", marks)}) ==
+               {:error, {:invalid_fields, [{field, {:too_long, 50_000}}]}}
+    end
+
+    assert current() == nil
+
+    at_the_limit = %{
+      operator_name: String.duplicate(decomposed, 100),
+      terms_en: "a" <> String.duplicate("\u0301", 49_999)
+    }
+
+    assert {:ok, {:published, _}} = publish(at_the_limit)
+  end
+
+  test "LT3 a NUL or what is not UTF-8 is refused in any field" do
+    fields = [:operator_name, :operator_contact, :terms_en, :terms_es, :privacy_en, :privacy_es]
+
+    for field <- fields, bad <- [<<0>>, "a@b.example" <> <<0>>, <<0xFF>>, "a" <> <<0xC3>>] do
+      assert publish(%{field => bad}) == {:error, {:invalid_fields, [{field, :format}]}},
+             inspect({field, bad})
+    end
+
+    assert current() == nil
   end
 
   test "LT4 without the permission nothing is published nor read" do

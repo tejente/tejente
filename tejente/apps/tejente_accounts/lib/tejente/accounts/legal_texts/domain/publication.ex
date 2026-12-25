@@ -79,11 +79,19 @@ defmodule Tejente.Accounts.LegalTexts.Domain.Publication do
 
     cond do
       not storable?(value) -> :format
-      String.length(value) > max -> {:too_long, max}
+      longer?(value, max) -> {:too_long, max}
       not shaped?(field, value) -> :format
       true -> nil
     end
   end
+
+  # the limits count code points, as the database does: one character on screen may be many of them. A code point
+  # takes one to four bytes, so most values are settled by their size
+  defp longer?(value, max),
+    do: byte_size(value) > max * 4 or (byte_size(value) > max and code_points(value, 0) > max)
+
+  defp code_points(<<_::utf8, rest::binary>>, count), do: code_points(rest, count + 1)
+  defp code_points(<<>>, count), do: count
 
   defp storable?(value), do: String.valid?(value) and not String.contains?(value, <<0>>)
 
