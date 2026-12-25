@@ -67,10 +67,6 @@ end
 
 config :tejente_web, TejenteWeb.Endpoint, http: [port: String.to_integer(env.("PORT") || "4000")]
 
-# AUTH17: the folder with the terms and the privacy policy of the instance (`terms.md`, `privacy.md`). Without them
-# the legal pages say that the text is pending and registration cannot be opened (OR2).
-config :tejente_web, TejenteWeb.Legal, dir: env.("TEJENTE_LEGAL_DIR")
-
 # The OAuth door of the MCP (request 12): off unless networks are listed, comma separated
 # (`TEJENTE_OAUTH_NETWORKS=red-de-pruebas`), or `*` for every network. Without it the OAuth endpoints answer 404
 # and nothing changes. Read in every environment, so it can be tried on a local server too.

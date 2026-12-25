@@ -145,13 +145,19 @@ that network until its administrator fixes or removes it. The instance account m
 what is missing. **AI costs** shows what each network pays apart, and the budgets count only what the instance pays.
 The key is encrypted like the passwords above, and is also lost when `SECRET_KEY_BASE` changes.
 
+**Terms of use and privacy policy.** `/legal/terms` and `/legal/privacy`, linked from the sign-in page, show a
+default text of Tejente, saying so, until you publish yours. In **Settings > Legal texts** write the name and the
+contact of whoever runs the server and the two texts, in English and, if you want, in Spanish (without it the
+English one is shown), preview them and publish. They take headings, lists, bold and links, and `{{operator}}` and
+`{{contact}}`. Every publication is kept and the last one is in force. They are in the database, so `tejente backup`
+copies them. The default text is not legal advice: read it, it promises things in your name. A person may ask you to
+delete their account and Tejente has no button for it: you do it by hand.
+
 **Open registration.** The instance account may let anybody create an account and a network of their own, in
 **Settings > Registration**. It is closed until you open it, and it needs two things:
 
 - Mail of the instance, to check the address of whoever registers.
-- The terms of use and the privacy policy: write `terms.md` and `privacy.md` in `/opt/tejente/legal` (or in the
-  folder of `TEJENTE_LEGAL_DIR` without Docker). `terms.es.md` or `privacy.en.md` beside them are for one language.
-  They take headings, lists, bold and links. They are yours: Tejente brings none, an update does not touch them, and `tejente backup` does not copy them.
+- Your own terms of use and privacy policy, published once (see below).
 
 Each person gets one network, which they administer and whose AI they pay with their own OpenRouter key. You set how
 many networks there may be, how many invitations each one sends a day and how many MB of files it keeps. **Networks** marks them, and you may

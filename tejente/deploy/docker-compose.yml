@@ -22,13 +22,9 @@ services:
       TEJENTE_VAULT_KEY: ${TEJENTE_VAULT_KEY:?set it in .env}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set it in .env}
       TEJENTE_VAULT_DIR: /data/vault
-      TEJENTE_LEGAL_DIR: /data/legal
       PORT: "4000"
     volumes:
       - vault:/data/vault
-      # the terms and the privacy policy of the instance: terms.md and privacy.md in this folder; an update
-      # of Tejente does not touch it
-      - ./legal:/data/legal:ro
     depends_on:
       db:
         condition: service_healthy
