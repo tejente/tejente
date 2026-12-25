@@ -12,9 +12,10 @@ defmodule Tejente.Knowledge.History.Application.ListEvents do
 
   `cmd`: `kind`, `target` (`%{claim: id}` or `%{area: id}`; a query target is not an event
   source), `cursor` (`nil` = from now) and `limit` (default 50). Returns
-  `{:ok, %{events, cursor}}`: each event is `%{seq, event_id, type, at, area, claim, summary}`, never the
+  `{:ok, %{events, cursor, has_more}}`: each event is `%{seq, event_id, type, at, area, claim, summary}`, never the
   event data (ADR-026), and only what the actor can see. The cursor moves past events the actor
-  cannot see, so they are not read again, and it is the position to resume from.
+  cannot see, so they are not read again, and it is the position to resume from. `has_more` (MC34) is
+  true when the read stopped at its limit or at its scan of rows, so more may wait after that cursor.
   """
   alias Tejente.Knowledge.Documents.Application.Viewer
   alias Tejente.Knowledge.Documents.Domain.Document
@@ -35,7 +36,7 @@ defmodule Tejente.Knowledge.History.Application.ListEvents do
     target = target!(cmd[:target])
 
     case cmd[:cursor] do
-      nil -> %{events: [], cursor: d.events.head(d.scope)}
+      nil -> %{events: [], cursor: d.events.head(d.scope), has_more: false}
       cursor -> collect(d, actor, cmd.kind, target, cursor, cmd[:limit] || @default_limit)
     end
   end
@@ -47,13 +48,14 @@ defmodule Tejente.Knowledge.History.Application.ListEvents do
 
   defp collect(d, actor, kind, target, cursor, limit) do
     rows = d.events.read_after(d.scope, cursor, @scan)
-    {events, last} = walk(rows, [], cursor, limit, &shown(d, actor, kind, target, &1, &2))
-    %{events: Enum.reverse(events), cursor: last}
+    {events, last, left} = walk(rows, [], cursor, limit, &shown(d, actor, kind, target, &1, &2))
+    has_more = left != [] or length(rows) == @scan
+    %{events: Enum.reverse(events), cursor: last, has_more: has_more}
   end
 
   # The cursor ends at the last event read, shown or not, so what was skipped is not read again.
-  defp walk([], acc, last, _limit, _shown), do: {acc, last}
-  defp walk(_rows, acc, last, limit, _shown) when length(acc) >= limit, do: {acc, last}
+  defp walk([], acc, last, _limit, _shown), do: {acc, last, []}
+  defp walk(rows, acc, last, limit, _shown) when length(acc) >= limit, do: {acc, last, rows}
 
   defp walk([%{seq: seq, event: event} | rest], acc, _last, limit, shown) do
     acc = if item = shown.(seq, event), do: [item | acc], else: acc

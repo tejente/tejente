@@ -105,13 +105,14 @@ defmodule TejenteWeb.Mcp.Events do
   defp read(kind, args, cursor, session) do
     with {:ok, target} <- target(kind, args),
          {:ok, position} <- position(cursor),
-         {:ok, %{events: events, cursor: next}} <-
+         {:ok, %{events: events, cursor: next, has_more: has_more}} <-
            ListEvents.run(session.assigns.deps, session.assigns.member.id, %{
              kind: kind,
              target: target,
              cursor: position
            }) do
-      {:ok, Event.batch(Enum.map(events, &occurrence/1), cursor: to_string(next))}
+      {:ok,
+       Event.batch(Enum.map(events, &occurrence/1), cursor: to_string(next), has_more: has_more)}
     else
       {:error, %{code: _} = error}
       when is_map_key(error, :message) and not is_map_key(error, :__struct__) ->
@@ -128,6 +129,8 @@ defmodule TejenteWeb.Mcp.Events do
   defp occurrence(e) do
     [
       event_id: e.event_id,
+      # when it happened, not when it is read: clients order by it and `maxAgeMs` counts from it (MC33)
+      timestamp: e.at,
       cursor: to_string(e.seq),
       data:
         Map.reject(

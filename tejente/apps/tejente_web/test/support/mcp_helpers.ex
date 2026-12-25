@@ -340,9 +340,9 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   @doc """
   Opens `events/stream` for `name` and returns a handle; `next_notification/2` reads what arrives
-  as `{method, params}`. `close_stream/1` ends it.
+  as `{method, params}`. `close_stream/1` ends it. `extra` adds request params, such as `cursor`.
   """
-  def open_stream(port, token, network, name, args) do
+  def open_stream(port, token, network, name, args, extra \\ %{}) do
     meta = %{
       "io.modelcontextprotocol/protocolVersion" => "2026-07-28",
       "io.modelcontextprotocol/clientCapabilities" => %{
@@ -355,7 +355,13 @@ defmodule TejenteWeb.Test.McpHelpers do
         jsonrpc: "2.0",
         id: 1,
         method: "events/stream",
-        params: %{"name" => name, "arguments" => args, "heartbeatMs" => 60_000, "_meta" => meta}
+        params:
+          Map.merge(extra, %{
+            "name" => name,
+            "arguments" => args,
+            "heartbeatMs" => 60_000,
+            "_meta" => meta
+          })
       })
 
     headers = [
