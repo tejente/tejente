@@ -2,7 +2,7 @@
 id: SPRINT-122
 title: phantom_mcp 0.10.0-rc.1 from Hex, and MCP Events that follow the published extension
 slug: phantom-mcp-0-10-and-events
-status: running
+status: done
 priority: 90
 created_at: 2026-12-25
 depends_on: []
@@ -213,3 +213,6 @@ Pending on CI: the release image builds without `git`, and the S3 tests.
   them: the review measured 300 posts at the same time for 300 waiting events. A webhook delivery is therefore never
   told (review fix round 1) and reads one page at each read interval, as before; poll and stream get the real value.
   The posts of one page are still concurrent, as they were.
+- Review: one blocker (webhook backlog posted all at once), fixed in round 1 (`da5ee58`) and checked by the orchestrator: the MC34 tests passed 5 runs in a row.
+- Closed on the local branch `feat/sprint-122-to-126`, with no pull request yet: the image without git, the S3 tests and the complete suites are pending on CI.
+- End: 2026-12-25T23:41:44+01:00
