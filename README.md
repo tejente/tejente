@@ -96,6 +96,7 @@ The web is at `http://localhost:4000`. Deployment and backups: [`tejente/README.
 
 | Document | Contents |
 |---|---|
+| [Guide](docs/guide/README.md) | What Tejente is and how to get the most out of it, in 12 short chapters |
 | [Specification](tejente/docs/SPEC.md) | What the system must do |
 | [Context map](tejente/docs/CONTEXT_MAP.md) | Bounded contexts and how they relate |
 | [Decisions](tejente/docs/DECISIONS.md) | Why it is built this way |
