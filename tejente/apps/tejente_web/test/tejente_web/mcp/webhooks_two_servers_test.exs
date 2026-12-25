@@ -947,7 +947,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     boot(w.other)
     %{"id" => sub} = subscribe(w, w.one, key)
     delivered(w, sub, "Before the crossing.")
-    hold_back("DELETE", "xmin", 2, :once)
+    hold_back("DELETE", "xmin", 3, :once)
 
     KeyHelpers.revoke(first)
 

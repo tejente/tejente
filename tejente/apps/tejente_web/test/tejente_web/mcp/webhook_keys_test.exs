@@ -265,7 +265,7 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
     end
   end
 
-  # holds for two seconds the first delete of a judged row (it is told by its row version)
+  # holds for three seconds the first delete of a judged row (it is told by its row version)
   defp hold_first_delete do
     on_exit(fn ->
       Repo.query!("DROP TRIGGER IF EXISTS test_hold ON knowledge.event_subscriptions")
@@ -279,7 +279,7 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
     CREATE OR REPLACE FUNCTION knowledge.test_hold() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
       IF position('xmin' in current_query()) > 0 AND nextval('knowledge.test_held') = 1
-      THEN PERFORM pg_sleep(2); END IF;
+      THEN PERFORM pg_sleep(3); END IF;
       RETURN NULL;
     END $$
     """)
