@@ -77,12 +77,15 @@ defmodule TejenteWeb.LegalTextsLive do
   def handle_event("preview", _params, socket),
     do: {:noreply, assign(socket, preview: !socket.assigns.preview)}
 
-  # only the fields: nothing is published, and there is no default in Spanish to put back
+  # only the fields: nothing is published. There is no default in Spanish, so those are emptied: left as they
+  # were, readers in Spanish would go on seeing them
   def handle_event("default", _params, socket) do
     form =
       Map.merge(socket.assigns.form, %{
         "terms_en" => Legal.default_text(:terms),
-        "privacy_en" => Legal.default_text(:privacy)
+        "terms_es" => "",
+        "privacy_en" => Legal.default_text(:privacy),
+        "privacy_es" => ""
       })
 
     {:noreply, assign(socket, form: form, info: nil, error: nil, problems: %{})}
@@ -268,9 +271,9 @@ defmodule TejenteWeb.LegalTextsLive do
             error={problem(@problems, field)}
             phx-debounce="blur"
           />
-          <p class="cj-hint cj-muted">
+          <p id="legal-placeholders" class="cj-hint cj-muted">
             {gettext(
-              "In a text, %{operator} and %{contact} are replaced with these two. A text takes headings, lists, bold and links.",
+              "In a text, %{operator} and %{contact} are replaced with these two. A text takes headings, lists, bold and links. %{contact} does not work on its own as the address of a link: it is shown as text.",
               operator: "{{operator}}",
               contact: "{{contact}}"
             )}
@@ -288,7 +291,7 @@ defmodule TejenteWeb.LegalTextsLive do
           />
           <p class="cj-hint cj-muted">
             {gettext(
-              "Without a Spanish text, readers in Spanish see the English one. «Put the default text back» fills the English fields only."
+              "Without a Spanish text, readers in Spanish see the English one. «Put the default text back» fills the English fields and empties the Spanish ones."
             )}
           </p>
           <div class="cj-actions">

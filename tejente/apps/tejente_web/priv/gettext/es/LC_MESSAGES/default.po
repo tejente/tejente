@@ -12188,11 +12188,6 @@ msgstr "Ocultar la vista previa"
 
 #: lib/tejente_web/live/legal_texts_live.ex
 #, elixir-autogen, elixir-format
-msgid "In a text, %{operator} and %{contact} are replaced with these two. A text takes headings, lists, bold and links."
-msgstr "En un texto, %{operator} y %{contact} se sustituyen por estos dos. Un texto admite encabezados, listas, negrita y enlaces."
-
-#: lib/tejente_web/live/legal_texts_live.ex
-#, elixir-autogen, elixir-format
 msgid "It has characters that cannot be kept."
 msgstr "Tiene caracteres que no se pueden guardar."
 
@@ -12324,5 +12319,10 @@ msgstr "Este es el texto por defecto de Tejente: quien gestiona este servidor no
 
 #: lib/tejente_web/live/legal_texts_live.ex
 #, elixir-autogen, elixir-format
-msgid "Without a Spanish text, readers in Spanish see the English one. «Put the default text back» fills the English fields only."
-msgstr "Sin texto en español, quien lee en español ve el inglés. «Recuperar el texto por defecto» rellena solo los campos en inglés."
+msgid "In a text, %{operator} and %{contact} are replaced with these two. A text takes headings, lists, bold and links. %{contact} does not work on its own as the address of a link: it is shown as text."
+msgstr "En un texto, %{operator} y %{contact} se sustituyen por estos dos. Un texto admite encabezados, listas, negrita y enlaces. %{contact} no sirve por sí solo como dirección de un enlace: se muestra como texto."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without a Spanish text, readers in Spanish see the English one. «Put the default text back» fills the English fields and empties the Spanish ones."
+msgstr "Sin texto en español, quien lee en español ve el inglés. «Recuperar el texto por defecto» rellena los campos en inglés y vacía los de español."

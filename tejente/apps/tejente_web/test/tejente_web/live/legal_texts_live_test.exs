@@ -168,14 +168,32 @@ defmodule TejenteWeb.LegalTextsLiveTest do
     assert current() == nil
   end
 
-  test "LT9 putting the default back only fills the English fields" do
-    publish(%{terms_en: "Mine.", privacy_en: "Mine too.", terms_es: "Lo mío."})
+  test "LT9 putting the default back fills the English fields and empties the Spanish ones" do
+    publish(%{
+      terms_en: "Mine.",
+      privacy_en: "Mine too.",
+      terms_es: "Lo mío.",
+      privacy_es: "Lo mío también."
+    })
+
     %{view: view} = owner()
     view |> element("#use-default") |> render_click()
     assert has_element?(view, "#legal_terms_en", "This server runs Tejente")
-    assert has_element?(view, "#legal_privacy_en", "Who is responsible")
-    assert has_element?(view, "#legal_terms_es", "Lo mío.")
+    assert has_element?(view, "#legal_privacy_en", "Responsible for the data described here")
+    refute render(view) =~ "Lo mío"
+    assert has_element?(view, ~s(#legal_operator_name[value="Estudio Nave"]))
+    assert has_element?(view, ~s(#legal_operator_contact[value="legal@estudio.example"]))
     assert current().number == 1
-    assert current().terms_en == "Mine."
+    assert current().terms_es == "Lo mío."
+  end
+
+  test "LT9 LT8 the page says that the contact alone is not the address of a link" do
+    %{view: view} = owner()
+
+    assert has_element?(
+             view,
+             "#legal-placeholders",
+             "{{contact}} no sirve por sí solo como dirección de un enlace"
+           )
   end
 end
