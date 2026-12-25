@@ -149,6 +149,8 @@ html { background: var(--cj-page); }
 .cj-mail-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0; }
 .cj-mail-facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .cj-readonly { background: #ffedc7; color: #6e4300; font-weight: 700; padding: 8px 22px; border-bottom: 2px solid var(--cj-ink); }
+/* LT14: the sentence and its button, on one line while they fit */
+.cj-legal-pending { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 
 .cj-main { max-width: 1100px; margin: 0 auto; padding: 36px 24px; display: flex; flex-direction: column; gap: 28px; }
 .cj-card { background: #fff; border: 2px solid var(--cj-ink); }

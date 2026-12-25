@@ -6,16 +6,11 @@ defmodule TejenteWeb.LanguageController do
   """
   use TejenteWeb, :controller
 
+  alias TejenteWeb.LocalPath
+
   def update(conn, params) do
     conn
     |> TejenteWeb.Locale.choose(params["locale"])
-    |> redirect(to: local_path(params["return_to"]))
+    |> redirect(to: LocalPath.or_default(params["return_to"], "/"))
   end
-
-  # one `/` and no more at the start, and no backslash nor control character: browsers read those as `//`
-  defp local_path("/" <> rest = path) do
-    if String.starts_with?(rest, "/") or path =~ ~r/[\\\x00-\x1F\x7F]/, do: "/", else: path
-  end
-
-  defp local_path(_), do: "/"
 end

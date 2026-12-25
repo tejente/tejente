@@ -168,6 +168,7 @@ defmodule TejenteWeb.UserRegistrationHTML do
             minlength="12"
             required
           />
+          <TejenteWeb.Onboarding.legal_shown id="user_terms-shown" name="user[legal_shown]" />
           <label class="cj-choice">
             <input type="checkbox" name="user[terms]" value="true" required />
             <span>

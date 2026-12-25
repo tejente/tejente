@@ -457,7 +457,12 @@ defmodule TejenteWeb.Onboarding do
       />
       <p id="own-password-hint" class="cj-hint cj-muted">{gettext("12 characters or more.")}</p>
     </div>
-    <.terms id="own-terms" name="admin[terms]" error={@errors[:terms]} />
+    <.terms
+      id="own-terms"
+      name="admin[terms]"
+      shown_name="admin[legal_shown]"
+      error={@errors[:terms]}
+    />
     <div class="cj-actions">
       <Cajetin.button type="submit">
         {gettext("Create the account and enter the network")}
@@ -522,14 +527,33 @@ defmodule TejenteWeb.Onboarding do
     """
   end
 
+  @doc "LT13: the mark of the texts that a form which creates an account shows."
+  attr :id, :string, required: true
+  attr :name, :string, required: true
+
+  # ignored on a patch: the box stays ticked, so what it accepts must not change under it
+  def legal_shown(assigns) do
+    ~H"""
+    <div id={@id} phx-update="ignore">
+      <input
+        type="hidden"
+        name={@name}
+        value={TejenteWeb.LegalAcceptance.mark(Gettext.get_locale(TejenteWeb.Gettext))}
+      />
+    </div>
+    """
+  end
+
   @doc "The terms and the privacy policy, to accept."
   attr :id, :string, required: true
   attr :name, :string, required: true
+  attr :shown_name, :string, required: true
   attr :error, :string, default: nil
 
   def terms(assigns) do
     ~H"""
     <div>
+      <.legal_shown id={"#{@id}-shown"} name={@shown_name} />
       <label class="cj-terms">
         <input
           id={@id}

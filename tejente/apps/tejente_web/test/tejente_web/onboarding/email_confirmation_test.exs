@@ -43,7 +43,13 @@ defmodule TejenteWeb.Onboarding.EmailConfirmationTest do
       "who" => "me",
       "admin" =>
         Map.merge(
-          %{"name" => "Ana Ruiz", "email" => @new, "password" => @password, "terms" => "true"},
+          %{
+            "name" => "Ana Ruiz",
+            "email" => @new,
+            "password" => @password,
+            "terms" => "true",
+            "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
+          },
           params
         )
     }
@@ -201,6 +207,24 @@ defmodule TejenteWeb.Onboarding.EmailConfirmationTest do
     end
 
     assert conn |> submit(sent) |> redirected_to() == "/n/estudio"
+  end
+
+  test "LT13 published meanwhile: nothing is created, the code still works and the page asks again",
+       %{conn: conn, user: user} do
+    TejenteWeb.Test.OpenRegistrationHelpers.publish()
+    sent = EmailCode.ask(conn, @new)
+    old = TejenteWeb.Test.LegalHelpers.shown()
+    TejenteWeb.Test.OpenRegistrationHelpers.publish(%{terms_en: "New terms."})
+
+    html = conn |> submit(Map.put(sent, "legal_shown", old)) |> html_response(422)
+    assert html =~ "Las condiciones han cambiado"
+    assert html =~ sent["request_id"]
+    refute html =~ @refusal
+    untouched(user)
+
+    again = Map.put(sent, "legal_shown", TejenteWeb.Test.LegalHelpers.shown_in(html))
+    assert conn |> submit(again) |> redirected_to() == "/n/estudio"
+    assert %{number: 2} = TejenteWeb.Test.LegalHelpers.accepted(@new)
   end
 
   test "ON37 the e-mail is judged before anything is sent", %{conn: conn, user: user} do

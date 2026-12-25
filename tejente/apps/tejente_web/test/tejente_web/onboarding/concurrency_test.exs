@@ -46,7 +46,8 @@ defmodule TejenteWeb.Onboarding.ConcurrencyTest do
             "name" => "Admin #{n}",
             "email" => McpHelpers.unique("admin") <> "@example.com",
             "password" => "correct horse battery",
-            "terms" => "true"
+            "terms" => "true",
+            "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
           }
 
           fn -> Administrator.create_own(instance.actor, network, params) end

@@ -44,7 +44,6 @@ msgid "6-digit code"
 msgstr ""
 
 #: lib/tejente_web/account_fields.ex
-#: lib/tejente_web/controllers/user_registration_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Accept the terms of use and the privacy policy to create the account."
 msgstr ""
@@ -452,6 +451,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/legal_controller.ex
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Privacy policy"
 msgstr ""
@@ -612,6 +612,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/legal_controller.ex
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Terms of use"
 msgstr ""
@@ -960,6 +961,7 @@ msgstr ""
 msgid "and the"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
@@ -971,6 +973,7 @@ msgstr ""
 msgid "single use"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
@@ -12325,4 +12328,64 @@ msgstr ""
 #: lib/tejente_web/live/legal_texts_live.ex
 #, elixir-autogen, elixir-format
 msgid "Without a Spanish text, readers in Spanish see the English one. «Put the default text back» fills the English fields and empties the Spanish ones."
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "! Your account has not accepted the %{terms} and the %{privacy} in force."
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Accept"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Acceptances of publication %{number}"
+msgstr ""
+
+#: lib/tejente_web/controllers/legal_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Accepted."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Accounts that accepted it"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Accounts that have not"
+msgstr ""
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms and privacy"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "The accounts of the instance are not counted: nobody asks them. No names or e-mails are shown."
+msgstr ""
+
+#: lib/tejente_web/account_fields.ex
+#, elixir-autogen, elixir-format
+msgid "The terms of use and the privacy policy changed while you were filling this in. Read them again and accept them."
+msgstr ""
+
+#: lib/tejente_web/controllers/legal_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The terms of use and the privacy policy changed. Read them again and accept them."
+msgstr ""
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "You accepted publication %{number} of the terms of use and the privacy policy on %{date}."
+msgstr ""
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "You accepted the default text of the terms of use and the privacy policy on %{date}."
 msgstr ""

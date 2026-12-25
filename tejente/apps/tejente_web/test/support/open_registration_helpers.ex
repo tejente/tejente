@@ -98,7 +98,8 @@ defmodule TejenteWeb.Test.OpenRegistrationHelpers do
             "code" => code,
             "name" => "Ana Ruiz",
             "password" => @password,
-            "terms" => "true"
+            "terms" => "true",
+            "legal_shown" => TejenteWeb.Test.LegalHelpers.shown_in(page.resp_body)
           },
           changes
         )

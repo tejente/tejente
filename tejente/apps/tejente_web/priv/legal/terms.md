@@ -28,4 +28,4 @@ The service is provided "as is", without warranty of any kind. To the extent per
 
 ## 8. Changes
 
-These terms may change. The text in force is always on this page.
+These terms may change. The text in force is always on this page. The version you accepted and its date are kept with your account, and you are told on this server when it changes.

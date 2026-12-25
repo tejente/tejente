@@ -19,10 +19,7 @@ defmodule Tejente.Accounts.Users.Application.RegisterUser do
       hashed = deps.password_hasher.hash(Password.value(password))
       roles = Enum.map(Roles.default_roles(), &Role.new!/1)
 
-      deps.transaction.run(fn ->
-        with :ok <- register(deps, id, email, hashed, roles),
-             do: accept(deps, UserId.value(id), input[:acceptance])
-      end)
+      deps.transaction.run(fn -> create(deps, {id, email, hashed, roles}, input[:acceptance]) end)
     end
   end
 
@@ -40,6 +37,12 @@ defmodule Tejente.Accounts.Users.Application.RegisterUser do
   end
 
   defp password(_input), do: :ok
+
+  # LT12: in the same transaction, the account and what it accepted
+  defp create(deps, {id, email, hashed, roles}, accepted) do
+    with :ok <- register(deps, id, email, hashed, roles),
+         do: accept(deps, UserId.value(id), accepted)
+  end
 
   defp register(deps, id, email, hashed, roles) do
     if deps.repository.search_by_email(email) do

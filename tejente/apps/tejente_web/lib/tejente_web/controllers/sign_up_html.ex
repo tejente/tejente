@@ -121,7 +121,12 @@ defmodule TejenteWeb.SignUpHTML do
             {gettext("12 characters or more.")}
           </p>
         </div>
-        <Onboarding.terms id="user_terms" name="user[terms]" error={@errors[:terms]} />
+        <Onboarding.terms
+          id="user_terms"
+          name="user[terms]"
+          shown_name="user[legal_shown]"
+          error={@errors[:terms]}
+        />
         <div class="cj-actions">
           <Cajetin.button type="submit">{gettext("Create the account")}</Cajetin.button>
         </div>

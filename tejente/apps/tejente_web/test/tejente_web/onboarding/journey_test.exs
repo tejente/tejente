@@ -63,7 +63,8 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
             "name" => "Ana Ruiz",
             "email" => "ana@tuempresa.com",
             "password" => "correct horse battery",
-            "terms" => "true"
+            "terms" => "true",
+            "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
           }
         })
 
@@ -120,7 +121,8 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
         "name" => "Ana Ruiz",
         "email" => "ana@tuempresa.com",
         "password" => "correct horse battery",
-        "terms" => "true"
+        "terms" => "true",
+        "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
       }
     }
 
@@ -159,7 +161,8 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
           "name" => "Ana Ruiz",
           "email" => "ana@tuempresa.com",
           "password" => "correct horse battery",
-          "terms" => "true"
+          "terms" => "true",
+          "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
         }
       })
       |> recycle()

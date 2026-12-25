@@ -44,7 +44,6 @@ msgid "6-digit code"
 msgstr "Código de 6 cifras"
 
 #: lib/tejente_web/account_fields.ex
-#: lib/tejente_web/controllers/user_registration_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Accept the terms of use and the privacy policy to create the account."
 msgstr "Acepta las condiciones de uso y la política de privacidad para crear la cuenta."
@@ -452,6 +451,7 @@ msgstr "¿Prefieres no escribir la contraseña?"
 
 #: lib/tejente_web/controllers/legal_controller.ex
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Privacy policy"
 msgstr "Política de privacidad"
@@ -612,6 +612,7 @@ msgstr "Empezar de nuevo con otro correo"
 
 #: lib/tejente_web/controllers/legal_controller.ex
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Terms of use"
 msgstr "Condiciones de uso"
@@ -960,6 +961,7 @@ msgstr "Tu contraseña"
 msgid "and the"
 msgstr "y la"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
@@ -971,6 +973,7 @@ msgstr "política de privacidad"
 msgid "single use"
 msgstr "un solo uso"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
@@ -12326,3 +12329,63 @@ msgstr "En un texto, %{operator} y %{contact} se sustituyen por estos dos. Un te
 #, elixir-autogen, elixir-format
 msgid "Without a Spanish text, readers in Spanish see the English one. «Put the default text back» fills the English fields and empties the Spanish ones."
 msgstr "Sin texto en español, quien lee en español ve el inglés. «Recuperar el texto por defecto» rellena los campos en inglés y vacía los de español."
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "! Your account has not accepted the %{terms} and the %{privacy} in force."
+msgstr "! Tu cuenta no ha aceptado las %{terms} ni la %{privacy} en vigor."
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Accept"
+msgstr "Aceptar"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Acceptances of publication %{number}"
+msgstr "Aceptaciones de la publicación %{number}"
+
+#: lib/tejente_web/controllers/legal_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Accepted."
+msgstr "Aceptado."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Accounts that accepted it"
+msgstr "Cuentas que la han aceptado"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Accounts that have not"
+msgstr "Cuentas que no la han aceptado"
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms and privacy"
+msgstr "Condiciones y privacidad"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "The accounts of the instance are not counted: nobody asks them. No names or e-mails are shown."
+msgstr "Las cuentas de la instancia no se cuentan: a ellas no se les pide. No se muestran nombres ni correos."
+
+#: lib/tejente_web/account_fields.ex
+#, elixir-autogen, elixir-format
+msgid "The terms of use and the privacy policy changed while you were filling this in. Read them again and accept them."
+msgstr "Las condiciones han cambiado mientras rellenabas esto. Vuelve a leer las condiciones de uso y la política de privacidad y acéptalas."
+
+#: lib/tejente_web/controllers/legal_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The terms of use and the privacy policy changed. Read them again and accept them."
+msgstr "Las condiciones han cambiado. Vuelve a leer las condiciones de uso y la política de privacidad y acéptalas."
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "You accepted publication %{number} of the terms of use and the privacy policy on %{date}."
+msgstr "Aceptaste la publicación %{number} de las condiciones de uso y la política de privacidad el %{date}."
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "You accepted the default text of the terms of use and the privacy policy on %{date}."
+msgstr "Aceptaste el texto por defecto de las condiciones de uso y la política de privacidad el %{date}."

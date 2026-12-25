@@ -142,7 +142,8 @@ defmodule TejenteWeb.OpenRegistrationTest do
         "code" => "123456",
         "name" => "Ana",
         "password" => password(),
-        "terms" => "true"
+        "terms" => "true",
+        "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
       }
 
       answer = post(recycle(page), "/sign-up", %{"user" => user})
@@ -161,7 +162,8 @@ defmodule TejenteWeb.OpenRegistrationTest do
         "code" => code,
         "name" => "Ana Ruiz",
         "password" => password(),
-        "terms" => "true"
+        "terms" => "true",
+        "legal_shown" => TejenteWeb.Test.LegalHelpers.shown()
       }
 
       for {field, value} <- [{"password", "short"}, {"terms", nil}, {"name", ""}] do

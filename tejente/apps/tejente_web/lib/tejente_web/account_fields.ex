@@ -34,10 +34,17 @@ defmodule TejenteWeb.AccountFields do
     end
   end
 
-  @spec terms_error(term()) :: String.t() | nil
-  def terms_error("true"), do: nil
+  @doc "AUTH17, LT13: the box ticked, and on the texts still in force (`TejenteWeb.LegalAcceptance.check/1`)."
+  @spec terms_error(term(), {:ok, map()} | :changed) :: String.t() | nil
+  def terms_error("true", {:ok, _}), do: nil
 
-  def terms_error(_),
+  def terms_error("true", :changed),
+    do:
+      gettext(
+        "The terms of use and the privacy policy changed while you were filling this in. Read them again and accept them."
+      )
+
+  def terms_error(_, _),
     do: gettext("Accept the terms of use and the privacy policy to create the account.")
 
   @doc "The actor id a name gives, never one the log keeps for who is not a member (AUTH22)."

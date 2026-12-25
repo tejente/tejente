@@ -67,6 +67,8 @@ defmodule TejenteWeb.Router do
     post "/setup/administrator/code", SetupController, :code
     get "/legal/terms", LegalController, :terms
     get "/legal/privacy", LegalController, :privacy
+    # LT16: the button of the notice
+    post "/legal/accept", LegalController, :accept
     get "/change-password", PasswordChangeController, :new
     post "/change-password", PasswordChangeController, :create
 

@@ -35,4 +35,4 @@ This server uses only the cookies needed to keep you signed in and to remember y
 
 ## 8. Changes
 
-This policy may change. The text in force is always on this page.
+This policy may change. The text in force is always on this page. The version you accepted and its date are kept with your account, and you are told on this server when it changes.

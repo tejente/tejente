@@ -10,7 +10,7 @@ defmodule TejenteWeb.NetworksLive do
 
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{Cajetin, Net, OpenRegistration, Setup}
+  alias TejenteWeb.{Cajetin, LegalAcceptance, Net, OpenRegistration, Setup}
 
   @impl true
   def mount(params, _session, socket) do
@@ -28,6 +28,7 @@ defmodule TejenteWeb.NetworksLive do
          assign(socket,
            page_title: gettext("Your networks"),
            may_open: OpenRegistration.available?(socket.assigns.current_actor),
+           legal_pending: LegalAcceptance.pending(socket.assigns.current_actor),
            networks: Enum.map(networks, &with_pending(&1, socket.assigns.current_actor))
          )}
     end
@@ -41,7 +42,12 @@ defmodule TejenteWeb.NetworksLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.access flash={@flash} current_actor={@current_actor}>
+    <Layouts.access
+      flash={@flash}
+      current_actor={@current_actor}
+      legal_pending={@legal_pending}
+      return_to={~p"/networks?todas=1"}
+    >
       <h1 class="text-2xl font-bold">{gettext("Your networks")}</h1>
       <Cajetin.empty :if={@networks == []}>
         <p id="no-networks">

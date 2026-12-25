@@ -63,7 +63,12 @@ defmodule TejenteWeb.FirstAdminTest do
     {conn, _token} = TejenteWeb.Test.AuthHelpers.invited(conn, @email)
 
     post(conn, ~p"/register", %{
-      user: %{password: @password, password_confirmation: @password, terms: "true"}
+      user: %{
+        password: @password,
+        password_confirmation: @password,
+        terms: "true",
+        legal_shown: TejenteWeb.Test.LegalHelpers.shown()
+      }
     })
 
     configure()

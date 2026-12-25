@@ -187,7 +187,12 @@ defmodule TejenteWeb.I18nPublicTest do
       html =
         conn
         |> post("/register", %{
-          user: %{password: "short", password_confirmation: "other", terms: "true"}
+          user: %{
+            password: "short",
+            password_confirmation: "other",
+            terms: "true",
+            legal_shown: TejenteWeb.Test.LegalHelpers.shown()
+          }
         })
         |> html_response(422)
 

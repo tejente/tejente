@@ -78,7 +78,8 @@ defmodule TejenteWeb.InvitationPageTest do
           email: "nueva@example.com",
           password: "correct horse battery",
           password_confirmation: "correct horse battery",
-          terms: "true"
+          terms: "true",
+          legal_shown: TejenteWeb.Test.LegalHelpers.shown()
         }
       })
 

@@ -8,6 +8,7 @@ defmodule TejenteWeb.TermsTest do
 
   defp register(conn, email, terms) do
     user = %{email: email, password: @password, password_confirmation: @password}
+    user = Map.put(user, :legal_shown, TejenteWeb.Test.LegalHelpers.shown())
     post(conn, ~p"/register", %{user: if(terms, do: Map.put(user, :terms, terms), else: user)})
   end
 
