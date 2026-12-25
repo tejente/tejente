@@ -545,3 +545,30 @@ defmodule Tejente.Accounts.Test.Mothers do
     input
   end
 end
+
+defmodule Tejente.Accounts.Test.InMemoryPublicationRepository do
+  @moduledoc "In-memory `PublicationRepository` (process dictionary: async-safe)."
+  @behaviour Tejente.Accounts.LegalTexts.Domain.PublicationRepository
+  @key {__MODULE__, :publications}
+
+  @impl true
+  def latest, do: all() |> List.first()
+
+  @impl true
+  def find(number), do: Enum.find(all(), &(&1.number == number))
+
+  @impl true
+  def history, do: Enum.map(all(), &Map.take(&1, [:number, :published_by, :published_at]))
+
+  @impl true
+  def insert(publication) do
+    if find(publication.number) do
+      {:error, :taken}
+    else
+      Process.put(@key, Enum.sort_by([publication | all()], & &1.number, :desc))
+      :ok
+    end
+  end
+
+  defp all, do: Process.get(@key, [])
+end
