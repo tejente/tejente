@@ -1,7 +1,7 @@
 defmodule TejenteWeb.OpenRegistration do
   @moduledoc """
   Open registration at the web edge (OR1–OR8). It is the adapter of `RegistrationConditions`: strangers are taken in
-  only while the instance has mail, to check their address, and published legal texts. And it says who is still
+  only while the instance has mail, to check their address, and published legal texts (LT1: the default ones do not count). And it says who is still
   to create their network: a person with an account and no network, while there is room.
   """
   @behaviour Tejente.Networks.Networks.Domain.RegistrationConditions

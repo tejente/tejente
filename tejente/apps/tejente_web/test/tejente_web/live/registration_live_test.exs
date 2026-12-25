@@ -20,16 +20,36 @@ defmodule TejenteWeb.RegistrationLiveTest do
   test "OR2 what is missing is said, and it cannot be opened", %{conn: conn} do
     {conn, _} = log_in(conn, ["instance_admin"])
     put_web(TejenteWeb.Mail, adapter: TejenteWeb.Mail.None, public_url: "http://localhost")
-    put_web(TejenteWeb.Legal, dir: nil)
     {:ok, view, _} = live(conn, @path)
     assert has_element?(view, "#registration-missing", "no tiene correo")
-    assert has_element?(view, "#registration-missing", "terms.md")
+    assert has_element?(view, "#registration-missing", "textos legales")
+
+    assert has_element?(
+             view,
+             ~s(#registration-missing a#publish-legal[href="/admin/settings/legal"])
+           )
+
     assert has_element?(view, "#open-registration[disabled]")
 
     # the server decides, whatever the button says
     render_click(view, "open")
     assert has_element?(view, "#registration-error")
     assert OpenRegistration.state() == :closed
+  end
+
+  test "OR2 it opens after the first publication of the legal texts, not before", %{conn: conn} do
+    conditions([:legal])
+    {conn, _} = log_in(conn, ["instance_admin"])
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "#open-registration[disabled]")
+    render_click(view, "open")
+    assert OpenRegistration.state() == :closed
+
+    publish()
+    {:ok, view, _} = live(conn, @path)
+    refute has_element?(view, "#publish-legal")
+    view |> element("#open-registration") |> render_click()
+    assert OpenRegistration.state() == :open
   end
 
   test "OR1 OR4 it is opened, its limits change and it is closed", %{conn: conn} do
@@ -55,7 +75,7 @@ defmodule TejenteWeb.RegistrationLiveTest do
     assert has_element?(view, "#registration-networks", "0 de 7")
 
     # stopped, not closed: what it needs went away
-    put_web(TejenteWeb.Legal, dir: nil)
+    put_web(TejenteWeb.Mail, adapter: TejenteWeb.Mail.None, public_url: "http://localhost")
     {:ok, stopped, _} = live(conn, @path)
     assert has_element?(stopped, "#registration-state", "falta algo")
 

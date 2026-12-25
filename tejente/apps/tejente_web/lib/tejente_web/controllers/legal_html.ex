@@ -1,5 +1,5 @@
 defmodule TejenteWeb.LegalHTML do
-  @moduledoc "The terms of use and the privacy policy (AUTH17), with the text of the instance or saying that it is pending."
+  @moduledoc "The terms of use and the privacy policy (AUTH17), with the text of the instance or the default one (LT1)."
   use TejenteWeb, :html
 
   alias TejenteWeb.Cajetin
@@ -11,16 +11,29 @@ defmodule TejenteWeb.LegalHTML do
         <Layouts.brand class="tj-brand-row" />
         <div class="cj-pad cj-stack">
           <h1 class="cj-page-title">{@title}</h1>
-          <Cajetin.notice :if={!@blocks} kind={:warn}>
-            ○ {gettext("The text is pending publication.")}
-          </Cajetin.notice>
-          <.block :for={block <- @blocks || []} block={block} />
+          <div :if={!@published?} id="legal-default">
+            <Cajetin.notice kind={:warn}>
+              ○ {gettext(
+                "This is the default text of Tejente: whoever runs this server has not published its own."
+              )}
+            </Cajetin.notice>
+          </div>
+          <.document blocks={@blocks} />
         </div>
         <div class="cj-strip">
           <div class="cj-cell"><.link href={~p"/"}>{gettext("← Back")}</.link></div>
         </div>
       </section>
     </Layouts.access>
+    """
+  end
+
+  @doc "The blocks of a legal text, as the public pages show them (also the preview of the settings)."
+  attr :blocks, :list, required: true
+
+  def document(assigns) do
+    ~H"""
+    <.block :for={block <- @blocks} block={block} />
     """
   end
 

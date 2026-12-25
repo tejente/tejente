@@ -79,10 +79,7 @@ defmodule TejenteWeb.RegistrationLive do
     do: gettext("The instance has no mail, so it cannot check the address of whoever registers.")
 
   defp missing_text(:legal),
-    do:
-      gettext(
-        "The legal texts are not published: put terms.md and privacy.md in the legal folder of the server."
-      )
+    do: gettext("The legal texts are not published: publish them in Settings > Legal texts.")
 
   defp state(%{open: false}), do: :closed
   defp state(%{missing: []}), do: :open
@@ -133,6 +130,11 @@ defmodule TejenteWeb.RegistrationLive do
             <Cajetin.notice>
               ! {gettext("To open it:")} {describe({:not_ready, @registration.missing})}
             </Cajetin.notice>
+            <p :if={:legal in @registration.missing} class="cj-small">
+              <.link id="publish-legal" navigate={~p"/admin/settings/legal"}>
+                {gettext("Publish the legal texts")}
+              </.link>
+            </p>
           </div>
           <div class="cj-actions">
             <Cajetin.button

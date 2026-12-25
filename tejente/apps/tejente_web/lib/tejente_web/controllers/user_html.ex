@@ -81,6 +81,14 @@ defmodule TejenteWeb.UserSessionHTML do
             {gettext("The networks you belong to will appear after you sign in.")}
           </div>
         </div>
+        <div class="cj-strip" id="legal-links">
+          <div class="cj-cell cj-small">
+            <.link href={~p"/legal/terms"}>{gettext("Terms of use")}</.link>
+          </div>
+          <div class="cj-cell cj-small">
+            <.link href={~p"/legal/privacy"}>{gettext("Privacy policy")}</.link>
+          </div>
+        </div>
       </section>
     </Layouts.access>
     """

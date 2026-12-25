@@ -1,5 +1,5 @@
 defmodule TejenteWeb.InstanceSettingsLive do
-  @moduledoc "The settings of the instance (ML4): a second grid, with its mail and its registration (OR1)."
+  @moduledoc "The settings of the instance (ML4): a second grid, with its mail, its registration (OR1) and its legal texts (LT9)."
   use TejenteWeb, :live_view
 
   import TejenteWeb.MenuTiles
@@ -30,6 +30,13 @@ defmodule TejenteWeb.InstanceSettingsLive do
           path={~p"/admin/settings/registration"}
           label={gettext("Registration")}
           text={gettext("Whether anybody can create an account and a network")}
+        />
+        <.tile
+          :if={Authorization.allowed?(@current_actor, "accounts.legal_texts.manage")}
+          id="legal"
+          path={~p"/admin/settings/legal"}
+          label={gettext("Legal texts")}
+          text={gettext("Terms of use and privacy policy")}
         />
       </div>
     </Layouts.instance>

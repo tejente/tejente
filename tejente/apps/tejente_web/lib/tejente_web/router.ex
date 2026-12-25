@@ -203,6 +203,16 @@ defmodule TejenteWeb.Router do
       live "/admin/settings/registration", RegistrationLive
     end
 
+    # LT4: the terms and the privacy policy the instance publishes
+    live_session :instance_legal,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "accounts.legal_texts.manage"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/settings/legal", LegalTextsLive
+    end
+
     live_session :admin,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "networks.network.list"}},

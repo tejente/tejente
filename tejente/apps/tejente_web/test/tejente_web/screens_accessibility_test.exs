@@ -703,6 +703,7 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
             "/admin",
             "/admin/settings",
             "/admin/settings/email",
+            "/admin/settings/legal",
             "/admin/networks",
             "/admin/ai-costs",
             "/outbox"

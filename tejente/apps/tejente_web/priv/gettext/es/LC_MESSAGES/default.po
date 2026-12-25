@@ -451,6 +451,7 @@ msgid "Prefer not to type the password?"
 msgstr "¿Prefieres no escribir la contraseña?"
 
 #: lib/tejente_web/controllers/legal_controller.ex
+#: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
 msgid "Privacy policy"
 msgstr "Política de privacidad"
@@ -610,6 +611,7 @@ msgid "Start again with another e-mail"
 msgstr "Empezar de nuevo con otro correo"
 
 #: lib/tejente_web/controllers/legal_controller.ex
+#: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
 msgid "Terms of use"
 msgstr "Condiciones de uso"
@@ -749,11 +751,6 @@ msgstr "La contraseña temporal se genera al azar. Solo sirve para entrar una ve
 #, elixir-autogen, elixir-format
 msgid "The temporary password will not be shown again. If it is lost, reset it again."
 msgstr "La contraseña temporal no se volverá a mostrar. Si se pierde, restablécela otra vez."
-
-#: lib/tejente_web/controllers/legal_html.ex
-#, elixir-autogen, elixir-format
-msgid "The text is pending publication."
-msgstr "El texto está pendiente de publicar."
 
 #: lib/tejente_web/live/password_reset_live.ex
 #, elixir-autogen, elixir-format
@@ -2839,6 +2836,7 @@ msgstr "Handoffs"
 #: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/claim_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/legal_texts_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
@@ -5541,7 +5539,7 @@ msgstr "Completa"
 #, elixir-autogen, elixir-format
 msgctxt "key profile"
 msgid "Read"
-msgstr "Lectura"
+msgstr "Leer"
 
 #: lib/tejente_web/cajetin.ex
 #, elixir-autogen, elixir-format
@@ -9591,7 +9589,7 @@ msgstr "Pegado"
 #, elixir-autogen, elixir-format
 msgctxt "secret request"
 msgid "Read"
-msgstr "Leído"
+msgstr "Leer"
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -10057,6 +10055,7 @@ msgstr "Escribe hasta 63 letras minúsculas, números y guiones, empezando por u
 
 #: lib/tejente_web/controllers/setup_controller.ex
 #: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/legal_texts_live.ex
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "You are not allowed to access this page."
@@ -11368,6 +11367,7 @@ msgstr "Escribe la clave de API."
 msgid "Write the password: it is asked again when the server, the port or the user changes."
 msgstr "Escribe la contraseña: se pide de nuevo cuando cambian el servidor, el puerto o el usuario."
 
+#: lib/tejente_web/live/legal_texts_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/registration_live.ex
@@ -11936,11 +11936,6 @@ msgstr "La instancia no tiene correo, así que no puede comprobar la dirección 
 msgid "The invitations of a day are a number from 0 to 1,000."
 msgstr "Las invitaciones al día son un número de 0 a 1000."
 
-#: lib/tejente_web/live/registration_live.ex
-#, elixir-autogen, elixir-format
-msgid "The legal texts are not published: put terms.md and privacy.md in the legal folder of the server."
-msgstr "Los textos legales no están publicados: pon terms.md y privacy.md en la carpeta legal del servidor."
-
 #: lib/tejente_web/live/sign_up_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "The mail of your network"
@@ -12180,3 +12175,154 @@ msgstr "Esta red se borrará el %{day}, con todo lo que tiene. No se puede desha
 #, elixir-autogen, elixir-format
 msgid "Its administrators could not be told: it is not deleted until they are"
 msgstr "No se ha podido avisar a sus administradores: no se borra hasta conseguirlo"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Contact of the operator (e-mail or https://)"
+msgstr "Contacto del operador (correo o https://)"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Hide the preview"
+msgstr "Ocultar la vista previa"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "In a text, %{operator} and %{contact} are replaced with these two. A text takes headings, lists, bold and links."
+msgstr "En un texto, %{operator} y %{contact} se sustituyen por estos dos. Un texto admite encabezados, listas, negrita y enlaces."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "It has characters that cannot be kept."
+msgstr "Tiene caracteres que no se pueden guardar."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is an e-mail or an address that starts with https://."
+msgstr "Es un correo o una dirección que empieza por https://."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is longer than %{max} characters."
+msgstr "Tiene más de %{max} caracteres."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is required."
+msgstr "Obligatorio."
+
+#: lib/tejente_web/live/instance_settings_live.ex
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Legal texts"
+msgstr "Textos legales"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name of the operator"
+msgstr "Nombre del operador"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing changed: publication %{number} already says this, so no new one was made."
+msgstr "No ha cambiado nada: la versión %{number} ya dice esto, así que no se ha creado otra."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing is published yet: the public pages show the default text of Tejente."
+msgstr "Todavía no hay nada publicado: las páginas públicas muestran el texto por defecto de Tejente."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing was published. Check the marked fields."
+msgstr "No se ha publicado nada. Revisa los campos señalados."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Preview"
+msgstr "Vista previa"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Privacy policy (English)"
+msgstr "Política de privacidad (inglés)"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Privacy policy (Spanish, optional)"
+msgstr "Política de privacidad (español, opcional)"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publication %{number}"
+msgstr "Versión %{number}"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publication %{number} is published."
+msgstr "Publicada la versión %{number}."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publication %{number} · %{date} · %{author}"
+msgstr "Versión %{number} · %{date} · %{author}"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publish"
+msgstr "Publicar"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publish the legal texts"
+msgstr "Publicar los textos legales"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Put the default text back"
+msgstr "Recuperar el texto por defecto"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read"
+msgstr "Leer"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Somebody else published publication %{number} while you were writing. Nothing was published and your text is kept. Read theirs in the history; publishing again replaces it."
+msgstr "Otra persona publicó la versión %{number} mientras escribías. No se ha publicado nada y tu texto se conserva. Lee la suya en el historial; si publicas otra vez, la sustituyes."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms of use (English)"
+msgstr "Condiciones de uso (inglés)"
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms of use (Spanish, optional)"
+msgstr "Condiciones de uso (español, opcional)"
+
+#: lib/tejente_web/live/instance_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms of use and privacy policy"
+msgstr "Condiciones de uso y política de privacidad"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The legal texts are not published: publish them in Settings > Legal texts."
+msgstr "Los textos legales no están publicados: publícalos en Configuración > Textos legales."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "The terms of use and the privacy policy of this instance. Every publication is kept; the last one is in force."
+msgstr "Las condiciones de uso y la política de privacidad de esta instancia. Todas las versiones se conservan; la última es la que rige."
+
+#: lib/tejente_web/controllers/legal_html.ex
+#, elixir-autogen, elixir-format
+msgid "This is the default text of Tejente: whoever runs this server has not published its own."
+msgstr "Este es el texto por defecto de Tejente: quien gestiona este servidor no ha publicado el suyo."
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without a Spanish text, readers in Spanish see the English one. «Put the default text back» fills the English fields only."
+msgstr "Sin texto en español, quien lee en español ve el inglés. «Recuperar el texto por defecto» rellena solo los campos en inglés."

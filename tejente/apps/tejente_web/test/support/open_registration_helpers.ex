@@ -5,6 +5,7 @@ defmodule TejenteWeb.Test.OpenRegistrationHelpers do
   import Phoenix.LiveViewTest,
     only: [assert_redirect: 2, form: 3, live: 1, render_async: 2, render_submit: 1]
 
+  alias Tejente.Accounts.LegalTexts.Application.{CurrentPublication, PublishLegalTexts}
   alias Tejente.Networks.Networks.Application.ChangeRegistration
   alias Tejente.Shared.Actor
   alias TejenteWeb.Test.NetworkAiKeyHelpers
@@ -26,18 +27,25 @@ defmodule TejenteWeb.Test.OpenRegistrationHelpers do
           public_url: "https://tejente.example.com"
         )
 
-    unless :legal in missing, do: legal(%{"terms.md" => "# T\n\nUno.", "privacy.md" => "Dos."})
+    unless :legal in missing, do: publish()
     :ok
   end
 
-  @doc "The folder of the legal texts with these files."
-  def legal(files) do
-    dir = Path.join(System.tmp_dir!(), "legal-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    for {name, text} <- files, do: File.write!(Path.join(dir, name), text)
-    ExUnit.Callbacks.on_exit(fn -> File.rm_rf!(dir) end)
-    put_web(TejenteWeb.Legal, dir: dir)
-    dir
+  @doc "Publishes the legal texts, over whatever is in force."
+  def publish(changes \\ %{}) do
+    {:ok, current} = CurrentPublication.run(%{})
+
+    input = %{
+      actor: Actor.user(Ecto.UUID.generate(), ["accounts.legal_texts.manage"]),
+      based_on: if(current, do: current.number, else: 0),
+      operator_name: "Estudio Nave",
+      operator_contact: "legal@estudio.example",
+      terms_en: "## T\n\nUno.",
+      privacy_en: "Dos."
+    }
+
+    {:ok, {_, publication}} = PublishLegalTexts.run(Map.merge(input, changes))
+    publication
   end
 
   def change(changes), do: ChangeRegistration.run(Map.put(changes, :actor, root()))

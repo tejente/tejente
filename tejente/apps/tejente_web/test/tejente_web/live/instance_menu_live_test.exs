@@ -110,13 +110,16 @@ defmodule TejenteWeb.InstanceMenuLiveTest do
     refute has_element?(view, ~s(a[href="/admin"]))
   end
 
-  test "WB20 OR1 the settings grid has two tiles, E-mail and Registration", %{conn: conn} do
+  test "WB20 OR1 LT9 the settings grid has three tiles, E-mail, Registration and Legal texts", %{
+    conn: conn
+  } do
     {conn, _} = log_in(conn, ["instance_admin"])
     {:ok, view, _} = live(conn, "/admin/settings")
 
     assert has_element?(view, ~s(a#tile-email[href="/admin/settings/email"]))
     assert has_element?(view, ~s(a[href="/admin/settings/registration"]))
-    assert view |> render() |> String.split("cj-menu-tile") |> length() == 3
+    assert has_element?(view, ~s(a[href="/admin/settings/legal"]))
+    assert view |> render() |> String.split("cj-menu-tile") |> length() == 4
   end
 
   test "WB20 a member of a network is sent away from the three pages", %{conn: conn} do
