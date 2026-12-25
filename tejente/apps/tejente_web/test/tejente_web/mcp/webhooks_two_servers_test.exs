@@ -11,6 +11,7 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias TejenteWeb.Mcp.Deliveries
   alias TejenteWeb.Test.Instance
+  alias TejenteWeb.Test.KeyHelpers
 
   @moduletag timeout: 180_000
 
@@ -899,6 +900,87 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
 
     tick(:here)
     assert EventSubscriptions.fetch(second) == :error
+  end
+
+  # -- the key of a subscription (MC36) ----------------------------------------------
+
+  # `w` with a member of its own whose key the test can revoke, and a second key of that member
+  defp two_keys(w) do
+    user = KeyHelpers.person(w.network, "ines")
+    first = KeyHelpers.new_key(user, w.network)
+    second = KeyHelpers.new_key(user, w.network)
+    {%{w | pedro: first.token}, first, second}
+  end
+
+  defp assert_terminated do
+    assert {"terminated", _, _, _} = next_post()
+    assert_quiet()
+  end
+
+  test "MC36 the key that refreshes on the other server is the one that counts", w do
+    {w, first, second} = two_keys(w)
+    key = secret()
+    boot(:here)
+    boot(w.other)
+    %{"id" => sub} = subscribe(w, w.one, key)
+    delivered(w, sub, "Followed by the first key.")
+
+    subscribe(%{w | pedro: second.token}, w.two, key)
+    KeyHelpers.revoke(first)
+    delivered(w, sub, "The first key is gone.")
+    assert_quiet()
+
+    KeyHelpers.revoke(second)
+    assert_terminated()
+    assert EventSubscriptions.fetch(sub) == :error
+    # the round stops the delivery left on the server that lost the row
+    tick(:here)
+    tick(w.other)
+    assert delivering(:here) + delivering(w.other) == 0
+  end
+
+  test "MC36 a refresh on another server that crosses the end of the old key keeps the subscription",
+       w do
+    {w, first, second} = two_keys(w)
+    key = secret()
+    boot(:here)
+    boot(w.other)
+    %{"id" => sub} = subscribe(w, w.one, key)
+    delivered(w, sub, "Before the crossing.")
+    hold_back("DELETE", "xmin", 2, :once)
+
+    KeyHelpers.revoke(first)
+
+    eventually(fn ->
+      Repo.query!("SELECT is_called FROM knowledge.test_held").rows == [[true]]
+    end)
+
+    subscribe(%{w | pedro: second.token}, w.two, key)
+
+    delivered(w, sub, "Followed by the second key.")
+    assert_quiet()
+  end
+
+  test "MC36 without an answer of the accounts database nothing is posted and nothing ends", w do
+    {w, first, _second} = two_keys(w)
+    boot(w.other)
+    %{"id" => sub} = subscribe(w, w.two, secret())
+    delivered(w, sub, "Received before the failure.")
+    cursor = stored(sub).cursor
+
+    repo = [Tejente.Accounts.Supervisor, Tejente.Accounts.Shared.Infrastructure.Repo]
+    :ok = there(w.other.peer, Supervisor, :terminate_child, repo)
+    missed = publish(w, "Published during the failure.")
+    # neither the event nor a `terminated`
+    assert_quiet()
+    assert stored(sub).cursor == cursor
+    assert delivering(w.other) == 1
+
+    {:ok, _} = there(w.other.peer, Supervisor, :restart_child, repo)
+    assert {^missed, _, _, _} = next_post(30_000)
+
+    KeyHelpers.revoke(first)
+    assert_terminated()
   end
 
   test "MC27 a request refused for its arguments moves nothing", w do

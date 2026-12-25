@@ -4,7 +4,8 @@ defmodule TejenteWeb.Mcp.WebhookStore do
   secret encrypted (`Tejente.Knowledge.Infrastructure.EventSubscriptions`), so a restart or a deploy keeps
   them and the server may grant ones that never expire. What a subscription keeps of its session
   (`assigns`: network, member and deps) is rebuilt from the network's current configuration, so a
-  member removed since, or a network deleted, ends the subscription.
+  member removed since, or a network deleted, ends the subscription. The row also keeps the ids of the key or
+  OAuth connection that subscribed last (MC36, ADR-124), which the delivery reads before each read.
 
   With several servers (MC26-MC29, ADR-112) a row is delivered by one of them. What a delivery reads of its
   subscription carries the lease it holds it with (`assigns.lease`), so its writes change nothing once the
@@ -15,6 +16,7 @@ defmodule TejenteWeb.Mcp.WebhookStore do
 
   alias Phantom.Event.Webhook
   alias Tejente.Knowledge.Infrastructure.EventSubscriptions
+  alias Tejente.Shared.Actor
   alias TejenteWeb.Composition
   alias TejenteWeb.Mcp.Deliveries
 
@@ -32,6 +34,11 @@ defmodule TejenteWeb.Mcp.WebhookStore do
 
   @impl true
   def delete(_router, id) do
+    # the delivery has removed the row with its key: one with this id by now is another subscription
+    if Deliveries.ended?(id), do: :ok, else: remove(id)
+  end
+
+  defp remove(id) do
     case Deliveries.own_lease(id) do
       nil ->
         EventSubscriptions.delete(id)
@@ -103,8 +110,18 @@ defmodule TejenteWeb.Mcp.WebhookStore do
     end
   end
 
-  defp row(%Webhook{assigns: %{network: network, member: member}} = s) do
+  @doc "The ids of the key behind a request and of its user; `{nil, nil}` when it has no key."
+  @spec key_of(map()) :: EventSubscriptions.key()
+  def key_of(%{actor: %Actor{kind: :agent, id: id, on_behalf_of: user}}), do: {id, user}
+  def key_of(_assigns), do: {nil, nil}
+
+  # a delivery's session has no key: `save/2` leaves the stored one as it is
+  defp row(%Webhook{assigns: %{network: network, member: member} = assigns} = s) do
+    {key_id, user_id} = key_of(assigns)
+
     %{
+      key_id: key_id,
+      user_id: user_id,
       network_id: network,
       id: s.id,
       name: s.name,

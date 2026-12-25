@@ -87,6 +87,15 @@ defmodule TejenteWeb.Mcp.Deliveries do
   end
 
   @doc """
+  Records that the calling delivery has removed the row of `id` itself (MC36), so what the library deletes
+  next for it is nothing: a subscription made again since then has the same id.
+  """
+  def ended(id), do: Process.put({__MODULE__, :ended, id}, true)
+
+  @doc "Whether the calling process has removed the row of `id` (`ended/1`)."
+  def ended?(id), do: Process.get({__MODULE__, :ended, id}, false)
+
+  @doc """
   What a start has read for the delivery of `id` that is starting, with the epoch it was read in. None while a
   request for `id` is being handled, which may have changed the row since.
   """
@@ -146,7 +155,13 @@ defmodule TejenteWeb.Mcp.Deliveries do
   def subscribe(router, params, %Session{} = session, handle) do
     case target(router, params, session, &authorized?/4) do
       {:ok, network, id} ->
-        asked = %{network: network, id: id, secret: params["delivery"]["secret"]}
+        asked = %{
+          network: network,
+          id: id,
+          secret: params["delivery"]["secret"],
+          key: WebhookStore.key_of(session.assigns)
+        }
+
         attempt(router, asked, session, handle, @retries)
 
       :error ->
@@ -207,13 +222,13 @@ defmodule TejenteWeb.Mcp.Deliveries do
     {:ok, _} = Registry.register(@registry, {:requesting, id}, nil)
 
     try do
-      refreshed(router, asked.network, id, principal, handle)
+      refreshed(router, asked, principal, handle)
     after
       Registry.unregister(@registry, {:requesting, id})
     end
   end
 
-  defp refreshed(router, network, id, principal, handle) do
+  defp refreshed(router, %{network: network, id: id} = asked, principal, handle) do
     case EventSubscriptions.state(network, id, principal) do
       nil ->
         stop_local(id)
@@ -225,9 +240,29 @@ defmodule TejenteWeb.Mcp.Deliveries do
         handle.()
 
       row ->
-        if held_here?(row, id),
-          do: handle.(),
-          else: moved_here(router, network, id, handle)
+        rekeyed(asked, principal, fn -> delivered_here(router, row, asked, handle) end)
+    end
+  end
+
+  # the library refreshes the delivery it finds here
+  defp delivered_here(router, row, %{network: network, id: id}, handle) do
+    if held_here?(row, id),
+      do: handle.(),
+      else: moved_here(router, network, id, handle)
+  end
+
+  # MC36 (ADR-124): the row holds the new key before the library applies the refresh, so no delivery, here or
+  # on another server, ends it for the old one from then on. A refused refresh puts the old one back.
+  defp rekeyed(%{network: network, id: id, key: key}, principal, handle) do
+    previous = EventSubscriptions.rekey(network, id, principal, key)
+
+    case handle.() do
+      {:reply, _, _} = reply ->
+        reply
+
+      refused ->
+        if previous, do: EventSubscriptions.restore_key(network, id, key, previous)
+        refused
     end
   end
 

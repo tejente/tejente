@@ -15,11 +15,16 @@ defmodule TejenteWeb.Mcp.Events do
 
   Arguments (`inputSchema`): exactly one of `claim` or `area`. Payload: `{type, area, claim,
   summary}`, never the event data; the client reads the claim with `search` or `history`.
+
+  A webhook also ends with the API key or OAuth connection that subscribed or refreshed it last (MC36,
+  ADR-124): before each read, `authorize/3` asks for it as it is now.
   """
   alias Phantom.Event
   alias Tejente.Knowledge.History.Application.ListEvents
+  alias Tejente.Knowledge.Infrastructure.EventSubscriptions
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Shared.Authorization
+  alias TejenteWeb.Listen
   alias TejenteWeb.Mcp.Deliveries
 
   @permission Permissions.fetch!("knowledge.claim.subscribe")
@@ -198,22 +203,57 @@ defmodule TejenteWeb.Mcp.Events do
       end
 
     if key_allowed?(session, permission),
-      do: still_visible?(args, session),
-      else: {:error, "This API key does not hold the permission #{permission}"}
+      do: still_visible?(args, permission, session),
+      else: refused(permission)
   end
+
+  defp refused(permission),
+    do: {:error, "This API key does not hold the permission #{permission}"}
 
   # A delivery asks before every read. A database that does not answer is no refusal, which would end the
   # subscription for good: the read that follows gives nothing instead (MC29).
-  defp still_visible?(args, %{assigns: %{lease: _}} = session) do
+  defp still_visible?(args, permission, %{assigns: %{lease: lease}} = session) do
     Process.delete(__MODULE__)
-    visible?(args, session)
+
+    case stored_key(lease, permission) do
+      :stands -> visible?(args, session)
+      :ended -> refused(permission)
+      :changed -> unknown()
+    end
   rescue
     _ -> unknown()
   catch
     :exit, _ -> unknown()
   end
 
-  defp still_visible?(args, session), do: visible?(args, session)
+  defp still_visible?(args, _permission, session), do: visible?(args, session)
+
+  # MC36: the key is the one the row holds now, not one the delivery remembers, as a refresh on any server
+  # writes there. The library posts `terminated` for every refusal, so the row is removed here, and only as
+  # it was judged: a refresh since then keeps it, and this read gives nothing. A row from before MC36 has no
+  # key, and a row that is gone is left to `Deliveries.may_post?/1`.
+  defp stored_key(lease, permission) do
+    case EventSubscriptions.key(lease.network, lease.id) do
+      %{key_id: key_id, user_id: user_id, version: version} when is_binary(key_id) ->
+        cond do
+          holds?(Listen.standing_key(key_id, user_id, lease.network), permission) ->
+            :stands
+
+          EventSubscriptions.delete_unchanged(lease.network, lease.id, lease, version) ->
+            Deliveries.ended(lease.id)
+            :ended
+
+          true ->
+            :changed
+        end
+
+      _ ->
+        :stands
+    end
+  end
+
+  defp holds?({:ok, key}, permission), do: Authorization.allowed?(key, permission)
+  defp holds?(:error, _permission), do: false
 
   defp unknown do
     Process.put(__MODULE__, :unknown)
@@ -221,7 +261,7 @@ defmodule TejenteWeb.Mcp.Events do
   end
 
   # A webhook delivery rebuilds the session from the stored subscription: it has no
-  # key actor left, and it was authorized when the subscription was created.
+  # key actor, and `still_visible?/3` asks for the stored one.
   defp key_allowed?(%{assigns: %{actor: actor}}, permission) when not is_nil(actor),
     do: Authorization.allowed?(actor, permission)
 
