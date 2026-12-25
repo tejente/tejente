@@ -33,7 +33,13 @@ defmodule Tejente.Accounts.Integration.DeleteAccountTest do
     user = Mothers.register_input()
     # as the open registration does: the code comes before the account
     {:ok, _} = RequestEmailCode.run(%{email: user.email, ip: "203.0.113.8"})
-    :ok = RegisterUser.run(user, deps())
+
+    :ok =
+      RegisterUser.run(
+        Map.put(user, :acceptance, %{number: nil, hash: "h", locale: "en"}),
+        deps()
+      )
+
     {:ok, _} = LogIn.run(%{email: user.email, password: user.password})
     {:ok, _} = RequestLoginCode.run(%{email: user.email, ip: "203.0.113.9"})
     _ = RequestPasswordRecovery.run(%{email: user.email, ip: "203.0.113.7"})
@@ -96,6 +102,7 @@ defmodule Tejente.Accounts.Integration.DeleteAccountTest do
           {"accounts.login_codes", "user_id", id},
           {"accounts.email_codes", "email", user.email},
           {"accounts.password_recovery_requests", "email", user.email},
+          {"accounts.legal_acceptances", "user_id", id},
           {"oauth_tokens", "sub", user.id}
         ],
         into: %{} do
@@ -106,7 +113,7 @@ defmodule Tejente.Accounts.Integration.DeleteAccountTest do
     end
   end
 
-  test "OR15 every table forgets the account, the ones of another stay, and the e-mail is free" do
+  test "OR15 LT11 every table forgets the account, the ones of another stay, and the e-mail is free" do
     gone = account()
     other = account()
     assert Enum.all?(rows(gone), fn {_, count} -> count > 0 end), inspect(rows(gone))

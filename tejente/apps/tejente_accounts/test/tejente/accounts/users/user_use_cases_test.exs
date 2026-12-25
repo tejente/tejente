@@ -41,6 +41,26 @@ defmodule Tejente.Accounts.Users.Application.UserUseCasesTest do
     end
   end
 
+  describe "RegisterUser with what was accepted (LT12)" do
+    test "LT12 it is recorded for the new account, with the date of now" do
+      shown = %{number: 3, hash: "h", locale: "es"}
+      input = Mothers.register_input(acceptance: shown)
+      assert :ok = RegisterUser.run(input, Deps.users())
+      assert_received {:acceptance, id, ^shown, %DateTime{}}
+      assert id == input.id
+    end
+
+    test "LT12 without one, or when the account is refused, nothing is recorded" do
+      deps = Deps.users()
+      input = Mothers.register_input()
+      assert :ok = RegisterUser.run(input, deps)
+
+      again = Mothers.register_input(email: input.email, acceptance: %{number: 1})
+      assert {:error, {:email_taken, _}} = RegisterUser.run(again, deps)
+      refute_received {:acceptance, _, _, _}
+    end
+  end
+
   describe "RegisterUser.check (ON15)" do
     test "ON15 says what registering would refuse in the values, and writes nothing", %{
       deps: deps

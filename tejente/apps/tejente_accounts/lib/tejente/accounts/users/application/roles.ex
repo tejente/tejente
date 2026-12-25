@@ -14,6 +14,7 @@ defmodule Tejente.Accounts.Users.Application.Roles do
   """
   alias Tejente.Shared.Permissions
 
+  # also the `PlatformRoles` port of the legal texts, wired in config (no compile-time dependency)
   @spec roles() :: %{String.t() => :all | [String.t()]}
   def roles, do: Keyword.get(config(), :roles, %{})
 

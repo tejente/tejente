@@ -126,12 +126,15 @@ config :tejente_accounts, Tejente.Accounts.Users,
   account_lock: Tejente.Accounts.Users.Infrastructure.EctoAccountLock,
   network_memberships: TejenteWeb.NetworkMemberships,
   connections: Tejente.Accounts.OAuth.AccountConnections,
+  acceptances: Tejente.Accounts.LegalTexts.Infrastructure.RegistrationAcceptances,
   event_bus: Tejente.Accounts.Shared.Infrastructure.Outbox,
   transaction: Tejente.Accounts.Shared.Infrastructure.Transaction,
   clock: Tejente.Shared.Clock
 
 config :tejente_accounts, Tejente.Accounts.LegalTexts,
   repository: Tejente.Accounts.LegalTexts.Infrastructure.Persistence.EctoPublicationRepository,
+  acceptances: Tejente.Accounts.LegalTexts.Infrastructure.Persistence.EctoAcceptanceRepository,
+  platform_roles: Tejente.Accounts.Users.Application.Roles,
   clock: Tejente.Shared.Clock
 
 config :tejente_accounts, Tejente.Accounts.ApiKeys,
