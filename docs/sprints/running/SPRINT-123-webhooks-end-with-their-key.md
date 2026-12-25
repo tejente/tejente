@@ -73,14 +73,14 @@ Found when planning SPRINT-122 by reading the code at `dev` 5d850ef; not reprodu
 
 ## Criterios de aceptación
 
-- [ ] After revoking the key, a new event is not posted, the callback gets one signed `terminated` and the row is gone — test.
-- [ ] The same with a revoked OAuth connection, an expired key and a key left without the permission of the event — one test each.
-- [ ] A key of the same person that did not subscribe is revoked: the webhook goes on — test.
-- [ ] Key B refreshes the subscription of key A, on the same server and on another one; revoking A changes nothing and revoking B ends it — tests, with `two_servers.ex` for the second.
-- [ ] The accounts database does not answer: nothing is posted, the row stays, and the event arrives once it answers — test.
-- [ ] A row without a key is delivered as before, and gets its key at the next refresh — test.
-- [ ] `webhooks_two_servers_test.exs` passes with no assertion loosened — review of the diff.
-- [ ] The migration only adds nullable columns — `MIX_ENV=test mix ddd.check_migrations`.
+- [x] After revoking the key, a new event is not posted, the callback gets one signed `terminated` and the row is gone — test. (`webhook_keys_test.exs`: "a revoked key: nothing more is posted, one signed terminated and no row" and "an event written right after the revocation is not posted")
+- [x] The same with a revoked OAuth connection, an expired key and a key left without the permission of the event — one test each. ("a revoked connection ends its webhook", "an expired key ends its webhook", "a key left without the permission of the event ends its webhook")
+- [x] A key of the same person that did not subscribe is revoked: the webhook goes on — test. ("a key of the same person that did not subscribe is revoked: the webhook goes on")
+- [x] Key B refreshes the subscription of key A, on the same server and on another one; revoking A changes nothing and revoking B ends it — tests, with `two_servers.ex` for the second. (same server: "the last key that refreshed is the one that counts", "a refresh that crosses the end of the old key keeps the subscription"; other server, `webhooks_two_servers_test.exs`: "the key that refreshes on the other server is the one that counts", "a refresh on another server that crosses the end of the old key keeps the subscription")
+- [x] The accounts database does not answer: nothing is posted, the row stays, and the event arrives once it answers — test. (`webhooks_two_servers_test.exs`: "without an answer of the accounts database nothing is posted and nothing ends"; it stops the accounts repo of the delivering server, so the read raises)
+- [x] A row without a key is delivered as before, and gets its key at the next refresh — test. ("a row without a key is delivered as before and gets one at the next refresh")
+- [x] `webhooks_two_servers_test.exs` passes with no assertion loosened — review of the diff. (the diff of the file only adds lines: 0 removed; 32 passed)
+- [x] The migration only adds nullable columns — `MIX_ENV=test mix ddd.check_migrations`. (two nullable `add` in one `alter`; `ddd.check_migrations: lint, lock, shape, drift, events — no issues`)
 
 ## Verificación
 
@@ -102,15 +102,61 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Start: 2026-12-25T23:41:44+01:00
+- Branch: feat/sprint-122-to-126 (local, shared by the chain SPRINT-122 to SPRINT-126)
+- Worktree: tejente-SPRINT-122-126
+- Executor agent: sprint-executor
+- PR: none (local chain: nothing pushed; what the sprint asks to put in the pull request is below)
+- CI: pending, nothing was pushed
+- Review: pending
 - Merge (commit):
 - End:
 - Notes / blockers:
-- Start: 2026-12-25T23:41:44+01:00
-- Branch: sprint/sprint-123-webhooks-end-with-their-key
+
+### Streams open when the key is revoked
+
+Checked with a throwaway test (not committed): `events/stream` opened with a key, then the key revoked, expired or
+left without `knowledge.claim.subscribe`, then an event published. In the three cases the stream still received
+`notifications/events/event` with the new claim. A stream keeps the actor of its request, so only the member's
+visibility is checked again on each read. Not changed here (out of scope); it is noted in ADR-124 and needs a
+change of its own. An OAuth connection was not tried on a stream.
+
+### Decisions of the execution, for review
+
+- **An OAuth connection that was connected again is not ended.** Each consent adds a connection and does not revoke
+  the one before, and `Listen.key/3` answers `:error` for the one before. Reusing it as is would have ended good
+  webhooks. `Listen.standing_key/3` treats a connection as standing until it is revoked and takes the permissions
+  of the client's latest one. `key/3` behaves as before. It does not update `last_used_at`, so a webhook poll does
+  not show as use of the agent.
+- **The delivery removes the row itself**, only as it was judged (lease and `xmin`), and only then refuses, as the
+  library posts `terminated` for any refusal. What the library deletes next is ignored.
+- **The new key is written before the library applies the refresh**, and put back if the library refuses it.
+- **Cost**: the sprint counted one read by primary key per poll. It is the row, the key and its owner (more for
+  OAuth), every 5 s per webhook.
+
+### Evidence
+
+Run on 2026-12-25 and 26, `TEJENTE_TEST_S3=off`, Postgres on 5436. From `tejente/`.
+
+- Red first: `webhook_keys_test.exs` 11 of 12 failed (`column "key_id" does not exist`, `right: :none` instead of
+  `terminated`); the one that passed is the other key of the same person, which was already true.
+  `webhooks_two_servers_test.exs` 29/32, the 3 new ones failed.
+- `mix test apps/tejente_web/test/tejente_web/mcp`: 945 passed, 13 excluded.
+- `mix test --stale`: first run 1 failure, `delete_network_rows_test.exs` TN13 (`put/3` required `key_id` in the
+  map); fixed without touching the test. Second run: knowledge 9 passed, web 2092 passed, 13 excluded.
+- Final, both webhook files after the last change to the tests: 44 passed.
+- `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix credo --strict` (no issues),
+  `scripts/verify_boundaries.sh`, `MIX_ENV=test mix ddd.check_migrations` (no issues): all pass.
+- Not run: `scripts/verify.sh` in full (no S3 server here), the full `mix test`, `outbox_e2e` and the S3 tests.
+  `gettext.check` not needed: no texts changed. All of that is pending on CI.
+
+### Risks
+
+- A subscription suspended for failures reads nothing, so its row stays after a revocation until a refresh, its
+  expiry or a takeover. Nothing is posted meanwhile.
+- Posts of events read before the revocation may be retried until the next read ends the subscription.
+- A refresh that arrives just after the old key was judged and the row removed can get "Could not subscribe; try
+  again".
+- A refresh that the library fails with an exit, or that is refused after the writes were lost (MC27), leaves the
+  new key on the row.
+- During a rolling update an old server neither writes nor checks the key.
