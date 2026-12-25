@@ -38,7 +38,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Networks context |  | 031, 032 |  |
 | Tenancy | TN1–13 | 119 | knowledge, networks, networks_contracts, web |
 | Identity and access | ID1–4 | 024, 032, 047 | knowledge, networks |
-| MCP server | MC1–35 | 024, 030, 049, 053, 071, 093, 096, 112, 123 | accounts, knowledge, networks, web |
+| MCP server | MC1–36 | 024, 030, 049, 053, 071, 093, 096, 112, 123, 124 | accounts, knowledge, networks, web |
 | External adapters | AD1–13 | 026, 027, 057, 102, 105, 108 | knowledge, web |
 | Event bus | R5–6, BUS1–3 |  | event_bus |
 | Web | R7–8, R10–11 |  | web |

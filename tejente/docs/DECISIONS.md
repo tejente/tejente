@@ -3746,7 +3746,8 @@ loses the grace of the old one.
 **Idle cost per server:** 6 rounds a minute, each one `SELECT` plus one `UPDATE` per network it holds rows in
 (each in its own short transaction); one claim `UPDATE` per network with rows to take. A start reads the row,
 its lease and the configuration of the network, and looks at the lease once more. No query per delivery
-while there are no events, and one primary key `SELECT` per read that finds some. A row that cannot start
+while there are no events, and one primary key `SELECT` per read that finds some (ADR-124 adds the check of the
+key before every read). A row that cannot start
 costs one claim, one attempt and one release each time it is tried.
 
 **Pool** (ADR-075): the round uses one connection of the knowledge pool and each start under way one at a time,
@@ -4159,3 +4160,55 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - The library still differs from the extension in two places, listed with the comparison in SPRINT-122:
   `events/unsubscribe` of an unknown subscription answers an empty result, and `maxAgeMs` on `events/subscribe`
   does not keep older events from being posted.
+
+## ADR-124: A webhook ends with the key that subscribed it, checked before each read
+
+- **Date:** 2026-12-25
+- **Status:** Accepted by the sprint SPRINT-123; it touches security and ADR-112, so a person reviews it in its
+  pull request
+- **Context:** A webhook subscription kept its network and member, not the key that made it, and a delivery
+  rebuilds its session without an actor. After a key was revoked its webhooks went on while the person was a
+  member who saw the area: up to 7 days without a refresh, or for ever with no expiry. What goes out is the type,
+  the area, the id and a summary of both, never content. The Events extension (SEP-3415) asks to check again
+  and to end with `terminated`.
+
+### Decision
+
+- **The row says which key.** `knowledge.event_subscriptions` gets `key_id` (of the API key or OAuth
+  connection) and `user_id`, both nullable. Ids only: no token, secret or hash. `events/subscribe` writes them,
+  also on a refresh: the last key that subscribed or refreshed is the one that counts. A delivery never writes
+  them.
+- **Checked when delivering, not when revoking**, so the contexts stay apart and expiry and permissions are
+  covered too. Before each read a delivery reads the ids of its row, so a refresh made on any server counts at
+  once, and asks `TejenteWeb.Listen.standing_key/3` for the key as it is now. A key that no longer stands, or
+  without the permission of the event, ends the subscription: the row goes and one signed `terminated` is posted.
+- **Only a clear answer ends it.** A database that does not answer, a timeout or an exception posts nothing and
+  keeps the cursor and the row (as MC29).
+- **A refresh is not lost to the end of the old key.** The router writes the new key on the row *before* the
+  library applies the refresh, and puts the old one back if the library refuses it. The delivery removes the row
+  in one statement, only while it holds it and only if nothing has written it since the key was read (its
+  `xmin`); only then does it answer the library with a refusal, which posts `terminated`. Otherwise it reads
+  nothing and judges again at the next poll. What the library deletes after that is ignored, as a subscription
+  made again has the same id.
+- **An OAuth connection stands until it is revoked.** A new consent of the same client adds a connection and
+  does not revoke the one before, which `Listen.key/3` then refuses for its listen token. A webhook goes on, with
+  what that client may do now. The check does not mark the connection as used.
+- **Old rows** have no key and are delivered as before until their client refreshes them: nothing says which key
+  made them.
+
+### Consequences
+
+- Each poll of a webhook (5 s) now costs a read of its row and of the key and its owner (an OAuth connection:
+  a few more), also while there are no events.
+- Two agents of one person that ask for the same address, event and arguments share one subscription, as the
+  library derives its id from the person: it follows the last that refreshed.
+- Posts of events read before the revocation may still be retried until the next read ends the subscription.
+- A subscription suspended for failures reads nothing, so its row stays until a refresh (which brings its own
+  key), its expiry or a takeover; nothing is posted meanwhile.
+- A refresh that reaches the server after the old key was already judged and removed is answered with an error
+  the client may retry, or makes the subscription anew from now.
+- **During a rolling update** an old server that refreshes a row does not write the key: the row keeps the one
+  it had until the next refresh on a new server. An old server delivering a row does not check it.
+- Streams open when the key is revoked are not ended (they keep the actor of their request) and go on sending
+  until they close. That is left for a change of its own.
+- To go back, revert the code; the columns may stay.
