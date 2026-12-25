@@ -11,14 +11,14 @@ defmodule TejenteWeb.TermsTest do
     post(conn, ~p"/register", %{user: if(terms, do: Map.put(user, :terms, terms), else: user)})
   end
 
-  test "AUTH17 the terms and the privacy policy have public pages, still without text" do
+  test "AUTH17 the terms and the privacy policy have public pages, with the default text at first" do
     for {path, title} <- [
           {~p"/legal/terms", "Condiciones de uso"},
           {~p"/legal/privacy", "Política de privacidad"}
         ] do
       html = build_conn() |> get(path) |> html_response(200)
       assert html =~ title
-      assert html =~ "texto está pendiente"
+      assert html =~ "Este es el texto por defecto de Tejente"
     end
 
     {conn, _user} = log_in(build_conn())
