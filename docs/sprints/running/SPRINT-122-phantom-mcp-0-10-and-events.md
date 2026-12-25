@@ -1,8 +1,8 @@
 ---
 id: SPRINT-122
-title: "phantom_mcp 0.10.0-rc.1 from Hex, and MCP Events that follow the published extension"
+title: phantom_mcp 0.10.0-rc.1 from Hex, and MCP Events that follow the published extension
 slug: phantom-mcp-0-10-and-events
-status: queue
+status: running
 priority: 90
 created_at: 2026-12-25
 depends_on: []
@@ -129,3 +129,5 @@ By hand, with the development server on localhost and a test network created for
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-25T22:35:34+01:00
+- Branch: sprint/sprint-122-phantom-mcp-0-10-and-events
