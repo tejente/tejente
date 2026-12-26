@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       ids: 0,
       deliveries: [],
       notifier_fails: false,
-      follow_mail: %{sent: [], failing: [], status: %{}, on_send: nil},
+      follow_mail: %{sent: [], failing: [], failing_item: nil, status: %{}, on_send: nil},
       llm: %{handler: fn _req -> raise "No LLM available" end, calls: [], scopes: []},
       judge: %{handler: &__MODULE__.no_verdict/2, calls: []},
       fetcher: %{},

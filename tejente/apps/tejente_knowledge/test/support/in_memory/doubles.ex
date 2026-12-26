@@ -940,6 +940,8 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowMailer do
 
   def sent(env), do: Env.get(env, & &1.follow_mail.sent)
   def fail(env, recipients), do: put(env, :failing, recipients)
+  # every mail that carries an item for which `fun` is true is refused
+  def fail_items(env, fun), do: put(env, :failing_item, fun)
   def status(env, who, status), do: Env.update(env, &put_in(&1.follow_mail.status[who], status))
   def on_send(env, fun), do: put(env, :on_send, fun)
 
@@ -957,7 +959,8 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowMailer do
     mail = Env.get(env, & &1.follow_mail)
     if mail.on_send, do: mail.on_send.()
 
-    if recipient in mail.failing do
+    if recipient in mail.failing or
+         (mail.failing_item && Enum.any?(items, mail.failing_item)) do
       {:error, :mail_failed}
     else
       sent = %{network: network, recipient: recipient, items: items, over_limit: over?}

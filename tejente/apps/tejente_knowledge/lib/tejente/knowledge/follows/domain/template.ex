@@ -11,12 +11,27 @@ defmodule Tejente.Knowledge.Follows.Domain.Template do
 
   @max_title 200
   @max_body 4000
+  # a letter takes any number of combining marks, so the length alone does not bound the size
+  @bytes_per_character 4
+
+  @line_ends ~r/\r\n|[\r\x{0085}\p{Zl}\p{Zp}]/u
+  # control characters and the ones that reorder what is read; a new line and a tab stay
+  @unwanted ~r/(?![\n\t])[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u
 
   @doc "Every field there is; `Events` says which each event has."
   def fields, do: @fields
 
   def max_title, do: @max_title
   def max_body, do: @max_body
+
+  @doc "`text` with one kind of line end and no control or reordering characters."
+  @spec clean(String.t()) :: String.t()
+  def clean(text), do: text |> String.replace(@line_ends, "\n") |> String.replace(@unwanted, "")
+
+  @doc "Whether `text` is longer than `max` characters, or than the bytes they may take."
+  @spec too_long?(String.t(), pos_integer()) :: boolean()
+  def too_long?(text, max),
+    do: byte_size(text) > max * @bytes_per_character or String.length(text) > max
 
   @doc "The names `text` uses that are not among `allowed`, once each, in order."
   @spec unknown(String.t(), [String.t()]) :: [String.t()]

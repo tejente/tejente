@@ -25,7 +25,11 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
 
     result =
       d.scope
-      |> d.follows.waiting_recipients(d.config.follow_mails_per_run)
+      |> d.follows.waiting_recipients(
+        d.config.follow_mails_per_run,
+        hour_ago(d),
+        d.config.follow_mails_per_hour
+      )
       |> Enum.reduce(%{sent: 0, failed: 0}, &send_to(d, &1, &2, started))
 
     end_finished(d)
@@ -115,12 +119,21 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
 
     if dead != [], do: :ok = write(d, &d.follows.drop(&1, Enum.map(dead, fn i -> i.seq end)))
 
-    # the ones never tried first: a mail that fails does not hold back the others
-    case Enum.sort_by(mine, &{&1[:tried_at] != nil, &1.seq}) do
+    # the ones never tried first, then the least recently tried: a mail that fails does not hold back the
+    # others
+    case Enum.sort_by(mine, &{tried(&1), &1.seq}) do
       [] -> {:done, acc}
       mine -> send_next(d, recipient, actor, follows, mine, acc)
     end
   end
+
+  defp tried(%{tried_at: nil}), do: 0
+  defp tried(%{tried_at: at}), do: DateTime.to_unix(at, :microsecond)
+
+  # a mail takes what was never tried, or what failed together: what fails is not joined by later items
+  defp batch([first | _] = rows), do: Enum.filter(rows, &(&1[:tried_at] == first[:tried_at]))
+
+  defp hour_ago(d), do: DateTime.add(Context.now(d), -1, :hour)
 
   # that a version was proposed or rejected is told only to who sees it (WF5)
   defp version_told?(d, actor, %{name: name} = data)
@@ -132,10 +145,9 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
   defp version_told?(_d, _actor, _data), do: true
 
   # WF51: below the hourly limit, the next own mail or the grouped one; above it, one grouped mail with
-  # everything, once by hour, and after it what comes waits
+  # what fits, once by hour, and after it what comes waits
   defp send_next(d, recipient, actor, follows, mine, acc) do
-    since = DateTime.add(Context.now(d), -1, :hour)
-    mails = d.follows.mails_since(d.scope, recipient, since)
+    mails = d.follows.mails_since(d.scope, recipient, hour_ago(d))
 
     cond do
       length(mails) < d.config.follow_mails_per_hour ->
@@ -143,11 +155,11 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
         send_mail(d, recipient, items, batch, false, acc)
 
       true not in mails ->
-        send_mail(d, recipient, Enum.map(mine, &item(d, actor, &1, nil)), mine, true, acc)
+        rows = batch(mine)
+        send_mail(d, recipient, Enum.map(rows, &item(d, actor, &1, nil)), rows, true, acc)
 
       true ->
-        # behind the others until the hour has passed
-        :ok = write(d, &d.follows.mark_tried(&1, seqs(mine), Context.now(d)))
+        # waiting for the hour is not a try
         {:done, acc}
     end
   end
@@ -158,7 +170,7 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
 
     case template.(first) do
       nil ->
-        grouped = Enum.filter(mine, &is_nil(template.(&1)))
+        grouped = mine |> batch() |> Enum.filter(&is_nil(template.(&1)))
         {Enum.map(grouped, &item(d, actor, &1, nil)), grouped}
 
       own ->

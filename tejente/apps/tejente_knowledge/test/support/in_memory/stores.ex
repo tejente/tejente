@@ -2100,9 +2100,15 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowStore do
   defp unsent(r), do: Enum.filter(Env.db(r).follow_mail, &is_nil(&1.sent_at))
 
   @impl true
-  def waiting_recipients(r, limit) do
+  def waiting_recipients(r, limit, since, per_hour) do
+    held? = fn recipient ->
+      mails = mails_since(r, recipient, since)
+      length(mails) >= per_hour and true in mails
+    end
+
     r
     |> unsent()
+    |> Enum.reject(&held?.(&1.recipient))
     |> Enum.group_by(& &1.recipient)
     |> Enum.sort_by(fn {_, rows} ->
       tried = rows |> Enum.map(& &1.tried_at) |> Enum.reject(&is_nil/1)
@@ -2122,7 +2128,12 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowStore do
       r
       |> unsent()
       |> Enum.filter(&(&1.recipient == recipient))
-      |> Enum.sort_by(& &1.seq)
+      |> Enum.sort_by(&{&1.tried_at && DateTime.to_unix(&1.tried_at, :microsecond), &1.seq}, fn
+        {nil, a}, {nil, b} -> a <= b
+        {nil, _}, _ -> true
+        _, {nil, _} -> false
+        a, b -> a <= b
+      end)
       |> Enum.take(limit)
 
   @impl true

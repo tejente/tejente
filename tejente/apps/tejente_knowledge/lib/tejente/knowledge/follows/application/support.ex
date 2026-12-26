@@ -78,11 +78,13 @@ defmodule Tejente.Knowledge.Follows.Application.Support do
   end
 
   # WF49: the own title or body, left out when empty; only the fields of its event
-  defp put_text(entry, spec, key, text, max) do
+  defp put_text(entry, spec, key, given, max) do
+    text = given && Template.clean(given)
+
     if is_nil(text) or String.trim(text) == "" do
       entry
     else
-      if String.length(text) > max,
+      if Template.too_long?(text, max),
         do: Context.fail!(:invalid_input, "#{spec.name}: #{key} takes at most #{max} characters")
 
       case Template.unknown(text, spec.fields) do

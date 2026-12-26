@@ -84,7 +84,7 @@ defmodule Tejente.Knowledge.Test.Contracts.FollowStoreContract do
           assert first.data.name == "case.advanced"
           assert waiting_ids(a) == ~w(e1 e2)
           assert waiting_ids(a, "pedro", 1) == ~w(e1)
-          assert a.d.follows.waiting_recipients(a.d.scope, 10) == ~w(pedro marta)
+          assert a.d.follows.waiting_recipients(a.d.scope, 10, day(1), 30) == ~w(pedro marta)
           assert a.d.follows.waiting?(a.d.scope, "f1")
 
           write(a, &(:ok = a.d.follows.mark_sent(&1, [first.seq], day(3))))
@@ -93,8 +93,8 @@ defmodule Tejente.Knowledge.Test.Contracts.FollowStoreContract do
           # one that was tried goes behind the ones that were not
           [second] = a.d.follows.waiting(a.d.scope, "pedro", 10)
           write(a, &(:ok = a.d.follows.mark_tried(&1, [second.seq], day(3))))
-          assert a.d.follows.waiting_recipients(a.d.scope, 10) == ~w(marta pedro)
-          assert a.d.follows.waiting_recipients(a.d.scope, 1) == ~w(marta)
+          assert a.d.follows.waiting_recipients(a.d.scope, 10, day(1), 30) == ~w(marta pedro)
+          assert a.d.follows.waiting_recipients(a.d.scope, 1, day(1), 30) == ~w(marta)
 
           write(a, &(:ok = a.d.follows.drop(&1, [second.seq])))
           assert waiting_ids(a) == []
@@ -134,6 +134,47 @@ defmodule Tejente.Knowledge.Test.Contracts.FollowStoreContract do
           assert ids(a.d.follows.all(a.d.scope)) == ~w(f3)
           assert waiting_ids(a) == []
           assert waiting_ids(a, "marta") == ~w(e1)
+        end
+
+        test "WF51 gives the waiting items least recently tried first, before the limit" do
+          a = adapters()
+          ids = for n <- 1..105, do: "e#{n}"
+
+          write(a, fn tx ->
+            Enum.each(ids, &(:ok = a.d.follows.enqueue(tx, mail("f1", &1))))
+          end)
+
+          seq = Map.new(a.d.follows.waiting(a.d.scope, "pedro", 200), &{&1.event_id, &1.seq})
+
+          write(a, fn tx ->
+            :ok = a.d.follows.mark_tried(tx, Enum.map(~w(e1 e2 e3), &seq[&1]), day(5))
+            :ok = a.d.follows.mark_tried(tx, [seq["e4"]], day(4))
+          end)
+
+          untried = Enum.drop(ids, 4)
+          assert waiting_ids(a, "pedro", 200) == untried ++ ~w(e4 e1 e2 e3)
+          assert waiting_ids(a, "pedro", 100) == Enum.take(untried, 100)
+
+          assert [%{tried_at: nil}] = a.d.follows.waiting(a.d.scope, "pedro", 1)
+        end
+
+        test "WF51 leaves out of the recipients who waits for the hour" do
+          a = adapters()
+
+          write(a, fn tx ->
+            :ok = a.d.follows.enqueue(tx, mail("f1", "e1"))
+            :ok = a.d.follows.enqueue(tx, mail("f2", "e2", recipient: "marta"))
+            :ok = a.d.follows.record_mail(tx, "pedro", day(5), false)
+          end)
+
+          recipients = &a.d.follows.waiting_recipients(a.d.scope, 1, day(&1), &2)
+          # at the limit, with the grouped mail still to go
+          assert recipients.(4, 1) == ~w(pedro)
+          write(a, &(:ok = a.d.follows.record_mail(&1, "pedro", day(6), true)))
+          assert recipients.(4, 2) == ~w(marta)
+          assert recipients.(4, 3) == ~w(pedro)
+          # the mails of before the window count for nothing
+          assert recipients.(6, 2) == ~w(pedro)
         end
 
         test "WF49 gives back the own title and body of an event" do

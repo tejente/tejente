@@ -19,7 +19,7 @@ defmodule Tejente.Knowledge.FollowsTest.FinishingBetweenReads do
     defdelegate purge(tx, before), to: FollowStore
     defdelegate all(reader), to: FollowStore
     defdelegate remove(tx, id), to: FollowStore
-    defdelegate waiting_recipients(reader, limit), to: FollowStore
+    defdelegate waiting_recipients(reader, limit, since, per_hour), to: FollowStore
   end
 
   defmodule Cases do
@@ -50,7 +50,7 @@ defmodule Tejente.Knowledge.FollowsTest.Between do
   defdelegate remove(tx, id), to: FollowStore
   defdelegate drop(tx, seqs), to: FollowStore
   defdelegate waiting?(reader, id), to: FollowStore
-  defdelegate waiting_recipients(reader, limit), to: FollowStore
+  defdelegate waiting_recipients(reader, limit, since, per_hour), to: FollowStore
   defdelegate mark_sent(tx, seqs, at), to: FollowStore
   defdelegate mark_tried(tx, seqs, at), to: FollowStore
   defdelegate record_mail(tx, who, at, over?), to: FollowStore
@@ -89,9 +89,10 @@ defmodule Tejente.Knowledge.FollowsTest do
     Unsubscribe
   }
 
+  alias Tejente.Knowledge.Follows.Application.Summary
   alias Tejente.Knowledge.Follows.Domain.{Events, Follow}
   alias Tejente.Knowledge.FollowsTest.{Between, CountingWorkflows, FinishingBetweenReads}
-  alias Tejente.Knowledge.Shared.Application.Routing
+  alias Tejente.Knowledge.Shared.Application.{Context, Routing}
   alias Tejente.Knowledge.Shared.Domain.{Area, DomainError}
   alias Tejente.Knowledge.Subscriptions.Infrastructure.MemberRemovedSubscriber
   alias Tejente.Knowledge.Test.Fixture
@@ -621,6 +622,32 @@ defmodule Tejente.Knowledge.FollowsTest do
       assert follows(w) == []
     end
 
+    test "WF49 the length is bounded in bytes too" do
+      w = world()
+      workflow!(w)
+      stacked = "a" <> String.duplicate("\u0301", 500_000)
+      assert String.length(stacked) == 1
+
+      assert refusal(w, %{event: "case.blocked", title: stacked}) =~ "200 characters"
+      assert refusal(w, %{event: "case.blocked", body: stacked}) =~ "4000 characters"
+      assert follows(w) == []
+    end
+
+    test "WF49 the text is cleaned before it is checked and kept" do
+      w = world()
+      workflow!(w)
+
+      assert refusal(w, %{event: "case.blocked", body: "{\u0001{summary}}"}) =~ "{{summary}}"
+
+      %{events: [kept]} =
+        subscribe_entries!(w, "marta", [
+          %{event: "case.blocked", title: "a\u202Eb\u0007", body: "one\r\ntwo\u2028three\tend"}
+        ])
+
+      assert kept.title == "ab"
+      assert kept.body == "one\ntwo\nthree\tend"
+    end
+
     test "WF50 what has its own title or body goes alone, the rest grouped" do
       w = world()
       workflow!(w)
@@ -752,6 +779,115 @@ defmodule Tejente.Knowledge.FollowsTest do
     end
   end
 
+  describe "a mail that always fails" do
+    defp poisoned(w), do: FollowMailer.fail_items(w.env, &(&1[:case] == "poison"))
+
+    defp delivered(w), do: w |> items("marta") |> Enum.map(& &1.case) |> Enum.sort()
+
+    # with a title of its own every item goes alone
+    defp own_mails(w),
+      do: subscribe_entries!(w, "marta", [%{event: "case.started", title: "{{case.name}}"}])
+
+    test "WF51 it does not hold back what waited over the hourly limit" do
+      w = world(%{follow_mails_per_hour: 1})
+      workflow!(w)
+      own_mails(w)
+
+      for name <- ~w(c1 c2) do
+        start!(w, name)
+        send!(w)
+      end
+
+      # both wait for the hour, the one that fails queued first
+      start!(w, "poison")
+      start!(w, "c4")
+      poisoned(w)
+      send!(w)
+
+      for _ <- 1..3 do
+        later(w, 2)
+        send!(w)
+      end
+
+      assert delivered(w) == ~w(c1 c2 c4)
+      assert Enum.map(queued(w, "marta"), & &1.data.case) == ["poison"]
+    end
+
+    test "WF51 it does not hold back what an outage left tried" do
+      w = world()
+      workflow!(w)
+      own_mails(w)
+      FollowMailer.fail(w.env, ["marta"])
+
+      for name <- ~w(poison c2 c3) do
+        start!(w, name)
+        assert %{sent: 0, failed: 1} = send!(w)
+        later(w, 1)
+      end
+
+      FollowMailer.fail(w.env, [])
+      poisoned(w)
+
+      for _ <- 1..2 do
+        send!(w)
+        later(w, 1)
+      end
+
+      assert delivered(w) == ~w(c2 c3)
+      assert Enum.map(queued(w, "marta"), & &1.data.case) == ["poison"]
+    end
+
+    test "WF50 a grouped mail that failed does not take in what comes after it" do
+      w = world()
+      workflow!(w)
+      subscribe!(w, "marta", ["case.started"])
+      poisoned(w)
+      start!(w, "poison")
+      assert %{sent: 0, failed: 1} = send!(w)
+
+      for name <- ~w(c2 c3) do
+        later(w, 1)
+        start!(w, name)
+        send!(w)
+      end
+
+      assert delivered(w) == ~w(c2 c3)
+    end
+
+    test "WF51 the mail above the limit does not take in what failed before" do
+      w = busy_world(%{follow_mails_per_hour: 1})
+      poisoned(w)
+      start!(w, "poison")
+      send!(w)
+      later(w, 2)
+      start!(w, "c2")
+      start!(w, "c3")
+
+      assert %{sent: 2} = send!(w)
+      assert delivered(w) == ~w(c2 c3)
+    end
+
+    test "WF51 who waits for the hour does not take the run from the others" do
+      w = busy_world(%{follow_mails_per_hour: 1})
+
+      for name <- ~w(c1 c2) do
+        start!(w, name)
+        send!(w)
+      end
+
+      start!(w, "c3")
+      send!(w)
+      subscribe!(w, "pedro", ["case.started"])
+      start!(w, "c4")
+
+      assert {:ok, %{sent: 1}} =
+               SendMails.run(%{w.d | config: %{w.d.config | follow_mails_per_run: 1}})
+
+      assert [%{case: "c4"}] = items(w, "pedro")
+      assert Enum.all?(queued(w, "marta"), &is_nil(&1.tried_at))
+    end
+  end
+
   describe "the summary of a finished case" do
     test "WF52 it is made when sending, with the phases, who closed each and the durations" do
       w = world()
@@ -784,6 +920,16 @@ defmodule Tejente.Knowledge.FollowsTest do
       end
 
       assert Map.keys(summary) == [:steps, :total_seconds]
+    end
+
+    test "WF52 an actor who does not see the area gets none" do
+      w = world()
+      workflow!(w, "secret", nil, "marta")
+      %{work_id: analyse, case_id: id} = start!(w, "Deal", "secret")
+      close!(w, close!(w, close!(w, analyse, "marta"), "marta"), "marta")
+
+      assert %{steps: [_, _, _]} = Summary.of(w.d, Context.resolve(w.d, "marta"), id)
+      assert Summary.of(w.d, Context.resolve(w.d, "pedro"), id) == nil
     end
 
     test "WF52 who lost the area before the run gets no summary" do

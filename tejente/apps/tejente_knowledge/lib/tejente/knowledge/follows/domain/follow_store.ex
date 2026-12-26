@@ -38,10 +38,18 @@ defmodule Tejente.Knowledge.Follows.Domain.FollowStore do
   @doc "Queues an item; a follow keeps one per event."
   @callback enqueue(Tx.t(), item()) :: :ok
 
-  @doc "Who has items waiting: first those never tried, then the least recently tried."
-  @callback waiting_recipients(Tx.reader(), limit :: pos_integer()) :: [String.t()]
+  @doc """
+  Who has items waiting: first those never tried, then the least recently tried. Without those who wait for
+  the hour: `per_hour` mails or more after `since`, one of them the grouped one above the limit.
+  """
+  @callback waiting_recipients(
+              Tx.reader(),
+              limit :: pos_integer(),
+              since :: DateTime.t(),
+              per_hour :: pos_integer()
+            ) :: [String.t()]
 
-  @doc "The waiting items of a person, oldest first, each with its `tried_at`."
+  @doc "The waiting items of a person, never tried first, then the least recently tried, each with its `tried_at`."
   @callback waiting(Tx.reader(), recipient :: String.t(), limit :: pos_integer()) :: [item()]
 
   @callback waiting?(Tx.reader(), follow_id :: String.t()) :: boolean()

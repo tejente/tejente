@@ -106,15 +106,20 @@ defmodule Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore do
   end
 
   @impl true
-  def waiting_recipients(reader, limit) do
+  def waiting_recipients(reader, limit, since, per_hour) do
     """
     SELECT recipient FROM knowledge.workflow_mail
-    WHERE network_id = $1 AND sent_at IS NULL
+    WHERE network_id = $1 AND sent_at IS NULL AND recipient NOT IN (
+      SELECT recipient FROM knowledge.workflow_mail_log
+      WHERE network_id = $1 AND sent_at > $3
+      GROUP BY recipient
+      HAVING count(*) >= $4 AND bool_or(over_limit)
+    )
     GROUP BY recipient
     ORDER BY max(tried_at) NULLS FIRST, min(seq)
     LIMIT $2
     """
-    |> Sql.rows([Sql.network(reader), limit])
+    |> Sql.rows([Sql.network(reader), limit, since, per_hour])
     |> Enum.map(fn [recipient] -> recipient end)
   end
 
@@ -123,7 +128,7 @@ defmodule Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore do
     """
     SELECT seq, follow_id, event_id, queued_at, data, tried_at FROM knowledge.workflow_mail
     WHERE network_id = $1 AND recipient = $2 AND sent_at IS NULL
-    ORDER BY seq
+    ORDER BY tried_at NULLS FIRST, seq
     LIMIT $3
     """
     |> Sql.rows([Sql.network(reader), recipient, limit])
