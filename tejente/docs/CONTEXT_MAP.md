@@ -31,7 +31,7 @@ that is why they are modules of one context, not contexts (plan D4).
 | `GapStore` | `Tejente.Knowledge.Gaps.Domain` | |
 | `DisputeStore` | `Tejente.Knowledge.Disputes.Domain` | |
 | `SubscriptionStore` | `Tejente.Knowledge.Subscriptions.Domain` | |
-| `FollowStore` | `Tejente.Knowledge.Follows.Domain` | the workflow subscriptions of people (ADR-125) and the queue of what is to be mailed, one row by subscription and event |
+| `FollowStore` | `Tejente.Knowledge.Follows.Domain` | the workflow subscriptions of people (ADR-125), the queue of what is to be mailed, one row by subscription and event, and the mails that went out, which the hourly limit counts |
 | `FollowMailer` | `Tejente.Knowledge.Shared.Domain` | the network as it is now, whether a member can be mailed, and one mail with what waits; implemented by the web edge (`TejenteWeb.WorkflowMailer`) |
 | `DependencyGraph` | `Tejente.Knowledge.Graph.Domain` | |
 | `ImportJobStore` | `Tejente.Knowledge.Ingest.Domain` | |
@@ -350,6 +350,10 @@ Following a workflow by e-mail (WF39–WF48, ADR-125): `knowledge` gains the mod
 transaction of the event, a row for each subscription that asked for it; no context subscribes to anything new and no
 contract changes. The web composes the mail (`WorkflowMailer`, `Mail.WorkflowMail`) with the address and language
 of `accounts`.
+
+Own templates and leaving from the mail (WF49–WF54, ADR-125): `follows` gains `Template` (pure), `PeekStop` and
+`Stop` (no actor: the signed link of the mail), the table `workflow_mail_log`, and the web the public page
+`/unsubscribe`.
 
 Mail of a network (ML5–ML7, ADR-118): `networks` → `settings` gains the aggregate `MailSettings` (one per network), the ports `MailSettingsRepository` and `MailSecretCipher`, and the use cases `GetNetworkMail`, `SaveNetworkMail`, `RemoveNetworkMail` (the network's admin, by membership) and `LoadNetworkMail`, `RecordNetworkMailDelivery` (system actor, for the web). Schema `networks.mail_settings`, purged by `DeleteNetwork`, not exported. No event: the web reads it before each message.
 

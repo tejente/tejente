@@ -4270,3 +4270,19 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - A subscription to a workflow whose first version is rejected stays until the person ends it or loses access.
 - A workflow has no web page, so only what is of a case carries a link.
 - To go back, revert the code; the tables may stay.
+
+### Amendment (SPRINT-126): own templates, hourly limit, summary and leaving from the mail
+
+- **Templates live in the subscription**, as two optional keys of an entry of `events`, and are read when
+  sending. An earlier release reads such a subscription and ignores them. Fields are checked against the same
+  closed table that names the events.
+- **The limit counts mails that went out**, in `knowledge.workflow_mail_log` (one row by mail, kept 48 hours),
+  not the rows of the queue: they go away with a subscription. Above 30 an hour one grouped mail is sent and
+  then the rest waits; that mail takes at most 100 events, as any grouped one.
+- **The link of the mail is a signed token** with its own salt that names the network and the subscription, with
+  no end of its own: it stops working because the subscription is gone. Whoever gets a forwarded mail can end
+  that subscription, and nothing else. Changing `SECRET_KEY_BASE` breaks the links already sent.
+- **The `GET` is empty** and the token travels after `#`, because mail scanners open links.
+- **To go back**, revert the code; the new table may stay. The earlier release does not purge it when a
+  network is deleted.
+
