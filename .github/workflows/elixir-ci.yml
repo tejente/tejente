@@ -315,7 +315,8 @@ jobs:
           while read -r sha subject; do
             [ -z "$sha" ] && continue
             echo "Checking $sha: $subject"
-            if ! printf '%s' "$subject" \
+            # GitHub adds " (#N)" to the title of a squash merge, which was checked without it
+            if ! printf '%s' "$subject" | sed -E 's/ \(#[0-9]+\)$//' \
               | npx -y -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint --verbose; then
               echo "::error::Commit $sha has a non-conventional subject: '$subject'. Use '<type>(<optional scope>): <description>' with a lowercase English description (see CONTRIBUTING.md)."
               failed=1
