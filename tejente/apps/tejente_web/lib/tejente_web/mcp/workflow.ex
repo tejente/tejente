@@ -8,9 +8,17 @@ defmodule TejenteWeb.Mcp.Workflow do
 
   The `case-*` actions and `status` (ADR-081, ADR-087) run `Tejente.Knowledge.Cases`: they also show or create works, so
   they need `knowledge.work.read` or `knowledge.work.write` besides `knowledge.workflow.read`.
+
+  `subscribe`, `subscriptions`, `subscription` and `unsubscribe` (ADR-125) run `Tejente.Knowledge.Follows`,
+  always for the person of the key. They need `knowledge.workflow.read`, `knowledge.work.read` and
+  `knowledge.claim.subscribe`.
+
+  `diagram` and `case-diagram` (ADR-090) answer a picture of a workflow or a case (`TejenteWeb.Diagrams`),
+  with the permissions of `get` and `case-get`.
   """
   alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Resume, Search, Start, Status}
   alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
+  alias Tejente.Knowledge.Follows.Application.{GetFollow, ListFollows, Subscribe, Unsubscribe}
   alias Tejente.Knowledge.Shared.Application.Permissions
 
   alias Tejente.Knowledge.Workflows.Application.{
@@ -21,13 +29,23 @@ defmodule TejenteWeb.Mcp.Workflow do
     Revise
   }
 
-  alias TejenteWeb.Mcp.{Handoff, ToolKit}
+  alias TejenteWeb.Diagrams
+  alias TejenteWeb.Mcp.{Handoff, Picture, ToolKit}
 
   @read Permissions.fetch!("knowledge.workflow.read")
   @write Permissions.fetch!("knowledge.workflow.write")
 
   @work_read Permissions.fetch!("knowledge.work.read")
   @work_write Permissions.fetch!("knowledge.work.write")
+  @subscribe Permissions.fetch!("knowledge.claim.subscribe")
+
+  # {use case, write?, the fields the action needs}
+  @follows %{
+    "subscribe" => {Subscribe, true, ["requestId", "events"]},
+    "subscriptions" => {ListFollows, false, []},
+    "subscription" => {GetFollow, false, ["id"]},
+    "unsubscribe" => {Unsubscribe, true, ["requestId", "id"]}
+  }
 
   # {use case, permissions, write?, the fields the action needs}
   @cases %{
@@ -49,10 +67,19 @@ defmodule TejenteWeb.Mcp.Workflow do
     "list" => {ListWorkflows, @read, false, []}
   }
 
+  # {kind of picture, the fields the action needs} (DG1, DG2)
+  @diagrams %{"diagram" => {:workflow, []}, "case-diagram" => {:case, ["id"]}}
+
   def read_permission, do: @read
+
+  def call(%{"action" => action} = args, session) when is_map_key(@diagrams, action),
+    do: diagram_call(args, session, action, Map.fetch!(@diagrams, action))
 
   def call(%{"action" => action} = args, session) when is_map_key(@cases, action),
     do: case_call(args, session, action, Map.fetch!(@cases, action))
+
+  def call(%{"action" => action} = args, session) when is_map_key(@follows, action),
+    do: follow_call(args, session, action, Map.fetch!(@follows, action))
 
   def call(%{"action" => action} = args, session) do
     case Map.fetch(@actions, action) do
@@ -64,12 +91,29 @@ defmodule TejenteWeb.Mcp.Workflow do
           session,
           "invalid_input",
           ~s(workflow has no action "#{action}": action is list, get, create, update, archive, ) <>
-            "case-start, case-search, case-get, case-attach, case-resume, case-cancel or status."
+            "case-start, case-search, case-get, case-attach, case-resume, case-cancel, status, " <>
+            "diagram, case-diagram, subscribe, subscriptions, subscription or unsubscribe."
         )
     end
   end
 
   def call(_args, session), do: ToolKit.missing(session, :workflow, "workflow", ["action"])
+
+  defp diagram_call(args, session, name, {kind, required}) do
+    missing = Enum.reject(required, &Map.has_key?(args, &1))
+    permissions = Diagrams.permissions(kind)
+
+    cond do
+      permission = Enum.find(permissions, &(not ToolKit.allowed?(session, &1))) ->
+        ToolKit.forbidden(session, permission)
+
+      missing != [] ->
+        ToolKit.missing(session, :workflow, name, missing)
+
+      true ->
+        Picture.call(args, session, :workflow, kind)
+    end
+  end
 
   defp case_call(args, session, name, {use_case, permissions, write?, required}) do
     missing = Enum.reject(required, &Map.has_key?(args, &1))
@@ -84,6 +128,29 @@ defmodule TejenteWeb.Mcp.Workflow do
       true ->
         ToolKit.call(session, Map.delete(args, "action"), run(session, use_case),
           write: write?,
+          tool: :workflow,
+          input: args
+        )
+    end
+  end
+
+  defp follow_call(args, session, name, {use_case, write?, required}) do
+    # `subscription` with `events` writes: it replaces the list
+    replaces? = name == "subscription" and Map.has_key?(args, "events")
+    required = if replaces?, do: ["requestId" | required], else: required
+    missing = Enum.reject(required, &Map.has_key?(args, &1))
+
+    cond do
+      permission =
+          Enum.find([@read, @work_read, @subscribe], &(not ToolKit.allowed?(session, &1))) ->
+        ToolKit.forbidden(session, permission)
+
+      missing != [] ->
+        ToolKit.missing(session, :workflow, name, missing)
+
+      true ->
+        ToolKit.call(session, Map.delete(args, "action"), &use_case.run/3,
+          write: write? or replaces?,
           tool: :workflow,
           input: args
         )

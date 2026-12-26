@@ -12,6 +12,7 @@ defmodule Tejente.Accounts.Users.Domain.User do
     PasswordRecovered,
     PasswordReset,
     UserCreatedByAdmin,
+    UserDeleted,
     UserRegistered,
     UserRoleGranted,
     UserRoleRevoked
@@ -115,6 +116,10 @@ defmodule Tejente.Accounts.Users.Domain.User do
   @spec sign_in_by_code(t()) :: {t(), [struct()]}
   def sign_in_by_code(%__MODULE__{} = user),
     do: {user, [%CodeLogin{user_id: UserId.value(user.id)}]}
+
+  @doc "OR15: the account goes. What it leaves is the repository's to remove."
+  @spec delete(t()) :: {t(), [struct()]}
+  def delete(%__MODULE__{} = user), do: {user, [%UserDeleted{user_id: UserId.value(user.id)}]}
 
   @doc "Whether the temporary password can still be used to sign in."
   @spec temporary_active?(t(), DateTime.t()) :: boolean()

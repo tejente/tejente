@@ -13,7 +13,12 @@ defmodule Tejente.Knowledge.Skills.Domain.NetworkSkill do
   @template File.read!(@template_path)
 
   # one entry per core ever released; the greatest is this release's
-  @cores %{1 => %{important: false}, 2 => %{important: false}}
+  @cores %{
+    1 => %{important: false},
+    2 => %{important: false},
+    3 => %{important: false},
+    4 => %{important: false}
+  }
   @core @cores |> Map.keys() |> Enum.max()
 
   @max_name 64

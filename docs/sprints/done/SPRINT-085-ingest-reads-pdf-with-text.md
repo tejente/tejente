@@ -1,0 +1,167 @@
+---
+id: SPRINT-085
+title: Ingest reads PDFs that carry text
+slug: ingest-reads-pdf-with-text
+status: done
+priority: 44
+created_at: 2026-12-21
+depends_on: [SPRINT-084]
+base_branch: dev
+target_branch: dev
+executor_model: sonnet
+auto_merge: true
+max_fix_rounds: 3
+estimated_size: M
+tags: [ingest, pdf, security]
+---
+
+# SPRINT-085 — Ingest reads PDFs that carry text
+
+## Objetivo
+
+Whoever sends a PDF with text, over MCP, from custody or from the web, gets proposals that cite its pages; one that cannot be read is refused with a reason that says what to do.
+
+## Contexto
+
+- Case `case_371f8a3a-6dcb-4571-99d2-2ac88d53e82c`, planning work `work_9ffde7e0-bff4-4f20-a19b-8f2c1f7c33db` (agreed design).
+- Code read at `dev` 12da4bf. Read what earlier sprints merged before touching shared files.
+- `Source` refuses a PDF in custody. A file sent directly is not checked: it is queued and fails in the job after three attempts, and the tuple in the reason also breaks the interpolation of the message (read, not executed).
+- `reader` is set in `config/runtime.exs`; the web takes only `.txt` and `.md` (`contribute_live.ex`).
+- `history` with `openSource` returns the stored content as text: with a PDF it would be raw bytes, on the claim page and over MCP.
+- Tried with small handmade PDFs and Poppler 26.06: the plain mode separates the columns of a table, `-layout` keeps the rows but does not join hyphenated words; a page without text gives only a form feed.
+- Debian trixie has open Poppler CVEs with no fix (2026-12-21). CVE-2026-107705 needs a password chosen by the attacker, and we never pass one.
+- ADR-026 left PDFs out; ADR-090 explains why a crash in a NIF is worse than one in another process.
+
+## Alcance
+
+### Dentro
+
+- `PdfReader` behind `DocumentReader`, with `pdftotext -layout`, one section per page with its number, and a reader that chooses by media type.
+- One list of readable types, given by the reader and used by `Source`, `Ingest` and the web.
+- Check at the call, before custody and the queue, in both paths: readable type, `%PDF-` signature, not damaged, no password needed, page limit. An empty or generic media type is resolved by the extension.
+- Page limit `ingest_max_pages`, 100 by default, set for the installation with `TEJENTE_INGEST_MAX_PAGES`.
+- Cleaning before cutting: join words hyphenated at the end of a line, and remove headers and footers repeated on most pages, page numbers included.
+- Pages without text are skipped; the import says which ones in its result and in the final notice. With no text at all the import fails and says it is probably a scan and stays in custody.
+- A reading error that will not change is not retried, and whoever sent the document is told.
+- Isolation of every call: separate process, clean environment, fixed arguments with a generated file name, time, CPU, memory and output limits, killed when it goes over, few at once.
+- `openSource` of a file that is not text gives no content and says it is downloaded from custody.
+- `.pdf` in the web, texts with gettext, tool descriptions and `help`.
+- `poppler-utils` in the runtime image and in the CI jobs that run tests.
+- Spec, the next free ADR, and the "No PDF" row of the decisions table.
+
+### Fuera
+
+- OCR; passwords; images, forms and attachments of the PDF.
+- Rebuilding tables or columns beyond what `-layout` gives.
+- Showing the PDF in the web.
+- Trying it with real documents: the user will do it later.
+
+## Plan de implementación
+
+1. The runner of the external program with its limits, tested with fake programs that hang, flood the output or fail.
+2. `PdfReader`, the cleaning as a pure module, and the reader that chooses.
+3. Checks at the call in `Source` and `Ingest`; permanent errors in `RunImports`.
+4. Pages without text in the job, `list_imports` and the notice.
+5. `openSource`, web, MCP texts.
+6. Dockerfile, CI, configuration and docs.
+
+## Decisiones ya tomadas
+
+- User, 2026-12-22: at most 100 pages by default instead of 200, still set for the installation with `TEJENTE_INGEST_MAX_PAGES` (replaces the 200 pages said elsewhere in this file). The limit of text read from a PDF goes from 20 MB to 5 MB. One more fix round, to make the slow step of the cleaning cheaper; its time bound is not raised.
+
+User, 2026-12-21:
+- Text is extracted on our server with `pdftotext`, isolated; OCR comes later.
+- 100 pages at most (lowered from 200 by the user on 2026-12-22), configurable in the installation.
+- Pages without text are reported and the rest is processed.
+- Tests with real PDFs are done later and do not hold this sprint.
+
+Settled while planning:
+- A PDF that opens without a password is read even if it restricts copying.
+- Keeping a file without extracting it (`extract: false`, draft) and `pre_extracted` need no check.
+- The PDF goes through a temporary file in a private folder (0700), deleted always, also after a failure; leftovers are removed at start.
+- Test PDFs are invented and generated by a script kept with them.
+
+## Preguntas abiertas
+
+
+- (ninguna)
+
+## Criterios de aceptación
+
+- [x] A two-page PDF sent over MCP gives claims whose evidence says page 1 and page 2 — end-to-end test with the real program. Evidence: `mcp/pdf_ingest_test.exs` "EV14 a PDF sent in the call …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] The same from custody and from the web — one test each. Evidence: `mcp/pdf_ingest_test.exs` "EV14 the same from a document in custody …" and `live/pdf_web_test.exs` "EV14 a PDF sent from the web …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] In a table, each row keeps its values together, and a word cut by a hyphen is joined — reader test. Evidence: `pdf_reader_test.exs` "EV15 each row of a table keeps its values together …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] A repeated header and footer are in no fragment, and a line repeated inside a page stays — tests of the cleaning. Evidence: `page_cleaning_test.exs` "EV15 a header and a footer …" and "EV15 a line that repeats inside pages stays …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] With a password, damaged, over the page limit or a false `.pdf`: refused at the call, with its own message, no document and no job created — one test each. Evidence: `mcp/pdf_ingest_test.exs` "IN19 … refused at the call" and `ingest_pdf_test.exs` "IN19 by default a document of 100 pages is accepted and one of 101 is refused at the call"; `scripts/verify.sh` green on 2026-12-22.
+- [x] A scan fails at the first attempt with its message and the sender is notified — test. Evidence: `ingest_pdf_test.exs` "IN20 a scan fails at the first attempt …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] A PDF with one page without text is imported and the result names that page — test. Evidence: `ingest_pdf_test.exs` "EV14 a page without text is named …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] A program that hangs or floods the output is killed within its limit and leaves no process or temporary file — test. Evidence: `program_runner_test.exs` "a program that hangs is killed …" and "a program that floods the output …"; `scripts/verify.sh` green on 2026-12-22.
+- [x] The program does not receive the environment variables of the server — test with a fake program that prints them. Evidence: `program_runner_test.exs`, the fake program that prints what it sees; `scripts/verify.sh` green on 2026-12-22.
+- [x] `openSource` of a claim from a PDF answers without bytes, on the web and over MCP — tests. Evidence: `mcp/pdf_ingest_test.exs` and `live/pdf_web_test.exs`; `scripts/verify.sh` green on 2026-12-22.
+- [x] CI runs the tests with `pdftotext`; none is skipped for lack of it — run 51072385645 (60422fd): `poppler-utils` 26.01 installed in `test`, 2081 passed.
+
+## Verificación
+
+Inside `tejente/` with the test database reachable (`mix deps.get` first):
+
+```bash
+scripts/verify.sh
+```
+
+And: say in the PR whether the image was built. Do not start OrbStack or local Docker; without a build, state it as not verified.
+
+## Riesgos y límites
+
+- Known limit: the program runs as the same system user as the server. The clean environment does not stop a PDF that takes control of it from reading what that user can read. Record it in the ADR with the option of a separate user or service.
+- Two-column pages may come out mixed with `-layout`. Record it until real PDFs are tried.
+- Repeated header removal could drop real text: only the first and last lines of a page are candidates.
+- No reading of a document while a transaction holds locks.
+- What must not be touched under any circumstances: real networks, production, real documents in the repository.
+- Migrations: none expected. If the pages without text need one, only nullable columns. Reverting the PR refuses PDFs again.
+
+## Registro de ejecución
+
+> This section is filled by the orchestrator, not by the sprint author.
+
+- Start:
+- Branch:
+- Worktree:
+- Executor agent:
+- PR:
+- CI:
+- Review:
+- Merge (commit):
+- End:
+- Notes / blockers:
+- Start: 2026-12-22T03:28:46+01:00
+- Branch: sprint/sprint-085-ingest-reads-pdf-with-text
+- Blocked 2026-12-22T05:12:30+01:00: Fix rounds exhausted (2 of 2) with CI red on PR 32 at a44178c: page_cleaning_test.exs:118 'many hyphens are cleaned in linear time' took 23483 ms in the test job against 20000 (about 1 s on the development machine, growth linear there; cause of the difference unknown). Independent review: no blockers. Question: allow one more fix round?
+- Unblocked 2026-12-22T14:32:38+01:00: User, 2026-12-22: at most 100 pages by default instead of 200, still set for the installation with `TEJENTE_INGEST_MAX_PAGES` (replaces the 200 pages said elsewhere in this file). The limit of text read from a PDF goes from 20 MB to 5 MB. One more fix round, to make the slow step of the cleaning cheaper; its time bound is not raised.
+- Start: 2026-12-22T14:32:47+01:00
+- Branch: sprint/sprint-085-ingest-reads-pdf-with-text
+
+## Executor notes
+
+- The check at the call uses `pdfinfo` (also in `poppler-utils`): it opens the file without reading its text. The
+  page count is the last `Pages:` line, since a title can imitate it (`lying-title.pdf`).
+- Processor and memory limits are `prlimit` flags, so they hold on Linux only; CI is where those two tests prove
+  them. On macOS the tests run, assert that the limit does not hold and print it.
+- Two behaviour changes beyond PDF: a type that is not read is now refused at the call (it used to be queued and
+  fail in the job), and a text file that is not UTF-8 fails at the first attempt and its sender is told.
+- The error output of `pdftotext` is thrown away; `pdfinfo`'s is read, since it says there that a password is
+  asked for.
+- Review fixes: cleaning and segmenting are linear (measured on real Postgres, every step of a job at the 20 MB
+  limit takes at most 13.5 s; real PDFs at most 2.4 s). A lower output limit for PDFs was not set: it would be
+  the way to bound the total time of such a job.
+- "First and last line" was taken literally: a footer of two lines keeps the upper one.
+- Text and Markdown compared before and after with SPRINT-084's baseline dump: identical.
+- The image was not built (no Docker or OrbStack here).
+- Fix round 3 (2026-12-22): default page limit 100, output limit of text 5 MB, cleaning of cut lines made
+  cheaper. On the input of the failed test (100,000 lines `ab-`): 975 ms and 60.1M reductions before, 124 ms and
+  8.1M after (Mac). The joined line does not grow to 2,000 bytes there (it stops near 200), so that was not the
+  cost: reading each joined line again with regexes was. Old and new `clean/1` compared on 20,000 random page
+  lists and 41 across the cap of cut lines: no difference. The time bound is not changed. The CI criterion stays
+  open until the run of this push.
+- `scripts/verify.sh` (2026-12-22): 4142 tests passed, 2 excluded, "verify: all green".
+- PR: https://github.com/tejente/tejente/pull/32
+- End: 2026-12-22T14:52:44+01:00

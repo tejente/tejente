@@ -20,7 +20,7 @@ defmodule Tejente.Networks.InvitationsTest do
 
   @instance Actor.user(
               "root",
-              ~w(networks.network.create networks.network.delete networks.membership.add)
+              ~w(networks.network.create networks.network.delete networks.membership.invite_first_admin)
             )
   @ana Actor.user("u-ana", [])
 
@@ -32,7 +32,7 @@ defmodule Tejente.Networks.InvitationsTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "estudio",
           user_id: "u-ana",
           actor_id: "ana",
@@ -154,7 +154,7 @@ defmodule Tejente.Networks.InvitationsTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "estudio",
           user_id: "u-luis",
           actor_id: "luis",
@@ -202,7 +202,7 @@ defmodule Tejente.Networks.InvitationsTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: "otra",
           user_id: "u-pepe",
           actor_id: "pepe",
@@ -223,5 +223,31 @@ defmodule Tejente.Networks.InvitationsTest do
 
     assert {:error, {:forbidden, :network_admin}} =
              ListInvitations.run(%{actor: pepe, network: "estudio"}, deps)
+  end
+
+  test "AUTH21 a platform account cannot accept or be added; the invitation stays open" do
+    deps = world()
+    {:ok, %{token: token}} = invite(deps)
+    Tejente.Networks.Test.InMemoryPlatformAccounts.mark("u-staff")
+
+    assert {:error, :account_not_eligible} =
+             AcceptInvitation.run(%{user_id: "u-staff", token: token}, deps)
+
+    assert {:error, :account_not_eligible} =
+             AddMember.run(
+               %{
+                 actor: Actor.system(),
+                 network: "estudio",
+                 user_id: "u-staff",
+                 actor_id: "staff",
+                 kind: :person,
+                 roles: [],
+                 admin: false
+               },
+               deps
+             )
+
+    assert deps.memberships.search("u-staff", "estudio") == nil
+    assert {:ok, _} = AcceptInvitation.run(%{user_id: "u-nuria", token: token}, deps)
   end
 end

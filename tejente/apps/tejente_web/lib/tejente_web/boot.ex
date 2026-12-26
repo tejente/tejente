@@ -6,19 +6,23 @@ defmodule TejenteWeb.Boot do
   """
   alias Tejente.Accounts.Users.Application.{GrantRoleByEmail, RegisterUser}
   alias Tejente.Knowledge.Search.Application.CheckEmbeddingModel
+  alias Tejente.Knowledge.Shared.Application.PurgeNetwork
   alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
+  alias Tejente.Knowledge.Shared.Infrastructure.NetworkStatusSubscriber
   alias Tejente.Networks.Networks.Application.ListNetworks
   alias TejenteWeb.{Composition, Uuid}
 
   require Logger
   alias Tejente.Shared.Actor
 
-  @doc "`:ok`, or raises naming both models."
+  @doc "`:ok`, or raises naming both models, or both sizes of the vectors (EM3)."
   @spec check_embedding_model!() :: :ok
   def check_embedding_model! do
     d = Composition.deps("_instance", %NetworkConfig{})
 
-    case CheckEmbeddingModel.run(%{d | scope: Scope.new("_instance")}) do
+    size = Application.fetch_env!(:tejente_knowledge, :embedding_dimensions)
+
+    case CheckEmbeddingModel.run(%{d | scope: Scope.new("_instance")}, size) do
       :ok -> :ok
       {:error, error} -> raise error.message
     end
@@ -74,7 +78,7 @@ defmodule TejenteWeb.Boot do
   # `RecordNetworkStatus` treats a missing row as `:active` and skips the write, which is right
   # for events and wrong for a seed: here we upsert, keeping a deleted network deleted.
   defp seed_status(network) do
-    deps = Tejente.Knowledge.Shared.Infrastructure.NetworkStatusSubscriber.deps(network.id)
+    deps = NetworkStatusSubscriber.deps(network.id)
 
     case deps.network_status.status(deps.scope) do
       :deleted -> :ok
@@ -83,11 +87,42 @@ defmodule TejenteWeb.Boot do
   end
 
   @doc """
+  Removes what is left of the deleted networks (TN13): the rows of a write that crossed the delete before
+  the writes were refused, or in a server of the release before this one. Only of a network that is
+  deleted both for `networks` and here. A failure is said and never stops the node: the next start tries again.
+  """
+  @spec purge_deleted_networks() :: :ok
+  def purge_deleted_networks do
+    case ListNetworks.run(%{actor: Actor.system()}) do
+      {:ok, networks} ->
+        for %{status: :deleted, id: id} <- networks, do: purge_deleted(id)
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("deleted networks not looked at: #{inspect(reason)}")
+    end
+  end
+
+  defp purge_deleted(id) do
+    deps = NetworkStatusSubscriber.deps(id)
+
+    if deps.network_status.status(deps.scope) == :deleted and
+         deps.network_data.any?(deps.scope) do
+      :ok = PurgeNetwork.run(deps)
+      Logger.info("removed what was left of the deleted network #{id}")
+    end
+  rescue
+    exception ->
+      Logger.warning("deleted network #{id} not purged: #{Exception.message(exception)}")
+  end
+
+  @doc """
   The first instance admin, from the environment (`config :tejente_web, :instance_admin,
   email:, password:`, set by `TEJENTE_ADMIN_EMAIL` and `TEJENTE_ADMIN_PASSWORD`). Idempotent, run at every start:
   the account is created if it does not exist and given the `instance_admin` role. An account that already
   exists keeps its password (the variable never resets it). Without the setting it does nothing; a password
-  the account rules refuse stops the start, so a bad setting is seen at once. Never logs the password.
+  the account rules refuse stops the start, so a bad setting is seen at once. Never logs the password. When the account is a member of
+  a network the start goes on without the role and the log says what to do (AUTH21).
   """
   @spec ensure_instance_admin!() :: :ok
   def ensure_instance_admin! do
@@ -108,6 +143,10 @@ defmodule TejenteWeb.Boot do
       {:error, {:email_taken, _}} ->
         :ok
 
+      {:error, {:invalid, _, :password_length}} ->
+        raise "TEJENTE_ADMIN_EMAIL / TEJENTE_ADMIN_PASSWORD refused: the password needs 12 to 72 characters " <>
+                "(accented letters and symbols count as more than one)"
+
       {:error, reason} ->
         raise "TEJENTE_ADMIN_EMAIL / TEJENTE_ADMIN_PASSWORD refused: #{inspect(reason)}"
     end
@@ -117,8 +156,20 @@ defmodule TejenteWeb.Boot do
            email: email,
            role: "instance_admin"
          }) do
-      :ok -> :ok
-      {:error, reason} -> raise "could not make #{email} the instance admin: #{inspect(reason)}"
+      :ok ->
+        :ok
+
+      # AUTH21: a wrong address must not take the installation down
+      {:error, {:account_in_network, _}} ->
+        Logger.warning(
+          "TEJENTE_ADMIN_EMAIL (#{email}) is the address of a member of a network, so it was not " <>
+            "made the instance admin: an instance account is never a member of a network. Set " <>
+            "TEJENTE_ADMIN_EMAIL to a different address, or remove the account from its networks " <>
+            "(suspended ones included), and start again."
+        )
+
+      {:error, reason} ->
+        raise "could not make #{email} the instance admin: #{inspect(reason)}"
     end
   end
 end

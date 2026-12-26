@@ -20,6 +20,7 @@ defmodule Tejente.Knowledge.Subscriptions.Application do
       Tejente.Knowledge.Ingest.Domain,
       Tejente.Knowledge.Search.Domain,
       Tejente.Knowledge.History.Domain,
+      Tejente.Knowledge.Work.Domain,
       Tejente.KnowledgeContracts
     ],
     exports: :all

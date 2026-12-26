@@ -204,9 +204,9 @@ defmodule TejenteWeb.DocumentsLiveTest do
     {:ok, view, html} = live(luis, "/n/estudio/documents")
     assert html =~ "Plan de obra"
     assert html =~ "sin abrir"
-    assert has_element?(view, "#nav-explore[aria-current=page]")
-    {:ok, _explore, html} = live(luis, "/n/estudio/explore")
-    assert html =~ "Documentos (1)"
+    assert has_element?(view, "#net-section", "Documentos")
+    {:ok, menu, _html} = live(luis, "/n/estudio")
+    assert has_element?(menu, "#tile-documents .cj-count", "1")
 
     view |> element("#row-#{id} button.cj-list-summary") |> render_click()
 
@@ -225,6 +225,43 @@ defmodule TejenteWeb.DocumentsLiveTest do
 
     {:ok, _view, html} = live(luis, "/n/estudio/documents/#{id}")
     assert html =~ "No encuentras ese documento"
+  end
+
+  test "CU30 a link shows as plain text: no anchor on its address and no download button", %{
+    luis: luis
+  } do
+    url = "https://example.com/board/7?x=1&y=2"
+
+    {_, %{document_id: id}} =
+      deposit(%{
+        title: "Tablero",
+        text: nil,
+        url: url,
+        description: "Seguimiento de la obra",
+        share_with: ["luis"]
+      })
+
+    {:ok, view, html} = live(luis, "/n/estudio/documents")
+    assert html =~ "Tablero"
+    assert html =~ "https://example.com/board/7?x=1&amp;y=2"
+    assert html =~ "enlace"
+
+    view |> element("#row-#{id} button.cj-list-summary") |> render_click()
+    assert has_element?(view, "#row-#{id} .cj-list-detail", "Seguimiento de la obra")
+    refute has_element?(view, "#download-#{id}")
+    assert has_element?(view, ~s(#row-#{id} a[href="/n/estudio/documents/#{id}"]))
+    refute render(view) =~ ~s(href="https://example.com)
+
+    {:ok, view, html} = live(luis, "/n/estudio/documents/#{id}")
+    assert html =~ "https://example.com/board/7?x=1&amp;y=2"
+    assert html =~ "Seguimiento de la obra"
+    refute has_element?(view, "#download")
+    refute html =~ ~s(href="https://example.com)
+    refute html =~ "Descargar"
+
+    # a forged download event does nothing for a link
+    render_hook(view, "download", %{"id" => id})
+    assert has_element?(view, "h1", "Tablero")
   end
 
   test "CU12 the recipient gets an e-mail only when the network turns notices on", %{

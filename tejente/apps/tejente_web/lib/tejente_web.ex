@@ -23,8 +23,11 @@ defmodule TejenteWeb do
       Tejente.KnowledgeContracts,
       Tejente.AccountsContracts,
       Tejente.Accounts.Users.Application,
+      # the NetworkMemberships port, implemented here (AUTH21)
+      Tejente.Accounts.Users.Domain,
       Tejente.Accounts.ApiKeys.Application,
       Tejente.Accounts.OAuth,
+      Tejente.Accounts.LegalTexts.Application,
       Tejente.Shared,
       Tejente.EventBus
     ],
@@ -67,6 +70,7 @@ defmodule TejenteWeb do
       use Phoenix.LiveView
 
       import TejenteWeb.NetScope, only: [net_assigns: 1]
+      import TejenteWeb.InstanceScope, only: [header_assigns: 1]
 
       unquote(html_helpers())
     end

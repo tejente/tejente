@@ -65,6 +65,8 @@ defmodule TejenteWeb.Layouts do
   attr :current_actor, :any, default: nil
   attr :width, :atom, default: :narrow, values: [:narrow, :wide]
   attr :chrome, :boolean, default: true, doc: "false for the centered access cards"
+  attr :legal_pending, :integer, default: nil, doc: "LT14: the publication to accept, if any"
+  attr :return_to, :string, default: nil, doc: "where the notice comes back to"
   slot :inner_block, required: true
 
   def access(assigns) do
@@ -96,6 +98,7 @@ defmodule TejenteWeb.Layouts do
           </.link>
         </div>
       </header>
+      <.legal_notice :if={@legal_pending} number={@legal_pending} return_to={@return_to} />
       <.flash_group flash={@flash} />
       <main class={["cj-main", @width == :wide && "cj-main-wide"]}>{render_slot(@inner_block)}</main>
     </div>
@@ -103,17 +106,28 @@ defmodule TejenteWeb.Layouts do
   end
 
   @doc """
-  The layout of a network screen (UX1): brand, network name, the four sections and the member's
-  avatar, which leads to the account. `active` is `:connect`, `:decide`, `:activity`, `:explore`
-  or `:admin` (no section marked). At phone width the sections become a bottom bar.
+  The layout of a network screen (UX4): brand, network name, the grid icon that leads back to the menu,
+  the name of the section, the language dropdown (UX5) and the member's avatar, which leads to the account.
+  `active` is the section of the screen; `:menu` is the menu itself. `current_path` is the address the
+  language dropdown comes back to.
   """
   attr :flash, :map, required: true
   attr :network, :string, required: true
   attr :network_name, :string, required: true
   attr :member_name, :string, required: true
-  attr :active, :atom, required: true
+
+  attr :active, :atom,
+    required: true,
+    values:
+      ~w(menu decide connect activity explore today claims documents work cases skills entities pointers
+         secrets contribute admin)a
+
   attr :inbox_count, :integer, default: 0
   attr :read_only, :boolean, default: false
+  attr :ai_key_alert, :atom, default: nil, values: [nil, :missing, :failing]
+  attr :ends_at, :any, default: nil
+  attr :legal_pending, :integer, default: nil, doc: "LT14: the publication to accept, if any"
+  attr :current_path, :string, default: nil
   slot :inner_block, required: true
 
   def net(assigns) do
@@ -130,24 +144,12 @@ defmodule TejenteWeb.Layouts do
           <span class="cj-net-label">{gettext("Network")}</span>
           <span class="cj-net-name">{@network_name} <span aria-hidden="true">▾</span></span>
         </.link>
-        <nav class="cj-nav" aria-label={gettext("Sections")}>
-          <.section id="nav-connect" path={~p"/n/#{@network}/connect"} current={@active == :connect}>
-            {gettext("Connect")}
-          </.section>
-          <.section id="nav-decide" path={~p"/n/#{@network}"} current={@active == :decide}>
-            {gettext("Decide")} <span :if={@inbox_count > 0} class="cj-count">{@inbox_count}</span>
-          </.section>
-          <.section
-            id="nav-activity"
-            path={~p"/n/#{@network}/activity"}
-            current={@active == :activity}
-          >
-            {gettext("Activity")}
-          </.section>
-          <.section id="nav-explore" path={~p"/n/#{@network}/explore"} current={@active == :explore}>
-            {gettext("Explore")}
-          </.section>
-        </nav>
+        <.menu_button path={~p"/n/#{@network}"} current={@active == :menu} />
+        <p :if={@active != :menu} id="net-section" class="cj-section">
+          {section_name(@active)}
+          <span :if={@active == :decide and @inbox_count > 0} class="cj-count">{@inbox_count}</span>
+        </p>
+        <.language_menu return_to={@current_path || ~p"/n/#{@network}"} />
         <.link
           id="account"
           class="cj-account"
@@ -163,26 +165,220 @@ defmodule TejenteWeb.Layouts do
           "This network is suspended: you can read, but not propose or decide until it resumes."
         )}
       </div>
+      <div :if={@ends_at} id="network-ends" class="cj-readonly" role="status">
+        ! {gettext(
+          "This network will be deleted on %{day}, with everything in it. It cannot be undone. If you need more time, ask whoever runs this Tejente.",
+          day: TejenteWeb.Format.date(@ends_at)
+        )}
+      </div>
+      <div :if={@ai_key_alert} id="ai-key-alert" class="cj-readonly" role="status">
+        ! {ai_key_alert(@ai_key_alert)}
+        <.link navigate={~p"/n/#{@network}/settings/ai"}>{gettext("Set the key")}</.link>
+      </div>
+      <.legal_notice
+        :if={@legal_pending}
+        number={@legal_pending}
+        return_to={@current_path || ~p"/n/#{@network}"}
+      />
       <.flash_group flash={@flash} />
       <main class="cj-main">{render_slot(@inner_block)}</main>
     </div>
     """
   end
 
-  attr :id, :string, required: true
-  attr :path, :string, required: true
-  attr :current, :boolean, required: true
+  # LT14: it blocks nothing, and stays until it is accepted. A plain POST: the answer comes back to the page
+  attr :number, :integer, required: true
+  attr :return_to, :string, required: true
+
+  defp legal_notice(assigns) do
+    ~H"""
+    <section
+      id="legal-pending"
+      class="cj-readonly cj-legal-pending"
+      aria-label={gettext("Terms and privacy")}
+    >
+      <.legal_notice_sentence />
+      <form id="legal-accept" action={~p"/legal/accept"} method="post" data-submit-once>
+        <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+        <input type="hidden" name="number" value={@number} />
+        <input type="hidden" name="locale" value={Gettext.get_locale(TejenteWeb.Gettext)} />
+        <input type="hidden" name="return_to" value={@return_to} />
+        <Cajetin.button type="submit">{gettext("Accept")}</Cajetin.button>
+      </form>
+    </section>
+    """
+  end
+
+  # one line per part, and `phx-no-format`: a space added around a link would be shown before the full stop
+  defp legal_notice_sentence(assigns) do
+    ~H"""
+    <Cajetin.sentence
+      text={
+        gettext("! Your account has not accepted the %{terms} and the %{privacy} in force.",
+          terms: "%{terms}",
+          privacy: "%{privacy}"
+        )
+      }
+      phx-no-format
+    >
+      <:part name="terms"><.link href={~p"/legal/terms"} target="_blank">{gettext("terms of use")}</.link></:part>
+      <:part name="privacy"><.link href={~p"/legal/privacy"} target="_blank">{gettext("privacy policy")}</.link></:part>
+    </Cajetin.sentence>
+    """
+  end
+
+  defp ai_key_alert(:missing),
+    do:
+      gettext(
+        "The network is not fully set up: it needs its own OpenRouter key, and until it has one its AI does not work."
+      )
+
+  defp ai_key_alert(:failing),
+    do: gettext("The OpenRouter key of the network does not work, so its AI is stopped.")
+
+  @doc """
+  The layout of the pages of the platform accounts (WB20): brand, the instance and its host (no network
+  selector), the grid icon that leads to `/admin`, the name of the section, the language dropdown and the
+  account. `active` is the section of the page; `:menu` is the menu itself.
+  """
+  attr :flash, :map, required: true
+  attr :account_name, :string, required: true
+  attr :administers?, :boolean, required: true, doc: "false for who only operates it"
+  attr :current_path, :string, default: nil
+
+  attr :active, :atom,
+    required: true,
+    values: ~w(menu networks costs outbox settings email system)a
+
+  attr :width, :atom, default: :narrow, values: [:narrow, :wide]
   slot :inner_block, required: true
 
-  defp section(assigns) do
+  def instance(assigns) do
     ~H"""
-    <.link id={@id} navigate={@path} aria-current={@current && "page"}>
-      {render_slot(@inner_block)}
+    <div class="cj cj-net">
+      <header class="cj-header">
+        <.brand class="cj-brand" />
+        <span id="instance-name" class="cj-netname">
+          <span class="cj-net-label">{gettext("Instance")}</span>
+          <span class="cj-net-name">{TejenteWeb.Setup.host()}</span>
+        </span>
+        <.menu_button path={~p"/admin"} current={@active == :menu} />
+        <p :if={@active != :menu} id="net-section" class="cj-section">
+          {instance_section_name(@active)}
+        </p>
+        <.language_menu return_to={@current_path || ~p"/admin"} />
+        <.link
+          id="account"
+          class="cj-account"
+          navigate={~p"/settings"}
+          aria-label={gettext("%{name}: account settings", name: @account_name)}
+        >
+          <span class="cj-avatar" aria-hidden="true">{initials(@account_name)}</span>
+          <span class="cj-account-name">
+            {@account_name}
+            <span class="cj-account-role">
+              {if @administers?,
+                do: gettext("Instance administration"),
+                else: gettext("Operations")}
+            </span>
+          </span>
+        </.link>
+      </header>
+      <.flash_group flash={@flash} />
+      <main class={["cj-main", @width == :wide && "cj-main-wide"]}>{render_slot(@inner_block)}</main>
+    </div>
+    """
+  end
+
+  defp instance_section_name(:networks), do: gettext("Networks")
+  defp instance_section_name(:costs), do: gettext("AI costs")
+  defp instance_section_name(:outbox), do: gettext("Event delivery")
+  defp instance_section_name(:settings), do: pgettext("instance menu", "Settings")
+  defp instance_section_name(:email), do: gettext("E-mail")
+  defp instance_section_name(:system), do: gettext("System check")
+
+  # The grid icon that leads back to a menu: of a network or of the instance.
+  attr :path, :string, required: true
+  attr :current, :boolean, required: true
+
+  defp menu_button(assigns) do
+    ~H"""
+    <.link
+      id="nav-menu"
+      class="cj-menu-btn"
+      navigate={@path}
+      aria-current={@current && "page"}
+      aria-label={gettext("Go to the menu")}
+      title={gettext("Go to the menu")}
+    >
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path fill="currentColor" d="M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z" />
+      </svg>
     </.link>
     """
   end
 
-  defp initials(name) do
+  defp section_name(:decide), do: gettext("Decide")
+  defp section_name(:connect), do: gettext("Connect")
+  defp section_name(:activity), do: gettext("Activity")
+  defp section_name(:explore), do: gettext("Explore")
+  defp section_name(:today), do: gettext("Today")
+  defp section_name(:claims), do: gettext("Claims")
+  defp section_name(:documents), do: gettext("Documents")
+  defp section_name(:work), do: gettext("Work")
+  defp section_name(:cases), do: gettext("Cases")
+  defp section_name(:skills), do: "Skills"
+  defp section_name(:entities), do: gettext("Entities")
+  defp section_name(:pointers), do: gettext("Pointers")
+  defp section_name(:secrets), do: gettext("Secrets")
+  defp section_name(:contribute), do: gettext("Contribute")
+  defp section_name(:admin), do: gettext("Administration")
+
+  # A native popover: it opens with the keyboard and closes with Escape or a click outside, with no script.
+  # Choosing is a plain POST to `/language`, since only a request can write the session.
+  attr :return_to, :string, required: true
+
+  defp language_menu(assigns) do
+    current = Gettext.get_locale(TejenteWeb.Gettext)
+    options = TejenteWeb.Locale.options()
+
+    assigns =
+      assign(assigns,
+        current: current,
+        options: options,
+        current_name:
+          Enum.find_value(options, current, fn {code, name} -> code == current && name end)
+      )
+
+    ~H"""
+    <div class="cj-langdrop">
+      <button type="button" id="lang-button" class="cj-lang-button" popovertarget="lang-menu">
+        <span class="cj-net-label">{gettext("Language")}</span>
+        <span class="cj-net-name">{@current_name} <span aria-hidden="true">▾</span></span>
+      </button>
+      <div id="lang-menu" class="cj-lang-menu" popover="auto">
+        <form id="lang-form" action={~p"/language"} method="post">
+          <input type="hidden" name="_csrf_token" value={get_csrf_token()} />
+          <input type="hidden" name="return_to" value={@return_to} />
+          <button
+            :for={{code, name} <- @options}
+            type="submit"
+            name="locale"
+            value={code}
+            lang={code}
+            aria-current={code == @current && "true"}
+          >
+            <span class="cj-lang-check" aria-hidden="true">{if code == @current, do: "✓"}</span>
+            {name}
+          </button>
+        </form>
+      </div>
+    </div>
+    """
+  end
+
+  @doc "The letters of the avatar of a member."
+  def initials(name) do
     name
     |> String.split(~r/[\s._-]+/u, trim: true)
     |> Enum.take(2)

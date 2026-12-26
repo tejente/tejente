@@ -25,39 +25,6 @@ int_env = fn
     end
 end
 
-bool_env = fn
-  nil, default -> default
-  "true", _ -> true
-  "false", _ -> false
-  _, default -> default
-end
-
-inline_env = fn
-  nil -> :auto
-  "always" -> :always
-  "never" -> :never
-  _ -> :auto
-end
-
-# `TEJENTE_SUGGEST_LINKS` (IN17): off, document or network; anything else keeps the default.
-links_env = fn
-  "off" -> :off
-  "document" -> :document
-  "network" -> :network
-  _ -> nil
-end
-
-float_env = fn
-  nil ->
-    nil
-
-  value ->
-    case Float.parse(value) do
-      {x, ""} when x > 0 and x <= 1 -> x
-      _ -> nil
-    end
-end
-
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration
@@ -106,6 +73,40 @@ if config_env() == :dev do
         ~r"lib/tejente_web/(controllers|live|components)/.*\.(ex|heex)$"E
       ]
     ]
+end
+
+# Custody limits and signed link lifetimes (CU6, CU10, CU13, ADR-091): the start fails on an invalid value,
+# naming it. Tests keep the defaults of the code whatever the shell has.
+if config_env() != :test do
+  custody =
+    case Tejente.Knowledge.Shared.Infrastructure.Settings.custody(System.get_env()) do
+      {:ok, custody} -> custody
+      {:error, message} -> raise message
+    end
+
+  config :tejente_knowledge, :overrides,
+    custody_default_bytes: custody.default_bytes,
+    custody_max_bytes: custody.max_bytes,
+    custody_chunk_bytes: custody.chunk_bytes,
+    custody_concurrent_transfers: custody.concurrent_transfers,
+    custody_stage_seconds: custody.chunked_link_seconds
+
+  config :tejente_web, TejenteWeb.SignedLinks,
+    upload_seconds: custody.upload_link_seconds,
+    download_seconds: custody.download_link_seconds,
+    chunked_seconds: custody.chunked_link_seconds
+end
+
+# Reading documents (ADR-099). The programs are those of Poppler, found once when the node starts.
+config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.PdfReader,
+  pdftotext: System.find_executable("pdftotext") || "/usr/bin/pdftotext",
+  pdfinfo: System.find_executable("pdfinfo") || "/usr/bin/pdfinfo"
+
+if config_env() != :test do
+  case Tejente.Knowledge.Shared.Infrastructure.Settings.ingest_max_pages(System.get_env()) do
+    {:ok, pages} -> config :tejente_knowledge, :overrides, ingest_max_pages: pages
+    {:error, message} -> raise message
+  end
 end
 
 # `TEJENTE_START_POOLS=0` (ADR-075): no repo nor anything that needs one is started, for a VM that only
@@ -183,8 +184,7 @@ if config_env() == :prod do
       {:error, message} -> raise message
     end
 
-  config :tejente_knowledge,
-    embedding_dimensions: String.to_integer(env.("TEJENTE_EMBEDDING_DIMENSIONS") || "1024")
+  config :tejente_knowledge, embedding_dimensions: settings.embedding_dimensions
 
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.OpenRouter,
     api_key: settings.open_router.api_key,
@@ -192,7 +192,14 @@ if config_env() == :prod do
     llm_model: settings.open_router.llm_model,
     judge_model: settings.open_router.judge_model,
     zero_retention: settings.open_router.zero_retention,
-    usage_log: Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog
+    usage_log: Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog,
+    # AIK3, AIK4: a network may pay with its own key, or have to
+    network_key: {TejenteWeb.NetworkAiKey, :load},
+    network_key_result: {TejenteWeb.NetworkAiKey, :record}
+
+  # OR10: the limit of files of the networks born from open registration
+  config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.EctoStorageLedger,
+    limit: {TejenteWeb.OpenRegistration, :storage_limit}
 
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.DiskVault,
     dir: settings.vault.dir,
@@ -201,8 +208,32 @@ if config_env() == :prod do
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.WebhookNotifier,
     url: settings.webhook_url
 
+  # AD7, AD9, ADR-105: `TEJENTE_VAULT_BACKEND=s3` keeps the files and the parts of uploads in a bucket, so
+  # `TEJENTE_VAULT_DIR` is optional then (`dir` above is nil without it); the master key above is needed
+  # either way. Without the variable nothing of S3 is set.
+  vault =
+    if settings.s3,
+      do: Tejente.Knowledge.Shared.Infrastructure.S3Vault,
+      else: Tejente.Knowledge.Shared.Infrastructure.DiskVault
+
+  # TN10: what the purge of a deleted network removes files with, on disk and on S3
+  config :tejente_knowledge, vault: vault
+
+  if settings.s3 do
+    config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.S3Vault, s3: settings.s3
+
+    # AD8: the objects of what was shredded are removed every `TEJENTE_JOBS_INTERVAL`, as the other jobs
+    if settings.jobs_interval > 0,
+      do:
+        config(:tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner,
+          interval: round(settings.jobs_interval * 1000)
+        )
+  end
+
   config :tejente_web, TejenteWeb.Composition,
     embedder: Tejente.Knowledge.Shared.Infrastructure.OpenRouterEmbedder,
+    # the system check of the onboarding (ON5): a real call to the models above
+    ai_probe: Tejente.Knowledge.Shared.Infrastructure.OpenRouterProbe,
     llm:
       if(settings.open_router.llm_model,
         do: Tejente.Knowledge.Shared.Infrastructure.OpenRouterLlm,
@@ -213,8 +244,8 @@ if config_env() == :prod do
         do: Tejente.Knowledge.Shared.Infrastructure.OpenRouterDecisions,
         else: Tejente.Knowledge.Shared.Infrastructure.NoJudge
       ),
-    vault: Tejente.Knowledge.Shared.Infrastructure.DiskVault,
-    reader: Tejente.Knowledge.Shared.Infrastructure.TextReader
+    vault: vault,
+    reader: Tejente.Knowledge.Shared.Infrastructure.FileReader
 
   # The first instance admin: created at every start if missing (never resets an existing password).
   case {env.("TEJENTE_ADMIN_EMAIL"), env.("TEJENTE_ADMIN_PASSWORD")} do
@@ -228,63 +259,30 @@ if config_env() == :prod do
       raise "Set both TEJENTE_ADMIN_EMAIL and TEJENTE_ADMIN_PASSWORD (or neither)"
   end
 
-  # Outgoing mail (ML1): Resend when a key is given; without it invitations show the link only.
-  # `TEJENTE_PUBLIC_URL` is the base of the links in the e-mails (required with a key).
-  resend_key = env.("RESEND_API_KEY")
-
-  if resend_key do
-    mail_from =
-      env.("TEJENTE_MAIL_FROM") ||
-        raise "TEJENTE_MAIL_FROM is missing (a sender verified in Resend)"
-
-    public_url =
-      env.("TEJENTE_PUBLIC_URL") ||
-        raise "TEJENTE_PUBLIC_URL is missing (used in the links of the e-mails)"
-
-    config :tejente_web, TejenteWeb.Mail,
-      adapter: TejenteWeb.Mail.Resend,
-      api_key: resend_key,
-      from: mail_from,
-      public_url: public_url
-  else
-    config :tejente_web, TejenteWeb.Mail,
-      adapter: TejenteWeb.Mail.None,
-      public_url: env.("TEJENTE_PUBLIC_URL")
+  # Outgoing mail (ML1, ML3, ADR-115): Resend or SMTP; without either, invitations show the link only.
+  case TejenteWeb.Mail.Environment.read(env) do
+    {:ok, mail} -> config :tejente_web, TejenteWeb.Mail, mail
+    {:error, message} -> raise message
   end
+
+  # ML6: a network may only name public servers on the usual ports, unless this lifts it
+  config :tejente_web, TejenteWeb.Mail.NetworkMail,
+    allow_private: env.("TEJENTE_MAIL_ALLOW_PRIVATE") == "true"
 
   config :tejente_web,
     thresholds: settings.thresholds,
     check_embedding_model: true
 
-  # ADR-039: the phrasings per claim and the alias index, without a deploy.
-  # The links an ingest suggests (IN13, IN17) are set only when the variable says so, so the
-  # default of the core stands otherwise: a threshold from 0 (exclusive) to 1 and a positive
-  # maximum, anything else is ignored. Like every setting in this block they apply in production
-  # only; in development and tests the defaults of the core stand.
-  suggested_links =
-    Enum.reject(
-      [
-        suggest_links: links_env.(env.("TEJENTE_SUGGEST_LINKS")),
-        link_threshold: float_env.(env.("TEJENTE_LINK_THRESHOLD")),
-        max_links_per_claim:
-          case int_env.(env.("TEJENTE_MAX_LINKS_PER_CLAIM"), nil) do
-            n when is_integer(n) and n > 0 -> n
-            _ -> nil
-          end
-      ],
-      fn {_key, value} -> is_nil(value) end
-    )
+  # ADR-039, IN13, IN17: the tuning of search and import, without a deploy. Only what is set and valid is passed,
+  # so the defaults of the core stand otherwise; a value that is not valid is warned about (ID6). Like every
+  # setting in this block they apply in production only.
+  {tuning, warnings} = Tejente.Knowledge.Shared.Infrastructure.Settings.tuning(System.get_env())
+
+  if start_pools?, do: Enum.each(warnings, &IO.puts(:stderr, "[warning] " <> &1))
 
   config :tejente_knowledge,
          :overrides,
-         [
-           handoff_per_hour: settings.handoff_limit_per_hour,
-           claim_questions: int_env.(env.("TEJENTE_CLAIM_QUESTIONS"), 3),
-           index_aliases: bool_env.(env.("TEJENTE_INDEX_ALIASES"), true),
-           alias_excerpt: bool_env.(env.("TEJENTE_ALIAS_EXCERPT"), true),
-           questions_inline: inline_env.(env.("TEJENTE_QUESTIONS_INLINE")),
-           gap_crosscheck: bool_env.(env.("TEJENTE_GAP_CROSSCHECK"), true)
-         ] ++ suggested_links
+         [handoff_per_hour: settings.handoff_limit_per_hour] ++ tuning
 
   # Periodic processes (ADR-033): every `TEJENTE_JOBS_INTERVAL` seconds, 0 turns them off in this node.
   interval = round(settings.jobs_interval * 1000)
@@ -294,7 +292,7 @@ if config_env() == :prod do
     processes:
       for(
         process <-
-          ~w(deliver_notices expire_claims escalate_disputes purge_subscriptions run_imports index_claim_aliases expire_documents expire_handoffs work_overdue case_overdue skill_follow pointer_health access_expiry pending_verify)a,
+          ~w(deliver_notices expire_claims escalate_disputes purge_subscriptions run_imports index_claim_aliases expire_documents expire_handoffs work_overdue case_overdue skill_follow pointer_health access_expiry pending_verify expire_secrets workflow_mails)a,
         do: {process, [interval: interval]}
       )
 
@@ -320,6 +318,14 @@ if config_env() == :prod do
     event_secret_key:
       env.("EVENT_SECRET_KEY") ||
         Base.encode64(:crypto.hash(:sha256, secret_key_base <> "event-subscriptions"))
+
+  # ML5: derived, so there is one secret to manage; changing SECRET_KEY_BASE makes the stored ones unreadable
+  config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
+    key: Base.encode64(:crypto.hash(:sha256, secret_key_base <> "network-mail"))
+
+  # AIK1: derived as the one above, and apart from it
+  config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
+    key: Base.encode64(:crypto.hash(:sha256, secret_key_base <> "network-ai-key"))
 
   # derived, so there is one secret to manage; set MCP_SECRET_KEY_BASE to rotate it apart
   config :tejente_web,

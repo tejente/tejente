@@ -56,12 +56,20 @@ defmodule TejenteWeb.AccessibilityTest do
 
   test "WB16 the stylesheet collapses the layout on narrow screens and the states carry words" do
     assert @css =~ "@media (max-width: 560px)"
-    assert @css =~ ".cj-net .cj-nav { position: fixed; bottom: 0;"
+    refute @css =~ "position: fixed; bottom: 0"
   end
 
-  test "WB16 a network screen has a viewport, landmarks, one h1 and a labelled navigation", %{
-    conn: conn
-  } do
+  test "UX5 on a phone the word Language leaves the sight, not the name of the button" do
+    [rule] = Regex.run(~r/\.cj-langdrop \.cj-net-label \{[^}]*\}/, @css)
+    refute rule =~ "display: none"
+    assert rule =~ "position: absolute"
+    assert rule =~ "clip: rect(0, 0, 0, 0)"
+  end
+
+  test "WB16 a network screen has a viewport, landmarks, one h1 and a labelled way to the menu",
+       %{
+         conn: conn
+       } do
     %{conn: conn} = WebHelpers.network_with_members(conn, "estudio")
 
     html =
@@ -70,7 +78,7 @@ defmodule TejenteWeb.AccessibilityTest do
     assert html =~ ~s(name="viewport" content="width=device-width, initial-scale=1")
     assert html =~ ~r/<html[^>]* lang="es"/
     assert html =~ "<main"
-    assert html =~ ~s(aria-label="Secciones")
+    assert html =~ ~s(aria-label="Ir al menú")
     assert length(Regex.scan(~r/<h1[ >]/, html)) == 1
   end
 

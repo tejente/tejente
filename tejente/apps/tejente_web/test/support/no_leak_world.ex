@@ -9,8 +9,6 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   import ExUnit.Assertions
   import TejenteWeb.Test.McpHelpers
 
-  alias Tejente.Knowledge.Shared.Application.Permissions
-
   @networks ~w(networks.role.read networks.role.write networks.member.read networks.member.manage
                networks.area.manage)
 
@@ -71,11 +69,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     content = Keyword.get(opts, :content, %{})
     network = create_network(unique("noleak"), Enum.map(areas, &area/1))
     seed_roles(network, ["role:director"])
-    all = Permissions.permissions() ++ @networks
+    boss = member_permissions(true) ++ @networks
+    asker = member_permissions() ++ @networks
 
     tokens = %{
-      "boss" => member(network, "boss", :person, ["role:boss", "role:director"], all, true),
-      "asker" => member(network, "asker", :agent, [], all, false)
+      "boss" => member(network, "boss", :person, ["role:boss", "role:director"], boss, true),
+      "asker" => member(network, "asker", :agent, [], asker, false)
     }
 
     w = %{network: network, port: port, tokens: tokens, ids: %{}}
@@ -115,6 +114,28 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     w
   end
 
+  # The evidence of the claim is a fragment with its page (SPRINT-084). No import runs in the battery,
+  # so it is written to the store as an import would.
+  defp evidence(w, area, document_id, claim, text) do
+    {:ok, config, _} = TejenteWeb.Composition.load_config(w.network)
+    d = TejenteWeb.Composition.deps(w.network, config)
+
+    fragment =
+      Tejente.Knowledge.Documents.Domain.Fragment.build(
+        %{id: document_id, area: area},
+        1,
+        "sha",
+        0,
+        text,
+        7
+      )
+
+    d.uow.in_area(d.scope, area, fn tx ->
+      :ok = d.fragments.save_all(tx, [fragment])
+      :ok = d.fragments.link(tx, claim, fragment.id, text)
+    end)
+  end
+
   defp area("publica"), do: spec("publica", "public")
   defp area("comercial"), do: spec("comercial", "internal", "Clients and offers.")
   defp area("finanzas"), do: spec("finanzas", "role:boss", "Money of the company.")
@@ -130,6 +151,23 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     }
 
     if description, do: Map.put(base, "description", description), else: base
+  end
+
+  def as(w, who, "events/poll" = method, args) do
+    %{message: message} =
+      rpc(w.port, Map.fetch!(w.tokens, who), w.network, method, args, %{
+        "mcp-name" => args["name"]
+      })
+
+    case message do
+      # a cursor is a position in the store of the whole network, so it differs between two worlds
+      %{"result" => %{"events" => events} = result} ->
+        events = Enum.map(events, &Map.delete(&1, "cursor"))
+        %{error?: false, body: %{result | "events" => events} |> Map.delete("cursor")}
+
+      %{"error" => error} ->
+        %{error?: true, body: error}
+    end
   end
 
   def as(w, who, tool, args),
@@ -250,6 +288,18 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         "text" => "#{word} wholesale settlement #{zone} minutes of the meeting."
       })
 
+    evidence(w, area, doc["documentId"], claim, "#{word} settlement #{zone} page of the minutes.")
+
+    link =
+      boss.("custody", %{
+        "action" => "deposit",
+        "requestId" => rid(),
+        "area" => area,
+        "title" => "#{word} board",
+        "description" => "#{word} tracker for #{zone}",
+        "url" => "https://example.com/#{String.downcase(word)}/#{zone}"
+      })
+
     skill =
       boss.("skill", %{
         "action" => "publish",
@@ -297,6 +347,15 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       "action" => "approve"
     })
 
+    # ADR-125: `boss` follows it; `asker` must never see that subscription
+    follow =
+      boss.("workflow", %{
+        "action" => "subscribe",
+        "requestId" => rid(),
+        "id" => workflow["workflowId"],
+        "events" => [%{"event" => "case.started"}]
+      })
+
     a_case =
       boss.("workflow", %{
         "action" => "case-start",
@@ -332,17 +391,28 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         w
       end
 
+    # a secret the owner asks for: whoever is not them lists and cancels nothing of it (ADR-104)
+    secret =
+      boss.("secret", %{
+        "action" => "request",
+        "subject" => "#{word} router password",
+        "email" => "guest@example.com"
+      })
+
     w
+    |> put(zone, "secret", secret["secretId"])
     |> put(zone, "entity", entity_id)
     |> put(zone, "pointer", pointer_id)
     |> put(zone, "work", work_id)
     |> put(zone, "gap", gap["gapId"])
     |> put(zone, "doc", doc["documentId"])
+    |> put(zone, "link", link["documentId"])
     |> put(zone, "skill", skill["skillId"])
     |> put(zone, "skillv", skill["versionId"])
     |> put(zone, "handoff", handoff["handoffId"])
     |> put(zone, "sub", subscription["subscriptionId"])
     |> put(zone, "workflow", workflow["workflowId"])
+    |> put(zone, "follow", follow["subscriptionId"])
     |> put(zone, "wfv", workflow["versionId"])
     |> put(zone, "case", a_case["caseId"])
     |> put(zone, "casework", a_case["workId"])
@@ -357,6 +427,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "work" => "work",
     "gap" => "gap",
     "doc" => "document",
+    "link" => "document",
     "skill" => "skill",
     "skillv" => "skillv",
     "handoff" => "handoff",
@@ -365,7 +436,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "workflow" => "workflow",
     "wfv" => "wfv",
     "case" => "case",
-    "casework" => "work"
+    "casework" => "work",
+    "follow" => "wfsub",
+    "secret" => "secretreq"
   }
 
   @doc """
@@ -455,7 +528,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"pending summary", "pending", %{"summary" => true}},
       {"pending new types", "pending", %{"types" => ["skill_update", "access", "pointer"]}},
       {"pending workflow", "pending", %{"types" => ["workflow"]}},
-      {"pending case", "pending", %{"types" => ["case"]}}
+      {"pending case", "pending", %{"types" => ["case"]}},
+      {"list_areas diagram", "list_areas", %{"action" => "diagram", "depth" => 10}},
+      {"pending diagram", "pending", %{"action" => "diagram"}},
+      {"secret list", "secret", %{"action" => "list"}},
+      follow("events workflow publica", %{"area" => "publica"}),
+      follow("events workflow case publica", %{"case" => r["pub_case"]})
     ]
 
     per_zone =
@@ -463,6 +541,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     fixed ++ per_zone
   end
+
+  # the MCP event `knowledge.workflow` (MC37), read from the start of the network
+  defp follow(label, args),
+    do:
+      {label, "events/poll",
+       %{"name" => "knowledge.workflow", "arguments" => args, "cursor" => "0"}}
 
   defp zone_reads(r, zone) do
     %{area: area, word: word} = @zones[zone]
@@ -488,21 +572,32 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"history area #{area}", "history", %{"area" => area}},
       {"custody list #{area}", "custody", %{"action" => "list", "area" => area}},
       {"custody get #{area}", "custody", %{"action" => "get", "documentId" => id.("doc")}},
+      {"custody get link #{area}", "custody", %{"action" => "get", "documentId" => id.("link")}},
       {"work search #{area}", "work", %{"action" => "search", "areas" => [area]}},
+      {"work search area #{area}", "work", %{"action" => "search", "area" => area}},
       {"work get #{area}", "work", %{"action" => "get", "id" => id.("work")}},
       {"entity get #{area}", "entity", %{"action" => "get", "id" => id.("entity")}},
       {"entity alias #{area}", "entity", %{"action" => "search", "alias" => "#{word}-7"}},
       {"entity types #{area}", "entity", %{"action" => "types", "op" => "list", "area" => area}},
       {"pointer get #{area}", "pointer", %{"action" => "get", "id" => id.("pointer")}},
       {"pointer search #{area}", "pointer", %{"action" => "search", "areas" => [area]}},
+      follow("events workflow #{area}", %{"area" => area}),
+      follow("events workflow case #{area}", %{"case" => id.("case")}),
       {"workflow get #{area}", "workflow", %{"action" => "get", "id" => id.("workflow")}},
       {"workflow get area #{area}", "workflow", %{"action" => "get", "area" => area}},
       {"workflow list #{area}", "workflow", %{"action" => "list", "area" => area}},
       {"workflow case-get #{area}", "workflow", %{"action" => "case-get", "id" => id.("case")}},
+      {"workflow diagram #{area}", "workflow", %{"action" => "diagram", "id" => id.("workflow")}},
+      {"workflow diagram area #{area}", "workflow", %{"action" => "diagram", "area" => area}},
+      {"workflow case-diagram #{area}", "workflow",
+       %{"action" => "case-diagram", "id" => id.("case")}},
       {"workflow case-search #{area}", "workflow", %{"action" => "case-search", "area" => area}},
       {"workflow case-search of #{area}", "workflow",
        %{"action" => "case-search", "id" => id.("workflow")}},
       {"workflow status #{area}", "workflow", %{"action" => "status", "area" => area}},
+      {"workflow subscriptions #{area}", "workflow", %{"action" => "subscriptions"}},
+      {"workflow subscription #{area}", "workflow",
+       %{"action" => "subscription", "id" => id.("follow")}},
       {"work get phase #{area}", "work", %{"action" => "get", "id" => id.("casework")}},
       {"skill list #{area}", "skill", %{"action" => "list", "area" => area}},
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
@@ -513,6 +608,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
        %{"action" => "get", "id" => "areq_" <> Ecto.UUID.generate()}},
       {"role effective #{area}", "role", %{"action" => "effective", "area" => area}},
       {"pending area #{area}", "pending", %{"area" => area}},
+      {"list_areas diagram root #{area}", "list_areas", %{"action" => "diagram", "root" => area}},
+      {"pending diagram area #{area}", "pending", %{"action" => "diagram", "area" => area}},
+      {"pending diagram phase #{area}", "pending",
+       %{"action" => "diagram", "phase" => "#{word} draft"}},
       {"pending phase #{area}", "pending", %{"phase" => "#{word} draft"}},
       {"pending summary phase #{area}", "pending",
        %{"phase" => "#{word} draft", "summary" => true}},
@@ -524,6 +623,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     w = &Map.merge(%{"requestId" => rid()}, &1)
 
     general = [
+      {"secret request", "secret",
+       %{"action" => "request", "subject" => "Harbour code", "email" => "guest@example.com"}},
       {"decide batch hidden", "decide",
        w.(%{
          "ids" => [r["fin_skillv"], r["fin_pointer"], r["fin_dispute"], r["nom_claim"]],
@@ -563,6 +664,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     new = %{"type" => "new", "source" => source}
 
     [
+      {"secret cancel #{area}", "secret", %{"action" => "cancel", "secretId" => id.("secret")}},
       {"report_gap same as claim #{area}", "report_gap", w.(%{"question" => question(zone)})},
       {"report_gap same as gap #{area}", "report_gap", w.(%{"question" => gap_question(zone)})},
       {"report_gap suggested #{area}", "report_gap",
@@ -770,6 +872,28 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"decide workflow #{area}", "decide", w.(%{"ids" => [id.("wfv")], "action" => "approve"})},
       {"history workflow #{area}", "history", %{"id" => id.("workflow")}},
       {"history case #{area}", "history", %{"id" => id.("case")}},
+      {"workflow subscribe in #{area}", "workflow",
+       w.(%{
+         "action" => "subscribe",
+         "area" => area,
+         "events" => [%{"event" => "case.started"}]
+       })},
+      {"workflow subscribe of #{area}", "workflow",
+       w.(%{
+         "action" => "subscribe",
+         "id" => id.("workflow"),
+         "events" => [%{"event" => "case.advanced", "phases" => ["nope"]}]
+       })},
+      {"workflow subscription replace #{area}", "workflow",
+       w.(%{
+         "action" => "subscription",
+         "id" => id.("follow"),
+         "events" => [
+           %{"event" => "case.started", "title" => "{{case.name}}", "body" => "{{link}}"}
+         ]
+       })},
+      {"workflow unsubscribe #{area}", "workflow",
+       w.(%{"action" => "unsubscribe", "id" => id.("follow")})},
       {"workflow case-start in #{area}", "workflow",
        w.(%{"action" => "case-start", "area" => area, "name" => "n"})},
       {"workflow case-start of #{area}", "workflow",
@@ -793,6 +917,14 @@ defmodule TejenteWeb.Test.NoLeakWorld do
        })},
       {"custody deposit into #{area}", "custody",
        w.(%{"action" => "deposit", "area" => area, "name" => "a.md", "text" => "hello"})},
+      {"custody deposit link into #{area}", "custody",
+       w.(%{
+         "action" => "deposit",
+         "area" => area,
+         "title" => "a link",
+         "description" => "a note",
+         "url" => "https://example.com/a"
+       })},
       {"custody share #{area}", "custody",
        w.(%{"action" => "share", "documentId" => id.("doc"), "shareWith" => ["asker"]})},
       {"custody retire #{area}", "custody",
@@ -899,6 +1031,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> JSON.encode!()
     |> replace(names)
     |> String.replace(w.network, "<network>")
+    |> String.replace(~r/\/diagrams\/[A-Za-z0-9._-]+/, "/diagrams/<token>")
+    |> String.replace(~r/\/s\/paste#[A-Za-z0-9._<>-]+/, "/s/paste#<link>")
     |> String.replace(
       ~r/\b([a-z]+)_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
       "<\\1>"

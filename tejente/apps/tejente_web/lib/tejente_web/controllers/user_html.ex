@@ -3,14 +3,25 @@ defmodule TejenteWeb.UserSessionHTML do
   use TejenteWeb, :html
 
   import TejenteWeb.Cajetin, only: [field: 1, notice: 1]
-  alias TejenteWeb.{Cajetin, Mail}
+  import TejenteWeb.Onboarding, only: [language_picker: 1]
+  alias TejenteWeb.{Cajetin, OpenRegistration}
+  alias TejenteWeb.Mail.AccountMail
 
   def new(assigns) do
+    assigns =
+      Map.merge(assigns, %{
+        recovery?: AccountMail.available?(),
+        sign_up?: OpenRegistration.state() == :open
+      })
+
     ~H"""
     <Layouts.access flash={@flash} current_actor={@current_actor} chrome={false}>
       <section class="cj-card">
         <Layouts.brand class="tj-brand-row" />
         <div class="cj-pad cj-stack">
+          <div class="cj-lang-row">
+            <.language_picker return_to={~p"/log-in"} />
+          </div>
           <h1 class="cj-page-title">{gettext("Sign in")}</h1>
           <p class="cj-muted">
             {gettext(
@@ -40,25 +51,42 @@ defmodule TejenteWeb.UserSessionHTML do
               autocomplete="current-password"
               required
             />
-            <p :if={Mail.enabled?()} id="forgot-link" class="cj-small">
+            <p :if={@recovery?} id="forgot-link" class="cj-small">
               <.link href={~p"/password/recover"}>{gettext("Forgot it?")}</.link>
             </p>
-            <p :if={!Mail.enabled?()} id="pw-help" class="cj-small">
+            <p :if={!@recovery?} id="pw-help" class="cj-small">
               {gettext("Forgot it? Ask whoever administers the network to reset it.")}
             </p>
             <Cajetin.button type="submit" class="w-full">{gettext("Sign in")}</Cajetin.button>
           </form>
-          <p :if={Mail.enabled?()} id="code-link" class="cj-small">
+          <p :if={@recovery?} id="code-link" class="cj-small">
             {gettext("Prefer not to type the password?")}
             <.link href={~p"/log-in/code"}>{gettext("Send me a code")}</.link>
           </p>
-          <p class="cj-small">
+          <p :if={!@sign_up?} class="cj-small">
             {gettext("No account? It is created when you accept the invitation of your organization.")}
           </p>
+        </div>
+        <div :if={@sign_up?} id="sign-up" class="cj-pad cj-stack cj-try">
+          <h2 class="font-bold">{gettext("Do you want to try Tejente?")}</h2>
+          <p class="cj-muted">
+            {gettext("Create your account and a network of your own, installing nothing.")}
+          </p>
+          <Cajetin.button quiet href={~p"/sign-up"} class="w-full">
+            {gettext("Create account and network")}
+          </Cajetin.button>
         </div>
         <div class="cj-strip">
           <div class="cj-cell cj-label">
             {gettext("The networks you belong to will appear after you sign in.")}
+          </div>
+        </div>
+        <div class="cj-strip" id="legal-links">
+          <div class="cj-cell cj-small">
+            <.link href={~p"/legal/terms"}>{gettext("Terms of use")}</.link>
+          </div>
+          <div class="cj-cell cj-small">
+            <.link href={~p"/legal/privacy"}>{gettext("Privacy policy")}</.link>
           </div>
         </div>
       </section>
@@ -140,6 +168,7 @@ defmodule TejenteWeb.UserRegistrationHTML do
             minlength="12"
             required
           />
+          <TejenteWeb.Onboarding.legal_shown id="user_terms-shown" name="user[legal_shown]" />
           <label class="cj-choice">
             <input type="checkbox" name="user[terms]" value="true" required />
             <span>

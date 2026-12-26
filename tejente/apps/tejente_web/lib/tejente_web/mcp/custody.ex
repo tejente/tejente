@@ -5,6 +5,7 @@ defmodule TejenteWeb.Mcp.Custody do
   so the knowledge context never calls the identity one and stores no address (MB8).
   """
   alias Tejente.Knowledge.Documents.Application.{
+    CompleteUpload,
     Deposit,
     GetDocument,
     ListDocuments,
@@ -14,9 +15,8 @@ defmodule TejenteWeb.Mcp.Custody do
 
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias TejenteWeb.Directory
+  alias TejenteWeb.{CustodyLimits, Directory, SignedLinks}
   alias TejenteWeb.Mcp.ToolKit
-  alias TejenteWeb.SignedLinks
 
   @read Permissions.fetch!("knowledge.document.read")
   @write Permissions.fetch!("knowledge.document.write")
@@ -92,14 +92,16 @@ defmodule TejenteWeb.Mcp.Custody do
 
   # A deposit that only announces its content answers with a link to send it to (CU13).
   defp perform(Deposit, d, actor, cmd, opts, session) do
-    if cmd[:text] || cmd[:file],
+    if cmd[:text] || cmd[:file] || cmd[:url],
       do: Deposit.run(d, actor, cmd, opts),
       else: upload_link(d, actor, cmd, opts, session)
   end
 
   defp perform(GetDocument, d, actor, cmd, opts, session) do
     with {:ok, %{download: true} = got} <- GetDocument.run(d, actor, cmd, opts) do
-      claims = Map.merge(opts, %{document_id: got.document_id, version: got.version})
+      # the size says at the link whether it is a large transfer (CU22)
+      claims =
+        Map.merge(opts, %{document_id: got.document_id, version: got.version, size: got.size})
 
       {:ok,
        got
@@ -128,13 +130,37 @@ defmodule TejenteWeb.Mcp.Custody do
         nonce: Base.url_encode64(:crypto.hash(:sha256, cmd.request_id), padding: false)
       }
 
-      {:ok,
-       %{
-         upload_url: link(:upload, claims, actor, session),
-         method: "PUT",
-         expires_in_seconds: 600
-       }}
+      chunk = CustodyLimits.chunk_bytes()
+
+      if cmd.size > chunk,
+        do: {:ok, parts_link(claims, chunk, actor, session)},
+        else:
+          {:ok,
+           %{
+             upload_url: link(:upload, claims, actor, session),
+             method: "PUT",
+             expires_in_seconds: SignedLinks.age(:upload)
+           }}
     end
+  end
+
+  # A file above the part size goes in parts (CU18, ADR-092): the address of a part has `{part}` where its
+  # number goes.
+  defp parts_link(claims, chunk, actor, session) do
+    claims =
+      Map.merge(claims, %{part_size: chunk, parts: CompleteUpload.parts(claims.size, chunk)})
+
+    base = link(:chunked, claims, actor, session)
+
+    %{
+      part_url: base <> "/parts/{part}",
+      part_method: "PUT",
+      complete_url: base <> "/complete",
+      complete_method: "POST",
+      part_size: chunk,
+      parts: claims.parts,
+      expires_in_seconds: SignedLinks.age(:chunked)
+    }
   end
 
   defp announced(%{name: _, size: _, sha256: _}), do: :ok

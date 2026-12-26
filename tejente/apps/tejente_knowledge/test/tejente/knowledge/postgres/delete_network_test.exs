@@ -6,9 +6,11 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
   """
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog
   import Tejente.Knowledge.Test.Contracts.Helpers, only: [claim: 2, req: 0]
 
   alias Tejente.Knowledge.Disputes.Application.Dispute
+  alias Tejente.Knowledge.Follows.Domain.Follow
   alias Tejente.Knowledge.Gaps.Application.ReportGap
   alias Tejente.Knowledge.Graph.Application.Link
   alias Tejente.Knowledge.Search.Application.Search
@@ -60,6 +62,32 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
       Dispute.run(s.d, "marta", %{request_id: req(), id: wool, type: :doubtful, reason: "?"})
 
     {:ok, _} = s.d.vault.put(s.d.scope, "a file of acme", @file_meta)
+    follow(s.d)
+  end
+
+  # a workflow subscription and one mail waiting (ADR-125)
+  defp follow(d) do
+    d.uow.in_area(d.scope, "sales", fn tx ->
+      :ok =
+        d.follows.save(tx, %Follow{
+          id: "wfsub_1",
+          recipient: "pedro",
+          workflow_id: "workflow_1",
+          area: "sales",
+          created_at: ~U[2026-12-10 10:00:00Z]
+        })
+
+      :ok =
+        d.follows.enqueue(tx, %{
+          follow_id: "wfsub_1",
+          recipient: "pedro",
+          event_id: "event_1",
+          queued_at: ~U[2026-12-10 10:00:00Z],
+          data: %{name: "case.started"}
+        })
+
+      :ok = d.follows.record_mail(tx, "pedro", ~U[2026-12-26 10:00:00Z], false)
+    end)
   end
 
   defp populate_globex(d) do
@@ -76,6 +104,7 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
     end)
 
     {:ok, _} = d.vault.put(d.scope, "a file of globex", @file_meta)
+    follow(d)
   end
 
   defp rows(network) do
@@ -89,6 +118,10 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
 
   test "TN10 deleting a network leaves no row and no vault file of it", %{s: s} do
     assert rows("acme") |> Map.values() |> Enum.sum() > 20
+
+    assert %{"workflow_follows" => 1, "workflow_mail" => 1, "workflow_mail_log" => 1} =
+             rows("acme")
+
     assert map_size(Vault.files(s.d.scope)) == 1
 
     :ok = NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: "acme"}, s.d)
@@ -96,6 +129,21 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
     assert rows("acme") |> Enum.reject(fn {_table, count} -> count == 0 end) == []
     assert Vault.files(s.d.scope) == %{}
     assert s.d.network_status.status(s.d.scope) == :deleted
+  end
+
+  test "TN10 a purge with no vault says so, naming only the network", %{s: s} do
+    log =
+      capture_log(fn ->
+        :ok =
+          NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: "acme"}, %{s.d | vault: nil})
+      end)
+
+    assert log =~ "[warning]"
+
+    assert log =~
+             "network acme was deleted with no vault configured: its files were not removed"
+
+    assert rows("acme") |> Map.values() |> Enum.sum() == 0
   end
 
   test "TN10 purging again is harmless", %{s: s} do

@@ -42,9 +42,11 @@ defmodule TejenteWeb.MixProject do
     [
       {:phoenix, "~> 1.8.17"},
       {:phoenix_pubsub, "~> 2.1"},
-      # MCP 2026-07-28 and the Events extension: events are on main, not in 0.9.0 (docs/plans/2026-12-12-phantom-spike.md)
-      {:phantom_mcp, github: "dbernheisel/phantom_mcp", ref: "1de2b8c"},
+      # MCP 2026-07-28 and the Events extension; exact version, a release candidate may break its API (ADR-123)
+      {:phantom_mcp, "== 0.10.0-rc.1"},
       {:mint, "~> 1.10"},
+      # SMTP (ADR-115): its low-level commands, so the adapter can require encryption
+      {:mua, "~> 0.2.6"},
       {:group, "~> 0.3.2"},
       {:phoenix_ecto, "~> 4.5"},
       {:phoenix_html, "~> 4.1"},
@@ -67,7 +69,9 @@ defmodule TejenteWeb.MixProject do
       {:tejente_event_bus, in_umbrella: true},
       {:boundary, "~> 0.12", runtime: false},
       {:jason, "~> 1.2"},
-      {:bandit, "~> 1.5"}
+      {:bandit, "~> 1.5"},
+      # server-rendered diagrams (ADR-090): precompiled NIF, no Rust toolchain needed
+      {:resvg, "~> 0.6"}
     ]
   end
 

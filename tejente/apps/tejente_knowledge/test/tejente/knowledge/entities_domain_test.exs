@@ -305,7 +305,9 @@ defmodule Tejente.Knowledge.EntitiesDomainTest do
       entity = new(:system, %{webhook_url: "https://crm.example.com/a", trust: true})
       {:ok, {trusted, _}} = edit(entity, %{trusted: true}, %{trust: true})
 
-      assert {:ok, {moved, changed}} = edit(trusted, %{type: "cliente", kind: :generic})
+      assert {:ok, {moved, changed}} =
+               edit(trusted, %{type: "cliente", kind: :generic}, %{trust: true})
+
       assert %{kind: :generic, trusted: false, webhook_url: nil, type: "cliente"} = moved
       assert :webhook_url in changed and :trusted in changed
 
@@ -316,6 +318,41 @@ defmodule Tejente.Knowledge.EntitiesDomainTest do
       # a person type needs its own fields
       assert {:error, %{message: m}} = edit(moved, %{type: "persona", kind: :person})
       assert m =~ "person_kind"
+    end
+
+    test "EN34 who cannot trust does not make a system lose its address with a new type" do
+      entity = new(:system, %{webhook_url: "https://crm.example.com/secret-path", trust: true})
+      {:ok, {trusted, _}} = edit(entity, %{trusted: true}, %{trust: true})
+
+      for system <- [entity, trusted],
+          changes <- [
+            %{type: "cliente", kind: :generic},
+            %{type: "persona", kind: :person, person_kind: :external},
+            %{type: "documento", kind: :document, document_kind: :external},
+            # nor by saying what the change does to the trust
+            %{type: "cliente", kind: :generic, trusted: false}
+          ] do
+        assert {:error, %{code: :forbidden, message: message}} = edit(system, changes)
+        assert message =~ "knowledge.entity.trust"
+        assert message =~ "empty the address on the web"
+        refute message =~ "secret-path"
+
+        assert {:ok, {%{webhook_url: nil, trusted: false}, _}} =
+                 edit(system, changes, %{trust: true})
+      end
+    end
+
+    test "EN34 a system with no address changes type freely, and another system type keeps the address" do
+      {:ok, {bare, _}} = edit(new(:system), %{trusted: true}, %{trust: true})
+
+      assert {:ok, {%{kind: :generic, trusted: false}, _}} =
+               edit(bare, %{type: "cliente", kind: :generic})
+
+      address = "https://crm.example.com/a"
+      entity = new(:system, %{webhook_url: address, trusted: true, trust: true})
+
+      assert {:ok, {%{type: "erp", webhook_url: ^address, trusted: false}, _}} =
+               edit(entity, %{type: "erp", kind: :system})
     end
 
     test "EN5 a person who becomes external drops the member it was" do

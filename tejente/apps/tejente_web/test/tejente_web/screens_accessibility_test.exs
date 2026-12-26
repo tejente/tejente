@@ -4,13 +4,34 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   # roles on the notices. The contrast, the targets, the focus and the motion live in `contrast_test.exs`.
   use TejenteWeb.Test.ConnCase, async: false
 
+  alias Tejente.Accounts.ApiKeys.Application.ListApiKeys
+  alias Tejente.Accounts.ApiKeys.Infrastructure.Persistence.EctoApiKeyRepository
   alias Tejente.Knowledge.Documents.Application.Deposit
+  alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports}
+  alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, OpenRouter, OpenRouterLlm}
   alias Tejente.Knowledge.Work.Application.Create
   alias Tejente.Networks.Memberships.Application.CreateInvitation
   alias TejenteWeb.Composition
   alias TejenteWeb.Test.{McpHelpers, WebHelpers}
 
   @void_inputs ~w(hidden submit button reset image)
+
+  defmodule Paged do
+    @moduledoc "A reader with pages for the test: a form feed ends a page."
+    @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
+
+    @impl true
+    def types, do: [{"text/plain", ".txt"}]
+
+    @impl true
+    def check(_content, _media_type), do: :ok
+
+    @impl true
+    def read(content, _media_type) do
+      pages = content |> String.split("\f") |> Enum.with_index(1)
+      {:ok, for({text, page} <- pages, do: %{page: page, text: text})}
+    end
+  end
 
   # ── the audit ────────────────────────────────────────────────────────────────────────────────
 
@@ -195,7 +216,12 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
   # ── fixtures ─────────────────────────────────────────────────────────────────────────────────
 
-  setup %{conn: conn} do
+  # the onboarding only exists while there has never been a network: its tests make none
+  setup %{conn: conn} = context do
+    if context[:no_network], do: :ok, else: fixtures(conn)
+  end
+
+  defp fixtures(conn) do
     McpHelpers.use_disk_vault()
 
     McpHelpers.create_network("estudio", [
@@ -252,6 +278,60 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
     %{ana: ana_conn, claim: claim, work: work, doc: doc, token: token}
   end
 
+  # A proposal that a document of two pages says twice, each time with a long excerpt.
+  defp cited_claim do
+    excerpt = "Doors open towards the exit " <> String.duplicate("and stay clear ", 45)
+    claim = %{text: "Doors open towards the exit.", excerpt: String.trim(excerpt)}
+    content = JSON.encode!(%{claims: [claim, claim]})
+    answer = %{message: %{content: content}, finish_reason: "stop"}
+
+    Application.put_env(:tejente_knowledge, OpenRouter,
+      llm_model: "a/chat",
+      api_key: "k",
+      post: fn _, _, _ -> {:ok, 200, JSON.encode!(%{choices: [answer]})} end
+    )
+
+    composition = Application.get_env(:tejente_web, Composition)
+
+    Application.put_env(:tejente_web, Composition,
+      vault: DiskVault,
+      reader: Paged,
+      llm: OpenRouterLlm
+    )
+
+    on_exit(fn ->
+      Application.delete_env(:tejente_knowledge, OpenRouter)
+      Application.put_env(:tejente_web, Composition, composition || [])
+    end)
+
+    d = WebHelpers.deps("estudio")
+    :ok = d.network_status.record(d.scope, :active)
+    text = claim.excerpt <> "\f" <> claim.excerpt
+    file = %{content: text, name: "doors.txt", media_type: "text/plain"}
+
+    {:ok, _} =
+      Ingest.run(d, "ana", %{
+        request_id: "ax-ingest",
+        area: "rules",
+        source: %{location: "drive://doors", file: file}
+      })
+
+    {:ok, _} = RunImports.run(d)
+    [proposal] = d.claims.list(d.scope, %{source_location: "drive://doors"})
+    proposal.id
+  end
+
+  # the names a screen reader lists the controls of the citations by
+  defp control_names(html) do
+    html
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.query("#citations button, #citations summary")
+    |> Enum.map(fn control ->
+      List.first(LazyHTML.attribute(control, "aria-label")) ||
+        String.trim(LazyHTML.text(control))
+    end)
+  end
+
   # ── the screens ──────────────────────────────────────────────────────────────────────────────
 
   describe "before signing in" do
@@ -291,15 +371,88 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
     end
   end
 
+  describe "the onboarding of a network" do
+    test "AX2 its form, what is refused and the links", %{ana: conn} do
+      McpHelpers.create_network("nueva", McpHelpers.areas(), onboarding: :pending)
+      user = create_user()
+      McpHelpers.add_member("nueva", user, "admin", ["role:admin"], true)
+      admin = Phoenix.ConnTest.init_test_session(conn, %{"user_token" => user.token})
+
+      {:ok, view, html} = live(admin, "/n/nueva/welcome")
+      assert audit(html) == []
+
+      for text <- ["", "no-es-un-correo", "marta@example.com\nmal"] do
+        view |> element("#welcome-invite") |> render_submit(%{"emails" => text})
+
+        for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
+          ref = Process.monitor(pid)
+          assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+        end
+
+        assert audit_connected(render(view)) == []
+      end
+
+      # step 2: the form, listening, the reload and connected
+      {:ok, view, html} = live(admin, "/n/nueva/welcome/agent")
+      assert audit(html) == []
+
+      view |> element("#welcome-agent-form") |> render_submit(%{"name" => ""})
+      assert audit_connected(render(view)) == []
+
+      view |> element("#welcome-agent-form") |> render_submit(%{"name" => "Agent"})
+      assert audit_connected(render(view)) == []
+      path = assert_patch(view)
+
+      {:ok, again, html} = live(admin, path)
+      assert audit(html) == []
+      assert audit_connected(again |> element("#agent-another") |> render_click()) == []
+
+      [%{id: id}] =
+        ListApiKeys.run(%{actor: user.actor, network: "nueva"}) |> then(fn {:ok, k} -> k end)
+
+      :ok = EctoApiKeyRepository.touch(%{value: id}, DateTime.utc_now())
+      send(again.pid, :poll)
+      assert has_element?(again, "#agent-connected")
+      assert audit_connected(render(again)) == []
+    end
+  end
+
   describe "a member" do
     test "AX2 Decidir, Explorar, Aportar and Conectar", %{ana: conn} do
-      for path <- ~w(/n/estudio /n/estudio/explore /n/estudio/contribute /n/estudio/connect),
+      for path <-
+            ~w(/n/estudio /n/estudio/decide /n/estudio/explore /n/estudio/contribute /n/estudio/connect),
           do: assert_accessible(conn, path)
+    end
+
+    test "AX2 Secrets, the sender's screen and the public pickup", %{ana: conn} do
+      assert_accessible(conn, "/n/estudio/secrets")
+      assert_static_accessible(build_conn(), "/s")
+      assert_static_accessible(build_conn(), "/s/paste")
     end
 
     test "AX2 Fichas and one ficha", %{ana: conn, claim: claim} do
       assert_accessible(conn, "/n/estudio/claims")
       assert_accessible(conn, "/n/estudio/claims/#{claim}")
+    end
+
+    test "AX2 a ficha and a proposal with citations", %{ana: conn} do
+      id = cited_claim()
+      assert_accessible(conn, "/n/estudio/claims/#{id}")
+
+      {:ok, page, _} = live(conn, "/n/estudio/claims/#{id}")
+      {:ok, review, _} = live(conn, "/n/estudio/decide")
+      review |> element(~s(#row-#{id} button.cj-list-summary)) |> render_click()
+      assert audit_connected(render(review)) == []
+
+      for view <- [page, review] do
+        names = control_names(render(view))
+        # a summary and a download for each of the two citations, all told apart
+        assert length(names) == 4
+        assert Enum.uniq(names) == names
+
+        for name <- names,
+            do: assert(name =~ ~r/: doors\.txt, versión 1, página [12]$/)
+      end
     end
 
     test "AX2 Documentos, Trabajo and Actividad", %{ana: conn, work: work, doc: doc} do
@@ -521,7 +674,10 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
             "/n/estudio/admin/areas/projects",
             "/n/estudio/admin/members/ana",
             "/n/estudio/roles/site-manager",
+            "/n/estudio/settings",
             "/n/estudio/settings/network",
+            "/n/estudio/settings/email",
+            "/n/estudio/settings/ai",
             "/n/estudio/members/new-account",
             "/n/estudio/members/ana/reset"
           ],
@@ -530,17 +686,104 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   end
 
   describe "the instance admin and the operator" do
-    test "AX2 networks, members, costs and the outbox", %{conn: conn} do
+    test "AX2 the system check of the instance and the menu after it", %{conn: conn} do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin", "operator"])
+      {:ok, view, html} = live(conn, "/admin/system")
+      assert audit(html) == []
+      render_async(view, 30_000)
+      assert audit_connected(render(view)) == []
+      assert_accessible(conn, "/admin")
+    end
+
+    test "AX2 networks, costs and the outbox", %{conn: conn} do
       {conn, _} = log_in(conn, ["instance_admin", "operator"])
 
       for path <- [
+            "/admin",
+            "/admin/settings",
+            "/admin/settings/email",
+            "/admin/settings/legal",
             "/admin/networks",
-            "/admin/networks/estudio/members",
-            "/admin/networks/estudio/accounts/new",
             "/admin/ai-costs",
             "/outbox"
           ],
           do: assert_accessible(conn, path)
+    end
+  end
+
+  describe "the onboarding of the instance" do
+    @describetag :no_network
+
+    test "AX2 the system check: correct, blocked and unreadable", %{conn: conn} do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin"])
+
+      for answers <- [[], [llm: :rejected_key, database: :unreachable]] do
+        TejenteWeb.Test.SetupFakes.set(answers)
+        {:ok, view, html} = live(conn, "/setup")
+        # the first render says it is checking, and the next the result
+        assert audit(html) == []
+        render_async(view, 30_000)
+        assert audit_connected(render(view)) == []
+      end
+    end
+  end
+
+  describe "steps 2 to 4 of the onboarding" do
+    @describetag :no_network
+
+    test "AX2 the first network, its administrator, what is refused and the invitation", %{
+      conn: conn
+    } do
+      TejenteWeb.Test.SetupFakes.use!()
+      {conn, _} = log_in(conn, ["instance_admin"])
+
+      {:ok, view, _html} = live(conn, "/setup")
+      render_async(view, 30_000)
+      assert audit_connected(view |> element("#setup-continue") |> render_click()) == []
+
+      taken =
+        render_submit(view, "create_network", %{
+          "network" => %{"name" => "Estudio", "address" => "No Vale"}
+        })
+
+      assert audit_connected(taken) == []
+
+      render_submit(view, "create_network", %{
+        "network" => %{"name" => "Estudio", "address" => "estudio"}
+      })
+
+      assert audit_connected(render(view)) == []
+
+      # ON37: the page of the code, with mail configured
+      mail = Application.get_env(:tejente_web, TejenteWeb.Mail)
+
+      Application.put_env(:tejente_web, TejenteWeb.Mail,
+        adapter: TejenteWeb.Test.MailCapture,
+        public_url: "https://tejente.example.com"
+      )
+
+      code_page =
+        post(conn, "/setup/administrator/code", %{
+          "who" => "me",
+          "admin" => %{"email" => "ana@example.com"}
+        })
+
+      assert audit(response(code_page, 200)) == []
+
+      if mail,
+        do: Application.put_env(:tejente_web, TejenteWeb.Mail, mail),
+        else: Application.delete_env(:tejente_web, TejenteWeb.Mail)
+
+      for params <- [
+            %{"who" => "me", "admin" => %{}},
+            %{"who" => "other", "admin" => %{}},
+            %{"who" => "other", "admin" => %{"name" => "Marta", "email" => "marta@example.com"}}
+          ] do
+        conn = post(conn, "/setup/administrator", params)
+        assert audit(response(conn, conn.status)) == []
+      end
     end
   end
 

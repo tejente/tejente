@@ -36,6 +36,8 @@ defmodule TejenteWeb.Test.OAuthFlow do
 
     Application.put_env(:tejente_web, TejenteWeb.Mail,
       adapter: TejenteWeb.Test.MailCapture,
+      # the PIN leaves the request (ML9)
+      notify: self(),
       public_url: "http://localhost"
     )
 
@@ -106,16 +108,16 @@ defmodule TejenteWeb.Test.OAuthFlow do
     conn |> recycle() |> post(path, Map.merge(fields(conn), extra))
   end
 
-  @doc "The PIN in the mail the test process received, or nil."
+  @doc "The PIN in the mail the test process received, or nil. Other mails are passed over."
   def received_pin do
     receive do
       {:mail, %{text: text}} ->
         case Regex.run(~r/Tu PIN: (\d{6})/, text) do
           [_, pin] -> pin
-          _ -> nil
+          _ -> received_pin()
         end
     after
-      0 -> nil
+      2_000 -> nil
     end
   end
 
@@ -159,6 +161,12 @@ defmodule TejenteWeb.Test.OAuthFlow do
       "client_id" => client_id,
       "refresh_token" => refresh_token
     })
+  end
+
+  @doc "An agent hands back one of its tokens (RFC 7009)."
+  def revoke(token, client_id, extra \\ %{}) do
+    params = Map.merge(%{"client_id" => client_id, "token" => token}, extra)
+    post(build_conn(), "/oauth/revoke", params)
   end
 
   @doc "The whole walk: an agent that gets an access token for `email` in `network`. Returns the token response."

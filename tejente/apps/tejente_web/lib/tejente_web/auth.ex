@@ -14,6 +14,7 @@ defmodule TejenteWeb.Auth do
 
   alias Tejente.Accounts.Users.Application.{FindActorBySessionToken, LogOut}
   alias Tejente.Shared.{Actor, Authorization}
+  alias TejenteWeb.{Locale, Setup}
 
   @session_key "user_token"
   @change_key "change_token"
@@ -68,8 +69,7 @@ defmodule TejenteWeb.Auth do
   """
   def log_in_to_change(conn, token, email) do
     conn
-    |> configure_session(renew: true)
-    |> clear_session()
+    |> Locale.renew_session()
     |> put_session(@change_key, token)
     |> put_session("change_email", email)
     |> redirect(to: ~p"/change-password")
@@ -83,16 +83,30 @@ defmodule TejenteWeb.Auth do
     end
   end
 
-  @doc "Starts a fresh session (prevents fixation) holding `token`."
-  def log_in(conn, token) do
+  @doc """
+  Starts a fresh session (prevents fixation) holding `token`. A language chosen as a visitor is saved in the
+  account (ON2). `to:` replaces the landing of the account, and `keep:` is a map of what else the new session
+  holds.
+  """
+  def log_in(conn, token, opts \\ []) do
+    actor = actor_for(token)
     # an invitation link opened before signing in: come back to it after
     invitation = get_session(conn, "invitation_token")
-    to = if invitation, do: "/invitations/" <> invitation, else: ~p"/networks"
+
+    to =
+      if invitation,
+        do: "/invitations/" <> invitation,
+        else: opts[:to] || Setup.landing(actor)
 
     conn
-    |> configure_session(renew: true)
-    |> clear_session()
+    |> Locale.save_choice(actor)
+    |> Locale.renew_session()
     |> put_session(@session_key, token)
+    |> then(
+      &Enum.reduce(opts[:keep] || %{}, &1, fn {key, value}, conn ->
+        put_session(conn, key, value)
+      end)
+    )
     |> redirect(to: to)
   end
 
@@ -110,7 +124,8 @@ defmodule TejenteWeb.Auth do
   # -------------------------------------------------------------- LiveView
   @doc """
   `live_session` hooks:
-  `:mount_current_actor`, `:require_authenticated`, `{:require_permission, permission}`.
+  `:mount_current_actor`, `:require_authenticated`, `{:require_permission, permission}`,
+  `{:require_any_permission, permissions}`.
   """
   def on_mount(:mount_current_actor, _params, session, socket),
     do: {:cont, mount_current_actor(socket, session)}
@@ -130,11 +145,14 @@ defmodule TejenteWeb.Auth do
     end
   end
 
-  def on_mount({:require_permission, permission}, _params, session, socket) do
+  def on_mount({:require_permission, permission}, params, session, socket),
+    do: on_mount({:require_any_permission, [permission]}, params, session, socket)
+
+  def on_mount({:require_any_permission, permissions}, _params, session, socket) do
     socket = mount_current_actor(socket, session)
 
     cond do
-      Authorization.allowed?(socket.assigns.current_actor, permission) ->
+      Enum.any?(permissions, &Authorization.allowed?(socket.assigns.current_actor, &1)) ->
         {:cont, socket}
 
       socket.assigns.current_actor.kind == :anonymous ->
@@ -143,6 +161,16 @@ defmodule TejenteWeb.Auth do
       true ->
         {:halt, deny(socket, "You are not allowed to access this page.", ~p"/")}
     end
+  end
+
+  @doc """
+  A function that reads the actor of this session again, for what asks its permission on every action and not
+  only when the page opens (ML4). A closure, so the token is in no assign that could be printed.
+  """
+  @spec actor_reader(map()) :: (-> Actor.t())
+  def actor_reader(session) do
+    token = session[@session_key]
+    fn -> actor_for(token) end
   end
 
   defp mount_current_actor(socket, session) do

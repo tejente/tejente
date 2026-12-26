@@ -1,0 +1,86 @@
+# Tejente on a server: the application, PostgreSQL and Caddy, which gets and renews the HTTPS certificate.
+# Every value comes from the `.env` next to this file: copy `.env.example` and fill it in. Only Caddy publishes
+# ports (80 and 443). Guide: "Install on a server with Docker Compose" in the README of the repository, under
+# tejente/. The development database is another file, the docker-compose.yml of that folder.
+name: tejente-prod
+
+services:
+  app:
+    image: ${TEJENTE_IMAGE:?set it in .env}:${TEJENTE_TAG:?set it in .env}
+    restart: unless-stopped
+    # a mail leaving as the application stops has 40 s, one send and its fallback (ADR-118); the default is 10
+    stop_grace_period: 45s
+    # one replica only: PubSub and the periodic jobs are local to the node
+    deploy:
+      replicas: 1
+    # the optional variables of the application (mail, models, administrator...) reach it from here
+    env_file: .env
+    environment:
+      TEJENTE_PUBLIC_URL: ${TEJENTE_PUBLIC_URL:?set it in .env}
+      DATABASE_URL: ecto://postgres:${POSTGRES_PASSWORD:?set it in .env}@db:5432/tejente
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?set it in .env}
+      TEJENTE_VAULT_KEY: ${TEJENTE_VAULT_KEY:?set it in .env}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set it in .env}
+      TEJENTE_VAULT_DIR: /data/vault
+      PORT: "4000"
+    volumes:
+      - vault:/data/vault
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:4000/health-check"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # the start migrates the database before serving
+      start_period: 120s
+      start_interval: 2s
+
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: tejente
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # over TCP: the temporary server of the first initialization listens only on the socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d tejente"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+      start_interval: 1s
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      TEJENTE_PUBLIC_URL: ${TEJENTE_PUBLIC_URL:?set it in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # the certificates and their account: losing them asks the authority for new ones, which it limits
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_interval: 1s
+      start_period: 10s
+
+volumes:
+  pgdata:
+  vault:
+  caddy_data:
+  caddy_config:

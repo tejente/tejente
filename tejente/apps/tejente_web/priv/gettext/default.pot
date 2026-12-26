@@ -11,6 +11,8 @@
 msgid ""
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Language"
@@ -41,7 +43,7 @@ msgstr ""
 msgid "6-digit code"
 msgstr ""
 
-#: lib/tejente_web/controllers/user_registration_controller.ex
+#: lib/tejente_web/account_fields.ex
 #, elixir-autogen, elixir-format
 msgid "Accept the terms of use and the privacy policy to create the account."
 msgstr ""
@@ -51,11 +53,15 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
+#: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/controllers/sign_up_controller.ex
 #: lib/tejente_web/controllers/user_registration_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Account created."
 msgstr ""
 
+#: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/controllers/sign_up_controller.ex
 #: lib/tejente_web/controllers/user_registration_controller.ex
 #, elixir-autogen, elixir-format
 msgid "Account created. Wait a few minutes and sign in with your e-mail and password."
@@ -71,6 +77,7 @@ msgstr ""
 msgid "Administer the network (areas and members)"
 msgstr ""
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/live/account_new_live.ex
 #: lib/tejente_web/live/member_live.ex
 #, elixir-autogen, elixir-format
@@ -147,6 +154,7 @@ msgstr ""
 #: lib/tejente_web/live/password_reset_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/role_live.ex
+#: lib/tejente_web/live/secrets_live.ex
 #: lib/tejente_web/live/work_form_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
@@ -178,13 +186,20 @@ msgstr ""
 msgid "Connect an agent"
 msgstr ""
 
+#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#: lib/tejente_web/live/welcome_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Continue"
 msgstr ""
 
 #: lib/tejente_web/accounts_admin_html.ex
-#: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/connect/components.ex
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#: lib/tejente_web/controllers/setup_html.ex
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "Copy"
 msgstr ""
@@ -226,13 +241,19 @@ msgstr ""
 msgid "Do you let it connect?"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/controllers/login_code_html.ex
 #: lib/tejente_web/controllers/password_change_html.ex
 #: lib/tejente_web/controllers/password_recovery_html.ex
 #: lib/tejente_web/controllers/user_html.ex
 #: lib/tejente_web/live/account_new_live.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
+#: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/instance_settings_live.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/network_config_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "E-mail"
@@ -327,7 +348,6 @@ msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/member_live.ex
 #, elixir-autogen, elixir-format
@@ -340,7 +360,9 @@ msgstr ""
 msgid "Name in the network"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/instance_menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Networks"
 msgstr ""
@@ -383,13 +405,12 @@ msgstr ""
 msgid "Only this browser"
 msgstr ""
 
-#: lib/tejente_web/live/password_reset_live.ex
-#, elixir-autogen, elixir-format
-msgid "Only whoever administers the instance can reset this person's password: they are also in other networks."
-msgstr ""
-
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/instance_mail_live.ex
 #: lib/tejente_web/live/settings_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "Password"
 msgstr ""
@@ -410,14 +431,13 @@ msgstr ""
 msgid "Password saved."
 msgstr ""
 
+#: lib/tejente_web/live/welcome_agent_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Permissions"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
 #, elixir-autogen, elixir-format
@@ -430,7 +450,8 @@ msgid "Prefer not to type the password?"
 msgstr ""
 
 #: lib/tejente_web/controllers/legal_controller.ex
-#: lib/tejente_web/controllers/legal_html.ex
+#: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Privacy policy"
 msgstr ""
@@ -475,7 +496,6 @@ msgstr[1] ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_hub_live.ex
-#: lib/tejente_web/live/admin_members_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
 #: lib/tejente_web/live/settings_live.ex
@@ -494,17 +514,23 @@ msgstr ""
 msgid "Save and sign in"
 msgstr ""
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/login_code_html.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #, elixir-autogen, elixir-format
 msgid "Send another code"
 msgstr ""
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/login_code_html.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
 msgid "Send me a code"
 msgstr ""
 
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Send me the PIN"
@@ -520,6 +546,7 @@ msgstr ""
 msgid "Session"
 msgstr ""
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/home_controller.ex
 #: lib/tejente_web/controllers/login_code_html.ex
 #: lib/tejente_web/controllers/user_html.ex
@@ -555,6 +582,8 @@ msgid "Sign in with your e-mail and your password. Then you will choose the Teje
 msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/invitation_html.ex
 #: lib/tejente_web/controllers/password_change_html.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
@@ -582,7 +611,8 @@ msgid "Start again with another e-mail"
 msgstr ""
 
 #: lib/tejente_web/controllers/legal_controller.ex
-#: lib/tejente_web/controllers/legal_html.ex
+#: lib/tejente_web/controllers/user_html.ex
+#: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Terms of use"
 msgstr ""
@@ -721,11 +751,6 @@ msgstr ""
 #: lib/tejente_web/accounts_admin_html.ex
 #, elixir-autogen, elixir-format
 msgid "The temporary password will not be shown again. If it is lost, reset it again."
-msgstr ""
-
-#: lib/tejente_web/controllers/legal_html.ex
-#, elixir-autogen, elixir-format
-msgid "The text is pending publication."
 msgstr ""
 
 #: lib/tejente_web/live/password_reset_live.ex
@@ -936,6 +961,8 @@ msgstr ""
 msgid "and the"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
 msgid "privacy policy"
@@ -946,6 +973,8 @@ msgstr ""
 msgid "single use"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/controllers/user_html.ex
 #, elixir-autogen, elixir-format
 msgid "terms of use"
@@ -988,6 +1017,7 @@ msgstr ""
 msgid "Register the account"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/network_options.ex
 #, elixir-autogen, elixir-format
@@ -996,6 +1026,7 @@ msgid_plural "%{count} days"
 msgstr[0] ""
 msgstr[1] ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/work_view.ex
 #, elixir-autogen, elixir-format
@@ -1040,12 +1071,14 @@ msgstr ""
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
+#: lib/tejente_web/live/instance_menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "AI costs"
 msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/activity_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Activity"
 msgstr ""
@@ -1065,6 +1098,7 @@ msgstr ""
 msgid "Assigned to %{names}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/today_live.ex
 #: lib/tejente_web/work_view.ex
@@ -1084,6 +1118,7 @@ msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connect"
@@ -1108,6 +1143,7 @@ msgstr ""
 #: lib/tejente_web/api_key_profiles.ex
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/inbox_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Decide"
 msgstr ""
@@ -1223,6 +1259,9 @@ msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
 #: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/outbox_live.ex
@@ -1253,6 +1292,7 @@ msgid "New version approved (v%{version})"
 msgstr ""
 
 #: lib/tejente_web/claim_history.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Proposal"
@@ -1308,11 +1348,6 @@ msgstr ""
 #: lib/tejente_web/network_options.ex
 #, elixir-autogen, elixir-format
 msgid "Reviewed by whoever answers"
-msgstr ""
-
-#: lib/tejente_web/components/layouts.ex
-#, elixir-autogen, elixir-format
-msgid "Sections"
 msgstr ""
 
 #: lib/tejente_web/claim_history.ex
@@ -1758,6 +1793,7 @@ msgid "Administer the installation"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Administer the network"
@@ -1777,9 +1813,8 @@ msgstr ""
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/admin_hub/agents_tab.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/skills_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Agent"
 msgstr ""
@@ -1838,11 +1873,6 @@ msgstr ""
 #: lib/tejente_web/live/ask_live.ex
 #, elixir-autogen, elixir-format
 msgid "Also asked"
-msgstr ""
-
-#: lib/tejente_web/live/ask_live.ex
-#, elixir-autogen, elixir-format
-msgid "Also in this network"
 msgstr ""
 
 #: lib/tejente_web/live/inbox_live.ex
@@ -2058,6 +2088,8 @@ msgid "Author and area"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
 #: lib/tejente_web/live/work_form_live.ex
 #, elixir-autogen, elixir-format
 msgid "Back"
@@ -2078,6 +2110,7 @@ msgstr ""
 msgid "Block the work"
 msgstr ""
 
+#: lib/tejente_web/diagrams/case_sheet.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Blocked"
@@ -2180,8 +2213,10 @@ msgid "Claim renewed."
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Claims"
 msgstr ""
@@ -2263,6 +2298,8 @@ msgid "Configure areas"
 msgstr ""
 
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/menu_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connect your agent"
 msgstr ""
@@ -2287,7 +2324,9 @@ msgstr ""
 msgid "Consult, search and explore. It changes nothing."
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/contribute_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Contribute"
 msgstr ""
@@ -2504,6 +2543,7 @@ msgid "Dismiss"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/claim_live.ex
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/today_live.ex
@@ -2532,11 +2572,6 @@ msgstr ""
 msgid "Document"
 msgstr ""
 
-#: lib/tejente_web/live/contribute_live.ex
-#, elixir-autogen, elixir-format
-msgid "Document (text or Markdown, up to 10 MB)"
-msgstr ""
-
 #: lib/tejente_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Document retired."
@@ -2548,16 +2583,14 @@ msgid "Document sent: it is being read."
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Documents"
-msgstr ""
-
-#: lib/tejente_web/live/ask_live.ex
-#, elixir-autogen, elixir-format
-msgid "Documents (%{count})"
 msgstr ""
 
 #: lib/tejente_web/live/inbox_live.ex
@@ -2571,6 +2604,7 @@ msgstr ""
 msgid "Download"
 msgstr ""
 
+#: lib/tejente_web/citations.ex
 #: lib/tejente_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Download version %{version}"
@@ -2686,6 +2720,7 @@ msgstr ""
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/inbox_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "Expires"
 msgstr ""
@@ -2722,6 +2757,7 @@ msgstr ""
 msgid "Expires on %{date}: renew or archive it"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
@@ -2794,6 +2830,7 @@ msgid "Graph"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Handoffs"
@@ -2802,6 +2839,7 @@ msgstr ""
 #: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/claim_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/legal_texts_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
@@ -2906,6 +2944,7 @@ msgstr ""
 msgid "In dispute"
 msgstr ""
 
+#: lib/tejente_web/diagrams/case_sheet.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "In progress"
@@ -3152,7 +3191,6 @@ msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
 #: lib/tejente_web/live/admin_hub_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Members"
@@ -3308,6 +3346,7 @@ msgid "Nobody yet."
 msgstr ""
 
 #: lib/tejente_web/live/area_live.ex
+#: lib/tejente_web/live/instance_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "None"
 msgstr ""
@@ -3347,12 +3386,16 @@ msgstr ""
 msgid "Nothing matches the filters."
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Nothing pending."
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/registration_live.ex
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Now"
@@ -3409,11 +3452,6 @@ msgstr ""
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "Only new ones that nothing depends on are approved in bulk."
-msgstr ""
-
-#: lib/tejente_web/live/contribute_live.ex
-#, elixir-autogen, elixir-format
-msgid "Only text (.txt) or Markdown (.md) is accepted."
 msgstr ""
 
 #: lib/tejente_web/live/documents_live.ex
@@ -3622,6 +3660,7 @@ msgid "Published. It already answers questions."
 msgstr ""
 
 #: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Question"
 msgstr ""
@@ -3722,6 +3761,8 @@ msgstr ""
 msgid "Remove this link"
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Removed."
@@ -3856,6 +3897,7 @@ msgid "Save changes"
 msgstr ""
 
 #: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Search"
 msgstr ""
@@ -4496,10 +4538,12 @@ msgstr ""
 msgid "To decide"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Today"
@@ -4543,8 +4587,6 @@ msgstr ""
 #: lib/tejente_web/cajetin.ex
 #: lib/tejente_web/live/admin_hub/agents_tab.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/entities_live.ex
@@ -4622,6 +4664,7 @@ msgstr ""
 
 #: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/instance_menu_live.ex
 #: lib/tejente_web/live/skills_live.ex
 #, elixir-autogen, elixir-format
 msgid "Version"
@@ -4904,16 +4947,13 @@ msgid "Words of the title or the description"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/ask_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Work"
-msgstr ""
-
-#: lib/tejente_web/live/ask_live.ex
-#, elixir-autogen, elixir-format
-msgid "Work (%{count})"
 msgstr ""
 
 #: lib/tejente_web/live/activity_live.ex
@@ -5283,6 +5323,7 @@ msgid "unassigned"
 msgstr ""
 
 #: lib/tejente_web/live/connect_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "unconfirmed"
 msgstr ""
@@ -5644,11 +5685,6 @@ msgstr ""
 msgid "%{name} has passed %{percent} of its budget: %{spent} of %{limit}."
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "%{roles} is not in the network's role catalog: create it first under Roles."
-msgstr ""
-
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
 #, elixir-autogen, elixir-format
@@ -5684,6 +5720,7 @@ msgstr ""
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
+#: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "7 days"
 msgstr ""
@@ -5704,15 +5741,9 @@ msgstr ""
 msgid "Account created"
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/role_live.ex
 #, elixir-autogen, elixir-format
 msgid "Add"
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Add a member"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
@@ -5720,13 +5751,10 @@ msgstr ""
 msgid "Administering does not give access to claims: each member reads according to their roles."
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Administers the network (the instance names the first one)"
-msgstr ""
-
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/admin_hub_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Administration"
 msgstr ""
@@ -5765,11 +5793,6 @@ msgstr ""
 #: lib/tejente_web/live/role_live.ex
 #, elixir-autogen, elixir-format
 msgid "Answers"
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Areas and policies (JSON, like network.json; optional)"
 msgstr ""
 
 #: lib/tejente_web/live/role_live.ex
@@ -5894,6 +5917,7 @@ msgid "Create and pause networks. This screen does not read claims: administrati
 msgstr ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/setup_live.ex
 #, elixir-autogen, elixir-format
 msgid "Create network"
 msgstr ""
@@ -5909,6 +5933,7 @@ msgstr ""
 msgid "Daily spend of the network"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
@@ -5958,11 +5983,6 @@ msgstr ""
 #: lib/tejente_web/live/admin_hub/agents_tab.ex
 #, elixir-autogen, elixir-format
 msgid "Disconnect this agent? It will stop getting in at once."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "E-mail (without an account, they get an invitation)"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
@@ -6061,6 +6081,7 @@ msgstr ""
 msgid "Ingest · verify claims"
 msgstr ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/costs.ex
 #, elixir-autogen, elixir-format
 msgid "Instance"
@@ -6076,11 +6097,7 @@ msgstr ""
 msgid "Instance · embeddings probe"
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Invitation created for %{email}: they had no account, they will create one when opening the link."
-msgstr ""
-
+#: lib/tejente_web/controllers/setup_html.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #, elixir-autogen, elixir-format
 msgid "Invitation for %{email}"
@@ -6102,6 +6119,7 @@ msgid "Invitation revoked."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
+#: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Invitations"
 msgstr ""
@@ -6126,14 +6144,12 @@ msgstr ""
 msgid "It could not be done: %{reason}"
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/live/registration_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "It could not be saved."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "It could not be sent by e-mail: pass them the link another way."
 msgstr ""
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
@@ -6184,19 +6200,9 @@ msgstr ""
 msgid "Let this role answer"
 msgstr ""
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Member added."
-msgstr ""
-
 #: lib/tejente_web/live/member_live.ex
 #, elixir-autogen, elixir-format
 msgid "Member since"
-msgstr ""
-
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "Members of %{network}"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
@@ -6224,11 +6230,6 @@ msgstr ""
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #, elixir-autogen, elixir-format
 msgid "Monthly limit (USD)"
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Name in the network (actor)"
 msgstr ""
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
@@ -6306,22 +6307,7 @@ msgstr ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
-msgid "Not added: %{reason}"
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
 msgid "Not created: %{reason}"
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Not created: invalid JSON."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "Not invited: %{reason}"
 msgstr ""
 
 #: lib/tejente_web/live/network_settings_live.ex
@@ -6388,7 +6374,6 @@ msgid "Resend"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
 #: lib/tejente_web/live/member_live.ex
 #, elixir-autogen, elixir-format
 msgid "Reset password"
@@ -6426,7 +6411,6 @@ msgid "Role “%{name}” deleted."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "Roles (separated by commas)"
 msgstr ""
@@ -6462,6 +6446,7 @@ msgid "Send invitation"
 msgstr ""
 
 #: lib/tejente_web/live/admin_ai_costs_live.ex
+#: lib/tejente_web/live/instance_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Set"
 msgstr ""
@@ -6477,8 +6462,6 @@ msgid "Set by you"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
-#: lib/tejente_web/live/admin_members_live.ex
-#: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
 msgid "Sign up with a password"
 msgstr ""
@@ -6556,6 +6539,7 @@ msgid "That role is not in the catalog."
 msgstr ""
 
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "That value is not among the ones that can be chosen."
 msgstr ""
@@ -6627,12 +6611,17 @@ msgstr ""
 
 #: lib/tejente_web/live/admin_hub/roles_tab.ex
 #: lib/tejente_web/live/member_live.ex
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The network is suspended: read only."
 msgstr ""
 
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "The network no longer exists."
 msgstr ""
@@ -6708,11 +6697,6 @@ msgstr ""
 msgid "This network has gone over its monthly budget: %{spent} of %{limit}."
 msgstr ""
 
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "This network has no members yet."
-msgstr ""
-
 #: lib/tejente_web/live/admin_hub/costs_tab.ex
 #, elixir-autogen, elixir-format
 msgid "This network has passed %{percent} of its budget: %{spent} of %{limit}."
@@ -6762,19 +6746,9 @@ msgstr ""
 msgid "We could not find that member in this network."
 msgstr ""
 
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "We could not find that network."
-msgstr ""
-
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #, elixir-autogen, elixir-format
 msgid "We have e-mailed the link. If it does not arrive, you can copy it here."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "We have e-mailed them the link."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/members_tab.ex
@@ -6827,11 +6801,6 @@ msgstr ""
 msgid "Who holds it (%{count})"
 msgstr ""
 
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "Who is in the network. From here a password is reset or an account is created."
-msgstr ""
-
 #: lib/tejente_web/live/admin_hub_live.ex
 #, elixir-autogen, elixir-format
 msgid "Who is in, who answers for each area and what it costs."
@@ -6843,8 +6812,10 @@ msgid "Whoever administers the instance suspends, exports or deletes the network
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/roles_tab.ex
+#: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/role_live.ex
+#: lib/tejente_web/network_mail_form.ex
 #, elixir-autogen, elixir-format
 msgid "You are not allowed to administer this network."
 msgstr ""
@@ -6998,16 +6969,6 @@ msgstr[1] ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
 #, elixir-autogen, elixir-format
-msgid "that name is already in use in the network."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "that name was used by someone who has left the network."
-msgstr ""
-
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
 msgid "the field %{field} is not valid (use lowercase letters, numbers and hyphens)."
 msgstr ""
 
@@ -7073,11 +7034,6 @@ msgstr ""
 msgid "“%{id}” was not found."
 msgstr ""
 
-#: lib/tejente_web/live/admin_members_live.ex
-#, elixir-autogen, elixir-format
-msgid "← Networks of the instance"
-msgstr ""
-
 #: lib/tejente_web/user_agent_label.ex
 #, elixir-autogen, elixir-format
 msgid "%{browser} on %{system}"
@@ -7140,8 +7096,9 @@ msgid "Declare trusted systems"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
-#: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #, elixir-autogen, elixir-format
 msgid "Entities"
 msgstr ""
@@ -7184,6 +7141,7 @@ msgid_plural "%{count} works"
 msgstr[0] ""
 msgstr[1] ""
 
+#: lib/tejente_web/components/onboarding.ex
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "Address"
@@ -7330,6 +7288,9 @@ msgstr ""
 msgid "Kind"
 msgstr ""
 
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "Loading…"
@@ -7596,7 +7557,9 @@ msgid "Manage pointers"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
-#: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
@@ -8008,6 +7971,7 @@ msgid "%{who} asks for access (%{level})"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Access requests"
@@ -8085,11 +8049,13 @@ msgstr ""
 msgid "Waiting to be built"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{name} asks to propose in the area %{area}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{name} asks to read the area %{area}"
@@ -8107,56 +8073,67 @@ msgid_plural "And %{count} more."
 msgstr[0] ""
 msgstr[1] ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Broken pointer"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Change of pointer instructions"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Document to download"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Expired or about to expire"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Handoff from %{name}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Move"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Outdated skills"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Pointer not verified in time"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Pointer proposal"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Reply from %{name}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Skill %{name}: %{from} installed, %{to} approved"
@@ -8167,11 +8144,13 @@ msgstr ""
 msgid "Today: everything that waits for your agents"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Unanswered question"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Unanswered questions"
@@ -8182,11 +8161,13 @@ msgstr ""
 msgid "What waits for you and your agents. Nothing is decided from here."
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Work assigned"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Works"
@@ -8202,11 +8183,13 @@ msgstr ""
 msgid "Your agent closes it with %{call}."
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "lapses %{date}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "since %{date}"
@@ -8220,11 +8203,6 @@ msgstr ""
 #: lib/tejente_web/components/layouts.ex
 #, elixir-autogen, elixir-format
 msgid "Commit"
-msgstr ""
-
-#: lib/tejente_web/live/password_reset_live.ex
-#, elixir-autogen, elixir-format
-msgid "Only whoever administers the instance can reset this person's password: the account has a role on the instance."
 msgstr ""
 
 #: lib/tejente_web/work_view.ex
@@ -8252,6 +8230,7 @@ msgstr ""
 msgid "lease"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Change of workflow"
@@ -8267,12 +8246,14 @@ msgstr ""
 msgid "View workflows"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Workflow proposal"
 msgstr ""
 
 #: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Workflows"
@@ -8298,11 +8279,13 @@ msgstr ""
 msgid "for %{role}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{n} h"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{n} min"
@@ -8338,8 +8321,9 @@ msgstr ""
 msgid "Case started"
 msgstr ""
 
-#: lib/tejente_web/live/ask_live.ex
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/live/cases_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Cases"
@@ -8360,6 +8344,7 @@ msgstr ""
 msgid "In which phase each case stands and who it waits for. Nothing is changed from here."
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Late work"
@@ -8440,6 +8425,7 @@ msgstr ""
 msgid "Something attached"
 msgstr ""
 
+#: lib/tejente_web/diagrams/case_sheet.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "Waits for %{who}"
@@ -8460,6 +8446,7 @@ msgstr ""
 msgid "cancelled"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "due %{date}"
@@ -8485,6 +8472,7 @@ msgstr ""
 msgid "late"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "nobody yet"
@@ -8495,6 +8483,7 @@ msgstr ""
 msgid "stalled"
 msgstr ""
 
+#: lib/tejente_web/diagrams/words.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "the case ends"
@@ -8506,18 +8495,22 @@ msgid "then %{phase}"
 msgstr ""
 
 #: lib/tejente_web/case_diagram.ex
+#: lib/tejente_web/diagrams/words.ex
 #, elixir-autogen, elixir-format
 msgctxt "branch answer"
 msgid "no"
 msgstr ""
 
 #: lib/tejente_web/case_diagram.ex
+#: lib/tejente_web/diagrams/words.ex
 #, elixir-autogen, elixir-format
 msgctxt "branch answer"
 msgid "yes"
 msgstr ""
 
 #: lib/tejente_web/case_diagram.ex
+#: lib/tejente_web/diagrams/case_sheet.ex
+#: lib/tejente_web/diagrams/workflow_sheet.ex
 #, elixir-autogen, elixir-format
 msgctxt "case diagram"
 msgid "End"
@@ -8538,17 +8531,3907 @@ msgstr ""
 msgid "Case resumed on phase %{phase}"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Case stopped without advancing"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Stalled case"
 msgstr ""
 
+#: lib/tejente_web/diagrams/pending_sheet.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Stuck cases"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} earlier visit not shown"
+msgid_plural "%{count} earlier visits not shown"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} month"
+msgid_plural "%{count} months"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} phase"
+msgid_plural "%{count} phases"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} week"
+msgid_plural "%{count} weeks"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} year"
+msgid_plural "%{count} years"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Approved by %{who}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Attachments"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Blocked: back to %{number}. %{phase}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Blocked: go to %{number}. %{phase}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Blocked: handoff to %{who}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Cancelled: %{reason}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Case of %{workflow}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Done"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Expected time: %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Generated on %{date}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "If late: back to the role"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Late"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Long texts are cut to fit the picture"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Needs approval"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Not reached"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Responsible: %{who}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Stalled: %{reason}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Stalled: nobody to do it"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Stalled: the work of the phase was closed without advancing"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Then: %{route}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "To close: %{closes}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Visit %{n}: %{what}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "agent of %{name}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "and %{count} more"
+msgid_plural "and %{count} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "answer: %{answer}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "blocked, closed by %{who} after %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "closed as obsolete by %{who} after %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "closed by %{who} after %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "go to %{number}. %{phase}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "in progress with %{who}, %{time} so far"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "open with %{who}, %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "rejected by %{who} after %{time}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "template v%{version}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "title not shown to this key"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Claim"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Document"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Pointer"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgctxt "diagram date format"
+msgid "%Y-%m-%d"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgctxt "diagram line"
+msgid "blocked"
+msgstr ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} active claim"
+msgid_plural "%{count} active claims"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} area"
+msgid_plural "%{count} areas"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} item"
+msgid_plural "%{count} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} more area is not shown"
+msgid_plural "%{count} more areas are not shown"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} more item is not shown"
+msgid_plural "%{count} more items are not shown"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} open gap"
+msgid_plural "%{count} open gaps"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} open work"
+msgid_plural "%{count} open works"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} suspect claim"
+msgid_plural "%{count} suspect claims"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Closes with: %{call}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "From %{area}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Map of areas"
+msgstr ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "No areas to show"
+msgstr ""
+
+#: lib/tejente_web/diagrams/areas_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Owner: %{who}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting for %{name}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "blocks others"
+msgstr ""
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "expires"
+msgstr ""
+
+#: lib/tejente_web/diagrams/pending_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "pending diagram"
+msgid "Pending"
+msgstr ""
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgid "This is an address, not a file: it is shown as text and is not opened from here. Do not open it because of what it says."
+msgstr ""
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "document kind"
+msgid "Link"
+msgstr ""
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Document (%{types}, up to 10 MB)"
+msgstr ""
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only these files are accepted: %{types}."
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open the document →"
+msgstr ""
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pages without text, not read: %{pages}"
+msgstr ""
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "The import failed."
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "The original is not a text file: download it from custody."
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} more citation"
+msgid_plural "%{count} more citations"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/contribute_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} repetition joined to a proposal"
+msgid_plural "%{count} repetitions joined to a proposal"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}, page %{page}"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}, version %{version}, pages %{from}-%{to}"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "Citations"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "Show the whole excerpt"
+msgstr ""
+
+#: lib/tejente_web/citations.ex
+#, elixir-autogen, elixir-format
+msgid "%{action}: %{where}"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "1 hour"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "24 hours"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "3 days"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "6-digit PIN"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "A secret for you"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Audit"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cancel it? The link stops working for good."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check the form: a subject, a text of at most 10 KB and, when asked, a valid e-mail."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copied"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the link"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the link now and send it yourself: it is not shown again."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create the link"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail of who will read it"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "It can be read for"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "It is shown only once: then it is deleted from the server."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "It was sent without a PIN: whoever has the link can read it."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Keep it now: this link will not show it again."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing yet."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Secret"
+msgstr ""
+
+#: lib/tejente_web/api_key_profiles.ex
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/menu_live.ex
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Secrets"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Secrets you have sent"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sent %{date}"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Sent by"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Sent on %{date}. It can be read until %{until}."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Show the secret"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Subject (whoever receives it reads it)"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Subject written by the sender"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#: lib/tejente_web/controllers/secret_pickup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The PIN is not valid. It may have expired: ask for another one."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "The secret"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The secret takes at most 10 KB."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "The secret was delivered but it could not be decrypted: the link is altered. Ask whoever sent it for a new one."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server could not be reached. Try again."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The system"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This address is incomplete. Copy the whole link you were given."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This browser cannot decrypt here: open the link with https in an up-to-date browser."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "This browser cannot encrypt here: use https and an up-to-date browser. Nothing has been sent."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#: lib/tejente_web/controllers/secret_pickup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This installation cannot send e-mail now, so there is no PIN."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "This installation does not send e-mail: there is no PIN, and whoever has the link can read the secret."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#: lib/tejente_web/controllers/secret_pickup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This link does not work. It may have been used, cancelled or have expired, or be incomplete."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This page needs JavaScript: the secret is decrypted in your browser."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "This screen needs JavaScript: the secret is encrypted in your browser."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This secret does not ask for a PIN."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Times are in UTC."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "To read it you need the PIN we send to the address the sender wrote."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#: lib/tejente_web/controllers/secret_pickup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Too many PINs have been asked for. Wait a while and try again."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_pickup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent a PIN to the address the sender wrote. It lasts 10 minutes."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whoever had the link"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write the secret and a subject."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "You have sent none yet."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "sent by %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "to %{email}"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "until %{date}"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret"
+msgid "Cancelled"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret"
+msgid "Collected"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret"
+msgid "Expired"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret"
+msgid "Pending"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Cancelled"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Collected"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Created"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Expired"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Link opened"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Wrong PIN"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "by an agent"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "by web"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The link could not be created. What you typed is still here: check the list below and try again."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This page has been open too long. Reload it and try again."
+msgstr ""
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "Ask for secrets and cancel them"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Ask somebody for a secret"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Asked %{date}"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Asked by"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Asked on %{date}. It can be pasted and read until %{until}."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check the form: a subject and, when asked, a valid e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the link now and give it to them yourself: it is not shown again."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create the paste link"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail of who will paste it"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mail of who will paste it (optional)"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "It can be pasted and read for"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "It can be sent only once with this link."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is shown only once and then deleted. Show it now?"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Keep it now: it is not shown again."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Paste it only if you know who asks and were expecting this request: they will be able to read what you paste."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read it"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Secrets you have asked for"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a password or a key that can be read once, or ask somebody for one."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a secret"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Send the secret"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Sent. Only who asked for it can read it, once. You can close this page."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Somebody asks you for a secret"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Subject written by the requester"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "Subject written by the requester's agent"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The link could not be created. Check the list below and try again."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "There is no PIN: whoever has the link can paste here, and your identity is not verified."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is nothing to read: it was read, cancelled or has expired."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This page needs JavaScript."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "This request was created by their agent, with a key of theirs."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This server cannot keep secrets now. Nothing has been stored."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "This server has no vault key: it cannot keep a requested secret."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "To send it you need the PIN we send to the address the requester wrote."
+msgstr ""
+
+#: lib/tejente_web/api_key_profiles.ex
+#, elixir-autogen, elixir-format
+msgid "View secrets sent and asked for"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent a PIN to the address the requester wrote. It lasts 10 minutes."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "What you ask for (whoever opens the link reads it)"
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/details.html.heex
+#, elixir-autogen, elixir-format
+msgid "What you paste goes to this server, which encrypts it to keep it: the server can read it. Only the requester can see it, once, signed in."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without e-mail there is no PIN: whoever has the link can paste, and who does is not verified."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write a subject."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Write or paste the secret first."
+msgstr ""
+
+#: lib/tejente_web/controllers/secret_paste_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Write the secret: text of at most 10 KB."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "You get a link to give them: they paste the secret and only you read it, once, here. The server encrypts it to keep it, so this server can read it."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "You have asked for none yet."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your browser encrypts what you send: the server cannot read it."
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "asked by %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "asked of %{email}"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "asked of %{email}, who pasted it is not verified"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "pasted by %{email}, verified with a PIN"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "who pasted it is not verified"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Asked for"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret audit"
+msgid "Pasted"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret request"
+msgid "Pasted"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret request"
+msgid "Read"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "secret request"
+msgid "Waiting"
+msgstr ""
+
+#: lib/tejente_web/live/secrets_live.ex
+#, elixir-autogen, elixir-format
+msgid "The secret of “%{subject}”"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} things to fix"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "%{url}, with a secure connection."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "%{url}, without a secure connection. Set TEJENTE_PUBLIC_URL to an https address and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "All set to start"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Artificial intelligence"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#: lib/tejente_web/live/system_check_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check again"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Check again."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Check the system"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Checking the system"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Checking…"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Connected and up to date."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Correct it on the server and check again. You will not lose anything."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create the first network"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Creates and manages networks. It does not enter them."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Database"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Document store"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Instance account"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is enabled when no error is left."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "It stores and returns encrypted files."
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Mail"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name its administrator"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "One thing to fix"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter answered in an unexpected way. You can continue and check again later."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter answers with your key."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter cannot be reached. Check that the server has access to the internet; you can continue."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter has a failure now. You can continue and check again later."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter is limiting the requests now. You can continue and check again later."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter rejects the key (OPENROUTER_API_KEY). Change it on the server and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter took too long to answer. You can continue and check again later."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Public address"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Step %{step} of %{total}"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "System checks"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente cannot read back what it saves."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente cannot remove files."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente cannot save files."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "The OpenRouter account has no credit. Add credit, or set another OPENROUTER_API_KEY and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "The system could not be checked"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "This installation uses local models: there is no external service to check."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "This takes a few seconds."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "We have tried what Tejente needs to work. A warning does not stop you."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "What Tejente reads back is not what it saved."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "onboarding step"
+msgid "Done"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "onboarding step"
+msgid "Now"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "onboarding step"
+msgid "Pending"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "system check"
+msgid "Checking"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "system check"
+msgid "Correct"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "system check"
+msgid "Error"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "system check"
+msgid "Warning"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Check %{variables} on the server and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter does not serve the model of TEJENTE_EMBEDDING_MODEL. Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter does not serve the model of TEJENTE_LLM_MODEL. Change it on the server and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "The embedding model does not give vectors of %{size} dimensions, the size of this installation (TEJENTE_EMBEDDING_DIMENSIONS). Put in TEJENTE_EMBEDDING_MODEL, in the server's configuration, a model of %{size} dimensions and restart Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/account_new_live.ex
+#, elixir-autogen, elixir-format
+msgid "This account cannot be a member of the network."
+msgstr ""
+
+#: lib/tejente_web/controllers/invitation_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This account has a role on the platform, so it cannot be a member of a network. You need two accounts: sign out and open this link again with a different one."
+msgstr ""
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "%{email} already has an account. Use another e-mail, or choose “Someone else” to invite it."
+msgstr ""
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "%{email} is an account with permissions on the whole instance: it cannot be a member of a network. Use another e-mail."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} now has someone to administer it"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "12 characters or more."
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "A network gathers what a team or a company knows. You can create more later."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Choose a password"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Create invitation"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Create the account and enter the network"
+msgstr ""
+
+#: lib/tejente_web/live/setup_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create your first network"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "I accept the %{terms} and the %{privacy}."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Installation finished"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "It comes from the name. The name can be changed later; the address cannot."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "It works once and expires in 7 days. It will not be shown again."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured: send this link to %{name} yourself."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Me, with another account"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Network name"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Someone else"
+msgstr ""
+
+#: lib/tejente_web/network_form.ex
+#, elixir-autogen, elixir-format
+msgid "That address is already taken. A deleted network keeps its address too. Choose another one."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The account %{email} was created, but it could not join the network. Choose “Someone else” and invite that address: then sign in with the password you chose."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The instance session will be closed and you will enter with the new account."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network already has an administrator or an invitation."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The network needs its own account, with an e-mail other than the instance one. So whoever manages the server does not see what is inside."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Their e-mail"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Their name"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "They receive an invitation and create their account."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_html.ex
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "We have e-mailed the invitation to %{email}."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Who administers the network"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Who will administer %{network}?"
+msgstr ""
+
+#: lib/tejente_web/network_form.ex
+#, elixir-autogen, elixir-format
+msgid "Write a name of up to %{count} characters."
+msgstr ""
+
+#: lib/tejente_web/account_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write a name of up to 60 characters, without “@”."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "Write a valid e-mail."
+msgstr ""
+
+#: lib/tejente_web/network_form.ex
+#, elixir-autogen, elixir-format
+msgid "Write up to 63 lower case letters, numbers and hyphens, starting with a letter or a number."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/legal_texts_live.ex
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "You are not allowed to access this page."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "You create it now and enter the network."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your name"
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "Your part ends here. %{name} will see the network's first steps when they accept."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Your work e-mail"
+msgstr ""
+
+#: lib/tejente_web/account_fields.ex
+#, elixir-autogen, elixir-format
+msgid "The password needs between 12 and 72 characters; accented letters and emoji count as more than one."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Already a member of the network."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Already has a pending invitation."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "At most %{count} e-mails at a time. Nobody has been invited."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy link"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy link for %{email}"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy them now: they will not be shown again. They work once and expire in 7 days."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "E-mails, one per line"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "First steps in the network"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "I will do it later"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invitations sent"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite and continue"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite the first people. They will be able to read and contribute in the internal areas, and you can change their permissions whenever you want."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invite your team"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Inviting…"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is not a valid e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured, so each person needs you to pass theirs."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send these links"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sending the invitations"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sending…"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sent by e-mail"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Some e-mails could not be sent. Pass those links yourself."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "The text is too long. Nobody has been invited."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Up to %{count} at a time."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write at least one e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "You are in. Who else?"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "network onboarding step"
+msgid "Connect your agent"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "network onboarding step"
+msgid "Invite your team"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent each person their link by e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name}'s agent"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Acts for"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Choose another assistant"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claude and ChatGPT connect with your e-mail, and this installation does not have it set up yet."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claude and ChatGPT connect with your e-mail, and this network does not have it turned on."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connected. %{agent} has just entered %{network}."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connecting…"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy it now: it will not be shown again."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the first request"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy what to paste"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create another key"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create key and connect"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enter the network"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "From here on you will work from the assistant you already use."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "From now on you can manage the network by talking to it."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Help me create the first areas of our network."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "In %{count} day"
+msgid_plural "In %{count} days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Key created for %{name}."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listening. Waiting for %{name}…"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name of your agent"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "No key to keep: you add an address and sign in with your e-mail, and there you choose what it will be able to do."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open %{client} and ask it: “Who am I in Tejente?”. If it was already open, close it and open it again."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read only"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Show the address and wait"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key is not shown again."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "The ones you chose"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "This is how you will see it in the network. You can change it."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "To start, ask it this"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "We will create its first key, a full one: it will be able to do in this network the same as you. It expires in 90 days."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write a name for your agent, of at most 80 characters."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your agent is in"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your assistant"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Yours"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "your assistant"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "“%{name}” could not be revoked: revoke it on the Connect screen."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "“%{name}” will be revoked if it has never been used."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Until you disconnect it"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Check that the disk is not full and that Tejente may write in the document folder (TEJENTE_VAULT_DIR, if you set it yourself). The log has the detail:"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connected. %{agent} can now enter %{network}."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente cannot use the database. See how its services are on the server; if you run it without the tejente command, check DATABASE_URL:"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "The database is not up to date. Restart Tejente, which updates it; if it stays so, check DATABASE_URL:"
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your agent is connected"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} in Today"
+msgid_plural "%{count} in Today"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} item waits in Decide"
+msgid_plural "%{count} items wait in Decide"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add knowledge without an agent"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Areas · Members · Roles · Agents · Costs"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Ask what the network knows"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cases of the workflows"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Documents of the network"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Escalates in less than a day"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Every claim, with filters"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Go to the menu"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Hello, %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Live data the network points to"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Menu"
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name, language and limits"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "People, companies and things"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Proposals waiting for your decision"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Secrets kept in custody"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Skills to install in your agent"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "What the agents did"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "What the network knows"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "What waits for you today"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works and their state"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your day"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Administrator invited: %{email}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Has an administrator"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invitation withdrawn."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured: pass the link to %{email} yourself."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name the administrator of %{network}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "No administrator"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "That invitation can no longer be withdrawn."
+msgstr ""
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "That name is already used in this network. Write another one."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail to %{email} could not be sent. In network management, withdraw the invitation and make another."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The e-mail to %{email} could not be sent. Withdraw the invitation and make another."
+msgstr ""
+
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "The invitation could not be created."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "They get an invitation, also when the e-mail already has an account: nobody is added without accepting."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Withdraw the invitation"
+msgstr ""
+
+#: lib/tejente_web/live/password_reset_live.ex
+#, elixir-autogen, elixir-format
+msgid "You cannot reset this password: the account has a role on the instance. Its owner recovers it by e-mail, with “Forgot it?” on the sign-in page."
+msgstr ""
+
+#: lib/tejente_web/live/password_reset_live.ex
+#, elixir-autogen, elixir-format
+msgid "You cannot reset this password: they are also in other networks. They recover it by e-mail, with “Forgot it?” on the sign-in page; without mail configured, it has to be configured first."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "A test mail was sent to %{email}. Look at its inbox: that the provider accepted it does not mean it arrived."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Change the e-mail"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Code"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Confirm your e-mail"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "If no code arrives, correct the mail on the server, or remove its configuration and restart Tejente; nothing is lost:"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Mail does not work: the test mail was not accepted, so invitations and codes will not arrive. Check %{variables} on the server and restart Tejente:"
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Send a code to your e-mail first."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The code could not be sent to %{email}."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/setup/administrator.ex
+#, elixir-autogen, elixir-format
+msgid "The code is not valid. It may have expired or been used: send another one."
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_controller.ex
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Too many codes have been asked for this e-mail or from this address. Wait an hour."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent a six-digit code to %{email}. It works once, for 10 minutes."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "We send it a code, to check that you read it: it is what recovers the password."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Without mail the e-mail is not confirmed, and it is what recovers the password: check it."
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "Not configured. Invitations are copied by hand. Claude and ChatGPT need it to connect. To configure it, set %{resend} (with Resend) or %{smtp} (with your own SMTP server) before restarting Tejente:"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "With Resend"
+msgstr ""
+
+#: lib/tejente_web/setup/check_report.ex
+#, elixir-autogen, elixir-format
+msgid "With your own SMTP server"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "API key"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cannot connect. Check TEJENTE_SMTP_HOST and TEJENTE_SMTP_PORT, and that the server lets this machine out."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cannot connect. Check that the server can reach api.resend.com."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change it"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change provider, to Resend"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change provider, to SMTP"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Commands on the server"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Configured"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy: %{what}"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create, suspend, export and delete networks"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Current configuration"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Event delivery"
+msgstr ""
+
+#: lib/tejente_web/controllers/setup_html.ex
+#, elixir-autogen, elixir-format
+msgid "Go to the instance menu"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Good morning, %{name}"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Instance administration"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It failed for another reason. Read the log of the server: sudo tejente logs app"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is sent to the address of your account, %{email}."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It was accepted by the server; look at your inbox."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail is not configured."
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/live/instance_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mail of the instance: state and test mail"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Networks may send their own mail. What they have configured is not seen from here."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not configured"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not set"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Other"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Outboxes, lag and failed events"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Port"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Provider"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove it"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Resend did not answer in time. Try again later."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run them on the server of Tejente. A password or a key is asked without showing it."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a test e-mail"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Sender"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Server"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Server log (development)"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Set it with Resend"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Set it with your own SMTP server"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Test"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The connection could not be encrypted. Check TEJENTE_SMTP_TLS, the port and that the certificate is valid for the name of the server."
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "The instance"
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key was refused. Check RESEND_API_KEY and that the domain of TEJENTE_MAIL_FROM is verified in Resend."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail of the instance. It is changed on the server, not here."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The sender or your address was refused. Check TEJENTE_MAIL_FROM."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server did not answer in time. Check TEJENTE_SMTP_HOST and TEJENTE_SMTP_PORT."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The user or the password was refused. Check TEJENTE_SMTP_USERNAME and TEJENTE_SMTP_PASSWORD."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no mail to test until it is configured on the server."
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "This account is not a member of any network: it does not read their claims or decide in them. Use your member account for that."
+msgstr ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Too many tests: at most 5 an hour. Wait %{count} minute."
+msgid_plural "Too many tests: at most 5 an hour. Wait %{count} minutes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_mail_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "User"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "What each network spends this month and its budget"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/live/instance_settings_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "instance menu"
+msgid "Settings"
+msgstr ""
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Instance menu"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Operations"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Run them one at a time: config set asks for the value, and a command pasted meanwhile would be stored as that value."
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} failed"
+msgid_plural "%{count} failed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} in use"
+msgid_plural "%{count} in use"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} network without an administrator"
+msgid_plural "%{count} networks without an administrator"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} suspended"
+msgid_plural "%{count} suspended"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{first} and %{last}"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} at %{share} of its budget"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} at %{share} of its budget and %{more} more"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} over its budget"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{network} over its budget and %{more} more"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{ok} of %{total} in order"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "All in order."
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Database, storage, mail and AI, whenever you want"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Events"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Run the check"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "State of the instance"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/instance_menu_live.ex
+#: lib/tejente_web/live/system_check_live.ex
+#, elixir-autogen, elixir-format
+msgid "System check"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is %{count} notice: %{notices}."
+msgid_plural "There are %{count} notices: %{notices}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "a budget nearly spent"
+msgid_plural "%{count} budgets nearly spent"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "a network over its budget"
+msgid_plural "%{count} networks over their budget"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "a network without an administrator"
+msgid_plural "%{count} networks without an administrator"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "all have an administrator"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "all within budget"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "an event that was not delivered"
+msgid_plural "%{count} events that were not delivered"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "configured"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "not configured"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "on time"
+msgstr ""
+
+#: lib/tejente_web/live/instance_menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} needs attention"
+msgid_plural "%{count} need attention"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "465, 587 or 2525."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Cannot connect. Check the server and the port."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Encryption"
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "General"
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "It failed for another reason."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its own mail failed on %{day}. %{reason}"
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Messages go out by the mail of the instance."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing has been saved. %{reason}"
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Only the ports 465, 587 and 2525 can be used."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop using it"
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Stored. Leave it empty to keep it."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "TLS from the start"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Test and save"
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "That server is not on the public internet, so it cannot be used."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The connection could not be encrypted. Check the encryption, the port and that the certificate is valid for the name of the server."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The key was refused. Check it and that the sender's domain is verified in Resend."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail of this network"
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail that invitations, notices and PINs of this network go out with."
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail the network sends with"
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The port is not valid."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The sender is not valid: address@domain or Name <address@domain>."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The sender or your address was refused."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server accepted the test mail: saved. Look at your inbox."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The server did not answer in time."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The server is not valid: only its name, with no scheme or port."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The stored password or key cannot be read any more: write it again."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The test is sent to the address of your account, %{email}."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The user and the password go together: write both or neither."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "The user or the password was refused."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no mail of the instance: nothing is being sent."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This network has no mail"
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This network uses its own mail"
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This network uses the mail of the instance"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Too many tests: at most 10 an hour in a network. Wait %{count} minute."
+msgid_plural "Too many tests: at most 10 an hour in a network. Wait %{count} minutes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whoever runs the mail server can read what goes through it."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without mail, an invitation shows its link to be passed on by hand."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Write the API key."
+msgstr ""
+
+#: lib/tejente_web/network_mail_form.ex
+#, elixir-autogen, elixir-format
+msgid "Write the password: it is asked again when the server, the port or the user changes."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_mail_live.ex
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "← Settings"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "network menu"
+msgid "Settings"
+msgstr ""
+
+#: lib/tejente_web/controllers/login_code_html.ex
+#: lib/tejente_web/controllers/password_recovery_html.ex
+#, elixir-autogen, elixir-format
+msgid "If you do not receive it, ask who administers your network."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This installation has no mail of its own: people who belong to several networks will not be able to recover their password by e-mail."
+msgstr ""
+
+#: lib/tejente_web/live/network_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "This server does not admit OAuth for this network: to connect Claude or ChatGPT it has to be listed in TEJENTE_OAUTH_NETWORKS on the server."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Claude and ChatGPT connect with your e-mail, and you belong to several networks: that needs the mail of the installation, which is not set up."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid by the instance"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid with its own key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid with its own key (required)"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Before saving, the key is tested with a minimal call to each model."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "If the key stops working or runs out of credit, the AI of the network stops: the instance does not pay in its place."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "If you stop using the key, the instance pays again."
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "It is a management key, which cannot use models. Create a normal API key in OpenRouter."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is stored encrypted and is not shown again."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Key ending in %{last4}, saved on %{date}."
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Key missing"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "New OpenRouter key"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter accepted the key: saved. The next AI calls are paid with it."
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter does not answer now. Try again later."
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter is limiting the requests now. Try again later."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter key"
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter refuses to use the key: it may have reached its spending limit or lack permission."
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "OpenRouter rejects the key. Check that it is whole and has not been deleted."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Require its own AI key"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Set the key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Setup pending: its own OpenRouter key is missing"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop requiring its own AI key"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Testing…"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "That is not an OpenRouter key. Copy it whole, with no spaces inside."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The AI of the network is stopped until it is fixed."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The AI of “%{network}” stops working until its administrators add their own OpenRouter key. Continue?"
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "The OpenRouter key its AI is paid with"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The OpenRouter key of the network does not work, so its AI is stopped."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The OpenRouter key that pays searching, writing and importing in this network. With its own, the network manages its AI spending."
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "The account or the key has no credit left in OpenRouter."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The administrator of the instance asks this network to have its own key: without it, its AI does not work."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The instance will pay the AI of “%{network}”. Continue?"
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "The key cannot use the %{model} of this installation. Check the privacy settings and the allowed models of your OpenRouter account."
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key does not work"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key is deleted and the instance pays the AI again. Remove it?"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key of this network"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The network is not fully set up: it needs its own OpenRouter key, and until it has one its AI does not work."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network may use the OpenRouter key of the instance again."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network must now have its own OpenRouter key."
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "This installation does not use OpenRouter, so a key has no use here."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "To limit the spending, set a limit on the key in OpenRouter:"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without a key of its own the AI of this network stops working. Remove it?"
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "answer checking model"
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "language model"
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "model"
+msgstr ""
+
+#: lib/tejente_web/network_ai_key.ex
+#, elixir-autogen, elixir-format
+msgid "search model"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "setup pending: the key of the network is missing"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the instance pays the AI of this network"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the key of the network does not work"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the network pays its AI with its own key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_ai_costs_live.ex
+#: lib/tejente_web/live/admin_hub/costs_tab.ex
+#, elixir-autogen, elixir-format
+msgid "%{own} with the network's key · %{instance} with the instance's"
+msgstr ""
+
+#: lib/tejente_web/live/admin_ai_costs_live.ex
+#, elixir-autogen, elixir-format
+msgid "+ %{own} with its own key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_ai_costs_live.ex
+#, elixir-autogen, elixir-format
+msgid "Apart, %{own} paid by networks with their own key"
+msgstr ""
+
+#: lib/tejente_web/costs.ex
+#, elixir-autogen, elixir-format
+msgid "Settings · test of the network's key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/costs_tab.ex
+#, elixir-autogen, elixir-format
+msgid "The budget counts only what the instance pays."
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/costs_tab.ex
+#, elixir-autogen, elixir-format
+msgid "paid by the instance"
+msgstr ""
+
+#: lib/tejente_web/live/admin_hub/costs_tab.ex
+#, elixir-autogen, elixir-format
+msgid "paid by the network"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "General, e-mail and AI of the network"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stop using the key"
+msgstr ""
+
+#: lib/tejente_web/live/admin_ai_costs_live.ex
+#, elixir-autogen, elixir-format
+msgid "per call, whoever pays it"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{reason} Nothing has been created."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "A network gathers what a team or a company knows. You administer it."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add credit in %{link}. A few dollars are enough to try."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Administers %{network}."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "An OpenRouter key with credit: you pay the AI of your network. The fourth step explains how to create one."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "An e-mail you can open now."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Anybody will be able to create an account and a network here. Open it?"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Close registration"
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Confirm your e-mail and create your account"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Connect the AI of your network"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create a key in %{link} and set a spending limit on it."
+msgstr ""
+
+#: lib/tejente_web/live/networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create a network of your own"
+msgstr ""
+
+#: lib/tejente_web/controllers/user_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create account and network"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create an account in %{link}."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create the account"
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Create your account"
+msgstr ""
+
+#: lib/tejente_web/controllers/user_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create your account and a network of your own, installing nothing."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create your network"
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Create your network in Tejente"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Do you have an account?"
+msgstr ""
+
+#: lib/tejente_web/controllers/user_html.ex
+#, elixir-autogen, elixir-format
+msgid "Do you want to try Tejente?"
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Have at hand"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "If you leave now, signing in brings you back to this step."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Invitations a day of each network"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be created. Nothing has been saved: try again."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is saved only if the server accepts it."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is stored encrypted and is not shown again. You can change it in Settings > AI."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Limits"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Limits saved."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Maximum of networks"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Networks created this way: %{count} of %{max}."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not now"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open registration"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Paste it here: we test it before creating the network."
+msgstr ""
+
+#: lib/tejente_web/live/instance_settings_live.ex
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Registration"
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Registration is closed on this instance."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Registration is closed."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Registration is open."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Save the limits"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Should your network send with your own mail?"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Sign in with your e-mail and your password."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente uses OpenRouter to search and to read documents. The spending goes to your account, not to ours."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Test the key and create the network"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The instance has no mail, so it cannot check the address of whoever registers."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The invitations of a day are a number from 0 to 1,000."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "The mail of your network"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The maximum of networks is a number from 1 to 10,000."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_controller.ex
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no room for more networks now. Try again another day."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "This account cannot have a network of its own."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "To open it:"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Too many tests: at most 10 an hour. Wait %{count} minute."
+msgid_plural "Too many tests: at most 10 an hour. Wait %{count} minutes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "We are sending a six-digit code to %{email}. It works once, for 10 minutes."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "We send it a code, to check that it is yours."
+msgstr ""
+
+#: lib/tejente_web/live/instance_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whether anybody can create an account and a network"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whether anybody can create an account and a network of their own on this instance. They pay the AI with their own OpenRouter key."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "You already have a network of your own."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "You will be its administrator. It takes a few minutes and you install nothing."
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "Your account"
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Your e-mail"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_mail_live.ex
+#, elixir-autogen, elixir-format
+msgid "Your network is created. The invitations to your team will carry your sender. If you leave it for later, they go out by the mail of this instance."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "closed for now: something it needs is missing"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "closed: accounts come from invitations"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "created by registration"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "open: anybody can create an account and a network"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "The AI key"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "The mail (optional)"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "Your account"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "Your e-mail"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgctxt "sign-up step"
+msgid "Your network"
+msgstr ""
+
+#: lib/tejente_web/live/network_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{used} of %{limit} MB"
+msgstr ""
+
+#: lib/tejente_web/live/network_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Files"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "MB of files of each network"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The storage is a number of MB from 1 to 1,000,000."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Change its end…"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Date saved."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Day it is deleted"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Days each new network lasts (0: it does not end)"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "End of %{network}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Give it an end…"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is deleted on %{day}"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove its end"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Save the date"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "That day it is deleted, with the account that created it if it is in no other network. It cannot be undone. Its administrators are told 7 days and 1 day before."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The date must be after today and within ten years."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The days are a number from 0 to 3,650."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "The network lasts %{count} day. Then it is deleted with everything in it, and your account too. We e-mail you before."
+msgid_plural "The network lasts %{count} days. Then it is deleted with everything in it, and your account too. We e-mail you before."
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "The network no longer has an end."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Then it is deleted, with the account that created it. Its administrators are told 7 days and 1 day before. It does not change the networks that already exist: put their date in Networks."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "They apply only to the networks created this way, also to those that already exist, except the days."
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "This network will be deleted on %{day}, with everything in it. It cannot be undone. If you need more time, ask whoever runs this Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its administrators could not be told: it is not deleted until they are"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Contact of the operator (e-mail or https://)"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Hide the preview"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "It has characters that cannot be kept."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is an e-mail or an address that starts with https://."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is longer than %{max} characters."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is required."
+msgstr ""
+
+#: lib/tejente_web/live/instance_settings_live.ex
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Legal texts"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Name of the operator"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing changed: publication %{number} already says this, so no new one was made."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing is published yet: the public pages show the default text of Tejente."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing was published. Check the marked fields."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Preview"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Privacy policy (English)"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Privacy policy (Spanish, optional)"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publication %{number}"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publication %{number} is published."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publication %{number} · %{date} · %{author}"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publish"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Publish the legal texts"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Put the default text back"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Read"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Somebody else published publication %{number} while you were writing. Nothing was published and your text is kept. Read theirs in the history; publishing again replaces it."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms of use (English)"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms of use (Spanish, optional)"
+msgstr ""
+
+#: lib/tejente_web/live/instance_settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms of use and privacy policy"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The legal texts are not published: publish them in Settings > Legal texts."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "The terms of use and the privacy policy of this instance. Every publication is kept; the last one is in force."
+msgstr ""
+
+#: lib/tejente_web/controllers/legal_html.ex
+#, elixir-autogen, elixir-format
+msgid "This is the default text of Tejente: whoever runs this server has not published its own."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "In a text, %{operator} and %{contact} are replaced with these two. A text takes headings, lists, bold and links. %{contact} does not work on its own as the address of a link: it is shown as text."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without a Spanish text, readers in Spanish see the English one. «Put the default text back» fills the English fields and empties the Spanish ones."
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "! Your account has not accepted the %{terms} and the %{privacy} in force."
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "Accept"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Acceptances of publication %{number}"
+msgstr ""
+
+#: lib/tejente_web/controllers/legal_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Accepted."
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Accounts that accepted it"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "Accounts that have not"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "Terms and privacy"
+msgstr ""
+
+#: lib/tejente_web/live/legal_texts_live.ex
+#, elixir-autogen, elixir-format
+msgid "The accounts of the instance are not counted: nobody asks them. No names or e-mails are shown."
+msgstr ""
+
+#: lib/tejente_web/account_fields.ex
+#, elixir-autogen, elixir-format
+msgid "The terms of use and the privacy policy changed while you were filling this in. Read them again and accept them."
+msgstr ""
+
+#: lib/tejente_web/controllers/legal_controller.ex
+#, elixir-autogen, elixir-format
+msgid "The terms of use and the privacy policy changed. Read them again and accept them."
+msgstr ""
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "You accepted publication %{number} of the terms of use and the privacy policy on %{date}."
+msgstr ""
+
+#: lib/tejente_web/live/settings_live.ex
+#, elixir-autogen, elixir-format
+msgid "You accepted the default text of the terms of use and the privacy policy on %{date}."
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Done: you will get no more of these e-mails."
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the e-mails about the workflow \"%{name}\"?"
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the e-mails of this workflow subscription?"
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Stop these e-mails"
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This link does not work. It may have been used already or be incomplete."
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Yes, stop them"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "How to do it"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The sudo tejente commands only exist with the install script. If you installed Tejente another way, change the variable in your .env file or in your panel and deploy again."
 msgstr ""

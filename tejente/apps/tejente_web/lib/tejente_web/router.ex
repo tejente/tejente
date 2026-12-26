@@ -54,8 +54,21 @@ defmodule TejenteWeb.Router do
     get "/log-in", UserSessionController, :new
     post "/log-in", UserSessionController, :create
     delete "/log-out", UserSessionController, :delete
+    # OR7: the first two steps of open registration, while the instance has it open
+    get "/sign-up", SignUpController, :new
+    post "/sign-up", SignUpController, :create
+    get "/sign-up/code", SignUpController, :resume
+    post "/sign-up/code", SignUpController, :code
+    # ON1: the language selector of the sign-in and the onboarding
+    post "/language", LanguageController, :update
+    # ON15, ON18: the first administrator; a plain request, since it may sign another account in
+    post "/setup/administrator", SetupController, :create
+    get "/setup/administrator/code", SetupController, :resume
+    post "/setup/administrator/code", SetupController, :code
     get "/legal/terms", LegalController, :terms
     get "/legal/privacy", LegalController, :privacy
+    # LT16: the button of the notice
+    post "/legal/accept", LegalController, :accept
     get "/change-password", PasswordChangeController, :new
     post "/change-password", PasswordChangeController, :create
 
@@ -83,13 +96,21 @@ defmodule TejenteWeb.Router do
       ] do
       live "/settings", SettingsLive
       live "/networks", NetworksLive
+      # OR8, OR9: the rest of it, for the account just created
+      live "/sign-up/network", SignUpLive
+      live "/sign-up/mail/:network", SignUpMailLive
     end
 
     live_session :network,
       on_mount: [{TejenteWeb.NetScope, :network}, {TejenteWeb.Locale, :default}] do
-      live "/n/:network", InboxLive
+      live "/n/:network", MenuLive
+      live "/n/:network/decide", InboxLive
+      # ON19: the onboarding of a network; who it is not for goes back to the network
+      live "/n/:network/welcome", WelcomeLive
+      live "/n/:network/welcome/agent", WelcomeAgentLive
       live "/n/:network/today", TodayLive
       live "/n/:network/explore", AskLive
+      live "/n/:network/secrets", SecretsLive
       live "/n/:network/activity", ActivityLive
       live "/n/:network/connect", ConnectLive
       live "/n/:network/claims", ClaimsLive
@@ -123,7 +144,10 @@ defmodule TejenteWeb.Router do
       live "/n/:network/admin/areas/:area", AreaLive, :edit
       live "/n/:network/admin/members/:actor", MemberLive
       live "/n/:network/roles/:slug", RoleLive
+      live "/n/:network/settings", NetworkConfigLive
       live "/n/:network/settings/network", NetworkSettingsLive
+      live "/n/:network/settings/email", NetworkMailLive
+      live "/n/:network/settings/ai", NetworkAiKeyLive
       live "/n/:network/members/new-account", AccountNewLive
       live "/n/:network/members/:actor/reset", PasswordResetLive
     end
@@ -131,21 +155,80 @@ defmodule TejenteWeb.Router do
     get "/invitations/:token", InvitationController, :show
     post "/invitations/:token/accept", InvitationController, :accept
 
+    # ON3: the onboarding of the instance, only for who may create networks
+    live_session :setup,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.network.create"}},
+        {TejenteWeb.Locale, :default}
+      ] do
+      live "/setup", SetupLive
+    end
+
+    # WB20: the grid menu of the platform accounts, for who may use any of its tiles
+    live_session :instance_menu,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_any_permission, TejenteWeb.InstanceScope.menu_permissions()}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin", InstanceMenuLive
+    end
+
+    # WB23: the system check after the onboarding, for who may run it there
+    live_session :instance_system,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.network.create"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/system", SystemCheckLive
+    end
+
+    # ML4: the settings of the instance; its mail is changed on the server
+    live_session :instance_settings,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "ops.mail.read"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/settings", InstanceSettingsLive
+      live "/admin/settings/email", InstanceMailLive
+    end
+
+    # OR1: whether strangers may register
+    live_session :instance_registration,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "networks.registration.manage"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/settings/registration", RegistrationLive
+    end
+
+    # LT4: the terms and the privacy policy the instance publishes
+    live_session :instance_legal,
+      on_mount: [
+        {TejenteWeb.Auth, {:require_permission, "accounts.legal_texts.manage"}},
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
+      ] do
+      live "/admin/settings/legal", LegalTextsLive
+    end
+
     live_session :admin,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "networks.network.list"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/admin/networks", AdminNetworksLive
-      live "/admin/networks/:network/members", AdminMembersLive
-      live "/admin/networks/:network/accounts/new", AccountNewLive
-      live "/admin/networks/:network/members/:actor/reset", PasswordResetLive
     end
 
     live_session :instance_costs,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "knowledge.ai_cost.read"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/admin/ai-costs", AdminAiCostsLive
     end
@@ -156,7 +239,8 @@ defmodule TejenteWeb.Router do
     live_session :ops,
       on_mount: [
         {TejenteWeb.Auth, {:require_permission, "ops.outbox.manage"}},
-        {TejenteWeb.Locale, :default}
+        {TejenteWeb.Locale, :default},
+        {TejenteWeb.InstanceScope, :header}
       ] do
       live "/outbox", OutboxLive
     end
@@ -210,6 +294,39 @@ defmodule TejenteWeb.Router do
     post "/authorize/email", AuthorizeController, :email
     post "/authorize/pin", AuthorizeController, :pin
     post "/authorize/consent", AuthorizeController, :consent
+  end
+
+  # One-time secrets (ADR-103): the public pickup. No sign-in: the link is the way in.
+  pipeline :secret_pickup do
+    plug :accepts, ["html", "json"]
+    plug :fetch_session
+    plug TejenteWeb.Locale
+    plug :protect_from_forgery
+    plug TejenteWeb.SecretHeaders
+  end
+
+  scope "/s", TejenteWeb do
+    pipe_through :secret_pickup
+
+    get "/", SecretPickupController, :show
+    post "/open", SecretPickupController, :open
+    post "/pin", SecretPickupController, :pin
+    post "/reveal", SecretPickupController, :reveal
+
+    # Requested secrets (ADR-104): the public paste page. The link is the way in here too, and it reads nothing.
+    get "/paste", SecretPasteController, :show
+    post "/paste/open", SecretPasteController, :open
+    post "/paste/pin", SecretPasteController, :pin
+    post "/paste/submit", SecretPasteController, :submit
+  end
+
+  # The link of a workflow mail (ADR-125): public, and protected as the pages above. The GET ends nothing.
+  scope "/unsubscribe", TejenteWeb do
+    pipe_through :secret_pickup
+
+    get "/", UnsubscribeController, :show
+    post "/open", UnsubscribeController, :open
+    post "/confirm", UnsubscribeController, :confirm
   end
 
   # MCP (ADR-024, ADR-031): one endpoint per network, served by phantom_mcp.

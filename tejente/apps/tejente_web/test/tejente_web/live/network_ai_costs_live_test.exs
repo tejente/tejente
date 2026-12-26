@@ -125,4 +125,30 @@ defmodule TejenteWeb.NetworkAiCostsLiveTest do
 
     assert has_element?(view, ~s([data-network]), "mcp-ana")
   end
+
+  test "AIK5 it splits what each key paid, and the budget counts only the instance's", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, "/n/estudio/admin?tab=costs")
+    refute has_element?(view, "#costs-by-payer")
+    before = view |> element(".cj-budget-line") |> render()
+
+    :ok =
+      EctoAiUsageLog.record(
+        Scope.new("estudio"),
+        entry(%{
+          at: DateTime.add(ReportClock.utc_now(), -1, :hour),
+          cost: Decimal.new("50.0"),
+          key_source: "network"
+        })
+      )
+
+    {:ok, view, html} = live(conn, "/n/estudio/admin?tab=costs")
+    # 12.30 + 0.30 + 5.00 of the instance and 50.00 of the network
+    assert html =~ "67,60"
+    assert has_element?(view, "#costs-by-payer", "50,00")
+    assert has_element?(view, "#costs-by-payer", "17,60")
+    assert html =~ "pagada por la red"
+    assert view |> element(".cj-budget-line") |> render() == before
+  end
 end

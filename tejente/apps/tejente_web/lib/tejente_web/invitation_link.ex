@@ -7,14 +7,19 @@ defmodule TejenteWeb.InvitationLink do
   alias TejenteWeb.Mail
   alias TejenteWeb.Mail.InvitationMail
 
-  @type sent :: %{email: String.t(), link: String.t(), mail: :sent | :unavailable | :failed}
+  @type sent :: %{
+          email: String.t(),
+          link: String.t() | nil,
+          mail: :sent | :unavailable | :failed
+        }
 
   @spec deliver(map(), String.t(), String.t()) :: sent()
   def deliver(invitation, token, network_name) do
     link = url(token)
 
     mail =
-      case Mail.deliver(
+      case Mail.deliver_for(
+             invitation.network_id,
              InvitationMail.build(%{
                email: invitation.email,
                network_name: network_name,
@@ -31,6 +36,18 @@ defmodule TejenteWeb.InvitationLink do
       end
 
     %{email: invitation.email, link: link, mail: mail}
+  end
+
+  @doc """
+  AUTH22: as `deliver/3`, for whoever invites as the instance: the link comes back only when no mail is
+  configured. With mail, a failure says so and the link stays nowhere.
+  """
+  @spec deliver_as_instance(map(), String.t(), String.t()) :: sent()
+  def deliver_as_instance(invitation, token, network_name) do
+    case deliver(invitation, token, network_name) do
+      %{mail: :unavailable} = sent -> sent
+      sent -> %{sent | link: nil}
+    end
   end
 
   @doc "The public link of an invitation token."

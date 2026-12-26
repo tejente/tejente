@@ -34,8 +34,8 @@ back to these defaults):
 - `dispatch_mode`: `inline` (default) makes the session that runs `start` the
   autonomous orchestrator of the whole chain; `goal` opens one Goal Mode
   session per sprint.
-- `on_doubt`: `brain-fra` (default) settles doubts with that skill; `block`
-  blocks the sprint.
+- `on_doubt`: `crux-engine` (default) or `brain-fra` settles doubts with that
+  skill; `block` blocks the sprint.
 - `preflight`: `allow_untracked` and untracked prefixes that only warn
   (`.claude/` by default).
 - `watchdog`: `enabled`, `interval_minutes` (15), `resume_paused_goal`,
@@ -63,6 +63,18 @@ back to these defaults):
 - Before the first commit, check that `git config --get core.hooksPath` prints
   `.githooks`; if not, run `git config core.hooksPath .githooks`. The hook runs
   the same commitlint as CI: fix the subject, never use `--no-verify`.
+- Before opening every PR, run commitlint locally on the PR title (the hook only
+  checks commit subjects, and CI checks the title: a title that fails there is
+  not fixed by editing it, only a new push or a new run re-reads it). The
+  description after the colon is all lowercase, so acronyms such as `MCP` or
+  `API` are written `mcp`, `api` (rule `subject-case`):
+
+  ```bash
+  printf '%s' "<the PR title>" \
+    | npx -y -p @commitlint/cli@21.3.0 -p @commitlint/config-conventional@21.3.0 commitlint
+  ```
+
+  Open the PR only when it prints no problems; paste that output as evidence.
 - When a product decision is unresolved, do not invent it: see "Doubts".
 - The preflight (`sprint_goals.py preflight`) is the source of truth about the
   working tree: it blocks the wrong branch, tracked changes and untracked files
@@ -98,15 +110,39 @@ it means "continue here".
 
 ## Doubts
 
-With `on_doubt: brain-fra`, run the `brain-fra` skill, choose the narrowest and
-most reversible option, record the doubt, the decision and why in the sprint
-file (and in an ADR if it changes behaviour), continue, and list every such
-decision in the final report.
+With `on_doubt` set to `crux-engine` or `brain-fra`, run that skill, choose the
+narrowest and most reversible option, record the doubt, the decision and why in
+the sprint file (and in an ADR if it changes behaviour), continue, and list
+every such decision in the final report.
+
+`crux-engine` is kept in `.claude/skills/crux-engine/`: an unmodified copy of
+version 1.0.2 of the skill library of the muse network. Update it from there; do
+not edit it here. This section is the explicit request by name that it needs.
+Run it once per doubt, within these limits:
+
+- Objective: settle this doubt within what the sprint states. Hard constraints:
+  the sprint, `tejente/docs/SPEC.md` and `tejente/docs/DECISIONS.md`.
+- At most 3 passes. Check the code, the spec and the tests before reasoning.
+- Never ask the user in the middle of a chain: where the skill would ask, take
+  the narrowest and most reversible option and record it as an assumption.
+- Record also the evidence, the confidence (high, medium or low) and what would
+  change the decision.
 
 Block instead, whatever `on_doubt` says, when the decision could destroy or
 rewrite data irreversibly, changes authorization, permissions or another
-security control beyond what the sprint states, or when `brain-fra` finds no
-clear option.
+security control beyond what the sprint states, or when the skill finds no
+clear option. With `crux-engine`, no clear option means that the best one keeps
+low confidence and is not cheap to undo.
+
+## Local tests
+
+- Run local tests with `mix test --stale` from the umbrella root (`tejente/`):
+  it runs only the tests affected by the change. The first run of an app with no
+  stale manifest runs all of its tests.
+- It applies to the orchestrator, the executor and the reviewer: put it in every
+  brief. The complete suites are left to CI.
+- Say in every report that the run was `--stale`; never present it as the
+  complete suite.
 
 ## Waiting
 
@@ -117,6 +153,24 @@ clear option.
   PID. Every wait loop has a time limit.
 - Put these rules in every executor and reviewer brief.
 - Before closing a sprint, check that no process of yours is still waiting.
+
+## Close finished cases
+
+A case of the sprint workflow of the muse network stays in `implementacion` until its work is closed.
+Run this at the start of `start` and `resume` (before the script), and after a sprint reaches `done/` on
+the base branch. It also catches sprints a person merged by hand (`auto_merge: false`).
+
+1. With the tools of the `knowledge-network-muse` server: `work search`, area `sprints`, phase
+   `implementacion`, states open and in_progress.
+2. For each work, `workflow case-get` of its case, then `work get` of the work of its `planificacion`
+   phase: the `Sprint: SPRINT-0NN` lines of its description are the sprints of the case.
+3. When every one of them is in `docs/sprints/done/` on the base branch, close the implementation work
+   (`work close`, outcome `done`, the sprint ids and PRs as reason). No question is needed. Say which case
+   was closed.
+4. Close nothing when a sprint of the case is anywhere else, when one was cancelled or when the case has no
+   `Sprint:` lines; report the last two to the user.
+
+If the network is not reachable, say so and go on with the chain: the next run closes them.
 
 ## `/sprint-goals start [id]`
 
@@ -346,7 +400,9 @@ orphaned.
   3. Merge it yourself:
      `gh pr merge <url> --squash --delete-branch --match-head-commit <sha>`.
      Do not use `--auto` (not available in this repository) nor `--admin`, and
-     never merge with a failed, pending or missing check.
+     never merge with a failed, pending or missing check. The Elixir jobs
+     `skipped` count as passed only if the `changes` check of that run passed:
+     that content was already green or is not tested (ADR-100).
   4. Check that the PR is merged (`gh pr view <url> --json state,mergeCommit`).
   5. Remove the worktree (only if it is clean; if it has uncommitted changes,
      do not delete it), then delete the sprint branch locally
@@ -356,6 +412,7 @@ orphaned.
      `git ls-remote --heads origin` that both are gone.
   6. Update the base branch by fast-forward and check that the sprint is in
      `docs/sprints/done/` on the base branch.
+  7. Run "Close finished cases".
 - If `auto_merge: false`: move the sprint to `done/` on the sprint branch and
   commit/push in the PR, leave the PR open and green, close the chain with
   `sprint_goals.py close --reason "auto_merge_false: PR <url> ready for human review"`

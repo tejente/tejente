@@ -2,7 +2,7 @@ defmodule TejenteWeb.AdminAiCostsLiveTest do
   @moduledoc "AI5, AI6 (ADR-048): the instance AI cost panel and its budgets."
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Shared.Domain.{AiBudget, Scope}
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoAiUsageLog, Repo}
   alias TejenteWeb.Test.{McpHelpers, ReportClock}
 
@@ -198,5 +198,46 @@ defmodule TejenteWeb.AdminAiCostsLiveTest do
       |> render_submit()
 
     assert html =~ "El límite debe ser un número mayor que 0."
+  end
+
+  test "AIK5 what a network pays with its own key goes apart, on the screen and last in the CSV",
+       %{
+         conn: conn
+       } do
+    :ok =
+      EctoAiUsageLog.save_budget(%AiBudget{
+        network_id: "estudio",
+        monthly_limit: 20.0,
+        alert_at: 0.9,
+        updated_at: DateTime.utc_now(),
+        updated_by: "admin"
+      })
+
+    {:ok, view, _} = live(conn, ~p"/admin/ai-costs")
+    refute has_element?(view, "#own-keys-spend")
+    spend = view |> element("#instance-spend") |> render()
+    budgets = view |> element(~s(tr[data-network="estudio"] .cj-budget)) |> render()
+
+    :ok =
+      EctoAiUsageLog.record(
+        Scope.new("estudio"),
+        entry(%{
+          at: DateTime.add(ReportClock.utc_now(), -1, :hour),
+          cost: Decimal.new("50.0"),
+          key_source: "network"
+        })
+      )
+
+    {:ok, view, _} = live(conn, ~p"/admin/ai-costs")
+    assert view |> element("#instance-spend") |> render() == spend
+    assert view |> element(~s(tr[data-network="estudio"] .cj-budget)) |> render() == budgets
+    assert has_element?(view, "#own-keys-spend", "50,00")
+    assert has_element?(view, ~s(tr[data-network="estudio"]), "con su propia clave")
+
+    [header | rows] =
+      conn |> get("/admin/ai-costs.csv?range=month") |> response(200) |> String.split("\n")
+
+    assert String.ends_with?(header, "budget_status,own_key_spend")
+    assert rows |> Enum.find(&(&1 =~ "estudio")) |> String.ends_with?(",50.000000")
   end
 end

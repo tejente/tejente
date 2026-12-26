@@ -18,7 +18,7 @@ defmodule Tejente.Networks.AccountAdminTest do
 
   @instance Actor.user(
               "root",
-              ~w(networks.network.create networks.network.delete networks.membership.add)
+              ~w(networks.network.create networks.network.delete networks.membership.invite_first_admin)
             )
   @ana Actor.user("u-ana", [])
   @pedro Actor.user("u-pedro", [])
@@ -27,7 +27,7 @@ defmodule Tejente.Networks.AccountAdminTest do
     :ok =
       AddMember.run(
         %{
-          actor: @instance,
+          actor: Actor.system(),
           network: network,
           user_id: user,
           actor_id: actor_id,
@@ -51,13 +51,13 @@ defmodule Tejente.Networks.AccountAdminTest do
   end
 
   describe "AccountAdminRole" do
-    test "AUTH14 a network admin acts as one, the instance admin as the instance, anybody else cannot" do
+    test "AUTH14 only a network admin acts, not the instance account nor anybody else" do
       deps = world()
 
       assert {:ok, :network_admin} =
                AccountAdminRole.run(%{actor: @ana, network: "estudio"}, deps)
 
-      assert {:ok, :instance_admin} =
+      assert {:error, {:forbidden, :network_admin}} =
                AccountAdminRole.run(%{actor: @instance, network: "estudio"}, deps)
 
       assert {:error, {:forbidden, :network_admin}} =
@@ -96,10 +96,10 @@ defmodule Tejente.Networks.AccountAdminTest do
       )
     end
 
-    test "AUTH14 a free name with valid fields is ok, for both kinds of admin" do
+    test "AUTH14 a free name with valid fields is ok, for the admin of the network only" do
       deps = world()
       assert :ok = slot(deps)
-      assert :ok = slot(deps, %{}, @instance)
+      assert {:error, {:forbidden, :network_admin}} = slot(deps, %{}, @instance)
     end
 
     test "AUTH14 a name already a member's, or promised by an open invitation, is taken" do
@@ -142,7 +142,7 @@ defmodule Tejente.Networks.AccountAdminTest do
       assert {:ok, "u-pedro"} =
                FindMemberUser.run(%{actor: @ana, network: "estudio", actor_id: "pedro"}, deps)
 
-      assert {:ok, "u-pedro"} =
+      assert {:error, {:forbidden, :network_admin}} =
                FindMemberUser.run(
                  %{actor: @instance, network: "globex", actor_id: "pedro-g"},
                  deps

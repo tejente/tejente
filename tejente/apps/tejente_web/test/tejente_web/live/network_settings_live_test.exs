@@ -2,6 +2,8 @@ defmodule TejenteWeb.NetworkSettingsLiveTest do
   # NS1, NS2, NS6: «Ajustes de la red» for the network admin.
   use TejenteWeb.Test.ConnCase, async: false
 
+  alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Shared.Infrastructure.EctoStorageLedger
   alias Tejente.Networks.Settings.Application.GetNetworkSettings
   alias Tejente.Shared.Actor
   alias TejenteWeb.Test.McpHelpers
@@ -47,7 +49,27 @@ defmodule TejenteWeb.NetworkSettingsLiveTest do
     # nothing set: the selects offer "no fijado" and the actual values are the fixed ones
     assert has_element?(view, ~s(#network_escalation option[selected][value=""]), "14 días")
     assert has_element?(view, ~s(#network_warning option[selected][value=""]), "14 días")
+    # one made by the instance has no limit of files
+    refute has_element?(view, "#network-storage")
   end
+
+  test "OR11 its administrators see how much of the limit its files take", %{conn: conn} do
+    previous = Application.get_env(:tejente_knowledge, EctoStorageLedger)
+    Application.put_env(:tejente_knowledge, EctoStorageLedger, limit: {__MODULE__, :limit})
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:tejente_knowledge, EctoStorageLedger, previous),
+        else: Application.delete_env(:tejente_knowledge, EctoStorageLedger)
+    end)
+
+    file = %{key: "vault_a", bytes: 1_234_567, upload: nil, part?: false}
+    :ok = EctoStorageLedger.reserve(Scope.new("estudio"), file, limit("estudio"), 60)
+    {:ok, view, _} = live(conn, "/n/estudio/settings/network")
+    assert has_element?(view, "#network-storage", "1,3 de 200 MB")
+  end
+
+  def limit("estudio"), do: 200_000_000
 
   test "NS1 the admin renames and describes the network; the id and the header follow", %{
     conn: conn,

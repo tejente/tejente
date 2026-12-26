@@ -132,7 +132,7 @@ defmodule TejenteWeb.PointersLiveTest do
       assert has_element?(view, "#pointers-empty")
     end
 
-    test "PT35 the owner finds what waits for approval, and Explore leads here", %{
+    test "PT35 the owner finds what waits for approval, and the menu leads here", %{
       owner: conn,
       d: d,
       erp: erp
@@ -142,8 +142,8 @@ defmodule TejenteWeb.PointersLiveTest do
       {:ok, view, _} = live(conn, "/n/estudio/pointers?status=pending")
       assert has_element?(view, ~s([data-pointer="Waiting one"] [data-status="proposed"]))
 
-      {:ok, view, _} = live(conn, "/n/estudio/explore")
-      assert has_element?(view, ~s(#also-pointers[href="/n/estudio/pointers"]))
+      {:ok, view, _} = live(conn, "/n/estudio")
+      assert has_element?(view, ~s(#tile-pointers[href="/n/estudio/pointers"]))
     end
 
     test "PT35 a pointer to what a person does not see is nowhere for them", %{ana: conn, d: d} do

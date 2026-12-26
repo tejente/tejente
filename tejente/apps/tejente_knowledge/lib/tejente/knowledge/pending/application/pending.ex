@@ -6,7 +6,8 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   `cmd`: `summary`, `headline`, `types` (atoms), `area`, `phase` (PN27: only the `work` items of the works of
   that phase, ADR-088), `limit` (1–100, default 20), `cursor`.
   `opts`: `permissions` (required: those of the caller, which pick the sources), `key`, `key_id`,
-  `available` (HO4) and `sources` (default `Sources.all/0`).
+  `available` (HO4), `sources` (default `Sources.all/0`) and `views` (DG16: each item also carries its
+  `view`, what a screen or a picture needs to write it in another language).
 
   The items come from the prepared tray of the key (PN14, ADR-073) when it is up to date: then the tables of
   the sources are read only for the items of the page, which are checked again and dropped when they no
@@ -58,6 +59,7 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
         %{totals: Board.totals(items, listed), types: digest(items, listed, q)}
 
       true ->
+        cmd = Map.put(cmd, :views, opts[:views] == true)
         page(d, q, sources, {from_tray?, items}, listed, cmd, from, limit)
     end
   end
@@ -72,12 +74,13 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   # From a tray, the items of the page are read again before they are served.
   defp page(d, q, sources, {true, items}, listed, cmd, from, limit) do
     {items, sorted} = checked(d, q, sources, items, cmd, from, limit, MapSet.new())
-    listing(d, q, sources, sorted, Board.totals(items, listed), from, limit)
+    listing(d, q, sources, sorted, Board.totals(items, listed), {from, limit, cmd.views})
   end
 
   defp page(d, q, sources, {false, items}, listed, cmd, from, limit) do
     items = shaped(items, cmd)
-    listing(d, q, sources, Board.sort(items), Board.totals(items, listed), from, limit)
+    totals = Board.totals(items, listed)
+    listing(d, q, sources, Board.sort(items), totals, {from, limit, cmd.views})
   end
 
   defp direct(d, q, sources),
@@ -149,7 +152,7 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
 
   defp ref(item), do: {item.type, item.id}
 
-  defp listing(d, q, sources, sorted, totals, from, limit) do
+  defp listing(d, q, sources, sorted, totals, {from, limit, views?}) do
     {page, next} = Board.page(sorted, from, limit)
 
     by_type =
@@ -166,15 +169,16 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
           type: group.type,
           urgency: group.urgency,
           total: totals.by_type[group.type],
-          items: Enum.map(group.items, &shown(&1, q))
+          items: Enum.map(group.items, &shown(&1, q, views?))
         }
       end
 
     Context.compact(%{totals: totals, groups: groups, next_cursor: next && encode(next)})
   end
 
-  defp shown(item, q) do
+  defp shown(item, q, views?) do
     Context.compact(%{
+      view: if(views?, do: item.view),
       type: item.type,
       id: item.id,
       summary: item.summary,

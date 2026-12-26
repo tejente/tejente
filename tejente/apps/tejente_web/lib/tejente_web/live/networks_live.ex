@@ -2,26 +2,33 @@ defmodule TejenteWeb.NetworksLive do
   @moduledoc """
   The picker of networks (states 3, 4 and 5 of the mock-up `AccesoRedes`, WB6): one card per network
   with the member's papel, the network's state and what it has to decide there. A single network is
-  entered directly (unless the user asks for the list with `?todas=1`); none shows how to get in.
+  entered directly (unless the user asks for the list with `?todas=1`); none shows how to get in, except to
+  who may create networks, who is taken to the onboarding or the administration (ON4). With registration open, who has no network of their
+  own is offered to create it (OR8).
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{Cajetin, Net}
+  alias TejenteWeb.{Cajetin, LegalAcceptance, Net, OpenRegistration, Setup}
 
   @impl true
   def mount(params, _session, socket) do
     {:ok, networks} = ListMyNetworks.run(Actor.principal_id(socket.assigns.current_actor))
 
-    case networks do
-      [only] when not is_map_key(params, "todas") ->
-        {:ok, push_navigate(socket, to: ~p"/n/#{only.id}")}
+    cond do
+      match?([_], networks) and not is_map_key(params, "todas") ->
+        {:ok, push_navigate(socket, to: ~p"/n/#{hd(networks).id}")}
 
-      _ ->
+      networks == [] and Setup.may_create?(socket.assigns.current_actor) ->
+        {:ok, push_navigate(socket, to: Setup.landing(socket.assigns.current_actor))}
+
+      true ->
         {:ok,
          assign(socket,
            page_title: gettext("Your networks"),
+           may_open: OpenRegistration.available?(socket.assigns.current_actor),
+           legal_pending: LegalAcceptance.pending(socket.assigns.current_actor),
            networks: Enum.map(networks, &with_pending(&1, socket.assigns.current_actor))
          )}
     end
@@ -35,7 +42,12 @@ defmodule TejenteWeb.NetworksLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.access flash={@flash} current_actor={@current_actor}>
+    <Layouts.access
+      flash={@flash}
+      current_actor={@current_actor}
+      legal_pending={@legal_pending}
+      return_to={~p"/networks?todas=1"}
+    >
       <h1 class="text-2xl font-bold">{gettext("Your networks")}</h1>
       <Cajetin.empty :if={@networks == []}>
         <p id="no-networks">
@@ -82,6 +94,9 @@ defmodule TejenteWeb.NetworksLive do
           </div>
         </div>
       </section>
+      <p :if={@may_open} id="own-network">
+        <.link navigate={~p"/sign-up/network"}>{gettext("Create a network of your own")}</.link>
+      </p>
     </Layouts.access>
     """
   end

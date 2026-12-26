@@ -6,6 +6,9 @@ defmodule TejenteWeb.Locale do
   `Accept-Language` header, the default. A value that is not supported never fails: it falls to the next.
   The result is put in Gettext for the process, kept in the session and assigned as `:locale`.
 
+  A language a visitor **chooses** (ON1, `choose/2`) is also kept apart from the one merely resolved from the
+  browser, so that only a choice is saved in the account at sign-in (ON2).
+
   Supported languages are configuration: `config :tejente_web, locales: ["en", "es"],
   default_locale: "en"`. Adding one is adding `priv/gettext/<locale>/` and its code to the list.
   """
@@ -13,10 +16,11 @@ defmodule TejenteWeb.Locale do
 
   import Plug.Conn
 
-  alias Tejente.Accounts.Users.Application.FindLocale
+  alias Tejente.Accounts.Users.Application.{ChangeLocale, FindLocale}
   alias Tejente.Shared.Actor
 
   @session_key "locale"
+  @choice_key "locale_choice"
   @backend TejenteWeb.Gettext
 
   # The name of a language in itself, for the selector; a code that is not here is shown as it is,
@@ -113,6 +117,67 @@ defmodule TejenteWeb.Locale do
   def put(locale) do
     Gettext.put_locale(@backend, locale)
     locale
+  end
+
+  # ------------------------------------------------------------------ choice
+
+  @doc """
+  The person chose `value` in the selector (ON1): saved in the account when signed in, else kept in the
+  session until they sign in. A language that is not supported changes nothing.
+  """
+  @spec choose(Plug.Conn.t(), term()) :: Plug.Conn.t()
+  def choose(conn, value) do
+    case supported_code(value) do
+      nil ->
+        conn
+
+      code ->
+        conn = put_session(conn, @session_key, code)
+
+        case conn.assigns.current_actor do
+          %Actor{kind: :user} = actor ->
+            :ok = ChangeLocale.run(%{actor: actor, locale: code})
+            delete_session(conn, @choice_key)
+
+          _visitor ->
+            put_session(conn, @choice_key, code)
+        end
+    end
+  end
+
+  @doc """
+  ON15: the language of this page is chosen for whoever signs in next in this browser, as `save_choice/2`
+  does: the account just created takes it.
+  """
+  @spec carry(Plug.Conn.t()) :: Plug.Conn.t()
+  def carry(conn), do: put_session(conn, @choice_key, conn.assigns.locale)
+
+  @doc "At sign-in (ON2): what the visitor chose becomes the language of the account."
+  @spec save_choice(Plug.Conn.t(), Actor.t()) :: Plug.Conn.t()
+  def save_choice(conn, %Actor{kind: :user} = actor) do
+    case supported_code(get_session(conn, @choice_key)) do
+      nil ->
+        conn
+
+      code ->
+        :ok = ChangeLocale.run(%{actor: actor, locale: code})
+        conn |> put_session(@session_key, code) |> delete_session(@choice_key)
+    end
+  end
+
+  def save_choice(conn, _actor), do: conn
+
+  @doc """
+  A new, empty session (against fixation) that keeps what was chosen or resolved as language: signing in must
+  not lose it.
+  """
+  @spec renew_session(Plug.Conn.t()) :: Plug.Conn.t()
+  def renew_session(conn) do
+    kept =
+      for key <- [@session_key, @choice_key], value = get_session(conn, key), do: {key, value}
+
+    conn = conn |> configure_session(renew: true) |> clear_session()
+    Enum.reduce(kept, conn, fn {key, value}, conn -> put_session(conn, key, value) end)
   end
 
   # ------------------------------------------------------------------ plug

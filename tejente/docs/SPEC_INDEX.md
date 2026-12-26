@@ -30,47 +30,58 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | subscribe and list_areas | SU1–6 | 012 | knowledge |
 | explore | EX1–5 | 014, 029, 038 | knowledge |
 | Review queue | RQ1–4 | 025 | knowledge, web |
-| ingest | IN1–8, IN13–18 | 015, 026, 028 | knowledge, web |
-| Embeddings | EM1–2 | 019, 027 | knowledge |
+| ingest | IN1–8, IN13–18, IN21–23 (IN19–20 under Evidence) | 015, 026, 028, 098, 099, 101 | knowledge, web |
+| Embeddings | EM1–3 | 019, 027 | knowledge |
 | Visibility on writes | VI1 | 025 | knowledge |
 | Concurrency | CC1–3 | 017, 023 | knowledge |
 | Stores | ST1–5 | 020, 039 | knowledge |
 | Networks context |  | 031, 032 |  |
-| Tenancy | TN1–11 |  | knowledge, networks, networks_contracts, web |
-| Identity and access | ID1–4 | 024, 032, 047 | knowledge, networks |
-| MCP server | MC1–21 | 024, 030, 049, 053, 071 | accounts, knowledge, networks, web |
-| External adapters | AD1–6 | 026, 027, 057 | knowledge |
+| Tenancy | TN1–13 | 119 | knowledge, networks, networks_contracts, web |
+| Identity and access | ID1–6 | 024, 032, 047 | knowledge, networks |
+| MCP server | MC1–39 | 024, 030, 049, 053, 071, 093, 096, 112, 123, 124, 126 | accounts, knowledge, networks, web |
+| External adapters | AD1–13 | 026, 027, 057, 102, 105, 108 | knowledge, web |
 | Event bus | R5–6, BUS1–3 |  | event_bus |
-| Web | R7–8, R10–11 |  | web |
+| Web | R7–8, R10–12 |  | web |
 | Architecture | R9 |  |  |
-| Accounts context (identity) | AUTH1–20 | 034 | accounts, networks, web |
+| Accounts context (identity) | AUTH1–23 | 034, 113 | accounts, networks, web |
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
 | Inbox administration through MCP | IB1–3 | 037 | web |
 | Network audit and administration tools | LC1–3, LS1, DU1 | 042 | knowledge, web |
-| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16 |  | knowledge, networks, web |
-| Area and member administration | AR1–7, MB1–4, ML1–2, IV1–4, WB17–19, AD1–2 | 035, 036 | knowledge, knowledge_contracts, networks, web |
+| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16, WB20–23 | 117 | knowledge, networks, web |
+| Area and member administration | AR1–7, MB1–4, ML1–10, IV1–4, WB17–19, AD1–2 | 035, 036, 115, 116, 118 | knowledge, knowledge_contracts, networks, web |
 | Network administration through MCP | MAN1–13 | 031, 035, 042, 076 | web |
-| Custody | CU1–17 | 043 | knowledge, web |
+| Custody | CU1–36 | 043, 091, 092, 094, 105, 111 | knowledge, web |
 | Member directory | MB5–9 | 044 | web |
 | API key editing | AU9–13 | 045 | accounts, web |
 | Handoff | HO1–16 | 046, 070 | knowledge, web |
-| Input errors | IE1–6 | 049 |  |
+| Input errors | IE1–7 | 049, 097 |  |
 | Ingest remnants | IR1–3 | 050 |  |
 | Image deployment | IMG1–5 | 051 |  |
-| AI metering and budgets | AI1–9 | 048 | knowledge, web |
+| Server installation with Docker Compose | INS1–5 (checked by `deploy/smoke.sh`, not by ExUnit) | 106 |  |
+| Installer and `tejente` command | INS8–12 (checked by `deploy/tejente_test.sh`, `deploy/install_test.sh` and `deploy/install_e2e.sh`) | 109 |  |
+| Backup, restore, update and rollback | INS13–17 (checked by `deploy/tejente_test.sh` and `deploy/recovery_e2e.sh`) | 110 |  |
+| Release files and multi-architecture image | INS6–7, IMG1–2 (checked by `deploy/*_test.sh`, `deploy/smoke.sh` and `image.yml`) | 107 |  |
+| AI metering and budgets | AI1–9, AIK1–6 | 048, 120 | knowledge, networks, web |
+| Open registration | OR1–15 | 121 | accounts, networks, knowledge, web |
+| Legal texts of the instance and their acceptance | LT1–18 | 122 | accounts, web |
 | Map as a graph | F8a, MG1–12 | 071 | knowledge, web |
-| Evidence under the claims | EV1–9 |  | knowledge, web |
+| Evidence under the claims | EV1–17, IN19–20 | 098, 099, 101 | knowledge, web |
 | Gaps as the cold-start instrument | GP1–12 | 048 | knowledge, web |
 | Moving a claim | MV1–5 |  | knowledge, web |
-| OAuth with Boruta and e-mail + PIN | OA1–9 |  | accounts, web |
+| OAuth with Boruta and e-mail + PIN | OA1–10 | 127 | accounts, web |
 | Work | WK1–23 | 088 | knowledge, web |
 | Skill library | SK1–22, SK25–32 |  | knowledge, web |
 | Network skill (SPRINT-065, ADR-083, work `work_7ff6d460-…`) | SS1–24 | 083, 084, 085, 086, 088 | knowledge, web |
-| Web redesign | UX1–2, DQ1–4, VF1–3, FD1–5, FT1–6, AC1–7, RO1–8, AK1, CN1–6, PWR1–7, CL1–8, NS1–7, AH1–8 | 076 | accounts, knowledge, networks, web |
+| Web redesign | UX1–5, DQ1–4, VF1–3, FD1–5, FT1–6, AC1–7, RO1–8, AK1, CN1–6, PWR1–7, CL1–8, NS1–7, AH1–8 | 076 | accounts, knowledge, networks, web |
 | F7d — Agentes tab (AG) | AG1–8 |  | accounts, web |
 | Accessibility pass (F8b) | AX1–5 |  | web |
 | Languages |  | 059 |  |
-| Entities | EN1–32 | 060 | knowledge, web |
+| Instance onboarding: language and system check | ON1–9 | 048, 059 | event_bus, knowledge, web |
+| Instance onboarding: first network and its administrator | ON10–18 | 032 | accounts, networks, web |
+| Instance onboarding: confirmed e-mail, test mail and commands | ON37–40 | 114 | accounts, web |
+| Network onboarding: welcome and first invitations | ON19–27 | 032 | networks, web |
+| Network onboarding: name the agent, listen and see it connected | ON28–36 | 032 | web, accounts |
+| Entities | EN1–34 | 060 | knowledge, web |
 | Pointers | PT1–16 | 049, 061 | knowledge, web |
 | Cut 2 of 4 (SPRINT-025, ADR-062): links, answers, retiring and the old pointer claims | PT17–35 | 062 | knowledge, web |
 | Cut 4 of 4 (SPRINT-027, ADR-064): suggestions, deletion of the destination and acceptance of the work | PT36–43 | 064 | knowledge, networks |
@@ -88,4 +99,9 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Workflow cases | WF12–24 | 081 | knowledge, web |
 | Workflow timing, blocked routes and the case panel | WF25–32 | 082 | knowledge, web |
 | Resuming a stuck case | WF33–36 | 087 | knowledge, web |
+| Following workflows and cases | WF37–38 | 082 | knowledge, web |
+| Following a workflow by e-mail | WF39–54 | 125 | knowledge, web |
 | Lists up to 100 per page | PG1–6 | 089 | knowledge, networks, web |
+| Server-rendered diagrams | DG1–17 | 090 | knowledge, web |
+| Contract suite coverage | CT1–6 | 095 | knowledge |
+| One-time secrets | OS1–33 | 103, 104 | knowledge, web |

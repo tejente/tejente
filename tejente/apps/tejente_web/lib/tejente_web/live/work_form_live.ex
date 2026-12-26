@@ -85,7 +85,7 @@ defmodule TejenteWeb.WorkFormLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:work} {net_assigns(assigns)}>
       <div class="cj-row">
         <.link navigate={"#{@base}/#{@work.id}"}>← {gettext("Back")}</.link>
       </div>

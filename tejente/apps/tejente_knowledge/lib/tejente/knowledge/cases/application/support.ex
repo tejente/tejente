@@ -109,13 +109,29 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
     :ok = d.work.save(tx, work)
 
-    Context.emit(ctx, tx, "WorkCreated", "work:#{work.id}", c.area, %{
-      title: work.title,
-      priority: work.priority
-    })
+    about = %{case: c, work: work}
+
+    Context.emit(
+      ctx,
+      tx,
+      "WorkCreated",
+      "work:#{work.id}",
+      c.area,
+      %{title: work.title, priority: work.priority},
+      about
+    )
 
     if assignees != [],
-      do: Context.emit(ctx, tx, "WorkAssigned", "work:#{work.id}", c.area, %{to: assignees})
+      do:
+        Context.emit(
+          ctx,
+          tx,
+          "WorkAssigned",
+          "work:#{work.id}",
+          c.area,
+          %{to: assignees},
+          about
+        )
 
     {Case.open_step(c, phase.name, work.id, by, now), work, notify}
   end
@@ -124,7 +140,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   defp fill(text, name, max), do: text |> String.replace("{case}", name) |> String.slice(0, max)
 
   def emit(ctx, tx, type, %Case{} = c, data),
-    do: Context.emit(ctx, tx, type, "case:#{c.id}", c.area, data)
+    do: Context.emit(ctx, tx, type, "case:#{c.id}", c.area, data, %{case: c})
 
   # ── what hangs from a case ──────────────────────────────────────────────────
 
@@ -220,11 +236,33 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
       phases:
         Enum.map(version.phases, fn phase ->
           phase
-          |> Map.take([:name, :next, :branches, :blocked_exit, :blocked_handoff, :responsible])
+          |> Map.take([
+            :name,
+            :next,
+            :branches,
+            :blocked_exit,
+            :blocked_handoff,
+            :responsible,
+            :closes,
+            :expected_time,
+            :on_overdue,
+            :requires_approval
+          ])
           |> Context.compact()
         end)
     }
   end
+
+  @doc "The title of each attachment of `types`; only for attachments already filtered by `sees?/4`."
+  def titles(%Deps{} = d, attachments, types) do
+    Enum.map(attachments, fn a ->
+      if a.type in types, do: Map.put(a, :title, title(d, a.type, a.id)), else: a
+    end)
+  end
+
+  defp title(d, :claim, id), do: d.claims.get(d.scope, id).text
+  defp title(d, :document, id), do: d.documents.get(d.scope, id).title
+  defp title(d, :pointer, id), do: d.pointers.get(d.scope, id).name
 
   defp history_seen?(d, actor, %{kind: :attached, detail: %{type: type, id: id}}),
     do: sees?(d, actor, type, id)

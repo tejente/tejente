@@ -13,7 +13,8 @@ defmodule TejenteWeb.AuthTest do
             email: "sin-invitacion@example.com",
             password: "correct horse battery",
             password_confirmation: "correct horse battery",
-            terms: "true"
+            terms: "true",
+            legal_shown: TejenteWeb.Test.LegalHelpers.shown()
           }
         })
 
@@ -47,7 +48,8 @@ defmodule TejenteWeb.AuthTest do
             email: email,
             password: "correct horse battery",
             password_confirmation: "correct horse battery",
-            terms: "true"
+            terms: "true",
+            legal_shown: TejenteWeb.Test.LegalHelpers.shown()
           }
         })
 
@@ -70,7 +72,8 @@ defmodule TejenteWeb.AuthTest do
             email: "otra@example.com",
             password: "correct horse battery",
             password_confirmation: "correct horse battery",
-            terms: "true"
+            terms: "true",
+            legal_shown: TejenteWeb.Test.LegalHelpers.shown()
           }
         })
 
@@ -97,7 +100,8 @@ defmodule TejenteWeb.AuthTest do
           user: %{
             password: "correct horse battery",
             password_confirmation: "correct horse battery",
-            terms: "true"
+            terms: "true",
+            legal_shown: TejenteWeb.Test.LegalHelpers.shown()
           }
         })
 
@@ -119,7 +123,12 @@ defmodule TejenteWeb.AuthTest do
 
       conn =
         post(conn, ~p"/register", %{
-          user: %{password: "short", password_confirmation: "short", terms: "true"}
+          user: %{
+            password: "short",
+            password_confirmation: "short",
+            terms: "true",
+            legal_shown: TejenteWeb.Test.LegalHelpers.shown()
+          }
         })
 
       assert html_response(conn, 422) =~ "debe tener entre 12 y 72 caracteres"
@@ -134,7 +143,8 @@ defmodule TejenteWeb.AuthTest do
             email: "ana@example.com",
             password: "correct horse battery",
             password_confirmation: "another horse battery",
-            terms: "true"
+            terms: "true",
+            legal_shown: TejenteWeb.Test.LegalHelpers.shown()
           }
         })
 

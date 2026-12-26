@@ -129,6 +129,7 @@ defmodule TejenteWeb.Cajetin do
 
   def button(%{rest: %{href: _}} = assigns), do: link_button(assigns)
   def button(%{rest: %{navigate: _}} = assigns), do: link_button(assigns)
+  def button(%{rest: %{patch: _}} = assigns), do: link_button(assigns)
 
   def button(assigns) do
     ~H"""
@@ -153,6 +154,10 @@ defmodule TejenteWeb.Cajetin do
   attr :value, :any, default: nil
   attr :error, :string, default: nil
 
+  attr :describedby, :string,
+    default: nil,
+    doc: "the id of a hint the field has besides its error"
+
   attr :rest, :global,
     include:
       ~w(autocomplete placeholder required readonly rows maxlength minlength min max step inputmode list)
@@ -166,7 +171,7 @@ defmodule TejenteWeb.Cajetin do
         id={@id}
         name={@name}
         aria-invalid={@error && "true"}
-        aria-describedby={@error && @id <> "-error"}
+        aria-describedby={described(@error && @id <> "-error", @describedby)}
         {@rest}
       >{@value}</textarea>
       <input
@@ -176,7 +181,7 @@ defmodule TejenteWeb.Cajetin do
         type={@type}
         value={@value}
         aria-invalid={@error && "true"}
-        aria-describedby={@error && @id <> "-error"}
+        aria-describedby={described(@error && @id <> "-error", @describedby)}
         {@rest}
       />
       <div :if={@error} id={@id <> "-error"} class="cj-notice cj-error" role="alert">
@@ -184,6 +189,13 @@ defmodule TejenteWeb.Cajetin do
       </div>
     </div>
     """
+  end
+
+  defp described(error_id, hint_id) do
+    case Enum.filter([error_id, hint_id], &is_binary/1) do
+      [] -> nil
+      ids -> Enum.join(ids, " ")
+    end
   end
 
   @doc """

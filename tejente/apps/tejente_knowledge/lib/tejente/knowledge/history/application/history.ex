@@ -19,8 +19,8 @@ defmodule Tejente.Knowledge.History.Application.History do
   """
   alias Tejente.Knowledge.Documents.Application.Source
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, VaultRead}
+  alias Tejente.Knowledge.Shared.Domain.{DomainError, FileTypes, VaultReadError}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -250,16 +250,39 @@ defmodule Tejente.Knowledge.History.Application.History do
   defp open_source(d, actor, claim) do
     s = claim.source
     base = %{location: s.location, fingerprint: s[:excerpt_fingerprint], mode: s[:mode]}
-    stored = if s[:vault_ref] && may_open?(d, actor, s), do: d.vault.get(d.scope, s.vault_ref)
+    stored = if s[:vault_ref] && may_open?(d, actor, s), do: kept(d, s.vault_ref)
 
     if stored,
-      do:
-        Map.merge(base, %{
-          copy: true,
-          content: stored.content,
-          media_type: stored.meta[:media_type]
-        }),
+      do: Map.merge(base, copy(d, s, stored)),
       else: Map.put(base, :copy, false)
+  end
+
+  # a copy that cannot be read now is no copy to show; the rest of the history is
+  defp kept(d, ref) do
+    with nil <- d.vault.get(d.scope, ref) do
+      VaultRead.missing(d.vault, d.scope, ref)
+      nil
+    end
+  rescue
+    error in VaultReadError ->
+      VaultRead.failed(d.scope, error)
+      nil
+  end
+
+  # Only a text file travels as content (EV14): of the others, where to download it.
+  defp copy(d, source, stored) do
+    media_type =
+      FileTypes.resolve(d.reader.types(), stored.meta[:media_type], stored.meta[:name])
+
+    if FileTypes.text?(media_type) and String.valid?(stored.content),
+      do: %{copy: true, content: stored.content, media_type: media_type},
+      else:
+        Context.compact(%{
+          copy: true,
+          media_type: media_type,
+          document_id: source[:document_id],
+          note: "This file is not text: it is downloaded from custody"
+        })
   end
 
   # A file in custody is opened only by who may download it (CU9).
@@ -313,6 +336,7 @@ defmodule Tejente.Knowledge.History.Application.History do
   defp describe("LinkCreated", x), do: "linked: #{x[:from]} #{x[:type]} #{x[:to]}"
   defp describe("LinkRepointed", x), do: "links moved from #{x[:from]} to #{x[:to]}"
   defp describe("SourceCaptured", _x), do: "source copied to the vault"
+  defp describe("ImportFailed", x), do: "import failed (#{x[:reason]})"
   defp describe("DisputeOpened", x), do: "dispute opened (#{x[:type]})"
   defp describe("DisputeEvidenceAdded", x), do: "dispute evidence: #{x[:reason]}"
 

@@ -21,6 +21,10 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
   def reviewer?(%Deps{} = d, actor, %{author: author, area: area}),
     do: author == actor.id or approver?(d, actor, area)
 
+  @doc "Whether the actor sees this version: an approved one, or what `reviewer?/3` gives."
+  def version_seen?(%Deps{} = d, actor, version),
+    do: version.state == :approved or reviewer?(d, actor, version)
+
   @doc """
   The workflow and its versions when the actor knows it exists (WF5): they see its area and either
   a version of it was approved or they are who may see what is not; else nil.
@@ -37,6 +41,28 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
   end
 
   defp public?(versions), do: WorkflowVersion.live(versions) != nil
+
+  @doc """
+  Whether the news of a version is for this actor (WF5): that it was proposed or rejected is told only to who
+  sees that version; anything else to whoever sees the workflow.
+  """
+  def told_version?(%Deps{} = d, actor, type, version_id)
+      when type in ["WorkflowProposed", "WorkflowRejected"] do
+    version = version_id && d.workflows.get_version(d.scope, version_id)
+    version != nil and version_seen?(d, actor, version)
+  end
+
+  def told_version?(_d, _actor, _type, _version_id), do: true
+
+  @doc "The open workflow of an area the actor sees, with its versions; raises for a hidden area or none."
+  def of_area!(%Deps{} = d, actor, id) do
+    area = area!(d, actor, id)
+
+    d.scope
+    |> d.workflows.list(%{areas: [area.id], states: Workflow.open_states()})
+    |> Enum.find_value(&seen(d, actor, &1.id, d.scope)) ||
+      Context.fail!(:not_found, "Area #{area.id} has no workflow")
+  end
 
   def visible!(%Deps{} = d, actor, id, reader),
     do: seen(d, actor, id, reader) || Context.fail!(:not_found, "Workflow #{id} not found")

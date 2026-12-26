@@ -1,8 +1,8 @@
 defmodule Tejente.Accounts.ApiKeys.Application.RevokeUserApiKeys do
   @moduledoc """
   AUTH15: a reset may also disconnect the agents of the person. This revokes every key of the user, in
-  every network, and answers how many were live. `input`: `actor` (holding `accounts.user.reset_password`
-  or `reset_password_any`, which the web gives after checking who the admin is), `user_id`.
+  every network, and answers how many were live. `input`: `actor` (holding `accounts.user.reset_password`,
+  which the web gives after checking who the admin is), `user_id`.
   """
   use Tejente.Shared.UseCase
 
@@ -12,20 +12,13 @@ defmodule Tejente.Accounts.ApiKeys.Application.RevokeUserApiKeys do
   alias Tejente.Shared.Authorization
 
   @limited Permissions.fetch!("accounts.user.reset_password")
-  @any Permissions.fetch!("accounts.user.reset_password_any")
 
   @impl true
   def run(input, deps \\ deps()) do
-    with :ok <- authorize(input[:actor]),
+    with :ok <- Authorization.authorize(input[:actor], @limited),
          {:ok, id} <- UserId.new(input[:user_id]) do
       deps.transaction.run(fn -> revoke_all(deps, id) end)
     end
-  end
-
-  defp authorize(actor) do
-    if Authorization.allowed?(actor, @limited) or Authorization.allowed?(actor, @any),
-      do: :ok,
-      else: {:error, {:forbidden, @limited}}
   end
 
   defp revoke_all(deps, id) do

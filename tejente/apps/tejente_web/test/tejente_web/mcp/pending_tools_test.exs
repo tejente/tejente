@@ -7,11 +7,10 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
 
   alias Tejente.Knowledge.Gaps.Domain.Gap
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
-  alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias TejenteWeb.ApiKeyProfiles
   alias TejenteWeb.Composition
-  alias TejenteWeb.Mcp.Schemas
+  alias TejenteWeb.Mcp.Definitions
 
   @areas [
     %{
@@ -51,7 +50,7 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
           "old",
           :agent,
           ["role:partner"],
-          Permissions.permissions() -- ["knowledge.pending.read"]
+          member_permissions() -- ["knowledge.pending.read"]
         ),
       "narrow" =>
         member(network, "narrow", :agent, ["role:partner"], [
@@ -189,6 +188,14 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
       assert %{"id" => ^id, "area" => "projects", "since" => _, "urgency" => _} = item
       assert item["ageSeconds"] >= 0 and item["summary"] != ""
       assert %{"tool" => _, "action" => _, "arguments" => _} = item["closesWith"]
+    end
+
+    # IE7: completed with everything it needs, no closesWith sends a field its action refuses
+    for %{"closesWith" => %{"tool" => tool, "arguments" => args} = closes} <- items(body) do
+      sent = Enum.reduce(closes["needs"], args, &Map.put(&2, &1, "x"))
+      tool = String.to_existing_atom(tool)
+      checked = TejenteWeb.Mcp.Input.check(tool, sent)
+      refute inspect(checked) =~ "is not a field of", "#{tool} #{inspect(sent)}"
     end
 
     assert Enum.map(items(body), & &1["urgency"]) == ~w(blocks blocks blocks normal normal)
@@ -402,7 +409,7 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
   test "PN19 pending filters by every type its schema offers, skill_update included", %{
     call: call
   } do
-    [%{enum: types}] = Schemas.pending().properties.types.items.anyOf
+    [%{enum: types}] = Definitions.Pending.schema().properties.types.items.anyOf
     assert "skill_update" in types
 
     for type <- types do

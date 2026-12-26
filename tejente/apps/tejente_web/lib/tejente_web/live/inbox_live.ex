@@ -12,7 +12,7 @@ defmodule TejenteWeb.InboxLive do
   alias Tejente.Knowledge.Ingest.Application.DropLink
   alias Tejente.Knowledge.Search.Application.{Explore, ListPending}
   alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Format, Net}
+  alias TejenteWeb.{Cajetin, Citations, Format, Net}
 
   @page 20
 
@@ -36,7 +36,8 @@ defmodule TejenteWeb.InboxLive do
        dismissed: MapSet.new(),
        names: names(socket),
        items: [],
-       filters: %{}
+       filters: %{},
+       citations: []
      )}
   end
 
@@ -59,7 +60,8 @@ defmodule TejenteWeb.InboxLive do
     # A suspended network still shows them, read-only (WB19).
     weak = if owner, do: weak_questions(socket), else: []
 
-    assign(socket,
+    socket
+    |> assign(
       items: result.items,
       total: result.total,
       counts: result.counts,
@@ -71,6 +73,13 @@ defmodule TejenteWeb.InboxLive do
       weak_questions: weak,
       now: DateTime.utc_now()
     )
+    |> cite()
+  end
+
+  # The citations of the open proposal (EV16): read for that one only.
+  defp cite(%{assigns: %{open: open, items: items}} = socket) do
+    proposal = Enum.find(items, &(&1.id == open and &1.type in [:new, :change]))
+    assign(socket, citations: if(proposal, do: Citations.load(socket, open), else: []))
   end
 
   defp pages(socket, cmd, want, shown \\ []) do
@@ -154,7 +163,15 @@ defmodule TejenteWeb.InboxLive do
 
   def handle_event("toggle", %{"id" => id}, socket) do
     open = if socket.assigns.open != id, do: id
-    {:noreply, assign(socket, open: open, missing: nil, info: nil)}
+    {:noreply, socket |> assign(open: open, missing: nil, info: nil) |> cite()}
+  end
+
+  def handle_event("download_citation", params, %{assigns: %{open: open}} = socket)
+      when is_binary(open) do
+    case Citations.download(socket, open, params) do
+      {:ok, socket} -> {:noreply, socket}
+      {:gone, citations} -> {:noreply, assign(socket, citations: citations)}
+    end
   end
 
   def handle_event("more", _params, socket),
@@ -252,8 +269,8 @@ defmodule TejenteWeb.InboxLive do
   defp default?("orden", "impacto"), do: true
   defp default?(_key, value), do: value in [nil, ""]
 
-  defp here(network, query) when map_size(query) == 0, do: "/n/#{network}"
-  defp here(network, query), do: "/n/#{network}?" <> URI.encode_query(query)
+  defp here(network, query) when map_size(query) == 0, do: "/n/#{network}/decide"
+  defp here(network, query), do: "/n/#{network}/decide?" <> URI.encode_query(query)
 
   # The filters in words, each with the list without it (UX2).
   defp chips(network, filters) do
@@ -526,6 +543,7 @@ defmodule TejenteWeb.InboxLive do
             network={@network}
             can_decide={@can_decide}
             missing={@missing}
+            citations={@citations}
           />
         </Cajetin.list_row>
       </div>
@@ -636,6 +654,7 @@ defmodule TejenteWeb.InboxLive do
   attr :network, :string, required: true
   attr :can_decide, :boolean, required: true
   attr :missing, :string, default: nil
+  attr :citations, :list, required: true
 
   defp detail(assigns) do
     ~H"""
@@ -662,6 +681,7 @@ defmodule TejenteWeb.InboxLive do
         {day(@item.valid_until)}
       </Cajetin.strip_cell>
     </div>
+    <Citations.section :if={@item.type in [:new, :change]} citations={@citations} />
     <p :if={@item.type == :dispute}>
       {gettext("Reason: %{reasons}", reasons: Enum.join(@item.reasons, "; "))}
     </p>

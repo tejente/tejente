@@ -15,11 +15,17 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Owner** | The role that answers for an area or a claim. Always a role, never a person. | Dueño |
 | **Source** | Where a claim comes from. Modes: `copy` · `reference` · `hybrid` (default: excerpt + location + fingerprint). Sources are stored or referenced, never governed. | Fuente |
 | **Excerpt** | The literal fragment of the source that backs a claim. | Fragmento |
+| **Fragment** | A piece of the literal text of one version of an ingested document: one segment, or one page's part of it. Evidence, never a claim. | Fragmento de documento |
+| **Citation** | Where a claim taken from a document says what it says: document, version, page or pages and literal excerpt, shown to who may read the document. | Cita |
+| **Page** | The position of a page in the file of a document, from 1, not the number printed on it. The unit of citation of a document that has pages (ADR-098). | Página |
+| **Scan** | A file whose pages are pictures, with no text to read: `ingest` refuses it, since there is no OCR (ADR-099). | Escaneo |
 | **Fingerprint** | Hash of the excerpt (or file). If it changes, the claim becomes `suspect`. | Huella |
+| **Secret** | A short text a member sends by a link: encrypted in the sender's browser, read once, then deleted. The server never has the key (ADR-103). Not a document in custody, which never holds passwords. A **requested secret** goes the other way: a member or their agent asks, somebody pastes it, the server encrypts it and only the requester reads it, once, on the web (ADR-104). | Secreto |
 | **Vault** | Immutable, content-addressed file store: cited source versions and retained files. Never the current source; only evidence. | Vault |
 | **Retention** | Deliberate storage of files that the write policy declares retainable, without extracting claims. | Custodia |
 | **Admin log** | What was done to the people of a network (who, when, what, on whom, why), written with each action of administration; only its admin reads it and nothing edits it (ADR-078). Not the event log. | Registro de administración |
 | **Pointer** | A claim that says where live data lives and how to read it. Live data is never copied. | Puntero |
+| **Workflow subscription** | What a person asked to be told by e-mail about one workflow and its cases: events, each optionally only in some phases (ADR-125). Not the subscription to knowledge. | Suscripción a un workflow |
 | **Workflow** | The phases an area follows, as one template per area that its owner approves version by version. Two ways of working are two subareas. | Flujo de trabajo |
 | **Phase** | A step of a workflow: who answers it, what it asks to close and where it goes next. | Fase |
 | **Blocked exit** | The phase a blocked one goes to; the only way back to an earlier phase. | Salida de bloqueo |

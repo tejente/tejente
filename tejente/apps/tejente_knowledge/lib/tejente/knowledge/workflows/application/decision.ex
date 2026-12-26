@@ -19,7 +19,7 @@ defmodule Tejente.Knowledge.Workflows.Application.Decision do
 
   defp seen(d, actor, version) do
     with {_, _} = found <- Support.seen(d, actor, version.workflow_id, d.scope),
-         true <- version.state == :approved or Support.reviewer?(d, actor, version) do
+         true <- Support.version_seen?(d, actor, version) do
       found
     else
       _ -> nil

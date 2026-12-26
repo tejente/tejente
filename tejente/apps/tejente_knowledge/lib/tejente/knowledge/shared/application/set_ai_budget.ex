@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Shared.Application.SetAiBudget do
   alert, not a hard cap: nothing here can stop a call.
   """
   alias Tejente.Knowledge.Shared.Application.Permissions
-  alias Tejente.Knowledge.Shared.Domain.AiBudget
+  alias Tejente.Knowledge.Shared.Domain.{AiBudget, DomainError}
   alias Tejente.Shared.{Actor, Authorization}
 
   @permission Permissions.fetch!("knowledge.ai_cost.manage")
@@ -24,6 +24,9 @@ defmodule Tejente.Knowledge.Shared.Application.SetAiBudget do
       :ok = repo().save_budget(budget)
       {:ok, budget}
     end
+  rescue
+    # TN13: the network was deleted meanwhile
+    error in DomainError -> {:error, error}
   end
 
   defp network(id) when is_binary(id) and id != "", do: {:ok, id}

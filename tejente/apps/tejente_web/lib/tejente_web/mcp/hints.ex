@@ -110,7 +110,7 @@ defmodule TejenteWeb.Mcp.Hints do
       "phone" =>
         "phone is not a field of entity: an entity keeps no contact data, it lives in its own system",
       "url" =>
-        "url is not a field of entity: a system has webhookUrl, and it needs knowledge.entity.trust",
+        "url is not a field of entity: a system has webhookUrl, which needs knowledge.entity.trust: an agent cannot set it, an administrator of the network does it on the web",
       "targetId" => "targetId is not a field of entity: target is the claim_, work_ or gap_ id",
       "claimId" => "claimId is not a field of entity: target is the claim_, work_ or gap_ id",
       "workId" => "workId is not a field of entity: target is the claim_, work_ or gap_ id",
@@ -197,7 +197,29 @@ defmodule TejenteWeb.Mcp.Hints do
     }
   }
 
+  # A field of the tool that the called action does not use (IE7), by tool, action and field.
+  @instruction "an instruction of the pointer: update changes name and description; use revise to " <>
+                 "propose new instructions, which the owner approves."
+
+  @foreign Map.merge(
+             %{
+               {:work, "search", "state"} =>
+                 "search filters with states, a list, e.g. [\"blocked\"]; state changes a work with update."
+             },
+             Map.new(
+               ~w(mcp locator tool params skill procedure accessNote contact),
+               &{{:pointer, "update", &1}, @instruction}
+             )
+           )
+
   @missing %{
+    secret: %{
+      "action" => "action is request, list or cancel: a secret is never sent or read through it",
+      "subject" => "what you ask for, one line, without the secret",
+      "email" =>
+        "the e-mail of the person who must paste it: this server sends mail and a PIN goes there",
+      "secretId" => "secretId is the id secret list shows"
+    },
     paths: %{
       "from" => "the claim that relies, \"claim_…\" (search or list_claims give it)",
       "to" => "the claim it relies on, \"claim_…\""
@@ -247,6 +269,7 @@ defmodule TejenteWeb.Mcp.Hints do
       "area" => "the area the document goes to (see list_areas)",
       "documentId" => "the document you deposited or were sent (see custody list)",
       "name" => "the file name, e.g. plan.md",
+      "url" => "the web or application address to share, e.g. https://example.com/page",
       "size" => "the size of the file in bytes",
       "sha256" => "the sha256 of the file, as sha256:<64 hex characters>"
     },
@@ -365,6 +388,10 @@ defmodule TejenteWeb.Mcp.Hints do
   }
 
   @review_states ~w(proposed pending rejected)
+
+  @doc "The way out for `field`, which belongs to another action than `action` of `tool`, or nil."
+  @spec foreign(atom(), String.t() | nil, String.t()) :: String.t() | nil
+  def foreign(tool, action, field), do: @foreign[{tool, action, field}]
 
   @doc "The phrase for an argument `key` that `tool` does not have."
   @spec unknown(atom(), String.t()) :: String.t() | nil

@@ -1,8 +1,7 @@
 defmodule TejenteWeb.AccountNewLive do
   @moduledoc """
-  AUTH14 (mock-up `AltaUsuario`): an admin gives a person an account with a temporary password. It serves
-  the admin of a network (`/n/:network/members/new-account`) and the instance admin
-  (`/admin/networks/:network/accounts/new`, how a network gets its first admin without mail). The password
+  AUTH14 (mock-up `AltaUsuario`): the admin of a network gives a person an account with a temporary password
+  (`/n/:network/members/new-account`; AUTH22: not the instance account). The password
   is made by `accounts`, shown once on this screen and kept nowhere else: leaving the screen, or asking for
   another person, drops it. An e-mail that already has an account only joins the network.
   """
@@ -18,7 +17,6 @@ defmodule TejenteWeb.AccountNewLive do
      assign(socket,
        page_title: gettext("Create an account for a person"),
        network: network,
-       instance: !Map.has_key?(socket.assigns, :member),
        form: @blank,
        errors: %{},
        error: nil,
@@ -121,6 +119,10 @@ defmodule TejenteWeb.AccountNewLive do
   defp fail(socket, {:role_not_in_catalog, _} = error),
     do: field(socket, "roles", TejenteWeb.RoleErrors.describe(error))
 
+  # AUTH21: a network admin does not learn why
+  defp fail(socket, :account_not_eligible),
+    do: assign(socket, error: gettext("This account cannot be a member of the network."))
+
   defp fail(socket, {:email_taken, _}),
     do: assign(socket, error: gettext("That e-mail has just been registered: try again."))
 
@@ -136,8 +138,8 @@ defmodule TejenteWeb.AccountNewLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <AccountsAdminHTML.shell flash={@flash} assigns={assigns} instance={@instance}>
-      <.link navigate={back(@instance, @network)}>{gettext("← Administer · Members")}</.link>
+    <Layouts.net flash={@flash} active={:admin} {TejenteWeb.NetScope.net_assigns(assigns)}>
+      <.link navigate={back(@network)}>{gettext("← Administer · Members")}</.link>
       <Cajetin.page_header
         title={gettext("Create an account for a person")}
         intro={
@@ -209,7 +211,7 @@ defmodule TejenteWeb.AccountNewLive do
           <Cajetin.button type="submit" disabled={Map.get(assigns, :read_only, false)}>
             {gettext("Register the account")}
           </Cajetin.button>
-          <.link navigate={back(@instance, @network)}>{gettext("Cancel")}</.link>
+          <.link navigate={back(@network)}>{gettext("Cancel")}</.link>
         </div>
       </.form>
 
@@ -235,13 +237,12 @@ defmodule TejenteWeb.AccountNewLive do
           <Cajetin.button id="another" type="button" phx-click="another">
             {gettext("Create another account")}
           </Cajetin.button>
-          <.link navigate={back(@instance, @network)}>{gettext("Back to Members")}</.link>
+          <.link navigate={back(@network)}>{gettext("Back to Members")}</.link>
         </div>
       </section>
-    </AccountsAdminHTML.shell>
+    </Layouts.net>
     """
   end
 
-  defp back(true, _network), do: "/admin/networks"
-  defp back(false, network), do: "/n/#{network}/admin?tab=members"
+  defp back(network), do: "/n/#{network}/admin?tab=members"
 end

@@ -33,6 +33,23 @@ defmodule TejenteWeb.Mcp.DocumentsTest do
     }
   ]
 
+  # Pages without a PDF: a form feed ends a page here.
+  defmodule PagedReader do
+    @behaviour Tejente.Knowledge.Shared.Domain.Ports.DocumentReader
+
+    @impl true
+    def types, do: [{"text/plain", ".txt"}, {"text/markdown", ".md"}]
+
+    @impl true
+    def check(_content, _media_type), do: :ok
+
+    @impl true
+    def read(content, _media_type) do
+      pages = String.split(content, "\f")
+      {:ok, for({text, n} <- Enum.with_index(pages, 1), do: %{page: n, text: text})}
+    end
+  end
+
   setup_all do
     real_connections()
     start_server()
@@ -203,6 +220,7 @@ defmodule TejenteWeb.Mcp.DocumentsTest do
     assert %{"kind" => "evidence", "status" => "unapproved", "text" => text} = evidence
     assert text =~ @line
     assert %{"version" => 1, "position" => 0, "sha256" => _, "id" => _} = evidence["document"]
+    refute Map.has_key?(evidence["document"], "page")
     assert is_binary(job)
   end
 
@@ -388,5 +406,37 @@ defmodule TejenteWeb.Mcp.DocumentsTest do
 
     assert %{"items" => [_ | _]} = call.("explore", %{"mode" => "popular"}).body
     refute call.("explore", %{"mode" => "for_me", "context" => "site manager"}).error?
+  end
+
+  test "EV13 get_claim and search give the page of the evidence, and omit it without pages", %{
+    call: call,
+    script: script,
+    network: network
+  } do
+    Application.put_env(:tejente_web, Composition,
+      vault: DiskVault,
+      reader: PagedReader,
+      llm: OpenRouterLlm
+    )
+
+    Agent.update(script, fn _ -> %{claims: [%{text: @line, excerpt: @line}]} end)
+    paged = %{@document | "content" => Base.encode64("Cover.\f#{@line}")}
+
+    call.("ingest", %{
+      "requestId" => "ingest-pages-001",
+      "area" => "building",
+      "source" => %{"location" => "drive://roofs.md", "file" => paged}
+    })
+
+    run_imports(network)
+    %{body: %{"proposals" => [candidate | _]}} = call.("explore", %{"mode" => "to_review"})
+
+    assert %{body: %{"evidence" => [evidence]}} =
+             call.("get_claim", %{"id" => candidate["id"], "includeEvidence" => true})
+
+    assert %{"page" => 2, "position" => 1} = evidence["document"]
+
+    assert %{body: %{"evidence" => found}} = call.("search", %{"question" => @line})
+    assert Enum.find(found, &(&1["text"] == @line))["document"]["page"] == 2
   end
 end

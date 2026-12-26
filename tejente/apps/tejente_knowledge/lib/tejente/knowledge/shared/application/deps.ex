@@ -78,12 +78,35 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     link_threshold: 0.7,
     # Most suggested links that leave one claim.
     max_links_per_claim: 3,
+    # WF44: the mails of workflow subscriptions one run sends to a network, the events of one mail, and the
+    # seconds after which a run starts no other one (the scheduler gives a network 120)
+    follow_mails_per_run: 50,
+    # WF51: mails a person gets in an hour before what waits comes grouped in one
+    follow_mails_per_hour: 30,
+    follow_items_per_mail: 100,
+    follow_send_seconds: 60,
     # HO7: handoffs and replies one actor may write per hour (TEJENTE_HANDOFF_LIMIT_PER_HOUR).
     handoff_per_hour: 30,
     # PN15: a tray whose changes wait longer than this (seconds) is not served: `pending` reads the tables.
     pending_max_lag_s: 30,
     # PN17: how often (seconds) each tray is compared with what rebuilding it would give.
-    pending_verify_after_s: 3600
+    pending_verify_after_s: 3600,
+    # custody (CU10, ADR-091): what an area keeps unless it says otherwise, and what none goes above;
+    # `TEJENTE_CUSTODY_DEFAULT_MB` and `TEJENTE_CUSTODY_MAX_MB`, in bytes
+    custody_default_bytes: 25_000_000,
+    custody_max_bytes: 25_000_000,
+    # ADR-092: the part size (`TEJENTE_CUSTODY_CHUNK_MB`), how many large transfers run at once
+    # (`TEJENTE_CUSTODY_CONCURRENT_TRANSFERS`), how long staged parts live (`TEJENTE_CHUNKED_LINK_SECONDS`)
+    # and the largest stored file `ingest` reads into memory
+    custody_chunk_bytes: 25_000_000,
+    custody_concurrent_transfers: 2,
+    custody_stage_seconds: 7200,
+    # CU31: how long the claim of a completion lasts without being renewed, so how long a server that died
+    # blocks its upload
+    custody_claim_seconds: 60,
+    ingest_max_bytes: 25_000_000,
+    # ADR-099: the most pages of a file `ingest` reads (`TEJENTE_INGEST_MAX_PAGES`)
+    ingest_max_pages: 100
   }
 
   @enforce_keys [:scope]
@@ -107,12 +130,16 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :clock,
     :ids,
     :idempotency,
+    :upload_claims,
+    :storage,
     :forbidden,
     :guides,
     :usage,
     :ai_usage,
     :outbox,
     :subscriptions,
+    :follows,
+    :follow_mailer,
     :llm,
     :judge,
     :verdicts,
@@ -133,6 +160,9 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :destinations,
     :handoffs,
     :access_requests,
+    :secrets,
+    :secret_requests,
+    :secret_cipher,
     :network_status,
     :network_data,
     :trays,

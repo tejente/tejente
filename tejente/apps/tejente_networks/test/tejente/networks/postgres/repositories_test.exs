@@ -32,14 +32,27 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
 
   @areas [%{"id" => "sales", "owner" => "role:sales-lead", "policy" => %{"level" => "reviewed"}}]
 
+  # `accounts` is not there: no account is a platform one
+  defmodule NoPlatformAccounts do
+    @behaviour Tejente.Networks.Memberships.Domain.PlatformAccounts
+    @impl true
+    def platform?(_user_id), do: false
+  end
+
   defp deps do
     %{
       repository: NetworkRepo,
       memberships: MemberRepo,
+      account_lock: Tejente.Networks.Memberships.Infrastructure.EctoAccountLock,
+      platform_accounts: NoPlatformAccounts,
       invitations:
         Tejente.Networks.Memberships.Infrastructure.Persistence.EctoInvitationRepository,
       clock: Tejente.Shared.Clock,
       settings: SettingsRepo,
+      mail_settings:
+        Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsRepository,
+      expiries: Tejente.Networks.Networks.Infrastructure.Persistence.EctoExpiryRepository,
+      ai_keys: Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiKeyRepository,
       admin_log: Tejente.Networks.AdminLog.Infrastructure.Persistence.EctoAdminLog,
       roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
       event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,
@@ -49,12 +62,35 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
 
   defp admin,
     do: Actor.user("admin-1", ~w(networks.network.create networks.network.suspend
-          networks.network.export networks.network.delete networks.membership.add))
+          networks.network.export networks.network.delete networks.membership.invite_first_admin))
 
   defp saved_network(id \\ "acme") do
     {network, _events} = Network.create(NetworkId.new!(id), "Acme")
     :ok = NetworkRepo.save(network)
     network
+  end
+
+  test "WB22 the networks with an administrator, in one read" do
+    for id <- ~w(uno dos), do: saved_network(id)
+
+    for {network, user, admin} <- [
+          {"uno", "u1", true},
+          {"uno", "u2", true},
+          {"dos", "u3", false}
+        ] do
+      {:ok, member} =
+        Membership.new(%{
+          user_id: user,
+          network_id: network,
+          actor_id: user,
+          kind: :person,
+          admin: admin
+        })
+
+      :ok = MemberRepo.save(member)
+    end
+
+    assert MemberRepo.networks_with_admin() == ["uno"]
   end
 
   test "TN6 a network is saved, found and updated by its id" do
@@ -65,6 +101,21 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     {:ok, {suspended, _}} = Network.suspend(network)
     :ok = NetworkRepo.save(suspended)
     assert NetworkRepo.search(network.id).status == :suspended
+  end
+
+  test "ON19 the end of the onboarding is stored once, and no later save removes it" do
+    network = saved_network()
+    first = ~U[2026-01-02 03:04:05.000006Z]
+
+    assert NetworkRepo.search(network.id).onboarding_ended_at == nil
+    :ok = NetworkRepo.end_onboarding(network.id, first)
+    :ok = NetworkRepo.end_onboarding(network.id, ~U[2026-02-02 00:00:00.000000Z])
+    assert NetworkRepo.search(network.id).onboarding_ended_at == first
+
+    # a save of what was read before the end
+    {:ok, {suspended, _}} = Network.suspend(network)
+    :ok = NetworkRepo.save(suspended)
+    assert %{status: :suspended, onboarding_ended_at: ^first} = NetworkRepo.search(network.id)
   end
 
   test "TN6 settings come back as the network.json they were saved from" do
@@ -117,6 +168,17 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     assert {:error, {:already_exists, Membership, "ana"}} = MemberRepo.save(again)
   end
 
+  test "ML5 the row of a network is read locked, inside a transaction" do
+    id = Tejente.Networks.Networks.Domain.NetworkId.new!("acme")
+    {network, _events} = Tejente.Networks.Networks.Domain.Network.create(id, "Acme")
+    :ok = NetworkRepo.save(network)
+
+    assert {:ok, %{status: :active}} =
+             Tejente.Networks.Shared.Infrastructure.Transaction.run(fn ->
+               {:ok, NetworkRepo.lock(id)}
+             end)
+  end
+
   test "TN6 the lifecycle use cases write rows and events in one transaction" do
     {:ok, created} =
       CreateNetwork.run(
@@ -130,7 +192,7 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     :ok =
       AddMember.run(
         %{
-          actor: admin(),
+          actor: Actor.system(),
           network: "acme",
           user_id: "u1",
           actor_id: "ana",
@@ -195,12 +257,11 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
 
   test "NS1 a refused setting leaves the old name: name and settings commit together" do
     saved_network()
-    root = Actor.user("root", ~w(networks.membership.add))
 
     :ok =
       AddMember.run(
         %{
-          actor: root,
+          actor: Actor.system(),
           network: "acme",
           user_id: "u-ana",
           actor_id: "ana",
@@ -267,8 +328,6 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
       )
       |> Map.put(:clock, Tejente.Shared.Clock)
 
-    admin = Actor.user("admin-1", ~w(networks.membership.add))
-
     :ok =
       deps.roles.save(%Tejente.Networks.Roles.Domain.Role{
         network_id: "acme",
@@ -279,7 +338,7 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     :ok =
       AddMember.run(
         %{
-          actor: admin,
+          actor: Actor.system(),
           network: "acme",
           user_id: "u1",
           actor_id: "ana",

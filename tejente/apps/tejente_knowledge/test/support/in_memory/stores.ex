@@ -26,7 +26,9 @@ defmodule Tejente.Knowledge.Test.InMemory.UnitOfWork do
         work.(Tx.new(scope, keys))
       rescue
         e ->
+          undo = Enum.drop(Env.db(scope).undo, -length(snapshot.undo))
           Env.update_db(scope, fn _ -> snapshot end)
+          Enum.each(undo, &Env.update_net(scope, &1))
           reraise e, __STACKTRACE__
       end
     after
@@ -56,12 +58,22 @@ defmodule Tejente.Knowledge.Test.InMemory.UnitOfWork do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.EventStore do
+  # A position is the place of the event in the log of its network. In the table it is one sequence of the
+  # whole instance, which also skips the numbers a rolled-back append took: only its order is promised.
   @moduledoc false
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.EventStore
   alias Tejente.Knowledge.Test.InMemory.Env
 
   @impl true
-  def append(tx, events), do: Env.update_db(tx, &%{&1 | events: &1.events ++ events})
+  def append(tx, events) do
+    # the unique index of (network, id) of the table
+    ids = Enum.map(Env.db(tx).events ++ events, & &1.id)
+
+    if ids != Enum.uniq(ids),
+      do: raise("events_network_id_id_index: the event is already in the log")
+
+    Env.update_db(tx, &%{&1 | events: &1.events ++ events})
+  end
 
   @impl true
   def read(scope, f),
@@ -96,9 +108,10 @@ defmodule Tejente.Knowledge.Test.InMemory.EventStore do
     |> Env.db()
     |> Map.fetch!(:events)
     |> Enum.with_index(1)
+    # of the filter of `read` the adapter applies only the types and the start
     |> Enum.filter(fn {event, _seq} ->
-      matches?(event, f) and (!f[:actor] or event.actor == f.actor) and
-        (f[:agent_made] != true or event.data[:human] != true)
+      matches?(event, Map.take(f, [:types, :from])) and (!f[:actor] or event.actor == f.actor) and
+        (f[:agent_made] != true or not Map.has_key?(event.data, :human))
     end)
     |> Enum.reverse()
     |> Enum.take(limit)
@@ -321,6 +334,8 @@ defmodule Tejente.Knowledge.Test.InMemory.SubscriptionStore do
   def for_area(r, area),
     do: r |> all() |> Enum.filter(&(Map.has_key?(&1.target, :area) and &1.target.area == area))
 
+  # The dot product is the cosine of the table for unit vectors, which the embedders give; the table also
+  # refuses a vector of another size than its column.
   @impl true
   def near_queries(r, vector, min_score),
     do:
@@ -335,8 +350,10 @@ defmodule Tejente.Knowledge.Test.InMemory.SubscriptionStore do
   def find_same(r, recipient, target),
     do: r |> all() |> Enum.find(&(&1.recipient == recipient and key(&1.target) == key(target)))
 
+  # what `target_key` holds in the table: an absent tag is the same as a nil one
+  defp key(%{claim: claim}), do: {:claim, claim}
   defp key(%{query: q} = t), do: {:query, q, t[:areas] || []}
-  defp key(t), do: t
+  defp key(%{area: area} = t), do: {:area, area, t[:tag]}
 
   @impl true
   def save(tx, sub),
@@ -422,6 +439,10 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   @behaviour Tejente.Knowledge.Documents.Domain.FragmentStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # Unlike the table: ids sort here by byte, in Postgres by the collation of the database (`get_many`,
+  # `by_vector_ids`, `claims_of`); the generated ids share a prefix and are lower case, so both agree. A save
+  # again replaces the whole record, where the upsert keeps `document_id`, `version` and `position`, which the
+  # id is made of.
   @impl true
   def list_document(r, document_id) do
     Env.db(r).fragments
@@ -435,6 +456,8 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
     do: r |> list_document(document_id) |> Enum.filter(&(&1.version == version))
 
   @impl true
+  # unlike the table (`vector_id` is not null), a fragment with no vector id is accepted here: `Fragment.build`,
+  # which every stored fragment comes from, always sets one
   def save_all(tx, fragments) do
     Env.update_db(tx, fn db ->
       %{db | fragments: Enum.reduce(fragments, db.fragments, &OMap.put(&2, &1.id, &1))}
@@ -442,7 +465,12 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   end
 
   @impl true
-  def get_many(r, ids), do: Enum.flat_map(ids, &List.wrap(OMap.get(Env.db(r).fragments, &1)))
+  def get_many(r, ids) do
+    ids
+    |> Enum.uniq()
+    |> Enum.flat_map(&List.wrap(OMap.get(Env.db(r).fragments, &1)))
+    |> Enum.sort_by(&{&1.document_id, &1.version, &1.position})
+  end
 
   @impl true
   def by_vector_ids(r, vector_ids) do
@@ -453,21 +481,30 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
   end
 
   @impl true
-  def link(tx, claim_id, fragment_id) do
+  def link(tx, claim_id, fragment_id, excerpt \\ nil) do
     Env.update_db(tx, fn db ->
-      %{db | fragment_links: Enum.uniq(db.fragment_links ++ [{claim_id, fragment_id}])}
+      link = {claim_id, fragment_id, excerpt}
+
+      if Enum.any?(db.fragment_links, &match?({^claim_id, ^fragment_id, _}, &1)),
+        do: db,
+        else: %{db | fragment_links: db.fragment_links ++ [link]}
     end)
   end
 
   @impl true
+  def excerpts(r, claim_id) do
+    for {c, f, excerpt} <- Env.db(r).fragment_links, c == claim_id, into: %{}, do: {f, excerpt}
+  end
+
+  @impl true
   def linked(r, claim_id) do
-    ids = for {c, f} <- Env.db(r).fragment_links, c == claim_id, do: f
-    r |> get_many(ids) |> Enum.sort_by(&{&1.document_id, &1.version, &1.position})
+    ids = for {c, f, _} <- Env.db(r).fragment_links, c == claim_id, do: f
+    get_many(r, ids)
   end
 
   @impl true
   def claims_of(r, fragment_ids) do
-    for {c, f} <- Env.db(r).fragment_links, f in fragment_ids, reduce: %{} do
+    for {c, f, _} <- Enum.sort(Env.db(r).fragment_links), f in fragment_ids, reduce: %{} do
       acc -> Map.update(acc, f, [c], &(&1 ++ [c]))
     end
   end
@@ -478,7 +515,7 @@ defmodule Tejente.Knowledge.Test.InMemory.FragmentStore do
 
     Env.update_db(tx, fn db ->
       ids = MapSet.new(removed, & &1.id)
-      links = Enum.reject(db.fragment_links, fn {_claim, f} -> f in ids end)
+      links = Enum.reject(db.fragment_links, fn {_claim, f, _} -> f in ids end)
 
       %{
         db
@@ -510,6 +547,11 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkStore do
     |> Enum.filter(
       &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states))
     )
+  end
+
+  @impl true
+  def count_by_area(r, areas, states) do
+    list(r, %{areas: areas, states: states}) |> Enum.frequencies_by(& &1.area)
   end
 
   @impl true
@@ -719,6 +761,8 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.VectorIndex
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # Unlike the table: every row is compared exactly (no approximate index, no overfetch), a vector of any
+  # size is taken, and the dot product stands for the cosine, the same for unit vectors.
   def dot(a, b), do: Enum.zip_reduce(a, b, 0, fn x, y, acc -> acc + x * y end)
 
   @impl true
@@ -729,6 +773,17 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
       |> Enum.flat_map(&OMap.values(&1.db.vectors))
       |> Enum.map(& &1.meta.model)
       |> Enum.uniq()
+    end)
+  end
+
+  # nothing fixes the size here: it is the one of what is stored
+  @impl true
+  def dimensions(scope) do
+    Env.get(scope.handle, fn s ->
+      s.networks
+      |> Map.values()
+      |> Enum.flat_map(&OMap.values(&1.db.vectors))
+      |> Enum.find_value(&length(&1.vector))
     end)
   end
 
@@ -770,7 +825,8 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
   end
 
   @impl true
-  def indexed(scope, ids), do: Enum.filter(ids, &OMap.has?(Env.db(scope).vectors, &1))
+  def indexed(scope, ids),
+    do: ids |> Enum.uniq() |> Enum.filter(&OMap.has?(Env.db(scope).vectors, &1))
 
   @impl true
   def nearest(scope, vector, k, f) do
@@ -778,8 +834,20 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
     |> OMap.entries()
     |> Enum.filter(fn {id, e} -> passes?(e.meta, f) and (!f[:ids] or id in f[:ids]) end)
     |> Enum.map(fn {id, e} -> %{id: e.meta[:claim_id] || id, score: dot(e.vector, vector)} end)
-    |> Enum.group_by(& &1.id, & &1.score)
-    |> Enum.map(fn {id, scores} -> %{id: id, score: Enum.max(scores)} end)
+    |> best_per_claim(k)
+  end
+
+  @doc """
+  One hit per claim with its best score, the best first and at most `k`. Equal scores keep the order the rows
+  were first saved in, as `min(seq)` does in the table.
+  """
+  def best_per_claim(hits, k) do
+    scores = Enum.group_by(hits, & &1.id, & &1.score)
+
+    hits
+    |> Enum.map(& &1.id)
+    |> Enum.uniq()
+    |> Enum.map(&%{id: &1, score: Enum.max(scores[&1])})
     |> Enum.sort_by(& &1.score, :desc)
     |> Enum.take(k)
   end
@@ -836,10 +904,15 @@ defmodule Tejente.Knowledge.Test.InMemory.LexicalIndex do
 
   @impl true
   def alias_questions(scope, claim_id) do
-    for {id, e} <- OMap.entries(Env.db(scope).lexical),
-        e.meta[:claim_id] == claim_id and e.meta[:origin] == :alias,
-        not String.ends_with?(id, "#src") and not String.ends_with?(id, "#none"),
-        do: e.text
+    # by row id, as the table orders them: byte order here, the database collation there
+    for(
+      {id, e} <- OMap.entries(Env.db(scope).lexical),
+      e.meta[:claim_id] == claim_id and e.meta[:origin] == :alias,
+      not String.ends_with?(id, "#src") and not String.ends_with?(id, "#none"),
+      do: {id, e.text}
+    )
+    |> Enum.sort()
+    |> Enum.map(&elem(&1, 1))
   end
 
   @impl true
@@ -884,12 +957,11 @@ defmodule Tejente.Knowledge.Test.InMemory.LexicalIndex do
       }
     end)
     |> Enum.filter(&(&1.score > 0))
-    |> Enum.group_by(& &1.id, & &1.score)
-    |> Enum.map(fn {id, scores} -> %{id: id, score: Enum.max(scores)} end)
-    |> Enum.sort_by(& &1.score, :desc)
-    |> Enum.take(k)
+    |> VectorIndex.best_per_claim(k)
   end
 
+  # Accents are those Unicode decomposes; `unaccent` in the database also turns `ø`, `ß` or `ł` into
+  # plain letters.
   def words(text) do
     text
     |> :unicode.characters_to_nfd_binary()
@@ -984,6 +1056,8 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   @behaviour Tejente.Knowledge.Skills.Domain.SkillStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A save again replaces the whole record here, while the upsert keeps the columns `kind` of a skill,
+  # `skill_id` of a version and `skill_id`, `actor` and `key_id` of an install: the domain never changes them.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).skills, id)
 
@@ -1008,6 +1082,15 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
                 :system_skill_exists,
                 "The network already has a system skill"
               )
+
+      _ ->
+        :ok
+    end
+
+    # the unique index `skills_area_name` of the table (SK1)
+    case find(tx, skill.area, skill.name) do
+      %{id: other} when other != skill.id ->
+        raise "skills_area_name: the name is taken in the area"
 
       _ ->
         Env.update_db(tx, &%{&1 | skills: OMap.put(&1.skills, skill.id, skill)})
@@ -1057,12 +1140,19 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
     do: Env.db(r).skill_installs |> OMap.values() |> Enum.filter(&(&1.skill_id == skill_id))
 
   @impl true
-  def save_install(tx, install),
-    do:
-      Env.update_db(
-        tx,
-        &%{&1 | skill_installs: OMap.put(&1.skill_installs, install.id, install)}
-      )
+  def save_install(tx, install) do
+    # the unique index `skill_installs_agent` of the table: one record per skill and agent
+    case get_install(tx, install.skill_id, install.actor, install.key_id) do
+      %{id: other} when other != install.id ->
+        raise "skill_installs_agent: the agent already has a record of the skill"
+
+      _ ->
+        Env.update_db(
+          tx,
+          &%{&1 | skill_installs: OMap.put(&1.skill_installs, install.id, install)}
+        )
+    end
+  end
 
   @impl true
   def get_refusal(r, skill_id, actor, key_id),
@@ -1088,6 +1178,8 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   @behaviour Tejente.Knowledge.Pointers.Domain.PointerStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A revision saved again replaces the whole record, while the upsert keeps its column `pointer_id`, which
+  # the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).pointers, id)
 
@@ -1170,7 +1262,10 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityStore do
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).entities, id)
 
+  # `external_id = NULL` finds nothing in the table
   @impl true
+  def find_by_external_id(_r, _area, _type, nil), do: nil
+
   def find_by_external_id(r, area, type, external_id) do
     Env.db(r).entities
     |> OMap.values()
@@ -1191,8 +1286,21 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityStore do
     do: Enum.count(OMap.values(Env.db(r).entities), &(&1.area == area and &1.type == type))
 
   @impl true
-  def save(tx, entity),
-    do: Env.update_db(tx, &%{&1 | entities: OMap.put(&1.entities, entity.id, entity)})
+  def save(tx, entity) do
+    refuse_taken_identifier!(Env.db(tx), entity)
+    Env.update_db(tx, &%{&1 | entities: OMap.put(&1.entities, entity.id, entity)})
+  end
+
+  # The partial unique index of the table, by the name Postgres gives it in its error.
+  defp refuse_taken_identifier!(_db, %{external_id: nil}), do: :ok
+
+  defp refuse_taken_identifier!(db, entity) do
+    if Enum.any?(OMap.values(db.entities), fn other ->
+         other.id != entity.id and other.area == entity.area and other.type == entity.type and
+           other.external_id == entity.external_id
+       end),
+       do: raise("entities_external_id: the identifier is taken in this area and type")
+  end
 
   @impl true
   def find_by_names(r, keys) do
@@ -1339,6 +1447,8 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
         Enum.map(pointers, &"pointer:#{&1}") ++ Enum.map(predicted ++ asked, &"gap:#{&1}")
 
     before = sizes(tx)
+    net_before = Env.net(tx)
+    works = Enum.count(OMap.values(db.work), &links_claim?(&1, claims))
 
     Env.update_db(tx, fn db ->
       %{
@@ -1355,14 +1465,15 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
             VectorIndex.drop_rows(db.vectors, &indexed?(&1, &2, claims ++ predicted ++ asked)),
           lexical:
             VectorIndex.drop_rows(db.lexical, &indexed?(&1, &2, claims ++ predicted ++ asked)),
-          fragment_links: Enum.reject(db.fragment_links, fn {claim, _} -> claim in claims end),
+          fragment_links: Enum.reject(db.fragment_links, fn {claim, _, _} -> claim in claims end),
           edges: Enum.reject(db.edges, &(&1.from in claims or &1.to in claims)),
-          subscriptions: reject_map(db.subscriptions, &mentions?(&1, claims)),
+          # only who follows the claim: the `claim` column of the table
+          subscriptions: reject_map(db.subscriptions, &(&1.target[:claim] in claims)),
           outbox: Enum.reject(db.outbox, &mentions?(&1, mentioned)),
           idempotency:
             Map.reject(db.idempotency, fn {_key, result} -> mentions?(result, mentioned) end),
           handoffs: reject_map(db.handoffs, &mentions?(&1, mentioned)),
-          guides: Enum.reject(db.guides, &(example_text(&1.example) in texts)),
+          guides: Enum.reject(db.guides, &example_of?(&1.example, texts)),
           work: OMap.entries(db.work) |> unlink_works(db.work, claims),
           entity_links: Enum.reject(db.entity_links, &(elem(&1, 0) in entities)),
           pointer_links: drop_links(db.pointer_links, ids)
@@ -1386,16 +1497,42 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
     end)
 
     after_ = sizes(tx)
+    keep_undo(tx, net_before)
 
     rows =
       for {table, n} <- before, after_[table] != n, into: %{} do
         {table, abs(n - after_[table])}
       end
       |> Map.put_new("events", count_neutral(db, streams))
+      |> Map.put("work_items", works)
       |> Map.reject(fn {_, n} -> n == 0 end)
 
     %{rows: rows, gaps: predicted}
   end
+
+  # The usage, the questions and the verdicts live outside the transactional db (they are written outside
+  # transactions), but what the purge removes from them comes back if its transaction fails.
+  defp keep_undo(tx, before) do
+    now = Env.net(tx)
+    usage = before.usage -- now.usage
+    questions = Map.drop(before.questions, Map.keys(now.questions))
+    verdicts = Map.drop(before.verdicts, Map.keys(now.verdicts))
+
+    undo = fn net ->
+      %{
+        net
+        | usage:
+            Enum.sort_by(net.usage ++ usage, &Enum.find_index(before.usage, fn e -> e == &1 end)),
+          questions: Map.merge(questions, net.questions),
+          verdicts: Map.merge(verdicts, net.verdicts)
+      }
+    end
+
+    Env.update_db(tx, &%{&1 | undo: [undo | &1.undo]})
+  end
+
+  defp links_claim?(work, claims),
+    do: Enum.any?(work.links, &(&1.type == :claim and &1.id in claims))
 
   defp pointer_gaps(db, pointers) do
     for {id, gap} <- OMap.entries(db.gaps),
@@ -1407,6 +1544,10 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
   defp drop_links(links, ids), do: Enum.reject(links, &(&1.from_id in ids))
 
   # The words of the text have the words of a name inside, as `Entity.fold/1` writes them.
+  # Unlike the table, `Entity.fold/1` keeps `ø`, `ß` or `ł`: a text that writes a name with them matches
+  # here as there, one that writes it with the plain letters only there.
+  # For the same reason the length limit of a name is that of `Entity.fold/1` here: the table applies it
+  # again once folded, so a name it shortens (`km²`, `siʻ`) still matches, here only, a text written so.
   defp names_in?(nil, _names), do: false
   defp names_in?(_text, []), do: false
 
@@ -1429,6 +1570,7 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
       "claim_fragments" => length(db.fragment_links),
       "edges" => length(db.edges),
       "disputes" => OMap.size(db.disputes),
+      "gaps" => OMap.size(db.gaps),
       "subscriptions" => OMap.size(db.subscriptions),
       "notice_outbox" => length(db.outbox),
       "idempotency" => map_size(db.idempotency),
@@ -1457,7 +1599,8 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityPurge do
     Enum.any?(ids, &String.contains?(printed, &1))
   end
 
-  defp example_text(example), do: example[:claim_text]
+  defp example_of?(example, texts),
+    do: example[:claim_text] in texts or example[:excerpt] in texts
 
   defp unlink_works(entries, omap, claims) do
     Enum.reduce(entries, omap, fn {id, work}, acc ->
@@ -1486,6 +1629,9 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessStore do
     )
   end
 
+  # Unlike the table (`access_requests_one_open`: one open request per person and area), the double lets a
+  # person hold several open requests: the use case refuses the second one before it writes, and the paging
+  # tests need many requests of one person. The Ecto contract test checks the unique index.
   @impl true
   def save_request(tx, request),
     do:
@@ -1517,6 +1663,8 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   @behaviour Tejente.Knowledge.Workflows.Domain.WorkflowStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A version saved again replaces the whole record, while the upsert keeps its columns `workflow_id`,
+  # `number` and `area`, which the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).workflows, id)
 
@@ -1524,8 +1672,19 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   def list(r, filter), do: Env.db(r).workflows |> OMap.values() |> where(filter)
 
   @impl true
-  def save(tx, workflow),
-    do: Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
+  def save(tx, workflow) do
+    open = Tejente.Knowledge.Workflows.Domain.Workflow.open_states()
+
+    # the unique index `workflows_one_per_area` of the table
+    if workflow.state in open and
+         Enum.any?(
+           list(tx, %{areas: [workflow.area], states: open}),
+           &(&1.id != workflow.id)
+         ),
+       do: raise("workflows_one_per_area: the area has a proposed or active workflow")
+
+    Env.update_db(tx, &%{&1 | workflows: OMap.put(&1.workflows, workflow.id, workflow)})
+  end
 
   @impl true
   def get_version(r, id), do: OMap.get(Env.db(r).workflow_versions, id)
@@ -1542,12 +1701,21 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkflowStore do
   def list_versions(r, filter), do: Env.db(r).workflow_versions |> OMap.values() |> where(filter)
 
   @impl true
-  def save_version(tx, version),
-    do:
-      Env.update_db(
-        tx,
-        &%{&1 | workflow_versions: OMap.put(&1.workflow_versions, version.id, version)}
-      )
+  def save_version(tx, version) do
+    others = Enum.reject(versions(tx, version.workflow_id), &(&1.id == version.id))
+
+    # the unique indexes `workflow_versions_number` and `workflow_versions_one_pending` of the table
+    if Enum.any?(others, &(&1.number == version.number)),
+      do: raise("workflow_versions_number: the workflow has a version with that number")
+
+    if version.state == :pending and Enum.any?(others, &(&1.state == :pending)),
+      do: raise("workflow_versions_one_pending: the workflow has a pending version")
+
+    Env.update_db(
+      tx,
+      &%{&1 | workflow_versions: OMap.put(&1.workflow_versions, version.id, version)}
+    )
+  end
 
   defp where(items, filter),
     do:
@@ -1563,6 +1731,8 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
 
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
+  # A case saved again replaces the whole record, while the upsert keeps its columns `area` and `workflow_id`,
+  # which the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).cases, id)
 
@@ -1578,4 +1748,461 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
 
   @impl true
   def save(tx, c), do: Env.update_db(tx, &%{&1 | cases: OMap.put(&1.cases, c.id, c)})
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.SecretStore do
+  @moduledoc "One-time secrets in memory. Each write is one atomic update of the world."
+  @behaviour Tejente.Knowledge.Secrets.Domain.SecretStore
+
+  alias Tejente.Knowledge.Secrets.Domain.Secret
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def insert(tx, secret),
+    do: Env.update_db(tx, &%{&1 | secrets: OMap.put(&1.secrets, secret.id, secret)})
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).secrets, id)
+
+  @impl true
+  def find(r, token_hash, now),
+    do: Enum.find(all(r), &(&1.token_hash == token_hash and Secret.pending?(&1, now)))
+
+  @impl true
+  def list(r, owner), do: r |> all() |> Enum.filter(&(&1.owner == owner)) |> Enum.reverse()
+
+  @impl true
+  def due(r, now),
+    do: Enum.filter(all(r), &(&1.state == :pending and not Secret.pending?(&1, now)))
+
+  defp all(r), do: OMap.values(Env.db(r).secrets)
+
+  @impl true
+  def take(tx, id, now) do
+    Env.get_and_update_db(tx, fn db ->
+      s = OMap.get(db.secrets, id)
+
+      if s && Secret.pending?(s, now),
+        do: {{:ok, %{ciphertext: s.ciphertext, iv: s.iv}}, empty(db, s, :collected, now)},
+        else: {:gone, db}
+    end)
+  end
+
+  @impl true
+  def close(tx, id, state, now) do
+    Env.get_and_update_db(tx, fn db ->
+      s = OMap.get(db.secrets, id)
+
+      if s && s.state == :pending && Secret.pending?(s, now) == (state == :cancelled),
+        do: {:ok, empty(db, s, state, now)},
+        else: {:gone, db}
+    end)
+  end
+
+  defp empty(db, s, state, now) do
+    closed = %{s | state: state, ciphertext: nil, iv: nil, token_hash: nil, closed_at: now}
+    %{db | secrets: OMap.put(db.secrets, s.id, closed)}
+  end
+
+  @impl true
+  def add_pin(tx, pin) do
+    Env.update_db(tx, fn db ->
+      pins = Enum.reduce(OMap.values(db.secret_pins), db.secret_pins, &supersede(&2, &1, pin))
+      full = Map.merge(pin, %{attempts: 0, used_at: nil})
+      %{db | secret_pins: OMap.put(pins, pin.id, full)}
+    end)
+  end
+
+  # a new PIN leaves the older ones of its secret unusable
+  defp supersede(pins, old, new) do
+    if old.secret_id == new.secret_id and old.used_at == nil,
+      do: OMap.put(pins, old.id, %{old | used_at: new.inserted_at}),
+      else: pins
+  end
+
+  @impl true
+  def count_pins(r, by, value, since) do
+    field = Map.fetch!(%{secret: :secret_id, email: :email, ip: :ip_hash}, by)
+
+    Enum.count(
+      pins(r),
+      &(Map.fetch!(&1, field) == value and DateTime.compare(&1.inserted_at, since) != :lt)
+    )
+  end
+
+  defp pins(r), do: OMap.values(Env.db(r).secret_pins)
+
+  @impl true
+  def claim_attempt(tx, secret_id, now, max) do
+    Env.get_and_update_db(tx, fn db ->
+      live =
+        Enum.find(
+          OMap.values(db.secret_pins),
+          &(&1.secret_id == secret_id and &1.used_at == nil and &1.attempts < max and
+              DateTime.compare(&1.expires_at, now) == :gt)
+        )
+
+      if live do
+        pins = OMap.put(db.secret_pins, live.id, %{live | attempts: live.attempts + 1})
+        {{:ok, Map.take(live, [:id, :salt, :pin_hash])}, %{db | secret_pins: pins}}
+      else
+        {:error, db}
+      end
+    end)
+  end
+
+  @impl true
+  def use_pin(tx, id, now) do
+    Env.update_db(tx, fn db ->
+      pin = OMap.get(db.secret_pins, id)
+      %{db | secret_pins: OMap.put(db.secret_pins, id, %{pin | used_at: now})}
+    end)
+  end
+
+  @impl true
+  def purge_pins(tx, before) do
+    Env.update_db(tx, fn db ->
+      gone = Enum.filter(OMap.values(db.secret_pins), &spent?(&1, db, before))
+      %{db | secret_pins: Enum.reduce(gone, db.secret_pins, &OMap.delete(&2, &1.id))}
+    end)
+  end
+
+  defp spent?(pin, db, before) do
+    secret = OMap.get(db.secrets, pin.secret_id)
+    request = OMap.get(db.secret_requests, pin.secret_id)
+
+    DateTime.compare(pin.inserted_at, before) == :lt and
+      (secret == nil or secret.state != :pending) and
+      (request == nil or request.state != :waiting)
+  end
+
+  @impl true
+  def log(tx, entry), do: Env.update_db(tx, &%{&1 | secret_audit: [entry | &1.secret_audit]})
+
+  @impl true
+  def audit(r, filter, %{limit: limit, before: before}) do
+    lines(r, filter)
+    |> Enum.filter(&(before == nil or position(&1) < position(before)))
+    |> Enum.sort_by(&position/1, :desc)
+    |> Enum.take(limit)
+  end
+
+  @impl true
+  def audit_total(r, filter), do: length(lines(r, filter))
+
+  defp lines(r, filter),
+    do: Enum.filter(Env.db(r).secret_audit, &(filter == :all or filter == {:owner, &1.owner}))
+
+  defp position({at, id}), do: {DateTime.to_unix(at, :microsecond), id}
+  defp position(line), do: position({line.at, line.id})
+
+  @impl true
+  def count_audit(r, secret_id, action),
+    do: Enum.count(Env.db(r).secret_audit, &(&1.secret_id == secret_id and &1.action == action))
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.SecretRequestStore do
+  @moduledoc "Requested secrets in memory. Each write is one atomic update of the world."
+  @behaviour Tejente.Knowledge.Secrets.Domain.SecretRequestStore
+
+  alias Tejente.Knowledge.Secrets.Domain.SecretRequest
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def insert(tx, request),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | secret_requests: OMap.put(&1.secret_requests, request.id, request)}
+      )
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).secret_requests, id)
+
+  @impl true
+  def find(r, token_hash, now),
+    do:
+      Enum.find(
+        all(r),
+        &(&1.token_hash == token_hash and &1.state == :waiting and SecretRequest.live?(&1, now))
+      )
+
+  @impl true
+  def list(r, owner, user_id),
+    do:
+      r
+      |> all()
+      |> Enum.filter(&(&1.owner == owner and &1.owner_user_id == user_id))
+      |> Enum.reverse()
+
+  @impl true
+  def due(r, now),
+    do: Enum.filter(all(r), &(open?(&1) and not SecretRequest.live?(&1, now)))
+
+  defp all(r), do: OMap.values(Env.db(r).secret_requests)
+  defp open?(request), do: request.state in [:waiting, :pasted]
+
+  @impl true
+  def paste(tx, id, %{ciphertext: ciphertext, iv: iv}, now) do
+    change(tx, id, &(&1.state == :waiting and SecretRequest.live?(&1, now)), fn r ->
+      {:ok,
+       %{r | state: :pasted, ciphertext: ciphertext, iv: iv, token_hash: nil, pasted_at: now}}
+    end)
+  end
+
+  @impl true
+  def take(tx, id, now) do
+    change(tx, id, &(&1.state == :pasted and SecretRequest.live?(&1, now)), fn r ->
+      {{:ok, %{ciphertext: r.ciphertext, iv: r.iv}}, empty(r, :revealed, now)}
+    end)
+  end
+
+  @impl true
+  def close(tx, id, state, now) do
+    change(
+      tx,
+      id,
+      &(open?(&1) and SecretRequest.live?(&1, now) == (state == :cancelled)),
+      &{:ok, empty(&1, state, now)}
+    )
+  end
+
+  defp change(tx, id, allowed?, fun) do
+    Env.get_and_update_db(tx, fn db ->
+      request = OMap.get(db.secret_requests, id)
+
+      if request && allowed?.(request) do
+        {reply, changed} = fun.(request)
+        {reply, %{db | secret_requests: OMap.put(db.secret_requests, id, changed)}}
+      else
+        {:gone, db}
+      end
+    end)
+  end
+
+  defp empty(request, state, now),
+    do: %{request | state: state, ciphertext: nil, iv: nil, token_hash: nil, closed_at: now}
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.SecretCipher do
+  @moduledoc """
+  A stand-in for the encryption at rest: what it keeps is not the text, and opens only for the same network,
+  secret and key. `vault_key` of the world says whether there is one.
+  """
+  @behaviour Tejente.Knowledge.Secrets.Domain.SecretCipher
+
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def available?(scope), do: Env.net(scope).vault_key != false
+
+  @impl true
+  def seal(scope, id, text) do
+    case Env.net(scope).vault_key do
+      false -> {:error, :no_key}
+      key -> {:ok, %{ciphertext: mask(key, scope, id, text), iv: :binary.copy(<<0>>, 12)}}
+    end
+  end
+
+  @impl true
+  def open(scope, id, ciphertext, _iv) do
+    case Env.net(scope).vault_key do
+      false ->
+        {:error, :no_key}
+
+      key ->
+        case mask(key, scope, id, ciphertext) do
+          <<"ok:", text::binary>> -> {:ok, text}
+          _ -> {:error, :cannot_open}
+        end
+    end
+  end
+
+  # a keyed XOR: applying it to a text gives bytes that are not it, and applying it to those gives it back
+  defp mask(key, scope, id, data) do
+    plain? = not match?(<<0xA5, _::binary>>, data)
+    body = if plain?, do: "ok:" <> data, else: binary_part(data, 1, byte_size(data) - 1)
+    stream = stream("#{inspect(key)}|#{scope.network_id}|#{id}", byte_size(body))
+    masked = :crypto.exor(body, stream)
+    if plain?, do: <<0xA5>> <> masked, else: masked
+  end
+
+  defp stream(seed, size) do
+    1..(div(size, 32) + 1)
+    |> Enum.map_join(&:crypto.hash(:sha256, "#{seed}|#{&1}"))
+    |> binary_part(0, size)
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.FollowStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Follows.Domain.FollowStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).follows, id)
+
+  @impl true
+  def find(r, recipient, workflow_id),
+    do: r |> all() |> Enum.find(&(&1.recipient == recipient and &1.workflow_id == workflow_id))
+
+  @impl true
+  def for_recipient(r, recipient), do: r |> all() |> Enum.filter(&(&1.recipient == recipient))
+
+  @impl true
+  def for_area(r, area), do: r |> all() |> Enum.filter(&(&1.area == area))
+
+  @impl true
+  def all(r), do: OMap.values(Env.db(r).follows)
+
+  @impl true
+  def save(tx, follow),
+    do: Env.update_db(tx, &%{&1 | follows: OMap.put(&1.follows, follow.id, follow)})
+
+  @impl true
+  def remove(tx, id),
+    do:
+      Env.update_db(tx, fn db ->
+        %{
+          db
+          | follows: OMap.delete(db.follows, id),
+            follow_mail: Enum.reject(db.follow_mail, &(&1.follow_id == id))
+        }
+      end)
+
+  @impl true
+  def remove_for_recipient(tx, recipient) do
+    tx |> for_recipient(recipient) |> Enum.each(&remove(tx, &1.id))
+    Env.update_db(tx, &drop_log(&1, fn row -> row.recipient == recipient end))
+  end
+
+  @impl true
+  def record_mail(tx, recipient, at, over_limit?),
+    do:
+      Env.update_db(tx, fn db ->
+        row = %{recipient: recipient, sent_at: at, over_limit: over_limit?}
+        %{db | follow_mail_log: db.follow_mail_log ++ [row]}
+      end)
+
+  @impl true
+  def mails_since(r, recipient, since) do
+    for row <- Env.db(r).follow_mail_log,
+        row.recipient == recipient and DateTime.after?(row.sent_at, since),
+        do: row.over_limit
+  end
+
+  defp drop_log(db, drop?), do: %{db | follow_mail_log: Enum.reject(db.follow_mail_log, drop?)}
+
+  @impl true
+  def enqueue(tx, item),
+    do:
+      Env.update_db(tx, fn db ->
+        if Enum.any?(db.follow_mail, &same?(&1, item)) do
+          db
+        else
+          seq = Enum.reduce(db.follow_mail, 0, &max(&1.seq, &2)) + 1
+          row = Map.merge(item, %{seq: seq, sent_at: nil, tried_at: nil})
+          %{db | follow_mail: db.follow_mail ++ [row]}
+        end
+      end)
+
+  defp same?(a, b), do: a.follow_id == b.follow_id and a.event_id == b.event_id
+
+  defp unsent(r), do: Enum.filter(Env.db(r).follow_mail, &is_nil(&1.sent_at))
+
+  @impl true
+  def waiting_recipients(r, limit, since, per_hour) do
+    held? = fn recipient ->
+      mails = mails_since(r, recipient, since)
+      length(mails) >= per_hour and true in mails
+    end
+
+    r
+    |> unsent()
+    |> Enum.reject(&held?.(&1.recipient))
+    |> Enum.group_by(& &1.recipient)
+    |> Enum.sort_by(fn {_, rows} ->
+      tried = rows |> Enum.map(& &1.tried_at) |> Enum.reject(&is_nil/1)
+      # never tried first, then the least recently tried; then the oldest
+      {if(tried == [],
+         do: 0,
+         else: tried |> Enum.map(&DateTime.to_unix(&1, :microsecond)) |> Enum.max()
+       ), rows |> Enum.map(& &1.seq) |> Enum.min()}
+    end)
+    |> Enum.take(limit)
+    |> Enum.map(&elem(&1, 0))
+  end
+
+  @impl true
+  def waiting(r, recipient, limit),
+    do:
+      r
+      |> unsent()
+      |> Enum.filter(&(&1.recipient == recipient))
+      |> Enum.sort_by(&{&1.tried_at && DateTime.to_unix(&1.tried_at, :microsecond), &1.seq}, fn
+        {nil, a}, {nil, b} -> a <= b
+        {nil, _}, _ -> true
+        _, {nil, _} -> false
+        a, b -> a <= b
+      end)
+      |> Enum.take(limit)
+
+  @impl true
+  def waiting?(r, follow_id), do: Enum.any?(unsent(r), &(&1.follow_id == follow_id))
+
+  @impl true
+  def mark_sent(tx, seqs, at), do: mark(tx, seqs, %{sent_at: at})
+
+  @impl true
+  def mark_tried(tx, seqs, at), do: mark(tx, seqs, %{tried_at: at})
+
+  defp mark(tx, seqs, fields),
+    do:
+      Env.update_db(tx, fn db ->
+        rows = Enum.map(db.follow_mail, &if(&1.seq in seqs, do: Map.merge(&1, fields), else: &1))
+        %{db | follow_mail: rows}
+      end)
+
+  @impl true
+  def drop(tx, seqs),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | follow_mail: Enum.reject(&1.follow_mail, fn row -> row.seq in seqs end)}
+      )
+
+  @impl true
+  def purge(tx, before),
+    do:
+      Env.update_db(tx, fn db ->
+        kept = Enum.filter(db.follow_mail, &DateTime.after?(&1.queued_at, before))
+        drop_log(%{db | follow_mail: kept}, &(not DateTime.after?(&1.sent_at, before)))
+      end)
+
+  @impl true
+  def isolated(tx, about, fun) do
+    snapshot = Env.db(tx)
+
+    try do
+      fun.()
+    rescue
+      exception ->
+        Env.update_db(tx, fn _ -> snapshot end)
+        require Logger
+
+        Logger.warning(
+          "workflow subscriptions not looked up: #{inspect(exception.__struct__)} (#{about})"
+        )
+    end
+
+    :ok
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.BrokenFollowStore do
+  @moduledoc "A store whose lookup fails, to check that a case moves on anyway."
+  alias Tejente.Knowledge.Test.InMemory.FollowStore
+
+  def for_area(_reader, _area), do: raise("broken")
+  defdelegate isolated(tx, about, fun), to: FollowStore
 end

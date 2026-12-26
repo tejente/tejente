@@ -465,7 +465,7 @@ defmodule TejenteWeb.WorkLive do
 
   defp render_page(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:work} {net_assigns(assigns)}>
       <%= if @work do %>
         {detail(assigns)}
       <% else %>

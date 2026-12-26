@@ -1,22 +1,27 @@
 defmodule TejenteWeb.AdminNetworksLive do
   @moduledoc """
   Administration of networks (WB15, mock-up `docs/design/AdminRedes.html`): the instance admin lists,
-  creates, suspends, resumes, exports and deletes networks and adds members: an existing account is
-  added at once, an e-mail without an account gets an invitation (AUTH11). It lives outside
-  `/n/:network` and has no way to a network's claims: the admin has no membership (ADR-032).
-  Every action is a use case of `networks` that authorizes the actor itself.
+  creates, suspends, resumes, exports and deletes networks. Of their people it only names the first
+  administrator of each one (AUTH22): by invitation, whether or not the e-mail has an account, which it may
+  withdraw while the network has no administrator. It lives outside `/n/:network` and has no way to a
+  network's claims: the admin has no membership (ADR-032). Every action is a use case of `networks` that
+  authorizes the actor itself. It may also demand that a network pays its AI with its own OpenRouter key (AIK6),
+  and sees whether it has one, never which. Of a network born from open registration it sees the day it is deleted,
+  if it has one, and may change it or take it away (OR12, OR14).
   """
   use TejenteWeb, :live_view
 
-  alias Tejente.Accounts.Users.Application.FindUserIdByEmail
-  alias Tejente.Networks.Memberships.Application.{AddMember, CreateInvitation}
-  alias TejenteWeb.{Cajetin, InvitationLink}
+  alias Tejente.Networks.Memberships.Application.{FirstAdminStatus, WithdrawFirstInvitation}
+  alias Tejente.Networks.Settings.Application.RequireNetworkAiKey
+  alias TejenteWeb.{Cajetin, Format, PubSubRelay}
+  alias TejenteWeb.Setup.Administrator
 
   alias Tejente.Networks.Networks.Application.{
     CreateNetwork,
     DeleteNetwork,
     ListNetworks,
     ResumeNetwork,
+    SetExpiry,
     SuspendNetwork
   }
 
@@ -30,28 +35,33 @@ defmodule TejenteWeb.AdminNetworksLive do
          info: nil,
          error: nil,
          deleting: nil,
+         dating: nil,
+         naming: nil,
+         naming_values: %{},
+         naming_errors: %{},
          invited: nil
        )
        |> load()}
 
   defp load(socket) do
     {:ok, networks} = ListNetworks.run(%{actor: socket.assigns.current_actor})
-    assign(socket, :networks, networks)
+    assign(socket, networks: networks, first_admins: first_admins(socket, networks))
+  end
+
+  # nothing about people for who may not name administrators
+  defp first_admins(socket, networks) do
+    for %{id: id, status: status} <- networks,
+        status != :deleted,
+        {:ok, state} <- [FirstAdminStatus.run(%{actor: actor(socket), network: id})],
+        into: %{},
+        do: {id, state}
   end
 
   @impl true
-  def handle_event(
-        "create",
-        %{"create" => %{"id" => id, "name" => name, "areas" => areas}},
-        socket
-      ) do
-    with {:ok, settings} <- settings(areas),
-         {:ok, _} <-
-           CreateNetwork.run(%{actor: actor(socket), id: id, name: name, settings: settings}) do
-      {:noreply, socket |> load() |> assign(info: gettext("Network created."), error: nil)}
-    else
-      {:error, :json} ->
-        {:noreply, assign(socket, error: gettext("Not created: invalid JSON."), info: nil)}
+  def handle_event("create", %{"create" => %{"id" => id, "name" => name}}, socket) do
+    case CreateNetwork.run(%{actor: actor(socket), id: id, name: name}) do
+      {:ok, _} ->
+        {:noreply, socket |> load() |> assign(info: gettext("Network created."), error: nil)}
 
       {:error, error} ->
         {:noreply,
@@ -67,6 +77,19 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   def handle_event("resume", %{"id" => id}, socket),
     do: lifecycle(socket, ResumeNetwork, id, gettext("Network resumed."))
+
+  def handle_event("require_key", %{"id" => id}, socket),
+    do:
+      require_key(socket, id, true, gettext("The network must now have its own OpenRouter key."))
+
+  def handle_event("free_key", %{"id" => id}, socket),
+    do:
+      require_key(
+        socket,
+        id,
+        false,
+        gettext("The network may use the OpenRouter key of the instance again.")
+      )
 
   def handle_event("ask_delete", %{"id" => id}, socket),
     do: {:noreply, assign(socket, deleting: id, error: nil, info: nil)}
@@ -90,69 +113,93 @@ defmodule TejenteWeb.AdminNetworksLive do
     end
   end
 
-  # The account is found by its e-mail (instance admin only); the member then enters with the name and roles given.
-  def handle_event("add_member", %{"member" => m}, socket) do
-    with {:ok, user_id} <- FindUserIdByEmail.run(%{actor: actor(socket), email: m["email"]}),
-         :ok <- AddMember.run(member_input(socket, m, user_id)) do
-      {:noreply,
-       socket |> load() |> assign(info: gettext("Member added."), error: nil, invited: nil)}
-    else
-      {:error, {:not_found, _, _}} ->
-        invite(socket, m)
+  def handle_event("ask_date", %{"id" => id}, socket),
+    do: {:noreply, assign(socket, dating: id, error: nil, info: nil)}
 
-      {:error, error} ->
-        {:noreply,
-         assign(socket,
-           error: gettext("Not added: %{reason}", reason: describe(error)),
-           info: nil,
-           invited: nil
-         )}
+  def handle_event("cancel_date", _params, socket),
+    do: {:noreply, assign(socket, :dating, nil)}
+
+  def handle_event("no_date", %{"id" => id}, socket),
+    do: {:noreply, set_expiry(socket, id, nil, gettext("The network no longer has an end."))}
+
+  def handle_event(
+        "set_date",
+        %{"expiry" => %{"date" => date}},
+        %{assigns: %{dating: id}} = socket
+      )
+      when is_binary(id) do
+    case Date.from_iso8601(date) do
+      {:ok, day} ->
+        at = DateTime.new!(day, ~T[00:00:00], "Etc/UTC")
+        {:noreply, set_expiry(socket, id, at, gettext("Date saved."))}
+
+      _ ->
+        {:noreply, assign(socket, error: bad_date(), info: nil)}
     end
   end
 
-  # No account with that e-mail: accounts come only from invitations, so the network invites it.
-  defp invite(socket, m) do
-    input = socket |> member_input(m, nil) |> Map.delete(:user_id) |> Map.put(:email, m["email"])
+  def handle_event("ask_admin", %{"id" => id}, socket),
+    do:
+      {:noreply,
+       assign(socket,
+         naming: id,
+         naming_values: %{},
+         naming_errors: %{},
+         invited: nil,
+         error: nil,
+         info: nil
+       )}
 
-    case CreateInvitation.run(input) do
-      {:ok, %{invitation: invitation, token: token}} ->
-        name =
-          Enum.find_value(
-            socket.assigns.networks,
-            m["network"],
-            &(&1.id == m["network"] && &1.name)
-          )
+  def handle_event("cancel_admin", _params, socket),
+    do: {:noreply, assign(socket, :naming, nil)}
 
+  def handle_event("name_admin", %{"admin" => params}, %{assigns: %{naming: id}} = socket)
+      when is_binary(id) do
+    network = %{id: id, name: network_name(socket, id)}
+
+    case Administrator.name_first_admin(actor(socket), network, params) do
+      {:ok, sent} ->
+        {:noreply, socket |> load() |> assign(naming: nil, invited: sent, info: nil, error: nil)}
+
+      {:error, :not_needed} ->
         {:noreply,
          socket
          |> load()
          |> assign(
-           invited: InvitationLink.deliver(invitation, token, name),
-           info: nil,
-           error: nil
+           naming: nil,
+           error: gettext("The network already has an administrator or an invitation."),
+           info: nil
          )}
 
-      {:error, error} ->
+      {:error, errors} ->
+        {:noreply, assign(socket, naming_values: params, naming_errors: errors)}
+    end
+  end
+
+  def handle_event("withdraw", %{"network" => network, "id" => id}, socket) do
+    input = %{actor: actor(socket), network: network, id: id}
+
+    case WithdrawFirstInvitation.run(input) do
+      :ok ->
         {:noreply,
-         assign(socket,
-           error: gettext("Not invited: %{reason}", reason: describe(error)),
+         socket
+         |> load()
+         |> assign(info: gettext("Invitation withdrawn."), error: nil, invited: nil)}
+
+      {:error, _} ->
+        {:noreply,
+         socket
+         |> load()
+         |> assign(
+           error: gettext("That invitation can no longer be withdrawn."),
            info: nil,
            invited: nil
          )}
     end
   end
 
-  defp member_input(socket, m, user_id) do
-    %{
-      actor: actor(socket),
-      network: m["network"],
-      user_id: user_id,
-      actor_id: String.trim(m["actor_id"] || ""),
-      kind: if(m["kind"] == "agent", do: :agent, else: :person),
-      roles: (m["roles"] || "") |> String.split(",", trim: true) |> Enum.map(&String.trim/1),
-      admin: m["admin"] == "true"
-    }
-  end
+  defp network_name(socket, id),
+    do: Enum.find_value(socket.assigns.networks, id, &(&1.id == id && &1.name))
 
   defp lifecycle(socket, use_case, id, done) do
     case use_case.run(%{actor: actor(socket), id: id}) do
@@ -168,25 +215,42 @@ defmodule TejenteWeb.AdminNetworksLive do
     end
   end
 
-  defp actor(socket), do: socket.assigns.current_actor
+  defp set_expiry(socket, id, at, done) do
+    case SetExpiry.run(%{actor: actor(socket), id: id, expires_at: at}) do
+      {:ok, _} ->
+        PubSubRelay.network_changed(id)
+        socket |> load() |> assign(dating: nil, info: done, error: nil)
 
-  # `network.json`: either the areas list or an object with `areas`.
-  defp settings(""), do: {:ok, %{}}
+      {:error, {:invalid, _, :expires_at}} ->
+        assign(socket, error: bad_date(), info: nil)
 
-  defp settings(text) do
-    case JSON.decode(text) do
-      {:ok, areas} when is_list(areas) -> {:ok, %{areas: areas}}
-      {:ok, %{"areas" => areas}} -> {:ok, %{areas: areas}}
-      _ -> {:error, :json}
+      {:error, error} ->
+        assign(socket,
+          error: gettext("It could not be done: %{reason}", reason: describe(error)),
+          info: nil
+        )
     end
   end
 
-  defp describe({:role_not_in_catalog, roles}),
-    do:
-      gettext(
-        "%{roles} is not in the network's role catalog: create it first under Roles.",
-        roles: Enum.join(roles, ", ")
-      )
+  defp bad_date, do: gettext("The date must be after today and within ten years.")
+
+  defp require_key(socket, id, required, done) do
+    case RequireNetworkAiKey.run(%{actor: actor(socket), id: id, required: required}) do
+      :ok ->
+        # its administrators see the notice at once in the screens they have open
+        PubSubRelay.network_changed(id)
+        {:noreply, socket |> load() |> assign(info: done, error: nil)}
+
+      {:error, error} ->
+        {:noreply,
+         assign(socket,
+           error: gettext("It could not be done: %{reason}", reason: describe(error)),
+           info: nil
+         )}
+    end
+  end
+
+  defp actor(socket), do: socket.assigns.current_actor
 
   defp describe({:already_exists, _, id}), do: gettext("“%{id}” already exists.", id: id)
 
@@ -198,18 +262,13 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   defp describe({:not_found, _, id}), do: gettext("“%{id}” was not found.", id: id)
   defp describe({:network_deleted, id}), do: gettext("“%{id}” has been deleted.", id: id)
-  defp describe(:actor_taken), do: gettext("that name is already in use in the network.")
-
-  defp describe(:actor_reserved),
-    do: gettext("that name was used by someone who has left the network.")
-
   defp describe({:forbidden, _}), do: gettext("you are not allowed.")
   defp describe(_), do: gettext("check the data and try again.")
 
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.access flash={@flash} current_actor={@current_actor} width={:wide}>
+    <Layouts.instance flash={@flash} active={:networks} width={:wide} {header_assigns(assigns)}>
       <Cajetin.page_header
         title={gettext("Networks of the instance")}
         intro={
@@ -226,20 +285,29 @@ defmodule TejenteWeb.AdminNetworksLive do
       <Cajetin.notice :if={@info} kind={:ok}>✓ {@info}</Cajetin.notice>
       <Cajetin.notice :if={@error} kind={:error}>! {@error}</Cajetin.notice>
       <section :if={@invited} id="invited" class="cj-card cj-pad cj-stack">
-        <Cajetin.notice kind={:ok}>
-          ✓ {gettext(
-            "Invitation created for %{email}: they had no account, they will create one when opening the link.",
-            email: @invited.email
-          )}
-        </Cajetin.notice>
-        <p :if={@invited.mail == :sent}>{gettext("We have e-mailed them the link.")}</p>
-        <p :if={@invited.mail != :sent}>
-          {gettext("It could not be sent by e-mail: pass them the link another way.")}
-        </p>
-        <div class="cj-field">
-          <label for="invited_link">{gettext("Invitation link (shown once)")}</label>
-          <input id="invited_link" readonly value={@invited.link} />
-        </div>
+        <%= case @invited.mail do %>
+          <% :sent -> %>
+            <Cajetin.notice kind={:ok}>
+              ✓ {gettext("We have e-mailed the invitation to %{email}.", email: @invited.email)}
+            </Cajetin.notice>
+          <% :failed -> %>
+            <Cajetin.notice kind={:error}>
+              ! {gettext(
+                "The e-mail to %{email} could not be sent. Withdraw the invitation and make another.",
+                email: @invited.email
+              )}
+            </Cajetin.notice>
+          <% :unavailable -> %>
+            <Cajetin.notice>
+              ! {gettext("Mail is not configured: pass the link to %{email} yourself.",
+                email: @invited.email
+              )}
+            </Cajetin.notice>
+            <div class="cj-field">
+              <label for="invited_link">{gettext("Invitation link (shown once)")}</label>
+              <input id="invited_link" readonly value={@invited.link} />
+            </div>
+        <% end %>
       </section>
 
       <Cajetin.empty :if={@networks == []}>{gettext("There are no networks yet.")}</Cajetin.empty>
@@ -254,24 +322,29 @@ defmodule TejenteWeb.AdminNetworksLive do
             <tr :for={n <- @networks} data-network={n.id}>
               <td>
                 <strong>{n.name}</strong><br /><span class="cj-label">{n.id}</span>
+                <span :if={n.origin == :open} id={"origin-#{n.id}"} class="cj-label">
+                  · {gettext("created by registration")}
+                </span>
               </td>
               <td>
                 <Cajetin.state_mark state={status(n.status)} />
                 {ngettext("%{count} member", "%{count} members", n.members)}
+                <div :if={@first_admins[n.id]} id={"admin-state-#{n.id}"}>
+                  <.first_admin network={n.id} state={@first_admins[n.id]} />
+                </div>
+                <div :if={n.status != :deleted} id={"ai-key-#{n.id}"}>
+                  <.ai_key state={n.ai_key} />
+                </div>
+                <div :if={n.expiry} id={"expiry-#{n.id}"}>
+                  <.expiry expiry={n.expiry} />
+                </div>
               </td>
               <td>
                 <span
                   :if={n.status != :deleted}
                   style="display: flex; flex-wrap: wrap; gap: 12px; padding: 8px"
                 >
-                  <.link id={"members-#{n.id}"} navigate={"/admin/networks/#{n.id}/members"}>
-                    {gettext("Members")}
-                  </.link>
-                  ·
-                  <.link id={"new-account-#{n.id}"} navigate={"/admin/networks/#{n.id}/accounts/new"}>
-                    {gettext("Sign up with a password")}
-                  </.link>
-                  · <a href={"/admin/networks/#{n.id}/export"} download>{gettext("Export")}</a>
+                  <a href={"/admin/networks/#{n.id}/export"} download>{gettext("Export")}</a>
                   <button
                     :if={n.status == :active}
                     id={"suspend-#{n.id}"}
@@ -289,6 +362,59 @@ defmodule TejenteWeb.AdminNetworksLive do
                     phx-value-id={n.id}
                   >
                     {gettext("Resume")}
+                  </button>
+                  <button
+                    :if={!n.ai_key.required}
+                    id={"require-key-#{n.id}"}
+                    class="cj-btn cj-btn-quiet"
+                    phx-click="require_key"
+                    phx-value-id={n.id}
+                    data-confirm={
+                      if(!n.ai_key.set,
+                        do:
+                          gettext(
+                            "The AI of “%{network}” stops working until its administrators add their own OpenRouter key. Continue?",
+                            network: n.name
+                          )
+                      )
+                    }
+                  >
+                    {gettext("Require its own AI key")}
+                  </button>
+                  <button
+                    :if={n.ai_key.required}
+                    id={"free-key-#{n.id}"}
+                    class="cj-btn cj-btn-quiet"
+                    phx-click="free_key"
+                    phx-value-id={n.id}
+                    data-confirm={
+                      if(!n.ai_key.set,
+                        do:
+                          gettext("The instance will pay the AI of “%{network}”. Continue?",
+                            network: n.name
+                          )
+                      )
+                    }
+                  >
+                    {gettext("Stop requiring its own AI key")}
+                  </button>
+                  <button
+                    :if={n.origin == :open}
+                    id={"date-#{n.id}"}
+                    class="cj-btn cj-btn-quiet"
+                    phx-click="ask_date"
+                    phx-value-id={n.id}
+                  >
+                    {if n.expiry, do: gettext("Change its end…"), else: gettext("Give it an end…")}
+                  </button>
+                  <button
+                    :if={n.expiry}
+                    id={"no-date-#{n.id}"}
+                    class="cj-btn cj-btn-quiet"
+                    phx-click="no_date"
+                    phx-value-id={n.id}
+                  >
+                    {gettext("Remove its end")}
                   </button>
                   <button
                     id={"delete-#{n.id}"}
@@ -330,6 +456,80 @@ defmodule TejenteWeb.AdminNetworksLive do
       </.form>
 
       <.form
+        :if={@dating}
+        for={%{}}
+        as={:expiry}
+        id="date-form"
+        phx-submit="set_date"
+        class="cj-card cj-pad cj-stack"
+      >
+        <h2 class="font-bold">
+          {gettext("End of %{network}", network: network_label(@networks, @dating))}
+        </h2>
+        <p class="cj-small">
+          {gettext(
+            "That day it is deleted, with the account that created it if it is in no other network. It cannot be undone. Its administrators are told 7 days and 1 day before."
+          )}
+        </p>
+        <Cajetin.field
+          id="expiry_date"
+          name="expiry[date]"
+          type="date"
+          label={gettext("Day it is deleted")}
+          required
+        />
+        <div class="cj-row">
+          <Cajetin.button type="submit">{gettext("Save the date")}</Cajetin.button>
+          <Cajetin.button type="button" quiet phx-click="cancel_date">
+            {gettext("Cancel")}
+          </Cajetin.button>
+        </div>
+      </.form>
+
+      <.form
+        :if={@naming}
+        for={%{}}
+        as={:admin}
+        id="name-admin-form"
+        phx-submit="name_admin"
+        class="cj-card cj-pad cj-stack"
+      >
+        <h2 class="font-bold">
+          {gettext("Name the administrator of %{network}", network: network_label(@networks, @naming))}
+        </h2>
+        <p class="cj-small">
+          {gettext(
+            "They get an invitation, also when the e-mail already has an account: nobody is added without accepting."
+          )}
+        </p>
+        <Cajetin.field
+          id="admin_name"
+          name="admin[name]"
+          label={gettext("Name")}
+          value={@naming_values["name"]}
+          error={@naming_errors[:name]}
+          autocomplete="off"
+          required
+        />
+        <Cajetin.field
+          id="admin_email"
+          name="admin[email]"
+          type="email"
+          label={gettext("E-mail")}
+          value={@naming_values["email"]}
+          error={@naming_errors[:email]}
+          autocomplete="off"
+          required
+        />
+        <div class="cj-row">
+          <Cajetin.button type="submit">{gettext("Invite")}</Cajetin.button>
+          <Cajetin.button type="button" quiet phx-click="cancel_admin">
+            {gettext("Cancel")}
+          </Cajetin.button>
+        </div>
+      </.form>
+
+      <.form
         for={%{}}
         as={:create}
         id="create-form"
@@ -344,64 +544,97 @@ defmodule TejenteWeb.AdminNetworksLive do
           label={gettext("Identifier (lowercase letters and hyphens)")}
         />
         <Cajetin.field id="create_name" name="create[name]" label={gettext("Name")} />
-        <Cajetin.field
-          id="create_areas"
-          name="create[areas]"
-          label={gettext("Areas and policies (JSON, like network.json; optional)")}
-          type="textarea"
-          rows="4"
-        />
         <Cajetin.button type="submit">{gettext("Create network")}</Cajetin.button>
       </.form>
-
-      <.form
-        for={%{}}
-        as={:member}
-        id="member-form"
-        phx-submit="add_member"
-        class="cj-card cj-pad"
-        style="display: flex; flex-direction: column; gap: 12px"
-      >
-        <h2 class="font-bold">{gettext("Add a member")}</h2>
-        <div class="cj-field">
-          <label for="member_network">{gettext("Network")}</label>
-          <select id="member_network" name="member[network]">
-            <option :for={n <- @networks} :if={n.status != :deleted} value={n.id}>{n.name}</option>
-          </select>
-        </div>
-        <Cajetin.field
-          id="member_email"
-          name="member[email]"
-          type="email"
-          label={gettext("E-mail (without an account, they get an invitation)")}
-        />
-        <Cajetin.field
-          id="member_actor"
-          name="member[actor_id]"
-          label={gettext("Name in the network (actor)")}
-        />
-        <div class="cj-field">
-          <label for="member_kind">{gettext("Type")}</label>
-          <select id="member_kind" name="member[kind]">
-            <option value="person">{gettext("Person")}</option>
-            <option value="agent">{gettext("Agent")}</option>
-          </select>
-        </div>
-        <Cajetin.field
-          id="member_roles"
-          name="member[roles]"
-          label={gettext("Roles (separated by commas)")}
-        />
-        <label style="font-weight: 700">
-          <input type="hidden" name="member[admin]" value="false" />
-          <input type="checkbox" name="member[admin]" value="true" style="width: auto; min-height: 0" />
-          {gettext("Administers the network (the instance names the first one)")}
-        </label>
-        <Cajetin.button type="submit">{gettext("Add")}</Cajetin.button>
-      </.form>
-    </Layouts.access>
+    </Layouts.instance>
     """
   end
+
+  attr :expiry, :map, required: true
+
+  defp expiry(%{expiry: %{waiting?: true}} = assigns) do
+    ~H"""
+    <span class="cj-mark cj-warn px-2 py-0.5 text-xs">
+      ! {gettext("Its administrators could not be told: it is not deleted until they are")}
+    </span>
+    """
+  end
+
+  defp expiry(assigns) do
+    ~H"""
+    <span>{gettext("It is deleted on %{day}", day: Format.date(@expiry.ends_at))}</span>
+    """
+  end
+
+  attr :state, :map, required: true
+
+  defp ai_key(%{state: %{required: true, set: false}} = assigns) do
+    ~H"""
+    <span class="cj-mark cj-warn px-2 py-0.5 text-xs">
+      ! {gettext("Setup pending: its own OpenRouter key is missing")}
+    </span>
+    """
+  end
+
+  defp ai_key(%{state: %{set: true}} = assigns) do
+    ~H"""
+    <span>
+      {if @state.required,
+        do: gettext("AI paid with its own key (required)"),
+        else: gettext("AI paid with its own key")}
+    </span>
+    """
+  end
+
+  defp ai_key(assigns) do
+    ~H"""
+    <span>{gettext("AI paid by the instance")}</span>
+    """
+  end
+
+  attr :network, :string, required: true
+  attr :state, :any, required: true
+
+  defp first_admin(%{state: :none} = assigns) do
+    ~H"""
+    <span>{gettext("No administrator")}</span>
+    <button
+      id={"name-admin-#{@network}"}
+      class="cj-btn cj-btn-quiet"
+      phx-click="ask_admin"
+      phx-value-id={@network}
+    >
+      {gettext("Name its administrator")}
+    </button>
+    """
+  end
+
+  defp first_admin(%{state: :has_admin} = assigns) do
+    ~H"""
+    <span>{gettext("Has an administrator")}</span>
+    """
+  end
+
+  defp first_admin(%{state: {:invited, invitation}} = assigns) do
+    assigns = assign(assigns, :invitation, invitation)
+
+    ~H"""
+    <span>{gettext("Administrator invited: %{email}", email: @invitation.email)}</span>
+    <button
+      :if={@invitation.withdrawable}
+      id={"withdraw-#{@network}"}
+      class="cj-btn cj-btn-quiet"
+      phx-click="withdraw"
+      phx-value-network={@network}
+      phx-value-id={@invitation.id}
+    >
+      {gettext("Withdraw the invitation")}
+    </button>
+    """
+  end
+
+  defp network_label(networks, id),
+    do: Enum.find_value(networks, id, &(&1.id == id && &1.name))
 
   defp status(:active), do: :active
   defp status(:suspended), do: :suspended

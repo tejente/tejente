@@ -123,7 +123,10 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
     network: network,
     port: port
   } do
-    %{error?: false, body: %{"workId" => id}} = create(call, "pedro", %{"phase" => "Plan"})
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_input"}}} =
+             create(call, "pedro", %{"phase" => "Plan"})
+
+    %{error?: false, body: %{"workId" => id}} = create(call, "pedro", %{})
     assert %{error?: false, body: work} = call.("pedro", %{"action" => "get", "id" => id})
     refute Map.has_key?(work, "phase")
 
@@ -249,6 +252,36 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
     assert rest["nextCursor"] == nil
 
     assert %{error?: true} = call.("pedro", %{"action" => "search", "limit" => 101})
+  end
+
+  test "WK4 search by `area`, alone or with `areas`, over MCP", %{call: call} do
+    %{body: %{"workId" => a}} = create(call, "marta")
+    %{body: %{"workId" => b}} = create(call, "marta", %{"area" => "building"})
+
+    assert %{error?: false, body: %{"total" => 1, "works" => [%{"id" => ^a}]}} =
+             call.("marta", %{"action" => "search", "area" => "projects"})
+
+    assert %{error?: false, body: %{"total" => 1, "works" => [%{"id" => ^b}]}} =
+             call.("marta", %{"action" => "search", "area" => "building"})
+
+    assert %{error?: false, body: %{"total" => 2, "works" => works}} =
+             call.("marta", %{
+               "action" => "search",
+               "area" => "projects",
+               "areas" => ["projects", "building"]
+             })
+
+    assert Enum.sort(Enum.map(works, & &1["id"])) == Enum.sort([a, b])
+
+    # the agent sees only what is shared by role: `building` is for it as if it did not exist
+    for area <- ["building", "nowhere"] do
+      message = "Area #{area} not found"
+
+      assert %{
+               error?: true,
+               body: %{"error" => %{"code" => "area_not_found", "message" => ^message}}
+             } = call.("claude", %{"action" => "search", "area" => area})
+    end
   end
 
   test "WK4 search filters by assignee: `me` and an actor id", %{call: call} do

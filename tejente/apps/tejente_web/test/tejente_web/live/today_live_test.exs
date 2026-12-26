@@ -75,7 +75,7 @@ defmodule TejenteWeb.TodayLiveTest do
     # decisions and handoffs block: oldest first, so the handoffs come before the proposal
     assert :binary.match(html, "today-handoff") < :binary.match(html, "today-decision")
     assert html =~ "handoff ack"
-    assert has_element?(view, ~s(a[href="/n/hoy?tipo=propuestas"]))
+    assert has_element?(view, ~s(a[href="/n/hoy/decide?tipo=propuestas"]))
     assert html =~ proposal
     refute html =~ ~r/<(button|form|input|select|textarea)\b/
     refute html =~ "phx-click"
@@ -118,7 +118,7 @@ defmodule TejenteWeb.TodayLiveTest do
     {:ok, view, _} = live(conn, "/n/hoy/today")
     assert has_element?(view, ~s(a[href="/n/hoy/connect"]), "Conectar un agente")
 
-    {:ok, decide, _} = live(conn, "/n/hoy")
+    {:ok, decide, _} = live(conn, "/n/hoy/decide")
     assert has_element?(decide, ~s(a#to-today[href="/n/hoy/today"]))
   end
 end

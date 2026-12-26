@@ -17,12 +17,24 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   def areas, do: @areas
 
-  @doc "Creates network `id` (instance admin) with the reference areas."
-  def create_network(id, areas \\ @areas) do
+  @doc """
+  Creates network `id` (instance admin) with the reference areas, its onboarding ended (ON19) so that its
+  admins reach its screens; with `onboarding: :pending`, as a new one is.
+  """
+  def create_network(id, areas \\ @areas, opts \\ []) do
     {:ok, _} =
       CreateNetwork.run(%{actor: Actor.system(), id: id, name: id, settings: %{areas: areas}})
 
+    unless opts[:onboarding] == :pending, do: end_onboarding(id)
     id
+  end
+
+  # no member yet who could end it, so straight to the store
+  defp end_onboarding(id) do
+    alias Tejente.Networks.Networks.Domain.NetworkId
+    alias Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkRepository
+
+    :ok = EctoNetworkRepository.end_onboarding(NetworkId.new!(id), DateTime.utc_now())
   end
 
   @doc "Puts `roles` (ids) in the catalog of `network`: a role is given only if the catalog has it (RO3)."
@@ -37,7 +49,11 @@ defmodule TejenteWeb.Test.McpHelpers do
     :ok
   end
 
-  @doc "Makes `user` (from `create_user/1`) a member of `network` acting as domain actor `actor_id`."
+  @doc """
+  Makes `user` (from `create_user/1`) a member of `network` acting as domain actor `actor_id`. The user has
+  no account role (AUTH21). A test where one account both gets a role and joins needs `real_connections/0`:
+  under the sandbox each repo keeps the lock of the account until the test ends, and the other one waits.
+  """
   def add_member(network, user, actor_id, roles \\ [], admin \\ false) do
     seed_roles(network, roles)
 
@@ -63,13 +79,13 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   @doc """
   Serves the endpoint on a real port (Bandit): Phantom answers inside the request process, which
-  `Phoenix.ConnTest` cannot host. Call from `setup_all`; returns `%{port: port}`.
+  `Phoenix.ConnTest` cannot host. Call from `setup_all`; returns `%{port: port, server: pid}`.
   """
   def start_server do
     {:ok, server} = Bandit.start_link(plug: TejenteWeb.Endpoint, port: 0, ip: :loopback)
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
     {:ok, _} = Application.ensure_all_started(:inets)
-    %{port: port}
+    %{port: port, server: server}
   end
 
   @doc """
@@ -113,7 +129,9 @@ defmodule TejenteWeb.Test.McpHelpers do
       repo.query!(
         """
         SELECT format('%I.%I', schemaname, tablename) FROM pg_tables
-        WHERE schemaname IN ('accounts', 'networks', 'knowledge') AND tablename NOT LIKE '%schema_migrations'
+        WHERE (schemaname IN ('accounts', 'networks', 'knowledge') AND tablename NOT LIKE '%schema_migrations')
+          -- the OAuth clients registered by a module count against the limit of the next run
+          OR (schemaname = 'public' AND tablename IN ('oauth_clients', 'oauth_tokens'))
         """,
         []
       )
@@ -125,12 +143,12 @@ defmodule TejenteWeb.Test.McpHelpers do
   end
 
   @doc """
-  A new member of `network`: a user with an API key, acting as domain actor `actor_id`. Returns the token.
+  A new member of `network`: a user without account roles with an API key, acting as domain actor `actor_id`. Returns the token.
   By default the key carries every knowledge capability; pass `permissions` to restrict it and `admin` to
   make the member a network admin (ADR-035).
   """
   def member(network, actor_id, kind \\ :person, roles \\ [], permissions \\ nil, admin \\ false) do
-    user = TejenteWeb.Test.AuthHelpers.create_user(["admin"])
+    user = TejenteWeb.Test.AuthHelpers.create_user()
     seed_roles(network, roles)
 
     :ok =
@@ -144,17 +162,32 @@ defmodule TejenteWeb.Test.McpHelpers do
         admin: admin
       })
 
-    permissions = permissions || Tejente.Knowledge.Shared.Application.Permissions.permissions()
+    permissions = permissions || member_permissions(admin)
 
     conn =
       TejenteWeb.Test.AuthHelpers.with_api_key_of(
         Plug.Test.conn(:get, "/"),
         user,
         permissions,
-        network
+        network,
+        if(admin, do: network)
       )
 
     token(conn)
+  end
+
+  @doc """
+  The knowledge capabilities a key of a member can carry: those every user holds and, for an admin of the
+  network, those of its admins (SS14). A member has no account role (AUTH21).
+  """
+  def member_permissions(admin \\ false) do
+    config = Application.get_env(:tejente_accounts, Tejente.Accounts.Authorization)
+    admins = if admin, do: config[:network_admin_permissions], else: []
+
+    Enum.filter(
+      Tejente.Knowledge.Shared.Application.Permissions.permissions(),
+      &(&1 in config[:implicit_permissions] or &1 in admins)
+    )
   end
 
   @doc "Serves the tools with the real encrypted vault in a temporary folder, until the module ends."
@@ -208,8 +241,14 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   defp tool_body(%{"structuredContent" => body}), do: body
 
-  defp tool_body(%{"content" => [%{"text" => text} | _]}) do
-    JSON.decode!(text)
+  defp tool_body(%{"content" => [%{"text" => text} | rest]}) do
+    # a picture is compared by its digest: two answers with different drawings differ
+    images = for %{"type" => "image", "data" => data} <- rest, do: :crypto.hash(:sha256, data)
+    body = JSON.decode!(text)
+
+    if images == [],
+      do: body,
+      else: Map.put(body, "imageSha256", Enum.map(images, &Base.encode16/1))
   rescue
     _ -> %{"message" => text}
   end
@@ -265,19 +304,23 @@ defmodule TejenteWeb.Test.McpHelpers do
     }
   end
 
-  @doc "GET (the 2026 revision has no GET stream)."
-  def get_raw(port, token, network) do
-    hs = [
-      {~c"authorization", String.to_charlist("Bearer " <> token)},
-      {~c"accept", ~c"text/event-stream"}
-    ]
+  @doc """
+  GET on the endpoint (the 2026 revision has no GET stream), `nil` = no key, with extra `headers`.
+  An answer that does not end (an open stream) is `{:error, :timeout}` after a few seconds.
+  """
+  def get_raw(port, token, network, headers \\ %{}) do
+    base = %{"accept" => "text/event-stream"}
+    base = if token, do: Map.put(base, "authorization", "Bearer " <> token), else: base
 
-    {:ok, {{_, status, _}, _h, _b}} =
-      :httpc.request(:get, {~c"http://127.0.0.1:#{port}/n/#{network}/mcp", hs}, [],
-        body_format: :binary
-      )
+    hs =
+      for {k, v} <- Map.merge(base, headers), do: {String.to_charlist(k), String.to_charlist(v)}
 
-    status
+    url = ~c"http://127.0.0.1:#{port}/n/#{network}/mcp"
+
+    case :httpc.request(:get, {url, hs}, [timeout: 5_000], body_format: :binary) do
+      {:ok, {{_, status, _}, _headers, _body}} -> status
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   defp decode("event:" <> _ = sse) do
@@ -297,9 +340,9 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   @doc """
   Opens `events/stream` for `name` and returns a handle; `next_notification/2` reads what arrives
-  as `{method, params}`. `close_stream/1` ends it.
+  as `{method, params}`. `close_stream/1` ends it. `extra` adds request params, such as `cursor`.
   """
-  def open_stream(port, token, network, name, args) do
+  def open_stream(port, token, network, name, args, extra \\ %{}) do
     meta = %{
       "io.modelcontextprotocol/protocolVersion" => "2026-07-28",
       "io.modelcontextprotocol/clientCapabilities" => %{
@@ -312,7 +355,13 @@ defmodule TejenteWeb.Test.McpHelpers do
         jsonrpc: "2.0",
         id: 1,
         method: "events/stream",
-        params: %{"name" => name, "arguments" => args, "heartbeatMs" => 60_000, "_meta" => meta}
+        params:
+          Map.merge(extra, %{
+            "name" => name,
+            "arguments" => args,
+            "heartbeatMs" => 60_000,
+            "_meta" => meta
+          })
       })
 
     headers = [

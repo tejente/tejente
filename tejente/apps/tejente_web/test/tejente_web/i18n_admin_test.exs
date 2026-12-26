@@ -112,6 +112,18 @@ defmodule TejenteWeb.I18nAdminTest do
       )
     end
 
+    test "the settings grid and the mail of the network", %{admin: admin} do
+      both(
+        admin,
+        "/n/estudio/settings",
+        "The mail the network sends with",
+        "El correo con el que envía la red"
+      )
+
+      both(admin, "/n/estudio/settings/email", "Test and save", "Probar y guardar")
+      both(admin, "/n/estudio/settings/ai", "The key of this network", "La clave de esta red")
+    end
+
     test "one member", %{admin: admin} do
       both(admin, "/n/estudio/admin/members/ana", "Remove from the network", "Quitar de la red")
     end
@@ -122,15 +134,6 @@ defmodule TejenteWeb.I18nAdminTest do
 
     test "the networks of the instance", %{instance: instance} do
       both(instance, "/admin/networks", "Create a network", "Crear una red")
-    end
-
-    test "the members of a network for the instance", %{instance: instance} do
-      both(
-        instance,
-        "/admin/networks/estudio/members",
-        "← Networks of the instance",
-        "← Redes de la instancia"
-      )
     end
 
     test "the AI costs of the instance", %{instance: instance} do
@@ -154,12 +157,14 @@ defmodule TejenteWeb.I18nAdminTest do
     pages =
       pages ++
         [
+          {admin, "/n/estudio/settings"},
           {admin, "/n/estudio/settings/network"},
+          {admin, "/n/estudio/settings/email"},
+          {admin, "/n/estudio/settings/ai"},
           {admin, "/n/estudio/admin/members/ana"},
           {admin, "/n/estudio/roles/partner"},
           {admin, "/n/estudio/admin/areas/projects"},
           {instance, "/admin/networks"},
-          {instance, "/admin/networks/estudio/members"},
           {instance, "/admin/ai-costs"}
         ]
 
@@ -275,10 +280,10 @@ defmodule TejenteWeb.I18nAdminTest do
         [header | rows] = conn |> response(200) |> String.split("\n", trim: true)
 
         assert header ==
-                 "network,name,spend,calls,prompt_tokens,completion_tokens,average_cost,monthly_budget,spent_month,budget_status"
+                 "network,name,spend,calls,prompt_tokens,completion_tokens,average_cost,monthly_budget,spent_month,budget_status,own_key_spend"
 
         assert Enum.any?(rows, &String.starts_with?(&1, "estudio,estudio,"))
-        assert Enum.any?(rows, &String.ends_with?(&1, "no_budget"))
+        assert Enum.any?(rows, &(&1 =~ ~r/,no_budget,[\d.]+$/))
       end
     end
   end

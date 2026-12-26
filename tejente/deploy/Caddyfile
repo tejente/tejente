@@ -1,0 +1,5 @@
+# The site is the public address of .env: https://your-domain gets a certificate and redirects http to https;
+# http://localhost serves plain http, only to try on this machine.
+{$TEJENTE_PUBLIC_URL} {
+	reverse_proxy app:4000
+}

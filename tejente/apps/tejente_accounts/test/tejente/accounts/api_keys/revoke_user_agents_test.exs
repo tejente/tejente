@@ -58,7 +58,8 @@ defmodule Tejente.Accounts.ApiKeys.RevokeUserApiKeysTest do
                ctx.deps
              )
 
-    assert {:ok, 0} =
+    # AUTH22: the permission that reset anybody is gone and opens nothing
+    assert {:error, {:forbidden, "accounts.user.reset_password"}} =
              RevokeUserApiKeys.run(
                %{
                  actor:

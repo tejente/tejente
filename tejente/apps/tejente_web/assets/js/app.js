@@ -24,12 +24,15 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/tejente_web"
 import topbar from "../vendor/topbar"
+import {SecretSend} from "./secret_send.js"
+import {SecretRequest, SecretReveal} from "./secret_request.js"
+import {submitOnce} from "./submit_once.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks},
+  hooks: {...colocatedHooks, SecretSend, SecretRequest, SecretReveal},
 })
 
 // Show progress bar on live navigation and form submits
@@ -42,6 +45,9 @@ window.addEventListener("tejente:copy", event => {
   const text = event.target.innerText
   if (navigator.clipboard) navigator.clipboard.writeText(text)
 })
+
+// the forms of the onboarding that create an account or an invitation
+submitOnce(document, window)
 
 // connect if there are any LiveViews on the page
 liveSocket.connect()

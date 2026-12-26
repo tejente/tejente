@@ -258,6 +258,73 @@ defmodule Tejente.Knowledge.AiMeteringTest do
     end
   end
 
+  describe "AIK5 which key paid" do
+    test "AIK5 each row keeps it, and one that does not say it was paid by the instance" do
+      :ok = EctoAiUsageLog.record(Scope.new("acme"), entry(%{key_source: "network"}))
+      :ok = EctoAiUsageLog.record(Scope.new("acme"), entry())
+
+      # as the previous version writes it, and as the rows that were there
+      Sql.run(
+        "INSERT INTO knowledge.ai_usage_log (network_id, at, kind, operation, model, cost, cost_source, status) " <>
+          "VALUES ($1, now(), 'chat', 'x', 'm', 0, 'none', 'ok')",
+        ["acme"]
+      )
+
+      assert [["network"], ["instance"], ["instance"]] =
+               Sql.rows(
+                 "SELECT key_source FROM knowledge.ai_usage_log WHERE network_id = $1 ORDER BY seq",
+                 ["acme"]
+               )
+    end
+  end
+
+  describe "AIK5 what the instance pays" do
+    setup do
+      for {cost, source} <- [{"3.0", "instance"}, {"40.0", "network"}] do
+        :ok =
+          EctoAiUsageLog.record(
+            Scope.new("acme"),
+            entry(%{cost: Decimal.new(cost), key_source: source})
+          )
+      end
+
+      :ok = EctoAiUsageLog.record(Scope.new("globex"), entry(%{cost: Decimal.new("1.0")}))
+
+      :ok =
+        EctoAiUsageLog.save_budget(%AiBudget{
+          network_id: "acme",
+          monthly_limit: 10.0,
+          alert_at: 0.8,
+          updated_at: ~U[2026-12-01 00:00:00Z],
+          updated_by: "admin"
+        })
+    end
+
+    test "AIK5 AI5 the budget counts only the key of the instance, in both reports" do
+      %{budgets: [instance]} = EctoAiUsageLog.report(filters())
+      %{budget: network} = EctoAiUsageLog.report_network(Scope.new("acme"), filters())
+
+      for budget <- [instance, network] do
+        assert Decimal.equal?(budget.spent_month, "3.0")
+        assert budget.status == :ok
+      end
+    end
+
+    test "AIK5 the totals tell apart what each network paid with its own key" do
+      report = EctoAiUsageLog.report(filters())
+      assert Decimal.equal?(report.totals.cost, "44.0")
+      assert Decimal.equal?(report.totals.own_key_cost, "40.0")
+
+      own = Map.new(report.networks, &{&1.network_id, Decimal.to_float(&1.own_key_cost)})
+      assert own == %{"acme" => 40.0, "globex" => 0.0}
+
+      acme = EctoAiUsageLog.report_network(Scope.new("acme"), filters())
+      assert Decimal.equal?(acme.totals.cost, "43.0")
+      assert Decimal.equal?(acme.totals.own_key_cost, "40.0")
+      assert Enum.map(acme.recent, & &1.key_source) == ["network", "instance"]
+    end
+  end
+
   describe "AI2 isolation" do
     test "a network only reads its own rows, even if the SQL forgets the filter" do
       seed()
@@ -270,7 +337,7 @@ defmodule Tejente.Knowledge.AiMeteringTest do
     end
 
     test "a query on the table without a network is refused" do
-      assert_raise Tejente.Knowledge.Shared.Infrastructure.TenantGuard.MissingNetwork, fn ->
+      assert_raise Tejente.Knowledge.Shared.Infrastructure.TenantGuard.MissingNetworkError, fn ->
         Sql.rows("SELECT count(*) FROM knowledge.ai_usage_log WHERE at > $2", [
           "acme",
           ~U[2026-12-01 00:00:00Z]

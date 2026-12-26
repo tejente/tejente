@@ -73,7 +73,7 @@ defmodule TejenteWeb.OAuth.AcceptanceTest do
 
         # 1. e-mail → the PIN arrives by mail, once, to the person
         pin_conn = pin_page(params, ctx.ricardo.email)
-        assert_received {:mail, %{to: to, text: text}}
+        assert_receive {:mail, %{to: to, text: text}}, 2_000
         assert to == ctx.ricardo.email
         assert text =~ "dice ser «Muse»"
         [_, pin] = Regex.run(~r/Tu PIN: (\d{6})/, text)
@@ -239,7 +239,7 @@ defmodule TejenteWeb.OAuth.AcceptanceTest do
     stranger = AuthHelpers.create_user()
 
     conn = pin_page(params, stranger.email)
-    refute_received {:mail, _}
+    refute_receive {:mail, _}, 200
     %{"request_id" => id} = OAuthFlow.fields(conn)
 
     for guess <- ["000000", "123456", "999999"] do
@@ -258,14 +258,14 @@ defmodule TejenteWeb.OAuth.AcceptanceTest do
     token = OAuthFlow.connect(ctx.ricardo.email, ctx.net, "read")["access_token"]
 
     # an existing API key of the same network still works with OAuth on
-    admin = AuthHelpers.create_user(["admin"])
+    admin = AuthHelpers.create_user()
     join(ctx.net, admin, "key-holder")
 
     key =
       Plug.Test.conn(:get, "/")
       |> AuthHelpers.with_api_key_of(
         admin,
-        Tejente.Knowledge.Shared.Application.Permissions.permissions(),
+        TejenteWeb.Test.McpHelpers.member_permissions(),
         ctx.net
       )
       |> token()

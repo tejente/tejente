@@ -26,6 +26,22 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
 
   setup_all do
     real_connections()
+
+    # NOT what production does: today it grants `knowledge.entity.trust` to no key of a network admin. It was
+    # only reachable with the account role `admin`, which a member cannot hold (AUTH21). This module gives it
+    # to the network admins, as `knowledge.skill.govern` is given (SS14), so the edge rule stays tested.
+    config = Application.get_env(:tejente_accounts, Tejente.Accounts.Authorization)
+
+    on_exit(fn ->
+      Application.put_env(:tejente_accounts, Tejente.Accounts.Authorization, config)
+    end)
+
+    Application.put_env(
+      :tejente_accounts,
+      Tejente.Accounts.Authorization,
+      Keyword.update!(config, :network_admin_permissions, &["knowledge.entity.trust" | &1])
+    )
+
     start_server()
   end
 
@@ -37,10 +53,10 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
       # writes in the area, does not own it
       "pedro" => member(network, "pedro", :person, ["role:employee"]),
       "ana" => member(network, "ana", :person, ["role:manager"]),
-      # holds every capability, and is not an administrator of the network
-      "trustee" => member(network, "trustee", :person, ["role:employee"]),
       # the administrator of the network
       "boss" => member(network, "boss", :person, ["role:employee"], nil, true),
+      # holds every capability, and is not an administrator of the network (any more)
+      "trustee" => member(network, "trustee", :person, ["role:employee"], nil, true),
       # may write entities, may not trust them
       "editor" => member(network, "editor", :person, ["role:employee"], @entity_perms),
       "reader" =>
@@ -55,6 +71,14 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
           "knowledge.claim.propose"
         ])
     }
+
+    {:ok, _} =
+      Tejente.Networks.Memberships.Application.UpdateMember.run(%{
+        actor: Tejente.Shared.Actor.user(user_id_of(network, "boss"), ["networks.member.manage"]),
+        network: network,
+        actor_id: "trustee",
+        admin: false
+      })
 
     call = fn who, args -> call(port, Map.fetch!(tokens, who), network, "entity", args) end
     {:ok, call: call, network: network, tokens: tokens, port: port}
@@ -433,12 +457,134 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
 
       # to a type that is not a system, as well
       assert %{error?: false} = update(call, "boss", id, %{"trusted" => true})
-      assert %{error?: false} = update(call, "pedro", id, %{"type" => "cliente"})
+      assert %{error?: false} = update(call, "boss", id, %{"type" => "cliente"})
 
       assert %{body: %{"kind" => "generic"} = entity} =
                call.("pedro", %{"action" => "get", "id" => id})
 
       refute Map.has_key?(entity, "trusted")
+    end
+
+    test "EN34 no key without the trust erases the address by changing the type", %{
+      call: call,
+      system: id
+    } do
+      address = "https://crm.example.com/hook"
+
+      %{error?: false} =
+        update(call, "boss", id, %{"webhookUrl" => address, "trusted" => true})
+
+      %{body: before} = call.("pedro", %{"action" => "get", "id" => id})
+
+      for who <- ["editor", "pedro", "trustee"] do
+        assert %{error?: true, body: %{"error" => %{"code" => "forbidden", "message" => message}}} =
+                 update(call, who, id, %{"type" => "cliente"})
+
+        assert message =~ "knowledge.entity.trust"
+        refute message =~ address
+      end
+
+      assert %{body: ^before} = call.("pedro", %{"action" => "get", "id" => id})
+      assert %{"type" => "sistema", "webhookUrl" => ^address, "trusted" => true} = before
+    end
+  end
+
+  describe "who declares a system trusted (EN33)" do
+    @on_the_web "an administrator of the network does it on the web"
+
+    setup %{call: call} do
+      %{error?: false} = declare(call, "marta", %{"name" => "sistema", "kind" => "system"})
+      {:ok, system: create!(call, "marta", %{"type" => "sistema", "name" => "CRM"})}
+    end
+
+    # both halves of the sentence, and the permission it keeps naming
+    defp says_it_is_done_on_the_web(text) do
+      assert text =~ "an agent cannot"
+      assert text =~ @on_the_web
+      assert text =~ "knowledge.entity.trust"
+    end
+
+    test "EN33 the description, the help and the fields say it is done on the web, not by an agent",
+         %{port: port, tokens: tokens, network: network} do
+      %{message: %{"result" => %{"tools" => tools}}} =
+        rpc(port, tokens["pedro"], network, "tools/list")
+
+      tool = Enum.find(tools, &(&1["name"] == "entity"))
+
+      says_it_is_done_on_the_web(tool["description"])
+      assert tool["description"] =~ "turns trusted off"
+
+      for field <- ["trusted", "webhookUrl"] do
+        says_it_is_done_on_the_web(tool["inputSchema"]["properties"][field]["description"])
+      end
+
+      assert %{error?: false, body: body} =
+               call(port, tokens["pedro"], network, "help", %{"tool" => "entity"})
+
+      help = inspect(body, limit: :infinity, printable_limit: :infinity)
+      says_it_is_done_on_the_web(help)
+      assert help =~ "turns trusted off"
+
+      # what an agent reads must not offer it what it cannot do
+      for text <- [tool["description"], help] do
+        refute text =~ "held only by"
+      end
+
+      refute help =~ "responsible or webhookUrl clears it"
+      refute tool["inputSchema"]["properties"]["webhookUrl"]["description"] =~ "Empty clears it"
+    end
+
+    test "EN34 the description, the help and the field say that losing the address is refused",
+         %{port: port, tokens: tokens, network: network} do
+      %{message: %{"result" => %{"tools" => tools}}} =
+        rpc(port, tokens["pedro"], network, "tools/list")
+
+      tool = Enum.find(tools, &(&1["name"] == "entity"))
+      field = tool["inputSchema"]["properties"]["webhookUrl"]["description"]
+
+      %{error?: false, body: body} =
+        call(port, tokens["pedro"], network, "help", %{"tool" => "entity"})
+
+      help = inspect(body, limit: :infinity, printable_limit: :infinity)
+
+      for text <- [tool["description"], help, field] do
+        assert text =~ "a type change or a merge that would lose the address is refused"
+        refute text =~ "drops it"
+      end
+    end
+
+    test "EN33 the refusal of create and update says the same and nothing changes", %{
+      call: call,
+      system: id
+    } do
+      address = "https://crm.example.com/hook"
+
+      refused = [
+        create(call, "editor", %{"type" => "sistema", "name" => "ERP", "trusted" => true}),
+        create(call, "editor", %{"type" => "sistema", "name" => "ERP", "webhookUrl" => address}),
+        update(call, "editor", id, %{"trusted" => true}),
+        update(call, "editor", id, %{"webhookUrl" => address})
+      ]
+
+      for answer <- refused do
+        assert %{error?: true, body: %{"error" => %{"code" => "forbidden", "message" => message}}} =
+                 answer
+
+        says_it_is_done_on_the_web(message)
+      end
+
+      assert %{body: %{"trusted" => false, "webhookUrl" => nil}} =
+               call.("pedro", %{"action" => "get", "id" => id})
+
+      assert %{body: %{"total" => 1}} = call.("pedro", %{"action" => "search"})
+    end
+
+    test "EN33 the hint for url says the same", %{call: call, system: id} do
+      assert %{error?: true, body: %{"error" => %{"message" => message}}} =
+               update(call, "editor", id, %{"url" => "https://crm.example.com/hook"})
+
+      assert message =~ "webhookUrl"
+      says_it_is_done_on_the_web(message)
     end
   end
 

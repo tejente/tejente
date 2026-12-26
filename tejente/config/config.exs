@@ -46,7 +46,9 @@ config :tejente_knowledge, Tejente.Knowledge.Infrastructure.Scheduler,
     skill_follow: [interval: 0],
     pointer_health: [interval: 0],
     access_expiry: [interval: 0],
-    pending_verify: [interval: 0]
+    pending_verify: [interval: 0],
+    expire_secrets: [interval: 0],
+    workflow_mails: [interval: 0]
   ]
 
 # The processes that keep the trays of `pending` up to date (ADR-073).
@@ -62,6 +64,14 @@ config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.EventNotifier
 # production (runtime.exs).
 config :tejente_knowledge,
   event_secret_key: Base.encode64(binary_part(String.duplicate("dev-event-key-", 3), 0, 32))
+
+# Encrypts the secrets of the mail of the networks at rest (ML5; 32 bytes, base64); replaced in production.
+config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
+  key: Base.encode64(binary_part(String.duplicate("dev-mail-key-", 3), 0, 32))
+
+# Encrypts the OpenRouter keys of the networks at rest (AIK1; 32 bytes, base64); replaced in production.
+config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
+  key: Base.encode64(binary_part(String.duplicate("dev-ai-key-", 3), 0, 32))
 
 # `hnsw.iterative_scan`: keep reading the HNSW index until enough rows pass the area, kind and
 # network filters (pgvector >= 0.8), so a filtered search never comes back short (ADR-031).
@@ -81,10 +91,13 @@ config :tejente_knowledge,
 
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 
-# What a request must never write to a log (request 12): the PIN and everything that trades for a token.
+# What a request must never write to a log (OA9): the PIN, everything that trades for a token and every secret.
+# A key is hidden when it contains one of these.
 config :phoenix,
   filter_parameters: [
     "password",
+    "secret",
+    "client_assertion",
     "pin",
     "token",
     "code",
@@ -112,8 +125,19 @@ config :tejente_accounts, Tejente.Accounts.Users,
   login_throttle: Tejente.Accounts.Users.Infrastructure.LoginThrottle,
   recovery_requests: Tejente.Accounts.Users.Infrastructure.Persistence.EctoRecoveryRequestLog,
   login_codes: Tejente.Accounts.Users.Infrastructure.Persistence.EctoLoginCodeRepository,
+  email_codes: Tejente.Accounts.Users.Infrastructure.Persistence.EctoEmailCodeRepository,
+  account_lock: Tejente.Accounts.Users.Infrastructure.EctoAccountLock,
+  network_memberships: TejenteWeb.NetworkMemberships,
+  connections: Tejente.Accounts.OAuth.AccountConnections,
+  acceptances: Tejente.Accounts.LegalTexts.Infrastructure.RegistrationAcceptances,
   event_bus: Tejente.Accounts.Shared.Infrastructure.Outbox,
   transaction: Tejente.Accounts.Shared.Infrastructure.Transaction,
+  clock: Tejente.Shared.Clock
+
+config :tejente_accounts, Tejente.Accounts.LegalTexts,
+  repository: Tejente.Accounts.LegalTexts.Infrastructure.Persistence.EctoPublicationRepository,
+  acceptances: Tejente.Accounts.LegalTexts.Infrastructure.Persistence.EctoAcceptanceRepository,
+  platform_roles: Tejente.Accounts.Users.Application.Roles,
   clock: Tejente.Shared.Clock
 
 config :tejente_accounts, Tejente.Accounts.ApiKeys,
@@ -136,12 +160,22 @@ config :tejente_accounts, Tejente.Accounts.OAuth,
 
 config :tejente_networks, Tejente.Networks.Networks,
   repository: Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkRepository,
+  registration: Tejente.Networks.Networks.Infrastructure.Persistence.EctoRegistrationRepository,
+  registration_conditions: TejenteWeb.OpenRegistration,
+  expiries: Tejente.Networks.Networks.Infrastructure.Persistence.EctoExpiryRepository,
+  expiry_notifier: TejenteWeb.ExpiryNotifier,
   memberships: Tejente.Networks.Memberships.Infrastructure.Persistence.EctoMembershipRepository,
   invitations: Tejente.Networks.Memberships.Infrastructure.Persistence.EctoInvitationRepository,
   admin_log: Tejente.Networks.AdminLog.Infrastructure.Persistence.EctoAdminLog,
   clock: Tejente.Shared.Clock,
   area_validator: TejenteWeb.AreaConfigValidator,
+  account_lock: Tejente.Networks.Memberships.Infrastructure.EctoAccountLock,
+  platform_accounts: TejenteWeb.PlatformAccounts,
   settings: Tejente.Networks.Settings.Infrastructure.Persistence.EctoSettingsRepository,
+  mail_settings: Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsRepository,
+  mail_cipher: Tejente.Networks.Settings.Infrastructure.NetworkMailCipher,
+  ai_keys: Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiKeyRepository,
+  ai_key_cipher: Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
   roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
   event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,
   transaction: Tejente.Networks.Shared.Infrastructure.Transaction
@@ -149,6 +183,10 @@ config :tejente_networks, Tejente.Networks.Networks,
 # Periodic sweep that closes role assignments whose until was reached (SPRINT-030). 0 = off.
 config :tejente_networks, Tejente.Networks.Memberships.Infrastructure.ExpiryTicker,
   interval: 60_000
+
+# The networks that end on a date: their notices and their deletion (OR13, OR14). 0 = off.
+config :tejente_networks, Tejente.Networks.Networks.Infrastructure.NetworkExpiryTicker,
+  interval: 300_000
 
 # hex:ports
 
@@ -165,6 +203,7 @@ config :tejente_shared, Tejente.Shared.Permissions,
     Tejente.Accounts.Users.Application.Permissions,
     Tejente.Accounts.ApiKeys.Application.Permissions,
     Tejente.Accounts.OAuth.Permissions,
+    Tejente.Accounts.LegalTexts.Application.Permissions,
     Tejente.Knowledge.Shared.Application.Permissions,
     TejenteWeb.Permissions
   ]
@@ -176,7 +215,7 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     "operator" => ~w(ops.outbox.manage),
     # outside every network: manages networks, never reads claims (ADR-031/032)
     "instance_admin" =>
-      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.membership.add accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage accounts.user.create_temporary accounts.user.reset_password accounts.user.reset_password_any)
+      ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.network.list networks.network.require_ai_key networks.registration.manage networks.membership.invite_first_admin accounts.user.find knowledge.ai_cost.read knowledge.ai_cost.manage ops.mail.read accounts.legal_texts.manage)
   },
   # What the web lets an admin of a network put in a custom key of that network with no role that holds it
   # (SS14, ADR-085). Only for capabilities whose use case checks the membership `admin` flag on every call.
@@ -209,6 +248,8 @@ config :tejente_accounts, Tejente.Accounts.Authorization,
     knowledge.pending.read
     knowledge.pointer.read
     knowledge.pointer.write
+    knowledge.secret.read
+    knowledge.secret.write
     knowledge.skill.read
     knowledge.skill.write
     knowledge.work.read
@@ -257,6 +298,7 @@ config :tejente_knowledge, Tejente.Knowledge.Subscriptions.Infrastructure.Member
 config :tejente_networks, Tejente.Networks.Shared.Infrastructure.Outbox,
   subscribers: [
     # hex:subscribers:networks
+    Tejente.Accounts.Users.Infrastructure.NetworkExpiredSubscriber,
     Tejente.Knowledge.Shared.Infrastructure.NetworkStatusSubscriber,
     Tejente.Knowledge.Subscriptions.Infrastructure.MemberRemovedSubscriber,
     Tejente.Knowledge.History.Infrastructure.AreasChangedSubscriber,
@@ -310,7 +352,7 @@ config :esbuild,
   version: "0.25.4",
   tejente_web: [
     args:
-      ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+      ~w(js/app.js js/pickup.js js/paste.js js/unsubscribe.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../apps/tejente_web/assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]

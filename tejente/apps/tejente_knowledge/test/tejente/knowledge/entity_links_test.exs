@@ -485,6 +485,42 @@ defmodule Tejente.Knowledge.EntityLinksTest do
       assert get!(w, "pedro", b).external_id == "X-2"
     end
 
+    test "EN34 the owner without the permission cannot lose an address in a merge; nothing is written" do
+      w = world()
+      {:ok, _} = declare(w, "marta", %{name: "sistema", kind: :system})
+      into = create!(w, "pedro", %{name: "CRM", type: "sistema"})
+
+      {:ok, %{entity_id: from}} =
+        Create.run(
+          w.d,
+          "marta",
+          %{
+            request_id: req(),
+            area: "projects",
+            type: "sistema",
+            name: "CRM viejo",
+            webhook_url: "https://crm.example.com/a"
+          },
+          %{trust: true}
+        )
+
+      claim = claim!(w)
+      {:ok, _} = hang(w, "pedro", from, claim)
+      before = {get!(w, "pedro", into), get!(w, "pedro", from)}
+
+      for opts <- [%{}, %{admin: true}] do
+        assert {:error, %{code: :forbidden, message: message}} =
+                 merge(w, "marta", from, into, %{}, opts)
+
+        assert message =~ "knowledge.entity.trust"
+      end
+
+      assert {get!(w, "pedro", into), get!(w, "pedro", from)} == before
+      refute "EntityMerged" in event_types(w)
+
+      assert {:ok, %{absorbed: ^from}} = merge(w, "marta", from, into, %{}, %{trust: true})
+    end
+
     test "EN16 whoever does not see the area gets not_found, not forbidden" do
       areas =
         Enum.map(areas(), fn

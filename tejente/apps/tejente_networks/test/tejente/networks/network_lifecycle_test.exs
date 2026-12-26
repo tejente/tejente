@@ -22,7 +22,7 @@ defmodule Tejente.Networks.NetworkLifecycleTest do
 
   alias Tejente.Shared.Actor
 
-  @lifecycle ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.membership.add)
+  @lifecycle ~w(networks.network.create networks.network.suspend networks.network.resume networks.network.export networks.network.delete networks.membership.invite_first_admin)
   @areas [
     %{
       "id" => "sales",
@@ -44,7 +44,7 @@ defmodule Tejente.Networks.NetworkLifecycleTest do
   defp add_ana(deps) do
     AddMember.run(
       %{
-        actor: admin(),
+        actor: Actor.system(),
         network: "acme",
         user_id: "user-ana",
         actor_id: "ana",
@@ -156,7 +156,7 @@ defmodule Tejente.Networks.NetworkLifecycleTest do
         AddMember.run(
           Map.merge(
             %{
-              actor: admin(),
+              actor: Actor.system(),
               network: "acme",
               user_id: "user-x",
               actor_id: "x",

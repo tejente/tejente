@@ -8,9 +8,9 @@ defmodule TejenteWeb.Mcp.TransportTest do
 
   setup %{conn: conn, port: port} do
     acme = create_network(unique("acme"))
-    user = create_user(["admin"])
+    user = create_user()
     add_member(acme, user, "luis", ["role:technical-architect"])
-    token = conn |> with_api_key_of(user, ["ops.outbox.manage"], acme) |> token()
+    token = conn |> with_api_key_of(user, ["knowledge.claim.read"], acme) |> token()
     {:ok, acme: acme, token: token, port: port}
   end
 
@@ -84,7 +84,26 @@ defmodule TejenteWeb.Mcp.TransportTest do
              rpc(port, t, acme, "tools/list", %{}, %{"origin" => "https://evil.example"})
 
     assert %{status: 400} = rpc(port, t, acme, "tools/list", %{}, %{"mcp-method" => "tools/call"})
-    assert get_raw(port, t, acme) in [405, 400]
+    assert get_raw(port, t, acme) == 405
+  end
+
+  test "MC32 GET is 405 with any protocol version, after the same authentication as a POST", %{
+    port: port,
+    token: t,
+    acme: acme
+  } do
+    for version <- ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"] do
+      assert get_raw(port, t, acme, %{"mcp-protocol-version" => version}) == 405
+    end
+
+    legacy = %{"mcp-protocol-version" => "2025-06-18"}
+    globex = create_network(unique("globex"))
+
+    assert get_raw(port, nil, acme, legacy) == 401
+    assert get_raw(port, "ak_nonsense", acme, legacy) == 401
+    assert get_raw(port, t, globex, legacy) == 403
+    assert get_raw(port, t, acme, %{"origin" => "https://evil.example"}) == 403
+    assert get_raw(port, t, acme, %{"host" => "evil.example"}) == 403
   end
 
   test "MC3 a body that is not JSON is a JSON-RPC parse error", %{
@@ -119,7 +138,7 @@ defmodule TejenteWeb.Mcp.TransportTest do
     acme: acme
   } do
     globex = create_network(unique("globex"))
-    user = create_user(["admin"])
+    user = create_user()
     add_member(acme, user, "ana", ["role:technical-architect"])
     add_member(globex, user, "ana", ["role:technical-architect"])
 
@@ -127,7 +146,7 @@ defmodule TejenteWeb.Mcp.TransportTest do
       Plug.Test.conn(:get, "/")
       |> with_api_key_of(
         user,
-        Tejente.Knowledge.Shared.Application.Permissions.permissions(),
+        member_permissions(),
         acme
       )
       |> token()

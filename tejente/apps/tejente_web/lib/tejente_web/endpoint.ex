@@ -37,10 +37,18 @@ defmodule TejenteWeb.Endpoint do
   end
 
   plug Plug.RequestId
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+
+  plug Plug.Telemetry,
+    event_prefix: [:phoenix, :endpoint],
+    log: {TejenteWeb.RequestLog, :level, []}
+
+  # R12: the links with a token in their path are logged with it hidden
+  plug TejenteWeb.RequestLog
 
   # the bytes of a document, read as they come (before any parser)
   plug TejenteWeb.CustodyPlug
+  # a picture drawn when its signed link is opened (DG10)
+  plug TejenteWeb.DiagramPlug
   # a listener's long poll, with its own token (MC17)
   plug TejenteWeb.ListenPlug
 
@@ -58,10 +66,52 @@ defmodule TejenteWeb.Endpoint do
   ]
   @web Plug.Parsers.init(@parsers)
   # A 10 MB file in base64 is about 14 MB: only the MCP endpoint takes that much.
-  @mcp Plug.Parsers.init([length: 15_000_000] ++ @parsers)
+  @mcp_length 15_000_000
+  @mcp Plug.Parsers.init([length: @mcp_length] ++ @parsers)
+  # `Phantom.Plug` refuses an MCP request that announces more than this, whatever the parser read
+  @mcp_request_size TejenteWeb.McpPlug.max_request_size()
 
-  defp parse_body(%{path_info: ["n", _network, "mcp"]} = conn, _opts),
-    do: Plug.Parsers.call(conn, @mcp)
+  # A body over a limit is answered as JSON-RPC, saying how to upload instead (CU10). The body was
+  # not read, so there is no id to answer to.
+  defp parse_body(%{path_info: ["n", _network, "mcp"]} = conn, _opts) do
+    if announced_length(conn) > @mcp_request_size,
+      do: too_large(conn, @mcp_request_size),
+      else: parse_mcp(conn)
+  end
 
-  defp parse_body(conn, _opts), do: Plug.Parsers.call(conn, @web)
+  defp parse_body(conn, _opts) do
+    Plug.Parsers.call(conn, @web)
+  rescue
+    error ->
+      TejenteWeb.RequestLog.failed(conn, error)
+      reraise error, __STACKTRACE__
+  end
+
+  defp parse_mcp(conn) do
+    Plug.Parsers.call(conn, @mcp)
+  rescue
+    Plug.Parsers.RequestTooLargeError -> too_large(conn, @mcp_length)
+  end
+
+  defp announced_length(conn) do
+    with [value] <- Plug.Conn.get_req_header(conn, "content-length"),
+         {length, ""} <- Integer.parse(value) do
+      length
+    else
+      _ -> 0
+    end
+  end
+
+  defp too_large(conn, limit) do
+    message =
+      "The request is larger than #{limit} bytes. Do not send a file inside the call: " <>
+        TejenteWeb.CustodyLimits.by_link()
+
+    body = %{jsonrpc: "2.0", id: nil, error: %{code: -32_600, message: message}}
+
+    conn
+    |> Plug.Conn.put_resp_content_type("application/json")
+    |> Plug.Conn.send_resp(413, Phoenix.json_library().encode!(body))
+    |> Plug.Conn.halt()
+  end
 end

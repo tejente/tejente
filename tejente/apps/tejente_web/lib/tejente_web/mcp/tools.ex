@@ -19,6 +19,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias Tejente.Knowledge.Shared.Infrastructure.NoLlm
   alias Tejente.Knowledge.Skills.Application.DiscoverSetup
   alias Tejente.Knowledge.Subscriptions.Application.{ListAreas, ListSubscriptions, Subscribe}
+  alias TejenteWeb.CustodyLimits
   alias TejenteWeb.Mcp.Access
   alias TejenteWeb.Mcp.AdminLog
   alias TejenteWeb.Mcp.AgentKey
@@ -29,8 +30,10 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Listen
   alias TejenteWeb.Mcp.Member
   alias TejenteWeb.Mcp.Pending
+  alias TejenteWeb.Mcp.Picture
   alias TejenteWeb.Mcp.Pointer
   alias TejenteWeb.Mcp.Role
+  alias TejenteWeb.Mcp.Secret
   alias TejenteWeb.Mcp.Skill
   alias TejenteWeb.Mcp.ToolKit
   alias TejenteWeb.Mcp.Work
@@ -144,6 +147,7 @@ defmodule TejenteWeb.Mcp.Tools do
   def help(args, session), do: Help.call(args, session)
   def listen(args, session), do: Listen.call(args, session)
   def custody(args, session), do: Custody.call(args, session)
+  def secret(args, session), do: Secret.call(args, session)
   def work(args, session), do: Work.call(args, session)
   def pending(args, session), do: Pending.call(args, session)
   def skill(args, session), do: Skill.call(args, session)
@@ -185,6 +189,9 @@ defmodule TejenteWeb.Mcp.Tools do
       _ -> who
     end
   end
+
+  def list_areas(%{"action" => "diagram"} = args, session),
+    do: Picture.call(args, session, :list_areas, :areas)
 
   def list_areas(args, session) do
     ToolKit.call(
@@ -384,7 +391,7 @@ defmodule TejenteWeb.Mcp.Tools do
     )
   end
 
-  # Stored files are text or Markdown, so they travel as text; the vectors of the query log stay inside.
+  # The content of a stored file is only there for text (EV14); the vectors of the query log stay inside.
   defp history_result(result) do
     result
     |> Map.update(:source, nil, &source_text/1)
@@ -583,12 +590,31 @@ defmodule TejenteWeb.Mcp.Tools do
   defp area_action(session, actor, network, cmd) do
     case cmd[:action] do
       :list -> list_admin_areas(actor, network)
-      :create -> active(session, fn -> create_area(actor, network, cmd) end)
-      :update -> active(session, fn -> update_area(session, actor, network, cmd) end)
+      :create -> active(session, fn -> capped(cmd, &create_area(actor, network, &1)) end)
+      :update -> active(session, fn -> capped(cmd, &update_area(session, actor, network, &1)) end)
       :retire -> active(session, fn -> retire_area(actor, network, cmd) end)
       _ -> {:error, {:invalid, __MODULE__, :action}}
     end
   end
+
+  # CU10, ADR-091: no area may be set above the maximum of the installation. A limit already stored
+  # stays and counts as the maximum, so this looks only at what the call sets.
+  defp capped(%{policy: %{"custody" => %{"maxBytes" => bytes}}} = cmd, fun)
+       when is_integer(bytes) do
+    max = CustodyLimits.max_bytes()
+
+    if bytes > max,
+      do:
+        {:error,
+         {:invalid_areas,
+          [
+            "custody maxBytes must be at most #{max}, the maximum of this installation " <>
+              "(TEJENTE_CUSTODY_MAX_MB)"
+          ]}},
+      else: fun.(cmd)
+  end
+
+  defp capped(cmd, fun), do: fun.(cmd)
 
   defp active(%{assigns: %{network_status: :active}}, fun), do: fun.()
 

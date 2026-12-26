@@ -48,6 +48,9 @@ defmodule TejenteWeb.PasswordRecoveryHTML do
           <p class="cj-muted">
             {gettext("It expires in an hour and works once. Check your spam folder too.")}
           </p>
+          <p class="cj-muted">
+            {gettext("If you do not receive it, ask who administers your network.")}
+          </p>
           <p class="cj-small"><.link href={~p"/log-in"}>{gettext("← Back to sign in")}</.link></p>
         </div>
       </section>

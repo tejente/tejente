@@ -112,28 +112,30 @@ defmodule TejenteWeb.OAuth.BearerTest do
     refute "networks.area.manage" in who["permissions"]
   end
 
-  test "AK1 a full token follows its owner: it loses permissions when their roles shrink, and never has internal ones",
+  test "AK1 a full token follows its owner: it loses permissions when theirs shrink, and never has operator ones",
        ctx do
     previous = Application.get_env(:tejente_accounts, Tejente.Accounts.Authorization)
 
-    Application.put_env(
-      :tejente_accounts,
-      Tejente.Accounts.Authorization,
-      Keyword.merge(previous,
-        roles: Map.put(previous[:roles], "triager", ~w(knowledge.claim.decide ops.outbox.manage)),
-        implicit_permissions: ~w(knowledge.claim.read)
+    # a member holds no account role (AUTH21): what they may do is what every user may
+    holding = fn permissions ->
+      Application.put_env(
+        :tejente_accounts,
+        Tejente.Accounts.Authorization,
+        Keyword.put(previous, :implicit_permissions, permissions)
       )
-    )
+    end
 
     on_exit(fn ->
       Application.put_env(:tejente_accounts, Tejente.Accounts.Authorization, previous)
     end)
 
-    triager = AuthHelpers.create_user(["triager"])
-    member_in(ctx.network, triager, "tria")
+    holding.(~w(knowledge.claim.read knowledge.claim.decide ops.outbox.manage))
+
+    owner = AuthHelpers.create_user()
+    member_in(ctx.network, owner, "tria")
 
     token =
-      OAuthFlow.connect(triager.email, ctx.network, "read full", scopes: ["read", "full"])[
+      OAuthFlow.connect(owner.email, ctx.network, "read full", scopes: ["read", "full"])[
         "access_token"
       ]
 
@@ -142,12 +144,7 @@ defmodule TejenteWeb.OAuth.BearerTest do
     assert "knowledge.claim.read" in who["permissions"]
     refute "ops.outbox.manage" in who["permissions"]
 
-    :ok =
-      Tejente.Accounts.Users.Application.RevokeRole.run(%{
-        user_id: triager.id,
-        role: "triager",
-        actor: Actor.system()
-      })
+    holding.(~w(knowledge.claim.read))
 
     %{error?: false, body: who} = ctx.call.(token, ctx.network, "whoami", %{})
     refute "knowledge.claim.decide" in who["permissions"]
@@ -162,14 +159,14 @@ defmodule TejenteWeb.OAuth.BearerTest do
   end
 
   defp member_key(ctx) do
-    user = AuthHelpers.create_user(["admin"])
+    user = AuthHelpers.create_user()
     member_in(ctx.network, user, "key-holder")
 
     conn =
       AuthHelpers.with_api_key_of(
         Plug.Test.conn(:get, "/"),
         user,
-        Tejente.Knowledge.Shared.Application.Permissions.permissions(),
+        TejenteWeb.Test.McpHelpers.member_permissions(),
         ctx.network
       )
 

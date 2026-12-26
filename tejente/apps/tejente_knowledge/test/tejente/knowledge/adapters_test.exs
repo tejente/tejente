@@ -85,7 +85,10 @@ defmodule Tejente.Knowledge.AdaptersTest do
       {:ok, b} = DiskVault.put(scope, "two", meta())
 
       Application.put_env(:tejente_knowledge, DiskVault, dir: dir, key: :binary.copy(<<2>>, 32))
-      assert_raise RuntimeError, ~r/cannot be opened/, fn -> DiskVault.get(scope, a.ref) end
+
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+        DiskVault.get(scope, a.ref)
+      end
 
       Application.put_env(:tejente_knowledge, DiskVault, dir: dir, key: @key)
 
@@ -94,7 +97,9 @@ defmodule Tejente.Knowledge.AdaptersTest do
         Path.join([dir, scope.network_id, a.ref <> ".bin"])
       )
 
-      assert_raise RuntimeError, ~r/cannot be opened/, fn -> DiskVault.get(scope, a.ref) end
+      assert_raise Tejente.Knowledge.Shared.Domain.VaultReadError, ~r/cannot be opened/, fn ->
+        DiskVault.get(scope, a.ref)
+      end
     end
 
     test "AD1 shred makes a file unreadable, and refs cannot leave the folder", %{

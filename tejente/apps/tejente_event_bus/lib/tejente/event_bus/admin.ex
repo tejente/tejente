@@ -167,6 +167,22 @@ defmodule Tejente.EventBus.Admin do
     idle |> Map.merge(busy) |> Map.values() |> Enum.sort_by(& &1.subscriber)
   end
 
+  @doc """
+  The database of every context: `:unreachable` when a table of an outbox cannot be read, else
+  `:pending_migrations` when a context has a migration that was not run.
+  """
+  @spec database() :: :ok | :unreachable | :pending_migrations
+  def database do
+    cond do
+      Enum.any?(outboxes(), &(health(&1) != :ok)) -> :unreachable
+      Enum.any?(outboxes(), &pending_migrations?(&1.config().repo)) -> :pending_migrations
+      true -> :ok
+    end
+  end
+
+  defp pending_migrations?(repo),
+    do: Enum.any?(Ecto.Migrator.migrations(repo), &match?({:down, _, _}, &1))
+
   @doc "Checks that the outbox tables are reachable."
   @spec health(module()) :: :ok | {:error, term()}
   def health(outbox) do

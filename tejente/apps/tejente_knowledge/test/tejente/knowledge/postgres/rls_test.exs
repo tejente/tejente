@@ -19,7 +19,7 @@ defmodule Tejente.Knowledge.Postgres.RlsTest do
 
   describe "the query guard" do
     test "TN8 raises on a tenant query without a network_id filter" do
-      assert_raise TenantGuard.MissingNetwork, ~r/claims/, fn ->
+      assert_raise TenantGuard.MissingNetworkError, ~r/claims/, fn ->
         Repo.all(from(c in "claims", prefix: "knowledge", select: c.id))
       end
     end
@@ -49,7 +49,7 @@ defmodule Tejente.Knowledge.Postgres.RlsTest do
           select: c.id
         )
 
-      assert_raise TenantGuard.MissingNetwork, ~r/gaps/, fn -> Repo.all(query) end
+      assert_raise TenantGuard.MissingNetworkError, ~r/gaps/, fn -> Repo.all(query) end
 
       joined =
         from(c in "claims",
@@ -71,7 +71,7 @@ defmodule Tejente.Knowledge.Postgres.RlsTest do
     end
 
     test "TN8 raises on the SQL of an adapter that does not mention network_id" do
-      assert_raise TenantGuard.MissingNetwork, ~r/claims/, fn ->
+      assert_raise TenantGuard.MissingNetworkError, ~r/claims/, fn ->
         Sql.rows("SELECT data FROM knowledge.claims WHERE id = $2", ["no-such-network", "claim_1"])
       end
 

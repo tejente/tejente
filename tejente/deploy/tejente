@@ -1,0 +1,1834 @@
+#!/bin/sh
+# The `tejente` command: configures and operates the installation of Docker Compose in /opt/tejente.
+# `tejente help` lists what it does; the guide is in the README of the repository, under tejente/.
+#
+# POSIX sh, like install.sh, so that it runs wherever the server has /bin/sh.
+#
+# About secrets: `.env` is never sourced nor evaluated, only read line by line. A secret is handled with the
+# builtins of the shell, never as the argument of a program, where the process list would show it, and no
+# message repeats a value or what compose says about the file.
+set -eu
+LC_ALL=C
+export LC_ALL
+umask 077
+
+# TEJENTE_HOME is for the tests; `sudo` drops it
+HOME_DIR="${TEJENTE_HOME:-/opt/tejente}"
+ENV_FILE="$HOME_DIR/.env"
+# the command that `update` replaces: TEJENTE_BIN_DIR is for the tests
+COMMAND_FILE="${TEJENTE_BIN_DIR:-/usr/local/bin}/tejente"
+REPOSITORY=https://github.com/tejente/tejente
+# what a release attaches to install and update, and what `update` keeps of the previous one
+RELEASE_FILES="docker-compose.yml Caddyfile env.example tejente"
+SERVER_FILES="docker-compose.yml Caddyfile env.example"
+COMPOSE_MINIMUM=2.24.0
+ENGINE_MINIMUM=25
+WAIT_SECONDS=600
+# how long a second writer of .env waits for the first one
+LOCK_SECONDS="${TEJENTE_LOCK_SECONDS:-30}"
+
+# what may be shown and given as an argument; every other variable, known or not, is a secret
+SHOWN="TEJENTE_IMAGE TEJENTE_TAG TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_MAIL_FROM TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_TLS \
+TEJENTE_OAUTH_NETWORKS TEJENTE_MAIL_ALLOW_PRIVATE \
+TEJENTE_EMBEDDING_MODEL TEJENTE_EMBEDDING_DIMENSIONS TEJENTE_LLM_MODEL TEJENTE_JUDGE_MODEL TEJENTE_OPENROUTER_ZDR \
+TEJENTE_VAULT_BACKEND TEJENTE_S3_BUCKET TEJENTE_S3_REGION TEJENTE_S3_PREFIX TEJENTE_S3_PATH_STYLE \
+TEJENTE_POOL_BUDGET TEJENTE_POOL_KNOWLEDGE TEJENTE_POOL_ACCOUNTS TEJENTE_POOL_NETWORKS TEJENTE_DB_MAX_CONNECTIONS \
+TEJENTE_DEPLOY_OVERLAP TEJENTE_CUSTODY_DEFAULT_MB TEJENTE_CUSTODY_MAX_MB TEJENTE_CUSTODY_CHUNK_MB \
+TEJENTE_CUSTODY_CONCURRENT_TRANSFERS TEJENTE_UPLOAD_LINK_SECONDS TEJENTE_DOWNLOAD_LINK_SECONDS \
+TEJENTE_CHUNKED_LINK_SECONDS TEJENTE_INGEST_MAX_PAGES TEJENTE_JOBS_INTERVAL TEJENTE_HANDOFF_LIMIT_PER_HOUR \
+TEJENTE_ANSWER_THRESHOLD TEJENTE_WEAK_THRESHOLD TEJENTE_SAME_QUESTION_SIMILARITY TEJENTE_DUPLICATE_THRESHOLD \
+TEJENTE_UPDATE_THRESHOLD TEJENTE_GAP_SIMILARITY TEJENTE_AREA_CONFIDENCE TEJENTE_SUBSCRIPTION_SIMILARITY \
+TEJENTE_SUGGEST_LINKS TEJENTE_LINK_THRESHOLD TEJENTE_MAX_LINKS_PER_CLAIM TEJENTE_CLAIM_QUESTIONS \
+TEJENTE_INDEX_ALIASES TEJENTE_ALIAS_EXCERPT TEJENTE_QUESTIONS_INLINE TEJENTE_GAP_CROSSCHECK ECTO_IPV6"
+# the first start fixes these: another value loses the data or the access to it
+PROTECTED="TEJENTE_VAULT_KEY TEJENTE_EMBEDDING_MODEL TEJENTE_EMBEDDING_DIMENSIONS SECRET_KEY_BASE \
+EVENT_SECRET_KEY POSTGRES_PASSWORD"
+# where the stored files are: changing one moves no file
+STORAGE="TEJENTE_VAULT_BACKEND TEJENTE_S3_BUCKET TEJENTE_S3_PREFIX"
+# the compose sets these itself, whatever .env says
+COMPOSE_OWNED="DATABASE_URL TEJENTE_VAULT_DIR PORT"
+# the own SMTP server, the other provider of mail besides Resend
+SMTP="TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_USERNAME TEJENTE_SMTP_PASSWORD TEJENTE_SMTP_TLS"
+REQUIRED="TEJENTE_IMAGE TEJENTE_PUBLIC_URL POSTGRES_PASSWORD SECRET_KEY_BASE TEJENTE_VAULT_KEY OPENROUTER_API_KEY"
+
+NEWLINE='
+'
+TAB="$(printf '\t')"
+UNATTENDED=""
+WORK_FILE=""
+NEW_FILE=""
+ECHO_OFF=""
+LOCK_ENTRY=""
+# another compose file, project directory and .env than the installed ones, to check files before they are put
+# in place
+COMPOSE_YML=""
+COMPOSE_DIR=""
+COMPOSE_ENV=""
+# temporary directories, removed however the command ends: that of a backup, and that of a restore or an update
+BACKUP_DIR=""
+WORK_DIR=""
+# set while this command has the application (or the database) in another state than it found it
+APP_STOPPED=""
+DB_STARTED=""
+# what a restore that stops has to say: the step, and the copy of the .env it replaced
+RESTORING=""
+KEPT_ENV=""
+# the files `update` and `rollback` are replacing, one per line, and how far they got: staged, renaming or starting
+SWITCH=""
+SWITCH_FILES=""
+SWITCH_PREVIOUS=""
+SWITCH_STUCK=""
+# what to say when the new version is interrupted while it starts
+SWITCH_ADVICE=""
+
+say() { printf '%s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+die() {
+  printf 'tejente: %s\n' "$*" >&2
+  exit 1
+}
+cleanup() {
+  status=$?
+  trap - EXIT
+  # neither a second interrupt nor a reader that went away may stop what puts things back
+  trap '' INT TERM HUP PIPE
+  set +e
+  [ -z "$BROKEN_PIPE" ] || exec >/dev/null 2>&1
+  [ -z "$ECHO_OFF" ] || stty echo </dev/tty 2>/dev/null || true
+  [ -z "$WORK_FILE" ] || rm -f "$WORK_FILE"
+  [ -z "$NEW_FILE" ] || rm -f "$NEW_FILE"
+  [ -z "$BACKUP_DIR" ] || rm -rf "${BACKUP_DIR:?}"
+  [ -z "$WORK_DIR" ] || rm -rf "${WORK_DIR:?}"
+  [ -z "$SWITCH" ] || switch_stopped
+  put_back
+  [ -z "$RESTORING" ] || restore_stopped
+  unlock
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+# a handler and not '': the programs this runs keep the usual behaviour
+BROKEN_PIPE=""
+trap 'BROKEN_PIPE=yes; exit 141' PIPE
+
+in_list() {
+  case " $2 " in *" $1 "*) return 0 ;; esac
+  return 1
+}
+
+# ── Reading and writing .env ────────────────────────────────────────────────────────────────────
+
+# parse_line <line>: sets KEY (empty when the line defines nothing), VALUE, OPEN when a quoted value does not end
+# on its line and TRAILING when text other than a comment follows it, which compose reads as another variable.
+# Escapes inside quotes are kept as they are, except that of the quote itself.
+parse_line() {
+  KEY="" VALUE="" OPEN="" TRAILING=""
+  p_line="${1%"$(printf '\r')"}"
+  p_line="${p_line#"${p_line%%[! "$TAB"]*}"}"
+  case "$p_line" in '' | '#'*) return 0 ;; esac
+  p_line="${p_line#export }"
+  case "$p_line" in *[=:]*) ;; *) return 0 ;; esac
+  p_name="${p_line%%[=:]*}"
+  p_rest="${p_line#"$p_name"}"
+  p_rest="${p_rest#?}"
+  p_name="${p_name%"${p_name##*[! "$TAB"]}"}"
+  case "$p_name" in '' | *[!A-Za-z0-9_.-]*) return 0 ;; esac
+  KEY="$p_name"
+  p_rest="${p_rest#"${p_rest%%[! "$TAB"]*}"}"
+  case "$p_rest" in
+    \'*) unquote "'" "${p_rest#?}" ;;
+    \"*) unquote '"' "${p_rest#?}" ;;
+    *)
+      p_rest="${p_rest%%[ "$TAB"]#*}"
+      VALUE="${p_rest%"${p_rest##*[! "$TAB"]}"}"
+      ;;
+  esac
+}
+
+# unquote <quote> <text after it>: VALUE up to the closing quote; a quote after an odd number of backslashes is
+# part of it
+unquote() {
+  p_quote="$1"
+  p_rest="$2"
+  while :; do
+    case "$p_rest" in *"$p_quote"*) ;; *)
+      OPEN=yes
+      return 0
+      ;;
+    esac
+    p_part="${p_rest%%"$p_quote"*}"
+    p_rest="${p_rest#*"$p_quote"}"
+    p_before="$p_part"
+    p_odd=""
+    while :; do
+      case "$p_before" in *\\) p_before="${p_before%?}" ;; *) break ;; esac
+      if [ -n "$p_odd" ]; then p_odd=""; else p_odd=yes; fi
+    done
+    if [ -n "$p_odd" ]; then
+      VALUE="$VALUE${p_part%?}$p_quote"
+      continue
+    fi
+    VALUE="$VALUE$p_part"
+    p_rest="${p_rest#"${p_rest%%[! "$TAB"]*}"}"
+    case "$p_rest" in '' | '#'*) ;; *) TRAILING=yes ;; esac
+    return 0
+  done
+}
+
+need_env() {
+  [ -f "$ENV_FILE" ] || die "there is no $ENV_FILE: run 'sudo tejente install' first"
+  [ -r "$ENV_FILE" ] || die "cannot read $ENV_FILE: run this command with sudo"
+}
+
+# every command that reads or changes the file stops at a value it would not interpret as compose does
+check_lines() {
+  number=0
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    number=$((number + 1))
+    parse_line "$raw"
+    [ -z "$OPEN" ] || die "line $number of $1 opens a quote that does not close on that line: edit it by hand"
+    [ -z "$TRAILING" ] ||
+      die "line $number of $1 has text after a closing quote, which compose reads as another variable: edit it by hand"
+  done <"$1"
+}
+
+# get_value <file> <name>: sets FOUND to the value compose would use (the last one), empty when there is none,
+# and PRESENT when a line defines the variable, even as empty
+get_value() {
+  FOUND="" PRESENT=""
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    parse_line "$raw"
+    if [ "$KEY" = "$2" ]; then FOUND="$VALUE" PRESENT=yes; fi
+  done <"$1"
+}
+
+# ── One writer of .env at a time ────────────────────────────────────────────────────────────────
+
+# When a process started, from /proc: empty when it is gone, and another one for a reused id
+born() {
+  { IFS= read -r stat <"/proc/$1/stat"; } 2>/dev/null || return 0
+  # shellcheck disable=SC2086  # the fields after the name of the program
+  set -- ${stat##*) }
+  printf '%s' "${20:-}"
+}
+
+# Where there is no flock: a directory with one file, named after its writer. A writer that was killed is told
+# apart by its file, and removed; two that create theirs at once both see the other and step back.
+lock_by_directory() {
+  directory="$HOME_DIR/.lock.d"
+  entry="$directory/$$.$(born $$)"
+  for other in "$directory"/*; do
+    [ -e "$other" ] || continue
+    owner="${other##*/}"
+    [ "$(born "${owner%%.*}")" = "${owner#*.}" ] || rm -f "$other"
+  done
+  rmdir "$directory" 2>/dev/null || true
+  mkdir "$directory" 2>/dev/null || return 1
+  touch "$entry" 2>/dev/null || return 1
+  for other in "$directory"/*; do
+    if [ "$other" != "$entry" ]; then
+      rm -f "$entry"
+      return 1
+    fi
+  done
+  LOCK_ENTRY="$entry"
+}
+
+# held around every read and write of .env; the kernel drops a flock when its process dies
+lock() {
+  [ -w "$HOME_DIR" ] || die "cannot write in $HOME_DIR: run this command with sudo"
+  waited=0
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>>"$HOME_DIR/.lock"
+    until flock -n 9; do wait_turn; done
+  else
+    until lock_by_directory; do wait_turn; done
+  fi
+}
+wait_turn() {
+  [ "$waited" -lt "$LOCK_SECONDS" ] ||
+    die "another tejente is running (a backup, a restore, an update or a change of configuration): run this
+again when it ends"
+  waited=$((waited + 1))
+  sleep 1
+}
+unlock() {
+  exec 9>&-
+  [ -n "$LOCK_ENTRY" ] || return 0
+  rm -f "$LOCK_ENTRY"
+  rmdir "${LOCK_ENTRY%/*}" 2>/dev/null || true
+  LOCK_ENTRY=""
+}
+
+# why a value cannot be written so that compose reads back exactly it; empty when it can
+unrepresentable() {
+  case "$1" in
+    *"$NEWLINE"*) say "it has a line break" ;;
+    *[[:cntrl:]]*) say "it has a control character" ;;
+    *\\) say "it ends with a backslash, which .env cannot hold" ;;
+    *\\\'*) say "it has a backslash before a single quote, which .env cannot hold" ;;
+    ' '* | *' ') say "it starts or ends with a space, which the application drops" ;;
+  esac
+}
+
+# compose reads a single-quoted value literally, except \' which is a quote
+quote_value() {
+  q_done=""
+  q_rest="$1"
+  while :; do
+    case "$q_rest" in *\'*) ;; *) break ;; esac
+    q_done="$q_done${q_rest%%\'*}\\'"
+    q_rest="${q_rest#*\'}"
+  done
+  QUOTED="'$q_done$q_rest'"
+}
+
+# set_value <file> <name> <value>: replaces the lines of the variable, or adds one; atomic, and mode 600
+set_value() {
+  reason="$(unrepresentable "$3")"
+  [ -z "$reason" ] || die "$2 cannot be set: $reason"
+  quote_value "$3"
+  WORK_FILE="$(mktemp "$1.XXXXXX")"
+  chmod 600 "$WORK_FILE"
+  target="$2"
+  written=""
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    parse_line "$raw"
+    if [ "$KEY" = "$target" ]; then
+      [ -n "$written" ] || printf '%s=%s\n' "$target" "$QUOTED"
+      written=yes
+    else
+      printf '%s\n' "$raw"
+    fi
+  done <"$1" >"$WORK_FILE"
+  [ -n "$written" ] || printf '%s=%s\n' "$target" "$QUOTED" >>"$WORK_FILE"
+  mv -f "$WORK_FILE" "$1"
+  WORK_FILE=""
+}
+
+# ── Checks of values ────────────────────────────────────────────────────────────────────────────
+
+valid_email() {
+  case "$1" in
+    *[!A-Za-z0-9.@_%+\'-]* | *@*@* | @* | *@) return 1 ;;
+    *@*) return 0 ;;
+  esac
+  return 1
+}
+
+# why a new value cannot be given to this variable; empty when it can
+rejected() {
+  r_reason="$(unrepresentable "$2")"
+  if [ -n "$r_reason" ]; then
+    say "$r_reason"
+    return 0
+  fi
+  unfit "$1" "$2"
+}
+
+# why a value is not one the application takes for this variable; empty when it is
+unfit() {
+  case "$2" in
+    ' '* | *' ')
+      say "it starts or ends with a space, which the application drops"
+      return 0
+      ;;
+  esac
+  if [ -z "$2" ]; then
+    ! in_list "$1" "$REQUIRED" || say "it is required"
+    return 0
+  fi
+  case "$1" in
+    TEJENTE_ADMIN_PASSWORD)
+      { [ "${#2}" -ge 12 ] && [ "${#2}" -le 72 ]; } || say "it needs 12 to 72 characters"
+      ;;
+    TEJENTE_ADMIN_EMAIL) valid_email "$2" || say "it is not an e-mail address" ;;
+    TEJENTE_MAIL_FROM) case "$2" in *@*) ;; *) say "it has no e-mail address" ;; esac ;;
+    TEJENTE_SMTP_HOST)
+      case "$2" in *[!A-Za-z0-9._-]*) say "it must be only the name of the server, with no port" ;; esac
+      ;;
+    TEJENTE_SMTP_PORT)
+      case "$2" in
+        *[!0-9]* | ??????*) say "it is not a number from 1 to 65535" ;;
+        *) { [ "$2" -ge 1 ] && [ "$2" -le 65535 ]; } || say "it is not a number from 1 to 65535" ;;
+      esac
+      ;;
+    TEJENTE_SMTP_TLS) case "$2" in tls | starttls) ;; *) say "it must be tls or starttls" ;; esac ;;
+    TEJENTE_PUBLIC_URL)
+      case "$2" in
+        http://*/* | https://*/* | *@* | *' '*) say "it must be only the address, with no path nor user" ;;
+        https://?* | http://localhost | http://localhost:?*) ;;
+        *) say "it must start with https:// (or http://localhost)" ;;
+      esac
+      ;;
+  esac
+}
+
+# the address typed at install: a domain, or localhost to try it on this machine
+public_url() {
+  address="${1%/}"
+  case "$address" in
+    localhost | http://localhost)
+      PUBLIC_URL=http://localhost
+      return 0
+      ;;
+    http://*) return 1 ;;
+  esac
+  address="${address#https://}"
+  case "$address" in '' | *[!A-Za-z0-9.-]* | .* | -* | *. | *- | *..*) return 1 ;; esac
+  case "$address" in *.*) ;; *) return 1 ;; esac
+  case "$address" in *[!0-9.]*) ;; *) return 1 ;; esac
+  PUBLIC_URL="https://$(printf '%s' "$address" | tr '[:upper:]' '[:lower:]')"
+}
+
+# ── Questions ───────────────────────────────────────────────────────────────────────────────────
+
+# answers come from the terminal and not from stdin, which `curl | sh` fills with the script
+have_terminal() { (: </dev/tty) 2>/dev/null; }
+
+# ask <question> [hidden]: sets REPLY
+ask() {
+  # before the question: what is typed as soon as it shows must not be echoed
+  if [ -n "${2:-}" ]; then
+    ECHO_OFF=yes
+    stty -echo </dev/tty
+  fi
+  printf '%s: ' "$1" >/dev/tty
+  IFS= read -r REPLY </dev/tty || die "no answer: nothing was changed"
+  if [ -n "${2:-}" ]; then
+    stty echo </dev/tty
+    ECHO_OFF=""
+    printf '\n' >/dev/tty
+  fi
+}
+
+# ── Docker ──────────────────────────────────────────────────────────────────────────────────────
+
+# compose sees .env and nothing of this shell: an exported variable would win over the file
+compose() {
+  env -i PATH="$PATH" HOME="${HOME:-/root}" \
+    ${DOCKER_HOST:+"DOCKER_HOST=$DOCKER_HOST"} \
+    ${DOCKER_CONFIG:+"DOCKER_CONFIG=$DOCKER_CONFIG"} \
+    ${DOCKER_CONTEXT:+"DOCKER_CONTEXT=$DOCKER_CONTEXT"} \
+    ${XDG_RUNTIME_DIR:+"XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"} \
+    docker compose --project-directory "${COMPOSE_DIR:-$HOME_DIR}" --env-file "${COMPOSE_ENV:-$ENV_FILE}" \
+    -f "${COMPOSE_YML:-$HOME_DIR/docker-compose.yml}" "$@"
+}
+
+# version_at_least <version> <minimum>, on the numbers of both
+version_at_least() {
+  have="${1#v}."
+  want="$2."
+  while [ -n "$want" ]; do
+    h="${have%%.*}"
+    w="${want%%.*}"
+    h="${h%%[!0-9]*}"
+    [ "${h:-0}" -le "$w" ] || return 0
+    [ "${h:-0}" -ge "$w" ] || return 1
+    have="${have#*.}"
+    want="${want#*.}"
+  done
+}
+
+need_docker() {
+  command -v docker >/dev/null 2>&1 || die "Docker is not installed: run install.sh"
+  engine="$(docker version --format '{{.Server.Version}}' 2>/dev/null)" ||
+    die "cannot reach Docker: is it running, and are you using sudo?"
+  version_at_least "$engine" "$ENGINE_MINIMUM" ||
+    die "Docker Engine $engine is too old: Tejente needs $ENGINE_MINIMUM or later"
+  version="$(docker compose version --short 2>/dev/null)" ||
+    die "Docker Compose is missing: install the docker-compose-plugin package"
+  version_at_least "$version" "$COMPOSE_MINIMUM" ||
+    die "Docker Compose $version is too old: Tejente needs $COMPOSE_MINIMUM or later"
+}
+
+# compose reads the files without a warning; what it says may quote the values, so it is never printed
+compose_reads() {
+  said="$(compose config --quiet 2>&1)" && read_status=0 || read_status=$?
+  case "$said" in
+    *'variable is not set'*)
+      say "a value of .env has a \$ outside single quotes, so compose alters it: set it again with 'tejente config set'"
+      return 1
+      ;;
+  esac
+  [ "$read_status" -ne 0 ] || return 0
+  missing="$(printf '%s\n' "$said" | sed -n 's/.*required variable \([A-Z0-9_]*\) is missing.*/\1/p' | head -n 1)"
+  if [ -n "$missing" ]; then
+    say "$missing is missing"
+  else
+    say "Docker Compose cannot read the files of $HOME_DIR (its own message is not shown: it may quote secrets)"
+  fi
+  return 1
+}
+
+# ── Commands ────────────────────────────────────────────────────────────────────────────────────
+
+# before a command of compose whose messages reach the terminal: on a file it cannot read they quote it
+need_readable() {
+  need_env
+  check_lines "$ENV_FILE"
+  said_by_compose="$(compose_reads)" || die "$said_by_compose"
+}
+
+# smtp_variable <file>: sets SMTP_VARIABLE to the first TEJENTE_SMTP_* that holds something, or to nothing
+smtp_variable() {
+  SMTP_VARIABLE=""
+  for s_name in $SMTP; do
+    get_value "$1" "$s_name"
+    [ -z "$FOUND" ] || {
+      SMTP_VARIABLE="$s_name"
+      return 0
+    }
+  done
+}
+
+# smtp_sender <value>: whether it is a sender the application takes over SMTP, an address or a name followed by
+# the address between < and > (the rule of TejenteWeb.Mail.Smtp.Message)
+smtp_sender() {
+  case "$1" in
+    *'<'*'>')
+      address="${1##*<}"
+      address="${address%>}"
+      ;;
+    *) address="$1" ;;
+  esac
+  [ "${#address}" -le 254 ] || return 1
+  case "$address" in *@*@* | @* | *@) return 1 ;; *@*) ;; *) return 1 ;; esac
+  [ -z "$(printf '%s' "${address%@*}" | tr -d "A-Za-z0-9.!#\$%&'*+/=?^_\`{|}~-")" ] || return 1
+  case "${address#*@}" in *[!A-Za-z0-9.-]*) return 1 ;; esac
+}
+SENDER_RULE="over SMTP it must be address@domain or Name <address@domain>"
+
+# mail_problems <file>: why the application would not start with the mail of that file, one per line
+mail_problems() {
+  get_value "$1" RESEND_API_KEY
+  m_resend="${FOUND:+yes}"
+  get_value "$1" TEJENTE_MAIL_FROM
+  m_from="${FOUND:+yes}"
+  get_value "$1" TEJENTE_SMTP_HOST
+  m_host="${FOUND:+yes}"
+  get_value "$1" TEJENTE_SMTP_USERNAME
+  m_user="${FOUND:+yes}"
+  get_value "$1" TEJENTE_SMTP_PASSWORD
+  m_password="${FOUND:+yes}"
+  smtp_variable "$1"
+  if [ -n "$m_resend" ] && [ -n "$SMTP_VARIABLE" ]; then
+    say "RESEND_API_KEY and $SMTP_VARIABLE are both set: the mail has one provider, clear the other"
+  fi
+  if [ -n "$SMTP_VARIABLE" ] && [ -z "$m_host" ]; then
+    say "TEJENTE_SMTP_HOST is empty and $SMTP_VARIABLE is set: set it, or clear the other TEJENTE_SMTP_ variables"
+  fi
+  [ "$m_user" = "$m_password" ] ||
+    say "set both TEJENTE_SMTP_USERNAME and TEJENTE_SMTP_PASSWORD, or neither: the application does not start with only one"
+  if [ -n "$m_resend$SMTP_VARIABLE" ] && [ -z "$m_from" ]; then
+    say "TEJENTE_MAIL_FROM is empty: the application needs a sender to start with mail"
+  fi
+  if [ -n "$SMTP_VARIABLE" ] && [ -n "$m_from" ]; then
+    get_value "$1" TEJENTE_MAIL_FROM
+    smtp_sender "$FOUND" || say "TEJENTE_MAIL_FROM: $SENDER_RULE"
+  fi
+  if [ -z "$m_resend$SMTP_VARIABLE" ] && [ -n "$m_from" ]; then
+    say "TEJENTE_MAIL_FROM is set with no provider: set RESEND_API_KEY or TEJENTE_SMTP_HOST, or clear it"
+  fi
+}
+
+# prints what is wrong and fails; prints nothing when the configuration is valid
+problems() {
+  wrong=""
+  problem() {
+    say "  - $*"
+    wrong=yes
+  }
+  [ -z "$(find "$ENV_FILE" -perm /077)" ] || problem "$ENV_FILE can be read by others: chmod 600 $ENV_FILE"
+  for variable in $REQUIRED TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD TEJENTE_MAIL_FROM TEJENTE_SMTP_HOST \
+    TEJENTE_SMTP_PORT TEJENTE_SMTP_TLS; do
+    get_value "$ENV_FILE" "$variable"
+    why="$(unfit "$variable" "$FOUND")"
+    [ -z "$why" ] || problem "$variable: $why"
+  done
+  get_value "$ENV_FILE" TEJENTE_ADMIN_EMAIL
+  first="${FOUND:+yes}"
+  get_value "$ENV_FILE" TEJENTE_ADMIN_PASSWORD
+  [ "$first" = "${FOUND:+yes}" ] ||
+    problem "set both TEJENTE_ADMIN_EMAIL and TEJENTE_ADMIN_PASSWORD, or neither: the application does not start with only one"
+  mail_wrong="$(mail_problems "$ENV_FILE")"
+  if [ -n "$mail_wrong" ]; then
+    while IFS= read -r line; do problem "$line"; done <<PROBLEMS
+$mail_wrong
+PROBLEMS
+  fi
+  get_value "$ENV_FILE" SECRET_KEY_BASE
+  { [ -z "$FOUND" ] || [ "${#FOUND}" -ge 64 ]; } || problem "SECRET_KEY_BASE needs 64 characters or more"
+  if ! said_by_compose="$(compose_reads)"; then problem "$said_by_compose"; fi
+  [ -z "$wrong" ]
+}
+
+validate() {
+  need_env
+  check_lines "$ENV_FILE"
+  need_docker
+  found_problems="$(problems)" || die "the configuration is not valid:$NEWLINE$found_problems"
+}
+
+# up [--force-recreate]
+up() {
+  compose up --detach --wait --wait-timeout "$WAIT_SECONDS" "$@" || {
+    compose ps --all || true
+    die "the services did not get healthy: see 'tejente logs' (and 'tejente logs caddy' for the certificate)"
+  }
+}
+
+start() {
+  validate
+  lock
+  up
+  mark_healthy
+  unlock
+}
+
+restart() {
+  validate
+  lock
+  # recreated, and not only restarted: a container keeps the variables it was created with
+  up --force-recreate
+  mark_healthy
+  unlock
+}
+
+show() {
+  need_env
+  check_lines "$ENV_FILE"
+  listed=""
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    parse_line "$raw"
+    case "$KEY" in '' | *[!A-Z0-9_]* | [0-9]*) continue ;; esac
+    in_list "$KEY" "$listed" || listed="$listed $KEY"
+  done <"$ENV_FILE"
+  for variable in $listed; do
+    get_value "$ENV_FILE" "$variable"
+    if [ -z "$FOUND" ]; then
+      say "$variable="
+    elif in_list "$variable" "$SHOWN" && case "$FOUND" in *://*@*) false ;; esac then
+      say "$variable=$FOUND"
+    else
+      say "$variable=(set, hidden)"
+    fi
+  done
+}
+
+# OAuth is the only way Claude and ChatGPT connect, and it sends a PIN by e-mail (MC, ADR-109)
+oauth_with_mail() {
+  get_value "$1" RESEND_API_KEY
+  if [ -z "$FOUND" ]; then
+    get_value "$1" TEJENTE_SMTP_HOST
+    [ -n "$FOUND" ] || return 0
+  fi
+  get_value "$1" TEJENTE_MAIL_FROM
+  [ -n "$FOUND" ] || return 0
+  # a line that leaves it empty is a choice of the person, and is kept
+  get_value "$1" TEJENTE_OAUTH_NETWORKS
+  [ -z "$PRESENT" ] || return 0
+  set_value "$1" TEJENTE_OAUTH_NETWORKS '*'
+  say "Mail is configured: TEJENTE_OAUTH_NETWORKS is now * (Claude and ChatGPT can connect to every network)."
+}
+
+config_set() {
+  name="${1:-}"
+  case "$name" in
+    '' | *[!A-Z0-9_]* | [0-9]*)
+      die "usage: tejente config set NAME [VALUE | --stdin | --clear] (NAME in capitals, the value apart from it)"
+      ;;
+    COMPOSE_*)
+      die "$name changes which files and volumes Compose uses (with another project name it starts with new, empty
+ones): it is not set here"
+      ;;
+  esac
+  shift
+  need_env
+  check_lines "$ENV_FILE"
+  [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace: edit its target by hand"
+  ! in_list "$name" "$PROTECTED" ||
+    die "$name cannot be changed after the first start: the stored data depends on it"
+  ! in_list "$name" "$COMPOSE_OWNED" || die "$name is set by the compose of the installation, not by .env"
+  # an empty answer or an empty stdin is a mistake for a secret: only --clear says that it is meant
+  secret=yes
+  ! in_list "$name" "$SHOWN" || secret=""
+  typed=""
+  if [ $# -eq 1 ] && [ "$1" = --clear ]; then
+    value=""
+  elif [ $# -eq 0 ]; then
+    have_terminal || die "no terminal to ask for the value: use 'tejente config set $name --stdin'"
+    if [ -n "$secret" ]; then
+      ask "New value of $name" hidden
+    else
+      ask "New value of $name (empty to clear it)"
+    fi
+    value="$REPLY" typed=yes
+  elif [ $# -eq 1 ] && [ "$1" = --stdin ]; then
+    value="" typed=yes
+    IFS= read -r value || true
+    more=""
+    if IFS= read -r more || [ -n "$more" ]; then die "$name cannot be set: the value has a line break"; fi
+  elif [ $# -eq 1 ] && [ -z "$secret" ]; then
+    value="$1"
+  elif [ $# -eq 1 ]; then
+    die "$name is a secret: do not give it as an argument, where others and the history of the shell see it.
+Run 'tejente config set $name' and type it, or give it on stdin with --stdin."
+  else
+    die "usage: tejente config set NAME [VALUE | --stdin | --clear] (quote a value with spaces)"
+  fi
+  if [ -n "$typed" ] && [ -n "$secret" ] && [ -z "$value" ]; then
+    die "no value given, so $name is left as it is. To clear it: tejente config set $name --clear"
+  fi
+  why="$(rejected "$name" "$value")"
+  [ -z "$why" ] || die "$name cannot be set: $why"
+  lock
+  check_lines "$ENV_FILE"
+  if [ -n "$value" ]; then
+    case "$name" in
+      RESEND_API_KEY)
+        smtp_variable "$ENV_FILE"
+        [ -z "$SMTP_VARIABLE" ] || die "$name cannot be set: $SMTP_VARIABLE is set, and the mail has one provider.
+Clear the TEJENTE_SMTP_ variables first: tejente config set NAME --clear"
+        ;;
+      TEJENTE_MAIL_FROM)
+        smtp_variable "$ENV_FILE"
+        [ -z "$SMTP_VARIABLE" ] || smtp_sender "$value" || die "$name cannot be set: $SENDER_RULE"
+        ;;
+      TEJENTE_SMTP_*)
+        get_value "$ENV_FILE" RESEND_API_KEY
+        [ -z "$FOUND" ] || die "$name cannot be set: RESEND_API_KEY is set, and the mail has one provider.
+Clear it first: tejente config set RESEND_API_KEY --clear"
+        ;;
+    esac
+  fi
+  set_value "$ENV_FILE" "$name" "$value"
+  if [ -n "$value" ]; then say "$name is set."; else say "$name is cleared."; fi
+  case "$name" in
+    RESEND_API_KEY | TEJENTE_MAIL_FROM | TEJENTE_SMTP_*)
+      oauth_with_mail "$ENV_FILE"
+      mail_wrong="$(mail_problems "$ENV_FILE")"
+      if [ -n "$mail_wrong" ]; then
+        while IFS= read -r line; do warn "$line"; done <<PROBLEMS
+$mail_wrong
+PROBLEMS
+      fi
+      ;;
+    TEJENTE_ADMIN_PASSWORD | TEJENTE_ADMIN_EMAIL)
+      get_value "$ENV_FILE" TEJENTE_ADMIN_EMAIL
+      email_set="${FOUND:+yes}"
+      get_value "$ENV_FILE" TEJENTE_ADMIN_PASSWORD
+      [ "$email_set" = "${FOUND:+yes}" ] ||
+        warn "TEJENTE_ADMIN_EMAIL and TEJENTE_ADMIN_PASSWORD: the application needs both, or neither, to start"
+      say "These create the administrator account at a start; they never change the password of an existing one."
+      ;;
+  esac
+  unlock
+  if in_list "$name" "$STORAGE"; then
+    warn "$name does not move the stored files. On a server that holds documents, read
+tejente/docs/FILE_UPLOADS.md of the repository before 'tejente restart': \"Moving a disk vault to S3\" copies the
+files first, with the server still on disk, and only then switches. A server already on S3 looks for its files in
+the bucket and prefix named here: nothing moves them to another one."
+    say "It is not applied until 'sudo tejente restart'."
+  else
+    say "Apply it with 'sudo tejente restart'."
+  fi
+}
+
+config() {
+  action="${1:-show}"
+  [ $# -eq 0 ] || shift
+  case "$action" in
+    show) show ;;
+    set) config_set "$@" ;;
+    validate)
+      validate
+      say "The configuration is valid."
+      ;;
+    restart) restart ;;
+    *) die "usage: tejente config [show | set NAME [VALUE] | validate | restart]" ;;
+  esac
+}
+
+logs() {
+  follow=""
+  service=app
+  for argument in "$@"; do
+    case "$argument" in
+      -f | --follow) follow=-f ;;
+      app | db | caddy) service="$argument" ;;
+      *) die "usage: tejente logs [-f] [app | db | caddy]" ;;
+    esac
+  done
+  need_readable
+  compose logs --tail 200 ${follow:+"$follow"} "$service"
+}
+
+admin() {
+  if [ $# -ne 1 ] || ! valid_email "$1"; then die "usage: tejente admin <e-mail of an account that already exists>"; fi
+  need_docker
+  need_readable
+  # encoded, so that nothing of the address is ever read as code
+  encoded="$(printf '%s' "$1" | base64 | tr -d '\n')"
+  code="case TejenteWeb.Release.make_instance_admin(Base.decode64!(\"$encoded\")) do
+  :ok -> IO.puts(\"TEJENTE_ADMIN_OK\")
+  {:error, message} -> IO.puts(\"TEJENTE_ADMIN_ERROR \" <> message)
+end"
+  answer="$(compose exec -T app /app/bin/tejente rpc "$code" 2>&1)" ||
+    die "could not reach the application: is it running? (tejente status)"
+  case "$answer" in
+    *TEJENTE_ADMIN_OK*)
+      say "$1 is now an administrator of the instance."
+      say "Keep that account out of every network: it creates and manages them, and never enters them."
+      ;;
+    *TEJENTE_ADMIN_ERROR*) die "${answer##*TEJENTE_ADMIN_ERROR }" ;;
+    *) die "unexpected answer of the application: $answer" ;;
+  esac
+}
+
+# ── install ─────────────────────────────────────────────────────────────────────────────────────
+
+# generate <bytes>: that many random bytes of the system, in hexadecimal
+random_hex() { head -c "$1" /dev/urandom | od -An -v -tx1 | tr -d ' \n'; }
+
+# what install asks for is required, but for the port of SMTP (587) and its user (a relay may ask for none)
+required_answer() {
+  if [ -z "$2" ] && [ "$1" != TEJENTE_SMTP_PORT ] && [ "$1" != TEJENTE_SMTP_USERNAME ]; then
+    say "it is required"
+  else
+    rejected "$1" "$2"
+  fi
+}
+
+# the questions about mail, on a terminal: sets resend, smtp_host, smtp_port, smtp_user, smtp_password and from
+ask_mail() {
+  say ""
+  say "Mail sends the invitations, and lets Claude and ChatGPT connect. It goes through Resend or through your own"
+  say "SMTP server, always encrypted. Enter to skip it; you can set it later with 'tejente config set'."
+  tries=0
+  while :; do
+    ask "Mail: resend, smtp or none"
+    case "$REPLY" in
+      '' | none | None) return 0 ;;
+      resend | Resend)
+        answer RESEND_API_KEY "" "Resend API key" hidden
+        resend="$REPLY"
+        answer TEJENTE_MAIL_FROM "" "Sender, of a domain verified in Resend (Tejente <red@example.com>)"
+        from="$REPLY"
+        return 0
+        ;;
+      smtp | SMTP) break ;;
+    esac
+    say "Write resend, smtp or none" >/dev/tty
+    tries=$((tries + 1))
+    [ "$tries" -lt 3 ] || die "nothing was changed"
+  done
+  answer TEJENTE_SMTP_HOST "" "SMTP server (smtp.example.com)"
+  smtp_host="$REPLY"
+  answer TEJENTE_SMTP_PORT "" "SMTP port (Enter for 587; 465 is TLS from the start)"
+  smtp_port="$REPLY"
+  answer TEJENTE_SMTP_USERNAME "" "SMTP user (Enter if the server authorizes by address)"
+  smtp_user="$REPLY"
+  if [ -n "$smtp_user" ]; then
+    answer TEJENTE_SMTP_PASSWORD "" "SMTP password" hidden
+    smtp_password="$REPLY"
+  fi
+  sender_tries=0
+  while :; do
+    answer TEJENTE_MAIL_FROM "" "Sender (Tejente <red@example.com>)"
+    ! smtp_sender "$REPLY" || break
+    printf 'TEJENTE_MAIL_FROM: %s\n' "$SENDER_RULE" >/dev/tty
+    sender_tries=$((sender_tries + 1))
+    [ "$sender_tries" -lt 3 ] || die "nothing was changed"
+  done
+  from="$REPLY"
+}
+
+# answer <name> <variable given in the environment> <question> [hidden]: sets REPLY to an acceptable value
+answer() {
+  if [ -n "$UNATTENDED" ]; then
+    REPLY="$2"
+    why="$(required_answer "$1" "$REPLY")"
+    [ -z "$why" ] || die "$1: $why"
+    return 0
+  fi
+  tries=0
+  while :; do
+    ask "$3" "${4:-}"
+    why="$(required_answer "$1" "$REPLY")"
+    [ -n "$why" ] || return 0
+    printf '%s: %s\n' "$1" "$why" >/dev/tty
+    tries=$((tries + 1))
+    [ "$tries" -lt 3 ] || die "nothing was changed"
+  done
+}
+
+configure() {
+  # copies that are not exported, so that no program inherits them
+  given_url="${TEJENTE_PUBLIC_URL:-}" given_email="${TEJENTE_ADMIN_EMAIL:-}"
+  given_password="${TEJENTE_ADMIN_PASSWORD:-}" given_key="${OPENROUTER_API_KEY:-}"
+  given_resend="${RESEND_API_KEY:-}" given_from="${TEJENTE_MAIL_FROM:-}"
+  given_smtp_host="${TEJENTE_SMTP_HOST:-}" given_smtp_port="${TEJENTE_SMTP_PORT:-}"
+  given_smtp_user="${TEJENTE_SMTP_USERNAME:-}" given_smtp_password="${TEJENTE_SMTP_PASSWORD:-}"
+  given_smtp_tls="${TEJENTE_SMTP_TLS:-}"
+  given_oauth="${TEJENTE_OAUTH_NETWORKS:-}" given_image="${TEJENTE_IMAGE:-}" given_tag="${TEJENTE_TAG:-}"
+  given_model="${TEJENTE_EMBEDDING_MODEL:-}" given_dimensions="${TEJENTE_EMBEDDING_DIMENSIONS:-}"
+  unset TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD OPENROUTER_API_KEY RESEND_API_KEY \
+    TEJENTE_MAIL_FROM TEJENTE_OAUTH_NETWORKS TEJENTE_IMAGE TEJENTE_TAG TEJENTE_EMBEDDING_MODEL \
+    TEJENTE_EMBEDDING_DIMENSIONS TEJENTE_SMTP_HOST TEJENTE_SMTP_PORT TEJENTE_SMTP_USERNAME \
+    TEJENTE_SMTP_PASSWORD TEJENTE_SMTP_TLS
+
+  if [ -n "$UNATTENDED" ]; then
+    for pair in "TEJENTE_PUBLIC_URL:${given_url:+x}" "TEJENTE_ADMIN_EMAIL:${given_email:+x}" \
+      "TEJENTE_ADMIN_PASSWORD:${given_password:+x}" "OPENROUTER_API_KEY:${given_key:+x}"; do
+      [ -n "${pair#*:}" ] || die "unattended install needs ${pair%:*} in the environment"
+    done
+    public_url "$given_url" || die "TEJENTE_PUBLIC_URL must be https://your-domain, or http://localhost to try it"
+  else
+    say "The address people will type. The DNS of the domain must point to this server, with ports 80 and 443"
+    say "open. To try Tejente only on this machine, answer localhost."
+    tries=0
+    while :; do
+      ask "Domain"
+      ! public_url "$REPLY" || break
+      say "Write a domain, such as tejente.example.com" >/dev/tty
+      tries=$((tries + 1))
+      [ "$tries" -lt 3 ] || die "nothing was changed"
+    done
+  fi
+
+  say ""
+  say "The administrator is the account of the instance: it creates and manages networks and never enters them."
+  say "So use an address for that job, not your everyday e-mail, which you will use inside your network."
+  answer TEJENTE_ADMIN_EMAIL "$given_email" "Administrator e-mail"
+  email="$REPLY"
+  while :; do
+    answer TEJENTE_ADMIN_PASSWORD "$given_password" "Administrator password (12 characters or more)" hidden
+    password="$REPLY"
+    [ -z "$UNATTENDED" ] || break
+    ask "The password again" hidden
+    [ "$REPLY" != "$password" ] || break
+    say "They are not the same." >/dev/tty
+  done
+  answer OPENROUTER_API_KEY "$given_key" "OpenRouter API key (https://openrouter.ai/keys)" hidden
+  key="$REPLY"
+
+  resend="$given_resend"
+  from="$given_from"
+  smtp_host="$given_smtp_host"
+  smtp_port="$given_smtp_port"
+  smtp_user="$given_smtp_user"
+  smtp_password="$given_smtp_password"
+  smtp_tls="$given_smtp_tls"
+  if [ -n "$UNATTENDED" ]; then
+    # the provider is the one whose variables are given; what is missing or in excess is found on the new file
+    for pair in "RESEND_API_KEY:$resend" "TEJENTE_MAIL_FROM:$from" "TEJENTE_SMTP_HOST:$smtp_host" \
+      "TEJENTE_SMTP_PORT:$smtp_port" "TEJENTE_SMTP_TLS:$smtp_tls"; do
+      why="$(rejected "${pair%%:*}" "${pair#*:}")"
+      [ -z "$why" ] || die "${pair%%:*}: $why"
+    done
+    why="$(rejected TEJENTE_SMTP_USERNAME "$smtp_user")"
+    [ -z "$why" ] || die "TEJENTE_SMTP_USERNAME: $why"
+    why="$(rejected TEJENTE_SMTP_PASSWORD "$smtp_password")"
+    [ -z "$why" ] || die "TEJENTE_SMTP_PASSWORD: $why"
+  else
+    ask_mail
+  fi
+
+  postgres="$(random_hex 24)"
+  secret="$(random_hex 64)"
+  vault="$(head -c 32 /dev/urandom | base64)"
+  { [ "${#postgres}" = 48 ] && [ "${#secret}" = 128 ] && [ "${#vault}" = 44 ]; } ||
+    die "could not generate the secrets from /dev/urandom"
+
+  # written aside and moved at the end: .env is either complete or not there, and never readable by others
+  new="$ENV_FILE.new"
+  NEW_FILE="$new"
+  rm -f "$new"
+  cat "$HOME_DIR/env.example" >"$new"
+  chmod 600 "$new"
+  set_value "$new" TEJENTE_PUBLIC_URL "$PUBLIC_URL"
+  set_value "$new" POSTGRES_PASSWORD "$postgres"
+  set_value "$new" SECRET_KEY_BASE "$secret"
+  set_value "$new" TEJENTE_VAULT_KEY "$vault"
+  set_value "$new" OPENROUTER_API_KEY "$key"
+  set_value "$new" TEJENTE_ADMIN_EMAIL "$email"
+  set_value "$new" TEJENTE_ADMIN_PASSWORD "$password"
+  [ -z "$resend" ] || set_value "$new" RESEND_API_KEY "$resend"
+  [ -z "$from" ] || set_value "$new" TEJENTE_MAIL_FROM "$from"
+  [ -z "$smtp_host" ] || set_value "$new" TEJENTE_SMTP_HOST "$smtp_host"
+  [ -z "$smtp_port" ] || set_value "$new" TEJENTE_SMTP_PORT "$smtp_port"
+  [ -z "$smtp_user" ] || set_value "$new" TEJENTE_SMTP_USERNAME "$smtp_user"
+  [ -z "$smtp_password" ] || set_value "$new" TEJENTE_SMTP_PASSWORD "$smtp_password"
+  [ -z "$smtp_tls" ] || set_value "$new" TEJENTE_SMTP_TLS "$smtp_tls"
+  mail_wrong="$(mail_problems "$new")"
+  [ -z "$mail_wrong" ] || die "$mail_wrong"
+  [ -z "$given_oauth" ] || set_value "$new" TEJENTE_OAUTH_NETWORKS "$given_oauth"
+  [ -z "$given_image" ] || set_value "$new" TEJENTE_IMAGE "$given_image"
+  [ -z "$given_tag" ] || set_value "$new" TEJENTE_TAG "$given_tag"
+  [ -z "$given_model" ] || set_value "$new" TEJENTE_EMBEDDING_MODEL "$given_model"
+  [ -z "$given_dimensions" ] || set_value "$new" TEJENTE_EMBEDDING_DIMENSIONS "$given_dimensions"
+  oauth_with_mail "$new"
+  mv "$new" "$ENV_FILE"
+  NEW_FILE=""
+  say "Configuration written to $ENV_FILE (readable only by its owner)."
+}
+
+install_tejente() {
+  case "${1:-}" in
+    '') ;;
+    --unattended) UNATTENDED=yes ;;
+    *) die "usage: tejente install [--unattended]" ;;
+  esac
+  for file in docker-compose.yml Caddyfile env.example; do
+    [ -f "$HOME_DIR/$file" ] || die "$HOME_DIR/$file is missing: run install.sh"
+  done
+  if [ -n "$UNATTENDED" ]; then
+    composed="$(awk 'BEGIN { for (name in ENVIRON) if (name ~ /^COMPOSE_/) print name }' | head -n 1)"
+    [ -z "$composed" ] ||
+      die "unset $composed: COMPOSE_ variables change which files and volumes Compose uses, and are not taken"
+  fi
+  need_docker
+  [ ! -L "$ENV_FILE" ] || [ -f "$ENV_FILE" ] || die "$ENV_FILE is a link that leads nowhere: restore its target"
+  [ -f "$ENV_FILE" ] || lock
+  if [ -f "$ENV_FILE" ]; then
+    say "$ENV_FILE exists and is kept as it is."
+  else
+    [ -w "$HOME_DIR" ] || die "cannot write in $HOME_DIR: run this command with sudo"
+    volumes="$(docker volume ls -q)" || die "cannot list the volumes of Docker"
+    for volume in tejente-prod_pgdata tejente-prod_vault; do
+      case "$NEWLINE$volumes$NEWLINE" in
+        *"$NEWLINE$volume$NEWLINE"*)
+          die "there is data of an earlier installation (volume $volume) and no $ENV_FILE.
+New secrets could not open it. Restore the .env of that installation; only if its data is of no use, remove the
+volumes yourself (docker volume ls) and run this again."
+          ;;
+      esac
+    done
+    [ -n "$UNATTENDED" ] || have_terminal ||
+      die "there is no terminal to ask on: run it on one, or give the variables and use --unattended"
+    configure
+  fi
+  unlock
+  say "Starting Tejente (the first time it downloads the images)..."
+  start
+  get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
+  say ""
+  say "Tejente is running. Sign in as the administrator at $FOUND/log-in"
+  say ""
+  say "Keep a copy of TEJENTE_VAULT_KEY outside this server: without it the stored documents cannot be read."
+  say "It is in $ENV_FILE:  sudo grep '^TEJENTE_VAULT_KEY=' $ENV_FILE"
+}
+
+# ── Versions ────────────────────────────────────────────────────────────────────────────────────
+
+release_tag() {
+  case "$1" in v*.*.*) ;; *) return 1 ;; esac
+  case "${1#v}" in *[!0-9.]* | .* | *. | *..* | *.*.*.*) return 1 ;; esac
+}
+
+# consecutive <release> <next release>: whether no release can be between them, by their numbers: the next patch,
+# minor or major. A patch of the earlier line published meanwhile cannot be told from here.
+consecutive() {
+  numbers="${1#v}"
+  major="${numbers%%.*}"
+  numbers="${numbers#*.}"
+  minor="${numbers%%.*}"
+  patch="${numbers#*.}"
+  case "${2#v}" in
+    "$major.$minor.$((patch + 1))" | "$major.$((minor + 1)).0" | "$((major + 1)).0.0") return 0 ;;
+  esac
+  return 1
+}
+
+# $HOME_DIR/previous/version: what `rollback` goes back to, and where the last update went
+read_state() {
+  state="$HOME_DIR/previous/version"
+  [ -f "$state" ] || return 1
+  get_value "$state" version
+  STATE_VERSION="$FOUND"
+  get_value "$state" pin
+  STATE_PIN="$FOUND"
+  get_value "$state" backup
+  STATE_BACKUP="$FOUND"
+  get_value "$state" to
+  STATE_TO="$FOUND"
+  get_value "$state" pending
+  STATE_PENDING="$FOUND"
+}
+
+# write_state <directory> <version> <pin> <backup> <to> <pending>
+write_state() {
+  printf 'version=%s\npin=%s\nbackup=%s\nto=%s\npending=%s\n' "$2" "$3" "$4" "$5" "$6" >"$1/version.new" &&
+    mv -f "$1/version.new" "$1/version"
+}
+
+# after a start that got healthy: the update to the version that runs has worked
+mark_healthy() {
+  read_state || return 0
+  [ "$STATE_PENDING" = yes ] || return 0
+  running_tag
+  [ "$RUNNING" = "$STATE_TO" ] || return 0
+  write_state "$HOME_DIR/previous" "$STATE_VERSION" "$STATE_PIN" "$STATE_BACKUP" "$STATE_TO" no ||
+    warn "could not record that the update to $STATE_TO works"
+}
+
+# an update that got healthy only after the wait for it had ended is not pending either
+mark_healthy_now() {
+  read_state || return 0
+  [ "$STATE_PENDING" = yes ] || return 0
+  container="$(compose ps --status running -q app)" || return 0
+  [ -n "$container" ] || return 0
+  health="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$container")" || return 0
+  [ "$health" != healthy ] || mark_healthy
+}
+
+# restore_steps <version> <backup>: how to go back with what `restore` does
+restore_steps() {
+  cat <<STEPS
+To go back to $1, restore $2 on a clean server:
+  1. first copy outside this server that file, $ENV_FILE and $COMMAND_FILE (this command: the one of $1
+     may not know how to restore); with only one server, then make it clean as the guide says
+     ("Update and roll back"), which deletes its data
+  2. on the clean server, with those files, install $1:  curl -fsSL $REPOSITORY/releases/download/$1/install.sh | sudo sh -s -- --version $1
+  3. and there:  sudo sh ./tejente restore ${2##*/}
+What was written after that backup is lost.
+STEPS
+}
+
+# older <release> <than release>
+older() { ! version_at_least "$1" "${2#v}"; }
+
+# default_tag <compose file>: the release its application image names when .env sets none
+default_tag() {
+  # shellcheck disable=SC2016  # the text of the compose, not an expansion
+  sed -n 's/^ *image: .*TEJENTE_IMAGE.*:${TEJENTE_TAG:-\([A-Za-z0-9._-]*\)}$/\1/p' "$1"
+}
+
+# configured_tag <env file> <compose file>: the tag compose would run with them
+configured_tag() {
+  get_value "$1" TEJENTE_TAG
+  [ -n "$FOUND" ] || FOUND="$(default_tag "$2")"
+}
+
+# sets RUNNING to the tag of the image the application container was created with, empty when there is none:
+# it is what migrated the database, whatever .env says now
+running_tag() {
+  RUNNING=""
+  container="$(compose ps --all -q app)" || die "cannot ask Docker for the application"
+  [ -n "$container" ] || return 0
+  image="$(docker inspect --format '{{.Config.Image}}' "$container")" || die "cannot inspect the application"
+  RUNNING="${image##*:}"
+}
+
+# ── The application, stopped and started again ──────────────────────────────────────────────────
+
+# stops the application, remembering that this command did, and starts the database if it was not running
+stop_application() {
+  database="$(compose ps --status running -q db)" || die "cannot ask Docker for the services"
+  [ -n "$database" ] || DB_STARTED=yes
+  application="$(compose ps --status running -q app)" || die "cannot ask Docker for the services"
+  # one in a crash loop is between two starts, each of which migrates: it is stopped too
+  looping="$(compose ps --status restarting -q app)" || die "cannot ask Docker for the services"
+  if [ -n "$application$looping" ]; then
+    APP_STOPPED=yes
+    [ -z "$looping" ] || APP_STOPPED=looping
+    compose stop app || die "the application could not be stopped"
+  fi
+  compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" db || die "the database did not start"
+}
+
+# leaves the services as stop_application found them. Its output is not shown: nobody may be reading it.
+# APP_STOPPED is cleared once Docker has answered: a signal during the wait ends here again, from the cleanup,
+# which ignores further ones.
+put_back() {
+  if [ -n "$APP_STOPPED" ]; then
+    printf 'Starting the application again...\n' >&2
+    if [ "$APP_STOPPED" = looping ]; then
+      compose start app >/dev/null 2>&1 || warn "the application did not start: see 'tejente logs'"
+    else
+      compose up --detach --no-recreate --wait --wait-timeout "$WAIT_SECONDS" app >/dev/null 2>&1 ||
+        warn "the application did not come back: run 'sudo tejente start' and see 'tejente logs'"
+    fi
+    APP_STOPPED="" DB_STARTED=""
+  elif [ -n "$DB_STARTED" ]; then
+    DB_STARTED=""
+    compose stop db >/dev/null 2>&1 || warn "the database was started for this and is still running"
+  fi
+}
+
+# ── Replacing the files ─────────────────────────────────────────────────────────────────────────
+
+# Every new file is written beside its place (.new), and the present one kept beside it (.old), before any is
+# renamed: a full disk or a directory that cannot be written changes nothing, and a rename that fails or a
+# signal half way is undone.
+
+# stage <source> <destination> <mode>
+stage() {
+  SWITCH=${SWITCH:-staged}
+  SWITCH_FILES="$SWITCH_FILES$2$NEWLINE"
+  rm -f "$2.new" "$2.old"
+  [ ! -e "$2" ] || cp -p "$2" "$2.old" || die "cannot write beside $2: nothing was changed"
+  { cp "$1" "$2.new" && chmod "$3" "$2.new"; } || die "cannot write beside $2: nothing was changed"
+}
+
+# each_staged <function>: with each destination
+each_staged() {
+  while IFS= read -r destination; do
+    [ -z "$destination" ] || "$1" "$destination"
+  done <<STAGED
+$SWITCH_FILES
+STAGED
+}
+
+rename_one() { mv -f "$1.new" "$1" || die "cannot replace $1"; }
+swap() {
+  SWITCH=renaming
+  each_staged rename_one
+}
+
+undo_one() {
+  if [ "$SWITCH" = renaming ] && [ -e "$1.old" ]; then
+    # one that was not renamed yet is still the old one, and stays if this fails
+    if ! mv -f "$1.old" "$1" && ! cmp -s "$1.old" "$1"; then
+      SWITCH_STUCK="$SWITCH_STUCK  sudo mv -f '$1.old' '$1'$NEWLINE"
+      return 0
+    fi
+  fi
+  rm -f "$1.new" "$1.old"
+}
+
+tidy_one() { rm -f "$1.new" "$1.old"; }
+switch_done() {
+  each_staged tidy_one
+  [ -z "$SWITCH_PREVIOUS" ] || rm -rf "${HOME_DIR:?}/previous.old"
+  SWITCH="" SWITCH_FILES="" SWITCH_PREVIOUS=""
+}
+
+# the command ended with the files being replaced
+switch_stopped() {
+  if [ "$SWITCH" = starting ]; then
+    # a signal or a reader that went away, not a version that did not get healthy, which has said so already
+    case "$status" in
+      130 | 141)
+        printf '\ntejente: interrupted while the services were starting. They are told to start, without waiting:
+check them with %s and %s, and run %s if the application is down.\n%s\n' \
+          "'tejente status'" "'tejente logs'" "'sudo tejente start'" "$SWITCH_ADVICE" >&2
+        compose up --detach >/dev/null 2>&1 || warn "Docker could not start them: run 'sudo tejente start'"
+        ;;
+    esac
+    switch_done
+    return 0
+  fi
+  SWITCH_STUCK=""
+  each_staged undo_one
+  rm -rf "${HOME_DIR:?}/previous.new"
+  # what `rollback` went back to before this
+  if [ -n "$SWITCH_PREVIOUS" ]; then
+    rm -rf "${HOME_DIR:?}/previous"
+    [ ! -d "$HOME_DIR/previous.old" ] || mv "$HOME_DIR/previous.old" "$HOME_DIR/previous"
+  fi
+  if [ -z "$SWITCH_STUCK" ]; then
+    printf 'tejente: the files, the command and the version are the ones there were before.\n' >&2
+  else
+    APP_STOPPED="" DB_STARTED=""
+    cat >&2 <<STUCK
+
+tejente: the previous files could not all be put back, and the application is stopped. To get out, run:
+${SWITCH_STUCK}  sudo tejente start
+STUCK
+  fi
+  SWITCH=""
+}
+
+# ── backup ──────────────────────────────────────────────────────────────────────────────────────
+
+# what the archive of a backup holds, sorted
+MEMBERS="SHA256SUMS database.dump env manifest vault.tar"
+
+bucket_note() {
+  get_value "$1" TEJENTE_VAULT_BACKEND
+  [ "$FOUND" = s3 ] || return 0
+  say "TEJENTE_VAULT_BACKEND is s3: the S3 bucket is NOT in this backup. The stored files are in the bucket, and"
+  say "their keys in the database: back up the bucket by the means of its provider."
+}
+
+# whether pg_restore can read the whole dump: a plain `docker run`, with no volume of the installation
+dump_is_readable() {
+  database_image="$(sed -n '/^  db:/,/^    image:/s/^    image: *//p' "$HOME_DIR/docker-compose.yml")"
+  [ -n "$database_image" ] || die "$HOME_DIR/docker-compose.yml names no image for the database"
+  docker run --rm -i --network none --entrypoint pg_restore "$database_image" -f /dev/null <"$1"
+}
+
+# make_backup <directory>: sets BACKUP. The caller holds the lock. The application is left stopped, and
+# put_back (or the end of the command) starts it again: nothing is written to the database nor to the vault
+# between the two copies.
+make_backup() {
+  directory="$1"
+  # umask 077: a directory made here is private
+  [ -d "$directory" ] || mkdir -p "$directory" || die "cannot create $directory"
+  running_tag
+  version="$RUNNING"
+  if [ -z "$version" ]; then
+    configured_tag "$ENV_FILE" "$HOME_DIR/docker-compose.yml"
+    version="$FOUND"
+  fi
+  [ -n "$version" ] || die "cannot tell which version this installation runs: set TEJENTE_TAG"
+  BACKUP_DIR="$(mktemp -d "$directory/.tejente-backup.XXXXXX")" || die "cannot write in $directory"
+  short="the backup was not made: check the free space of $directory (df -h $directory) and 'tejente logs db'"
+
+  say "Stopping the application while the database and the files are copied..."
+  stop_application
+  compose exec -T db pg_dump -U postgres -d tejente -Fc </dev/null >"$BACKUP_DIR/database.dump" || die "$short"
+  compose run --rm --no-deps -T app tar -C /data/vault -cf - . </dev/null >"$BACKUP_DIR/vault.tar" || die "$short"
+  dump_is_readable "$BACKUP_DIR/database.dump" || die "the copy of the database cannot be read: $short"
+  tar -tf "$BACKUP_DIR/vault.tar" >/dev/null || die "the copy of the files cannot be read: $short"
+
+  get_value "$ENV_FILE" TEJENTE_IMAGE
+  image="$FOUND"
+  get_value "$ENV_FILE" TEJENTE_VAULT_BACKEND
+  printf 'format=1\ncreated=%s\nimage=%s\nversion=%s\nvault_backend=%s\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$image" "$version" "${FOUND:-disk}" >"$BACKUP_DIR/manifest" || die "$short"
+  cp "$ENV_FILE" "$BACKUP_DIR/env" || die "$short"
+  (cd "$BACKUP_DIR" && sha256sum database.dump env manifest vault.tar >SHA256SUMS) || die "$short"
+  # shellcheck disable=SC2086  # the names of the members
+  tar -C "$BACKUP_DIR" -cf "$BACKUP_DIR/backup.tar" $MEMBERS || die "$short"
+  tar -tf "$BACKUP_DIR/backup.tar" >/dev/null || die "$short"
+
+  # named by the second; another one of the same second gets -2, -3... Only one command writes at a time.
+  stamp="$directory/tejente-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+  BACKUP="$stamp.tar"
+  number=1
+  while [ -e "$BACKUP" ] || [ -L "$BACKUP" ]; do
+    number=$((number + 1))
+    BACKUP="$stamp-$number.tar"
+  done
+  mv "$BACKUP_DIR/backup.tar" "$BACKUP" || die "$short"
+  rm -rf "${BACKUP_DIR:?}"
+  BACKUP_DIR=""
+}
+
+backup_notes() {
+  say "Backup written to $BACKUP (readable only by its owner)."
+  say "It contains the keys: whoever has this file can read everything stored. Keep it private."
+  say "A copy on this server dies with it: copy the file to another machine."
+  bucket_note "$ENV_FILE"
+}
+
+backup() {
+  [ $# -le 1 ] || die "usage: tejente backup [directory]"
+  need_docker
+  need_readable
+  lock
+  make_backup "${1:-$HOME_DIR/backups}"
+  put_back
+  unlock
+  backup_notes
+}
+
+# ── restore ─────────────────────────────────────────────────────────────────────────────────────
+
+not_a_backup() { die "$1 $2: nothing was changed"; }
+
+# unpack <file>: every check of the file, into WORK_DIR, before anything of the installation is touched
+unpack() {
+  WORK_DIR="$(mktemp -d "$HOME_DIR/.restore.XXXXXX")" || die "cannot write in $HOME_DIR"
+  tar -tf "$1" >"$WORK_DIR/names" 2>/dev/null || not_a_backup "$1" "is not a complete archive"
+  [ "$(sort "$WORK_DIR/names" | tr '\n' ' ')" = "$MEMBERS " ] ||
+    not_a_backup "$1" "does not hold exactly what a backup of Tejente holds"
+  tar -tvf "$1" >"$WORK_DIR/types" 2>/dev/null || not_a_backup "$1" "is not a complete archive"
+  ! grep -qv '^-' "$WORK_DIR/types" || not_a_backup "$1" "holds something that is not a regular file"
+  mkdir "$WORK_DIR/files"
+  tar -xf "$1" -C "$WORK_DIR/files" ||
+    not_a_backup "$1" "could not be unpacked (is there room in $HOME_DIR?)"
+  unpacked="$WORK_DIR/files"
+  for name in database.dump env manifest vault.tar; do
+    checksum_holds "$unpacked" "$name" || not_a_backup "$1" "is damaged: the checksum of $name fails"
+  done
+
+  get_value "$unpacked/manifest" format
+  [ "$FOUND" = 1 ] || not_a_backup "$1" "has a format this command does not know (update it first)"
+  get_value "$unpacked/manifest" version
+  BACKUP_VERSION="$FOUND"
+  case "$BACKUP_VERSION" in '' | *[!A-Za-z0-9._-]*) not_a_backup "$1" "names no version" ;; esac
+
+  tar -tf "$unpacked/vault.tar" >"$WORK_DIR/names" 2>/dev/null || not_a_backup "$1" "has a damaged copy of the files"
+  while IFS= read -r name; do
+    case "$name" in . | ./*) ;; *) not_a_backup "$1" "has a file path that is not of the vault" ;; esac
+    case "/$name/" in */../*) not_a_backup "$1" "has a file path that leaves the vault" ;; esac
+  done <"$WORK_DIR/names"
+  tar -tvf "$unpacked/vault.tar" >"$WORK_DIR/types" 2>/dev/null || not_a_backup "$1" "has a damaged copy of the files"
+  ! grep -qv '^[-d]' "$WORK_DIR/types" || not_a_backup "$1" "has a link or a special file among the stored files"
+
+  (check_lines "$unpacked/env") || not_a_backup "$1" "has a .env that cannot be read"
+  for variable in $REQUIRED; do
+    get_value "$unpacked/env" "$variable"
+    [ -n "$FOUND" ] || not_a_backup "$1" "has a .env without $variable"
+  done
+  dump_is_readable "$unpacked/database.dump" || not_a_backup "$1" "has a copy of the database that cannot be read"
+}
+
+# the version that would run afterwards must read the database of the backup: migrations only go forward
+check_version() {
+  configured_tag "$WORK_DIR/files/env" "$HOME_DIR/docker-compose.yml"
+  target="$FOUND"
+  [ "$target" != "$BACKUP_VERSION" ] || return 0
+  if release_tag "$target" && release_tag "$BACKUP_VERSION"; then
+    older "$target" "$BACKUP_VERSION" || return 0
+    die "the backup was made with $BACKUP_VERSION and this would run $target, which is older and cannot read its
+database: nothing was changed. Install $BACKUP_VERSION or later ('sudo tejente update $BACKUP_VERSION') and restore
+again. The .env of the backup sets the version when its TEJENTE_TAG is not empty."
+  fi
+  die "the backup was made with version $BACKUP_VERSION and this would run ${target:-none}, and they cannot be
+compared: nothing was changed. Install $BACKUP_VERSION (TEJENTE_TAG) and restore again."
+}
+
+confirm_restore() {
+  volumes="$(docker volume ls -q)" || die "cannot list the volumes of Docker"
+  case "$NEWLINE$volumes$NEWLINE" in
+    *"${NEWLINE}tejente-prod_pgdata$NEWLINE"* | *"${NEWLINE}tejente-prod_vault$NEWLINE"*) ;;
+    *) [ -f "$ENV_FILE" ] || return 0 ;;
+  esac
+  [ -z "$1" ] || return 0
+  have_terminal ||
+    die "this replaces the data and the .env of this installation, and there is no terminal to confirm it on:
+nothing was changed. To do it without a question: sudo tejente restore --yes <file>"
+  say "The database, the stored files and the .env of this installation will be replaced by those of the backup."
+  say "What is in them now is lost."
+  ask "Type yes to go on"
+  [ "$REPLY" = yes ] || die "nothing was changed"
+}
+
+restore_stopped() {
+  case "$RESTORING" in
+    start)
+      printf '\ntejente: the data of the backup is restored; only the services did not get healthy. There is no need
+to restore again: see %s, and then run %s.\n' "'tejente logs'" "'sudo tejente start'" >&2
+      ;;
+    stop) done_so_far="The database and the stored files are untouched; the application may still be running." ;;
+    database | prepare) done_so_far="The application is stopped. The database may be replaced or empty; the stored files are untouched." ;;
+    load) done_so_far="The application is stopped. The database is replaced or empty; the stored files are untouched." ;;
+    files) done_so_far="The application is stopped. The database is that of the backup; the stored files are partly replaced." ;;
+  esac
+  [ "$RESTORING" = start ] || cat >&2 <<STOPPED
+
+tejente: the restore stopped. The .env is that of the backup. $done_so_far
+Do not start it. Correct what failed (see 'tejente logs db', and the free space with df -h) and then
+run the same restore again: it starts over from the file.
+STOPPED
+  [ -z "$KEPT_ENV" ] || printf 'The .env the installation had is in %s.\n' "$KEPT_ENV" >&2
+}
+
+# keep_env: a copy of the present .env that replaces none with another content; sets KEPT_ENV
+keep_env() {
+  KEPT_ENV="$ENV_FILE.before-restore"
+  number=1
+  while [ -e "$KEPT_ENV" ] && ! cmp -s "$ENV_FILE" "$KEPT_ENV"; do
+    number=$((number + 1))
+    KEPT_ENV="$ENV_FILE.before-restore.$number"
+  done
+  { cp "$ENV_FILE" "$KEPT_ENV" && chmod 600 "$KEPT_ENV"; } || die "cannot keep a copy of $ENV_FILE: nothing was changed"
+}
+
+# compose reads the .env of the backup with the installed files, tried aside
+check_backup_env() {
+  mkdir "$WORK_DIR/check" || die "cannot write in $HOME_DIR"
+  { cp "$HOME_DIR/docker-compose.yml" "$HOME_DIR/Caddyfile" "$WORK_DIR/check/" &&
+    cp "$WORK_DIR/files/env" "$WORK_DIR/check/.env"; } || die "cannot write in $HOME_DIR: nothing was changed"
+  COMPOSE_DIR="$WORK_DIR/check" COMPOSE_ENV="$WORK_DIR/check/.env" COMPOSE_YML="$WORK_DIR/check/docker-compose.yml"
+  said_by_compose="$(compose_reads)" || die "the .env of the backup: $said_by_compose. Nothing was changed."
+  COMPOSE_DIR="" COMPOSE_ENV="" COMPOSE_YML=""
+}
+
+# the role of the application is not in a dump, and the password of the database is fixed when its volume is
+# created: both are set before the data arrives. Written to a file, so that no program takes it as an argument.
+prepare_database() {
+  get_value "$ENV_FILE" POSTGRES_PASSWORD
+  escaped=""
+  rest="$FOUND"
+  while :; do
+    case "$rest" in *\'*) ;; *) break ;; esac
+    escaped="$escaped${rest%%\'*}''"
+    rest="${rest#*\'}"
+  done
+  {
+    printf "ALTER ROLE postgres PASSWORD '%s';\n" "$escaped$rest"
+    cat <<'SQL'
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'tejente_app') THEN
+    CREATE ROLE tejente_app NOLOGIN NOSUPERUSER NOBYPASSRLS;
+  END IF;
+END $$;
+GRANT tejente_app TO postgres;
+DROP DATABASE IF EXISTS tejente WITH (FORCE);
+CREATE DATABASE tejente;
+SQL
+  } >"$WORK_DIR/prepare.sql"
+  # what psql says about a statement that fails quotes it, password included
+  compose exec -T db psql -U postgres -d postgres -q -v ON_ERROR_STOP=1 <"$WORK_DIR/prepare.sql" >/dev/null 2>&1 ||
+    die "the database could not be prepared"
+}
+
+restore() {
+  assumed=""
+  if [ "${1:-}" = --yes ]; then
+    assumed=yes
+    shift
+  fi
+  [ $# -eq 1 ] || die "usage: tejente restore [--yes] <file of tejente backup>"
+  file="$1"
+  [ -f "$file" ] && [ -r "$file" ] || die "cannot read $file (run this with sudo)"
+  for needed in $SERVER_FILES; do
+    [ -f "$HOME_DIR/$needed" ] || die "$HOME_DIR/$needed is missing: run install.sh first"
+  done
+  [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace"
+  need_docker
+  lock
+  say "Checking $file..."
+  unpack "$file"
+  check_version
+  check_backup_env
+  get_value "$WORK_DIR/files/env" TEJENTE_IMAGE
+  image="$FOUND"
+  configured_tag "$WORK_DIR/files/env" "$HOME_DIR/docker-compose.yml"
+  docker image inspect "$image:$FOUND" >/dev/null 2>&1 || docker pull "$image:$FOUND" ||
+    die "cannot get the image $image:$FOUND: nothing was changed"
+  confirm_restore "$assumed"
+
+  say "Restoring the backup of version $BACKUP_VERSION..."
+  # not when it is already that of the backup: a second run keeps the copy of the first
+  if [ -f "$ENV_FILE" ] && ! cmp -s "$ENV_FILE" "$WORK_DIR/files/env"; then keep_env; fi
+  NEW_FILE="$ENV_FILE.new"
+  cp "$WORK_DIR/files/env" "$ENV_FILE.new" || die "cannot write $ENV_FILE: nothing was changed"
+  chmod 600 "$ENV_FILE.new"
+  # from here on the data is being replaced, and there is no version to roll back to
+  rm -rf "${HOME_DIR:?}/previous"
+  mv -f "$ENV_FILE.new" "$ENV_FILE" || die "cannot write $ENV_FILE: nothing was changed"
+  NEW_FILE=""
+  RESTORING=stop
+  need_readable
+  compose stop app || die "the application could not be stopped"
+  RESTORING=database
+  compose up --detach --wait --wait-timeout "$WAIT_SECONDS" db || die "the database did not start"
+  RESTORING=prepare
+  prepare_database
+  RESTORING=load
+  compose exec -T db pg_restore -U postgres -d tejente --single-transaction --exit-on-error \
+    <"$WORK_DIR/files/database.dump" || die "the database could not be loaded"
+  RESTORING=files
+  compose run --rm --no-deps -T app sh -c 'find /data/vault -mindepth 1 -delete && tar -C /data/vault -xf -' \
+    <"$WORK_DIR/files/vault.tar" || die "the stored files could not be copied"
+  RESTORING=start
+  up --force-recreate
+  RESTORING=""
+  rm -rf "${WORK_DIR:?}"
+  WORK_DIR=""
+  unlock
+  say "Restored. Tejente is running $target with the data and the .env of the backup."
+  get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
+  say "Address: $FOUND (the one of the backup: change it with 'tejente config set TEJENTE_PUBLIC_URL' if this"
+  say "server answers to another)."
+  bucket_note "$ENV_FILE"
+}
+
+# ── update and rollback ─────────────────────────────────────────────────────────────────────────
+
+https_get() {
+  curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "$@"
+}
+
+# checksum_holds <directory> <file of it>: its own single line of SHA256SUMS, compared here: `sha256sum -c` skips
+# a line it cannot parse and still succeeds
+checksum_holds() {
+  expected="$(awk -v file="$2" '
+    $2 == file { lines++; if (NF == 2 && length($1) == 64 && $1 !~ /[^0-9a-f]/) hash = $1 }
+    END { if (lines == 1) print hash }' "$1/SHA256SUMS")"
+  [ -n "$expected" ] || return 1
+  actual="$(sha256sum "$1/$2" | awk '{ print $1 }')"
+  [ "$actual" = "$expected" ]
+}
+
+# fetch_release <version or empty> <directory or empty>: the files of a release into WORK_DIR, verified, and
+# TARGET set to its version
+fetch_release() {
+  TARGET="$1"
+  if [ -n "$2" ]; then
+    for name in $RELEASE_FILES SHA256SUMS; do
+      cp "$2/$name" "$WORK_DIR/$name" || die "$2/$name cannot be read: nothing was changed"
+    done
+  else
+    command -v curl >/dev/null 2>&1 || die "this server lacks 'curl'"
+    if [ -z "$TARGET" ]; then
+      latest="$(curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLI -o /dev/null -w '%{url_effective}' \
+        "$REPOSITORY/releases/latest")" || die "cannot ask $REPOSITORY for its latest release"
+      TARGET="${latest##*/releases/tag/}"
+      release_tag "$TARGET" || die "$REPOSITORY has no release"
+    fi
+    say "Downloading Tejente $TARGET"
+    for name in SHA256SUMS $RELEASE_FILES; do
+      https_get -o "$WORK_DIR/$name" "$REPOSITORY/releases/download/$TARGET/$name" ||
+        die "cannot download $name of $TARGET: nothing was changed"
+    done
+  fi
+  for name in $RELEASE_FILES; do
+    checksum_holds "$WORK_DIR" "$name" || die "$name does not match its checksum in SHA256SUMS: nothing was changed"
+  done
+  pinned="$(default_tag "$WORK_DIR/docker-compose.yml")"
+  release_tag "$pinned" || die "the docker-compose.yml is not that of a release: nothing was changed"
+  [ -n "$TARGET" ] || TARGET="$pinned"
+  [ "$TARGET" = "$pinned" ] || die "the files are of $pinned and not of $TARGET: nothing was changed"
+  sh -n "$WORK_DIR/tejente" || die "the new command cannot be read by sh: nothing was changed"
+}
+
+# keep_previous <tag that runs> <value of TEJENTE_TAG that rollback must write> <backup> <to>: what `rollback`
+# goes back to. An update that never got healthy keeps what the one before it kept.
+keep_previous() {
+  rm -rf "${HOME_DIR:?}/previous.old" "${HOME_DIR:?}/previous.new"
+  # only a whole copy is ever put back in its place
+  if [ -d "$HOME_DIR/previous" ] && ! cp -pR "$HOME_DIR/previous" "$HOME_DIR/previous.old"; then
+    rm -rf "${HOME_DIR:?}/previous.old"
+    die "cannot write in $HOME_DIR: nothing was changed"
+  fi
+  SWITCH=${SWITCH:-staged}
+  SWITCH_PREVIOUS=yes
+  if read_state && [ "$STATE_PENDING" = yes ]; then
+    write_state "$HOME_DIR/previous" "$STATE_VERSION" "$STATE_PIN" "$STATE_BACKUP" "$4" yes ||
+      die "cannot write in $HOME_DIR/previous"
+    return 0
+  fi
+  mkdir -m 700 "$HOME_DIR/previous.new" || die "cannot write in $HOME_DIR"
+  for name in $SERVER_FILES; do
+    cp "$HOME_DIR/$name" "$HOME_DIR/previous.new/$name" || die "cannot keep the previous files"
+  done
+  write_state "$HOME_DIR/previous.new" "$1" "$2" "$3" "$4" yes || die "cannot keep the previous version"
+  rm -rf "${HOME_DIR:?}/previous"
+  mv "$HOME_DIR/previous.new" "$HOME_DIR/previous" || die "cannot keep the previous files"
+}
+
+update() {
+  wanted="" from=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --from)
+        [ $# -ge 2 ] || die "--from needs a directory"
+        from="$2"
+        shift
+        ;;
+      *)
+        { [ -z "$wanted" ] && release_tag "$1"; } || die "usage: tejente update [vX.Y.Z] [--from <directory>]"
+        wanted="$1"
+        ;;
+    esac
+    shift
+  done
+  validate
+  [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace"
+  lock
+  WORK_DIR="$(mktemp -d "$HOME_DIR/.update.XXXXXX")" || die "cannot write in $HOME_DIR"
+  release="$WORK_DIR"
+  fetch_release "$wanted" "$from"
+
+  configured_tag "$ENV_FILE" "$HOME_DIR/docker-compose.yml"
+  configured="$FOUND"
+  running_tag
+  running="${RUNNING:-$configured}"
+  mark_healthy_now
+  for current in "$configured" "$running"; do
+    release_tag "$current" || die "this installation runs '$current', which is not a release: its order with $TARGET
+cannot be known, and nothing was changed. Set TEJENTE_TAG to the release it matches."
+    ! older "$TARGET" "$current" || die "$TARGET is older than $current, which this installation has: nothing was
+changed. An update is undone by 'sudo tejente rollback' when it can, and otherwise by restoring a backup."
+  done
+  if [ "$TARGET" = "$configured" ]; then
+    if [ "$running" = "$TARGET" ]; then
+      say "Tejente is already on $TARGET: nothing to update."
+    else
+      say "Tejente is set to $TARGET and runs $running: apply it with 'sudo tejente restart'."
+    fi
+    return 0
+  fi
+
+  # where going back would lead: the version before an update that never got healthy, and not that one
+  base="$running"
+  pending=""
+  if read_state && [ "$STATE_PENDING" = yes ]; then
+    base="$STATE_VERSION" pending="$STATE_TO"
+    say "The update to $pending never got healthy: the version to go back to stays $base, with its backup."
+  fi
+  if ! consecutive "$base" "$TARGET"; then
+    warn "from $base to $TARGET skips releases: 'tejente rollback' will not go back from it. Going back will need
+the backup made before the update, restored on a clean server."
+  fi
+
+  # the new compose with this .env, and its image, before anything stops
+  COMPOSE_YML="$release/docker-compose.yml"
+  said_by_compose="$(compose_reads)" || die "with $TARGET: $said_by_compose. Nothing was changed."
+  COMPOSE_YML=""
+  get_value "$ENV_FILE" TEJENTE_IMAGE
+  say "Fetching $FOUND:$TARGET..."
+  docker pull "$FOUND:$TARGET" || die "cannot get the image of $TARGET: nothing was changed"
+
+  get_value "$ENV_FILE" TEJENTE_TAG
+  pin="$FOUND"
+  previous_pin="$running"
+  if [ -z "$pin" ] && [ "$(default_tag "$HOME_DIR/docker-compose.yml")" = "$running" ]; then previous_pin=""; fi
+
+  # a failure ends the command here, with the previous version put back by the cleanup. Not in an `||`, which
+  # would turn `set -e` off inside it.
+  make_backup "$HOME_DIR/backups"
+  backup_notes
+
+  say "Updating to $TARGET..."
+  keep_previous "$running" "$previous_pin" "$BACKUP" "$TARGET"
+  for name in $SERVER_FILES; do stage "$release/$name" "$HOME_DIR/$name" 644; done
+  mkdir -p "${COMMAND_FILE%/*}" || die "cannot create ${COMMAND_FILE%/*}: nothing was changed"
+  stage "$release/tejente" "$COMMAND_FILE" 755
+  if [ -n "$pin" ]; then
+    cp "$ENV_FILE" "$release/env" || die "cannot write in $HOME_DIR: nothing was changed"
+    set_value "$release/env" TEJENTE_TAG "$TARGET"
+    stage "$release/env" "$ENV_FILE" 600
+  fi
+  swap
+
+  read_state || die "cannot read $HOME_DIR/previous/version"
+  back="'sudo tejente rollback' goes back to $STATE_VERSION."
+  consecutive "$STATE_VERSION" "$TARGET" ||
+    back="$TARGET skipped releases from $STATE_VERSION: $NEWLINE$(restore_steps "$STATE_VERSION" "$STATE_BACKUP")"
+  # from here on the application is not put back with the old files: the new ones are started
+  SWITCH_ADVICE="$back"
+  SWITCH=starting
+  APP_STOPPED="" DB_STARTED=""
+  if ! compose up --detach --wait --wait-timeout "$WAIT_SECONDS" --force-recreate; then
+    compose ps --all || true
+    die "$TARGET did not get healthy: see 'tejente logs'. The data is kept.
+If the cause is something like a port in use or the network, correct it and run 'sudo tejente start':
+nothing is lost. Otherwise:
+$back"
+  fi
+  write_state "$HOME_DIR/previous" "$STATE_VERSION" "$STATE_PIN" "$STATE_BACKUP" "$TARGET" no ||
+    warn "could not record that the update to $TARGET works"
+  switch_done
+  rm -rf "${WORK_DIR:?}"
+  WORK_DIR=""
+  unlock
+  say "Tejente is running $TARGET. $back"
+}
+
+rollback() {
+  [ $# -le 1 ] || die "usage: tejente rollback [vX.Y.Z]"
+  need_env
+  check_lines "$ENV_FILE"
+  [ ! -L "$ENV_FILE" ] || die "$ENV_FILE is a symbolic link, which this command does not replace"
+  need_docker
+  lock
+  kept="$HOME_DIR/previous"
+  restore_needed="going back needs a restore: on a clean server, install the version wanted
+(sh install.sh --version vX.Y.Z) and run 'sudo tejente restore <file>' there with a backup made with it."
+  read_state || die "there is no previous version to go back to: $restore_needed"
+  previous="$STATE_VERSION"
+  [ -z "${1:-}" ] || [ "$1" = "$previous" ] ||
+    die "only the version before the last update ($previous) can be rolled back to: $restore_needed"
+  # the version the update went to, or already the previous one after a rollback that stopped half way
+  configured_tag "$ENV_FILE" "$HOME_DIR/docker-compose.yml"
+  configured="$FOUND"
+  need_readable
+  running_tag
+  for current in "$configured" "$RUNNING"; do
+    case "$current" in
+      '' | "$STATE_TO" | "$previous") ;;
+      *)
+        die "the last update went from $previous to ${STATE_TO:-an unknown version}, and this installation is now on
+$current: nothing was changed.
+$(restore_steps "$previous" "$STATE_BACKUP")"
+        ;;
+    esac
+  done
+  consecutive "$previous" "$STATE_TO" ||
+    die "the update from $previous to $STATE_TO skipped releases, so $previous may not run on the database of
+$STATE_TO: nothing was changed.
+$(restore_steps "$previous" "$STATE_BACKUP")"
+  for name in $SERVER_FILES; do
+    [ -f "$kept/$name" ] || die "$kept/$name is missing.
+$(restore_steps "$previous" "$STATE_BACKUP")"
+  done
+
+  say "Going back to $previous (the data is kept)..."
+  for name in $SERVER_FILES; do stage "$kept/$name" "$HOME_DIR/$name" 644; done
+  get_value "$ENV_FILE" TEJENTE_TAG
+  if [ "$FOUND" != "$STATE_PIN" ]; then
+    WORK_DIR="$(mktemp -d "$HOME_DIR/.update.XXXXXX")" || die "cannot write in $HOME_DIR"
+    cp "$ENV_FILE" "$WORK_DIR/env" || die "cannot write in $HOME_DIR: nothing was changed"
+    set_value "$WORK_DIR/env" TEJENTE_TAG "$STATE_PIN"
+    stage "$WORK_DIR/env" "$ENV_FILE" 600
+  fi
+  swap
+  SWITCH=starting
+  if ! compose up --detach --wait --wait-timeout "$WAIT_SECONDS" --force-recreate; then
+    compose ps --all || true
+    die "$previous did not get healthy: see 'tejente logs'. It may not run on the database of the newer version:
+restore the backup made before the update with 'sudo tejente restore $STATE_BACKUP'."
+  fi
+  switch_done
+  rm -rf "${kept:?}"
+  unlock
+  say "Tejente is running $previous."
+}
+
+help() {
+  cat <<'HELP'
+tejente: configure and operate this installation of Tejente (run it with sudo)
+
+  tejente install [--unattended]   ask what is needed, write .env and start (an existing .env is kept)
+  tejente config                   show the configuration, secrets hidden
+  tejente config set NAME [VALUE]  change one value; a secret is asked, or read with --stdin
+  tejente config set NAME --clear  empty one value
+  tejente config validate          check .env and the compose
+  tejente config restart           validate and recreate the services
+  tejente start | stop | restart   the services
+  tejente status                   state of the services
+  tejente logs [-f] [app|db|caddy] the last lines of the log of a service (check them before sharing them)
+  tejente admin <e-mail>           make an account that already exists an administrator of the instance
+  tejente backup [directory]       database, stored files and .env in one file (it holds the keys)
+  tejente restore [--yes] <file>   replace the data of this installation with that of a backup
+  tejente update [vX.Y.Z]          back up and move to a newer release (--from <directory> takes its files)
+  tejente rollback                 undo the last update, keeping the data, unless it skipped releases
+  tejente help
+HELP
+}
+
+command="${1:-help}"
+[ $# -eq 0 ] || shift
+case "$command" in
+  install) install_tejente "$@" ;;
+  config) config "$@" ;;
+  start)
+    start
+    say "Tejente is running."
+    ;;
+  restart)
+    restart
+    say "Tejente is running."
+    ;;
+  stop)
+    need_readable
+    lock
+    compose stop
+    ;;
+  status)
+    need_readable
+    get_value "$ENV_FILE" TEJENTE_PUBLIC_URL
+    say "Address: $FOUND"
+    compose ps --all
+    ;;
+  logs) logs "$@" ;;
+  admin) admin "$@" ;;
+  backup) backup "$@" ;;
+  restore) restore "$@" ;;
+  update) update "$@" ;;
+  rollback) rollback "$@" ;;
+  help | -h | --help) help ;;
+  *)
+    help >&2
+    exit 1
+    ;;
+esac

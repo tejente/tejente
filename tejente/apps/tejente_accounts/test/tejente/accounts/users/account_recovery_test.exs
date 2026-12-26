@@ -18,7 +18,6 @@ defmodule Tejente.Accounts.Users.AccountRecoveryTest do
 
   @create "accounts.user.create_temporary"
   @reset "accounts.user.reset_password"
-  @reset_any "accounts.user.reset_password_any"
 
   setup do
     {:ok, deps: Deps.users()}
@@ -87,7 +86,9 @@ defmodule Tejente.Accounts.Users.AccountRecoveryTest do
   describe "ResetPassword and instance accounts (AUTH20)" do
     alias Tejente.Accounts.Users.Domain.Role
 
-    test "only reset_password_any resets an account that holds an instance role", %{deps: deps} do
+    test "AUTH22 nobody resets an account that holds an instance role, whatever they hold", %{
+      deps: deps
+    } do
       {input, {:ok, %{temporary_password: first}}} = create(deps)
       id = Tejente.Accounts.Shared.Domain.UserId.new!(input.id)
       user = deps.repository.search(id)
@@ -95,7 +96,7 @@ defmodule Tejente.Accounts.Users.AccountRecoveryTest do
       {staff, _} =
         Tejente.Accounts.Users.Domain.User.grant_role(user, Role.new!("instance_admin"))
 
-      :ok = deps.repository.save(staff)
+      :ok = deps.repository.save_roles(staff)
 
       reset = fn permissions ->
         ResetPassword.run(
@@ -111,7 +112,8 @@ defmodule Tejente.Accounts.Users.AccountRecoveryTest do
 
       assert {:error, {:forbidden, :instance_account}} = reset.([@reset])
       assert deps.repository.search(id).hashed_password == "plain:" <> first
-      assert {:ok, _} = reset.([@reset_any])
+      assert {:error, {:forbidden, :instance_account}} = reset.(:all)
+      assert deps.repository.search(id).hashed_password == "plain:" <> first
     end
   end
 
@@ -315,8 +317,11 @@ defmodule Tejente.Accounts.Users.AccountRecoveryTest do
       assert {:ok, _} = FindActorBySessionToken.run(%{token: ctx.session}, ctx.deps)
     end
 
-    test "the instance admin resets anybody", ctx do
-      assert {:ok, _} = reset(ctx, [@reset_any], %{network: nil, networks: ["acme", "globex"]})
+    test "AUTH22 nobody resets a person of another network, whatever they hold", ctx do
+      assert {:error, {:forbidden, :user_in_other_networks}} =
+               reset(ctx, :all, %{network: nil, networks: ["acme", "globex"]})
+
+      assert {:ok, _} = LogIn.run(%{email: ctx.user.email, password: ctx.user.password}, ctx.deps)
     end
 
     test "without either permission, or for somebody who does not exist, it fails", ctx do

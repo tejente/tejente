@@ -1,5 +1,8 @@
 defmodule Tejente.Knowledge.Documents.Application.ExpireDocuments do
-  @moduledoc "expire_documents: background process that ends custodies past `retain_until` (CU7)."
+  @moduledoc """
+  expire_documents: background process that ends custodies past `retain_until` (CU7) and removes the parts of
+  files that were never completed (CU23).
+  """
   alias Tejente.Knowledge.Documents.Application.CustodyEnd
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -10,7 +13,15 @@ defmodule Tejente.Knowledge.Documents.Application.ExpireDocuments do
   defp expire(d) do
     now = Context.now(d)
     due = Enum.filter(d.documents.list(d.scope, %{}), &due?(&1, now))
-    %{retired: Enum.flat_map(due, &retire(d, &1, now))}
+    %{retired: Enum.flat_map(due, &retire(d, &1, now)), staged: sweep_parts(d, now)}
+  end
+
+  # The parts of a file nobody completed: past the life of their link and ten minutes more (CU23).
+  defp sweep_parts(%{vault: nil}, _now), do: []
+
+  defp sweep_parts(d, now) do
+    seconds = d.config.custody_stage_seconds + 600
+    d.vault.stage_sweep(d.scope, DateTime.add(now, -seconds))
   end
 
   defp due?(document, now),

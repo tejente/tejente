@@ -5,10 +5,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.NetworkStatusSubscriber do
 
   The deps of a network are `deps/1` (the Ecto projection); the composition root
   may replace them with `config :tejente_knowledge, __MODULE__, deps: {m, f}`.
-  A deleted network is purged (`PurgeNetwork`, TN10; the vault is the configured `:vault`, if any).
+  A deleted network is purged (`PurgeNetwork`, TN10; the vault is the configured `:vault`). With none, its
+  files stay where they are and a warning says so.
   Idempotent: `RecordNetworkStatus` ignores repeated and late events.
   """
   use Tejente.Shared.EventSubscriber
+
+  require Logger
 
   alias Tejente.Knowledge.Shared.Application.{PurgeNetwork, RecordNetworkStatus}
 
@@ -35,7 +38,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.NetworkStatusSubscriber do
 
   # TN10. Not conditional on the status having just changed: a redelivery after a failed purge
   # finds the status already `:deleted` and must still purge.
-  defp purge(%NetworkDeleted{}, deps), do: PurgeNetwork.run(deps)
+  defp purge(%NetworkDeleted{network_id: network}, deps) do
+    :ok = PurgeNetwork.run(deps)
+
+    if is_nil(deps.vault),
+      do:
+        Logger.warning(
+          "network #{network} was deleted with no vault configured: its files were not removed"
+        )
+
+    :ok
+  end
+
   defp purge(_event, _deps), do: :ok
 
   defp status(%NetworkCreated{}), do: :active

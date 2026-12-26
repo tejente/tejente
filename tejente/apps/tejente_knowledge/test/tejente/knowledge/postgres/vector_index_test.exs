@@ -38,5 +38,10 @@ defmodule Tejente.Knowledge.Postgres.VectorIndexTest do
     assert hits |> Enum.map(& &1.id) |> Enum.sort() == ["rare_0", "rare_1", "rare_2"]
   end
 
+  test "EM3 says the size of its vectors, also with no rows" do
+    d = Postgres.world(areas: [], actors: []).d
+    assert d.vectors.dimensions(d.scope) == @dimensions
+  end
+
   defp meta(area), do: %{area: area, kind: :claim, model: "m"}
 end

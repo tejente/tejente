@@ -40,7 +40,7 @@ defmodule TejenteWeb.Mcp.PendingAcceptanceTest do
           "boss",
           :person,
           ["role:boss"],
-          Tejente.Knowledge.Shared.Application.Permissions.permissions() ++
+          member_permissions(true) ++
             ["networks.area.manage"],
           true
         ),

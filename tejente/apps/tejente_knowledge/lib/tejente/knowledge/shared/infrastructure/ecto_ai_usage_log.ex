@@ -15,9 +15,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
     (network_id, at, actor_id, api_key_id, api_key_name, kind, operation, model,
      prompt_tokens, completion_tokens, total_tokens, cached_tokens, cost, cost_source,
      is_byok, latency_ms, status, error, openrouter_id, meta,
-     document_id, document_version, job_id, area)
+     document_id, document_version, job_id, area, key_source)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-          $19, $20::jsonb, $21, $22, $23, $24)
+          $19, $20::jsonb, $21, $22, $23, $24, $25)
   """
 
   @impl true
@@ -46,7 +46,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
       entry[:document_id],
       entry[:document_version],
       entry[:job_id],
-      entry[:area]
+      entry[:area],
+      Map.get(entry, :key_source, "instance")
     ]
 
     case scope do
@@ -191,7 +192,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
 
   # ── instance report (every network, plus rows without one) ────────────────────────────────
 
-  @doc "Spend across every network between `from` and `to`."
+  @doc """
+  Spend across every network between `from` and `to`. `cost` is everything, `own_key_cost` the part the networks paid
+  with their own keys, and a budget counts only what the instance paid (AI5).
+  """
   def report(f) do
     totals =
       Sql.instance_rows(
@@ -199,7 +203,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
         SELECT COALESCE(sum(cost), 0), count(*),
                COALESCE(sum(prompt_tokens), 0), COALESCE(sum(completion_tokens), 0),
                count(*) FILTER (WHERE status = 'error'),
-               count(*) FILTER (WHERE cost_source = 'none')
+               count(*) FILTER (WHERE cost_source = 'none'),
+               COALESCE(sum(cost) FILTER (WHERE key_source = 'network'), 0)
         FROM knowledge.ai_usage_log
         WHERE at >= $1 AND at < $2 AND ($3::text IS NULL OR model = $3)
         """,
@@ -214,6 +219,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
                COALESCE(sum(prompt_tokens), 0), COALESCE(sum(completion_tokens), 0),
                count(*) FILTER (WHERE status = 'error'),
                count(*) FILTER (WHERE cost_source = 'none'),
+               COALESCE(sum(cost) FILTER (WHERE key_source = 'network'), 0),
                max(at)
         FROM knowledge.ai_usage_log
         WHERE at >= $1 AND at < $2 AND ($3::text IS NULL OR model = $3)
@@ -267,7 +273,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
       SELECT COALESCE(sum(cost), 0), count(*),
              COALESCE(sum(prompt_tokens), 0), COALESCE(sum(completion_tokens), 0),
              count(*) FILTER (WHERE status = 'error'),
-             count(*) FILTER (WHERE cost_source = 'none')
+             count(*) FILTER (WHERE cost_source = 'none'),
+               COALESCE(sum(cost) FILTER (WHERE key_source = 'network'), 0)
       FROM knowledge.ai_usage_log
       WHERE network_id = $1 AND at >= $2 AND at < $3 AND ($4::text IS NULL OR model = $4)
       """,
@@ -325,7 +332,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
     Sql.rows(
       """
       SELECT at, network_id, actor_id, api_key_id, api_key_name, kind, operation, model,
-             prompt_tokens, completion_tokens, cost, latency_ms, status
+             prompt_tokens, completion_tokens, cost, latency_ms, status, key_source
       FROM knowledge.ai_usage_log
       WHERE network_id = $1 AND at >= $2 AND at < $3 AND ($4::text IS NULL OR model = $4)
       ORDER BY seq DESC
@@ -387,7 +394,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
            SELECT b.monthly_limit, b.alert_at, b.updated_at, b.updated_by,
                   COALESCE((SELECT sum(m.cost)
                             FROM knowledge.ai_usage_log m
-                            WHERE m.network_id = $1 AND m.at >= $2 AND m.at < $3), 0)
+                            WHERE m.network_id = $1 AND m.at >= $2 AND m.at < $3
+                              AND m.key_source = 'instance'), 0)
            FROM knowledge.ai_budgets b
            WHERE b.network_id = $1
            """,
@@ -406,7 +414,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
       SELECT b.network_id, b.monthly_limit, b.alert_at, b.updated_at, b.updated_by,
              COALESCE((SELECT sum(m.cost)
                        FROM knowledge.ai_usage_log m
-                       WHERE m.network_id = b.network_id AND m.at >= $1 AND m.at < $2), 0)
+                       WHERE m.network_id = b.network_id AND m.at >= $1 AND m.at < $2
+                         AND m.key_source = 'instance'), 0)
       FROM knowledge.ai_budgets b
       ORDER BY b.network_id
       """,
@@ -463,7 +472,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
     Sql.instance_rows(
       """
       SELECT at, network_id, actor_id, api_key_id, api_key_name, kind, operation, model,
-             prompt_tokens, completion_tokens, cost, latency_ms, status
+             prompt_tokens, completion_tokens, cost, latency_ms, status, key_source
       FROM knowledge.ai_usage_log
       WHERE at >= $1 AND at < $2 AND ($3::text IS NULL OR model = $3)
       ORDER BY seq DESC
@@ -476,9 +485,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
 
   # ── rows to maps ────────────────────────────────────────────────────────────────────────
 
-  defp totals([cost, calls, prompt, completion, errors, missing]) do
+  defp totals([cost, calls, prompt, completion, errors, missing, own]) do
     %{
       cost: decimal(cost),
+      own_key_cost: decimal(own),
       calls: calls,
       prompt_tokens: prompt,
       completion_tokens: completion,
@@ -487,10 +497,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
     }
   end
 
-  defp network([network, cost, calls, prompt, completion, errors, missing, last_at]) do
+  defp network([network, cost, calls, prompt, completion, errors, missing, own, last_at]) do
     %{
       network_id: network,
       cost: decimal(cost),
+      own_key_cost: decimal(own),
       calls: calls,
       prompt_tokens: prompt,
       completion_tokens: completion,
@@ -542,7 +553,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
         Decimal.from_float(budget.alert_at),
         budget.updated_at,
         budget.updated_by
-      ]
+      ],
+      budget.network_id
     )
 
     :ok
@@ -567,7 +579,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
          completion,
          cost,
          latency,
-         status
+         status,
+         key_source
        ]) do
     %{
       at: at,
@@ -582,7 +595,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
       completion_tokens: completion,
       cost: decimal(cost),
       latency_ms: latency,
-      status: status
+      status: status,
+      key_source: key_source
     }
   end
 

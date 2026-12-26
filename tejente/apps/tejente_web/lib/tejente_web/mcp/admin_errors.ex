@@ -97,20 +97,24 @@ defmodule TejenteWeb.Mcp.AdminErrors do
        "That person already belongs to this network (member list shows the e-mails). They sign in with " <>
          "their password; only if they lost it use member reset_password."}
 
+  # AUTH21: the words say nothing about why
+  def render(:account_not_eligible),
+    do: {"account_not_eligible", "This account cannot be a member of the network."}
+
   def render(:email_taken),
     do: {"email_taken", "That e-mail has just been registered: send the call again."}
 
   def render({:forbidden, :user_in_other_networks}),
     do:
       {"user_in_other_networks",
-       "Only whoever administers the instance can reset this person's password: they are also in other " <>
-         "networks."}
+       "You cannot reset this person's password: they are also in other networks. They recover it by " <>
+         "e-mail from the sign-in page; if the installation sends no mail, it has to be configured first."}
 
   def render({:forbidden, :instance_account}),
     do:
       {"instance_account",
-       "That account has a role on the instance: only whoever administers the instance can reset its " <>
-         "password."}
+       "That account has a role on the instance, so you cannot reset its password: its owner recovers it " <>
+         "by e-mail from the sign-in page."}
 
   def render(:own_account),
     do:
@@ -165,6 +169,12 @@ defmodule TejenteWeb.Mcp.AdminErrors do
        "reason must be a text of at most 500 characters, and it is required to grant role:admin (with " <>
          "role assign, or with member update when it adds role:admin; prefer role assign): say why the role is " <>
          "granted or revoked."}
+
+  # OR6: a network born from open registration
+  def render({:invitation_limit, limit}),
+    do:
+      {"invitation_limit",
+       "This network may send #{limit} invitations in 24 hours, sent again included, and it has. Try later."}
 
   def render(:not_pending), do: {"not_pending", "That invitation is no longer pending."}
   def render(:actor_taken), do: {"actor_taken", "That actor name is taken or promised."}

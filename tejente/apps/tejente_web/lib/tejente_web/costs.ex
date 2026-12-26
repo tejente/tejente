@@ -15,6 +15,12 @@ defmodule TejenteWeb.Costs do
   def money(value, decimals \\ 2),
     do: gettext("$%{amount}", amount: number(value, decimals))
 
+  @doc "What the instance paid of a spend: all of it but what went with the key of the network (AIK5)."
+  def by_instance(%{cost: cost, own_key_cost: own}), do: Decimal.sub(cost, own)
+
+  @doc "Whether part of a spend was paid with the key of a network."
+  def own_key?(%{own_key_cost: own}), do: Decimal.compare(own, 0) == :gt
+
   @doc "`1,234 calls`, `1 call`: the count written as the language does."
   def calls(count),
     do: ngettext("%{calls} call", "%{calls} calls", count, calls: number(count))
@@ -110,6 +116,7 @@ defmodule TejenteWeb.Costs do
   def operation_label("embedding:query"), do: gettext("Search · embedding (question)")
   def operation_label("embedding:document"), do: gettext("Ingest · embedding (document)")
   def operation_label("embedding:probe"), do: gettext("Instance · embeddings probe")
+  def operation_label("key_check"), do: gettext("Settings · test of the network's key")
   def operation_label("embed_pointer"), do: gettext("Pointers · embedding")
   def operation_label(operation), do: operation
 

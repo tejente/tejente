@@ -20,6 +20,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       ids: 0,
       deliveries: [],
       notifier_fails: false,
+      follow_mail: %{sent: [], failing: [], failing_item: nil, status: %{}, on_send: nil},
       llm: %{handler: fn _req -> raise "No LLM available" end, calls: [], scopes: []},
       judge: %{handler: &__MODULE__.no_verdict/2, calls: []},
       fetcher: %{},
@@ -43,19 +44,29 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       areas: Map.new(n.areas, &{&1.id, &1}),
       area_ids: Enum.map(n.areas, & &1.id),
       actors: Map.new(n.actors, &{&1.id, &1}),
+      # what the matrix and the visibility set by hand add to the areas (`NetworkConfig`); nothing by default
+      access: n[:access] || %{},
       db: empty_db(),
       # the trays of `pending` are a derived copy, apart from the transactional db
       trays: %{},
       tray_items: %{},
       applied: 0,
+      dropped: MapSet.new(),
       notes: [],
       vault: %{},
+      stage: %{},
+      bound: %{},
+      claims_held: %{},
+      storage: %{},
+      storage_limit: nil,
       usage: [],
       ai_usage: [],
       questions: %{},
       verdicts: %{},
       # projection of the networks context (TN5): not part of the transactional db
-      status: n[:status] || :active
+      status: n[:status] || :active,
+      # the vault key of the installation: true, false (none) or :other (not the one things were sealed with)
+      vault_key: true
     }
   end
 
@@ -85,6 +96,10 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       entity_tombstones: OMap.new(),
       fragment_links: [],
       handoffs: OMap.new(),
+      secrets: OMap.new(),
+      secret_requests: OMap.new(),
+      secret_pins: OMap.new(),
+      secret_audit: [],
       access_requests: OMap.new(),
       access_grants: OMap.new(),
       vectors: OMap.new(),
@@ -94,7 +109,12 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       idempotency: %{},
       guides: [],
       outbox: [],
-      claim_states: []
+      follows: OMap.new(),
+      follow_mail: [],
+      follow_mail_log: [],
+      claim_states: [],
+      # what a failed transaction puts back outside the db (see `EntityPurge`)
+      undo: []
     }
   end
 

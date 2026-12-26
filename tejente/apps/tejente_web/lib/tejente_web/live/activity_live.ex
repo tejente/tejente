@@ -285,6 +285,8 @@ defmodule TejenteWeb.ActivityLive do
   defp detail(_me, %{verb: :imported, result: :pending}),
     do: gettext("The import is still in progress.")
 
+  defp detail(_me, %{verb: :imported, result: :no}), do: gettext("The import failed.")
+
   defp detail(_me, %{verb: :imported}), do: gettext("The import finished.")
 
   defp detail(_me, %{verb: :handoff_sent, result: :pending}),
@@ -310,7 +312,7 @@ defmodule TejenteWeb.ActivityLive do
 
   defp link_path(network, %{link: {:claim, _}, result: :pending, kind: kind})
        when kind in [:propose, :dispute],
-       do: "/n/#{network}"
+       do: "/n/#{network}/decide"
 
   defp link_path(network, %{link: {:claim, id}}), do: "/n/#{network}/claims/#{id}"
   defp link_path(network, %{link: {:document, id}}), do: "/n/#{network}/documents/#{id}"

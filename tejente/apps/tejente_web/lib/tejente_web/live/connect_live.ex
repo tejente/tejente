@@ -21,7 +21,7 @@ defmodule TejenteWeb.ConnectLive do
   alias Tejente.Accounts.Users.Application.Roles
   alias Tejente.Networks.Memberships.Application.{ResolveMember, SetWakePreference}
   alias TejenteWeb.{ApiKeyProfiles, Cajetin, DomainErrorTranslator, Format, Uuid}
-  alias TejenteWeb.Connect.Clients
+  alias TejenteWeb.Connect.{Clients, Components}
   alias TejenteWeb.OAuth.Pilot
 
   @refresh_ms 30_000
@@ -51,7 +51,7 @@ defmodule TejenteWeb.ConnectLive do
        new_key: nil,
        error: nil,
        editing: nil,
-       mcp_url: mcp_url(network),
+       mcp_url: Components.mcp_url(network),
        grantable: grantable(socket.assigns.current_actor, socket.assigns.admin),
        wake: wake?(socket)
      )
@@ -362,19 +362,7 @@ defmodule TejenteWeb.ConnectLive do
           <span class="cj-step-num" aria-hidden="true">1</span>
           <div class="cj-step-body">
             <h2 class="font-bold">{gettext("Choose your assistant")}</h2>
-            <div id="clients" class="cj-pills">
-              <button
-                :for={c <- @clients}
-                type="button"
-                class="cj-pill"
-                data-client={c.id}
-                aria-pressed={to_string(@client == c.id)}
-                phx-click="pick_client"
-                phx-value-client={c.id}
-              >
-                {c.label}
-              </button>
-            </div>
+            <Components.client_pills clients={@clients} selected={@client} />
           </div>
         </div>
 
@@ -542,15 +530,7 @@ defmodule TejenteWeb.ConnectLive do
               <Cajetin.notice kind={:ok}>
                 ✓ {gettext("Key created. Copy it now: it will not be shown again.")}
               </Cajetin.notice>
-              <div class="cj-code">
-                <pre id="new-token-value">{@new_key.token}</pre>
-                <Cajetin.button
-                  type="button"
-                  phx-click={JS.dispatch("tejente:copy", to: "#new-token-value")}
-                >
-                  {gettext("Copy")}
-                </Cajetin.button>
-              </div>
+              <Components.copy_box id="new-token-value" text={@new_key.token} />
             </div>
           </div>
         </div>
@@ -578,15 +558,7 @@ defmodule TejenteWeb.ConnectLive do
                   ! {gettext("unconfirmed")}
                 </span>
               </p>
-              <div class="cj-code">
-                <pre id="install-text">{@install.text}</pre>
-                <Cajetin.button
-                  type="button"
-                  phx-click={JS.dispatch("tejente:copy", to: "#install-text")}
-                >
-                  {gettext("Copy")}
-                </Cajetin.button>
-              </div>
+              <Components.copy_box id="install-text" text={@install.text} />
               <p class="cj-hint">{@install.after}</p>
               <p :if={!@install.confirmed?} class="cj-hint">
                 <Cajetin.sentence text={
@@ -821,12 +793,6 @@ defmodule TejenteWeb.ConnectLive do
       </section>
     </Layouts.net>
     """
-  end
-
-  defp mcp_url(network) do
-    TejenteWeb.Endpoint.url()
-    |> String.trim_trailing("/")
-    |> Kernel.<>("/n/#{network}/mcp")
   end
 
   defp expiry(nil), do: gettext("never")

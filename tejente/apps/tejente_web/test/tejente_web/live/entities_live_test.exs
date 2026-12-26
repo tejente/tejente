@@ -4,7 +4,7 @@ defmodule TejenteWeb.EntitiesLiveTest do
   # trusted system only for the administrator, and deleting with its tombstone.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias Tejente.Knowledge.Entities.Application.{Create, DeclareType, Get, Link}
+  alias Tejente.Knowledge.Entities.Application.{Create, DeclareType, Get, Link, Update}
   alias Tejente.Knowledge.Work.Application.Create, as: CreateWork
   alias TejenteWeb.Test.{AuthHelpers, McpHelpers, WebHelpers}
 
@@ -148,12 +148,12 @@ defmodule TejenteWeb.EntitiesLiveTest do
       assert has_element?(view, "#entity-results-empty")
     end
 
-    test "EN25 the entry is in the menu of Explore, and the tree follows the network", %{
+    test "EN25 the entry is in the menu, and the tree follows the network", %{
       ana: conn,
       d: d
     } do
-      {:ok, explore, _} = live(conn, "/n/estudio/explore")
-      assert has_element?(explore, "#also-entities")
+      {:ok, explore, _} = live(conn, "/n/estudio")
+      assert has_element?(explore, "#tile-entities")
 
       {:ok, view, _} = live(conn, "/n/estudio/entities")
       refute has_element?(view, "#area-projects", "1 ")
@@ -356,6 +356,31 @@ defmodule TejenteWeb.EntitiesLiveTest do
       {:ok, card, _} = live(conn, "/n/estudio/entities/#{id}")
       assert has_element?(card, "#entity-trusted .cj-active")
       assert {:ok, %{trusted: true}} = Get.run(d, "boss", %{id: id})
+    end
+
+    test "EN34 the administrator empties the address on the panel, and then whoever writes changes the type",
+         %{ana: ana, boss: boss, system: id, d: d} do
+      address = "https://crm.example.com/hook"
+
+      save = fn conn, fields ->
+        {:ok, view, _} = live(conn, "/n/estudio/entities/#{id}/edit")
+        view |> form("#entity-form", e: fields) |> render_submit()
+        assert_redirect(view)
+      end
+
+      retype = fn ->
+        Update.run(d, "ana", %{request_id: unique(), id: id, type: "cliente"}, %{trust: false})
+      end
+
+      save.(boss, %{webhook_url: address})
+      # whoever only writes saves the form without touching the address
+      save.(ana, %{name: "CRM nuevo"})
+      assert {:error, %{code: :forbidden}} = retype.()
+      assert {:ok, %{name: "CRM nuevo", webhook_url: ^address}} = Get.run(d, "ana", %{id: id})
+
+      save.(boss, %{webhook_url: ""})
+      assert {:ok, _} = retype.()
+      assert {:ok, %{type: "cliente", kind: :generic}} = Get.run(d, "ana", %{id: id})
     end
   end
 

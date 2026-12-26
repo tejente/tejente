@@ -63,9 +63,35 @@ defmodule Tejente.Knowledge.Shared.Application.Prompts.ExtractClaims do
       if(i.context != [], do: "Context: #{Enum.join(i.context, ", ")}.", else: "")
     ]
     |> Enum.concat(Enum.map(i.guide, &example/1))
+    |> Enum.concat(before(i))
     |> Enum.concat([if(i[:title], do: "# #{i.title}", else: ""), i.text])
+    |> Enum.concat(following(i))
     |> Enum.reject(&(&1 in [nil, ""]))
     |> Enum.join("\n")
+  end
+
+  # A document with pages is read with what is around the segment (ADR-098). It is text of the
+  # document, so it goes where the segment goes, marked as context only; the import checks that each
+  # excerpt starts in the segment whatever the model makes of the marks.
+  defp before(i) do
+    [
+      if(i[:last_title], do: "Last heading before this text (context only): #{i.last_title}"),
+      if(i[:before],
+        do:
+          "Text just before, as context only: take no statement and no excerpt from it.\n" <>
+            "#{i.before}\nEnd of that context. The text to extract from starts here."
+      )
+    ]
+  end
+
+  defp following(i) do
+    [
+      if(i[:after],
+        do:
+          "End of the text to extract from. The text that follows is context only: an excerpt may " <>
+            "run on into it, but no statement starts there.\n#{i.after}"
+      )
+    ]
   end
 
   defp none_if_empty(""), do: "none"
@@ -177,7 +203,13 @@ defmodule Tejente.Knowledge.Shared.Application.Prompts.ExtractClaims do
 
   @impl true
   def input_from_json(json) do
-    %{
+    around =
+      for {key, name} <- [last_title: "lastTitle", before: "before", after: "after"],
+          json[name],
+          into: %{},
+          do: {key, json[name]}
+
+    Map.merge(around, %{
       area: json["area"],
       other_areas: json["otherAreas"],
       context: json["context"],
@@ -189,7 +221,7 @@ defmodule Tejente.Knowledge.Shared.Application.Prompts.ExtractClaims do
           json["guide"],
           &%{kind: &1["kind"], claim_text: &1["claimText"], reason: &1["reason"]}
         )
-    }
+    })
   end
 
   @impl true

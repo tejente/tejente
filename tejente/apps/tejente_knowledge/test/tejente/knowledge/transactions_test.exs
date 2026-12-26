@@ -67,6 +67,8 @@ defmodule Tejente.Knowledge.TransactionsTest do
     defdelegate get(scope, ref), to: Vault
     defdelegate shred(scope, ref), to: Vault
     defdelegate list_expired(scope, now), to: Vault
+    # asked under the vault lock (CU34): a query to the database on S3, a local file on disk
+    defdelegate exists?(scope, ref), to: Vault
 
     def put(scope, content, meta) do
       Guard.check("vault.put")

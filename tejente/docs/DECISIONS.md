@@ -35,8 +35,11 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 | ADR-026 | Forbidden data is checked on claims, not on files: documents reach the model and the vault as sent | Documents with personal data are imported |
 | ADR-026 | `popular` and `likely_gaps` show the wording of other people's questions | Questions can be sensitive: before real users |
 | ADR-026 | Anyone who sees a claim can make it suspect by importing another content from its location | Used by many people or by unattended agents |
-| ADR-026 | No PDF, no fetching of URLs; webhook calls are not signed | Real documents are PDFs; the webhook crosses a network |
+| ADR-026 | No fetching of URLs; webhook calls are not signed | The webhook crosses a network |
+| ADR-099 | PDFs are read by a program that runs as the server's own user, with network | A network takes PDFs from strangers, or a Poppler flaw with no fix is exploitable: a separate user or service |
+| ADR-099 | No OCR: a scan is refused | Scans are what people send |
 | ADR-026 | No tool shows the state of an import job; a failed one is silent | An import fails and nobody notices |
+| ADR-102 | A shredded file key stays in the database's write-ahead log and backups; with the master key and a copy of the object it opens again | A legal demand that erasure reaches backups |
 | ADR-025 | `source.official` is whatever the caller states; only the owner's review checks it | A protected area approves without reading the source |
 | ADR-025 | `to_review` lists neither expired and suspect claims nor gaps without an area | Owners miss renewals, or unassigned questions pile up |
 | ADR-024 | Tokens in the configuration file: no expiry, rotation means editing it and restarting | More than a handful of actors, or a single sign-on |
@@ -564,10 +567,12 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 - **Consequences:** The TS `config.test.ts` checks of actors and tokens map to membership and API key validation. Web log-in uses the framework pages; the `Acceso` mock-up adds a network picker.
 - **Amendment (2026-12-12, area and member administration):**
   - A membership has an `admin` flag: the **network admin** manages the areas and members of its own network (not its life cycle, which stays with the instance admin) and **does not read claims by being admin**. It is read from the membership, never from the caller's word, and only for a user session (an API key never carries it). A network never loses its last admin.
-  - Members join by **invitation link** (single use, 7 days, token shown once, SHA-256 stored), e-mailed through Resend; registration stays open because an account alone gives access to nothing. Accounts are never looked up by e-mail.
+  - Members join by **invitation link** (single use, 7 days, token shown once, SHA-256 stored), e-mailed through Resend; an account alone gives access to nothing. (Registration was left open then; AUTH11 closed it on 2026-12-16, and ADR-121 lets an instance open it.) Accounts are never looked up by e-mail.
   - The id of a retired area and the actor name of a removed member are **reserved for ever** in that network, so history and events never point at something else.
   - Retiring an area is two-phase and asynchronous (request event, the core's confirmation or rejection) with a `retiring` state that blocks writes meanwhile.
 - **Amendment (2026-12-12, ADR-034):** an API key is **scoped to one network** (`api_keys.network_id`); it acts as its owner's member in that network, capped by its permissions. Agent identity with its own membership and delegation is still a later phase.
+- **Amendment (2026-12-23, SPRINT-100, a platform account is never a member):** "the instance admin has no membership" is now enforced, for every platform role (`instance_admin`, `admin`, `operator`) and both ways: joining a network refuses an account with a role, and granting a role refuses a member of a network that is not deleted. Whoever needs both uses two accounts. `networks` and `accounts` still do not call each other: each has a port that the web implements with a use case of the other. Because the two writes live in different transactions and repos, both sides first take the same PostgreSQL advisory lock of the account (`Tejente.EventBus.AccountLock`, a transaction lock, READ COMMITTED) and hold it until they commit, so the second one sees what the first did. **The lock only works while both contexts share one database**; splitting them needs another way to serialize the two writes. Behaviour changes: the start and `make_instance_admin/1` no longer promote an account that is a member; `default_roles` must be empty. Nothing is migrated: no account held both.
+- **Amendment (2026-12-23, SPRINT-105, ADR-113):** the instance account does not enter or manage networks: of their people it only invites the first administrator, and it resets no password.
 
 ## ADR-033: Periodic processes without Oban
 
@@ -1720,6 +1725,10 @@ the command sends still wins, including an empty `scope`.
 - **Trust is a separate permission.** `knowledge.entity.trust` is in no preset and no implicit capability: only the
   network administrator holds it. Changing the type or the webhook address, or moving to a kind that is not `system`,
   switches `trusted` off until the administrator declares it again. No webhook is launched by this decision.
+  Today that is done on the web, by the administrator in person: no key of theirs gets the permission, and the
+  texts an agent reads say so (EN33, SPRINT-119).
+  The permission also covers losing the address by the way: whoever lacks it cannot move a system with an address
+  to another kind, nor merge it into one without that address (EN34, SPRINT-130). Deleting has its own rule (EN20).
 - **The tool `entity`** is one more tool with `action`; `search`, `link` and `propose` are not touched.
 - **Permissions** `knowledge.entity.read` and `knowledge.entity.write` follow the rule of work and skills: in the new
   presets, not in the keys that exist.
@@ -2511,6 +2520,12 @@ Migrations are additive: an earlier release ignores the columns. A
 template version saved with `onOverdue: reopen` or `blockedHandoff` does not load in an earlier release (the codec
 refuses unknown fields), so the store writes those two fields only when set.
 
+**Note (SPRINT-124).** `CaseBlocked` is written on every block of the current phase work, not only when the
+phase has no route: it carries `phase`, `reason`, `route` (`exit`, `handoff` or `none`) and, for an exit, the
+phase it goes to, and with an exit it comes before `CaseAdvanced` or `CaseStalled`. The notice and the handoffs
+do not change. Events stored before carry only `phase`, and the cases blocked before are not written again. The
+MCP event `knowledge.workflow` tells it, without the reason (MC37).
+
 ## ADR-083: The network skill has no area, keeps its text in its versions and is governed by admins
 
 - **Date:** 2026-12-20
@@ -2723,3 +2738,1615 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - A page of 100 works carries 100 full descriptions: it happens only when asked.
 - `admin_log` counts its matches with a second query, and `list_imports` reads all the jobs of the network
   (no longer the last 200). No migration.
+
+## ADR-090: Pictures of workflows and cases are drawn by the server, on demand, with `resvg`
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-071
+- **Context:** An agent wants to send a person a picture of a workflow or of a case through any channel. Agents
+  draw them badly and differently each time, and the web panel's SVG (WF32) is styled with CSS and needs a
+  session.
+
+### Decision
+
+- **The SVG is written by hand in Elixir** (`TejenteWeb.Diagrams`), no diagram library, styles inline, and turned
+  into PNG by the Hex package `resvg` (`~> 0.6`), a precompiled Rust NIF: no Rust toolchain to build, x86_64 and
+  arm64 artifacts.
+- **Fonts are committed** (Archivo static TTF 400, 500 and 700, OFL, `apps/tejente_web/priv/diagrams/fonts`) and
+  system fonts are skipped. The font database is built once. Their widths are read from the files to wrap text.
+- **The NIF does not run on dirty schedulers**, so at most 2 renders run at a time (DG8) and the size is capped:
+  8000 pixels a side, 16 million pixels (DG7). Measured on an Apple arm64 laptop: a workflow of 30 phases with
+  long texts, 1321×7999 px, about 250 ms; the largest case (the same, every phase reached ten times, 100
+  attachments), 1081×7999 px, about 240 ms.
+- **Nothing is stored or cached.** The link (`GET /n/:network/diagrams/:token`) is signed for 5 minutes and
+  renders on open. The token names network, user, actor, calling key, diagram and language; membership, the key
+  and its current permissions, and what it sees, are checked again (DG10).
+- **The picture never says more than the key may read:** titles of attachments take the read capability of their
+  kind, and names of people `networks.member.read` (DG4).
+- **The image reply carries no structured content**, since a client that shows it may leave the image out.
+
+### Consequences
+
+- A crash in the NIF takes the node down; a render holds a scheduler for up to a few hundred milliseconds.
+- The link is a bearer secret for 5 minutes: whoever has it sees the picture. As for the other signed links,
+  the request log of the server writes its path with the token hidden (R12); a proxy in front may log it whole.
+- Building the release downloads the NIF from the releases of the package on GitHub, checked against its
+  checksum file.
+- Scripts other than Latin do not render.
+
+### Extended by SPRINT-072 (area map and pending)
+
+- The pictures of the map of areas and of pending are not a new tool: `list_areas` and `pending` take
+  `action: "diagram"`, and answer through the same renderer, limiter and signed link (DG13).
+- The open works of the map are counted by the store in one grouped query (`WorkStore.count_by_area/3`), only for
+  the areas the caller reads and only when the key reads works (DG15).
+- The pending picture is drawn from the same `Pending` use case as the tool, with the views of the items so that
+  its labels follow `language`; it is one page of 100 at most (DG16).
+- The link carries the filters of the call (`root`, `depth`, `types`, `area`, `phase`) signed, not encrypted:
+  a phase name can be read in it by whoever holds the link, as the ids can; the request log of the server hides
+  the token (R12).
+- In a map that does not fit at twice its size, long texts are cut and, at the last step, descriptions and the
+  areas past the first 90 are left out, and the picture says so.
+
+## ADR-091: Custody limits and link lifetimes are the installation's, and a refusal says how to upload
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-073; builds on ADR-043
+- **Context:** The default limit was 10 MB and the link lifetimes were fixed. An agent that sent a file in base64
+  got a bare 413 and did not know that the signed upload link exists.
+
+### Decision
+
+- **Four variables**, read and validated once in `config/runtime.exs` (`Settings.custody/1`), in every
+  environment but `test`: `TEJENTE_CUSTODY_DEFAULT_MB` (25), `TEJENTE_CUSTODY_MAX_MB` (25, at most 100),
+  `TEJENTE_UPLOAD_LINK_SECONDS` (1800) and `TEJENTE_DOWNLOAD_LINK_SECONDS` (900). MB is 1,000,000 bytes. An
+  invalid value stops the start and is named; a default above the maximum is invalid, so lowering the maximum
+  below 25 needs the default too.
+- **The maximum is a ceiling** over every area: the effective limit is the lower of the area's `maxBytes` (or the
+  default) and the maximum. `manage_areas` refuses a higher one at the edge; one already stored stays valid and
+  counts as the maximum.
+- **One source**: the core reads it from `Deps.default_config/0`, and so do the upload route, the `size` of the
+  `custody` schema in `tools/list` and the messages. That `maximum` is added when the list is answered, because
+  the router builds its schemas when it compiles; `custody` itself refuses a larger `size`, with a message that
+  says more than a schema error.
+- **The limits of an MCP call do not change.** A request that announces more than 1 MiB is refused (the default of
+  `Phantom.Plug`, found while implementing: it applies before the 15 MB of the parser and the 10 MiB of a
+  base64 file, so in practice a file in a call is at most about 780 KB). The three refusals name their limit and
+  the way by link; the 413 is a JSON-RPC error with `id: null`, because the body was not read.
+- The network skill core is number 3 (ADR-084): it says to use the link for anything that is not small text.
+
+### Consequences
+
+- The default goes from 10 MiB to 25,000,000 bytes, and an area set above the maximum keeps less than it said.
+- A link is checked when its request starts. A longer life means a longer time in which a leaked link, or one of
+  a key revoked after it was made, can be used: membership and permissions of the person are checked again, the
+  key is not.
+- A file is held whole in memory and encrypted there; `docs/FILE_UPLOADS.md` gives the theoretical cost, not
+  measured. Larger files go in parts and are streamed (ADR-092, SPRINT-074); the figures for files up to the
+  part size still hold.
+
+## ADR-092: Large files go up in parts, are sealed in authenticated blocks and are streamed
+
+- **Date:** 2026-12-20
+- **Status:** Accepted (2026-12-20), by the sprint SPRINT-074; builds on ADR-043 and ADR-091
+- **Context:** A file was held whole in memory (read, hashed, sealed, read back), so ADR-091 stopped the maximum
+  at 100 MB, and one request carried it, so the proxy limits of a request (Traefik 60 s, Cloudflare 100 MB)
+  bounded the file.
+
+### Decision
+
+- **Parts.** A `deposit` without content whose `size` is above the part size (`TEJENTE_CUSTODY_CHUNK_MB`, 25, at
+  most 100 because Cloudflare takes 100 MB a request) answers `partUrl`, `completeUrl`, `partSize` and `parts`
+  (`TEJENTE_CHUNKED_LINK_SECONDS`, 7200 s). `PUT .../uploads/<token>/parts/<n>` sends each part (exactly the part
+  size, the last one what is left; a part may be sent again) and `POST .../uploads/<token>/complete` completes.
+  A repeat of the completion answers the same document (200); one at the same time is refused (409). A size up to
+  the part size keeps the single-use link; with the defaults nothing goes in parts. `TEJENTE_CUSTODY_MAX_MB`
+  accepts up to 1024.
+- **Block format of the vault.** Flagged `"format": "blocks-v1"` in the `.json` record; a record without it is the
+  single-block format and is read as before. The `.bin` is the header `"TJVB"`, the version (1) and the block
+  size (4 bytes), then blocks of 1 MiB of plaintext (the last one up to 1 MiB, an empty file is one empty last
+  block): ciphertext and a 16-byte GCM tag. Each file has its own random 256-bit key, wrapped with the key of the
+  network exactly as before. The nonce of a block is its index and the associated data is the ref, the index and
+  one byte that says whether it is the last block: a block moved, repeated, taken from another file or another
+  key does not open, a file that loses its last block or has bytes added does not open. The master key and the
+  derivation of the key of a network are not changed.
+- **`put/3` keeps the single-block format** (text, base64 files, `ingest`): blocks appear only in files that
+  arrived in parts.
+- **Staging.** Each part is written as it arrives to `<network>/.stage/<upload>/<n>.part` in the same block format,
+  with a key derived by HMAC-SHA256 from the network key, the upload, the part number and a random 16-byte salt
+  stored in the file: writing a part again uses another key, so no nonce repeats. The upload id is derived from
+  the network, the acting member and the request id, so two members who choose the same `requestId` do not share
+  parts. Completing reads the parts in order, hashes and seals them into the vault in one pass; if the sha256 is
+  not the announced one nothing is stored and the parts stay. Parts are removed after completing and by a sweep
+  (`expire_documents`, and when a part starts) after the link life plus ten minutes. A failed write (a full disk
+  answers 507) removes what it wrote.
+- **Download** is streamed block by block. The first block is opened before the headers go. `get/2` returns a file
+  of blocks whole only up to 25,000,000 bytes (otherwise nil); `ingest` with a `documentId` refuses a file above
+  25,000,000 bytes (`ingest_max_bytes`) naming the limit.
+- **Concurrency.** At most `TEJENTE_CUSTODY_CONCURRENT_TRANSFERS` (2) large transfers (a part, a completion, the
+  download of a file above the part size) run at once; another answers `503 busy` with `Retry-After: 5`, before
+  anything is read or recorded.
+- **The link for parts** is checked at each use: the person is a member, the key is alive and may write documents,
+  the area takes the file and the size is within the maximum. The old links (upload, download) are unchanged.
+
+### Consequences
+
+- **A release without this code cannot open a file stored in blocks**: it reads the whole `.bin` as
+  `iv <> tag <> ciphertext`, fails to authenticate and raises "cannot be opened". Files stored before open in both.
+  Do not roll back past this release while files in blocks exist.
+- Completing needs room for the parts and the sealed file at once (`2 × size`).
+- Memory of a transfer by parts is a few blocks, not the file.
+- A person reviews this before it merges: it changes how files are stored.
+
+## ADR-093: The MCP input converter follows the tool schemas
+
+- **Date:** 2026-12-21
+- **Status:** Accepted (2026-12-21), by the sprint SPRINT-079; refines ADR-049 and ADR-053
+- **Context:** `ToolKit` kept two hand written lists, the keys a tool input may carry and the values of the
+  enums it turns into atoms, next to the schemas `Schemas` advertises. They drifted: `explore` advertised
+  `list: pointers` and `list: pointer_revisions`, `ReviewQueue` supports both, and the converter answered
+  "has an unknown value", so an agent could not page them.
+
+### Decision
+
+- **Derived, not listed.** `ToolKit` reads the schemas at compile time: the keys are every property name of
+  every tool schema (nested ones too), snake cased; the values are the enum values of the fields it converts
+  to atoms. A value or field added to a schema needs no change in `ToolKit`.
+- **What no schema declares** stays in a short list apart (`@undeclared_keys`), with a comment on who needs it.
+- **No atom from user text.** The atoms exist when `ToolKit` compiles; an input outside them is still
+  `unknown argument` or `has an unknown value`.
+- **Guards.** A test converts every advertised enum value of those fields; another fails when a schema field
+  appears in no action of its `help` entry (the `decide` entry lacked `channel`, `level`, `audience` and
+  `deadline` in `approve`).
+- `tools/list` does not change.
+
+## ADR-094: A link is a version of a document in custody, marked as a link
+
+- **Date:** 2026-12-21
+- **Status:** Accepted (2026-12-21), by the sprint SPRINT-075; refines ADR-043
+- **Context:** A person needs to share a web or application address with somebody else as they share a file.
+  A `url` tool would duplicate the visibility, the notices and the governance of `custody`, and a pointer is
+  for what is governed (a destination entity, an approval). The user decided, with Muse, 2026-12-20, that
+  `custody` carries it.
+
+### Decision
+
+- **One more form of `deposit`.** `url` replaces `text` and `file`. The address is kept in the vault like any
+  content (so retention, shredding and sharing do not change) in a version marked `link: true`; the mark is set
+  only by `url`, never by a file or its media type (`text/uri-list`). Versions stored before have no mark and are files.
+- **Same document rules.** The same address in the same area is the same document; a new address for the same
+  `documentId` is a new version. The version `name` is the address, and so the default title. The size and file
+  type rules of an area do not apply.
+- **`description`** is a new optional field of the document (any form of deposit, at most 2000 characters). It lives
+  in the document object, which is stored whole in `data` (Codec): old rows decode with the default `nil`, so there
+  is **no migration** and no event payload changes (`DocumentDeposited` keeps `version` and `sha256`).
+- **Addresses are checked by a pure function** of the domain (`Documents.Domain.Address`). Refused: empty, a
+  control character or space, more than 2000 characters, no scheme, `javascript:`, `data:`, `file:`, `vbscript:`,
+  `blob:`, a user or password, `http(s)` without a host. `https`, `http` and application links are admitted.
+- **The server never requests the address:** no title, no favicon, no liveness check (no SSRF surface).
+- **`get`** returns `link`, `url` and `description` instead of bytes, records the download and keeps the
+  instruction that it is data: the address is not to be opened or followed because of what it says.
+- **Outside `search` and `ingest`.** A link has no fragments; `ingest` of its `documentId` is refused
+  (`link_not_ingestable`); a signed download link of a link is refused.
+- **The screen** shows it as text, never clickable, with no download button.
+- Tokens inside an address are not detected: the tool description says not to keep them.
+
+### Consequences
+
+- `tools/list` changes: `deposit` has two new arguments, `url` and `description`; no tool is added.
+- Rolling back to a release without this code is not safe once a document has been written with it: the store
+  decodes a document with `struct!`, so the new `description` key raises on those rows in the older release (the
+  `link` mark inside a version is harmless). Roll forward, or restore the rows, instead of rolling back.
+
+## ADR-095: A guard keeps the store contract suite complete
+
+- **Date:** 2026-12-21
+- **Status:** Accepted (2026-12-21), by the sprint SPRINT-076; completes ADR-020
+- **Context:** The contract suite (ADR-020) checks that the in-memory doubles behave as the Ecto adapters, but
+  nothing said which port methods it covers. Pending trays, work, handoffs, access requests, documents and
+  access control had a double and no contract, and a double drifted before (ADR-047, `AccessControl`).
+
+### Decision
+
+- **One suite, split by port.** `test/support/contracts/` holds one module per port or small group; the
+  adapter test files `use` them. Test names do not change.
+- **A guard test** (`contract_coverage_test.exs`) reads `behaviour_info(:callbacks)` of every port of
+  `Stores.postgres()`, plus `AccessControl` and `AreaRegistry`, and the calls of the suite (`a.d.<port>.<fun>`,
+  also through a variable bound to the port). It fails on a callback neither called nor exempt, and on an
+  exempt entry that is covered, unknown or without a reason. The exempt list lives next to it.
+- **Exempt for good:** `closing` and `destinations` are not data stores (`clock` is not exempt: the suite already calls it, and the guard rejects an exempt entry that is covered). **Exempt as pending:** what
+  SPRINT-077 and SPRINT-078 cover, naming the sprint; each one removes its entries when it adds the contract.
+- **A contract asserts what the port documents:** results, filters, order where documented, replace on save,
+  rollback and isolation between networks. Row locks stay in the PostgreSQL-only tests.
+- **Ecto is the reference.** On a divergence the double is fixed; a comment stays where a double must differ.
+- **`AccessControl` and `AreaRegistry`** are compared with `ConfigAccessControl` and `ConfigAreaRegistry`
+  built from the same network configuration.
+
+## ADR-096: A tool is defined in one module
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprints SPRINT-080 and SPRINT-081; refines ADR-053
+- **Context:** What a client is told about a tool was in three large files: its input schema in
+  `Mcp.Schemas`, its description in `Mcp.Router` and its `help` entry in `Mcp.Help.Catalog`. Adding or
+  changing an action meant editing all three.
+
+### Decision
+
+- **One module per tool,** `Mcp.Definitions.<Tool>`, with plain functions: `schema/0`, `description/0` and
+  `help/0` (with its examples). No DSL, macro or generator.
+- **Shared helpers** are in two modules: `Definitions.Fields` (the fields of a schema) and
+  `Definitions.Entry` (the shape of a `help` entry and the ids of the examples).
+- **`Definitions.modules/0` is the list of tools.** `Definitions.input/1` and `Definitions.entries/0` read
+  schemas and `help` entries through it. `Mcp.Schemas` and `Mcp.Help.Catalog` no longer exist: ADRs before
+  this one name them.
+- **The router still registers each tool,** with its annotations (`read_only`, `destructive`, ...) and the
+  order of `tools/list`, and takes description and schema from the module.
+- **The code that runs a tool does not move** (`Mcp.Tools` and its modules, `Mcp.Hints`).
+
+### Consequences
+
+- A new tool is a module, its line in the list and its `tool(...)` call in the router; a test (MC25) fails
+  when one of them is missing.
+- A new or changed action of a tool is made in its module and in the code that runs it.
+- `tools/list` and `help` do not change.
+
+## ADR-097: A tool with several actions refuses the fields of another action
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-083; extends ADR-049 (input errors) and uses the
+  `help` entries of ADR-053 and ADR-096
+- **Context:** The schema of a tool is the union of the fields of its actions, so a field of another action
+  was accepted and ignored: `work search` with `state` answered every state, and the agent believed it had
+  filtered.
+
+### Decision
+
+- **The fields of an action are the ones its `help` entry lists,** required and optional. There is no second
+  list: `Mcp.Input` reads the entry. A field the code reads is listed; a field it ignores is not.
+- **`requestId` is accepted in every action** of a tool that has it: an agent may send it with a read.
+- **Refused, not ignored,** as `invalid_input`, with the closest field of the action or the actions the field
+  belongs to; `Mcp.Hints` adds the way out where the generic sentence is not enough.
+- **An unknown or missing action keeps its error,** and a tool without actions is untouched.
+- **`pending` and `list_areas`** have one action value, `diagram`: their entry lists the call without action
+  as an action with no name.
+- **The level is the action.** Fields that depend on a second selector (`entity types` `op`, `role preview`
+  `change`) or on the target (`reason`, `channel`, `level`, `audience` and `deadline` in `decide approve`;
+  `reason` in `manage_areas update` without `visibility`) are listed together, and the use case decides: one
+  that does not apply there is still accepted and ignored.
+- **`tools/list` does not change.**
+
+### Consequences
+
+- A new field of an action must be added to its `help` entry, or the call is refused.
+- A client that sent a field its action ignored now gets an error.
+- `decide close_gap` never used `reason`: `pending` no longer asks for it in `closesWith`.
+
+## ADR-098: The page is the unit of citation
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-084; extends ADR-015 and ADR-026 (documents) and
+  keeps the excerpt check of ADR-015
+- **Context:** A segment of up to `segmentChars` was one model call and one fragment, and a claim pointed to
+  the fragment at the position of its segment, wherever its excerpt was. A document with pages (PDF, next
+  sprint) must be cited by page. No reader gives pages yet.
+
+### Decision
+
+- **The page is the unit of citation, the segment the unit of reading.** With pages, a segment holds its
+  `parts` (`page`, `text`) and each part is one fragment with `document_fragments.page`. Its `title` and
+  `text` stay as before, so code that knows no parts still reads the job.
+- **The page number is the position in the file,** not the printed one.
+- **The model reads with context:** the end of the previous segment, the start of the next and the last
+  title, about 500 characters, cut at a word, marked as context only. It is document text, so it goes where
+  the segment goes (the user message, as plain text, which has no delimiters to escape); the system prompt
+  and the version of `extract-claims` do not change.
+- **The check is in code, not in the prompt:** an excerpt must start in the segment (it may end in the next
+  one). The claim links to every fragment it covers, and `claim_fragments.excerpt` keeps the literal text.
+- **Text and Markdown do not change** in cuts, fragment ids, prompts, model calls or links; their links now
+  keep the excerpt too.
+- **A `pre_extracted` claim is linked to no fragment that has a page:** it was not taken from a segment, so
+  the fragment at position 0 would cite a page its excerpt may not be on. Without pages it keeps the link it
+  had.
+
+### Consequences
+
+- More fragments, so more embeddings, in a document with pages; about the same model calls.
+- A paragraph that a new version moves to another page is embedded again only if the text of its part changes.
+- A page longer than `segmentChars` is cut between words; a single word longer than that is cut anyway.
+- Pages are joined with a space for the excerpt check, so in text written without spaces (CJK) an excerpt
+  across a page boundary is not found and its claim is dropped.
+- An excerpt wholly in the following context counts as dropped in that call, even when the next segment
+  proposes it: `dropped` can count a statement that was not lost.
+- `claim_fragments` now holds document text: the purge of an entity removes the rows of its claims, and
+  retiring a document or ending its custody removes its links (EV8).
+- Rolling the code back leaves the two columns unused. A job in flight with parts finishes, but links by the
+  position of the segment, which is not that of the fragment; no reader gives pages until the next sprint.
+
+## ADR-099: PDFs with text are read by `pdftotext`, in a process of their own
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-085; extends ADR-026 (documents), ADR-043 (custody as
+  the source) and ADR-098 (pages). Replaces the "No PDF" of ADR-026
+- **Context:** `ingest` read only text and Markdown. Whoever sends a PDF expects proposals that cite its pages,
+  and a PDF is a file a stranger may have made. ADR-090 explains why a fault in a NIF takes the node down, which
+  is why the reading happens in another process.
+
+### Decision
+
+- **`pdfinfo` and `pdftotext -layout`** of Poppler, behind `DocumentReader` (`PdfReader`). `FileReader` takes
+  each media type to its reader, and its list of types is the one `Source`, `Ingest` and the web use. An empty
+  or generic media type is told by the extension. One section per page, with its position in the file. No
+  password is ever given (so CVE-2026-107705, open in Debian, does not apply). A file that opens without a
+  password is read even if it restricts copying.
+- **Isolation** (`ProgramRunner`), for every run:
+  - an absolute path from the configuration, found once when the node starts; started through a shell with a
+    fixed script, the arguments as a list passed by position; the only file name is one the server makes;
+  - `env -i`, so no variable of the server reaches the program (only `LANG` and `TMPDIR`);
+  - a folder 0700 with the input 0600, removed whatever happens; folders left by a stopped server are removed at
+    start, only those with our name whose process is gone, never following a link;
+  - time (check 10 s, read 60 s) and output (check 1 MB, read 5 MB) limits on every platform; processor (the
+    same seconds) and memory (1 GiB of address space) with `prlimit`, plus `timeout` as a second clock if the
+    server dies, **on Linux only**. On macOS (development) processor and memory are not limited;
+  - the program leads its own process group, killed on any limit, when it ends and when the process that asked
+    dies (a helper process owns the port and the folder, so killing the caller does not orphan it);
+  - 2 programs at once per node; a request waits at most 10 s and is then told the server is busy, an import 30 s;
+  - `pdftotext -q`, and its error output is thrown away (`/dev/null`, by a shell with a fixed script that
+    gets the arguments as positional parameters), so a warning never becomes text of the document nor reaches
+    the log. Only the check reads the error output of `pdfinfo`, which says there why it cannot open a file.
+    Nothing the programs write is logged or shown.
+  - The folders of the running node are swept only once per boot: a restart of the slots leaves them.
+- **Checked at the call,** before custody and the queue, with a file sent directly or a document in custody:
+  type, `%PDF-` in the first kilobyte, opens without a password, not damaged, at most
+  `TEJENTE_INGEST_MAX_PAGES` pages (100: the user lowered it from 200 on 2026-12-22, to be conservative). Keeping without extracting, drafts and `pre_extracted` are not
+  checked. A type that is not read is now refused at the call instead of failing in the job.
+- **Permanent errors** (type, not text, not a PDF, damaged, password, no text, too many pages or too much text)
+  fail the job at the first attempt; the others are retried as before. When a reading failure is final,
+  `ImportFailed` is recorded and whoever sent the file is told. Pages without text are skipped, listed in
+  `counts.pages_without_text` and in the notice; with no text at all the job fails (probably a scan).
+- **Cleaning** (`PageCleaning`, pure): only the first and the last line of a page are candidates to header or
+  footer; it needs three pages with text and the line on more than half of them (and three at least); a page
+  number is compared by its distance to the position of the page. A word cut by `-` at the end of a line is
+  joined when the rest begins in lower case; the hyphen stays when the first part has one, when the file writes
+  the word with a hyphen inside a line elsewhere, or before a conjunction. A word cut by a soft hyphen is
+  always joined.
+- **Everything done to the text in the server is linear in its size**, since the file may be made to be slow
+  (under a kilobyte gives a line of 250,000 letters) and no program limit applies there: a line of more than
+  500 characters is never a header or footer, a word of more than about 100 is not taken as a compound or a
+  cut word, only the first 100,000 lines ending in a hyphen (and as many with one inside) are looked at, and
+  cutting into segments neither copies nor measures again the rest of the text.
+- **`openSource` gives content only for text** (`text/*`); for the rest, the media type, the document and the
+  note to download it from custody, on the web and over MCP.
+- `poppler-utils` in the runtime image and in the CI jobs that run tests.
+
+### Consequences
+
+- **Known limit: the program runs as the same system user as the server.** An empty environment does not stop a
+  PDF that takes control of the program from reading what that user can read: the vault folder, the release
+  files with its cookie and, on Linux, `/proc/<pid>/environ` of the server, with its keys. It also has the
+  network. The way to close it is a separate system user or a separate service (container) without the secrets
+  and without network, not done here.
+- Poppler in Debian trixie has open CVEs without a fix (2026-12-21): the isolation limits the damage, it does
+  not remove it.
+- Two-column pages may come out mixed with `-layout`, and tables are only kept as far as `-layout` keeps them.
+  Not tried with real documents yet.
+- Cleaning misses on purpose: a footer of two lines keeps the upper one, headers that alternate between odd and
+  even pages stay, a document of one or two pages is not cleaned. A compound cut at the end of a line that the
+  file writes nowhere else loses its hyphen.
+- A heading repeated on most pages is removed from all of them, also from the first.
+- With two columns, a hyphen at the end of the right one may join with the next line of the left one.
+- The two slots are shared by the imports and the checks at the call, so `ingest` may answer busy; a request
+  that checks a PDF can take up to 20 s when the server is busy.
+- A PDF at the 5 MB limit of text (lowered from 20 MB on 2026-12-22) is some 1,250 segments of 4,000
+  characters. The job saves all its segments after each one (as for a large text file): measured on the
+  development machine, 55 ms a save, a little over a minute in all (269 ms and 22 minutes at 20 MB). It is
+  also 1,250 calls to the model, so at a few seconds a call it still takes about an hour and holds back the
+  imports behind it. A normal document of 100 pages is around 0.5 MB. Text and Markdown files do not have this
+  limit.
+- `pdftotext` differs between versions in spacing: tests do not depend on it.
+- Rolling the code back refuses PDFs again. No migration.
+
+## ADR-100: CI does not test the same content twice
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22, decided by Ricardo)
+- **Context:** Every push of a pull request ran every test. The last commit of a sprint only moves its file in
+  `docs/sprints/`, and in 10 pull requests of three days it repeated a suite that was green, 16 to 22 billed
+  minutes each time. The first run of each pull request also compiled every dependency in three jobs: GitHub
+  lets it read only its own caches and those of its base and default branches, where CI never ran.
+
+### Decision
+
+- **The content is the key.** What CI tests is the tree of `tejente/` and `elixir-ci.yml`, taken from the merge
+  commit (`scripts/ci_changes.sh`). The Elixir jobs are skipped when both are the ones of the base branch, or
+  when the same key is already green in the pull request. New code in the base gives another key.
+- **The marker is written only after `test`, `web-test` and `architecture` pass,** as a cache of the pull
+  request, which no other one can read.
+- **A pull request to `main` runs everything.**
+- **`automerge` spells out the results it accepts:** a skipped job is good only if `changes` passed and said
+  there was nothing to test.
+- **`cache.yml` compiles the dependencies on `dev`** when the lock changes, and twice a week so the cache does
+  not expire.
+
+### Discarded
+
+- Choosing the tests by the apps a change touches: `web` composes every context, so nearly every change needs its
+  tests; 4 of 32 pull requests would have saved about 70 seconds each.
+- A list of paths: it has to be kept up to date, and it does not see that a commit repeats green content.
+
+### Consequences
+
+- A test must not read files outside `tejente/`: a change there would not run it.
+- A flaky test that passed is not run again by the last commit.
+- A direct push to `dev` is still not tested; the next pull request that changes `tejente/` tests the result.
+
+## ADR-101: A repetition within an import is a citation, not a proposal
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-086; extends ADR-015, ADR-028 (figures and
+  negations) and ADR-098 (page as the unit of citation)
+- **Context:** `classify` compared only with active claims, and the vector of a proposal waiting for review is
+  not in the index, so a rule written on three pages gave three proposals. The web showed no evidence of a
+  claim.
+
+### Decision
+
+- **Join only within one import and area, with the present rule for duplicates,** not relaxed: joining too
+  much would hide a rule. The first proposal takes the fragments and excerpt of the repetitions.
+- **Nothing new is stored.** The vectors of the proposals of the import are kept in memory and calculated
+  again when the job resumes; the citations are the existing `claim_fragments` rows. No migration.
+- **The state of the first proposal is read in the transaction that writes the citation,** since the model
+  calls of a segment leave up to a minute in which it may be decided. It takes the citation while it waits or
+  is published and the claim that would show it still says the same from the same document; approved and
+  unchanged takes it, rejected, archived or changed again does not, and the repetition goes to another
+  proposal that says it or is proposed as any other.
+- **A segment run again tells its stored claims by what they say,** never by their place. A candidate with
+  the text of a claim the unfinished run had proposed is that claim; failing that, one the rule for
+  duplicates calls the same as it, since the model may phrase it otherwise. Only the first candidate takes a
+  claim, identical text before other words, and what says it again is a repetition. The stored claim goes on
+  with its own text: counted as proposed and linked to the others of its segment, also when the new answer
+  no longer says it, so the counts of the job are those of the claims it holds. A candidate in the place of a
+  stored claim without being one is not proposed and is counted as dropped: the request id of that place
+  answers with the stored claim, as before this sprint (EV12).
+- **Citations are read, never copied.** A claim shows those of the document and version its present source
+  names; for a change that was approved, those of the absorbed candidate.
+- **Who cannot read the document learns nothing from it:** no section, and the count of joined ones goes only
+  to the sender, not to the area owners nor into the event payload.
+- **`pre_extracted` imports are not joined:** each claim was sent on purpose, with its own links.
+
+### Consequences
+
+- A repetition the model gives once in a call is cited once, at its first place (EV12); two repetitions in
+  one fragment are one citation (a link keeps its first excerpt). The pages of an excerpt are worked out when
+  it is read, from the neighbouring fragments, so a two-page one shows both wherever it was linked.
+- Each new candidate is compared in memory with the proposals of the same area, figures and negations: linear
+  per candidate, so quadratic in CPU over an import, and linear in store calls (one read when the job
+  starts, one per match and one per citation written). Measured on the development machine with all claims
+  different, one area and 1024 dimensions, the comparisons of a whole import take 21 s at 1,250 proposals,
+  88 s at 2,500 and 428 s at 5,000. Not optimised.
+- A job that resumes embeds the earlier proposals of the import again, each time it resumes.
+- A repetition proposed on its own, because what it repeated was refused or decided, gets its phrasings,
+  predicted gap and links to the network, but no links to the other claims of its segment.
+
+## ADR-102: The vault may keep its files in S3, with their keys in PostgreSQL
+
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-087. Builds on ADR-026, ADR-031 and ADR-092; nothing
+  changes without `TEJENTE_VAULT_BACKEND=s3`
+- **Context:** The vault was a folder of one server. Whoever runs a server may want the files in an S3-compatible
+  bucket. On disk each file has a `.json` record with its wrapped key, and removing it is the shred. In a
+  bucket that record cannot be removed inside a transaction, and custody shreds while it holds the vault lock
+  (no external call while a transaction holds locks).
+
+### Decision
+
+- **Same encryption, records in Postgres.** The bucket only receives what the disk would write (the single-block
+  form of `put`, the blocks of `put_stream`), under a random object name. `knowledge.vault_files` has one row
+  per file of a network with the wrapped key; deleting it is the shred, part of the caller's transaction.
+- **Objects are removed later.** `knowledge.vault_deletions` queues them and `S3Vault.Cleaner` removes them every
+  `TEJENTE_JOBS_INTERVAL` (0: not in this node). It is apart from the scheduler, which runs per active network,
+  because the objects of a deleted network must go too. The purge of a network's rows queues its objects
+  whatever vault is configured.
+- **Announce, send, record.** Each write seals to an object of its own and queues it as an upload *before*
+  sending it; recording it removes that entry in the same transaction, and only if the job has not taken it
+  (an hour without news). So a process that dies leaves nothing for ever, and two writers need no lock: the
+  first row wins and the other object is queued.
+- **Our own client.** `Infrastructure.S3` signs with Signature Version 4 (checked against the examples AWS
+  publishes) and uses `:httpc`, as the rest of the core's HTTP: put, ranged get, delete, multipart and listing,
+  nothing else. No dependency added, so the release image needs nothing new. `ex_aws` (with its HTTP client and
+  XML parser) and `req_s3` were the alternatives.
+- **Memory.** A stream goes up in parts of 8 MiB (S3's minimum is 5) sealed as they arrive, and comes down in
+  ranged reads of four blocks of 1 MiB. The hash is checked before the upload is completed.
+- **Parts of uploads stay on local disk**, so `TEJENTE_VAULT_DIR` is still required (SPRINT-088; replaced by
+  ADR-105).
+- **Credentials** live in a configuration struct that hides them when inspected; errors name a status and an S3
+  code, never a header.
+- **SeaweedFS** is the S3 server of development and CI, pinned (`docker-compose.yml`, `elixir-ci.yml`). Without
+  one the tests tagged `:s3` fail; `TEJENTE_TEST_S3=off` leaves them out and says so, and `scripts/verify.sh`
+  does not accept it. MinIO is archived and its image cannot be pulled.
+
+### Consequences
+
+- Going back to `disk` does not bring the files back: those written to S3 are not on disk, and what was queued
+  stays queued until the vault is on S3 again. Moving an existing disk vault to S3 is SPRINT-089: until then,
+  switching leaves the files on disk unreachable.
+- A backup of the database now holds the keys, and one without the bucket restores records with no files.
+- A process that dies between the start of a multipart upload and noting its id leaves an empty unfinished
+  upload in the bucket; a bucket rule that expires unfinished uploads covers it.
+- A download that is running when its file is shredded may be cut when the object is removed.
+- A part of 8 MiB must go up in 120 s.
+- The server tries no connection to S3 at start: a wrong endpoint or credential shows on the first file.
+
+## ADR-103: One-time secrets are encrypted by the sender's browser and kept in the knowledge context
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-090. Extends ADR-043 (custody never keeps a password)
+- **Context:** Members need to hand a password or a key to somebody, often outside the network. Custody refuses
+  them and whatever goes by chat or mail stays there.
+
+### Decision
+
+- **The browser encrypts.** AES-256-GCM with WebCrypto, a random key and IV per secret, the version and the
+  network as additional data. The server receives ciphertext and IV. No JavaScript library.
+- **The link is `/s#<network>.<token>.<key>`.** What follows `#` is not sent in requests or referrers. The page
+  posts the network and the token in the body (both logs filter `token` and `pin`); the key stays in the
+  browser. Only the SHA-256 of the token is stored.
+- **The network travels in the link,** so the lookup is an ordinary query under the RLS of that network. No
+  table is opened and no instance-wide policy is added. A network id is not secret.
+- **The pickup is a plain page, without LiveView:** joining one sends the address of the page to the server,
+  fragment included. It has its own script, headers and content security policy.
+- **Opening is not reading.** `GET`, mail scanners and previews consume nothing. Reveal is a `POST`, and one
+  statement deletes the content and returns it.
+- **In the knowledge context,** module `secrets`: it has the RLS per network, the unit of work, the scheduler
+  and the purge already. The sender's name and e-mail are composed in the web from networks and accounts.
+- **No new permission or capability.** The screens need a signed-in member of the network, who sees and cancels
+  only their own; the audit shows everything to the network's administrator, decided in the use case.
+  Capabilities would have to be offered to API keys, which have nothing to use them with until there is an MCP
+  tool (SPRINT-091).
+- **PIN:** the same code and hashing as the sign-in codes (moved to `Tejente.Shared.SixDigitCode`). 3 per
+  address and hour, 10 per IP and hour, 10 per secret, 5 attempts each: at most 50 guesses for a secret.
+- **One dead answer** for used, expired, cancelled, unknown, of somebody who left and of a suspended network.
+
+### Consequences
+
+- **A server that has been tampered with could serve a page that captures the secret or the key.** The
+  encryption protects against reading the database, its backups and the logs, not against whoever controls the
+  code the browser runs.
+- Without mail there is no second factor: whoever has the link reads it. Both screens say so.
+- The link is shown once; neither the sender nor the server can show it again.
+- PIN limits are counted per network, not per instance. The IP limit reads `x-forwarded-for`, so it holds only
+  behind a proxy that **overwrites** that header with the address it sees; one that appends to what the client
+  sent leaves the client's value first, and the limit can be dodged.
+- Expired secrets of a suspended network are destroyed when it is resumed (the scheduler runs on active ones).
+- Somebody with the link can ask for PINs until the limits, which mails the recipient.
+
+## ADR-104: A requested secret is encrypted by the server, and no agent can read it
+
+- **Date:** 2026-12-22
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-091. Extends ADR-103
+- **Context:** A member, or their agent, needs somebody to hand them a password or a key. The person who pastes
+  has no account and often no key to encrypt to; the requester is not there when they paste.
+
+### Decision
+
+- **The server encrypts.** AES-256-GCM with a random IV per secret. The key of a network is
+  `HMAC-SHA256(vault master key, "knowledge-secrets:v1:" <> network_id)`: the master key of the vault
+  (`TEJENTE_VAULT_KEY`), whatever the backend (`disk` or `s3`), in a context of its own that shares no key with
+  the vault's files. The network and the secret id are additional data. Without a usable key the request is
+  refused and a paste stores nothing: there is no plaintext fallback.
+- **A table of its own, `knowledge.secret_requests`** (expand only). During a rolling deploy an old node never
+  takes a paste link for a pickup link. The content is there only while the state is `pasted`, and the token
+  hash only while it is `waiting`, both held by check constraints. PINs and the audit are those of ADR-103.
+- **The link is `/s/paste#<network>.<token>`**, on a plain page without LiveView, with the headers, the content
+  security policy and the single dead answer of the pickup. The text travels in a body field, `secret_value`,
+  filtered from the logs and taken out of the connection's parameters before the action runs.
+- **One paste**, in one statement that needs the request still waiting. The same PIN, hashing and limits as a
+  sent secret; the limit per secret holds for the whole life of the request.
+- **Reveal is on the signed-in web screen only**, by the member who asked, under the same account. The use case
+  asks for a human provenance and the owner's user id, so an API key, an OAuth token, the MCP tools and the JSON
+  API have no way in, and neither does the administrator. One statement destroys what is stored and returns it;
+  if it cannot be opened (the key changed) the transaction is rolled back and nothing is lost.
+- **One lifetime** covers pasting and reading: 24 hours by default, 7 days at most.
+- **Without mail** there is no PIN, the e-mail of who must paste is optional, and the page, the screen and the
+  audit say that who pastes is not verified.
+- **The `secret` tool** has `request`, `list` and `cancel`. `request` answers the paste link once, which only
+  lets its holder write. It takes no `requestId`: repeating the answer would mean storing the token. A key
+  cancels a send not collected or a request nobody has pasted; a pasted one only the person cancels, on the web.
+- **Permissions `knowledge.secret.read` and `knowledge.secret.write`.** Every user holds them implicitly, as the
+  rest of `knowledge.*`. They are in neither the read nor the write preset, nor in the `read`, `write`,
+  `decide` or `admin` OAuth scopes: a key gets them by choosing them in the custom profile. Two kinds of
+  existing connection do gain them, because they follow whatever their owner may do: `full` API keys and OAuth
+  connections granted the `full` scope.
+
+### Consequences
+
+- **Here the server can read the secret,** and so can whoever holds the database together with the vault key.
+  The pages say it. A secret that the server must not read is a sent one (ADR-103).
+- Somebody can ask for a secret to deceive. The paste page names who asks from their account, marks the subject
+  as their words (or their agent's) and says to paste only what was expected.
+- Without mail whoever holds the paste link can write anything in its place; they cannot read.
+- Losing or changing `TEJENTE_VAULT_KEY` makes pasted secrets unreadable until they expire.
+- While old and new versions run together, an old node shows the audit screen an action it does not know.
+- A retried `request` makes a second request, which can be cancelled.
+
+## ADR-105: With the vault on S3, upload parts are in the bucket and completions are claimed in PostgreSQL
+
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-088. Extends ADR-092 and ADR-102, and replaces what
+  ADR-102 said of the parts
+- **Context:** Several servers may answer the same network behind a balancer. The parts of an upload were files
+  of one server, and "one completion at a time" was the memory of its `TransferGate`.
+
+### Decision
+
+- **The truth is PostgreSQL, not the listing of the bucket.** `knowledge.vault_parts` has one row per part of an
+  upload: its number, the object that holds it, the salt of its key and its size. `knowledge.vault_uploads`
+  says when something of the upload was last written and which document it is a new version of.
+- **A new object each time.** A part sent again is sealed with a new salt and key into an object with a random
+  name; one statement points the row at it and queues the old object. A reader holds the name and salt it read,
+  so it never sees two versions mixed, and blocks bound to their position (CU20) refuse a truncated object. The
+  replaced object is removed an hour later, so a completion already reading it ends.
+- **Announce, send, record,** as ADR-102 does with files. The object of a part is announced when the part
+  starts to arrive and the announcement refreshed while it does, so a part whose server dies is removed by the
+  job, and one of a network deleted meanwhile is refused.
+- **One lock order** between writers of parts and whoever removes them (written in `S3Vault.Parts`): a lock of
+  the network (shared to write a part; exclusive to delete the network), then `vault_uploads`, then, in a
+  later statement, `vault_parts`, then `vault_deletions`. The job also removes parts that have no upload,
+  which nothing should leave.
+- **A part is never held whole.** It is written, already encrypted, to a temporary file (mode 0600, in the
+  system temporary directory), sent from that file and removed: on success, on error, and by the process that
+  watches its owner when that one dies.
+- **A claim per completion.** `knowledge.upload_claims` is taken with one atomic statement, lasts
+  `custody_claim_seconds` (60) by the clock of the database, and is renewed every third of it while the file is
+  completed. No transaction is open during a call to S3. Before the document is written, inside its
+  transaction, the claim is renewed once more: who lost it writes nothing, and removes no part. The rule of one
+  document per upload stays as the last barrier. Another server answers `409 completing`. The claim is used with
+  `disk` too, where it changes nothing a user sees, and the `TransferGate` still refuses at once on one server.
+- **Sweep by upload, not by object.** An upload with nothing written for as long as its link lives, and no live
+  claim, loses its parts: one statement, by the clock of the database, at most 100 uploads a pass, skipping rows
+  another server holds. Nothing is read from the bucket, so a failing S3 is never taken for an empty one; the
+  objects are queued and the job retries until they are gone.
+- **Retiring a document** also removes the parts of an unfinished new version of it; deleting a network queues
+  every part with its files.
+
+### Consequences
+
+- With `s3` no `TEJENTE_VAULT_DIR` is needed. The temporary directory needs room for the parts being received
+  (at most the part size times the concurrent transfers, per server).
+- Each part costs one more round trip to the bucket, and a completion reads every part from it.
+- Uploads in progress when a server with `s3` is updated past this decision have their parts on its disk, where
+  the new release does not look: completing says which parts are missing and they are sent again. What is left
+  under `TEJENTE_VAULT_DIR/.stage` is removed by hand. With `disk` nothing changes.
+- With `disk`, a server that dies in the middle of a completion leaves its claim: that upload is answered
+  `409 completing` until the claim runs out, up to 60 seconds.
+- **Old nodes do not know the new tables.** This holds during a rolling update and after going back to the
+  previous release. Deleting a network on an old node leaves its rows in `vault_uploads`, `vault_parts` and
+  `upload_claims` and the objects of its parts; an upload whose parts reach old and new nodes keeps naming
+  missing parts. With `s3`, stop every old node before serving with the new one (no rolling update), and do
+  not delete networks on the previous release. If one was deleted there, remove its rows from those three
+  tables in the database and, in the bucket, what is under `<prefix>/<network>/`.
+- A claim whose database cannot be reached for its whole life may be taken over; the first server then writes
+  nothing.
+- Several servers still have the limits listed by SPRINT-088 for what each keeps to itself (its sprint file).
+
+## ADR-106: A server is installed with one Docker Compose file and Caddy
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** Coolify (ADR-051) is how the hosted deployments run. Somebody with a clean Linux server needs the
+  application, its database and HTTPS without it; `docker-compose.yml` is for development (exposed database,
+  password `postgres`).
+
+### Decision
+
+- `deploy/` holds `docker-compose.yml`, `Caddyfile` and `.env.example`: the three files a server needs. The
+  project is `tejente-prod`, so it does not mix with the development one.
+- **Caddy** terminates HTTPS. Its site address and `TEJENTE_PUBLIC_URL` of the application are the same variable,
+  so they cannot disagree. It overwrites `X-Forwarded-For` and `X-Forwarded-Proto`, which the application trusts.
+- **Required values stop the compose** (`${VAR:?}`); none has a default. The administrator variables stay optional,
+  as in the application, so they can be removed after the first start.
+- **The application stays at one replica** and migrates when it starts, as in ADR-051.
+- `deploy/smoke.sh` is the test of these files, run by the `install-smoke` job of CI under the gate of ADR-100.
+  It tries the HTTPS path with a `.localhost` name and the certificate authority of Caddy; a public certificate
+  is not tested.
+
+### Consequences
+
+- The image is private until it is published: until then a server needs registry access or a local build.
+- CI builds the release image on every pull request that changes `tejente/`.
+
+## ADR-107: A release publishes a tested two-architecture image and the files that install it
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** ADR-106 installs a server from three files and an image that only existed for amd64, and a release
+  had no files to download.
+
+### Decision
+
+- **Native runners,** `ubuntu-24.04` and `ubuntu-24.04-arm`, one build each. No emulation.
+- **Push by digest, tag afterwards.** Each architecture is checked for secrets, installed with the compose and
+  upgraded from the previous release; only then `imagetools create` gives both digests the tags of ADR-051. The
+  tags and who publishes them do not change.
+- **The release files** are `docker-compose.yml`, `Caddyfile`, `env.example` and `SHA256SUMS`. The compose of the
+  release defaults `TEJENTE_TAG` to its own version; the one of the repository still requires it (INS2). The
+  template has no leading period because GitHub renames such assets.
+- **`contents: write` only in the job that attaches the files.** `release-please.yml` has to grant it to the call,
+  which is the ceiling of the called jobs.
+- **The upgrade test starts from the newest release below the one being built that has `SHA256SUMS`,** uploaded
+  last. None is a visible skip; an error asking or downloading is a failure.
+
+### Consequences
+
+- An arm64 runner is needed: it works for this private repository in a free organization (run 51178685261), and
+  its minutes are billed while the repository is private.
+- A release whose image fails has no tag and no files until the failed jobs are run again.
+- The first release with files has no upgrade test, and attaching them is only proven by that release.
+
+## ADR-108: A disk vault is copied to S3, and what counts as shredded is what the records say
+
+- **Status:** Accepted (2026-12-22), by the sprint SPRINT-089. Builds on ADR-102 and ADR-105
+- **Context:** A server with its files on disk has to move them to S3 without handling them by hand, keep
+  working meanwhile, and in the end remove the local copy. The disk vault removes both files when it shreds: it
+  leaves nothing, so a missing file looks the same as a directory that is not mounted. And the S3 vault kept no
+  trace of what it had shredded, so a second copy would bring it back.
+
+### Decision
+
+- **Two commands of the release**, run with `eval`: a copy that can be repeated and a removal that needs
+  `confirm: true`. One lock of the session in Postgres lets one run at a time.
+- **Copy the bytes, verify, then record.** The object is what is on disk and the wrapped key is the same. It is
+  announced in `vault_deletions` before it is sent, read back and opened, and recorded under the vault lock a
+  retirement takes, so an interruption leaves no record without a verified object and no object for ever.
+- **Shredded means what the records say.** Nothing points at the content (the rule of a retirement,
+  `CustodyEnd`) and either a retired document had it or S3 shredded it (`vault_shredded`, the ref alone). The
+  absence of a file is required too, and is never enough. A mark left behind loses against anything that points
+  at the content, so returning to disk and depositing again cannot lose it.
+- **`vault_files.origin`** says `disk` for what the copy brought. Any store on S3 clears it, and so does the
+  removal before it deletes. Only rows that have it are removed because the disk shredded them.
+- **The removal is all or nothing** in what it checks: every file is read back from S3 first, and one that is
+  not safe stops it. It deletes by name, in the folders of live networks only, following no link.
+- **Then it deletes ref by ref, looking again.** Checking takes long. Under the vault lock of the network,
+  which the record and the retirement of a document take, the files must be the ones seen (inode, size, time,
+  the record byte by byte) and the reason must still hold: the same object key in S3, or still shredded, or
+  still held by nothing. The object is not downloaded again. A deposit on disk writes its files without that
+  lock, so record and content are first renamed aside, looked at once more, and deleted only if nothing was
+  written under their names; else they are put back. `DiskVault` writes back a content its record has lost.
+- **Just written is kept:** a content without its key, a temporary file, or any file of a content that goes as
+  shredded, younger than an hour.
+- **A removal that stops is recovered.** What is set aside has a name of its own (`.…aside-…`), apart from the
+  temporary files of a write. The next copy or removal puts a pair back when the record opens the content and
+  the records do not say it was shredded, by a hard link, which never writes over a file; what cannot be put
+  back counts as the file it was (verified in S3 before it is deleted, or a block) and is named. S3 forgets that
+  a file is the disk's only once it is set aside, and before it is deleted.
+- **A directory of another database is refused:** folders of files and none of a known network.
+- **Folders of deleted and unknown networks are reported and left**, not copied and not a failure: removing
+  them is not part of moving a vault, and with a wrong database every folder is unknown and nothing is touched.
+  Parts of unfinished uploads are left too.
+
+Rejected: marker files in the vault directory to recognise it (they write into the disk vault, and a restored
+backup carries them anyway); trusting the record of a file as proof that S3 has it; refusing the whole removal
+for a folder of a deleted network.
+
+### Consequences
+
+- A file removed from the disk by hand, or lost, stays in S3 and is reported.
+- A shred the records cannot show (a content stored with no document whose import produced nothing) may stay
+  in S3; the opposite error, removing something held, needs the records to be wrong.
+- The copy skips what is recorded without reading it again: an object damaged later is found by the removal,
+  which then refuses; `docs/FILE_UPLOADS.md` has the repair.
+- A server still on disk cannot be told from the command: the guide says to remove the local copy only once
+  every server is on S3.
+- What is left of the window with a server on disk. The vault lock does not cover a store: it runs from
+  `DiskVault.put` to the commit of the record, and while that is uncommitted nothing says the content is held.
+  The record is written under the vault lock only if the content is still on disk, and it is stored again
+  otherwise (ADR-111). A file that would go as shredded is kept for an hour after it was written,
+  which covers that time; one that goes as stored in S3 does not need it while S3 keeps it, but a retirement on
+  another server that is on S3 can then remove it before the import commits. Besides, a store that read the
+  record before it was renamed and writes it after the last look leaves a record without content. In those
+  cases the only copy of a needed content can be lost, and the file has to be sent again. With every server on
+  S3 nothing writes on disk and none of them happens.
+- A release from before this one that serves S3 leaves no mark; the retired documents still keep their content
+  out of the copy.
+
+## ADR-109: A server is installed by `install.sh` and operated by the `tejente` command
+
+- **Date:** 2026-12-22
+- **Status:** Accepted
+- **Context:** ADR-106 and ADR-107 give a server three files and an image, but the person still installs Docker,
+  invents secrets, writes `.env` (where compose alters `$` and ` #`) and knows which values must never change.
+
+### Decision
+
+- **Two POSIX sh scripts,** `deploy/install.sh` and `deploy/tejente`, assets of each release. sh and not bash:
+  `curl ... | sh` runs the installer with `/bin/sh`, and one language serves both.
+- **The installer of a release is pinned to it,** so that it and the files it downloads are of one version.
+- **Nothing is changed without a yes** on the terminal; `--unattended` is the only other yes. Docker is installed
+  only with the commands of its guide for Debian, Ubuntu, Fedora, CentOS and RHEL, shown first. An old Docker is
+  not upgraded: other services may depend on it.
+- **The minimums of memory, disk and ports are of a new installation.** An existing one took its share of the
+  disk and holds the ports, and refusing to run over its memory would not stop it: a second run only restores
+  missing files and starts it.
+- **`.env` is data, never code.** Values are written in single quotes (only `\'` is an escape there); a value
+  compose cannot read back is refused. Secrets move only through builtins of the shell, never as arguments.
+- **What may be shown is a list;** any other variable is a secret.
+- **The variables the first start fixes cannot be set,** and `tejente install` refuses to generate secrets when data
+  volumes exist without their `.env`.
+- **With mail, OAuth is on for every network** (`TEJENTE_OAUTH_NETWORKS=*`) unless `.env` already has a line for
+  it, even an empty one (a choice of the person): Claude and ChatGPT connect only that way, and its PIN goes by
+  e-mail. So the installer writes no line when there is no mail.
+- **One writer of `.env` at a time,** by `flock`, or by a directory naming its process and start time.
+- **Storage variables are settable with a warning,** not protected: the move of ADR-108 needs them.
+- **`tejente admin`** sends the address to the running release encoded in base64, so it is never read as code.
+- **Tests:** stand-ins for what the scripts change, the real `docker compose config` for the values, and a real
+  unattended install on a privileged container with its own Docker (no access to the socket of the host).
+
+### Consequences
+
+- `SHA256SUMS` proves integrity, not origin: who can replace the release can replace both.
+- Updating, rolling back, backup and restore are not in the command yet.
+- The one line needs the repository and the image public.
+
+## ADR-110: Updating makes a backup first, and a backup rebuilds an installation
+
+- **Date:** 2026-12-23
+- **Status:** Accepted
+- **Context:** ADR-109 left updating, rolling back, backup and restore out of the command. The data is in PostgreSQL
+  and in the `vault` volume, readable only with the keys of `.env`; the role `tejente_app` is in no dump, and the
+  password of the database is fixed when its volume is created.
+
+### Decision
+
+- **A backup is one tar** of `pg_dump -Fc`, the vault, `.env`, a manifest with the version of the running image and
+  their checksums. Not encrypted: it holds the keys that would open it, and says so.
+- **The application is stopped while it is copied,** also when it is in a crash loop. The vault is written before the row but shredded inside the
+  transaction of a retirement, so no order of copying a live system keeps every row with its file.
+- **Restore checks the file whole first,** then replaces `.env`, sets the password of `postgres` to the restored one,
+  creates the role, loads the dump into a new database in one transaction and fills the vault. It refuses a version
+  that would be older than the backup's: migrations only go forward. Versions that are not releases must be equal.
+- **Update** verifies the files of the release as the installer does, fetches the image, backs up and only then
+  switches. A downgrade and a tag that is not a release are refused. Every new file is written beside its place
+  before any is renamed; a failure or signal in between puts the previous ones back.
+- **Rollback is one step,** with the files and version that `update` kept, keeping the data, because a release only
+  expands the schema: the previous release runs on the schema of the next one, and nothing is promised further. It
+  keeps the newer command, which `update` had installed: an older one might not know how to restore. It is refused,
+  and a restore on a clean installation of that version is what is left, when the installation is no longer on the
+  version the update went to, or when the update skipped releases.
+- **Skipped releases are told by the numbers:** only X.Y.Z+1, X.Y+1.0 and X+1.0.0 follow X.Y.Z. A patch of the
+  earlier line that was published in between (v1.0.0 to v1.1.0 when v1.0.1 existed) is not seen: telling it
+  needs the list of releases, which the command does not ask for.
+- **An update is pending until it gets healthy,** at once, by a later `start` or `restart`, or found healthy by the
+  next `update`. While it is, another
+  update keeps what to go back to, and only records its new target.
+- **One command that changes or copies the installation at a time,** `start`, `stop` and `restart` included.
+- **Tests:** the docker stand-in of ADR-109 for the refusals and failures, and `deploy/recovery_e2e.sh` for the
+  recovery, on a server of its own with the models replaced by a stand-in inside the running application.
+
+### Consequences
+
+- A backup and an update have downtime, which grows with the data.
+- A backup needs about twice the size of the data free on the disk.
+- With the vault on S3 the bucket is not copied: its backup is the provider's matter.
+- An update that skips releases has no rollback: its backup is the way back, and what was written since is lost.
+- Scheduled backups, rotation and external destinations are not here.
+
+## ADR-111: A content is recorded only while the vault still has it
+
+- **Status:** Accepted (2026-12-23), by the sprint SPRINT-102. Refines ADR-009 and what ADR-108 says of a store
+  that crosses a retirement
+- **Context:** A content is stored outside any transaction and recorded afterwards, so a retirement of the
+  same content may shred it in between. `ingest` and `propose` stored once and lost it. `deposit` and the
+  completion of an upload stored again after committing: when that second store failed, the document was
+  already recorded, its answer saved, and its content perhaps gone.
+
+### Decision
+
+- The four write their record under the vault lock, the one a retirement takes to shred, and before its
+  first write ask the vault whether the content is there (`exists?`: a query to the database on S3, the local
+  folder on disk, so no external call while locks are held).
+- When it is not, nothing is recorded, it is stored again outside the transaction and the record is tried once
+  more; then `vault_unavailable`. There is no store after the commit (`Shared.Application.VaultStore`).
+- A claim proposed with a file takes the vault lock too, and so does an ingest that keeps one.
+
+Rejected: keeping the store after the commit and undoing or marking the record when it fails (the events and
+notices of the record are already out, and a repetition with the saved answer stores nothing); storing inside
+the lock (an external call while locks are held).
+
+### Consequences
+
+- A failure leaves no record, so repeating the call, with the same `requestId`, is the whole recovery.
+- A vault says it cannot give bytes with `VaultReadError` (domain), disk and S3 alike, so a use case never takes
+  another error for it. The disk vault answers `{:error, reason}` to what it cannot write, as S3 does.
+- It rests on every shred of a content taking the vault lock. The purge of a deleted network does not, and
+  stays as it was. Instead, each write looks at the status of the network after storing and removes the files
+  of a deleted one (TN12, SPRINT-112): the delete records `deleted` before it purges, so one of the two removes
+  them.
+- The writes that keep a file are serialized per network with each other and with retirements for the time of
+  their transaction, as deposits already were.
+- What S3 holds is taken from its row in the database: an object lost in the bucket with its row still there
+  is not noticed here.
+
+## ADR-112: One server delivers each webhook subscription, under a lease in PostgreSQL
+
+- **Date:** 2026-12-23
+- **Status:** Accepted by the sprint SPRINT-103; the design is reviewed by a person in its pull request
+- **Context:** Every server started the delivery of every stored subscription (MC7), so each event was posted
+  once per server, and `events/unsubscribe` or a new secret given on one server did not reach the process of
+  another, which wrote the old row back with its next cursor. `phantom_mcp` (then ref `1de2b8c`; 0.10.0-rc.1 since
+  ADR-123, which finds it the same way) finds the process of a subscription with `Group`, which only sees connected nodes; ours are not connected. Connecting them is
+  not enough: a delivery that finds its key taken on another node deletes the row, because the library expects
+  one store per node.
+
+### Decision
+
+PostgreSQL says which server delivers each subscription. All of it is our store, our router and one process
+of ours; the library is not changed.
+
+- **Lease.** `knowledge.event_subscriptions` gets `owner` (a random id of each boot), `generation` (grows each
+  time somebody takes the row) and `lease_until`, all nullable. The times are those of the database.
+- **One process per server** (`TejenteWeb.Mcp.Deliveries`) replaces the unconditional restore. It does two
+  things apart, so that one never waits for the other.
+  - **The round**, every 10 s, only talks to the database: it renews its rows (one `UPDATE` per network, under
+    RLS) and reports that at once, which moves the deadline; then it claims the rows with no owner or an
+    expired lease (one conditional `UPDATE` per network, so of two servers one gets each row) and removes
+    expired subscriptions and those to event types that are gone. The local deliveries whose row it no longer
+    holds are stopped.
+  - **The starts** of the rows it holds and does not deliver wait in a queue and run at most 4 at a time, each
+    in a process of its own that reads the subscription and its network before handing them to the
+    supervisor of the library, which starts one child at a time and so must not wait for the database.
+    After starting, it looks again: if the row is no longer the server's, the delivery is stopped. One that
+    takes more than 15 s is killed. Those processes end with the coordinator; a new coordinator finds the
+    deliveries that are there and queues the rest.
+- **A start that fails** (the database, a member removed, a network suspended, a process that dies) releases the
+  row, so another server may try; this one claims it again after 1, 2, 4 ... 32 rounds. A row is held only while
+  it is delivered or waiting for its turn. A subscribe answered as done ends that wait. The release names each
+  row by id and generation, and leaves out a row with a request under way or a delivery, so a round never
+  releases one subscribed after it read it (SPRINT-112). The orderly stop releases every row of the server.
+- **An expired subscription is never started:** it is left out of the queue, the start checks again when it
+  reads the row, and a round removes it, only if it is still expired.
+- **Guarded writes.** A delivery only updates or deletes the row while `owner` and `generation` are those it
+  started with; it never inserts. Only a real `events/subscribe` inserts, and on a row that is already there
+  it keeps the saved cursor.
+- **Ownership before posting.** When a delivery reads events, the server asks the database whether it still
+  holds the row before handing them to the library. If not, or if the database does not answer, the read
+  gives nothing and the cursor stays. A read that finds nothing asks nothing more.
+- **Subscribe or refresh on a server that does not deliver.** Before the library handles the request, the
+  router takes the row (whoever holds it) and starts its delivery here with the saved cursor and the old
+  secret. The library then finds a local process and refreshes it as on one server: new secret and expiry,
+  five minutes of grace for the old secret, no new challenge, and the saved cursor in the answer. The answer is
+  given only when the row holds the secret and the expiry asked for; otherwise it is done again (twice at
+  most) and then refused with an error the client may retry. The row moves before the library checks the secret
+  and `ttlMs` (only its private functions know the rules): a request refused for those moves the subscription
+  to this server and changes nothing else. A request for an unknown event, wrong arguments or a claim the
+  caller cannot see moves nothing.
+- **Unsubscribe on any server** deletes the row (of that principal and network). The owner reads nothing from
+  then on and stops the delivery in its next round.
+- **Orderly stop.** All deliveries hand off at the same time, within 7 s in all; those that have not finished
+  are stopped, and the rows are released, inside the 10 s the supervisor gives.
+
+### Numbers
+
+| | |
+|---|---|
+| Lease | 30 s |
+| Renewal and claim round | 10 s |
+| A server that has not renewed stops all its deliveries | 25 s after the start of its last renewal (5 s before the lease ends), however long the starts take |
+| Takeover after a death | the rows are claimed within 40 s (lease and one round), then started in turn |
+| Takeover after an orderly stop | claimed within 10 s; the stop takes at most 7 s: posts in flight finish and save the cursor |
+| Starts | 4 at a time, 15 s at most each |
+| Change or unsubscribe made on another server | no new event is posted from then on; the old process ends within 10 s |
+
+The times are in `config :tejente_web, TejenteWeb.Mcp.Deliveries` (`lease_ms`, `renew_ms`, `stop_ms`,
+`start_concurrency`, `start_timeout_ms`, `hand_off_ms`); keep `renew_ms` < `stop_ms` < `lease_ms`. The last one
+of many rows starts after about rows x time of one start / 4: 500 rows at 50 ms each, some 6 s.
+
+The 40 s are the sum of two things the tests check apart: a lease never ends later than `lease_ms` after its
+renewal, by the clock of the database, and a row whose lease ended is claimed in the next round. The seconds
+measured on a machine depend on it, so no test asserts them.
+
+**Repeated events** (same `eventId`): delivery is at least once, and nothing is lost, because a takeover
+starts from the saved cursor, which only passes an event once it and all before it were answered or given up.
+After a death or a takeover, what is after the cursor is posted again: with an endpoint that answers, the
+posts in flight; with one that fails, everything published since the first unanswered event. After an orderly
+stop, nothing is repeated unless a post took more than the time of the hand off.
+
+Events a server had already read may still be retried by it for up to 10 s after an unsubscribe or a new
+secret made elsewhere (25 s when it has lost the database).
+
+**A refresh on a server that does not deliver moves the subscription there.** Posts in flight are repeated, the
+count of failures towards suspension starts again, and a second move within 5 minutes of a change of secret
+loses the grace of the old one.
+
+**Idle cost per server:** 6 rounds a minute, each one `SELECT` plus one `UPDATE` per network it holds rows in
+(each in its own short transaction); one claim `UPDATE` per network with rows to take. A start reads the row,
+its lease and the configuration of the network, and looks at the lease once more. No query per delivery
+while there are no events, and one primary key `SELECT` per read that finds some (ADR-124 adds the check of the
+key before every read). A row that cannot start
+costs one claim, one attempt and one release each time it is tried.
+
+**Pool** (ADR-075): the round uses one connection of the knowledge pool and each start under way one at a time,
+so at most 5 of its share (15 of the default budget of 30), and at most 4 of the networks pool while the
+configurations are read. A pool smaller than that only makes them wait. No external call inside a
+transaction.
+
+### During a rolling update
+
+The migration only adds nullable columns, and the previous release keeps working on them: it names its columns,
+and its writes leave the new ones as they are. While both run, the old server delivers every subscription it
+restored, so events may be posted twice, as before. Its cursor writes and its `events/subscribe` do not move the
+lease: a secret or expiry changed there may be written over by the new owner, or go unnoticed by it, until the
+client refreshes on a new server. An unsubscribe made on a new server may be undone by an old one saving its
+cursor, which inserts the row again. **That row stays after the update ends**, is taken by a new server and is
+delivered, for ever when it has no expiry: whoever unsubscribed during the update must unsubscribe again once it
+has ended. The rest ends when the last old server stops.
+
+### Rejected
+
+- Connecting the nodes: the library deletes the row of a delivery taken elsewhere, and it needs distribution
+  between servers that today share only the database.
+- A lease checked only by the periodic round: a change made elsewhere would be ignored for up to 10 s.
+- Starting inside the round (the first version of this decision): with enough rows a round outlasted the
+  deadline, which stopped everything it had started, every time.
+- Keeping the row of a delivery that cannot start: a failure of this server alone would keep the others away.
+- Telling the owner with `LISTEN/NOTIFY`: a second channel to keep alive for what the check before posting
+  and the next round already do.
+- Stopping a delivery by raising in the store: several restarts in a row would end every delivery.
+
+### Consequences
+
+- The server that runs first takes every free subscription: they are not spread between servers.
+- A member removed or a network suspended or reactivated: the subscription starts again by itself from the saved
+  cursor, within 32 rounds, and posts the events of the time without access, filtered by the permissions of
+  now.
+- A subscription suspended for failures starts active on the server that takes it over, and the grace of an
+  old secret does not survive a takeover (nor did it a restart).
+- After a crash, a single server waits for its own old lease (at most 40 s) before delivering again; a refresh
+  of the client brings it at once.
+- The router depends on how the library derives the id of a subscription, and the process on the names of its
+  delivery processes; both are checked by the tests with two servers when `phantom_mcp` is updated.
+
+## ADR-113: The instance account names only the first administrator of a network
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-105; amends ADR-032)
+- **Context:** ADR-032 kept the instance account out of the networks and SPRINT-100 made it impossible for one
+  account to be both. It still reached a network by other doors: it reset any member's password and received the new
+  one, created accounts with a password it saw, added members and administrators to any network and was always shown
+  invitation links.
+
+### Decision
+
+- Of the people of a network, whoever is not its admin by membership may only invite the first administrator
+  (permission `networks.membership.invite_first_admin`, which replaces `networks.membership.add`). The limit is in
+  the use cases, not in the role: the platform role `admin` holds every permission and is limited the same way.
+- "First" is asked inside the transaction under an advisory lock of the network, reading invitations before
+  memberships, so two at once make one and an acceptance in between is seen as one or the other.
+- `accounts.user.reset_password_any` is removed. A lost password is recovered by mail; a custom key that still
+  carries the old name grants nothing, and an unknown permission does not stop the start.
+- With mail configured the instance never sees an invitation link, also when sending fails.
+- The screens of the instance about members, new accounts and resets are removed.
+
+### Consequences
+
+- The instance starts without mail, but then whoever sees the link of the first administrator could join with it.
+- A person in two networks, or an administrator who lost their password, recovers it only by mail; without mail,
+  it has to be configured first.
+- A network whose only administrator also loses their mailbox is not recovered from the app: two administrators
+  are recommended.
+- Whoever controls the server or the database can always do more than the app.
+- Existing members, administrators and open invitations are not changed. No migration.
+
+## ADR-114: The onboarding confirms the administrator's e-mail and sends a test mail
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-106)
+- **Context:** passwords of a network's people are recovered by mail (ADR-113). "Me, with another account" created
+  the account at once, so a mistyped e-mail, or mail that did not work, went unnoticed until the password was lost.
+  The system check only read whether mail was configured.
+
+### Decision
+
+- With mail configured, "Me" confirms the e-mail with a six-digit code before anything is created. The e-mail is
+  asked alone first, so no password is kept between requests. The server decides from its configuration whether a
+  code is needed. Without mail "Me" works as before and says the e-mail is not confirmed.
+- The codes have their own table (`accounts.email_codes`): `login_codes` needs an account to be verified, and a code
+  asked for one thing must not serve for the other. Same duration, attempts and limits as the sign-in code. The
+  limits count the codes made; a refused request is told so, since whoever asks is the instance account.
+- The system check sends a real mail to the account that runs it, once per start of the server while it goes well.
+  A failure warns and does not block, as missing mail.
+
+### Consequences
+
+- With mail configured but failing, "Me" cannot go on until the mail is corrected or its configuration removed and
+  the server restarted; nothing is lost (ON13).
+- Accepted by the provider is not received: no text promises it arrived.
+- One new table, expand only; going back leaves it unused.
+
+## ADR-115: The instance sends its mail over SMTP, besides Resend, always encrypted
+
+- **Date:** 2026-12-23
+- **Status:** Accepted (SPRINT-107)
+- **Context:** an installation could only send mail through Resend. Whoever installs Tejente may have, and be bound
+  to, their own mail server.
+
+### Decision
+
+- A second adapter, `TejenteWeb.Mail.Smtp`, configured on the server as Resend is. It takes all its settings from
+  the configuration it receives, so that a network's own mail can use it later (SPRINT-109).
+- The connection is always encrypted and the certificate verified. There is no setting to turn either off.
+- Library: `mua` 0.2.6 (MIT, no processes, verifies certificates by default), used through its low-level commands:
+  its `easy_send` uses STARTTLS only when offered and would send the password in clear. It does not build the
+  message, so `Mail.Smtp.Message` does (base64 parts, RFC 2047 words for what is not short ASCII).
+- One provider only: any `TEJENTE_SMTP_*` variable chooses SMTP, and then `TEJENTE_SMTP_HOST` is required. With
+  `RESEND_API_KEY` as well, the release does not start. A half-written configuration stops the start instead of
+  leaving the instance silently without mail.
+- One attempt, 15 seconds in all, in a process of its own that is killed at the limit. No queue, no retries.
+- The log says which of six reasons failed, and nothing the server said; `:ssl`'s own alerts are silenced for this
+  connection.
+
+### Consequences
+
+- Turning SMTP off means clearing every `TEJENTE_SMTP_*` variable that is set, not only the server; the page of the
+  e-mail code and the `tejente` command say which.
+- Addresses with characters outside ASCII are refused (they need SMTPUTF8).
+- A server without encryption or with a certificate signed by itself cannot be used; neither can one that only takes
+  OAuth.
+- Accepted by the server is not received.
+
+## ADR-116: The instance account has a grid menu, and sees its mail without being able to change it
+
+**Status:** accepted, SPRINT-108.
+
+**Context.** The instance account landed on the list of networks and had no way to know whether its mail worked.
+Whoever can change the mail of the instance could point it to a server of their own, ask for the recovery of a
+network administrator's password, read the link and enter the network, which ADR-113 closes.
+
+**Decision.** `/admin` is a grid menu of the platform accounts, each tile under its own permission, and is where
+the instance account lands. `/admin/settings/email` shows the mail, tests it and gives the commands of the
+server; it changes nothing. A new permission, `ops.mail.read`, goes to `instance_admin` (and so to `admin`); as
+every `ops.*`, no full API key carries it. A test goes only to the address of the account, at most 5 per account
+and hour, counted in memory: a restart forgets, and each server counts its own.
+
+**Consequences.** The mail is still changed with `tejente config set`. The reason of a failed delivery reaches the
+screen as one of the closed list of ML3, never the text of the provider.
+
+## ADR-117: The menu of the instance says its state and what needs attention, and runs the system check again
+
+**Status:** accepted, SPRINT-111.
+
+**Context.** The menu of ADR-116 led to the sections but said nothing of them, and the system check existed only
+during the onboarding.
+
+**Decision.** `/admin` reads, when it opens, one aggregate per source: the networks with their status and whether
+some member is their administrator (`SummarizeNetworks`, `networks.network.list`, two queries in all), the AI
+cost report with the states it already computes, the dead deliveries of each outbox and whether mail is
+configured. Each only under the permission of its tile. `/admin/system` shows the check of the onboarding, for
+who may create networks. Its last result is kept in memory per sign-in, for the tile; the menu never runs it.
+
+**Consequences.** No migration. The read across networks names no person and reads no content. A restart, or
+another sign-in, shows «Run the check» again; with several servers each keeps its own. A test mail is part of the
+check, as in the onboarding (ON39: one per start while it goes well).
+
+## ADR-118: A network may send its messages through its own mail
+
+**Status:** accepted, SPRINT-109.
+
+**Context.** One configuration sent the mail of every network. A network wants its messages to come from its own
+sender, and whoever writes a server name on a web page must not reach the network of whoever hosts Tejente, nor
+get a stored password sent elsewhere.
+
+**Decision.** `networks` keeps at most one mail per network, its secret encrypted with AES-256-GCM (key derived
+from `SECRET_KEY_BASE`, the network as additional data) behind a port, apart from the encryption of `knowledge`,
+which `networks` cannot depend on. Only an administrator by membership changes it, on the web: an agent key is
+refused, so the key never goes through the chat of an agent. It is saved only after a test with exactly what is
+stored, and the stored secret is kept only while provider, server, port and user stay. The web refuses ports other
+than 465, 587 and 2525 and servers that are not on the public internet, resolves the name once and connects to the
+checked address verifying the certificate for the name (`TEJENTE_MAIL_ALLOW_PRIVATE` lifts it). A message of a
+network goes by its mail, else once by the one of the instance, and the failure is shown to the administrator. The
+instance account does not see whether a network has its own.
+
+**Consequences.** One new table; going back leaves it unused. Changing `SECRET_KEY_BASE` makes the stored secrets
+unreadable: they are asked again. Whoever runs the mail server of a network reads what goes through it, links of
+invitations included. A server that accepts a message and then cuts the connection may give a repeated mail when
+the other way is tried. With several servers each counts its own tests. Only one of the checked addresses is used
+(an IPv4 one when there is): if it does not answer, the others of the name are not tried. What a server may send is
+bounded: a line by its size, and all of it by the memory of the process that talks to it.
+
+**Amended by SPRINT-110.** An account is one for all its networks, and whoever runs the mail server of a network
+reads what goes through it. So what lets a person in (recovery link, sign-in code, PIN to connect an agent,
+password notice) goes by the mail of a network only when the person belongs to no other network, suspended ones
+counted, and is no platform account; anybody else only by the mail of the instance, also when it is missing or
+fails. One module of the web decides (`Mail.AccountMail`), when the message is sent and outside the request.
+Recovery and code exist while the instance or an active network has mail, and their answer never tells whether an
+account exists, which networks it has or which mail was used. A documented limit: whoever runs the mail server of
+a network can enter the accounts that belong only to it. The mail of a suspended network carries none of these
+messages. A link already delivered stays valid for its hour even if the person joins a second network afterwards.
+A send under way when the server stops has 40 seconds (one send and its fallback), so the shipped compose gives
+the application `stop_grace_period: 45s`; Docker would kill it after 10.
+
+## ADR-119: A deleted network accepts no write, and its delete waits for those under way
+
+- **Date:** 2026-12-24
+- **Status:** Accepted by the sprint SPRINT-113
+- **Context:** A write looked at the status of its network once, at its start. When the delete arrived after
+  that, the write answered `published` or `queued` and its rows stayed in the database of a network that no
+  longer existed (reproduced for `propose`, `ingest` and a saved rejection). TN12 had closed it for the files.
+
+### Decision
+
+- **One lock per network**, `pg_advisory_xact_lock` on `network:<id>`. Every unit of work takes it shared when it
+  begins, before any other lock, so writers do not wait for each other; then, **in a later statement**, it
+  reads the status and fails with `not_found` when it is `deleted`. One statement would not do: it keeps the
+  picture it started with and would miss the delete it waited for.
+- **An insert outside a unit of work** does the same in its own transaction. Updates and deletes do not need it:
+  one that crosses the purge waits for the row, or finds none.
+- **Recording `deleted`** takes the lock exclusive in a transaction of its own, which ends before the purge.
+  From then on no write is open and none begins, so the purge needs no lock. Whoever takes it exclusive holds no other lock.
+  `RecordNetworkStatus` never takes a network out of `deleted` (TN5).
+- **What removes** goes through `EctoUnitOfWork.whatever_status/3`: the purge of the rows, and of the files and
+  parts on S3 (ADR-105). So does the copy of a disk vault, which looks at the status itself under the lock of
+  the parts. Who writes a part of an upload is refused like any other write, as an upload that is over.
+- **Consumers** (`MemberRemoved`, `AreasChanged`) take a deleted network as done. One that crosses the delete
+  fails once, and its redelivery finds the status.
+- **What older writes left** is removed at the start of the server, for the networks whose status is `deleted`
+  here and in the `networks` context, and only when something is left. Doing it at every start also covers a rolling deploy, where the release
+  before this one does not take the lock.
+
+### Alternatives
+
+- Removing the rows from time to time: they stay until then, and the false `published` remains.
+- Looking at the status again without a lock: it misses a transaction that is open.
+- `FOR SHARE` on the row of the status: a network with no row would not be protected, and every write would
+  write that row's header.
+
+### Consequences
+
+- No statement more per unit of work: the lock goes with the one that sets the network, and the status with the
+  one that asks for the keys of the areas. An empty one took 2.35 ms before and 2.39 after.
+- The delete waits for the longest transaction open in the network, and new writes of it wait meanwhile. No
+  external call runs inside a unit of work, so it is short.
+- A read that saves something (the usage of a search) answers `not_found` when the network is deleted meanwhile.
+
+## ADR-120: A network may pay its AI with its own OpenRouter key, and the instance may demand it
+
+- **Date:** 2026-12-24
+- **Status:** Accepted, SPRINT-114 and SPRINT-115
+- **Context:** One key paid the AI of every network. A network wants to manage its own spend, and whoever runs an
+  instance wants some networks to bring their own key.
+
+### Decision
+
+- **`networks` keeps the key**, as it does with the mail of a network (ADR-118): encrypted with a key derived from
+  `SECRET_KEY_BASE`, changed only on the web by an administrator by membership, and saved only after a test with the
+  configured models. `knowledge` gets it through a function of its configuration, once per call.
+- **No fallback to the key of the instance**, unlike the mail: the instance would pay without knowing. The call
+  fails, whoever made it reads why, and the administrators see a notice until a call works.
+- **The instance may demand it.** The demand is a column of the network, not of the key, so it exists before there
+  is one. Demanded and missing, the calls stop before leaving: nothing is sent, paid or metered. Everything that
+  needs no AI keeps working.
+- **What marks a key as failing** is a 401, 402 or 403, or not being able to read it. OpenRouter also answers 403 to
+  a text it moderates, with `error.metadata.reasons`: that is not the key.
+- **Each call records who paid it** (`key_source`). The budget (ADR-048) warns only about what the instance pays,
+  and the total of the instance leaves out what the networks pay, shown next to it. The instance sees that spend,
+  never the key, its last characters or its failures.
+
+### Alternatives
+
+- Falling back and warning: the warning arrives after the spend.
+- Keeping the key in `knowledge`: the settings of a network and who administers it are in `networks`.
+- Suspending a network with no key: it would also stop reading and writing what needs no AI.
+
+### Consequences
+
+- With the key failing, searching stops in that network until it is fixed or removed.
+- One more read of the database per AI call, outside the transactions of the use cases.
+- Changing `SECRET_KEY_BASE` makes the stored keys unreadable: they are asked again.
+- The migrations only add. Going back to the version before this one makes **every network use the key of the
+  instance again**, also those that must bring their own, and its calls are recorded as paid by the instance.
+
+## ADR-121: An instance may open registration, and each stranger gets a network of their own
+
+- **Date:** 2026-12-24
+- **Status:** Accepted, SPRINT-116 to SPRINT-118 (amends AUTH11, TN6 and ADR-032)
+- **Context:** Trying Tejente needed somebody of an instance to create a network and invite. A public demo needs a
+  stranger to do it alone, without costing the instance its AI nor its good name as a sender of mail.
+
+### Decision
+
+- **Closed by default, opened by the instance account**, and only with mail and legal texts. Both are asked again
+  each time, so losing one closes it without anybody doing anything.
+- **A use case of its own**, `OpenNetwork`, not `CreateNetwork` with fewer checks: being open is what allows it, not
+  a permission, so nobody gains `networks.network.create`. The birth of a network is shared code.
+- **The key goes first and is tested outside the transaction**; the rest is stored at once, under the lock of the
+  account (AUTH21) and then one for the whole registration, which is also taken to change it. That order makes the
+  maximum and the one per person hold with requests at once.
+- **The network keeps where it came from.** Every limit of this kind applies only to `open`, so the networks of the
+  instance are never touched by them.
+- **The invitations of a day are counted in the admin log**, which already has them, under the lock of the network.
+  They count also with a mail of its own, since a failure of that one sends by the instance's.
+- **Nothing says whether an e-mail has an account**: the page, the status and the refusals are the same, the mail
+  tells its owner, and it leaves in a task so that the time of the answer is the same too.
+- **The legal texts are files** beside the compose file: they belong to whoever runs the instance and an update
+  must not touch them. *(Replaced by ADR-122.)*
+- **Files are counted in a ledger of `knowledge`** (SPRINT-117), above the vault and not in it: the disk has no record
+  of sizes, and one count for both vaults cannot differ. The bytes are noted in a short transaction under a lock of
+  the network *before* the file is written, outside any call to the vault, so two at once see each other; a write
+  that fails takes its note back, and one left by a server that died is settled by the next file after an hour.
+  Only networks with a limit have notes, and they have had it since they were born, so nothing is ever recounted.
+- **The refusal says the limit, not what is used** (SPRINT-117): that number, asked again and again, would tell a
+  member the size of files they cannot see (ADR-071). The administrators have it in the settings.
+- **The end of a network is a date of its own, not a sum** (SPRINT-118): what a person was told when they signed up
+  does not change with the setting. It lives in its own table, so a network with none has no row and no process
+  can delete it.
+- **Nothing is deleted without having said it.** The rule is in the aggregate: the date is only the earliest day, and
+  what allows the deletion is a last notice that went out a day ago. With the mail broken nothing is deleted. The
+  notice is sent outside any transaction and noted after it, only for the date it told.
+- **The account goes by an event**, not by a call: `networks` says that a network ended and who had created it, and
+  `accounts` decides under the lock of the account (AUTH21) whether something else needs it. The outbox tries again.
+- **`networks` runs its own ticker**, as for the roles that end (SPRINT-030); both share the sweep that one server
+  does at a time (`LockedSweep`).
+
+### Alternatives
+
+- A shared network to try: strangers would read each other.
+- The instance paying the AI of whoever tries: its cost has no limit.
+- A CAPTCHA: a third party in the sign-in page, for what the code, the key and the maximum already stop.
+- Creating the network before the key: networks that never work would fill the maximum.
+
+### Consequences
+
+- A person with several e-mails gets several networks; the maximum of the instance is what stops it.
+- The address of a deleted network stays reserved, so strangers use up names.
+- The previous version ignores the table and the columns: registration is closed and the networks stay. A file it
+  stores in a network with a limit is not counted.
+- An account keeps its data in the backups until they rotate, and so does a network. The README says it.
+- A server that dies between sending a notice and noting it sends that one again.
+- The other people of a network that ends keep their accounts, with no network.
+- The parts of an upload that is abandoned, also when its document is retired, keep their room until its link ends.
+- A member can still tell that something fills the network, because a file that should fit is refused.
+
+## ADR-122: The legal texts are published on the web and every version is kept
+
+- **Date:** 2026-12-25
+- **Status:** Accepted, SPRINT-120 (amends ADR-121); completed by SPRINT-121
+- **Context:** A new instance had no terms nor privacy policy until somebody wrote two files on the server, and no
+  trace of what they said before.
+
+### Decision
+
+- **Two layers**: the licence of the author (`LICENSE`) and the conditions of each instance, which are its own.
+- **In `accounts`**, a module of its own: they are what a person accepts to have an account.
+- **One publication is everything**: operator, both texts in both languages and one number. They are only added.
+- **The number is the key of the table**, so two publications from the same one cannot both be written, with no lock.
+- **A default text ships with the release**, in English. It promises things in the name of whoever runs the server,
+  so it is shown saying so and does not open registration: somebody has to publish.
+- **`{{operator}}` and `{{contact}}` are replaced after the Markdown is read**, so neither can add markup or a link.
+- **No files, no draft, no API.** `TEJENTE_LEGAL_DIR` and its volume are removed; no release had them.
+- **An acceptance is a row, only added** (SPRINT-121): number, hash, language and date, deleted with the account.
+  The hash says which default text it was, which has no number. One per publication; the first date stays.
+- **The account and its acceptance are one transaction**: `Users` asks through a port that `LegalTexts` implements.
+- **What is accepted is what was shown**: a form carries the number, the language and the hash, the notice the number
+  and the language. The server works the texts out again and stores only its own values, if they are the same.
+- **A notice, not a wall**: who has not accepted goes on working. Every publication asks again, a correction included.
+- **The instance sees totals only**, never who.
+
+### Alternatives
+
+- Keeping the files as an override: two places to look at, and no history.
+- Events in the outbox: the table of publications already is the record.
+- Blocking until accepted, a grace period, telling it by e-mail, or marking a change as minor: not now.
+
+### Consequences
+
+- The texts are in the database, so the backup has them.
+- A server deployed from `dev` with files has to publish them on the web; until then registration behaves as closed.
+- The default text is not legal advice.
+- One more read for each page of a signed-in person: the number to accept, never the texts.
+- The previous version ignores the new table; accounts it creates get the notice later.
+
+## ADR-123: `phantom_mcp` 0.10.0-rc.1 from Hex, and `GET` on the MCP stays 405
+
+- **Date:** 2026-12-25
+- **Status:** Accepted (SPRINT-122)
+- **Context:** The server ran `phantom_mcp` from a git commit (ref `1de2b8c`), the only git dependency, because
+  the Events extension was not in 0.9.0. The extension is now published (SEP-3415) and 0.10.0-rc.1 is on Hex
+  with it.
+
+### Decision
+
+- **The version from Hex, exact** (`== 0.10.0-rc.1`), with no fork. A release candidate, because no final 0.10
+  has Events, and exact, because a release candidate may break its API. Moving to another version is a change
+  somebody makes, with the tests of two servers (ADR-112) and of the split validation (ADR-049).
+- **`GET` stays 405** (AUTH8, MC32). This version opens an SSE stream on every `GET`, where it used to answer 405
+  without a `pubsub`, and the router cannot turn that off. We send nothing on such a stream and it would hold a
+  connection per client, so `TejenteWeb.McpPlug` answers it, after the host and origin checks and
+  `TejenteWeb.Mcp.Router.connect/2`.
+
+### Consequences
+
+- The release image is built without `git`.
+- What else the version changes is left as it comes: a legacy batch from `2025-06-18` or `2025-11-25` gets 400,
+  `events` announces `listChanged: true` (our event types do not change at run time) and `subscriptions/listen`
+  works without a `pubsub`.
+- With `hasMore` true the library reads the next page at once. A stream does so (MC34). A webhook delivery is
+  never told that more wait (`TejenteWeb.Mcp.Events`): the library does not wait for the posts under way nor
+  bound them, so a backlog would be posted all at once. It reads one page at each read interval, as before.
+- The library still differs from the extension in two places, listed with the comparison in SPRINT-122:
+  `events/unsubscribe` of an unknown subscription answers an empty result, and `maxAgeMs` on `events/subscribe`
+  does not keep older events from being posted.
+
+## ADR-124: A webhook ends with the key that subscribed it, checked before each read
+
+- **Date:** 2026-12-25
+- **Status:** Accepted by the sprint SPRINT-123; it touches security and ADR-112, so a person reviews it in its
+  pull request
+- **Context:** A webhook subscription kept its network and member, not the key that made it, and a delivery
+  rebuilds its session without an actor. After a key was revoked its webhooks went on while the person was a
+  member who saw the area: up to 7 days without a refresh, or for ever with no expiry. What goes out is the type,
+  the area, the id and a summary of both, never content. The Events extension (SEP-3415) asks to check again
+  and to end with `terminated`.
+
+### Decision
+
+- **The row says which key.** `knowledge.event_subscriptions` gets `key_id` (of the API key or OAuth
+  connection) and `user_id`, both nullable. Ids only: no token, secret or hash. `events/subscribe` writes them,
+  also on a refresh: the last key that subscribed or refreshed is the one that counts. A delivery never writes
+  them.
+- **Checked when delivering, not when revoking**, so the contexts stay apart and expiry and permissions are
+  covered too. Before each read a delivery reads the ids of its row, so a refresh made on any server counts at
+  once, and asks `TejenteWeb.Listen.standing_key/3` for the key as it is now. A key that no longer stands, or
+  without the permission of the event, ends the subscription: the row goes and one signed `terminated` is posted.
+- **Only a clear answer ends it.** A database that does not answer, a timeout or an exception reads nothing and
+  keeps the cursor and the row (as MC29). Posts of events read before go on being retried.
+- **A refresh is not lost to the end of the old key.** The router writes the new key on the row *before* the
+  library applies the refresh, and puts the old one back if the library refuses it. The delivery removes the row
+  in one statement, only while it holds it and only if nothing has written it since the key was read (its
+  `xmin`); only then does it answer the library with a refusal, which posts `terminated`. Otherwise it reads
+  nothing and judges again at the next poll. What the library deletes after that is ignored, as a subscription
+  made again has the same id.
+- **An OAuth connection stands while it is not revoked and its client has a live token** of that person for that
+  network: an access token or a refresh token (30 days) neither revoked nor expired. The
+  connection has no expiry of its own, so this is how it expires, and how a token the agent hands back ends
+  its webhooks. A new consent of the same client adds a connection and does not revoke the one before, which
+  `Listen.key/3` then refuses for its listen token: a webhook goes on, with what that client may do now.
+  Boruta writes the new token of a refresh before it revokes the old refresh token, so a rotation leaves no gap.
+  The check does not mark the connection as used.
+- **With OAuth off for the network** (`Pilot.enabled?/1`, which refuses its tokens) the webhooks of its
+  connections are read nothing and keep their row and cursor, and go on when it is on again if a token is still
+  live by then: the agent is cut off, and it is a setting of the instance that can be turned back. A connection
+  revoked meanwhile is ended.
+  API keys are not affected.
+- **Old rows** have no key and are delivered as before until their client refreshes them: nothing says which key
+  made them.
+
+### Consequences
+
+- Each poll of a webhook (5 s) now costs a read of its row and of the key and its owner (an OAuth connection:
+  a few more), also while there are no events.
+- Two agents of one person that ask for the same address, event and arguments share one subscription, as the
+  library derives its id from the person: it follows the last that refreshed.
+- Posts of events read before the revocation may still be retried until the next read ends the subscription.
+- A subscription suspended for failures reads nothing, so its row stays until a refresh (which brings its own
+  key), its expiry or a takeover; nothing is posted meanwhile.
+- A refresh that reaches the server after the old key was already judged and removed is answered with an error
+  the client may retry, or makes the subscription anew from now.
+- A refused refresh puts the previous key back only if nothing has written the row since. When something else
+  did (another refresh, a renewal of the lease), the row keeps the key of the refused request, which had passed
+  authorization; two refused refreshes at once may leave the key of the first. Neither keeps a webhook alive
+  for a key that no longer stands.
+- `/oauth/revoke` answers `unsupported_grant_type` to the clients registered today, which are not given the
+  `revoke` grant: until that changes an agent cannot hand back its token, and the person revokes it.
+  *(SPRINT-127, OA10: they are given it now.)*
+- **During a rolling update** an old server that refreshes a row does not write the key: the row keeps the one
+  it had until the next refresh on a new server. An old server delivering a row does not check it.
+- Streams open when the key is revoked are not ended (they keep the actor of their request) and go on sending
+  until they close. That is left for a change of its own. *(SPRINT-128, ADR-126: they are ended now.)*
+- To go back, revert the code; the columns may stay.
+
+## ADR-125: People follow a workflow by e-mail, from a queue written with the event
+
+- **Date:** 2026-12-26
+- **Status:** Accepted by the sprint SPRINT-125; it sends data by e-mail, so a person reviews it in its pull request
+- **Context:** `subscribe` follows knowledge and the MCP event `knowledge.workflow` (SPRINT-124) is for agents. A
+  person who wants to know how a case goes had to ask an agent.
+
+### Decision
+
+- **A subscription of its own** (`knowledge.workflow_follows`): one by person and workflow, events with optional
+  phases, no end date. It needs `knowledge.workflow.read`, `knowledge.work.read` and `knowledge.claim.subscribe`;
+  no new permission.
+- **A queue written in the transaction of the event** (`knowledge.workflow_mail`), with the values of that moment,
+  unique by subscription and event. Nothing is sent there. The write runs in a savepoint: an error loses that mail
+  and is logged by its kind and the ids of the event and the network, and the case still moves. With no
+  subscription in the area that is three statements by case, work and workflow event (`SAVEPOINT`, the read,
+  `RELEASE`): the read needs the savepoint too, as a failed statement would otherwise end the transaction.
+- **A scheduler process sends**, outside any transaction: it reads the network configuration again, checks
+  membership and access of each person, groups what waits into one mail, marks each on its own, retries and drops
+  after 48 hours. Sent rows are kept 48 hours, which is what keeps an event from being queued twice.
+- **What the mail says is an exception to ADR-026**, which keeps content out of notifications: names of the
+  workflow and the case, titles of works, who has it, who did it and the reason go in the e-mail of a person who
+  asked and who sees the area. Descriptions of works and the content of claims and documents never do.
+- **A person's own changes are told too**, since an agent acting with their key is how most changes are made.
+- **Losing access ends the subscription for good**: getting it back does not bring it back.
+- **Seeing the area is not seeing the workflow** (WF5): one that never had an approved version is told, listed
+  and named only to who may see it now. The subscription is kept, as the version may be approved later.
+
+### Consequences
+
+- Mail that left cannot be called back: a person who later loses access keeps what they received.
+- With several servers the scheduler runs on one at a time (advisory lock); a server that dies between sending and
+  marking sends that mail again.
+- A subscription to a workflow whose first version is rejected stays until the person ends it or loses access.
+- A workflow has no web page, so only what is of a case carries a link.
+- To go back, revert the code; the tables may stay.
+
+### Amendment (SPRINT-126): own templates, hourly limit, summary and leaving from the mail
+
+- **Templates live in the subscription**, as two optional keys of an entry of `events`, and are read when
+  sending. An earlier release reads such a subscription and ignores them. Fields are checked against the same
+  closed table that names the events.
+- **The limit counts mails that went out**, in `knowledge.workflow_mail_log` (one row by mail, kept 48 hours),
+  not the rows of the queue: they go away with a subscription. Above 30 an hour one grouped mail is sent and
+  then the rest waits; that mail takes at most 100 events, as any grouped one, and says so.
+- **What waits goes out least recently tried first**: never tried, then by last try, then by age. Who waits for
+  the hour is left out of the recipients of the run instead of being marked as tried.
+- **Below the limit a mail takes what was never tried or what failed together**, so what keeps failing is not
+  joined by later events. **The mail above the limit takes all that waits**, up to 100: when it fails, only what
+  it tried first is marked, so the groups that failed before stay apart. Having no mail or no address is not a
+  try: 50 or more members of a network with something waiting and no address would hold back the others until it is
+  dropped, which cannot happen while every account has an e-mail.
+- **What is still held back:** in the run in which a mail fails, whatever else that person had waiting, until
+  the next run. A row that had already failed apart and fails again in the mail above the limit delays the
+  others at most until the hour has passed. Events that were in the same mail when it first failed stay together
+  for as long as it keeps failing (one with own text goes alone below the limit): a row that never failed and
+  goes bad inside the mail above the limit is in that case, with all that was first tried there. Those are
+  dropped 48 hours after they were queued, as is a backlog larger than 30 mails and one grouped mail of 100
+  events an hour, and what waits while no mail can be delivered. A mail server that says no and one that is
+  down look the same: after an outage, what was tried goes in the mails it was tried in, one after another,
+  until the limit puts what is left in one.
+- **The link of the mail is a signed token** with its own salt that names the network and the subscription, with
+  no end of its own: it stops working because the subscription is gone. Whoever gets a forwarded mail can end
+  that subscription, and nothing else. Changing `SECRET_KEY_BASE` breaks the links already sent.
+- **The `GET` is empty** and the token travels after `#`, because mail scanners open links.
+- **To go back**, revert the code; the new table may stay. The earlier release does not purge it when a
+  network is deleted.
+
+## ADR-126: What is open goes by the access and the key as they are now
+
+- **Date:** 2026-12-26
+- **Status:** Accepted by the sprint SPRINT-128; it touches security, so a person reviews it in its pull request
+- **Context:** A stream or webhook checked and read with the configuration built when it was opened (all the
+  events but `knowledge.workflow`), so a member who lost an area or a role, or was removed, kept being told of
+  what happened there. A stream also kept the actor of its request, so it outlived its key. What goes out is
+  the type, the area, ids and a summary of both, never content.
+
+### Decision
+
+- **The configuration as it is now** for the eight events, on streams and webhooks: `authorize/3` and the read
+  take it from `ConfigCache`, never from what was built at opening.
+- **Kept for 5 s per network and server** (`:events_config_ms`): a load is 12 queries, about 2.5 ms, and each
+  delivery reads every 5 s. It keeps only what `Composition.load_config/1` answers, never the deps of a member
+  or a key. The age counts from before the load, with monotonic time; a failed load is not kept; an old entry
+  is never used; who needs it loads it; entries nobody uses are removed.
+- **An ending is confirmed.** An entry kept from before a grant (a new member, role or area) is older than what
+  has just been opened with it, and would end it. So before a refusal the configuration is loaded anew
+  (`ConfigCache.reload/1`, also kept), and only that answer ends a delivery.
+- **Never for a request.** A request is told apart by being answered in the process of its session; a stream
+  reads later from another and a webhook delivery carries a lease. What is not surely a request is checked as
+  open.
+- **The key of a stream is not cached:** `TejenteWeb.Listen.standing_key/3` before each read, as for webhooks
+  (ADR-124), with the permissions of the event.
+- **Only a clear answer ends a delivery:** the member is not in the network, the network is not there, the
+  area or claim cannot be seen, the key does not stand. An exception, a timeout or a configuration that is not
+  valid reads nothing and keeps the cursor; a stream also says `notifications/events/error`.
+- **A member who is gone:** a stream does what a new poll would get, so it ends when the member was removed
+  and goes on in a suspended network. A webhook does what its rebuild does: it waits with its row and cursor
+  while the member is not there or the network is not active. Losing the area ends both.
+
+### Consequences
+
+- Lost access is cut within the cache and one read, about 10 s; an ended key within one read, about 5 s.
+  What was read before may still be posted again. Access that is given reaches what is open within 5 s: an
+  event of those seconds may be skipped by a delivery that was not refused, as its cursor moves past it.
+- Each read of a stream now costs the check of its key.
+- The name of a removed member is reserved for ever (MB3), so the webhook of a removed member waits in
+  vain: the screens cannot bring that member back under the same name, and nobody is left who can unsubscribe
+  it. It stays until it expires.
+- No migration. During a rolling update the old servers behave as before. To go back, revert.

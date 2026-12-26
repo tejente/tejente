@@ -197,6 +197,184 @@ defmodule TejenteWeb.Mcp.CustodyTest do
     assert {200, ^bytes, _} = http(:get, download)
   end
 
+  defp installation(values) do
+    previous = Application.get_env(:tejente_knowledge, :overrides)
+    Application.put_env(:tejente_knowledge, :overrides, values)
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:tejente_knowledge, :overrides, previous),
+        else: Application.delete_env(:tejente_knowledge, :overrides)
+    end)
+  end
+
+  defp announce(bytes_size, hash \\ "sha256:" <> String.duplicate("0", 64)) do
+    %{
+      "action" => "deposit",
+      "requestId" => uuid(),
+      "area" => "projects",
+      "name" => "big.bin",
+      "size" => bytes_size,
+      "sha256" => hash
+    }
+  end
+
+  defp refusal(%{error?: true, body: %{"error" => %{"code" => code, "message" => message}}}),
+    do: {code, message}
+
+  test "CU10 CU13 25,000,000 bytes go up by link and come back the same, one more is refused", %{
+    call: call
+  } do
+    bytes = :crypto.strong_rand_bytes(25_000_000)
+
+    assert %{error?: false, body: %{"uploadUrl" => url, "expiresInSeconds" => 1800}} =
+             call.("muse", "custody", announce(byte_size(bytes), sha(bytes)))
+
+    assert {201, body, _} = http(:put, url, bytes)
+    assert %{"documentId" => id, "sha256" => hash} = JSON.decode!(body)
+    assert hash == sha(bytes)
+
+    assert %{body: %{"downloadUrl" => download}} =
+             call.("muse", "custody", %{"action" => "get", "documentId" => id})
+
+    assert {200, got, _} = http(:get, download)
+    assert sha(got) == hash
+
+    assert {"file_too_large", message} =
+             refusal(call.("muse", "custody", announce(25_000_001)))
+
+    assert message =~ "at most 25000000 bytes"
+    assert message =~ "upload link"
+  end
+
+  test "CU13 the answer gives the lifetime of the upload link that is configured", %{call: call} do
+    previous = Application.get_env(:tejente_web, TejenteWeb.SignedLinks)
+    Application.put_env(:tejente_web, TejenteWeb.SignedLinks, upload_seconds: 77)
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:tejente_web, TejenteWeb.SignedLinks, previous),
+        else: Application.delete_env(:tejente_web, TejenteWeb.SignedLinks)
+    end)
+
+    assert %{body: %{"expiresInSeconds" => 77}} = call.("muse", "custody", announce(10))
+  end
+
+  test "CU10 the maximum of the installation is the one of the schema, the use case and the upload route",
+       %{call: call, port: port, network: network, tokens: tokens} do
+    size_of_schema = fn ->
+      %{message: %{"result" => %{"tools" => tools}}} =
+        rpc(port, tokens["muse"], network, "tools/list")
+
+      Enum.find(tools, &(&1["name"] == "custody"))["inputSchema"]["properties"]["size"]["maximum"]
+    end
+
+    assert size_of_schema.() == 25_000_000
+    installation(custody_default_bytes: 40_000_000, custody_max_bytes: 40_000_000)
+    assert size_of_schema.() == 40_000_000
+
+    bytes = :crypto.strong_rand_bytes(30_000)
+
+    assert %{body: %{"uploadUrl" => url}} =
+             call.("muse", "custody", announce(byte_size(bytes), sha(bytes)))
+
+    installation(custody_default_bytes: 1_000, custody_max_bytes: 20_000)
+    assert size_of_schema.() == 20_000
+
+    assert {"file_too_large", message} = refusal(call.("muse", "custody", announce(20_001)))
+    assert message =~ "bytes"
+
+    # a link made before the maximum went down takes no more than the maximum
+    assert {413, body, _} = http(:put, url, bytes)
+    assert %{"error" => %{"code" => "file_too_large", "message" => message}} = JSON.decode!(body)
+    assert message =~ "at most 20000 bytes"
+    assert %{body: %{"documents" => []}} = call.("muse", "custody", %{"action" => "list"})
+  end
+
+  defp base64_deposit(bytes) do
+    %{
+      "action" => "deposit",
+      "requestId" => uuid(),
+      "area" => "projects",
+      "file" => %{
+        "content" => Base.encode64(:binary.copy("a", bytes)),
+        "name" => "a.bin",
+        "mediaType" => "application/octet-stream"
+      }
+    }
+  end
+
+  defp by_link?(message),
+    do: message =~ "name, size and sha256" and message =~ "uploadUrl"
+
+  test "CU10 a base64 file over its limit says how to get an upload link", %{call: call} do
+    # over what a call carries (10 MiB): the check of the tool's input
+    assert {:error, message} =
+             TejenteWeb.Mcp.ToolKit.input(
+               base64_deposit(10 * 1024 * 1024 + 1)
+               |> Map.take(["file"])
+             )
+
+    assert message =~ "10485760 bytes"
+    assert by_link?(message)
+
+    # a file too big for the request that carries it (over 1 MiB)
+    assert %{error?: true, body: %{"message" => message}} =
+             call.("muse", "custody", base64_deposit(900_000))
+
+    assert message =~ "1048576 bytes"
+    assert by_link?(message)
+
+    # over what the area keeps
+    installation(custody_default_bytes: 100, custody_max_bytes: 100)
+    assert {"file_too_large", message} = refusal(call.("muse", "custody", base64_deposit(101)))
+    assert message =~ "at most 100 bytes"
+    assert message =~ "upload link"
+    assert by_link?(message)
+  end
+
+  test "CU10 an MCP body over the limit answers the limit and how to get a link", %{
+    port: port,
+    network: network,
+    tokens: tokens
+  } do
+    headers = %{
+      "authorization" => "Bearer " <> tokens["muse"],
+      "content-type" => "application/json",
+      "accept" => "application/json"
+    }
+
+    for size <- [2_000_000, 16_000_000] do
+      assert %{status: 413, message: %{"jsonrpc" => "2.0", "id" => nil, "error" => error}} =
+               post_raw(port, network, JSON.encode!(String.duplicate("x", size)), headers)
+
+      assert error["message"] =~ "1048576 bytes"
+      assert by_link?(error["message"])
+      assert error["message"] =~ "25000000 bytes"
+    end
+  end
+
+  # without a Content-Length only the parser limit stops a body
+  test "CU10 an MCP body over the parser limit answers the same way", %{
+    port: port,
+    network: network
+  } do
+    chunks = fn
+      0 -> :eof
+      n -> {:ok, String.duplicate("x", 1_000_000), n - 1}
+    end
+
+    url = ~c"http://127.0.0.1:#{port}/n/#{network}/mcp"
+    request = {url, [], ~c"application/json", {:chunkify, chunks, 16}}
+
+    assert {:ok, {{_, 413, _}, _, body}} =
+             :httpc.request(:post, request, [], body_format: :binary)
+
+    assert %{"error" => %{"message" => message}} = JSON.decode!(body)
+    assert message =~ "15000000 bytes"
+    assert by_link?(message)
+  end
+
   test "CU8 the recipient follows what is sent to them, and nobody else sees it", ctx do
     %{call: call, port: port, network: network, tokens: tokens} = ctx
 
@@ -246,6 +424,43 @@ defmodule TejenteWeb.Mcp.CustodyTest do
              call.("muse", "ingest", %{"requestId" => uuid(), "area" => "projects"})
   end
 
+  test "IN23 ingest refuses pre_extracted with extract false or a draft, with no internal error",
+       %{call: call} do
+    line = "Build custody first."
+    claims = [%{"text" => line, "excerpt" => line, "excerptFingerprint" => sha(line)}]
+
+    file = %{
+      "content" => Base.encode64(@plan),
+      "name" => "plan.txt",
+      "mediaType" => "text/plain"
+    }
+
+    for fields <- [%{"extract" => false}, %{"documentState" => "draft"}],
+        source <- [
+          %{"location" => "drive://plan.txt", "file" => file},
+          %{"location" => "drive://plan.txt"}
+        ] do
+      args =
+        Map.merge(
+          %{
+            "requestId" => uuid(),
+            "area" => "projects",
+            "mode" => "pre_extracted",
+            "source" => source,
+            "claims" => claims
+          },
+          fields
+        )
+
+      assert %{error?: false, body: body} = call.("muse", "ingest", args)
+
+      assert %{"status" => "rejected", "violations" => [%{"code" => "pre_extracted_not_kept"}]} =
+               body
+    end
+
+    assert %{body: %{"documents" => []}} = call.("muse", "custody", %{"action" => "list"})
+  end
+
   test "writing needs the write permission and reading the read one", %{call: call} do
     assert %{error?: true, body: %{"error" => %{"message" => message}}} =
              call.("ana", "custody", %{
@@ -281,5 +496,147 @@ defmodule TejenteWeb.Mcp.CustodyTest do
              })
 
     assert %{error?: true} = call.("ana", "custody", %{"action" => "get", "documentId" => id})
+  end
+
+  # CU26..CU29 (ADR-094): a link through the tool
+  defp link(call, who, extra) do
+    call.(
+      who,
+      "custody",
+      Map.merge(
+        %{
+          "action" => "deposit",
+          "requestId" => uuid(),
+          "area" => "projects",
+          "title" => "Roof board",
+          "url" => "https://example.com/board/7"
+        },
+        extra
+      )
+    )
+  end
+
+  test "CU26 CU28 a link shared with ana is pending and unread for her, and get gives the address",
+       %{
+         call: call
+       } do
+    assert %{error?: false, body: %{"documentId" => id, "sha256" => hash}} =
+             link(call, "muse", %{
+               "description" => "Where the roof job is tracked",
+               "shareWith" => ["ana"],
+               "tags" => ["roof"]
+             })
+
+    assert hash == sha("https://example.com/board/7")
+    assert %{body: %{"pendingDocuments" => 1}} = call.("ana", "whoami", %{})
+
+    assert %{
+             body: %{
+               "documents" => [
+                 %{
+                   "documentId" => ^id,
+                   "unread" => true,
+                   "link" => true,
+                   "description" => "Where the roof job is tracked"
+                 }
+               ]
+             }
+           } = call.("ana", "custody", %{"action" => "list", "sharedWithMe" => true})
+
+    assert %{error?: false, body: got} =
+             call.("ana", "custody", %{"action" => "get", "documentId" => id})
+
+    assert got["link"] == true
+    assert got["url"] == "https://example.com/board/7"
+    assert got["description"] == "Where the roof job is tracked"
+    assert got["instruction"] =~ "Do not open"
+    refute Map.has_key?(got, "text")
+    refute Map.has_key?(got, "downloadUrl")
+
+    assert %{body: %{"pendingDocuments" => 0}} = call.("ana", "whoami", %{})
+
+    assert %{body: %{"documents" => [%{"unread" => false}]}} =
+             call.("ana", "custody", %{"action" => "list", "sharedWithMe" => true})
+  end
+
+  test "CU27 each refused address answers invalid_address and stores nothing", %{call: call} do
+    for url <- [
+          "javascript:alert(1)",
+          "data:text/html;base64,PGI+",
+          "file:///etc/passwd",
+          "vbscript:x",
+          "blob:https://example.com/x",
+          "https://me:secret@example.com/",
+          "https://example.com/a\tb",
+          "example.com/no-scheme",
+          "https://example.com/" <> String.duplicate("a", 2000)
+        ] do
+      assert %{error?: true, body: %{"error" => %{"code" => code}}} =
+               link(call, "muse", %{"url" => url})
+
+      assert code in ["invalid_address", "invalid_input"], url
+    end
+
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_address", "message" => m}}} =
+             link(call, "muse", %{"url" => "javascript:alert(1)"})
+
+    assert m =~ "javascript:"
+    assert %{body: %{"documents" => []}} = call.("muse", "custody", %{"action" => "list"})
+  end
+
+  test "CU26 a file sent with the media type of a link is kept as a file", %{call: call} do
+    file = %{
+      "name" => "board.url",
+      "mediaType" => "text/uri-list",
+      "content" => Base.encode64("https://example.com/board/7")
+    }
+
+    assert %{error?: false, body: %{"documentId" => id}} =
+             call.("muse", "custody", %{
+               "action" => "deposit",
+               "requestId" => uuid(),
+               "area" => "projects",
+               "title" => "As file",
+               "file" => file
+             })
+
+    assert %{body: got} = call.("muse", "custody", %{"action" => "get", "documentId" => id})
+    assert got["text"] == "https://example.com/board/7"
+    refute Map.has_key?(got, "link")
+    refute Map.has_key?(got, "url")
+  end
+
+  test "CU28 who cannot see the link gets not_found", %{call: call} do
+    %{body: %{"documentId" => id}} = link(call, "muse", %{"shareWith" => ["ana"]})
+
+    assert %{error?: true, body: %{"error" => %{"code" => "not_found"}}} =
+             call.("luis", "custody", %{"action" => "get", "documentId" => id})
+
+    assert %{body: %{"documents" => []}} = call.("luis", "custody", %{"action" => "list"})
+  end
+
+  test "CU29 a link is outside search and cannot be ingested", %{call: call} do
+    %{body: %{"documentId" => id}} =
+      link(call, "muse", %{"url" => "https://example.com/zebrafinch-roofing"})
+
+    assert %{error?: false, body: found} =
+             call.("muse", "search", %{"question" => "zebrafinch roofing"})
+
+    refute inspect(found) =~ "zebrafinch"
+    refute inspect(found) =~ id
+
+    assert %{error?: true, body: %{"error" => %{"code" => "link_not_ingestable"}}} =
+             call.("muse", "ingest", %{
+               "requestId" => uuid(),
+               "area" => "projects",
+               "documentId" => id,
+               "mode" => "pre_extracted",
+               "claims" => [%{"text" => "x", "excerpt" => "x", "excerptFingerprint" => sha("x")}]
+             })
+  end
+
+  test "CU26 url together with text is refused", %{call: call} do
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_input"}}} =
+             link(call, "muse", %{"text" => "also text"})
   end
 end

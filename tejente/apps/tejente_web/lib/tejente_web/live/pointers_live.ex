@@ -275,7 +275,7 @@ defmodule TejenteWeb.PointersLive do
     assigns = assign(assigns, statuses: @statuses)
 
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:pointers} {net_assigns(assigns)}>
       <Cajetin.page_header
         title={gettext("Pointers")}
         intro={
@@ -348,7 +348,7 @@ defmodule TejenteWeb.PointersLive do
 
   def render(%{pointer: nil} = assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:pointers} {net_assigns(assigns)}>
       <Cajetin.page_header title={gettext("Pointer")} />
     </Layouts.net>
     """
@@ -362,7 +362,7 @@ defmodule TejenteWeb.PointersLive do
       )
 
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:pointers} {net_assigns(assigns)}>
       <div class="cj-row">
         <.link navigate={~p"/n/#{@network}/pointers"}>← {gettext("Pointers")}</.link>
       </div>

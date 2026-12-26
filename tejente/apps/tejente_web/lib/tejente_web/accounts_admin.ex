@@ -5,13 +5,15 @@ defmodule TejenteWeb.AccountsAdmin do
   resets; neither calls the other, and the web never makes or sees a password beyond handing it, once,
   to the screen that shows it.
 
-  A network admin acts with a small actor built here, after `networks` has confirmed (from their
-  membership, on this call) that they administer that network: only the permissions of `accounts` the case
-  needs. The instance admin acts with their own.
+  Only a network admin does this (AUTH22: not the instance account). They act with a small actor built here,
+  after `networks` has confirmed (from their membership, on this call) that they administer that network:
+  only the permissions of `accounts` the case needs.
 
   Creating is ordered so that it cannot leave a half-made person: the name is checked **before** the
   account exists, then the account, then the membership; the only thing a failure in the last step can
   leave is an account with no network, which the same e-mail completes (it only joins).
+
+  A platform account is refused (AUTH21), before anything is revoked.
 
   An account that joins keeps nothing it still had for that network: its keys and connections there are
   revoked before the membership exists, so that orphans never revive (MB9).
@@ -25,7 +27,7 @@ defmodule TejenteWeb.AccountsAdmin do
     ResetPassword
   }
 
-  alias TejenteWeb.{AgentsAdmin, Uuid}
+  alias TejenteWeb.{AgentsAdmin, PlatformAccounts, Uuid}
 
   alias Tejente.Networks.Memberships.Application.{
     AccountAdminRole,
@@ -39,7 +41,6 @@ defmodule TejenteWeb.AccountsAdmin do
 
   @network_admin_permissions ~w(
     accounts.user.create_temporary accounts.user.reset_password accounts.user.find
-    networks.membership.add
   )
 
   @doc """
@@ -51,11 +52,12 @@ defmodule TejenteWeb.AccountsAdmin do
   """
   @spec create(Actor.t(), String.t(), map()) :: {:ok, map()} | {:error, term()}
   def create(%Actor{} = actor, network, fields) do
-    with {:ok, role} <- AccountAdminRole.run(%{actor: actor, network: network}),
-         acting = acting(actor, role),
+    with {:ok, _role} <- AccountAdminRole.run(%{actor: actor, network: network}),
+         acting = acting(actor),
          :ok <- CheckMemberSlot.run(Map.merge(fields, %{actor: actor, network: network})),
          {:ok, found} <- existing(acting, fields.email),
          {:ok, account} <- account(acting, found, fields.email),
+         :ok <- eligible(network, found),
          :ok <- revoke_orphans(actor, network, found, fields.actor_id),
          :ok <- add_member(acting, network, account.user_id, fields) do
       {:ok, Map.put(account, :outcome, if(found, do: :joined, else: :created))}
@@ -71,8 +73,8 @@ defmodule TejenteWeb.AccountsAdmin do
   """
   @spec reset(Actor.t(), String.t(), String.t(), boolean()) :: {:ok, map()} | {:error, term()}
   def reset(%Actor{} = actor, network, actor_id, revoke_agents) do
-    with {:ok, role} <- AccountAdminRole.run(%{actor: actor, network: network}),
-         acting = acting(actor, role),
+    with {:ok, _role} <- AccountAdminRole.run(%{actor: actor, network: network}),
+         acting = acting(actor),
          {:ok, user_id} <-
            FindMemberUser.run(%{actor: actor, network: network, actor_id: actor_id}),
          {:ok, networks} <- ListMyNetworks.run(user_id),
@@ -83,7 +85,7 @@ defmodule TejenteWeb.AccountsAdmin do
              network: network,
              networks: Enum.map(networks, & &1.id),
              revoke_agents: revoke_agents == true,
-             # `on` by name: an instance admin without a membership cannot read the members
+             # `on` by name: the log never shows the user id
              log: %{names: AgentsAdmin.names(actor, network), on: actor_id}
            }),
          :ok <- revoke(acting, user_id, revoke_agents == true) do
@@ -93,12 +95,12 @@ defmodule TejenteWeb.AccountsAdmin do
 
   @doc """
   What the reset screen needs before it offers anything: who the person is and whether this admin may reset
-  them. `{:ok, %{actor_id, other_networks, can_reset}}`; the instance admin always can, a network admin only
+  them. `{:ok, %{actor_id, other_networks, can_reset}}`; a network admin only
   when the person belongs to no other network (the use case checks it again).
   """
   @spec preview(Actor.t(), String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def preview(%Actor{} = actor, network, actor_id) do
-    with {:ok, role} <- AccountAdminRole.run(%{actor: actor, network: network}),
+    with {:ok, _role} <- AccountAdminRole.run(%{actor: actor, network: network}),
          {:ok, user_id} <-
            FindMemberUser.run(%{actor: actor, network: network, actor_id: actor_id}),
          {:ok, networks} <- ListMyNetworks.run(user_id) do
@@ -108,16 +110,14 @@ defmodule TejenteWeb.AccountsAdmin do
        %{
          actor_id: actor_id,
          other_networks: others,
-         can_reset: role == :instance_admin or others == 0
+         can_reset: others == 0
        }}
     end
   end
 
-  # The instance admin acts with their own permissions; a network admin with only what the case needs, in the
-  # name of the person (an API key acts for its owner, who is who the events name).
-  defp acting(actor, :instance_admin), do: actor
-
-  defp acting(actor, :network_admin),
+  # A network admin acts with only what the case needs, in the name of the person (an API key acts for its
+  # owner, who is who the events name).
+  defp acting(actor),
     do: Actor.user(Actor.principal_id(actor), @network_admin_permissions)
 
   defp existing(acting, email) do
@@ -135,6 +135,18 @@ defmodule TejenteWeb.AccountsAdmin do
     case CreateTemporaryUser.run(%{actor: acting, id: Uuid.generate(), email: email}) do
       {:ok, created} -> {:ok, Map.take(created, [:user_id, :temporary_password, :valid_until])}
       {:error, _} = error -> error
+    end
+  end
+
+  # AUTH21: refused before anything is revoked; `AddMember` checks again, with the account locked. A
+  # current member is answered as before.
+  defp eligible(_network, nil), do: :ok
+
+  defp eligible(network, user_id) do
+    with {:ok, networks} <- ListMyNetworks.run(user_id) do
+      if not Enum.any?(networks, &(&1.id == network)) and PlatformAccounts.platform?(user_id),
+        do: {:error, :account_not_eligible},
+        else: :ok
     end
   end
 

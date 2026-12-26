@@ -10,6 +10,8 @@ defmodule Tejente.Accounts.OAuth.FindActorByToken do
   The token is only as alive as its connection: when the person revoked that agent there is no live
   connection and the token is refused even if it has not expired. The actor's id is the connection's, so
   what the agent does is attributed to it, as to a key.
+
+  With `touch: false` the connection is not marked as used: the check of a webhook delivery (MC36).
   """
   use Tejente.Shared.UseCase
 
@@ -24,7 +26,7 @@ defmodule Tejente.Accounts.OAuth.FindActorByToken do
          %{} = connection <-
            deps.repository.active_connection(input[:user_id], input[:network], input[:client_id]),
          %{} = owner <- deps.users.search(user_id) do
-      touch(deps, connection, now)
+      if input[:touch] != false, do: touch(deps, connection, now)
 
       actor =
         Tejente.Shared.Actor.agent(

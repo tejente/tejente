@@ -109,7 +109,7 @@ defmodule TejenteWeb.SkillsLive do
     assigns = assign(assigns, decides: decides?(assigns.panel))
 
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:skills} {net_assigns(assigns)}>
       <Cajetin.page_header
         title="Skills"
         intro={

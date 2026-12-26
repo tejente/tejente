@@ -7,6 +7,8 @@ defmodule TejenteWeb.SettingsLive do
   """
   use TejenteWeb, :live_view
 
+  alias Tejente.Accounts.LegalTexts.Application.LastAcceptance
+
   alias Tejente.Accounts.Users.Application.{
     ChangeLocale,
     ChangePassword,
@@ -18,7 +20,8 @@ defmodule TejenteWeb.SettingsLive do
 
   alias Tejente.Networks.Memberships.Application.{ListDirectory, ResolveMember}
   alias Tejente.Shared.{Actor, Authorization}
-  alias TejenteWeb.{Cajetin, Locale, Mail, UserAgentLabel}
+  alias TejenteWeb.{Cajetin, Format, InstanceScope, LegalAcceptance, Locale, UserAgentLabel}
+  alias TejenteWeb.Mail.AccountMail
 
   defp instance_links do
     [
@@ -26,6 +29,18 @@ defmodule TejenteWeb.SettingsLive do
       {"knowledge.ai_cost.read", "/admin/ai-costs", gettext("AI costs of the instance")},
       {"ops.outbox.manage", "/outbox", "Outbox"}
     ]
+  end
+
+  # WB20: a platform account goes back to its menu from here, whatever it holds
+  defp instance(actor) do
+    menu = if InstanceScope.menu?(actor), do: [{"/admin", gettext("Instance menu")}], else: []
+
+    menu ++
+      for(
+        {permission, path, label} <- instance_links(),
+        Authorization.allowed?(actor, permission),
+        do: {path, label}
+      )
   end
 
   @impl true
@@ -46,15 +61,32 @@ defmodule TejenteWeb.SettingsLive do
        password_info: nil,
        password_error: nil,
        locale_options: Locale.options(),
-       instance:
-         for(
-           {permission, path, label} <- instance_links(),
-           Authorization.allowed?(actor, permission),
-           do: {path, label}
-         )
+       instance: instance(actor),
+       legal_pending: LegalAcceptance.pending(actor),
+       accepted: last_acceptance(actor)
      )
      |> load_sessions()}
   end
+
+  defp last_acceptance(actor) do
+    {:ok, acceptance} = LastAcceptance.run(%{actor: actor})
+    acceptance
+  end
+
+  defp accepted_text(%{number: nil, accepted_at: at}),
+    do:
+      gettext(
+        "You accepted the default text of the terms of use and the privacy policy on %{date}.",
+        date: Format.date(at)
+      )
+
+  defp accepted_text(%{number: number, accepted_at: at}),
+    do:
+      gettext(
+        "You accepted publication %{number} of the terms of use and the privacy policy on %{date}.",
+        number: number,
+        date: Format.date(at)
+      )
 
   # The address of the signed-in account only, read by the composition root (MB7).
   defp email(user_id) do
@@ -178,20 +210,19 @@ defmodule TejenteWeb.SettingsLive do
     end
   end
 
-  # Only when the network has mail: a notice, never the password.
+  # Only when there is mail for the account (ML8): a notice, never the password.
   defp notify(email) when is_binary(email) do
-    Mail.enabled?() and
-      Mail.deliver(%{
-        to: email,
-        subject: dgettext("mail", "You have changed your password"),
-        text:
-          dgettext(
-            "mail",
-            "Your Tejente password has been changed. If it was not you, ask whoever administers your network to reset it."
-          ),
-        html:
-          "<p>#{dgettext("mail", "Your Tejente password has been changed.")}</p><p>#{dgettext("mail", "If it was not you, ask whoever administers your network to reset it.")}</p>"
-      }) == :ok
+    AccountMail.deliver(%{
+      to: email,
+      subject: dgettext("mail", "You have changed your password"),
+      text:
+        dgettext(
+          "mail",
+          "Your Tejente password has been changed. If it was not you, ask whoever administers your network to reset it."
+        ),
+      html:
+        "<p>#{dgettext("mail", "Your Tejente password has been changed.")}</p><p>#{dgettext("mail", "If it was not you, ask whoever administers your network to reset it.")}</p>"
+    }) == :ok
   end
 
   defp notify(_email), do: false
@@ -210,7 +241,12 @@ defmodule TejenteWeb.SettingsLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.access flash={@flash} current_actor={@current_actor}>
+    <Layouts.access
+      flash={@flash}
+      current_actor={@current_actor}
+      legal_pending={@legal_pending}
+      return_to={settings_path(@member)}
+    >
       <div id="settings" class="cj-stack">
         <Cajetin.page_header
           title={gettext("Settings")}
@@ -240,6 +276,18 @@ defmodule TejenteWeb.SettingsLive do
                 {gettext("Keys of your agents")}
               </.link>
               <.link href={~p"/log-out"} method="delete">{gettext("Sign out")}</.link>
+            </div>
+          </div>
+        </section>
+        <section :if={@accepted} class="cj-card" id="legal-acceptance">
+          <div class="cj-pad cj-stack">
+            <h2 class="font-bold">{gettext("Terms and privacy")}</h2>
+            <p id="legal-accepted">{accepted_text(@accepted)}</p>
+          </div>
+          <div class="cj-strip">
+            <div class="cj-cell cj-actions">
+              <.link href={~p"/legal/terms"}>{gettext("Terms of use")}</.link>
+              <.link href={~p"/legal/privacy"}>{gettext("Privacy policy")}</.link>
             </div>
           </div>
         </section>

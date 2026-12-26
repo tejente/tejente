@@ -9,7 +9,8 @@ defmodule Tejente.Knowledge.Search.Application.GetClaim do
   `escalation_days` (how long a dispute of it waits before it escalates), `causes` (why it is suspect:
   `%{origin, text}` of the claim that changed, `text` nil when unseen), `dispute_reason`, `alias_index` (what search matches it by: version, whether it is
   current and the indexed phrasings, or `nil` when the sweep has not run) and `notice`. With `include_evidence`, also `evidence`: the fragments of the documents it was taken
-  from that the actor may read, labelled as unapproved text with their document, version, hash and
+  from that the actor may read, labelled as unapproved text with their document, version, hash,
+  page (when the document has pages) and
   position (request 13, EV7).
   """
   alias Tejente.Knowledge.Documents.Application.Evidence

@@ -20,6 +20,16 @@ defmodule Tejente.Networks.Memberships.Application.UpdateMember do
     end
   end
 
+  @doc "ON15: whether `name` can be the name of a member (MB5), for who must know before writing anything."
+  @spec check_name(term()) :: :ok | {:error, {:invalid, module(), :name}}
+  def check_name(name) do
+    case Membership.name(name) do
+      {:ok, nil} -> {:error, {:invalid, Membership, :name}}
+      {:ok, _name} -> :ok
+      error -> error
+    end
+  end
+
   defp change(deps, network, caller, input) do
     members = deps.memberships.list_locked(network)
     now = Invitations.now(deps)

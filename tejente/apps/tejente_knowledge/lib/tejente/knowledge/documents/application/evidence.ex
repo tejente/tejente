@@ -2,7 +2,8 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
   @moduledoc """
   Fragments as the network shows them (request 13): literal text of a document, never an
   affirmation. Every fragment read through here is labelled `kind: "evidence"`, says which
-  document and version it comes from, the hash of that version and its position, and that nobody has
+  document and version it comes from, the hash of that version, its position (and its page, when the
+  document has pages), and that nobody has
   approved it. The reader must be able to see the document: the area, and who it was shared with.
   """
   alias Tejente.Knowledge.Documents.Application.Source
@@ -83,10 +84,18 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
   def readable(fragments, %Deps{} = d, actor),
     do: fragments |> visible(d, actor) |> Enum.map(&present(d, &1))
 
-  defp visible(fragments, d, actor) do
-    Enum.filter(fragments, fn f ->
-      Context.can_see_area?(d, actor, f.area) and Source.readable?(d, actor, f.document_id)
-    end)
+  @doc "Keeps the fragments of documents the actor may read."
+  @spec visible([map()], Deps.t(), map()) :: [map()]
+  def visible(fragments, d, actor) do
+    # decided once for each document and area, however many fragments of it there are
+    read =
+      fragments
+      |> Enum.uniq_by(&{&1.area, &1.document_id})
+      |> Map.new(fn %{area: area, document_id: id} ->
+        {{area, id}, Context.can_see_area?(d, actor, area) and Source.readable?(d, actor, id)}
+      end)
+
+    Enum.filter(fragments, &read[{&1.area, &1.document_id}])
   end
 
   @doc "A fragment as an answer shows it."
@@ -94,19 +103,22 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
   def present(%Deps{} = d, fragment) do
     document = d.documents.get(d.scope, fragment.document_id)
 
+    page = if fragment.page, do: %{page: fragment.page}, else: %{}
+
     %{
       kind: "evidence",
       status: "unapproved",
       fragment_id: fragment.id,
       text: fragment.text,
-      document: %{
-        id: fragment.document_id,
-        title: document && document.title,
-        version: fragment.version,
-        sha256: fragment.version_sha256,
-        position: fragment.position,
-        area: fragment.area
-      },
+      document:
+        Map.merge(page, %{
+          id: fragment.document_id,
+          title: document && document.title,
+          version: fragment.version,
+          sha256: fragment.version_sha256,
+          position: fragment.position,
+          area: fragment.area
+        }),
       notice: @notice
     }
   end

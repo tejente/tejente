@@ -1,7 +1,7 @@
 defmodule Tejente.Accounts.OAuth.BorutaTokens do
   @moduledoc """
-  The tokens Boruta issued, as far as revoking an agent needs them (OA8, request 12): every access and refresh
-  token of one client for one person in one network. The network is the scope `net:<slug>` of the token, so
+  The tokens Boruta issued, as far as revoking an agent needs them (OA8, request 12) and telling whether one
+  still has any (MC36): every access and refresh token of one client for one person in one network. The network is the scope `net:<slug>` of the token, so
   the same agent connected to another network keeps its own.
   """
   alias Tejente.Accounts.Shared.Infrastructure.Repo
@@ -32,6 +32,53 @@ defmodule Tejente.Accounts.OAuth.BorutaTokens do
     )
 
     length(rows)
+  end
+
+  @doc """
+  Whether the client still has a token of this person for this network that works at `now`: an access token
+  not yet expired, or a refresh token neither revoked nor expired. A revoked token is neither. Boruta writes
+  the new token of a refresh before it revokes the old refresh token, so a rotation leaves no gap.
+  """
+  @spec live?(String.t(), String.t(), String.t(), DateTime.t()) :: boolean()
+  def live?(client_id, user_id, network, now) do
+    %{rows: [[live?]]} =
+      Repo.query!(
+        """
+        SELECT EXISTS (
+          SELECT 1 FROM oauth_tokens t JOIN oauth_clients c ON c.id = t.client_id
+          WHERE t.client_id = $1 AND t.sub = $2 AND (' ' || t.scope || ' ') LIKE $3
+            AND t.type = 'access_token' AND t.revoked_at IS NULL
+            AND (t.expires_at > $4
+                 OR (t.refresh_token IS NOT NULL AND t.refresh_token_revoked_at IS NULL
+                     AND t.inserted_at + c.refresh_token_ttl * interval '1 second' > $5)))
+        """,
+        [
+          Ecto.UUID.dump!(client_id),
+          user_id,
+          "% net:#{like(network)} %",
+          DateTime.to_unix(now),
+          DateTime.to_naive(now)
+        ]
+      )
+
+    live?
+  end
+
+  @doc """
+  Removes every token of a person (OR15). They are revoked first: Boruta answers from a memory of its own, which
+  only revoking clears.
+  """
+  @spec delete_all(String.t()) :: :ok
+  def delete_all(user_id) do
+    # one whose client is gone is in no memory: Boruta cannot even load it
+    %{rows: rows} =
+      Repo.query!("SELECT value FROM oauth_tokens WHERE sub = $1 AND client_id IS NOT NULL", [
+        user_id
+      ])
+
+    for [value] <- rows, is_binary(value), do: revoke(value)
+    Repo.query!("DELETE FROM oauth_tokens WHERE sub = $1", [user_id])
+    :ok
   end
 
   defp revoke(value) do

@@ -1,0 +1,55 @@
+<div class="cj-stack">
+  <div id="secret-sender">
+    <div class="cj-label">{gettext("Sent by")}</div>
+    <div class="font-bold">{@sender.name}</div>
+    <div class="cj-wrap">{@sender.email}</div>
+  </div>
+  <div>
+    <div class="cj-label">{gettext("Network")}</div>
+    <div class="font-bold">{@sender.network_name}</div>
+  </div>
+  <div id="secret-subject-text">
+    <div class="cj-label">{gettext("Subject written by the sender")}</div>
+    <p class="cj-secret">{@secret.subject}</p>
+  </div>
+  <div class="cj-small">
+    {gettext("Sent on %{date}. It can be read until %{until}.",
+      date: Format.datetime(@secret.created_at),
+      until: Format.datetime(@secret.expires_at)
+    )}
+    {gettext("Times are in UTC.")}
+  </div>
+
+  <p :if={!@secret.pin_required} class="cj-notice cj-warn">
+    ! {gettext("It was sent without a PIN: whoever has the link can read it.")}
+  </p>
+
+  <div :if={@secret.pin_required} class="cj-stack">
+    <p>{gettext("To read it you need the PIN we send to the address the sender wrote.")}</p>
+    <div class="cj-actions">
+      <button type="button" class="cj-btn" data-action="send-pin">{gettext("Send me the PIN")}</button>
+    </div>
+    <div class="cj-field">
+      <label for="secret-pin">{gettext("6-digit PIN")}</label>
+      <input id="secret-pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+    </div>
+  </div>
+
+  <div class="cj-stack" data-role="before">
+    <p>{gettext("It is shown only once: then it is deleted from the server.")}</p>
+    <div class="cj-actions">
+      <button type="button" class="cj-btn" data-action="reveal">{gettext("Show the secret")}</button>
+    </div>
+  </div>
+
+  <p class="cj-notice cj-info" data-role="message" role="status" hidden></p>
+
+  <div class="cj-stack" data-role="result" hidden>
+    <div class="cj-label">{gettext("The secret")}</div>
+    <pre id="secret-content" class="cj-code cj-secret"></pre>
+    <div class="cj-actions">
+      <button type="button" class="cj-btn" data-action="copy">{gettext("Copy")}</button>
+    </div>
+    <p class="cj-small">{gettext("Keep it now: this link will not show it again.")}</p>
+  </div>
+</div>

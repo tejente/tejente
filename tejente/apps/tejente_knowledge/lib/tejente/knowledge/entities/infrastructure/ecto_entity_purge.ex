@@ -23,6 +23,23 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
   # `:unlinked` removes the reference and keeps the row, `:tombstone` is the record of the deletion itself
   # and `:none` has no text derived from claims or entities.
   @inventory %{
+    "vault_files" =>
+      {:none, "the records of the files of the vault on S3: documents of custody are not touched"},
+    "secrets" =>
+      {:none,
+       "one-time secrets: the subject is what its sender typed, as the title of a work, and the content is encrypted in the browser"},
+    "secret_pins" => {:none, "hashes of the PINs of the pickup of secrets: no text"},
+    "secret_requests" =>
+      {:none,
+       "requested secrets: the subject is what the requester typed, as the title of a work, and the content is encrypted"},
+    "secret_audit" =>
+      {:none, "who sent and collected which secret: the sender's own subject, no claim text"},
+    "vault_shredded" => {:none, "refs of files shredded on S3: a hash, no text"},
+    "vault_deletions" => {:none, "names of objects to be removed from S3: no text"},
+    "vault_uploads" => {:none, "uploads with parts being sent: ids and a time, no text"},
+    "vault_parts" => {:none, "where the parts of uploads are in S3: names and sizes, no text"},
+    "storage_ledger" => {:none, "how many bytes each file takes: a hash and a size, no text"},
+    "upload_claims" => {:none, "who is completing an upload: ids and a time, no text"},
     "events" =>
       {:neutralized,
        "events of the streams of the deleted claims, entities and disputes keep their place in the log with a payload with no text"},
@@ -33,8 +50,8 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "question_cache" => {:purged, "the phrasings generated for each deleted claim"},
     "answer_verdicts" => {:purged, "the verdicts of the answer judge on each deleted claim"},
     "claim_fragments" =>
-      {:unlinked,
-       "the claim stops pointing at fragments of documents; the fragments and the documents of custody stay"},
+      {:purged,
+       "the links of the deleted claims to fragments of documents, with the literal excerpt each one keeps; the fragments and the documents of custody stay"},
     "document_fragments" =>
       {:none, "text of the documents of custody, not of claims: the documents are not touched"},
     "usage_log" =>
@@ -79,6 +96,13 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "cases" =>
       {:none,
        "a case of a workflow: its name is what its starter wrote, as the title of a work, and it keeps ids only of what hangs from it"},
+    "workflow_follows" =>
+      {:none,
+       "who follows which workflow: ids, the area, names of events and phases, and the titles and bodies the person wrote for their own mails"},
+    "workflow_mail_log" => {:none, "when a mail went to whom: ids and dates, no text"},
+    "workflow_mail" =>
+      {:none,
+       "what waits to be mailed: names of workflows and cases, titles of works and reasons, as the cases and works themselves keep them; no claim text, and gone in 48 hours"},
     "skill_installs" => {:none, "who installed which skill"},
     "skill_refusals" => {:none, "who said no to the network skill: ids and a number"},
     "pending_trays" =>
@@ -165,17 +189,25 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
                   ) = 'searched'
               AND #{names_in("data->'f'->>'question'")}
             """,
-            [network, names]
+            [network, names, @min_name]
           ),
         do: id
   end
 
-  # Whether the text, as words, has any of the names (as words, folded like `Entity.fold/1`) inside it.
-  # `$2` holds the names; the names are only letters, digits and single spaces, so they are no pattern.
+  # Whether the text, as words, has any of the names (as words) inside it. `$2` holds the names, folded like
+  # `Entity.fold/1`; `$3` is `@min_name`. Both sides go through `tejente_words`, which also turns the letters
+  # that fold keeps (`ø`, `ß`, `ł`) into plain ones. It can shorten a name or leave nothing of it (`km²`,
+  # `ʼʼʼ`), and `%  %` would match every empty text, so the limit is applied again to the folded name.
   defp names_in(text_sql) do
     """
     (' ' || trim(regexp_replace(knowledge.tejente_words(coalesce(#{text_sql}, '')), '\\s+', ' ', 'g')) || ' ')
-      LIKE ANY (ARRAY(SELECT '% ' || n || ' %' FROM unnest($2::text[]) AS n))
+      LIKE ANY (ARRAY(
+        SELECT '% ' || folded.n || ' %'
+        FROM (
+          SELECT trim(regexp_replace(knowledge.tejente_words(name), '\\s+', ' ', 'g')) AS n
+          FROM unnest($2::text[]) AS name
+        ) AS folded
+        WHERE length(folded.n) >= $3::int))
     """
   end
 
@@ -262,7 +294,7 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
             DELETE FROM knowledge.usage_log
             WHERE network_id = $1 AND #{names_in("data->'$am'->>'question'")}
             """,
-            [network, names]
+            [network, names, @min_name]
           )
 
     returned + asked

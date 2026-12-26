@@ -55,6 +55,22 @@ defmodule Tejente.Knowledge.EmbeddingModelTest do
       assert {:error, %{code: :mixed_embedding_models}} = CheckEmbeddingModel.run(w.d)
     end
 
+    test "EM3 the size of the vectors is checked against the index at startup" do
+      w = setup()
+      # an empty index of this adapter has no size
+      assert CheckEmbeddingModel.run(w.d, 7) == :ok
+
+      active_claim(w, area: "building-solutions", text: @wool)
+      size = w.d.vectors.dimensions(w.d.scope)
+      assert CheckEmbeddingModel.run(w.d, size) == :ok
+
+      assert {:error, %{code: :wrong_embedding_dimensions, message: message}} =
+               CheckEmbeddingModel.run(w.d, size + 1)
+
+      for text <- ["TEJENTE_EMBEDDING_DIMENSIONS", "#{size}", "#{size + 1}"],
+          do: assert(message =~ text)
+    end
+
     test "EM2 a query subscription of another model does not fire" do
       w = setup()
       follow(w)

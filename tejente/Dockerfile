@@ -13,9 +13,8 @@ ARG BUILD_VERSION=0.0.0
 
 FROM ${ELIXIR_IMAGE} AS build
 
-# git: phantom_mcp is a git dependency
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends build-essential git ca-certificates \
+  && apt-get install -y --no-install-recommends build-essential ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
 ENV MIX_ENV=prod
@@ -44,8 +43,10 @@ RUN mix compile && mix assets.deploy && mix release
 FROM ${RUNTIME_IMAGE}
 
 # curl: the health check of the orchestrator
+# poppler-utils: `ingest` reads PDFs with pdftotext and pdfinfo (ADR-099), limited by prlimit (util-linux)
 RUN apt-get update \
   && apt-get install -y --no-install-recommends openssl libstdc++6 libncurses6 ca-certificates curl \
+       poppler-utils util-linux \
   && rm -rf /var/lib/apt/lists/*
 
 ENV LANG=C.UTF-8 PORT=4000 TEJENTE_VAULT_DIR=/data/vault

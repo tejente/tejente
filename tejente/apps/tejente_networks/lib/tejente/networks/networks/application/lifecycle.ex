@@ -30,6 +30,6 @@ defmodule Tejente.Networks.Networks.Application.Lifecycle do
   def transition(deps, network, fun) do
     with {:ok, {next, events}} <- fun.(network),
          :ok <- Tejente.Shared.UseCase.commit(deps, next, events),
-         do: {:ok, Network.to_primitives(next)}
+         do: {:ok, Network.summary(next)}
   end
 end

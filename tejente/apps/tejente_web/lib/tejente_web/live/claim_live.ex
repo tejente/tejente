@@ -4,7 +4,8 @@ defmodule TejenteWeb.ClaimLive do
   change waiting for the owner, what it relies on and what depends on it, its history (with the
   reader's own questions, never those of others), and the actions each member may take: follow,
   dispute, propose a change; the owner of the area also renews or archives. The use cases decide; the
-  buttons only appear where `Me.decides` says they will work.
+  buttons only appear where `Me.decides` says they will work. A claim taken from a document shows its
+  citations to who may read it (EV16, EV17).
   """
   use TejenteWeb, :live_view
 
@@ -15,7 +16,7 @@ defmodule TejenteWeb.ClaimLive do
   alias Tejente.Knowledge.Search.Application.{ClaimUsage, GetClaim}
   alias Tejente.Knowledge.Subscriptions.Application.{ListSubscriptions, Subscribe}
   alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, ClaimHistory, ClaimReason, Format, Net}
+  alias TejenteWeb.{Cajetin, Citations, ClaimHistory, ClaimReason, Format, Net}
 
   # How many of each side show before «N más».
   @shown 5
@@ -54,6 +55,7 @@ defmodule TejenteWeb.ClaimLive do
       {:ok,
        assign(socket,
          claim: claim,
+         citations: Citations.load(socket, id),
          names: names,
          lines: ClaimHistory.lines(history.entries, usage.mine, names),
          answered: usage.answered,
@@ -126,6 +128,13 @@ defmodule TejenteWeb.ClaimLive do
          }) do
       {:ok, %{source: source}} -> {:noreply, assign(socket, :source, source)}
       {:error, error} -> {:noreply, assign(socket, :error, Net.message(error))}
+    end
+  end
+
+  def handle_event("download_citation", params, socket) do
+    case Citations.download(socket, socket.assigns.claim.id, params) do
+      {:ok, socket} -> {:noreply, socket}
+      {:gone, citations} -> {:noreply, assign(socket, citations: citations)}
     end
   end
 
@@ -211,7 +220,7 @@ defmodule TejenteWeb.ClaimLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.net flash={@flash} active={:explore} {net_assigns(assigns)}>
+    <Layouts.net flash={@flash} active={:claims} {net_assigns(assigns)}>
       <.link navigate={"/n/#{@network}/explore"}>← {gettext("Explore")}</.link>
       <Cajetin.notice :if={@info} kind={:ok}>✓ {@info}</Cajetin.notice>
       <Cajetin.notice :if={@error} kind={:error}>! {@error}</Cajetin.notice>
@@ -285,6 +294,8 @@ defmodule TejenteWeb.ClaimLive do
         </div>
       </.form>
 
+      <Citations.section citations={@citations} />
+
       <div class="cj-columns">
         <.related
           :if={@relies_on.nodes != [] or @relies_on.hidden > 0}
@@ -351,7 +362,14 @@ defmodule TejenteWeb.ClaimLive do
       <section :if={@source} id="source" class="cj-card cj-pad">
         <h2 class="font-bold">{gettext("Original")}</h2>
         <p class="cj-label">{@source.location}</p>
-        <p :if={@source[:copy]} style="white-space: pre-wrap">{@source.content}</p>
+        <p :if={@source[:content]} style="white-space: pre-wrap">{@source.content}</p>
+        <p :if={@source[:copy] && !@source[:content]}>
+          {gettext("The original is not a text file: download it from custody.")}
+          <.link
+            :if={@source[:document_id]}
+            navigate={"/n/#{@network}/documents/#{@source.document_id}"}
+          >{gettext("Open the document →")}</.link>
+        </p>
         <p :if={!@source[:copy]}>
           {gettext("There is no saved copy; the source is at the location shown.")}
         </p>
@@ -463,7 +481,7 @@ defmodule TejenteWeb.ClaimLive do
   defp pending_text(%{text: text}),
     do: gettext("There is a proposed change: “%{text}”", text: text)
 
-  defp decide_href(network, text), do: "/n/#{network}?" <> URI.encode_query(q: text)
+  defp decide_href(network, text), do: "/n/#{network}/decide?" <> URI.encode_query(q: text)
 
   defp claim(c) do
     %{

@@ -36,7 +36,8 @@ defmodule TejenteWeb.FirstAdminTest do
     assert :ok = Boot.ensure_instance_admin!()
 
     conn = login(conn, @password)
-    assert redirected_to(conn) == "/networks"
+    # no network yet: the onboarding comes first (ON3)
+    assert redirected_to(conn) == "/setup"
     assert {:ok, _view, html} = live(recycle(conn), ~p"/admin/networks")
     assert html =~ "Redes de la instancia"
   end
@@ -50,7 +51,7 @@ defmodule TejenteWeb.FirstAdminTest do
 
     configure(@email, "another password entirely")
     assert :ok = Boot.ensure_instance_admin!()
-    assert redirected_to(login(conn, @password)) == "/networks"
+    assert redirected_to(login(conn, @password)) == "/setup"
 
     assert {:error, :invalid_credentials} =
              LogIn.run(%{email: @email, password: "another password entirely"})
@@ -62,7 +63,12 @@ defmodule TejenteWeb.FirstAdminTest do
     {conn, _token} = TejenteWeb.Test.AuthHelpers.invited(conn, @email)
 
     post(conn, ~p"/register", %{
-      user: %{password: @password, password_confirmation: @password, terms: "true"}
+      user: %{
+        password: @password,
+        password_confirmation: @password,
+        terms: "true",
+        legal_shown: TejenteWeb.Test.LegalHelpers.shown()
+      }
     })
 
     configure()
@@ -78,5 +84,14 @@ defmodule TejenteWeb.FirstAdminTest do
     assert_raise RuntimeError,
                  ~r/TEJENTE_ADMIN_EMAIL \/ TEJENTE_ADMIN_PASSWORD refused/,
                  &Boot.ensure_instance_admin!/0
+  end
+
+  test "AUTH23 a password of another length says which one it needs, without showing it" do
+    for password <- ["short", String.duplicate("a", 73)] do
+      configure(@email, password)
+      error = assert_raise RuntimeError, &Boot.ensure_instance_admin!/0
+      assert error.message =~ "12 to 72 characters"
+      refute error.message =~ password
+    end
   end
 end

@@ -8,6 +8,7 @@ defmodule TejenteWeb.Composition do
   """
   alias Tejente.Knowledge.AccessRequests.Application.ActiveGrants
   alias Tejente.Knowledge.Infrastructure.Stores
+  alias Tejente.Knowledge.Secrets.Infrastructure.VaultKeyCipher
   alias Tejente.Knowledge.Shared.Application.{Deps, Permissions}
   alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
   alias Tejente.Knowledge.Shared.Infrastructure
@@ -20,6 +21,7 @@ defmodule TejenteWeb.Composition do
     judge: Infrastructure.NoJudge,
     vault: Infrastructure.NoVault,
     notifier: TejenteWeb.DocumentNotifier,
+    follow_mailer: TejenteWeb.WorkflowMailer,
     reader: Infrastructure.NoReader,
     fetcher: Infrastructure.NoFetcher
   ]
@@ -33,6 +35,12 @@ defmodule TejenteWeb.Composition do
     do: %{actor: member.actor.id, api_key_id: id, api_key_name: label}
 
   def caller(member, _actor), do: %{actor: member.actor.id}
+
+  @doc "The media types `ingest` reads, each with its extension, as the configured reader lists them."
+  @spec readable_types() :: [{String.t(), String.t()}]
+  def readable_types,
+    do:
+      Keyword.merge(@defaults, Application.get_env(:tejente_web, __MODULE__, []))[:reader].types()
 
   @doc "The validated configuration of a network (`:error` when it cannot be served)."
   @spec load_config(String.t()) :: {:ok, NetworkConfig.t(), atom()} | {:error, term()}
@@ -86,6 +94,21 @@ defmodule TejenteWeb.Composition do
   end
 
   @doc """
+  The adapters the system check probes (ON5): those the application works with. `judge?` says whether answers are
+  judged with a model of OpenRouter (AIK2).
+  """
+  @spec probes() :: %{vault: module(), ai: module(), judge?: boolean()}
+  def probes do
+    adapters = Keyword.merge(@defaults, Application.get_env(:tejente_web, __MODULE__, []))
+
+    %{
+      vault: adapters[:vault],
+      ai: Keyword.get(adapters, :ai_probe, Infrastructure.NoAiProbe),
+      judge?: adapters[:judge] == Infrastructure.OpenRouterDecisions
+    }
+  end
+
+  @doc """
   The deps of `network_id` with its configuration loaded.
 
   `opts`: `caller:` attributes external AI calls to a member (and an API key); `overrides:` injects
@@ -103,6 +126,8 @@ defmodule TejenteWeb.Composition do
       @defaults
       |> Keyword.merge(Application.get_env(:tejente_web, __MODULE__, []))
       |> Keyword.merge(overrides)
+      # not a part of the deps of a network: only `probes/0` reads it
+      |> Keyword.delete(:ai_probe)
 
     # the clock the end of an access grant is compared with is the one of these deps (ADR-069)
     config = %{config | clock: Keyword.get(adapters, :clock, Infrastructure.SystemClock)}
@@ -119,7 +144,8 @@ defmodule TejenteWeb.Composition do
           areas: Infrastructure.ConfigAreaRegistry,
           access: Infrastructure.ConfigAccessControl,
           forbidden: Infrastructure.PatternDetector,
-          ids: Infrastructure.PrefixedIds
+          ids: Infrastructure.PrefixedIds,
+          secret_cipher: VaultKeyCipher
         }
       )
       |> Map.merge(Map.new(adapters))

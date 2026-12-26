@@ -1,17 +1,22 @@
 defmodule Tejente.Knowledge.Documents.Application.Deposit do
   @moduledoc """
-  CU1: keeps a file without reading it. `cmd`: `request_id`, `area`, `title`, `tags`, exactly one
-  of `text` or `file` (`%{content, name, media_type}`), `name`, `document_id` (a new version),
-  `share_with`, `share_until` and `retain_until`. `opts`: `key`, the name of the API key (CU14).
+  CU1: keeps a file without reading it. `cmd`: `request_id`, `area`, `title`, `description`, `tags`, exactly one
+  of `text`, `file` (`%{content, name, media_type}`) or `url`, `name`, `document_id` (a new version),
+  `share_with`, `share_until` and `retain_until`.
+
+  CU26 (ADR-094): a `url` is kept as a version marked `link: true`, checked by `Domain.Address` and never
+  requested; the file rules of an area do not apply to it. `opts`: `key`, the name of the API key (CU14).
 
   `prepare/3` checks everything that can be checked before the bytes arrive (upload link, CU13).
 
   Returns `{:ok, %{document_id, version, sha256, existing}}`.
   """
   alias Tejente.Knowledge.Documents.Application.{Access, CustodyEnd, Limits, Notices}
-  alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Documents.Domain.{Address, Document}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Storage, VaultStore}
   alias Tejente.Knowledge.Shared.Domain.DomainError
+
+  @description_max 2000
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -24,10 +29,12 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
       actor = Context.resolve!(d, actor_id)
       :ok = Context.writable!(d)
       area = area!(d, actor, cmd)
+      _ = description!(cmd)
       _ = target(d, actor, cmd, d.scope)
       viewer = Access.viewer(d, actor, area.id)
       _ = Access.recipients(d, viewer, area.id, cmd[:share_with], cmd[:share_until])
-      :ok = Limits.check!(area, cmd.name, cmd.media_type, cmd.size)
+      :ok = Limits.check!(d.config, area, cmd.name, cmd.media_type, cmd.size)
+      :ok = Storage.fits!(d, cmd)
       %{area: area.id}
     end)
   end
@@ -47,63 +54,98 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
     content = content!(cmd)
     area = area!(d, actor, cmd)
     # refused before anything is stored
+    _ = description!(cmd)
     _ = target(d, actor, cmd, d.scope)
 
-    :ok =
-      Limits.check!(area, content.name, content.media_type, byte_size(content.content))
+    # what an area limits is files: an address is at most 2000 characters (CU26)
+    if !content[:link],
+      do:
+        Limits.check!(
+          d.config,
+          area,
+          content.name,
+          content.media_type,
+          byte_size(content.content)
+        )
 
-    stored = store(d, area, content)
+    attrs =
+      Map.merge(
+        %{name: content.name, media_type: content.media_type, size: byte_size(content.content)},
+        if(content[:link], do: %{link: true}, else: %{})
+      )
+
+    # outside the transaction: the vault is content-addressed, so a retry is harmless (ADR-009)
+    meta = vault_meta(area, content.name, content.media_type)
+
+    VaultStore.keep(
+      fn -> VaultStore.put!(d, content.content, meta) end,
+      &commit(d, actor, area, cmd, key, idempotency, &1, attrs)
+    )
+  end
+
+  @doc false
+  # The record of a stored file, in one transaction with the idempotency of the request: what a deposit and the
+  # completion of a file sent in parts (`CompleteUpload`) have in common. `file`: `name`, `media_type`, `size`
+  # and, optionally, `guard`: what the caller needs to hold at the moment of the record (CU31). `:content_gone`,
+  # with nothing written, when the content is no longer in the vault (`VaultStore`).
+  def commit(d, actor, area, cmd, key, idempotency, stored, file) do
     ctx = Context.new(d, actor)
 
-    result =
-      d.uow.in_areas(d.scope, [area.id, CustodyEnd.vault_lock()], fn tx ->
-        attrs = %{
-          sha256: stored.fingerprint,
-          size: byte_size(content.content),
-          media_type: content.media_type,
-          name: content.name,
-          vault_ref: stored.ref,
-          by: actor.id,
-          key: key.name,
-          key_id: key.id,
-          at: Context.now(d)
-        }
+    d.uow.in_areas(d.scope, [area.id, CustodyEnd.vault_lock()], fn tx ->
+      :ok = Map.get(file, :guard, fn _tx -> :ok end).(tx)
 
-        result = record(ctx, tx, area, cmd, attrs)
+      attrs = %{
+        sha256: stored.fingerprint,
+        size: file.size,
+        media_type: file.media_type,
+        name: file.name,
+        vault_ref: stored.ref,
+        by: actor.id,
+        key: key.name,
+        key_id: key.id,
+        at: Context.now(d)
+      }
+
+      attrs = Map.merge(attrs, Map.take(file, [:link]))
+
+      with %{} = result <- record(ctx, tx, area, cmd, attrs) do
         :ok = d.idempotency.save(tx, idempotency, result)
         result
-      end)
-
-    # again after committing: a retirement of the same content may have shredded it meanwhile
-    _ = store(d, area, content)
-    result
+      end
+    end)
   end
 
   defp record(%Context{deps: d, actor: actor} = ctx, tx, area, cmd, attrs) do
     {document, viewer} =
-      target(d, actor, cmd, tx) || same_content(d, actor, area.id, attrs.sha256, tx) ||
+      target(d, actor, cmd, tx) || same_content(d, actor, area.id, attrs, tx) ||
         {fresh(d, actor, area, cmd, attrs), Access.viewer(d, actor, area.id)}
 
+    document = described(document, cmd)
     {with_version, version, existing?} = Document.add_version(document, attrs)
     shared = share(d, with_version, viewer, cmd)
-    :ok = d.documents.save(tx, shared)
 
-    if not existing? do
-      event =
-        Context.emit(ctx, tx, "DocumentDeposited", "document:#{document.id}", area.id, %{
-          version: version.number,
-          sha256: version.sha256
-        })
+    # whatever may refuse the record has been said; nothing is written yet
+    VaultStore.if_kept(d, attrs.vault_ref, fn ->
+      :ok = d.documents.save(tx, shared)
+      if not existing?, do: tell(ctx, tx, area, shared, version)
 
-      Notices.tell(ctx, tx, event, shared, Notices.recipients(shared, Context.now(d)))
-    end
+      %{
+        document_id: document.id,
+        version: version.number,
+        sha256: version.sha256,
+        existing: existing?
+      }
+    end)
+  end
 
-    %{
-      document_id: document.id,
-      version: version.number,
-      sha256: version.sha256,
-      existing: existing?
-    }
+  defp tell(%Context{deps: d} = ctx, tx, area, document, version) do
+    event =
+      Context.emit(ctx, tx, "DocumentDeposited", "document:#{document.id}", area.id, %{
+        version: version.number,
+        sha256: version.sha256
+      })
+
+    Notices.tell(ctx, tx, event, document, Notices.recipients(document, Context.now(d)))
   end
 
   defp share(d, document, viewer, cmd) do
@@ -131,19 +173,23 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
   defp target(_d, _actor, _cmd, _reader), do: nil
 
   # The same content in the same area is the same document, for who can see it.
-  defp same_content(d, actor, area, sha256, tx) do
+  defp same_content(d, actor, area, attrs, tx) do
     viewer = Access.viewer(d, actor, area)
 
     d.documents.list(tx, %{area: area})
-    |> Enum.find(&(Document.visible?(&1, viewer) and Document.latest(&1).sha256 == sha256))
+    |> Enum.find(&(Document.visible?(&1, viewer) and same_version?(Document.latest(&1), attrs)))
     |> case do
       nil -> nil
       document -> {document, viewer}
     end
   end
 
+  defp same_version?(latest, attrs),
+    do: latest.sha256 == attrs.sha256 and Document.link?(latest) == Document.link?(attrs)
+
   defp fresh(d, actor, area, cmd, attrs) do
     %Document{
+      description: description!(cmd),
       id: Context.next_id(d, "document"),
       area: area.id,
       title: title(cmd) || attrs.name,
@@ -151,6 +197,31 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
       depositor: actor.id,
       retain_until: cmd[:retain_until]
     }
+  end
+
+  # A blank description is none; a longer one than 2000 characters is refused before anything is stored.
+  defp description!(cmd) do
+    case String.trim(cmd[:description] || "") do
+      "" ->
+        nil
+
+      text ->
+        if String.length(text) > @description_max,
+          do:
+            Context.fail!(
+              :invalid_input,
+              "description is at most #{@description_max} characters"
+            )
+
+        text
+    end
+  end
+
+  defp described(document, cmd) do
+    case description!(cmd) do
+      nil -> document
+      text -> %{document | description: text}
+    end
   end
 
   defp title(cmd) do
@@ -181,6 +252,19 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
     end
   end
 
+  defp content!(%{url: url} = cmd) when not is_nil(url) do
+    if cmd[:text] || cmd[:file],
+      do: Context.fail!(:invalid_input, "Send url, text or file, only one of them")
+
+    case Address.check(url) do
+      {:ok, address} ->
+        %{content: address, name: address, media_type: "text/uri-list", link: true}
+
+      {:error, reason} ->
+        Context.fail!(:invalid_address, Address.message(reason))
+    end
+  end
+
   defp content!(cmd) do
     case {cmd[:text], cmd[:file]} do
       {text, nil} when is_binary(text) and text != "" ->
@@ -199,19 +283,14 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
     do:
       if(String.ends_with?(String.downcase(name), ".md"), do: "text/markdown", else: "text/plain")
 
-  # Outside the transaction: the vault is content-addressed, so a retry is harmless (ADR-009).
-  defp store(d, area, content) do
-    meta = %{
-      name: content.name,
-      media_type: content.media_type,
+  @doc false
+  def vault_meta(area, name, media_type) do
+    %{
+      name: name,
+      media_type: media_type,
       area: area.id,
       visibility: area.policy.default_visibility,
       retain_until: nil
     }
-
-    case d.vault.put(d.scope, content.content, meta) do
-      {:ok, stored} -> stored
-      {:error, _} -> Context.fail!(:vault_unavailable, "This server cannot keep files now")
-    end
   end
 end

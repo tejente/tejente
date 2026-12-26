@@ -4,14 +4,18 @@ defmodule TejenteWeb.Mcp.Input do
 
   `phantom_mcp` validates the entry before the tool runs, but its message is a path and a reason
   (`$.ids: is required`): it names what is missing, never what was extra or how to send it. The
-  `required` and `enum` of every schema travel inside `anyOf` (see `Schemas`), which phantom ignores
+  `required` and `enum` of every schema travel inside `anyOf` (see `Definitions.Fields`), which phantom ignores
   and a client validates, so those two are checked here, together with the arguments the tool does not
   have (phantom ignores `additionalProperties`). A message names the field, says what was expected and,
   when the closest field of the tool is obvious, suggests it; `Hints` adds the way out that no generic
   rule can give (`claimId` is not `decide`'s: it is `ids`, a list).
+
+  A tool with several actions also refuses a field its called action does not use (IE7, ADR-097): the
+  fields of an action are the ones its `help` entry lists, plus `requestId`. It depends only on the tool,
+  the action and the names of the fields, never on areas, permissions or values.
   """
 
-  alias TejenteWeb.Mcp.{Hints, Schemas}
+  alias TejenteWeb.Mcp.{Definitions, Hints}
 
   @doc """
   `:ok` when `args` is a valid input of `tool`, or `{:error, message}` with every problem found, as
@@ -19,11 +23,35 @@ defmodule TejenteWeb.Mcp.Input do
   """
   @spec check(atom(), map()) :: :ok | {:error, String.t()}
   def check(tool, args) when is_map(args) do
-    case errors(Schemas.input(tool), args, nil, tool) do
+    case errors(Definitions.input(tool), args, nil, tool) ++ of_other_actions(tool, args) do
       [] -> :ok
       errors -> {:error, Enum.map_join(errors, " ", &sentence(&1, tool))}
     end
   end
+
+  # The fields of the tool the called action does not list. With an unknown or missing action there is
+  # nothing to compare with: the enum or the tool itself says which actions there are.
+  defp of_other_actions(tool, args) do
+    case Definitions.help(tool) do
+      %{selector: nil} ->
+        []
+
+      %{selector: selector, actions: actions} ->
+        case Enum.find(actions, &(&1.name == args[selector])) do
+          nil -> []
+          action -> foreign(tool, args, [selector, "requestId" | listed(action)], action, actions)
+        end
+    end
+  end
+
+  defp foreign(tool, args, accepted, action, actions) do
+    for key <- tool |> keys() |> Enum.sort(), Map.has_key?(args, key), key not in accepted do
+      owners = for other <- actions, key in listed(other), do: other.name
+      {:foreign, key, {action.name, closest(key, listed(action)), owners}}
+    end
+  end
+
+  defp listed(action), do: action.required ++ action.optional
 
   # One list of problems at this value and below; `path` is nil at the root.
   defp errors(schema, value, path, tool) do
@@ -74,7 +102,7 @@ defmodule TejenteWeb.Mcp.Input do
     end
   end
 
-  # The values of an enum: in the schema or, as `Schemas` writes it, in its `anyOf`.
+  # The values of an enum: in the schema or, as `Definitions.Fields` writes it, in its `anyOf`.
   defp allowed(schema) do
     (schema[:enum] || []) ++
       Enum.flat_map(schema[:anyOf] || [], fn branch -> branch[:enum] || [] end)
@@ -115,6 +143,16 @@ defmodule TejenteWeb.Mcp.Input do
     end
   end
 
+  defp sentence({:foreign, key, {action, near, owners}}, tool) do
+    called = if action, do: "#{tool} #{action}", else: "#{tool} without action"
+    refusal = "#{key} is not a field of #{called}"
+
+    case Hints.foreign(tool, action, key) do
+      nil -> refusal <> closest_of(action, near) <> belongs_to(owners)
+      hint -> refusal <> ": " <> hint
+    end
+  end
+
   defp sentence({:missing, key, path}, tool) do
     field = join(path, key) |> to_field()
 
@@ -134,10 +172,23 @@ defmodule TejenteWeb.Mcp.Input do
     end
   end
 
+  defp closest_of(_action, nil), do: "."
+
+  defp closest_of(action, near),
+    do: "; the closest field of #{action || "the call without action"} is #{near}."
+
+  defp belongs_to([]), do: ""
+
+  defp belongs_to(owners) do
+    {without, named} = Enum.split_with(owners, &is_nil/1)
+    owners = named ++ Enum.map(without, fn _ -> "the call without action" end)
+    " It is a field of #{Enum.join(owners, ", ")}."
+  end
+
   # A path is the JSON name the model sent, without the array indexes of an example.
   defp to_field(path), do: String.replace(path, ~r/\[\d+\]/, "")
 
-  defp keys(tool), do: tool |> Schemas.input() |> properties() |> Map.keys()
+  defp keys(tool), do: tool |> Definitions.input() |> properties() |> Map.keys()
 
   defp closest(key, keys) do
     keys

@@ -15,6 +15,11 @@ defmodule Tejente.Knowledge.Application do
       Tejente.Knowledge.Shared.Infrastructure.Repo,
       # after the repo: consumers of this context's outbox
       Tejente.Knowledge.Shared.Infrastructure.Outbox,
+      # before whoever reads documents (ADR-099)
+      Tejente.Knowledge.Shared.Infrastructure.ProgramSlots,
+      # AD9: removes the temporary file of a part whose request dies
+      {Tejente.Knowledge.Shared.Infrastructure.S3Vault.Scratch,
+       dir: Tejente.Knowledge.Shared.Infrastructure.S3Vault.Scratch.default_dir()},
       Tejente.Knowledge.Infrastructure.Scheduler.Supervisor
     ]
 
@@ -32,6 +37,18 @@ defmodule Tejente.Knowledge.Application do
     children =
       if Application.get_env(:tejente_knowledge, :start_event_notifier, true),
         do: children ++ [Tejente.Knowledge.Shared.Infrastructure.EventNotifier],
+        else: children
+
+    # AD8: removes from S3 the objects of what was shredded (configured only with the vault on S3)
+    cleaner =
+      Application.get_env(
+        :tejente_knowledge,
+        Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner
+      )
+
+    children =
+      if cleaner,
+        do: children ++ [{Tejente.Knowledge.Shared.Infrastructure.S3Vault.Cleaner, cleaner}],
         else: children
 
     # See https://hexdocs.pm/elixir/Supervisor.html
