@@ -97,7 +97,9 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
       {:none,
        "a case of a workflow: its name is what its starter wrote, as the title of a work, and it keeps ids only of what hangs from it"},
     "workflow_follows" =>
-      {:none, "who follows which workflow: ids, the area and names of events and phases"},
+      {:none,
+       "who follows which workflow: ids, the area, names of events and phases, and the titles and bodies the person wrote for their own mails"},
+    "workflow_mail_log" => {:none, "when a mail went to whom: ids and dates, no text"},
     "workflow_mail" =>
       {:none,
        "what waits to be mailed: names of workflows and cases, titles of works and reasons, as the cases and works themselves keep them; no claim text, and gone in 48 hours"},
