@@ -2,7 +2,7 @@
 id: SPRINT-124
 title: An agent follows a workflow or a case with the MCP event knowledge.workflow
 slug: mcp-event-knowledge-workflow
-status: running
+status: done
 priority: 88
 created_at: 2026-12-25
 depends_on: [SPRINT-122, SPRINT-123]
@@ -171,3 +171,13 @@ Run on 2026-12-26, `TEJENTE_TEST_S3=off`, Postgres on 5436. From `tejente/`.
 - A backlog: a webhook reads the case of each case event it goes through (one query each), as for works.
 - Cases blocked before this change have no `CaseBlocked` for the exit and handoff routes (out of scope).
 - A phase work closed `rejected` or `obsolete` leaves the case stuck and tells nothing here (`help` says so).
+
+#### Review
+
+- No blockers. The reviewer ran the whole `tejente_knowledge` app (2510 passed) and the MCP folder (968 passed), with mutations and probes.
+- Reproduced in the events that were there before (out of scope, needs its own change): with a webhook or a stream open, a member who loses access to an area keeps receiving `knowledge.change`, `knowledge.work` and `knowledge.custody` until the delivery is rebuilt. `knowledge.workflow` does not have it. `knowledge.handoff` goes by addressee.
+- Not reproduced, against what "Found, not changed" says above: a hidden area and an invented one get the same answer at subscribing in every event.
+- Accepted as it is: a database that does not answer while the configuration is reloaded ends an open stream of `knowledge.workflow` (the client opens it again); a webhook posts nothing and goes on.
+- Cost: a delivery tick loads the configuration twice and a poll three times (12 queries each, about 2.5 ms here), not once as said above.
+- Closed on the local branch `feat/sprint-122-to-126`, with no pull request yet: the S3 tests and the complete suites are pending on CI.
+- End: 2026-12-26T02:04:18+01:00
