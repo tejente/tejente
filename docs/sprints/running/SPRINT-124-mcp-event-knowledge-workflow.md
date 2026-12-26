@@ -74,17 +74,17 @@ Asked for by Ricardo on 2026-12-25. First of three sprints. Case `case_c83233b6-
 
 ## Criterios de aceptación
 
-- [ ] Blocking a phase with an exit, with a handoff and with neither writes one `CaseBlocked` each, with its reason and route — tests in `cases` and `case timing`.
-- [ ] The owner of the area gets the same notices and handoffs as before — the existing WF29 and WF30 tests pass unchanged.
-- [ ] Following an area gives start, advance, block, stall, resume, end and cancel, in order, with their phase — MCP test.
-- [ ] Following a case gives only what happens to that case — MCP test.
-- [ ] `events/subscribe` with `case` posts to the callback when the case changes phase — webhook test.
-- [ ] Without access to the area, an existing case and an invented one get the same answer; when access is lost, a live webhook ends — tests.
-- [ ] A member who cannot see a pending version gets no `WorkflowProposed` or `WorkflowRejected`; its author does — test.
-- [ ] Neither `area` nor `case`, or both, is refused; a key without one of the two permissions is refused — tests.
-- [ ] A claim subscription to the area gets no notice of a case — test.
-- [ ] The no-leak test covers the event — `mcp/no_leak_test.exs`.
-- [ ] `help` of `workflow` and the description of the event name every type the feed gives, compared with the list of the code: adding a type without its text fails — `help_test.exs`.
+- [x] Blocking a phase with an exit, with a handoff and with neither writes one `CaseBlocked` each, with its reason and route — tests in `cases` and `case timing`. Evidence: `case_timing_test.exs` "WF37 …" (exit, exit nobody can do, handoff, no route)
+- [x] The owner of the area gets the same notices and handoffs as before — the existing WF29 and WF30 tests pass unchanged. Evidence: WF29/WF30 tests unchanged (only insertions in `case_timing_test.exs`, `cases_test.exs` untouched), green
+- [x] Following an area gives start, advance, block, stall, resume, end and cancel, in order, with their phase — MCP test. Evidence: `mcp/workflow_events_test.exs` "following an area gives start, advance, block, stall, resume, end and cancel in order"
+- [x] Following a case gives only what happens to that case — MCP test. Evidence: `mcp/workflow_events_test.exs` "following a case gives only what happens to that case"
+- [x] `events/subscribe` with `case` posts to the callback when the case changes phase — webhook test. Evidence: `mcp/workflow_events_test.exs` "a webhook posts when the case changes phase"
+- [x] Without access to the area, an existing case and an invented one get the same answer; when access is lost, a live webhook ends — tests. Evidence: `mcp/workflow_events_test.exs` "an existing case and an invented one get the same answer" and "losing the area ends a live webhook" (also a stream)
+- [x] A member who cannot see a pending version gets no `WorkflowProposed` or `WorkflowRejected`; its author does — test. Evidence: `WF38` tests in `workflow_events_test.exs` and `mcp/workflow_events_test.exs` (new workflow and change of an approved one)
+- [x] Neither `area` nor `case`, or both, is refused; a key without one of the two permissions is refused — tests. Evidence: `mcp/workflow_events_test.exs` "neither area nor case, or both, is refused", "a key without one of the two permissions", "a webhook ends when its key loses …"
+- [x] A claim subscription to the area gets no notice of a case — test. Evidence: `workflow_events_test.exs` "a claim subscription to the area gets no notice of a case"
+- [x] The no-leak test covers the event — `mcp/no_leak_test.exs`. Evidence: `no_leak_world.ex` polls the event; `no_leak_test.exs` 9 passed, with a new MC37 test that it is not empty
+- [x] `help` of `workflow` and the description of the event name every type the feed gives, compared with the list of the code: adding a type without its text fails — `help_test.exs`. Evidence: `help_test.exs` "MC37 help of workflow and the description … name every type"
 
 ## Verificación
 
@@ -105,15 +105,69 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Start: 2026-12-26T01:19:16+01:00
+- Branch: feat/sprint-122-to-126 (local, shared by the chain SPRINT-122 to SPRINT-126)
+- Worktree: tejente-SPRINT-122-126
+- Executor agent: sprint-executor
+- PR: none (local chain: nothing pushed; what the sprint asks to put in the pull request is below)
+- CI: pending, nothing was pushed
+- Review: pending
 - Merge (commit):
 - End:
 - Notes / blockers:
-- Start: 2026-12-26T01:19:16+01:00
-- Branch: sprint/sprint-124-mcp-event-knowledge-workflow
+
+### What was done
+
+- `CaseBlocked` on the three routes of `Closing.route/7`, with `phase`, `reason`, `route` and, for an exit, `to`.
+  Fixture `knowledge.case_blocked.json`. One stored before, with only `phase`, is still read (tested).
+- Category `:workflow` with one list of types (`Routing`, given by `ListEvents.workflow_types/0`), its clauses in
+  `ListEvents`, and the MCP event `knowledge.workflow`; description and `help` of `workflow` built from the list.
+- SPEC WF37, WF38 and MC37, SPEC_INDEX, a note in ADR-082 and CONTEXT_MAP.
+
+### Decisions of the execution, for review
+
+- **The configuration is read again for this event.** A stream or a webhook keeps the areas and roles of when its
+  session was built, so losing the area did not end it (seen red). `knowledge.workflow` loads the configuration of
+  the network before each check and read. It costs that load every 5 s per subscription.
+- **`events/list` leaves the event out for a key without both permissions** (asked for the chain; the other events
+  are listed to every key). The library reads an `allowed_events` list from the session but has no function to set
+  it, so the router puts the key in the struct; a test fails if an upgrade stops reading it. Such a key gets "not
+  found" from poll, stream, subscribe and unsubscribe, not the name of the permission.
+- **Who may see a version** is the rule of `decide`: an approved one, whoever sees the area; else its author and
+  who approves. So a `WorkflowProposed` read after the approval reaches everybody who sees the area.
+- **Area access is `can_see_area?`**, as `case-get`, not the "internal" item the other events check at subscribing.
+- No event log screen shows case events: `history` (area, claim, handoff) and Activity leave the `case:` stream
+  out, so no words or translations were needed; a test checks that `history` shows neither the block nor its reason.
+
+### Found, not changed (other events)
+
+- The first point above holds for every other event type: a live webhook or stream checks and reads with the areas
+  and roles it had when it was built. A member who loses access keeps receiving until the delivery is rebuilt.
+- At subscribing, the other events check an area as an "internal" item, so an area closed by its default
+  visibility is accepted (and then reads nothing) while an invented one is refused. Both need a change of their own.
+
+### Evidence
+
+Run on 2026-12-26, `TEJENTE_TEST_S3=off`, Postgres on 5436. From `tejente/`.
+
+- Red first: `case_timing_test.exs` + `workflow_events_test.exs` 14 of 35 failed (no `CaseBlocked`, invalid target);
+  `mcp/workflow_events_test.exs` 10 of 12 failed (the two that passed did so because the event did not exist).
+  `help_test.exs`, `no_leak_test.exs` and the pending-change tests of WF38 were written after the code and checked
+  by breaking it: a type without text fails 6 of `help_test.exs`; without the case check the MC37 test of
+  `no_leak_test.exs` fails; without the version check one test of each level fails.
+- Nine MCP files plus `webhooks_two_servers_test.exs`: 138 passed. First run 5 failed: the list of names of
+  `events_test.exs` (now includes the new one) and the limit of webhook verifications per host, which the new file
+  now clears.
+- `mix test --stale`: exit 0, no failure (shared 23, contracts 1+1+1, event_bus 36, accounts 248, knowledge 2509
+  with 126 excluded, networks 285, web 2251 with 13 excluded). The one commit after it adds tests only; its two
+  files pass (12 and 13), as `member_tool_test.exs` does.
+- `mix format --check-formatted`, `mix compile --force --warnings-as-errors`, `mix credo --strict` (no issues),
+  `scripts/verify_boundaries.sh`, `MIX_ENV=test mix ddd.check_migrations` (no issues): all pass.
+- Not run, pending on CI: `scripts/verify.sh` in full (no S3 server here), the full `mix test`, `outbox_e2e` and
+  the S3 tests. `gettext.check` not needed: no texts changed.
+
+### Risks
+
+- A backlog: a webhook reads the case of each case event it goes through (one query each), as for works.
+- Cases blocked before this change have no `CaseBlocked` for the exit and handoff routes (out of scope).
+- A phase work closed `rejected` or `obsolete` leaves the case stuck and tells nothing here (`help` says so).
