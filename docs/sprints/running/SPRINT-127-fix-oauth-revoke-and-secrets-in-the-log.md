@@ -2,7 +2,7 @@
 id: SPRINT-127
 title: "Fix: an agent can revoke its token and the log hides every secret parameter"
 slug: fix-oauth-revoke-and-secrets-in-the-log
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-26
 depends_on: []
@@ -122,3 +122,5 @@ The tests need the Postgres of the project. Never start Docker or OrbStack on th
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-26T13:25:33+01:00
+- Branch: sprint/sprint-127-fix-oauth-revoke-and-secrets-in-the-log
