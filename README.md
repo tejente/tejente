@@ -70,7 +70,8 @@ built in Europe, GDPR-friendly by design.
 
 > [!NOTE]
 > Models run through [OpenRouter](https://openrouter.ai), with zero data retention on by default.
-> A one-command install is coming with the first public release.
+> A one-command install is coming with the first public release. Every way to install it (script, Docker Compose,
+> Coolify, Easypanel) is in the [installation guide](docs/INSTALL.md).
 
 ## Quick start
 
@@ -90,12 +91,14 @@ Set `OPENROUTER_API_KEY` and the first administrator in `.env`, then:
 make up
 ```
 
-The web is at `http://localhost:4000`. Deployment and backups: [`tejente/README.md`](tejente/README.md).
+The web is at `http://localhost:4000`. To install it on a server: [installation guide](docs/INSTALL.md). Operation and
+backups: [`tejente/README.md`](tejente/README.md).
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
+| [Installation](docs/INSTALL.md) | The ways to install it on a server, and how to choose one |
 | [Guide](docs/guide/README.md) | What Tejente is and how to get the most out of it, in 20 short chapters |
 | [Specification](tejente/docs/SPEC.md) | What the system must do |
 | [Context map](tejente/docs/CONTEXT_MAP.md) | Bounded contexts and how they relate |
