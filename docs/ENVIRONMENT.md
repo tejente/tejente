@@ -144,7 +144,7 @@ The defaults fit a PostgreSQL of its own. Change them if the database is shared 
 | Variable | Default | What it does |
 |---|---|---|
 | `TEJENTE_POOL_BUDGET` | `30` | Connections of the application, apart from a few that only listen |
-| `TEJENTE_POOL_KNOWLEDGE`, `TEJENTE_POOL_ACCOUNTS`, `TEJENTE_POOL_NETWORKS` | Split of the budget: 15, 8 and 7 | Share of each part. The one of networks is 2 or more |
+| `TEJENTE_POOL_KNOWLEDGE`, `TEJENTE_POOL_ACCOUNTS`, `TEJENTE_POOL_NETWORKS` | Split of the budget: 15, 8 and 7 | Share of each part. The ones of knowledge and networks are 2 or more |
 | `TEJENTE_DB_MAX_CONNECTIONS` | | `max_connections` of the server. With it, the start checks that the budget fits |
 | `TEJENTE_DEPLOY_OVERLAP` | `1` | Old containers still connected while a new one starts, for that check |
 | `DATABASE_DIRECT_URL` | `DATABASE_URL` | Connection without the pooler, needed if `DATABASE_URL` goes through one in transaction mode |

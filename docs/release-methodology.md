@@ -98,12 +98,10 @@ untagged versions that no tag uses, and the list does not tell them apart.
   gh release upload vX.Y.Z "$out/SHA256SUMS" --clobber
   ```
 
-## When the repository opens: make the package public
+## Who can download it
 
-The repository and the package are private, so installing needs access to the registry. Changing the repository
-to public does not change the package. Do it by hand, once: the organization → Packages → `tejente` → Package
-settings → Danger Zone → Change visibility → Public. A public package cannot be made private again, and the
-organization must allow public packages (Settings → Packages). Then check from a machine that never signed in:
+The repository and the package `ghcr.io/tejente/tejente` are public: nobody needs to sign in to install.
+A public package cannot be made private again. To check it after a release, from a machine that never signed in:
 `docker logout ghcr.io && docker pull ghcr.io/tejente/tejente:latest`.
 
 ## Build number

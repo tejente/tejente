@@ -31,7 +31,8 @@ jobs:
   # run on a branch publishes only sha-<short>.
   meta:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # the tests of the scripts take 4 to 6 minutes
+    timeout-minutes: 15
     outputs:
       version: ${{ steps.tags.outputs.version }}
       tags: ${{ steps.tags.outputs.tags }}

@@ -1,10 +1,14 @@
 defmodule Tejente.Knowledge.Infrastructure.Scheduler.Ticker do
-  @moduledoc "Ticks one process of the scheduler every `interval` ms (`Process.send_after`)."
+  @moduledoc """
+  Ticks one process of the scheduler every `interval` ms (`Process.send_after`), when its turn comes. The
+  options are those of `Scheduler.tick/2` and `:gate`, the `Gate` that gives the turns.
+  """
   use GenServer
 
   require Logger
 
   alias Tejente.Knowledge.Infrastructure.Scheduler
+  alias Tejente.Knowledge.Infrastructure.Scheduler.Gate
 
   def start_link({process, interval, opts}),
     do: GenServer.start_link(__MODULE__, {process, interval, opts}, name: name(process))
@@ -20,7 +24,8 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler.Ticker do
 
   @impl true
   def handle_info(:tick, %{process: process, interval: interval, opts: opts} = state) do
-    result = Scheduler.tick(process, opts)
+    # the wait is outside the tick: who waits holds no connection
+    result = Gate.run(Keyword.get(opts, :gate, Gate), fn -> Scheduler.tick(process, opts) end)
 
     for {network, {:error, reason}} <- result.networks do
       Logger.error("scheduler #{process} failed for network #{network}: #{inspect(reason)}")

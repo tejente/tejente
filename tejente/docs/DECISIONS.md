@@ -4350,3 +4350,42 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   vain: the screens cannot bring that member back under the same name, and nobody is left who can unsubscribe
   it. It stays until it expires.
 - No migration. During a rolling update the old servers behave as before. To go back, revert.
+
+## ADR-127: The scheduled processes take turns, by the size of the pool
+
+- **Date:** 2026-12-26
+- **Status:** Accepted (decided by Ricardo on 2026-12-26). Amends ADR-033 and ADR-075
+- **Context:** Each tick holds one connection for its lock and needs others to work (ADR-033), and all the
+  processes tick at the same moment. The default share of knowledge is 15 connections. v0.5.0 had 14
+  processes, so one connection was left and it worked, by chance; v0.6.0 has 16. The locks took the whole pool
+  and waited for connections that only they could give back, until the queue dropped them after about 5 s, every
+  minute. In production no scheduled process worked: notices, expiries, imports, workflow mails. The health
+  check stayed green, as it does not look at them. No test ran the processes together.
+
+### Decision
+
+- **A gate on each node** (`Scheduler.Gate`): a ticker asks for its turn before it opens the transaction of the
+  lock, so who waits holds no connection. In order of arrival, and given back when the process ends or dies.
+- **By the pool, not a number to keep up to date:** a fifth of the pool in processes at once (3 of 15) and two
+  networks each (one with a pool of 2), so at most three fifths of a pool of 5 or more. More processes or more
+  networks make the round longer, never wider.
+- **The share of knowledge is at least 2**, as that of networks: with 1 no tick can work.
+- **The test uses the pool of production.** The sandbox leaves a connection with each process that used one, so
+  it fails with and without turns.
+
+### Discarded
+
+- **A larger default budget:** it hides the fault until there are more processes, and doubles in a deploy
+  against the 100 connections of Postgres.
+- **Spreading the ticks in time:** it makes the block less likely, not impossible.
+- **The lock without a transaction:** a session lock does not work behind a pooler in transaction mode
+  (ADR-033, SPRINT-051).
+
+### Consequences
+
+- Long runs that coincide, such as large imports, can make the others wait some minutes.
+- The turns are of one node; the lock of each process between nodes stays as it was.
+- An installation of v0.6.0 needs `TEJENTE_POOL_BUDGET=40` and `TEJENTE_POOL_KNOWLEDGE=28` until it is updated;
+  they may stay afterwards.
+- One that sets `TEJENTE_POOL_KNOWLEDGE=1` no longer starts, and is told why.
+- No migration. To go back, revert.
