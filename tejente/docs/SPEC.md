@@ -266,7 +266,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **R8** JSON API and `GET /health-check`.
 - **R10** UI uses a light theme only.
 - **R11** Event delivery emits telemetry; an outbox page shows per-subscriber stats and dead deliveries.
-- **R12** The log of the server never holds the token of a link that carries it in its path (an invitation; an upload, its parts and `complete`; a download; a diagram): the request lines write `[FILTERED]` in its place and keep the method, the rest of the path, the status and the duration, whatever the method and the answer. The redirect to https writes no line. The logs of a proxy are the installation's. — `request log › R12 …`
+- **R12** The log of the server never holds the token of a link that carries it in its path (an invitation; an upload, its parts and `complete`; a download; a diagram): the request lines write `[FILTERED]` in its place and keep the method, the rest of the path, the status and the duration, whatever the method and the answer. The redirect to https writes no line. The logs of a proxy are the installation's. A fixed part of the address written by hand in another form (percent-encoded, as `/%69nvitations/…`) is not recognised, and that line is whole. — `request log › R12 …`
 
 ## Architecture
 - **R9** Forbidden dependencies (context -> other context, domain -> Ecto/Phoenix/infrastructure, web -> domain/infrastructure) break compilation (`scripts/verify_boundaries.sh`).

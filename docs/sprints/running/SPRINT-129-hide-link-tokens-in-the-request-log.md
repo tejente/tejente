@@ -178,3 +178,14 @@ The tests need the Postgres of the project. Never start Docker or OrbStack on th
 - `mix test --stale` from the umbrella root, `TEJENTE_TEST_S3=off`: exit 0, no failure. shared 23, contracts 1+1+1, event_bus 36, accounts 249, knowledge 2596, networks 285, web 2349 passed.
 - No text changed, so `mix gettext.check` was not run.
 - Not run: `scripts/verify.sh` in full, the S3 tests and `outbox_e2e` (excluded). The S3 tests are pending on CI.
+
+### Review
+
+Independent review of da92e65..74592e9: no blockers, no fix round. Full web suite with `TEJENTE_TEST_S3=off`: 2349
+passed, 13 excluded. R12 now says which addresses are not recognised. Left open, minor:
+
+- A malformed request line makes Bandit log it whole at `error`, token included, before any plug. Not new;
+  `log_protocol_errors` in the options of the server would control it.
+- The route test takes the kinds of signed link from the `@spec` of `SignedLinks.url/3`: a kind added without
+  updating it is not checked.
+- `Phoenix.Logger.duration/1` is not public API; a Phoenix that removes it fails the build.
