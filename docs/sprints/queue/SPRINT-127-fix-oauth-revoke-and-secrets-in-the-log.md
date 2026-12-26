@@ -1,0 +1,124 @@
+---
+id: SPRINT-127
+title: "Fix: an agent can revoke its token and the log hides every secret parameter"
+slug: fix-oauth-revoke-and-secrets-in-the-log
+status: queue
+priority: 40
+created_at: 2026-12-26
+depends_on: []
+base_branch: dev
+target_branch: dev
+executor_model: sonnet
+auto_merge: true
+max_fix_rounds: 2
+estimated_size: S
+tags: [bug, oauth, logs, security]
+---
+
+# SPRINT-127 — Fix: an agent can revoke its token and the log hides every secret parameter
+
+## Objetivo
+
+An agent connected through OAuth, registered before or after this sprint, can end its own token at `/oauth/revoke`. A developer who runs the server at `debug` no longer finds the signing secret of a webhook, nor a client secret, in the `Parameters:` lines.
+
+## Contexto
+
+Two defects found while running SPRINT-122 and SPRINT-123, older than both. Code read at `dev` a1adcf7; paths are relative to `tejente/`.
+
+- **A. `/oauth/revoke` always fails.** `apps/tejente_web/lib/tejente_web/oauth/clients.ex` creates every client with `public_revoke: true` but `supported_grant_types: ["authorization_code", "refresh_token"]`. `Boruta.Oauth.Revoke.token/1` authorizes the client with `grant_type: "revoke"`, so `Client.grant_type_supported?/2` is false and the answer is `400 unsupported_grant_type`. `MetadataController` announces the endpoint as `revocation_endpoint`. No test calls it: `revocation_test.exs` covers only the revocation from the web (`RevokeConnection`). Found by reading; the red test of step 1 is the reproduction.
+- **B. The parameter filter misses secrets.** `config :phoenix, filter_parameters` (`config/config.exs`) matches by substring of the key, case sensitive. Run on 2026-12-26 with the list of today, `Phoenix.Logger.filter_values/2` leaves `params.delivery.secret` (`events/subscribe`) and `client_secret` in clear. Phoenix prints that line at `debug`; production logs at `info`.
+
+Review of the other parameters the web takes: passwords, PINs, codes, tokens, the CSRF token and `secret_value` (AI key, mail password, pasted secret) are already hidden. `client_assertion` (the signed credential of a confidential client, which this server refuses) is not.
+
+What Boruta does on a revocation, read in `deps/boruta`: the token is found by its access or its refresh value, and `revoked_at` is set on its row, which closes both. An unknown token answers 200 (RFC 7009).
+
+## Alcance
+
+### Dentro
+
+- [ ] A: a client registered from now on can revoke its token, by the access or by the refresh value.
+- [ ] A: the clients that already exist can too, through a data migration in `apps/tejente_accounts/priv/repo/migrations/`.
+- [ ] B: `secret` and `client_assertion` are in the filter, and the entries that `secret` makes redundant are removed (`secret_value`).
+- [ ] SPEC: a new R-id for the revocation by the agent, next to OA8; OA6 (what a client is registered with) and OA9 (the list of filtered parameters) updated; `docs/SPEC_INDEX.md` if the range of R-ids changes.
+
+### Fuera
+
+- Closing the whole connection from `/oauth/revoke`, or showing it as disconnected on the web.
+- Checking that the token belongs to the client that revokes it: Boruta does not, and whoever calls already holds the token.
+- Offering `revoke` as a grant to clients: `grant_types` of the registration and of the metadata stay the same.
+- Tokens that travel in the path of an address (`/invitations/:token`, `uploads`, `downloads`, `diagrams`): the filter does not reach the path.
+- The values Ecto prints with its queries at `debug`, already accepted in `acceptance_test.exs`.
+- The addresses of webhooks and entities (`url`, `webhook_url`): they are addresses, not secrets.
+
+## Plan de implementación
+
+1. A, tests in `apps/tejente_web/test/tejente_web/oauth/revocation_test.exs`, seen red: connect through `OAuthFlow`, post to `/oauth/revoke`, and check both values of the token.
+2. A: add `"revoke"` to `supported_grant_types` in `oauth/clients.ex` and correct its `@moduledoc`.
+3. A: migration that adds `revoke` to the rows of `oauth_clients` with `public_revoke = true` that lack it. The column is `varchar(255)[]`, so the value needs its cast. `down` does nothing: the earlier code ignores the extra value. Test of the migration first, following `apps/tejente_networks/test/tejente/networks/postgres/onboarding_migration_test.exs`; then `mix ddd.check_migrations --lock`.
+4. B, test seen red: a real `events/subscribe` with a known secret at `debug`, and the rest of the parameters through `Phoenix.Logger.filter_values/1` with the configuration of the application; then the change in `config/config.exs`.
+5. SPEC and index.
+
+## Decisiones ya tomadas
+
+User, 2026-12-26:
+- `/oauth/revoke` closes only the token it is given (its access and its refresh value), not the whole connection. Accepted with it: the web still shows the agent as connected, and an access token issued before the last refresh lives until it expires, 1 hour at most.
+
+Settled while planning:
+- Existing clients are covered by a migration and not by a check at each request: Boruta reads the grant from the row.
+- Boruta keeps the clients it has read in the memory of each server, with no expiry: an old client gets the grant when the server restarts with the new version, which is how a release is installed.
+- A client registered by the old version after the migration ran and before it stopped stays without the grant. Accepted: revoking fails for it as today, and the person can disconnect it from the web.
+- The filter stays a list of what is hidden, not of what is shown. `secret` also hides harmless keys such as `secretId`: accepted.
+
+## Preguntas abiertas
+
+- (ninguna)
+
+## Criterios de aceptación
+
+- [ ] A: a newly registered client that posts its access token to `/oauth/revoke` gets 200; afterwards that access token gets 401 on the MCP and its refresh token gets 400 on `/oauth/token` — test in `revocation_test.exs`.
+- [ ] A: the same result when it posts the refresh token with `token_type_hint=refresh_token` — test in the same file.
+- [ ] A: an unknown token answers 200, and an unknown client does not — test in the same file.
+- [ ] A: revoking leaves working the token of another agent of the same person and the token of the same agent in another network — test in the same file.
+- [ ] A: after the migration, a row with `{authorization_code,refresh_token}` and `public_revoke = true` has `revoke` once, also when it runs twice; a row that already had it and a row with `public_revoke = false` do not change — test of the migration.
+- [ ] A: the registration still answers `grant_types: ["authorization_code", "refresh_token"]` and refuses `revoke` as a requested grant, and `/oauth/token` with `grant_type=revoke` answers `unsupported_grant_type` — tests in `server_test.exs`.
+- [ ] B: the log at `debug` of an `events/subscribe` has a `Parameters:` line with `delivery`, and no `Parameters:` line has the secret sent — test with captured log.
+- [ ] B: `secret`, `client_secret`, `client_assertion` and `secret_value` come out as `[FILTERED]`, nested ones too, and `url`, `name` and `method` stay readable — test over the configuration of the application.
+- [ ] The first two criteria of A and both of B fail on the code before the fix — output in the PR.
+- [ ] `docs/SPEC.md` has the new R-id with the name of its test, and OA6 and OA9 describe the new behaviour — review of the diff.
+
+## Verificación
+
+```bash
+cd tejente
+mix format --check-formatted
+mix compile --force --warnings-as-errors
+mix credo --strict
+mix test --stale
+MIX_ENV=test mix ddd.check_migrations
+scripts/verify_boundaries.sh
+```
+
+The tests need the Postgres of the project. Never start Docker or OrbStack on the user's machine: if the database is not reachable, the CI of the PR runs them, and the PR says so.
+
+## Riesgos y límites
+
+- What could break: a filter too wide makes the development log less useful; the test of the readable keys guards it.
+- Not to be touched: `RevokeConnection`, the revocation from the web, and applied migrations.
+- Migration: yes, data only, on `oauth_clients`, with no schema change. The earlier version works with the migrated rows, so going back needs no undo.
+- Public API: `/oauth/revoke` goes from a 400 to the 200 the metadata already announces.
+- The branch `feat/sprint-122-to-126`, not merged on 2026-12-26, ends a webhook when its connection has no live token (MC36). Once both are on `dev`, a revocation also ends the webhooks of the agent; if an access token from before the last refresh is still valid, they end when it expires. That branch also edits `config/config.exs`, in other lines.
+
+## Registro de ejecución
+
+> Filled in by the orchestrator/executor. Do not edit by hand while planning.
+
+- Start:
+- Branch:
+- Worktree:
+- Executor agent:
+- PR:
+- CI:
+- Review:
+- Merge (commit):
+- End:
+- Notes / blockers:
