@@ -4284,7 +4284,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **Below the limit a mail takes what was never tried or what failed together**, so what keeps failing is not
   joined by later events. **The mail above the limit takes all that waits**, up to 100: when it fails, only what
   it tried first is marked, so the groups that failed before stay apart. Having no mail or no address is not a
-  try.
+  try: 50 or more members of a network with something waiting and no address would hold back the others until it is
+  dropped, which cannot happen while every account has an e-mail.
 - **What is still held back:** in the run in which a mail fails, whatever else that person had waiting, until
   the next run. A row that had already failed apart and fails again in the mail above the limit delays the
   others at most until the hour has passed. Events that were in the same mail when it first failed stay together
