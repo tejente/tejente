@@ -33,11 +33,12 @@ defmodule TejenteWeb.Mcp.Definitions.Entity do
         responsible: clearable.("A member, only as an exception. Empty clears it."),
         webhookUrl:
           clearable.(
-            "system types: the address of the system. Needs knowledge.entity.trust. Empty clears it."
+            "system types: the address of the system. Needs knowledge.entity.trust: an agent cannot set or clear it, an administrator of the network does it on the web."
           ),
         trusted: %{
           type: "boolean",
-          description: "system types: declared trusted. Needs knowledge.entity.trust."
+          description:
+            "system types: declared trusted. Needs knowledge.entity.trust: an agent cannot set it, an administrator of the network does it on the web."
         },
         personKind: enum(~w(member external)),
         memberId: id(),
@@ -85,8 +86,9 @@ defmodule TejenteWeb.Mcp.Definitions.Entity do
       "reason: the owner of the area or an administrator; the absorbed id redirects to the survivor), delete (id, reason: the owner of the area or an administrator; it removes the entity, " <>
       "the claims that hang only on it and every text derived from them, and cannot be undone), and types (op list, declare, retire: " <>
       "declaring and retiring belong to the owner of the area; a type with entities is not retired). " <>
-      "trusted and webhookUrl need the permission knowledge.entity.trust, held only by the network " <>
-      "administrator, and changing the type or the address turns trusted off. Never put secrets or " <>
+      "trusted and webhookUrl need the permission knowledge.entity.trust: an agent cannot set them, " <>
+      "an administrator of the network does it on the web; changing the type or the address turns " <>
+      "trusted off. Never put secrets or " <>
       "personal data in an entity. Every call needs action; create, update, link, unlink, merge, delete and types " <>
       "declare or retire need requestId (a new UUID)."
   end
@@ -209,8 +211,8 @@ defmodule TejenteWeb.Mcp.Definitions.Entity do
       rules: [
         "A type must be declared in the area before an entity of it is created: types list shows them, the owner of the area declares them.",
         "An entity is only what identifies the thing; never personal or changing data, never secrets: that lives in its own system.",
-        "A person has no contact data. A system has webhookUrl and trusted, which need knowledge.entity.trust (the network administrator); changing the type or the address turns trusted off.",
-        "externalId is unique per area and type. An empty externalId, responsible or webhookUrl clears it.",
+        "A person has no contact data. A system has webhookUrl and trusted, which need knowledge.entity.trust: an agent cannot set them, an administrator of the network does it on the web; changing the type or the address turns trusted off.",
+        "externalId is unique per area and type. An empty externalId or responsible clears it.",
         "aliases replaces the whole list; at most 10.",
         "create warns instead of refusing: similar lists up to 3 entities of the area and type with the same or a nearly identical name or alias, and the entity is created all the same. dryRun checks and lists them without creating; read similar first and use link, update or merge if it is the same thing.",
         "merge needs a reason, both entities in the same area and type, and no two different externalId. It keeps the aliases of both and the name of the absorbed one as an alias; there is no split.",
