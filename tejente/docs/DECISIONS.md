@@ -4191,15 +4191,16 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   nothing and judges again at the next poll. What the library deletes after that is ignored, as a subscription
   made again has the same id.
 - **An OAuth connection stands while it is not revoked and its client has a live token** of that person for that
-  network: an access token not yet expired, or a refresh token neither revoked nor expired (30 days). The
+  network: an access token or a refresh token (30 days) neither revoked nor expired. The
   connection has no expiry of its own, so this is how it expires, and how a token the agent hands back ends
   its webhooks. A new consent of the same client adds a connection and does not revoke the one before, which
   `Listen.key/3` then refuses for its listen token: a webhook goes on, with what that client may do now.
   Boruta writes the new token of a refresh before it revokes the old refresh token, so a rotation leaves no gap.
   The check does not mark the connection as used.
 - **With OAuth off for the network** (`Pilot.enabled?/1`, which refuses its tokens) the webhooks of its
-  connections are read nothing and keep their row and cursor, and go on when it is on again: the agent is cut
-  off, and it is a setting of the instance that can be turned back. A connection revoked meanwhile is ended.
+  connections are read nothing and keep their row and cursor, and go on when it is on again if a token is still
+  live by then: the agent is cut off, and it is a setting of the instance that can be turned back. A connection
+  revoked meanwhile is ended.
   API keys are not affected.
 - **Old rows** have no key and are delivered as before until their client refreshes them: nothing says which key
   made them.
