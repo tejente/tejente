@@ -12,7 +12,7 @@
 ![Elixir + Phoenix](https://img.shields.io/badge/Elixir-Phoenix-4B275F?logo=elixir&logoColor=white)
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL%2017-pgvector-4169E1?logo=postgresql&logoColor=white)
 
-[Why](#why) · [AI-first](#ai-first-agent-first) · [Not a RAG](#not-a-rag) · [What it does](#what-it-does) · [Quick start](#quick-start) · [Documentation](#documentation) · [Principles](#principles) · [License](#license)
+[Why](#why) · [AI-first](#ai-first-agent-first) · [Not a RAG](#not-a-rag) · [What it does](#what-it-does) · [Install](#install) · [Connect your agent](#connect-your-agent) · [Documentation](#documentation) · [Principles](#principles) · [License](#license)
 
 </div>
 
@@ -36,8 +36,9 @@ spoken to through MCP. Your people's agents are the interface: they search
 the company brain, propose what they learn, pick up work, hand it over and
 close it, all with their person's identity and permissions.
 
-Administration, governance and day-to-day use all happen through MCP, from
-whatever agent each person already uses. If your company works through agents, Tejente is the layer
+Day-to-day use and the governance of a network (areas, members, roles, workflows)
+happen through MCP, from whatever agent each person already uses. The web is there
+to look, to decide and to set up the server: mail, AI keys, registration. If your company works through agents, Tejente is the layer
 that keeps them aligned: one map, one criterion, many hands.
 
 ## Not a RAG
@@ -61,22 +62,36 @@ when.
 | 🧭 **Pointers and entities** | Tejente never connects to your systems or holds their credentials. It tells each agent where to look; agents connect with their person's identity. |
 | 🔁 **Workflows** | One template per area; each phase creates its work and closing it weaves the next one automatically. Every case is a living file. |
 | 🧩 **Skills library** | The network teaches agents how to work in it, installed per agent with their person's permission. |
-| 🔌 **Everything through MCP** | Including administration. |
+| 📄 **Documents with citations** | Ingest a PDF and each claim it gives cites its page. Originals are kept encrypted, on disk or in your S3 bucket. |
+| 🔔 **Notices** | Follow a claim, an area or a question, and get an e-mail when a case starts, is blocked or finishes. |
+| 🔑 **One-time secrets** | Pass on a password that is read once and then deleted. Agents can ask for one, never read it. |
+| 🛠️ **Easy to run** | With the install script, each of these is one command: install, back up, restore, update and roll back. |
+| 🔌 **MCP first** | Your agents do through MCP what your people let them do, and nothing else. |
 
 ## Self-hosted, your data at home
 
-Tejente installs on your own server. Your data stays on it: governance-first,
+Tejente installs on your own server, and what it stores is stored there: governance-first,
 built in Europe, GDPR-friendly by design.
 
 > [!NOTE]
-> Models run through [OpenRouter](https://openrouter.ai), with zero data retention on by default.
-> A one-command install is coming with the first public release. Every way to install it (script, Docker Compose,
-> Coolify, Easypanel) is in the [installation guide](docs/INSTALL.md).
+> **What leaves the server.** The text that the AI models read (searches, claims, imported documents) goes to
+> [OpenRouter](https://openrouter.ai), only to providers that do not keep it unless you change that. If you set up
+> mail, a webhook or an S3 bucket, what they carry goes there too.
 
-## Quick start
+## Install
 
-**Only with Docker:** copy one Compose file and start it, as the
-[quick start on your computer](docs/INSTALL.md#quick-start-on-your-computer) explains.
+**On a server.** A clean Linux server with 2 GB of memory, a domain that points to it, ports 80 and 443 open and an
+[OpenRouter API key](https://openrouter.ai/keys):
+
+```bash
+curl -fsSL https://github.com/tejente/tejente/releases/latest/download/install.sh | sudo sh
+```
+
+It asks before each change, and sets up HTTPS and the database. If the server already runs a proxy, Coolify or
+Easypanel, or you would rather read each file first, the [installation guide](docs/INSTALL.md) has the other ways.
+
+**On your computer,** to try it: you need Docker and the same API key. Copy one Compose file and start it, as the
+[quick start](docs/INSTALL.md#quick-start-on-your-computer) explains.
 
 **From the source code,** to develop: you need Elixir, Docker and an OpenRouter API key.
 
@@ -94,8 +109,18 @@ Set `OPENROUTER_API_KEY` and the first administrator in `.env`, then:
 make up
 ```
 
-The web is at `http://localhost:4000`. To install it on a server: [installation guide](docs/INSTALL.md). Operation and
-backups: [`tejente/README.md`](tejente/README.md).
+The web is at `http://localhost:4000`. Operation and backups: [`tejente/README.md`](tejente/README.md).
+
+## Connect your agent
+
+In your network, open **Connect** and choose your assistant: the screen gives the steps for each one.
+
+- **Claude and ChatGPT** connect with your e-mail and a code. The server needs a public address, mail and
+  [one more setting](docs/ENVIRONMENT.md#claude-and-chatgpt), which the install script sets for you.
+- **Any other agent that speaks MCP** connects with an API key, which can be limited to reading.
+
+Then ask it: *"Who are you in Tejente, and what can you do?"* More in
+[chapter 17 of the guide](docs/guide/17-connect-your-agent.md).
 
 ## Documentation
 

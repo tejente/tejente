@@ -56,8 +56,8 @@ Nothing is read from a `.env` file by itself: you load it into the shell.
 5. **The first network, from the web**: signing in with that account opens `/setup`, which checks the installation
    (with mail configured it sends a test mail to that account), creates the network and names its administrator. With
    mail configured, naming yourself asks for a code sent to that e-mail before the account is created. More networks are created in `/admin/networks`. From then on
-   `/networks` lists a network to its members, and its admin manages areas and members from the "Administrar" menu.
-   Each member creates their API keys inside the network (network menu → "Claves de API"); a key only
+   `/networks` lists a network to its members, and its admin manages areas and members in **Administer the network**.
+   Each member creates their API keys inside the network (**Connect** → **With an API key**); a key only
    works in that network. Keys created before network scoping have no network: revoke and recreate them.
 
 ## How a network gets its people
@@ -70,7 +70,7 @@ members, create accounts for them or reset their passwords.
   e-mail already has an account. With mail configured it is e-mailed and the instance never sees the link; if
   sending fails, withdraw the invitation and make another. Without mail the link is shown once, to be passed on.
   While the network has no administrator, the invitation can be withdrawn and another made.
-- **Everybody else** is invited by the network's admin ("Administrar" → "Miembros"), who may make them
+- **Everybody else** is invited by the network's admin (**Administer the network** → **Members**), who may make them
   administrators too, or create an account with a temporary password.
 
 ### A lost password
@@ -160,7 +160,7 @@ publication in force, not who.
 **Settings > Registration**. It is closed until you open it, and it needs two things:
 
 - Mail of the instance, to check the address of whoever registers.
-- Your own terms of use and privacy policy, published once (see below).
+- Your own terms of use and privacy policy, published once (see above).
 
 Each person gets one network, which they administer and whose AI they pay with their own OpenRouter key. You set how
 many networks there may be, how many invitations each one sends a day and how many MB of files it keeps. **Networks** marks them, and you may
@@ -201,10 +201,6 @@ a domain whose DNS points to it and an [OpenRouter](https://openrouter.ai/keys) 
 ```bash
 curl -fsSL https://github.com/tejente/tejente/releases/latest/download/install.sh | sudo sh
 ```
-
-> [!NOTE]
-> This line works once the repository and the image are public. Until then, use the manual way with the files of a
-> release downloaded while signed in, and sign Docker in to the registry (`sudo docker login ghcr.io`).
 
 The installer checks the machine and asks before each change: it installs Docker if it is missing (showing first the
 commands of [Docker's guide](https://docs.docker.com/engine/install/), for Debian, Ubuntu, Fedora, CentOS and RHEL;

@@ -4,11 +4,8 @@ There are several ways to run Tejente on a VPS. They all run the same thing: one
 PostgreSQL 17 with pgvector. What changes is who looks after HTTPS, updates and backups. Choose one here, then
 follow only its section.
 
-> [!IMPORTANT]
-> **Availability.** The repository and the image are still private, and `v0.5.0`, the latest release when this was
-> written, does not carry the install files. Until a release with them is published, ways 1 and 2 only work
-> [from the source code](#before-the-first-release-with-install-files). While the image is private, the server also
-> has to [sign in to the registry](#sign-in-to-the-registry).
+> [!NOTE]
+> Use `v0.6.0` or later: it is the first [release](https://github.com/tejente/tejente/releases) with the install files.
 
 Only want to try it on your computer? Go to the [quick start](#quick-start-on-your-computer).
 
@@ -70,17 +67,6 @@ If you want another embedding model, choose it **before the first start**: its s
 created. Do not add `TEJENTE_LLM_MODEL` or `TEJENTE_JUDGE_MODEL` with an empty value: empty turns that model off.
 
 **All the variables**, with their defaults and what each one does, are in [Environment variables](ENVIRONMENT.md).
-
-### Sign in to the registry
-
-Only while the image is private. Create a GitHub token (classic) with the `read:packages` scope, from an account with
-access to the package, and on the server:
-
-```bash
-sudo docker login ghcr.io
-```
-
-The user is your GitHub user and the password is the token. If Docker is not installed yet, install it first.
 
 ## Quick start on your computer
 
@@ -378,20 +364,18 @@ until you do, whoever opens the panel first can take the server.
 We recommend the database and the application as two resources of the same project, so that Coolify can back up the
 database.
 
-1. **Private image only:** in **Registries**, sign in to `ghcr.io` with your GitHub user and the
-   [token](#sign-in-to-the-registry).
-2. **Database.** Create a PostgreSQL and, **before starting it**, set its image to `pgvector/pgvector:pg17`: the default one lacks pgvector. Do not make it
+1. **Database.** Create a PostgreSQL and, **before starting it**, set its image to `pgvector/pgvector:pg17`: the default one lacks pgvector. Do not make it
    public. Start it and copy its internal URL.
-3. **Application.** **+ New > Docker Image**, with the image `ghcr.io/tejente/tejente` and the tag of the release,
+2. **Application.** **+ New > Docker Image**, with the image `ghcr.io/tejente/tejente` and the tag of the release,
    `vX.Y.Z`. In **Ports Exposes** put `4000` and add your domain with `https://`.
-4. **Storage.** In **Persistent Storage**, add a **Volume Mount** on `/data/vault`. **Without it, the stored
+3. **Storage.** In **Persistent Storage**, add a **Volume Mount** on `/data/vault`. **Without it, the stored
    documents are lost at the next deployment.** (With a directory of the server instead, give it to the user of the
    container: `chown 10001:10001`.)
-5. **Variables.** Add [those of the table](#the-variables). `DATABASE_URL` is the internal URL of step 2. If a value
+4. **Variables.** Add [those of the table](#the-variables). `DATABASE_URL` is the internal URL of step 1. If a value
    has a `$`, mark it as literal.
-6. **Health check.** HTTP, `GET`, port `4000`, path `/health-check`, with a start period of 120 seconds.
-7. **Stopping.** In **Advanced > Operations**, set **Stop Grace Period** to `45`: the default, 30, may cut a mail being sent.
-8. Leave **one replica** and deploy.
+5. **Health check.** HTTP, `GET`, port `4000`, path `/health-check`, with a start period of 120 seconds.
+6. **Stopping.** In **Advanced > Operations**, set **Stop Grace Period** to `45`: the default, 30, may cut a mail being sent.
+7. Leave **one replica** and deploy.
 
 **Backups:** schedule those of the database in its **Backups**, and those of the `/data/vault` volume in the storage
 of the application. You need both, and a destination outside the server.
@@ -416,8 +400,7 @@ yet, follow [its guide](https://easypanel.io/docs) and create the administrator 
 1. **Database.** In a project, create a **Postgres** service with the database name `tejente` and the Docker image
    `pgvector/pgvector:pg17`: the default one lacks pgvector. Do not expose it. In **Credentials**, copy the internal
    connection URL.
-2. **Application.** Create an **App** service with the source **Docker Image**: `ghcr.io/tejente/tejente:vX.Y.Z`. While
-   the image is private, add your GitHub user and the [token](#sign-in-to-the-registry).
+2. **Application.** Create an **App** service with the source **Docker Image**: `ghcr.io/tejente/tejente:vX.Y.Z`.
 3. **Environment.** Add [the variables of the table](#the-variables). `DATABASE_URL` is the URL of step 1 **without
    `?sslmode=disable`** at the end: Tejente does not use that parameter.
 4. **Storage.** Add a **Volume** mounted on `/data/vault`. **Without it, the stored documents are lost at the next
@@ -498,15 +481,14 @@ If the domain is another, change `TEJENTE_PUBLIC_URL` in `.env` before the last 
 | The pages load but the buttons do nothing | `TEJENTE_PUBLIC_URL` is not the exact address you type, or the proxy blocks WebSockets |
 | Bad gateway in a panel | The port of the domain is not `4000`, or the first start is still migrating |
 | No certificate | The DNS does not point to the server yet, or port 80 or 443 is closed |
-| The image cannot be downloaded (`denied`, `unauthorized`) | It is private: [sign in to the registry](#sign-in-to-the-registry) |
+| The image cannot be downloaded | The version is wrong: it is written `vX.Y.Z`, with the `v`, and has to be one of the [releases](https://github.com/tejente/tejente/releases) |
 
-## Before the first release with install files
+## Build the image from the source code
 
-With access to the repository, you can build the image on the server and use the Compose of way 2. The files are on the
-`dev` branch, **not on the one that `git clone` gives you**:
+To run a change of your own, build the image on the server and use the Compose of way 2:
 
 ```bash
-git clone --branch dev https://github.com/tejente/tejente.git
+git clone https://github.com/tejente/tejente.git
 cd tejente/tejente/deploy
 sudo docker build -t tejente:local ..
 cp .env.example .env && chmod 600 .env
