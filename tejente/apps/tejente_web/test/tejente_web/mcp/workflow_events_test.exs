@@ -378,6 +378,29 @@ defmodule TejenteWeb.Mcp.WorkflowEventsTest do
     assert poll(ctx, "pedro", %{"area" => "offers"}, cursor)["events"] == []
   end
 
+  test "WF38 nor is a pending change of an approved workflow told to who cannot see it", ctx do
+    created = workflow!(ctx)
+    cursor = head(ctx)
+
+    pending =
+      ctx.tool.("ana", "workflow", %{
+        "action" => "update",
+        "requestId" => unique("req"),
+        "id" => created["workflowId"],
+        "name" => "Another recipe"
+      })
+
+    assert types(poll(ctx, "ana", %{"area" => "offers"}, cursor)) == ["WorkflowProposed"]
+    assert poll(ctx, "pedro", %{"area" => "offers"}, cursor)["events"] == []
+
+    decide(ctx, pending, "reject", %{"reason" => "Not yet."})
+
+    assert types(poll(ctx, "marta", %{"area" => "offers"}, cursor)) ==
+             ~w(WorkflowProposed WorkflowRejected)
+
+    assert poll(ctx, "pedro", %{"area" => "offers"}, cursor)["events"] == []
+  end
+
   test "MC37 neither area nor case, or both, is refused", ctx do
     workflow!(ctx)
     %{"caseId" => case_id} = start_case(ctx)

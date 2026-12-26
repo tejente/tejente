@@ -13,6 +13,7 @@ defmodule Tejente.Knowledge.WorkflowEventsTest do
   alias Tejente.Knowledge.Work.Application, as: Works
   alias Tejente.Knowledge.Workflows.Application.Archive
   alias Tejente.Knowledge.Workflows.Application.Propose, as: ProposeWorkflow
+  alias Tejente.Knowledge.Workflows.Application.Revise
 
   defp world do
     secret = %Area{
@@ -216,6 +217,22 @@ defmodule Tejente.Knowledge.WorkflowEventsTest do
     assert list(w, "ana", %{area: "projects"}, cursor).events == []
 
     decide!(w, created, :reject, %{reason: "Not yet."})
+
+    assert types(list(w, "pedro", %{area: "projects"}, cursor)) ==
+             ~w(WorkflowProposed WorkflowRejected)
+
+    assert list(w, "ana", %{area: "projects"}, cursor).events == []
+  end
+
+  test "WF38 nor is a pending change of an approved workflow, or its rejection, told to others" do
+    w = world()
+    created = workflow!(w)
+    cursor = head(w)
+
+    {:ok, pending} =
+      Revise.run(w.d, "pedro", %{request_id: req(), id: created.workflow_id, name: "Other"})
+
+    decide!(w, pending, :reject, %{reason: "Not yet."})
 
     assert types(list(w, "pedro", %{area: "projects"}, cursor)) ==
              ~w(WorkflowProposed WorkflowRejected)
