@@ -39,6 +39,8 @@ propose something:
 | **Reviewed** | It waits until the owner approves it |
 | **Protected** | It needs an official source, and the owner's approval |
 
+If you own one, [chapter 18](18-run-an-area.md) is for you.
+
 ## What it looks like
 
 > **You:** Propose to Tejente that personalized products cannot be returned. It comes from our terms of sale,

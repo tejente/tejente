@@ -44,9 +44,10 @@ Then choose the next area. One area that people trust is worth more than ten hal
 ## Two things that save you time
 
 - **Subscribe to what affects you.** Follow a claim, an area or a topic, and you are told when it changes. A
-  subscription lasts 90 days unless you choose another date.
+  subscription lasts 90 days unless you choose another date. More in [chapter 16](16-let-tejente-call-you.md).
 - **Share the way you work as a skill.** When a task always goes well with the same instructions, publish them as
   a **skill**. Once its owner approves it, other people's agents can install it and work the same way.
+  More in [chapter 13](13-skills.md).
 
 ## How to know it is working
 
@@ -66,4 +67,5 @@ proposal waiting. The problem is usually in one of the two.
 
 ---
 
-[Previous: Permissions and privacy](11-permissions-and-privacy.md) · [Guide contents](README.md)
+[Previous: Permissions and privacy](11-permissions-and-privacy.md) · [Guide contents](README.md) ·
+[Next: Skills](13-skills.md)

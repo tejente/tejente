@@ -32,11 +32,12 @@ The owner decides. Access can have an end date, and when it comes the access end
 
 When you connect an agent, you choose what it may do. An agent that only answers questions does not need to
 write. One that decides for you needs that permission, and you should have a good reason to give it.
+[Chapter 17](17-connect-your-agent.md) shows how to connect it.
 
 ## Passwords and other secrets
 
 Never put a password in a claim, a document, a work or a handoff. When you have to send one, use a **secret**: a
-link that can be read once and is then deleted.
+link that can be read once and is then deleted. [Chapter 15](15-files-and-secrets.md) explains how.
 
 ## Get more out of it
 

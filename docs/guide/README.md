@@ -27,4 +27,18 @@ You do not need to know how Tejente is built. If you want that, start with the
 11. [Permissions and privacy](11-permissions-and-privacy.md)
 12. [Getting the most out of it](12-getting-the-most-out-of-it.md)
 
+## Go further
+
+13. [Skills: teach every agent the same way of working](13-skills.md)
+14. [Entities: everything about one thing, in one place](14-entities.md)
+15. [Files and secrets: hand things over safely](15-files-and-secrets.md)
+16. [Let Tejente call you](16-let-tejente-call-you.md)
+
+## Run it well
+
+17. [Connect your agent](17-connect-your-agent.md)
+18. [Run an area](18-run-an-area.md)
+19. [Follow the thread: links, trace and history](19-follow-the-thread.md)
+20. [Explore: when you don't know what to ask](20-explore.md)
+
 The exact meaning of each term is in the [glossary](../../tejente/docs/GLOSSARY.md).
