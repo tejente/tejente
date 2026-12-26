@@ -2022,3 +2022,138 @@ defmodule Tejente.Knowledge.Test.InMemory.SecretCipher do
     |> binary_part(0, size)
   end
 end
+
+defmodule Tejente.Knowledge.Test.InMemory.FollowStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Follows.Domain.FollowStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).follows, id)
+
+  @impl true
+  def find(r, recipient, workflow_id),
+    do: r |> all() |> Enum.find(&(&1.recipient == recipient and &1.workflow_id == workflow_id))
+
+  @impl true
+  def for_recipient(r, recipient), do: r |> all() |> Enum.filter(&(&1.recipient == recipient))
+
+  @impl true
+  def for_area(r, area), do: r |> all() |> Enum.filter(&(&1.area == area))
+
+  @impl true
+  def all(r), do: OMap.values(Env.db(r).follows)
+
+  @impl true
+  def save(tx, follow),
+    do: Env.update_db(tx, &%{&1 | follows: OMap.put(&1.follows, follow.id, follow)})
+
+  @impl true
+  def remove(tx, id),
+    do:
+      Env.update_db(tx, fn db ->
+        %{
+          db
+          | follows: OMap.delete(db.follows, id),
+            follow_mail: Enum.reject(db.follow_mail, &(&1.follow_id == id))
+        }
+      end)
+
+  @impl true
+  def remove_for_recipient(tx, recipient),
+    do: tx |> for_recipient(recipient) |> Enum.each(&remove(tx, &1.id))
+
+  @impl true
+  def enqueue(tx, item),
+    do:
+      Env.update_db(tx, fn db ->
+        if Enum.any?(db.follow_mail, &same?(&1, item)) do
+          db
+        else
+          seq = Enum.reduce(db.follow_mail, 0, &max(&1.seq, &2)) + 1
+          row = Map.merge(item, %{seq: seq, sent_at: nil, tried_at: nil})
+          %{db | follow_mail: db.follow_mail ++ [row]}
+        end
+      end)
+
+  defp same?(a, b), do: a.follow_id == b.follow_id and a.event_id == b.event_id
+
+  defp unsent(r), do: Enum.filter(Env.db(r).follow_mail, &is_nil(&1.sent_at))
+
+  @impl true
+  def waiting_recipients(r, limit) do
+    r
+    |> unsent()
+    |> Enum.group_by(& &1.recipient)
+    |> Enum.sort_by(fn {_, rows} ->
+      tried = rows |> Enum.map(& &1.tried_at) |> Enum.reject(&is_nil/1)
+      # never tried first, then the least recently tried; then the oldest
+      {if(tried == [],
+         do: 0,
+         else: tried |> Enum.map(&DateTime.to_unix(&1, :microsecond)) |> Enum.max()
+       ), rows |> Enum.map(& &1.seq) |> Enum.min()}
+    end)
+    |> Enum.take(limit)
+    |> Enum.map(&elem(&1, 0))
+  end
+
+  @impl true
+  def waiting(r, recipient, limit),
+    do:
+      r
+      |> unsent()
+      |> Enum.filter(&(&1.recipient == recipient))
+      |> Enum.sort_by(& &1.seq)
+      |> Enum.take(limit)
+
+  @impl true
+  def waiting?(r, follow_id), do: Enum.any?(unsent(r), &(&1.follow_id == follow_id))
+
+  @impl true
+  def mark_sent(tx, seqs, at), do: mark(tx, seqs, %{sent_at: at})
+
+  @impl true
+  def mark_tried(tx, seqs, at), do: mark(tx, seqs, %{tried_at: at})
+
+  defp mark(tx, seqs, fields),
+    do:
+      Env.update_db(tx, fn db ->
+        rows = Enum.map(db.follow_mail, &if(&1.seq in seqs, do: Map.merge(&1, fields), else: &1))
+        %{db | follow_mail: rows}
+      end)
+
+  @impl true
+  def drop(tx, seqs),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | follow_mail: Enum.reject(&1.follow_mail, fn row -> row.seq in seqs end)}
+      )
+
+  @impl true
+  def purge(tx, before),
+    do:
+      Env.update_db(tx, fn db ->
+        kept = Enum.filter(db.follow_mail, &(DateTime.compare(&1.queued_at, before) == :gt))
+        %{db | follow_mail: kept}
+      end)
+
+  @impl true
+  def isolated(_tx, fun) do
+    fun.()
+    :ok
+  rescue
+    exception ->
+      require Logger
+      Logger.warning("workflow subscriptions not looked up: #{inspect(exception.__struct__)}")
+      :ok
+  end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.BrokenFollowStore do
+  @moduledoc "A store whose lookup fails, to check that a case moves on anyway."
+  alias Tejente.Knowledge.Test.InMemory.FollowStore
+
+  def for_area(_reader, _area), do: raise("broken")
+  defdelegate isolated(tx, fun), to: FollowStore
+end

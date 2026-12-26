@@ -155,7 +155,7 @@ defmodule Tejente.Knowledge.History.Application.ListEvents do
     with :workflow <- Routing.category(e.type),
          true <- e.area == area,
          {_workflow, _versions} <- Workflows.seen(d, actor, id, d.scope),
-         true <- told_version?(d, actor, e) do
+         true <- Workflows.told_version?(d, actor, e.type, e.data[:version_id]) do
       of_workflow(seq, e, %{workflow: id})
     else
       _ -> nil
@@ -221,16 +221,6 @@ defmodule Tejente.Knowledge.History.Application.ListEvents do
   defp cased?(%{case: id}, c), do: c.id == id
   defp cased?(%{area: area}, c), do: c.area == area
   defp cased?(_target, _c), do: false
-
-  # WF5: that a version was proposed or rejected is told only to who sees that version
-  defp told_version?(d, actor, %{type: type, data: %{version_id: id}})
-       when type in ["WorkflowProposed", "WorkflowRejected"] do
-    version = d.workflows.get_version(d.scope, id)
-    version != nil and Workflows.version_seen?(d, actor, version)
-  end
-
-  defp told_version?(_d, _actor, %{type: type}),
-    do: type not in ["WorkflowProposed", "WorkflowRejected"]
 
   defp claim_of(%{stream: "claim:" <> id}), do: id
   defp claim_of(_), do: nil

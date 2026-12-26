@@ -78,6 +78,11 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     link_threshold: 0.7,
     # Most suggested links that leave one claim.
     max_links_per_claim: 3,
+    # WF44: the mails of workflow subscriptions one run sends to a network, the events of one mail, and the
+    # seconds after which a run starts no other one (the scheduler gives a network 120)
+    follow_mails_per_run: 50,
+    follow_items_per_mail: 100,
+    follow_send_seconds: 60,
     # HO7: handoffs and replies one actor may write per hour (TEJENTE_HANDOFF_LIMIT_PER_HOUR).
     handoff_per_hour: 30,
     # PN15: a tray whose changes wait longer than this (seconds) is not served: `pending` reads the tables.
@@ -131,6 +136,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :ai_usage,
     :outbox,
     :subscriptions,
+    :follows,
+    :follow_mailer,
     :llm,
     :judge,
     :verdicts,

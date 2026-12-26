@@ -20,6 +20,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       ids: 0,
       deliveries: [],
       notifier_fails: false,
+      follow_mail: %{sent: [], failing: [], status: %{}, on_send: nil},
       llm: %{handler: fn _req -> raise "No LLM available" end, calls: [], scopes: []},
       judge: %{handler: &__MODULE__.no_verdict/2, calls: []},
       fetcher: %{},
@@ -108,6 +109,8 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       idempotency: %{},
       guides: [],
       outbox: [],
+      follows: OMap.new(),
+      follow_mail: [],
       claim_states: [],
       # what a failed transaction puts back outside the db (see `EntityPurge`)
       undo: []

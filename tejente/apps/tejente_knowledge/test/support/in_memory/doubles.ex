@@ -932,3 +932,36 @@ defmodule Tejente.Knowledge.Test.InMemory.StorageLedger do
     :ok
   end
 end
+
+defmodule Tejente.Knowledge.Test.InMemory.FollowMailer do
+  @moduledoc "Records the mails of the workflow subscriptions; `fail/2`, `status/3` and `on_send/2` steer it."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.FollowMailer
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  def sent(env), do: Env.get(env, & &1.follow_mail.sent)
+  def fail(env, recipients), do: put(env, :failing, recipients)
+  def status(env, who, status), do: Env.update(env, &put_in(&1.follow_mail.status[who], status))
+  def on_send(env, fun), do: put(env, :on_send, fun)
+
+  defp put(env, key, value), do: Env.update(env, &put_in(&1.follow_mail[key], value))
+
+  @impl true
+  def current(scope), do: {:ok, scope}
+
+  @impl true
+  def status(%{handle: env}, who),
+    do: Env.get(env, &Map.get(&1.follow_mail.status, who, :ok))
+
+  @impl true
+  def deliver(%{handle: env, network_id: network}, recipient, items) do
+    mail = Env.get(env, & &1.follow_mail)
+    if mail.on_send, do: mail.on_send.()
+
+    if recipient in mail.failing do
+      {:error, :mail_failed}
+    else
+      sent = %{network: network, recipient: recipient, items: items}
+      Env.update(env, &update_in(&1.follow_mail.sent, fn all -> all ++ [sent] end))
+    end
+  end
+end

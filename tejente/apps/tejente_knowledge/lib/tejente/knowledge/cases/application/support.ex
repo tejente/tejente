@@ -109,13 +109,29 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
     :ok = d.work.save(tx, work)
 
-    Context.emit(ctx, tx, "WorkCreated", "work:#{work.id}", c.area, %{
-      title: work.title,
-      priority: work.priority
-    })
+    about = %{case: c, work: work}
+
+    Context.emit(
+      ctx,
+      tx,
+      "WorkCreated",
+      "work:#{work.id}",
+      c.area,
+      %{title: work.title, priority: work.priority},
+      about
+    )
 
     if assignees != [],
-      do: Context.emit(ctx, tx, "WorkAssigned", "work:#{work.id}", c.area, %{to: assignees})
+      do:
+        Context.emit(
+          ctx,
+          tx,
+          "WorkAssigned",
+          "work:#{work.id}",
+          c.area,
+          %{to: assignees},
+          about
+        )
 
     {Case.open_step(c, phase.name, work.id, by, now), work, notify}
   end
@@ -124,7 +140,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   defp fill(text, name, max), do: text |> String.replace("{case}", name) |> String.slice(0, max)
 
   def emit(ctx, tx, type, %Case{} = c, data),
-    do: Context.emit(ctx, tx, type, "case:#{c.id}", c.area, data)
+    do: Context.emit(ctx, tx, type, "case:#{c.id}", c.area, data, %{case: c})
 
   # ── what hangs from a case ──────────────────────────────────────────────────
 
