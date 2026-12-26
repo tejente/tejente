@@ -51,10 +51,10 @@ What the documentation says today:
 
 ### Dentro
 
-- [ ] The request line of the paths of the table is written with `[FILTERED]` in place of the token, whatever the method and the answer.
-- [ ] The redirect of `Plug.SSL` writes no line.
-- [ ] A test that fails when a route with a token in its path is added without being hidden.
-- [ ] SPEC: new R-id in the section "Web" (`R12`, if still free) and its row in `docs/SPEC_INDEX.md`; ADR-090 (both sentences) and `docs/FILE_UPLOADS.md` corrected.
+- [x] The request line of the paths of the table is written with `[FILTERED]` in place of the token, whatever the method and the answer.
+- [x] The redirect of `Plug.SSL` writes no line.
+- [x] A test that fails when a route with a token in its path is added without being hidden.
+- [x] SPEC: new R-id in the section "Web" (`R12`, if still free) and its row in `docs/SPEC_INDEX.md`; ADR-090 (both sentences) and `docs/FILE_UPLOADS.md` corrected.
 
 ### Fuera
 
@@ -95,15 +95,24 @@ Settled while planning:
 
 ## Criterios de aceptación
 
-- [ ] At `info`, `GET /invitations/<token>` and `POST /invitations/<token>/accept` with a real invitation leave a line with `/invitations/[FILTERED]` (and `/accept`) and the token in none — test with captured log.
-- [ ] At `info`, a real upload, a real upload in parts (part and `complete`), a real download and a real diagram leave the line with `[FILTERED]` in place of the token, and the token in none — test with captured log.
-- [ ] Each of those requests leaves exactly one arrival line and one line with its status and duration (`Sent 200 in …`, `Chunked 200 in …` for the download) — same tests.
-- [ ] The token is hidden too with an expired or altered token (403, 404), with a method the route does not take, with a final `/` and with segments after it — test.
-- [ ] `GET /log-in` and `GET /n/<network>/documents/<id>` leave the same lines as today, once each and with the whole path — test.
-- [ ] Every route of `TejenteWeb.Router.__routes__/0` with a segment `:token` and every kind of `SignedLinks.url/3` comes out hidden by the function of the module — test.
-- [ ] With the options of `force_ssl` read from `config/prod.exs` (`Config.Reader`), `Plug.SSL` redirects an http request to `/invitations/<token>` with 301 and writes nothing — test.
-- [ ] The first two criteria and that of `Plug.SSL` fail on the code before the fix — output in the PR.
-- [ ] `docs/SPEC.md` has the new R-id with the name of its test, its index row is updated, and neither ADR-090 nor `FILE_UPLOADS.md` says that the log of the server has the link — review of the diff.
+- [x] At `info`, `GET /invitations/<token>` and `POST /invitations/<token>/accept` with a real invitation leave a line with `/invitations/[FILTERED]` (and `/accept`) and the token in none — test with captured log.
+  - Evidence: `R12 opening and accepting an invitation leaves its lines without the token`: real invitation, accepted by a signed-in account; red before, green after.
+- [x] At `info`, a real upload, a real upload in parts (part and `complete`), a real download and a real diagram leave the line with `[FILTERED]` in place of the token, and the token in none — test with captured log.
+  - Evidence: `R12 an upload and a download …`, `… an upload in parts …`, `… a diagram …`: real server, encrypted disk vault (no S3), links handed out by the MCP tools.
+- [x] Each of those requests leaves exactly one arrival line and one line with its status and duration (`Sent 200 in …`, `Chunked 200 in …` for the download) — same tests.
+  - Evidence: `assert_lines/4` of those tests: exactly one arrival line and one `Sent`/`Chunked` line (`Chunked 200` for the download).
+- [x] The token is hidden too with an expired or altered token (403, 404), with a method the route does not take, with a final `/` and with segments after it — test.
+  - Evidence: `R12 the token is hidden whatever the answer …` (403, 404, 400; `DELETE`, final `/`, `//`, extra segments, more bytes than announced) and `… a body the parsers refuse …` (400).
+- [x] `GET /log-in` and `GET /n/<network>/documents/<id>` leave the same lines as today, once each and with the whole path — test.
+  - Evidence: `R12 other requests leave the same lines as before` (passed before the fix too, as it should).
+- [x] Every route of `TejenteWeb.Router.__routes__/0` with a segment `:token` and every kind of `SignedLinks.url/3` comes out hidden by the function of the module — test.
+  - Evidence: `R12 every route and every signed link with a token comes out hidden`: the kinds are read from the spec of `SignedLinks.url/3`, and a route parameter that is in neither list (hidden, public) fails the test.
+- [x] With the options of `force_ssl` read from `config/prod.exs` (`Config.Reader`), `Plug.SSL` redirects an http request to `/invitations/<token>` with 301 and writes nothing — test.
+  - Evidence: `R12 the redirect to https of production writes no line`: 301, nothing logged.
+- [x] The first two criteria and that of `Plug.SSL` fail on the code before the fix — output in the PR.
+  - Evidence: Red output under "Red before the fix" (there is no PR).
+- [x] `docs/SPEC.md` has the new R-id with the name of its test, its index row is updated, and neither ADR-090 nor `FILE_UPLOADS.md` says that the log of the server has the link — review of the diff.
+  - Evidence: R12 in "Web", row of `SPEC_INDEX.md`, both sentences of ADR-090 and `FILE_UPLOADS.md` "Logs" (commit `ca5569e`).
 
 ## Verificación
 
@@ -129,15 +138,43 @@ The tests need the Postgres of the project. Never start Docker or OrbStack on th
 
 > Filled in by the orchestrator/executor. Do not edit by hand while planning.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
+- Start: 2026-12-26T14:05:52+01:00
+- Branch: feat/sprint-127-to-129 (one local branch for SPRINT-128, 127 and 129, asked for by the user)
+- Worktree: /Users/ricardo/Documents/Repos/Tejente/tejente-repos/tejente-SPRINT-127-129
+- Executor agent: sprint-executor
+- PR: none (local work; `auto_merge` does not apply)
+- CI: pending: nothing was pushed
 - Review:
 - Merge (commit):
 - End:
-- Notes / blockers:
-- Start: 2026-12-26T14:05:52+01:00
-- Branch: sprint/sprint-129-hide-link-tokens-in-the-request-log
+- Commits: `b13e5e9` (fix and tests), `ca5569e` (SPEC, index, ADR-090, FILE_UPLOADS).
+- Notes / blockers: none.
+
+### Red before the fix
+
+`/private/tmp/claude-501/s/613657347182/scratchpad/SPRINT-129/red.txt`, `request_log_test.exs` on `da92e65` with the test only: 9 of 10 failed (the one that passed is "other requests leave the same lines").
+
+- Invitation, upload, upload in parts, download, diagram and the refused answers: the captured line held the whole token.
+- `Plug.SSL`: `[info] Plug.SSL is redirecting GET /invitations/invented-token to https://example.org with status 301`.
+- Routes and pure function: `TejenteWeb.RequestLog` did not exist.
+
+`red-no-rescue.txt`: without the `rescue` of `parse_body`, the refused body leaves no line with its status.
+
+### Decisions taken while implementing
+
+- An error of the parsers is rendered on a connection without the callbacks of the plugs, so Phoenix writes no `Sent` line for it. For the links, `parse_body` writes it (`RequestLog.failed/2`) and reraises; the telemetry events do not change. Other paths stay as they were.
+- The hidden path is built from `path_info`: a final or a double slash is not kept in the line.
+
+### Known limits
+
+- An exception raised before the router other than in the parsers leaves the arrival line and no `Sent` line, as for every path today.
+- The error log of Bandit for a 500 in one of these requests formats the exception and its stacktrace, which may carry arguments (crash reports, out of scope).
+- A path that is not the link as written (`/%69nvitations/…`, `/./invitations/…`, a prefix before it) is logged whole: accepted in "Decisiones ya tomadas" for the encoded one.
+
+### Checks
+
+- `mix format --check-formatted`: ok. `mix compile --force --warnings-as-errors`: ok. `mix credo --strict`: no issues (1820 files). `scripts/verify_boundaries.sh`: ok. `MIX_ENV=test mix ddd.check_migrations`: no issues.
+- `request_log_test.exs`, seeds 0 to 3: 10 passed each. `member_tool_test.exs`: 11 passed.
+- `mix test --stale` from the umbrella root, `TEJENTE_TEST_S3=off`: exit 0, no failure. shared 23, contracts 1+1+1, event_bus 36, accounts 249, knowledge 2596, networks 285, web 2349 passed.
+- No text changed, so `mix gettext.check` was not run.
+- Not run: `scripts/verify.sh` in full, the S3 tests and `outbox_e2e` (excluded). The S3 tests are pending on CI.
