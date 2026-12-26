@@ -114,10 +114,10 @@ MIX_ENV=test mix ddd.check_migrations
 - Branch: feat/sprint-130-system-address (in the main checkout, by the user's order to implement it here)
 - Worktree: none
 - Executor agent: none, the orchestrator implemented it
-- PR: none yet; pushing waits for the user
-- CI: pending; `:s3` and `:outbox_e2e` tests were left out locally
+- PR: https://github.com/tejente/tejente/pull/56 (merged into `dev`)
+- CI: green on the pull request, `:s3` and `:outbox_e2e` tests included (they were left out locally)
 - Review: independent (sprint-reviewer), no blockers. It read the diff and ran no checks.
-- Merge (commit):
+- Merge (commit): 5e42b37
 - Notes / blockers:
   - Evidence: every criterion with a test has its `EN34 …` test; those of the refusals and of the tool texts were seen failing before the change.
   - `mix test --stale` with `TEJENTE_TEST_S3=off`: accounts 249, knowledge 2602, networks 285, web 2334 passed. Format, compile with warnings as errors, `credo --strict`, `gettext.check`, `verify_boundaries.sh` and `ddd.check_migrations`: exit 0.
