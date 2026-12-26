@@ -4281,13 +4281,19 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   then the rest waits; that mail takes at most 100 events, as any grouped one, and says so.
 - **What waits goes out least recently tried first**: never tried, then by last try, then by age. Who waits for
   the hour is left out of the recipients of the run instead of being marked as tried.
-- **A mail takes what was never tried or what failed together**, so what keeps failing is not joined by later
-  events. Still held back: in the run in which a mail fails, whatever else that person had waiting, until the
-  next run; and, for as long as it keeps failing, the events that were in that same mail when it first failed
-  (one with own text goes alone). Those are dropped 48 hours after they were queued, as is a backlog larger
-  than 30 mails and one grouped mail of 100 events an hour, and what waits while no mail can be delivered. The
-  mail server saying no and being down look the same, so after an outage what was tried goes in the mails it
-  was tried in, one after another.
+- **Below the limit a mail takes what was never tried or what failed together**, so what keeps failing is not
+  joined by later events. **The mail above the limit takes all that waits**, up to 100: when it fails, only what
+  it tried first is marked, so the groups that failed before stay apart. Having no mail or no address is not a
+  try.
+- **What is still held back:** in the run in which a mail fails, whatever else that person had waiting, until
+  the next run. A row that had already failed apart and fails again in the mail above the limit delays the
+  others at most until the hour has passed. Events that were in the same mail when it first failed stay together
+  for as long as it keeps failing (one with own text goes alone below the limit): a row that never failed and
+  goes bad inside the mail above the limit is in that case, with all that was first tried there. Those are
+  dropped 48 hours after they were queued, as is a backlog larger than 30 mails and one grouped mail of 100
+  events an hour, and what waits while no mail can be delivered. A mail server that says no and one that is
+  down look the same: after an outage, what was tried goes in the mails it was tried in, one after another,
+  until the limit puts what is left in one.
 - **The link of the mail is a signed token** with its own salt that names the network and the subscription, with
   no end of its own: it stops working because the subscription is gone. Whoever gets a forwarded mail can end
   that subscription, and nothing else. Changing `SECRET_KEY_BASE` breaks the links already sent.

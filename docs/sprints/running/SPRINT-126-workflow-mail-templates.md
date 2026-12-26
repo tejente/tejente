@@ -154,6 +154,17 @@ scripts/verify.sh
 - Pinned texts: no assertion removed or loosened. Added to `workflow_mail_templates_test.exs`; the existing contract test calls `waiting_recipients` with the two new arguments and expects the same.
 - Checks: the named test files (knowledge 520 passed, web 58 passed), the tenant guard files (59 and 3 passed), `mix test --stale` (knowledge 2180 passed, 126 excluded; web 2245 passed, 13 excluded; no stale tests in the other apps), format, compile with warnings as errors, credo --strict, gettext.check, verify_boundaries and check_migrations all passed. Not run: `scripts/verify.sh` as a whole, `:s3`, `:timing`, `outbox_e2e`, CI.
 
+#### Fix round 2 (executor, 2026-12-26)
+
+- Key order: the summary test compares sorted keys. No other test added by the branch depends on the order of the keys of a map.
+- The store contract of the follows now runs on Postgres too (`postgres/contract_test.exs`); it was the only contract added by SPRINT-125 and SPRINT-126. Putting `waiting/3` back to `ORDER BY seq` fails the order test, and disabling the exclusion of `waiting_recipients` fails its test.
+- Above the limit the mail takes all that waits, up to 100. When it fails only the rows never tried are marked. No mail configured or no address is not a try. Below the limit nothing changed. This replaces what fix round 1 says of the mail above the limit.
+- Limit of "at most the hour": it holds for a row that had already failed apart. A row that fails for the first time inside the mail above the limit is marked with everything that mail tried first, and they stay together as long as it keeps failing, then are dropped at 48 hours (WF51 and the amendment of ADR-125 say so).
+- Risk: without the mark, a member with waiting events and no address keeps the front of the recipients; with 50 or more of them in a network (`follow_mails_per_run`), others would not be reached until theirs are dropped.
+- The text of the mail above the limit is unchanged: it already says what the code does now. The error of the length limit names the characters and the bytes.
+- Tests: one of fix round 1 asserted that the mail above the limit left out what had failed; it now asserts that it takes it, and that the healthy event goes when the hour passes.
+- Checks: the sprint test files with seeds 1, 42, 1234, 98765 and 555555 (knowledge 533 passed, web 58 passed each time), `mix test --stale` (knowledge 2193 passed, 126 excluded; web 2140 passed, 13 excluded; no stale tests in the other apps), format, compile with warnings as errors, credo --strict, gettext.check, verify_boundaries and check_migrations all passed. Red before the code: 4 of 282 failed in `follows_test.exs` and `postgres/contract_test.exs`. Not run: `scripts/verify.sh` as a whole, `:s3`, `:timing`, `outbox_e2e`, CI.
+
 #### Review
 
 - Pending. `auto_merge: false`: Ricardo looks at the mails and the page.
