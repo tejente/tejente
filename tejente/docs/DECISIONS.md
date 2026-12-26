@@ -2516,6 +2516,12 @@ Migrations are additive: an earlier release ignores the columns. A
 template version saved with `onOverdue: reopen` or `blockedHandoff` does not load in an earlier release (the codec
 refuses unknown fields), so the store writes those two fields only when set.
 
+**Note (SPRINT-124).** `CaseBlocked` is written on every block of the current phase work, not only when the
+phase has no route: it carries `phase`, `reason`, `route` (`exit`, `handoff` or `none`) and, for an exit, the
+phase it goes to, and with an exit it comes before `CaseAdvanced` or `CaseStalled`. The notice and the handoffs
+do not change. Events stored before carry only `phase`, and the cases blocked before are not written again. The
+MCP event `knowledge.workflow` tells it, without the reason (MC37).
+
 ## ADR-083: The network skill has no area, keeps its text in its versions and is governed by admins
 
 - **Date:** 2026-12-20
