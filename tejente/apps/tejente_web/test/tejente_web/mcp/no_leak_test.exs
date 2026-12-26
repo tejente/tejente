@@ -86,6 +86,23 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert MapSet.difference(served, called) == MapSet.new()
   end
 
+  test "MC37 the events of the battery do say something to who sees the area", %{port: port} do
+    w = World.build(port, areas: @all, visibility: @hidden, content: %{pub: :full, fin: :full})
+    refs = World.refs(w)
+
+    followed =
+      for {label, "events/poll" = method, args} <- World.calls(refs),
+          label in ["events workflow finanzas", "events workflow case finanzas"],
+          do: {World.as(w, "boss", method, args), World.as(w, "asker", method, args)}
+
+    assert [_, _] = followed
+
+    for {boss, asker} <- followed do
+      assert %{error?: false, body: %{"events" => [_ | _]}} = boss
+      assert %{error?: true} = asker
+    end
+  end
+
   test "NL1 with and without a claim in an invisible area the answers are identical", %{
     port: port
   } do

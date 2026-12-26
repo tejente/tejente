@@ -6,6 +6,26 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
   """
   import TejenteWeb.Mcp.Definitions.{Entry, Fields}
 
+  alias Tejente.Knowledge.History.Application.ListEvents
+
+  # what each type of the MCP event `knowledge.workflow` means; `help` fails on a type without its text
+  @changes %{
+    "WorkflowProposed" =>
+      "a version waits for the owner of the area; told only to who may see that version",
+    "WorkflowApproved" => "a version was approved and rules from now on",
+    "WorkflowRejected" => "a version was rejected; told only to who may see that version",
+    "WorkflowArchived" => "the owner put the workflow away",
+    "CaseStarted" => "a case started on its first phase",
+    "CaseAdvanced" => "a case went on to the phase given",
+    "CaseBlocked" =>
+      "the work of the phase was blocked; with a blockedExit, CaseAdvanced or CaseStalled follows, " <>
+        "otherwise the case stays on the phase",
+    "CaseStalled" => "the phase given has nobody to do it: no work was created for it",
+    "CaseResumed" => "a stuck case went back to work on the phase given",
+    "CaseFinished" => "a case ended after its last phase",
+    "CaseCancelled" => "a case was cancelled"
+  }
+
   def schema do
     obj(
       %{
@@ -241,29 +261,47 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           %{"action" => "case-diagram", "id" => "case_<id>"}
         )
       ],
-      rules: [
-        "One workflow per area: two ways of working are two subareas.",
-        "The first phase is where a case starts; every phase is reached from it.",
-        "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
-        "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
-        "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
-        "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
-        "Only one version waits at a time.",
-        "A workflow of an area you do not see does not exist for you.",
-        "A case follows the version it was born with. Close each phase with work close (branch yes or no where it asks); rejected or obsolete leaves the case on that phase.",
-        "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
-        "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
-        "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
-        "If the next responsible cannot see the area, the case is stalled and the owner of the area is told.",
-        "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, the case can only be cancelled.",
-        "case-start, case-attach, case-resume and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
-      ],
+      rules:
+        [
+          "One workflow per area: two ways of working are two subareas.",
+          "The first phase is where a case starts; every phase is reached from it.",
+          "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
+          "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
+          "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
+          "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
+          "Only one version waits at a time.",
+          "A workflow of an area you do not see does not exist for you.",
+          "A case follows the version it was born with. Close each phase with work close (branch yes or no where it asks); rejected or obsolete leaves the case on that phase.",
+          "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
+          "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
+          "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
+          "If the next responsible cannot see the area, the case is stalled and the owner of the area is told.",
+          "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, the case can only be cancelled.",
+          "case-start, case-attach, case-resume and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
+        ] ++ event_rules(),
       errors: [
         {"Approving with workflow", "The owner uses decide with ids [\"wfv_<id>\"]."},
         {"Sending one phase to update", "phases is the whole list."}
       ],
       see_also: ["decide", "work", "pending"]
     )
+  end
+
+  defp event_rules do
+    [
+      "To be told instead of asking again, follow the MCP event knowledge.workflow (events/subscribe with a " <>
+        "callback, events/stream or events/poll) with exactly one of area (its workflow and every case) or " <>
+        "case (that case only). It needs knowledge.workflow.read and knowledge.work.read, and the area must " <>
+        "be one you see. Each event has type, area, workflow, case, phase (the name of the phase) and " <>
+        "summary, without what does not apply: never the name of a case, a reason or another text; read " <>
+        "them with case-get.",
+      "A phase work closed rejected or obsolete leaves its case on the phase and sends no event here; " <>
+        "knowledge.work tells of the works."
+    ] ++
+      for(
+        type <- ListEvents.workflow_types(),
+        do: "#{type}: #{Map.fetch!(@changes, type)}."
+      )
   end
 
   defp workflow_phase do

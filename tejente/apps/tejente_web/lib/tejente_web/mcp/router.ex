@@ -392,7 +392,8 @@ defmodule TejenteWeb.Mcp.Router do
         {"knowledge.handoff",
          "Somebody handed you something, answered, or replaced a handoff with a newer one. No arguments."},
         {"knowledge.work",
-         "Work was created, assigned, changed state, closed or ran late. Without area: the work that is yours."}
+         "Work was created, assigned, changed state, closed or ran late. Without area: the work that is yours."},
+        {"knowledge.workflow", Events.workflow_description()}
       ] do
     @description description
     event(name, Events,
@@ -423,6 +424,7 @@ defmodule TejenteWeb.Mcp.Router do
       {:ok,
        session
        |> only_usable_tools(actor)
+       |> only_followable_events(actor)
        |> Session.put_principal("#{member.network}:#{member.actor.id}")
        |> Session.assign(
          network: member.network,
@@ -486,6 +488,19 @@ defmodule TejenteWeb.Mcp.Router do
     if hidden == [],
       do: session,
       else: Session.allow_tools(session, Enum.map(Definitions.tools(), &to_string/1) -- hidden)
+  end
+
+  # `events/list` leaves out what the key could not follow. The library reads this allow list from the
+  # session, as it does the one of the tools, but has no function to set it.
+  defp only_followable_events(session, actor) do
+    case Events.hidden_from(actor) do
+      [] ->
+        session
+
+      hidden ->
+        names = Enum.map(Phantom.Cache.list(nil, __MODULE__, :events), & &1.name)
+        Map.put(session, :allowed_events, names -- hidden)
+    end
   end
 
   # either permission of the tool shows it: one asks, the other lists

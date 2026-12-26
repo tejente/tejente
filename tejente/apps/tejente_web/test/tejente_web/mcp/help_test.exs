@@ -6,6 +6,7 @@ defmodule TejenteWeb.Mcp.HelpTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Phantom.Tool.JSONSchema
+  alias Tejente.Knowledge.History.Application.ListEvents
   alias TejenteWeb.Mcp.{Definitions, Help, Input}
 
   setup_all do
@@ -18,7 +19,7 @@ defmodule TejenteWeb.Mcp.HelpTest do
     owner = member(network, "ana", :person, ["role:manager"])
     call = fn name, args -> call(port, owner, network, name, args) end
     list = fn -> rpc(port, owner, network, "tools/list").message["result"]["tools"] end
-    {:ok, call: call, list: list}
+    {:ok, call: call, list: list, network: network, owner: owner}
   end
 
   defp published(list, name), do: Enum.find(list.(), &(&1["name"] == name))
@@ -176,6 +177,25 @@ defmodule TejenteWeb.Mcp.HelpTest do
       [%{enum: values}] = field.anyOf
       # an action with no name is the call without it
       assert Enum.map(entry.actions, & &1.name) |> Enum.reject(&is_nil/1) == values, "#{tool}"
+    end
+  end
+
+  test "MC37 help of workflow and the description of knowledge.workflow name every type of the feed",
+       %{call: call, port: port, network: network, owner: owner} do
+    assert %{error?: false, body: %{"rules" => rules}} = call.("help", %{"tool" => "workflow"})
+
+    %{message: %{"result" => %{"events" => events}}} = rpc(port, owner, network, "events/list")
+
+    %{"description" => description} =
+      Enum.find(events, &(&1["name"] == "knowledge.workflow"))
+
+    assert Enum.any?(rules, &(&1 =~ "knowledge.workflow" and &1 =~ "knowledge.work.read"))
+
+    for type <- ListEvents.workflow_types() do
+      assert description =~ type, "the description never names #{type}"
+
+      assert Enum.any?(rules, &Regex.match?(~r/^#{type}: \S.{10,}/, &1)),
+             "help never says what #{type} means"
     end
   end
 

@@ -54,7 +54,7 @@ defmodule TejenteWeb.Mcp.EventsTest do
     %{message: %{"result" => %{"events" => events}}} = rpc(port, pedro, network, "events/list")
 
     assert events |> Enum.map(& &1["name"]) |> Enum.sort() ==
-             ~w(knowledge.change knowledge.custody knowledge.dispute knowledge.expiry knowledge.handoff knowledge.suspicion knowledge.work)
+             ~w(knowledge.change knowledge.custody knowledge.dispute knowledge.expiry knowledge.handoff knowledge.suspicion knowledge.work knowledge.workflow)
 
     change = Enum.find(events, &(&1["name"] == "knowledge.change"))
     assert "poll" in change["delivery"] and "webhook" in change["delivery"]
