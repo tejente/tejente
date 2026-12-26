@@ -4231,7 +4231,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **During a rolling update** an old server that refreshes a row does not write the key: the row keeps the one
   it had until the next refresh on a new server. An old server delivering a row does not check it.
 - Streams open when the key is revoked are not ended (they keep the actor of their request) and go on sending
-  until they close. That is left for a change of its own.
+  until they close. That is left for a change of its own. *(SPRINT-128, ADR-127: they are ended now.)*
 - To go back, revert the code; the columns may stay.
 
 ## ADR-125: People follow a workflow by e-mail, from a queue written with the event
@@ -4302,3 +4302,41 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **To go back**, revert the code; the new table may stay. The earlier release does not purge it when a
   network is deleted.
 
+## ADR-127: What is open goes by the access and the key as they are now
+
+- **Date:** 2026-12-26
+- **Status:** Accepted by the sprint SPRINT-128; it touches security, so a person reviews it in its pull request
+- **Context:** A stream or webhook checked and read with the configuration built when it was opened (all the
+  events but `knowledge.workflow`), so a member who lost an area or a role, or was removed, kept being told of
+  what happened there. A stream also kept the actor of its request, so it outlived its key. What goes out is
+  the type, the area, ids and a summary of both, never content.
+
+### Decision
+
+- **The configuration as it is now** for the eight events, on streams and webhooks: `authorize/3` and the read
+  take it from `ConfigCache`, never from what was built at opening.
+- **Kept for 5 s per network and server** (`:events_config_ms`): a load is 12 queries, about 2.5 ms, and each
+  delivery reads every 5 s. It keeps only what `Composition.load_config/1` answers, never the deps of a member
+  or a key. The age counts from before the load, with monotonic time; a failed load is not kept; an old entry
+  is never used; who needs it loads it; entries nobody uses are removed.
+- **Never for a request.** A request is told apart by being answered in the process of its session; a stream
+  reads later from another and a webhook delivery carries a lease. What is not surely a request is checked as
+  open.
+- **The key of a stream is not cached:** `TejenteWeb.Listen.standing_key/3` before each read, as for webhooks
+  (ADR-124), with the permissions of the event.
+- **Only a clear answer ends a delivery:** the member is not in the network, the network is not there, the
+  area or claim cannot be seen, the key does not stand. An exception, a timeout or a configuration that is not
+  valid reads nothing and keeps the cursor; a stream also says `notifications/events/error`.
+- **A member who is gone:** a stream does what a new poll would get, so it ends when the member was removed
+  and goes on in a suspended network. A webhook does what its rebuild does: it waits with its row and cursor
+  while the member is not there or the network is not active. Losing the area ends both.
+
+### Consequences
+
+- Lost access is cut within the cache and one read, about 10 s; an ended key within one read, about 5 s.
+  What was read before may still be posted again.
+- Each read of a stream now costs the check of its key.
+- The name of a removed member is reserved for ever (MB3), so the webhook of a removed member waits without
+  end: the screens cannot bring that member back under the same name. It stays until it expires or is
+  unsubscribed.
+- No migration. During a rolling update the old servers behave as before. To go back, revert.
