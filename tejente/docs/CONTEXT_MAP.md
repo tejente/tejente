@@ -31,6 +31,8 @@ that is why they are modules of one context, not contexts (plan D4).
 | `GapStore` | `Tejente.Knowledge.Gaps.Domain` | |
 | `DisputeStore` | `Tejente.Knowledge.Disputes.Domain` | |
 | `SubscriptionStore` | `Tejente.Knowledge.Subscriptions.Domain` | |
+| `FollowStore` | `Tejente.Knowledge.Follows.Domain` | the workflow subscriptions of people (ADR-125) and the queue of what is to be mailed, one row by subscription and event |
+| `FollowMailer` | `Tejente.Knowledge.Shared.Domain` | the network as it is now, whether a member can be mailed, and one mail with what waits; implemented by the web edge (`TejenteWeb.WorkflowMailer`) |
 | `DependencyGraph` | `Tejente.Knowledge.Graph.Domain` | |
 | `ImportJobStore` | `Tejente.Knowledge.Ingest.Domain` | |
 | `DocumentStore` | `Tejente.Knowledge.Documents.Domain` | |
@@ -341,6 +343,13 @@ Events (internal, ids only): `AccessRequested`, `AccessGranted`, `AccessRejected
 Cut 3 (SPRINT-034) is the acceptance of the work.
 
 Admin by MCP, cut 1 (SPRINT-040, ADR-076): the web edge exposes the memberships use cases through the `member` tool (`TejenteWeb.Mcp.Member`: the directory of `ListDirectory` for any member, the administration view for an admin) and `role assign`/`unassign` (`GrantRole`/`RevokeRole`). The earlier member tools are gone. `ListMembers` also returns `role_until`. No new context, event or migration.
+
+Following a workflow by e-mail (WF39–WF48, ADR-125): `knowledge` gains the module `follows` → Follow (`Subscribe`,
+`ListFollows`, `GetFollow`, `Unsubscribe`, `SendMails`), the ports `FollowStore` and `FollowMailer`, the tables
+`workflow_follows` and `workflow_mail` and the scheduler process `workflow_mails`. `Context.emit` queues, in the
+transaction of the event, a row for each subscription that asked for it; no context subscribes to anything new and no
+contract changes. The web composes the mail (`WorkflowMailer`, `Mail.WorkflowMail`) with the address and language
+of `accounts`.
 
 Mail of a network (ML5–ML7, ADR-118): `networks` → `settings` gains the aggregate `MailSettings` (one per network), the ports `MailSettingsRepository` and `MailSecretCipher`, and the use cases `GetNetworkMail`, `SaveNetworkMail`, `RemoveNetworkMail` (the network's admin, by membership) and `LoadNetworkMail`, `RecordNetworkMailDelivery` (system actor, for the web). Schema `networks.mail_settings`, purged by `DeleteNetwork`, not exported. No event: the web reads it before each message.
 

@@ -4233,3 +4233,36 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - Streams open when the key is revoked are not ended (they keep the actor of their request) and go on sending
   until they close. That is left for a change of its own.
 - To go back, revert the code; the columns may stay.
+
+## ADR-125: People follow a workflow by e-mail, from a queue written with the event
+
+- **Date:** 2026-12-26
+- **Status:** Accepted by the sprint SPRINT-125; it sends data by e-mail, so a person reviews it in its pull request
+- **Context:** `subscribe` follows knowledge and the MCP event `knowledge.workflow` (SPRINT-124) is for agents. A
+  person who wants to know how a case goes had to ask an agent.
+
+### Decision
+
+- **A subscription of its own** (`knowledge.workflow_follows`): one by person and workflow, events with optional
+  phases, no end date. It needs `knowledge.workflow.read`, `knowledge.work.read` and `knowledge.claim.subscribe`;
+  no new permission.
+- **A queue written in the transaction of the event** (`knowledge.workflow_mail`), with the values of that moment,
+  unique by subscription and event. Nothing is sent there. The write runs in a savepoint: an error loses that mail
+  and is logged by its kind, and the case still moves.
+- **A scheduler process sends**, outside any transaction: it reads the network configuration again, checks
+  membership and access of each person, groups what waits into one mail, marks each on its own, retries and drops
+  after 48 hours. Sent rows are kept 48 hours, which is what keeps an event from being queued twice.
+- **What the mail says is an exception to ADR-026**, which keeps content out of notifications: names of the
+  workflow and the case, titles of works, who has it, who did it and the reason go in the e-mail of a person who
+  asked and who sees the area. Descriptions of works and the content of claims and documents never do.
+- **A person's own changes are told too**, since an agent acting with their key is how most changes are made.
+- **Losing access ends the subscription for good**: getting it back does not bring it back.
+
+### Consequences
+
+- Mail that left cannot be called back: a person who later loses access keeps what they received.
+- With several servers the scheduler runs on one at a time (advisory lock); a server that dies between sending and
+  marking sends that mail again.
+- A subscription to a workflow whose first version is rejected stays until the person ends it or loses access.
+- A workflow has no web page, so only what is of a case carries a link.
+- To go back, revert the code; the tables may stay.

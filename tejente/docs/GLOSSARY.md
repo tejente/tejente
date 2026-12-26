@@ -25,6 +25,7 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Retention** | Deliberate storage of files that the write policy declares retainable, without extracting claims. | Custodia |
 | **Admin log** | What was done to the people of a network (who, when, what, on whom, why), written with each action of administration; only its admin reads it and nothing edits it (ADR-078). Not the event log. | Registro de administración |
 | **Pointer** | A claim that says where live data lives and how to read it. Live data is never copied. | Puntero |
+| **Workflow subscription** | What a person asked to be told by e-mail about one workflow and its cases: events, each optionally only in some phases (ADR-125). Not the subscription to knowledge. | Suscripción a un workflow |
 | **Workflow** | The phases an area follows, as one template per area that its owner approves version by version. Two ways of working are two subareas. | Flujo de trabajo |
 | **Phase** | A step of a workflow: who answers it, what it asks to close and where it goes next. | Fase |
 | **Blocked exit** | The phase a blocked one goes to; the only way back to an earlier phase. | Salida de bloqueo |
