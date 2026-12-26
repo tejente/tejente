@@ -6,6 +6,7 @@ defmodule TejenteWeb.Mcp.HelpTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Phantom.Tool.JSONSchema
+  alias Tejente.Knowledge.Follows.Domain.Events
   alias Tejente.Knowledge.History.Application.ListEvents
   alias TejenteWeb.Mcp.{Definitions, Help, Input}
 
@@ -197,6 +198,39 @@ defmodule TejenteWeb.Mcp.HelpTest do
       assert Enum.any?(rules, &Regex.match?(~r/^#{type}: \S.{10,}/, &1)),
              "help never says what #{type} means"
     end
+  end
+
+  test "WF48 help of workflow lists every event that can be subscribed, when and with phases or not",
+       %{
+         call: call
+       } do
+    help = call.("help", %{"tool" => "workflow"}).body
+    text = JSON.encode!(help)
+
+    for %{name: name, phases?: phases?} <- Events.all() do
+      marker = if phases?, do: "#{name} (takes phases", else: "#{name} (no phases"
+      assert text =~ marker, name
+    end
+
+    # one line per event, none of them left without its text
+    lines = Enum.filter(help["rules"], &(&1 =~ ~r/^[a-z]+\.[a-z_]+ \((takes|no) phases/))
+    assert length(lines) == length(Events.names())
+    for line <- lines, do: assert(line =~ ~r/\): .{15,}/, line)
+
+    for action <- ~w(subscribe subscriptions subscription unsubscribe) do
+      body = call.("help", %{"tool" => "workflow", "action" => action}).body
+      assert [%{"name" => ^action, "example" => %{}}] = body["actions"]
+    end
+
+    assert text =~ "subscribe tool"
+    assert text =~ "knowledge.workflow"
+    assert Definitions.Workflow.description() =~ "names of the events are in help"
+  end
+
+  test "WF48 the help of subscribe points to workflow", %{call: call} do
+    help = call.("help", %{"tool" => "subscribe"}).body
+    assert "workflow" in help["seeAlso"]
+    assert JSON.encode!(help) =~ "workflow subscribe"
   end
 
   test "MC14 an invalid call answers with an example that works", %{call: call} do

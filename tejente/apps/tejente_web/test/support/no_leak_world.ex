@@ -347,6 +347,15 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       "action" => "approve"
     })
 
+    # ADR-125: `boss` follows it; `asker` must never see that subscription
+    follow =
+      boss.("workflow", %{
+        "action" => "subscribe",
+        "requestId" => rid(),
+        "id" => workflow["workflowId"],
+        "events" => [%{"event" => "case.started"}]
+      })
+
     a_case =
       boss.("workflow", %{
         "action" => "case-start",
@@ -403,6 +412,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> put(zone, "handoff", handoff["handoffId"])
     |> put(zone, "sub", subscription["subscriptionId"])
     |> put(zone, "workflow", workflow["workflowId"])
+    |> put(zone, "follow", follow["subscriptionId"])
     |> put(zone, "wfv", workflow["versionId"])
     |> put(zone, "case", a_case["caseId"])
     |> put(zone, "casework", a_case["workId"])
@@ -427,6 +437,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "wfv" => "wfv",
     "case" => "case",
     "casework" => "work",
+    "follow" => "wfsub",
     "secret" => "secretreq"
   }
 
@@ -584,6 +595,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow case-search of #{area}", "workflow",
        %{"action" => "case-search", "id" => id.("workflow")}},
       {"workflow status #{area}", "workflow", %{"action" => "status", "area" => area}},
+      {"workflow subscriptions #{area}", "workflow", %{"action" => "subscriptions"}},
+      {"workflow subscription #{area}", "workflow",
+       %{"action" => "subscription", "id" => id.("follow")}},
       {"work get phase #{area}", "work", %{"action" => "get", "id" => id.("casework")}},
       {"skill list #{area}", "skill", %{"action" => "list", "area" => area}},
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
@@ -858,6 +872,26 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"decide workflow #{area}", "decide", w.(%{"ids" => [id.("wfv")], "action" => "approve"})},
       {"history workflow #{area}", "history", %{"id" => id.("workflow")}},
       {"history case #{area}", "history", %{"id" => id.("case")}},
+      {"workflow subscribe in #{area}", "workflow",
+       w.(%{
+         "action" => "subscribe",
+         "area" => area,
+         "events" => [%{"event" => "case.started"}]
+       })},
+      {"workflow subscribe of #{area}", "workflow",
+       w.(%{
+         "action" => "subscribe",
+         "id" => id.("workflow"),
+         "events" => [%{"event" => "case.advanced", "phases" => ["nope"]}]
+       })},
+      {"workflow subscription replace #{area}", "workflow",
+       w.(%{
+         "action" => "subscription",
+         "id" => id.("follow"),
+         "events" => [%{"event" => "case.started"}]
+       })},
+      {"workflow unsubscribe #{area}", "workflow",
+       w.(%{"action" => "unsubscribe", "id" => id.("follow")})},
       {"workflow case-start in #{area}", "workflow",
        w.(%{"action" => "case-start", "area" => area, "name" => "n"})},
       {"workflow case-start of #{area}", "workflow",
