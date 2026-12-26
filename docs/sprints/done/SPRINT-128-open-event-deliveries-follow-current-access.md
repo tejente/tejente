@@ -2,7 +2,7 @@
 id: SPRINT-128
 title: "Fix: open MCP event streams and webhooks follow the access and the key as they are now"
 slug: open-event-deliveries-follow-current-access
-status: running
+status: done
 priority: 90
 created_at: 2026-12-26
 depends_on: [SPRINT-124]
@@ -218,3 +218,4 @@ member does not come back from the screens; an event within 5 s of a grant may b
 - The confirming load costs one full load for each delivery that ends (11 queries of members for 6 streams at once).
 - No test shows that a failed load leaves a webhook with its row, nor lost access on a `claim` argument; the
   reviewer proved the webhook case with probes that are not in the suite.
+- End: 2026-12-26T13:25:32+01:00
