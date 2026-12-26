@@ -3,8 +3,8 @@ defmodule TejenteWeb.Mcp.WebhookStore do
   Where the webhook subscriptions of MCP events live (MC7): in the database, per network, with the
   secret encrypted (`Tejente.Knowledge.Infrastructure.EventSubscriptions`), so a restart or a deploy keeps
   them and the server may grant ones that never expire. What a subscription keeps of its session
-  (`assigns`: network, member and deps) is rebuilt from the network's current configuration, so a
-  member removed since, or a network deleted, ends the subscription. The row also keeps the ids of the key or
+  (`assigns`: network and member) is rebuilt from the network's current configuration: with the member
+  removed or the network not active it is not delivered and keeps its row. The row also keeps the ids of the key or
   OAuth connection that subscribed last (MC36, ADR-124), which the delivery reads before each read.
 
   With several servers (MC26-MC29, ADR-112) a row is delivered by one of them. What a delivery reads of its
@@ -168,8 +168,7 @@ defmodule TejenteWeb.Mcp.WebhookStore do
         assigns: %{
           network: row.network_id,
           network_status: :active,
-          member: member,
-          deps: Composition.deps(row.network_id, config)
+          member: member
         }
       }
     else

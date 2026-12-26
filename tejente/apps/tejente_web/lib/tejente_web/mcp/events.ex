@@ -20,8 +20,11 @@ defmodule TejenteWeb.Mcp.Events do
   Arguments (`inputSchema`) of the four kinds of notice: exactly one of `claim` or `area`. Payload:
   `{type, area, claim, summary}`, never the event data; the client reads the claim with `search` or `history`.
 
-  A webhook also ends with the API key or OAuth connection that subscribed or refreshed it last (MC36,
-  ADR-124): before each read, `authorize/3` asks for it as it is now.
+  What is open goes by what is true now (MC38, MC39, ADR-127): before each read of a stream or webhook,
+  `authorize/3` and the read take the configuration of the network as it is (`ConfigCache`, a few seconds
+  old at most), and `authorize/3` asks for the key or OAuth connection: of a webhook the one that subscribed
+  or refreshed it last (MC36, ADR-124), of a stream the one that opened it. A request (a poll, the opening of
+  a stream or webhook) goes by what `connect/2` has just built.
   """
   alias Phantom.Event
   alias Tejente.Knowledge.History.Application.ListEvents
@@ -29,7 +32,7 @@ defmodule TejenteWeb.Mcp.Events do
   alias Tejente.Knowledge.Shared.Application.{Context, Permissions}
   alias Tejente.Shared.Authorization
   alias TejenteWeb.{Composition, Listen}
-  alias TejenteWeb.Mcp.Deliveries
+  alias TejenteWeb.Mcp.{ConfigCache, Deliveries, WebhookStore}
 
   @permission Permissions.fetch!("knowledge.claim.subscribe")
 
@@ -120,16 +123,27 @@ defmodule TejenteWeb.Mcp.Events do
   def knowledge_work(args, cursor, session), do: feed(:work, args, cursor, session)
   def knowledge_workflow(args, cursor, session), do: feed(:workflow, args, cursor, session)
 
-  # A webhook delivery (its session carries a lease, ADR-112) posts only what it reads while its server
-  # holds the row; otherwise it reads nothing and keeps its cursor. A poll or a stream just reads.
-  # It never tells the library that more wait (MC34): the library would read the next page at once, without
-  # waiting for the posts under way, so a whole backlog would be posted at the same time.
-  defp feed(kind, args, cursor, %{assigns: %{lease: lease}} = session) do
+  defp feed(kind, args, cursor, session) do
+    case delivery(session) do
+      :request -> read(kind, args, cursor, session, session.assigns.deps)
+      delivery -> delivered(delivery, kind, args, cursor, session)
+    end
+  end
+
+  # Which of the three reads: a webhook delivery carries a lease (ADR-112), a request is answered by the
+  # process of its session and a stream reads later from one of its own. What is not surely a request is
+  # taken as open, which checks more.
+  defp delivery(%{assigns: %{lease: lease}}), do: {:webhook, lease}
+  defp delivery(%{pid: pid}) when pid == self(), do: :request
+  defp delivery(_session), do: :stream
+
+  # What `authorize/3` marked for this read: nothing is read and the cursor stays.
+  defp delivered(delivery, kind, args, cursor, session) do
     case Process.delete(__MODULE__) do
       :unknown -> {:error, unavailable()}
-      # its connection cannot get in (MC36): nothing is read and the cursor stays
-      :held -> {:ok, Event.batch([], cursor: cursor)}
-      nil -> kind |> read(args, cursor, session) |> while_held(lease, cursor) |> one_page()
+      # its connection cannot get in (MC36), or the webhook waits for its member or network (MC38)
+      :held -> nothing(cursor)
+      nil -> read_now(delivery, kind, args, cursor, session)
     end
   rescue
     _ -> {:error, unavailable()}
@@ -137,7 +151,21 @@ defmodule TejenteWeb.Mcp.Events do
     :exit, _ -> {:error, unavailable()}
   end
 
-  defp feed(kind, args, cursor, session), do: read(kind, args, cursor, session)
+  defp read_now(delivery, kind, args, cursor, session) do
+    case current(delivery, session) do
+      {:ok, deps} -> kind |> read(args, cursor, session, deps) |> sent(delivery, cursor)
+      # gone since it was authorized: the next check says what that means
+      _ -> nothing(cursor)
+    end
+  end
+
+  defp nothing(cursor), do: {:ok, Event.batch([], cursor: cursor)}
+
+  # A webhook posts only what it reads while its server holds the row; otherwise it keeps its cursor. It
+  # never tells the library that more wait (MC34): the library would read the next page at once, without
+  # waiting for the posts under way, so a whole backlog would be posted at the same time.
+  defp sent(read, {:webhook, lease}, cursor), do: read |> while_held(lease, cursor) |> one_page()
+  defp sent(read, :stream, _cursor), do: read
 
   # a read that found nothing asks nothing more of the database
   defp while_held({:ok, %{events: [], truncated: false, has_more: false}} = nothing, _, _),
@@ -156,11 +184,11 @@ defmodule TejenteWeb.Mcp.Events do
 
   defp unavailable, do: Phantom.Request.internal_error("The events could not be read")
 
-  defp read(kind, args, cursor, session) do
+  defp read(kind, args, cursor, session, deps) do
     with {:ok, target} <- target(kind, args),
          {:ok, position} <- position(cursor),
          {:ok, %{events: events, cursor: next, has_more: has_more}} <-
-           ListEvents.run(deps(kind, session), session.assigns.member.id, %{
+           ListEvents.run(deps, session.assigns.member.id, %{
              kind: kind,
              target: target,
              cursor: position
@@ -180,15 +208,32 @@ defmodule TejenteWeb.Mcp.Events do
     end
   end
 
-  # MC37: a stream and a webhook outlive the configuration their session was built with, so what the
-  # member sees of workflows and cases is read as it is now. A configuration that cannot be read raises,
-  # and nothing is read.
-  defp deps(:workflow, %{assigns: %{network: network, member: member} = assigns}) do
-    {:ok, config, _status} = Composition.load_config(network)
-    Composition.deps(network, config, acting: assigns[:actor] && {member.id, assigns.actor})
+  # MC38: the configuration of the network as it is now. Only a clear answer says that the member or the
+  # network is gone: a configuration that cannot be read, or is not valid, raises and nothing is read.
+  defp current(delivery, %{assigns: %{network: network, member: member} = assigns}) do
+    case ConfigCache.load_config(network) do
+      {:ok, config, status} ->
+        cond do
+          status == :deleted or not is_map_key(config.actors, member.id) ->
+            absent(delivery)
+
+          # as its rebuild: a webhook posts only in an active network, a stream reads as a poll does
+          status != :active and delivery != :stream ->
+            :held
+
+          true ->
+            acting = assigns[:actor] && {member.id, assigns.actor}
+            {:ok, Composition.deps(network, config, acting: acting)}
+        end
+
+      {:error, {:not_found, _, _}} ->
+        absent(delivery)
+    end
   end
 
-  defp deps(_kind, session), do: session.assigns.deps
+  # a stream ends; a webhook keeps its row and goes on if they come back
+  defp absent(:stream), do: :gone
+  defp absent({:webhook, _lease}), do: :held
 
   defp occurrence(e) do
     [
@@ -276,13 +321,20 @@ defmodule TejenteWeb.Mcp.Events do
   defp refused(permission),
     do: {:error, "This API key does not hold the permission #{permission}"}
 
-  # A delivery asks before every read. A database that does not answer is no refusal, which would end the
-  # subscription for good: the read that follows gives nothing instead (MC29).
-  defp still_visible?(name, args, permissions, %{assigns: %{lease: lease}} = session) do
+  # An open stream or webhook asks before every read. A database that does not answer is no refusal, which
+  # would end it for good: the read that follows gives nothing instead (MC29, MC39).
+  defp still_visible?(name, args, permissions, session) do
+    case delivery(session) do
+      :request -> visible?(name, args, session, session.assigns.deps)
+      delivery -> still_open?(delivery, name, args, permissions, session)
+    end
+  end
+
+  defp still_open?(delivery, name, args, permissions, session) do
     Process.delete(__MODULE__)
 
-    case stored_key(lease, permissions) do
-      :stands -> visible?(name, args, session)
+    case key_now(delivery, permissions, session) do
+      :stands -> visible_now(delivery, name, args, session)
       {:ended, permission} -> refused(permission)
       :changed -> unknown()
       :held -> held()
@@ -293,7 +345,28 @@ defmodule TejenteWeb.Mcp.Events do
     :exit, _ -> unknown()
   end
 
-  defp still_visible?(name, args, _permissions, session), do: visible?(name, args, session)
+  defp visible_now(delivery, name, args, session) do
+    case current(delivery, session) do
+      {:ok, deps} -> visible?(name, args, session, deps)
+      :held -> held()
+      :gone -> {:error, "No longer a member of this network"}
+    end
+  end
+
+  defp key_now({:webhook, lease}, permissions, _session), do: stored_key(lease, permissions)
+
+  # MC39: a stream has the key of the request that opened it. Without a key id there is nothing to ask.
+  defp key_now(:stream, permissions, %{assigns: assigns}) do
+    with {key_id, user_id} when is_binary(key_id) <- WebhookStore.key_of(assigns),
+         answer when answer != :held <-
+           Listen.standing_key(key_id, user_id, assigns.network),
+         permission when not is_nil(permission) <- missing(permissions, &holds?(answer, &1)) do
+      {:ended, permission}
+    else
+      :held -> :held
+      _ -> :stands
+    end
+  end
 
   # MC36: the key is the one the row holds now, not one the delivery remembers, as a refresh on any server
   # writes there. The library posts `terminated` for every refusal, so the row is removed here, and only as
@@ -345,31 +418,41 @@ defmodule TejenteWeb.Mcp.Events do
   end
 
   # A webhook delivery rebuilds the session from the stored subscription: it has no
-  # key actor, and `still_visible?/3` asks for the stored one.
+  # key actor, and `still_visible?/4` asks for the stored one.
   defp key_allowed?(%{assigns: %{actor: actor}}, permission) when not is_nil(actor),
     do: Authorization.allowed?(actor, permission)
 
   defp key_allowed?(_session, _permission), do: true
 
   # A case of an area the caller cannot see answers as one that does not exist. Arguments that are not one
-  # area or one case read nothing: `read/4` refuses them.
-  defp visible?(@workflow, %{"area" => id} = args, session)
+  # area or one case read nothing: `read/5` refuses them.
+  defp visible?(@workflow, %{"area" => id} = args, session, d)
        when map_size(args) == 1 and is_binary(id),
-       do: in_area(session, fn _d -> id end)
+       do: in_area(d, session, fn -> id end)
 
-  defp visible?(@workflow, %{"case" => id} = args, session)
+  defp visible?(@workflow, %{"case" => id} = args, session, d)
        when map_size(args) == 1 and is_binary(id),
-       do: in_area(session, &case_area(&1, id))
+       do: in_area(d, session, fn -> case_area(d, id) end)
 
-  defp visible?(@workflow, _args, _session), do: :ok
+  defp visible?(@workflow, _args, _session, _d), do: :ok
 
-  defp visible?(_name, args, session), do: visible?(args, session)
+  defp visible?(_name, args, _session, _d)
+       when not is_map_key(args, "claim") and not is_map_key(args, "area"),
+       do: :ok
 
-  defp in_area(session, area) do
-    d = deps(:workflow, session)
-
+  defp visible?(_name, args, session, d) do
     with {:ok, actor} <- d.access.resolve(d.scope, session.assigns.member.id),
-         true <- Context.can_see_area?(d, actor, area.(d)) do
+         {:ok, item} <- item(d, args),
+         true <- d.access.can_see?(d.scope, actor, item) do
+      :ok
+    else
+      _ -> {:error, "No access to this claim or area"}
+    end
+  end
+
+  defp in_area(d, session, area) do
+    with {:ok, actor} <- d.access.resolve(d.scope, session.assigns.member.id),
+         true <- Context.can_see_area?(d, actor, area.()) do
       :ok
     else
       _ -> {:error, "No access to this area or case"}
@@ -380,22 +463,6 @@ defmodule TejenteWeb.Mcp.Events do
     case d.cases.get(d.scope, id) do
       nil -> nil
       c -> c.area
-    end
-  end
-
-  defp visible?(args, _session)
-       when not is_map_key(args, "claim") and not is_map_key(args, "area"),
-       do: :ok
-
-  defp visible?(args, session) do
-    d = session.assigns.deps
-
-    with {:ok, actor} <- d.access.resolve(d.scope, session.assigns.member.id),
-         {:ok, item} <- item(d, args),
-         true <- d.access.can_see?(d.scope, actor, item) do
-      :ok
-    else
-      _ -> {:error, "No access to this claim or area"}
     end
   end
 
