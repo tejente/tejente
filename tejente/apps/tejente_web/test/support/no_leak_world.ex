@@ -888,7 +888,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
        w.(%{
          "action" => "subscription",
          "id" => id.("follow"),
-         "events" => [%{"event" => "case.started"}]
+         "events" => [
+           %{"event" => "case.started", "title" => "{{case.name}}", "body" => "{{link}}"}
+         ]
        })},
       {"workflow unsubscribe #{area}", "workflow",
        w.(%{"action" => "unsubscribe", "id" => id.("follow")})},
