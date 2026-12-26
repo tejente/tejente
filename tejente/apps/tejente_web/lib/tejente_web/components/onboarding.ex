@@ -403,6 +403,7 @@ defmodule TejenteWeb.Onboarding do
       </p>
       <p>{one_at_a_time()}</p>
       <code :for={command <- mail_off_commands()} class="cj-check-command">{command}</code>
+      <.other_ways />
     </div>
     """
   end
@@ -414,6 +415,22 @@ defmodule TejenteWeb.Onboarding do
       gettext(
         "Run them one at a time: config set asks for the value, and a command pasted meanwhile would be stored as that value."
       )
+
+  @guide "https://github.com/tejente/tejente/blob/dev/docs/ENVIRONMENT.md#how-to-set-and-change-one"
+
+  @doc "What to do where there is no `tejente` command: it only comes with the install script (ON40)."
+  def other_ways(assigns) do
+    assigns = assign(assigns, :guide, @guide)
+
+    ~H"""
+    <p id="other-ways" class="cj-small">
+      {gettext(
+        "The sudo tejente commands only exist with the install script. If you installed Tejente another way, change the variable in your .env file or in your panel and deploy again."
+      )}
+      <a href={@guide} target="_blank" rel="noopener noreferrer">{gettext("How to do it")}</a>
+    </p>
+    """
+  end
 
   defp mail_off_commands do
     Enum.map(TejenteWeb.Mail.variables(), &"sudo tejente config set #{&1} --clear") ++

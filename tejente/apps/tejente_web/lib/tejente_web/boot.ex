@@ -15,12 +15,14 @@ defmodule TejenteWeb.Boot do
   require Logger
   alias Tejente.Shared.Actor
 
-  @doc "`:ok`, or raises naming both models."
+  @doc "`:ok`, or raises naming both models, or both sizes of the vectors (EM3)."
   @spec check_embedding_model!() :: :ok
   def check_embedding_model! do
     d = Composition.deps("_instance", %NetworkConfig{})
 
-    case CheckEmbeddingModel.run(%{d | scope: Scope.new("_instance")}) do
+    size = Application.fetch_env!(:tejente_knowledge, :embedding_dimensions)
+
+    case CheckEmbeddingModel.run(%{d | scope: Scope.new("_instance")}, size) do
       :ok -> :ok
       {:error, error} -> raise error.message
     end
@@ -140,6 +142,10 @@ defmodule TejenteWeb.Boot do
 
       {:error, {:email_taken, _}} ->
         :ok
+
+      {:error, {:invalid, _, :password_length}} ->
+        raise "TEJENTE_ADMIN_EMAIL / TEJENTE_ADMIN_PASSWORD refused: the password needs 12 to 72 characters " <>
+                "(accented letters and symbols count as more than one)"
 
       {:error, reason} ->
         raise "TEJENTE_ADMIN_EMAIL / TEJENTE_ADMIN_PASSWORD refused: #{inspect(reason)}"

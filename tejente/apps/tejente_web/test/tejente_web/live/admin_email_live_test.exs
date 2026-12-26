@@ -98,6 +98,9 @@ defmodule TejenteWeb.AdminEmailLiveTest do
 
     refute html =~ "--clear"
 
+    # ON40: the commands only exist with the install script
+    assert has_element?(view, "#commands #other-ways a[href*='ENVIRONMENT.md']")
+
     # a forged event sends nothing
     render_click(view, "test", %{})
     html = render_async(view)

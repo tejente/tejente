@@ -170,6 +170,14 @@ defmodule TejenteWeb.SetupLiveTest do
     refute row(view, "database") =~ "de una en una"
   end
 
+  test "ON40 what gives commands also says what to do without the install script", %{conn: conn} do
+    put_mail(adapter: TejenteWeb.Mail.None)
+    view = setup_page(conn, database: :pending_migrations)
+
+    assert view |> element("#other-ways") |> render() =~ ".env"
+    assert has_element?(view, "#other-ways a[href*='ENVIRONMENT.md']")
+  end
+
   test "ON6 the disk vault says what can be wrong and names its variable, with no command for it",
        %{conn: conn} do
     row = conn |> setup_page(vault: :cannot_write) |> row("vault")

@@ -49,4 +49,7 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.VectorIndex do
 
   @doc "Embedding models present in the index of the whole instance (startup check); the scope only selects the adapter instance."
   @callback models(Scope.t()) :: [String.t()]
+
+  @doc "The size of the vectors the index takes (startup check), or `nil` when it does not know it."
+  @callback dimensions(Scope.t()) :: pos_integer() | nil
 end

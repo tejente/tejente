@@ -146,6 +146,20 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
     |> List.flatten()
   end
 
+  # pgvector keeps the size of a column in its type modifier, -1 when it has none
+  @impl true
+  def dimensions(_scope) do
+    """
+    SELECT atttypmod FROM pg_attribute
+    WHERE attrelid = 'knowledge.vector_index'::regclass AND attname = 'embedding'
+    """
+    |> Sql.instance_rows([])
+    |> case do
+      [[size]] when size > 0 -> size
+      _ -> nil
+    end
+  end
+
   defp origins(filter) do
     case filter[:origins] do
       nil -> ["text"]

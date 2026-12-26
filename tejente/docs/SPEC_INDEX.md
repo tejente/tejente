@@ -31,19 +31,19 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | explore | EX1–5 | 014, 029, 038 | knowledge |
 | Review queue | RQ1–4 | 025 | knowledge, web |
 | ingest | IN1–8, IN13–18, IN21–23 (IN19–20 under Evidence) | 015, 026, 028, 098, 099, 101 | knowledge, web |
-| Embeddings | EM1–2 | 019, 027 | knowledge |
+| Embeddings | EM1–3 | 019, 027 | knowledge |
 | Visibility on writes | VI1 | 025 | knowledge |
 | Concurrency | CC1–3 | 017, 023 | knowledge |
 | Stores | ST1–5 | 020, 039 | knowledge |
 | Networks context |  | 031, 032 |  |
 | Tenancy | TN1–13 | 119 | knowledge, networks, networks_contracts, web |
-| Identity and access | ID1–4 | 024, 032, 047 | knowledge, networks |
+| Identity and access | ID1–6 | 024, 032, 047 | knowledge, networks |
 | MCP server | MC1–39 | 024, 030, 049, 053, 071, 093, 096, 112, 123, 124, 126 | accounts, knowledge, networks, web |
 | External adapters | AD1–13 | 026, 027, 057, 102, 105, 108 | knowledge, web |
 | Event bus | R5–6, BUS1–3 |  | event_bus |
 | Web | R7–8, R10–12 |  | web |
 | Architecture | R9 |  |  |
-| Accounts context (identity) | AUTH1–22 | 034, 113 | accounts, networks, web |
+| Accounts context (identity) | AUTH1–23 | 034, 113 | accounts, networks, web |
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
 | Inbox administration through MCP | IB1–3 | 037 | web |
 | Network audit and administration tools | LC1–3, LS1, DU1 | 042 | knowledge, web |
@@ -78,7 +78,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Languages |  | 059 |  |
 | Instance onboarding: language and system check | ON1–9 | 048, 059 | event_bus, knowledge, web |
 | Instance onboarding: first network and its administrator | ON10–18 | 032 | accounts, networks, web |
-| Instance onboarding: confirmed e-mail and test mail | ON37–39 | 114 | accounts, web |
+| Instance onboarding: confirmed e-mail, test mail and commands | ON37–40 | 114 | accounts, web |
 | Network onboarding: welcome and first invitations | ON19–27 | 032 | networks, web |
 | Network onboarding: name the agent, listen and see it connected | ON28–36 | 032 | web, accounts |
 | Entities | EN1–33 | 060 | knowledge, web |

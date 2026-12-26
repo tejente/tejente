@@ -54,6 +54,64 @@ defmodule Tejente.Knowledge.SettingsTest do
     assert error(%{"TEJENTE_UPDATE_THRESHOLD" => "75"}) =~ "TEJENTE_UPDATE_THRESHOLD"
   end
 
+  test "ID5 takes the size of the vectors from the environment and refuses what is not a size" do
+    assert read!().embedding_dimensions == 1024
+    assert read!(%{"TEJENTE_EMBEDDING_DIMENSIONS" => ""}).embedding_dimensions == 1024
+    assert read!(%{"TEJENTE_EMBEDDING_DIMENSIONS" => "1536"}).embedding_dimensions == 1536
+
+    for bad <- ["0", "-1", "abc", "10x"] do
+      assert error(%{"TEJENTE_EMBEDDING_DIMENSIONS" => bad}) =~ "TEJENTE_EMBEDDING_DIMENSIONS"
+    end
+  end
+
+  test "ID6 takes the tuning of search and import from the environment, and leaves out what is not set" do
+    assert Settings.tuning(%{}) == {[], []}
+    assert Settings.tuning(%{"TEJENTE_CLAIM_QUESTIONS" => " "}) == {[], []}
+
+    {values, []} =
+      Settings.tuning(%{
+        "TEJENTE_CLAIM_QUESTIONS" => "5",
+        "TEJENTE_INDEX_ALIASES" => "false",
+        "TEJENTE_ALIAS_EXCERPT" => "true",
+        "TEJENTE_QUESTIONS_INLINE" => "never",
+        "TEJENTE_GAP_CROSSCHECK" => "false",
+        "TEJENTE_SUGGEST_LINKS" => "document",
+        "TEJENTE_LINK_THRESHOLD" => "0.8",
+        "TEJENTE_MAX_LINKS_PER_CLAIM" => "2"
+      })
+
+    assert Map.new(values) == %{
+             claim_questions: 5,
+             index_aliases: false,
+             alias_excerpt: true,
+             questions_inline: :never,
+             gap_crosscheck: false,
+             suggest_links: :document,
+             link_threshold: 0.8,
+             max_links_per_claim: 2
+           }
+  end
+
+  test "ID6 a wrong tuning value keeps the default and is warned about by name, never by value" do
+    for {name, bad} <- [
+          {"TEJENTE_CLAIM_QUESTIONS", "abc"},
+          {"TEJENTE_CLAIM_QUESTIONS", "-1"},
+          {"TEJENTE_INDEX_ALIASES", "yes"},
+          {"TEJENTE_ALIAS_EXCERPT", "nope"},
+          {"TEJENTE_QUESTIONS_INLINE", "sometimes"},
+          {"TEJENTE_GAP_CROSSCHECK", "yes"},
+          {"TEJENTE_SUGGEST_LINKS", "foo"},
+          {"TEJENTE_LINK_THRESHOLD", "0"},
+          {"TEJENTE_LINK_THRESHOLD", "1.5"},
+          {"TEJENTE_MAX_LINKS_PER_CLAIM", "0"}
+        ] do
+      assert {[], [warning]} = Settings.tuning(%{name => bad})
+      assert warning =~ name
+      assert warning =~ "default"
+      refute warning =~ ~s("#{bad}")
+    end
+  end
+
   test "HO7 the handoff limit is 30 an hour unless set, and an invalid value never turns it off" do
     assert read!().handoff_limit_per_hour == 30
     assert read!(%{"TEJENTE_HANDOFF_LIMIT_PER_HOUR" => ""}).handoff_limit_per_hour == 30

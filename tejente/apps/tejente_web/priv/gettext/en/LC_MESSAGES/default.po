@@ -12425,3 +12425,13 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Yes, stop them"
 msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "How to do it"
+msgstr ""
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The sudo tejente commands only exist with the install script. If you installed Tejente another way, change the variable in your .env file or in your panel and deploy again."
+msgstr ""

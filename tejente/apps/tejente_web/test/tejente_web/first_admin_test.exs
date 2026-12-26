@@ -85,4 +85,13 @@ defmodule TejenteWeb.FirstAdminTest do
                  ~r/TEJENTE_ADMIN_EMAIL \/ TEJENTE_ADMIN_PASSWORD refused/,
                  &Boot.ensure_instance_admin!/0
   end
+
+  test "AUTH23 a password of another length says which one it needs, without showing it" do
+    for password <- ["short", String.duplicate("a", 73)] do
+      configure(@email, password)
+      error = assert_raise RuntimeError, &Boot.ensure_instance_admin!/0
+      assert error.message =~ "12 to 72 characters"
+      refute error.message =~ password
+    end
+  end
 end
