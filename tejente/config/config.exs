@@ -91,11 +91,13 @@ config :tejente_knowledge,
 
 config :elixir, :time_zone_database, Tzdata.TimeZoneDatabase
 
-# What a request must never write to a log (request 12): the PIN and everything that trades for a token.
+# What a request must never write to a log (OA9): the PIN, everything that trades for a token and every secret.
+# A key is hidden when it contains one of these.
 config :phoenix,
   filter_parameters: [
     "password",
-    "secret_value",
+    "secret",
+    "client_assertion",
     "pin",
     "token",
     "code",
