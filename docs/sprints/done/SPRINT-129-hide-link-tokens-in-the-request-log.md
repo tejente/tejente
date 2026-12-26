@@ -2,7 +2,7 @@
 id: SPRINT-129
 title: "Fix: the request log hides the token of the links that carry it in the path"
 slug: hide-link-tokens-in-the-request-log
-status: running
+status: done
 priority: 40
 created_at: 2026-12-26
 depends_on: []
@@ -189,3 +189,4 @@ passed, 13 excluded. R12 now says which addresses are not recognised. Left open,
 - The route test takes the kinds of signed link from the `@spec` of `SignedLinks.url/3`: a kind added without
   updating it is not checked.
 - `Phoenix.Logger.duration/1` is not public API; a Phoenix that removes it fails the build.
+- End: 2026-12-26T14:36:05+01:00
