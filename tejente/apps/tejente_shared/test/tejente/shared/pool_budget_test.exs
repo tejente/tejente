@@ -58,6 +58,13 @@ defmodule Tejente.Shared.PoolBudgetTest do
     assert PoolBudget.test_pools(16)[:networks] == 2
   end
 
+  test "TN14 a knowledge share of 1 is refused, naming the variable" do
+    assert {:error, message} = PoolBudget.read(%{"TEJENTE_POOL_KNOWLEDGE" => "1"})
+    assert message =~ "TEJENTE_POOL_KNOWLEDGE needs at least 2 connections, got 1"
+    assert {:ok, %{pools: pools}} = PoolBudget.read(%{"TEJENTE_POOL_KNOWLEDGE" => "2"})
+    assert pools[:knowledge] == 2
+  end
+
   test "a value that is not a whole positive number is refused, naming the variable" do
     for {name, value} <- [
           {"TEJENTE_POOL_BUDGET", "0"},
