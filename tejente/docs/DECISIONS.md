@@ -4231,7 +4231,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **During a rolling update** an old server that refreshes a row does not write the key: the row keeps the one
   it had until the next refresh on a new server. An old server delivering a row does not check it.
 - Streams open when the key is revoked are not ended (they keep the actor of their request) and go on sending
-  until they close. That is left for a change of its own. *(SPRINT-128, ADR-127: they are ended now.)*
+  until they close. That is left for a change of its own. *(SPRINT-128, ADR-126: they are ended now.)*
 - To go back, revert the code; the columns may stay.
 
 ## ADR-125: People follow a workflow by e-mail, from a queue written with the event
@@ -4302,7 +4302,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **To go back**, revert the code; the new table may stay. The earlier release does not purge it when a
   network is deleted.
 
-## ADR-127: What is open goes by the access and the key as they are now
+## ADR-126: What is open goes by the access and the key as they are now
 
 - **Date:** 2026-12-26
 - **Status:** Accepted by the sprint SPRINT-128; it touches security, so a person reviews it in its pull request

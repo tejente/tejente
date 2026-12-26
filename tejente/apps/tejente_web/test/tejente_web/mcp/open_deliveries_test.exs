@@ -1,5 +1,5 @@
 defmodule TejenteWeb.Mcp.OpenDeliveriesTest do
-  # MC38, MC39 (ADR-127): a stream or webhook that is already open follows the access of its member and, for a
+  # MC38, MC39 (ADR-126): a stream or webhook that is already open follows the access of its member and, for a
   # stream, its key as they are now. The configuration of the network lives 100 ms in tests
   # (`config/test.exs`), so no test waits less to pass: it waits past that lifetime, or makes it long.
   use ExUnit.Case, async: false

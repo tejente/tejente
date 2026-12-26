@@ -1,5 +1,5 @@
 defmodule TejenteWeb.Mcp.ConfigCacheTest do
-  # MC38 (ADR-127): the configuration a network's streams and webhooks share.
+  # MC38 (ADR-126): the configuration a network's streams and webhooks share.
   use ExUnit.Case, async: false
 
   alias TejenteWeb.Mcp.ConfigCache

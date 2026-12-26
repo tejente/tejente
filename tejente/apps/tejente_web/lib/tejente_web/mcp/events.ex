@@ -20,7 +20,7 @@ defmodule TejenteWeb.Mcp.Events do
   Arguments (`inputSchema`) of the four kinds of notice: exactly one of `claim` or `area`. Payload:
   `{type, area, claim, summary}`, never the event data; the client reads the claim with `search` or `history`.
 
-  What is open goes by what is true now (MC38, MC39, ADR-127): before each read of a stream or webhook,
+  What is open goes by what is true now (MC38, MC39, ADR-126): before each read of a stream or webhook,
   `authorize/3` and the read take the configuration of the network as it is (`ConfigCache`, a few seconds
   old at most), and `authorize/3` asks for the key or OAuth connection: of a webhook the one that subscribed
   or refreshed it last (MC36, ADR-124), of a stream the one that opened it. A request (a poll, the opening of

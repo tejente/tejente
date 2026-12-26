@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mcp.ConfigCache do
   @moduledoc """
-  The configuration of a network as the open streams and webhooks of this server read it (MC38, ADR-127):
+  The configuration of a network as the open streams and webhooks of this server read it (MC38, ADR-126):
   what `Composition.load_config/1` answers, kept for a few seconds (`:events_config_ms`, 5 s) and shared by
   all of them. **Never for a request**: a connection, a tool, a poll or the opening of a stream or webhook
   loads it anew, or somebody could follow what they have just lost.
