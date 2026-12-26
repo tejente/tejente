@@ -1,5 +1,46 @@
 # Changelog
 
+## [0.6.0](https://github.com/tejente/tejente/compare/v0.5.0...v0.6.0) (2026-12-26)
+
+
+### Features
+
+* **deploy:** install tejente with one command and operate it ([#43](https://github.com/tejente/tejente/issues/43)) ([1eb6cc0](https://github.com/tejente/tejente/commit/1eb6cc05862c1476968ad4d2b07a0069e2b05462))
+* **deploy:** production docker compose with https ([#40](https://github.com/tejente/tejente/issues/40)) ([f3ce183](https://github.com/tejente/tejente/commit/f3ce18355a89cbd8d161c52e306ce8eeda031b7c))
+* **deploy:** update, roll back, back up and restore with the tejente command ([#46](https://github.com/tejente/tejente/issues/46)) ([75ea839](https://github.com/tejente/tejente/commit/75ea839687a1192ceffc808703031bd4a05ab50f))
+* instance first admin, mail over smtp and per network, instance menu (sprint-105 to sprint-111) ([#49](https://github.com/tejente/tejente/issues/49)) ([e6da4f6](https://github.com/tejente/tejente/commit/e6da4f63f188c226de49cd57de5c5412e0ccc960))
+* **knowledge:** cite the page of a document in each claim link ([#31](https://github.com/tejente/tejente/issues/31)) ([e7f026c](https://github.com/tejente/tejente/commit/e7f026ca2f14c49eb51f44e0f7292889e88392d0))
+* **knowledge:** copy a disk vault to s3 and remove the local copy ([#42](https://github.com/tejente/tejente/issues/42)) ([83e820b](https://github.com/tejente/tejente/commit/83e820b005a0a00a33fa38b34a52e12211c16ab9))
+* **knowledge:** keep the vault files in an optional s3 bucket ([#36](https://github.com/tejente/tejente/issues/36)) ([1b0e09d](https://github.com/tejente/tejente/commit/1b0e09d72f231d3d8684026499cc2b1b9d40e587))
+* **knowledge:** read pdf files that carry text ([#32](https://github.com/tejente/tejente/issues/32)) ([91c8e45](https://github.com/tejente/tejente/commit/91c8e458e88433ceebbcbbd601fe31cbdd021052))
+* **knowledge:** share s3 uploads in parts between several servers ([#39](https://github.com/tejente/tejente/issues/39)) ([6546fab](https://github.com/tejente/tejente/commit/6546fab02d27346b95b373500d030164a8074247))
+* **knowledge:** show the citations of a claim with their page ([#35](https://github.com/tejente/tejente/issues/35)) ([71e07a5](https://github.com/tejente/tejente/commit/71e07a59d4f2e1e8d72d795bb927152ee0fdc744))
+* legal texts published on the web and their acceptance (sprint-120, sprint-121) ([#52](https://github.com/tejente/tejente/issues/52)) ([e7aa775](https://github.com/tejente/tejente/commit/e7aa7755262390ac2e52c5126df00c9406d1b1f1))
+* mcp events and workflow mail (sprint-122 to sprint-126) ([#53](https://github.com/tejente/tejente/issues/53)) ([d89f15a](https://github.com/tejente/tejente/commit/d89f15a0c7e4d4d8f95a16f87b9e455da2049811))
+* open registration and own openrouter key per network (sprint-114 to sprint-118) ([#51](https://github.com/tejente/tejente/issues/51)) ([a7fc2f8](https://github.com/tejente/tejente/commit/a7fc2f81ee28be5346d55b3840329c77c7c8cde8))
+* refuse to lose a system address without the trust permission (sprint-130) ([#56](https://github.com/tejente/tejente/issues/56)) ([5e42b37](https://github.com/tejente/tejente/commit/5e42b3710fcf0a154aacb04499ea389deb517de1))
+* **sprint:** area map and pending diagrams ([#19](https://github.com/tejente/tejente/issues/19)) ([e2c67d7](https://github.com/tejente/tejente/commit/e2c67d7f8e5bfe3dee4785ddc880b5cade69c3ee))
+* **sprint:** chunked custody upload with block encryption ([#21](https://github.com/tejente/tejente/issues/21)) ([5e447b7](https://github.com/tejente/tejente/commit/5e447b72a6577419a6cd1550552df2b7cbcbbbaa))
+* **sprint:** configurable custody limits and upload guide ([#20](https://github.com/tejente/tejente/issues/20)) ([3b2c09b](https://github.com/tejente/tejente/commit/3b2c09bcd7646421775661e14aafa49c6f0b63a4))
+* **sprint:** derive mcp input from the tool schemas ([#22](https://github.com/tejente/tejente/issues/22)) ([bc330e1](https://github.com/tejente/tejente/commit/bc330e199b2091fe6c2633dc1ca4651d55aa969f))
+* **sprint:** keep and share a link in custody (sprint-075) ([#23](https://github.com/tejente/tejente/issues/23)) ([176b090](https://github.com/tejente/tejente/commit/176b09049f8b724809c73ed0452cf22ac3d69b5f))
+* **sprint:** server-rendered diagrams of workflows and cases ([#18](https://github.com/tejente/tejente/issues/18)) ([8b0dda6](https://github.com/tejente/tejente/commit/8b0dda6d4398cc0bfb8d570d6eca6f54f91219b0))
+* **web:** add the onboarding of the installation and of its first network ([#45](https://github.com/tejente/tejente/issues/45)) ([85d88f7](https://github.com/tejente/tejente/commit/85d88f7388609713e753d51a6ae9c3a7a6a8e7e4))
+* **web:** network home as a grid menu instead of the top section bar ([#47](https://github.com/tejente/tejente/issues/47)) ([04a684d](https://github.com/tejente/tejente/commit/04a684df45d5f10785dce828c28c86f0817e9195))
+* **web:** refuse the fields of another action in the mcp tools ([#30](https://github.com/tejente/tejente/issues/30)) ([44eb13f](https://github.com/tejente/tejente/commit/44eb13f5a5880bf7242d5f3a8cc2b25956d5aabd))
+* **web:** request a secret from the web or the secret tool ([#38](https://github.com/tejente/tejente/issues/38)) ([936a1ad](https://github.com/tejente/tejente/commit/936a1adc513d904404c4e20968a20b6c66574744))
+* **web:** send a one-time secret encrypted in the browser ([#37](https://github.com/tejente/tejente/issues/37)) ([fcfcc95](https://github.com/tejente/tejente/commit/fcfcc95c43eabac2f83e9b6d911c5e2546d315d7))
+
+
+### Bug Fixes
+
+* damaged files, ingest, webhooks and rows of deleted networks (sprint-112, sprint-113) ([#50](https://github.com/tejente/tejente/issues/50)) ([80f7d53](https://github.com/tejente/tejente/commit/80f7d532b3fabbd0706f7c3c079b665709b64fa1))
+* explain install mistakes and add a docker compose quick start ([#55](https://github.com/tejente/tejente/issues/55)) ([3ebc2fb](https://github.com/tejente/tejente/commit/3ebc2fbf1719dfe79bf40ee467198c65cd741595))
+* **knowledge:** filter work search by area ([#26](https://github.com/tejente/tejente/issues/26)) ([6b06f9f](https://github.com/tejente/tejente/commit/6b06f9ff7cb157ef95118160d1400b3ee93de17d))
+* **knowledge:** purge names with any letter and complete the contract suite ([#27](https://github.com/tejente/tejente/issues/27)) ([5041f1d](https://github.com/tejente/tejente/commit/5041f1dded9e004db7cadf3e088e59914dcead3d))
+* mcp deliveries, token revocation and secrets in the log (sprint-119, sprint-127 to sprint-129) ([#54](https://github.com/tejente/tejente/issues/54)) ([cd8669b](https://github.com/tejente/tejente/commit/cd8669b836c454ec036ec71fe20ed907f94d6ad3))
+* remove files of deleted networks, answer vault failures and deliver webhooks once ([#48](https://github.com/tejente/tejente/issues/48)) ([2feea64](https://github.com/tejente/tejente/commit/2feea6439e29b52a2b61708dd917fa5fababf0c0))
+
 ## [0.5.0](https://github.com/tejente/tejente/compare/v0.4.0...v0.5.0) (2026-12-20)
 
 
