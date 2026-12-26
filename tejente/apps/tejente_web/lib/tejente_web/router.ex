@@ -320,6 +320,15 @@ defmodule TejenteWeb.Router do
     post "/paste/submit", SecretPasteController, :submit
   end
 
+  # The link of a workflow mail (ADR-125): public, and protected as the pages above. The GET ends nothing.
+  scope "/unsubscribe", TejenteWeb do
+    pipe_through :secret_pickup
+
+    get "/", UnsubscribeController, :show
+    post "/open", UnsubscribeController, :open
+    post "/confirm", UnsubscribeController, :confirm
+  end
+
   # MCP (ADR-024, ADR-031): one endpoint per network, served by phantom_mcp.
   pipeline :mcp do
     plug :accepts, ["json", "sse"]
