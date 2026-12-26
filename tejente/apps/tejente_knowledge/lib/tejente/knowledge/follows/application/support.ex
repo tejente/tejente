@@ -85,7 +85,11 @@ defmodule Tejente.Knowledge.Follows.Application.Support do
       entry
     else
       if Template.too_long?(text, max),
-        do: Context.fail!(:invalid_input, "#{spec.name}: #{key} takes at most #{max} characters")
+        do:
+          Context.fail!(
+            :invalid_input,
+            "#{spec.name}: #{key} takes at most #{max} characters and #{Template.max_bytes(max)} bytes"
+          )
 
       case Template.unknown(text, spec.fields) do
         [] ->

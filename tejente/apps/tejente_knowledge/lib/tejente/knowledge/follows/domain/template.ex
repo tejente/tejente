@@ -28,10 +28,13 @@ defmodule Tejente.Knowledge.Follows.Domain.Template do
   @spec clean(String.t()) :: String.t()
   def clean(text), do: text |> String.replace(@line_ends, "\n") |> String.replace(@unwanted, "")
 
+  @doc "The most bytes a text of `max` characters may take."
+  def max_bytes(max), do: max * @bytes_per_character
+
   @doc "Whether `text` is longer than `max` characters, or than the bytes they may take."
   @spec too_long?(String.t(), pos_integer()) :: boolean()
   def too_long?(text, max),
-    do: byte_size(text) > max * @bytes_per_character or String.length(text) > max
+    do: byte_size(text) > max_bytes(max) or String.length(text) > max
 
   @doc "The names `text` uses that are not among `allowed`, once each, in order."
   @spec unknown(String.t(), [String.t()]) :: [String.t()]

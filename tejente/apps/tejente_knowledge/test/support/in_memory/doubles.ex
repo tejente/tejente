@@ -959,12 +959,18 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowMailer do
     mail = Env.get(env, & &1.follow_mail)
     if mail.on_send, do: mail.on_send.()
 
-    if recipient in mail.failing or
-         (mail.failing_item && Enum.any?(items, mail.failing_item)) do
-      {:error, :mail_failed}
-    else
-      sent = %{network: network, recipient: recipient, items: items, over_limit: over?}
-      Env.update(env, &update_in(&1.follow_mail.sent, fn all -> all ++ [sent] end))
+    cond do
+      # as the web adapter: with no mail configured, or no address, nothing is tried
+      Map.get(mail.status, recipient, :ok) != :ok ->
+        :unavailable
+
+      recipient in mail.failing or
+          (mail.failing_item && Enum.any?(items, mail.failing_item)) ->
+        {:error, :mail_failed}
+
+      true ->
+        sent = %{network: network, recipient: recipient, items: items, over_limit: over?}
+        Env.update(env, &update_in(&1.follow_mail.sent, fn all -> all ++ [sent] end))
     end
   end
 end

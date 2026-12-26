@@ -630,6 +630,8 @@ defmodule Tejente.Knowledge.FollowsTest do
 
       assert refusal(w, %{event: "case.blocked", title: stacked}) =~ "200 characters"
       assert refusal(w, %{event: "case.blocked", body: stacked}) =~ "4000 characters"
+      assert refusal(w, %{event: "case.blocked", title: stacked}) =~ "800 bytes"
+      assert refusal(w, %{event: "case.blocked", body: stacked}) =~ "16000 bytes"
       assert follows(w) == []
     end
 
@@ -854,7 +856,7 @@ defmodule Tejente.Knowledge.FollowsTest do
       assert delivered(w) == ~w(c2 c3)
     end
 
-    test "WF51 the mail above the limit does not take in what failed before" do
+    test "WF51 the mail above the limit takes in what failed before" do
       w = busy_world(%{follow_mails_per_hour: 1})
       poisoned(w)
       start!(w, "poison")
@@ -863,7 +865,13 @@ defmodule Tejente.Knowledge.FollowsTest do
       start!(w, "c2")
       start!(w, "c3")
 
-      assert %{sent: 2} = send!(w)
+      assert %{sent: 1, failed: 1} = send!(w)
+      assert delivered(w) == ~w(c2)
+
+      later(w, 2)
+      send!(w)
+      later(w, 2)
+      send!(w)
       assert delivered(w) == ~w(c2 c3)
     end
 
@@ -885,6 +893,91 @@ defmodule Tejente.Knowledge.FollowsTest do
 
       assert [%{case: "c4"}] = items(w, "pedro")
       assert Enum.all?(queued(w, "marta"), &is_nil(&1.tried_at))
+    end
+  end
+
+  describe "what waits above the limit" do
+    defp a_minute(w),
+      do: Env.update(w.env, &%{&1 | clock: DateTime.add(&1.clock, 1, :minute)})
+
+    defp shape(w), do: Enum.map(sent(w, "marta"), &{length(&1.items), &1.over_limit})
+
+    defp told_once(w), do: w |> items("marta") |> Enum.map(& &1.case) |> Enum.sort()
+
+    defp limited do
+      w = world(%{follow_mails_per_hour: 2})
+      workflow!(w)
+      subscribe!(w, "marta", ["case.started"])
+      w
+    end
+
+    test "WF51 after an outage, what is above the limit goes in one mail" do
+      w = limited()
+      FollowMailer.fail(w.env, ["marta"])
+
+      for n <- 1..20 do
+        start!(w, "c#{n}")
+        assert %{sent: 0, failed: 1} = send!(w)
+        a_minute(w)
+      end
+
+      FollowMailer.fail(w.env, [])
+      assert %{sent: 3} = send!(w)
+
+      assert shape(w) == [{1, false}, {1, false}, {18, true}]
+      assert told_once(w) == Enum.sort(for n <- 1..20, do: "c#{n}")
+      assert queued(w, "marta") == []
+    end
+
+    test "WF51 a bad row holds the mail above the limit until the hour passes, no longer" do
+      w = limited()
+      poisoned(w)
+      start!(w, "poison")
+      send!(w)
+
+      for name <- ~w(c1 c2) do
+        a_minute(w)
+        start!(w, name)
+        assert %{sent: 1} = send!(w)
+      end
+
+      a_minute(w)
+      start!(w, "c3")
+      start!(w, "c4")
+      assert %{sent: 0, failed: 1} = send!(w)
+      a_minute(w)
+      assert %{sent: 0, failed: 1} = send!(w)
+
+      # what failed before stays apart from what was never tried
+      assert [c3, c4, poison] = queued(w, "marta") |> Enum.sort_by(& &1.data.case)
+
+      assert c3.tried_at == c4.tried_at
+      assert DateTime.before?(poison.tried_at, c3.tried_at)
+
+      later(w, 2)
+      send!(w)
+      a_minute(w)
+      send!(w)
+
+      assert told_once(w) == ~w(c1 c2 c3 c4)
+      assert Enum.map(queued(w, "marta"), & &1.data.case) == ["poison"]
+    end
+
+    test "WF51 having no mail is not a try: once there is one, all that waited goes in one mail" do
+      w = limited()
+      FollowMailer.status(w.env, "marta", :no_mail)
+
+      for name <- ~w(c1 c2 c3) do
+        start!(w, name)
+        assert %{sent: 0, failed: 0} = send!(w)
+        a_minute(w)
+      end
+
+      assert Enum.all?(queued(w, "marta"), &is_nil(&1.tried_at))
+
+      FollowMailer.status(w.env, "marta", :ok)
+      assert %{sent: 1} = send!(w)
+      assert shape(w) == [{3, false}]
     end
   end
 
@@ -919,7 +1012,7 @@ defmodule Tejente.Knowledge.FollowsTest do
                  []
       end
 
-      assert Map.keys(summary) == [:steps, :total_seconds]
+      assert Enum.sort(Map.keys(summary)) == [:steps, :total_seconds]
     end
 
     test "WF52 an actor who does not see the area gets none" do

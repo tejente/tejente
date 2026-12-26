@@ -130,7 +130,8 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
   defp tried(%{tried_at: nil}), do: 0
   defp tried(%{tried_at: at}), do: DateTime.to_unix(at, :microsecond)
 
-  # a mail takes what was never tried, or what failed together: what fails is not joined by later items
+  # below the limit a mail takes what was never tried, or what failed together: what fails is not joined by
+  # later items
   defp batch([first | _] = rows), do: Enum.filter(rows, &(&1[:tried_at] == first[:tried_at]))
 
   defp hour_ago(d), do: DateTime.add(Context.now(d), -1, :hour)
@@ -155,8 +156,7 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
         send_mail(d, recipient, items, batch, false, acc)
 
       true not in mails ->
-        rows = batch(mine)
-        send_mail(d, recipient, Enum.map(rows, &item(d, actor, &1, nil)), rows, true, acc)
+        send_mail(d, recipient, Enum.map(mine, &item(d, actor, &1, nil)), mine, true, acc)
 
       true ->
         # waiting for the hour is not a try
@@ -201,11 +201,19 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
 
         {:sent, %{acc | sent: acc.sent + 1}}
 
-      failure ->
-        # stays waiting, behind the ones not tried yet; dropped after 48 hours
-        :ok = write(d, &d.follows.mark_tried(&1, seqs(rows), Context.now(d)))
-        acc = if failure == :unavailable, do: acc, else: %{acc | failed: acc.failed + 1}
+      # no mail configured, or no address: nothing was tried
+      :unavailable ->
         {:done, acc}
+
+      _refused ->
+        # stays waiting, behind the ones not tried yet; dropped after 48 hours
+        :ok = write(d, &d.follows.mark_tried(&1, tried_now(rows, over_limit?), Context.now(d)))
+        {:done, %{acc | failed: acc.failed + 1}}
     end
   end
+
+  # the mail above the limit takes everything: only what it tried first is marked, so that what failed
+  # before stays apart from the rest
+  defp tried_now(rows, false), do: seqs(rows)
+  defp tried_now(rows, true), do: rows |> Enum.filter(&is_nil(&1[:tried_at])) |> seqs()
 end
