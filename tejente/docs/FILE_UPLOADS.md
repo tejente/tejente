@@ -252,7 +252,22 @@ each subscription; `events/subscribe` and `events/unsubscribe` may go to any of 
 | Refresh on another server | the subscription moves there: posts in flight are repeated, the count towards suspension starts again, and a second move within 5 minutes loses the grace of the old secret |
 | The key or OAuth connection that subscribed or refreshed last is revoked, expires or loses the permission (a connection expires with its last token) | one signed `terminated`; the subscription is removed (MC36, ADR-124). A subscription made before this keeps going until it is refreshed |
 | OAuth is turned off for the network | nothing new from the webhooks of its connections until it is on again; nothing is ended |
-| Member removed or network suspended, later back | it resumes by itself from the saved position, with the events of that time, filtered by the permissions of now |
+| The member loses the area or claim followed | one signed `terminated` within about 10 s (MC38, ADR-126); a lost role stops what is sent to it in the same time |
+| Network suspended, later active again | nothing is posted and the row is kept; it resumes by itself from the saved position, with the events of that time, filtered by the permissions of now |
+| Member removed | nothing is posted and the row is kept until it expires. The name stays reserved (MB3), so a person invited again joins under another name and subscribes again |
+| The member gains access to an area | its new events are posted; one that happens within 5 s of the change may be skipped |
+
+**Streams of MCP events** (`events/stream`, MC38, MC39, ADR-126) follow the same rules as they are open: each server
+keeps the configuration of a network 5 s for its streams and webhooks, and asks for the key before each read.
+
+| What happens | What the stream gets |
+|---|---|
+| The member loses the area or claim followed, is removed, or the network is deleted | one `notifications/events/terminated` within about 10 s |
+| The member loses a role | nothing more that is sent to it, within about 10 s; what is sent by name goes on |
+| The network is suspended | it stays open and reads as a poll does |
+| Its key or OAuth connection is revoked, expires or loses the permission | one `notifications/events/terminated` within about 5 s, with nothing after it |
+| OAuth is turned off for the network | nothing until it is on again; it is not ended |
+| The database does not answer | `notifications/events/error` at each read, and then the events missed |
 
 A repeated event has the same `eventId`. The server that starts first takes all the free subscriptions.
 
@@ -470,7 +485,7 @@ Tejente does not configure the proxy. Check it before raising any limit:
 - **Body size.** Other proxies may have their own limit (nginx takes 1 MB unless `client_max_body_size` says
   otherwise).
 - **Logs.** A link is a secret while it lives and it travels in the path, so it may appear in the logs of the
-  proxy and of the server.
+  proxy. The request log of the server writes `[FILTERED]` in place of the token.
 - **Buffering.** A proxy that buffers a request or a response whole (nginx by default) holds each part, or the
   whole download, in its own memory or disk.
 

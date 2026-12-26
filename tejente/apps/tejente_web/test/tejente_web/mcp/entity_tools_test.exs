@@ -466,6 +466,86 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
     end
   end
 
+  describe "who declares a system trusted (EN33)" do
+    @on_the_web "an administrator of the network does it on the web"
+
+    setup %{call: call} do
+      %{error?: false} = declare(call, "marta", %{"name" => "sistema", "kind" => "system"})
+      {:ok, system: create!(call, "marta", %{"type" => "sistema", "name" => "CRM"})}
+    end
+
+    # both halves of the sentence, and the permission it keeps naming
+    defp says_it_is_done_on_the_web(text) do
+      assert text =~ "an agent cannot"
+      assert text =~ @on_the_web
+      assert text =~ "knowledge.entity.trust"
+    end
+
+    test "EN33 the description, the help and the fields say it is done on the web, not by an agent",
+         %{port: port, tokens: tokens, network: network} do
+      %{message: %{"result" => %{"tools" => tools}}} =
+        rpc(port, tokens["pedro"], network, "tools/list")
+
+      tool = Enum.find(tools, &(&1["name"] == "entity"))
+
+      says_it_is_done_on_the_web(tool["description"])
+      assert tool["description"] =~ "turns trusted off"
+
+      for field <- ["trusted", "webhookUrl"] do
+        says_it_is_done_on_the_web(tool["inputSchema"]["properties"][field]["description"])
+      end
+
+      assert %{error?: false, body: body} =
+               call(port, tokens["pedro"], network, "help", %{"tool" => "entity"})
+
+      help = inspect(body, limit: :infinity, printable_limit: :infinity)
+      says_it_is_done_on_the_web(help)
+      assert help =~ "turns trusted off"
+
+      # what an agent reads must not offer it what it cannot do
+      for text <- [tool["description"], help] do
+        refute text =~ "held only by"
+      end
+
+      refute help =~ "responsible or webhookUrl clears it"
+      refute tool["inputSchema"]["properties"]["webhookUrl"]["description"] =~ "Empty clears it"
+    end
+
+    test "EN33 the refusal of create and update says the same and nothing changes", %{
+      call: call,
+      system: id
+    } do
+      address = "https://crm.example.com/hook"
+
+      refused = [
+        create(call, "editor", %{"type" => "sistema", "name" => "ERP", "trusted" => true}),
+        create(call, "editor", %{"type" => "sistema", "name" => "ERP", "webhookUrl" => address}),
+        update(call, "editor", id, %{"trusted" => true}),
+        update(call, "editor", id, %{"webhookUrl" => address})
+      ]
+
+      for answer <- refused do
+        assert %{error?: true, body: %{"error" => %{"code" => "forbidden", "message" => message}}} =
+                 answer
+
+        says_it_is_done_on_the_web(message)
+      end
+
+      assert %{body: %{"trusted" => false, "webhookUrl" => nil}} =
+               call.("pedro", %{"action" => "get", "id" => id})
+
+      assert %{body: %{"total" => 1}} = call.("pedro", %{"action" => "search"})
+    end
+
+    test "EN33 the hint for url says the same", %{call: call, system: id} do
+      assert %{error?: true, body: %{"error" => %{"message" => message}}} =
+               update(call, "editor", id, %{"url" => "https://crm.example.com/hook"})
+
+      assert message =~ "webhookUrl"
+      says_it_is_done_on_the_web(message)
+    end
+  end
+
   describe "the permissions (EN10)" do
     setup :ready
 

@@ -31,6 +31,8 @@ defmodule TejenteWeb.OAuth.RevocationTest do
   end
 
   setup %{port: port} do
+    # one address is mailed a few PINs an hour, and every test comes from the same one
+    Tejente.Accounts.Shared.Infrastructure.Repo.query!("DELETE FROM accounts.oauth_pins", [])
     a = create_network(unique("rev-a"))
     b = create_network(unique("rev-b"))
     user = AuthHelpers.create_user()
@@ -117,6 +119,58 @@ defmodule TejenteWeb.OAuth.RevocationTest do
 
     assert connections(stranger, ctx.a) == []
     assert [%{revoked_at: nil}] = connections(ctx.user, ctx.a)
+  end
+
+  # OA10: the agent hands a token back itself, with a client registered as an MCP client registers
+  defp assert_closed(ctx, token, network) do
+    assert 401 == whoami_status(ctx.port, token["access_token"], network)
+
+    assert %{"error" => _} =
+             json_response(OAuthFlow.refresh(token["refresh_token"], token["client_id"]), 400)
+  end
+
+  test "OA10 an agent revokes its token by the access value: neither value works after", ctx do
+    token = OAuthFlow.connect(ctx.user.email, ctx.a, "read")
+    assert 200 == whoami_status(ctx.port, token["access_token"], ctx.a)
+
+    assert OAuthFlow.revoke(token["access_token"], token["client_id"]).status == 200
+
+    assert_closed(ctx, token, ctx.a)
+  end
+
+  test "OA10 an agent revokes its token by the refresh value: neither value works after", ctx do
+    token = OAuthFlow.connect(ctx.user.email, ctx.a, "read")
+    hint = %{"token_type_hint" => "refresh_token"}
+
+    assert OAuthFlow.revoke(token["refresh_token"], token["client_id"], hint).status == 200
+
+    assert_closed(ctx, token, ctx.a)
+  end
+
+  test "OA10 an unknown token answers 200, and an unknown client does not", ctx do
+    client = OAuthFlow.register()
+    assert OAuthFlow.revoke("no-such-token", client).status == 200
+
+    token = OAuthFlow.connect(ctx.user.email, ctx.a, "read")
+    conn = OAuthFlow.revoke(token["access_token"], Ecto.UUID.generate())
+    assert %{"error" => "invalid_client"} = json_response(conn, 401)
+    assert 200 == whoami_status(ctx.port, token["access_token"], ctx.a)
+  end
+
+  test "OA10 revoking leaves the person's other agents, and the same agent in another network",
+       ctx do
+    muse = OAuthFlow.connect(ctx.user.email, ctx.a, "read")
+
+    other_agent =
+      OAuthFlow.connect(ctx.user.email, ctx.a, "read", client: OAuthFlow.register("Otro agente"))
+
+    muse_in_b = OAuthFlow.connect(ctx.user.email, ctx.b, "read", client: muse["client_id"])
+
+    assert OAuthFlow.revoke(muse["access_token"], muse["client_id"]).status == 200
+
+    assert_closed(ctx, muse, ctx.a)
+    assert 200 == whoami_status(ctx.port, other_agent["access_token"], ctx.a)
+    assert 200 == whoami_status(ctx.port, muse_in_b["access_token"], ctx.b)
   end
 
   test "OA8 what the agent does is attributed to its connection and marked as OAuth", ctx do

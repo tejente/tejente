@@ -55,6 +55,8 @@ defmodule TejenteWeb.Application do
       TejenteWeb.Diagrams.Limiter,
       # large transfers of files in custody at once (CU22, ADR-092)
       TejenteWeb.TransferGate,
+      # what the open streams and webhooks share of the configuration of each network (MC38, ADR-126)
+      TejenteWeb.Mcp.ConfigCache,
       # Start a worker by calling: TejenteWeb.Worker.start_link(arg)
       # {TejenteWeb.Worker, arg},
       # Start to serve requests, typically the last entry

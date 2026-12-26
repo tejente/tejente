@@ -15,6 +15,8 @@ config :tejente_web, TejenteWeb.Endpoint,
 config :tejente_web, TejenteWeb.Endpoint,
   force_ssl: [
     rewrite_on: [:x_forwarded_proto],
+    # R12: the line of the redirect would write the path, which in some links carries their token
+    log: false,
     exclude: [
       # paths: ["/health"],
       hosts: ["localhost", "127.0.0.1"]

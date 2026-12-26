@@ -110,7 +110,7 @@ defmodule TejenteWeb.Mcp.Hints do
       "phone" =>
         "phone is not a field of entity: an entity keeps no contact data, it lives in its own system",
       "url" =>
-        "url is not a field of entity: a system has webhookUrl, and it needs knowledge.entity.trust",
+        "url is not a field of entity: a system has webhookUrl, which needs knowledge.entity.trust: an agent cannot set it, an administrator of the network does it on the web",
       "targetId" => "targetId is not a field of entity: target is the claim_, work_ or gap_ id",
       "claimId" => "claimId is not a field of entity: target is the claim_, work_ or gap_ id",
       "workId" => "workId is not a field of entity: target is the claim_, work_ or gap_ id",

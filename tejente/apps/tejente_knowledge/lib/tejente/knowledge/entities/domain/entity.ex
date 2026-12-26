@@ -57,7 +57,7 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
     document: [:document_kind, :document_id]
   }
   @plain_fields [:name, :aliases, :external_id, :responsible]
-  @trust_message "trusted and webhook_url are changed only with the permission knowledge.entity.trust (the network administrator)"
+  @trust_message "trusted and webhook_url need the permission knowledge.entity.trust: an agent cannot change them, an administrator of the network does it on the web"
 
   def max_text, do: @max_text
   def max_aliases, do: @max_aliases

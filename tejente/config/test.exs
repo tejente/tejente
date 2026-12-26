@@ -85,6 +85,8 @@ config :tejente_knowledge, clock: Tejente.Knowledge.Test.InMemory.Clock
 # the webhook tests post to a receiver on the loopback
 config :tejente_web, allow_private_webhook_urls: true
 config :tejente_web, events_poll_ms: 200
+# MC38: how long the streams and webhooks of a network share a load of its configuration (ADR-126)
+config :tejente_web, events_config_ms: 100
 config :tejente_web, restore_webhooks: false
 # SS8: the tests run the boot step themselves
 config :tejente_web, ensure_system_skills: false

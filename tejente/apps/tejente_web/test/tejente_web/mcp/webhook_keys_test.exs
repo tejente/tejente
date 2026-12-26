@@ -352,8 +352,6 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
     end
 
     test "MC36 an agent that hands its token back at /oauth/revoke ends its webhook", w do
-      # registration does not give the `revoke` grant that the endpoint asks for
-      let_revoke(w.client)
       sub = subscribe(w, w.token)
       delivered(w, "Before handing it back.")
 
@@ -404,15 +402,6 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
       {:ok, _} = RevokeConnection.run(%{user_id: w.user.id, connection_id: connection.id})
 
       assert_ended(w, sub)
-    end
-
-    defp let_revoke(client_id) do
-      client = Boruta.Ecto.Admin.get_client!(client_id)
-
-      {:ok, _} =
-        Boruta.Ecto.Admin.update_client(client, %{
-          supported_grant_types: ["revoke" | client.supported_grant_types]
-        })
     end
 
     defp expire_refresh(w),

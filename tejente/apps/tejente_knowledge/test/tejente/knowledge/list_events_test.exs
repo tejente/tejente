@@ -123,7 +123,12 @@ defmodule Tejente.Knowledge.ListEventsTest do
     w = world()
     target = %{area: "projects"}
     %{cursor: cursor} = list(w, "pedro", %{kind: :change, target: target})
-    for n <- 1..501, do: publish(w, "Bid number #{n}.", visibility: "role:partner")
+    hidden = publish(w, "Bid ceiling is 1.2 million.", visibility: "role:partner")
+
+    # one row more than a scan: 501 real proposals took over a minute on a busy CI
+    [event | _] = w.d.events.read(w.d.scope, %{stream: "claim:" <> hidden})
+    more = for n <- 1..500, do: %{event | id: "#{event.id}_#{n}"}
+    :ok = w.d.uow.in_area(w.d.scope, "projects", &w.d.events.append(&1, more))
 
     assert %{events: [], has_more: true} =
              first = list(w, "pedro", %{kind: :change, target: target, cursor: cursor})

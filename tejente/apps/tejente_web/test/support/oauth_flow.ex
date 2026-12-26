@@ -164,8 +164,9 @@ defmodule TejenteWeb.Test.OAuthFlow do
   end
 
   @doc "An agent hands back one of its tokens (RFC 7009)."
-  def revoke(token, client_id) do
-    post(build_conn(), "/oauth/revoke", %{"client_id" => client_id, "token" => token})
+  def revoke(token, client_id, extra \\ %{}) do
+    params = Map.merge(%{"client_id" => client_id, "token" => token}, extra)
+    post(build_conn(), "/oauth/revoke", params)
   end
 
   @doc "The whole walk: an agent that gets an access token for `email` in `network`. Returns the token response."

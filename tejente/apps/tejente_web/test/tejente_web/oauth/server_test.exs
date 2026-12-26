@@ -174,7 +174,10 @@ defmodule TejenteWeb.OAuth.ServerTest do
       for meta <- [
             %{token_endpoint_auth_method: "client_secret_basic"},
             %{grant_types: ["implicit"]},
-            %{grant_types: ["password"]}
+            %{grant_types: ["password"]},
+            # OA10: every client has it, none asks for it
+            %{grant_types: ["revoke"]},
+            %{grant_types: ["authorization_code", "revoke"]}
           ] do
         conn =
           build_conn()
@@ -354,7 +357,7 @@ defmodule TejenteWeb.OAuth.ServerTest do
       assert second["refresh_token"] != first["refresh_token"]
       assert "net:#{network}" in String.split(second["scope"])
 
-      for grant <- ["password", "client_credentials", "implicit"] do
+      for grant <- ["password", "client_credentials", "implicit", "revoke"] do
         conn =
           build_conn()
           |> post("/oauth/token", %{"grant_type" => grant, "client_id" => first["client_id"]})

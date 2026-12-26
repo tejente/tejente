@@ -38,10 +38,10 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Networks context |  | 031, 032 |  |
 | Tenancy | TN1–13 | 119 | knowledge, networks, networks_contracts, web |
 | Identity and access | ID1–4 | 024, 032, 047 | knowledge, networks |
-| MCP server | MC1–37 | 024, 030, 049, 053, 071, 093, 096, 112, 123, 124 | accounts, knowledge, networks, web |
+| MCP server | MC1–39 | 024, 030, 049, 053, 071, 093, 096, 112, 123, 124, 126 | accounts, knowledge, networks, web |
 | External adapters | AD1–13 | 026, 027, 057, 102, 105, 108 | knowledge, web |
 | Event bus | R5–6, BUS1–3 |  | event_bus |
-| Web | R7–8, R10–11 |  | web |
+| Web | R7–8, R10–12 |  | web |
 | Architecture | R9 |  |  |
 | Accounts context (identity) | AUTH1–22 | 034, 113 | accounts, networks, web |
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
@@ -68,7 +68,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Evidence under the claims | EV1–17, IN19–20 | 098, 099, 101 | knowledge, web |
 | Gaps as the cold-start instrument | GP1–12 | 048 | knowledge, web |
 | Moving a claim | MV1–5 |  | knowledge, web |
-| OAuth with Boruta and e-mail + PIN | OA1–9 |  | accounts, web |
+| OAuth with Boruta and e-mail + PIN | OA1–10 | 127 | accounts, web |
 | Work | WK1–23 | 088 | knowledge, web |
 | Skill library | SK1–22, SK25–32 |  | knowledge, web |
 | Network skill (SPRINT-065, ADR-083, work `work_7ff6d460-…`) | SS1–24 | 083, 084, 085, 086, 088 | knowledge, web |
@@ -81,7 +81,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Instance onboarding: confirmed e-mail and test mail | ON37–39 | 114 | accounts, web |
 | Network onboarding: welcome and first invitations | ON19–27 | 032 | networks, web |
 | Network onboarding: name the agent, listen and see it connected | ON28–36 | 032 | web, accounts |
-| Entities | EN1–32 | 060 | knowledge, web |
+| Entities | EN1–33 | 060 | knowledge, web |
 | Pointers | PT1–16 | 049, 061 | knowledge, web |
 | Cut 2 of 4 (SPRINT-025, ADR-062): links, answers, retiring and the old pointer claims | PT17–35 | 062 | knowledge, web |
 | Cut 4 of 4 (SPRINT-027, ADR-064): suggestions, deletion of the destination and acceptance of the work | PT36–43 | 064 | knowledge, networks |
