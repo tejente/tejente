@@ -84,23 +84,23 @@ Asked for by Ricardo on 2026-12-23 and 2026-12-25. Second of three sprints: here
 
 ## Criterios de aceptación
 
-- [ ] With `case.advanced` filtered to `implementacion`, starting a case and moving it to `planificacion` sends nothing; moving it to `implementacion` sends one mail — test.
-- [ ] Two quick advances before a run give one mail with both, each with its own phase — test.
-- [ ] A block arrives with its reason, also when the phase has an exit — test.
-- [ ] An event that was not asked for sends nothing — test.
-- [ ] Without access to the area, `subscribe` answers as if the workflow did not exist; losing it between the event and the run sends nothing and ends the subscription — tests.
-- [ ] Leaving the network and deleting it remove subscriptions and queue — tests.
-- [ ] A mail that fails is sent on the next run, without repeating the ones that went out nor touching the notices; after 48 hours it is dropped — tests.
-- [ ] A rolled back transaction leaves nothing in the queue, and the same event twice gives one row — tests.
-- [ ] With no mail configured, `subscribe` works and says that nothing will be sent — test.
-- [ ] A phase that does not exist, an unknown event and `phases` in a `workflow.*` event are refused naming them — tests.
-- [ ] Nobody sees, changes or ends the subscription of another person — test.
-- [ ] Neither the address nor the text of a mail reaches the log — test.
-- [ ] The migration only adds tables — `MIX_ENV=test mix ddd.check_migrations`.
-- [ ] The no-leak test covers the four actions — `mcp/no_leak_test.exs`.
-- [ ] `help` lists every event the code accepts, with when it happens and whether it takes `phases`; adding one without its text fails — `help_test.exs`.
-- [ ] The help of `subscribe` points to `workflow` — test.
-- [ ] The core of the network skill has the line and a new core number, and the house rules of a network stay — tests of the network skill.
+- [x] With `case.advanced` filtered to `implementacion`, starting a case and moving it to `planificacion` sends nothing; moving it to `implementacion` sends one mail — test. Evidence: `follows_test.exs` WF42 case.advanced filtered to a phase sends one mail, on reaching it.
+- [x] Two quick advances before a run give one mail with both, each with its own phase — test. Evidence: `follows_test.exs` WF44 two quick advances before a run give one mail with both.
+- [x] A block arrives with its reason, also when the phase has an exit — test. Evidence: `follows_test.exs` WF43 a block arrives with its reason, also when the phase has an exit.
+- [x] An event that was not asked for sends nothing — test. Evidence: `follows_test.exs` WF42 an event that was not asked for sends nothing.
+- [x] Without access to the area, `subscribe` answers as if the workflow did not exist; losing it between the event and the run sends nothing and ends the subscription — tests. Evidence: `follows_test.exs` WF40 (without access; losing it between the event and the run).
+- [x] Leaving the network and deleting it remove subscriptions and queue — tests. Evidence: `follows_test.exs` WF46 leaving the network; `postgres/delete_network_test.exs` with a follow and a queued mail.
+- [x] A mail that fails is sent on the next run, without repeating the ones that went out nor touching the notices; after 48 hours it is dropped — tests. Evidence: `follows_test.exs` WF45 (next run, no repeats, notices unchanged; dropped after 48 hours).
+- [x] A rolled back transaction leaves nothing in the queue, and the same event twice gives one row — tests. Evidence: `follows_test.exs` WF41 rolled back transaction; `FollowStoreContract` WF41 one row by follow and event (memory and Postgres).
+- [x] With no mail configured, `subscribe` works and says that nothing will be sent — test. Evidence: `follows_test.exs` and `mcp/workflow_follow_tools_test.exs` WF47.
+- [x] A phase that does not exist, an unknown event and `phases` in a `workflow.*` event are refused naming them — tests. Evidence: `follows_test.exs` and `mcp/workflow_follow_tools_test.exs` WF39.
+- [x] Nobody sees, changes or ends the subscription of another person — test. Evidence: `follows_test.exs` WF40 and `mcp/workflow_follow_tools_test.exs` WF39.
+- [x] Neither the address nor the text of a mail reaches the log — test. Evidence: `mcp/workflow_follow_tools_test.exs` WF48 (refused post, raising post, sent).
+- [x] The migration only adds tables — `MIX_ENV=test mix ddd.check_migrations`. Evidence: `ddd.check_migrations: lint, lock, shape, drift, events - no issues`; on a database of its own the migration applied, rolled back and applied again.
+- [x] The no-leak test covers the four actions — `mcp/no_leak_test.exs`. Evidence: `mcp/no_leak_test.exs` with the four actions in `no_leak_world.ex`.
+- [x] `help` lists every event the code accepts, with when it happens and whether it takes `phases`; adding one without its text fails — `help_test.exs`. Evidence: `mcp/help_test.exs` WF48; with an event `case.extra` added without text, 9 tests of `help_test.exs` failed (KeyError).
+- [x] The help of `subscribe` points to `workflow` — test. Evidence: `mcp/help_test.exs` WF48 the help of subscribe points to workflow.
+- [x] The core of the network skill has the line and a new core number, and the house rules of a network stay — tests of the network skill. Evidence: `network_skill_test.exs` WF48 (core 4, not important, house rules kept) and the pinned fixture.
 
 ## Verificación
 
@@ -126,15 +126,24 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
+- Start: 2026-12-26T02:04:18+01:00
+- Branch: feat/sprint-122-to-126 (chain branch, local)
+- Worktree: tejente-SPRINT-122-126
+- Executor agent: sprint-executor
+- PR: none (local chain)
+- CI: pending; nothing was pushed
 - Review:
 - Merge (commit):
 - End:
 - Notes / blockers:
-- Start: 2026-12-26T02:04:18+01:00
-- Branch: sprint/sprint-125-workflow-subscribe-by-email
+
+### Execution (executor)
+
+- Commits: `feat(knowledge): queue workflow changes for who subscribes to them`, `feat(skills): offer workflow subscribe in the core of the network skill`, `feat(mcp): follow a workflow by e-mail with the workflow tool`, `docs: record the workflow subscriptions by e-mail`.
+- Checks (from `tejente/`, 2026-12-26, `TEJENTE_TEST_S3=off`, Postgres of the chain on 5436): `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix credo --strict` (no issues), `mix gettext.check`, `scripts/verify_boundaries.sh`, `MIX_ENV=test mix ddd.check_migrations` all passed.
+- `mix test --stale`, first run after the code: shared 23, networks_contracts 1, accounts_contracts 1, event_bus 36 (2 excluded), accounts 249, knowledge_contracts 1, knowledge 2545 (126 excluded), networks 285, web 2284 (13 excluded); no failures.
+- `mix test --stale` again at the end (after touching `follows/domain/events.ex` for the help mutation): knowledge 2169 passed (126 excluded), web 2125 passed (13 excluded), the other apps no stale tests.
+- Not run: `scripts/verify.sh` as a whole (no S3 server here, so the `:s3` tests did not run), `:timing` and `outbox_e2e` tests, CI.
+- Red tests seen: the web tests (tools, mail, help, no-leak, network skill) failed before their code. The core tests were written before the code but first run after it; their red evidence is by mutation: no queue (15 failed), no check of the version's visibility (1), no access check when sending (1), no isolation of the queue write (1).
+- No mail went to a real server or address: tests use the fake post of the instance mail and the in-memory double.
+- For the review: what the mail says is an exception to ADR-026 (ADR-125).
