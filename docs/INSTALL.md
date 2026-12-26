@@ -10,6 +10,8 @@ follow only its section.
 > [from the source code](#before-the-first-release-with-install-files). While the image is private, the server also
 > has to [sign in to the registry](#sign-in-to-the-registry).
 
+Only want to try it on your computer? Go to the [quick start](#quick-start-on-your-computer).
+
 ## Which one is for you
 
 | | Choose it if | HTTPS | Updates | Backups |
@@ -79,6 +81,107 @@ sudo docker login ghcr.io
 ```
 
 The user is your GitHub user and the password is the token. If Docker is not installed yet, install it first.
+
+## Quick start on your computer
+
+To try Tejente on your own machine with Docker Compose, with no domain, proxy nor HTTPS. You only need Docker with
+Compose and an [OpenRouter](https://openrouter.ai/keys) API key. Claude and ChatGPT on the web cannot connect to it:
+they need a public address and mail. On Linux, put `sudo` before `docker` if it asks for permission.
+
+1. In a new folder, save this as `docker-compose.yml`:
+
+   ```yaml
+   name: tejente-quickstart
+
+   services:
+     tejente:
+       image: ghcr.io/tejente/tejente:${TEJENTE_TAG:?set it in .env}
+       environment:
+         TEJENTE_PUBLIC_URL: http://localhost:4000
+         DATABASE_URL: ecto://postgres:${POSTGRES_PASSWORD:?set it in .env}@tejente-db:5432/tejente
+         SECRET_KEY_BASE: ${SECRET_KEY_BASE:?set it in .env}
+         TEJENTE_VAULT_KEY: ${TEJENTE_VAULT_KEY:?set it in .env}
+         OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?set it in .env}
+         TEJENTE_ADMIN_EMAIL: ${TEJENTE_ADMIN_EMAIL:?set it in .env}
+         TEJENTE_ADMIN_PASSWORD: ${TEJENTE_ADMIN_PASSWORD:?set it in .env}
+       # only this machine can open it
+       ports:
+         - "127.0.0.1:4000:4000"
+       volumes:
+         - vault:/data/vault
+       depends_on:
+         tejente-db:
+           condition: service_healthy
+       healthcheck:
+         test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:4000/health-check"]
+         interval: 5s
+         retries: 6
+         start_period: 120s
+
+     tejente-db:
+       image: pgvector/pgvector:pg17
+       environment:
+         POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+         POSTGRES_DB: tejente
+       volumes:
+         - pgdata:/var/lib/postgresql/data
+       healthcheck:
+         test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d tejente"]
+         interval: 2s
+         retries: 30
+
+   volumes:
+     pgdata:
+     vault:
+   ```
+
+2. In the same folder, create `.env` with the secrets already generated. If there is one, it is left as it is:
+
+   ```bash
+   test -e .env || cat > .env <<EOF
+   TEJENTE_TAG=vX.Y.Z
+   OPENROUTER_API_KEY=
+   TEJENTE_ADMIN_EMAIL=admin@example.com
+   TEJENTE_ADMIN_PASSWORD=$(openssl rand -hex 12)
+   POSTGRES_PASSWORD=$(openssl rand -hex 32)
+   SECRET_KEY_BASE=$(openssl rand -hex 48)
+   TEJENTE_VAULT_KEY=$(openssl rand -base64 32)
+   EOF
+   chmod 600 .env
+   ```
+
+   Open it and fill in the first three: the release, your key and an e-mail for the administrator, which is not the
+   one you will use inside your network.
+
+   **While there is no release with these changes**, build the image from the source code (it takes a few minutes and
+   needs access to the repository) and put `TEJENTE_TAG=local`:
+
+   ```bash
+   git clone --branch dev https://github.com/tejente/tejente.git source
+   docker build -t ghcr.io/tejente/tejente:local source/tejente
+   ```
+
+3. Start it and wait until it is ready:
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+4. Open <http://localhost:4000/log-in> and sign in with the e-mail and the password of the administrator, which are in
+   `.env`. The onboarding does the rest.
+
+| To | Run, in that folder |
+|---|---|
+| See what fails | `docker compose logs tejente` |
+| Stop it, keeping the data | `docker compose down` |
+| Apply a change in `.env` | `docker compose up -d --wait` |
+| **Delete it with all its data** | `docker compose down -v` |
+
+If port 4000 is taken, change the first `4000` of `ports` and the one of `TEJENTE_PUBLIC_URL` to the same number.
+
+**To move it to a server**, [back up](#backups-by-hand) and [restore](#restore-by-hand) with the file of
+[way 3](#3-docker-compose-behind-your-own-proxy), whose services have the same names. Keep the `.env` and add
+`TEJENTE_PUBLIC_URL` with the new address.
 
 ## 1. Install script
 

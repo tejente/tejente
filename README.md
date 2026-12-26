@@ -75,7 +75,10 @@ built in Europe, GDPR-friendly by design.
 
 ## Quick start
 
-You need Elixir, Docker and an OpenRouter API key.
+**Only with Docker:** copy one Compose file and start it, as the
+[quick start on your computer](docs/INSTALL.md#quick-start-on-your-computer) explains.
+
+**From the source code,** to develop: you need Elixir, Docker and an OpenRouter API key.
 
 ```bash
 cd tejente
