@@ -1,8 +1,8 @@
 ---
 id: SPRINT-126
-title: "Own titles and templates, final summary and leaving from the mail of a workflow"
+title: Own titles and templates, final summary and leaving from the mail of a workflow
 slug: workflow-mail-templates
-status: queue
+status: running
 priority: 86
 created_at: 2026-12-25
 depends_on: [SPRINT-125]
@@ -117,3 +117,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-26T03:04:32+01:00
+- Branch: sprint/sprint-126-workflow-mail-templates
