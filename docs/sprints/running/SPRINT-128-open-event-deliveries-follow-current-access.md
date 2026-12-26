@@ -84,21 +84,21 @@ Two leaks confirmed while running SPRINT-123 and SPRINT-124; their execution log
 
 ## Criterios de aceptación
 
-- [ ] For each of the eight events, a member who loses what let them see it gets no event written after the cut-off time, on a stream and on a webhook open since before — tests by event. For the seven that take an area, restricting it ends both with one `terminated`.
-- [ ] Who loses a role gets no `knowledge.handoff` sent to that role, and still gets those sent to them by name — test, on a stream and on a webhook.
-- [ ] A member removed from the network: their stream ends, also for an event without arguments; their webhook posts nothing, keeps its row, and resumes when they are back — tests.
-- [ ] A network suspended: a webhook posts nothing and keeps its row; a stream stays open — test.
-- [ ] A member who gains access is given the new events by a webhook or stream without arguments that was already open — test.
-- [ ] A stream whose API key is revoked, expires or loses the permission gets one `terminated` and no event written after that — one test each.
-- [ ] The same with an OAuth connection that is revoked and with one whose tokens have all expired; one with a live token goes on — tests.
-- [ ] With OAuth off for the network a stream gets no event and is not ended, and goes on when it is on again — test.
-- [ ] Revoking another key of the same person changes nothing — test.
-- [ ] The database does not answer, on the check of the key and on the load of the configuration: the stream gets `notifications/events/error` and no event or `terminated`, and the missed event arrives once it answers — tests, one of them with `knowledge.workflow`.
-- [ ] Several streams and webhooks of one network load its configuration once per lifetime of the cache on a server — test that counts the loads.
-- [ ] An entry past its age is not used when the load fails, and a failed load is not stored — tests of the cache.
-- [ ] A poll and the opening of a stream or webhook do not use the cache: right after the area is restricted they are refused, with an entry of before still alive — test.
-- [ ] `webhook_keys_test.exs`, `webhooks_two_servers_test.exs`, `workflow_events_test.exs` and `events_test.exs` pass with no assertion loosened — review of the diff.
-- [ ] `SPEC`, `SPEC_INDEX`, the ADR and `FILE_UPLOADS` say what a stream and a webhook do in each case, and the delay — review of the diff.
+- [x] For each of the eight events, a member who loses what let them see it gets no event written after the cut-off time, on a stream and on a webhook open since before — tests by event. For the seven that take an area, restricting it ends both with one `terminated`.
+- [x] Who loses a role gets no `knowledge.handoff` sent to that role, and still gets those sent to them by name — test, on a stream and on a webhook.
+- [x] A member removed from the network: their stream ends, also for an event without arguments; their webhook posts nothing, keeps its row, and resumes when they are back — tests.
+- [x] A network suspended: a webhook posts nothing and keeps its row; a stream stays open — test.
+- [x] A member who gains access is given the new events by a webhook or stream without arguments that was already open — test.
+- [x] A stream whose API key is revoked, expires or loses the permission gets one `terminated` and no event written after that — one test each.
+- [x] The same with an OAuth connection that is revoked and with one whose tokens have all expired; one with a live token goes on — tests.
+- [x] With OAuth off for the network a stream gets no event and is not ended, and goes on when it is on again — test.
+- [x] Revoking another key of the same person changes nothing — test.
+- [x] The database does not answer, on the check of the key and on the load of the configuration: the stream gets `notifications/events/error` and no event or `terminated`, and the missed event arrives once it answers — tests, one of them with `knowledge.workflow`.
+- [x] Several streams and webhooks of one network load its configuration once per lifetime of the cache on a server — test that counts the loads.
+- [x] An entry past its age is not used when the load fails, and a failed load is not stored — tests of the cache.
+- [x] A poll and the opening of a stream or webhook do not use the cache: right after the area is restricted they are refused, with an entry of before still alive — test.
+- [x] `webhook_keys_test.exs`, `webhooks_two_servers_test.exs`, `workflow_events_test.exs` and `events_test.exs` pass with no assertion loosened — review of the diff.
+- [x] `SPEC`, `SPEC_INDEX`, the ADR and `FILE_UPLOADS` say what a stream and a webhook do in each case, and the delay — review of the diff.
 
 ## Verificación
 
@@ -138,4 +138,74 @@ Without a database at port 5436, stop and say so: never start Docker or OrbStack
 - End:
 - Notes / blockers:
 - Start: 2026-12-26T12:11:07+01:00
-- Branch: sprint/sprint-128-open-event-deliveries-follow-current-access
+- Branch: feat/sprint-127-to-129 (local, shared by the chain SPRINT-128, 127, 129); worktree tejente-SPRINT-127-129
+
+### What was done
+
+- `TejenteWeb.Mcp.ConfigCache`: an ETS table per server, 5 s (`:events_config_ms`, 100 ms in tests), supervised.
+- `TejenteWeb.Mcp.Events`: a stream and a webhook check and read with the configuration as it is now, for the eight
+  events; a stream asks `Listen.standing_key/3` before each read and waits, as a webhook, when the database fails. A
+  request keeps the deps of `connect/2`, also for `knowledge.workflow`.
+- `WebhookStore` no longer builds deps into the session of a delivery.
+- SPEC MC38 and MC39, a mention in MC37, SPEC_INDEX, ADR-126, a note in ADR-124, `FILE_UPLOADS.md`.
+- Commits: fd3ea6d, 90d4a38, a1d9198, a64c481, 5774c12. No migration, no text of the screens changed.
+
+### Decisions of the execution, for review
+
+- **A request is told from a later read** by the process: a request is answered in the process of its session
+  (`session.pid == self()`), a stream reads from a process of its own, a webhook delivery carries a lease. This
+  relies on how `phantom_mcp` runs them; a test with a long-lived old entry fails if it stops being true.
+- **An ending is confirmed with a fresh load** (not in the plan). With an entry from before a grant, what was opened
+  right after the grant was ended at its first read (and the webhook row removed). Reproduced with a test, red
+  before the fix. Now only a configuration loaded at that moment ends a delivery.
+- A webhook whose network is not found waits, as with a removed member (the deletion removes its row).
+- The sprint ids: MC38, MC39, ADR-126.
+
+### Criteria and evidence
+
+Tests in `mcp/open_deliveries_test.exs` (OD) and `mcp/config_cache_test.exs` (CC), all green in the last run.
+
+| Criterion | Evidence | Red with the code of before |
+|---|---|---|
+| Eight events, lost access, stream and webhook | OD `MC38 <event>: who loses the area ...` (7) and the role test (handoff) | change, expiry, dispute, suspicion, custody, work, handoff: yes. `knowledge.workflow`: no, SPRINT-124 had covered it |
+| Lost role, `knowledge.handoff` | OD `who loses a role ...` | yes |
+| Removed member | OD `a removed member: ...` (3 streams, 1 webhook) | yes, all four |
+| Suspended network | OD `a suspended network ...` | yes |
+| Gained access | OD `who gains access ...`, `an old entry never ends ...` | first: yes; second: red before a64c481 |
+| Key revoked, expired, permission | OD `a stream whose API key is ...` (3) | yes |
+| OAuth revoked, tokens expired, live token | OD `OAuth connections` (2) | yes |
+| OAuth off | OD `with OAuth off ...` | yes |
+| Another key | OD `revoking another key ...` | no: a guard |
+| Database silent | OD `a database that fails on ...` (2) and the `knowledge.workflow` one | yes, all three |
+| One load per lifetime | OD `share one load ...` | the module did not exist; fails with the cache bypassed |
+| Old or failed entry | CC (5 tests) | the module did not exist |
+| Requests do not use the cache | OD `a poll and the opening ... do not use the cache` | a guard; fails with requests treated as open |
+| No assertion loosened | `git diff 92cbe6d -- 'tejente/apps/*/test'` shows only new test files | - |
+| Docs | SPEC, SPEC_INDEX, ADR-126, FILE_UPLOADS | - |
+
+Red run of OD before any change to `lib`: 2 of 27 passed (the two passing: `knowledge.workflow` and the other key).
+Mutations, each caught: no cache (2 tests fail), requests treated as open (1), a webhook posting in a suspended
+network (1).
+
+Checks, 2026-12-26, `TEJENTE_TEST_S3=off`, Postgres on 5436, from `tejente/`, at a64c481 (5774c12 only renumbers
+the ADR; format, compile, CC and `member_tool_test` were run again after it):
+
+- `mix format --check-formatted`, `mix compile --force --warnings-as-errors`, `mix credo --strict` (no issues),
+  `scripts/verify_boundaries.sh`, `MIX_ENV=test mix ddd.check_migrations` (no issues): pass.
+- OD + CC with seeds 1 to 5: 33 passed each time.
+- `mix test apps/tejente_web/test/tejente_web/mcp`: 1026 passed, 13 excluded.
+- `mix test --stale`: no failure (shared 23, contracts 1+1, event_bus 36, accounts 248, knowledge 2596 with 126
+  excluded, networks 285, web 2332 with 13 excluded).
+- Not run, pending on CI: `scripts/verify.sh` in full (no S3 server here), the full `mix test`, `outbox_e2e` and
+  the S3 tests. `gettext.check` not needed: no text of the screens changed.
+
+### Risks and found
+
+- **A removed member cannot come back under the same name** (MB3 reserves it), so "resumes when they are back"
+  cannot happen from the screens: that webhook waits until it expires or is unsubscribed. The test restores the
+  membership by deleting the reservation.
+- Within 5 s of a grant, a delivery that was not refused may skip an event of the newly visible area: its cursor
+  moves past it. Inherent to the cache.
+- Each read of a stream now costs the check of its key.
+- A stream whose client vanished without closing is still found only when something is written to it (as before).
+
