@@ -4182,17 +4182,25 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   covered too. Before each read a delivery reads the ids of its row, so a refresh made on any server counts at
   once, and asks `TejenteWeb.Listen.standing_key/3` for the key as it is now. A key that no longer stands, or
   without the permission of the event, ends the subscription: the row goes and one signed `terminated` is posted.
-- **Only a clear answer ends it.** A database that does not answer, a timeout or an exception posts nothing and
-  keeps the cursor and the row (as MC29).
+- **Only a clear answer ends it.** A database that does not answer, a timeout or an exception reads nothing and
+  keeps the cursor and the row (as MC29). Posts of events read before go on being retried.
 - **A refresh is not lost to the end of the old key.** The router writes the new key on the row *before* the
   library applies the refresh, and puts the old one back if the library refuses it. The delivery removes the row
   in one statement, only while it holds it and only if nothing has written it since the key was read (its
   `xmin`); only then does it answer the library with a refusal, which posts `terminated`. Otherwise it reads
   nothing and judges again at the next poll. What the library deletes after that is ignored, as a subscription
   made again has the same id.
-- **An OAuth connection stands until it is revoked.** A new consent of the same client adds a connection and
-  does not revoke the one before, which `Listen.key/3` then refuses for its listen token. A webhook goes on, with
-  what that client may do now. The check does not mark the connection as used.
+- **An OAuth connection stands while it is not revoked and its client has a live token** of that person for that
+  network: an access token not yet expired, or a refresh token neither revoked nor expired (30 days). The
+  connection has no expiry of its own, so this is how it expires, and how a token the agent hands back ends
+  its webhooks. A new consent of the same client adds a connection and does not revoke the one before, which
+  `Listen.key/3` then refuses for its listen token: a webhook goes on, with what that client may do now.
+  Boruta writes the new token of a refresh before it revokes the old refresh token, so a rotation leaves no gap.
+  The check does not mark the connection as used.
+- **With OAuth off for the network** (`Pilot.enabled?/1`, which refuses its tokens) the webhooks of its
+  connections are read nothing and keep their row and cursor, and go on when it is on again: the agent is cut
+  off, and it is a setting of the instance that can be turned back. A connection revoked meanwhile is ended.
+  API keys are not affected.
 - **Old rows** have no key and are delivered as before until their client refreshes them: nothing says which key
   made them.
 
@@ -4207,6 +4215,12 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   key), its expiry or a takeover; nothing is posted meanwhile.
 - A refresh that reaches the server after the old key was already judged and removed is answered with an error
   the client may retry, or makes the subscription anew from now.
+- A refused refresh puts the previous key back only if nothing has written the row since. When something else
+  did (another refresh, a renewal of the lease), the row keeps the key of the refused request, which had passed
+  authorization; two refused refreshes at once may leave the key of the first. Neither keeps a webhook alive
+  for a key that no longer stands.
+- `/oauth/revoke` answers `unsupported_grant_type` to the clients registered today, which are not given the
+  `revoke` grant: until that changes an agent cannot hand back its token, and the person revokes it.
 - **During a rolling update** an old server that refreshes a row does not write the key: the row keeps the one
   it had until the next refresh on a new server. An old server delivering a row does not check it.
 - Streams open when the key is revoked are not ended (they keep the actor of their request) and go on sending
