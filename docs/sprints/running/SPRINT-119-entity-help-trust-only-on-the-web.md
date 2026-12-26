@@ -1,8 +1,8 @@
 ---
 id: SPRINT-119
-title: "The entity tool says that a system is trusted on the web, not by an agent"
+title: The entity tool says that a system is trusted on the web, not by an agent
 slug: entity-help-trust-only-on-the-web
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-24
 depends_on: []
@@ -103,3 +103,5 @@ scripts/verify_boundaries.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-26T15:02:56+01:00
+- Branch: sprint/sprint-119-entity-help-trust-only-on-the-web
