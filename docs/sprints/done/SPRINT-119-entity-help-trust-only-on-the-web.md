@@ -2,7 +2,7 @@
 id: SPRINT-119
 title: The entity tool says that a system is trusted on the web, not by an agent
 slug: entity-help-trust-only-on-the-web
-status: running
+status: done
 priority: 40
 created_at: 2026-12-24
 depends_on: []
@@ -125,3 +125,4 @@ says so (one fix round, by the orchestrator). The code is as before the sprint.
 Left for the user: EN6 says that only who holds `knowledge.entity.trust` changes `webhook_url`, and that change of
 type does it without the permission (`trust_for_edit/5` in `entity.ex`). Not ruled out: a membership of an
 account with the role `admin` from before SPRINT-100, whose key would hold the permission.
+- End: 2026-12-26T15:29:46+01:00
