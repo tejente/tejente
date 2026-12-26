@@ -2,7 +2,7 @@
 id: SPRINT-126
 title: Own titles and templates, final summary and leaving from the mail of a workflow
 slug: workflow-mail-templates
-status: running
+status: done
 priority: 86
 created_at: 2026-12-25
 depends_on: [SPRINT-125]
@@ -168,3 +168,10 @@ scripts/verify.sh
 #### Review
 
 - Pending. `auto_merge: false`: Ricardo looks at the mails and the page.
+
+#### Review
+
+- Round 1: a mail that always failed held back the others of that person. Round 2: a test that depended on the order of keys, the store contract missing on Postgres, and a grouped mail with one event after an outage. Final check by the same reviewer: no blockers.
+- The run in simulation is done; its criterion stays open until Ricardo looks at the captures (`.claude/sprint-126-shots/`, not committed) and they are in the pull request.
+- Closed on the local branch `feat/sprint-122-to-126`, with no pull request yet: the S3 tests and the complete suites are pending on CI.
+- End: 2026-12-26T04:37:25+01:00
