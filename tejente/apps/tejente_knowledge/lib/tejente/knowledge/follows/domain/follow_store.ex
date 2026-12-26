@@ -2,7 +2,8 @@ defmodule Tejente.Knowledge.Follows.Domain.FollowStore do
   @moduledoc """
   Workflow subscriptions and the queue of their mails (ADR-125). An item of the queue is
   `%{follow_id, recipient, event_id, queued_at, data}`, one by follow and event; a read one also has `seq`,
-  `sent_at` and `tried_at`. `waiting` means not sent.
+  `sent_at` and `tried_at`. `waiting` means not sent. Apart from the queue, each mail that went out is recorded
+  by person, which is what the hourly limit counts (WF51): it survives the end of a subscription.
   """
   alias Tejente.Knowledge.Follows.Domain.Follow
   alias Tejente.Knowledge.Shared.Domain.Tx
@@ -40,7 +41,7 @@ defmodule Tejente.Knowledge.Follows.Domain.FollowStore do
   @doc "Who has items waiting: first those never tried, then the least recently tried."
   @callback waiting_recipients(Tx.reader(), limit :: pos_integer()) :: [String.t()]
 
-  @doc "The waiting items of a person, oldest first."
+  @doc "The waiting items of a person, oldest first, each with its `tried_at`."
   @callback waiting(Tx.reader(), recipient :: String.t(), limit :: pos_integer()) :: [item()]
 
   @callback waiting?(Tx.reader(), follow_id :: String.t()) :: boolean()
@@ -48,7 +49,21 @@ defmodule Tejente.Knowledge.Follows.Domain.FollowStore do
   @callback mark_tried(Tx.t(), seqs :: [integer()], DateTime.t()) :: :ok
   @callback drop(Tx.t(), seqs :: [integer()]) :: :ok
 
-  @doc "Forgets what was queued at or before `before`, sent or not."
+  @doc "Records one mail sent to a person; `over_limit?` for the grouped one above the limit."
+  @callback record_mail(
+              Tx.t(),
+              recipient :: String.t(),
+              at :: DateTime.t(),
+              over_limit? :: boolean()
+            ) ::
+              :ok
+
+  @doc "The mails recorded after `since`, one boolean each: whether it was the one above the limit."
+  @callback mails_since(Tx.reader(), recipient :: String.t(), since :: DateTime.t()) :: [
+              boolean()
+            ]
+
+  @doc "Forgets what was queued at or before `before`, sent or not, and the mails recorded before it."
   @callback purge(Tx.t(), before :: DateTime.t()) :: :ok
 
   @doc """

@@ -85,6 +85,8 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
           queued_at: ~U[2026-12-10 10:00:00Z],
           data: %{name: "case.started"}
         })
+
+      :ok = d.follows.record_mail(tx, "pedro", ~U[2026-12-26 10:00:00Z], false)
     end)
   end
 
@@ -116,7 +118,10 @@ defmodule Tejente.Knowledge.Postgres.DeleteNetworkTest do
 
   test "TN10 deleting a network leaves no row and no vault file of it", %{s: s} do
     assert rows("acme") |> Map.values() |> Enum.sum() > 20
-    assert %{"workflow_follows" => 1, "workflow_mail" => 1} = rows("acme")
+
+    assert %{"workflow_follows" => 1, "workflow_mail" => 1, "workflow_mail_log" => 1} =
+             rows("acme")
+
     assert map_size(Vault.files(s.d.scope)) == 1
 
     :ok = NetworkStatusSubscriber.handle(%NetworkDeleted{network_id: "acme"}, s.d)

@@ -457,11 +457,6 @@ msgstr "Tejente"
 
 #: lib/tejente_web/mail/workflow_mail.ex
 #, elixir-autogen, elixir-format
-msgid "To stop these messages, ask your agent to end the subscription: workflow unsubscribe, id %{id}."
-msgstr "Para dejar de recibir estos mensajes, pida a su agente que termine la suscripción: workflow unsubscribe, id %{id}."
-
-#: lib/tejente_web/mail/workflow_mail.ex
-#, elixir-autogen, elixir-format
 msgid "Who has it"
 msgstr "Quién lo tiene"
 
@@ -549,3 +544,53 @@ msgstr "abierta"
 #, elixir-autogen, elixir-format
 msgid "rejected"
 msgstr "rechazada"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{phase} (visit %{visit})"
+msgstr "%{phase} (visita %{visit})"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Summary"
+msgstr "Resumen"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "To stop the messages of %{workflow}, open this link and confirm:"
+msgstr "Para dejar de recibir los mensajes de %{workflow}, abre este enlace y confirma:"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Total: %{duration}"
+msgstr "Total: %{duration}"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You can also ask your agent: workflow unsubscribe, id %{id}."
+msgstr "También puedes pedírselo a tu agente: workflow unsubscribe, id %{id}."
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You reached the limit of messages in the last hour, so what was waiting comes together in this one. Nothing is lost: what comes next is sent once the hour has passed."
+msgstr "Has llegado al límite de mensajes en la última hora, así que lo que estaba pendiente llega junto en este. No se pierde nada: lo siguiente se envía cuando pase la hora."
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "approved by %{name}"
+msgstr "aprobada por %{name}"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "closed by %{name}"
+msgstr "cerrada por %{name}"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "no"
+msgstr "no"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "yes"
+msgstr "sí"

@@ -2,13 +2,16 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
   @moduledoc """
   The process that sends the mails of the workflow subscriptions (WF43–WF46, ADR-125), once per network and
   run. It forgets what is older than 48 hours, ends the subscriptions of who left or no longer sees the area,
-  sends one mail per person with what waits for them, and ends those of an archived workflow with no open case
-  and nothing left to send.
+  sends each person what waits for them, and ends those of an archived workflow with no open case and nothing
+  left to send. What has its own title or body goes in its own mail and the rest grouped (WF50); above
+  `follow_mails_per_hour` everything goes in one grouped mail, once by hour, and what comes after waits (WF51).
 
   Delivery is at least once: every mail is sent outside any transaction and marked on its own. Before each one
   the configuration of the network is read again and membership and access are looked at. A run sends at
   most `follow_mails_per_run` mails and starts none after `follow_send_seconds`.
   """
+  alias Tejente.Knowledge.Follows.Application.Summary
+  alias Tejente.Knowledge.Follows.Domain.Follow
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Workflows.Application.Support, as: Workflows
 
@@ -23,11 +26,7 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
     result =
       d.scope
       |> d.follows.waiting_recipients(d.config.follow_mails_per_run)
-      |> Enum.reduce_while(%{sent: 0, failed: 0}, fn recipient, acc ->
-        if DateTime.diff(Context.now(d), started) >= d.config.follow_send_seconds,
-          do: {:halt, acc},
-          else: {:cont, send_to(d, recipient, acc)}
-      end)
+      |> Enum.reduce(%{sent: 0, failed: 0}, &send_to(d, &1, &2, started))
 
     end_finished(d)
     {:ok, result}
@@ -68,17 +67,28 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
     end
   end
 
-  defp send_to(d, recipient, acc) do
-    case d.follow_mailer.current(d.scope) do
-      {:ok, scope} -> deliver(%{d | scope: scope}, recipient, acc)
-      :error -> acc
+  # one mail at a time, each with the network as it is then, until nothing is left for this person
+  defp send_to(d, recipient, acc, started) do
+    with false <- spent?(d, acc, started),
+         {:ok, scope} <- d.follow_mailer.current(d.scope),
+         {:sent, acc} <- deliver(%{d | scope: scope}, recipient, acc) do
+      send_to(d, recipient, acc, started)
+    else
+      {:done, acc} -> acc
+      _ -> acc
     end
   end
 
+  defp spent?(d, acc, started),
+    do:
+      acc.sent + acc.failed >= d.config.follow_mails_per_run or
+        DateTime.diff(Context.now(d), started) >= d.config.follow_send_seconds
+
+  # what waits is read before the subscriptions, so that what was queued for one made in between has it
   defp deliver(d, recipient, acc) do
+    items = d.follows.waiting(d.scope, recipient, d.config.follow_items_per_mail)
     actor = Context.resolve(d, recipient)
     follows = Map.new(d.follows.for_recipient(d.scope, recipient), &{&1.id, &1})
-    items = d.follows.waiting(d.scope, recipient, d.config.follow_items_per_mail)
 
     lost =
       for {id, f} <- follows,
@@ -87,25 +97,32 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
 
     Enum.each(lost, fn id -> :ok = write(d, &d.follows.remove(&1, id)) end)
     follows = Map.drop(follows, lost)
+    items = Enum.reject(items, &(&1.follow_id in lost))
+
+    # WF5: one look by subscription at whether the workflow is still seen
+    seen =
+      for {id, f} <- follows,
+          Enum.any?(items, &(&1.follow_id == id)),
+          Workflows.seen(d, actor, f.workflow_id, d.scope) != nil,
+          into: MapSet.new(),
+          do: id
 
     {mine, dead} =
-      items
-      |> Enum.reject(&(&1.follow_id in lost))
-      |> Enum.split_with(&told?(d, actor, follows[&1.follow_id], &1.data))
+      Enum.split_with(
+        items,
+        &(MapSet.member?(seen, &1.follow_id) and version_told?(d, actor, &1.data))
+      )
 
     if dead != [], do: :ok = write(d, &d.follows.drop(&1, Enum.map(dead, fn i -> i.seq end)))
-    send_mail(d, recipient, mine, acc)
+
+    # the ones never tried first: a mail that fails does not hold back the others
+    case Enum.sort_by(mine, &{&1[:tried_at] != nil, &1.seq}) do
+      [] -> {:done, acc}
+      mine -> send_next(d, recipient, actor, follows, mine, acc)
+    end
   end
 
-  defp told?(_d, nil, _follow, _data), do: false
-  defp told?(_d, _actor, nil, _data), do: false
-
-  # WF5: only what is of a workflow they see; that a version was proposed or rejected, only to who sees it
-  defp told?(d, actor, follow, data),
-    do:
-      Workflows.seen(d, actor, follow.workflow_id, d.scope) != nil and
-        version_told?(d, actor, data)
-
+  # that a version was proposed or rejected is told only to who sees it (WF5)
   defp version_told?(d, actor, %{name: name} = data)
        when name in ["workflow.proposed", "workflow.rejected"] do
     type = if name == "workflow.proposed", do: "WorkflowProposed", else: "WorkflowRejected"
@@ -114,21 +131,69 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
 
   defp version_told?(_d, _actor, _data), do: true
 
-  defp send_mail(_d, _recipient, [], acc), do: acc
+  # WF51: below the hourly limit, the next own mail or the grouped one; above it, one grouped mail with
+  # everything, once by hour, and after it what comes waits
+  defp send_next(d, recipient, actor, follows, mine, acc) do
+    since = DateTime.add(Context.now(d), -1, :hour)
+    mails = d.follows.mails_since(d.scope, recipient, since)
 
-  defp send_mail(d, recipient, items, acc) do
-    seqs = Enum.map(items, & &1.seq)
-    mail = Enum.map(items, &Map.put(&1.data, :subscription_id, &1.follow_id))
+    cond do
+      length(mails) < d.config.follow_mails_per_hour ->
+        {items, batch} = next_mail(d, actor, follows, mine)
+        send_mail(d, recipient, items, batch, false, acc)
 
-    case d.follow_mailer.deliver(d.scope, recipient, mail) do
+      true not in mails ->
+        send_mail(d, recipient, Enum.map(mine, &item(d, actor, &1, nil)), mine, true, acc)
+
+      true ->
+        # behind the others until the hour has passed
+        :ok = write(d, &d.follows.mark_tried(&1, seqs(mine), Context.now(d)))
+        {:done, acc}
+    end
+  end
+
+  # {the items of the mail, the rows of the queue it answers for}
+  defp next_mail(d, actor, follows, [first | _] = mine) do
+    template = &Follow.template(follows[&1.follow_id], &1.data.name)
+
+    case template.(first) do
+      nil ->
+        grouped = Enum.filter(mine, &is_nil(template.(&1)))
+        {Enum.map(grouped, &item(d, actor, &1, nil)), grouped}
+
+      own ->
+        {[item(d, actor, first, own)], [first]}
+    end
+  end
+
+  defp item(d, actor, row, template) do
+    data = Map.put(row.data, :subscription_id, row.follow_id)
+    data = if template, do: Map.put(data, :template, template), else: data
+
+    case data.name == "case.finished" && Summary.of(d, actor, data[:case_id]) do
+      %{} = summary -> Map.put(data, :summary, summary)
+      _ -> data
+    end
+  end
+
+  defp seqs(rows), do: Enum.map(rows, & &1.seq)
+
+  defp send_mail(d, recipient, items, rows, over_limit?, acc) do
+    case d.follow_mailer.deliver(d.scope, recipient, items, %{over_limit: over_limit?}) do
       :ok ->
-        :ok = write(d, &d.follows.mark_sent(&1, seqs, Context.now(d)))
-        %{acc | sent: acc.sent + 1}
+        :ok =
+          write(d, fn tx ->
+            :ok = d.follows.mark_sent(tx, seqs(rows), Context.now(d))
+            d.follows.record_mail(tx, recipient, Context.now(d), over_limit?)
+          end)
+
+        {:sent, %{acc | sent: acc.sent + 1}}
 
       failure ->
         # stays waiting, behind the ones not tried yet; dropped after 48 hours
-        :ok = write(d, &d.follows.mark_tried(&1, seqs, Context.now(d)))
-        if failure == :unavailable, do: acc, else: %{acc | failed: acc.failed + 1}
+        :ok = write(d, &d.follows.mark_tried(&1, seqs(rows), Context.now(d)))
+        acc = if failure == :unavailable, do: acc, else: %{acc | failed: acc.failed + 1}
+        {:done, acc}
     end
   end
 end

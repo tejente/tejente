@@ -2060,8 +2060,27 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowStore do
       end)
 
   @impl true
-  def remove_for_recipient(tx, recipient),
-    do: tx |> for_recipient(recipient) |> Enum.each(&remove(tx, &1.id))
+  def remove_for_recipient(tx, recipient) do
+    tx |> for_recipient(recipient) |> Enum.each(&remove(tx, &1.id))
+    Env.update_db(tx, &drop_log(&1, fn row -> row.recipient == recipient end))
+  end
+
+  @impl true
+  def record_mail(tx, recipient, at, over_limit?),
+    do:
+      Env.update_db(tx, fn db ->
+        row = %{recipient: recipient, sent_at: at, over_limit: over_limit?}
+        %{db | follow_mail_log: db.follow_mail_log ++ [row]}
+      end)
+
+  @impl true
+  def mails_since(r, recipient, since) do
+    for row <- Env.db(r).follow_mail_log,
+        row.recipient == recipient and DateTime.after?(row.sent_at, since),
+        do: row.over_limit
+  end
+
+  defp drop_log(db, drop?), do: %{db | follow_mail_log: Enum.reject(db.follow_mail_log, drop?)}
 
   @impl true
   def enqueue(tx, item),
@@ -2134,8 +2153,8 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowStore do
   def purge(tx, before),
     do:
       Env.update_db(tx, fn db ->
-        kept = Enum.filter(db.follow_mail, &(DateTime.compare(&1.queued_at, before) == :gt))
-        %{db | follow_mail: kept}
+        kept = Enum.filter(db.follow_mail, &DateTime.after?(&1.queued_at, before))
+        drop_log(%{db | follow_mail: kept}, &(not DateTime.after?(&1.sent_at, before)))
       end)
 
   @impl true

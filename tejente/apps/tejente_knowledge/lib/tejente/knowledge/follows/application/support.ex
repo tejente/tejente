@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Follows.Application.Support do
   @moduledoc false
   # What the use cases of the workflow subscriptions share (ADR-125): the check of `events`, whose
   # subscription may be read and the shape shown.
-  alias Tejente.Knowledge.Follows.Domain.{Events, Follow}
+  alias Tejente.Knowledge.Follows.Domain.{Events, Follow, Template}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Work.Domain.Work
   alias Tejente.Knowledge.Workflows.Application.Support, as: Workflows
@@ -11,6 +11,16 @@ defmodule Tejente.Knowledge.Follows.Application.Support do
   @no_mail "No mail is configured for this network: the subscription is kept but nothing will be sent " <>
              "until there is."
   @no_address "Your account has no e-mail address: the subscription is kept but nothing will be sent."
+
+  @doc "The subscription of a link (WF53) in an active network; the same `not_found` for anything else."
+  def linked!(%Deps{} = d, id, reader) do
+    with :active <- d.network_status.status(d.scope),
+         %Follow{} = follow <- id && d.follows.get(reader, id) do
+      follow
+    else
+      _ -> Context.fail!(:not_found, "Subscription not found")
+    end
+  end
 
   @doc "The actor's own subscription in an area they see; the same `not_found` for anything else."
   def mine!(%Deps{} = d, actor, id, reader) do
@@ -63,6 +73,30 @@ defmodule Tejente.Knowledge.Follows.Application.Support do
         )
 
     %{event: name, phases: phases!(spec, given[:phases], phases)}
+    |> put_text(spec, :title, given[:title], Template.max_title())
+    |> put_text(spec, :body, given[:body], Template.max_body())
+  end
+
+  # WF49: the own title or body, left out when empty; only the fields of its event
+  defp put_text(entry, spec, key, text, max) do
+    if is_nil(text) or String.trim(text) == "" do
+      entry
+    else
+      if String.length(text) > max,
+        do: Context.fail!(:invalid_input, "#{spec.name}: #{key} takes at most #{max} characters")
+
+      case Template.unknown(text, spec.fields) do
+        [] ->
+          Map.put(entry, key, text)
+
+        unknown ->
+          Context.fail!(
+            :invalid_input,
+            "#{spec.name}: #{key} cannot use #{Enum.map_join(unknown, ", ", &"{{#{&1}}}")}. " <>
+              "Its fields are, each in double braces: #{Enum.join(spec.fields, ", ")}"
+          )
+      end
+    end
   end
 
   defp phases!(_spec, nil, _known), do: nil
@@ -113,16 +147,13 @@ defmodule Tejente.Knowledge.Follows.Application.Support do
     }
   end
 
-  defp event_view(%{phases: nil, event: event}, _known), do: %{event: event}
+  defp event_view(%{phases: phases} = entry, known) do
+    gone = if phases && known, do: Enum.reject(phases, &(&1 in known)), else: []
 
-  defp event_view(%{phases: phases, event: event}, known) do
-    gone = if known, do: Enum.reject(phases, &(&1 in known)), else: []
-
-    Context.compact(%{
-      event: event,
-      phases: phases,
-      gone_phases: if(gone != [], do: gone)
-    })
+    entry
+    |> Map.take([:event, :phases, :title, :body])
+    |> Map.put(:gone_phases, if(gone != [], do: gone))
+    |> Context.compact()
   end
 
   @doc "Adds to the answer whether a mail can be sent to the person (WF47)."

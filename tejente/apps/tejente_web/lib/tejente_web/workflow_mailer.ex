@@ -36,10 +36,10 @@ defmodule TejenteWeb.WorkflowMailer do
   end
 
   @impl true
-  def deliver(%Scope{network_id: network}, recipient, items) do
+  def deliver(%Scope{network_id: network}, recipient, items, %{over_limit: over_limit?}) do
     with true <- Mail.enabled_for?(network),
          %{} = to <- address(network, recipient),
-         :ok <- Mail.deliver_for(network, build(network, to, items)) do
+         :ok <- Mail.deliver_for(network, build(network, to, items, over_limit?)) do
       :ok
     else
       {:error, :mail_failed} -> {:error, :mail_failed}
@@ -65,14 +65,15 @@ defmodule TejenteWeb.WorkflowMailer do
     end
   end
 
-  defp build(network, to, items) do
+  defp build(network, to, items, over_limit?) do
     WorkflowMail.build(%{
       email: to.email,
       network: network,
       network_name: network_name(network),
       names: Map.new(to.members, &{&1.actor_id, &1.name}),
       locale: locale(to.user_id),
-      items: items
+      items: items,
+      over_limit: over_limit?
     })
   end
 

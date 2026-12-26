@@ -953,14 +953,14 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowMailer do
     do: Env.get(env, &Map.get(&1.follow_mail.status, who, :ok))
 
   @impl true
-  def deliver(%{handle: env, network_id: network}, recipient, items) do
+  def deliver(%{handle: env, network_id: network}, recipient, items, %{over_limit: over?}) do
     mail = Env.get(env, & &1.follow_mail)
     if mail.on_send, do: mail.on_send.()
 
     if recipient in mail.failing do
       {:error, :mail_failed}
     else
-      sent = %{network: network, recipient: recipient, items: items}
+      sent = %{network: network, recipient: recipient, items: items, over_limit: over?}
       Env.update(env, &update_in(&1.follow_mail.sent, fn all -> all ++ [sent] end))
     end
   end

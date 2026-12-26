@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore do
   @moduledoc """
   Workflow subscriptions and the queue of their mails (ADR-125): `knowledge.workflow_follows` and
-  `knowledge.workflow_mail`.
+  `knowledge.workflow_mail`, and the mails sent in `knowledge.workflow_mail_log`.
   """
   @behaviour Tejente.Knowledge.Follows.Domain.FollowStore
 
@@ -74,7 +74,7 @@ defmodule Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore do
 
   @impl true
   def remove_for_recipient(tx, recipient) do
-    for table <- ~w(workflow_mail workflow_follows) do
+    for table <- ~w(workflow_mail workflow_follows workflow_mail_log) do
       Sql.run("DELETE FROM knowledge.#{table} WHERE network_id = $1 AND recipient = $2", [
         Sql.network(tx),
         recipient
@@ -121,19 +121,20 @@ defmodule Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore do
   @impl true
   def waiting(reader, recipient, limit) do
     """
-    SELECT seq, follow_id, event_id, queued_at, data FROM knowledge.workflow_mail
+    SELECT seq, follow_id, event_id, queued_at, data, tried_at FROM knowledge.workflow_mail
     WHERE network_id = $1 AND recipient = $2 AND sent_at IS NULL
     ORDER BY seq
     LIMIT $3
     """
     |> Sql.rows([Sql.network(reader), recipient, limit])
-    |> Enum.map(fn [seq, follow_id, event_id, queued_at, data] ->
+    |> Enum.map(fn [seq, follow_id, event_id, queued_at, data, tried_at] ->
       %{
         seq: seq,
         follow_id: follow_id,
         recipient: recipient,
         event_id: event_id,
         queued_at: queued_at,
+        tried_at: tried_at,
         data: Codec.decode(data)
       }
     end)
@@ -179,11 +180,36 @@ defmodule Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore do
   end
 
   @impl true
+  def record_mail(tx, recipient, at, over_limit?) do
+    Sql.run(
+      """
+      INSERT INTO knowledge.workflow_mail_log (network_id, recipient, sent_at, over_limit)
+      VALUES ($1, $2, $3, $4)
+      """,
+      [Sql.network(tx), recipient, at, over_limit?]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def mails_since(reader, recipient, since) do
+    """
+    SELECT over_limit FROM knowledge.workflow_mail_log
+    WHERE network_id = $1 AND recipient = $2 AND sent_at > $3
+    """
+    |> Sql.rows([Sql.network(reader), recipient, since])
+    |> Enum.map(fn [over_limit] -> over_limit end)
+  end
+
+  @impl true
   def purge(tx, before) do
-    Sql.run("DELETE FROM knowledge.workflow_mail WHERE network_id = $1 AND queued_at <= $2", [
-      Sql.network(tx),
-      before
-    ])
+    for {table, column} <- [{"workflow_mail", "queued_at"}, {"workflow_mail_log", "sent_at"}] do
+      Sql.run("DELETE FROM knowledge.#{table} WHERE network_id = $1 AND #{column} <= $2", [
+        Sql.network(tx),
+        before
+      ])
+    end
 
     :ok
   end

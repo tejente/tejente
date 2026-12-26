@@ -136,6 +136,41 @@ defmodule Tejente.Knowledge.Test.Contracts.FollowStoreContract do
           assert waiting_ids(a, "marta") == ~w(e1)
         end
 
+        test "WF49 gives back the own title and body of an event" do
+          a = adapters()
+
+          events = [%{event: "case.blocked", phases: nil, title: "URGENT", body: "{{reason}}"}]
+          write(a, &(:ok = a.d.follows.save(&1, follow("f1", events: events))))
+
+          assert a.d.follows.get(a.d.scope, "f1").events == events
+        end
+
+        test "WF51 counts the mails sent to a person, which outlive their subscriptions" do
+          a = adapters()
+
+          write(a, fn tx ->
+            :ok = a.d.follows.save(tx, follow("f1"))
+            :ok = a.d.follows.record_mail(tx, "pedro", day(2), false)
+            :ok = a.d.follows.record_mail(tx, "pedro", day(4), false)
+            :ok = a.d.follows.record_mail(tx, "pedro", day(4), true)
+            :ok = a.d.follows.record_mail(tx, "marta", day(4), false)
+          end)
+
+          since = &Enum.sort(a.d.follows.mails_since(a.d.scope, "pedro", &1))
+          assert since.(day(2)) == [false, true]
+          assert since.(day(1)) == [false, false, true]
+
+          write(a, &(:ok = a.d.follows.remove(&1, "f1")))
+          assert since.(day(1)) == [false, false, true]
+
+          write(a, &(:ok = a.d.follows.purge(&1, day(2))))
+          assert since.(day(1)) == [false, true]
+
+          write(a, &(:ok = a.d.follows.remove_for_recipient(&1, "pedro")))
+          assert since.(day(1)) == []
+          assert [false] = a.d.follows.mails_since(a.d.scope, "marta", day(1))
+        end
+
         test "WF41 a transaction that rolls back leaves no follow and no queued row" do
           a = adapters()
 

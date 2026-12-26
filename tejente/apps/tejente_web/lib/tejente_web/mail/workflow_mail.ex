@@ -1,33 +1,94 @@
 defmodule TejenteWeb.Mail.WorkflowMail do
   @moduledoc """
-  The e-mail of the workflow subscriptions (WF45, ADR-125): what happened, the case, its phase, who has it,
-  who did it, the reason and a link, and how to stop it. Names, titles and reasons; never the description of a
-  work nor the content of a claim or a document. Written in the language of the person (I18N2).
+  The e-mail of the workflow subscriptions (WF45, WF49–WF54, ADR-125): what happened, the case, its phase, who
+  has it, who did it, the reason and a link, and how to stop it. Names, titles and reasons; never the
+  description of a work nor the content of a claim or a document. Written in the language of the person
+  (I18N2).
+
+  An item with its own title or body (`:template`) is written with them: fields are replaced once, what has
+  braces stays as text, the whole of it is escaped in HTML and only `{{link}}` becomes a link.
   """
   use Gettext, backend: TejenteWeb.Gettext
 
-  alias TejenteWeb.{Format, Mail}
+  alias Tejente.Knowledge.Follows.Domain.Template
+  alias TejenteWeb.{Format, Mail, SignedLinks, UnsubscribeToken}
 
   @system "system:scheduler"
 
-  # what could start a line of its own in the plain text, or reorder it on screen
+  # what could start a line of its own, reorder what is on screen or reach a header
   @breaks ~r/[\p{Cc}\p{Zl}\p{Zp}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u
+  # in the text of a template the lines stay: each kind of line end becomes one, the rest is taken out
+  @line_ends ~r/\r\n|[\r\x{0085}\p{Zl}\p{Zp}]/u
+  @unwanted ~r/(?![\n\t])[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u
 
-  @doc "`input`: `email`, `network`, `network_name`, `names` (actor id to name), `locale` and `items`."
+  @doc """
+  `input`: `email`, `network`, `network_name`, `names` (actor id to name), `locale`, `items` and
+  `over_limit` (the grouped mail above the hourly limit).
+  """
   @spec build(map()) :: TejenteWeb.Mail.message()
   def build(%{email: email, items: items} = input) do
     Mail.in_locale(input[:locale], fn ->
-      blocks = Enum.map(items, &block(&1, input))
-      stops = items |> Enum.map(& &1.subscription_id) |> Enum.uniq() |> Enum.map(&stop/1)
+      notice = if input[:over_limit], do: [{:plain, over_limit()}], else: []
+      stops = items |> Enum.uniq_by(& &1.subscription_id) |> Enum.map(&stop(&1, input.network))
+      {subject, content} = content(items, input)
+      parts = notice ++ content ++ stops
 
-      %{
-        to: email,
-        subject: subject(items, input),
-        text: text(blocks, stops),
-        html: html(blocks, stops)
-      }
+      %{to: email, subject: subject, text: text(parts), html: html(parts)}
     end)
   end
+
+  # a part is `{:plain, line}`, `{:stop, lines, url}`, `{:own, segments}` or a block of one event
+  defp content([%{template: template} = item], input) do
+    values = values(item, input)
+
+    subject =
+      case template[:title] && filled(template.title, values) do
+        nil -> subject([item], input)
+        segments -> segments |> Enum.map_join(&elem(&1, 1)) |> one_line()
+      end
+
+    subject = if subject == "", do: subject([item], input), else: subject
+
+    case template[:body] do
+      nil -> {subject, [block(item, input)]}
+      body -> {subject, [{:own, filled(body, values)}]}
+    end
+  end
+
+  defp content(items, input), do: {subject(items, input), Enum.map(items, &block(&1, input))}
+
+  defp filled(text, values) do
+    text
+    |> String.replace(@line_ends, "\n")
+    |> String.replace(@unwanted, "")
+    |> Template.fill(values)
+  end
+
+  # the value of each field; what people wrote stays on one line
+  defp values(item, input) do
+    %{
+      "workflow.name" => item[:workflow],
+      "case.name" => item[:case],
+      "case.id" => item[:case_id],
+      "phase" => item[:phase],
+      "phase.previous" => item[:previous_phase],
+      "work.title" => item[:title],
+      "work.state" => item[:state] && word(item.state),
+      "work.outcome" => item[:outcome] && word(item.outcome),
+      "assignee" => holders(item, input.names),
+      "actor" => name(item[:actor], input.names),
+      "reason" => item[:reason],
+      "area" => item[:area],
+      "date" => Format.datetime(item[:at])
+    }
+    |> Map.new(fn {field, value} -> {field, value && clean(value)} end)
+    |> Map.merge(%{
+      "link" => link(item, input.network),
+      "summary" => item[:summary] && Enum.join(summary(item.summary, input.names), "\n")
+    })
+  end
+
+  defp clean(value), do: String.replace(value, @breaks, " ")
 
   # one line: a name with a line break stays on it
   defp subject([item], _input),
@@ -49,17 +110,74 @@ defmodule TejenteWeb.Mail.WorkflowMail do
         )
       )
 
-  defp one_line(text), do: text |> String.split() |> Enum.join(" ") |> String.slice(0, 200)
+  defp one_line(text),
+    do: text |> clean() |> String.split() |> Enum.join(" ") |> String.slice(0, 200)
 
-  # {title, [{label, value}], link or nil}
+  # {:block, title, [{label, value}], summary lines, link or nil}
   defp block(item, input) do
     values =
       for {label, value} <- lines(item, input.names), value not in [nil, ""] do
-        {label, String.replace(value, @breaks, " ")}
+        {label, clean(value)}
       end
 
-    {what(item.name), values, link(item, input.network)}
+    summary = if item[:summary], do: summary(item.summary, input.names), else: []
+    {:block, what(item.name), values, summary, link(item, input.network)}
   end
+
+  # WF52: one line by phase reached, and the total
+  defp summary(%{steps: steps, total_seconds: total}, names) do
+    Enum.map(steps, &step(&1, names)) ++
+      [dgettext("mail", "Total: %{duration}", duration: duration(total))]
+  end
+
+  defp step(step, names) do
+    phase =
+      if step.visit > 1,
+        do:
+          dgettext("mail", "%{phase} (visit %{visit})",
+            phase: clean(step.phase),
+            visit: step.visit
+          ),
+        else: clean(step.phase)
+
+    result =
+      [step[:outcome] && word(step.outcome), step[:branch] && answer(step.branch)]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.join(" · ")
+
+    facts =
+      [
+        result,
+        step[:closed_by] &&
+          dgettext("mail", "closed by %{name}", name: clean(name(step.closed_by, names))),
+        step[:approved_by] &&
+          dgettext("mail", "approved by %{name}", name: clean(name(step.approved_by, names))),
+        duration(step.duration_seconds)
+      ]
+      |> Enum.reject(&(&1 in [nil, ""]))
+
+    "#{phase}: #{Enum.join(facts, ", ")}"
+  end
+
+  defp answer(branch) do
+    case to_string(branch) do
+      "yes" -> dgettext("mail", "yes")
+      "no" -> dgettext("mail", "no")
+      other -> other
+    end
+  end
+
+  defp duration(seconds) when seconds < 60, do: "#{seconds} s"
+  defp duration(seconds) when seconds < 3600, do: "#{div(seconds, 60)} min"
+
+  defp duration(seconds) when seconds < 86_400,
+    do: two(div(seconds, 3600), "h", div(rem(seconds, 3600), 60), "min")
+
+  defp duration(seconds),
+    do: two(div(seconds, 86_400), "d", div(rem(seconds, 86_400), 3600), "h")
+
+  defp two(big, unit, 0, _), do: "#{big} #{unit}"
+  defp two(big, unit, small, small_unit), do: "#{big} #{unit} #{small} #{small_unit}"
 
   defp lines(item, names) do
     [
@@ -89,21 +207,30 @@ defmodule TejenteWeb.Mail.WorkflowMail do
   defp name(id, names), do: Map.get(names, id, id)
 
   # a workflow has no page of its own: only what is of a case links
-  defp link(%{case_id: id}, network) do
-    base =
-      if Mail.public_url() == "", do: TejenteWeb.Endpoint.url(), else: Mail.public_url()
-
-    base <> "/n/#{network}/cases/#{id}"
-  end
-
+  defp link(%{case_id: id}, network), do: SignedLinks.base() <> "/n/#{network}/cases/#{id}"
   defp link(_item, _network), do: nil
 
-  defp stop(id),
+  # WF53: the link of this subscription, and the way an agent has
+  defp stop(item, network) do
+    workflow = clean(item[:workflow] || item.subscription_id)
+
+    {:stop,
+     [
+       dgettext("mail", "To stop the messages of %{workflow}, open this link and confirm:",
+         workflow: workflow
+       )
+     ], UnsubscribeToken.url(network, item.subscription_id),
+     dgettext("mail", "You can also ask your agent: workflow unsubscribe, id %{id}.",
+       id: item.subscription_id
+     )}
+  end
+
+  defp over_limit,
     do:
       dgettext(
         "mail",
-        "To stop these messages, ask your agent to end the subscription: workflow unsubscribe, id %{id}.",
-        id: id
+        "You reached the limit of messages in the last hour, so what was waiting comes together in this one. " <>
+          "Nothing is lost: what comes next is sent once the hour has passed."
       )
 
   defp what("case.started"), do: dgettext("mail", "Case started")
@@ -130,32 +257,55 @@ defmodule TejenteWeb.Mail.WorkflowMail do
   defp word(:rejected), do: dgettext("mail", "rejected")
   defp word(:obsolete), do: dgettext("mail", "obsolete")
 
-  defp text(blocks, stops) do
-    body =
-      Enum.map_join(blocks, "\n", fn {title, lines, link} ->
-        [title | Enum.map(lines, fn {label, value} -> "#{label}: #{value}" end)]
-        |> Kernel.++(List.wrap(link))
-        |> Enum.map_join(&(&1 <> "\n"))
-      end)
+  defp text(parts), do: Enum.map_join(parts, "\n", &plain/1)
 
-    body <> "\n" <> Enum.map_join(stops, &(&1 <> "\n"))
+  defp plain({:plain, line}), do: line <> "\n"
+  defp plain({:own, segments}), do: Enum.map_join(segments, &elem(&1, 1)) <> "\n"
+
+  defp plain({:stop, lines, url, agent}),
+    do: Enum.map_join(lines ++ [url, agent], &(&1 <> "\n"))
+
+  defp plain({:block, title, values, summary, link}) do
+    [title | Enum.map(values, fn {label, value} -> "#{label}: #{value}" end)]
+    |> Kernel.++(if summary == [], do: [], else: [dgettext("mail", "Summary") <> ":" | summary])
+    |> Kernel.++(List.wrap(link))
+    |> Enum.map_join(&(&1 <> "\n"))
   end
 
-  # everything is escaped; only the link becomes a link
-  defp html(blocks, stops) do
-    body =
-      Enum.map_join(blocks, fn {title, lines, link} ->
-        rows =
-          Enum.map_join(lines, fn {label, value} ->
-            "<br>#{escape(label)}: #{escape(value)}"
-          end)
+  # everything is escaped; only our own links become links
+  defp html(parts), do: Enum.map_join(parts, &rich/1)
 
-        anchor = if link, do: ~s(<br><a href="#{escape(link)}">#{escape(link)}</a>), else: ""
-        "<p><strong>#{escape(title)}</strong>#{rows}#{anchor}</p>\n"
+  defp rich({:plain, line}), do: "<p>#{escape(line)}</p>\n"
+
+  defp rich({:own, segments}) do
+    body =
+      Enum.map_join(segments, fn
+        {:link, url} -> anchor(url)
+        {:text, text} -> text |> escape() |> String.replace("\n", "<br>\n")
       end)
 
-    body <> Enum.map_join(stops, &"<p>#{escape(&1)}</p>\n")
+    "<p>#{body}</p>\n"
   end
+
+  defp rich({:stop, lines, url, agent}),
+    do: "<p>#{Enum.map_join(lines, &escape/1)}<br>#{anchor(url)}<br>#{escape(agent)}</p>\n"
+
+  defp rich({:block, title, values, summary, link}) do
+    rows =
+      Enum.map_join(values, fn {label, value} -> "<br>#{escape(label)}: #{escape(value)}" end)
+
+    story =
+      if summary == [],
+        do: "",
+        else:
+          "<br>#{escape(dgettext("mail", "Summary"))}:" <>
+            Enum.map_join(summary, &"<br>#{escape(&1)}")
+
+    case_link = if link, do: "<br>" <> anchor(link), else: ""
+    "<p><strong>#{escape(title)}</strong>#{rows}#{story}#{case_link}</p>\n"
+  end
+
+  defp anchor(url), do: ~s(<a href="#{escape(url)}">#{escape(url)}</a>)
 
   defp escape(text), do: text |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
 end

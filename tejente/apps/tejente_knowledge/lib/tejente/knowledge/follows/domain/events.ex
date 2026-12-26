@@ -1,30 +1,41 @@
 defmodule Tejente.Knowledge.Follows.Domain.Events do
   @moduledoc """
-  The changes a person may follow (WF39): each name with the event type it comes from and whether it takes a
-  filter by phase. This one list validates `events`, fills the queue and feeds `help`.
+  The changes a person may follow (WF39): each name with the event type it comes from, whether it takes a
+  filter by phase and the fields its own title and body may use (WF49). This one list validates `events`, fills
+  the queue and feeds `help`.
   """
 
-  @type spec :: %{name: String.t(), type: String.t(), phases?: boolean()}
+  @type spec :: %{name: String.t(), type: String.t(), phases?: boolean(), fields: [String.t()]}
 
-  @list (for {name, type} <- [
-               {"case.started", "CaseStarted"},
-               {"case.advanced", "CaseAdvanced"},
-               {"case.finished", "CaseFinished"},
-               {"case.stalled", "CaseStalled"},
-               {"case.blocked", "CaseBlocked"},
-               {"case.resumed", "CaseResumed"},
-               {"case.cancelled", "CaseCancelled"},
-               {"work.created", "WorkCreated"},
-               {"work.assigned", "WorkAssigned"},
-               {"work.state_changed", "WorkStateChanged"},
-               {"work.closed", "WorkClosed"},
-               {"work.overdue", "WorkOverdue"},
-               {"workflow.proposed", "WorkflowProposed"},
-               {"workflow.approved", "WorkflowApproved"},
-               {"workflow.rejected", "WorkflowRejected"},
-               {"workflow.archived", "WorkflowArchived"}
+  # what every event has, what is of a case and what is of a work of one
+  @common ~w(workflow.name area actor date)
+  @case @common ++ ~w(case.name case.id phase link)
+  @work @case ++ ~w(work.title work.state assignee)
+
+  @list (for {name, type, fields} <- [
+               {"case.started", "CaseStarted", @case ++ ~w(assignee)},
+               {"case.advanced", "CaseAdvanced", @case ++ ~w(phase.previous assignee)},
+               {"case.finished", "CaseFinished", @case ++ ~w(summary)},
+               {"case.stalled", "CaseStalled", @case ++ ~w(phase.previous reason)},
+               {"case.blocked", "CaseBlocked", @case ++ ~w(reason assignee)},
+               {"case.resumed", "CaseResumed", @case ++ ~w(assignee)},
+               {"case.cancelled", "CaseCancelled", @case ++ ~w(reason)},
+               {"work.created", "WorkCreated", @work},
+               {"work.assigned", "WorkAssigned", @work},
+               {"work.state_changed", "WorkStateChanged", @work ++ ~w(reason)},
+               {"work.closed", "WorkClosed", @work ++ ~w(work.outcome reason)},
+               {"work.overdue", "WorkOverdue", @work},
+               {"workflow.proposed", "WorkflowProposed", @common},
+               {"workflow.approved", "WorkflowApproved", @common},
+               {"workflow.rejected", "WorkflowRejected", @common ++ ~w(reason)},
+               {"workflow.archived", "WorkflowArchived", @common ++ ~w(reason)}
              ] do
-           %{name: name, type: type, phases?: not String.starts_with?(name, "workflow.")}
+           %{
+             name: name,
+             type: type,
+             phases?: not String.starts_with?(name, "workflow."),
+             fields: fields
+           }
          end)
 
   @spec all() :: [spec()]

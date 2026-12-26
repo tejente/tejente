@@ -111,6 +111,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       outbox: [],
       follows: OMap.new(),
       follow_mail: [],
+      follow_mail_log: [],
       claim_states: [],
       # what a failed transaction puts back outside the db (see `EntityPurge`)
       undo: []

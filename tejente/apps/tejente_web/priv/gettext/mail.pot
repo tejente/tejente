@@ -457,11 +457,6 @@ msgstr ""
 
 #: lib/tejente_web/mail/workflow_mail.ex
 #, elixir-autogen, elixir-format
-msgid "To stop these messages, ask your agent to end the subscription: workflow unsubscribe, id %{id}."
-msgstr ""
-
-#: lib/tejente_web/mail/workflow_mail.ex
-#, elixir-autogen, elixir-format
 msgid "Who has it"
 msgstr ""
 
@@ -548,4 +543,54 @@ msgstr ""
 #: lib/tejente_web/mail/workflow_mail.ex
 #, elixir-autogen, elixir-format
 msgid "rejected"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{phase} (visit %{visit})"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Summary"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "To stop the messages of %{workflow}, open this link and confirm:"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Total: %{duration}"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You can also ask your agent: workflow unsubscribe, id %{id}."
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You reached the limit of messages in the last hour, so what was waiting comes together in this one. Nothing is lost: what comes next is sent once the hour has passed."
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "approved by %{name}"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "closed by %{name}"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "no"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "yes"
 msgstr ""

@@ -30,6 +30,46 @@ defmodule Tejente.Knowledge.FollowsTest.FinishingBetweenReads do
   end
 end
 
+defmodule Tejente.Knowledge.FollowsTest.Between do
+  @moduledoc """
+  The follow store of a run with a write right after the first of the two reads of a person (their
+  subscriptions, what waits for them), whichever it is: the hook is taken once from the process dictionary.
+  """
+  alias Tejente.Knowledge.Test.InMemory.FollowStore
+
+  def for_recipient(reader, who), do: then_hook(FollowStore.for_recipient(reader, who))
+  def waiting(reader, who, limit), do: then_hook(FollowStore.waiting(reader, who, limit))
+
+  defp then_hook(result) do
+    if hook = Process.delete(__MODULE__), do: hook.()
+    result
+  end
+
+  defdelegate purge(tx, before), to: FollowStore
+  defdelegate all(reader), to: FollowStore
+  defdelegate remove(tx, id), to: FollowStore
+  defdelegate drop(tx, seqs), to: FollowStore
+  defdelegate waiting?(reader, id), to: FollowStore
+  defdelegate waiting_recipients(reader, limit), to: FollowStore
+  defdelegate mark_sent(tx, seqs, at), to: FollowStore
+  defdelegate mark_tried(tx, seqs, at), to: FollowStore
+  defdelegate record_mail(tx, who, at, over?), to: FollowStore
+  defdelegate mails_since(reader, who, since), to: FollowStore
+end
+
+defmodule Tejente.Knowledge.FollowsTest.CountingWorkflows do
+  @moduledoc "The workflow store, counting how often a workflow is read."
+  alias Tejente.Knowledge.Test.InMemory.WorkflowStore
+
+  def get(reader, id) do
+    Process.put(__MODULE__, Process.get(__MODULE__, 0) + 1)
+    WorkflowStore.get(reader, id)
+  end
+
+  defdelegate versions(reader, id), to: WorkflowStore
+  defdelegate get_version(reader, id), to: WorkflowStore
+end
+
 defmodule Tejente.Knowledge.FollowsTest do
   # WF39–WF48 (SPRINT-125, ADR-125): a person follows a workflow by e-mail. The mailer is a double.
   use ExUnit.Case, async: true
@@ -42,13 +82,15 @@ defmodule Tejente.Knowledge.FollowsTest do
   alias Tejente.Knowledge.Follows.Application.{
     GetFollow,
     ListFollows,
+    PeekStop,
     SendMails,
+    Stop,
     Subscribe,
     Unsubscribe
   }
 
-  alias Tejente.Knowledge.Follows.Domain.Events
-  alias Tejente.Knowledge.FollowsTest.FinishingBetweenReads
+  alias Tejente.Knowledge.Follows.Domain.{Events, Follow}
+  alias Tejente.Knowledge.FollowsTest.{Between, CountingWorkflows, FinishingBetweenReads}
   alias Tejente.Knowledge.Shared.Application.Routing
   alias Tejente.Knowledge.Shared.Domain.{Area, DomainError}
   alias Tejente.Knowledge.Subscriptions.Infrastructure.MemberRemovedSubscriber
@@ -520,6 +562,298 @@ defmodule Tejente.Knowledge.FollowsTest do
     end
   end
 
+  # ── SPRINT-126 ──────────────────────────────────────────────────────────────
+
+  defp subscribe_entries!(w, who, entries, target \\ %{area: "projects"}) do
+    cmd = Map.merge(%{request_id: req(), events: entries}, target)
+    {:ok, result} = Subscribe.run(w.d, who, cmd)
+    result
+  end
+
+  defp refusal(w, entry) do
+    cmd = %{request_id: req(), area: "projects", events: [entry]}
+
+    {:error, %DomainError{code: :invalid_input, message: message}} =
+      Subscribe.run(w.d, "marta", cmd)
+
+    message
+  end
+
+  defp sent(w, who), do: Enum.filter(FollowMailer.sent(w.env), &(&1.recipient == who))
+
+  defp titled(name, title), do: %{event: name, title: title}
+
+  describe "own titles and templates" do
+    test "WF49 they are kept and shown with the subscription" do
+      w = world()
+      workflow!(w)
+
+      entry = %{event: "case.blocked", title: "URGENT {{case.name}}", body: "{{reason}}"}
+      %{subscription_id: id, events: [shown]} = subscribe_entries!(w, "marta", [entry])
+      assert shown == entry
+
+      assert {:ok, %{events: [^shown]}} = GetFollow.run(w.d, "marta", %{id: id})
+
+      # an empty one is no template
+      %{events: events} =
+        subscribe_entries!(w, "marta", [%{event: "case.blocked", title: "", body: "  "}])
+
+      assert events == [%{event: "case.blocked"}]
+    end
+
+    test "WF49 an unknown field and one of another event are refused naming those that can be used" do
+      w = world()
+      workflow!(w)
+      usable = Enum.join(Events.fetch("case.blocked").fields, ", ")
+
+      message = refusal(w, %{event: "case.blocked", title: "{{case.nmae}}"})
+      assert message =~ "case.blocked"
+      assert message =~ "{{case.nmae}}"
+      assert message =~ usable
+
+      message = refusal(w, %{event: "case.blocked", body: "{{summary}}"})
+      assert message =~ "{{summary}}"
+      assert message =~ usable
+
+      assert refusal(w, %{event: "workflow.approved", body: "{{link}}"}) =~ "{{link}}"
+      assert refusal(w, %{event: "case.blocked", title: String.duplicate("a", 201)}) =~ "200"
+      assert refusal(w, %{event: "case.blocked", body: String.duplicate("a", 4001)}) =~ "4000"
+      assert follows(w) == []
+    end
+
+    test "WF50 what has its own title or body goes alone, the rest grouped" do
+      w = world()
+      workflow!(w)
+
+      subscribe_entries!(w, "marta", [
+        %{event: "case.started"},
+        %{event: "case.advanced"},
+        titled("case.blocked", "URGENT {{case.name}} at {{phase}}")
+      ])
+
+      %{work_id: analyse} = start!(w)
+      plan = close!(w, analyse)
+      block!(w, close!(w, plan))
+
+      assert %{sent: 2} = send!(w)
+      assert [grouped, own] = sent(w, "marta")
+
+      assert Enum.map(grouped.items, & &1.name) ==
+               ~w(case.started case.advanced case.advanced case.advanced)
+
+      refute Enum.any?(grouped.items, &Map.has_key?(&1, :template))
+
+      assert [%{name: "case.blocked", template: %{title: "URGENT {{case.name}} at {{phase}}"}}] =
+               own.items
+
+      refute own.over_limit
+      assert queued(w, "marta") == []
+    end
+
+    test "WF50 the templates are the ones the subscription has when sending" do
+      w = world()
+      workflow!(w)
+      subscribe_entries!(w, "marta", [titled("case.started", "old")])
+      start!(w)
+      subscribe_entries!(w, "marta", [titled("case.started", "new")])
+
+      assert %{sent: 1} = send!(w)
+      assert [%{template: %{title: "new"}}] = items(w, "marta")
+    end
+
+    test "WF50 a subscription of SPRINT-125, with no templates, goes on as before" do
+      w = world()
+      created = workflow!(w)
+
+      old = %Follow{
+        id: "wfsub_old",
+        recipient: "marta",
+        workflow_id: created.workflow_id,
+        area: "projects",
+        events: [%{event: "case.started", phases: nil}],
+        created_at: ~U[2026-01-01 00:00:00Z]
+      }
+
+      w.d.uow.in_area(w.d.scope, "projects", &(:ok = w.d.follows.save(&1, old)))
+      start!(w, "One")
+      start!(w, "Two")
+
+      assert %{sent: 1} = send!(w)
+      assert [%{items: [first, second], over_limit: false}] = sent(w, "marta")
+      refute Map.has_key?(first, :template) or Map.has_key?(second, :template)
+
+      assert {:ok, %{events: [%{event: "case.started"}]}} =
+               GetFollow.run(w.d, "marta", %{id: "wfsub_old"})
+    end
+  end
+
+  describe "thirty mails an hour" do
+    defp busy_world(config \\ %{}) do
+      w = world(config)
+      workflow!(w)
+      subscribe_entries!(w, "marta", [titled("case.started", "{{case.name}}")])
+      w
+    end
+
+    defp told(w), do: Enum.map(items(w, "marta"), & &1.case)
+
+    test "WF51 mail 31 of an hour goes grouped and says so, and every event is told once" do
+      w = busy_world()
+      for n <- 1..33, do: start!(w, "c#{n}")
+
+      assert %{sent: 31} = send!(w)
+      mails = sent(w, "marta")
+      assert Enum.map(mails, &length(&1.items)) == List.duplicate(1, 30) ++ [3]
+      assert Enum.map(mails, & &1.over_limit) == List.duplicate(false, 30) ++ [true]
+      refute Enum.any?(List.last(mails).items, &Map.has_key?(&1, :template))
+
+      # what comes within the hour waits, and nothing of it is lost
+      start!(w, "c34")
+      start!(w, "c35")
+      later(w, 0)
+      assert %{sent: 0, failed: 0} = send!(w)
+      assert length(queued(w, "marta")) == 2
+
+      later(w, 1)
+      Env.update(w.env, &%{&1 | clock: DateTime.add(&1.clock, 1, :second)})
+      assert %{sent: 2} = send!(w)
+      assert Enum.sort(told(w)) == Enum.sort(for(n <- 1..35, do: "c#{n}"))
+      assert queued(w, "marta") == []
+    end
+
+    test "WF51 a run cut by its bounds keeps counting, and a failed mail is not counted" do
+      w = busy_world(%{follow_mails_per_run: 20, follow_mails_per_hour: 3})
+      for n <- 1..2, do: start!(w, "c#{n}")
+
+      FollowMailer.fail(w.env, ["marta"])
+      assert %{sent: 0, failed: 1} = send!(w)
+      assert %{sent: 0, failed: 1} = send!(w)
+      FollowMailer.fail(w.env, [])
+      assert %{sent: 2} = send!(w)
+
+      for n <- 3..6, do: start!(w, "c#{n}")
+      assert %{sent: 2} = send!(w)
+      assert Enum.map(sent(w, "marta"), & &1.over_limit) == [false, false, false, true]
+      assert Enum.sort(told(w)) == Enum.sort(for(n <- 1..6, do: "c#{n}"))
+    end
+
+    test "WF51 the count survives ending the subscription and starting it again" do
+      w = busy_world(%{follow_mails_per_hour: 1})
+      start!(w, "c1")
+      assert %{sent: 1} = send!(w)
+
+      [follow] = follows(w)
+      {:ok, _} = Unsubscribe.run(w.d, "marta", %{request_id: req(), id: follow.id})
+      subscribe_entries!(w, "marta", [titled("case.started", "{{case.name}}")])
+      start!(w, "c2")
+
+      assert %{sent: 1} = send!(w)
+      assert [_, %{over_limit: true}] = sent(w, "marta")
+    end
+  end
+
+  describe "the summary of a finished case" do
+    test "WF52 it is made when sending, with the phases, who closed each and the durations" do
+      w = world()
+      workflow!(w)
+      subscribe!(w, "marta", ["case.finished"])
+
+      %{work_id: analyse} = start!(w)
+      later(w, 2)
+      plan = close!(w, analyse)
+      later(w, 3)
+      build = close!(w, plan)
+      close!(w, build)
+
+      assert %{sent: 1} = send!(w)
+      assert [%{name: "case.finished", summary: summary}] = items(w, "marta")
+
+      assert summary.total_seconds == 5 * 3600
+
+      assert [
+               %{phase: "analisis", visit: 1, closed_by: "pedro", outcome: :done},
+               %{phase: "planificacion", duration_seconds: 10_800},
+               %{phase: "implementacion", duration_seconds: 0}
+             ] = summary.steps
+
+      # only the phases: nothing that hangs from the case, no work and no claim
+      for step <- summary.steps do
+        assert Map.keys(step) --
+                 ~w(phase visit closed_by approved_by outcome branch duration_seconds)a ==
+                 []
+      end
+
+      assert Map.keys(summary) == [:steps, :total_seconds]
+    end
+
+    test "WF52 who lost the area before the run gets no summary" do
+      w = world()
+      workflow!(w, "secret", nil, "marta")
+      subscribe!(w, "marta", ["case.finished"], %{area: "secret"})
+      %{work_id: analyse} = start!(w, "Deal", "secret")
+      plan = close!(w, analyse, "marta")
+      build = close!(w, plan, "marta")
+      close!(w, build, "marta")
+
+      set_actor(w, "marta", %{roles: []})
+      assert %{sent: 0} = send!(w)
+      assert FollowMailer.sent(w.env) == []
+    end
+  end
+
+  describe "leaving from the mail" do
+    setup do
+      w = world()
+      workflow!(w)
+      %{subscription_id: id} = subscribe!(w, "marta", ["case.started"])
+      {:ok, w: w, id: id}
+    end
+
+    test "WF53 looking ends nothing and names the workflow", %{w: w, id: id} do
+      assert {:ok, %{workflow: "Delivery"}} = PeekStop.run(w.d, %{id: id})
+      assert [%{id: ^id}] = follows(w)
+    end
+
+    test "WF53 it ends only that subscription, once, and what waited", %{w: w, id: id} do
+      %{subscription_id: other} = subscribe!(w, "pedro", ["case.started"])
+      start!(w)
+
+      assert {:ok, %{removed: true}} = Stop.run(w.d, %{id: id})
+      assert Enum.map(follows(w), & &1.id) == [other]
+      assert queued(w, "marta") == []
+      assert [_] = queued(w, "pedro")
+
+      assert {:error, %DomainError{code: :not_found}} = Stop.run(w.d, %{id: id})
+      assert {:error, %DomainError{code: :not_found}} = PeekStop.run(w.d, %{id: id})
+      assert {:error, %DomainError{code: :not_found}} = Stop.run(w.d, %{id: "wfsub_nope"})
+      assert {:error, %DomainError{code: :not_found}} = Stop.run(w.d, %{id: nil})
+
+      start!(w, "Next")
+      assert queued(w, "marta") == []
+    end
+
+    test "WF53 a suspended or deleted network answers as for an unknown one", %{w: w, id: id} do
+      for status <- [:suspended, :deleted] do
+        Env.update_net(w.d.scope, &Map.put(&1, :status, status))
+
+        assert {:error, %DomainError{code: :not_found}} = PeekStop.run(w.d, %{id: id}),
+               "#{status}"
+
+        assert {:error, %DomainError{code: :not_found}} = Stop.run(w.d, %{id: id}), "#{status}"
+      end
+
+      assert [_] = follows(w)
+    end
+
+    test "WF53 who no longer sees the workflow is not told its name, and may still leave" do
+      {w, draft, id} = approver_of_a_draft()
+      archive_and_demote(w, draft)
+
+      assert {:ok, %{workflow: nil}} = PeekStop.run(w.d, %{id: id})
+      assert {:ok, %{removed: true}} = Stop.run(w.d, %{id: id})
+    end
+  end
+
   describe "WF5 a workflow the person no longer sees" do
     # eva follows, while she approves in the area, a workflow that never had an approved version
     defp approver_of_a_draft do
@@ -592,6 +926,57 @@ defmodule Tejente.Knowledge.FollowsTest do
   end
 
   describe "the queue" do
+    test "WF44 a subscription made while a run reads keeps what was queued for it" do
+      w = world()
+      workflow!(w)
+      subscribe!(w, "marta", ["case.started"])
+      start!(w)
+
+      late = fn ->
+        follow = %Follow{
+          id: "wfsub_late",
+          recipient: "marta",
+          workflow_id: hd(follows(w)).workflow_id,
+          area: "projects",
+          events: [%{event: "case.started", phases: nil}],
+          created_at: ~U[2026-01-01 00:00:00Z]
+        }
+
+        w.d.uow.in_area(w.d.scope, "projects", fn tx ->
+          :ok = w.d.follows.save(tx, follow)
+
+          :ok =
+            w.d.follows.enqueue(tx, %{
+              follow_id: "wfsub_late",
+              recipient: "marta",
+              event_id: "event_late",
+              queued_at: w.d.clock.now(w.d.scope),
+              data: %{name: "case.started", case: "Late", at: w.d.clock.now(w.d.scope)}
+            })
+        end)
+      end
+
+      Process.put(Between, late)
+      {:ok, _} = SendMails.run(%{w.d | follows: Between})
+      Process.delete(Between)
+      send!(w)
+
+      assert "Late" in Enum.map(items(w, "marta"), & &1.case)
+    end
+
+    test "WF44 one visibility check by subscription, not by item" do
+      w = world()
+      workflow!(w)
+      subscribe!(w, "marta", ["case.started"])
+      for n <- 1..5, do: start!(w, "c#{n}")
+
+      Process.put(CountingWorkflows, 0)
+      assert {:ok, %{sent: 1}} = SendMails.run(%{w.d | workflows: CountingWorkflows})
+
+      # one to make the mail, one to look for more, one for the archived ones
+      assert Process.get(CountingWorkflows) <= 3
+    end
+
     test "WF46 a case that finishes while the sweep looks keeps its last mail" do
       w = world()
       created = workflow!(w)

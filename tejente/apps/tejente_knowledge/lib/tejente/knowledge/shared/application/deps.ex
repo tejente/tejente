@@ -81,6 +81,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     # WF44: the mails of workflow subscriptions one run sends to a network, the events of one mail, and the
     # seconds after which a run starts no other one (the scheduler gives a network 120)
     follow_mails_per_run: 50,
+    # WF51: mails a person gets in an hour before what waits comes grouped in one
+    follow_mails_per_hour: 30,
     follow_items_per_mail: 100,
     follow_send_seconds: 60,
     # HO7: handoffs and replies one actor may write per hour (TEJENTE_HANDOFF_LIMIT_PER_HOUR).
