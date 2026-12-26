@@ -4340,7 +4340,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   What was read before may still be posted again. Access that is given reaches what is open within 5 s: an
   event of those seconds may be skipped by a delivery that was not refused, as its cursor moves past it.
 - Each read of a stream now costs the check of its key.
-- The name of a removed member is reserved for ever (MB3), so the webhook of a removed member waits without
-  end: the screens cannot bring that member back under the same name. It stays until it expires or is
-  unsubscribed.
+- The name of a removed member is reserved for ever (MB3), so the webhook of a removed member waits in
+  vain: the screens cannot bring that member back under the same name, and nobody is left who can unsubscribe
+  it. It stays until it expires.
 - No migration. During a rolling update the old servers behave as before. To go back, revert.

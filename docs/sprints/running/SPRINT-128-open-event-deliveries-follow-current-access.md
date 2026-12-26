@@ -209,3 +209,12 @@ the ADR; format, compile, CC and `member_tool_test` were run again after it):
 - Each read of a stream now costs the check of its key.
 - A stream whose client vanished without closing is still found only when something is written to it (as before).
 
+### Review
+
+Independent review of 92cbe6d..e6ceaf4: no blockers, no fix round. Documentation corrected after it (a removed
+member does not come back from the screens; an event within 5 s of a grant may be skipped). Left open, all minor:
+
+- With OAuth off, the stream of a removed member is held, not ended, until OAuth is on again; it gets nothing.
+- The confirming load costs one full load for each delivery that ends (11 queries of members for 6 streams at once).
+- No test shows that a failed load leaves a webhook with its row, nor lost access on a `claim` argument; the
+  reviewer proved the webhook case with probes that are not in the suite.

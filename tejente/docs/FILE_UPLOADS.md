@@ -253,7 +253,9 @@ each subscription; `events/subscribe` and `events/unsubscribe` may go to any of 
 | The key or OAuth connection that subscribed or refreshed last is revoked, expires or loses the permission (a connection expires with its last token) | one signed `terminated`; the subscription is removed (MC36, ADR-124). A subscription made before this keeps going until it is refreshed |
 | OAuth is turned off for the network | nothing new from the webhooks of its connections until it is on again; nothing is ended |
 | The member loses the area or claim followed | one signed `terminated` within about 10 s (MC38, ADR-126); a lost role stops what is sent to it in the same time |
-| Member removed or network suspended, later back | nothing is posted and the row is kept; it resumes by itself from the saved position, with the events of that time, filtered by the permissions of now |
+| Network suspended, later active again | nothing is posted and the row is kept; it resumes by itself from the saved position, with the events of that time, filtered by the permissions of now |
+| Member removed | nothing is posted and the row is kept until it expires. The name stays reserved (MB3), so a person invited again joins under another name and subscribes again |
+| The member gains access to an area | its new events are posted; one that happens within 5 s of the change may be skipped |
 
 **Streams of MCP events** (`events/stream`, MC38, MC39, ADR-126) follow the same rules as they are open: each server
 keeps the configuration of a network 5 s for its streams and webhooks, and asks for the key before each read.
