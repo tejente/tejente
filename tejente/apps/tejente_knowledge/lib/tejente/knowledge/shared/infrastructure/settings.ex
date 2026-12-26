@@ -106,6 +106,71 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
     end
   end
 
+  @tuning [
+    claim_questions: {"TEJENTE_CLAIM_QUESTIONS", :count, "a whole number"},
+    index_aliases: {"TEJENTE_INDEX_ALIASES", :boolean, "true or false"},
+    alias_excerpt: {"TEJENTE_ALIAS_EXCERPT", :boolean, "true or false"},
+    questions_inline:
+      {"TEJENTE_QUESTIONS_INLINE", [:auto, :always, :never], "auto, always or never"},
+    gap_crosscheck: {"TEJENTE_GAP_CROSSCHECK", :boolean, "true or false"},
+    suggest_links:
+      {"TEJENTE_SUGGEST_LINKS", [:off, :document, :network], "off, document or network"},
+    link_threshold: {"TEJENTE_LINK_THRESHOLD", :share, "a number above 0 and up to 1"},
+    max_links_per_claim: {"TEJENTE_MAX_LINKS_PER_CLAIM", :positive, "a positive whole number"}
+  ]
+
+  @doc """
+  The tuning of search and import (ADR-039, IN13, IN17): what is set and valid, as overrides of the defaults of
+  the core, and a warning for each value that is not valid. Those keep the default and do not stop the start,
+  so an installation that works with one goes on working after an update (ID6). A warning names the variable, never its value.
+  """
+  @spec tuning(%{optional(String.t()) => String.t()}) :: {keyword(), [String.t()]}
+  def tuning(env) do
+    {values, warnings} =
+      Enum.reduce(@tuning, {[], []}, fn {key, {name, kind, expected}}, {values, warnings} ->
+        with value when is_binary(value) <- blank(env[name]),
+             {:ok, parsed} <- parse(kind, value) do
+          {[{key, parsed} | values], warnings}
+        else
+          nil ->
+            {values, warnings}
+
+          :error ->
+            {values,
+             ["#{name} is not valid: the default is used. It takes #{expected}" | warnings]}
+        end
+      end)
+
+    {Enum.reverse(values), Enum.reverse(warnings)}
+  end
+
+  defp parse(:boolean, "true"), do: {:ok, true}
+  defp parse(:boolean, "false"), do: {:ok, false}
+  defp parse(:boolean, _), do: :error
+  defp parse(:count, value), do: whole(value, 0)
+  defp parse(:positive, value), do: whole(value, 1)
+
+  defp parse(:share, value) do
+    case Float.parse(value) do
+      {x, ""} when x > 0 and x <= 1 -> {:ok, x}
+      _ -> :error
+    end
+  end
+
+  defp parse(options, value) when is_list(options) do
+    case Enum.find(options, &(Atom.to_string(&1) == value)) do
+      nil -> :error
+      option -> {:ok, option}
+    end
+  end
+
+  defp whole(value, minimum) do
+    case Integer.parse(value) do
+      {n, ""} when n >= minimum -> {:ok, n}
+      _ -> :error
+    end
+  end
+
   def default_embedding_model, do: @default_embedding_model
   def default_llm_model, do: @default_llm_model
   def default_judge_model, do: @default_judge_model
@@ -120,12 +185,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
          {:ok, port} <- port(env),
          {:ok, interval} <- interval(env),
          {:ok, handoff_limit} <- handoff_limit(env),
+         {:ok, dimensions} <- embedding_dimensions(env),
          {:ok, thresholds, tuned?} <- thresholds(env) do
       embedding = env["TEJENTE_EMBEDDING_MODEL"] |> blank() |> Kernel.||(@default_embedding_model)
 
       {:ok,
        %{
          thresholds: thresholds,
+         embedding_dimensions: dimensions,
          uncalibrated: not tuned? and embedding != @default_embedding_model,
          open_router: %{
            api_key: api_key,
@@ -271,6 +338,14 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Settings do
     case Float.parse(blank(env["TEJENTE_JOBS_INTERVAL"]) || "60") do
       {seconds, ""} when seconds >= 0 -> {:ok, seconds}
       _ -> {:error, "TEJENTE_JOBS_INTERVAL must be a number of seconds"}
+    end
+  end
+
+  # ID5: the size of the vectors, fixed in the database by the first migration
+  defp embedding_dimensions(env) do
+    case whole(blank(env["TEJENTE_EMBEDDING_DIMENSIONS"]) || "1024", 1) do
+      {:ok, size} -> {:ok, size}
+      :error -> {:error, "TEJENTE_EMBEDDING_DIMENSIONS must be a positive whole number"}
     end
   end
 

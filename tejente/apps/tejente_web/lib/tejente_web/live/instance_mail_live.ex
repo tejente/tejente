@@ -146,6 +146,7 @@ defmodule TejenteWeb.InstanceMailLive do
             )}
           </p>
           <p class="cj-small">{Onboarding.one_at_a_time()}</p>
+          <Onboarding.other_ways />
           <div :for={group <- commands(@mail.provider, @variables)} class="cj-stack">
             <h3 class="font-bold">{group.title}</h3>
             <div :for={{line, index} <- Enum.with_index(group.lines)} class="cj-copy">

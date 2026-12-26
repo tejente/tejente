@@ -26,8 +26,8 @@ servers only need the [required ones](#required), the [first administrator](#fir
 - Write no spaces around `=`. In a `.env` of Compose, a value with `$` or ` #` goes in single quotes.
 - A variable with an empty value counts as not set, except [`TEJENTE_LLM_MODEL` and `TEJENTE_JUDGE_MODEL`](#models):
   empty turns them off.
-- With a wrong value, most variables stop the start and the log names them. The ones marked **ignored if wrong**
-  keep their default without saying so.
+- With a wrong value, most variables stop the start and the log names them. The ones marked **warned if wrong**
+  keep their default, and the log warns about them at the start.
 
 ## Never change after the first start
 
@@ -37,7 +37,7 @@ servers only need the [required ones](#required), the [first administrator](#fir
 | `SECRET_KEY_BASE` | The mail passwords and AI keys of the networks and the signing secrets of webhooks cannot be read; everybody has to sign in again |
 | `EVENT_SECRET_KEY` | The signing secrets of webhooks. Setting it later, when it was not set, does the same |
 | `POSTGRES_PASSWORD` | Nothing, but the application cannot connect: the database keeps the first one |
-| `TEJENTE_EMBEDDING_MODEL`, `TEJENTE_EMBEDDING_DIMENSIONS` | Search stops working: the database is created for one model and one size |
+| `TEJENTE_EMBEDDING_MODEL`, `TEJENTE_EMBEDDING_DIMENSIONS` | The application does not start: the database is created for one model and one size |
 
 Keep a copy of the first two **outside the server**.
 
@@ -60,7 +60,7 @@ Keep a copy of the first two **outside the server**.
 | Variable | Value |
 |---|---|
 | `TEJENTE_ADMIN_EMAIL` | The account that creates and manages networks and never enters them: not your everyday e-mail |
-| `TEJENTE_ADMIN_PASSWORD` | 12 to 72 characters. With another length the start stops, and the log says `password_length` |
+| `TEJENTE_ADMIN_PASSWORD` | 12 to 72 characters. With another length the start stops, and the log says so. Accented letters and symbols count as more than one |
 
 They only create the account: changing the password here later does nothing. After the first start you may remove
 **both**; with only one, the application does not start.
@@ -176,7 +176,7 @@ Similarities from 0 to 1, measured with the default embedding model. **Leave the
 | `TEJENTE_AREA_CONFIDENCE` | `0.42` | From here a gap goes to the area of its nearest claim |
 | `TEJENTE_SUBSCRIPTION_SIMILARITY` | `0.45` | From here a new claim notifies whoever follows that query |
 
-Each claim is also found by other ways of asking for it, its aliases. These are **ignored if wrong**:
+Each claim is also found by other ways of asking for it, its aliases. These are **warned if wrong**:
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -190,7 +190,7 @@ Each claim is also found by other ways of asking for it, its aliases. These are 
 |---|---|---|
 | `TEJENTE_INGEST_MAX_PAGES` | `100` | Most pages of a PDF; a longer one is refused. A wrong value stops the start |
 
-The rest are **ignored if wrong**:
+The rest are **warned if wrong**:
 
 | Variable | Default | What it does |
 |---|---|---|

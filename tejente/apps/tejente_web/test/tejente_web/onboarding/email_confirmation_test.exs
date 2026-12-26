@@ -111,6 +111,7 @@ defmodule TejenteWeb.Onboarding.EmailConfirmationTest do
     assert html =~ "sudo tejente config set RESEND_API_KEY --clear"
     assert html =~ "sudo tejente restart"
     assert html =~ "de una en una"
+    assert html =~ ~s(id="other-ways")
     assert get_resp_header(conn, "cache-control") == ["no-store"]
     untouched(user)
   end

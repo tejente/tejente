@@ -132,6 +132,7 @@ defmodule Tejente.Knowledge.Test.Contracts.QuestionGraphVectorContract do
 
           assert ids(a.d.vectors.nearest(a.d.scope, at_angle(0), 5, %{})) == ["far", "near"]
           assert Enum.sort(a.d.vectors.models(a.d.scope)) == ["m", "n"]
+          assert a.d.vectors.dimensions(a.d.scope) == length(at_angle(0))
         end
       end
     end

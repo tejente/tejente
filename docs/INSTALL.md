@@ -337,7 +337,7 @@ on its own. You need both, and a destination outside the server. It has no butto
 2. Sign in at `https://your-domain/log-in` with the administrator account. The onboarding checks the installation,
    creates the first network and names its administrator, **with their everyday e-mail**. It does not go on until
    OpenRouter accepts your key. The `sudo tejente ...` commands it shows only exist with the install script: in the
-   other ways, [change the variable](ENVIRONMENT.md#how-to-set-and-change-one) yourself.
+   other ways, as it says there, [change the variable](ENVIRONMENT.md#how-to-set-and-change-one) yourself.
 3. Copy `TEJENTE_VAULT_KEY` and `SECRET_KEY_BASE` out of the server, if you have not yet.
 4. Make a first backup and copy it to another machine.
 5. [Connect your agent](guide/17-connect-your-agent.md).
@@ -386,7 +386,7 @@ If the domain is another, change `TEJENTE_PUBLIC_URL` in `.env` before the last 
 
 | What you see | Usual cause |
 |---|---|
-| The application restarts again and again | A variable is missing or wrong: its log names it. `password_length` is `TEJENTE_ADMIN_PASSWORD`, of 12 to 72 characters |
+| The application restarts again and again | A variable is missing or wrong: its log names it |
 | A change in `.env` does nothing | `docker compose restart` does not read it: run `sudo docker compose up -d --wait` |
 | The log warns that `TEJENTE_DB_MAX_CONNECTIONS` is not set | Harmless: [what it is](ENVIRONMENT.md#database-connections) |
 | Claude or ChatGPT cannot connect | `TEJENTE_OAUTH_NETWORKS` is empty, or there is no mail |

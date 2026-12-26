@@ -32,6 +32,7 @@ defmodule TejenteWeb.Setup.CheckReport do
         {sentence(row)}
       </Onboarding.check_row>
     </ul>
+    <Onboarding.other_ways :if={Enum.any?(rows(@results), &commands?/1)} />
     """
   end
 
@@ -84,6 +85,8 @@ defmodule TejenteWeb.Setup.CheckReport do
   defp commands(%{variables: [_ | _] = variables}), do: set_and_restart(variables)
 
   defp commands(_row), do: []
+
+  defp commands?(row), do: commands(row) != [] or ways(row) != []
 
   defp ways(%{smtp: smtp, variables: resend}) do
     [

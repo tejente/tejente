@@ -776,6 +776,17 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
     end)
   end
 
+  # nothing fixes the size here: it is the one of what is stored
+  @impl true
+  def dimensions(scope) do
+    Env.get(scope.handle, fn s ->
+      s.networks
+      |> Map.values()
+      |> Enum.flat_map(&OMap.values(&1.db.vectors))
+      |> Enum.find_value(&length(&1.vector))
+    end)
+  end
+
   @impl true
   def upsert(tx, id, vector, meta) do
     meta = meta |> Map.put_new(:claim_id, id) |> Map.put_new(:origin, :text)

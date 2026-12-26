@@ -12425,3 +12425,13 @@ msgstr "Este enlace no funciona. Puede que ya se haya usado o que esté incomple
 #, elixir-autogen, elixir-format
 msgid "Yes, stop them"
 msgstr "Sí, dejar de recibirlos"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "How to do it"
+msgstr "Cómo hacerlo"
+
+#: lib/tejente_web/components/onboarding.ex
+#, elixir-autogen, elixir-format
+msgid "The sudo tejente commands only exist with the install script. If you installed Tejente another way, change the variable in your .env file or in your panel and deploy again."
+msgstr "Las órdenes sudo tejente solo existen con el script de instalación. Si instalaste Tejente de otra forma, cambia la variable en tu archivo .env o en tu panel y vuelve a desplegar."

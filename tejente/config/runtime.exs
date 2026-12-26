@@ -25,39 +25,6 @@ int_env = fn
     end
 end
 
-bool_env = fn
-  nil, default -> default
-  "true", _ -> true
-  "false", _ -> false
-  _, default -> default
-end
-
-inline_env = fn
-  nil -> :auto
-  "always" -> :always
-  "never" -> :never
-  _ -> :auto
-end
-
-# `TEJENTE_SUGGEST_LINKS` (IN17): off, document or network; anything else keeps the default.
-links_env = fn
-  "off" -> :off
-  "document" -> :document
-  "network" -> :network
-  _ -> nil
-end
-
-float_env = fn
-  nil ->
-    nil
-
-  value ->
-    case Float.parse(value) do
-      {x, ""} when x > 0 and x <= 1 -> x
-      _ -> nil
-    end
-end
-
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration
@@ -217,8 +184,7 @@ if config_env() == :prod do
       {:error, message} -> raise message
     end
 
-  config :tejente_knowledge,
-    embedding_dimensions: String.to_integer(env.("TEJENTE_EMBEDDING_DIMENSIONS") || "1024")
+  config :tejente_knowledge, embedding_dimensions: settings.embedding_dimensions
 
   config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.OpenRouter,
     api_key: settings.open_router.api_key,
@@ -307,35 +273,16 @@ if config_env() == :prod do
     thresholds: settings.thresholds,
     check_embedding_model: true
 
-  # ADR-039: the phrasings per claim and the alias index, without a deploy.
-  # The links an ingest suggests (IN13, IN17) are set only when the variable says so, so the
-  # default of the core stands otherwise: a threshold from 0 (exclusive) to 1 and a positive
-  # maximum, anything else is ignored. Like every setting in this block they apply in production
-  # only; in development and tests the defaults of the core stand.
-  suggested_links =
-    Enum.reject(
-      [
-        suggest_links: links_env.(env.("TEJENTE_SUGGEST_LINKS")),
-        link_threshold: float_env.(env.("TEJENTE_LINK_THRESHOLD")),
-        max_links_per_claim:
-          case int_env.(env.("TEJENTE_MAX_LINKS_PER_CLAIM"), nil) do
-            n when is_integer(n) and n > 0 -> n
-            _ -> nil
-          end
-      ],
-      fn {_key, value} -> is_nil(value) end
-    )
+  # ADR-039, IN13, IN17: the tuning of search and import, without a deploy. Only what is set and valid is passed,
+  # so the defaults of the core stand otherwise; a value that is not valid is warned about (ID6). Like every
+  # setting in this block they apply in production only.
+  {tuning, warnings} = Tejente.Knowledge.Shared.Infrastructure.Settings.tuning(System.get_env())
+
+  if start_pools?, do: Enum.each(warnings, &IO.puts(:stderr, "[warning] " <> &1))
 
   config :tejente_knowledge,
          :overrides,
-         [
-           handoff_per_hour: settings.handoff_limit_per_hour,
-           claim_questions: int_env.(env.("TEJENTE_CLAIM_QUESTIONS"), 3),
-           index_aliases: bool_env.(env.("TEJENTE_INDEX_ALIASES"), true),
-           alias_excerpt: bool_env.(env.("TEJENTE_ALIAS_EXCERPT"), true),
-           questions_inline: inline_env.(env.("TEJENTE_QUESTIONS_INLINE")),
-           gap_crosscheck: bool_env.(env.("TEJENTE_GAP_CROSSCHECK"), true)
-         ] ++ suggested_links
+         [handoff_per_hour: settings.handoff_limit_per_hour] ++ tuning
 
   # Periodic processes (ADR-033): every `TEJENTE_JOBS_INTERVAL` seconds, 0 turns them off in this node.
   interval = round(settings.jobs_interval * 1000)
