@@ -464,6 +464,32 @@ defmodule TejenteWeb.Mcp.OpenDeliveriesTest do
     assert {data["work"], elem(assert_post(), 0)["work"]} == {id, id}
   end
 
+  # what was just opened may find an entry of before the grant that let it be opened
+  test "MC38 an old entry never ends what was opened after an access was given", w do
+    lifetime(60_000)
+    restrict(w)
+    {:ok, old, _} = ConfigCache.load_config(w.network)
+
+    {:ok, _} =
+      UpdateMember.run(%{
+        actor: w.root.actor,
+        network: w.network,
+        actor_id: "pedro",
+        add_roles: ["role:partner"]
+      })
+
+    assert {:ok, ^old, _} = ConfigCache.load_config(w.network)
+
+    stream = stream(w, "knowledge.change", %{"area" => "projects"})
+    sub = webhook(w, "knowledge.change", %{"area" => "projects"})
+    id = publish(w, "After the grant.")
+
+    {%{"claim" => ^id}, _, stream} = assert_event(stream)
+    assert {%{"claim" => ^id}, _} = assert_post()
+    assert_quiet(stream)
+    assert row?(sub)
+  end
+
   # --- a member who is gone, a network suspended or deleted ---------------------
 
   defp remove(w),

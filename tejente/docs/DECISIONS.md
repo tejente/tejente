@@ -4319,6 +4319,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   delivery reads every 5 s. It keeps only what `Composition.load_config/1` answers, never the deps of a member
   or a key. The age counts from before the load, with monotonic time; a failed load is not kept; an old entry
   is never used; who needs it loads it; entries nobody uses are removed.
+- **An ending is confirmed.** An entry kept from before a grant (a new member, role or area) is older than what
+  has just been opened with it, and would end it. So before a refusal the configuration is loaded anew
+  (`ConfigCache.reload/1`, also kept), and only that answer ends a delivery.
 - **Never for a request.** A request is told apart by being answered in the process of its session; a stream
   reads later from another and a webhook delivery carries a lease. What is not surely a request is checked as
   open.
@@ -4334,7 +4337,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 ### Consequences
 
 - Lost access is cut within the cache and one read, about 10 s; an ended key within one read, about 5 s.
-  What was read before may still be posted again.
+  What was read before may still be posted again. Access that is given reaches what is open within 5 s: an
+  event of those seconds may be skipped by a delivery that was not refused, as its cursor moves past it.
 - Each read of a stream now costs the check of its key.
 - The name of a removed member is reserved for ever (MB3), so the webhook of a removed member waits without
   end: the screens cannot bring that member back under the same name. It stays until it expires or is

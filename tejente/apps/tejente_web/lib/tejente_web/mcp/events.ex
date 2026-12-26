@@ -152,7 +152,7 @@ defmodule TejenteWeb.Mcp.Events do
   end
 
   defp read_now(delivery, kind, args, cursor, session) do
-    case current(delivery, session) do
+    case current(delivery, session, &ConfigCache.load_config/1) do
       {:ok, deps} -> kind |> read(args, cursor, session, deps) |> sent(delivery, cursor)
       # gone since it was authorized: the next check says what that means
       _ -> nothing(cursor)
@@ -210,8 +210,8 @@ defmodule TejenteWeb.Mcp.Events do
 
   # MC38: the configuration of the network as it is now. Only a clear answer says that the member or the
   # network is gone: a configuration that cannot be read, or is not valid, raises and nothing is read.
-  defp current(delivery, %{assigns: %{network: network, member: member} = assigns}) do
-    case ConfigCache.load_config(network) do
+  defp current(delivery, %{assigns: %{network: network, member: member} = assigns}, load) do
+    case load.(network) do
       {:ok, config, status} ->
         cond do
           status == :deleted or not is_map_key(config.actors, member.id) ->
@@ -345,8 +345,15 @@ defmodule TejenteWeb.Mcp.Events do
     :exit, _ -> unknown()
   end
 
+  # An entry kept from before may be older than what was just opened, and refuse what has been given since:
+  # only the configuration as it is now ends a delivery.
   defp visible_now(delivery, name, args, session) do
-    case current(delivery, session) do
+    with {:error, _} <- judged(delivery, name, args, session, &ConfigCache.load_config/1),
+         do: judged(delivery, name, args, session, &ConfigCache.reload/1)
+  end
+
+  defp judged(delivery, name, args, session, load) do
+    case current(delivery, session, load) do
       {:ok, deps} -> visible?(name, args, session, deps)
       :held -> held()
       :gone -> {:error, "No longer a member of this network"}

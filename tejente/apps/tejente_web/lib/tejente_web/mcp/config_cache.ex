@@ -21,6 +21,12 @@ defmodule TejenteWeb.Mcp.ConfigCache do
   @doc "`Composition.load_config/1`, or what it answered less than the lifetime ago."
   def load_config(network), do: fetch(network, &Composition.load_config/1)
 
+  @doc """
+  `Composition.load_config/1` now, whatever is kept, and kept for the next reads: what would end a delivery
+  is asked again like this.
+  """
+  def reload(network), do: keep(network, now(), Composition.load_config(network))
+
   @doc false
   # `load` answers as `Composition.load_config/1`
   def fetch(network, load) do
