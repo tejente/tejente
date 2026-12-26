@@ -2,7 +2,7 @@
 id: SPRINT-125
 title: A person follows a workflow by e-mail
 slug: workflow-subscribe-by-email
-status: running
+status: done
 priority: 87
 created_at: 2026-12-25
 depends_on: [SPRINT-124]
@@ -163,3 +163,9 @@ scripts/verify.sh
 - Red seen before the code: the three WF5 tests, the finishing case, the reopened work, the log ids and the undo of `isolated` (core), and the forged line (web). The `work.*` filter and the fresh configuration covered what already worked, so they were seen red by mutation: work events with no phase (2 failed), `current/1` returning the old scope (the new web test failed). Sending without `Workflows.seen` fails the same web test.
 - Checks after the fix: `format`, `compile --warnings-as-errors`, `credo --strict`, `gettext.check`, `verify_boundaries.sh`, `ddd.check_migrations` passed; `mix test --stale`: knowledge 2176 passed (126 excluded), web 2127 passed (13 excluded), the other apps no stale tests.
 
+#### Review
+
+- One blocker (the name and the archive reason of a never approved workflow reached a person who could no longer see it), fixed in round 1 and checked by the same reviewer on Postgres, with mutations: no blockers left.
+- Three small suggestions of the second review go into SPRINT-126, which changes the same files: bidirectional overrides in the subject, the order of the two reads of `deliver`, and one visibility check per subscription instead of one per item.
+- Closed on the local branch `feat/sprint-122-to-126`, with no pull request yet: the S3 tests and the complete suites are pending on CI.
+- End: 2026-12-26T03:04:31+01:00
