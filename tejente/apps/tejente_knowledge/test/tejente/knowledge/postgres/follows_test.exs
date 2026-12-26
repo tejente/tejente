@@ -34,7 +34,7 @@ defmodule Tejente.Knowledge.Postgres.FollowsTest do
           :ok = d.follows.save(tx, follow("f1"))
 
           :ok =
-            d.follows.isolated(tx, fn ->
+            d.follows.isolated(tx, "CaseStarted event_1 in acme", fn ->
               :ok = d.follows.save(tx, follow("f2"))
               Repo.query!("SELECT 1 / 0")
             end)

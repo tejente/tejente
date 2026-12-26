@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Follows.Application.ListFollows do
   @moduledoc """
-  workflow subscriptions (WF39, WF40): the subscriptions of the person, never of another, in the areas they
-  still see. Returns `{:ok, %{subscriptions: [..]}}`.
+  workflow subscriptions (WF39, WF40): the subscriptions of the person, never of another, of the workflows
+  they still see. Returns `{:ok, %{subscriptions: [..]}}`.
   """
   alias Tejente.Knowledge.Follows.Application.Support
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
@@ -15,7 +15,7 @@ defmodule Tejente.Knowledge.Follows.Application.ListFollows do
       follows =
         d.scope
         |> d.follows.for_recipient(actor.id)
-        |> Enum.filter(&Context.can_see_area?(d, actor, &1.area))
+        |> Enum.filter(&Support.seen?(d, actor, &1, d.scope))
 
       %{subscriptions: Enum.map(follows, &Support.view(d, actor, &1))}
     end)

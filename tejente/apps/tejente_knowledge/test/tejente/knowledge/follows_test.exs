@@ -1,3 +1,35 @@
+defmodule Tejente.Knowledge.FollowsTest.FinishingBetweenReads do
+  @moduledoc """
+  The queue and the cases as the sweep reads them, with something happening right after the first of its two
+  reads, whichever it is: the hook is taken once from the process dictionary.
+  """
+  alias Tejente.Knowledge.Test.InMemory.{CaseStore, FollowStore}
+
+  def then_hook(result) do
+    if hook = Process.delete(__MODULE__), do: hook.()
+    result
+  end
+
+  defmodule Follows do
+    @moduledoc false
+    alias Tejente.Knowledge.FollowsTest.FinishingBetweenReads, as: Hook
+
+    def waiting?(reader, id), do: Hook.then_hook(FollowStore.waiting?(reader, id))
+
+    defdelegate purge(tx, before), to: FollowStore
+    defdelegate all(reader), to: FollowStore
+    defdelegate remove(tx, id), to: FollowStore
+    defdelegate waiting_recipients(reader, limit), to: FollowStore
+  end
+
+  defmodule Cases do
+    @moduledoc false
+    alias Tejente.Knowledge.FollowsTest.FinishingBetweenReads, as: Hook
+
+    def list(reader, filter), do: Hook.then_hook(CaseStore.list(reader, filter))
+  end
+end
+
 defmodule Tejente.Knowledge.FollowsTest do
   # WF39–WF48 (SPRINT-125, ADR-125): a person follows a workflow by e-mail. The mailer is a double.
   use ExUnit.Case, async: true
@@ -16,6 +48,7 @@ defmodule Tejente.Knowledge.FollowsTest do
   }
 
   alias Tejente.Knowledge.Follows.Domain.Events
+  alias Tejente.Knowledge.FollowsTest.FinishingBetweenReads
   alias Tejente.Knowledge.Shared.Application.Routing
   alias Tejente.Knowledge.Shared.Domain.{Area, DomainError}
   alias Tejente.Knowledge.Subscriptions.Infrastructure.MemberRemovedSubscriber
@@ -487,7 +520,155 @@ defmodule Tejente.Knowledge.FollowsTest do
     end
   end
 
+  describe "WF5 a workflow the person no longer sees" do
+    # eva follows, while she approves in the area, a workflow that never had an approved version
+    defp approver_of_a_draft do
+      w = world()
+      set_actor(w, "eva", %{roles: ["role:partner"]})
+
+      {:ok, draft} =
+        Propose.run(w.d, "marta", %{
+          request_id: req(),
+          area: "projects",
+          name: "Hidden draft",
+          phases: phases(all("marta"))
+        })
+
+      %{subscription_id: id} =
+        subscribe!(w, "eva", ["workflow.archived"], %{id: draft.workflow_id})
+
+      {w, draft, id}
+    end
+
+    defp archive_and_demote(w, draft) do
+      {:ok, _} =
+        Archive.run(w.d, "marta", %{
+          request_id: req(),
+          id: draft.workflow_id,
+          reason: "Secret reason."
+        })
+
+      set_actor(w, "eva", %{roles: ["role:auditor"]})
+    end
+
+    test "WF5 its mail is not sent, and is dropped rather than retried" do
+      {w, draft, _id} = approver_of_a_draft()
+      archive_and_demote(w, draft)
+      assert [_] = queued(w, "eva")
+
+      assert %{sent: 0, failed: 0} = send!(w)
+      assert mails(w, "eva") == []
+      assert queued(w, "eva") == []
+    end
+
+    test "WF5 it is left out of the subscriptions and answers as an unknown one" do
+      {w, draft, id} = approver_of_a_draft()
+      assert {:ok, %{subscriptions: [_]}} = ListFollows.run(w.d, "eva", %{})
+      archive_and_demote(w, draft)
+
+      assert {:ok, %{subscriptions: []}} = ListFollows.run(w.d, "eva", %{})
+
+      for cmd <- [
+            %{id: id},
+            %{id: id, request_id: req(), events: [%{event: "case.started", phases: ["x"]}]}
+          ] do
+        assert {:error, %DomainError{code: :not_found, message: message}} =
+                 GetFollow.run(w.d, "eva", cmd)
+
+        assert message == "Subscription #{id} not found"
+      end
+    end
+
+    test "WF5 the subscription is kept, and its owner can still end it" do
+      {w, _draft, id} = approver_of_a_draft()
+      set_actor(w, "eva", %{roles: ["role:auditor"]})
+      send!(w)
+      assert [_] = follows(w)
+
+      assert {:ok, result} = Unsubscribe.run(w.d, "eva", %{request_id: req(), id: id})
+      assert result == %{subscription_id: id, removed: true}
+      assert follows(w) == []
+    end
+  end
+
   describe "the queue" do
+    test "WF46 a case that finishes while the sweep looks keeps its last mail" do
+      w = world()
+      created = workflow!(w)
+      subscribe!(w, "marta", ["case.cancelled"])
+      %{case_id: case_id} = start!(w)
+
+      {:ok, _} =
+        Archive.run(w.d, "marta", %{request_id: req(), id: created.workflow_id, reason: "Old."})
+
+      Process.put(FinishingBetweenReads, fn ->
+        {:ok, _} = Cancel.run(w.d, "marta", %{request_id: req(), id: case_id, reason: "Over."})
+      end)
+
+      d = %{w.d | follows: FinishingBetweenReads.Follows, cases: FinishingBetweenReads.Cases}
+      {:ok, _} = SendMails.run(d)
+      send!(w)
+
+      assert mails(w, "marta") == [[{"case.cancelled", "analisis"}]]
+      assert follows(w) == []
+    end
+
+    test "WF42 a work event is filtered by the phase of the work" do
+      w = world()
+      workflow!(w)
+      subscribe!(w, "marta", [{"work.created", ["implementacion"]}])
+
+      %{work_id: analyse} = start!(w)
+      plan = close!(w, analyse)
+      assert queued(w, "marta") == []
+
+      close!(w, plan)
+      send!(w)
+      assert mails(w, "marta") == [[{"work.created", "implementacion"}]]
+    end
+
+    test "WF41 the log of a lost mail says which event and network, never a title or a reason" do
+      w = world()
+      workflow!(w)
+      subscribe!(w, "marta", ["case.started"])
+      broken = %{w | d: %{w.d | follows: Tejente.Knowledge.Test.InMemory.BrokenFollowStore}}
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          %{work_id: work} = start!(broken, "Secret client")
+          block!(broken, work, "Secret reason")
+        end)
+
+      assert log =~ ~r/CaseStarted event_\S+ in acme/
+      assert log =~ ~r/WorkStateChanged event_\S+ in acme/
+      refute log =~ "Secret"
+      refute log =~ "Analyse"
+    end
+
+    test "WF43 the mail of a reopened work says who has it after reopening" do
+      w = world()
+
+      reopening = %{
+        name: "analisis",
+        responsible: %{role: "role:employee"},
+        closes: "c",
+        work_title: "Analyse {case}",
+        expected_time: "P1D",
+        on_overdue: "reopen"
+      }
+
+      workflow!(w, "projects", [reopening])
+      subscribe!(w, "marta", ["work.state_changed"])
+      %{work_id: work} = start!(w)
+      update!(w, work, %{state: :in_progress})
+      send!(w)
+      later(w, 30)
+      {:ok, %{reopened: [^work]}} = SweepLate.run(w.d)
+
+      assert [%{data: %{state: :open, assignees: [], role: "role:employee"}}] =
+               queued(w, "marta")
+    end
+
     test "WF41 an error looking for subscriptions does not stop the case" do
       w = world()
       workflow!(w)

@@ -151,11 +151,16 @@ defmodule Tejente.Knowledge.Test.Contracts.FollowStoreContract do
           assert waiting_ids(a) == []
         end
 
-        test "WF41 an error inside `isolated` does not stop the transaction around it" do
+        test "WF41 an error inside `isolated` undoes what it wrote and lets the rest go on" do
           a = adapters()
 
           write(a, fn tx ->
-            :ok = a.d.follows.isolated(tx, fn -> raise "broken" end)
+            :ok =
+              a.d.follows.isolated(tx, "CaseStarted event_1 in acme", fn ->
+                :ok = a.d.follows.save(tx, follow("f2"))
+                raise "broken"
+              end)
+
             :ok = a.d.follows.save(tx, follow("f1"))
           end)
 

@@ -53,7 +53,7 @@ defmodule Tejente.Knowledge.Follows.Domain.FollowStore do
 
   @doc """
   Runs `fun` apart from the transaction around it: when it raises, what it wrote is undone, the failure is
-  logged by its kind only and the transaction goes on. Always `:ok`.
+  logged by its kind and `about` (ids only, never text) and the transaction goes on. Always `:ok`.
   """
-  @callback isolated(Tx.t(), (-> term())) :: :ok
+  @callback isolated(Tx.t(), about :: String.t(), (-> term())) :: :ok
 end

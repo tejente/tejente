@@ -10,6 +10,9 @@ defmodule TejenteWeb.Mail.WorkflowMail do
 
   @system "system:scheduler"
 
+  # what could start a line of its own in the plain text, or reorder it on screen
+  @breaks ~r/[\p{Cc}\p{Zl}\p{Zp}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u
+
   @doc "`input`: `email`, `network`, `network_name`, `names` (actor id to name), `locale` and `items`."
   @spec build(map()) :: TejenteWeb.Mail.message()
   def build(%{email: email, items: items} = input) do
@@ -50,8 +53,12 @@ defmodule TejenteWeb.Mail.WorkflowMail do
 
   # {title, [{label, value}], link or nil}
   defp block(item, input) do
-    {what(item.name), Enum.reject(lines(item, input.names), fn {_, v} -> v in [nil, ""] end),
-     link(item, input.network)}
+    values =
+      for {label, value} <- lines(item, input.names), value not in [nil, ""] do
+        {label, String.replace(value, @breaks, " ")}
+      end
+
+    {what(item.name), values, link(item, input.network)}
   end
 
   defp lines(item, names) do

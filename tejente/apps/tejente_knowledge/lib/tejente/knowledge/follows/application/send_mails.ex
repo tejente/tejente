@@ -56,11 +56,12 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
   defp finished?(d, follow) do
     case d.workflows.get(d.scope, follow.workflow_id) do
       %{state: :archived} ->
-        not d.follows.waiting?(d.scope, follow.id) and
-          not Enum.any?(
-            d.cases.list(d.scope, %{areas: [follow.area], states: [:open]}),
-            &(&1.workflow_id == follow.workflow_id)
-          )
+        # the cases first: one that finishes after this read is still seen open, and one that finished
+        # before it has its mail queued already
+        not Enum.any?(
+          d.cases.list(d.scope, %{areas: [follow.area], states: [:open]}),
+          &(&1.workflow_id == follow.workflow_id)
+        ) and not d.follows.waiting?(d.scope, follow.id)
 
       _ ->
         false
@@ -99,14 +100,19 @@ defmodule Tejente.Knowledge.Follows.Application.SendMails do
   defp told?(_d, nil, _follow, _data), do: false
   defp told?(_d, _actor, nil, _data), do: false
 
-  # WF5: that a version was proposed or rejected is told only to who sees that version
-  defp told?(d, actor, _follow, %{name: name} = data)
+  # WF5: only what is of a workflow they see; that a version was proposed or rejected, only to who sees it
+  defp told?(d, actor, follow, data),
+    do:
+      Workflows.seen(d, actor, follow.workflow_id, d.scope) != nil and
+        version_told?(d, actor, data)
+
+  defp version_told?(d, actor, %{name: name} = data)
        when name in ["workflow.proposed", "workflow.rejected"] do
     type = if name == "workflow.proposed", do: "WorkflowProposed", else: "WorkflowRejected"
     Workflows.told_version?(d, actor, type, data[:version_id])
   end
 
-  defp told?(_d, _actor, _follow, _data), do: true
+  defp version_told?(_d, _actor, _data), do: true
 
   defp send_mail(_d, _recipient, [], acc), do: acc
 

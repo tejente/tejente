@@ -190,7 +190,7 @@ defmodule Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore do
 
   # A savepoint: an error of the lookup, also one of the database, leaves the transaction of the case usable.
   @impl true
-  def isolated(_tx, fun) do
+  def isolated(_tx, about, fun) do
     Repo.query!("SAVEPOINT workflow_follows")
 
     try do
@@ -199,8 +199,10 @@ defmodule Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore do
     rescue
       exception ->
         Repo.query!("ROLLBACK TO SAVEPOINT workflow_follows")
-        # only the kind: a message may quote what was being written
-        Logger.warning("workflow subscriptions not looked up: #{inspect(exception.__struct__)}")
+        # only the kind and the ids: a message may quote what was being written
+        Logger.warning(
+          "workflow subscriptions not looked up: #{inspect(exception.__struct__)} (#{about})"
+        )
     end
 
     :ok

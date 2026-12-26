@@ -2,8 +2,8 @@ defmodule Tejente.Knowledge.Shared.Application.FollowQueue do
   @moduledoc """
   Puts in the queue of the workflow subscriptions what an event tells them (WF41, ADR-125). Runs inside
   `Context.emit/7`, in the transaction of the event, with the values of that moment. It reads the
-  subscriptions of the area of the event and, with none, nothing else. Whether the person may still see it is
-  looked at when sending.
+  subscriptions of the area of the event and, with none, nothing else; on Postgres that read sits in a
+  savepoint, so it costs three statements. Whether the person may still see it is looked at when sending.
 
   `about` carries the case and the work of the caller: at that point they may not be stored yet.
   """
@@ -15,9 +15,12 @@ defmodule Tejente.Knowledge.Shared.Application.FollowQueue do
   def enqueue(%Deps{} = d, tx, event, about) do
     case Events.by_type(event.type) do
       nil -> :ok
-      spec -> d.follows.isolated(tx, fn -> queue(d, tx, spec, event, about) end)
+      spec -> d.follows.isolated(tx, ref(d, event), fn -> queue(d, tx, spec, event, about) end)
     end
   end
+
+  # what names a lost mail in the log: ids only
+  defp ref(d, event), do: "#{event.type} #{event.id} in #{d.scope.network_id}"
 
   defp queue(d, tx, spec, event, about) do
     with [_ | _] = follows <- d.follows.for_area(tx, event.area),

@@ -53,9 +53,11 @@ defmodule Tejente.Knowledge.Cases.Application.SweepLate do
       if phase.on_overdue == "reopen" and work.state == :in_progress do
         reopened = Context.ok!(Work.move(told, :open, by, now, "Expected time passed"))
 
-        Context.emit(ctx, tx, "WorkStateChanged", "work:#{work.id}", work.area, %{
-          to: :open,
-          reason: "Expected time passed"
+        data = %{to: :open, reason: "Expected time passed"}
+
+        # not saved yet: what is mailed says who has it once reopened
+        Context.emit(ctx, tx, "WorkStateChanged", "work:#{work.id}", work.area, data, %{
+          work: reopened
         })
 
         {reopened, true}

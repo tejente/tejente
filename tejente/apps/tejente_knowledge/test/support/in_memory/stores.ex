@@ -2139,14 +2139,22 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowStore do
       end)
 
   @impl true
-  def isolated(_tx, fun) do
-    fun.()
+  def isolated(tx, about, fun) do
+    snapshot = Env.db(tx)
+
+    try do
+      fun.()
+    rescue
+      exception ->
+        Env.update_db(tx, fn _ -> snapshot end)
+        require Logger
+
+        Logger.warning(
+          "workflow subscriptions not looked up: #{inspect(exception.__struct__)} (#{about})"
+        )
+    end
+
     :ok
-  rescue
-    exception ->
-      require Logger
-      Logger.warning("workflow subscriptions not looked up: #{inspect(exception.__struct__)}")
-      :ok
   end
 end
 
@@ -2155,5 +2163,5 @@ defmodule Tejente.Knowledge.Test.InMemory.BrokenFollowStore do
   alias Tejente.Knowledge.Test.InMemory.FollowStore
 
   def for_area(_reader, _area), do: raise("broken")
-  defdelegate isolated(tx, fun), to: FollowStore
+  defdelegate isolated(tx, about, fun), to: FollowStore
 end

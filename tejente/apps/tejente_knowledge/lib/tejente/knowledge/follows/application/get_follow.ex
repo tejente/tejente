@@ -17,7 +17,7 @@ defmodule Tejente.Knowledge.Follows.Application.GetFollow do
 
     if Map.has_key?(cmd, :events),
       do: replace(d, actor, cmd),
-      else: Support.view(d, actor, Support.mine!(d, actor, cmd[:id], d.scope))
+      else: Support.view(d, actor, Support.seen!(d, actor, cmd[:id], d.scope))
   end
 
   defp replace(d, actor, cmd) do
@@ -31,11 +31,11 @@ defmodule Tejente.Knowledge.Follows.Application.GetFollow do
   end
 
   defp replace_new(d, actor, cmd, key) do
-    seen = Support.mine!(d, actor, cmd[:id], d.scope)
+    seen = Support.seen!(d, actor, cmd[:id], d.scope)
     entries = Support.entries!(d, seen.workflow_id, cmd.events)
 
     d.uow.in_area(d.scope, seen.area, fn tx ->
-      follow = d |> Support.mine!(actor, seen.id, tx) |> Follow.replace(entries, Context.now(d))
+      follow = d |> Support.seen!(actor, seen.id, tx) |> Follow.replace(entries, Context.now(d))
       :ok = d.follows.save(tx, follow)
       result = Support.view(d, actor, follow)
       :ok = d.idempotency.save(tx, key, result)

@@ -24,6 +24,22 @@ defmodule Tejente.Knowledge.Follows.Application.Support do
   end
 
   @doc """
+  `mine!/4` of a workflow they also see (WF5): what names it answers as unknown to who no longer does. Ending
+  the subscription needs only `mine!/4`.
+  """
+  def seen!(%Deps{} = d, actor, id, reader) do
+    follow = mine!(d, actor, id, reader)
+
+    if seen?(d, actor, follow, reader),
+      do: follow,
+      else: Context.fail!(:not_found, "Subscription #{id} not found")
+  end
+
+  @doc "Whether the actor sees the workflow of the follow."
+  def seen?(%Deps{} = d, actor, %Follow{} = follow, reader),
+    do: Workflows.seen(d, actor, follow.workflow_id, reader) != nil
+
+  @doc """
   WF39: `events` checked against the list and against the phases of the approved version of the workflow;
   every refusal names what is wrong.
   """

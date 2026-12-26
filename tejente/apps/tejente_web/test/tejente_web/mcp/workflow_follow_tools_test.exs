@@ -10,10 +10,13 @@ defmodule TejenteWeb.Mcp.WorkflowFollowToolsTest do
   alias Tejente.Accounts.Users.Application.FindEmails
   alias Tejente.Knowledge.Follows.Application.SendMails
   alias Tejente.Knowledge.Infrastructure.Scheduler
+  alias Tejente.Networks.Memberships.Application.RevokeRole
   alias Tejente.Shared.Actor
   alias TejenteWeb.{Composition, Mail}
+  alias TejenteWeb.Mail.WorkflowMail
 
-  @areas [%{"id" => "offers", "owner" => "role:partner", "policy" => %{"level" => "open"}}]
+  @areas for id <- ~w(offers drafts),
+             do: %{"id" => id, "owner" => "role:partner", "policy" => %{"level" => "open"}}
 
   setup_all do
     real_connections()
@@ -39,7 +42,7 @@ defmodule TejenteWeb.Mcp.WorkflowFollowToolsTest do
 
     work = fn who, args -> call(port, Map.fetch!(tokens, who), network, "work", args) end
     workflow!(tool, decide)
-    {:ok, tool: tool, work: work, network: network}
+    {:ok, tool: tool, work: work, network: network, port: port}
   end
 
   defp workflow!(tool, decide) do
@@ -123,6 +126,20 @@ defmodule TejenteWeb.Mcp.WorkflowFollowToolsTest do
     user_id = user_id_of(network, actor_id)
     {:ok, emails} = FindEmails.run(%{actor: Actor.system(), user_ids: [user_id]})
     emails[user_id]
+  end
+
+  defp revoke_role(network, actor_id, role) do
+    admin = TejenteWeb.Test.AuthHelpers.create_user()
+    add_member(network, admin, "root", [], true)
+
+    {:ok, _} =
+      RevokeRole.run(%{
+        actor: admin.actor,
+        network: network,
+        actor_id: actor_id,
+        roles: [role],
+        request_id: unique("r")
+      })
   end
 
   defp mail do
@@ -353,6 +370,86 @@ defmodule TejenteWeb.Mcp.WorkflowFollowToolsTest do
       refute log =~ address
       refute log =~ "Confidential name"
     end
+  end
+
+  test "WF5 WF44 what is sent is checked against the network as it is when sending", %{
+    tool: tool,
+    network: network,
+    port: port
+  } do
+    lead = member(network, "lead", :person, ["role:partner"])
+
+    draft =
+      ok(
+        tool.("marta", %{
+          "action" => "create",
+          "requestId" => unique("w"),
+          "area" => "drafts",
+          "name" => "Hidden draft",
+          "phases" => [
+            %{
+              "name" => "p",
+              "responsible" => %{"person" => "marta"},
+              "closes" => "c",
+              "workTitle" => "t"
+            }
+          ]
+        })
+      )
+
+    ok(
+      call(port, lead, network, "workflow", %{
+        "action" => "subscribe",
+        "requestId" => unique("s"),
+        "id" => draft["workflowId"],
+        "events" => [%{"event" => "workflow.archived"}]
+      })
+    )
+
+    ok(
+      tool.("marta", %{
+        "action" => "archive",
+        "requestId" => unique("a"),
+        "id" => draft["workflowId"],
+        "reason" => "Secret reason."
+      })
+    )
+
+    # what a run holds from its start: here `lead` still approves in the area
+    d = Composition.scheduled_deps(network)
+    revoke_role(network, "lead", "role:partner")
+
+    assert {:ok, %{sent: 0, failed: 0}} = SendMails.run(d)
+    refute_received {:instance_mail, _}
+
+    assert %{"subscriptions" => []} =
+             ok(call(port, lead, network, "workflow", %{"action" => "subscriptions"}))
+  end
+
+  test "WF45 a value cannot forge a line of the plain text" do
+    item = %{
+      name: "case.cancelled",
+      workflow: "Proposals",
+      case: "Acme\nBy: mallory",
+      reason: "Over.\r\nBy: mallory\u2028By: eve\u0085By: oscar",
+      actor: "marta",
+      at: ~U[2026-12-26 10:00:00Z],
+      subscription_id: "wfsub_1"
+    }
+
+    %{text: text} =
+      WorkflowMail.build(%{
+        email: "marta@example.com",
+        network: "acme",
+        network_name: "Acme",
+        names: %{},
+        locale: "en",
+        items: [item]
+      })
+
+    lines = String.split(text, ~r/[\r\n\x{0085}\x{2028}\x{2029}]/u)
+    assert Enum.filter(lines, &String.starts_with?(&1, "By:")) == ["By: marta"]
+    assert "Case: Acme By: mallory" in lines
   end
 
   test "WF44 the scheduler sends them", %{tool: tool, network: network} do
