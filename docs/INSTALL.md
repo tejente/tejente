@@ -57,14 +57,17 @@ The install script asks for these or generates them. In every other way you set 
 | `TEJENTE_VAULT_KEY` | `openssl rand -base64 32` | **No** |
 | `OPENROUTER_API_KEY` | Yours | Yes |
 | `TEJENTE_ADMIN_EMAIL`, `TEJENTE_ADMIN_PASSWORD` | The first administrator; the password has 12 to 72 characters | They only create the account. Afterwards remove both or neither |
+| `TEJENTE_MAIL_FROM` and `RESEND_API_KEY`, or the `TEJENTE_SMTP_*` | Optional: [mail](ENVIRONMENT.md#mail) | Yes |
+| `TEJENTE_OAUTH_NETWORKS` | Optional: `*` lets Claude and ChatGPT connect to every network. It needs mail, and mail alone is not enough | Yes |
 
 > [!CAUTION]
 > Keep a copy of `TEJENTE_VAULT_KEY` and `SECRET_KEY_BASE` **outside the server**. Without the first, the stored
 > documents cannot be read again, even with a backup.
 
 If you want another embedding model, choose it **before the first start**: its size is fixed when the database is
-created. Do not add `TEJENTE_LLM_MODEL` or `TEJENTE_JUDGE_MODEL` with an empty value: empty turns that model off. The
-rest of the variables are in [`tejente/.env.example`](../tejente/.env.example).
+created. Do not add `TEJENTE_LLM_MODEL` or `TEJENTE_JUDGE_MODEL` with an empty value: empty turns that model off.
+
+**All the variables**, with their defaults and what each one does, are in [Environment variables](ENVIRONMENT.md).
 
 ### Sign in to the registry
 
@@ -136,6 +139,8 @@ The same three services as the script (application, PostgreSQL and Caddy), witho
 
 If it does not start, `sudo docker compose logs app` names the variable that is missing or wrong.
 
+**Change a variable:** edit `.env` and run the same `up` command. `docker compose restart` does not read `.env` again.
+
 **Update:** [back up](#backups-by-hand), download the `docker-compose.yml` and `Caddyfile` of the new release, and
 run the same `up` command. If you set `TEJENTE_TAG`, change it too: it wins over the version of the file.
 
@@ -149,7 +154,7 @@ Without Caddy: the application listens only on `127.0.0.1:4000`, and your proxy 
 1. In a new folder, save this as `docker-compose.yml`:
 
    ```yaml
-   name: tejente
+   name: tejente-server
 
    services:
      tejente:
@@ -219,7 +224,12 @@ Without Caddy: the application listens only on `127.0.0.1:4000`, and your proxy 
    sudo docker compose up -d --wait
    ```
 
-   A variable that is not in the file above does not reach the application: to use another one, add its line.
+   A variable that is not in the file above does not reach the application: to use [another one](ENVIRONMENT.md), add
+   its line under `environment:`. After changing `.env` or the file, run the same `up` command: `docker compose restart`
+   does not read them again.
+
+   If you installed with an earlier version of this guide, keep `name: tejente` in your file: with another name Compose
+   starts with an empty database.
 
 3. Point your proxy to it. With **Caddy**, this is enough:
 
@@ -325,7 +335,9 @@ on its own. You need both, and a destination outside the server. It has no butto
 
 1. Open `https://your-domain/health-check`: it must answer without an error.
 2. Sign in at `https://your-domain/log-in` with the administrator account. The onboarding checks the installation,
-   creates the first network and names its administrator, **with their everyday e-mail**.
+   creates the first network and names its administrator, **with their everyday e-mail**. It does not go on until
+   OpenRouter accepts your key. The `sudo tejente ...` commands it shows only exist with the install script: in the
+   other ways, [change the variable](ENVIRONMENT.md#how-to-set-and-change-one) yourself.
 3. Copy `TEJENTE_VAULT_KEY` and `SECRET_KEY_BASE` out of the server, if you have not yet.
 4. Make a first backup and copy it to another machine.
 5. [Connect your agent](guide/17-connect-your-agent.md).
@@ -345,9 +357,24 @@ sudo docker compose start tejente
 ```
 
 Check that no command failed, and take `database.dump`, `vault-copy` and `.env` to another machine. Whoever has them
-can read everything: keep them as you would the server. Before restoring into a new server, read
-[Backups](../tejente/README.md#backups): there is a role of the database to create first. With the files in S3, back
-up the bucket too.
+can read everything: keep them as you would the server. With the files in S3, back up the bucket too.
+
+### Restore by hand
+
+On a **new server, with no data of Tejente**, put in one folder the same `docker-compose.yml` (and `Caddyfile` in way
+2), the `.env` of the backup, `database.dump` and `vault-copy`. Run the same version as the backup or a later one. With
+the names of way 3 (in way 2, `app` and `db`), one by one, and stop if one fails:
+
+```bash
+sudo docker compose up -d --wait tejente-db
+sudo docker compose exec -T tejente-db psql -U postgres -d tejente -c "CREATE ROLE tejente_app NOLOGIN NOSUPERUSER NOBYPASSRLS" -c "GRANT tejente_app TO CURRENT_USER"
+sudo docker compose exec -T tejente-db pg_restore -U postgres -d tejente --exit-on-error < database.dump
+sudo docker compose run --rm --no-deps --user root -v "$PWD/vault-copy:/copy:ro" tejente sh -c "cp -R /copy/. /data/vault/ && chown -R app:app /data/vault"
+sudo docker compose up -d --wait
+```
+
+The role goes first because the backup does not carry it, and the application last because it would create the tables.
+If the domain is another, change `TEJENTE_PUBLIC_URL` in `.env` before the last command.
 
 ## Updating, whatever the way
 
@@ -359,7 +386,10 @@ up the bucket too.
 
 | What you see | Usual cause |
 |---|---|
-| The application restarts again and again | A variable is missing or wrong: its log names it |
+| The application restarts again and again | A variable is missing or wrong: its log names it. `password_length` is `TEJENTE_ADMIN_PASSWORD`, of 12 to 72 characters |
+| A change in `.env` does nothing | `docker compose restart` does not read it: run `sudo docker compose up -d --wait` |
+| The log warns that `TEJENTE_DB_MAX_CONNECTIONS` is not set | Harmless: [what it is](ENVIRONMENT.md#database-connections) |
+| Claude or ChatGPT cannot connect | `TEJENTE_OAUTH_NETWORKS` is empty, or there is no mail |
 | The log says that the extension `vector` is not available | The database is not `pgvector/pgvector:pg17` |
 | The browser says there are too many redirects | The proxy does not send `X-Forwarded-Proto: https`, or Cloudflare is in *Flexible* |
 | The pages load but the buttons do nothing | `TEJENTE_PUBLIC_URL` is not the exact address you type, or the proxy blocks WebSockets |
@@ -369,16 +399,19 @@ up the bucket too.
 
 ## Before the first release with install files
 
-With access to the repository, you can build the image on the server and use the Compose of way 2. In a checkout:
+With access to the repository, you can build the image on the server and use the Compose of way 2. The files are on the
+`dev` branch, **not on the one that `git clone` gives you**:
 
 ```bash
-cd tejente/deploy
+git clone --branch dev https://github.com/tejente/tejente.git
+cd tejente/tejente/deploy
 sudo docker build -t tejente:local ..
 cp .env.example .env && chmod 600 .env
 ```
 
 In `.env`, set `TEJENTE_IMAGE=tejente` and `TEJENTE_TAG=local`, fill in the rest as in way 2 and run
-`sudo docker compose up -d --wait`. The files are on the `dev` branch.
+`sudo docker compose up -d --wait`. To try it on your own machine without a domain, `TEJENTE_PUBLIC_URL` is
+`http://localhost`.
 
 Tejente also runs without Docker, as an Elixir release with your own PostgreSQL. It is meant for development:
 [`tejente/README.md`](../tejente/README.md) explains it.

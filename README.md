@@ -99,6 +99,7 @@ backups: [`tejente/README.md`](tejente/README.md).
 | Document | Contents |
 |---|---|
 | [Installation](docs/INSTALL.md) | The ways to install it on a server, and how to choose one |
+| [Environment variables](docs/ENVIRONMENT.md) | Every variable, its default and what it does |
 | [Guide](docs/guide/README.md) | What Tejente is and how to get the most out of it, in 20 short chapters |
 | [Specification](tejente/docs/SPEC.md) | What the system must do |
 | [Context map](tejente/docs/CONTEXT_MAP.md) | Bounded contexts and how they relate |

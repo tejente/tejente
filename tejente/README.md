@@ -192,7 +192,8 @@ what to do when `mix gettext.check` fails.
 ## Install on a server
 
 This is the install script. To compare it with Docker Compose, Coolify and Easypanel, see the
-[installation guide](../docs/INSTALL.md).
+[installation guide](../docs/INSTALL.md). Every variable is in
+[Environment variables](../docs/ENVIRONMENT.md).
 
 On a clean Linux server (amd64 or arm64, 2 GB of memory, 10 GB of free disk, ports 80 and 443 free and open), with
 a domain whose DNS points to it and an [OpenRouter](https://openrouter.ai/keys) API key:
