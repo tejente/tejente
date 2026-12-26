@@ -1,6 +1,6 @@
 # 10. Pointers to live data
 
-![A small black creature stops a net with one hand and points with a very long arm to a fish in its bowl](../assets/tejente-illustrations/07-pointers-not-copies.png)
+![A small black creature stops a net with one hand and points with a very long arm to a fish in its bowl](assets/tejente-illustrations/07-pointers-not-copies.png)
 
 Some answers change every hour: the stock of a lamp, the state of an order, today's price. Writing them down
 would make them wrong. For those, Tejente keeps a **pointer**: where the data lives and how to read it.

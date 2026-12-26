@@ -1,6 +1,6 @@
 # 9. Expiry, disputes and suspicion
 
-![A small black creature sniffs a swollen milk carton beside an open fridge](../assets/tejente-illustrations/05-knowledge-goes-stale.png)
+![A small black creature sniffs a swollen milk carton beside an open fridge](assets/tejente-illustrations/05-knowledge-goes-stale.png)
 
 Knowledge goes off, like milk. The dangerous part is that an old rule looks exactly like a current one. Tejente
 does not wait for somebody to notice: it marks what can no longer be taken for granted.
@@ -38,7 +38,7 @@ not forgotten.
 
 ## 3. Something it rests on changed: suspect
 
-![A line of washing sags because its rope has snapped, and the creature marks each garment with a red peg](../assets/tejente-illustrations/06-suspicion-cascade.png)
+![A line of washing sags because its rope has snapped, and the creature marks each garment with a red peg](assets/tejente-illustrations/06-suspicion-cascade.png)
 
 Claims can depend on each other. If "Refunds are paid within 5 days of the return period" rests on the 30 days,
 changing the 30 days puts it in doubt too. The same happens if the first claim expires or is disputed. Tejente

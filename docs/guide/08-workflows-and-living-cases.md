@@ -1,6 +1,6 @@
 # 8. Workflows and living cases
 
-![A small black creature knits a long scarf whose second section starts from the knot that closed the first](../assets/tejente-illustrations/09-closing-weaves-the-next.png)
+![A small black creature knits a long scarf whose second section starts from the knot that closed the first](assets/tejente-illustrations/09-closing-weaves-the-next.png)
 
 Some work always follows the same steps. Write the steps down once, and closing each one starts the next, with
 the right person already told.

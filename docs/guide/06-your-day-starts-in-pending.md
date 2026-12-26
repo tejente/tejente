@@ -1,6 +1,6 @@
 # 6. Your day starts in Pending
 
-![A small black creature balances a tray with a stone, a glass with an alarm clock and a covered dish](../assets/tejente-illustrations/14-one-tray.png)
+![A small black creature balances a tray with a stone, a glass with an alarm clock and a covered dish](assets/tejente-illustrations/14-one-tray.png)
 
 You should not have to look in five places to know what is waiting for you. **Pending** is one tray with all of
 it, and it arrives already sorted.

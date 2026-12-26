@@ -1,6 +1,6 @@
 # 3. What belongs here, and what does not
 
-![A small black creature holds back an avalanche of papers and passes one single card through a tiny door](../assets/tejente-illustrations/03-not-a-pile.png)
+![A small black creature holds back an avalanche of papers and passes one single card through a tiny door](assets/tejente-illustrations/03-not-a-pile.png)
 
 It is tempting to upload everything and let the search sort it out. Tejente is built to refuse that. What gets
 in is small, has somebody behind it, and is worth knowing.

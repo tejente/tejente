@@ -1,6 +1,6 @@
 # 15. Files and secrets: hand things over safely
 
-![A small black creature closes a safe with a folder inside while the note in its other hand crumbles away](../assets/tejente-illustrations/17-kept-and-gone.png)
+![A small black creature closes a safe with a folder inside while the note in its other hand crumbles away](assets/tejente-illustrations/17-kept-and-gone.png)
 
 Two things often travel by email and should not: the signed contract and the password. One has to be **kept**. The
 other has to **disappear**. Tejente has a place for each.

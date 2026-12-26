@@ -1,6 +1,6 @@
 # 18. Run an area
 
-![A small black creature waters a fenced garden with an empty hole in it, while a potted plant waits at the gate](../assets/tejente-illustrations/20-tend-your-area.png)
+![A small black creature waters a fenced garden with an empty hole in it, while a potted plant waits at the gate](assets/tejente-illustrations/20-tend-your-area.png)
 
 Owning an area does not mean writing everything in it. It means that people can trust what grows there. You decide
 what comes in, you know what is missing, and you take out what no longer belongs.

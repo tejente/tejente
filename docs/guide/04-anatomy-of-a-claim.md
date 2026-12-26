@@ -1,6 +1,6 @@
 # 4. Anatomy of a claim
 
-![A small black creature ties down a huge egg with three ropes, to a chair, an hourglass and a padlock](../assets/tejente-illustrations/04-anatomy-of-a-claim.png)
+![A small black creature ties down a huge egg with three ropes, to a chair, an hourglass and a padlock](assets/tejente-illustrations/04-anatomy-of-a-claim.png)
 
 A claim is the smallest thing your company can affirm: one statement that is either true or false. On its own it
 would roll away. Three ropes hold it in place: who answers for it, until when, and who can see it.

@@ -1,6 +1,6 @@
 # 13. Skills: teach every agent the same way of working
 
-![A small black creature puts the same pointed hat on a row of tin robots; the last one still wears an old hat](../assets/tejente-illustrations/15-same-hat.png)
+![A small black creature puts the same pointed hat on a row of tin robots; the last one still wears an old hat](assets/tejente-illustrations/15-same-hat.png)
 
 A claim says what is true. A **skill** says how a task is done: a package of instructions that an agent installs and
 follows. When one person finds the good way to answer a complaint, everybody's agent can work that way.

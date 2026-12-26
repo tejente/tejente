@@ -1,6 +1,6 @@
 # 14. Entities: everything about one thing, in one place
 
-![A small black creature pins a second name on a coat stand from which a card, a hammer and an empty hoop hang](../assets/tejente-illustrations/16-one-stand.png)
+![A small black creature pins a second name on a coat stand from which a card, a hammer and an empty hoop hang](assets/tejente-illustrations/16-one-stand.png)
 
 Sales says "Lumen". The invoice says "Lumen Ltd". The orders system says "C-204". They are the same customer. An
 **entity** is the one place where Tejente knows that, and where everything about that customer hangs.

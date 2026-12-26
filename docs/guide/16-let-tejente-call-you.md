@@ -1,6 +1,6 @@
 # 16. Let Tejente call you
 
-![A small black creature rests in a deckchair with three strings tied to its foot; only the one to a barrier is tight](../assets/tejente-illustrations/18-pulls-your-foot.png)
+![A small black creature rests in a deckchair with three strings tied to its foot; only the one to a barrier is tight](assets/tejente-illustrations/18-pulls-your-foot.png)
 
 [Pending](06-your-day-starts-in-pending.md) shows what waits for you when you look. This chapter is about the
 opposite: being told, without looking. There are three ways, and each one is for something different.

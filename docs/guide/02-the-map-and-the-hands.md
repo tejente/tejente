@@ -1,6 +1,6 @@
 # 2. The map and the hands
 
-![A small black creature holds up a large map with a compass, and four arms with different tools reach out of it](../assets/tejente-illustrations/08-map-and-hands.png)
+![A small black creature holds up a large map with a compass, and four arms with different tools reach out of it](assets/tejente-illustrations/08-map-and-hands.png)
 
 Tejente does not do your work. It tells whoever does the work how your company does it. Tejente is the map and
 the criterion; your agents are the hands.

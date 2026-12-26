@@ -1,6 +1,6 @@
 # 12. Getting the most out of it
 
-![A small black creature measures the deepest hole in a road, surrounded by footprints, with a flag beside it](../assets/tejente-illustrations/13-fill-first.png)
+![A small black creature measures the deepest hole in a road, surrounded by footprints, with a flag beside it](assets/tejente-illustrations/13-fill-first.png)
 
 A company brain does not get better by getting bigger. It gets better when it answers what people really ask.
 This chapter is a plan for the first month and a few habits for after that.

@@ -1,6 +1,6 @@
 # 19. Follow the thread
 
-![A small black creature pulls a rope that runs under the ground and tilts three distant lamps](../assets/tejente-illustrations/21-these-move-too.png)
+![A small black creature pulls a rope that runs under the ground and tilts three distant lamps](assets/tejente-illustrations/21-these-move-too.png)
 
 Claims look like separate sentences, but many rest on others. "We refund within 14 days" rests on "the refund starts
 when the product arrives". Change the second and the first may be wrong. This chapter is about seeing that **before**

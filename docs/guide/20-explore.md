@@ -1,6 +1,6 @@
 # 20. Explore: when you don't know what to ask
 
-![A small black creature fishes a question mark out of a hole, between a full bucket and a broken one](../assets/tejente-illustrations/22-fishing-questions.png)
+![A small black creature fishes a question mark out of a hole, between a full bucket and a broken one](assets/tejente-illustrations/22-fishing-questions.png)
 
 To search, you need a question. On your first day, or in an area that is not yours, you do not have one yet. **Explore**
 works the other way round: it gives you the questions.

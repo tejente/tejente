@@ -1,6 +1,6 @@
 # 17. Connect your agent
 
-![A small black creature gives a tin robot a ring with two keys and hides a bigger key behind its back](../assets/tejente-illustrations/19-not-this-one.png)
+![A small black creature gives a tin robot a ring with two keys and hides a bigger key behind its back](assets/tejente-illustrations/19-not-this-one.png)
 
 Tejente does nothing without an agent that uses it. Connecting yours takes a few minutes, and there is only one
 decision that matters: **which keys you give it**.

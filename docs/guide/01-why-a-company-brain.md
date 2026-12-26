@@ -1,6 +1,6 @@
 # 1. Why a company brain
 
-![A small black creature sews scraps from a head, an envelope and a drawer into one map](../assets/tejente-illustrations/01-scattered-brain.png)
+![A small black creature sews scraps from a head, an envelope and a drawer into one map](assets/tejente-illustrations/01-scattered-brain.png)
 
 Your company already knows how it works. The trouble is where that knowledge lives: some in people's heads,
 some in emails, some in a document nobody has opened since spring. Tejente is where you stitch it into one map

@@ -1,6 +1,6 @@
 # 5. Asking, and trusting the answer
 
-![A small black creature hands over an empty bucket from a well, with a corked machine under its foot](../assets/tejente-illustrations/02-i-dont-know.png)
+![A small black creature hands over an empty bucket from a well, with a corked machine under its foot](assets/tejente-illustrations/02-i-dont-know.png)
 
 An answer you cannot trust costs more than no answer. That is why Tejente tells your agent not only what it
 found, but how much it can be relied on, and why "I don't know" is a proper answer here.

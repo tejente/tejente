@@ -1,6 +1,6 @@
 # 7. Works and handoffs
 
-![A small black creature will not let go of a plate with a hot potato until a hand takes it](../assets/tejente-illustrations/11-handoff-got-it.png)
+![A small black creature will not let go of a plate with a hot potato until a hand takes it](assets/tejente-illustrations/11-handoff-got-it.png)
 
 Most things that go wrong between two people go wrong in the middle: one thought it was passed on, the other
 never picked it up. In Tejente, something you pass on is still pending until the other side says "got it".

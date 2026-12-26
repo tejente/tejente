@@ -1,6 +1,6 @@
 # 11. Permissions and privacy
 
-![Two small black creatures open the same wardrobe: one finds three boxes and the other finds it empty](../assets/tejente-illustrations/10-invisible-does-not-exist.png)
+![Two small black creatures open the same wardrobe: one finds three boxes and the other finds it empty](assets/tejente-illustrations/10-invisible-does-not-exist.png)
 
 A company brain is only useful if people dare to put things in it. They will if they know who can see them. In
 Tejente, what you are not allowed to see does not show up in your searches or in your counts.
