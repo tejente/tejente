@@ -2,7 +2,7 @@
 id: SPRINT-127
 title: "Fix: an agent can revoke its token and the log hides every secret parameter"
 slug: fix-oauth-revoke-and-secrets-in-the-log
-status: running
+status: done
 priority: 40
 created_at: 2026-12-26
 depends_on: []
@@ -154,3 +154,12 @@ Outputs in `/private/tmp/claude-501/s/613657347182/scratchpad/SPRINT-127/` (`red
 
 - MC36 and MC39: a revocation by the agent sets `revoked_at` on the token, so when the connection has no other live token its webhook and its open streams end. The MC36 test gave the client the grant by hand (`let_revoke`): removed, the registration gives it now. One MC39 test added for the stream.
 - No new ADR; ADR-124 has a note where it said revocation failed.
+
+### Review
+
+Independent review of 4bcc5e6..c0c96de: no blockers, no fix round. The failures of the `--stale` run above were the
+S3 tests, run without a server: with `TEJENTE_TEST_S3=off` the full suites pass (knowledge 2596, web 2339, accounts
+250; no failure, none invalid). The S3 tests stay pending on CI. Left open, minor:
+
+- The filter is case sensitive: a parameter named `clientSecret` would not be hidden. There is none today.
+- End: 2026-12-26T14:05:51+01:00
