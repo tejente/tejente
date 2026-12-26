@@ -6,7 +6,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
   """
   import TejenteWeb.Mcp.Definitions.{Entry, Fields}
 
-  alias Tejente.Knowledge.Follows.Domain.Events
+  alias Tejente.Knowledge.Follows.Domain.{Events, Template}
   alias Tejente.Knowledge.History.Application.ListEvents
 
   # what each type of the MCP event `knowledge.workflow` means; `help` fails on a type without its text
@@ -46,6 +46,27 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
     "workflow.approved" => "a version is approved and rules from now on",
     "workflow.rejected" => "a version is rejected; told only to who may see that version",
     "workflow.archived" => "the owner puts the workflow away"
+  }
+
+  # what each field of an own title or body says; `help` fails on a field without its text
+  @fields %{
+    "workflow.name" => "the name of the workflow",
+    "case.name" => "the name of the case",
+    "case.id" => "the id of the case, case_…",
+    "phase" =>
+      "the phase it happens in; in case.advanced the new one, in case.stalled the one nobody can do",
+    "phase.previous" => "the phase the case comes from",
+    "work.title" => "the title of the work",
+    "work.state" => "the state of the work: open, in progress, blocked…",
+    "work.outcome" => "how the work was closed: done, rejected or obsolete",
+    "assignee" => "who has the work: names, or the role while nobody took it",
+    "actor" => "who did it",
+    "reason" => "the reason given",
+    "area" => "the id of the area",
+    "link" => "the link to the case, the only thing that becomes a link",
+    "date" => "when it happened, in UTC",
+    "summary" =>
+      "only case.finished: each phase with who closed it, the result, how long it took and the total"
   }
 
   def schema do
@@ -131,7 +152,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       "area) and case-cancel (requestId, id, reason). diagram (id or area, language) draws the " <>
       "approved version and case-diagram (id, language) a case as it stands: a PNG with a url that draws " <>
       "it again for 5 minutes, without any key, so send it only to whoever may see it. subscribe " <>
-      "(requestId, area or id, events) tells your person by e-mail what happens to a workflow and its " <>
+      "(requestId, area or id, events; each may carry its own title and body) tells your person by e-mail what happens to a workflow and its " <>
       "cases; subscriptions, subscription (id; with requestId and events, replaces the list) and " <>
       "unsubscribe (requestId, id) manage it. The names of the events are in help. The phases are " <>
       "instructions for agents: " <>
@@ -293,7 +314,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         ),
         act(
           "subscribe",
-          "Your person is told by e-mail what happens to a workflow (area or id): the events listed, each optionally only in some phases. Again adds events and replaces those repeated.",
+          "Your person is told by e-mail what happens to a workflow (area or id): the events listed, each optionally only in some phases and with its own title and body. Again adds events and replaces those repeated.",
           ~w(action requestId events),
           ~w(area id),
           %{
@@ -301,8 +322,13 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
             "requestId" => rid(),
             "area" => "sales",
             "events" => [
-              %{"event" => "case.blocked"},
-              %{"event" => "case.advanced", "phases" => ["Review"]}
+              %{
+                "event" => "case.blocked",
+                "title" => "URGENT: {{case.name}} blocked at {{phase}}",
+                "body" => "{{reason}}\nBy {{actor}}, {{date}}\n{{link}}"
+              },
+              %{"event" => "case.advanced", "phases" => ["Review"]},
+              %{"event" => "case.finished"}
             ]
           }
         ),
@@ -363,21 +389,45 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         "cases is open. It needs knowledge.workflow.read, knowledge.work.read and knowledge.claim.subscribe.",
       "The mail says the names of the workflow and the case, the phase, who has it, who did it and the " <>
         "reason, with a link; never descriptions of works. mail: false says that nothing will be sent.",
+      "title (up to 200 characters) and body (up to 4000) make the mail of that event your own: plain " <>
+        "text with fields in double braces, such as {{case.name}}, replaced once. Each event takes only " <>
+        "its own fields, listed below; one with nothing to say when sending is left blank. A filter: " <>
+        ~s({"event": "case.advanced", "phases": ["Review"]}.),
+      "An event with its own title or body goes in its own mail; the rest are grouped. At most 30 mails " <>
+        "per person, network and hour: above that, what waits comes grouped in one default mail that says so.",
+      "The mail of case.finished carries the summary of the case, as your person sees it then.",
+      "To stop them: every mail has a link per subscription, whose page asks to confirm (no sign-in " <>
+        "needed), or use unsubscribe.",
       "phases takes names of the approved version. The events:"
     ] ++
       for(
-        %{name: name, phases?: phases?} <- Events.all(),
+        %{name: name, phases?: phases?, fields: fields} <- Events.all(),
         do:
           "#{name} (#{if phases?, do: "takes phases", else: "no phases"}): " <>
-            "#{Map.fetch!(@moments, name)}."
-      )
+            "#{Map.fetch!(@moments, name)}. Fields: #{Enum.map_join(fields, ", ", &braces/1)}"
+      ) ++
+      for(field <- Template.fields(), do: "#{braces(field)}: #{Map.fetch!(@fields, field)}.")
   end
+
+  defp braces(field), do: "{{#{field}}}"
 
   defp follow_entry do
     obj(
       %{
         event: str(%{maxLength: 40}),
-        phases: list(text(100), 30)
+        phases: list(text(100), 30),
+        title:
+          Map.put(
+            str(%{maxLength: 200}),
+            :description,
+            "Own subject of the mail of this event, with {{fields}}. help lists them."
+          ),
+        body:
+          Map.put(
+            str(%{maxLength: 4000}),
+            :description,
+            "Own text of the mail of this event, plain text with {{fields}}."
+          )
       },
       ["event"]
     )

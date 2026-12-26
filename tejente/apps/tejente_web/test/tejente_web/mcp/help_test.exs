@@ -6,7 +6,7 @@ defmodule TejenteWeb.Mcp.HelpTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Phantom.Tool.JSONSchema
-  alias Tejente.Knowledge.Follows.Domain.Events
+  alias Tejente.Knowledge.Follows.Domain.{Events, Template}
   alias Tejente.Knowledge.History.Application.ListEvents
   alias TejenteWeb.Mcp.{Definitions, Help, Input}
 
@@ -225,6 +225,46 @@ defmodule TejenteWeb.Mcp.HelpTest do
     assert text =~ "subscribe tool"
     assert text =~ "knowledge.workflow"
     assert Definitions.Workflow.description() =~ "names of the events are in help"
+  end
+
+  test "WF54 help of workflow lists for each event exactly the fields the code accepts, each with its text",
+       %{call: call} do
+    rules = call.("help", %{"tool" => "workflow"}).body["rules"]
+
+    for %{name: name, fields: fields} <- Events.all() do
+      assert [line] = Enum.filter(rules, &String.starts_with?(&1, name <> " (")), name
+      assert [_, listed] = String.split(line, "Fields: "), name
+
+      assert Regex.scan(~r/\{\{([^}]*)\}\}/, listed) |> Enum.map(&Enum.at(&1, 1)) == fields,
+             name
+    end
+
+    for field <- Template.fields() do
+      assert Enum.any?(rules, &Regex.match?(~r/^\{\{#{Regex.escape(field)}\}\}: .{5,}/, &1)),
+             "help never says what #{field} is"
+    end
+
+    assert Enum.any?(rules, &(&1 =~ "stop" and &1 =~ "link" and &1 =~ "unsubscribe"))
+  end
+
+  test "WF54 the examples of subscribe in help are calls that work, with a title, a body and a phase filter",
+       %{call: call} do
+    %{"actions" => [%{"example" => example}]} =
+      call.("help", %{"tool" => "workflow", "action" => "subscribe"}).body
+
+    events = example["events"]
+    assert Enum.any?(events, &(&1["title"] =~ "{{"))
+    assert Enum.any?(events, &(&1["body"] =~ "{{"))
+    assert Enum.any?(events, &is_list(&1["phases"]))
+    assert :ok = Input.check(:workflow, example)
+
+    for %{"event" => name} = entry <- events do
+      %{fields: fields} = Events.fetch(name)
+
+      for key <- ~w(title body), text = entry[key] do
+        assert Template.unknown(text, fields) == [], "#{name} #{key}"
+      end
+    end
   end
 
   test "WF48 the help of subscribe points to workflow", %{call: call} do
