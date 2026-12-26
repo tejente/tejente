@@ -102,6 +102,36 @@ defmodule Tejente.Knowledge.ListEventsTest do
     assert length(rest.events) == 3
   end
 
+  test "MC34 says more may wait when it stopped at its limit, and not when it read everything" do
+    w = world()
+    target = %{area: "projects"}
+    %{cursor: cursor, has_more: false} = list(w, "pedro", %{kind: :change, target: target})
+    for n <- 1..3, do: publish(w, "Minute number #{n}.")
+
+    assert %{events: [_, _], has_more: true} =
+             first =
+             list(w, "pedro", %{kind: :change, target: target, cursor: cursor, limit: 2})
+
+    assert %{events: [_], has_more: false} =
+             list(w, "pedro", %{kind: :change, target: target, cursor: first.cursor, limit: 2})
+
+    assert %{events: [_, _, _], has_more: false} =
+             list(w, "pedro", %{kind: :change, target: target, cursor: cursor, limit: 3})
+  end
+
+  test "MC34 says more may wait when it stopped at its scan, even with nothing to show" do
+    w = world()
+    target = %{area: "projects"}
+    %{cursor: cursor} = list(w, "pedro", %{kind: :change, target: target})
+    for n <- 1..501, do: publish(w, "Bid number #{n}.", visibility: "role:partner")
+
+    assert %{events: [], has_more: true} =
+             first = list(w, "pedro", %{kind: :change, target: target, cursor: cursor})
+
+    assert %{events: [], has_more: false} =
+             list(w, "pedro", %{kind: :change, target: target, cursor: first.cursor})
+  end
+
   test "MC7 refuses a target that is not a claim or an area, and an unknown actor" do
     w = world()
 

@@ -7290,6 +7290,7 @@ msgstr "Clase"
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "Loading…"
@@ -9137,6 +9138,7 @@ msgstr "El secreto se entregó pero no se pudo descifrar: el enlace está altera
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "The server could not be reached. Try again."
@@ -9149,6 +9151,7 @@ msgstr "El sistema"
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #, elixir-autogen, elixir-format
 msgid "This address is incomplete. Copy the whole link you were given."
 msgstr "Esta dirección está incompleta. Copia entero el enlace que te dieron."
@@ -9326,6 +9329,7 @@ msgstr "No se pudo crear el enlace. Lo que has escrito sigue aquí: revisa la li
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #, elixir-autogen, elixir-format
 msgid "This page has been open too long. Reload it and try again."
 msgstr "Esta página lleva demasiado tiempo abierta. Recárgala y vuelve a intentarlo."
@@ -9466,6 +9470,7 @@ msgid "There is nothing to read: it was read, cancelled or has expired."
 msgstr "No hay nada que leer: ya se leyó, se canceló o ha caducado."
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #, elixir-autogen, elixir-format
 msgid "This page needs JavaScript."
 msgstr "Esta página necesita JavaScript."
@@ -12390,3 +12395,33 @@ msgstr "Aceptaste la publicación %{number} de las condiciones de uso y la polí
 #, elixir-autogen, elixir-format
 msgid "You accepted the default text of the terms of use and the privacy policy on %{date}."
 msgstr "Aceptaste el texto por defecto de las condiciones de uso y la política de privacidad el %{date}."
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Done: you will get no more of these e-mails."
+msgstr "Hecho: no recibirás más estos correos."
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the e-mails about the workflow \"%{name}\"?"
+msgstr "¿Dejar de recibir los correos del flujo \"%{name}\"?"
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the e-mails of this workflow subscription?"
+msgstr "¿Dejar de recibir los correos de esta suscripción a un flujo?"
+
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Stop these e-mails"
+msgstr "Dejar de recibir estos correos"
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This link does not work. It may have been used already or be incomplete."
+msgstr "Este enlace no funciona. Puede que ya se haya usado o que esté incompleto."
+
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Yes, stop them"
+msgstr "Sí, dejar de recibirlos"

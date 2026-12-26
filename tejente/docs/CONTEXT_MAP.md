@@ -31,6 +31,8 @@ that is why they are modules of one context, not contexts (plan D4).
 | `GapStore` | `Tejente.Knowledge.Gaps.Domain` | |
 | `DisputeStore` | `Tejente.Knowledge.Disputes.Domain` | |
 | `SubscriptionStore` | `Tejente.Knowledge.Subscriptions.Domain` | |
+| `FollowStore` | `Tejente.Knowledge.Follows.Domain` | the workflow subscriptions of people (ADR-125), the queue of what is to be mailed, one row by subscription and event, and the mails that went out, which the hourly limit counts |
+| `FollowMailer` | `Tejente.Knowledge.Shared.Domain` | the network as it is now, whether a member can be mailed, and one mail with what waits; implemented by the web edge (`TejenteWeb.WorkflowMailer`) |
 | `DependencyGraph` | `Tejente.Knowledge.Graph.Domain` | |
 | `ImportJobStore` | `Tejente.Knowledge.Ingest.Domain` | |
 | `DocumentStore` | `Tejente.Knowledge.Documents.Domain` | |
@@ -71,8 +73,8 @@ that is why they are modules of one context, not contexts (plan D4).
 
 | `EntityLinked` / `EntityUnlinked` / `EntityMerged` (stream `entity:<id>`, area of the entity) | knowledge (`entities` `Link`, `Unlink`, `Merge`; `link` of an external node that is an entity) | — (ids and counts only, never the text of a claim) |
 | `PointerProposed` / `PointerApproved` / `PointerRejected` / `PointerRevised` / `PointerUpdated` / `PointerLinked` / `PointerUnlinked` / `PointerRetired` / `PointerVerified` / `PointerBroken` / `PointerStale` (stream `pointer:<id>`, area of the pointer) | knowledge (`pointers` `Propose`, `Revise`, `Update`, `Link`, `Unlink`, `Retire`, `Verify`, `Health`; `Decide` on `pointer_…` and `ptrr_…`) | — (ids, types and names of fields, never the text of an instruction or a note) |
-| `WorkflowProposed` / `WorkflowApproved` / `WorkflowRejected` / `WorkflowArchived` (stream `workflow:<id>`, area of the workflow) | knowledge (`workflows` `Propose`, `Revise`, `Archive`; `Decide` on `wfv_…`) | `pending` (ids, the name and the version number, never the phases) |
-| `CaseStarted` / `CaseAdvanced` / `CaseStalled` / `CaseFinished` / `CaseCancelled` / `CaseAttached` / `CaseResumed` (stream `case:<id>`, area of the case) | knowledge (`cases`, and `work` `Close`) | — (ids, the phase name and the state, never the texts of the template) |
+| `WorkflowProposed` / `WorkflowApproved` / `WorkflowRejected` / `WorkflowArchived` (stream `workflow:<id>`, area of the workflow) | knowledge (`workflows` `Propose`, `Revise`, `Archive`; `Decide` on `wfv_…`) | `pending` (ids, the name and the version number, never the phases), MCP event `knowledge.workflow` (ids only) |
+| `CaseStarted` / `CaseAdvanced` / `CaseBlocked` / `CaseStalled` / `CaseFinished` / `CaseCancelled` / `CaseAttached` / `CaseResumed` (stream `case:<id>`, area of the case) | knowledge (`cases`, and `work` `Close`) | MCP event `knowledge.workflow` (ids and the phase name; not `CaseAttached`, never the reason of `CaseBlocked`) |
 | `EntityDeleted` (stream `entity:<id>`, area of the entity) | knowledge (`entities` `Delete`) | — (type, reason and counts; it is the only event of the stream that keeps a payload: the others are neutralized) |
 
 `knowledge.*` and `networks.*` events are added with the phases that create them
@@ -341,6 +343,17 @@ Events (internal, ids only): `AccessRequested`, `AccessGranted`, `AccessRejected
 Cut 3 (SPRINT-034) is the acceptance of the work.
 
 Admin by MCP, cut 1 (SPRINT-040, ADR-076): the web edge exposes the memberships use cases through the `member` tool (`TejenteWeb.Mcp.Member`: the directory of `ListDirectory` for any member, the administration view for an admin) and `role assign`/`unassign` (`GrantRole`/`RevokeRole`). The earlier member tools are gone. `ListMembers` also returns `role_until`. No new context, event or migration.
+
+Following a workflow by e-mail (WF39–WF48, ADR-125): `knowledge` gains the module `follows` → Follow (`Subscribe`,
+`ListFollows`, `GetFollow`, `Unsubscribe`, `SendMails`), the ports `FollowStore` and `FollowMailer`, the tables
+`workflow_follows` and `workflow_mail` and the scheduler process `workflow_mails`. `Context.emit` queues, in the
+transaction of the event, a row for each subscription that asked for it; no context subscribes to anything new and no
+contract changes. The web composes the mail (`WorkflowMailer`, `Mail.WorkflowMail`) with the address and language
+of `accounts`.
+
+Own templates and leaving from the mail (WF49–WF54, ADR-125): `follows` gains `Template` (pure), `PeekStop` and
+`Stop` (no actor: the signed link of the mail), the table `workflow_mail_log`, and the web the public page
+`/unsubscribe`.
 
 Mail of a network (ML5–ML7, ADR-118): `networks` → `settings` gains the aggregate `MailSettings` (one per network), the ports `MailSettingsRepository` and `MailSecretCipher`, and the use cases `GetNetworkMail`, `SaveNetworkMail`, `RemoveNetworkMail` (the network's admin, by membership) and `LoadNetworkMail`, `RecordNetworkMailDelivery` (system actor, for the web). Schema `networks.mail_settings`, purged by `DeleteNetwork`, not exported. No event: the web reads it before each message.
 

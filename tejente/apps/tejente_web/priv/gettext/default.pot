@@ -7290,6 +7290,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "Loading…"
@@ -9137,6 +9138,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
 msgid "The server could not be reached. Try again."
@@ -9149,6 +9151,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #, elixir-autogen, elixir-format
 msgid "This address is incomplete. Copy the whole link you were given."
 msgstr ""
@@ -9326,6 +9329,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #, elixir-autogen, elixir-format
 msgid "This page has been open too long. Reload it and try again."
 msgstr ""
@@ -9466,6 +9470,7 @@ msgid "There is nothing to read: it was read, cancelled or has expired."
 msgstr ""
 
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #, elixir-autogen, elixir-format
 msgid "This page needs JavaScript."
 msgstr ""
@@ -12389,4 +12394,34 @@ msgstr ""
 #: lib/tejente_web/live/settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "You accepted the default text of the terms of use and the privacy policy on %{date}."
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Done: you will get no more of these e-mails."
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the e-mails about the workflow \"%{name}\"?"
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Stop the e-mails of this workflow subscription?"
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Stop these e-mails"
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This link does not work. It may have been used already or be incomplete."
+msgstr ""
+
+#: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "Yes, stop them"
 msgstr ""

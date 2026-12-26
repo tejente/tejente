@@ -13,9 +13,8 @@ ARG BUILD_VERSION=0.0.0
 
 FROM ${ELIXIR_IMAGE} AS build
 
-# git: phantom_mcp is a git dependency
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends build-essential git ca-certificates \
+  && apt-get install -y --no-install-recommends build-essential ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
 ENV MIX_ENV=prod

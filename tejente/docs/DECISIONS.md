@@ -2516,6 +2516,12 @@ Migrations are additive: an earlier release ignores the columns. A
 template version saved with `onOverdue: reopen` or `blockedHandoff` does not load in an earlier release (the codec
 refuses unknown fields), so the store writes those two fields only when set.
 
+**Note (SPRINT-124).** `CaseBlocked` is written on every block of the current phase work, not only when the
+phase has no route: it carries `phase`, `reason`, `route` (`exit`, `handoff` or `none`) and, for an exit, the
+phase it goes to, and with an exit it comes before `CaseAdvanced` or `CaseStalled`. The notice and the handoffs
+do not change. Events stored before carry only `phase`, and the cases blocked before are not written again. The
+MCP event `knowledge.workflow` tells it, without the reason (MC37).
+
 ## ADR-083: The network skill has no area, keeps its text in its versions and is governed by admins
 
 - **Date:** 2026-12-20
@@ -3658,8 +3664,8 @@ the lock (an external call while locks are held).
 - **Status:** Accepted by the sprint SPRINT-103; the design is reviewed by a person in its pull request
 - **Context:** Every server started the delivery of every stored subscription (MC7), so each event was posted
   once per server, and `events/unsubscribe` or a new secret given on one server did not reach the process of
-  another, which wrote the old row back with its next cursor. `phantom_mcp` (ref `1de2b8c`) finds the process
-  of a subscription with `Group`, which only sees connected nodes; ours are not connected. Connecting them is
+  another, which wrote the old row back with its next cursor. `phantom_mcp` (then ref `1de2b8c`; 0.10.0-rc.1 since
+  ADR-123, which finds it the same way) finds the process of a subscription with `Group`, which only sees connected nodes; ours are not connected. Connecting them is
   not enough: a delivery that finds its key taken on another node deletes the row, because the library expects
   one store per node.
 
@@ -3746,7 +3752,8 @@ loses the grace of the old one.
 **Idle cost per server:** 6 rounds a minute, each one `SELECT` plus one `UPDATE` per network it holds rows in
 (each in its own short transaction); one claim `UPDATE` per network with rows to take. A start reads the row,
 its lease and the configuration of the network, and looks at the lease once more. No query per delivery
-while there are no events, and one primary key `SELECT` per read that finds some. A row that cannot start
+while there are no events, and one primary key `SELECT` per read that finds some (ADR-124 adds the check of the
+key before every read). A row that cannot start
 costs one claim, one attempt and one release each time it is tried.
 
 **Pool** (ADR-075): the round uses one connection of the knowledge pool and each start under way one at a time,
@@ -4128,3 +4135,170 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - The default text is not legal advice.
 - One more read for each page of a signed-in person: the number to accept, never the texts.
 - The previous version ignores the new table; accounts it creates get the notice later.
+
+## ADR-123: `phantom_mcp` 0.10.0-rc.1 from Hex, and `GET` on the MCP stays 405
+
+- **Date:** 2026-12-25
+- **Status:** Accepted (SPRINT-122)
+- **Context:** The server ran `phantom_mcp` from a git commit (ref `1de2b8c`), the only git dependency, because
+  the Events extension was not in 0.9.0. The extension is now published (SEP-3415) and 0.10.0-rc.1 is on Hex
+  with it.
+
+### Decision
+
+- **The version from Hex, exact** (`== 0.10.0-rc.1`), with no fork. A release candidate, because no final 0.10
+  has Events, and exact, because a release candidate may break its API. Moving to another version is a change
+  somebody makes, with the tests of two servers (ADR-112) and of the split validation (ADR-049).
+- **`GET` stays 405** (AUTH8, MC32). This version opens an SSE stream on every `GET`, where it used to answer 405
+  without a `pubsub`, and the router cannot turn that off. We send nothing on such a stream and it would hold a
+  connection per client, so `TejenteWeb.McpPlug` answers it, after the host and origin checks and
+  `TejenteWeb.Mcp.Router.connect/2`.
+
+### Consequences
+
+- The release image is built without `git`.
+- What else the version changes is left as it comes: a legacy batch from `2025-06-18` or `2025-11-25` gets 400,
+  `events` announces `listChanged: true` (our event types do not change at run time) and `subscriptions/listen`
+  works without a `pubsub`.
+- With `hasMore` true the library reads the next page at once. A stream does so (MC34). A webhook delivery is
+  never told that more wait (`TejenteWeb.Mcp.Events`): the library does not wait for the posts under way nor
+  bound them, so a backlog would be posted all at once. It reads one page at each read interval, as before.
+- The library still differs from the extension in two places, listed with the comparison in SPRINT-122:
+  `events/unsubscribe` of an unknown subscription answers an empty result, and `maxAgeMs` on `events/subscribe`
+  does not keep older events from being posted.
+
+## ADR-124: A webhook ends with the key that subscribed it, checked before each read
+
+- **Date:** 2026-12-25
+- **Status:** Accepted by the sprint SPRINT-123; it touches security and ADR-112, so a person reviews it in its
+  pull request
+- **Context:** A webhook subscription kept its network and member, not the key that made it, and a delivery
+  rebuilds its session without an actor. After a key was revoked its webhooks went on while the person was a
+  member who saw the area: up to 7 days without a refresh, or for ever with no expiry. What goes out is the type,
+  the area, the id and a summary of both, never content. The Events extension (SEP-3415) asks to check again
+  and to end with `terminated`.
+
+### Decision
+
+- **The row says which key.** `knowledge.event_subscriptions` gets `key_id` (of the API key or OAuth
+  connection) and `user_id`, both nullable. Ids only: no token, secret or hash. `events/subscribe` writes them,
+  also on a refresh: the last key that subscribed or refreshed is the one that counts. A delivery never writes
+  them.
+- **Checked when delivering, not when revoking**, so the contexts stay apart and expiry and permissions are
+  covered too. Before each read a delivery reads the ids of its row, so a refresh made on any server counts at
+  once, and asks `TejenteWeb.Listen.standing_key/3` for the key as it is now. A key that no longer stands, or
+  without the permission of the event, ends the subscription: the row goes and one signed `terminated` is posted.
+- **Only a clear answer ends it.** A database that does not answer, a timeout or an exception reads nothing and
+  keeps the cursor and the row (as MC29). Posts of events read before go on being retried.
+- **A refresh is not lost to the end of the old key.** The router writes the new key on the row *before* the
+  library applies the refresh, and puts the old one back if the library refuses it. The delivery removes the row
+  in one statement, only while it holds it and only if nothing has written it since the key was read (its
+  `xmin`); only then does it answer the library with a refusal, which posts `terminated`. Otherwise it reads
+  nothing and judges again at the next poll. What the library deletes after that is ignored, as a subscription
+  made again has the same id.
+- **An OAuth connection stands while it is not revoked and its client has a live token** of that person for that
+  network: an access token or a refresh token (30 days) neither revoked nor expired. The
+  connection has no expiry of its own, so this is how it expires, and how a token the agent hands back ends
+  its webhooks. A new consent of the same client adds a connection and does not revoke the one before, which
+  `Listen.key/3` then refuses for its listen token: a webhook goes on, with what that client may do now.
+  Boruta writes the new token of a refresh before it revokes the old refresh token, so a rotation leaves no gap.
+  The check does not mark the connection as used.
+- **With OAuth off for the network** (`Pilot.enabled?/1`, which refuses its tokens) the webhooks of its
+  connections are read nothing and keep their row and cursor, and go on when it is on again if a token is still
+  live by then: the agent is cut off, and it is a setting of the instance that can be turned back. A connection
+  revoked meanwhile is ended.
+  API keys are not affected.
+- **Old rows** have no key and are delivered as before until their client refreshes them: nothing says which key
+  made them.
+
+### Consequences
+
+- Each poll of a webhook (5 s) now costs a read of its row and of the key and its owner (an OAuth connection:
+  a few more), also while there are no events.
+- Two agents of one person that ask for the same address, event and arguments share one subscription, as the
+  library derives its id from the person: it follows the last that refreshed.
+- Posts of events read before the revocation may still be retried until the next read ends the subscription.
+- A subscription suspended for failures reads nothing, so its row stays until a refresh (which brings its own
+  key), its expiry or a takeover; nothing is posted meanwhile.
+- A refresh that reaches the server after the old key was already judged and removed is answered with an error
+  the client may retry, or makes the subscription anew from now.
+- A refused refresh puts the previous key back only if nothing has written the row since. When something else
+  did (another refresh, a renewal of the lease), the row keeps the key of the refused request, which had passed
+  authorization; two refused refreshes at once may leave the key of the first. Neither keeps a webhook alive
+  for a key that no longer stands.
+- `/oauth/revoke` answers `unsupported_grant_type` to the clients registered today, which are not given the
+  `revoke` grant: until that changes an agent cannot hand back its token, and the person revokes it.
+- **During a rolling update** an old server that refreshes a row does not write the key: the row keeps the one
+  it had until the next refresh on a new server. An old server delivering a row does not check it.
+- Streams open when the key is revoked are not ended (they keep the actor of their request) and go on sending
+  until they close. That is left for a change of its own.
+- To go back, revert the code; the columns may stay.
+
+## ADR-125: People follow a workflow by e-mail, from a queue written with the event
+
+- **Date:** 2026-12-26
+- **Status:** Accepted by the sprint SPRINT-125; it sends data by e-mail, so a person reviews it in its pull request
+- **Context:** `subscribe` follows knowledge and the MCP event `knowledge.workflow` (SPRINT-124) is for agents. A
+  person who wants to know how a case goes had to ask an agent.
+
+### Decision
+
+- **A subscription of its own** (`knowledge.workflow_follows`): one by person and workflow, events with optional
+  phases, no end date. It needs `knowledge.workflow.read`, `knowledge.work.read` and `knowledge.claim.subscribe`;
+  no new permission.
+- **A queue written in the transaction of the event** (`knowledge.workflow_mail`), with the values of that moment,
+  unique by subscription and event. Nothing is sent there. The write runs in a savepoint: an error loses that mail
+  and is logged by its kind and the ids of the event and the network, and the case still moves. With no
+  subscription in the area that is three statements by case, work and workflow event (`SAVEPOINT`, the read,
+  `RELEASE`): the read needs the savepoint too, as a failed statement would otherwise end the transaction.
+- **A scheduler process sends**, outside any transaction: it reads the network configuration again, checks
+  membership and access of each person, groups what waits into one mail, marks each on its own, retries and drops
+  after 48 hours. Sent rows are kept 48 hours, which is what keeps an event from being queued twice.
+- **What the mail says is an exception to ADR-026**, which keeps content out of notifications: names of the
+  workflow and the case, titles of works, who has it, who did it and the reason go in the e-mail of a person who
+  asked and who sees the area. Descriptions of works and the content of claims and documents never do.
+- **A person's own changes are told too**, since an agent acting with their key is how most changes are made.
+- **Losing access ends the subscription for good**: getting it back does not bring it back.
+- **Seeing the area is not seeing the workflow** (WF5): one that never had an approved version is told, listed
+  and named only to who may see it now. The subscription is kept, as the version may be approved later.
+
+### Consequences
+
+- Mail that left cannot be called back: a person who later loses access keeps what they received.
+- With several servers the scheduler runs on one at a time (advisory lock); a server that dies between sending and
+  marking sends that mail again.
+- A subscription to a workflow whose first version is rejected stays until the person ends it or loses access.
+- A workflow has no web page, so only what is of a case carries a link.
+- To go back, revert the code; the tables may stay.
+
+### Amendment (SPRINT-126): own templates, hourly limit, summary and leaving from the mail
+
+- **Templates live in the subscription**, as two optional keys of an entry of `events`, and are read when
+  sending. An earlier release reads such a subscription and ignores them. Fields are checked against the same
+  closed table that names the events.
+- **The limit counts mails that went out**, in `knowledge.workflow_mail_log` (one row by mail, kept 48 hours),
+  not the rows of the queue: they go away with a subscription. Above 30 an hour one grouped mail is sent and
+  then the rest waits; that mail takes at most 100 events, as any grouped one, and says so.
+- **What waits goes out least recently tried first**: never tried, then by last try, then by age. Who waits for
+  the hour is left out of the recipients of the run instead of being marked as tried.
+- **Below the limit a mail takes what was never tried or what failed together**, so what keeps failing is not
+  joined by later events. **The mail above the limit takes all that waits**, up to 100: when it fails, only what
+  it tried first is marked, so the groups that failed before stay apart. Having no mail or no address is not a
+  try: 50 or more members of a network with something waiting and no address would hold back the others until it is
+  dropped, which cannot happen while every account has an e-mail.
+- **What is still held back:** in the run in which a mail fails, whatever else that person had waiting, until
+  the next run. A row that had already failed apart and fails again in the mail above the limit delays the
+  others at most until the hour has passed. Events that were in the same mail when it first failed stay together
+  for as long as it keeps failing (one with own text goes alone below the limit): a row that never failed and
+  goes bad inside the mail above the limit is in that case, with all that was first tried there. Those are
+  dropped 48 hours after they were queued, as is a backlog larger than 30 mails and one grouped mail of 100
+  events an hour, and what waits while no mail can be delivered. A mail server that says no and one that is
+  down look the same: after an outage, what was tried goes in the mails it was tried in, one after another,
+  until the limit puts what is left in one.
+- **The link of the mail is a signed token** with its own salt that names the network and the subscription, with
+  no end of its own: it stops working because the subscription is gone. Whoever gets a forwarded mail can end
+  that subscription, and nothing else. Changing `SECRET_KEY_BASE` breaks the links already sent.
+- **The `GET` is empty** and the token travels after `#`, because mail scanners open links.
+- **To go back**, revert the code; the new table may stay. The earlier release does not purge it when a
+  network is deleted.
+

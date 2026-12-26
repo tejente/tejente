@@ -6,6 +6,8 @@ defmodule TejenteWeb.Mcp.HelpTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Phantom.Tool.JSONSchema
+  alias Tejente.Knowledge.Follows.Domain.{Events, Template}
+  alias Tejente.Knowledge.History.Application.ListEvents
   alias TejenteWeb.Mcp.{Definitions, Help, Input}
 
   setup_all do
@@ -18,7 +20,7 @@ defmodule TejenteWeb.Mcp.HelpTest do
     owner = member(network, "ana", :person, ["role:manager"])
     call = fn name, args -> call(port, owner, network, name, args) end
     list = fn -> rpc(port, owner, network, "tools/list").message["result"]["tools"] end
-    {:ok, call: call, list: list}
+    {:ok, call: call, list: list, network: network, owner: owner}
   end
 
   defp published(list, name), do: Enum.find(list.(), &(&1["name"] == name))
@@ -177,6 +179,98 @@ defmodule TejenteWeb.Mcp.HelpTest do
       # an action with no name is the call without it
       assert Enum.map(entry.actions, & &1.name) |> Enum.reject(&is_nil/1) == values, "#{tool}"
     end
+  end
+
+  test "MC37 help of workflow and the description of knowledge.workflow name every type of the feed",
+       %{call: call, port: port, network: network, owner: owner} do
+    assert %{error?: false, body: %{"rules" => rules}} = call.("help", %{"tool" => "workflow"})
+
+    %{message: %{"result" => %{"events" => events}}} = rpc(port, owner, network, "events/list")
+
+    %{"description" => description} =
+      Enum.find(events, &(&1["name"] == "knowledge.workflow"))
+
+    assert Enum.any?(rules, &(&1 =~ "knowledge.workflow" and &1 =~ "knowledge.work.read"))
+
+    for type <- ListEvents.workflow_types() do
+      assert description =~ type, "the description never names #{type}"
+
+      assert Enum.any?(rules, &Regex.match?(~r/^#{type}: \S.{10,}/, &1)),
+             "help never says what #{type} means"
+    end
+  end
+
+  test "WF48 help of workflow lists every event that can be subscribed, when and with phases or not",
+       %{
+         call: call
+       } do
+    help = call.("help", %{"tool" => "workflow"}).body
+    text = JSON.encode!(help)
+
+    for %{name: name, phases?: phases?} <- Events.all() do
+      marker = if phases?, do: "#{name} (takes phases", else: "#{name} (no phases"
+      assert text =~ marker, name
+    end
+
+    # one line per event, none of them left without its text
+    lines = Enum.filter(help["rules"], &(&1 =~ ~r/^[a-z]+\.[a-z_]+ \((takes|no) phases/))
+    assert length(lines) == length(Events.names())
+    for line <- lines, do: assert(line =~ ~r/\): .{15,}/, line)
+
+    for action <- ~w(subscribe subscriptions subscription unsubscribe) do
+      body = call.("help", %{"tool" => "workflow", "action" => action}).body
+      assert [%{"name" => ^action, "example" => %{}}] = body["actions"]
+    end
+
+    assert text =~ "subscribe tool"
+    assert text =~ "knowledge.workflow"
+    assert Definitions.Workflow.description() =~ "names of the events are in help"
+  end
+
+  test "WF54 help of workflow lists for each event exactly the fields the code accepts, each with its text",
+       %{call: call} do
+    rules = call.("help", %{"tool" => "workflow"}).body["rules"]
+
+    for %{name: name, fields: fields} <- Events.all() do
+      assert [line] = Enum.filter(rules, &String.starts_with?(&1, name <> " (")), name
+      assert [_, listed] = String.split(line, "Fields: "), name
+
+      assert Regex.scan(~r/\{\{([^}]*)\}\}/, listed) |> Enum.map(&Enum.at(&1, 1)) == fields,
+             name
+    end
+
+    for field <- Template.fields() do
+      assert Enum.any?(rules, &Regex.match?(~r/^\{\{#{Regex.escape(field)}\}\}: .{5,}/, &1)),
+             "help never says what #{field} is"
+    end
+
+    assert Enum.any?(rules, &(&1 =~ "stop" and &1 =~ "link" and &1 =~ "unsubscribe"))
+  end
+
+  test "WF54 the examples of subscribe in help are calls that work, with a title, a body and a phase filter",
+       %{call: call} do
+    %{"actions" => [%{"example" => example}]} =
+      call.("help", %{"tool" => "workflow", "action" => "subscribe"}).body
+
+    events = example["events"]
+    assert Enum.any?(events, &(&1["title"] =~ "{{"))
+    assert Enum.any?(events, &(&1["body"] =~ "{{"))
+    assert Enum.any?(events, &is_list(&1["phases"]))
+    assert :ok = Input.check(:workflow, example)
+
+    for %{"event" => name} = entry <- events do
+      %{fields: fields} = Events.fetch(name)
+
+      for key <- ~w(title body), text = entry[key] do
+        assert Template.unknown(text, fields) == [], "#{name} #{key}"
+      end
+    end
+  end
+
+  test "WF48 the help of subscribe points to workflow", %{call: call} do
+    help = call.("help", %{"tool" => "subscribe"}).body
+    assert "workflow" in help["seeAlso"]
+    assert JSON.encode!(help) =~ "workflow subscribe"
   end
 
   test "MC14 an invalid call answers with an example that works", %{call: call} do

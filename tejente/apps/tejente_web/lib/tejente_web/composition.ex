@@ -21,6 +21,7 @@ defmodule TejenteWeb.Composition do
     judge: Infrastructure.NoJudge,
     vault: Infrastructure.NoVault,
     notifier: TejenteWeb.DocumentNotifier,
+    follow_mailer: TejenteWeb.WorkflowMailer,
     reader: Infrastructure.NoReader,
     fetcher: Infrastructure.NoFetcher
   ]

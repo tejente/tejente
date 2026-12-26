@@ -54,11 +54,26 @@ defmodule TejenteWeb.Mcp.EventsTest do
     %{message: %{"result" => %{"events" => events}}} = rpc(port, pedro, network, "events/list")
 
     assert events |> Enum.map(& &1["name"]) |> Enum.sort() ==
-             ~w(knowledge.change knowledge.custody knowledge.dispute knowledge.expiry knowledge.handoff knowledge.suspicion knowledge.work)
+             ~w(knowledge.change knowledge.custody knowledge.dispute knowledge.expiry knowledge.handoff knowledge.suspicion knowledge.work knowledge.workflow)
 
     change = Enum.find(events, &(&1["name"] == "knowledge.change"))
     assert "poll" in change["delivery"] and "webhook" in change["delivery"]
     assert change["inputSchema"]["additionalProperties"] == false
+  end
+
+  test "MC35 the schema of knowledge.handoff declares no argument, as none is accepted", %{
+    port: port,
+    pedro: pedro,
+    network: network
+  } do
+    %{message: %{"result" => %{"events" => events}}} = rpc(port, pedro, network, "events/list")
+    handoff = Enum.find(events, &(&1["name"] == "knowledge.handoff"))
+
+    assert handoff["inputSchema"]["properties"] == %{}
+    assert handoff["inputSchema"]["additionalProperties"] == false
+
+    assert %{"error" => %{"code" => -32_602}} =
+             poll(port, pedro, network, "knowledge.handoff", %{"area" => "projects"})
   end
 
   test "AU5 events require knowledge.claim.subscribe", %{
@@ -145,6 +160,220 @@ defmodule TejenteWeb.Mcp.EventsTest do
                %{"area" => "projects"},
                "not-a-position"
              )
+  end
+
+  describe "when it happened and whether more wait" do
+    # An event written now and read a while later: `from` and `to` bracket the time it happened.
+    defp past_event(ctx, text \\ "A minute of the site visit.") do
+      %{port: port, marta: marta, pedro: pedro, network: network} = ctx
+
+      %{"result" => %{"cursor" => cursor}} =
+        poll(port, pedro, network, "knowledge.change", %{"area" => "projects"})
+
+      from = DateTime.utc_now()
+      id = publish(port, marta, network, text)
+      to = DateTime.utc_now()
+      Process.sleep(300)
+
+      %{cursor: cursor, claim: id, from: from, to: to}
+    end
+
+    defp happened_between?(%{"timestamp" => timestamp}, %{from: from, to: to}) do
+      {:ok, at, _} = DateTime.from_iso8601(timestamp)
+      DateTime.compare(at, from) != :lt and DateTime.compare(at, to) != :gt
+    end
+
+    defp poll_with(port, token, network, extra) do
+      params =
+        Map.merge(%{"name" => "knowledge.change", "arguments" => %{"area" => "projects"}}, extra)
+
+      %{message: %{"result" => result}} =
+        rpc(port, token, network, "events/poll", params, %{"mcp-name" => "knowledge.change"})
+
+      result
+    end
+
+    test "MC33 a poll gives each event the time it happened, not the time of the read", ctx do
+      %{port: port, pedro: pedro, network: network} = ctx
+      past = past_event(ctx)
+
+      assert %{"events" => [event]} =
+               poll_with(port, pedro, network, %{"cursor" => past.cursor})
+
+      assert happened_between?(event, past), "#{event["timestamp"]} is not #{inspect(past)}"
+    end
+
+    test "MC33 a stream gives each event the time it happened", ctx do
+      %{port: port, pedro: pedro, network: network} = ctx
+      past = past_event(ctx)
+
+      stream =
+        open_stream(port, pedro, network, "knowledge.change", %{"area" => "projects"}, %{
+          "cursor" => past.cursor
+        })
+
+      {{"notifications/events/active", _}, stream} = next_notification(stream)
+      {{"notifications/events/event", event}, stream} = next_notification(stream)
+      assert happened_between?(event, past), "#{event["timestamp"]} is not #{inspect(past)}"
+      close_stream(stream)
+    end
+
+    test "MC33 a webhook gives each event the time it happened", ctx do
+      %{port: port, pedro: pedro, network: network} = ctx
+      past = past_event(ctx)
+
+      params = %{
+        "name" => "knowledge.change",
+        "arguments" => %{"area" => "projects"},
+        "cursor" => past.cursor,
+        "delivery" => %{
+          "mode" => "webhook",
+          "url" => start_receiver(self()),
+          "secret" => "whsec_" <> Base.encode64(:crypto.strong_rand_bytes(32))
+        }
+      }
+
+      assert %{message: %{"result" => %{"id" => _}}} =
+               rpc(port, pedro, network, "events/subscribe", params, %{
+                 "mcp-name" => "knowledge.change"
+               })
+
+      assert_receive {:post, _verification, _}, 3_000
+      assert_receive {:post, body, _}, 5_000
+      event = JSON.decode!(body)
+      assert happened_between?(event, past), "#{event["timestamp"]} is not #{inspect(past)}"
+    end
+
+    test "MC33 maxAgeMs leaves out an older event and says the answer is truncated", ctx do
+      %{port: port, marta: marta, pedro: pedro, network: network} = ctx
+      past = past_event(ctx)
+      Process.sleep(1_700)
+      recent = publish(port, marta, network, "A later minute.")
+
+      assert %{"events" => [%{"data" => %{"claim" => ^recent}}], "truncated" => true} =
+               poll_with(port, pedro, network, %{"cursor" => past.cursor, "maxAgeMs" => 1_500})
+
+      assert %{"events" => [_, _], "truncated" => false} =
+               poll_with(port, pedro, network, %{"cursor" => past.cursor})
+    end
+
+    test "MC34 says that more events wait, and following the cursor gives each one once", ctx do
+      %{port: port, marta: marta, pedro: pedro, network: network} = ctx
+
+      %{"result" => %{"cursor" => cursor}} =
+        poll(port, pedro, network, "knowledge.change", %{"area" => "projects"})
+
+      published = for n <- 1..55, do: publish(port, marta, network, "Minute number #{n}.")
+
+      assert %{"events" => first, "hasMore" => true} =
+               first_page = poll_with(port, pedro, network, %{"cursor" => cursor})
+
+      assert %{"events" => rest, "hasMore" => false} =
+               poll_with(port, pedro, network, %{"cursor" => first_page["cursor"]})
+
+      assert length(first) == 50
+      assert Enum.map(first ++ rest, & &1["data"]["claim"]) == published
+      assert (first ++ rest) |> Enum.uniq_by(& &1["eventId"]) |> length() == 55
+    end
+
+    # A subscription whose delivery was stopped, seen by a delivery that holds nothing of it: `read`
+    # is what the library would call with a lease that took no row.
+    defp delivery_without_row(ctx) do
+      %{port: port, pedro: pedro, network: network} = ctx
+
+      params = %{
+        "name" => "knowledge.change",
+        "arguments" => %{"area" => "projects"},
+        "delivery" => %{
+          "mode" => "webhook",
+          "url" => start_receiver(self()),
+          "secret" => "whsec_" <> Base.encode64(:crypto.strong_rand_bytes(32))
+        }
+      }
+
+      assert %{message: %{"result" => %{"id" => id, "cursor" => cursor}}} =
+               rpc(port, pedro, network, "events/subscribe", params, %{
+                 "mcp-name" => "knowledge.change"
+               })
+
+      [%{assigns: assigns}] =
+        Enum.filter(TejenteWeb.Mcp.WebhookStore.list(TejenteWeb.Mcp.Router), &(&1.id == id))
+
+      stop_webhook_deliveries()
+      lease = %{network: network, id: id, owner: Ecto.UUID.generate(), generation: 1}
+
+      session =
+        Phantom.Session.new(nil,
+          router: TejenteWeb.Mcp.Router,
+          assigns: Map.put(assigns, :lease, lease)
+        )
+
+      read = &TejenteWeb.Mcp.Events.knowledge_change(%{"area" => "projects"}, &1, session)
+      {read, cursor}
+    end
+
+    test "MC34 a delivery that does not hold its row reads nothing and keeps its cursor", ctx do
+      %{port: port, marta: marta, network: network} = ctx
+      {read, cursor} = delivery_without_row(ctx)
+      for n <- 1..51, do: publish(port, marta, network, "Minute number #{n}.")
+
+      assert {:ok, %{events: [], cursor: ^cursor, has_more: false}} = read.(cursor)
+    end
+
+    test "MC34 nor when its read stopped at the scan with nothing to show", ctx do
+      %{port: port, marta: marta, network: network} = ctx
+      {read, cursor} = delivery_without_row(ctx)
+
+      for n <- 1..501,
+          do: publish(port, marta, network, "Bid number #{n}.", %{"visibility" => "role:partner"})
+
+      assert {:ok, %{events: [], cursor: ^cursor, has_more: false}} = read.(cursor)
+    end
+
+    test "MC34 a webhook reads a backlog one page per read interval and posts each event once",
+         ctx do
+      %{port: port, marta: marta, pedro: pedro, network: network} = ctx
+
+      %{"result" => %{"cursor" => cursor}} =
+        poll(port, pedro, network, "knowledge.change", %{"area" => "projects"})
+
+      published = for n <- 1..55, do: publish(port, marta, network, "Minute number #{n}.")
+
+      params = %{
+        "name" => "knowledge.change",
+        "arguments" => %{"area" => "projects"},
+        "cursor" => cursor,
+        "delivery" => %{
+          "mode" => "webhook",
+          "url" => start_receiver(self()),
+          "secret" => "whsec_" <> Base.encode64(:crypto.strong_rand_bytes(32))
+        }
+      }
+
+      assert %{message: %{"result" => %{"id" => _}}} =
+               rpc(port, pedro, network, "events/subscribe", params, %{
+                 "mcp-name" => "knowledge.change"
+               })
+
+      assert_receive {:post, _verification, _}, 3_000
+
+      posts =
+        for _ <- 1..55 do
+          assert_receive {:post, body, _}, 5_000
+          {System.monotonic_time(:millisecond), JSON.decode!(body)}
+        end
+
+      {first_at, _} = hd(posts)
+      {next_page_at, _} = Enum.at(posts, 50)
+
+      # the second page waits for the next read (`events_poll_ms` is 200 in tests)
+      assert next_page_at - first_at >= 150
+
+      assert posts |> Enum.map(fn {_, e} -> e["data"]["claim"] end) |> Enum.sort() ==
+               Enum.sort(published)
+
+      refute_receive {:post, _, _}, 600
+    end
   end
 
   describe "webhook" do

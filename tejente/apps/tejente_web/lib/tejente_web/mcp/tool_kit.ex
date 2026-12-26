@@ -107,6 +107,15 @@ defmodule TejenteWeb.Mcp.ToolKit do
     end)
   end
 
+  # the events of a workflow subscription (ADR-125): objects whose values stay as written
+  defp value(:events, [%{} | _] = list, _dates) do
+    Enum.map(list, fn entry ->
+      Map.new(entry, fn {key, v} ->
+        {Map.get(@by_name, key) || throw({:unknown, key}), v}
+      end)
+    end)
+  end
+
   defp value(key, %{} = map, dates)
        when key in [
               :source,

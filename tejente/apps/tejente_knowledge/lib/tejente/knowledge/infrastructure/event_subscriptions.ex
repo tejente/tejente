@@ -12,10 +12,13 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
   `generation` grows each time somebody takes the row, and `lease_until` is in the time of the database.
   Writes are per network; a delivery writes with `save/2` and `delete/3`, which change nothing once the row
   is no longer its own.
+
+  `key_id` and `user_id` say which API key or OAuth connection subscribed or refreshed last (MC36, ADR-124):
+  ids only, none in rows older than that. Only `events/subscribe` writes them.
   """
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
-  @columns "network_id, id, name, arguments, url, secret, principal, member_id, cursor, refresh_before"
+  @columns "network_id, id, name, arguments, url, secret, principal, member_id, cursor, refresh_before, key_id, user_id"
 
   @type subscription :: %{
           network_id: String.t(),
@@ -27,26 +30,32 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
           principal: String.t(),
           member_id: String.t(),
           cursor: String.t() | nil,
-          refresh_before: DateTime.t() | nil
+          refresh_before: DateTime.t() | nil,
+          key_id: String.t() | nil,
+          user_id: String.t() | nil
         }
+
+  @typedoc "`{key_id, user_id}`, or `{nil, nil}` when no key is known."
+  @type key :: {String.t() | nil, String.t() | nil}
 
   @type lease :: %{owner: String.t(), generation: pos_integer()}
 
   @doc """
   What `events/subscribe` writes: the subscription, held by `owner` for `lease_ms`. On a row that is
-  already there (and has not expired) the saved cursor stays: nothing pending is skipped.
+  already there (and has not expired) the saved cursor stays: nothing pending is skipped. A subscription
+  without `key_id` and `user_id` is one of no known key.
   """
   @spec put(subscription(), String.t(), pos_integer()) :: :ok
   def put(s, owner, lease_ms) do
     Sql.run(
       """
       INSERT INTO knowledge.event_subscriptions AS s (#{@columns}, owner, generation, lease_until)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 1, #{lease("$12")})
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 1, #{lease("$14")})
       ON CONFLICT (network_id, id) DO UPDATE
       SET name = $3, arguments = $4, url = $5, secret = $6, principal = $7, member_id = $8,
           cursor = CASE WHEN s.refresh_before <= now() THEN $9 ELSE COALESCE(s.cursor, $9) END,
-          refresh_before = $10, owner = $11, generation = COALESCE(s.generation, 0) + 1,
-          lease_until = #{lease("$12")}
+          refresh_before = $10, key_id = $11, user_id = $12, owner = $13,
+          generation = COALESCE(s.generation, 0) + 1, lease_until = #{lease("$14")}
       """,
       [
         s.network_id,
@@ -59,12 +68,89 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
         s.member_id,
         s.cursor,
         s.refresh_before,
+        s[:key_id],
+        s[:user_id],
         owner,
         lease_ms
       ]
     )
 
     :ok
+  end
+
+  @doc """
+  The key of the subscription as it is stored now, and the `version` of the row it was read from, for
+  `delete_unchanged/4`; `nil` when there is no row.
+  """
+  @spec key(String.t(), String.t()) ::
+          %{key_id: String.t() | nil, user_id: String.t() | nil, version: String.t()} | nil
+  def key(network, id) do
+    Sql.rows(
+      """
+      SELECT key_id, user_id, xmin::text FROM knowledge.event_subscriptions
+      WHERE network_id = $1 AND id = $2
+      """,
+      [network, id]
+    )
+    |> case do
+      [[key_id, user_id, version]] -> %{key_id: key_id, user_id: user_id, version: version}
+      [] -> nil
+    end
+  end
+
+  @doc """
+  Writes the key a refresh came with, before the refresh is applied. Answers the one it replaces and the
+  `version` of the row as written, for `restore_key/4`; `nil` when the principal has no such row.
+  """
+  @spec rekey(String.t(), String.t(), String.t(), key()) :: {key(), String.t()} | nil
+  def rekey(network, id, principal, {key_id, user_id}) do
+    Sql.rows(
+      """
+      UPDATE knowledge.event_subscriptions AS s SET key_id = $4, user_id = $5
+      FROM (SELECT key_id, user_id FROM knowledge.event_subscriptions
+            WHERE network_id = $1 AND id = $2 AND principal = $3 FOR UPDATE) AS old
+      WHERE s.network_id = $1 AND s.id = $2 AND s.principal = $3
+      RETURNING old.key_id, old.user_id, s.xmin::text
+      """,
+      [network, id, principal, key_id, user_id]
+    )
+    |> case do
+      [[old_key, old_user, version]] -> {{old_key, old_user}, version}
+      [] -> nil
+    end
+  end
+
+  @doc """
+  Puts `previous` back after a refused refresh, only if nothing has written the row since `rekey/4` did: another
+  refresh with the same key may have been applied meanwhile, and its key stays.
+  """
+  @spec restore_key(String.t(), String.t(), String.t(), key()) :: :ok
+  def restore_key(network, id, version, {key_id, user_id}) do
+    Sql.run(
+      """
+      UPDATE knowledge.event_subscriptions SET key_id = $4, user_id = $5
+      WHERE network_id = $1 AND id = $2 AND xmin::text = $3
+      """,
+      [network, id, version, key_id, user_id]
+    )
+
+    :ok
+  end
+
+  @doc """
+  Removes the row only if `lease` still holds it and nothing has written it since `key/2` read `version`;
+  answers whether it did.
+  """
+  @spec delete_unchanged(String.t(), String.t(), lease(), String.t()) :: boolean()
+  def delete_unchanged(network, id, lease, version) do
+    Sql.rows(
+      """
+      DELETE FROM knowledge.event_subscriptions
+      WHERE network_id = $1 AND id = $2 AND owner = $3 AND generation = $4 AND xmin::text = $5
+      RETURNING id
+      """,
+      [network, id, lease.owner, lease.generation, version]
+    ) != []
   end
 
   @doc "What a delivery writes: nothing unless the row is still the one `lease` took."
@@ -285,7 +371,9 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
          principal,
          member,
          cursor,
-         refresh_before
+         refresh_before,
+         key_id,
+         user_id
        ]) do
     %{
       network_id: network,
@@ -297,7 +385,9 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
       principal: principal,
       member_id: member,
       cursor: cursor,
-      refresh_before: refresh_before
+      refresh_before: refresh_before,
+      key_id: key_id,
+      user_id: user_id
     }
   end
 

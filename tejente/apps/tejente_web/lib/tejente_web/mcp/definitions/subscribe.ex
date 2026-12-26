@@ -29,8 +29,12 @@ defmodule TejenteWeb.Mcp.Definitions.Subscribe do
         %{"requestId" => rid(), "target" => %{"area" => "general"}},
         %{"requestId" => rid(), "cancel" => "subscription_<id>"}
       ],
-      rules: ["Send target to follow or cancel to stop."],
-      see_also: ["list_subscriptions"]
+      rules: [
+        "Send target to follow or cancel to stop.",
+        "This one follows knowledge. To be told by e-mail what happens to a workflow and its cases, use " <>
+          "workflow subscribe."
+      ],
+      see_also: ["list_subscriptions", "workflow"]
     )
   end
 

@@ -19,6 +19,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       gaps: Tejente.Knowledge.Gaps.Infrastructure.EctoGapStore,
       disputes: Tejente.Knowledge.Disputes.Infrastructure.EctoDisputeStore,
       subscriptions: Tejente.Knowledge.Subscriptions.Infrastructure.EctoSubscriptionStore,
+      follows: Tejente.Knowledge.Follows.Infrastructure.EctoFollowStore,
       imports: Tejente.Knowledge.Ingest.Infrastructure.EctoImportJobStore,
       documents: Tejente.Knowledge.Documents.Infrastructure.EctoDocumentStore,
       fragments: Tejente.Knowledge.Documents.Infrastructure.EctoFragmentStore,

@@ -181,6 +181,8 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
       claim_id: nil
     })
 
+    block_told(ctx, tx, c, reason, :exit, %{to: exit})
+
     c =
       c
       |> Case.block(exit, reason, by, now)
@@ -197,6 +199,7 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
     to = Support.escalation(d, c.area, handoff)
     c = Case.block(c, to, reason, ctx.actor.id, Context.now(d))
     :ok = d.cases.save(tx, c)
+    block_told(ctx, tx, c, reason, :handoff)
     Map.put(standing(c, nil, nil), :escalate, %{to: to, reason: reason})
   end
 
@@ -205,7 +208,7 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
     owner = Context.must_area(d, c.area).owner
     c = Case.block(c, nil, reason, ctx.actor.id, Context.now(d))
     :ok = d.cases.save(tx, c)
-    event = Support.emit(ctx, tx, "CaseBlocked", c, %{phase: c.phase})
+    event = block_told(ctx, tx, c, reason, :none)
 
     Context.notify(
       ctx,
@@ -217,6 +220,17 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
 
     Map.put(standing(c, nil, nil), :escalate, %{to: owner, reason: reason})
   end
+
+  # WF37: every block of the current phase work is an event, before what the route does next
+  defp block_told(ctx, tx, c, reason, route, extra \\ %{}),
+    do:
+      Support.emit(
+        ctx,
+        tx,
+        "CaseBlocked",
+        c,
+        Map.merge(%{phase: c.phase, reason: reason, route: route}, extra)
+      )
 
   # The owner of the area is told with a handoff about the work whose closing could not go on (WF17).
   @impl true

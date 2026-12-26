@@ -6,26 +6,89 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
   """
   import TejenteWeb.Mcp.Definitions.{Entry, Fields}
 
+  alias Tejente.Knowledge.Follows.Domain.{Events, Template}
+  alias Tejente.Knowledge.History.Application.ListEvents
+
+  # what each type of the MCP event `knowledge.workflow` means; `help` fails on a type without its text
+  @changes %{
+    "WorkflowProposed" =>
+      "a version waits for the owner of the area; told only to who may see that version",
+    "WorkflowApproved" => "a version was approved and rules from now on",
+    "WorkflowRejected" => "a version was rejected; told only to who may see that version",
+    "WorkflowArchived" => "the owner put the workflow away",
+    "CaseStarted" => "a case started on its first phase",
+    "CaseAdvanced" => "a case went on to the phase given",
+    "CaseBlocked" =>
+      "the work of the phase was blocked; with a blockedExit, CaseAdvanced or CaseStalled follows, " <>
+        "otherwise the case stays on the phase",
+    "CaseStalled" => "the phase given has nobody to do it: no work was created for it",
+    "CaseResumed" => "a stuck case went back to work on the phase given",
+    "CaseFinished" => "a case ended after its last phase",
+    "CaseCancelled" => "a case was cancelled"
+  }
+
+  # when each event of a subscription happens; `help` fails on an event without its text
+  @moments %{
+    "case.started" => "a case starts; phase is its first one",
+    "case.advanced" => "a case goes on to a new phase; phase is the new one",
+    "case.finished" => "a case ends after its last phase",
+    "case.stalled" => "the next phase has nobody to do it; phase is that one",
+    "case.blocked" =>
+      "the work of the phase is blocked, with its reason, whatever the case does next",
+    "case.resumed" => "a stuck case goes back to work",
+    "case.cancelled" => "a case is cancelled, with the reason",
+    "work.created" => "a work of a case is created",
+    "work.assigned" => "somebody is assigned to a work of a case",
+    "work.state_changed" => "a work of a case goes to open, in_progress or blocked",
+    "work.closed" => "a work of a case is closed: done, rejected or obsolete",
+    "work.overdue" => "a work of a case passes its due date or its expected time",
+    "workflow.proposed" => "a version waits for the owner; told only to who may see that version",
+    "workflow.approved" => "a version is approved and rules from now on",
+    "workflow.rejected" => "a version is rejected; told only to who may see that version",
+    "workflow.archived" => "the owner puts the workflow away"
+  }
+
+  # what each field of an own title or body says; `help` fails on a field without its text
+  @fields %{
+    "workflow.name" => "the name of the workflow",
+    "case.name" => "the name of the case",
+    "case.id" => "the id of the case, case_…",
+    "phase" =>
+      "the phase it happens in; in case.advanced the new one, in case.stalled the one nobody can do",
+    "phase.previous" => "the phase the case comes from",
+    "work.title" => "the title of the work",
+    "work.state" => "the state of the work: open, in progress, blocked…",
+    "work.outcome" => "how the work was closed: done, rejected or obsolete",
+    "assignee" => "who has the work: names, or the role while nobody took it",
+    "actor" => "who did it",
+    "reason" => "the reason given",
+    "area" => "the id of the area",
+    "link" => "the link to the case, the only thing that becomes a link",
+    "date" => "when it happened, in UTC",
+    "summary" =>
+      "only case.finished: each phase with who closed it, the result, how long it took and the total"
+  }
+
   def schema do
     obj(
       %{
         action:
           enum(
             ~w(create get list update archive case-start case-get case-search status case-attach case-resume
-               case-cancel diagram case-diagram)
+               case-cancel diagram case-diagram subscribe subscriptions subscription unsubscribe)
           ),
         requestId: request_id(),
         id:
           Map.put(
             id(),
             :description,
-            "get, update, archive, diagram: the workflow, workflow_<id>."
+            "get, update, archive, diagram, subscribe: the workflow, workflow_<id>. subscription, unsubscribe: the subscription, wfsub_<id>."
           ),
         area:
           Map.put(
             id(),
             :description,
-            "create: the area of the workflow. get, case-start, diagram: instead of id. list, case-search, status: only this area."
+            "create: the area of the workflow. get, case-start, diagram, subscribe: instead of id. list, case-search, status: only this area."
           ),
         name:
           Map.put(text(200), :description, "create, update: the workflow. case-start: the case."),
@@ -50,6 +113,12 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         limit: int(1, 100, %{description: "Default 20."}),
         cursor: str(%{maxLength: 200}),
         archived: Map.put(bool(), :description, "list: true lists the archived ones instead."),
+        events:
+          list(follow_entry(), 40)
+          |> Map.put(
+            :description,
+            "subscribe, subscription: what to be told. The names are in help."
+          ),
         language:
           Map.put(
             enum(~w(en es)),
@@ -82,7 +151,10 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       "was closed rejected or obsolete, goes back to work on a new visit of the phase; only who decides in the " <>
       "area) and case-cancel (requestId, id, reason). diagram (id or area, language) draws the " <>
       "approved version and case-diagram (id, language) a case as it stands: a PNG with a url that draws " <>
-      "it again for 5 minutes, without any key, so send it only to whoever may see it. The phases are " <>
+      "it again for 5 minutes, without any key, so send it only to whoever may see it. subscribe " <>
+      "(requestId, area or id, events; each may carry its own title and body) tells your person by e-mail what happens to a workflow and its " <>
+      "cases; subscriptions, subscription (id; with requestId and events, replaces the list) and " <>
+      "unsubscribe (requestId, id) manage it. The names of the events are in help. The phases are " <>
       "instructions for agents: " <>
       "weigh them with your person, and never put secrets in them."
   end
@@ -239,31 +311,143 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           ~w(action id),
           ~w(language),
           %{"action" => "case-diagram", "id" => "case_<id>"}
+        ),
+        act(
+          "subscribe",
+          "Your person is told by e-mail what happens to a workflow (area or id): the events listed, each optionally only in some phases and with its own title and body. Again adds events and replaces those repeated.",
+          ~w(action requestId events),
+          ~w(area id),
+          %{
+            "action" => "subscribe",
+            "requestId" => rid(),
+            "area" => "sales",
+            "events" => [
+              %{
+                "event" => "case.blocked",
+                "title" => "URGENT: {{case.name}} blocked at {{phase}}",
+                "body" => "{{reason}}\nBy {{actor}}, {{date}}\n{{link}}"
+              },
+              %{"event" => "case.advanced", "phases" => ["Review"]},
+              %{"event" => "case.finished"}
+            ]
+          }
+        ),
+        act(
+          "subscriptions",
+          "The workflow subscriptions of your person.",
+          ["action"],
+          [],
+          %{"action" => "subscriptions"}
+        ),
+        act(
+          "subscription",
+          "One of them: its events, with gonePhases for those a later version no longer has. With requestId and events it replaces the whole list.",
+          ~w(action id),
+          ~w(requestId events),
+          %{"action" => "subscription", "id" => "wfsub_<id>"}
+        ),
+        act(
+          "unsubscribe",
+          "End a subscription; what waited to be sent is forgotten.",
+          ~w(action requestId id),
+          [],
+          %{"action" => "unsubscribe", "requestId" => rid(), "id" => "wfsub_<id>"}
         )
       ],
-      rules: [
-        "One workflow per area: two ways of working are two subareas.",
-        "The first phase is where a case starts; every phase is reached from it.",
-        "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
-        "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
-        "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
-        "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
-        "Only one version waits at a time.",
-        "A workflow of an area you do not see does not exist for you.",
-        "A case follows the version it was born with. Close each phase with work close (branch yes or no where it asks); rejected or obsolete leaves the case on that phase.",
-        "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
-        "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
-        "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
-        "If the next responsible cannot see the area, the case is stalled and the owner of the area is told.",
-        "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, the case can only be cancelled.",
-        "case-start, case-attach, case-resume and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
-      ],
+      rules:
+        [
+          "One workflow per area: two ways of working are two subareas.",
+          "The first phase is where a case starts; every phase is reached from it.",
+          "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
+          "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
+          "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
+          "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
+          "Only one version waits at a time.",
+          "A workflow of an area you do not see does not exist for you.",
+          "A case follows the version it was born with. Close each phase with work close (branch yes or no where it asks); rejected or obsolete leaves the case on that phase.",
+          "A phase with requiresApproval closes only with a key that holds knowledge.claim.decide.",
+          "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
+          "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
+          "If the next responsible cannot see the area, the case is stalled and the owner of the area is told.",
+          "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, the case can only be cancelled.",
+          "case-start, case-attach, case-resume and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
+        ] ++ follow_rules() ++ event_rules(),
       errors: [
         {"Approving with workflow", "The owner uses decide with ids [\"wfv_<id>\"]."},
         {"Sending one phase to update", "phases is the whole list."}
       ],
       see_also: ["decide", "work", "pending"]
     )
+  end
+
+  defp follow_rules do
+    [
+      "subscribe is for people, by e-mail. It is not the subscribe tool (that one follows knowledge: " <>
+        "claims, areas, questions; this one follows cases) nor the MCP event knowledge.workflow (for agents).",
+      "A subscription is always your person's own, one per workflow, with no end date: it ends when they " <>
+        "leave the network or no longer see the area, or when the workflow is archived and none of its " <>
+        "cases is open. It needs knowledge.workflow.read, knowledge.work.read and knowledge.claim.subscribe.",
+      "The mail says the names of the workflow and the case, the phase, who has it, who did it and the " <>
+        "reason, with a link; never descriptions of works. mail: false says that nothing will be sent.",
+      "title (up to 200 characters) and body (up to 4000) make the mail of that event your own: plain " <>
+        "text with fields in double braces, such as {{case.name}}, replaced once. Each event takes only " <>
+        "its own fields, listed below; one with nothing to say when sending is left blank. A filter: " <>
+        ~s({"event": "case.advanced", "phases": ["Review"]}.),
+      "An event with its own title or body goes in its own mail; the rest are grouped. At most 30 mails " <>
+        "per person, network and hour: above that, what waits comes grouped in one default mail that says so.",
+      "The mail of case.finished carries the summary of the case, as your person sees it then.",
+      "To stop them: every mail has a link per subscription, whose page asks to confirm (no sign-in " <>
+        "needed), or use unsubscribe.",
+      "phases takes names of the approved version. The events:"
+    ] ++
+      for(
+        %{name: name, phases?: phases?, fields: fields} <- Events.all(),
+        do:
+          "#{name} (#{if phases?, do: "takes phases", else: "no phases"}): " <>
+            "#{Map.fetch!(@moments, name)}. Fields: #{Enum.map_join(fields, ", ", &braces/1)}"
+      ) ++
+      for(field <- Template.fields(), do: "#{braces(field)}: #{Map.fetch!(@fields, field)}.")
+  end
+
+  defp braces(field), do: "{{#{field}}}"
+
+  defp follow_entry do
+    obj(
+      %{
+        event: str(%{maxLength: 40}),
+        phases: list(text(100), 30),
+        title:
+          Map.put(
+            str(%{maxLength: 200}),
+            :description,
+            "Own subject of the mail of this event, with {{fields}}. help lists them."
+          ),
+        body:
+          Map.put(
+            str(%{maxLength: 4000}),
+            :description,
+            "Own text of the mail of this event, plain text with {{fields}}."
+          )
+      },
+      ["event"]
+    )
+  end
+
+  defp event_rules do
+    [
+      "To be told instead of asking again, follow the MCP event knowledge.workflow (events/subscribe with a " <>
+        "callback, events/stream or events/poll) with exactly one of area (its workflow and every case) or " <>
+        "case (that case only). It needs knowledge.workflow.read and knowledge.work.read, and the area must " <>
+        "be one you see. Each event has type, area, workflow, case, phase (the name of the phase) and " <>
+        "summary, without what does not apply: never the name of a case, a reason or another text; read " <>
+        "them with case-get.",
+      "A phase work closed rejected or obsolete leaves its case on the phase and sends no event here; " <>
+        "knowledge.work tells of the works."
+    ] ++
+      for(
+        type <- ListEvents.workflow_types(),
+        do: "#{type}: #{Map.fetch!(@changes, type)}."
+      )
   end
 
   defp workflow_phase do

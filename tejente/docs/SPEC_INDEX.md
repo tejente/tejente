@@ -38,7 +38,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Networks context |  | 031, 032 |  |
 | Tenancy | TN1–13 | 119 | knowledge, networks, networks_contracts, web |
 | Identity and access | ID1–4 | 024, 032, 047 | knowledge, networks |
-| MCP server | MC1–31 | 024, 030, 049, 053, 071, 093, 096, 112 | accounts, knowledge, networks, web |
+| MCP server | MC1–37 | 024, 030, 049, 053, 071, 093, 096, 112, 123, 124 | accounts, knowledge, networks, web |
 | External adapters | AD1–13 | 026, 027, 057, 102, 105, 108 | knowledge, web |
 | Event bus | R5–6, BUS1–3 |  | event_bus |
 | Web | R7–8, R10–11 |  | web |
@@ -99,6 +99,8 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Workflow cases | WF12–24 | 081 | knowledge, web |
 | Workflow timing, blocked routes and the case panel | WF25–32 | 082 | knowledge, web |
 | Resuming a stuck case | WF33–36 | 087 | knowledge, web |
+| Following workflows and cases | WF37–38 | 082 | knowledge, web |
+| Following a workflow by e-mail | WF39–54 | 125 | knowledge, web |
 | Lists up to 100 per page | PG1–6 | 089 | knowledge, networks, web |
 | Server-rendered diagrams | DG1–17 | 090 | knowledge, web |
 | Contract suite coverage | CT1–6 | 095 | knowledge |

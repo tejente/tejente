@@ -304,19 +304,23 @@ defmodule TejenteWeb.Test.McpHelpers do
     }
   end
 
-  @doc "GET (the 2026 revision has no GET stream)."
-  def get_raw(port, token, network) do
-    hs = [
-      {~c"authorization", String.to_charlist("Bearer " <> token)},
-      {~c"accept", ~c"text/event-stream"}
-    ]
+  @doc """
+  GET on the endpoint (the 2026 revision has no GET stream), `nil` = no key, with extra `headers`.
+  An answer that does not end (an open stream) is `{:error, :timeout}` after a few seconds.
+  """
+  def get_raw(port, token, network, headers \\ %{}) do
+    base = %{"accept" => "text/event-stream"}
+    base = if token, do: Map.put(base, "authorization", "Bearer " <> token), else: base
 
-    {:ok, {{_, status, _}, _h, _b}} =
-      :httpc.request(:get, {~c"http://127.0.0.1:#{port}/n/#{network}/mcp", hs}, [],
-        body_format: :binary
-      )
+    hs =
+      for {k, v} <- Map.merge(base, headers), do: {String.to_charlist(k), String.to_charlist(v)}
 
-    status
+    url = ~c"http://127.0.0.1:#{port}/n/#{network}/mcp"
+
+    case :httpc.request(:get, {url, hs}, [timeout: 5_000], body_format: :binary) do
+      {:ok, {{_, status, _}, _headers, _body}} -> status
+      {:error, reason} -> {:error, reason}
+    end
   end
 
   defp decode("event:" <> _ = sse) do
@@ -336,9 +340,9 @@ defmodule TejenteWeb.Test.McpHelpers do
 
   @doc """
   Opens `events/stream` for `name` and returns a handle; `next_notification/2` reads what arrives
-  as `{method, params}`. `close_stream/1` ends it.
+  as `{method, params}`. `close_stream/1` ends it. `extra` adds request params, such as `cursor`.
   """
-  def open_stream(port, token, network, name, args) do
+  def open_stream(port, token, network, name, args, extra \\ %{}) do
     meta = %{
       "io.modelcontextprotocol/protocolVersion" => "2026-07-28",
       "io.modelcontextprotocol/clientCapabilities" => %{
@@ -351,7 +355,13 @@ defmodule TejenteWeb.Test.McpHelpers do
         jsonrpc: "2.0",
         id: 1,
         method: "events/stream",
-        params: %{"name" => name, "arguments" => args, "heartbeatMs" => 60_000, "_meta" => meta}
+        params:
+          Map.merge(extra, %{
+            "name" => name,
+            "arguments" => args,
+            "heartbeatMs" => 60_000,
+            "_meta" => meta
+          })
       })
 
     headers = [

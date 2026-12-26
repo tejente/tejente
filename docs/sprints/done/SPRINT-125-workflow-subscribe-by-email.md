@@ -1,8 +1,8 @@
 ---
 id: SPRINT-125
-title: "A person follows a workflow by e-mail"
+title: A person follows a workflow by e-mail
 slug: workflow-subscribe-by-email
-status: queue
+status: done
 priority: 87
 created_at: 2026-12-25
 depends_on: [SPRINT-124]
@@ -84,23 +84,23 @@ Asked for by Ricardo on 2026-12-23 and 2026-12-25. Second of three sprints: here
 
 ## Criterios de aceptación
 
-- [ ] With `case.advanced` filtered to `implementacion`, starting a case and moving it to `planificacion` sends nothing; moving it to `implementacion` sends one mail — test.
-- [ ] Two quick advances before a run give one mail with both, each with its own phase — test.
-- [ ] A block arrives with its reason, also when the phase has an exit — test.
-- [ ] An event that was not asked for sends nothing — test.
-- [ ] Without access to the area, `subscribe` answers as if the workflow did not exist; losing it between the event and the run sends nothing and ends the subscription — tests.
-- [ ] Leaving the network and deleting it remove subscriptions and queue — tests.
-- [ ] A mail that fails is sent on the next run, without repeating the ones that went out nor touching the notices; after 48 hours it is dropped — tests.
-- [ ] A rolled back transaction leaves nothing in the queue, and the same event twice gives one row — tests.
-- [ ] With no mail configured, `subscribe` works and says that nothing will be sent — test.
-- [ ] A phase that does not exist, an unknown event and `phases` in a `workflow.*` event are refused naming them — tests.
-- [ ] Nobody sees, changes or ends the subscription of another person — test.
-- [ ] Neither the address nor the text of a mail reaches the log — test.
-- [ ] The migration only adds tables — `MIX_ENV=test mix ddd.check_migrations`.
-- [ ] The no-leak test covers the four actions — `mcp/no_leak_test.exs`.
-- [ ] `help` lists every event the code accepts, with when it happens and whether it takes `phases`; adding one without its text fails — `help_test.exs`.
-- [ ] The help of `subscribe` points to `workflow` — test.
-- [ ] The core of the network skill has the line and a new core number, and the house rules of a network stay — tests of the network skill.
+- [x] With `case.advanced` filtered to `implementacion`, starting a case and moving it to `planificacion` sends nothing; moving it to `implementacion` sends one mail — test. Evidence: `follows_test.exs` WF42 case.advanced filtered to a phase sends one mail, on reaching it.
+- [x] Two quick advances before a run give one mail with both, each with its own phase — test. Evidence: `follows_test.exs` WF44 two quick advances before a run give one mail with both.
+- [x] A block arrives with its reason, also when the phase has an exit — test. Evidence: `follows_test.exs` WF43 a block arrives with its reason, also when the phase has an exit.
+- [x] An event that was not asked for sends nothing — test. Evidence: `follows_test.exs` WF42 an event that was not asked for sends nothing.
+- [x] Without access to the area, `subscribe` answers as if the workflow did not exist; losing it between the event and the run sends nothing and ends the subscription — tests. Evidence: `follows_test.exs` WF40 (without access; losing it between the event and the run).
+- [x] Leaving the network and deleting it remove subscriptions and queue — tests. Evidence: `follows_test.exs` WF46 leaving the network; `postgres/delete_network_test.exs` with a follow and a queued mail.
+- [x] A mail that fails is sent on the next run, without repeating the ones that went out nor touching the notices; after 48 hours it is dropped — tests. Evidence: `follows_test.exs` WF45 (next run, no repeats, notices unchanged; dropped after 48 hours).
+- [x] A rolled back transaction leaves nothing in the queue, and the same event twice gives one row — tests. Evidence: `follows_test.exs` WF41 rolled back transaction; `FollowStoreContract` WF41 one row by follow and event (memory and Postgres).
+- [x] With no mail configured, `subscribe` works and says that nothing will be sent — test. Evidence: `follows_test.exs` and `mcp/workflow_follow_tools_test.exs` WF47.
+- [x] A phase that does not exist, an unknown event and `phases` in a `workflow.*` event are refused naming them — tests. Evidence: `follows_test.exs` and `mcp/workflow_follow_tools_test.exs` WF39.
+- [x] Nobody sees, changes or ends the subscription of another person — test. Evidence: `follows_test.exs` WF40 and `mcp/workflow_follow_tools_test.exs` WF39.
+- [x] Neither the address nor the text of a mail reaches the log — test. Evidence: `mcp/workflow_follow_tools_test.exs` WF48 (refused post, raising post, sent).
+- [x] The migration only adds tables — `MIX_ENV=test mix ddd.check_migrations`. Evidence: `ddd.check_migrations: lint, lock, shape, drift, events - no issues`; on a database of its own the migration applied, rolled back and applied again.
+- [x] The no-leak test covers the four actions — `mcp/no_leak_test.exs`. Evidence: `mcp/no_leak_test.exs` with the four actions in `no_leak_world.ex`.
+- [x] `help` lists every event the code accepts, with when it happens and whether it takes `phases`; adding one without its text fails — `help_test.exs`. Evidence: `mcp/help_test.exs` WF48; with an event `case.extra` added without text, 9 tests of `help_test.exs` failed (KeyError).
+- [x] The help of `subscribe` points to `workflow` — test. Evidence: `mcp/help_test.exs` WF48 the help of subscribe points to workflow.
+- [x] The core of the network skill has the line and a new core number, and the house rules of a network stay — tests of the network skill. Evidence: `network_skill_test.exs` WF48 (core 4, not important, house rules kept) and the pinned fixture.
 
 ## Verificación
 
@@ -126,13 +126,46 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
+- Start: 2026-12-26T02:04:18+01:00
+- Branch: feat/sprint-122-to-126 (chain branch, local)
+- Worktree: tejente-SPRINT-122-126
+- Executor agent: sprint-executor
+- PR: none (local chain)
+- CI: pending; nothing was pushed
 - Review:
 - Merge (commit):
 - End:
 - Notes / blockers:
+
+### Execution (executor)
+
+- Commits: `feat(knowledge): queue workflow changes for who subscribes to them`, `feat(skills): offer workflow subscribe in the core of the network skill`, `feat(mcp): follow a workflow by e-mail with the workflow tool`, `docs: record the workflow subscriptions by e-mail`.
+- Checks (from `tejente/`, 2026-12-26, `TEJENTE_TEST_S3=off`, Postgres of the chain on 5436): `mix format --check-formatted`, `mix compile --warnings-as-errors`, `mix credo --strict` (no issues), `mix gettext.check`, `scripts/verify_boundaries.sh`, `MIX_ENV=test mix ddd.check_migrations` all passed.
+- `mix test --stale`, first run after the code: shared 23, networks_contracts 1, accounts_contracts 1, event_bus 36 (2 excluded), accounts 249, knowledge_contracts 1, knowledge 2545 (126 excluded), networks 285, web 2284 (13 excluded); no failures.
+- `mix test --stale` again at the end (after touching `follows/domain/events.ex` for the help mutation): knowledge 2169 passed (126 excluded), web 2125 passed (13 excluded), the other apps no stale tests.
+- Not run: `scripts/verify.sh` as a whole (no S3 server here, so the `:s3` tests did not run), `:timing` and `outbox_e2e` tests, CI.
+- Red tests seen: the web tests (tools, mail, help, no-leak, network skill) failed before their code. The core tests were written before the code but first run after it; their red evidence is by mutation: no queue (15 failed), no check of the version's visibility (1), no access check when sending (1), no isolation of the queue write (1).
+- No mail went to a real server or address: tests use the fake post of the instance mail and the in-memory double.
+- For the review: what the mail says is an exception to ADR-026 (ADR-125).
+
+#### Settled while implementing (crux-engine, 2026-12-26)
+
+- **A workflow the person no longer sees while they keep its area** (never approved, and they stop approving): nothing of it is sent, listed or named, and the subscription is not ended; its owner can still `unsubscribe` by id.
+  - Evidence: the list of endings in the sprint (leaving the network, losing sight of the area, network deleted, archived with no open case) does not have this one, and the workflow may be approved later.
+  - Confidence: medium.
+  - It would change if Ricardo wants it ended.
+
+### Fix round 1 (executor, 2026-12-26)
+
+- Blocker (WF5, WF38) fixed: sending also asks `Workflows.seen`, `subscriptions` and `subscription` too.
+- Small fixes: the open cases are read before what waits when ending an archived one; the mail of a reopened work shows who has it afterwards; the log of a lost mail names the event type, event id and network id; control characters and line separators become a space in the values of the mail; the in-memory `isolated` undoes its writes; tests for a `work.*` event filtered by phase and for the fresh configuration when sending.
+- Cost on the write path: with no subscription in the area, three statements by event (`SAVEPOINT`, read, `RELEASE`), not one. The savepoint cannot be opened only when there are subscriptions, as the read that says so needs it: a failed statement would end the transaction of the case. Text and ADR-125 corrected.
+- Red seen before the code: the three WF5 tests, the finishing case, the reopened work, the log ids and the undo of `isolated` (core), and the forged line (web). The `work.*` filter and the fresh configuration covered what already worked, so they were seen red by mutation: work events with no phase (2 failed), `current/1` returning the old scope (the new web test failed). Sending without `Workflows.seen` fails the same web test.
+- Checks after the fix: `format`, `compile --warnings-as-errors`, `credo --strict`, `gettext.check`, `verify_boundaries.sh`, `ddd.check_migrations` passed; `mix test --stale`: knowledge 2176 passed (126 excluded), web 2127 passed (13 excluded), the other apps no stale tests.
+
+#### Review
+
+- One blocker (the name and the archive reason of a never approved workflow reached a person who could no longer see it), fixed in round 1 and checked by the same reviewer on Postgres, with mutations: no blockers left.
+- Three small suggestions of the second review go into SPRINT-126, which changes the same files: bidirectional overrides in the subject, the order of the two reads of `deliver`, and one visibility check per subscription instead of one per item.
+- Closed on the local branch `feat/sprint-122-to-126`, with no pull request yet: the S3 tests and the complete suites are pending on CI.
+- End: 2026-12-26T03:04:31+01:00

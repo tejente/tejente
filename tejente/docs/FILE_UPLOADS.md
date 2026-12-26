@@ -250,6 +250,8 @@ each subscription; `events/subscribe` and `events/unsubscribe` may go to any of 
 | It loses the database | it stops posting new events at once and drops its deliveries 25 s after its last renewal |
 | Unsubscribe or new secret on another server | no new event is posted by the old one; retries of events it had read may go on for 10 s (25 s without the database) |
 | Refresh on another server | the subscription moves there: posts in flight are repeated, the count towards suspension starts again, and a second move within 5 minutes loses the grace of the old secret |
+| The key or OAuth connection that subscribed or refreshed last is revoked, expires or loses the permission (a connection expires with its last token) | one signed `terminated`; the subscription is removed (MC36, ADR-124). A subscription made before this keeps going until it is refreshed |
+| OAuth is turned off for the network | nothing new from the webhooks of its connections until it is on again; nothing is ended |
 | Member removed or network suspended, later back | it resumes by itself from the saved position, with the events of that time, filtered by the permissions of now |
 
 A repeated event has the same `eventId`. The server that starts first takes all the free subscriptions.

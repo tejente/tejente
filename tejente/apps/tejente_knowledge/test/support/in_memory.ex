@@ -32,6 +32,8 @@ defmodule Tejente.Knowledge.Test.InMemory do
       ai_usage: M.AiUsage,
       outbox: M.Outbox,
       subscriptions: M.SubscriptionStore,
+      follows: M.FollowStore,
+      follow_mailer: M.FollowMailer,
       llm: M.ScriptedLlm,
       judge: M.ScriptedJudge,
       questions: M.QuestionCache,

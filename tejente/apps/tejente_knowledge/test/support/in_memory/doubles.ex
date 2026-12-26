@@ -932,3 +932,45 @@ defmodule Tejente.Knowledge.Test.InMemory.StorageLedger do
     :ok
   end
 end
+
+defmodule Tejente.Knowledge.Test.InMemory.FollowMailer do
+  @moduledoc "Records the mails of the workflow subscriptions; `fail/2`, `status/3` and `on_send/2` steer it."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.FollowMailer
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  def sent(env), do: Env.get(env, & &1.follow_mail.sent)
+  def fail(env, recipients), do: put(env, :failing, recipients)
+  # every mail that carries an item for which `fun` is true is refused
+  def fail_items(env, fun), do: put(env, :failing_item, fun)
+  def status(env, who, status), do: Env.update(env, &put_in(&1.follow_mail.status[who], status))
+  def on_send(env, fun), do: put(env, :on_send, fun)
+
+  defp put(env, key, value), do: Env.update(env, &put_in(&1.follow_mail[key], value))
+
+  @impl true
+  def current(scope), do: {:ok, scope}
+
+  @impl true
+  def status(%{handle: env}, who),
+    do: Env.get(env, &Map.get(&1.follow_mail.status, who, :ok))
+
+  @impl true
+  def deliver(%{handle: env, network_id: network}, recipient, items, %{over_limit: over?}) do
+    mail = Env.get(env, & &1.follow_mail)
+    if mail.on_send, do: mail.on_send.()
+
+    cond do
+      # as the web adapter: with no mail configured, or no address, nothing is tried
+      Map.get(mail.status, recipient, :ok) != :ok ->
+        :unavailable
+
+      recipient in mail.failing or
+          (mail.failing_item && Enum.any?(items, mail.failing_item)) ->
+        {:error, :mail_failed}
+
+      true ->
+        sent = %{network: network, recipient: recipient, items: items, over_limit: over?}
+        Env.update(env, &update_in(&1.follow_mail.sent, fn all -> all ++ [sent] end))
+    end
+  end
+end

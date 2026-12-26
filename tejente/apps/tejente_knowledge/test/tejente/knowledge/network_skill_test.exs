@@ -248,6 +248,19 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
     assert package.text =~ "same phase names in every workflow"
   end
 
+  test "WF48 the new core offers workflow subscribe and keeps the house rules" do
+    w = world()
+    rules = "- Ask first."
+    seed(w, 3, rules, "1.1.0")
+
+    assert {:ok, %{published: true, version: "1.2.0"}} = ensure(w)
+    %{package: package} = offered(w)
+    assert package.core == 4
+    refute NetworkSkill.important?(4)
+    assert package.house_rules == rules
+    assert package.text =~ "offer `workflow subscribe`"
+  end
+
   test "CU10 the skill says to use the upload link for anything that is not small text" do
     text =
       NetworkSkill.render(%{

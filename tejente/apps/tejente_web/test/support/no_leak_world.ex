@@ -153,6 +153,23 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     if description, do: Map.put(base, "description", description), else: base
   end
 
+  def as(w, who, "events/poll" = method, args) do
+    %{message: message} =
+      rpc(w.port, Map.fetch!(w.tokens, who), w.network, method, args, %{
+        "mcp-name" => args["name"]
+      })
+
+    case message do
+      # a cursor is a position in the store of the whole network, so it differs between two worlds
+      %{"result" => %{"events" => events} = result} ->
+        events = Enum.map(events, &Map.delete(&1, "cursor"))
+        %{error?: false, body: %{result | "events" => events} |> Map.delete("cursor")}
+
+      %{"error" => error} ->
+        %{error?: true, body: error}
+    end
+  end
+
   def as(w, who, tool, args),
     do: call(w.port, Map.fetch!(w.tokens, who), w.network, tool, args)
 
@@ -330,6 +347,15 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       "action" => "approve"
     })
 
+    # ADR-125: `boss` follows it; `asker` must never see that subscription
+    follow =
+      boss.("workflow", %{
+        "action" => "subscribe",
+        "requestId" => rid(),
+        "id" => workflow["workflowId"],
+        "events" => [%{"event" => "case.started"}]
+      })
+
     a_case =
       boss.("workflow", %{
         "action" => "case-start",
@@ -386,6 +412,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> put(zone, "handoff", handoff["handoffId"])
     |> put(zone, "sub", subscription["subscriptionId"])
     |> put(zone, "workflow", workflow["workflowId"])
+    |> put(zone, "follow", follow["subscriptionId"])
     |> put(zone, "wfv", workflow["versionId"])
     |> put(zone, "case", a_case["caseId"])
     |> put(zone, "casework", a_case["workId"])
@@ -410,6 +437,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "wfv" => "wfv",
     "case" => "case",
     "casework" => "work",
+    "follow" => "wfsub",
     "secret" => "secretreq"
   }
 
@@ -503,7 +531,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"pending case", "pending", %{"types" => ["case"]}},
       {"list_areas diagram", "list_areas", %{"action" => "diagram", "depth" => 10}},
       {"pending diagram", "pending", %{"action" => "diagram"}},
-      {"secret list", "secret", %{"action" => "list"}}
+      {"secret list", "secret", %{"action" => "list"}},
+      follow("events workflow publica", %{"area" => "publica"}),
+      follow("events workflow case publica", %{"case" => r["pub_case"]})
     ]
 
     per_zone =
@@ -511,6 +541,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     fixed ++ per_zone
   end
+
+  # the MCP event `knowledge.workflow` (MC37), read from the start of the network
+  defp follow(label, args),
+    do:
+      {label, "events/poll",
+       %{"name" => "knowledge.workflow", "arguments" => args, "cursor" => "0"}}
 
   defp zone_reads(r, zone) do
     %{area: area, word: word} = @zones[zone]
@@ -545,6 +581,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"entity types #{area}", "entity", %{"action" => "types", "op" => "list", "area" => area}},
       {"pointer get #{area}", "pointer", %{"action" => "get", "id" => id.("pointer")}},
       {"pointer search #{area}", "pointer", %{"action" => "search", "areas" => [area]}},
+      follow("events workflow #{area}", %{"area" => area}),
+      follow("events workflow case #{area}", %{"case" => id.("case")}),
       {"workflow get #{area}", "workflow", %{"action" => "get", "id" => id.("workflow")}},
       {"workflow get area #{area}", "workflow", %{"action" => "get", "area" => area}},
       {"workflow list #{area}", "workflow", %{"action" => "list", "area" => area}},
@@ -557,6 +595,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow case-search of #{area}", "workflow",
        %{"action" => "case-search", "id" => id.("workflow")}},
       {"workflow status #{area}", "workflow", %{"action" => "status", "area" => area}},
+      {"workflow subscriptions #{area}", "workflow", %{"action" => "subscriptions"}},
+      {"workflow subscription #{area}", "workflow",
+       %{"action" => "subscription", "id" => id.("follow")}},
       {"work get phase #{area}", "work", %{"action" => "get", "id" => id.("casework")}},
       {"skill list #{area}", "skill", %{"action" => "list", "area" => area}},
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
@@ -831,6 +872,28 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"decide workflow #{area}", "decide", w.(%{"ids" => [id.("wfv")], "action" => "approve"})},
       {"history workflow #{area}", "history", %{"id" => id.("workflow")}},
       {"history case #{area}", "history", %{"id" => id.("case")}},
+      {"workflow subscribe in #{area}", "workflow",
+       w.(%{
+         "action" => "subscribe",
+         "area" => area,
+         "events" => [%{"event" => "case.started"}]
+       })},
+      {"workflow subscribe of #{area}", "workflow",
+       w.(%{
+         "action" => "subscribe",
+         "id" => id.("workflow"),
+         "events" => [%{"event" => "case.advanced", "phases" => ["nope"]}]
+       })},
+      {"workflow subscription replace #{area}", "workflow",
+       w.(%{
+         "action" => "subscription",
+         "id" => id.("follow"),
+         "events" => [
+           %{"event" => "case.started", "title" => "{{case.name}}", "body" => "{{link}}"}
+         ]
+       })},
+      {"workflow unsubscribe #{area}", "workflow",
+       w.(%{"action" => "unsubscribe", "id" => id.("follow")})},
       {"workflow case-start in #{area}", "workflow",
        w.(%{"action" => "case-start", "area" => area, "name" => "n"})},
       {"workflow case-start of #{area}", "workflow",

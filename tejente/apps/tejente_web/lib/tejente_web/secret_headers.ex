@@ -1,6 +1,7 @@
 defmodule TejenteWeb.SecretHeaders do
   @moduledoc """
-  The headers of the public pickup of a one-time secret (OS15, ADR-103): nothing kept in a cache, no
+  The headers of the public pages: the pickup of a one-time secret (OS15, ADR-103), the paste page and the one
+  that stops workflow mails (ADR-125): nothing kept in a cache, no
   referrer, not indexed, not framed, and no script, style or request that is not this server's.
   """
   @behaviour Plug

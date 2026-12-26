@@ -362,3 +362,240 @@ msgstr "La red «%{network}» se borrará el %{day}, con todo su conocimiento y 
 #, elixir-autogen, elixir-format
 msgid "“%{network}” will be deleted on %{day}"
 msgstr "«%{network}» se borrará el %{day}"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} change in the workflows of %{network}"
+msgid_plural "%{count} changes in the workflows of %{network}"
+msgstr[0] "%{count} cambio en los workflows de %{network}"
+msgstr[1] "%{count} cambios en los workflows de %{network}"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "By"
+msgstr "Lo hizo"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Case"
+msgstr "Caso"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Case advanced"
+msgstr "El caso ha avanzado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Case blocked"
+msgstr "Caso bloqueado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Case cancelled"
+msgstr "Caso cancelado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Case finished"
+msgstr "Caso terminado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Case resumed"
+msgstr "Caso reanudado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Case stalled: nobody can do its next phase"
+msgstr "Caso parado: nadie puede hacer su siguiente fase"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Case started"
+msgstr "Caso iniciado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Date"
+msgstr "Fecha"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Goes to"
+msgstr "Va a"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Outcome"
+msgstr "Resultado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Phase"
+msgstr "Fase"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Previous phase"
+msgstr "Fase anterior"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Reason"
+msgstr "Motivo"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "State"
+msgstr "Estado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente"
+msgstr "Tejente"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Who has it"
+msgstr "Quién lo tiene"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Work"
+msgstr "Tarea"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Work assigned"
+msgstr "Tarea asignada"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Work changed state"
+msgstr "La tarea ha cambiado de estado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Work closed"
+msgstr "Tarea cerrada"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Work created"
+msgstr "Tarea creada"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Work overdue"
+msgstr "Tarea fuera de plazo"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Workflow"
+msgstr "Flujo"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Workflow archived"
+msgstr "Workflow archivado"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Workflow version approved"
+msgstr "Versión de workflow aprobada"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Workflow version proposed"
+msgstr "Versión de workflow propuesta"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Workflow version rejected"
+msgstr "Versión de workflow rechazada"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "blocked"
+msgstr "bloqueada"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "done"
+msgstr "hecha"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "in progress"
+msgstr "en curso"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "obsolete"
+msgstr "obsoleta"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "open"
+msgstr "abierta"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "rejected"
+msgstr "rechazada"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "%{phase} (visit %{visit})"
+msgstr "%{phase} (visita %{visit})"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Summary"
+msgstr "Resumen"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "To stop the messages of %{workflow}, open this link and confirm:"
+msgstr "Para dejar de recibir los mensajes de %{workflow}, abre este enlace y confirma:"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Total: %{duration}"
+msgstr "Total: %{duration}"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You can also ask your agent: workflow unsubscribe, id %{id}."
+msgstr "También puedes pedírselo a tu agente: workflow unsubscribe, id %{id}."
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "approved by %{name}"
+msgstr "aprobada por %{name}"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "closed by %{name}"
+msgstr "cerrada por %{name}"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "no"
+msgstr "no"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "yes"
+msgstr "sí"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Stop these mails"
+msgstr "Dejar de recibir estos correos"
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You reached the limit of messages in the last hour, so this one brings together as much of what was waiting as fits. The rest is sent once the hour has passed, and what has not been sent 48 hours after it happened is dropped."
+msgstr "Has llegado al límite de mensajes en la última hora, así que este junta de lo que estaba pendiente lo que ha cabido. El resto se envía cuando pase la hora, y lo que no se haya enviado 48 horas después de ocurrir se descarta."

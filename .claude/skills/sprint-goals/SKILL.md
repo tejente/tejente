@@ -134,6 +134,16 @@ security control beyond what the sprint states, or when the skill finds no
 clear option. With `crux-engine`, no clear option means that the best one keeps
 low confidence and is not cheap to undo.
 
+## Local tests
+
+- Run local tests with `mix test --stale` from the umbrella root (`tejente/`):
+  it runs only the tests affected by the change. The first run of an app with no
+  stale manifest runs all of its tests.
+- It applies to the orchestrator, the executor and the reviewer: put it in every
+  brief. The complete suites are left to CI.
+- Say in every report that the run was `--stale`; never present it as the
+  complete suite.
+
 ## Waiting
 
 - Never wait with `pgrep -f` or `ps | grep` loops: the loop matches its own
