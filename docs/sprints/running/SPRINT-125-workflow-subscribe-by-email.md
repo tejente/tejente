@@ -1,8 +1,8 @@
 ---
 id: SPRINT-125
-title: "A person follows a workflow by e-mail"
+title: A person follows a workflow by e-mail
 slug: workflow-subscribe-by-email
-status: queue
+status: running
 priority: 87
 created_at: 2026-12-25
 depends_on: [SPRINT-124]
@@ -136,3 +136,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-26T02:04:18+01:00
+- Branch: sprint/sprint-125-workflow-subscribe-by-email
