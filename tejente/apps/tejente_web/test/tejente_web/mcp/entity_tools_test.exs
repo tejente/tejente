@@ -457,12 +457,35 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
 
       # to a type that is not a system, as well
       assert %{error?: false} = update(call, "boss", id, %{"trusted" => true})
-      assert %{error?: false} = update(call, "pedro", id, %{"type" => "cliente"})
+      assert %{error?: false} = update(call, "boss", id, %{"type" => "cliente"})
 
       assert %{body: %{"kind" => "generic"} = entity} =
                call.("pedro", %{"action" => "get", "id" => id})
 
       refute Map.has_key?(entity, "trusted")
+    end
+
+    test "EN34 no key without the trust erases the address by changing the type", %{
+      call: call,
+      system: id
+    } do
+      address = "https://crm.example.com/hook"
+
+      %{error?: false} =
+        update(call, "boss", id, %{"webhookUrl" => address, "trusted" => true})
+
+      %{body: before} = call.("pedro", %{"action" => "get", "id" => id})
+
+      for who <- ["editor", "pedro", "trustee"] do
+        assert %{error?: true, body: %{"error" => %{"code" => "forbidden", "message" => message}}} =
+                 update(call, who, id, %{"type" => "cliente"})
+
+        assert message =~ "knowledge.entity.trust"
+        refute message =~ address
+      end
+
+      assert %{body: ^before} = call.("pedro", %{"action" => "get", "id" => id})
+      assert %{"type" => "sistema", "webhookUrl" => ^address, "trusted" => true} = before
     end
   end
 
@@ -509,6 +532,25 @@ defmodule TejenteWeb.Mcp.EntityToolsTest do
 
       refute help =~ "responsible or webhookUrl clears it"
       refute tool["inputSchema"]["properties"]["webhookUrl"]["description"] =~ "Empty clears it"
+    end
+
+    test "EN34 the description, the help and the field say that losing the address is refused",
+         %{port: port, tokens: tokens, network: network} do
+      %{message: %{"result" => %{"tools" => tools}}} =
+        rpc(port, tokens["pedro"], network, "tools/list")
+
+      tool = Enum.find(tools, &(&1["name"] == "entity"))
+      field = tool["inputSchema"]["properties"]["webhookUrl"]["description"]
+
+      %{error?: false, body: body} =
+        call(port, tokens["pedro"], network, "help", %{"tool" => "entity"})
+
+      help = inspect(body, limit: :infinity, printable_limit: :infinity)
+
+      for text <- [tool["description"], help, field] do
+        assert text =~ "a type change or a merge that would lose the address is refused"
+        refute text =~ "drops it"
+      end
     end
 
     test "EN33 the refusal of create and update says the same and nothing changes", %{

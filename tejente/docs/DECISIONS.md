@@ -1727,6 +1727,8 @@ the command sends still wins, including an empty `scope`.
   switches `trusted` off until the administrator declares it again. No webhook is launched by this decision.
   Today that is done on the web, by the administrator in person: no key of theirs gets the permission, and the
   texts an agent reads say so (EN33, SPRINT-119).
+  The permission also covers losing the address by the way: whoever lacks it cannot move a system with an address
+  to another kind, nor merge it into one without that address (EN34, SPRINT-130). Deleting has its own rule (EN20).
 - **The tool `entity`** is one more tool with `action`; `search`, `link` and `propose` are not touched.
 - **Permissions** `knowledge.entity.read` and `knowledge.entity.write` follow the rule of work and skills: in the new
   presets, not in the keys that exist.

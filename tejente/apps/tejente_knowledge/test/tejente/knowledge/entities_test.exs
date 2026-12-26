@@ -386,9 +386,26 @@ defmodule Tejente.Knowledge.EntitiesTest do
 
       # and to a type that is not a system the address goes too
       assert {:ok, _} = update(w, "marta", id, %{trusted: true}, %{trust: true})
-      assert {:ok, _} = update(w, "pedro", id, %{type: "cliente"})
+      assert {:ok, _} = update(w, "marta", id, %{type: "cliente"}, %{trust: true})
       assert {:ok, %{kind: :generic} = entity} = get(w, "pedro", id)
       refute Map.has_key?(entity, :trusted)
+    end
+
+    test "EN34 an editor cannot erase the address by changing the type, and nothing is written" do
+      w = world_with_system()
+      address = "https://crm.example.com/a"
+      id = system!(w, %{webhook_url: address, trusted: true})
+      {:ok, before} = get(w, "pedro", id)
+
+      assert {:error, %{code: :forbidden, message: message}} =
+               update(w, "pedro", id, %{type: "cliente", name: "Otro"})
+
+      assert message =~ "knowledge.entity.trust"
+      assert {:ok, ^before} = get(w, "pedro", id)
+      assert %{type: "sistema", webhook_url: ^address, trusted: true} = before
+
+      assert {:ok, _} = update(w, "marta", id, %{type: "cliente"}, %{trust: true})
+      assert {:ok, %{kind: :generic}} = get(w, "pedro", id)
     end
 
     test "EN6 no webhook is launched: nothing is queued for anybody" do
