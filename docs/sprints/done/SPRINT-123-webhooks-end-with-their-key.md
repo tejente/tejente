@@ -2,7 +2,7 @@
 id: SPRINT-123
 title: "Fix: the webhooks of an agent end when its key is revoked or loses the permission"
 slug: webhooks-end-with-their-key
-status: running
+status: done
 priority: 89
 created_at: 2026-12-25
 depends_on: [SPRINT-122]
@@ -215,3 +215,7 @@ token today. The test of that path adds the grant to its client first. It needs 
 - The check of a connection reads the tokens of its client, which are never cleaned up (one row per refresh):
   a client used for long has many rows behind the one index.
 
+- Review: no blockers. Round 1 closed the OAuth webhooks that outlived their tokens; the same reviewer checked it, with mutations and probes, and found none. Two sentences of ADR-124 were made exact afterwards.
+- Left from the review: a small window between taking a subscription over and writing its new key may end it as if the refresh had come late; `webhook_keys_test.exs` is close to the limit of PIN requests per hour, so the next OAuth tests there must clear `accounts.oauth_pins`.
+- Closed on the local branch `feat/sprint-122-to-126`, with no pull request yet: the S3 tests and the complete suites are pending on CI.
+- End: 2026-12-26T01:19:16+01:00
