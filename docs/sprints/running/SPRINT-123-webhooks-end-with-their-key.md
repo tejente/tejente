@@ -159,4 +159,59 @@ Run on 2026-12-25 and 26, `TEJENTE_TEST_S3=off`, Postgres on 5436. From `tejente
   again".
 - A refresh that the library fails with an exit, or that is refused after the writes were lost (MC27), leaves the
   new key on the row.
+  Fix round 1 adds: so does a refused refresh when something else wrote the row in between.
 - During a rolling update an old server neither writes nor checks the key.
+
+### Fix round 1
+
+#### Settled while implementing (crux-engine, 2026-12-26)
+
+Both settled by the orchestrator.
+
+| | Doubt | Decision | Evidence | Confidence | What would change it |
+|---|---|---|---|---|---|
+| 1 | Does a webhook of an OAuth connection whose tokens are all dead go on? | No: with no live token the connection has expired or was revoked, and the webhook ends with `terminated` | The objective of the sprint and MC36 say "revoked, expires"; the connection row has no expiry of its own, so expiry can only be that of its tokens | High | Ricardo wanting webhooks to outlive the tokens on purpose |
+| 2 | What with OAuth turned off for the network (`Pilot.enabled?` false)? | Post nothing, keep the row and the cursor, do not end it | The agent is cut off, so it must be sent nothing; it is an instance setting that can be turned on again and the sprint does not name it, so holding is the most reversible reading. API keys are not affected | Medium | Ricardo wanting the switch to end the webhooks |
+
+Live: a token of that client, user and network whose refresh token is neither revoked nor expired, or whose access
+token is neither revoked nor expired. A connection revoked while OAuth is off is still ended (an execution choice:
+revocation is a clear answer of its own).
+
+**Rotation in boruta 2.3.9** (`oauth/authorization.ex`, refresh grant): the new token is inserted first and the
+old refresh token revoked after it, so there is no instant without a live token. The test "a rotated refresh token
+keeps the webhook" has a trigger that makes the database refuse the revocation if no other live token exists then.
+
+**The read** is `BorutaTokens.live?/4`, asked through `CheckConnection` with `live_token: true`. It uses the
+existing index on `oauth_tokens (client_id, ...)`; no migration was added.
+
+#### Found, not changed
+
+`/oauth/revoke` answers `400 unsupported_grant_type` to the clients `TejenteWeb.OAuth.Clients` registers: they are
+not given the `revoke` grant, although the server metadata announces the endpoint. An agent cannot hand back its
+token today. The test of that path adds the grant to its client first. It needs a change of its own.
+
+#### Other fixes
+
+- A test for the `ended?` guard. Without the guard it fails (the new row is removed).
+- `restore_key` puts the previous key back only if nothing wrote the row since the refused refresh did (`xmin`),
+  with a test. The key is now written after a subscription is taken to this server, so that taking it does not
+  count as a write.
+- SPEC MC36 and ADR-124 no longer say that nothing is posted without the database: retries go on.
+- The two crossing-refresh tests wait on a database lock and on the row, not on a 3 s hold.
+
+#### Evidence
+
+- Red first, `webhook_keys_test.exs` 15/20: expired tokens, access token alive then expired, `/oauth/revoke` and
+  OAuth off (`right: :none` instead of `terminated`, and a post while off), and the refused refresh that put the
+  first key back over a later one. The rotated token and "revoked while off" passed before too.
+- `mix test apps/tejente_web/test/tejente_web/mcp`: 953 passed, 13 excluded.
+- `mix test apps/tejente_accounts/test/tejente/accounts/oauth`: 21 passed.
+- `mix test --stale`: 6, 9 and 2100 passed (13 excluded), no failure.
+- format, compile with warnings as errors, credo --strict, verify_boundaries, ddd.check_migrations: pass.
+- Not run, pending on CI: the same as above.
+
+#### More risks
+
+- The check of a connection reads the tokens of its client, which are never cleaned up (one row per refresh):
+  a client used for long has many rows behind the one index.
+
