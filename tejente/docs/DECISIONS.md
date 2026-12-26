@@ -4248,7 +4248,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   no new permission.
 - **A queue written in the transaction of the event** (`knowledge.workflow_mail`), with the values of that moment,
   unique by subscription and event. Nothing is sent there. The write runs in a savepoint: an error loses that mail
-  and is logged by its kind, and the case still moves.
+  and is logged by its kind and the ids of the event and the network, and the case still moves. With no
+  subscription in the area that is three statements by case, work and workflow event (`SAVEPOINT`, the read,
+  `RELEASE`): the read needs the savepoint too, as a failed statement would otherwise end the transaction.
 - **A scheduler process sends**, outside any transaction: it reads the network configuration again, checks
   membership and access of each person, groups what waits into one mail, marks each on its own, retries and drops
   after 48 hours. Sent rows are kept 48 hours, which is what keeps an event from being queued twice.
@@ -4257,6 +4259,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   asked and who sees the area. Descriptions of works and the content of claims and documents never do.
 - **A person's own changes are told too**, since an agent acting with their key is how most changes are made.
 - **Losing access ends the subscription for good**: getting it back does not bring it back.
+- **Seeing the area is not seeing the workflow** (WF5): one that never had an approved version is told, listed
+  and named only to who may see it now. The subscription is kept, as the version may be approved later.
 
 ### Consequences
 

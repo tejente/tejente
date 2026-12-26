@@ -147,3 +147,19 @@ scripts/verify.sh
 - Red tests seen: the web tests (tools, mail, help, no-leak, network skill) failed before their code. The core tests were written before the code but first run after it; their red evidence is by mutation: no queue (15 failed), no check of the version's visibility (1), no access check when sending (1), no isolation of the queue write (1).
 - No mail went to a real server or address: tests use the fake post of the instance mail and the in-memory double.
 - For the review: what the mail says is an exception to ADR-026 (ADR-125).
+
+#### Settled while implementing (crux-engine, 2026-12-26)
+
+- **A workflow the person no longer sees while they keep its area** (never approved, and they stop approving): nothing of it is sent, listed or named, and the subscription is not ended; its owner can still `unsubscribe` by id.
+  - Evidence: the list of endings in the sprint (leaving the network, losing sight of the area, network deleted, archived with no open case) does not have this one, and the workflow may be approved later.
+  - Confidence: medium.
+  - It would change if Ricardo wants it ended.
+
+### Fix round 1 (executor, 2026-12-26)
+
+- Blocker (WF5, WF38) fixed: sending also asks `Workflows.seen`, `subscriptions` and `subscription` too.
+- Small fixes: the open cases are read before what waits when ending an archived one; the mail of a reopened work shows who has it afterwards; the log of a lost mail names the event type, event id and network id; control characters and line separators become a space in the values of the mail; the in-memory `isolated` undoes its writes; tests for a `work.*` event filtered by phase and for the fresh configuration when sending.
+- Cost on the write path: with no subscription in the area, three statements by event (`SAVEPOINT`, read, `RELEASE`), not one. The savepoint cannot be opened only when there are subscriptions, as the read that says so needs it: a failed statement would end the transaction of the case. Text and ADR-125 corrected.
+- Red seen before the code: the three WF5 tests, the finishing case, the reopened work, the log ids and the undo of `isolated` (core), and the forged line (web). The `work.*` filter and the fresh configuration covered what already worked, so they were seen red by mutation: work events with no phase (2 failed), `current/1` returning the old scope (the new web test failed). Sending without `Workflows.seen` fails the same web test.
+- Checks after the fix: `format`, `compile --warnings-as-errors`, `credo --strict`, `gettext.check`, `verify_boundaries.sh`, `ddd.check_migrations` passed; `mix test --stale`: knowledge 2176 passed (126 excluded), web 2127 passed (13 excluded), the other apps no stale tests.
+
