@@ -5,8 +5,8 @@ defmodule Tejente.Shared.PoolBudget do
 
     * `TEJENTE_POOL_BUDGET` — total of the process (default 30).
     * `TEJENTE_POOL_KNOWLEDGE`, `TEJENTE_POOL_ACCOUNTS`, `TEJENTE_POOL_NETWORKS` — share of each context; the ones not
-      set split what is left of the budget by weight. The networks share is at least 2: its expiry
-      sweep holds one connection for its lock and works on another (SPRINT-051).
+      set split what is left of the budget by weight. The shares of knowledge and networks are at least 2:
+      their periodic processes hold one connection for a lock and work on another (SPRINT-051, ADR-127).
     * `TEJENTE_DB_MAX_CONNECTIONS` — `max_connections` of the server; when set,
       `budget * (1 + TEJENTE_DEPLOY_OVERLAP)` must fit in it.
     * `TEJENTE_DEPLOY_OVERLAP` — old processes still connected while a new one starts (default 1).
@@ -20,8 +20,8 @@ defmodule Tejente.Shared.PoolBudget do
   # the test repo of the event bus only exists in the test environment
   @test_weights @weights ++ [event_bus: 1]
   @test_budget 45
-  # a context not listed needs 1: the expiry sweep of networks holds two at once (SPRINT-051)
-  @minimums [networks: 2]
+  # a context not listed needs 1: the periodic processes of these hold two at once (SPRINT-051, ADR-127)
+  @minimums [knowledge: 2, networks: 2]
   @default_overlap 1
 
   @type pools :: [{atom, pos_integer}]

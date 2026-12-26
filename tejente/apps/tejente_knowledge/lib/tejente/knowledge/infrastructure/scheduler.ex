@@ -27,9 +27,11 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   `idle_in_transaction_session_timeout`, as it is idle while the tasks work.
 
   `tick/2` is the whole behaviour and is called directly by tests; `Ticker`
-  only calls it on a timer. Options: `:handle` (opaque scope handle),
+  only calls it on a timer, when its turn comes (`Gate`: a tick needs a second
+  connection while it holds the one of the lock, so they do not all work at
+  once; TN14, ADR-127). Options: `:handle` (opaque scope handle),
   `:deps` (`network_id -> Deps`), `:network_status` (default the Ecto
-  projection).
+  projection), `:networks_at_once` (default 2).
   """
   alias Tejente.Knowledge.AccessRequests.Application.ExpireGrants, as: ExpireAccess
   alias Tejente.Knowledge.Cases.Application.SweepLate
@@ -85,6 +87,15 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
     for {process, opts} <- config, (opts[:interval] || 0) > 0, do: {process, opts[:interval]}
   end
 
+  @doc """
+  How many processes work at once on this node, and on how many networks each, with a pool of `pool`
+  connections (TN14, ADR-127). A tick uses one connection for its lock and one by network, so together they
+  take at most three fifths of a pool of 5 or more. A pool of 1 cannot work: `Shared.PoolBudget` refuses it.
+  """
+  @spec limits(pos_integer()) :: %{slots: pos_integer(), networks_at_once: pos_integer()}
+  def limits(pool),
+    do: %{slots: max(div(pool, 5), 1), networks_at_once: if(pool < 3, do: 1, else: 2)}
+
   @doc "The advisory lock key of a process, the same on every node."
   @spec lock_key(atom()) :: integer()
   def lock_key(process), do: :erlang.phash2({"knowledge.scheduler", process}, 2_147_483_647)
@@ -121,6 +132,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
 
     @tasks
     |> Task.Supervisor.async_stream_nolink(networks, &run_one(process, &1, opts[:deps]),
+      max_concurrency: Keyword.get(opts, :networks_at_once, 2),
       timeout: @timeout,
       on_timeout: :kill_task,
       ordered: true
