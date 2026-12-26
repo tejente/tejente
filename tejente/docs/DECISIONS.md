@@ -4278,7 +4278,16 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   closed table that names the events.
 - **The limit counts mails that went out**, in `knowledge.workflow_mail_log` (one row by mail, kept 48 hours),
   not the rows of the queue: they go away with a subscription. Above 30 an hour one grouped mail is sent and
-  then the rest waits; that mail takes at most 100 events, as any grouped one.
+  then the rest waits; that mail takes at most 100 events, as any grouped one, and says so.
+- **What waits goes out least recently tried first**: never tried, then by last try, then by age. Who waits for
+  the hour is left out of the recipients of the run instead of being marked as tried.
+- **A mail takes what was never tried or what failed together**, so what keeps failing is not joined by later
+  events. Still held back: in the run in which a mail fails, whatever else that person had waiting, until the
+  next run; and, for as long as it keeps failing, the events that were in that same mail when it first failed
+  (one with own text goes alone). Those are dropped 48 hours after they were queued, as is a backlog larger
+  than 30 mails and one grouped mail of 100 events an hour, and what waits while no mail can be delivered. The
+  mail server saying no and being down look the same, so after an outage what was tried goes in the mails it
+  was tried in, one after another.
 - **The link of the mail is a signed token** with its own salt that names the network and the subscription, with
   no end of its own: it stops working because the subscription is gone. Whoever gets a forwarded mail can end
   that subscription, and nothing else. Changing `SECRET_KEY_BASE` breaks the links already sent.

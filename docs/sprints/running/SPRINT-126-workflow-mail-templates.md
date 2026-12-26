@@ -134,14 +134,25 @@ scripts/verify.sh
 - A stored subscription with templates and the earlier release: the struct has the same fields; `title` and `body` are two more keys of an entry, which its patterns ignore. Checked by reading its code, not by running it.
 - The mail of each event kind is now counted apart in `follow_mails_per_run` (before, one by person).
 - Above the limit, the grouped mail takes at most 100 events (`follow_items_per_mail`); the rest goes when the hour passes. Events not sent in 48 hours are dropped, as before.
-- A failed mail holds back the other mails of that person until the next run, where the ones never tried go first.
+- What a failed mail holds back: see fix round 1.
 - Delivery stays at least once: a server that dies between sending and recording sends again, and that mail is not counted.
 
 #### Simulation
 
 - Dev app on `127.0.0.1:4126` with the console mail, own network `sim126-…` in the development database of the chain's Postgres, driven over MCP: three events, a phase filter on `case.advanced`, own title and body on `case.blocked`, four mails (advanced, blocked, advanced again, finished with summary), leaving from the link, and a later case that sent nothing. The server was stopped.
 - Captures, uncommitted, in `.claude/sprint-126-shots/`: `mail-1-advanced.png`, `mail-2-blocked-own-title.png`, `mail-3-advanced-again.png`, `mail-4-finished-summary.png`, `page-1-confirm-desktop.png`, `page-2-confirm-phone.png`, `page-3-done-phone.png`, `page-4-used-link-phone.png`. Attaching them to a pull request is pending: there is none, so that criterion stays open.
-- Seen in the captures and not changed, as it comes from SPRINT-125: the label `Workflow` is not translated in Spanish and the dates of the mails are UTC without saying so.
+- The captures were taken again after fix round 1: the label is `Flujo`, the dates say `UTC` and the HTML shows words for the link that stops the mails.
+
+#### Fix round 1 (executor, 2026-12-26)
+
+- Blocker, a mail that always fails starving the others: what waits is read never tried first, then by last try, then by age (SQL, in-memory store and `deliver`). Waiting for the hour is no longer marked as a try; the recipient query leaves out who waits for it, so they do not take the places of a run (the port `waiting_recipients` takes the window and the limit).
+- Added beyond the order asked for, because the order alone does not cover a grouped mail: a mail takes only what was never tried or what failed together, so a grouped mail that fails is not joined by later events.
+- Still held back: in the run in which a mail fails, everything else that person had waiting, until the next run. While a mail keeps failing, the events that were in it when it first failed (one with own text goes alone) are held with it and dropped 48 hours after they were queued. A mail server that refuses and one that is down look the same, so after an outage what was tried goes in the mails it was tried in. Also dropped at 48 hours: a backlog larger than 30 mails and one grouped mail of 100 events an hour, and what waits while no mail can be delivered.
+- Index: `EXPLAIN` shows the partial index `(network_id, recipient, seq)` serving the filter, with a sort of one person's waiting rows. No new migration.
+- Small fixes: titles and bodies also bounded to four bytes by allowed character; cleaned before they are checked and kept (`Template.clean`, shared with the mail); direct test of the visibility check of `Summary.of`; the text above the limit says that what fits comes and that what is not sent in 48 hours is dropped; `Flujo`, `UTC` after the dates (also in `{{date}}`) and words instead of the address for the stop link in HTML. WF45, WF49, WF51 and the amendment of ADR-125 say it.
+- Red before the code: 7 of 60 in `follows_test.exs` and 3 of 11 in `workflow_mail_templates_test.exs`; with the final tests against the previous code, 12 of 292 in `follows_test.exs` and `contract_test.exs` (two of them only by the changed signature); without the visibility check, the `Summary.of` test fails.
+- Pinned texts: no assertion removed or loosened. Added to `workflow_mail_templates_test.exs`; the existing contract test calls `waiting_recipients` with the two new arguments and expects the same.
+- Checks: the named test files (knowledge 520 passed, web 58 passed), the tenant guard files (59 and 3 passed), `mix test --stale` (knowledge 2180 passed, 126 excluded; web 2245 passed, 13 excluded; no stale tests in the other apps), format, compile with warnings as errors, credo --strict, gettext.check, verify_boundaries and check_migrations all passed. Not run: `scripts/verify.sh` as a whole, `:s3`, `:timing`, `outbox_e2e`, CI.
 
 #### Review
 
