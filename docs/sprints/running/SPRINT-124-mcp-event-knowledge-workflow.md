@@ -1,8 +1,8 @@
 ---
 id: SPRINT-124
-title: "An agent follows a workflow or a case with the MCP event knowledge.workflow"
+title: An agent follows a workflow or a case with the MCP event knowledge.workflow
 slug: mcp-event-knowledge-workflow
-status: queue
+status: running
 priority: 88
 created_at: 2026-12-25
 depends_on: [SPRINT-122, SPRINT-123]
@@ -115,3 +115,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-26T01:19:16+01:00
+- Branch: sprint/sprint-124-mcp-event-knowledge-workflow
