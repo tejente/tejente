@@ -24,6 +24,9 @@ defmodule Tejente.Knowledge.History.Application do
       Tejente.Knowledge.Work.Domain,
       Tejente.Knowledge.Documents.Application,
       Tejente.Knowledge.Handoffs.Domain,
+      Tejente.Knowledge.Cases.Domain,
+      Tejente.Knowledge.Workflows.Domain,
+      Tejente.Knowledge.Workflows.Application,
       Tejente.KnowledgeContracts
     ],
     exports: :all

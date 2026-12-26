@@ -469,6 +469,106 @@ defmodule Tejente.Knowledge.CaseTimingTest do
     end
   end
 
+  describe "the event of a block" do
+    defp events(w), do: w.d.events.read_after(w.d.scope, 0, 500) |> Enum.map(& &1.event)
+
+    defp blocked_events(w), do: Enum.filter(events(w), &(&1.type == "CaseBlocked"))
+
+    # `via` and `via_id` (the key that acted) are on the events of every module
+    defp told(event), do: Map.drop(event.data, [:via, :via_id, :human])
+
+    defp position(w, type), do: Enum.find_index(events(w), &(&1.type == type))
+
+    test "WF37 an exit writes one CaseBlocked with its reason, route and target, before the advance" do
+      w = world()
+
+      workflow!(
+        w,
+        blocking(%{blocked_exit: "Rescue"}) ++
+          [phase("Rescue", %{responsible: %{person: "ana"}})]
+      )
+
+      {case_id, review} = at_review(w)
+      cmd = %{request_id: req(), id: review, state: :blocked, reason: "No data."}
+      {:ok, _} = Works.Update.run(w.d, "pedro", cmd, key("pedro"))
+      {:ok, _} = Works.Update.run(w.d, "pedro", cmd, key("pedro"))
+
+      assert [event] = blocked_events(w)
+      assert event.stream == "case:#{case_id}"
+      assert event.area == "projects"
+      assert told(event) == %{phase: "Review", reason: "No data.", route: :exit, to: "Rescue"}
+
+      after_block = events(w) |> Enum.drop(position(w, "CaseBlocked")) |> Enum.map(& &1.type)
+      assert "CaseAdvanced" in after_block
+
+      frozen =
+        Path.join(__DIR__, "../../fixtures/events/knowledge.case_blocked.json")
+        |> File.read!()
+        |> JSON.decode!()
+
+      assert event |> told() |> Map.keys() |> Enum.map(&Atom.to_string/1) |> Enum.sort() ==
+               frozen["data"]
+    end
+
+    test "WF37 with an exit nobody can do, CaseBlocked is written before CaseStalled" do
+      w = world()
+
+      workflow!(
+        w,
+        [
+          phase("Review", %{responsible: %{person: "marta"}, blocked_exit: "Rescue"}),
+          phase("Rescue", %{})
+        ],
+        "secret",
+        "marta"
+      )
+
+      {:ok, started} = Start.run(w.d, "marta", %{request_id: req(), area: "secret", name: "S"})
+      take!(w, "marta", started.work_id)
+      block!(w, "marta", started.work_id)
+
+      assert [%{data: %{route: :exit, to: "Rescue", phase: "Review"}}] = blocked_events(w)
+      assert position(w, "CaseBlocked") < position(w, "CaseStalled")
+    end
+
+    test "WF37 a handoff writes one CaseBlocked with its reason and route" do
+      w = world()
+      workflow!(w, blocking(%{blocked_handoff: %{person: "ana"}}))
+      {_case_id, review} = at_review(w)
+      block!(w, "pedro", review)
+
+      assert [event] = blocked_events(w)
+      assert told(event) == %{phase: "Review", reason: "No data.", route: :handoff}
+      assert notices(w, "Caso bloqueado") == []
+    end
+
+    test "WF37 a phase with no route writes one CaseBlocked with its reason and route" do
+      w = world()
+      workflow!(w, blocking(%{}))
+      {_case_id, review} = at_review(w)
+      block!(w, "pedro", review)
+
+      assert [event] = blocked_events(w)
+      assert told(event) == %{phase: "Review", reason: "No data.", route: :none}
+      assert [%{recipient: "role:partner"}] = notices(w, "Caso bloqueado")
+    end
+
+    test "WF37 the history of the area shows neither the block nor its reason" do
+      w = world()
+      workflow!(w, blocking(%{}))
+      {_case_id, review} = at_review(w)
+      block!(w, "pedro", review)
+
+      assert {:ok, history} =
+               Tejente.Knowledge.History.Application.History.run(w.d, "marta", %{
+                 area: "projects"
+               })
+
+      refute inspect(history) =~ "CaseBlocked"
+      refute inspect(history) =~ "No data."
+    end
+  end
+
   describe "what a case says" do
     test "WF31 who it waits for, and nothing of areas the reader does not see" do
       w = world()

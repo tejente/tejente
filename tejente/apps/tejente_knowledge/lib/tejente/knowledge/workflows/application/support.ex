@@ -21,6 +21,10 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
   def reviewer?(%Deps{} = d, actor, %{author: author, area: area}),
     do: author == actor.id or approver?(d, actor, area)
 
+  @doc "Whether the actor sees this version: an approved one, or what `reviewer?/3` gives."
+  def version_seen?(%Deps{} = d, actor, version),
+    do: version.state == :approved or reviewer?(d, actor, version)
+
   @doc """
   The workflow and its versions when the actor knows it exists (WF5): they see its area and either
   a version of it was approved or they are who may see what is not; else nil.

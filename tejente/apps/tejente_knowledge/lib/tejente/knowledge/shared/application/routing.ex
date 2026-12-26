@@ -5,6 +5,11 @@ defmodule Tejente.Knowledge.Shared.Application.Routing do
   """
   alias Tejente.Knowledge.Shared.Application.Context
 
+  # What happens to workflows and cases (WF38, ADR-082); `CaseAttached` is left out.
+  @workflow_types ~w(WorkflowProposed WorkflowApproved WorkflowRejected WorkflowArchived
+                     CaseStarted CaseAdvanced CaseBlocked CaseStalled CaseResumed CaseFinished
+                     CaseCancelled)
+
   @category %{
     "VersionApproved" => :change,
     # only reaches area and query subscriptions
@@ -37,8 +42,13 @@ defmodule Tejente.Knowledge.Shared.Application.Routing do
     "HandoffSuperseded" => :handoff,
     "SuspicionCleared" => :suspicion
   }
+  # workflows and cases: no claim, so no subscription is matched; MCP events read them
+  @category Map.merge(@category, Map.from_keys(@workflow_types, :workflow))
 
   @words %{change: "Changed", expiry: "Expiry", dispute: "Dispute", suspicion: "Suspicion"}
+
+  @doc "The event types of workflows and cases that the MCP events give."
+  def workflow_types, do: @workflow_types
 
   @doc "Which subscription category each event type belongs to."
   def category(type), do: Map.get(@category, type)
