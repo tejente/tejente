@@ -37,7 +37,13 @@ defmodule TejenteWeb.Endpoint do
   end
 
   plug Plug.RequestId
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+
+  plug Plug.Telemetry,
+    event_prefix: [:phoenix, :endpoint],
+    log: {TejenteWeb.RequestLog, :level, []}
+
+  # R12: the links with a token in their path are logged with it hidden
+  plug TejenteWeb.RequestLog
 
   # the bytes of a document, read as they come (before any parser)
   plug TejenteWeb.CustodyPlug
@@ -73,7 +79,13 @@ defmodule TejenteWeb.Endpoint do
       else: parse_mcp(conn)
   end
 
-  defp parse_body(conn, _opts), do: Plug.Parsers.call(conn, @web)
+  defp parse_body(conn, _opts) do
+    Plug.Parsers.call(conn, @web)
+  rescue
+    error ->
+      TejenteWeb.RequestLog.failed(conn, error)
+      reraise error, __STACKTRACE__
+  end
 
   defp parse_mcp(conn) do
     Plug.Parsers.call(conn, @mcp)
