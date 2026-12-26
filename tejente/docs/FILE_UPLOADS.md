@@ -485,7 +485,7 @@ Tejente does not configure the proxy. Check it before raising any limit:
 - **Body size.** Other proxies may have their own limit (nginx takes 1 MB unless `client_max_body_size` says
   otherwise).
 - **Logs.** A link is a secret while it lives and it travels in the path, so it may appear in the logs of the
-  proxy and of the server.
+  proxy. The request log of the server writes `[FILTERED]` in place of the token.
 - **Buffering.** A proxy that buffers a request or a response whole (nginx by default) holds each part, or the
   whole download, in its own memory or disk.
 

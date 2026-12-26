@@ -2764,8 +2764,8 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 ### Consequences
 
 - A crash in the NIF takes the node down; a render holds a scheduler for up to a few hundred milliseconds.
-- The link is a bearer secret for 5 minutes: whoever has it sees the picture. As the other signed links, its
-  path is in the request log.
+- The link is a bearer secret for 5 minutes: whoever has it sees the picture. As for the other signed links,
+  the request log of the server writes its path with the token hidden (R12); a proxy in front may log it whole.
 - Building the release downloads the NIF from the releases of the package on GitHub, checked against its
   checksum file.
 - Scripts other than Latin do not render.
@@ -2779,7 +2779,8 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 - The pending picture is drawn from the same `Pending` use case as the tool, with the views of the items so that
   its labels follow `language`; it is one page of 100 at most (DG16).
 - The link carries the filters of the call (`root`, `depth`, `types`, `area`, `phase`) signed, not encrypted:
-  a phase name can be read in it and in the request log, as the ids already are.
+  a phase name can be read in it by whoever holds the link, as the ids can; the request log of the server hides
+  the token (R12).
 - In a map that does not fit at twice its size, long texts are cut and, at the last step, descriptions and the
   areas past the first 90 are left out, and the picture says so.
 

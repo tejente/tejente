@@ -41,7 +41,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | MCP server | MC1–39 | 024, 030, 049, 053, 071, 093, 096, 112, 123, 124, 126 | accounts, knowledge, networks, web |
 | External adapters | AD1–13 | 026, 027, 057, 102, 105, 108 | knowledge, web |
 | Event bus | R5–6, BUS1–3 |  | event_bus |
-| Web | R7–8, R10–11 |  | web |
+| Web | R7–8, R10–12 |  | web |
 | Architecture | R9 |  |  |
 | Accounts context (identity) | AUTH1–22 | 034, 113 | accounts, networks, web |
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
