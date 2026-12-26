@@ -11,7 +11,8 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
 
   `trusted` and `webhook_url` change only when the caller may (`trust: true`, the permission
   `knowledge.entity.trust`). A new `type`, a new `webhook_url` or a kind that is not `system` turn `trusted`
-  back to `false` until it is declared again (EN6). `history` entries are `%{at, by, kind, detail, reason}`.
+  back to `false` until it is declared again (EN6). Without the permission neither a new type nor a merge makes
+  a system lose its address (EN34). `history` entries are `%{at, by, kind, detail, reason}`.
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -58,6 +59,8 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
   }
   @plain_fields [:name, :aliases, :external_id, :responsible]
   @trust_message "trusted and webhook_url need the permission knowledge.entity.trust: an agent cannot change them, an administrator of the network does it on the web"
+  @retype_message "that type is not a system and would lose the webhook_url, which needs the permission knowledge.entity.trust: an agent cannot do it; ask an administrator of the network to empty the address on the web, and change the type then"
+  @merge_message "merging would lose the webhook_url of the absorbed system, which needs the permission knowledge.entity.trust: an agent cannot do it; ask an administrator of the network to give both the same address, or to empty the one that is lost, on the web, and merge then"
 
   def max_text, do: @max_text
   def max_aliases, do: @max_aliases
@@ -268,28 +271,33 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
 
   defp trust_for_create(false, class) do
     if Map.get(class, :webhook_url) != nil or Map.get(class, :trusted, false),
-      do: forbidden(),
+      do: forbidden(@trust_message),
       else: :ok
   end
 
-  # Only what the caller asked for needs the permission: switching `trusted` off because the type changed does not.
+  # Switching `trusted` off because the type changed needs no permission; another address, or none, always does,
+  # also when a kind that is not `system` drops it without the caller saying so (EN34).
   defp trust_for_edit(true, _entity, _changes, _class, _retyped?), do: :ok
 
   defp trust_for_edit(false, entity, changes, class, retyped?) do
     url_changed? = Map.get(class, :webhook_url) != entity.webhook_url
 
-    # keeping `trusted: true` through a new type or address is declaring it again: only the administrator
-    asked_trust? =
-      Map.has_key?(changes, :trusted) and
-        (Map.get(class, :trusted) != entity.trusted or
-           (Map.get(class, :trusted) == true and (retyped? or url_changed?)))
-
-    asked_url? = Map.has_key?(changes, :webhook_url) and url_changed?
-
-    if asked_trust? or asked_url?, do: forbidden(), else: :ok
+    cond do
+      url_changed? and not Map.has_key?(changes, :webhook_url) -> forbidden(@retype_message)
+      url_changed? or asked_trust?(entity, changes, class, retyped?) -> forbidden(@trust_message)
+      true -> :ok
+    end
   end
 
-  defp forbidden, do: {:error, DomainError.new(:forbidden, @trust_message)}
+  # Keeping `trusted: true` through a new type is declaring it again: only the administrator.
+  defp asked_trust?(entity, changes, class, retyped?) do
+    trusted = Map.get(class, :trusted)
+
+    Map.has_key?(changes, :trusted) and
+      (trusted != entity.trusted or (trusted == true and retyped?))
+  end
+
+  defp forbidden(message), do: {:error, DomainError.new(:forbidden, message)}
 
   defp changed(old, new) do
     fields = [:type, :name, :aliases, :external_id, :responsible] ++ @class_fields
@@ -324,15 +332,16 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
   Merges `from` into `into` (SPRINT-022): the survivor wins the aliases of the absorbed one and its name, keeps
   its own external identifier or takes the absorbed one's when it has none, and its history cites the merge
   after the history of both; the absorbed one stays as a redirection (`merged_into`) with no identifier.
-  Both must be of the same area and type, and neither merged already. `ctx`: `by`, `at` and `reason`
-  (required). The history says nothing of the links that moved: what a reader may not see leaves no count
-  behind. Returns `{into, from}`.
+  Both must be of the same area and type, and neither merged already. `ctx`: `by`, `at`, `reason` (required)
+  and `trust`: without it a merge that would lose the address of the absorbed one is refused (EN34).
+  The history says nothing of the links that moved: what a reader may not see leaves no count behind. Returns `{into, from}`.
   """
   @spec merge(t(), t(), map()) :: {:ok, {t(), t()}} | {:error, DomainError.t()}
   def merge(%__MODULE__{} = into, %__MODULE__{} = from, %{by: by, at: at} = ctx) do
     with {:ok, reason} <- reason(ctx[:reason]),
          :ok <- merge_reason(reason),
          :ok <- mergeable(into, from),
+         :ok <- trust_for_merge(ctx[:trust] == true, into, from),
          {:ok, aliases} <- merged_aliases(into, from) do
       external_id = into.external_id || from.external_id
       added = aliases -- into.aliases
@@ -383,6 +392,13 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
       true -> same_identifier(into, from)
     end
   end
+
+  # The survivor keeps its own address, so the one of the absorbed is lost unless it is the same.
+  defp trust_for_merge(true, _into, _from), do: :ok
+  defp trust_for_merge(false, _into, %{webhook_url: nil}), do: :ok
+  defp trust_for_merge(false, %{webhook_url: url}, %{webhook_url: url}), do: :ok
+
+  defp trust_for_merge(false, _into, _from), do: forbidden(@merge_message)
 
   defp merged_again,
     do:

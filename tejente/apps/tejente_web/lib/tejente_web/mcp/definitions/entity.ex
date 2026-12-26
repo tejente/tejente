@@ -33,7 +33,7 @@ defmodule TejenteWeb.Mcp.Definitions.Entity do
         responsible: clearable.("A member, only as an exception. Empty clears it."),
         webhookUrl:
           clearable.(
-            "system types: the address of the system. Needs knowledge.entity.trust: an agent cannot set or empty it, an administrator of the network does it on the web. A new type that is not a system drops it."
+            "system types: the address of the system. Needs knowledge.entity.trust: an agent cannot set or empty it, an administrator of the network does it on the web. For the same reason a type change or a merge that would lose the address is refused."
           ),
         trusted: %{
           type: "boolean",
@@ -88,7 +88,7 @@ defmodule TejenteWeb.Mcp.Definitions.Entity do
       "declaring and retiring belong to the owner of the area; a type with entities is not retired). " <>
       "trusted and webhookUrl need the permission knowledge.entity.trust: an agent cannot set them, " <>
       "an administrator of the network does it on the web; changing the type or the address turns " <>
-      "trusted off. Never put secrets or " <>
+      "trusted off, and without that permission a type change or a merge that would lose the address is refused. Never put secrets or " <>
       "personal data in an entity. Every call needs action; create, update, link, unlink, merge, delete and types " <>
       "declare or retire need requestId (a new UUID)."
   end
@@ -211,7 +211,7 @@ defmodule TejenteWeb.Mcp.Definitions.Entity do
       rules: [
         "A type must be declared in the area before an entity of it is created: types list shows them, the owner of the area declares them.",
         "An entity is only what identifies the thing; never personal or changing data, never secrets: that lives in its own system.",
-        "A person has no contact data. A system has webhookUrl and trusted, which need knowledge.entity.trust: an agent cannot set them, an administrator of the network does it on the web; changing the type or the address turns trusted off.",
+        "A person has no contact data. A system has webhookUrl and trusted, which need knowledge.entity.trust: an agent cannot set them, an administrator of the network does it on the web; changing the type or the address turns trusted off. Without that permission a type change or a merge that would lose the address is refused: an administrator settles the address on the web first.",
         "externalId is unique per area and type. An empty externalId or responsible clears it.",
         "aliases replaces the whole list; at most 10.",
         "create warns instead of refusing: similar lists up to 3 entities of the area and type with the same or a nearly identical name or alias, and the entity is created all the same. dryRun checks and lists them without creating; read similar first and use link, update or merge if it is the same thing.",

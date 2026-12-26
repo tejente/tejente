@@ -6,8 +6,8 @@ defmodule Tejente.Knowledge.Entities.Application.Update do
   `cmd`: `request_id`, `id` and any of `name`, `aliases` (the whole list), `external_id`, `responsible` (an
   empty text clears them), `type` (another type of the area), `webhook_url`, `trusted`, `person_kind`,
   `member_id`, `document_kind`, `document_id` and `reason`. `opts`: `trust`, whether the caller holds
-  `knowledge.entity.trust`: without it `trusted` and `webhook_url` are refused, and a new type, a new
-  address or a kind that is not `system` switch `trusted` off.
+  `knowledge.entity.trust`: without it `trusted` and `webhook_url` are refused, and so is a type that would
+  drop the address (EN34). A new type, a new address or a kind that is not `system` switch `trusted` off.
 
   Returns `{:ok, %{entity_id, changed}}`; repeating the `request_id` answers the same and changes nothing.
   """

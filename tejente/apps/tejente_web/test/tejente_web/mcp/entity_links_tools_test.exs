@@ -4,6 +4,9 @@ defmodule TejenteWeb.Mcp.EntityLinksToolsTest do
 
   import TejenteWeb.Test.McpHelpers
 
+  alias Tejente.Knowledge.Entities.Application.Update
+  alias TejenteWeb.Test.WebHelpers
+
   @areas [
     %{"id" => "clients", "owner" => "role:partner", "policy" => %{"level" => "open"}},
     %{
@@ -64,7 +67,7 @@ defmodule TejenteWeb.Mcp.EntityLinksToolsTest do
         "kind" => "generic"
       })
 
-    {:ok, call: call}
+    {:ok, call: call, network: network}
   end
 
   defp entity(call, who, fields) do
@@ -264,6 +267,49 @@ defmodule TejenteWeb.Mcp.EntityLinksToolsTest do
 
       assert message =~ "owner" and message =~ "administrator"
       assert %{error?: false, body: %{"absorbed" => ^from}} = act(call, "boss", "merge", args)
+    end
+
+    test "EN34 the owner cannot lose the address of a system in a merge; settled first, it merges",
+         %{
+           call: call,
+           network: network
+         } do
+      %{error?: false} =
+        act(call, "marta", "types", %{
+          "op" => "declare",
+          "area" => "clients",
+          "name" => "sistema",
+          "kind" => "system"
+        })
+
+      into = entity!(call, "pedro", %{"type" => "sistema", "name" => "CRM"})
+      from = entity!(call, "pedro", %{"type" => "sistema", "name" => "CRM viejo"})
+
+      # what the administrator does on the web
+      address = fn id, url ->
+        {:ok, _} =
+          Update.run(
+            WebHelpers.deps(network),
+            "boss",
+            %{request_id: unique("u"), id: id, webhook_url: url},
+            %{trust: true}
+          )
+      end
+
+      address.(from, "https://crm.example.com/secret-path")
+      args = %{"from" => from, "into" => into, "reason" => "Same system"}
+
+      assert %{error?: true, body: %{"error" => %{"code" => "forbidden", "message" => message}}} =
+               act(call, "marta", "merge", args)
+
+      assert message =~ "knowledge.entity.trust" and message =~ "on the web"
+      refute message =~ "secret-path"
+
+      assert %{body: %{"id" => ^from, "webhookUrl" => "https://crm.example.com/secret-path"}} =
+               call.("pedro", "entity", %{"action" => "get", "id" => from})
+
+      address.(into, "https://crm.example.com/secret-path")
+      assert %{error?: false, body: %{"absorbed" => ^from}} = act(call, "marta", "merge", args)
     end
 
     test "EN16 the reason and both ids are needed", %{call: call} do
