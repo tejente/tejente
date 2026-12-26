@@ -1725,7 +1725,7 @@ the command sends still wins, including an empty `scope`.
 - **Trust is a separate permission.** `knowledge.entity.trust` is in no preset and no implicit capability: only the
   network administrator holds it. Changing the type or the webhook address, or moving to a kind that is not `system`,
   switches `trusted` off until the administrator declares it again. No webhook is launched by this decision.
-  Today no key of a network administrator gets the permission: the administrator declares it on the web, and the
+  Today that is done on the web, by the administrator in person: no key of theirs gets the permission, and the
   texts an agent reads say so (EN33, SPRINT-119).
 - **The tool `entity`** is one more tool with `action`; `search`, `link` and `propose` are not touched.
 - **Permissions** `knowledge.entity.read` and `knowledge.entity.write` follow the rule of work and skills: in the new

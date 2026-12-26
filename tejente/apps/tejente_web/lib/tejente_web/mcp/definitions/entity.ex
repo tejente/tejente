@@ -33,7 +33,7 @@ defmodule TejenteWeb.Mcp.Definitions.Entity do
         responsible: clearable.("A member, only as an exception. Empty clears it."),
         webhookUrl:
           clearable.(
-            "system types: the address of the system. Needs knowledge.entity.trust: an agent cannot set or clear it, an administrator of the network does it on the web."
+            "system types: the address of the system. Needs knowledge.entity.trust: an agent cannot set or empty it, an administrator of the network does it on the web. A new type that is not a system drops it."
           ),
         trusted: %{
           type: "boolean",

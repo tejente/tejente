@@ -110,8 +110,18 @@ scripts/verify_boundaries.sh
 - Notes / blockers:
   - Premise checked in the code: only the account role `admin` (`:all`) holds `knowledge.entity.trust`; it is not implicit, not in `network_admin_permissions`, in no preset nor OAuth scope, and such an account cannot be a member (AUTH21). The web screen passes `trust` from the `admin` flag of the membership.
   - The refusal of the domain reaches the web screen only if the edge passed `trust: false`, and the screen sends neither field for who is not an administrator; its own text is unchanged.
-  - Beyond the five texts: the rule of the help "An empty externalId, responsible or webhookUrl clears it." no longer names `webhookUrl`, as an agent cannot clear it either.
+  - Beyond the five texts: the rule of the help "An empty externalId, responsible or webhookUrl clears it." no longer names `webhookUrl`, as an agent cannot empty it either.
   - "A new type or address turns trusted off" stays where it was (description and help); it was not added to the fields, the hint or the refusal.
   - Red: `entity_tools_test.exs` 17/20 passed, the three EN33 tests failing on "an agent cannot".
   - Checks: format, compile with warnings as errors, `credo --strict` (no issues), `verify_boundaries.sh`, `ddd.check_migrations` (no issues): all exit 0. `mix test --stale` with `TEJENTE_TEST_S3=off`: tejente_knowledge 2227 passed (126 excluded), tejente_networks 12 passed, tejente_web 2205 passed (13 excluded).
   - Gettext check does not apply: no changed text goes through gettext. `prompts.json` unchanged.
+
+### Review
+
+Independent review of 97c0139..9f03d04: one blocker, a sentence. The field `webhookUrl` said that an agent cannot
+"clear" the address, but an agent that may write drops it by giving the system a type of another kind. The text now
+says so (one fix round, by the orchestrator). The code is as before the sprint.
+
+Left for the user: EN6 says that only who holds `knowledge.entity.trust` changes `webhook_url`, and that change of
+type does it without the permission (`trust_for_edit/5` in `entity.ex`). Not ruled out: a membership of an
+account with the role `admin` from before SPRINT-100, whose key would hold the permission.
