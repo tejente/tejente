@@ -86,10 +86,11 @@ defmodule TejenteWeb.Mcp.Events do
   # It never tells the library that more wait (MC34): the library would read the next page at once, without
   # waiting for the posts under way, so a whole backlog would be posted at the same time.
   defp feed(kind, args, cursor, %{assigns: %{lease: lease}} = session) do
-    if Process.delete(__MODULE__) do
-      {:error, unavailable()}
-    else
-      kind |> read(args, cursor, session) |> while_held(lease, cursor) |> one_page()
+    case Process.delete(__MODULE__) do
+      :unknown -> {:error, unavailable()}
+      # its connection cannot get in (MC36): nothing is read and the cursor stays
+      :held -> {:ok, Event.batch([], cursor: cursor)}
+      nil -> kind |> read(args, cursor, session) |> while_held(lease, cursor) |> one_page()
     end
   rescue
     _ -> {:error, unavailable()}
@@ -219,6 +220,7 @@ defmodule TejenteWeb.Mcp.Events do
       :stands -> visible?(args, session)
       :ended -> refused(permission)
       :changed -> unknown()
+      :held -> held()
     end
   rescue
     _ -> unknown()
@@ -234,29 +236,44 @@ defmodule TejenteWeb.Mcp.Events do
   # key, and a row that is gone is left to `Deliveries.may_post?/1`.
   defp stored_key(lease, permission) do
     case EventSubscriptions.key(lease.network, lease.id) do
-      %{key_id: key_id, user_id: user_id, version: version} when is_binary(key_id) ->
-        cond do
-          holds?(Listen.standing_key(key_id, user_id, lease.network), permission) ->
-            :stands
-
-          EventSubscriptions.delete_unchanged(lease.network, lease.id, lease, version) ->
-            Deliveries.ended(lease.id)
-            :ended
-
-          true ->
-            :changed
-        end
+      %{key_id: key_id} = stored when is_binary(key_id) ->
+        judge(
+          Listen.standing_key(key_id, stored.user_id, lease.network),
+          stored,
+          lease,
+          permission
+        )
 
       _ ->
         :stands
     end
   end
 
+  defp judge(:held, _stored, _lease, _permission), do: :held
+
+  defp judge(answer, stored, lease, permission) do
+    cond do
+      holds?(answer, permission) ->
+        :stands
+
+      EventSubscriptions.delete_unchanged(lease.network, lease.id, lease, stored.version) ->
+        Deliveries.ended(lease.id)
+        :ended
+
+      true ->
+        :changed
+    end
+  end
+
   defp holds?({:ok, key}, permission), do: Authorization.allowed?(key, permission)
   defp holds?(:error, _permission), do: false
 
-  defp unknown do
-    Process.put(__MODULE__, :unknown)
+  defp unknown, do: marked(:unknown)
+  defp held, do: marked(:held)
+
+  # the subscription lives, and the read that follows is told why it reads nothing
+  defp marked(why) do
+    Process.put(__MODULE__, why)
     :ok
   end
 

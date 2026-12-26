@@ -240,28 +240,25 @@ defmodule TejenteWeb.Mcp.Deliveries do
         handle.()
 
       row ->
-        rekeyed(asked, principal, fn -> delivered_here(router, row, asked, handle) end)
+        if held_here?(row, id),
+          do: rekeyed(asked, principal, handle),
+          else: moved_here(router, asked, principal, handle)
     end
-  end
-
-  # the library refreshes the delivery it finds here
-  defp delivered_here(router, row, %{network: network, id: id}, handle) do
-    if held_here?(row, id),
-      do: handle.(),
-      else: moved_here(router, network, id, handle)
   end
 
   # MC36 (ADR-124): the row holds the new key before the library applies the refresh, so no delivery, here or
   # on another server, ends it for the old one from then on. A refused refresh puts the old one back.
   defp rekeyed(%{network: network, id: id, key: key}, principal, handle) do
-    previous = EventSubscriptions.rekey(network, id, principal, key)
+    written = EventSubscriptions.rekey(network, id, principal, key)
 
     case handle.() do
       {:reply, _, _} = reply ->
         reply
 
       refused ->
-        if previous, do: EventSubscriptions.restore_key(network, id, key, previous)
+        with {previous, version} <- written,
+             do: EventSubscriptions.restore_key(network, id, version, previous)
+
         refused
     end
   end
@@ -272,14 +269,18 @@ defmodule TejenteWeb.Mcp.Deliveries do
         Enum.any?(local(id), fn {_pid, lease} -> lease.generation == generation end)
 
   # Until the library has refreshed it, the new delivery posts nothing: it would sign with the old secret.
-  defp moved_here(router, network, id, handle) do
+  defp moved_here(router, %{network: network, id: id} = asked, principal, handle) do
     {:ok, _} = Registry.register(@registry, {:refreshing, id}, nil)
 
     try do
       EventSubscriptions.adopt(network, id, owner(), setting(:lease_ms))
       stop_local(id)
-      Delivery.start(router, id)
-      handle.()
+
+      # once the row is this server's, so that taking it does not count as a write since the new key
+      rekeyed(asked, principal, fn ->
+        Delivery.start(router, id)
+        handle.()
+      end)
     after
       Registry.unregister(@registry, {:refreshing, id})
       # read now instead of at the next poll

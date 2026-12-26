@@ -12,6 +12,7 @@ defmodule TejenteWeb.Listen do
   alias Tejente.Shared.{Actor, Authorization}
   alias TejenteWeb.{ApiKeyProfiles, Composition}
   alias TejenteWeb.Mcp.Handoff
+  alias TejenteWeb.OAuth.Pilot
 
   @read Permissions.fetch!("knowledge.handoff.read")
 
@@ -61,7 +62,7 @@ defmodule TejenteWeb.Listen do
   # The actor of a token is an API key or an OAuth connection: the id is of one of them.
   def key(key_id, user_id, network) do
     with :error <- api_key(key_id, user_id, network) do
-      case connected(key_id, user_id, network, true) do
+      case connected(key_id, user_id, network, :token) do
         {:ok, %{id: ^key_id} = actor} -> {:ok, actor}
         _ -> :error
       end
@@ -69,16 +70,32 @@ defmodule TejenteWeb.Listen do
   end
 
   @doc """
-  Like `key/3` for what outlives the token, a webhook (MC36): a connection stands until it is revoked, also
-  after a newer consent of the same client, and then it is what that client may do now. It writes nothing.
-  A database that does not answer raises: that is not an `:error`.
+  Like `key/3` for what outlives the token, a webhook (MC36). A connection stands while it is not revoked and
+  its client has a token that works, also after a newer consent of the same client, and then it is what that
+  client may do now. `:held` while the network accepts no OAuth: the connection is not revoked, but it cannot
+  get in, so it is to be sent nothing. It writes nothing. A database that does not answer raises: that is not
+  an `:error`.
   """
   def standing_key(key_id, user_id, network) do
-    with :error <- api_key(key_id, user_id, network),
-         {:ok, actor} <- connected(key_id, user_id, network, false) do
-      if actor.id == key_id,
+    with :error <- api_key(key_id, user_id, network) do
+      if Pilot.enabled?(network),
+        do: standing_connection(key_id, user_id, network),
+        else: held_connection(key_id, user_id, network)
+    end
+  end
+
+  defp standing_connection(id, user_id, network) do
+    with {:ok, actor} <- connected(id, user_id, network, :webhook) do
+      if actor.id == id,
         do: {:ok, actor},
-        else: connected(actor.id, user_id, network, false)
+        else: connected(actor.id, user_id, network, :webhook)
+    end
+  end
+
+  defp held_connection(id, user_id, network) do
+    case CheckConnection.run(%{connection_id: id, user_id: user_id, network: network}) do
+      {:ok, _} -> :held
+      {:error, _} -> :error
     end
   end
 
@@ -91,11 +108,13 @@ defmodule TejenteWeb.Listen do
     end
   end
 
-  # the actor of the client of the connection `id`, while `id` is not revoked
-  defp connected(id, user_id, network, touch?) do
+  # The actor of the client of the connection `id`, while `id` is not revoked. For a `:webhook` the client
+  # must also have a live token, and the connection is not marked as used.
+  defp connected(id, user_id, network, asked_by) do
     who = %{user_id: user_id, network: network}
+    asked = Map.merge(who, %{connection_id: id, live_token: asked_by == :webhook})
 
-    with {:ok, found} <- CheckConnection.run(Map.put(who, :connection_id, id)),
+    with {:ok, found} <- CheckConnection.run(asked),
          {:ok, actor} <-
            FindActorByToken.run(
              Map.merge(who, %{
@@ -103,7 +122,7 @@ defmodule TejenteWeb.Listen do
                client_name: found.client_name,
                permissions: ApiKeyProfiles.for_scopes(found.scopes),
                full: ApiKeyProfiles.full_scope?(found.scopes),
-               touch: touch?
+               touch: asked_by == :token
              })
            ) do
       {:ok, actor}

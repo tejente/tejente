@@ -947,15 +947,16 @@ defmodule TejenteWeb.Mcp.WebhooksTwoServersTest do
     boot(w.other)
     %{"id" => sub} = subscribe(w, w.one, key)
     delivered(w, sub, "Before the crossing.")
-    hold_back("DELETE", "xmin", 3, :once)
+    gate = KeyHelpers.gate("DELETE", "xmin")
 
     KeyHelpers.revoke(first)
+    KeyHelpers.wait_at_gate()
+    refresh = Task.async(fn -> subscribe(%{w | pedro: second.token}, w.two, key) end)
 
-    eventually(fn ->
-      Repo.query!("SELECT is_called FROM knowledge.test_held").rows == [[true]]
-    end)
-
-    subscribe(%{w | pedro: second.token}, w.two, key)
+    # the row holds the second key while the removal for the first one still waits
+    KeyHelpers.wait(fn -> stored(sub).key_id == second.id end)
+    KeyHelpers.release(gate)
+    Task.await(refresh, 60_000)
 
     delivered(w, sub, "Followed by the second key.")
     assert_quiet()

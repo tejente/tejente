@@ -99,10 +99,10 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
   end
 
   @doc """
-  Writes the key a refresh came with, before the refresh is applied, and answers the one it replaces;
-  `nil` when the principal has no such row.
+  Writes the key a refresh came with, before the refresh is applied. Answers the one it replaces and the
+  `version` of the row as written, for `restore_key/4`; `nil` when the principal has no such row.
   """
-  @spec rekey(String.t(), String.t(), String.t(), key()) :: key() | nil
+  @spec rekey(String.t(), String.t(), String.t(), key()) :: {key(), String.t()} | nil
   def rekey(network, id, principal, {key_id, user_id}) do
     Sql.rows(
       """
@@ -110,26 +110,28 @@ defmodule Tejente.Knowledge.Infrastructure.EventSubscriptions do
       FROM (SELECT key_id, user_id FROM knowledge.event_subscriptions
             WHERE network_id = $1 AND id = $2 AND principal = $3 FOR UPDATE) AS old
       WHERE s.network_id = $1 AND s.id = $2 AND s.principal = $3
-      RETURNING old.key_id, old.user_id
+      RETURNING old.key_id, old.user_id, s.xmin::text
       """,
       [network, id, principal, key_id, user_id]
     )
     |> case do
-      [[old_key, old_user]] -> {old_key, old_user}
+      [[old_key, old_user, version]] -> {{old_key, old_user}, version}
       [] -> nil
     end
   end
 
-  @doc "Puts `previous` back after a refused refresh, unless another refresh has written its own since."
-  @spec restore_key(String.t(), String.t(), key(), key()) :: :ok
-  def restore_key(network, id, {key_id, user_id}, {old_key, old_user}) do
+  @doc """
+  Puts `previous` back after a refused refresh, only if nothing has written the row since `rekey/4` did: another
+  refresh with the same key may have been applied meanwhile, and its key stays.
+  """
+  @spec restore_key(String.t(), String.t(), String.t(), key()) :: :ok
+  def restore_key(network, id, version, {key_id, user_id}) do
     Sql.run(
       """
-      UPDATE knowledge.event_subscriptions SET key_id = $5, user_id = $6
-      WHERE network_id = $1 AND id = $2 AND key_id IS NOT DISTINCT FROM $3
-            AND user_id IS NOT DISTINCT FROM $4
+      UPDATE knowledge.event_subscriptions SET key_id = $4, user_id = $5
+      WHERE network_id = $1 AND id = $2 AND xmin::text = $3
       """,
-      [network, id, key_id, user_id, old_key, old_user]
+      [network, id, version, key_id, user_id]
     )
 
     :ok

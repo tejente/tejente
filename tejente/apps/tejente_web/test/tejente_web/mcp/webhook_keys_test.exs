@@ -6,7 +6,9 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
   import TejenteWeb.Test.McpHelpers
 
   alias Tejente.Accounts.OAuth.{ListConnections, RevokeConnection}
+  alias Tejente.Accounts.Shared.Infrastructure.Repo, as: Accounts
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
+  alias TejenteWeb.Mcp.{Deliveries, Events, WebhookStore}
   alias TejenteWeb.Test.{KeyHelpers, OAuthFlow}
 
   @areas [%{"id" => "projects", "owner" => "role:partner", "policy" => %{"level" => "open"}}]
@@ -37,16 +39,15 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
 
   defp secret, do: "whsec_" <> Base.encode64(:crypto.strong_rand_bytes(32))
 
-  defp subscribe_call(w, token, secret) do
+  defp subscribe_call(w, token, secret, headers \\ %{}) do
     params = %{
       "name" => "knowledge.change",
       "arguments" => %{"area" => "projects"},
       "delivery" => %{"mode" => "webhook", "url" => w.url, "secret" => secret}
     }
 
-    rpc(w.port, token, w.network, "events/subscribe", params, %{
-      "mcp-name" => "knowledge.change"
-    }).message
+    headers = Map.put(headers, "mcp-name", "knowledge.change")
+    rpc(w.port, token, w.network, "events/subscribe", params, headers).message
   end
 
   defp subscribe(w, token) do
@@ -199,14 +200,78 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
     second = KeyHelpers.new_key(w.user, w.network)
     sub = subscribe(w, w.key.token)
     delivered(w, "Before the crossing.")
-    hold_first_delete()
+    gate = KeyHelpers.gate("DELETE", "xmin")
 
     KeyHelpers.revoke(w.key)
-    wait_until_held()
-    assert subscribe(w, second.token) == sub
+    KeyHelpers.wait_at_gate()
+    refresh = Task.async(fn -> subscribe(w, second.token) end)
+
+    # the row holds the second key while the removal for the first one still waits
+    KeyHelpers.wait(fn -> row(sub).key_id == second.id end)
+    KeyHelpers.release(gate)
+    assert Task.await(refresh, 30_000) == sub
 
     delivered(w, "Followed by the second key.")
     assert_quiet()
+    assert row(sub).key_id == second.id
+  end
+
+  # Both with the second key: the one refused puts the first key back after the other one was answered.
+  test "MC36 a refused refresh puts nothing back over a refresh made since", w do
+    second = KeyHelpers.new_key(w.user, w.network)
+    sub = subscribe(w, w.key.token)
+    gate = KeyHelpers.gate("UPDATE", "event_subscriptions SET key_id")
+    # a connection of its own, or the client would send the next request behind this one
+    refused =
+      Task.async(fn ->
+        subscribe_call(w, second.token, "not a secret", %{"connection" => "close"})
+      end)
+
+    KeyHelpers.wait_at_gate()
+
+    assert subscribe(w, second.token) == sub
+    KeyHelpers.release(gate)
+    assert %{"error" => _} = Task.await(refused, 30_000)
+
+    assert row(sub).key_id == second.id
+    KeyHelpers.revoke(w.key)
+    delivered(w, "Still followed by the second key.")
+    assert_quiet()
+  end
+
+  # What the library does after the refusal, when the subscription was made again in between.
+  test "MC36 what is deleted after the end of an old key leaves the new subscription", w do
+    second = KeyHelpers.new_key(w.user, w.network)
+    sub = subscribe(w, w.key.token)
+
+    [%{assigns: assigns}] =
+      Enum.filter(WebhookStore.list(TejenteWeb.Mcp.Router), &(&1.id == sub))
+
+    stop_webhook_deliveries()
+
+    %{rows: [[owner, generation]]} =
+      Repo.query!(
+        "SELECT owner, generation FROM knowledge.event_subscriptions WHERE id = $1",
+        [sub]
+      )
+
+    lease = %{id: sub, network: w.network, owner: owner, generation: generation}
+
+    session =
+      Phantom.Session.new(nil,
+        router: TejenteWeb.Mcp.Router,
+        assigns: Map.put(assigns, :lease, lease)
+      )
+
+    KeyHelpers.revoke(w.key)
+    assert {:error, _} = Events.authorize("knowledge.change", %{"area" => "projects"}, session)
+    assert row(sub) == nil
+
+    assert subscribe(w, second.token) == sub
+    # this process is the delivery that ended: it holds the lease the new row happens to have
+    Deliveries.started(lease)
+    :ok = WebhookStore.delete(TejenteWeb.Mcp.Router, sub)
+
     assert row(sub).key_id == second.id
   end
 
@@ -228,8 +293,8 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
   describe "OAuth connections" do
     setup w do
       OAuthFlow.pilot([w.network])
-      %{"access_token" => token, "client_id" => client} = connect(w)
-      {:ok, token: token, client: client}
+      %{"access_token" => token, "client_id" => client, "refresh_token" => refresh} = connect(w)
+      {:ok, token: token, client: client, refresh: refresh}
     end
 
     defp connect(w, opts \\ []),
@@ -263,44 +328,127 @@ defmodule TejenteWeb.Mcp.WebhookKeysTest do
       {:ok, _} = RevokeConnection.run(%{user_id: w.user.id, connection_id: latest.id})
       assert_ended(w, sub)
     end
-  end
 
-  # holds for three seconds the first delete of a judged row (it is told by its row version)
-  defp hold_first_delete do
-    on_exit(fn ->
-      Repo.query!("DROP TRIGGER IF EXISTS test_hold ON knowledge.event_subscriptions")
-      Repo.query!("DROP FUNCTION IF EXISTS knowledge.test_hold()")
-      Repo.query!("DROP SEQUENCE IF EXISTS knowledge.test_held")
-    end)
+    test "MC36 a connection whose tokens have all expired ends its webhook", w do
+      sub = subscribe(w, w.token)
+      delivered(w, "Before the expiry.")
 
-    Repo.query!("CREATE SEQUENCE IF NOT EXISTS knowledge.test_held")
+      expire_refresh(w)
+      expire_access(w)
 
-    Repo.query!("""
-    CREATE OR REPLACE FUNCTION knowledge.test_hold() RETURNS trigger LANGUAGE plpgsql AS $$
-    BEGIN
-      IF position('xmin' in current_query()) > 0 AND nextval('knowledge.test_held') = 1
-      THEN PERFORM pg_sleep(3); END IF;
-      RETURN NULL;
-    END $$
-    """)
+      assert_ended(w, sub)
+    end
 
-    Repo.query!("""
-    CREATE TRIGGER test_hold BEFORE DELETE ON knowledge.event_subscriptions
-    FOR EACH STATEMENT EXECUTE FUNCTION knowledge.test_hold()
-    """)
-  end
+    test "MC36 an access token still alive keeps the webhook after its refresh token expired",
+         w do
+      sub = subscribe(w, w.token)
+      expire_refresh(w)
 
-  defp wait_until_held(left \\ 500) do
-    cond do
-      Repo.query!("SELECT is_called FROM knowledge.test_held").rows == [[true]] ->
-        :ok
+      delivered(w, "The access token lives.")
+      assert_quiet()
 
-      left == 0 ->
-        flunk("the delivery never tried to remove the row")
+      expire_access(w)
+      assert_ended(w, sub)
+    end
 
-      true ->
-        Process.sleep(20)
-        wait_until_held(left - 1)
+    test "MC36 an agent that hands its token back at /oauth/revoke ends its webhook", w do
+      # registration does not give the `revoke` grant that the endpoint asks for
+      let_revoke(w.client)
+      sub = subscribe(w, w.token)
+      delivered(w, "Before handing it back.")
+
+      assert OAuthFlow.revoke(w.refresh, w.client).status == 200
+
+      assert_ended(w, sub)
+    end
+
+    # The library writes the new token before it revokes the old refresh token, so one is live at all times:
+    # the database refuses the revocation otherwise.
+    test "MC36 a rotated refresh token keeps the webhook", w do
+      subscribe(w, w.token)
+      require_a_live_token_at_rotation()
+
+      assert OAuthFlow.refresh(w.refresh, w.client).status == 200
+      # only the new one is left
+      Accounts.query!(
+        "UPDATE oauth_tokens SET expires_at = 0 WHERE refresh_token_revoked_at IS NOT NULL"
+      )
+
+      delivered(w, "Followed with the new token.")
+      assert_quiet()
+    end
+
+    test "MC36 with OAuth off the webhook is sent nothing, and goes on when it is on again", w do
+      sub = subscribe(w, w.token)
+      subscribed_at = cursor(sub)
+      delivered(w, "Before it is off.")
+      # saved once the receiver has answered
+      KeyHelpers.wait(fn -> cursor(sub) != subscribed_at end)
+      cursor = cursor(sub)
+
+      Application.put_env(:tejente_web, TejenteWeb.OAuth, enabled_networks: [])
+      missed = publish(w, "Published while it is off.")
+      assert_quiet()
+      assert row(sub)
+      assert cursor(sub) == cursor
+
+      OAuthFlow.pilot([w.network])
+      assert {^missed, _, _} = next_post()
+    end
+
+    test "MC36 a connection revoked while OAuth is off ends its webhook", w do
+      sub = subscribe(w, w.token)
+      Application.put_env(:tejente_web, TejenteWeb.OAuth, enabled_networks: [])
+      [connection] = connections(w)
+
+      {:ok, _} = RevokeConnection.run(%{user_id: w.user.id, connection_id: connection.id})
+
+      assert_ended(w, sub)
+    end
+
+    defp let_revoke(client_id) do
+      client = Boruta.Ecto.Admin.get_client!(client_id)
+
+      {:ok, _} =
+        Boruta.Ecto.Admin.update_client(client, %{
+          supported_grant_types: ["revoke" | client.supported_grant_types]
+        })
+    end
+
+    defp expire_refresh(w),
+      do:
+        Accounts.query!(
+          "UPDATE oauth_tokens SET inserted_at = inserted_at - interval '31 days' WHERE sub = $1",
+          [w.user.id]
+        )
+
+    defp expire_access(w),
+      do: Accounts.query!("UPDATE oauth_tokens SET expires_at = 0 WHERE sub = $1", [w.user.id])
+
+    defp cursor(sub),
+      do:
+        Repo.query!("SELECT cursor FROM knowledge.event_subscriptions WHERE id = $1", [sub]).rows
+
+    defp require_a_live_token_at_rotation do
+      on_exit(fn ->
+        Accounts.query!("DROP TRIGGER IF EXISTS test_rotation ON oauth_tokens")
+        Accounts.query!("DROP FUNCTION IF EXISTS test_rotation()")
+      end)
+
+      Accounts.query!("""
+      CREATE FUNCTION test_rotation() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM oauth_tokens t WHERE t.client_id = NEW.client_id AND t.sub = NEW.sub
+                       AND t.id <> NEW.id AND t.revoked_at IS NULL AND t.refresh_token_revoked_at IS NULL)
+        THEN RAISE EXCEPTION 'no live token during the rotation'; END IF;
+        RETURN NEW;
+      END $$
+      """)
+
+      Accounts.query!("""
+      CREATE TRIGGER test_rotation BEFORE UPDATE OF refresh_token_revoked_at ON oauth_tokens
+      FOR EACH ROW EXECUTE FUNCTION test_rotation()
+      """)
     end
   end
 end
