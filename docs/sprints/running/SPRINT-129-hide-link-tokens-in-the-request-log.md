@@ -2,7 +2,7 @@
 id: SPRINT-129
 title: "Fix: the request log hides the token of the links that carry it in the path"
 slug: hide-link-tokens-in-the-request-log
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-26
 depends_on: []
@@ -139,3 +139,5 @@ The tests need the Postgres of the project. Never start Docker or OrbStack on th
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-26T14:05:52+01:00
+- Branch: sprint/sprint-129-hide-link-tokens-in-the-request-log
