@@ -2,7 +2,8 @@ defmodule TejenteWeb.OAuth.Clients do
   @moduledoc """
   Dynamic registration of the clients (RFC 7591, request 12): an MCP client registers itself, public and with
   PKCE, for the authorization code and refresh grants only. The redirect addresses it gives are the only
-  ones the authorization page will ever send a code to.
+  ones the authorization page will ever send a code to. The row also carries `revoke`, which is not a grant
+  it may ask for: Boruta requires it at `/oauth/revoke` (OA10).
   """
   @max_redirects 5
   @max_name 120
@@ -23,7 +24,7 @@ defmodule TejenteWeb.OAuth.Clients do
              public_refresh_token: true,
              public_revoke: true,
              authorize_scope: false,
-             supported_grant_types: ["authorization_code", "refresh_token"],
+             supported_grant_types: ["authorization_code", "refresh_token", "revoke"],
              access_token_ttl: 3600,
              authorization_code_ttl: 60,
              refresh_token_ttl: 2_592_000

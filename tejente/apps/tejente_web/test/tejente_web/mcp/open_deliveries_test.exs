@@ -610,8 +610,11 @@ defmodule TejenteWeb.Mcp.OpenDeliveriesTest do
   describe "OAuth connections" do
     setup w do
       OAuthFlow.pilot([w.network])
-      %{"access_token" => token} = OAuthFlow.connect(w.user.email, w.network, "write")
-      {:ok, token: token}
+
+      %{"access_token" => token, "client_id" => client} =
+        OAuthFlow.connect(w.user.email, w.network, "write")
+
+      {:ok, token: token, client: client}
     end
 
     defp revoke_connection(w) do
@@ -632,6 +635,12 @@ defmodule TejenteWeb.Mcp.OpenDeliveriesTest do
     test "MC39 a revoked connection ends its stream", w do
       stream = delivered(w, follow(w, w.token), "Before.")
       revoke_connection(w)
+      assert_ended(w, stream)
+    end
+
+    test "MC39 an agent that hands its token back at /oauth/revoke ends its stream", w do
+      stream = delivered(w, follow(w, w.token), "Before.")
+      assert OAuthFlow.revoke(w.token, w.client).status == 200
       assert_ended(w, stream)
     end
 
