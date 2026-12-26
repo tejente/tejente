@@ -2,7 +2,7 @@
 id: SPRINT-128
 title: "Fix: open MCP event streams and webhooks follow the access and the key as they are now"
 slug: open-event-deliveries-follow-current-access
-status: queue
+status: running
 priority: 90
 created_at: 2026-12-26
 depends_on: [SPRINT-124]
@@ -137,3 +137,5 @@ Without a database at port 5436, stop and say so: never start Docker or OrbStack
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-26T12:11:07+01:00
+- Branch: sprint/sprint-128-open-event-deliveries-follow-current-access
