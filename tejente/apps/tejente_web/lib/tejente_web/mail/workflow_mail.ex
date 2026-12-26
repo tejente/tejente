@@ -17,9 +17,6 @@ defmodule TejenteWeb.Mail.WorkflowMail do
 
   # what could start a line of its own, reorder what is on screen or reach a header
   @breaks ~r/[\p{Cc}\p{Zl}\p{Zp}\x{202A}-\x{202E}\x{2066}-\x{2069}]+/u
-  # in the text of a template the lines stay: each kind of line end becomes one, the rest is taken out
-  @line_ends ~r/\r\n|[\r\x{0085}\p{Zl}\p{Zp}]/u
-  @unwanted ~r/(?![\n\t])[\p{Cc}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u
 
   @doc """
   `input`: `email`, `network`, `network_name`, `names` (actor id to name), `locale`, `items` and
@@ -57,12 +54,8 @@ defmodule TejenteWeb.Mail.WorkflowMail do
 
   defp content(items, input), do: {subject(items, input), Enum.map(items, &block(&1, input))}
 
-  defp filled(text, values) do
-    text
-    |> String.replace(@line_ends, "\n")
-    |> String.replace(@unwanted, "")
-    |> Template.fill(values)
-  end
+  # in the text of a template the lines stay
+  defp filled(text, values), do: text |> Template.clean() |> Template.fill(values)
 
   # the value of each field; what people wrote stays on one line
   defp values(item, input) do
@@ -79,7 +72,7 @@ defmodule TejenteWeb.Mail.WorkflowMail do
       "actor" => name(item[:actor], input.names),
       "reason" => item[:reason],
       "area" => item[:area],
-      "date" => Format.datetime(item[:at])
+      "date" => at(item)
     }
     |> Map.new(fn {field, value} -> {field, value && clean(value)} end)
     |> Map.merge(%{
@@ -192,7 +185,7 @@ defmodule TejenteWeb.Mail.WorkflowMail do
       {dgettext("mail", "Who has it"), holders(item, names)},
       {dgettext("mail", "By"), name(item[:actor], names)},
       {dgettext("mail", "Reason"), item[:reason]},
-      {dgettext("mail", "Date"), Format.datetime(item[:at])}
+      {dgettext("mail", "Date"), at(item)}
     ]
   end
 
@@ -225,12 +218,16 @@ defmodule TejenteWeb.Mail.WorkflowMail do
      )}
   end
 
+  # dates are kept and shown in UTC
+  defp at(item), do: Format.datetime(item[:at]) <> " UTC"
+
   defp over_limit,
     do:
       dgettext(
         "mail",
-        "You reached the limit of messages in the last hour, so what was waiting comes together in this one. " <>
-          "Nothing is lost: what comes next is sent once the hour has passed."
+        "You reached the limit of messages in the last hour, so this one brings together as much of what was " <>
+          "waiting as fits. The rest is sent once the hour has passed, and what has not been sent 48 hours " <>
+          "after it happened is dropped."
       )
 
   defp what("case.started"), do: dgettext("mail", "Case started")
@@ -287,8 +284,11 @@ defmodule TejenteWeb.Mail.WorkflowMail do
     "<p>#{body}</p>\n"
   end
 
-  defp rich({:stop, lines, url, agent}),
-    do: "<p>#{Enum.map_join(lines, &escape/1)}<br>#{anchor(url)}<br>#{escape(agent)}</p>\n"
+  # words for the link: the address, with its token, is in the plain text
+  defp rich({:stop, lines, url, agent}) do
+    link = anchor(url, dgettext("mail", "Stop these mails"))
+    "<p>#{Enum.map_join(lines, &escape/1)}<br>#{link}<br>#{escape(agent)}</p>\n"
+  end
 
   defp rich({:block, title, values, summary, link}) do
     rows =
@@ -305,7 +305,8 @@ defmodule TejenteWeb.Mail.WorkflowMail do
     "<p><strong>#{escape(title)}</strong>#{rows}#{story}#{case_link}</p>\n"
   end
 
-  defp anchor(url), do: ~s(<a href="#{escape(url)}">#{escape(url)}</a>)
+  defp anchor(url), do: anchor(url, url)
+  defp anchor(url, words), do: ~s(<a href="#{escape(url)}">#{escape(words)}</a>)
 
   defp escape(text), do: text |> Phoenix.HTML.html_escape() |> Phoenix.HTML.safe_to_string()
 end

@@ -572,11 +572,6 @@ msgstr ""
 
 #: lib/tejente_web/mail/workflow_mail.ex
 #, elixir-autogen, elixir-format
-msgid "You reached the limit of messages in the last hour, so what was waiting comes together in this one. Nothing is lost: what comes next is sent once the hour has passed."
-msgstr ""
-
-#: lib/tejente_web/mail/workflow_mail.ex
-#, elixir-autogen, elixir-format
 msgid "approved by %{name}"
 msgstr ""
 
@@ -593,4 +588,14 @@ msgstr ""
 #: lib/tejente_web/mail/workflow_mail.ex
 #, elixir-autogen, elixir-format
 msgid "yes"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Stop these mails"
+msgstr ""
+
+#: lib/tejente_web/mail/workflow_mail.ex
+#, elixir-autogen, elixir-format
+msgid "You reached the limit of messages in the last hour, so this one brings together as much of what was waiting as fits. The rest is sent once the hour has passed, and what has not been sent 48 hours after it happened is dropped."
 msgstr ""

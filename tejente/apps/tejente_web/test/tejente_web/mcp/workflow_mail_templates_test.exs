@@ -203,7 +203,12 @@ defmodule TejenteWeb.Mcp.WorkflowMailTemplatesTest do
     assert own["text"] =~ "/n/#{network}/cases/#{case_id}"
     assert own["html"] =~ ~r{<a href="[^"]+/n/#{network}/cases/#{case_id}">}
 
+    assert grouped["text"] =~ ~r/Date: .+ UTC\n/
+
     for message <- [grouped, own] do
+      # HTML shows words for the link; the address is in the plain text
+      assert message["html"] =~ ~r{<a href="[^"]+/unsubscribe#[^"]+">Stop these mails</a>}
+      refute message["html"] =~ ~r{>[^<]*/unsubscribe#}
       assert stop_token(message) != ""
       assert message["text"] =~ "workflow unsubscribe"
       refute message["text"] =~ "SECRET DESCRIPTION"
@@ -314,6 +319,39 @@ defmodule TejenteWeb.Mcp.WorkflowMailTemplatesTest do
 
     assert mail.text =~ "en la última hora"
     assert mail.html =~ "en la última hora"
+    # only what fits in one mail comes, and what waits too long is not sent
+    assert mail.text =~ "lo que ha cabido"
+    assert mail.text =~ "48 horas"
+    refute mail.text =~ "No se pierde nada"
+
+    assert mail.html =~ ">Dejar de recibir estos correos</a>"
+  end
+
+  test "WF45 the Spanish mail says Flujo, and dates say UTC, also in the date field" do
+    item = %{
+      name: "case.started",
+      workflow: "Propuestas",
+      case: "Acme",
+      at: ~U[2026-12-26 10:00:00Z],
+      subscription_id: "wfsub_1"
+    }
+
+    input = %{
+      email: "marta@example.com",
+      network: "acme",
+      network_name: "Acme",
+      names: %{},
+      locale: "es",
+      items: [item]
+    }
+
+    text = WorkflowMail.build(input).text
+    assert text =~ "Flujo: Propuestas\n"
+    refute text =~ "Workflow:"
+    assert text =~ "Fecha: 26 dic 2026, 10:00 UTC\n"
+
+    own = WorkflowMail.build(%{input | items: [Map.put(item, :template, %{body: "{{date}}."})]})
+    assert own.text =~ "26 dic 2026, 10:00 UTC.\n"
   end
 
   test "WF53 the GET ends nothing and the POST ends that subscription", %{
