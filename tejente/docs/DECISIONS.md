@@ -4228,6 +4228,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   for a key that no longer stands.
 - `/oauth/revoke` answers `unsupported_grant_type` to the clients registered today, which are not given the
   `revoke` grant: until that changes an agent cannot hand back its token, and the person revokes it.
+  *(SPRINT-127, OA10: they are given it now.)*
 - **During a rolling update** an old server that refreshes a row does not write the key: the row keeps the one
   it had until the next refresh on a new server. An old server delivering a row does not check it.
 - Streams open when the key is revoked are not ended (they keep the actor of their request) and go on sending

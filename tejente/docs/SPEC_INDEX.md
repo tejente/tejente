@@ -68,7 +68,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Evidence under the claims | EV1–17, IN19–20 | 098, 099, 101 | knowledge, web |
 | Gaps as the cold-start instrument | GP1–12 | 048 | knowledge, web |
 | Moving a claim | MV1–5 |  | knowledge, web |
-| OAuth with Boruta and e-mail + PIN | OA1–9 |  | accounts, web |
+| OAuth with Boruta and e-mail + PIN | OA1–10 | 127 | accounts, web |
 | Work | WK1–23 | 088 | knowledge, web |
 | Skill library | SK1–22, SK25–32 |  | knowledge, web |
 | Network skill (SPRINT-065, ADR-083, work `work_7ff6d460-…`) | SS1–24 | 083, 084, 085, 086, 088 | knowledge, web |
