@@ -4,7 +4,7 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
 
   alias Tejente.Accounts.ApiKeys.Application.{CreateApiKey, ListApiKeys, RevokeApiKey}
   alias Tejente.Accounts.ApiKeys.Infrastructure.Persistence.EctoApiKeyRepository
-  alias Tejente.Accounts.OAuth.RecordConnection
+  alias Tejente.Accounts.OAuth.{RecordConnection, RevokeConnection}
   alias Tejente.Networks.Memberships.Application.SetNetworkAdmin
   alias Tejente.Networks.Networks.Application.SuspendNetwork
   alias Tejente.Shared.Actor
@@ -95,6 +95,14 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
 
   defp use_key(id),
     do: :ok = EctoApiKeyRepository.touch(%{value: id}, DateTime.utc_now())
+
+  defp expire_key(id) do
+    %{num_rows: 1} =
+      Tejente.Accounts.Shared.Infrastructure.Repo.query!(
+        "UPDATE accounts.api_keys SET expires_at = now() - interval '1 second' WHERE id = $1",
+        [Ecto.UUID.dump!(id)]
+      )
+  end
 
   defp new_key(user, name, network, opts \\ []) do
     {:ok, %{id: id, token: token}} =
@@ -536,6 +544,11 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       :ok = RevokeApiKey.run(%{id: revoked.id, actor: ana.actor})
       connect_oauth(luis, "Theirs")
       connect_oauth(ana, "Elsewhere", "otra")
+      expired = new_key(ana, "Expired", "estudio")
+      use_key(expired.id)
+      expire_key(expired.id)
+      gone = connect_oauth(ana, "Gone")
+      {:ok, _} = RevokeConnection.run(%{user_id: ana.id, connection_id: gone})
 
       {view, _} = open(conn)
       assert has_element?(view, "#welcome-agent-form")
