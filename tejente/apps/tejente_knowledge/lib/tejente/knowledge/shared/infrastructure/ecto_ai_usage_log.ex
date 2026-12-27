@@ -91,6 +91,26 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
   end
 
   @impl true
+  def credits_spent(_scope, sinces) when map_size(sinces) == 0, do: %{}
+
+  def credits_spent(_scope, sinces) do
+    {networks, instants} = sinces |> Map.to_list() |> Enum.unzip()
+
+    spent =
+      """
+      SELECT u.network_id, sum(u.cost) FROM knowledge.ai_usage_log u
+      JOIN unnest($1::text[], $2::timestamptz[]) AS c (network_id, since)
+        ON u.network_id = c.network_id AND u.at >= c.since
+      WHERE u.ai_credit
+      GROUP BY u.network_id
+      """
+      |> Sql.instance_rows([networks, instants])
+      |> Map.new(fn [network, cost] -> {network, decimal(cost)} end)
+
+    Map.new(networks, &{&1, Map.get(spent, &1, Decimal.new(0))})
+  end
+
+  @impl true
   def month_spent(_scope, month) do
     case Sql.instance_rows(
            "SELECT spent_usd FROM knowledge.ai_credit_months WHERE month = $1",

@@ -495,9 +495,19 @@ defmodule Tejente.Knowledge.Test.InMemory.AiUsage do
   defp month(at), do: at |> DateTime.to_date() |> Date.beginning_of_month()
 
   @impl true
-  def credit_spent(scope, since) do
-    scope
-    |> Env.net()
+  def credit_spent(scope, since), do: scope |> Env.net() |> spent_since(since)
+
+  @impl true
+  def credits_spent(%{handle: handle}, sinces) do
+    networks = Env.get(handle, & &1.networks)
+    Map.new(sinces, fn {network, since} -> {network, spent_since(networks[network], since)} end)
+  end
+
+  # a network with no call has none, also one the store never saw
+  defp spent_since(nil, _since), do: Decimal.new(0)
+
+  defp spent_since(net, since) do
+    net
     |> Map.fetch!(:ai_usage)
     |> Enum.filter(&(&1[:ai_credit] == true and DateTime.compare(&1.at, since) != :lt))
     |> sum()

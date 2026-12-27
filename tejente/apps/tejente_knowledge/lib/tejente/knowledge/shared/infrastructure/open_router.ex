@@ -30,7 +30,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
   `{:unreadable, revision}`; `network_key_result: {m, f}` takes the network, the revision and `:ok` or
   `{:failed, reason}`.
   """
-  alias Tejente.Knowledge.Shared.Domain.{AiStopped, Scope}
+  alias Tejente.Knowledge.Shared.Domain.{AiCredit, AiStopped, Scope}
   alias Tejente.Knowledge.Shared.Infrastructure.Http
 
   require Logger
@@ -169,23 +169,25 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
 
   # AIK9: the spend of the network first, then the month of the instance. Calls at once may go a little over either.
   defp with_credit(scope, credit, config) do
-    # the rows are written to the millisecond
-    since = DateTime.truncate(credit.granted_at, :millisecond)
-    month = now() |> DateTime.to_date() |> Date.beginning_of_month()
+    since = AiCredit.since(credit.granted_at)
+    month = AiCredit.month(now())
     log = config[:usage_log]
 
     cond do
-      reached?(log.credit_spent(scope, since), credit.credit_usd) -> {:ai_credit, :exhausted}
-      reached?(log.month_spent(scope, month), credit.monthly_cap_usd) -> instance_exhausted()
-      true -> instance_key(config, true)
+      AiCredit.reached?(log.credit_spent(scope, since), credit.credit_usd) ->
+        {:ai_credit, :exhausted}
+
+      AiCredit.reached?(log.month_spent(scope, month), credit.monthly_cap_usd) ->
+        instance_exhausted()
+
+      true ->
+        instance_key(config, true)
     end
   rescue
     error -> unread(error.__struct__)
   catch
     kind, _ -> unread(kind)
   end
-
-  defp reached?(spent, limit), do: Decimal.compare(spent, limit) != :lt
 
   defp instance_exhausted, do: {:ai_credit, :instance_exhausted}
 

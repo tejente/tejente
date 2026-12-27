@@ -46,6 +46,14 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.AiUsage do
   @doc "What the calls of the network paid with its AI credit cost from `since` on, included (AIK9)."
   @callback credit_spent(Scope.t(), since :: DateTime.t()) :: Decimal.t()
 
+  @doc """
+  `credit_spent/2` of several networks at once, each since its own instant: `%{network_id => Decimal}` with every
+  one asked for. A read of the instance, across networks (OR21).
+  """
+  @callback credits_spent(Scope.t() | nil, %{String.t() => DateTime.t()}) :: %{
+              String.t() => Decimal.t()
+            }
+
   @doc "What the AI credits of the whole instance spent in `month`, its first day (AIK8). Of no network."
   @callback month_spent(Scope.t() | nil, month :: Date.t()) :: Decimal.t()
 end
