@@ -2,7 +2,7 @@
 id: SPRINT-131
 title: "AI credit 1/3: a network with credit stops at its limit and at the monthly cap"
 slug: ai-credit-brake
-status: queue
+status: running
 priority: 60
 created_at: 2026-12-27
 depends_on: []
@@ -135,3 +135,5 @@ MIX_ENV=test mix ddd.check_migrations
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-27T17:20:30+01:00
+- Branch: sprint/sprint-131-ai-credit-brake
