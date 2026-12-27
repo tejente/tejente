@@ -4425,6 +4425,10 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 
 - Calls at once may go a little over a credit or the cap.
 - A call under way when its network is deleted may not be counted.
+- When the AI stops part-way through `expect_questions`, the gaps already declared for the earlier questions stay,
+  and a retry reports them as already a gap.
+- A waiting import has no time limit: until the AI is back it counts as running for the end of a custody and for
+  the removal of its area.
 - Each call of a network with credit reads its spend (index `(network_id, at)`).
 - The migrations only add. Going back to the version before this one, a network with credit has its AI stopped by
   the demand, and a network of open origin whose demand was lifted is paid by the instance again.
