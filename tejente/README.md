@@ -148,7 +148,8 @@ The key is encrypted like the passwords above, and is also lost when `SECRET_KEY
 **The AI credit on the screens.** For a network with a credit (see «Open registration»), **Settings > AI** tells its
 administrators what it had, what is used and what is left, in USD, and whether it is in use, not used because the
 network pays with its own key, spent, or stopped by the monthly limit of the instance, whose amount they are not told.
-Spent or stopped, they see a notice on every screen until the network has a key that works. **Networks** shows the
+Spent or stopped, they see a notice on every screen until the network has a key that works; the one of the monthly
+limit also goes with a higher limit or a new month. **Networks** shows the
 instance account the same amounts and state of each network with credit. The other members see no amounts.
 
 **Terms of use and privacy policy.** `/legal/terms` and `/legal/privacy`, linked from the sign-in page, show a
