@@ -22,6 +22,10 @@ defmodule Tejente.Knowledge.Ingest.Application.Repeats do
 
   @standing [:proposed, :active, :suspect, :disputed]
 
+  @doc "The `ref` of candidate `n` of segment `index`."
+  @spec ref(map()) :: String.t()
+  def ref(%{index: index, n: n}), do: "#{index}:#{n}"
+
   @doc "What the job has proposed so far: empty on its first run."
   @spec load(Deps.t(), map()) :: %__MODULE__{}
   def load(_d, %{mode: :pre_extracted}), do: %__MODULE__{}

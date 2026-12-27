@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.IngestTest do
   import Tejente.Knowledge.Test.Fixture
 
   alias Tejente.Knowledge.Claims.Application.Decide
-  alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports}
+  alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports, Segments}
   alias Tejente.Knowledge.Search.Application.{Explore, GetClaim, Search}
   alias Tejente.Knowledge.Shared.Application.ReviewQueue
   alias Tejente.Knowledge.Shared.Domain.TargetKind
@@ -501,7 +501,7 @@ defmodule Tejente.Knowledge.IngestTest do
     end
 
     test "IN1 segment: splits long sections at paragraph boundaries" do
-      parts = RunImports.segment([%{title: "A", text: "aaaa\n\nbbbb\n\ncccc"}], 10)
+      parts = Segments.segment([%{title: "A", text: "aaaa\n\nbbbb\n\ncccc"}], 10)
       assert parts == [%{title: "A", text: "aaaa\n\nbbbb"}, %{title: "A", text: "cccc"}]
     end
   end

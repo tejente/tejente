@@ -3,10 +3,10 @@ defmodule Tejente.Knowledge.SegmentCostTest do
   # size, not with its square. The bound is generous, far from what the quadratic steps take.
   use ExUnit.Case, async: true
 
-  alias Tejente.Knowledge.Ingest.Application.RunImports
+  alias Tejente.Knowledge.Ingest.Application.Segments
 
   defp cut(sections) do
-    {micros, segments} = :timer.tc(fn -> RunImports.segment(sections, 4000) end)
+    {micros, segments} = :timer.tc(fn -> Segments.segment(sections, 4000) end)
     assert micros < 20_000_000, "took #{div(micros, 1000)} ms"
     segments
   end
