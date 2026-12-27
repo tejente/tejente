@@ -332,7 +332,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         ),
         act(
           "case-diagram",
-          "A PNG of a case on the version it was born with: the current phase, who closed each one and how long it took, and the attachments you see. With a url, as diagram.",
+          "A PNG of a case on the version it follows: the current phase, who closed each one and how long it took, and the attachments you see. With a url, as diagram.",
           ~w(action id),
           ~w(language),
           %{"action" => "case-diagram", "id" => "case_<id>"}

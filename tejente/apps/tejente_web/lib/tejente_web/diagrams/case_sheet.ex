@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Diagrams.CaseSheet do
   @moduledoc """
-  The picture of a case on the version it was born with (DG4, ADR-090), from the view `case-get` answers:
+  The picture of a case on the version it follows (DG4, ADR-090, ADR-131), from the view `case-get` answers:
   where it stands, who closed each phase and how long it took, and what hangs from it that the caller sees.
   `opts`: `names` (actor id to name), `date` and `max_lines`. When texts have to be cut, only the last
   visits of a phase and the first attachments are listed, and the picture says how many are left out.
