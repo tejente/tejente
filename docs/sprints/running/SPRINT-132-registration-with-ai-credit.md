@@ -2,7 +2,7 @@
 id: SPRINT-132
 title: "AI credit 2/3: open registration with the visitor's key or a credit of the instance"
 slug: registration-with-ai-credit
-status: queue
+status: running
 priority: 59
 created_at: 2026-12-27
 depends_on: [SPRINT-131]
@@ -124,3 +124,5 @@ MIX_ENV=test mix ddd.check_migrations
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-27T18:05:47+01:00
+- Branch: sprint/sprint-132-registration-with-ai-credit
