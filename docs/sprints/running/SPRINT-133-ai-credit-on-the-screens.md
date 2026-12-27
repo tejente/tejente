@@ -2,7 +2,7 @@
 id: SPRINT-133
 title: "AI credit 3/3: networks and instance see the credit, what is used and why it stopped"
 slug: ai-credit-on-the-screens
-status: queue
+status: running
 priority: 58
 created_at: 2026-12-27
 depends_on: [SPRINT-132]
@@ -109,3 +109,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-27T18:29:20+01:00
+- Branch: sprint/sprint-133-ai-credit-on-the-screens
