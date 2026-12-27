@@ -2,7 +2,7 @@
 id: SPRINT-137
 title: Works, gaps and entities hang from a case, and what hangs is seen
 slug: case-attachments
-status: running
+status: done
 priority: 49
 created_at: 2026-12-27
 depends_on: [SPRINT-136]
@@ -120,15 +120,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-onboarding-and-cases
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer on the sprint and on the whole chain, no blockers; docs and one missing test added by the orchestrator
+- Merge (commit): none
+- Notes / blockers: known limits, in ADR-132: what a reader does not see, and what was deleted or retired, counts towards the 100. Local tests with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole. Pending before the merge: Ricardo looks at the captures of the case screen.
 - Start: 2026-12-27T23:12:15+01:00
 - Branch: feat/onboarding-and-cases
+- End: 2026-12-27T23:48:54+01:00
