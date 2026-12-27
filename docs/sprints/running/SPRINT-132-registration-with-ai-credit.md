@@ -78,16 +78,16 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] An instance updated without touching the setting is in `visitor_key` and the tests of OR1 to OR15 pass unchanged, except for the texts this sprint changes — test run.
-- [ ] Only the instance account changes mode, credit and cap; zero, negative, text or three decimals are refused and nothing is saved — use case and LiveView tests.
-- [ ] In `instance_credit` a visitor goes from the e-mail to the welcome with no key step or field, "of 4" in the steps, and a search in that network works, paid with the key of the instance — web test with a fake transport.
-- [ ] That network has its credit, `own_ai_key_required = true` and no stored key, and no screen says that a key is missing — tests.
-- [ ] In `visitor_key` a key that is not valid creates nothing, and a valid one creates the network with its key and no credit — tests.
-- [ ] Changing the mode or the credit does not change the credit of the networks that exist — test.
-- [ ] With the mode changed between the start and the end, in both directions, the result is the one of the current mode and never a mixture — PostgreSQL tests.
-- [ ] Two creations at once respect the maximum and one per person in both modes — PostgreSQL tests.
-- [ ] With the cap reached in `instance_credit`, the sign-in page offers nothing and the last step creates nothing; in `visitor_key` the cap changes nothing; raising it or a new month opens it again — tests.
-- [ ] The page shows the spend of the month, what is left, the sum of the credits and the notice of the cap reached — LiveView test.
+- [x] An instance updated without touching the setting is in `visitor_key` and the tests of OR1 to OR15 pass unchanged, except for the texts this sprint changes — test run.
+- [x] Only the instance account changes mode, credit and cap; zero, negative, text or three decimals are refused and nothing is saved — use case and LiveView tests.
+- [x] In `instance_credit` a visitor goes from the e-mail to the welcome with no key step or field, "of 4" in the steps, and a search in that network works, paid with the key of the instance — web test with a fake transport.
+- [x] That network has its credit, `own_ai_key_required = true` and no stored key, and no screen says that a key is missing — tests.
+- [x] In `visitor_key` a key that is not valid creates nothing, and a valid one creates the network with its key and no credit — tests.
+- [x] Changing the mode or the credit does not change the credit of the networks that exist — test.
+- [x] With the mode changed between the start and the end, in both directions, the result is the one of the current mode and never a mixture — PostgreSQL tests.
+- [x] Two creations at once respect the maximum and one per person in both modes — PostgreSQL tests.
+- [x] With the cap reached in `instance_credit`, the sign-in page offers nothing and the last step creates nothing; in `visitor_key` the cap changes nothing; raising it or a new month opens it again — tests.
+- [x] The page shows the spend of the month, what is left, the sum of the credits and the notice of the cap reached — LiveView test.
 - [ ] Default terms and README cover both modes, and every text has its Spanish translation — `legal_test.exs`, the i18n tests and the reviewer.
 
 ## Verificación
