@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
   """
   alias Tejente.Knowledge.Pending.Application.{Sources, Trays}
   alias Tejente.Knowledge.Pending.Domain.Board
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Work.Domain.Work
 
@@ -32,8 +32,8 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
     do: Context.run(fn -> pending(d, actor_id, cmd, opts) end)
 
   defp pending(d, actor_id, cmd, opts) do
-    limit = limit!(cmd[:limit])
-    from = cursor!(cmd[:cursor])
+    limit = Page.limit!(cmd[:limit], @default, @max)
+    from = Page.cursor!(:pending_tool, cmd[:cursor], &position?/1)
     q = Trays.query(d, actor_id, opts)
     sources = Trays.held(q, opts[:sources] || Sources.all())
     types = Enum.map(sources, & &1.type())
@@ -173,7 +173,11 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
         }
       end
 
-    Context.compact(%{totals: totals, groups: groups, next_cursor: next && encode(next)})
+    Context.compact(%{
+      totals: totals,
+      groups: groups,
+      next_cursor: next && Page.encode(:pending_tool, next)
+    })
   end
 
   defp shown(item, q, views?) do
@@ -230,29 +234,8 @@ defmodule Tejente.Knowledge.Pending.Application.Pending do
       else: Context.fail!(:area_not_found, "Area #{area} not found")
   end
 
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
+  defp position?({rank, stamp, id}),
+    do: is_integer(rank) and is_integer(stamp) and is_binary(id)
 
-  defp encode(key),
-    do: Base.url_encode64(:erlang.term_to_binary({:pending_tool, key}), padding: false)
-
-  defp cursor!(nil), do: nil
-
-  defp cursor!(cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {:pending_tool, {rank, stamp, id} = key}
-         when is_integer(rank) and is_integer(stamp) and is_binary(id) <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
+  defp position?(_key), do: false
 end

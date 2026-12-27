@@ -10,7 +10,7 @@ defmodule Tejente.Knowledge.Ingest.Application.ListImports do
   some repetitions were joined, is left out when the caller can no longer read the document.
   """
   alias Tejente.Knowledge.Documents.Application.Source
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 10
@@ -23,8 +23,8 @@ defmodule Tejente.Knowledge.Ingest.Application.ListImports do
 
   defp list(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
-    limit = limit!(cmd[:limit])
-    from = cursor!(cmd[:cursor])
+    limit = Page.limit!(cmd[:limit], @default, @max)
+    from = Page.cursor!(:import, cmd[:cursor], &position?/1)
 
     matching =
       d.imports.all(d.scope)
@@ -38,7 +38,12 @@ defmodule Tejente.Knowledge.Ingest.Application.ListImports do
 
     if more == [],
       do: result,
-      else: Map.put(result, :next_cursor, shown |> List.last() |> key() |> encode())
+      else:
+        Map.put(
+          result,
+          :next_cursor,
+          shown |> List.last() |> key() |> then(&Page.encode(:import, &1))
+        )
   end
 
   defp present(d, actor, job) do
@@ -53,27 +58,6 @@ defmodule Tejente.Knowledge.Ingest.Application.ListImports do
   # Newest first.
   defp key(job), do: {DateTime.to_unix(job.created_at, :microsecond), job.id}
 
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
-
-  defp encode(key), do: Base.url_encode64(:erlang.term_to_binary({:import, key}), padding: false)
-
-  defp cursor!(nil), do: nil
-
-  defp cursor!(cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {:import, {stamp, id} = key} when is_integer(stamp) and is_binary(id) <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
+  defp position?({stamp, id}), do: is_integer(stamp) and is_binary(id)
+  defp position?(_key), do: false
 end

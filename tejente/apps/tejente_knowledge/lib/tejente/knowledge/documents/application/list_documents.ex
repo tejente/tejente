@@ -17,7 +17,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
   """
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, Words}
 
   @default 20
@@ -32,7 +32,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
 
   defp list(d, actor_id, cmd, key) do
     sort = sort!(cmd[:sort])
-    limit = limit!(cmd[:limit])
+    limit = Page.limit!(cmd[:limit], @default, @max)
     actor = Context.resolve!(d, actor_id)
 
     in_context =
@@ -103,7 +103,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
   end
 
   defp page(found, sort, cursor, limit) do
-    from = cursor && decode!(sort, cursor)
+    from = cursor && Page.cursor!(sort, cursor)
 
     keyed =
       found
@@ -112,7 +112,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
       |> Enum.filter(fn {key, _} -> is_nil(from) or key > from end)
 
     {shown, rest} = Enum.split(keyed, limit)
-    next = if rest != [], do: encode(sort, shown |> List.last() |> elem(0))
+    next = if rest != [], do: Page.encode(sort, shown |> List.last() |> elem(0))
     {Enum.map(shown, &elem(&1, 1)), next}
   end
 
@@ -126,34 +126,11 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
     {until || @never, document.id}
   end
 
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
-
   defp sort!(nil), do: nil
   defp sort!(sort) when sort in @sorts, do: sort
 
   defp sort!(_sort),
     do: Context.fail!(:invalid_input, "sort is #{Enum.join(@sorts, ", ")}")
-
-  defp encode(sort, key),
-    do: Base.url_encode64(:erlang.term_to_binary({sort, key}), padding: false)
-
-  defp decode!(sort, cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {^sort, key} <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
 
   defp after_cursor(found, nil), do: found
 

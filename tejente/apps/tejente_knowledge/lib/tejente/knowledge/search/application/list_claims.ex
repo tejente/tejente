@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
   first written; `total` counts every match, not only this page. Or
   `{:error, %DomainError{}}`.
   """
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @states [:active, :suspect, :disputed, :expired, :historical, :archived]
@@ -78,7 +78,7 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
 
   # The cursor holds the sort key of the last claim shown.
   defp sorted(claims, sort, counts, cursor, limit) do
-    from = cursor && decode!(sort, cursor)
+    from = cursor && Page.cursor!(sort, cursor)
 
     keyed =
       claims
@@ -87,7 +87,7 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
       |> Enum.filter(fn {key, _} -> is_nil(from) or key > from end)
 
     {shown, rest} = Enum.split(keyed, limit)
-    next = if rest != [], do: encode(sort, shown |> List.last() |> elem(0))
+    next = if rest != [], do: Page.encode(sort, shown |> List.last() |> elem(0))
     {Enum.map(shown, &elem(&1, 1)), next}
   end
 
@@ -98,25 +98,6 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
 
   defp stamp(nil, missing), do: missing
   defp stamp(at, _missing), do: DateTime.to_unix(at, :microsecond)
-
-  defp encode(sort, key),
-    do: Base.url_encode64(:erlang.term_to_binary({sort, key}), padding: false)
-
-  defp decode!(sort, cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {^sort, key} <- safe_term(bin) do
-      key
-    else
-      _ -> invalid_cursor!()
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
 
   # Read only when an order or the page needs it.
   defp counts(d, cmd, now) do

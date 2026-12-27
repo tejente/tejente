@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.AccessRequests.Application.List do
   `cmd`: `state`, `area`, `limit` (1–100, default 20), `cursor` (the last id of the page before). Oldest first.
   """
   alias Tejente.Knowledge.AccessRequests.Application.Support
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 20
@@ -16,7 +16,7 @@ defmodule Tejente.Knowledge.AccessRequests.Application.List do
 
   defp list(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
-    limit = limit!(cmd[:limit])
+    limit = Page.limit!(cmd[:limit], @default, @max)
 
     decided =
       for a <- d.areas.tree(d.scope, nil), Support.decides?(d, actor, a.id), into: MapSet.new() do
@@ -41,10 +41,6 @@ defmodule Tejente.Knowledge.AccessRequests.Application.List do
 
     if rest == [], do: result, else: Map.put(result, :next_cursor, List.last(page).id)
   end
-
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
   defp after_cursor(items, nil), do: items
 

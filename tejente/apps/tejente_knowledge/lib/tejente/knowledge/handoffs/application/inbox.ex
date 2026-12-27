@@ -10,7 +10,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
   """
   alias Tejente.Knowledge.Handoffs.Application.Support
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 20
@@ -22,8 +22,8 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
 
   defp inbox(d, actor_id, cmd, opts) do
     actor = Context.resolve!(d, actor_id)
-    limit = limit!(cmd[:limit])
-    from = cursor!(cmd[:cursor])
+    limit = Page.limit!(cmd[:limit], @default, @max)
+    from = Page.cursor!(:inbox, cmd[:cursor], &position?/1)
     matching = matching(d, actor, cmd, opts)
 
     {shown, more} =
@@ -35,7 +35,12 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
 
     if more == [],
       do: result,
-      else: Map.put(result, :next_cursor, shown |> List.last() |> elem(0) |> encode())
+      else:
+        Map.put(
+          result,
+          :next_cursor,
+          shown |> List.last() |> elem(0) |> then(&Page.encode(:inbox, &1))
+        )
   end
 
   # `{sort key, handoff as the actor sees it}` of everything listed, newest last message first.
@@ -60,27 +65,6 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
   defp sort_key(handoff),
     do: {-DateTime.to_unix(List.last(handoff.messages).at, :microsecond), handoff.id}
 
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
-
-  defp encode(key), do: Base.url_encode64(:erlang.term_to_binary({:inbox, key}), padding: false)
-
-  defp cursor!(nil), do: nil
-
-  defp cursor!(cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {:inbox, {stamp, id} = key} when is_integer(stamp) and is_binary(id) <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
+  defp position?({stamp, id}), do: is_integer(stamp) and is_binary(id)
+  defp position?(_key), do: false
 end

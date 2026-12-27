@@ -29,7 +29,7 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   """
   alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.Pointers.Domain.PointerRevision
-  alias Tejente.Knowledge.Shared.Application.{Answers, Cascade, Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Answers, Cascade, Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.IsoDuration
 
   # Later than any deadline: `list_due` then returns every open dispute.
@@ -243,7 +243,7 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
           "list is proposals, disputes, gaps, predicted, skill_versions, pointers, pointer_revisions or access"
         )
 
-    {list, cursor && decode!(list, cursor)}
+    {list, cursor && Page.cursor!(list, cursor)}
   end
 
   # Sorted by a total key; the page is what sorts after the key of the last item seen.
@@ -259,35 +259,13 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
 
   defp cut(name, rest, key, limit) do
     {shown, more} = Enum.split(rest, limit)
-    {shown, if(more != [], do: encode(name, key.(List.last(shown))))}
+    {shown, if(more != [], do: Page.encode(name, key.(List.last(shown))))}
   end
 
   # What the use asks for most first (GP3): the most distinct roles, then the most askers.
   defp gap_key(g), do: {-length(g.roles), -g.count, g.id}
 
   defp iso(%DateTime{} = at), do: DateTime.to_iso8601(at)
-
-  defp encode(list, key),
-    do: Base.url_encode64(:erlang.term_to_binary({list, key}), padding: false)
-
-  defp decode!(list, cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {^list, key} <- safe_term(bin) do
-      key
-    else
-      _ -> invalid_cursor!()
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
-
-  defp invalid_cursor!,
-    do: Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
 
   @doc "The areas among `areas` where the actor may take `action`."
   def may(d, actor, areas, action),

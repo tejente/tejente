@@ -7,7 +7,7 @@ defmodule Tejente.Knowledge.Secrets.Application.AuditLog do
   Returns `{:ok, %{entries, total, next_cursor}}`: `next_cursor` is nil on the last page. The cursor holds the
   time and id of the last line shown; who reads is decided again on every page.
   """
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 20
@@ -18,7 +18,7 @@ defmodule Tejente.Knowledge.Secrets.Application.AuditLog do
     Context.run(fn ->
       actor = Context.resolve!(d, actor_id)
       filter = if actor[:admin] == true, do: :all, else: {:owner, actor.id}
-      limit = limit!(cmd[:limit])
+      limit = Page.limit!(cmd[:limit], @default, @max)
       page = %{limit: limit + 1, before: cursor!(cmd[:cursor])}
       {shown, more} = d.secrets.audit(d.scope, filter, page) |> Enum.split(limit)
 
@@ -29,10 +29,6 @@ defmodule Tejente.Knowledge.Secrets.Application.AuditLog do
       }
     end)
   end
-
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
   defp encode(%{at: at, id: id}),
     do: Base.url_encode64("#{DateTime.to_unix(at, :microsecond)} #{id}", padding: false)
