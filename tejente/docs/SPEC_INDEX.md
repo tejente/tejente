@@ -61,7 +61,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Installer and `tejente` command | INS8–12 (checked by `deploy/tejente_test.sh`, `deploy/install_test.sh` and `deploy/install_e2e.sh`) | 109 |  |
 | Backup, restore, update and rollback | INS13–17 (checked by `deploy/tejente_test.sh` and `deploy/recovery_e2e.sh`) | 110 |  |
 | Release files and multi-architecture image | INS6–7, IMG1–2 (checked by `deploy/*_test.sh`, `deploy/smoke.sh` and `image.yml`) | 107 |  |
-| AI metering and budgets | AI1–9, AIK1–6 | 048, 120 | knowledge, networks, web |
+| AI metering, budgets and credit | AI1–9, AIK1–11 | 048, 120, 128 | knowledge, networks, web |
 | Open registration | OR1–15 | 121 | accounts, networks, knowledge, web |
 | Legal texts of the instance and their acceptance | LT1–18 | 122 | accounts, web |
 | Map as a graph | F8a, MG1–12 | 071 | knowledge, web |

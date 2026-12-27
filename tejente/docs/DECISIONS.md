@@ -4389,3 +4389,42 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   they may stay afterwards.
 - One that sets `TEJENTE_POOL_KNOWLEDGE=1` no longer starts, and is told why.
 - No migration. To go back, revert.
+
+## ADR-128: A network may have an AI credit of the instance, and its AI stops at its limit
+
+- **Date:** 2026-12-27
+- **Status:** Accepted, SPRINT-131. Amends ADR-120 and ADR-121
+- **Context:** Whoever runs an instance wants to pay the AI of some networks up to a limit, without an open end. The
+  budget of AI6 only warns, and a demand of an own key (AIK6) pays nothing.
+
+### Decision
+
+- **A fixed credit per network, not renewed, and one monthly cap for the instance.** With either reached the AI of
+  the network stops and the network stays. It may go on with its own key; the credit left is usable again if the
+  key is removed.
+- **One function says who pays:** own key, then credit, then nobody where a key is demanded or the network is of open
+  origin, then the instance. This amends ADR-120, where a demand stopped the calls: a credit pays them meanwhile.
+  A network with credit is born with the demand on, so that the version before this one, which does not know the
+  credit, stops its AI instead of paying it with no limit.
+- **A network of open origin is never paid by the instance without a credit**, and its demand is not changed. This
+  amends ADR-121, where the demand could be lifted.
+- **The stop is in the one place every call goes through** (`OpenRouter`), checked before each call, with no
+  transaction held while it travels. What cannot be read stops the call.
+- **The month has a counter of its own**, added to in the transaction of each metered row: the rows of a deleted
+  network are purged.
+- **The reason reaches the caller.** `AskLlm` and the judge raise it instead of dropping it, so that a refused judge
+  does not declare a gap, and an import waits for the AI instead of spending its attempts.
+
+### Alternatives
+
+- Using the budget of AI6 as a block: it is monthly, by network and an alert by design.
+- Adding up the rows for the month: deleting a network would give its spend back to the cap.
+- Reserving the cost before each call: the price is not known before it; going a little over was accepted.
+
+### Consequences
+
+- Calls at once may go a little over a credit or the cap.
+- A call under way when its network is deleted may not be counted.
+- Each call of a network with credit reads its spend (index `(network_id, at)`).
+- The migrations only add. Going back to the version before this one, a network with credit has its AI stopped by
+  the demand, and a network of open origin whose demand was lifted is paid by the instance again.
