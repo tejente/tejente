@@ -4543,6 +4543,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   named. "Reassigned by hand" is read from the history of the work: an `assigned` (other than a holder of the role
   taking it), `unassigned` or `agent_assigned` entry since it was created or last handed over. A move by an upgrade
   writes its own entry, `handed_over`, so the next upgrade still knows the work was never touched.
+- **Untaken means nobody has it now.** A work taken and put back to `open`, by hand or for being late, goes to
+  the new responsible like one never taken.
 - **A renamed step keeps its earlier names** (`was`), which count when the next visit of a name is numbered, so the
   unique key on case, phase and visit is never reached.
 - **Closing asks for the approval twice**, before anything is proposed and again inside its transaction: with a
@@ -4550,6 +4552,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **A group call keeps which cases it takes** by `requestId` before changing any, and each case has its own
   transaction and stored answer, so repeating it after a failure finishes the same work. Those behind go first, so
   cases already on the version never keep others out of the 100.
+- **A repeated group call is authorized again** while a case of it is left to do: writable network and area, and
+  deciding in the area. The `requestId` answers only for its own workflow and only to who sees the area.
 - **Behind is computed, not stored**: the approved number of each workflow, in one read per list.
 
 ### Alternatives
@@ -4565,8 +4569,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   answer of the upgrade names it.
 - A case refused for lack of a responsible stays behind; more than 100 of them, oldest first, would keep a group
   call from reaching the rest, which are upgraded one by one.
-- A claim that a close proposes is written before its transaction: when the second check refuses that close, the
-  proposed claim stays, as with any close that fails after proposing.
+- A close proposes its claim before its transaction. When the second check of the approval refuses that close,
+  nothing of the work or the case is written but the proposed claim stays, as with any close that fails after
+  proposing.
 - **Earlier releases** load an upgraded case and follow its new version, but have neither the second check of the
   approval nor the tolerance to phases that are gone: during a rolling deploy, upgrade no case until every node has
   this release.

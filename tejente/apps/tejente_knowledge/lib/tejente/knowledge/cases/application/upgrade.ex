@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
   keeping its phase, the work under way and its history. `cmd`: `request_id` and `id` of a case, or
   `workflow_id` for every open case of it; `phase`, only with `id`, the equivalent of a current phase the new
   version no longer has; `dry_run: true` answers the same and writes and sends nothing. Only who decides in
-  the area upgrades.
+  the area upgrades, which is asked again when a repeated call still has cases to move.
 
   Everything is decided on the case, its version and its open work read again under the lock of the area. A
   work still open that nobody took and that is with who the old version named goes to the responsible of the
@@ -77,6 +77,7 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
       end
 
     actor = Context.resolve!(d, call.actor_id)
+    :ok = still_may!(d, call, actor, id, plan)
     cases = Enum.map(plan.ids, &member(d, call, actor, plan.area, &1))
 
     preview(%{workflow_id: id, version: plan.version, cases: cases, left: plan.left}, call)
@@ -112,6 +113,7 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
       |> Enum.split_with(&(&1.version_id != live.id))
 
     %{
+      workflow_id: workflow.id,
       area: workflow.area,
       version: live.number,
       # those behind first, so that the ones already there never keep them out
@@ -120,9 +122,29 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
     }
   end
 
+  # A repeat reads a plan made before: who calls must still see its area and name the same workflow and,
+  # while a case of it is left to do, be who may upgrade it now.
+  defp still_may!(d, call, actor, id, plan) do
+    if not Context.can_see_area?(d, actor, plan.area),
+      do: Context.fail!(:not_found, "Workflow #{id} not found")
+
+    if plan.workflow_id != id,
+      do: Context.fail!(:invalid_input, "That requestId was used for another workflow")
+
+    if Enum.any?(plan.ids, &(stored(d, call, member_key(call, &1)) == nil)) do
+      :ok = Context.writable!(d)
+      may!(d, actor, plan.area)
+    else
+      :ok
+    end
+  end
+
+  defp member_key(call, id),
+    do: Context.idempotency_key("case_upgrade_one", "#{call.request_id}:#{id}")
+
   # a case of the call, in its own transaction: refusing it stops no other
   defp member(d, call, actor, area, id) do
-    key = Context.idempotency_key("case_upgrade_one", "#{call.request_id}:#{id}")
+    key = member_key(call, id)
 
     moved =
       Context.run(fn ->
@@ -259,7 +281,12 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
   defp target(responsible), do: {:person, responsible[:person] || responsible[:agent_of]}
 
   defp answer(%{already: c}),
-    do: %{case_id: c.id, status: :already_current, version: c.version, phase: c.phase}
+    do: %{
+      case_id: c.id,
+      status: :already_current,
+      version: c.version,
+      phase: Case.current_phase(c)
+    }
 
   defp answer(%{from: before, case: c, work: work, to: to}) do
     phase = Case.current_phase(c)

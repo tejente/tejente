@@ -425,6 +425,17 @@ defmodule Tejente.Knowledge.CaseUpgradeTest do
     end
   end
 
+  describe "a work put back to open" do
+    test "WF58 nobody has it now, so it goes to the new responsible" do
+      %{w: w, started: s} = behind(two_phases(%{person: "pedro"}), two_phases(%{person: "lead2"}))
+      {:ok, _} = take(w, "pedro", s.work_id)
+      update!(w, "pedro", %{id: s.work_id, state: :open})
+
+      assert %{handed_to: "lead2"} = upgrade!(w, "marta", %{id: s.case_id})
+      assert [%{id: "lead2"}] = work_of(w, s.work_id).assignees
+    end
+  end
+
   describe "a phase that changed" do
     defp renamed(v1_extra \\ %{}) do
       v1 = two_phases(%{person: "pedro"}, v1_extra)
@@ -498,6 +509,19 @@ defmodule Tejente.Knowledge.CaseUpgradeTest do
 
       assert message =~ "Draft"
       assert snapshot(w) == before
+    end
+
+    test "WF56 a stalled case already on the approved version names the stalled phase" do
+      w = world()
+      workflow!(w, two_phases(%{person: "pedro"}))
+      s = start!(w)
+      ana = member(w, "ana")
+      leaves(w, "ana")
+      close!(w, "pedro", s.work_id)
+      returns(w, ana)
+
+      assert %{phase: "Draft", stalled: %{phase: "Send"}} = stored(w, s.case_id)
+      assert %{status: :already_current, phase: "Send"} = upgrade!(w, "marta", %{id: s.case_id})
     end
 
     test "WF61 a stalled case is upgraded, stays stuck and resumes for the new person" do
@@ -744,6 +768,86 @@ defmodule Tejente.Knowledge.CaseUpgradeTest do
 
       assert {:error, %{code: :phase_gone}} =
                upgrade(w, "marta", %{id: s.case_id, dry_run: true})
+    end
+  end
+
+  describe "a group call repeated after it stopped half way" do
+    # three cases on version 1; the call moves the first and fails on the second
+    defp half_done do
+      w = world()
+      wf = workflow!(w, two_phases(%{person: "pedro"}))
+      cases = for n <- 1..3, do: start!(w, "Case #{n}")
+      revise!(w, wf, two_phases(%{person: "lead2"}))
+      cmd = %{request_id: req(), workflow_id: wf.workflow_id}
+
+      broken = %{w | d: %{w.d | uow: FailingUow}}
+      Process.put(FailingUow, 3)
+      assert_raise RuntimeError, "boom", fn -> upgrade(broken, "marta", cmd) end
+      Process.delete(FailingUow)
+      assert Enum.map(cases, &stored(w, &1.case_id).version) == [2, 1, 1]
+
+      %{w: w, wf: wf, cases: cases, cmd: cmd}
+    end
+
+    defp refused_writing_nothing(w, who, cmd, code) do
+      before = snapshot(w)
+      assert {:error, %{code: ^code}} = upgrade(w, who, cmd)
+      assert snapshot(w) == before
+    end
+
+    test "WF62 a member who does not decide does not finish it" do
+      %{w: w, cmd: cmd} = half_done()
+      refused_writing_nothing(w, "pedro", cmd, :forbidden)
+    end
+
+    test "WF62 an owner who lost the right does not finish it" do
+      %{w: w, cmd: cmd} = half_done()
+      marta = member(w, "marta")
+      returns(w, %{marta | roles: marta.roles -- ["role:partner"]})
+      refused_writing_nothing(w, "marta", cmd, :forbidden)
+    end
+
+    test "WF62 a suspended network and a retiring area do not finish it" do
+      %{w: w, cmd: cmd} = half_done()
+      Tejente.Knowledge.Test.InMemory.NetworkStatus.record(w.d.scope, :suspended)
+      refused_writing_nothing(w, "marta", cmd, :network_suspended)
+
+      Tejente.Knowledge.Test.InMemory.NetworkStatus.record(w.d.scope, :active)
+      Env.update_net(w.d.scope, fn net -> put_in(net.areas["projects"].status, :retiring) end)
+      refused_writing_nothing(w, "marta", cmd, :area_retiring)
+    end
+
+    test "WF63 the requestId of one workflow is not taken for another" do
+      %{w: w, cmd: cmd} = half_done()
+      refused_writing_nothing(w, "marta", %{cmd | workflow_id: "workflow_other"}, :invalid_input)
+    end
+
+    test "WF62 who does not see the area gets the answer of a missing workflow" do
+      w = world()
+
+      {:ok, wf} =
+        Propose.run(w.d, "marta", %{
+          request_id: req(),
+          area: "secret",
+          name: "Hidden",
+          phases: [phase("Only", %{person: "marta"})]
+        })
+
+      approve!(w, wf.version_id)
+      cmd = %{request_id: req(), workflow_id: wf.workflow_id}
+      upgrade!(w, "marta", cmd)
+
+      assert {:error, %{code: :not_found, message: message}} = upgrade(w, "pedro", cmd)
+      assert message == "Workflow #{wf.workflow_id} not found"
+    end
+
+    test "WF63 who decides finishes it, with one handoff each" do
+      %{w: w, cases: cases, cmd: cmd} = half_done()
+
+      {:ok, result} = upgrade(w, "marta", cmd)
+
+      assert Enum.map(result.cases, & &1.status) == [:upgraded, :upgraded, :upgraded]
+      for s <- cases, do: assert(sent_to(w, s.work_id) == ["lead2", "pedro"])
     end
   end
 
