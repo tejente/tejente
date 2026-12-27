@@ -11,6 +11,8 @@ one `/goal` session per sprint, chained to each other up to a cap.
 
 - `sprint` (the other skill) plans and manages the queue.
 - `sprint-goals` runs the autonomous chain.
+- `sprint-chain-local` runs the chain on one local branch, with no push, pull request or merge: use it when
+  the user asks for that. It shares this script (`--local`).
 - Queue state lives in `docs/sprints/{queue,running,blocked,done,cancelled}/`.
 - Configuration lives in `.claude/skills/sprint-goals/config.json`.
   Every value has a built-in default in `sprint_goals.py`; the file may omit or

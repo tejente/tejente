@@ -8,10 +8,10 @@ watchdog and event history.
 
 Usage:
     sprint_goals.py config [--json]
-    sprint_goals.py preflight [--json]
+    sprint_goals.py preflight [--local] [--json]
     sprint_goals.py inspect [SPRINT-ID] [--json]
-    sprint_goals.py start [SPRINT-ID] [--dry-run] [--max-chain N] [--skip-preflight] [--json]
-    sprint_goals.py resume [SPRINT-ID] [--max-chain N] [--skip-preflight] [--json]
+    sprint_goals.py start [SPRINT-ID] [--local] [--dry-run] [--max-chain N] [--skip-preflight] [--json]
+    sprint_goals.py resume [SPRINT-ID] [--local] [--max-chain N] [--skip-preflight] [--json]
     sprint_goals.py handoff [--json]
     sprint_goals.py session SESSION-ID [--json]
     sprint_goals.py heartbeat [--json]
@@ -21,6 +21,10 @@ Usage:
     sprint_goals.py stop [--json]
     sprint_goals.py close --reason "..." [--json]
     sprint_goals.py watchdog [--dry-run] [--json]
+
+`--local` (skill sprint-chain-local) runs the whole chain on the current branch of a
+linked worktree, with no push, pull request or merge. The mode is kept in the state, so
+handoff, inspect and watchdog follow it.
 """
 
 from __future__ import annotations
@@ -203,11 +207,39 @@ def git(args: list[str], cwd: Path | str | None = None) -> tuple[int, str, str]:
     return run(["git", *args], cwd=cwd)
 
 
+def is_local(state: dict | None) -> bool:
+    return bool(state) and state.get("mode") == "local"
+
+
+def current_branch() -> str:
+    return git(["rev-parse", "--abbrev-ref", "HEAD"])[1]
+
+
+def head_sha() -> str | None:
+    rc, out, _ = git(["rev-parse", "HEAD"])
+    return out if rc == 0 else None
+
+
+def tracked_changes() -> list[str]:
+    _, out, _ = git(["status", "--porcelain=v1", "--untracked-files=no"])
+    return out.splitlines()
+
+
+def local_fields() -> dict:
+    """What a local chain keeps of each sprint: its branch and where the sprint begins."""
+    return {"mode": "local", "branch": current_branch(), "sprint_base": head_sha()}
+
+
 def new_state(
-    config: dict, sprint_id: str, position: int = 1, total: int | None = None
+    config: dict,
+    sprint_id: str,
+    position: int = 1,
+    total: int | None = None,
+    local: bool = False,
 ) -> dict:
     stamp = now_iso()
     return {
+        **(local_fields() if local else {}),
         "chain_id": uuid.uuid4().hex[:12],
         "total": int(total if total is not None else config.get("max_sprints_per_chain", 3)),
         "position": position,
@@ -223,7 +255,7 @@ def new_state(
     }
 
 
-def compute_preflight(config: dict) -> dict:
+def compute_preflight(config: dict, local: bool = False, resume: bool = False) -> dict:
     base = config.get("base_branch", "dev")
     result: dict = {
         "ok": True,
@@ -245,7 +277,9 @@ def compute_preflight(config: dict) -> dict:
 
     _, branch, _ = git(["rev-parse", "--abbrev-ref", "HEAD"])
     result["branch"] = branch
-    if branch != base:
+    if local:
+        result["blockers"].extend(local_blockers(branch, base))
+    elif branch != base:
         result["blockers"].append(
             {
                 "code": "wrong_branch",
@@ -255,7 +289,10 @@ def compute_preflight(config: dict) -> dict:
         )
 
     _, tracked, _ = git(["status", "--porcelain=v1", "--untracked-files=no"])
-    if tracked:
+    if tracked and local and resume:
+        # the sprint is written in this same worktree: a paused one may be half way
+        result["warnings"].append({"code": "dirty_tracked", "detail": tracked.splitlines()})
+    elif tracked:
         result["blockers"].append(
             {
                 "code": "dirty_tracked",
@@ -272,7 +309,7 @@ def compute_preflight(config: dict) -> dict:
         warn_prefixes = tuple(preflight_cfg.get("untracked_warn_prefixes", [".claude/"]))
         warn = [item for item in untracked if item.startswith(warn_prefixes)]
         hard = [item for item in untracked if not item.startswith(warn_prefixes)]
-        if preflight_cfg.get("allow_untracked", False):
+        if preflight_cfg.get("allow_untracked", False) or (local and resume):
             warn.extend(hard)
             hard = []
         if warn:
@@ -299,7 +336,7 @@ def compute_preflight(config: dict) -> dict:
             behind, ahead = (int(part) for part in counts.split())
             result["behind"] = behind
             result["ahead"] = ahead
-            if ahead > 0:
+            if ahead > 0 and not local:
                 result["blockers"].append(
                     {
                         "code": "local_ahead",
@@ -307,10 +344,41 @@ def compute_preflight(config: dict) -> dict:
                         "fix": f"git push origin {base}",
                     }
                 )
-            if behind > 0:
+            if behind > 0 and local:
+                result["warnings"].append(
+                    {
+                        "code": "base_moved",
+                        "detail": f"{behind} new commits in origin/{base}: merge them at the end of the chain",
+                    }
+                )
+            elif behind > 0:
                 result["needs_fast_forward"] = True
     result["ok"] = not result["blockers"]
     return result
+
+
+def local_blockers(branch: str, base: str) -> list[dict]:
+    """A local chain needs a branch of its own, in a worktree of its own."""
+    blockers = []
+    if branch in (base, "main", "master", "HEAD"):
+        blockers.append(
+            {
+                "code": "no_chain_branch",
+                "detail": f"current branch {branch}: a local chain never commits on it",
+                "fix": f"git worktree add --no-track -b <branch> <path> origin/{base}",
+            }
+        )
+    _, git_dir, _ = git(["rev-parse", "--path-format=absolute", "--git-dir"])
+    _, common_dir, _ = git(["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    if git_dir == common_dir:
+        blockers.append(
+            {
+                "code": "main_checkout",
+                "detail": "this is the main checkout, not a linked worktree",
+                "fix": f"git worktree add --no-track -b <branch> <path> origin/{base}",
+            }
+        )
+    return blockers
 
 
 def fast_forward_base(config: dict) -> tuple[bool, str]:
@@ -324,11 +392,13 @@ def fast_forward_base(config: dict) -> tuple[bool, str]:
     return True, out or f"{base} is up to date"
 
 
-def preflight_gate(args, config: dict) -> dict | None:
+def preflight_gate(
+    args, config: dict, local: bool = False, resume: bool = False
+) -> dict | None:
     """Returns the preflight result only if it blocks; otherwise None."""
     if getattr(args, "skip_preflight", False):
         return None
-    pf = compute_preflight(config)
+    pf = compute_preflight(config, local, resume)
     if not pf["ok"]:
         return pf
     if pf.get("needs_fast_forward"):
@@ -368,7 +438,42 @@ def summarize_checks(rollup: list) -> str:
     return "success"
 
 
-def inspect_sprint(sp, sprint, config: dict) -> dict:
+def inspect_local(sprint, config: dict, state: dict) -> dict:
+    """The sprint of a local chain: this worktree, and only the commits since it began."""
+    summary = sprint.summary()
+    base = state.get("sprint_base") or f"origin/{config.get('base_branch', 'dev')}"
+    dirty = tracked_changes()
+    _, count, _ = git(["rev-list", "--count", f"{base}..HEAD"])
+    _, log_out, _ = git(["log", "--oneline", "-5", f"{base}..HEAD"])
+    commits = int(count) if count.isdigit() else 0
+    # the first commit is only the move of the sprint file to running/
+    if dirty:
+        next_step = "continue_with_uncommitted_changes"
+    elif commits > 1:
+        next_step = "review_and_finish"
+    else:
+        next_step = "implement"
+    return {
+        "mode": "local",
+        "sprint": summary,
+        "branch": state.get("branch"),
+        "base_branch": config.get("base_branch", "dev"),
+        "base_ref": base,
+        "worktree_path": str(ROOT),
+        "worktree_exists": True,
+        "worktree_dirty": dirty,
+        "branch_exists": True,
+        "commits_ahead": commits,
+        "recent_commits": log_out.splitlines(),
+        "pr": None,
+        "pr_error": None,
+        "next_step": next_step,
+    }
+
+
+def inspect_sprint(sp, sprint, config: dict, state: dict | None = None) -> dict:
+    if is_local(state) and state.get("sprint_id") == sprint.id:
+        return inspect_local(sprint, config, state)
     summary = sprint.summary()
     base = config.get("base_branch") or summary.get("base_branch", "dev")
     branch = summary["branch"]
@@ -518,6 +623,35 @@ Observed state (verify it yourself before acting):
 """
 
 
+def build_local_objective(
+    sprint: dict,
+    position: int,
+    total: int,
+    resume: bool,
+    inspection: dict | None,
+    state: dict,
+) -> str:
+    start_line = (
+        "Resume: inspect the real state and continue from the pending step without starting over."
+        if resume
+        else "Start now: commit the move of the sprint file to running/ and run the sprint."
+    )
+    return f"""You are the autonomous orchestrator of {sprint['id']} — "{sprint['title']}".
+Local chain: sprint {position} of {total} ({max(0, total - position)} left after this one).
+Read and follow .claude/skills/sprint-chain-local/SKILL.md. The sprint is already claimed in {sprint['path']}; every commit goes to {state.get('branch')}, in this worktree. The sprint begins at {state.get('sprint_base')}: review the diff from there.
+{start_line}
+{inspection_block(inspection)}
+Definition of done (paste the evidence in the conversation):
+- Every acceptance criterion with its command and output, and an independent review with no blockers.
+- Sprint file in docs/sprints/done/ (`sprint.py finish {sprint['id']}`), committed; no tracked changes left.
+
+Then run `sprint_goals.py handoff`. With "dispatch": true, continue here with the next sprint; with false, finish the chain as the skill says.
+
+Stop only when the sprint is blocked (a human decision is missing, or max_fix_rounds is exhausted). `auto_merge: false` does not stop a local chain: nothing is merged.
+
+Rules: no push, no pull request, no merge into another branch until the user asks for it; one sprint at a time; no invented decisions; no claim without output."""
+
+
 def build_objective(
     sprint: dict,
     position: int,
@@ -525,7 +659,10 @@ def build_objective(
     base_branch: str,
     resume: bool = False,
     inspection: dict | None = None,
+    state: dict | None = None,
 ) -> str:
+    if is_local(state):
+        return build_local_objective(sprint, position, total, resume, inspection, state)
     remaining_after = max(0, total - position)
     start_line = (
         "Resume: a previous goal was paused (restart, stall or budget). "
@@ -560,10 +697,10 @@ Stops (do not chain; warn with the exact reason and what the user needs to do):
 Rules: one sprint at a time; do not skip blocks or invent decisions; no claim without output; if you receive a continuation turn, re-read the state (running/, branch, worktree, PR) and continue where it left off without repeating work. Never delete a worktree with uncommitted changes."""
 
 
-def claim_specific(sp, sprint) -> None:
+def claim_specific(sp, sprint, branch: str | None = None) -> None:
     chosen = sp.move(sprint, "running")
     sp.append_log(chosen, f"Start: {sp.now_iso()}")
-    sp.append_log(chosen, f"Branch: {chosen.summary()['branch']}")
+    sp.append_log(chosen, f"Branch: {branch or chosen.summary()['branch']}")
     chosen.save()
 
 
@@ -591,7 +728,7 @@ def cmd_config(args) -> None:
 
 def cmd_preflight(args) -> None:
     config = load_config()
-    pf = compute_preflight(config)
+    pf = compute_preflight(config, args.local)
     if args.json:
         print(json.dumps(pf, ensure_ascii=False, indent=2))
         return
@@ -618,7 +755,7 @@ def cmd_inspect(args) -> None:
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return
         target = running[0]
-    result = inspect_sprint(sp, target, config)
+    result = inspect_sprint(sp, target, config, load_state())
     if args.json:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return
@@ -639,7 +776,7 @@ def cmd_start(args) -> None:
         print_or_json(result, args.json)
         return
 
-    blocked = preflight_gate(args, config)
+    blocked = preflight_gate(args, config, args.local)
     if blocked:
         print_or_json(preflight_payload(blocked), args.json)
         return
@@ -679,10 +816,11 @@ def cmd_start(args) -> None:
         else config.get("max_sprints_per_chain", 3)
     )
     base_branch = config.get("base_branch") or summary.get("base_branch", "dev")
+    state = new_state(config, summary["id"], position=1, total=total, local=args.local)
     if args.dry_run:
-        inspection = inspect_sprint(sp, chosen, config)
+        inspection = inspect_sprint(sp, chosen, config, state)
         objective = build_objective(
-            summary, 1, total, base_branch, inspection=inspection
+            summary, 1, total, base_branch, inspection=inspection, state=state
         )
         result = {
             "action": "dry_run",
@@ -694,14 +832,13 @@ def cmd_start(args) -> None:
             "objective": objective,
         }
     else:
-        claim_specific(sp, chosen)
+        claim_specific(sp, chosen, state.get("branch"))
         summary = chosen.summary()
-        state = new_state(config, summary["id"], position=1, total=total)
         save_state(state)
-        log_event("start", state, total=total)
-        inspection = inspect_sprint(sp, chosen, config)
+        log_event("start", state, total=total, mode=state.get("mode"))
+        inspection = inspect_sprint(sp, chosen, config, state)
         objective = build_objective(
-            summary, 1, total, base_branch, inspection=inspection
+            summary, 1, total, base_branch, inspection=inspection, state=state
         )
         result = {
             "action": "start",
@@ -723,7 +860,8 @@ def cmd_resume(args) -> None:
     config = load_config()
     if args.max_chain is not None and args.max_chain < 1:
         sys.exit("--max-chain must be >= 1")
-    blocked = preflight_gate(args, config)
+    local = args.local or is_local(load_state())
+    blocked = preflight_gate(args, config, local, resume=True)
     if blocked:
         print_or_json(preflight_payload(blocked), args.json)
         return
@@ -746,6 +884,7 @@ def cmd_resume(args) -> None:
             target.id,
             position=1,
             total=args.max_chain if args.max_chain is not None else None,
+            local=local,
         )
     else:
         state["stop_requested"] = False
@@ -761,7 +900,7 @@ def cmd_resume(args) -> None:
     log_event("resume", state, total=state["total"])
     summary = target.summary()
     base_branch = config.get("base_branch") or summary.get("base_branch", "dev")
-    inspection = inspect_sprint(sp, target, config)
+    inspection = inspect_sprint(sp, target, config, state)
     objective = build_objective(
         summary,
         int(state["position"]),
@@ -769,6 +908,7 @@ def cmd_resume(args) -> None:
         base_branch,
         resume=True,
         inspection=inspection,
+        state=state,
     )
     result = {
         "action": "resume",
@@ -832,6 +972,16 @@ def cmd_handoff(args) -> None:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         sys.exit(1)
 
+    if is_local(state):
+        problem = None
+        if current_branch() != state.get("branch"):
+            problem = {"reason": "wrong_branch", "expected": state.get("branch")}
+        elif tracked_changes():
+            problem = {"reason": "dirty_worktree", "changes": tracked_changes()}
+        if problem:
+            print(json.dumps({"dispatch": False, **problem}, ensure_ascii=False, indent=2))
+            sys.exit(1)
+
     if state.get("stop_requested"):
         result = {"dispatch": False, "reason": "stop_requested"}
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -868,13 +1018,21 @@ def cmd_handoff(args) -> None:
         return
 
     chosen = ready[0]
-    claim_specific(sp, chosen)
+    if is_local(state):
+        state.update(local_fields())
+    claim_specific(sp, chosen, state.get("branch"))
     summary = chosen.summary()
     position = int(state["position"]) + 1
     base_branch = config.get("base_branch") or summary.get("base_branch", "dev")
-    inspection = inspect_sprint(sp, chosen, config)
+    state["sprint_id"] = summary["id"]
+    inspection = inspect_sprint(sp, chosen, config, state)
     objective = build_objective(
-        summary, position, int(state["total"]), base_branch, inspection=inspection
+        summary,
+        position,
+        int(state["total"]),
+        base_branch,
+        inspection=inspection,
+        state=state,
     )
     result = {
         "dispatch": True,
@@ -991,6 +1149,8 @@ def cmd_status(args) -> None:
                 else ""
             )
         )
+        if is_local(state):
+            print(f"Local chain on {state.get('branch')}: no push, pull request or merge")
         if state.get("last_session_id"):
             print(f"Last session: {state.get('last_session_id')}")
         if state.get("heartbeat_at"):
@@ -1157,9 +1317,15 @@ def cmd_watchdog(args) -> None:
         last_activity = None
     age = minutes_since(last_activity)
     base_branch = config.get("base_branch") or target.summary().get("base_branch", "dev")
-    inspection = inspect_sprint(sp, target, config)
+    inspection = inspect_sprint(sp, target, config, state)
     objective = build_objective(
-        target.summary(), position, total, base_branch, resume=True, inspection=inspection
+        target.summary(),
+        position,
+        total,
+        base_branch,
+        resume=True,
+        inspection=inspection,
+        state=state,
     )
     result = {
         "action": "resume_candidate",
@@ -1197,6 +1363,7 @@ def main() -> None:
     config.add_argument("--json", action="store_true")
 
     preflight = sub.add_parser("preflight")
+    preflight.add_argument("--local", action="store_true")
     preflight.add_argument("--json", action="store_true")
 
     inspect = sub.add_parser("inspect")
@@ -1204,6 +1371,7 @@ def main() -> None:
     inspect.add_argument("--json", action="store_true")
 
     start = sub.add_parser("start")
+    start.add_argument("--local", action="store_true")
     start.add_argument("id", nargs="?")
     start.add_argument("--dry-run", action="store_true")
     start.add_argument("--max-chain", type=int, default=None)
@@ -1211,6 +1379,7 @@ def main() -> None:
     start.add_argument("--json", action="store_true")
 
     resume = sub.add_parser("resume")
+    resume.add_argument("--local", action="store_true")
     resume.add_argument("id", nargs="?")
     resume.add_argument("--max-chain", type=int, default=None)
     resume.add_argument("--skip-preflight", action="store_true")
