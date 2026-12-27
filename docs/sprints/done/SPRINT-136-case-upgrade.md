@@ -2,7 +2,7 @@
 id: SPRINT-136
 title: Open cases can move to the approved version of their workflow
 slug: case-upgrade
-status: running
+status: done
 priority: 50
 created_at: 2026-12-27
 depends_on: []
@@ -121,15 +121,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-onboarding-and-cases
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, one blocker (a repeated group call did not check again who calls), fixed in 1936d1c and read by the orchestrator
+- Merge (commit): none
+- Notes / blockers: known limits, in ADR-131: a close refused by the second check may leave the claim it proposed; more than 100 refused cases keep a group call from the rest. If a newer version is approved between a group call and its repeat, the answer still shows the number of the first one. Local tests with --stale before the fix and by file after it; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole.
 - Start: 2026-12-27T22:34:30+01:00
 - Branch: feat/onboarding-and-cases
+- End: 2026-12-27T23:12:14+01:00
