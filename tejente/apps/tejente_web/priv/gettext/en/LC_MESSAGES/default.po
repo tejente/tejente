@@ -12757,3 +12757,18 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Phases no longer in this version"
 msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Handed from %{from} to %{to} by a new version of the workflow"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Moved from version %{from} to %{to}"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Moved from version %{from} to %{to}; phase %{old} is now %{new}"
+msgstr ""

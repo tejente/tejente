@@ -466,4 +466,121 @@ defmodule TejenteWeb.Mcp.CaseToolsTest do
     assert back["case"]["phase"] == "Ask"
     assert case_get(tool, "pedro", started["caseId"])["phase"] == "Ask"
   end
+
+  # ── case-upgrade (ADR-131) ──────────────────────────────────────────────────
+
+  defp upgrade(tool, who, args),
+    do:
+      tool.(
+        who,
+        "workflow",
+        Map.merge(%{"action" => "case-upgrade", "requestId" => unique("u")}, args)
+      )
+
+  # version 2: Draft renamed to Write, for pedro; approved by the owner
+  defp revise!(tool) do
+    found = ok(tool.("marta", "workflow", %{"action" => "get", "area" => "offers"}))
+
+    phases =
+      Enum.map(found["phases"], fn
+        %{"name" => "Draft"} = p ->
+          %{p | "name" => "Write", "responsible" => %{"person" => "pedro"}}
+
+        p ->
+          p
+      end)
+
+    revised =
+      ok(
+        tool.("marta", "workflow", %{
+          "action" => "update",
+          "requestId" => unique("w"),
+          "id" => found["id"],
+          "phases" => phases
+        })
+      )
+
+    approved =
+      ok(
+        tool.("marta", "decide", %{
+          "requestId" => unique("d"),
+          "ids" => [revised["versionId"]],
+          "action" => "approve"
+        })
+      )
+
+    {found["id"], approved}
+  end
+
+  defp behind(tool, case_id) do
+    %{"cases" => cases} = ok(tool.("pedro", "workflow", %{"action" => "case-search"}))
+    %{"workflows" => [counts]} = ok(tool.("pedro", "workflow", %{"action" => "status"}))
+
+    {case_get(tool, "pedro", case_id)["behind"],
+     Enum.find(cases, &(&1["id"] == case_id))["behind"], counts["behind"]}
+  end
+
+  test "WF66 WF67 approving says who is behind, and the marks go after the upgrade", %{
+    tool: tool
+  } do
+    started = start(tool)
+    assert behind(tool, started["caseId"]) == {nil, nil, 0}
+
+    {workflow_id, %{"results" => [%{"effects" => [_, effect]}]}} = revise!(tool)
+    assert effect =~ "1 open case follows"
+    assert effect =~ "case-upgrade"
+    assert behind(tool, started["caseId"]) == {true, true, 1}
+
+    preview =
+      ok(upgrade(tool, "marta", %{"workflowId" => workflow_id, "dryRun" => true}))
+
+    assert %{"dryRun" => true, "left" => 0, "cases" => [%{"status" => "refused"} = one]} = preview
+    assert one["error"]["code"] == "phase_gone"
+    assert behind(tool, started["caseId"]) == {true, true, 1}
+
+    result = ok(upgrade(tool, "marta", %{"id" => started["caseId"], "phase" => "Write"}))
+
+    assert %{
+             "status" => "upgraded",
+             "from" => 1,
+             "version" => 2,
+             "phase" => "Write",
+             "phaseFrom" => "Draft",
+             "handedTo" => "pedro",
+             "handoffs" => [%{"to" => "pedro", "status" => "sent"}]
+           } = result
+
+    assert behind(tool, started["caseId"]) == {nil, nil, 0}
+
+    assert %{"status" => "already_current"} =
+             ok(upgrade(tool, "marta", %{"id" => started["caseId"]}))
+
+    assert %{"assignees" => ["pedro"], "case" => %{"phase" => "Write"}} =
+             ok(tool.("pedro", "work", %{"action" => "get", "id" => started["workId"]}))
+
+    assert List.last(case_get(tool, "marta", started["caseId"])["history"])["kind"] == "upgraded"
+
+    refute tool.("marta", "workflow", %{"action" => "case-diagram", "id" => started["caseId"]}).error?
+  end
+
+  test "WF62 WF68 case-upgrade takes both capabilities, decides in the area and is explained", %{
+    tool: tool
+  } do
+    started = start(tool)
+    revise!(tool)
+
+    error = refused(upgrade(tool, "old", %{"id" => started["caseId"]}))
+    assert error["code"] == "forbidden"
+    assert error["message"] =~ "knowledge.workflow.read"
+
+    assert %{"code" => "forbidden"} =
+             refused(upgrade(tool, "pedro", %{"id" => started["caseId"]}))
+
+    assert %{"code" => "not_found"} = refused(upgrade(tool, "marta", %{"id" => "case_missing"}))
+    assert %{"code" => "invalid_input"} = refused(upgrade(tool, "marta", %{}))
+
+    help = JSON.encode!(ok(tool.("marta", "help", %{"tool" => "workflow"})))
+    assert help =~ "case-upgrade"
+    refute help =~ "can only be cancelled"
+  end
 end

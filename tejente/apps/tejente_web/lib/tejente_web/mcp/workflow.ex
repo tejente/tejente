@@ -16,7 +16,16 @@ defmodule TejenteWeb.Mcp.Workflow do
   `diagram` and `case-diagram` (ADR-090) answer a picture of a workflow or a case (`TejenteWeb.Diagrams`),
   with the permissions of `get` and `case-get`.
   """
-  alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Resume, Search, Start, Status}
+  alias Tejente.Knowledge.Cases.Application.{
+    Attach,
+    Cancel,
+    Resume,
+    Search,
+    Start,
+    Status,
+    Upgrade
+  }
+
   alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
   alias Tejente.Knowledge.Follows.Application.{GetFollow, ListFollows, Subscribe, Unsubscribe}
   alias Tejente.Knowledge.Shared.Application.Permissions
@@ -53,6 +62,7 @@ defmodule TejenteWeb.Mcp.Workflow do
     "case-attach" => {Attach, [@read, @work_write], true, ["requestId", "id", "target"]},
     "case-cancel" => {Cancel, [@read, @work_write], true, ["requestId", "id", "reason"]},
     "case-resume" => {Resume, [@read, @work_write], true, ["requestId", "id"]},
+    "case-upgrade" => {Upgrade, [@read, @work_write], true, ["requestId"]},
     "case-get" => {CaseGet, [@read, @work_read], false, ["id"]},
     "case-search" => {Search, [@read, @work_read], false, []},
     "status" => {Status, [@read, @work_read], false, []}
@@ -91,7 +101,8 @@ defmodule TejenteWeb.Mcp.Workflow do
           session,
           "invalid_input",
           ~s(workflow has no action "#{action}": action is list, get, create, update, archive, ) <>
-            "case-start, case-search, case-get, case-attach, case-resume, case-cancel, status, " <>
+            "case-start, case-search, case-get, case-attach, case-resume, case-upgrade, case-cancel, " <>
+            "status, " <>
             "diagram, case-diagram, subscribe, subscriptions, subscription or unsubscribe."
         )
     end
@@ -157,24 +168,31 @@ defmodule TejenteWeb.Mcp.Workflow do
     end
   end
 
-  # the handoff of the work they open goes out as the calling key
-  defp run(session, use_case) when use_case in [Start, Resume],
+  # the handoffs of the works they open or hand over go out as the calling key
+  defp run(session, use_case) when use_case in [Start, Resume, Upgrade],
     do: fn d, actor, cmd -> readable(use_case.run(d, actor, cmd, Handoff.options(session))) end
 
   defp run(_session, use_case), do: &use_case.run/3
 
-  defp readable({:ok, %{handoffs: handoffs} = result}) do
+  defp readable({:ok, %{cases: cases} = result}),
+    do: {:ok, %{result | cases: Enum.map(cases, &told/1)}}
+
+  defp readable({:ok, %{handoffs: _} = result}), do: {:ok, told(result)}
+
+  # an error, or a case already resumed, which sends no handoff
+  defp readable(other), do: other
+
+  defp told(%{handoffs: handoffs} = result) do
     handoffs =
       Enum.map(handoffs, fn
         %{to: to, status: {:failed, code}} -> %{to: to, status: :failed, error: code}
         handoff -> handoff
       end)
 
-    {:ok, %{result | handoffs: handoffs}}
+    %{result | handoffs: handoffs}
   end
 
-  # an error, or a case already resumed, which sends no handoff
-  defp readable(other), do: other
+  defp told(result), do: result
 
   defp dispatch(args, session, name, {use_case, permission, write?, required}) do
     case Enum.reject(required, &Map.has_key?(args, &1)) do

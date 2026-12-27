@@ -12757,3 +12757,18 @@ msgstr "Le sacarán más partido cuando la red pueda responder algo. También pu
 #, elixir-autogen, elixir-format
 msgid "Phases no longer in this version"
 msgstr "Fases que ya no están en esta versión"
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Handed from %{from} to %{to} by a new version of the workflow"
+msgstr "Pasa de %{from} a %{to} por una versión nueva del flujo"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Moved from version %{from} to %{to}"
+msgstr "Pasa de la versión %{from} a la %{to}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Moved from version %{from} to %{to}; phase %{old} is now %{new}"
+msgstr "Pasa de la versión %{from} a la %{to}; la fase %{old} es ahora %{new}"

@@ -320,6 +320,18 @@ defmodule TejenteWeb.CasesLive do
   defp entry_text(%{kind: :resumed, detail: d}, _),
     do: gettext("Case resumed on phase %{phase}", phase: d.phase)
 
+  defp entry_text(%{kind: :upgraded, detail: %{phase_from: from, phase_to: to} = d}, _),
+    do:
+      gettext("Moved from version %{from} to %{to}; phase %{old} is now %{new}",
+        from: d.from,
+        to: d.to,
+        old: from,
+        new: to
+      )
+
+  defp entry_text(%{kind: :upgraded, detail: d}, _),
+    do: gettext("Moved from version %{from} to %{to}", from: d.from, to: d.to)
+
   defp entry_text(%{kind: :done}, _), do: gettext("Case finished")
 
   defp entry_text(%{kind: :cancelled, detail: d}, _),

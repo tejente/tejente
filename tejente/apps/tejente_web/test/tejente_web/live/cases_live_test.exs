@@ -2,7 +2,7 @@ defmodule TejenteWeb.CasesLiveTest do
   # WF32 (ADR-082): the panel of cases, read only, in a network of simulation this test creates.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias Tejente.Knowledge.Cases.Application.{Resume, Start}
+  alias Tejente.Knowledge.Cases.Application.{Resume, Start, Upgrade}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Work.Application.{Close, Update}
   alias Tejente.Knowledge.Workflows.Application.{Propose, Revise}
@@ -195,6 +195,37 @@ defmodule TejenteWeb.CasesLiveTest do
       conn = Plug.Conn.put_req_header(conn, "accept-language", locale)
       {:ok, view, _} = live(conn, "/n/estudio/cases/#{started.case_id}")
       assert has_element?(view, "#case-history", text)
+    end
+  end
+
+  test "WF65 the panel shows the change of version and the steps of gone phases, in en and es", %{
+    conn: conn
+  } do
+    created = workflow!("projects", "Two", [phase("Draft", %{next: "Send"}), phase("Send", %{})])
+    started = start!("projects", "Acme")
+    close!("ana", started.work_id)
+
+    {:ok, revised} =
+      Revise.run(deps(), "marta", %{
+        request_id: req(),
+        id: created.workflow_id,
+        phases: [phase("Deliver", %{})]
+      })
+
+    approve!(revised.version_id)
+
+    {:ok, %{status: :upgraded}} =
+      Upgrade.run(deps(), "marta", %{request_id: req(), id: started.case_id, phase: "Deliver"})
+
+    for {locale, text} <- [
+          {"en", "Moved from version 1 to 2; phase Send is now Deliver"},
+          {"es", "Pasa de la versión 1 a la 2; la fase Send es ahora Deliver"}
+        ] do
+      conn = Plug.Conn.put_req_header(conn, "accept-language", locale)
+      {:ok, view, _} = live(conn, "/n/estudio/cases/#{started.case_id}")
+      assert has_element?(view, "#case-history", text)
+      assert has_element?(view, ~s(#case-steps [data-step="Draft"]))
+      assert has_element?(view, ~s(#case-steps [data-step="Deliver"]))
     end
   end
 
