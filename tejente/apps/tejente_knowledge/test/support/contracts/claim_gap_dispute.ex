@@ -1,8 +1,34 @@
 defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
   @moduledoc false
 
+  import ExUnit.Assertions
+  import Tejente.Knowledge.Test.Contracts.Helpers
+
+  @doc "TH4: `claim_1` goes from one area to another and comes back; `claim_2` stays."
+  def assert_moved_claim(a) do
+    save_claims(a, [claim("claim_1"), claim("claim_2")])
+    a.advance_days.(2)
+    save_claims(a, [claim("claim_1", area: "projects", version: 2)])
+    a.advance_days.(2)
+    save_claims(a, [claim("claim_1", version: 3)])
+
+    at = fn area, day ->
+      a.d.scope |> a.d.claims.list_at(area, day) |> Enum.map(&{&1.id, &1.version})
+    end
+
+    assert at.("regulations", day(11)) == [{"claim_1", 1}, {"claim_2", 1}]
+    assert at.("projects", day(11)) == []
+    assert at.("regulations", day(13)) == [{"claim_2", 1}]
+    assert at.("projects", day(13)) == [{"claim_1", 2}]
+    assert at.("regulations", day(15)) == [{"claim_1", 3}, {"claim_2", 1}]
+    assert at.("projects", day(15)) == []
+  end
+
   defmacro __using__(_opts) do
     quote location: :keep do
+      import Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract,
+        only: [assert_moved_claim: 1]
+
       import Tejente.Knowledge.Test.Contracts.Helpers
 
       alias Tejente.Knowledge.Claims.Application.{Decide, ExpireClaims, Propose}
@@ -92,6 +118,9 @@ defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
           assert Enum.map(a.d.claims.list_at(a.d.scope, "regulations", day(13)), & &1.version) ==
                    [2]
         end
+
+        test "TH4 a claim that moved is, at each moment, only in the area it was in",
+          do: assert_moved_claim(adapters())
 
         test "ST1 the last of several saves at the same moment wins" do
           a = adapters()
