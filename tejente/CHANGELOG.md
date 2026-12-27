@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/tejente/tejente/compare/v0.6.0...v0.6.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **knowledge:** make the scheduled processes take turns ([#61](https://github.com/tejente/tejente/issues/61)) ([7f7c8f8](https://github.com/tejente/tejente/commit/7f7c8f8e4062db84931fd9838158bb6136bf87c9))
+
 ## [0.6.0](https://github.com/tejente/tejente/compare/v0.5.0...v0.6.0) (2026-12-26)
 
 
