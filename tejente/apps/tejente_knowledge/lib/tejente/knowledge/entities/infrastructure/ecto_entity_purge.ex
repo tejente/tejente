@@ -105,6 +105,7 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
        "what waits to be mailed: names of workflows and cases, titles of works and reasons, as the cases and works themselves keep them; no claim text, and gone in 48 hours"},
     "skill_installs" => {:none, "who installed which skill"},
     "skill_refusals" => {:none, "who said no to the network skill: ids and a number"},
+    "onboarding_choices" => {:none, "who read or declined the onboarding guide: ids and dates"},
     "pending_trays" =>
       {:none, "whose tray each one is: ids, key names and permissions, no claim text"},
     "pending_items" =>

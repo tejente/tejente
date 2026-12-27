@@ -1231,6 +1231,28 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   end
 end
 
+defmodule Tejente.Knowledge.Test.InMemory.OnboardingStore do
+  @behaviour Tejente.Knowledge.Onboarding.Domain.OnboardingStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, actor), do: OMap.get(Env.db(r).onboarding_choices, actor)
+
+  @impl true
+  def mark_read(tx, actor, at), do: mark(tx, actor, :read_at, at)
+
+  @impl true
+  def mark_declined(tx, actor, at), do: mark(tx, actor, :declined_at, at)
+
+  defp mark(tx, actor, field, at) do
+    Env.update_db(tx, fn db ->
+      choice = OMap.get(db.onboarding_choices, actor) || %{read_at: nil, declined_at: nil}
+      choice = Map.update!(choice, field, &(&1 || at))
+      %{db | onboarding_choices: OMap.put(db.onboarding_choices, actor, choice)}
+    end)
+  end
+end
+
 defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   @moduledoc false
   @behaviour Tejente.Knowledge.Pointers.Domain.PointerStore
