@@ -78,17 +78,28 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A network created from each of the three screens has exactly the area `general`, owned by `role:admin`, with a description — one test per screen.
-- [ ] `CreateNetwork` and `OpenNetwork` without the input store what they store today, and `CreateNetwork` with areas of its own does not add `general` — use case tests.
-- [ ] If the creation fails, neither the network nor the area is left — use case test.
-- [ ] In such a network an administrator proposes and approves a claim in `general` over MCP with the key of the welcome, and with an OAuth connection of `read`, `write` and `decide` — MCP tests.
-- [ ] A member invited in step 2 (`role:member`) reads that claim and proposes another; they cannot approve it — MCP test.
-- [ ] An administrator who opens `/n/:network` goes to the agent step; when it connects, "Continue" leads to the invitation, and entering the network ends the onboarding — LiveView tests and the journey (ON36).
-- [ ] Connecting alone does not end the onboarding; opening `/n/:network` afterwards leads to the invitation — LiveView test, with a used key and with an OAuth connection.
-- [ ] A key created and not yet used, or one of another person or network, does not skip step 1 — LiveView tests.
-- [ ] `/n/:network/welcome/agent?key=…` leads to step 1 and goes on waiting for the same key, without showing it — LiveView test.
-- [ ] "I will do it later" on either step ends the onboarding; a member and the instance account are refused as today (ON20) — LiveView tests.
-- [ ] Every text has its Spanish translation and the accessibility tests pass — i18n and `screens_accessibility_test.exs`.
+- [x] A network created from each of the three screens has exactly the area `general`, owned by `role:admin`, with a description — one test per screen.
+  - Evidence: `tejente/apps/tejente_web/test/tejente_web/onboarding/first_area_screens_test.exs`: the three `ON41 ...` tests.
+- [x] `CreateNetwork` and `OpenNetwork` without the input store what they store today, and `CreateNetwork` with areas of its own does not add `general` — use case tests.
+  - Evidence: `tejente/apps/tejente_networks/test/tejente/networks/first_area_test.exs`: "ON41 CreateNetwork without the input, or with areas of its own, stores what it did", "ON41 OpenNetwork without the input stores no area".
+- [x] If the creation fails, neither the network nor the area is left — use case test.
+  - Evidence: `tejente/apps/tejente_networks/test/tejente/networks/postgres/first_area_test.exs`: "ON41 a creation that fails leaves neither the network nor the area" and the one of open registration.
+- [x] In such a network an administrator proposes and approves a claim in `general` over MCP with the key of the welcome, and with an OAuth connection of `read`, `write` and `decide` — MCP tests.
+  - Evidence: `tejente/apps/tejente_web/test/tejente_web/onboarding/first_criterion_test.exs`: "ON41 the key of the welcome proposes and approves in general", "ON41 an OAuth connection of read, write and decide ...".
+- [x] A member invited in step 2 (`role:member`) reads that claim and proposes another; they cannot approve it — MCP test.
+  - Evidence: `tejente/apps/tejente_web/test/tejente_web/onboarding/first_criterion_test.exs`: "ON41 a member invited in step 2 reads it and proposes another, and cannot approve".
+- [x] An administrator who opens `/n/:network` goes to the agent step; when it connects, "Continue" leads to the invitation, and entering the network ends the onboarding — LiveView tests and the journey (ON36).
+  - Evidence: `tejente/apps/tejente_web/test/tejente_web/live/welcome_agent_live_test.exs`: "ON28 Continue leads to step 2, and entering the network from it ends the onboarding"; `tejente/apps/tejente_web/test/tejente_web/onboarding/journey_test.exs`: "ON36 create the key, call with it, see it connected, continue, invite and enter"; `tejente/apps/tejente_web/test/tejente_web/live/welcome_live_test.exs`: "ON19 sends the administrator of a new network ...".
+- [x] Connecting alone does not end the onboarding; opening `/n/:network` afterwards leads to the invitation — LiveView test, with a used key and with an OAuth connection.
+  - Evidence: `tejente/apps/tejente_web/test/tejente_web/live/welcome_agent_live_test.exs`: "ON32 a real MCP call ... and the onboarding goes on", "ON42 with a full key that has been used, to the invitation", "ON42 with an OAuth connection, to the invitation".
+- [x] A key created and not yet used, or one of another person or network, does not skip step 1 — LiveView tests.
+  - Evidence: `tejente/apps/tejente_web/test/tejente_web/live/welcome_agent_live_test.exs`: "ON42 keys and connections that are not the agent of this person here skip nothing".
+- [x] `/n/:network/welcome/agent?key=…` leads to step 1 and goes on waiting for the same key, without showing it — LiveView test.
+  - Evidence: `tejente/apps/tejente_web/test/tejente_web/live/welcome_agent_live_test.exs`: "ON28 the old address of this step leads to it and waits for the same key".
+- [x] "I will do it later" on either step ends the onboarding; a member and the instance account are refused as today (ON20) — LiveView tests.
+  - Evidence: `tejente/apps/tejente_web/test/tejente_web/live/welcome_agent_live_test.exs`: "ON28 \"later\" ends it and enters the network", "ON28 a member, the instance account and a suspended network do not get the page"; `tejente/apps/tejente_web/test/tejente_web/live/welcome_live_test.exs`: "ON27 \"later\" ends the onboarding ...", "ON20 ..." (both steps).
+- [x] Every text has its Spanish translation and the accessibility tests pass — i18n and `screens_accessibility_test.exs`.
+  - Evidence: `mix gettext.check` ("extracted, merged and translated"); `tejente/apps/tejente_web/test/tejente_web/screens_accessibility_test.exs`: "AX2 its form, what is refused and the links".
 
 ## Verificación
 
