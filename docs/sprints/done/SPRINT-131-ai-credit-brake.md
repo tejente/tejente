@@ -2,7 +2,7 @@
 id: SPRINT-131
 title: "AI credit 1/3: a network with credit stops at its limit and at the monthly cap"
 slug: ai-credit-brake
-status: running
+status: done
 priority: 60
 created_at: 2026-12-27
 depends_on: []
@@ -125,15 +125,17 @@ MIX_ENV=test mix ddd.check_migrations
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
+- Start: 2026-12-27
+- Branch: `feat/ai-credit`, local, one branch for SPRINT-131 to 133 by the user's order ("work on a local branch, no PR and no push")
+- Worktree: ../tejente-ai-credit
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run. Local: `mix test --stale` with `TEJENTE_TEST_S3=off`, format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green
+- Review: independent (sprint-reviewer), no blockers. Two of its suggestions were fixed: an import waiting for the AI flagged the claims of an older version on every run, and a stopped segment left its links call unawaited
+- Merge (commit): not merged
 - Notes / blockers:
-- Start: 2026-12-27T17:20:30+01:00
-- Branch: sprint/sprint-131-ai-credit-brake
+  - Not run: `scripts/verify.sh` as a whole, the S3 tests and `outbox_e2e`. They are due before the merge.
+  - A waiting import has no time limit and no way to be cancelled: until its AI is back it counts as running for the end of a custody and the removal of its area.
+  - An import waiting because its own key fails sends one refused request on each run, with its error row in `ai_usage_log`.
+  - If the credit itself cannot be loaded, the call is refused with the message of the own key (`network_ai_key`), as before this sprint.
+- End: 2026-12-27T18:05:47+01:00
