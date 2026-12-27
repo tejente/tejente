@@ -2,9 +2,8 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   @moduledoc false
   # What the use cases of cases share (ADR-081): who sees one, the work of a phase and who gets it, what
   # hangs from it and the shape shown.
+  alias Tejente.Knowledge.Cases.Application.Hanging
   alias Tejente.Knowledge.Cases.Domain.{Case, Flow}
-  alias Tejente.Knowledge.Documents.Application.Source
-  alias Tejente.Knowledge.Pointers.Application.Support, as: Pointers
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Work.Domain.Work
 
@@ -142,27 +141,6 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   def emit(ctx, tx, type, %Case{} = c, data),
     do: Context.emit(ctx, tx, type, "case:#{c.id}", c.area, data, %{case: c})
 
-  # ── what hangs from a case ──────────────────────────────────────────────────
-
-  @doc "Whether the actor sees the claim, custody document or pointer."
-  def sees?(%Deps{} = d, actor, :claim, id) do
-    case d.claims.get(d.scope, id) do
-      nil -> false
-      claim -> Context.can_see?(d, actor, claim)
-    end
-  end
-
-  def sees?(%Deps{} = d, actor, :document, id), do: Source.readable?(d, actor, id)
-
-  def sees?(%Deps{} = d, actor, :pointer, id) do
-    case d.pointers.get(d.scope, id) do
-      nil -> false
-      pointer -> Pointers.visible?(d, actor, pointer, d.scope)
-    end
-  end
-
-  def sees?(_d, _actor, _type, _id), do: false
-
   # ── how a case is shown ─────────────────────────────────────────────────────
 
   @doc "The number of the approved version that rules each workflow of `areas`, in one read."
@@ -232,19 +210,66 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
   @doc """
   A case with every phase it reached: the work, who has it, who closed and approved it and how long it took
-  (WF21). What hangs from it and the claims its works left, only those the actor sees.
+  (WF21). What hangs from it and the claims its works left, only those the actor sees (`Hanging`).
+
+  `titles` are the types whose attachments come with their title (and state); `history_titles` gives them to
+  the `attached` and `detached` entries of the history too.
   """
-  def view(%Deps{} = d, actor, %Case{} = c) do
+  def view(%Deps{} = d, actor, %Case{} = c, titles \\ [], history_titles \\ false) do
     works = Map.new(d.work.get_many(d.scope, Enum.map(c.steps, & &1.work_id)), &{&1.id, &1})
     now = Context.now(d)
+    loaded = Hanging.load(d, refs(c, works))
 
     Map.merge(summary(d, c, live_numbers(d, [c.area])), %{
       reason: c.reason,
-      steps: Enum.map(c.steps, &step_view(d, actor, &1, works[&1.work_id], now, c)),
-      attachments: Enum.filter(c.attachments, &sees?(d, actor, &1.type, &1.id)),
-      history: Enum.filter(c.history, &history_seen?(d, actor, &1))
+      steps: Enum.map(c.steps, &step_view(d, actor, &1, works[&1.work_id], now, c, loaded)),
+      attachments: attachments_seen(d, actor, c, loaded, titles),
+      history: history_seen(d, actor, c, loaded, if(history_titles, do: titles, else: []))
     })
     |> Context.compact()
+  end
+
+  # everything the view names, so that it is read with one query per type
+  defp refs(c, works) do
+    hung = for a <- c.attachments, do: {a.type, a.id}
+
+    told =
+      for %{kind: kind, detail: %{type: type, id: id}} <- c.history,
+          kind in [:attached, :detached],
+          do: {type, id}
+
+    left = for {_, %{result: %{claim_id: id}}} <- works, do: {:claim, id}
+    hung ++ told ++ left
+  end
+
+  defp attachments_seen(d, actor, c, loaded, titles) do
+    c.attachments
+    |> Enum.flat_map(fn a ->
+      case Hanging.seen(d, actor, loaded, a.type, a.id) do
+        {:ok, id, thing} -> [Map.merge(%{a | id: id}, Hanging.told(a.type, thing, titles))]
+        :error -> []
+      end
+    end)
+    # entities that hung apart and were merged are one
+    |> Enum.uniq_by(&{&1.type, &1.id})
+  end
+
+  defp history_seen(d, actor, c, loaded, titles) do
+    Enum.flat_map(c.history, fn
+      %{kind: kind, detail: %{type: type, id: id} = detail} = entry
+      when kind in [:attached, :detached] ->
+        case Hanging.seen(d, actor, loaded, type, id) do
+          {:ok, shown, thing} ->
+            detail = Map.merge(%{detail | id: shown}, Hanging.told(type, thing, titles))
+            [%{entry | detail: detail}]
+
+          :error ->
+            []
+        end
+
+      entry ->
+        [entry]
+    end)
   end
 
   @doc "The phases of the version the case was born with, for a screen to draw them (WF32)."
@@ -273,45 +298,32 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     }
   end
 
-  @doc "The title of each attachment of `types`; only for attachments already filtered by `sees?/4`."
-  def titles(%Deps{} = d, attachments, types) do
-    Enum.map(attachments, fn a ->
-      if a.type in types, do: Map.put(a, :title, title(d, a.type, a.id)), else: a
-    end)
-  end
-
-  defp title(d, :claim, id), do: d.claims.get(d.scope, id).text
-  defp title(d, :document, id), do: d.documents.get(d.scope, id).title
-  defp title(d, :pointer, id), do: d.pointers.get(d.scope, id).name
-
-  defp history_seen?(d, actor, %{kind: :attached, detail: %{type: type, id: id}}),
-    do: sees?(d, actor, type, id)
-
-  defp history_seen?(_d, _actor, _entry), do: true
-
-  defp step_view(d, actor, step, work, now, c) do
+  defp step_view(d, actor, step, work, now, c, loaded) do
     # a step still open counts up to now, or to when the case ended
     until = step.closed_at || c.ended_at || now
 
     step
     |> Map.delete(:was)
-    |> Map.merge(work_facts(d, actor, work))
+    |> Map.merge(work_facts(d, actor, work, loaded))
     |> Map.put(:duration_seconds, DateTime.diff(until, step.opened_at))
     |> Map.put(:late, (work && Work.was_late?(work, now)) || nil)
     |> Context.compact()
   end
 
   # what the step reads from its work: where it is, who has it and the claim it left
-  defp work_facts(_d, _actor, nil), do: %{}
+  defp work_facts(_d, _actor, nil, _loaded), do: %{}
 
-  defp work_facts(d, actor, work),
+  defp work_facts(d, actor, work, loaded),
     do: %{
       state: work.state,
       assignees: Enum.map(work.assignees, & &1.id),
       role: work.role,
-      claim_id: seen_claim(d, actor, work.result)
+      claim_id: seen_claim(d, actor, work.result, loaded)
     }
 
-  defp seen_claim(d, actor, %{claim_id: id}), do: if(sees?(d, actor, :claim, id), do: id)
-  defp seen_claim(_d, _actor, _result), do: nil
+  defp seen_claim(d, actor, %{claim_id: id}, loaded) do
+    if match?({:ok, _, _}, Hanging.seen(d, actor, loaded, :claim, id)), do: id
+  end
+
+  defp seen_claim(_d, _actor, _result, _loaded), do: nil
 end

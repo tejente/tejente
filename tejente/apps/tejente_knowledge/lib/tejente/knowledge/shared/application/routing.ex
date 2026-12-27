@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Shared.Application.Routing do
   """
   alias Tejente.Knowledge.Shared.Application.Context
 
-  # What happens to workflows and cases (WF38, ADR-082); `CaseAttached` is left out.
+  # What happens to workflows and cases (WF38, ADR-082); `CaseAttached` and `CaseDetached` are left out.
   @workflow_types ~w(WorkflowProposed WorkflowApproved WorkflowRejected WorkflowArchived
                      CaseStarted CaseAdvanced CaseBlocked CaseStalled CaseResumed CaseUpgraded
                      CaseFinished CaseCancelled)

@@ -1265,6 +1265,10 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   def get(r, id), do: OMap.get(Env.db(r).pointers, id)
 
   @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).pointers, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
   def list(r, f) do
     Env.db(r).pointers
     |> OMap.values()
@@ -1342,6 +1346,10 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityStore do
 
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).entities, id)
+
+  @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).entities, &1)) |> Enum.reject(&is_nil/1)
 
   # `external_id = NULL` finds nothing in the table
   @impl true

@@ -268,12 +268,17 @@ defmodule Tejente.Knowledge.Cases.Domain.Case do
 
   def cancel(%__MODULE__{} = c, _by, _reason, _at), do: closed(c)
 
-  @doc "Hangs something from an open case; `false` when it already hung."
-  @spec attach(t(), atom(), String.t(), String.t(), DateTime.t()) ::
+  @doc """
+  Hangs something from an open case; `false` when it already hung. `same` are other ids of that type that are
+  the same thing: the entities merged into the one given.
+  """
+  @spec attach(t(), atom(), String.t(), String.t(), DateTime.t(), [String.t()]) ::
           {:ok, t(), boolean()} | {:error, DomainError.t()}
-  def attach(%__MODULE__{state: :open} = c, type, id, by, at) do
+  def attach(c, type, id, by, at, same \\ [])
+
+  def attach(%__MODULE__{state: :open} = c, type, id, by, at, same) do
     cond do
-      Enum.any?(c.attachments, &(&1.type == type and &1.id == id)) ->
+      Enum.any?(c.attachments, &(&1.type == type and &1.id in [id | same])) ->
         {:ok, c, false}
 
       length(c.attachments) >= @max_attachments ->
@@ -291,7 +296,26 @@ defmodule Tejente.Knowledge.Cases.Domain.Case do
     end
   end
 
-  def attach(%__MODULE__{} = c, _type, _id, _by, _at), do: closed(c)
+  def attach(%__MODULE__{} = c, _type, _id, _by, _at, _same), do: closed(c)
+
+  @doc """
+  Takes off an open case what hangs as `ids` of `type`: more than one when entities that hung were merged. The
+  history says it once, as `shown`.
+  """
+  @spec detach(t(), atom(), [String.t()], String.t(), String.t(), DateTime.t()) ::
+          {:ok, t()} | {:error, DomainError.t()}
+  def detach(%__MODULE__{state: :open} = c, type, ids, shown, by, at) do
+    left = Enum.reject(c.attachments, &(&1.type == type and &1.id in ids))
+
+    {:ok, touch(%{c | attachments: left}, at, entry(at, by, :detached, %{type: type, id: shown}))}
+  end
+
+  def detach(%__MODULE__{} = c, _type, _ids, _shown, _by, _at), do: closed(c)
+
+  @doc "Refuses a case that ended."
+  @spec ensure_open(t()) :: :ok | {:error, DomainError.t()}
+  def ensure_open(%__MODULE__{state: :open}), do: :ok
+  def ensure_open(%__MODULE__{} = c), do: closed(c)
 
   defp closed(c), do: error(:invalid_transition, "Case #{c.id} is #{c.state}: it is final")
 

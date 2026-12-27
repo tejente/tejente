@@ -22,6 +22,17 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityStore do
   end
 
   @impl true
+  def get_many(_reader, []), do: []
+
+  def get_many(reader, ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.entities WHERE network_id = $1 AND id = ANY($2)" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), ids]
+    )
+  end
+
+  @impl true
   def find_by_external_id(reader, area, type, external_id) do
     case Sql.objects(
            """
