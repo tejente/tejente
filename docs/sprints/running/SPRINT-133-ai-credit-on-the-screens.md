@@ -68,14 +68,14 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Settings > AI shows credit, used and left, and each of the four states — LiveView tests, one per state.
-- [ ] A spend over the credit shows 0 left — test.
-- [ ] A member who is not an administrator sees neither amounts nor notice, and the administrator of another network cannot open the page — tests.
-- [ ] The notice appears when the credit is spent and when the cap is reached, never two at once, and goes away after saving a key that works — LiveView tests.
-- [ ] The page of the network does not contain the amount of the cap — test.
-- [ ] `/admin/networks` shows the credit and its state, with the same number of queries for 2 and for 20 networks with credit — test.
-- [ ] A network of the instance, and one of `visitor_key`, show what they show today — tests.
-- [ ] Every text has its Spanish translation and the accessibility tests pass — i18n and `screens_accessibility_test.exs`.
+- [x] Settings > AI shows credit, used and left, and each of the four states — LiveView tests, one per state.
+- [x] A spend over the credit shows 0 left — test.
+- [x] A member who is not an administrator sees neither amounts nor notice, and the administrator of another network cannot open the page — tests.
+- [x] The notice appears when the credit is spent and when the cap is reached, never two at once, and goes away after saving a key that works — LiveView tests.
+- [x] The page of the network does not contain the amount of the cap — test.
+- [x] `/admin/networks` shows the credit and its state, with the same number of queries for 2 and for 20 networks with credit — test.
+- [x] A network of the instance, and one of `visitor_key`, show what they show today — tests.
+- [x] Every text has its Spanish translation and the accessibility tests pass — i18n and `screens_accessibility_test.exs`.
 
 ## Verificación
 
