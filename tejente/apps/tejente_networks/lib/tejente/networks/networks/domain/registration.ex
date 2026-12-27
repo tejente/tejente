@@ -5,8 +5,10 @@ defmodule Tejente.Networks.Networks.Domain.Registration do
   the MB of files each one keeps (OR10) and the days the ones created from now on last, 0 for no end (OR12).
   One for the whole instance; closed until it is opened.
 
-  It also keeps the most the AI credits may spend in a month, in USD (AIK8): more than 0, at most 100,000 and two
-  decimals. It is not one of `limits/0`: no screen shows it yet.
+  It also says who pays the AI of the networks born from now on (OR16): `:visitor_key`, their own OpenRouter key,
+  or `:instance_credit`, the instance with a credit of `ai_credit_usd` each (more than 0, at most 1,000); and the
+  most the AI credits may spend in a month (AIK8): more than 0, at most 100,000. Both amounts are in USD with two
+  decimals. None of the three is one of `limits/0`.
   """
 
   # how far each limit may go
@@ -17,13 +19,17 @@ defmodule Tejente.Networks.Networks.Domain.Registration do
     days: 0..3_650
   ]
 
-  @max_monthly_cap Decimal.new(100_000)
+  @max_amounts %{ai_credit_usd: Decimal.new(1_000), ai_monthly_cap_usd: Decimal.new(100_000)}
+  @amounts Map.keys(@max_amounts)
+  @payments [:visitor_key, :instance_credit]
 
   defstruct open: false,
             max_networks: 50,
             invitations_per_day: 20,
             storage_mb: 200,
             days: 0,
+            ai_payment: :visitor_key,
+            ai_credit_usd: Decimal.new("1.00"),
             ai_monthly_cap_usd: Decimal.new("100.00")
 
   @type t :: %__MODULE__{
@@ -32,6 +38,8 @@ defmodule Tejente.Networks.Networks.Domain.Registration do
           invitations_per_day: non_neg_integer(),
           storage_mb: pos_integer(),
           days: non_neg_integer(),
+          ai_payment: :visitor_key | :instance_credit,
+          ai_credit_usd: Decimal.t(),
           ai_monthly_cap_usd: Decimal.t()
         }
 
@@ -39,10 +47,14 @@ defmodule Tejente.Networks.Networks.Domain.Registration do
   @spec limits() :: [atom()]
   def limits, do: Keyword.keys(@ranges)
 
+  @doc "Everything the instance keeps of it: what `change/2` takes and what is stored."
+  @spec fields() :: [atom()]
+  def fields, do: [:open, :ai_payment] ++ @amounts ++ limits()
+
   @doc "The registration with `changes`; what they do not name stays."
   @spec change(t(), map()) :: {:ok, t()} | {:error, {:invalid, module(), atom()}}
   def change(%__MODULE__{} = registration, changes) do
-    changes = Map.take(changes, [:open, :ai_monthly_cap_usd | limits()])
+    changes = Map.take(changes, fields())
 
     case Enum.find(changes, &(not valid?(&1))) do
       nil -> {:ok, struct!(registration, amounts(changes))}
@@ -51,7 +63,8 @@ defmodule Tejente.Networks.Networks.Domain.Registration do
   end
 
   defp valid?({:open, value}), do: is_boolean(value)
-  defp valid?({:ai_monthly_cap_usd, value}), do: amount?(value, @max_monthly_cap)
+  defp valid?({:ai_payment, value}), do: value in @payments
+  defp valid?({field, value}) when field in @amounts, do: amount?(value, @max_amounts[field])
   defp valid?({field, value}), do: is_integer(value) and value in @ranges[field]
 
   # an amount of money: a whole number or a decimal, never a float, and no special values
@@ -64,11 +77,17 @@ defmodule Tejente.Networks.Networks.Domain.Registration do
 
   defp amount?(_value, _max), do: false
 
-  defp amounts(%{ai_monthly_cap_usd: value} = changes) when is_integer(value),
-    do: amounts(%{changes | ai_monthly_cap_usd: Decimal.new(value)})
+  # the amounts that are kept, always as decimals of two places
+  defp amounts(changes) do
+    Map.new(changes, fn
+      {field, value} when field in @amounts and is_integer(value) ->
+        {field, value |> Decimal.new() |> Decimal.round(2)}
 
-  defp amounts(%{ai_monthly_cap_usd: value} = changes),
-    do: %{changes | ai_monthly_cap_usd: Decimal.round(value, 2)}
+      {field, value} when field in @amounts ->
+        {field, Decimal.round(value, 2)}
 
-  defp amounts(changes), do: changes
+      other ->
+        other
+    end)
+  end
 end

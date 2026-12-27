@@ -643,6 +643,26 @@ defmodule Tejente.Networks.Test.InMemoryRoleRepository do
   defp all, do: Process.get(@key, [])
 end
 
+defmodule Tejente.Networks.Test.AiSpend do
+  @moduledoc "In-memory `AiSpend`: nothing was spent unless the test says so (process dictionary)."
+  @behaviour Tejente.Networks.Networks.Domain.AiSpend
+
+  @impl true
+  def month_spent(month) do
+    case Process.get(__MODULE__, %{}) do
+      :unavailable -> :unavailable
+      months -> {:ok, Map.get(months, month, Decimal.new(0))}
+    end
+  end
+
+  def spent(month, usd) do
+    months = Process.get(__MODULE__, %{})
+    Process.put(__MODULE__, Map.put(months, month, Decimal.new(usd)))
+  end
+
+  def unavailable, do: Process.put(__MODULE__, :unavailable)
+end
+
 defmodule Tejente.Networks.Test.FixedClock do
   @moduledoc "A clock a test moves: `advance_days/1` (process dictionary, async-safe)."
   @behaviour Tejente.Shared.Clock
@@ -698,6 +718,7 @@ defmodule Tejente.Networks.Test.Deps do
       repository: Tejente.Networks.Test.InMemoryNetworkRepository,
       registration: Tejente.Networks.Test.InMemoryRegistration,
       registration_conditions: Tejente.Networks.Test.RegistrationConditions,
+      ai_spend: Tejente.Networks.Test.AiSpend,
       expiries: Tejente.Networks.Test.InMemoryExpiries,
       expiry_notifier: Tejente.Networks.Test.ExpiryNotifier,
       memberships: Tejente.Networks.Test.InMemoryMembershipRepository,
