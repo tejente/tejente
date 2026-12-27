@@ -15,6 +15,7 @@ defmodule Tejente.Knowledge.Search.Application.IndexAliases do
   """
   alias Tejente.Knowledge.Shared.Application.{AskLlm, Context, Deps}
   alias Tejente.Knowledge.Shared.Application.Prompts.ClaimQuestions
+  alias Tejente.Knowledge.Shared.Domain.{AiStopped, DomainError}
 
   @round_trip 3
   @excerpt_chars 600
@@ -34,15 +35,28 @@ defmodule Tejente.Knowledge.Search.Application.IndexAliases do
         %{claim: id, indexed: 0, dropped: 0, skipped: :current}
 
       true ->
-        write(d, claim)
+        write_unless_stopped(d, claim)
     end
   end
+
+  # AIK11: with the AI of the network stopped nothing is written and a later tick tries again. The model and the
+  # embedder are asked before the transaction of the rows.
+  defp write_unless_stopped(d, claim) do
+    write(d, claim)
+  rescue
+    error in DomainError ->
+      if AiStopped.code?(error.code),
+        do: later(claim),
+        else: reraise(error, __STACKTRACE__)
+  end
+
+  defp later(claim), do: %{claim: claim.id, indexed: 0, dropped: 0, skipped: :no_model}
 
   defp write(d, claim) do
     case questions(d, claim) do
       :unavailable ->
         # No model and nothing from the import: retried on a later tick, nothing written.
-        %{claim: claim.id, indexed: 0, dropped: 0, skipped: :no_model}
+        later(claim)
 
       {:ok, questions} ->
         vectors = if questions == [], do: [], else: Context.embed!(d, questions, :query)

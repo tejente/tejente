@@ -12,6 +12,9 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   A claim the document says again is not proposed again: it adds its citation to the first proposal of
   the import (IN21, `Repeats`).
 
+  While the AI of the network is stopped (AIK11) the job waits: it is run again, spends no attempt, keeps the
+  last segment it saved and says why, in `error` and in `counts.failure.code`.
+
   Safe to re-run: a job resumes from its last saved segment, and proposals use
   deterministic request ids. Returns `{:ok, %{finished, failed, pending}}`.
   """
@@ -29,7 +32,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   }
 
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Shared.Domain.{AiStopped, DomainError}
 
   @risk %{deviated: 3, updates: 2, new: 1}
 
@@ -50,6 +53,8 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   end
 
   defp run_job(d, queued) do
+    queued = resume(queued)
+
     with {:ok, job} <- attempt(queued, fn -> LoadImport.load(d, queued) end),
          d = with_caller(d, job),
          {:ok, known} <- attempt(job, fn -> repeats(d, job, segment_count(job)) end),
@@ -60,6 +65,15 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
       {:error, job, error} -> fail(d, job, error)
     end
   end
+
+  # What a job waited for is said again only if it is still so.
+  defp resume(%{counts: %{failure: %{code: code}} = counts} = job) do
+    if AiStopped.code?(code),
+      do: %{job | error: nil, counts: Map.delete(counts, :failure)},
+      else: job
+  end
+
+  defp resume(job), do: job
 
   # The cost of the model calls of an import is charged to whoever asked for it, even when the
   # job runs minutes later (ADR-048).
@@ -84,6 +98,24 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   end
 
   defp fail(d, job, error) do
+    if stopped?(error), do: wait(d, job, error), else: spend_attempt(d, job, error)
+  end
+
+  defp stopped?(%DomainError{code: code}), do: AiStopped.code?(code)
+  defp stopped?(_error), do: false
+
+  # AIK11: its status is the one it had, so it stays among those to run.
+  defp wait(d, job, %DomainError{code: code, message: message}) do
+    LoadImport.save_job(d, %{
+      job
+      | error: message,
+        counts: Map.put(job.counts, :failure, %{code: code})
+    })
+
+    {:pending, job.id}
+  end
+
+  defp spend_attempt(d, job, error) do
     attempts = job.attempts + 1
     failed = permanent?(error) or attempts >= d.config.max_import_attempts
 

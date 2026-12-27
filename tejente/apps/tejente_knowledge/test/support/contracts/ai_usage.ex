@@ -85,6 +85,44 @@ defmodule Tejente.Knowledge.Test.Contracts.AiUsageContract do
           assert Decimal.equal?(a.d.ai_usage.total(s, %{from: day(1), to: day(28)}), 1)
         end
 
+        test "CT6 AIK9 adds up what a network spent with its credit since an instant" do
+          a = adapters()
+          s = a.d.scope
+          other = other_scope(a)
+
+          for entry <- [
+                ai_call("0.1", at: day(9), ai_credit: true),
+                ai_call("0.2", at: day(10), ai_credit: true),
+                ai_call("0.4", at: day(11), ai_credit: true),
+                ai_call("0.8", at: day(12)),
+                ai_call("1.6", at: day(13), ai_credit: false)
+              ],
+              do: :ok = a.d.ai_usage.record(s, entry)
+
+          :ok = a.d.ai_usage.record(other, ai_call("3.2", at: day(12), ai_credit: true))
+
+          assert Decimal.equal?(a.d.ai_usage.credit_spent(s, day(10)), "0.6")
+          assert Decimal.equal?(a.d.ai_usage.credit_spent(s, day(14)), 0)
+        end
+
+        test "CT6 AIK9 adds the calls paid with credit to the month they were made in, for the instance" do
+          a = adapters()
+          s = a.d.scope
+          other = other_scope(a)
+          month = Date.beginning_of_month(DateTime.to_date(day(10)))
+          spent = &a.d.ai_usage.month_spent(s, &1)
+
+          assert Decimal.equal?(spent.(month), 0)
+          :ok = a.d.ai_usage.record(s, ai_call("0.1", at: day(10), ai_credit: true))
+          :ok = a.d.ai_usage.record(other, ai_call("0.00000000014", at: day(11), ai_credit: true))
+          :ok = a.d.ai_usage.record(s, ai_call("5", at: day(11)))
+          :ok = a.d.ai_usage.record(s, ai_call("7", at: DateTime.add(day(31), 5, :day), ai_credit: true))
+
+          assert Decimal.equal?(spent.(month), "0.1000000001")
+          assert Decimal.equal?(spent.(Date.shift(month, month: 1)), 7)
+          assert Decimal.equal?(spent.(Date.shift(month, month: -1)), 0)
+        end
+
         test "CT6 keeps the spending of each network apart, and apart from the calls of no network" do
           a = adapters()
           s = a.d.scope

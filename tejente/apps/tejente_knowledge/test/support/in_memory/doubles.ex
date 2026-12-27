@@ -479,6 +479,35 @@ defmodule Tejente.Knowledge.Test.InMemory.AiUsage do
     # the column is numeric(18,10)
     entry = Map.update!(entry, :cost, &Decimal.round(&1, 10))
     Env.update_net(scope, &%{&1 | ai_usage: &1.ai_usage ++ [entry]})
+    if entry[:ai_credit], do: add_to_month(scope, entry)
+    :ok
+  end
+
+  # the counter is of the instance: in the world, not in a network
+  defp add_to_month(scope, %{at: at, cost: cost}) do
+    Env.update(scope.handle, fn world ->
+      Map.update(world, :ai_credit_months, %{month(at) => cost}, fn months ->
+        Map.update(months, month(at), cost, &Decimal.add(&1, cost))
+      end)
+    end)
+  end
+
+  defp month(at), do: at |> DateTime.to_date() |> Date.beginning_of_month()
+
+  @impl true
+  def credit_spent(scope, since) do
+    scope
+    |> Env.net()
+    |> Map.fetch!(:ai_usage)
+    |> Enum.filter(&(&1[:ai_credit] == true and DateTime.compare(&1.at, since) != :lt))
+    |> sum()
+  end
+
+  @impl true
+  def month_spent(scope, month) do
+    Env.get(scope.handle, fn world ->
+      world |> Map.get(:ai_credit_months, %{}) |> Map.get(month, Decimal.new(0))
+    end)
   end
 
   defp check!(entry) do
