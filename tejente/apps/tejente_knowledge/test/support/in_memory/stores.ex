@@ -225,13 +225,16 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
     |> Map.fetch!(:claims)
     |> OMap.values()
     |> Enum.filter(fn c ->
-      (!f[:area] or c.area == f[:area]) and
-        (!f[:source_location] or c.source.location == f[:source_location]) and
+      asked?(f[:area], c.area) and
+        asked?(f[:source_location], c.source[:location]) and
+        asked?(f[:vault_ref], c.source[:vault_ref]) and
         (!f[:states] or c.state in f[:states]) and
         ends?(c, f[:expiring_before], [:lt]) and
         (c.state == :expired or ends?(c, f[:ended_by], [:lt, :eq]))
     end)
   end
+
+  defp asked?(wanted, value), do: is_nil(wanted) or wanted == value
 
   defp ends?(_claim, nil, _orders), do: true
   defp ends?(%{valid_until: nil}, _at, _orders), do: false
@@ -448,7 +451,18 @@ defmodule Tejente.Knowledge.Test.InMemory.DocumentStore do
     do:
       Env.db(r).documents
       |> OMap.values()
-      |> Enum.filter(&(f[:area] == nil or &1.area == f[:area]))
+      |> Enum.filter(
+        &((f[:area] == nil or &1.area == f[:area]) and holds?(&1, f[:vault_ref]) and
+            ended?(&1, f[:retained_until]))
+      )
+
+  defp holds?(_document, nil), do: true
+  defp holds?(document, ref), do: Enum.any?(document.versions, &(&1.vault_ref == ref))
+
+  defp ended?(_document, nil), do: true
+
+  defp ended?(%{status: status, retain_until: until}, at),
+    do: status == :active and until != nil and DateTime.compare(until, at) != :gt
 
   @impl true
   def save(tx, document),
@@ -591,7 +605,18 @@ defmodule Tejente.Knowledge.Test.InMemory.HandoffStore do
   def get(r, id), do: OMap.get(Env.db(r).handoffs, id)
 
   @impl true
-  def list(r), do: OMap.values(Env.db(r).handoffs)
+  def list(r), do: list(r, %{})
+
+  @impl true
+  def list(r, f) do
+    Env.db(r).handoffs
+    |> OMap.values()
+    |> Enum.filter(
+      &((f[:sides] == nil or &1.sender in f.sides or &1.to in f.sides) and
+          (f[:writer] == nil or Enum.any?(&1.messages, fn m -> m.by == f.writer end)) and
+          (f[:ended_by] == nil or DateTime.compare(&1.expires_at, f.ended_by) != :gt))
+    )
+  end
 
   @impl true
   def save(tx, handoff),

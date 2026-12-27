@@ -33,9 +33,17 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoDocumentStore do
       """
       SELECT data FROM knowledge.documents
       WHERE network_id = $1 AND ($2::text IS NULL OR area = $2)
+        AND ($3::jsonb IS NULL OR data->'f'->'versions' @> $3)
+        AND ($4::timestamptz IS NULL
+             OR status = 'active' AND (data->'f'->'retain_until'->>'$dt')::timestamptz <= $4)
       ORDER BY seq
       """ <> Sql.for_update(reader),
-      [Sql.network(reader), f[:area]]
+      [
+        Sql.network(reader),
+        f[:area],
+        f[:vault_ref] && Codec.encode([%{vault_ref: f[:vault_ref]}]),
+        f[:retained_until]
+      ]
     )
   end
 

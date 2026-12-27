@@ -177,6 +177,7 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         AND ($4::timestamptz IS NULL OR valid_until < $4)
         AND ($5::text IS NULL OR source_location = $5)
         AND ($6::timestamptz IS NULL OR state = 'expired' OR valid_until <= $6)
+        AND ($7::text IS NULL OR data->'f'->'source'->'$am'->>'vault_ref' = $7)
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
@@ -185,7 +186,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         f[:states] && Enum.map(f[:states], &Atom.to_string/1),
         f[:expiring_before],
         f[:source_location],
-        f[:ended_by]
+        f[:ended_by],
+        f[:vault_ref]
       ]
     )
   end

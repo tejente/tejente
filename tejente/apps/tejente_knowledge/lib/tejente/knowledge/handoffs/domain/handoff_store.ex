@@ -7,6 +7,15 @@ defmodule Tejente.Knowledge.Handoffs.Domain.HandoffStore do
   @callback get(Tx.reader(), id :: String.t()) :: handoff() | nil
   @doc "Every handoff, in insertion order."
   @callback list(Tx.reader()) :: [handoff()]
+  @doc """
+  Handoffs in insertion order: sent by or for any of `sides` (members or roles), with a message of `writer`, or
+  ended at `ended_by`. A filter that is left out is not applied.
+  """
+  @callback list(Tx.reader(), %{
+              optional(:sides) => [String.t()],
+              optional(:writer) => String.t(),
+              optional(:ended_by) => DateTime.t()
+            }) :: [handoff()]
   @callback save(Tx.t(), handoff()) :: :ok
   @doc "A handoff is not knowledge: expiring removes it."
   @callback delete(Tx.t(), id :: String.t()) :: :ok

@@ -13,7 +13,9 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
           optional(:expiring_before) => DateTime.t(),
           # expired, or with an end at or before this instant
           optional(:ended_by) => DateTime.t(),
-          optional(:source_location) => String.t()
+          optional(:source_location) => String.t(),
+          # its source keeps this content of the vault
+          optional(:vault_ref) => String.t()
         }
 
   @doc "The claim, or nil."

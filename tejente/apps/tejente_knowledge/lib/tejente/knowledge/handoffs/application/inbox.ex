@@ -48,7 +48,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
     now = Context.now(d)
     key = Support.key(opts)
 
-    d.handoffs.list(d.scope)
+    d.handoffs.list(d.scope, %{sides: [actor.id | actor.roles]})
     |> Enum.filter(
       &(Handoff.participant?(&1, actor) and not Handoff.expired?(&1, now) and
           (!cmd[:handoff_id] or &1.id == cmd.handoff_id) and
