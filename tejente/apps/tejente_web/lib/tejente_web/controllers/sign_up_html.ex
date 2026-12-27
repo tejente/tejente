@@ -1,12 +1,15 @@
 defmodule TejenteWeb.SignUpHTML do
-  @moduledoc "Steps 1 and 2 of open registration (OR7): the e-mail, then its code and the account."
+  @moduledoc """
+  Steps 1 and 2 of open registration (OR7, OR17): the e-mail, then its code and the account. With `credit` the
+  network includes AI credit, and no OpenRouter key is asked for.
+  """
   use TejenteWeb, :html
 
   alias TejenteWeb.{Cajetin, Onboarding}
 
   def email(assigns) do
     ~H"""
-    <Onboarding.sign_up_shell flash={@flash} step={1} return_to={~p"/sign-up"}>
+    <Onboarding.sign_up_shell flash={@flash} step={1} credit={@credit} return_to={~p"/sign-up"}>
       <div>
         <h1 class="cj-page-title">{gettext("Create your network in Tejente")}</h1>
         <p class="cj-page-intro">
@@ -17,12 +20,17 @@ defmodule TejenteWeb.SignUpHTML do
         <strong>{gettext("Have at hand")}</strong>
         <ul class="cj-legal-list">
           <li>{gettext("An e-mail you can open now.")}</li>
-          <li>
+          <li :if={!@credit}>
             {gettext(
               "An OpenRouter key with credit: you pay the AI of your network. The fourth step explains how to create one."
             )}
           </li>
         </ul>
+        <p :if={@credit} id="sign-up-credit">
+          {gettext(
+            "Your network includes a limited AI credit: you need no OpenRouter account or key."
+          )}
+        </p>
       </div>
       <Cajetin.notice :if={@days > 0} id="sign-up-days" kind={:warn}>
         ! {ngettext(
@@ -65,7 +73,12 @@ defmodule TejenteWeb.SignUpHTML do
 
   def account(assigns) do
     ~H"""
-    <Onboarding.sign_up_shell flash={@flash} step={2} return_to={~p"/sign-up/code"}>
+    <Onboarding.sign_up_shell
+      flash={@flash}
+      step={2}
+      credit={@credit}
+      return_to={~p"/sign-up/code"}
+    >
       <div>
         <h1 class="cj-page-title">{gettext("Confirm your e-mail and create your account")}</h1>
         <p class="cj-page-intro">

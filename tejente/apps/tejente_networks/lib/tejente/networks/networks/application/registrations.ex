@@ -2,6 +2,8 @@ defmodule Tejente.Networks.Networks.Application.Registrations do
   @moduledoc false
   # What the use cases of open registration share (OR1–OR4, OR16–OR18).
 
+  alias Tejente.Networks.Networks.Domain.Registration
+
   # one lock of the installation, taken like the one of an account: it only has to be the same for everybody
   @lock "open-registration"
 
@@ -21,7 +23,8 @@ defmodule Tejente.Networks.Networks.Application.Registrations do
     registration = deps.registration.get()
 
     length(networks) >= registration.max_networks or
-      (registration.ai_payment == :instance_credit and capped?(registration, spent(deps)))
+      (registration.ai_payment == :instance_credit and
+         Registration.cap_reached?(registration, spent(deps)))
   end
 
   def view(deps, registration) do
@@ -33,8 +36,8 @@ defmodule Tejente.Networks.Networks.Application.Registrations do
       missing: deps.registration_conditions.missing(),
       networks: length(networks(deps)),
       ai_spent: spent,
-      ai_left: spent && Decimal.max(Decimal.sub(registration.ai_monthly_cap_usd, spent), 0),
-      ai_cap_reached: capped?(registration, spent)
+      ai_left: Registration.ai_left(registration, spent),
+      ai_cap_reached: Registration.cap_reached?(registration, spent)
     })
   end
 
@@ -47,10 +50,4 @@ defmodule Tejente.Networks.Networks.Application.Registrations do
       :unavailable -> nil
     end
   end
-
-  # not knowing what was spent is not having anything left
-  defp capped?(_registration, nil), do: true
-
-  defp capped?(registration, spent),
-    do: Decimal.compare(spent, registration.ai_monthly_cap_usd) != :lt
 end

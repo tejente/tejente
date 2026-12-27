@@ -47,5 +47,5 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.AiUsage do
   @callback credit_spent(Scope.t(), since :: DateTime.t()) :: Decimal.t()
 
   @doc "What the AI credits of the whole instance spent in `month`, its first day (AIK8). Of no network."
-  @callback month_spent(Scope.t(), month :: Date.t()) :: Decimal.t()
+  @callback month_spent(Scope.t() | nil, month :: Date.t()) :: Decimal.t()
 end

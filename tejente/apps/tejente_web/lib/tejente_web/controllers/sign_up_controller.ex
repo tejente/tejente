@@ -151,6 +151,7 @@ defmodule TejenteWeb.SignUpController do
         email: email,
         error: error,
         days: OpenRegistration.days(),
+        credit: credit?(),
         page_title: gettext("Create your network")
       )
 
@@ -166,12 +167,15 @@ defmodule TejenteWeb.SignUpController do
           values: %{},
           errors: %{},
           notice: nil,
+          credit: credit?(),
           page_title: gettext("Create your account")
         ],
         assigns
       )
     )
   end
+
+  defp credit?, do: OpenRegistration.ai_payment() == :instance_credit
 
   defp send_later(delivery) do
     locale = Gettext.get_locale(TejenteWeb.Gettext)

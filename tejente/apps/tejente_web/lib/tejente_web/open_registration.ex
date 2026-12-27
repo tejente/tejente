@@ -2,14 +2,21 @@ defmodule TejenteWeb.OpenRegistration do
   @moduledoc """
   Open registration at the web edge (OR1–OR8). It is the adapter of `RegistrationConditions`: strangers are taken in
   only while the instance has mail, to check their address, and published legal texts (LT1: the default ones do not count). And it says who is still
-  to create their network: a person with an account and no network, while there is room.
+  to create their network: a person with an account and no network, while there is room. It is also the adapter of
+  `AiSpend`: `knowledge` counts what the AI credits spent, and `networks` compares it with the monthly cap (OR18).
   """
   @behaviour Tejente.Networks.Networks.Domain.RegistrationConditions
+  @behaviour Tejente.Networks.Networks.Domain.AiSpend
+
+  require Logger
+
+  alias Tejente.Knowledge.Shared.Application.AiCosts
 
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
 
   alias Tejente.Networks.Networks.Application.{
     CheckRegistration,
+    GetAiPayment,
     GetExpiry,
     GetLifetime,
     GetStorageLimit,
@@ -22,6 +29,28 @@ defmodule TejenteWeb.OpenRegistration do
   @impl true
   def missing do
     for {what, false} <- [mail: Mail.enabled?(), legal: Legal.published?()], do: what
+  end
+
+  # what cannot be read is said, never guessed: registration with credit closes meanwhile
+  @impl true
+  def month_spent(month) do
+    {:ok, AiCosts.credit_month_spent(month)}
+  rescue
+    error -> unread(error.__struct__)
+  catch
+    kind, _ -> unread(kind)
+  end
+
+  defp unread(what) do
+    Logger.warning("the spend of the AI credits was not read: #{inspect(what)}")
+    :unavailable
+  end
+
+  @doc "OR16: who pays the AI of a network created now."
+  @spec ai_payment() :: :visitor_key | :instance_credit
+  def ai_payment do
+    {:ok, payment} = GetAiPayment.run(%{})
+    payment
   end
 
   @doc "Whether a stranger may register now."

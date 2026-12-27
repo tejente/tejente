@@ -47,6 +47,20 @@ defmodule Tejente.Networks.Networks.Domain.Registration do
   @spec limits() :: [atom()]
   def limits, do: Keyword.keys(@ranges)
 
+  @doc "OR18: whether the credits reached the monthly cap. With `spent` unknown (nil) there is nothing left."
+  @spec cap_reached?(t(), Decimal.t() | nil) :: boolean()
+  def cap_reached?(_registration, nil), do: true
+
+  def cap_reached?(%__MODULE__{ai_monthly_cap_usd: cap}, spent),
+    do: Decimal.compare(spent, cap) != :lt
+
+  @doc "What is left of the monthly cap, never below zero; nil with `spent` unknown."
+  @spec ai_left(t(), Decimal.t() | nil) :: Decimal.t() | nil
+  def ai_left(_registration, nil), do: nil
+
+  def ai_left(%__MODULE__{ai_monthly_cap_usd: cap}, spent),
+    do: Decimal.max(Decimal.sub(cap, spent), 0)
+
   @doc "Everything the instance keeps of it: what `change/2` takes and what is stored."
   @spec fields() :: [atom()]
   def fields, do: [:open, :ai_payment] ++ @amounts ++ limits()

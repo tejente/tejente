@@ -1,13 +1,13 @@
 defmodule TejenteWeb.SignUpMailLive do
   @moduledoc """
-  OR9: step 5 of open registration, optional: the mail of the network just created, with the form, the test and the
+  OR9: the last step of open registration (the fifth, or the fourth for a network born with credit), optional: the mail of the network just created, with the form, the test and the
   errors of `NetworkMailLive` (ML6). «Not now» goes on to the welcome, and the network sends by the mail of the
   instance.
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Memberships.Application.ListMyNetworks
-  alias Tejente.Networks.Settings.Application.GetNetworkMail
+  alias Tejente.Networks.Settings.Application.{GetNetworkAiKey, GetNetworkMail}
   alias TejenteWeb.{Cajetin, NetworkMailForm, Onboarding, Setup}
 
   @impl true
@@ -17,12 +17,15 @@ defmodule TejenteWeb.SignUpMailLive do
 
     # with a mail already, there is nothing to offer
     with %{name: name} <- Enum.find(mine, &(&1.id == id)),
-         {:ok, nil} <- GetNetworkMail.run(%{actor: actor, network: id}) do
+         {:ok, nil} <- GetNetworkMail.run(%{actor: actor, network: id}),
+         # how it was born, whatever the instance says now
+         {:ok, %{credit?: credit}} <- GetNetworkAiKey.run(%{actor: actor, network: id}) do
       {:ok,
        assign(socket,
          page_title: gettext("The mail of your network"),
          network: id,
          network_name: name,
+         credit: credit,
          email: Setup.email(actor),
          form: NetworkMailForm.blank("resend"),
          sending: false,
@@ -74,7 +77,8 @@ defmodule TejenteWeb.SignUpMailLive do
     ~H"""
     <Onboarding.sign_up_shell
       flash={@flash}
-      step={5}
+      step={if @credit, do: 4, else: 5}
+      credit={@credit}
       email={@email}
       network={@network_name}
       return_to={~p"/sign-up/mail/#{@network}"}

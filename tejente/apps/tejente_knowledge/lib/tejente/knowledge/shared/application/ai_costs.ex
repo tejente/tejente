@@ -41,6 +41,13 @@ defmodule Tejente.Knowledge.Shared.Application.AiCosts do
     end
   end
 
+  @doc """
+  What the AI credits of the whole instance spent in the UTC month that starts on `month` (AIK8): an amount of no
+  network, for the monthly cap. Whoever calls says who may see it.
+  """
+  @spec credit_month_spent(Date.t()) :: Decimal.t()
+  def credit_month_spent(month), do: repo().month_spent(nil, month)
+
   @doc "What each of the given import jobs cost: `%{job_id => %{cost, calls, by_kind}}` (AI9)."
   @spec job_costs(map(), [String.t()]) :: map()
   def job_costs(scope, job_ids), do: repo().job_costs(scope, job_ids)

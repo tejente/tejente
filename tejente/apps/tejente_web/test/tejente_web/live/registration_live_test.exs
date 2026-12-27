@@ -83,4 +83,94 @@ defmodule TejenteWeb.RegistrationLiveTest do
     assert has_element?(view, "#open-registration")
     assert OpenRegistration.state() == :closed
   end
+
+  defp pay(view, values), do: view |> form("#registration-ai", ai: values) |> render_submit()
+
+  defp setting do
+    {:ok, registration} =
+      Tejente.Networks.Networks.Application.GetRegistration.run(%{actor: root()})
+
+    registration
+  end
+
+  test "OR16 who pays, the credit of each network and the cap are changed", %{conn: conn} do
+    conditions()
+    {conn, _} = log_in(conn, ["instance_admin"])
+    {:ok, view, html} = live(conn, @path)
+    assert html =~ "solo afectan a las redes que se creen después"
+    assert html =~ "revisa los textos legales publicados"
+    assert has_element?(view, "#ai_payment_visitor_key[checked]")
+    assert has_element?(view, ~s(#ai_credit[value="1.00"]))
+    assert has_element?(view, ~s(#ai_cap[value="100.00"]))
+
+    pay(view, %{payment: "instance_credit", credit: "2.5", cap: "80"})
+    assert has_element?(view, "#ai_payment_instance_credit[checked]")
+    assert has_element?(view, ~s(#ai_credit[value="2.50"]))
+    assert has_element?(view, ~s(#ai_cap[value="80.00"]))
+    assert %{ai_payment: :instance_credit, ai_credit_usd: usd} = setting()
+    assert Decimal.equal?(usd, "2.50")
+    assert has_element?(view, "#ai-full", "50 redes × 2,50 $ = 125,00 $")
+    assert has_element?(view, "#ai-full", "80,00 $")
+  end
+
+  test "OR16 zero, negative, text or three decimals are refused and nothing is saved", %{
+    conn: conn
+  } do
+    {conn, _} = log_in(conn, ["instance_admin"])
+    {:ok, view, _} = live(conn, @path)
+
+    for mode <- ["visitor_key", "instance_credit"],
+        {field, value} <- [
+          credit: "0",
+          credit: "-1",
+          credit: "two",
+          credit: "1.005",
+          credit: "1,5",
+          credit: "1000.01",
+          cap: "0",
+          cap: "-5",
+          cap: "a lot",
+          cap: "5.001",
+          cap: "100000.01"
+        ] do
+      pay(view, Map.put(%{payment: mode, credit: "3", cap: "4"}, field, value))
+      assert has_element?(view, "#registration-error")
+    end
+
+    assert %{ai_payment: :visitor_key, ai_credit_usd: usd, ai_monthly_cap_usd: cap} = setting()
+    assert Decimal.equal?(usd, "1.00")
+    assert Decimal.equal?(cap, "100.00")
+  end
+
+  test "OR16 OR18 the spend of the month, what is left and the notice of a reached cap", %{
+    conn: conn
+  } do
+    open_registration()
+    month = Date.utc_today() |> Date.beginning_of_month()
+
+    spend = fn usd ->
+      Tejente.Knowledge.Shared.Infrastructure.Repo.query!(
+        "INSERT INTO knowledge.ai_credit_months (month, spent_usd, updated_at) VALUES ($1, $2, now()) " <>
+          "ON CONFLICT (month) DO UPDATE SET spent_usd = $2",
+        [month, Decimal.new(usd)]
+      )
+    end
+
+    spend.("12.5")
+    {conn, _} = log_in(conn, ["instance_admin"])
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "#ai-spent", "12,50 $")
+    assert has_element?(view, "#ai-left", "87,50 $")
+    refute has_element?(view, "#ai-cap-reached")
+
+    spend.("100")
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "#ai-left", "0,00 $")
+    assert has_element?(view, "#ai-cap-reached", "Las llamadas con crédito están paradas")
+    refute has_element?(view, "#ai-cap-reached", "registro está cerrado")
+
+    pay(view, %{payment: "instance_credit", credit: "1", cap: "100"})
+    assert has_element?(view, "#ai-cap-reached", "registro está cerrado")
+    assert has_element?(view, "#registration-state", "tope mensual")
+  end
 end
