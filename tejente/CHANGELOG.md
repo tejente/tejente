@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.6.2](https://github.com/tejente/tejente/compare/v0.6.1...v0.6.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **knowledge:** set the scan of a vector search in its own transaction ([dae80b9](https://github.com/tejente/tejente/commit/dae80b9e93dc17371f911ab74b1f231c8570f1e2))
+* **knowledge:** show a moved claim only in the area it was in at each date ([57f4289](https://github.com/tejente/tejente/commit/57f4289cbd4e432dde7506cf20e27def046d5c52))
+* outlive a postgres that refuses connections ([81331d1](https://github.com/tejente/tejente/commit/81331d19a719f011a942e2ee28426cf53bed34c2))
+
+
+### Performance Improvements
+
+* **knowledge:** ask only for the documents, claims and handoffs that count ([efa3d0a](https://github.com/tejente/tejente/commit/efa3d0aeeeb25f704ac33437d074f2d53d443a10))
+* **knowledge:** count what waits without loading it ([a09f2a1](https://github.com/tejente/tejente/commit/a09f2a1d5b3b117f04b8e2d756a3a4ce278d4b6d))
+* **knowledge:** read only the work and the claims in dispute that are shown ([7bdebe2](https://github.com/tejente/tejente/commit/7bdebe24216d1aefaa563e360f39305db8edd660))
+* **knowledge:** read the tray, the deposits and the like gaps by what they need ([a7a69a0](https://github.com/tejente/tejente/commit/a7a69a0ddc88a359da41adb752b08a5a842de17d))
+* **web:** refresh a screen once for the notices that wait together ([ae18a69](https://github.com/tejente/tejente/commit/ae18a697d1f917050166b51f7ce4f2d62e9ba7ec))
+
 ## [0.6.1](https://github.com/tejente/tejente/compare/v0.6.0...v0.6.1) (2026-12-26)
 
 
