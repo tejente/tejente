@@ -41,7 +41,12 @@ defmodule TejenteWeb.Mcp.CaseAttachmentsToolsTest do
         %{
           "marta" => member(network, "marta", :person, ["role:partner"]),
           "pedro" => member(network, "pedro", :person, ["role:employee"]),
-          "bare" => member(network, "bare", :person, ["role:employee"], @base)
+          "bare" => member(network, "bare", :person, ["role:employee"], @base),
+          "reader" =>
+            member(network, "reader", :person, ["role:employee"], [
+              "knowledge.workflow.read",
+              "knowledge.work.read"
+            ])
         },
         # one member for each type, whose key holds every permission but that one
         Map.new(@by_type, fn {type, permission} ->
@@ -245,6 +250,9 @@ defmodule TejenteWeb.Mcp.CaseAttachmentsToolsTest do
 
     assert %{"code" => "forbidden"} =
              refused(detach(tool, "pedro", case_id, "work", things["work"]))
+
+    assert %{"code" => "forbidden"} =
+             refused(detach(tool, "reader", case_id, "work", things["work"]))
 
     assert [_] = case_get(tool, "marta", case_id)["attachments"]
 
