@@ -103,6 +103,39 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     end
   end
 
+  test "NL1 what hangs hidden from a case the actor reads is not there, and is not found", %{
+    port: port
+  } do
+    w = World.build(port, areas: @all, visibility: @hidden, content: %{pub: :full, fin: :full})
+    case_id = w.ids["pub_case"]
+    get = %{"action" => "case-get", "id" => case_id}
+    hung = fn who -> World.ok(World.as(w, who, "workflow", get))["attachments"] end
+
+    hidden =
+      for key <- ~w(claim doc pointer work gap entity), do: w.ids["fin_#{key}"]
+
+    assert Enum.all?(hidden, &(&1 in Enum.map(hung.("boss"), fn a -> a["id"] end)))
+    assert Enum.map(hung.("asker"), & &1["id"]) -- hidden == Enum.map(hung.("asker"), & &1["id"])
+
+    # the actor reads the public ones and may hang from the case: what follows is not a refusal of the key
+    assert w.ids["pub_work"] in Enum.map(hung.("asker"), & &1["id"])
+
+    for {type, key} <- [{"work", "work"}, {"gap", "gap"}, {"entity", "entity"}],
+        action <- ~w(case-attach case-detach) do
+      args = %{
+        "action" => action,
+        "requestId" => unique("n"),
+        "id" => case_id,
+        "target" => %{"type" => type, "id" => w.ids["fin_#{key}"]}
+      }
+
+      assert %{error?: true, body: %{"error" => %{"code" => "link_not_found"}}} =
+               World.as(w, "asker", "workflow", args)
+    end
+
+    assert length(hung.("boss")) == 12
+  end
+
   test "NL1 with and without a claim in an invisible area the answers are identical", %{
     port: port
   } do

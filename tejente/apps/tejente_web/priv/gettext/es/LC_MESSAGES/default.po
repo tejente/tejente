@@ -8420,11 +8420,6 @@ msgstr "Ver más"
 msgid "Solid arrows: advance. Dashed arrows: blocked."
 msgstr "Flechas continuas: avance. Flechas discontinuas: bloqueo."
 
-#: lib/tejente_web/live/cases_live.ex
-#, elixir-autogen, elixir-format
-msgid "Something attached"
-msgstr "Se adjuntó algo"
-
 #: lib/tejente_web/diagrams/case_sheet.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
@@ -8590,6 +8585,7 @@ msgid "Approved by %{who}"
 msgstr "Aprobada por %{who}"
 
 #: lib/tejente_web/diagrams/case_sheet.ex
+#: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "Attachments"
 msgstr "Adjuntos"
@@ -12772,3 +12768,71 @@ msgstr "Pasa de la versión %{from} a la %{to}"
 #, elixir-autogen, elixir-format
 msgid "Moved from version %{from} to %{to}; phase %{old} is now %{new}"
 msgstr "Pasa de la versión %{from} a la %{to}; la fase %{old} es ahora %{new}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Attached (%{kind}): %{name}"
+msgstr "Adjunto añadido (%{kind}): %{name}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing hangs from this case."
+msgstr "No cuelga nada de este caso."
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "State: %{state}"
+msgstr "Estado: %{state}"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Taken off (%{kind}): %{name}"
+msgstr "Adjunto retirado (%{kind}): %{name}"
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Entity"
+msgstr "Entidad"
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Gap"
+msgstr "Hueco"
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Work"
+msgstr "Trabajo"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "answered"
+msgstr "respondido"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "closed"
+msgstr "cerrado"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "expected"
+msgstr "previsto"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "not yet answered"
+msgstr "sin responder"
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "with a proposal"
+msgstr "con propuesta"

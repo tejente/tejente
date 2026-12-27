@@ -9,6 +9,20 @@ defmodule TejenteWeb.CasesLive do
 
   alias Tejente.Knowledge.Cases.Application.{Get, Search}
   alias TejenteWeb.{Cajetin, CaseDiagram, Directory, Format, Layouts, Net, WorkView}
+  alias TejenteWeb.Diagrams.CaseSheet
+
+  # the capability that lets the person read the title of each type that hangs from a case (WF72)
+  @titles [
+    claim: :claim_read,
+    document: :document_read,
+    pointer: :pointer_read,
+    work: :work_read,
+    gap: :claim_explore,
+    entity: :entity_read
+  ]
+
+  # long names are cut here and whole in `case-get`
+  @shown 160
 
   @impl true
   def mount(%{"network" => network}, _session, socket) do
@@ -16,6 +30,7 @@ defmodule TejenteWeb.CasesLive do
      assign(socket,
        page_title: gettext("Cases"),
        base: "/n/#{network}/cases",
+       root: "/n/#{network}",
        names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
        cases: [],
        total: 0,
@@ -66,7 +81,14 @@ defmodule TejenteWeb.CasesLive do
   end
 
   defp load_case(socket) do
-    case read(socket, &Get.run/3, %{id: socket.assigns.id, with_diagram: true}) do
+    cmd = %{
+      id: socket.assigns.id,
+      with_diagram: true,
+      with_titles: for({type, capability} <- @titles, Net.can?(socket, capability), do: type),
+      with_history_titles: true
+    }
+
+    case read(socket, &Get.run/3, cmd) do
       {:ok, found} -> assign(socket, found: found, page_title: found.name, error: nil)
       {:error, error} -> assign(socket, found: nil, error: Net.message(error))
     end
@@ -162,6 +184,28 @@ defmodule TejenteWeb.CasesLive do
       </div>
     </section>
 
+    <section id="case-attachments" class="cj-card" aria-labelledby="case-attachments-title">
+      <h2 id="case-attachments-title" class="cj-key-header">{gettext("Attachments")}</h2>
+      <p :if={@found.attachments == []} class="cj-pad">{gettext("Nothing hangs from this case.")}</p>
+      <ul :if={@found.attachments != []} class="cj-case-list">
+        <li
+          :for={a <- @found.attachments}
+          data-attachment={a.id}
+          data-type={a.type}
+          class="cj-key-row cj-today-row"
+        >
+          <p class="cj-key-meta">{CaseSheet.kind_label(a.type)}</p>
+          <p>
+            <.link :if={a.type != :gap} navigate={page(@root, a)}>{label(a)}</.link>
+            <span :if={a.type == :gap}>{label(a)}</span>
+          </p>
+          <p :if={a[:state]} class="cj-small" data-state>
+            {gettext("State: %{state}", state: state_label(a.type, a.state))}
+          </p>
+        </li>
+      </ul>
+    </section>
+
     <section class="cj-card" aria-labelledby="case-steps-title">
       <h2 id="case-steps-title" class="cj-key-header">{gettext("Phases reached")}</h2>
       <div class="cj-table-wrap">
@@ -237,6 +281,28 @@ defmodule TejenteWeb.CasesLive do
   end
 
   defp name(names, id), do: Map.get(names, id, id)
+
+  # the title, cut when long; the id of what the person may not read
+  defp label(%{title: title}) when is_binary(title) do
+    if String.length(title) > @shown,
+      do: String.slice(title, 0, @shown - 1) <> "…",
+      else: title
+  end
+
+  defp label(%{id: id}), do: id
+
+  defp page(root, %{type: :claim, id: id}), do: "#{root}/claims/#{id}"
+  defp page(root, %{type: :document, id: id}), do: "#{root}/documents/#{id}"
+  defp page(root, %{type: :pointer, id: id}), do: "#{root}/pointers/#{id}"
+  defp page(root, %{type: :work, id: id}), do: "#{root}/work/#{id}"
+  defp page(root, %{type: :entity, id: id}), do: "#{root}/entities/#{id}"
+
+  defp state_label(:work, state), do: WorkView.state_label(state)
+  defp state_label(:gap, :predicted), do: pgettext("gap state", "expected")
+  defp state_label(:gap, :open), do: pgettext("gap state", "not yet answered")
+  defp state_label(:gap, :proposed), do: pgettext("gap state", "with a proposal")
+  defp state_label(:gap, :resolved), do: pgettext("gap state", "answered")
+  defp state_label(:gap, :closed), do: pgettext("gap state", "closed")
 
   defp who(%{role: role}, _names), do: Layouts.role_label([role])
   defp who(%{people: []}, _names), do: gettext("nobody yet")
@@ -337,6 +403,12 @@ defmodule TejenteWeb.CasesLive do
   defp entry_text(%{kind: :cancelled, detail: d}, _),
     do: gettext("Case cancelled: %{reason}", reason: d.reason)
 
-  defp entry_text(%{kind: :attached}, _), do: gettext("Something attached")
+  defp entry_text(%{kind: :attached, detail: d}, _),
+    do: gettext("Attached (%{kind}): %{name}", kind: CaseSheet.kind_label(d.type), name: label(d))
+
+  defp entry_text(%{kind: :detached, detail: d}, _),
+    do:
+      gettext("Taken off (%{kind}): %{name}", kind: CaseSheet.kind_label(d.type), name: label(d))
+
   defp entry_text(_other, _), do: gettext("Change")
 end

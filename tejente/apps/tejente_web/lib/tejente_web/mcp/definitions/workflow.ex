@@ -75,8 +75,8 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       %{
         action:
           enum(
-            ~w(create get list update archive case-start case-get case-search status case-attach case-resume
-               case-upgrade case-cancel diagram case-diagram subscribe subscriptions subscription unsubscribe)
+            ~w(create get list update archive case-start case-get case-search status case-attach case-detach
+               case-resume case-upgrade case-cancel diagram case-diagram subscribe subscriptions subscription unsubscribe)
           ),
         requestId: request_id(),
         id:
@@ -112,8 +112,11 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         dryRun:
           Map.put(bool(), :description, "case-upgrade: true answers the same and writes nothing."),
         target:
-          obj(%{type: enum(~w(claim document pointer)), id: id()}, ["type", "id"])
-          |> Map.put(:description, "case-attach: what to hang from the case."),
+          obj(%{type: enum(~w(claim document pointer work gap entity)), id: id()}, ["type", "id"])
+          |> Map.put(
+            :description,
+            "case-attach, case-detach: what to hang from the case or take off."
+          ),
         states:
           Map.put(
             list(enum(~w(open done cancelled)), 3),
@@ -157,8 +160,9 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       "case-start (requestId, area or id, name) creates the work of its first phase, and closing each phase " <>
       "work with work close creates the next one with its handoff (branch yes or no where the phase asks; a " <>
       "phase with requiresApproval is closed only with a key that may decide). case-get (id: each phase, who " <>
-      "did it and how long it took), case-search, status (cases by phase), case-attach (requestId, id, " <>
-      "target: a claim, document or pointer), case-resume (requestId, id: a stalled case, or one whose phase work " <>
+      "did it, how long it took and what hangs from it), case-search, status (cases by phase), case-attach " <>
+      "(requestId, id, target: a claim, document, pointer, work, gap or entity), case-detach (the same: " <>
+      "takes it off; who hung it or who decides in the area), case-resume (requestId, id: a stalled case, or one whose phase work " <>
       "was closed rejected or obsolete, goes back to work on a new visit of the phase; only who decides in the " <>
       "area), case-upgrade (requestId and id, or workflowId for all its open cases, phase, dryRun: who " <>
       "decides in the area moves open cases to the approved version) and case-cancel (requestId, id, " <>
@@ -261,7 +265,8 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         ),
         act(
           "case-get",
-          "One case: every phase it reached, its work, who has it, who closed and approved it and how long it took.",
+          "One case: every phase it reached, its work, who has it, who closed and approved it and how long it took, " <>
+            "and what hangs from it that you see, with its title and, for works and gaps, its state, only of the types your key may read.",
           ~w(action id),
           [],
           %{"action" => "case-get", "id" => "case_<id>"}
@@ -282,7 +287,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         ),
         act(
           "case-attach",
-          "Hang a claim, custody document or pointer you see from an open case.",
+          "Hang a claim, custody document, pointer, work, gap or entity you see from an open case. A merged entity hangs as the one that survived; a phase work of the case is already in it.",
           ~w(action requestId id target),
           [],
           %{
@@ -290,6 +295,18 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
             "requestId" => rid(),
             "id" => "case_<id>",
             "target" => %{"type" => "claim", "id" => "claim_<id>"}
+          }
+        ),
+        act(
+          "case-detach",
+          "Take one thing off an open case: who hung it or who decides in the area. The history and CaseDetached keep the step, and it may be hung again.",
+          ~w(action requestId id target),
+          [],
+          %{
+            "action" => "case-detach",
+            "requestId" => rid(),
+            "id" => "case_<id>",
+            "target" => %{"type" => "work", "id" => "work_<id>"}
           }
         ),
         act(
@@ -397,7 +414,9 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, approve a version that names another and move the case with case-upgrade.",
           "case-upgrade moves a case to the approved version, also of an archived workflow, never back. The work under way keeps its title, description, acceptance and expected time, so it may carry a text of the earlier version and is closed with the rules of the new one: the answer names it (workId). Only a work still open, that nobody took or reassigned by hand, goes to the new responsible, with its handoff (handedTo); if nobody can do the phase the case is refused (responsible_unavailable).",
           "A phase gone from the new version refuses the case (phase_gone): give phase with its equivalent. For a workflow, each case answers upgraded, already_current or refused with its error; one refused stops no other; at most 100 a call, oldest first, and left says how many remain. A done or cancelled case cannot be upgraded.",
-          "case-start, case-attach, case-resume, case-upgrade and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read."
+          "case-start, case-attach, case-detach, case-resume, case-upgrade and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read.",
+          "case-get titles by type need: claim knowledge.claim.read, document knowledge.document.read, pointer knowledge.pointer.read, work knowledge.work.read, gap knowledge.claim.explore, entity knowledge.entity.read. Without it the attachment keeps type and id.",
+          "Hidden and missing targets answer the same link_not_found. At most 100 things hang from a case."
         ] ++ follow_rules() ++ event_rules(),
       errors: [
         {"Approving with workflow", "The owner uses decide with ids [\"wfv_<id>\"]."},

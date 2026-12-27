@@ -19,6 +19,7 @@ defmodule TejenteWeb.Mcp.Workflow do
   alias Tejente.Knowledge.Cases.Application.{
     Attach,
     Cancel,
+    Detach,
     Resume,
     Search,
     Start,
@@ -60,6 +61,7 @@ defmodule TejenteWeb.Mcp.Workflow do
   @cases %{
     "case-start" => {Start, [@read, @work_write], true, ["requestId", "name"]},
     "case-attach" => {Attach, [@read, @work_write], true, ["requestId", "id", "target"]},
+    "case-detach" => {Detach, [@read, @work_write], true, ["requestId", "id", "target"]},
     "case-cancel" => {Cancel, [@read, @work_write], true, ["requestId", "id", "reason"]},
     "case-resume" => {Resume, [@read, @work_write], true, ["requestId", "id"]},
     "case-upgrade" => {Upgrade, [@read, @work_write], true, ["requestId"]},
@@ -101,7 +103,7 @@ defmodule TejenteWeb.Mcp.Workflow do
           session,
           "invalid_input",
           ~s(workflow has no action "#{action}": action is list, get, create, update, archive, ) <>
-            "case-start, case-search, case-get, case-attach, case-resume, case-upgrade, case-cancel, " <>
+            "case-start, case-search, case-get, case-attach, case-detach, case-resume, case-upgrade, case-cancel, " <>
             "status, " <>
             "diagram, case-diagram, subscribe, subscriptions, subscription or unsubscribe."
         )
@@ -171,6 +173,12 @@ defmodule TejenteWeb.Mcp.Workflow do
   # the handoffs of the works they open or hand over go out as the calling key
   defp run(session, use_case) when use_case in [Start, Resume, Upgrade],
     do: fn d, actor, cmd -> readable(use_case.run(d, actor, cmd, Handoff.options(session))) end
+
+  # the titles of what hangs are those of the types the key may read (WF72)
+  defp run(session, CaseGet) do
+    titled = Diagrams.titled(%{actor: session.assigns.actor})
+    fn d, actor, cmd -> CaseGet.run(d, actor, Map.put(cmd, :with_titles, titled)) end
+  end
 
   defp run(_session, use_case), do: &use_case.run/3
 

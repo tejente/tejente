@@ -254,7 +254,7 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
     lines =
       Enum.map(shown, fn a ->
         title = a[:title] || gettext("title not shown to this key")
-        %{text: "#{kind(a.type)}: #{title}", style: :body}
+        %{text: "#{kind_label(a.type)}: #{title}", style: :body}
       end)
 
     more =
@@ -265,7 +265,11 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
     {[%{text: gettext("Attachments"), style: :heading} | lines ++ more], rest > 0}
   end
 
-  defp kind(:claim), do: pgettext("attachment", "Claim")
-  defp kind(:document), do: pgettext("attachment", "Document")
-  defp kind(:pointer), do: pgettext("attachment", "Pointer")
+  @doc "The word for the type of a thing that hangs from a case, also for the case screen."
+  def kind_label(:claim), do: pgettext("attachment", "Claim")
+  def kind_label(:document), do: pgettext("attachment", "Document")
+  def kind_label(:pointer), do: pgettext("attachment", "Pointer")
+  def kind_label(:work), do: pgettext("attachment", "Work")
+  def kind_label(:gap), do: pgettext("attachment", "Gap")
+  def kind_label(:entity), do: pgettext("attachment", "Entity")
 end

@@ -520,6 +520,32 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
 
       for path <- ["/n/estudio/cases", "/n/estudio/cases/#{id}"],
           do: assert_accessible(conn, path)
+
+      # with a long name hung, as a link, and a gap, which has none
+      {:ok, %{work_id: other}} =
+        Tejente.Knowledge.Work.Application.Create.run(deps, "ana", %{
+          request_id: "ax-other",
+          area: "projects",
+          title: String.duplicate("Call the client ", 12)
+        })
+
+      gap = %Tejente.Knowledge.Gaps.Domain.Gap{id: "gap_ax", question: "Who signs?"}
+
+      :ok =
+        deps.uow.in_area(deps.scope, "projects", fn tx -> deps.gaps.save(tx, gap) end)
+
+      for {type, thing} <- [work: other, gap: gap.id] do
+        {:ok, _} =
+          Tejente.Knowledge.Cases.Application.Attach.run(deps, "ana", %{
+            request_id: "ax-hang-#{type}",
+            id: id,
+            target: %{type: type, id: thing}
+          })
+      end
+
+      {:ok, view, _} = live(conn, "/n/estudio/cases/#{id}")
+      assert has_element?(view, "#case-attachments [data-attachment]", "Who signs?")
+      assert_accessible(conn, "/n/estudio/cases/#{id}")
     end
 
     test "AX2 Skills, for who decides and for who only reads the catalog", %{ana: conn} do
