@@ -126,13 +126,13 @@ MIX_ENV=test mix ddd.check_migrations
 > This section is filled by the orchestrator, not by the sprint author.
 
 - Start: 2026-12-27
-- Branch: `feat/ai-credit`, local, one branch for SPRINT-131 to 133 by the user's order ("work on a local branch, no PR and no push")
+- Branch: `feat/ai-credit`, one branch for SPRINT-131 to 133 by the user's order
 - Worktree: ../tejente-ai-credit
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
-- CI: not run. Local: `mix test --stale` with `TEJENTE_TEST_S3=off`, format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green
+- PR: one for SPRINT-131 to 133, `feat/ai-credit` to `dev`
+- CI: see the pull request. Local, before it: `mix test --stale` with `TEJENTE_TEST_S3=off`, format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green
 - Review: independent (sprint-reviewer), no blockers. Two of its suggestions were fixed: an import waiting for the AI flagged the claims of an older version on every run, and a stopped segment left its links call unawaited
-- Merge (commit): not merged
+- Merge (commit): see the pull request
 - Notes / blockers:
   - Not run: `scripts/verify.sh` as a whole, the S3 tests and `outbox_e2e`. They are due before the merge.
   - A waiting import has no time limit and no way to be cancelled: until its AI is back it counts as running for the end of a custody and the removal of its area.

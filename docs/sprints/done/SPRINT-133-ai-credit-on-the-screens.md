@@ -100,15 +100,15 @@ scripts/verify.sh
 > This section is filled by the orchestrator, not by the sprint author.
 
 - Start: 2026-12-27T18:29:20+01:00
-- Branch: `feat/ai-credit`, local, one branch for SPRINT-131 to 133 by the user's order ("work on a local branch, no PR and no push")
+- Branch: `feat/ai-credit`, one branch for SPRINT-131 to 133 by the user's order
 - Worktree: ../tejente-ai-credit
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
-- CI: not run. Local: `mix test --stale` with `TEJENTE_TEST_S3=off`, `mix test --only outbox_e2e` (2 tests, both of the event bus), format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green
+- PR: one for SPRINT-131 to 133, `feat/ai-credit` to `dev`
+- CI: see the pull request. Local, before it: `mix test --stale` with `TEJENTE_TEST_S3=off`, `mix test --only outbox_e2e` (2 tests, both of the event bus), format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green
 - Review: independent (sprint-reviewer), of the sprint and of the seams of the chain, no blockers. Three suggestions were applied: the text of a network with its own key under the monthly limit, the README on when that notice goes, and a stricter test of the queries
-- Merge (commit): not merged
+- Merge (commit): see the pull request
 - Notes / blockers:
-  - Pending, before the merge: the by-hand check of Ricardo, `scripts/verify.sh` as a whole and the S3 tests. Nobody has looked at the screens in a browser.
+  - Pending, before the merge: the by-hand check of Ricardo, `scripts/verify.sh` as a whole and the S3 tests. The screens were captured in a browser on 2026-12-27 with one network in each state, in a local installation with no call to OpenRouter.
   - A spend that cannot be read stops the AI but gives no notice on every screen: the sprint lists only the spent credit and the monthly limit. Settings > AI and `/admin/networks` do say it.
   - Used and left are rounded each on its own, so they may add up to a cent more than the credit.
   - An open screen does not refresh its amounts by itself.

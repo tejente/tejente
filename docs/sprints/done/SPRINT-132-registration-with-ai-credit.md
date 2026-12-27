@@ -115,15 +115,15 @@ MIX_ENV=test mix ddd.check_migrations
 > This section is filled by the orchestrator, not by the sprint author.
 
 - Start: 2026-12-27T18:05:47+01:00
-- Branch: `feat/ai-credit`, local, one branch for SPRINT-131 to 133 by the user's order ("work on a local branch, no PR and no push")
+- Branch: `feat/ai-credit`, one branch for SPRINT-131 to 133 by the user's order
 - Worktree: ../tejente-ai-credit
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
-- CI: not run. Local: `mix test --stale` with `TEJENTE_TEST_S3=off`, format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green before the review; the two files changed after it, run on their own, green too
+- PR: one for SPRINT-131 to 133, `feat/ai-credit` to `dev`
+- CI: see the pull request. Local, before it: `mix test --stale` with `TEJENTE_TEST_S3=off`, format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green before the review; the two files changed after it, run on their own, green too
 - Review: independent (sprint-reviewer), no blockers. Two suggestions were applied: the default terms say that the monthly limit ends with the month, and a test pins the credit amount read under the lock
-- Merge (commit): not merged
+- Merge (commit): see the pull request
 - Notes / blockers:
-  - Pending, before the merge: the by-hand check of Ricardo, `scripts/verify.sh` as a whole, the S3 tests and `outbox_e2e`. Nobody has looked at the screens in a browser.
+  - Pending, before the merge: the by-hand check of Ricardo, `scripts/verify.sh` as a whole, the S3 tests and `outbox_e2e`. The screens were captured in a browser on 2026-12-27 with one network in each state, in a local installation with no call to OpenRouter.
   - In credit mode the spend of the month is read again while the registration lock is held: one row by its primary key, but on the pool of `knowledge`. With that pool exhausted, sign-ups would queue until its timeout and then be refused as with no room.
   - The amounts take a point, not a comma: "1,000" could be read two ways.
   - If the key fails its test and the mode has changed to credit meanwhile, the network is born with credit.
