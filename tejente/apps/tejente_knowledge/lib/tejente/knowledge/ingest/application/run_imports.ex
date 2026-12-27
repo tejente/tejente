@@ -270,12 +270,13 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     {counts, links, known}
   end
 
-  # A segment that fails leaves no links task behind: its answer would stay in the mailbox of the runner.
+  # A segment that fails leaves no links task behind: its answer would stay in the mailbox of the runner. It is
+  # waited for, not killed: a call already sent is paid, so it has to be metered (AIK8).
   defp phrasings_or_stop(links_call, fun) do
     fun.()
   rescue
     e ->
-      Task.shutdown(links_call, :brutal_kill)
+      ImportLinks.await_links(links_call)
       reraise e, __STACKTRACE__
   end
 
