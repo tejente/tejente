@@ -2,7 +2,7 @@
 id: SPRINT-135
 title: "Onboarding 2/2: the agent leads a new network to its first useful answer"
 slug: onboarding-guide-from-the-agent
-status: running
+status: done
 priority: 56
 created_at: 2026-12-27
 depends_on: [SPRINT-134]
@@ -187,15 +187,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-onboarding-and-cases
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, one blocker (a hidden claim could move the progress through old log entries), fixed in 3592a83 and read by the orchestrator
+- Merge (commit): none
+- Notes / blockers: decision on a doubt: searches recorded before this release do not count (ADR-130). Local tests with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole. Pending before the merge: Ricardo reads both guides and tries them with a real agent.
 - Start: 2026-12-27T21:56:09+01:00
 - Branch: feat/onboarding-and-cases
+- End: 2026-12-27T22:34:29+01:00

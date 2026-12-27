@@ -123,16 +123,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-onboarding-and-cases
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, no blockers; two missing cases of ON42 added in 6bffc95
+- Merge (commit): none
+- Notes / blockers: local tests ran with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole. Pending before the merge: Ricardo goes through the welcome by hand.
 - Start: 2026-12-27T21:34:03+01:00
 - Branch: feat/onboarding-and-cases
 - End: 2026-12-27T21:56:08+01:00
