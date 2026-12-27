@@ -4479,3 +4479,43 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - No migration. Going back leaves the area in the networks created meanwhile, as an ordinary one; a welcome under
   way goes on in the old order.
 - Who had connected an agent before the welcome started goes straight to the invitations.
+
+## ADR-130: The agent leads a new network to its first useful answer, and only the no is stored
+
+- **Date:** 2026-12-27
+- **Status:** Accepted, SPRINT-135
+- **Context:** A new network answers nothing until somebody saves a criterion, and nobody says where to start. The
+  agent is who the person talks to, and it already calls `whoami` on connecting. It cannot know whether an agent
+  cited a source, so what counts is what the network saw.
+
+### Decision
+
+- **A tool, `onboarding`** (`guide`, `decline`) with `knowledge.claim.read`, and in `whoami` an `onboarding` part
+  only while there is something to offer: the next result to an administrator during the first 30 days of the
+  network, an orientation to who joined during 14 days.
+- **Two results and no phases:** an answered search, and one of a second person. They are read from the log of
+  searches at each call; audit entries do not count.
+- **Only what the caller reads counts (ADR-071).** A search records which claims answered it (`answered_by`); one
+  recorded before goes by the closest claims of its results at the answer threshold. An answer given by a claim of
+  a hidden area moves nothing.
+- **Only the person's answer is stored**, per person: `knowledge.onboarding_choices`, when they first read the guide
+  and first declined it. A no is final; asking for the guide does not undo it.
+- **Outside the windows the log is not read.** Inside, one query over the range of `usage_log_at` since the network
+  was created, giving per claim at most two of who got it answered.
+- **The guides are files of the release**, pinned by a fixture, with no text of any network.
+- Narrow readings: an administrator is never offered the orientation, also in an old network; a suspended network
+  offers nothing, since the no could not be kept.
+
+### Alternatives
+
+- Storing the progress: a write on each search for what the log already says.
+- Telling by the answered flag alone: it would tell a member that somebody was answered from what they cannot read.
+- Putting it in the core of the network skill: every agent that carries it would show as pending.
+- Postponing for some days, progress numbers, a screen: not asked.
+
+### Consequences
+
+- Who ignores the offer without saying no may be offered it again in another session: `whoami` cannot know that it
+  was offered.
+- The choice is kept by actor id, so it stays if a member is removed and added again with the same one.
+- Migration: one new table, expand only; an earlier release does not read it, nor `answered_by`.
