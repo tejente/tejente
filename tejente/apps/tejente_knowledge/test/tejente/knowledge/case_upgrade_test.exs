@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.CaseUpgradeTest do
 
   import Tejente.Knowledge.Test.Fixture, only: [req: 0]
 
-  alias Tejente.Knowledge.Cases.Application.{Cancel, Get, Resume, Start, Upgrade}
+  alias Tejente.Knowledge.Cases.Application.{Cancel, Get, Resume, Search, Start, Status, Upgrade}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Shared.Domain.Area
   alias Tejente.Knowledge.Test.Fixture
@@ -35,6 +35,32 @@ defmodule Tejente.Knowledge.CaseUpgradeTest do
 
       UnitOfWork.in_areas(scope, areas, work)
     end
+  end
+
+  # the in-memory workflow store, counting its reads
+  defmodule CountingWorkflows do
+    @behaviour Tejente.Knowledge.Workflows.Domain.WorkflowStore
+    alias Tejente.Knowledge.Test.InMemory.WorkflowStore, as: Store
+
+    defp counted(value) do
+      Process.put(__MODULE__, Process.get(__MODULE__, 0) + 1)
+      value
+    end
+
+    @impl true
+    def get(r, id), do: counted(Store.get(r, id))
+    @impl true
+    def list(r, f), do: counted(Store.list(r, f))
+    @impl true
+    def save(tx, w), do: Store.save(tx, w)
+    @impl true
+    def get_version(r, id), do: counted(Store.get_version(r, id))
+    @impl true
+    def versions(r, id), do: counted(Store.versions(r, id))
+    @impl true
+    def list_versions(r, f), do: counted(Store.list_versions(r, f))
+    @impl true
+    def save_version(tx, v), do: Store.save_version(tx, v)
   end
 
   defp world do
@@ -698,6 +724,94 @@ defmodule Tejente.Knowledge.CaseUpgradeTest do
 
       assert {:error, %{code: :phase_gone}} =
                upgrade(w, "marta", %{id: s.case_id, dry_run: true})
+    end
+  end
+
+  describe "who is behind" do
+    test "WF66 approving a version says how many open cases follow an earlier one" do
+      w = world()
+      wf = workflow!(w, two_phases(%{person: "pedro"}))
+      start!(w, "One")
+      two = start!(w, "Two")
+      {:ok, _} = Cancel.run(w.d, "marta", %{request_id: req(), id: two.case_id, reason: "No."})
+      start!(w, "Three")
+
+      {:ok, revised} =
+        Revise.run(w.d, "pedro", %{
+          request_id: req(),
+          id: wf.workflow_id,
+          phases: two_phases(%{person: "lead2"})
+        })
+
+      assert %{effects: [approved, behind]} = approve!(w, revised.version_id)
+      assert approved =~ "approved (version 2"
+      assert behind =~ "2 open cases"
+      assert behind =~ "case-upgrade"
+    end
+
+    test "WF66 with no case behind, approving says nothing more" do
+      w = world()
+
+      {:ok, created} =
+        Propose.run(w.d, "pedro", %{
+          request_id: req(),
+          area: "projects",
+          name: "Proposals",
+          phases: two_phases(%{person: "pedro"})
+        })
+
+      assert %{effects: [_]} = approve!(w, created.version_id)
+    end
+
+    defp seen_behind(w, case_id) do
+      {:ok, %{cases: cases}} = Search.run(w.d, "marta", %{})
+      {:ok, %{workflows: [counts]}} = Status.run(w.d, "marta", %{})
+
+      {case!(w, "marta", case_id)[:behind], Enum.find(cases, &(&1.id == case_id))[:behind],
+       counts.behind}
+    end
+
+    test "WF67 case-get, case-search and status say it, until the case is upgraded" do
+      w = world()
+      wf = workflow!(w, two_phases(%{person: "pedro"}))
+      s = start!(w)
+      assert seen_behind(w, s.case_id) == {nil, nil, 0}
+
+      revise!(w, wf, two_phases(%{person: "lead2"}))
+      assert seen_behind(w, s.case_id) == {true, true, 1}
+
+      upgrade!(w, "marta", %{id: s.case_id})
+      assert seen_behind(w, s.case_id) == {nil, nil, 0}
+    end
+
+    test "WF67 a finished case is never behind" do
+      w = world()
+      wf = workflow!(w, two_phases(%{person: "pedro"}))
+      s = start!(w)
+      {:ok, _} = Cancel.run(w.d, "marta", %{request_id: req(), id: s.case_id, reason: "No."})
+      revise!(w, wf, two_phases(%{person: "lead2"}))
+
+      assert seen_behind(w, s.case_id) == {nil, nil, 0}
+    end
+
+    test "WF67 case-search reads the versions once, for 2 cases as for 20" do
+      counted = fn n ->
+        w = world()
+        wf = workflow!(w, two_phases(%{person: "pedro"}))
+        for i <- 1..n, do: start!(w, "Case #{i}")
+        revise!(w, wf, two_phases(%{person: "lead2"}))
+        Process.put(CountingWorkflows, 0)
+
+        {:ok, %{cases: cases}} =
+          Search.run(%{w.d | workflows: CountingWorkflows}, "marta", %{limit: 100})
+
+        assert length(cases) == n
+        assert Enum.all?(cases, & &1.behind)
+        Process.get(CountingWorkflows)
+      end
+
+      assert counted.(2) == counted.(20)
+      assert counted.(20) == 1
     end
   end
 end

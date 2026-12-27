@@ -1,12 +1,12 @@
 defmodule Tejente.Knowledge.CaseUpgradeLockTest do
   @moduledoc """
-  WF55 (ADR-131): a close or a block checked before the version of its case changes and saved after it asks
-  for the approval again under the lock of the area. In PostgreSQL, with the change made between the reads
-  and the lock.
+  WF55, WF63 (ADR-131), in PostgreSQL: a close or a block checked before its case is upgraded and saved after
+  it asks for the approval again under the lock of the area, with the upgrade made between the reads and the
+  lock; and upgrades and cancellations at once leave one history entry and a valid case.
   """
   use ExUnit.Case, async: false
 
-  alias Tejente.Knowledge.Cases.Application.Start
+  alias Tejente.Knowledge.Cases.Application.{Cancel, Start, Upgrade}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Shared.Infrastructure.EctoUnitOfWork
   alias Tejente.Knowledge.Test.Postgres
@@ -86,16 +86,14 @@ defmodule Tejente.Knowledge.CaseUpgradeLockTest do
       })
 
     approve!(w, revised.version_id)
-    %{w: w, started: started, v2: revised.version_id}
+    %{w: w, started: started, workflow_id: created.workflow_id}
   end
 
-  # what an upgrade does to the case, between the reads of the caller and its lock
-  defp move_case_before_lock(w, case_id, version_id) do
+  # the upgrade of another caller, between the reads of this one and its lock
+  defp upgrade_before_lock(w, case_id) do
     Process.put(HookUow, fn ->
-      EctoUnitOfWork.in_area(w.d.scope, "projects", fn tx ->
-        c = w.d.cases.get(tx, case_id)
-        :ok = w.d.cases.save(tx, %{c | version_id: version_id, version: 2})
-      end)
+      {:ok, %{status: :upgraded}} =
+        Upgrade.run(w.d, "marta", %{request_id: req(), id: case_id}, key("marta"))
     end)
 
     %{w | d: %{w.d | uow: HookUow}}
@@ -105,10 +103,10 @@ defmodule Tejente.Knowledge.CaseUpgradeLockTest do
   defp stored(w, id), do: w.d.cases.get(w.d.scope, id)
 
   test "WF55 a close checked before the change cannot close without approval" do
-    %{w: w, started: started, v2: v2} = world()
+    %{w: w, started: started} = world()
     before = work(w, started.work_id)
     steps = stored(w, started.case_id).steps
-    hooked = move_case_before_lock(w, started.case_id, v2)
+    hooked = upgrade_before_lock(w, started.case_id)
 
     cmd = %{request_id: req(), id: started.work_id, outcome: :done, reason: "Ready."}
 
@@ -121,8 +119,8 @@ defmodule Tejente.Knowledge.CaseUpgradeLockTest do
   end
 
   test "WF55 who may decide closes it, and the step says who approved" do
-    %{w: w, started: started, v2: v2} = world()
-    hooked = move_case_before_lock(w, started.case_id, v2)
+    %{w: w, started: started} = world()
+    hooked = upgrade_before_lock(w, started.case_id)
 
     cmd = %{request_id: req(), id: started.work_id, outcome: :done, reason: "Ready."}
 
@@ -133,7 +131,7 @@ defmodule Tejente.Knowledge.CaseUpgradeLockTest do
   end
 
   test "WF55 a block checked before the change cannot leave by the exit without approval" do
-    %{w: w, started: started, v2: v2} = world()
+    %{w: w, started: started} = world()
 
     {:ok, _} =
       Update.run(
@@ -145,7 +143,7 @@ defmodule Tejente.Knowledge.CaseUpgradeLockTest do
 
     before = work(w, started.work_id)
     steps = stored(w, started.case_id).steps
-    hooked = move_case_before_lock(w, started.case_id, v2)
+    hooked = upgrade_before_lock(w, started.case_id)
 
     cmd = %{request_id: req(), id: started.work_id, state: :blocked, reason: "No data."}
 
@@ -155,5 +153,75 @@ defmodule Tejente.Knowledge.CaseUpgradeLockTest do
     assert work(w, started.work_id) == before
     assert stored(w, started.case_id).steps == steps
     assert length(w.d.work.list(w.d.scope, %{})) == 1
+  end
+
+  defp upgraded(w, case_id),
+    do: for(%{kind: :upgraded} = e <- stored(w, case_id).history, do: e)
+
+  defp at_once(funs) do
+    funs
+    |> Task.async_stream(& &1.(), max_concurrency: length(funs), timeout: 30_000)
+    |> Enum.map(fn {:ok, result} -> result end)
+  end
+
+  test "WF63 upgrades at once, of one case or of all, leave one history entry" do
+    %{w: w, started: started, workflow_id: workflow_id} = world()
+
+    one = fn ->
+      Upgrade.run(w.d, "marta", %{request_id: req(), id: started.case_id}, key("marta"))
+    end
+
+    all = fn ->
+      Upgrade.run(w.d, "marta", %{request_id: req(), workflow_id: workflow_id}, key("marta"))
+    end
+
+    results = at_once([one, one, all, all])
+
+    assert Enum.all?(results, &match?({:ok, _}, &1))
+    assert [_] = upgraded(w, started.case_id)
+    assert %{state: :open, version: 2} = stored(w, started.case_id)
+    assert length(w.d.work.list(w.d.scope, %{})) == 1
+  end
+
+  test "WF63 the same request at once, then repeated, answers the same" do
+    %{w: w, workflow_id: workflow_id, started: started} = world()
+    cmd = %{request_id: "same", workflow_id: workflow_id}
+    run = fn -> Upgrade.run(w.d, "marta", cmd, key("marta")) end
+
+    at_once([run, run])
+    {:ok, first} = run.()
+    {:ok, second} = run.()
+
+    assert first == second
+    assert [%{status: :upgraded, version: 2}] = first.cases
+    assert [_] = upgraded(w, started.case_id)
+  end
+
+  test "WF63 an upgrade with a cancel leaves a valid case" do
+    for _ <- 1..5 do
+      Postgres.empty!()
+      %{w: w, started: started} = world()
+
+      [upgrade, cancel] =
+        at_once([
+          fn ->
+            Upgrade.run(w.d, "marta", %{request_id: req(), id: started.case_id}, key("marta"))
+          end,
+          fn ->
+            Cancel.run(w.d, "marta", %{request_id: req(), id: started.case_id, reason: "No."})
+          end
+        ])
+
+      assert {:ok, %{state: :cancelled}} = cancel
+      c = stored(w, started.case_id)
+      assert c.state == :cancelled
+      assert List.last(c.history).kind == :cancelled
+      assert work(w, started.work_id).state == :obsolete
+
+      case upgrade do
+        {:ok, %{status: :upgraded}} -> assert [_] = upgraded(w, started.case_id)
+        {:error, %{code: :invalid_transition}} -> assert [] = upgraded(w, started.case_id)
+      end
+    end
   end
 end

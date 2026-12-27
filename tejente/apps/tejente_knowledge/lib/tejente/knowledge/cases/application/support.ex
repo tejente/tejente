@@ -165,8 +165,28 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
   # ── how a case is shown ─────────────────────────────────────────────────────
 
-  @doc "A case in a list: where it stands, whether late or blocked and who it waits for (WF31)."
-  def summary(%Deps{} = d, %Case{} = c), do: Map.merge(summary_of(c), standing(d, c))
+  @doc "The number of the approved version that rules each workflow of `areas`, in one read."
+  def live_numbers(_d, []), do: %{}
+
+  def live_numbers(%Deps{} = d, areas) do
+    d.scope
+    |> d.workflows.list_versions(%{areas: areas, states: [:approved]})
+    |> Enum.group_by(& &1.workflow_id, & &1.number)
+    |> Map.new(fn {id, numbers} -> {id, Enum.max(numbers)} end)
+  end
+
+  @doc "Whether an open case follows a version earlier than the one that rules (WF67)."
+  def behind?(%Case{state: :open} = c, live), do: c.version < Map.get(live, c.workflow_id, 0)
+  def behind?(%Case{}, _live), do: false
+
+  @doc """
+  A case in a list: where it stands, whether late, blocked or behind and who it waits for (WF31, WF67).
+  `live` comes from `live_numbers/2`.
+  """
+  def summary(%Deps{} = d, %Case{} = c, live) do
+    behind = if behind?(c, live), do: %{behind: true}, else: %{}
+    summary_of(c) |> Map.merge(standing(d, c)) |> Map.merge(behind)
+  end
 
   defp standing(d, %Case{state: :open, stalled: nil} = c) do
     with %{work_id: id} <- List.last(c.steps),
@@ -218,7 +238,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     works = Map.new(d.work.get_many(d.scope, Enum.map(c.steps, & &1.work_id)), &{&1.id, &1})
     now = Context.now(d)
 
-    Map.merge(summary(d, c), %{
+    Map.merge(summary(d, c, live_numbers(d, [c.area])), %{
       reason: c.reason,
       steps: Enum.map(c.steps, &step_view(d, actor, &1, works[&1.work_id], now, c)),
       attachments: Enum.filter(c.attachments, &sees?(d, actor, &1.type, &1.id)),
