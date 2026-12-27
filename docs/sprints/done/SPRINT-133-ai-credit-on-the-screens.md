@@ -2,7 +2,7 @@
 id: SPRINT-133
 title: "AI credit 3/3: networks and instance see the credit, what is used and why it stopped"
 slug: ai-credit-on-the-screens
-status: running
+status: done
 priority: 58
 created_at: 2026-12-27
 depends_on: [SPRINT-132]
@@ -99,15 +99,17 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
 - Start: 2026-12-27T18:29:20+01:00
-- Branch: sprint/sprint-133-ai-credit-on-the-screens
+- Branch: `feat/ai-credit`, local, one branch for SPRINT-131 to 133 by the user's order ("work on a local branch, no PR and no push")
+- Worktree: ../tejente-ai-credit
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run. Local: `mix test --stale` with `TEJENTE_TEST_S3=off`, `mix test --only outbox_e2e` (2 tests, both of the event bus), format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green
+- Review: independent (sprint-reviewer), of the sprint and of the seams of the chain, no blockers. Three suggestions were applied: the text of a network with its own key under the monthly limit, the README on when that notice goes, and a stricter test of the queries
+- Merge (commit): not merged
+- Notes / blockers:
+  - Pending, before the merge: the by-hand check of Ricardo, `scripts/verify.sh` as a whole and the S3 tests. Nobody has looked at the screens in a browser.
+  - A spend that cannot be read stops the AI but gives no notice on every screen: the sprint lists only the spent credit and the monthly limit. Settings > AI and `/admin/networks` do say it.
+  - Used and left are rounded each on its own, so they may add up to a cent more than the credit.
+  - An open screen does not refresh its amounts by itself.
+- End: 2026-12-27T19:05:08+01:00
