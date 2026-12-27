@@ -90,27 +90,34 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
     :ok = may!(d, actor, workflow.area)
 
     d.uow.in_area(d.scope, workflow.area, fn tx ->
-      with nil <- stored(d, call, key) do
-        live = live!(d, tx, workflow)
-
-        {behind, current} =
-          tx
-          |> d.cases.list(%{areas: [workflow.area], states: [:open]})
-          |> Enum.filter(&(&1.workflow_id == workflow.id))
-          |> Enum.split_with(&(&1.version_id != live.id))
-
-        plan = %{
-          area: workflow.area,
-          version: live.number,
-          # those behind first, so that the ones already there never keep them out
-          ids: (behind ++ current) |> Enum.take(@max_cases) |> Enum.map(& &1.id),
-          left: max(length(behind) - @max_cases, 0)
-        }
-
-        if call.apply?, do: :ok = d.idempotency.save(tx, key, plan)
-        plan
-      end
+      with nil <- stored(d, call, key),
+           do: keep(d, tx, call, take(d, tx, workflow), key)
     end)
+  end
+
+  defp keep(_d, _tx, %{apply?: false}, plan, _key), do: plan
+
+  defp keep(d, tx, _call, plan, key) do
+    :ok = d.idempotency.save(tx, key, plan)
+    plan
+  end
+
+  defp take(d, tx, workflow) do
+    live = live!(d, tx, workflow)
+
+    {behind, current} =
+      tx
+      |> d.cases.list(%{areas: [workflow.area], states: [:open]})
+      |> Enum.filter(&(&1.workflow_id == workflow.id))
+      |> Enum.split_with(&(&1.version_id != live.id))
+
+    %{
+      area: workflow.area,
+      version: live.number,
+      # those behind first, so that the ones already there never keep them out
+      ids: (behind ++ current) |> Enum.take(@max_cases) |> Enum.map(& &1.id),
+      left: max(length(behind) - @max_cases, 0)
+    }
   end
 
   # a case of the call, in its own transaction: refusing it stops no other
@@ -170,18 +177,17 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
     d.uow.in_area(d.scope, area, fn tx ->
       c = Support.visible!(d, actor, id, tx)
 
-      with nil <- stored(d, call, key) do
-        change = change(d, tx, c, phase, actor.id)
-
-        if call.apply? do
-          result = commit(d, ctx, tx, change)
-          :ok = d.idempotency.save(tx, key, result)
-          result
-        else
-          answer(change)
-        end
-      end
+      with nil <- stored(d, call, key),
+           do: apply_change(d, ctx, tx, call, change(d, tx, c, phase, actor.id), key)
     end)
+  end
+
+  defp apply_change(_d, _ctx, _tx, %{apply?: false}, change, _key), do: answer(change)
+
+  defp apply_change(d, ctx, tx, _call, change, key) do
+    result = commit(d, ctx, tx, change)
+    :ok = d.idempotency.save(tx, key, result)
+    result
   end
 
   # What moving `c` changes, read with `tx` and writing nothing: the preview and the real run share it.
