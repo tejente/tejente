@@ -169,6 +169,18 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     assert {:error, {:already_exists, Membership, "ana"}} = MemberRepo.save(again)
   end
 
+  test "OG4 the date a network was first stored is read, and a later save does not move it" do
+    id = NetworkId.new!("acme")
+    {network, _events} = Network.create(id, "Acme")
+    assert NetworkRepo.created_at(id) == nil
+    :ok = NetworkRepo.save(network)
+    created = NetworkRepo.created_at(id)
+    assert %DateTime{} = created
+
+    :ok = NetworkRepo.save(%{network | name: "Acme again"})
+    assert NetworkRepo.created_at(id) == created
+  end
+
   test "ML5 the row of a network is read locked, inside a transaction" do
     id = Tejente.Networks.Networks.Domain.NetworkId.new!("acme")
     {network, _events} = Tejente.Networks.Networks.Domain.Network.create(id, "Acme")

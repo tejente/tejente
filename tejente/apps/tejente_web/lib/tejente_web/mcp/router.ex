@@ -78,6 +78,15 @@ defmodule TejenteWeb.Mcp.Router do
   def dispatch_method(method, params, request, session),
     do: super(method, params, request, session)
 
+  tool(:onboarding, Tools,
+    description: Definitions.Onboarding.description(),
+    input_schema: Definitions.Onboarding.schema(),
+    read_only: false,
+    destructive: false,
+    idempotent: true,
+    open_world: false
+  )
+
   tool(:pending, Tools,
     description: Definitions.Pending.description(),
     input_schema: Definitions.Pending.schema(),
@@ -431,6 +440,7 @@ defmodule TejenteWeb.Mcp.Router do
          network_status: member.network_status,
          member: member.actor,
          member_admin: member.admin,
+         member_joined_at: member.joined_at,
          wake_on_handoff: member.wake_on_handoff,
          actor: actor,
          deps:

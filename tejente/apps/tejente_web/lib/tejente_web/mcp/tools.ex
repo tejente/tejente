@@ -13,6 +13,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias Tejente.Knowledge.Handoffs.Application.PendingHandoffs
   alias Tejente.Knowledge.History.Application.{History, Trace}
   alias Tejente.Knowledge.Ingest.Application.{DropLink, Ingest, ListImports}
+  alias Tejente.Knowledge.Onboarding.Application.Discover, as: DiscoverOnboarding
   alias Tejente.Knowledge.Search.Application.{Explore, GetClaim, ListClaims, Search}
   alias Tejente.Knowledge.Shared.Application.{AiCosts, Permissions}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -29,6 +30,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Help
   alias TejenteWeb.Mcp.Listen
   alias TejenteWeb.Mcp.Member
+  alias TejenteWeb.Mcp.Onboarding
   alias TejenteWeb.Mcp.Pending
   alias TejenteWeb.Mcp.Picture
   alias TejenteWeb.Mcp.Pointer
@@ -40,6 +42,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Workflow
 
   alias Tejente.Networks.Memberships.Application.ListMembers
+  alias Tejente.Networks.Networks.Application.GetCreationDate
 
   alias Tejente.Networks.Settings.Application.{
     AdminAreas,
@@ -86,11 +89,39 @@ defmodule TejenteWeb.Mcp.Tools do
       |> pending_documents(session)
       |> pending_handoffs(session)
       |> pending_line(session)
+      |> onboarding_offer(session)
       |> network_skill(session)
       |> entity_catalog(session)
       |> listen_offer(session)
 
     {:reply, Phantom.Tool.structured(ToolKit.output(who)), session}
+  end
+
+  # OG4-OG8: what there is to offer of the onboarding, if anything. As the network skill below, `whoami` never
+  # fails because of it. When the network was created is only asked for an administrator.
+  defp onboarding_offer(who, %{assigns: a} = session) do
+    with true <- ToolKit.allowed?(session, @p_read),
+         {:ok, %{} = found} <- DiscoverOnboarding.run(a.deps, a.member.id, onboarding_dates(a)) do
+      Map.put(who, :onboarding, found)
+    else
+      _ -> who
+    end
+  rescue
+    error -> onboarding_failed(who, a.network, Exception.message(error))
+  catch
+    kind, reason -> onboarding_failed(who, a.network, inspect({kind, reason}))
+  end
+
+  defp onboarding_dates(a) do
+    {:ok, created_at} =
+      if a.member_admin, do: GetCreationDate.run(%{network: a.network}), else: {:ok, nil}
+
+    %{joined_at: a.member_joined_at, network_created_at: created_at}
+  end
+
+  defp onboarding_failed(who, network, why) do
+    Logger.warning("whoami of #{network} left out the onboarding: #{why}")
+    who
   end
 
   # SS19: whether this agent is missing the skill of the network or carries an old one. A key that may not
@@ -145,6 +176,7 @@ defmodule TejenteWeb.Mcp.Tools do
   defp listen_offer(who, _session), do: who
 
   def help(args, session), do: Help.call(args, session)
+  def onboarding(args, session), do: Onboarding.call(args, session)
   def listen(args, session), do: Listen.call(args, session)
   def custody(args, session), do: Custody.call(args, session)
   def secret(args, session), do: Secret.call(args, session)

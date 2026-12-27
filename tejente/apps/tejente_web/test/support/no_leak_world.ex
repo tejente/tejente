@@ -463,6 +463,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     fixed = [
       {"whoami", "whoami", %{}},
       {"help", "help", %{}},
+      {"onboarding guide", "onboarding", %{"action" => "guide"}},
+      {"onboarding decline", "onboarding", %{"action" => "decline"}},
+      {"whoami after", "whoami", %{}},
       {"listen install", "listen", %{"action" => "install"}},
       {"list_areas", "list_areas", %{"depth" => 10, "includePolicy" => true}},
       {"explore answerable", "explore", %{"mode" => "answerable", "limit" => 20}},

@@ -9,6 +9,8 @@ defmodule Tejente.Networks.Networks.Domain.NetworkRepository do
   @doc "Records whether the network must have an OpenRouter key of its own (AIK6)."
   @callback require_ai_key(NetworkId.t(), boolean()) :: :ok
   @callback search(NetworkId.t()) :: Network.t() | nil
+  @doc "When the network was first stored (OG4), or nil for one that does not exist."
+  @callback created_at(NetworkId.t()) :: DateTime.t() | nil
   @doc """
   As `search/1`, holding the row until the transaction ends: a suspension or a deletion of the network waits,
   and one under way is seen.

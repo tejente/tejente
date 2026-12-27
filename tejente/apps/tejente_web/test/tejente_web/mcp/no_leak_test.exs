@@ -164,6 +164,20 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert %{"totals" => %{"total" => 1}} = boss.("pending", %{"types" => ["case"]})
   end
 
+  test "OG7 searches answered only from an invisible area do not move the onboarding guide", %{
+    port: port
+  } do
+    # the only thing anybody got answered is in `finanzas`
+    opts = [areas: @all, visibility: @hidden, asked: [:fin]]
+    with_claim = World.build(port, [content: %{fin: :claim}] ++ opts)
+    without = World.build(port, [content: %{}] ++ opts)
+
+    guide = &World.ok(World.as(&1, &2, "onboarding", %{"action" => "guide"}))
+
+    assert %{"next" => "second_person"} = guide.(with_claim, "boss")
+    assert guide.(with_claim, "asker") == guide.(without, "asker")
+  end
+
   test "NL2 an invisible area with everything in it answers as an area that was never there", %{
     port: port
   } do
