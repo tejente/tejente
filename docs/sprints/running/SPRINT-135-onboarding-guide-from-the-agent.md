@@ -2,7 +2,7 @@
 id: SPRINT-135
 title: "Onboarding 2/2: the agent leads a new network to its first useful answer"
 slug: onboarding-guide-from-the-agent
-status: queue
+status: running
 priority: 56
 created_at: 2026-12-27
 depends_on: [SPRINT-134]
@@ -184,3 +184,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-27T21:56:09+01:00
+- Branch: feat/onboarding-and-cases
