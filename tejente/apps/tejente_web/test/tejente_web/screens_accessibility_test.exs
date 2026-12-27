@@ -378,7 +378,7 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
       McpHelpers.add_member("nueva", user, "admin", ["role:admin"], true)
       admin = Phoenix.ConnTest.init_test_session(conn, %{"user_token" => user.token})
 
-      {:ok, view, html} = live(admin, "/n/nueva/welcome")
+      {:ok, view, html} = live(admin, "/n/nueva/welcome/invite")
       assert audit(html) == []
 
       for text <- ["", "no-es-un-correo", "marta@example.com\nmal"] do
@@ -392,8 +392,8 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
         assert audit_connected(render(view)) == []
       end
 
-      # step 2: the form, listening, the reload and connected
-      {:ok, view, html} = live(admin, "/n/nueva/welcome/agent")
+      # step 1: the form, listening, the reload and connected
+      {:ok, view, html} = live(admin, "/n/nueva/welcome")
       assert audit(html) == []
 
       view |> element("#welcome-agent-form") |> render_submit(%{"name" => ""})

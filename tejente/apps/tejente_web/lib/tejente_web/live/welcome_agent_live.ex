@@ -1,8 +1,9 @@
 defmodule TejenteWeb.WelcomeAgentLive do
   @moduledoc """
-  Step 2 of the onboarding of a network (ON28–ON36): the administrator names their agent, gets its first full
-  key ready to paste (or, for Claude and ChatGPT, the address to add) and the page says by itself when it has
-  connected.
+  Step 1 of the onboarding of a network (ON28–ON36, ON42): the administrator names their agent, gets its first
+  full key ready to paste (or, for Claude and ChatGPT, the address to add) and the page says by itself when it
+  has connected, and leads to step 2. Who arrives with no reference and already has an agent here goes there
+  at once.
 
   The secret of the key lives only in this page (`Hidden`), so a reload does not bring it back. What the
   address carries is signed by the server: the id of the key this page created, or the connections the person
@@ -44,20 +45,40 @@ defmodule TejenteWeb.WelcomeAgentLive do
   defp verify(_token), do: :error
 
   @impl true
-  def mount(_params, _session, socket) do
-    if NetworkWelcome.pending?(socket.assigns) do
-      {:ok,
-       socket
-       |> assign(
-         page_title: gettext("Connect your agent"),
-         email_off: email_off(socket),
-         address: :unread,
-         timer: nil
-       )}
-    else
-      {:ok, push_navigate(socket, to: ~p"/n/#{socket.assigns.network}")}
+  def mount(params, _session, socket) do
+    cond do
+      not NetworkWelcome.pending?(socket.assigns) ->
+        {:ok, leave(socket)}
+
+      # ON42: who left to talk to their agent comes back to the invitation
+      not referenced?(params) and agent?(socket) ->
+        {:ok, invite(socket)}
+
+      true ->
+        {:ok,
+         assign(socket,
+           page_title: gettext("Connect your agent"),
+           email_off: email_off(socket),
+           address: :unread,
+           timer: nil
+         )}
     end
   end
+
+  defp referenced?(params), do: Map.has_key?(params, "key") or Map.has_key?(params, "wait")
+
+  # a full key that has been used, or a connection by e-mail, of this person in this network and still alive
+  defp agent?(socket) do
+    now = DateTime.utc_now()
+
+    Enum.any?(keys(socket), &(&1.full and &1.last_used_at != nil and alive?(&1, now))) or
+      Enum.any?(connections(socket), &is_nil(&1.revoked_at))
+  end
+
+  defp alive?(key, now),
+    do:
+      is_nil(key.revoked_at) and
+        (key.expires_at == nil or DateTime.compare(now, key.expires_at) == :lt)
 
   # why the e-mail way is not there, or nil (ON35, ML10): no mail for the network, or none that a PIN of this
   # person, who is in several, could go by
@@ -132,9 +153,9 @@ defmodule TejenteWeb.WelcomeAgentLive do
   # a key this page could have created, of this person in this network, and still alive
   defp own_key(socket, id) do
     Enum.find(keys(socket), fn key ->
-      key.id == id and key.full and is_nil(key.revoked_at) and key.expires_at != nil and
+      key.id == id and key.full and key.expires_at != nil and
         DateTime.diff(key.expires_at, key.inserted_at, :day) == @days and
-        DateTime.compare(DateTime.utc_now(), key.expires_at) == :lt
+        alive?(key, DateTime.utc_now())
     end)
   end
 
@@ -177,6 +198,10 @@ defmodule TejenteWeb.WelcomeAgentLive do
   def handle_event("another", _params, %{assigns: %{waiting: {:key, _}, paste: nil}} = socket),
     do: {:noreply, assign(socket, another?: true, error: nil)}
 
+  # ON28: on to step 2; the onboarding goes on
+  def handle_event("continue", _params, %{assigns: %{state: :connected}} = socket),
+    do: {:noreply, invite(socket)}
+
   def handle_event("finish", _params, socket) do
     to = NetworkWelcome.finish(socket.assigns.current_actor, socket.assigns.network)
     {:noreply, push_navigate(socket, to: to)}
@@ -185,6 +210,9 @@ defmodule TejenteWeb.WelcomeAgentLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp leave(socket), do: push_navigate(socket, to: ~p"/n/#{socket.assigns.network}")
+
+  defp invite(socket),
+    do: push_navigate(socket, to: ~p"/n/#{socket.assigns.network}/welcome/invite")
 
   defp form?(assigns), do: assigns.state == :choose or assigns.another?
 
@@ -201,7 +229,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
     |> assign(another?: false, error: nil, paste: paste(socket, :oauth, nil))
     |> listen({:oauth, known})
     |> assign(address: {:wait, ref})
-    |> push_patch(to: ~p"/n/#{network}/welcome/agent?#{[wait: ref]}", replace: true)
+    |> push_patch(to: ~p"/n/#{network}/welcome?#{[wait: ref]}", replace: true)
   end
 
   # no longer offered: the form says why
@@ -239,7 +267,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
         )
         |> listen({:key, %{id: id, name: name}})
         |> assign(address: {:key, ref})
-        |> push_patch(to: ~p"/n/#{network}/welcome/agent?#{[key: ref]}", replace: true)
+        |> push_patch(to: ~p"/n/#{network}/welcome?#{[key: ref]}", replace: true)
 
       {:error, error} ->
         assign(socket,
@@ -363,17 +391,11 @@ defmodule TejenteWeb.WelcomeAgentLive do
 
   defp look(socket), do: socket
 
+  # ON32: the onboarding goes on, to step 2
   defp connected(socket, agent) do
-    socket =
-      socket
-      |> assign(state: :connected, agent: agent, another?: false, paste: nil)
-      |> schedule()
-
-    # only the live page writes; the onboarding ends once, and the screen stays
-    if connected?(socket),
-      do: NetworkWelcome.finish(socket.assigns.current_actor, socket.assigns.network)
-
     socket
+    |> assign(state: :connected, agent: agent, another?: false, paste: nil)
+    |> schedule()
   end
 
   # ── words ────────────────────────────────────────────────────────────────────────────────────
@@ -425,6 +447,12 @@ defmodule TejenteWeb.WelcomeAgentLive do
     )
   end
 
+  defp first_request,
+    do:
+      gettext(
+        "Help our network give its first useful answer: ask me what people keep asking me, propose the criteria and, once I approve them, ask the network."
+      )
+
   # ── page ─────────────────────────────────────────────────────────────────────────────────────
 
   @impl true
@@ -442,7 +470,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
       flash={@flash}
       network_name={@network_name}
       member_name={@member_name}
-      step={if @state == :connected, do: 3, else: 2}
+      step={if @state == :connected, do: 2, else: 1}
       return_to={return_to(assigns)}
     >
       <div :if={@state != :connected}>
@@ -588,7 +616,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
           :if={match?({:oauth, _}, @waiting)}
           id="agent-change"
           class="cj-btn cj-btn-quiet"
-          patch={~p"/n/#{@network}/welcome/agent"}
+          patch={~p"/n/#{@network}/welcome"}
         >
           {gettext("Choose another assistant")}
         </.link>
@@ -618,13 +646,13 @@ defmodule TejenteWeb.WelcomeAgentLive do
           <strong>{gettext("To start, ask it this")}</strong>
           <Components.copy_box
             id="first-request"
-            text={gettext("Help me create the first areas of our network.")}
+            text={first_request()}
             name={gettext("Copy the first request")}
           />
         </div>
         <div class="cj-actions">
-          <Cajetin.button id="agent-enter" type="button" phx-click="finish">
-            {gettext("Enter the network")}
+          <Cajetin.button id="agent-continue" type="button" phx-click="continue">
+            {gettext("Continue")}
           </Cajetin.button>
         </div>
       <% end %>
@@ -643,12 +671,12 @@ defmodule TejenteWeb.WelcomeAgentLive do
   defp awaited(%{waiting: {:key, key}}), do: key.name
   defp awaited(%{waited: client}), do: Clients.get(client).label
 
-  # a change of language reloads the page: not while it shows a secret, nor once it is over
+  # a change of language reloads the page: not while it shows a secret, nor once it has connected
   defp return_to(%{state: :connected}), do: nil
   defp return_to(%{paste: paste, waiting: {:key, _}}) when paste != nil, do: nil
 
   defp return_to(%{network: network, address: {kind, ref}}) when is_binary(ref),
-    do: ~p"/n/#{network}/welcome/agent?#{%{kind => ref}}"
+    do: ~p"/n/#{network}/welcome?#{%{kind => ref}}"
 
-  defp return_to(%{network: network}), do: ~p"/n/#{network}/welcome/agent"
+  defp return_to(%{network: network}), do: ~p"/n/#{network}/welcome"
 end

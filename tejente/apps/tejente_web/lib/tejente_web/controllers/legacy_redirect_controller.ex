@@ -14,6 +14,10 @@ defmodule TejenteWeb.LegacyRedirectController do
 
   def decide(conn, %{"network" => network}), do: redirect(conn, to: ~p"/n/#{network}/decide")
 
+  # the query goes with it: it says what the page is waiting for (ON30, ON34)
+  def welcome_agent(conn, %{"network" => network}),
+    do: redirect(conn, to: ~p"/n/#{network}/welcome?#{conn.query_params}")
+
   # F8a: the Mapa is gone; every address under it leads to Explorar.
   def explore(conn, %{"network" => network}), do: redirect(conn, to: ~p"/n/#{network}/explore")
 

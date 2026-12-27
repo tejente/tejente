@@ -188,7 +188,7 @@ msgstr "Conectar un agente"
 
 #: lib/tejente_web/live/setup_live.ex
 #: lib/tejente_web/live/sign_up_live.ex
-#: lib/tejente_web/live/welcome_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Continue"
@@ -10155,11 +10155,6 @@ msgstr "Invitar"
 
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
-msgid "Invite and continue"
-msgstr "Invitar y continuar"
-
-#: lib/tejente_web/live/welcome_live.ex
-#, elixir-autogen, elixir-format
 msgid "Invite the first people. They will be able to read and contribute in the internal areas, and you can change their permissions whenever you want."
 msgstr "Invita a las primeras personas. Podrán leer y aportar en las áreas internas, y tú cambiar sus permisos cuando quieras."
 
@@ -10308,7 +10303,7 @@ msgstr "Crear otra clave"
 msgid "Create key and connect"
 msgstr "Crear clave y conectar"
 
-#: lib/tejente_web/live/welcome_agent_live.ex
+#: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Enter the network"
 msgstr "Entrar en la red"
@@ -10322,11 +10317,6 @@ msgstr "A partir de aquí trabajarás desde el asistente que ya usas."
 #, elixir-autogen, elixir-format
 msgid "From now on you can manage the network by talking to it."
 msgstr "Desde ahora puedes administrar la red hablando con él."
-
-#: lib/tejente_web/live/welcome_agent_live.ex
-#, elixir-autogen, elixir-format
-msgid "Help me create the first areas of our network."
-msgstr "Ayúdame a crear las primeras áreas de nuestra red."
 
 #: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
@@ -12747,3 +12737,18 @@ msgstr "El crédito de cada red es un importe mayor que 0 y de como mucho 1000, 
 #, elixir-autogen, elixir-format
 msgid "The monthly cap is an amount of more than 0 and at most 100,000, with two decimals at most and no thousands separator."
 msgstr "El límite mensual es un importe mayor que 0 y de como mucho 100.000, con dos decimales como mucho y sin separador de miles."
+
+#: lib/tejente_web/network_form.ex
+#, elixir-autogen, elixir-format
+msgid "General criteria of the network, until it has more specific areas."
+msgstr "Criterios generales de la red, mientras no tenga áreas más concretas."
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Help our network give its first useful answer: ask me what people keep asking me, propose the criteria and, once I approve them, ask the network."
+msgstr "Ayuda a que nuestra red dé su primera respuesta útil: pregúntame qué me preguntan una y otra vez, propón los criterios y, cuando los apruebe, pregunta a la red."
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "People will find it more useful once the network can answer something. You can also invite them later, from the members screen."
+msgstr "Le sacarán más partido cuando la red pueda responder algo. También puedes invitarlos más adelante, desde la pantalla de miembros."

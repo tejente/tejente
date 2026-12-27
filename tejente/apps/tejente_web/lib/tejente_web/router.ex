@@ -83,6 +83,9 @@ defmodule TejenteWeb.Router do
     get "/n/:network/map/claims/:id", LegacyRedirectController, :explore
     get "/n/:network/map/path", LegacyRedirectController, :explore
 
+    # ON28: connecting the agent is step 1 of the welcome since the invitations come after it.
+    get "/n/:network/welcome/agent", LegacyRedirectController, :welcome_agent
+
     # The administration moved into one hub with tabs (AH2).
     get "/n/:network/areas", LegacyRedirectController, :admin_areas
     get "/n/:network/members", LegacyRedirectController, :admin_members
@@ -106,8 +109,8 @@ defmodule TejenteWeb.Router do
       live "/n/:network", MenuLive
       live "/n/:network/decide", InboxLive
       # ON19: the onboarding of a network; who it is not for goes back to the network
-      live "/n/:network/welcome", WelcomeLive
-      live "/n/:network/welcome/agent", WelcomeAgentLive
+      live "/n/:network/welcome", WelcomeAgentLive
+      live "/n/:network/welcome/invite", WelcomeLive
       live "/n/:network/today", TodayLive
       live "/n/:network/explore", AskLive
       live "/n/:network/secrets", SecretsLive

@@ -14,7 +14,7 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   alias Tejente.Networks.Memberships.Application.{FirstAdminStatus, WithdrawFirstInvitation}
   alias Tejente.Networks.Settings.Application.RequireNetworkAiKey
-  alias TejenteWeb.{AiCredit, Cajetin, Format, PubSubRelay}
+  alias TejenteWeb.{AiCredit, Cajetin, Format, NetworkForm, PubSubRelay}
   alias TejenteWeb.Setup.Administrator
 
   alias Tejente.Networks.Networks.Application.{
@@ -75,7 +75,9 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   @impl true
   def handle_event("create", %{"create" => %{"id" => id, "name" => name}}, socket) do
-    case CreateNetwork.run(%{actor: actor(socket), id: id, name: name}) do
+    input = %{actor: actor(socket), id: id, name: name, first_area: NetworkForm.first_area()}
+
+    case CreateNetwork.run(input) do
       {:ok, _} ->
         {:noreply, socket |> load() |> assign(info: gettext("Network created."), error: nil)}
 

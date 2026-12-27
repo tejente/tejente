@@ -188,7 +188,7 @@ msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
 #: lib/tejente_web/live/sign_up_live.ex
-#: lib/tejente_web/live/welcome_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Continue"
@@ -10155,11 +10155,6 @@ msgstr ""
 
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
-msgid "Invite and continue"
-msgstr ""
-
-#: lib/tejente_web/live/welcome_live.ex
-#, elixir-autogen, elixir-format
 msgid "Invite the first people. They will be able to read and contribute in the internal areas, and you can change their permissions whenever you want."
 msgstr ""
 
@@ -10308,7 +10303,7 @@ msgstr ""
 msgid "Create key and connect"
 msgstr ""
 
-#: lib/tejente_web/live/welcome_agent_live.ex
+#: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Enter the network"
 msgstr ""
@@ -10321,11 +10316,6 @@ msgstr ""
 #: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "From now on you can manage the network by talking to it."
-msgstr ""
-
-#: lib/tejente_web/live/welcome_agent_live.ex
-#, elixir-autogen, elixir-format
-msgid "Help me create the first areas of our network."
 msgstr ""
 
 #: lib/tejente_web/live/welcome_agent_live.ex
@@ -12746,4 +12736,19 @@ msgstr ""
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "The monthly cap is an amount of more than 0 and at most 100,000, with two decimals at most and no thousands separator."
+msgstr ""
+
+#: lib/tejente_web/network_form.ex
+#, elixir-autogen, elixir-format
+msgid "General criteria of the network, until it has more specific areas."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Help our network give its first useful answer: ask me what people keep asking me, propose the criteria and, once I approve them, ask the network."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "People will find it more useful once the network can answer something. You can also invite them later, from the members screen."
 msgstr ""

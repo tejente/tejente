@@ -671,8 +671,8 @@ defmodule TejenteWeb.Onboarding do
 
   defp network_steps,
     do: [
-      pgettext("network onboarding step", "Invite your team"),
-      pgettext("network onboarding step", "Connect your agent")
+      pgettext("network onboarding step", "Connect your agent"),
+      pgettext("network onboarding step", "Invite your team")
     ]
 
   defp sign_up_steps(credit) do
