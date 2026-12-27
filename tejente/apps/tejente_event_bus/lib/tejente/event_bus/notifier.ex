@@ -1,5 +1,8 @@
 defmodule Tejente.EventBus.Notifier do
-  @moduledoc "LISTENs on the outbox channel and wakes the consumers on commit."
+  @moduledoc """
+  LISTENs on the outbox channel and wakes the consumers on commit. It outlives a Postgres that goes away
+  (`DirectConnection.listen/2`); the consumers poll meanwhile.
+  """
   use GenServer
 
   def start_link(outbox),
@@ -10,9 +13,10 @@ defmodule Tejente.EventBus.Notifier do
     config = outbox.config()
 
     {:ok, pid} =
-      Postgrex.Notifications.start_link(Tejente.EventBus.DirectConnection.config(config.repo))
+      Tejente.EventBus.DirectConnection.listen(config.repo, [
+        Tejente.EventBus.Config.channel(config)
+      ])
 
-    {:ok, _ref} = Postgrex.Notifications.listen(pid, Tejente.EventBus.Config.channel(config))
     {:ok, %{outbox: outbox, notifications: pid}}
   end
 

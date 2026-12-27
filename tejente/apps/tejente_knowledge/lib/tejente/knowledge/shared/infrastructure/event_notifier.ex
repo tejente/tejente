@@ -3,7 +3,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EventNotifier do
   Tells the web that a network has something new (WB2): listens to the PostgreSQL channel
   `tejente_events` (a trigger on `knowledge.events`) and calls `on_event.(network_id)` for each
   notification. One listener per node, so every node refreshes its own LiveViews. A lost
-  connection stops the process and its supervisor starts it again (it listens anew).
+  connection is opened again and listens anew (`DirectConnection.listen/2`).
 
   `config :tejente_knowledge, #{inspect(__MODULE__)}, on_event: {Module, :function}` (the web names its
   PubSub relay); started by `Tejente.Knowledge.Application` when `start: true`.
@@ -19,13 +19,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EventNotifier do
 
   @impl true
   def init(opts) do
-    # a lost connection ends this process and its supervisor starts it again, which listens anew
+    # should its connection process ever end, this one ends too and its supervisor starts it again
     Process.flag(:trap_exit, true)
 
-    {:ok, notifications} =
-      Postgrex.Notifications.start_link(DirectConnection.config(Repo) ++ [name: nil])
-
-    {:ok, _ref} = Postgrex.Notifications.listen(notifications, @channel)
+    {:ok, notifications} = DirectConnection.listen(Repo, [@channel])
     {:ok, %{notifications: notifications, on_event: opts[:on_event] || configured()}}
   end
 

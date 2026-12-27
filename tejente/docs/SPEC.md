@@ -260,7 +260,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 
 ## Event bus
 - **R5** Domain events are persisted in the same database transaction as the aggregate change of their context; a rollback leaves no events.
-- **R6** Each subscriber receives each event at least once; failures are retried with exponential backoff, become `dead` after `max_attempts`, and can be retried manually.
+- **R6** Each subscriber receives each event at least once; failures are retried with exponential backoff, become `dead` after `max_attempts`, and can be retried manually. The processes of the bus outlive a Postgres that refuses connections, and go on when it is back.
 - **BUS1** The outbox deletes events older than `retain_events_s` (default 30 days; `nil` keeps them) only when none of their deliveries is `pending`, `processing` or `dead`, in bounded batches.
 - **BUS2** An operator retries every dead delivery of a subscriber at once, or discards one dead delivery (status `discarded`, pruned like `done`).
 - **BUS3** Per-subscriber lag (pending, oldest pending age, dead) is emitted as `[:event_bus, :outbox, :lag]` telemetry every 10 s and shown on `/outbox`.
@@ -324,7 +324,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 
 ## Web (Part D) — LiveView in the style of the cajetín mock-ups
 - **WB1** `Me` tells who the caller is in the network (actor, roles) and the areas where it can decide; the web shows only the buttons that will work.
-- **WB2** A new event of a network notifies the web (`LISTEN/NOTIFY` on `tejente_events`, one listener per node, restarted when its connection is lost); every screen of that network refreshes.
+- **WB2** A new event of a network notifies the web (`LISTEN/NOTIFY` on `tejente_events`, one listener per node, which connects again when its connection is lost and outlives a Postgres that refuses connections); every screen of that network refreshes.
 - **WB3** Components: every state has a symbol and a word; a claim is never shown without its strip (state, owner, source, expiry); fields show errors with a mark and a role.
 - **WB4** A screen of `/n/:network` runs as the member of that network (its actor, roles and the core `Deps`); a user who is not a member, or a network that does not exist, goes back to the picker; a suspended network opens read-only.
 - **WB5** `ListMyNetworks` lists the networks of a user with its actor and roles in each; deleted networks are not listed; the instance admin has none.
