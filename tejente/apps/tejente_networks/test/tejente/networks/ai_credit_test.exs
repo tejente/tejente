@@ -153,12 +153,12 @@ defmodule Tejente.Networks.AiCreditTest do
     for {id, required} <- [{"abierta", true}, {"antigua", false}] do
       open(deps, id, required)
       assert :required = load(deps, id)
-      assert %{required: true, set: false, credit: false} = listed(deps, id)
+      assert %{required: true, set: false, credit: nil} = listed(deps, id)
     end
 
     # the instance's own networks are as before
     assert :none = load(deps)
-    assert %{required: false, set: false, credit: false} = listed(deps)
+    assert %{required: false, set: false, credit: nil} = listed(deps)
   end
 
   test "AIK7 the demand of a network of open origin is not changed" do
@@ -185,7 +185,25 @@ defmodule Tejente.Networks.AiCreditTest do
     assert {:ok, %{required?: true, credit?: true, key: nil}} =
              GetNetworkAiKey.run(admin(%{}), deps)
 
-    assert listed(deps) == %{required: true, set: false, credit: true}
+    assert %{required: true, set: false, credit: %{credit_usd: credit, granted_at: @granted}} =
+             listed(deps)
+
+    assert Decimal.equal?(credit, 1)
+  end
+
+  test "OR19 OR21 both are told the credit, since when and the cap it is compared with" do
+    deps = world()
+    assert {:ok, %{credit: nil}} = GetNetworkAiKey.run(admin(%{}), deps)
+    assert %{credit: nil} = listed(deps)
+
+    grant(deps)
+    {:ok, _} = cap(deps, Decimal.new("20"))
+
+    assert {:ok, %{credit: told}} = GetNetworkAiKey.run(admin(%{}), deps)
+    assert %{granted_at: @granted, credit_usd: credit, monthly_cap_usd: cap} = told
+    assert Decimal.equal?(credit, 1)
+    assert Decimal.equal?(cap, 20)
+    assert listed(deps).credit == told
   end
 
   test "AIK7 deleting the network removes its credit, and it is not exported" do

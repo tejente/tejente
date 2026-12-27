@@ -12431,11 +12431,6 @@ msgstr "Cómo hacerlo"
 msgid "The sudo tejente commands only exist with the install script. If you installed Tejente another way, change the variable in your .env file or in your panel and deploy again."
 msgstr "Las órdenes sudo tejente solo existen con el script de instalación. Si instalaste Tejente de otra forma, cambia la variable en tu archivo .env o en tu panel y vuelve a desplegar."
 
-#: lib/tejente_web/live/admin_networks_live.ex
-#, elixir-autogen, elixir-format
-msgid "AI paid with a credit of the instance"
-msgstr "La IA se paga con un crédito de la instancia"
-
 #: lib/tejente_web/live/network_ai_key_live.ex
 #, elixir-autogen, elixir-format
 msgid "its AI is paid with a credit of the instance"
@@ -12577,3 +12572,158 @@ msgstr "Tu red incluye un crédito de IA limitado: no necesitas cuenta ni clave 
 #, elixir-autogen, elixir-format
 msgid "closed for now: the monthly cap of the AI is reached"
 msgstr "cerrado por ahora: se ha alcanzado el límite mensual de la IA"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI credit of the instance"
+msgstr "Crédito de IA de la instancia"
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI credit of the instance: %{credit} · spent %{spent} · left %{left}"
+msgstr "Crédito de IA de la instancia: %{credit} · gastado %{spent} · queda %{left}"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Credit"
+msgstr "Crédito"
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Credit spent"
+msgstr "Crédito agotado"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "If you stop using the key, what is left of the credit pays again."
+msgstr "Si dejas de usar la clave, vuelve a pagar lo que queda del crédito."
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "In use"
+msgstr "En uso"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "In use. When it is spent, the AI stops; with its own OpenRouter key the network goes on."
+msgstr "En uso. Cuando se agote, la IA se detiene; con su propia clave de OpenRouter la red sigue."
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "It cannot be checked now"
+msgstr "Ahora no se puede comprobar"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "It cannot be checked now, so nothing is sent. Try again later."
+msgstr "Ahora no se puede comprobar, así que no se envía nada. Inténtalo más tarde."
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Left"
+msgstr "Queda"
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Monthly limit reached"
+msgstr "Límite mensual alcanzado"
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: it pays with its own key"
+msgstr "Sin usar: paga con su propia clave"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key. Nothing is left of the credit."
+msgstr "Sin usar: la red paga con su propia clave. No queda nada del crédito."
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key. What is left is used if the key is removed."
+msgstr "Sin usar: la red paga con su propia clave. Lo que queda se usa si se quita la clave."
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing is left of the AI credit: without its own key the AI of this network stops. Remove it?"
+msgstr "No queda nada del crédito de IA: sin su propia clave la IA de esta red se detiene. ¿Quitarla?"
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Spent"
+msgstr "Agotado"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Spent. To go on, add your own OpenRouter key below."
+msgstr "Agotado. Para seguir, añade abajo tu propia clave de OpenRouter."
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stopped by the monthly limit"
+msgstr "Detenida por el límite mensual"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stopped by the monthly limit of the instance. To go on now, add your own OpenRouter key below; the credit is used again when the limit allows it, at the latest next month."
+msgstr "Detenida por el límite mensual de la instancia. Para seguir ya, añade abajo tu propia clave de OpenRouter; el crédito vuelve a usarse cuando el límite lo permita, como tarde el mes que viene."
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The AI credit cannot be checked now: without its own key the AI works only if credit is left. Remove it?"
+msgstr "Ahora no se puede comprobar el crédito de IA: sin su propia clave la IA solo funciona si queda crédito. ¿Quitarla?"
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The AI credit of this network is spent, so its AI is stopped."
+msgstr "El crédito de IA de esta red se ha agotado, así que su IA está detenida."
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key is deleted and what is left of the AI credit pays the AI. Remove it?"
+msgstr "La clave se borra y la IA se paga con lo que queda del crédito. ¿Quitarla?"
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly AI limit of the instance has been reached, so the AI of this network is stopped."
+msgstr "Se ha alcanzado el límite mensual de IA de la instancia, así que la IA de esta red está detenida."
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly AI limit of the instance has been reached: without its own key the AI of this network stops. Remove it?"
+msgstr "Se ha alcanzado el límite mensual de IA de la instancia: sin su propia clave la IA de esta red se detiene. ¿Quitarla?"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Used"
+msgstr "Usado"
+
+#: lib/tejente_web/ai_credit.ex
+#, elixir-autogen, elixir-format
+msgid "cannot be read now"
+msgstr "no se puede leer ahora"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "its AI is stopped by the monthly limit of the instance"
+msgstr "su IA está detenida por el límite mensual de la instancia"
+
+#: lib/tejente_web/ai_credit.ex
+#, elixir-autogen, elixir-format
+msgid "less than %{amount}"
+msgstr "menos de %{amount}"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the AI credit of this network cannot be checked now"
+msgstr "ahora no se puede comprobar el crédito de IA de esta red"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the AI credit of this network is spent: its AI is stopped"
+msgstr "el crédito de IA de esta red se ha agotado: su IA está detenida"
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid with a credit of the instance"
+msgstr "La IA se paga con un crédito de la instancia"

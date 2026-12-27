@@ -15,7 +15,7 @@ defmodule TejenteWeb.NetworkAiKey do
   }
 
   alias Tejente.Shared.Actor
-  alias TejenteWeb.Composition
+  alias TejenteWeb.{AiCredit, Composition}
 
   @doc "Which key pays the AI of `network`."
   @spec load(String.t()) ::
@@ -52,20 +52,29 @@ defmodule TejenteWeb.NetworkAiKey do
   end
 
   @doc """
-  What the administrators of a network are told on every screen, from the assigns of `NetScope`: `:missing` while
-  the instance demands a key and there is none, nor a credit that pays meanwhile, `:failing` while the one there is does not work; `nil` otherwise and
-  for the rest of the members.
+  What the administrators of a network are told on every screen, from the assigns of `NetScope`, one at a time:
+  `:failing` while its own key does not work; with no key of its own, `:missing` where one is demanded and no credit
+  pays, and for a credit `:spent` or `:capped` (OR20). `nil` otherwise and for the rest of the members. Only a
+  network with a credit and no key reads what was spent.
   """
-  @spec alert(map()) :: :missing | :failing | nil
+  @spec alert(map()) :: :missing | :failing | :spent | :capped | nil
   def alert(%{admin: true, current_actor: actor, network: network}) do
     case GetNetworkAiKey.run(%{actor: actor, network: network}) do
-      {:ok, %{required?: true, credit?: false, key: nil}} -> :missing
       {:ok, %{key: %{failure: failure}}} when is_binary(failure) -> :failing
+      {:ok, %{key: nil, credit: %{} = terms}} -> credit_alert(network, terms)
+      {:ok, %{key: nil, required?: true}} -> :missing
       _ -> nil
     end
   end
 
   def alert(_assigns), do: nil
+
+  defp credit_alert(network, terms) do
+    case AiCredit.of(network, terms, false).state do
+      state when state in [:spent, :capped] -> state
+      _ -> nil
+    end
+  end
 
   @doc "Why a key does not serve, as a sentence with no text of OpenRouter: the step of the test and its reason."
   @spec reason(atom(), atom()) :: String.t()

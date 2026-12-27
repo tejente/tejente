@@ -10,6 +10,7 @@ defmodule Tejente.Networks.Settings.Application.LoadNetworkAiKey do
   """
 
   alias Tejente.Networks.Networks.Domain.{Network, NetworkId}
+  alias Tejente.Networks.Settings.Domain.AiCredit
 
   @spec run(map(), map()) :: {:ok, term()} | {:error, {:forbidden, :system}}
   def run(input, deps \\ deps())
@@ -26,16 +27,8 @@ defmodule Tejente.Networks.Settings.Application.LoadNetworkAiKey do
   defp without_key(network, deps) do
     case deps.ai_credits.get(network) do
       nil -> if required?(network, deps), do: :required, else: :none
-      credit -> {:credit, credit(credit, deps)}
+      credit -> {:credit, AiCredit.terms(credit, deps.registration.get().ai_monthly_cap_usd)}
     end
-  end
-
-  defp credit(credit, deps) do
-    %{
-      credit_usd: credit.credit_usd,
-      granted_at: credit.granted_at,
-      monthly_cap_usd: deps.registration.get().ai_monthly_cap_usd
-    }
   end
 
   defp required?(network, deps) do
