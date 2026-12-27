@@ -4447,3 +4447,35 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   monthly cap contains it.
 - The migrations only add. Going back to the version before this one, a network with credit has its AI stopped by
   the demand, and a network of open origin whose demand was lifted is paid by the instance again.
+
+## ADR-129: A network created on a screen is born with an area, and the welcome connects the agent first
+
+- **Date:** 2026-12-27
+- **Status:** Accepted, SPRINT-134
+- **Context:** A network created on the web had no area, so nothing could be saved in it until somebody created one,
+  which an OAuth connection may not do unless the person ticks an administration permission. And the welcome asked to
+  invite the team before the network could answer anything.
+
+### Decision
+
+- **A first area, `general`, of the administrator**, with the default policy, in every network created from the three
+  screens, in the transaction that creates it. Its id is the same in every language; its description is that of the
+  page. It is an ordinary area: it can be changed and retired.
+- **An input of the use cases, not a default**, so a caller that needs an empty network keeps getting one.
+- **The agent first, the invitations after.** Connecting no longer ends the onboarding; entering from the second step,
+  or leaving either for later, does.
+- **The step where a person is is not stored.** Who has an agent in the network (a used full key or an OAuth
+  connection, alive) and opens the first step with no reference goes to the second.
+
+### Alternatives
+
+- Ticking the administration permissions of OAuth: it gives an agent far more than saving a criterion needs.
+- Adding the area to the networks that exist: they have chosen their areas already.
+- Storing the step: a migration for what the keys and connections already say.
+
+### Consequences
+
+- `general` may become a mixed bag until somebody splits it.
+- No migration. Going back leaves the area in the networks created meanwhile, as an ordinary one; a welcome under
+  way goes on in the old order.
+- Who had connected an agent before the welcome started goes straight to the invitations.
