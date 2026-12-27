@@ -7,7 +7,7 @@ defmodule Tejente.Knowledge.CaseAttachmentsTest do
 
   import Tejente.Knowledge.Test.Fixture, only: [req: 0]
 
-  alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Detach, Get, Start}
+  alias Tejente.Knowledge.Cases.Application.{Attach, Cancel, Detach, Get, Start, Upgrade}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Entities.Application.{Create, DeclareType, Delete, Merge}
   alias Tejente.Knowledge.Follows.Domain.Events, as: FollowEvents
@@ -17,7 +17,7 @@ defmodule Tejente.Knowledge.CaseAttachmentsTest do
   alias Tejente.Knowledge.Test.Contracts.Helpers
   alias Tejente.Knowledge.Test.Fixture
   alias Tejente.Knowledge.Work.Application, as: Works
-  alias Tejente.Knowledge.Workflows.Application.Propose
+  alias Tejente.Knowledge.Workflows.Application.{Propose, Revise}
 
   # `secret` is read by the partners alone; `projects`, where the case is, by everybody
   defp world(delegations \\ []) do
@@ -67,6 +67,16 @@ defmodule Tejente.Knowledge.CaseAttachmentsTest do
 
     {:ok, %{results: [%{ok: true}]}} =
       Decide.run(w.d, "marta", %{request_id: req(), ids: [created.version_id], action: :approve})
+  end
+
+  defp next_version!(w, case_id) do
+    %{workflow_id: workflow} = w.d.cases.get(w.d.scope, case_id)
+
+    {:ok, revised} =
+      Revise.run(w.d, "marta", %{request_id: req(), id: workflow, description: "Second version."})
+
+    {:ok, %{results: [%{ok: true}]}} =
+      Decide.run(w.d, "marta", %{request_id: req(), ids: [revised.version_id], action: :approve})
   end
 
   defp start!(w, who \\ "marta") do
@@ -575,6 +585,24 @@ defmodule Tejente.Knowledge.CaseAttachmentsTest do
                {:detached, :work, work},
                {:attached, :work, work}
              ]
+    end
+
+    test "WF56 WF76 moving the case to another version keeps what hangs and its history" do
+      w = world()
+      %{case_id: id} = start!(w)
+      %{work: {work, _}, gap: {gap, _}} = things(w)
+      attach!(w, "pedro", id, :work, work)
+      attach!(w, "pedro", id, :gap, gap)
+      detach!(w, "pedro", id, :work, work)
+      before = moves(w, "pedro", id)
+      next_version!(w, id)
+
+      assert {:ok, %{status: :upgraded}} =
+               Upgrade.run(w.d, "marta", %{request_id: req(), id: id})
+
+      assert shown(w, "pedro", id) == [{:gap, gap}]
+      assert moves(w, "pedro", id) == before
+      assert %{attached: true} = attach!(w, "pedro", id, :work, work)
     end
 
     test "WF75 a case of an area the actor does not see is not found" do

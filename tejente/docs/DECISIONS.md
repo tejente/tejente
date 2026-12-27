@@ -4604,7 +4604,10 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 ### Consequences
 
 - No migration. A case history gains `detached`.
-- A deleted entity stays as an id that nobody is shown nor can take off, and counts towards the 100 of its case.
+- A deleted entity, or a document or pointer retired after it was hung, stays as an id that nobody is shown nor can
+  take off, and counts towards the 100 of its case.
+- What a reader does not see counts towards the 100 too, as before (WF19): who hangs things until the limit refuses
+  them learns how many they do not see, never their type, id or name.
 - **Earlier releases** hide attachments of the new types but do not filter a `detached` history entry: during a
   rolling deploy or after a rollback a reader could get the type and id, never the name, of something they do not
   see. Take nothing off a case until every node has this release.
