@@ -1,0 +1,133 @@
+---
+id: SPRINT-136
+title: "Open cases can move to the approved version of their workflow"
+slug: case-upgrade
+status: queue
+priority: 50
+created_at: 2026-12-27
+depends_on: []
+base_branch: dev
+target_branch: dev
+executor_model: sonnet
+auto_merge: true
+max_fix_rounds: 2
+estimated_size: M
+tags: [workflows, cases, mcp]
+---
+
+# SPRINT-136 — Open cases can move to the approved version of their workflow
+
+## Objetivo
+
+Who decides in an area moves one open case, or all of a workflow, to its approved version with `workflow case-upgrade`, keeping the phase, the work under way and the history. A case stopped because its responsible left no longer has to be cancelled.
+
+## Contexto
+
+Requested by Ricardo on 2026-12-27. Case `case_259b6696-6f8f-46b5-83b5-c015c308bb1f`, planning work
+`work_4bf96584-7fc9-4aa9-91b8-e0485debac38`. Code read at `dev` feff3fd.
+
+- A case keeps `version_id` and `version` from birth (WF18, ADR-081) and every rule of it is read through them (`Cases.Application.Support.phases/3`). ADR-087 and the help of the tool say that a case whose responsible left for good can only be cancelled. This sprint changes both.
+- **An approval could be skipped.** `Work.Application.Close` calls `closing.check!/5` before the transaction, and `Closing.advance/5` reads the case again inside it without asking about the approval again. It is safe today only because the version never changes. `check_block!/3` and `blocked/5` have the same shape.
+- **Works of phases that are gone.** `work get` calls `Closing.asks/2` for any phase work, closed ones too, and `record/5` reads the phase as well: with a version that lacks the phase, `Support.phase/4` gives nil and they fail. `Diagrams.CaseSheet` draws the visits under the phases of the version, so those of a missing phase would disappear.
+- The nearest use case is `Cases.Application.Resume` (who may, area lock, reading again under it, idempotency, handoff after the transaction).
+- Previous decisions to respect: ADR-071 (no leak), ADR-080, ADR-081, ADR-082, ADR-087, ADR-125.
+
+## Alcance
+
+### Dentro
+
+- **`workflow case-upgrade`** (`requestId`, and `id` of a case, or `workflowId` for all its open cases; optional `phase`, only with `id`; optional `dryRun`). The target is always the version that rules (`WorkflowVersion.live/1`).
+- **What it does to a case**, in one transaction under the lock of the area, on the case read again: changes `version_id` and `version`, writes `upgraded` in the history (`from`, `to`, and the phase before and after if it was renamed) and emits `CaseUpgraded`.
+- **The phase**: the current one (the stalled one, in a stalled case) must exist by name in the new version. If it does not, `phase` names its equivalent there; the current step, its open work and `stalled` take the new name. Giving `phase` when the name still exists is refused. Without an equivalent, the case is refused and stays as it was.
+- **The work under way** keeps its title, description, acceptance and expected time. If it is `open`, nobody has taken it and it is still with whoever the old version named, it goes to the responsible of the new version when that is another one, with its handoff after the transaction. A work taken, blocked or reassigned by hand is not touched. If the new responsible is not available, the case is refused (`responsible_unavailable`).
+- **A stuck case** is upgraded and stays stuck: `case-resume` then checks the new responsible.
+- **Several cases**: each in its own transaction. The answer says, by case, `upgraded`, `already_current` or `refused` with the reason. At most 100 in a call, oldest first, and how many are left.
+- **`dryRun`** answers the same without writing, sending or using up the `requestId`.
+- **Closing and blocking ask again under the lock** whether the phase needs approval, with the version the case has then; if it does and the key may not decide, nothing is written (`approval_required`).
+- **Reading tolerates phases that are gone**: `work get`, `case-get`, the cases panel and `case-diagram` show the steps of a phase the version no longer has, with its name; a closed work asks for nothing.
+- **Who is behind**: approving a version answers also how many open cases follow an earlier one and names `case-upgrade`; `case-get` and `case-search` add `behind: true`, and `status` how many are.
+- `CaseUpgraded` in the history, the panel (`upgraded`, in English and Spanish) and the MCP event `knowledge.workflow`, with its payload frozen in `test/fixtures/events/`.
+- Tool description, schema, `help` and `calls/1` of the no-leak battery. `docs/SPEC.md` (WF18 amended and the next free WF ids), its index, `docs/CONTEXT_MAP.md`, and the next free ADR, which amends ADR-081 and ADR-087.
+
+### Fuera
+
+- Upgrading by itself, going back to an earlier version, choosing one in between.
+- Moving a case to another phase, or rewriting its open work.
+- Mails and `pending` items about cases that are behind; `case.upgraded` in the subscriptions by e-mail.
+- New screens or buttons.
+- Hanging works, gaps and entities from a case (`work_b591d3be-3d18-4c69-bebc-6939bfb6bef0`).
+
+## Plan de implementación
+
+Tests first in each step.
+
+1. Closing and blocking ask for the approval again under the lock, and reading tolerates a missing phase. It changes nothing yet for who uses it.
+2. The pure rule: a case, the old version, the new one and the optional `phase` give the upgraded case, or why not.
+3. The use case for one case: lock, idempotency, the open work, event and handoff.
+4. Several cases and `dryRun`, with the same rule for the preview and the real run.
+5. `behind`, the answer of `decide`, the event, the tool, the panel and the docs.
+
+## Decisiones ya tomadas
+
+- Ricardo, 2026-12-27 (chat), accepting the recommendations: who decides in the area; the open work keeps its text and changes hands only if nobody took it; the new rules apply to closing it; the equivalent phase only when the old name is gone; refused when there is none; preview and cases one by one; whoever approves is told and lists mark it, with no mails or pending items; merge if CI passes.
+- Settled while planning, not asked:
+  - Same permissions as `case-resume`: `knowledge.workflow.read` and `knowledge.work.write`, plus deciding in the area. Being the starter of the case is not enough.
+  - A case already in the approved version is not an error.
+  - The cases of an archived workflow can be upgraded to its last approved version.
+  - The steps already done keep the name of their phase; a renamed phase counts its next visit from the step that was renamed.
+  - Who approves is told a number of cases of that area only, which they see.
+
+## Preguntas abiertas
+
+- (ninguna)
+
+## Criterios de aceptación
+
+- [ ] A case born in version 1 is upgraded to 2, and closing its work opens the next phase of version 2 — use case test.
+- [ ] A case stalled because its responsible left is upgraded to a version that names another person and `case-resume` opens the work for them — use case test.
+- [ ] An open, untaken work goes to the new responsible (person to person, person to role, role to person), with one handoff, also when the call is repeated — tests.
+- [ ] A work taken, blocked or reassigned by hand keeps its people, text and expected time — tests.
+- [ ] A renamed phase is refused without `phase` and upgraded with it, and its open work closes and advances; `phase` is refused when the current name still exists or the one given does not — tests.
+- [ ] A phase that is gone, or a responsible not available, refuses the case and writes nothing — tests that compare the stored case and work.
+- [ ] With several cases, one refused does not stop the others and the answer says why; more than 100 says how many are left — tests.
+- [ ] `dryRun` writes nothing, sends nothing and lets the same `requestId` be used after; its answer matches the one of the real run — test.
+- [ ] A close checked before the upgrade and saved after it cannot close without approval a phase that now needs it; the same for leaving it by its blocked exit — tests that interleave both, on Postgres.
+- [ ] Two upgrades at once, and an upgrade with a cancel, leave one history entry and a valid case — test on Postgres.
+- [ ] A done or cancelled case is refused, and is not in the group of a workflow — test.
+- [ ] `work get` of a closed work whose phase is gone answers; `case-get`, the panel and `case-diagram` show that step — tests.
+- [ ] Who does not decide in the area gets `forbidden` and who does not see it `not_found`, the same as for a missing one — tests and the no-leak battery.
+- [ ] Approving a version answers how many open cases are behind, `behind` appears in `case-get`, `case-search` and `status`, and it goes away after the upgrade — MCP tests.
+- [ ] `case-search` makes the same number of queries for 2 and for 20 cases of the same workflow to work out `behind` — test.
+- [ ] `CaseUpgraded` reaches the MCP event without names or texts, and its payload is frozen — test and `mix ddd.check_migrations`.
+
+## Verificación
+
+From `tejente/`:
+
+```bash
+scripts/verify.sh
+```
+
+- By hand: nothing before the merge.
+
+## Riesgos y límites
+
+- A work under way may carry a text of the earlier version and be closed with the rules of the new one: the answer of the upgrade says which cases have one.
+- What could break: closing and blocking a phase work, which every case goes through.
+- What must not be touched: the texts of the works, the stored versions and the cases nobody asked to upgrade.
+- Migrations: no. An earlier release reads an upgraded case and follows its new version, but has neither the second check of the approval nor the tolerance to phases that are gone: during a rolling deploy, no case should be upgraded until every node has this release.
+
+## Registro de ejecución
+
+> This section is filled by the orchestrator, not by the sprint author.
+
+- Start:
+- Branch:
+- Worktree:
+- Executor agent:
+- PR:
+- CI:
+- Review:
+- Merge (commit):
+- End:
+- Notes / blockers:
