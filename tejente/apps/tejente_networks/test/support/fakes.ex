@@ -475,6 +475,30 @@ defmodule Tejente.Networks.Test.InMemoryAiKeyRepository do
   end
 end
 
+defmodule Tejente.Networks.Test.InMemoryAiCreditRepository do
+  @moduledoc "In-memory `AiCreditRepository`."
+  @behaviour Tejente.Networks.Settings.Domain.AiCreditRepository
+
+  @impl true
+  def get(network_id), do: Map.get(all(), network_id)
+
+  @impl true
+  def list, do: all() |> Map.values() |> Enum.sort_by(& &1.network_id)
+
+  @impl true
+  def save(credit), do: put(Map.put(all(), credit.network_id, credit))
+
+  @impl true
+  def delete(network_id), do: put(Map.delete(all(), network_id))
+
+  defp all, do: Process.get(__MODULE__, %{})
+
+  defp put(credits) do
+    Process.put(__MODULE__, credits)
+    :ok
+  end
+end
+
 defmodule Tejente.Networks.Test.FakeMailCipher do
   @moduledoc "Reversible stand-in: keeps the tie to the network and can be told the key changed."
   @behaviour Tejente.Networks.Settings.Domain.MailSecretCipher
@@ -688,6 +712,7 @@ defmodule Tejente.Networks.Test.Deps do
       mail_settings: Tejente.Networks.Test.InMemoryMailSettingsRepository,
       mail_cipher: Tejente.Networks.Test.FakeMailCipher,
       ai_keys: Tejente.Networks.Test.InMemoryAiKeyRepository,
+      ai_credits: Tejente.Networks.Test.InMemoryAiCreditRepository,
       ai_key_cipher: Tejente.Networks.Test.FakeMailCipher,
       event_bus: Tejente.EventBus.InMemory,
       transaction: Tejente.Shared.InMemoryTransaction

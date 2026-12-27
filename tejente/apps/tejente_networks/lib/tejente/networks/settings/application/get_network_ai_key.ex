@@ -1,18 +1,22 @@
 defmodule Tejente.Networks.Settings.Application.GetNetworkAiKey do
   @moduledoc """
   AIK1: what an administrator of a network sees of its OpenRouter key: its last four characters, when it was saved
-  and since when and why it fails. `input`: `actor`, `network`. `{:ok, %{required?:, key:}}`: `key` is `nil` when
-  the network has none of its own, and `required?` says whether the instance demands one (AIK6). One that cannot be
+  and since when and why it fails. `input`: `actor`, `network`. `{:ok, %{required?:, credit?:, key:}}`: `key` is
+  `nil` when the network has none of its own, `required?` says whether the instance does not pay it for want of one
+  (AIK6) and `credit?` whether it has an AI credit, which pays while it has no key (AIK7). One that cannot be
   read is told as the failure `"unreadable"`.
   """
+  alias Tejente.Networks.Networks.Domain.Network
   alias Tejente.Networks.Settings.Application.NetworkAiKeyAccess
 
-  @spec run(map(), map()) :: {:ok, %{required?: boolean(), key: map() | nil}} | {:error, term()}
+  @spec run(map(), map()) ::
+          {:ok, %{required?: boolean(), credit?: boolean(), key: map() | nil}} | {:error, term()}
   def run(input, deps \\ deps()) do
     with {:ok, network, _caller} <- NetworkAiKeyAccess.admin(input, deps) do
       {:ok,
        %{
-         required?: network.own_ai_key_required,
+         required?: Network.own_ai_key_required?(network),
+         credit?: deps.ai_credits.get(network.id.value) != nil,
          key: view(deps.ai_keys.get(network.id.value), deps)
        }}
     end

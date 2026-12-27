@@ -243,17 +243,17 @@ defmodule Tejente.Networks.NetworkAiKeyTest do
   test "AIK6 the instance demands it: until there is one the network has no key to use, not even the instance's" do
     deps = world()
     refute required?(deps)
-    assert listed(deps) == %{required: false, set: false}
+    assert listed(deps) == %{required: false, set: false, credit: false}
 
     assert :ok = demand(deps, true)
     assert required?(deps)
     assert {:ok, :required} = load(deps)
     assert {:ok, :none} = load(deps, "taller")
-    assert listed(deps) == %{required: true, set: false}
+    assert listed(deps) == %{required: true, set: false, credit: false}
 
     assert :ok = save(deps)
     assert {:ok, {:ready, _}} = load(deps)
-    assert listed(deps) == %{required: true, set: true}
+    assert listed(deps) == %{required: true, set: true, credit: false}
 
     # removing it leaves the network to be finished again
     assert :ok = RemoveNetworkAiKey.run(input(%{}), deps)

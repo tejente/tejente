@@ -53,6 +53,7 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
         Tejente.Networks.Settings.Infrastructure.Persistence.EctoMailSettingsRepository,
       expiries: Tejente.Networks.Networks.Infrastructure.Persistence.EctoExpiryRepository,
       ai_keys: Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiKeyRepository,
+      ai_credits: Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiCreditRepository,
       admin_log: Tejente.Networks.AdminLog.Infrastructure.Persistence.EctoAdminLog,
       roles: Tejente.Networks.Roles.Infrastructure.Persistence.EctoRoleRepository,
       event_bus: Tejente.Networks.Shared.Infrastructure.Outbox,
@@ -398,12 +399,20 @@ defmodule Tejente.Networks.Postgres.RepositoriesTest do
     assert deps.memberships.actor_reserved?("acme", "nuria")
     refute deps.memberships.actor_reserved?("acme", "ana")
 
+    :ok =
+      deps.ai_credits.save(%Tejente.Networks.Settings.Domain.AiCredit{
+        network_id: "acme",
+        credit_usd: Decimal.new("1.00"),
+        granted_at: DateTime.utc_now()
+      })
+
     {:ok, _} =
       DeleteNetwork.run(
         %{actor: Actor.user("admin-1", ~w(networks.network.delete)), id: "acme"},
         deps
       )
 
+    assert deps.ai_credits.get("acme") == nil
     assert deps.invitations.list("acme") == []
     refute deps.memberships.actor_reserved?("acme", "nuria")
   end
