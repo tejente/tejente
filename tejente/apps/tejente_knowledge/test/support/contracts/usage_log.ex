@@ -47,20 +47,27 @@ defmodule Tejente.Knowledge.Test.Contracts.UsageLogContract do
         test "CT6 OG3 gives, for each claim that answered, up to two of who got it answered" do
           a = adapters()
           s = a.d.scope
-          near = &%{id: &1, score: &2}
 
           for entry <- [
                 usage(actor: "ana", answered: true, result_ids: ~w(c1 c2), answered_by: ~w(c1)),
                 usage(actor: "ana", answered: true, result_ids: ~w(c1), answered_by: ~w(c1)),
                 usage(actor: "luis", answered: true, result_ids: ~w(c1), answered_by: ~w(c1)),
                 usage(actor: "rosa", answered: true, result_ids: ~w(c1), answered_by: ~w(c1)),
-                # recorded before `answered_by`: the closest claims of its results, near enough
                 usage(
                   actor: "marta",
                   at: day(12),
                   answered: true,
                   result_ids: ~w(c3 c4),
-                  candidates: [near.("c3", 0.9), near.("c4", 0.2), near.("c5", 0.9)]
+                  answered_by: ~w(c3)
+                ),
+                # says nothing of what answered it: none of its claims counts, however near
+                usage(
+                  actor: "noa",
+                  at: day(12),
+                  answered: true,
+                  result_ids: ~w(c8 c9),
+                  top_score: 0.9,
+                  candidates: [%{id: "c8", score: 0.9}, %{id: "c9", score: 0.9}]
                 ),
                 usage(actor: "eva", answered: false, result_ids: ~w(c6), answered_by: ~w(c6)),
                 usage(
@@ -74,12 +81,12 @@ defmodule Tejente.Knowledge.Test.Contracts.UsageLogContract do
               do: :ok = a.d.usage.record(s, entry)
 
           assert %{"c1" => [_, _] = two, "c3" => ["marta"]} =
-                   found = Map.new(a.d.usage.answerers(s, nil, 0.5))
+                   found = Map.new(a.d.usage.answerers(s, nil))
 
           assert Enum.all?(two, &(&1 in ~w(ana luis rosa)))
           assert Map.keys(found) |> Enum.sort() == ~w(c1 c3)
-          assert Map.keys(Map.new(a.d.usage.answerers(s, day(11), 0.5))) == ~w(c3)
-          assert a.d.usage.answerers(other_scope(a), nil, 0.5) == []
+          assert Map.keys(Map.new(a.d.usage.answerers(s, day(11)))) == ~w(c3)
+          assert a.d.usage.answerers(other_scope(a), nil) == []
         end
 
         test "CT6 keeps the usage of each network apart" do

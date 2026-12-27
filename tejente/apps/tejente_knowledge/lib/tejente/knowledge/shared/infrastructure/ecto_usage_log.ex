@@ -47,24 +47,20 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoUsageLog do
     |> Map.new(fn [claim, n] -> {claim, n} end)
   end
 
-  # A range of `usage_log_at`, and one row for each claim that answered in it.
+  # A range of `usage_log_at`, and one row for each claim that answered in it. An entry without `answered_by`
+  # gives no row.
   @impl true
-  def answerers(scope, since, threshold) do
+  def answerers(scope, since) do
     """
     SELECT claim, (array_agg(DISTINCT data -> '$am' ->> 'actor'))[1:2]
-    FROM knowledge.usage_log, jsonb_array_elements_text(COALESCE(
-      data -> '$am' -> 'answered_by',
-      (SELECT jsonb_agg(near -> '$am' -> 'id')
-         FROM jsonb_array_elements(data -> '$am' -> 'candidates') AS near
-        WHERE (near -> '$am' ->> 'score')::float8 >= $3
-          AND near -> '$am' ->> 'id' = ANY(result_ids)),
-      '[]'::jsonb)) AS claim
+    FROM knowledge.usage_log,
+      jsonb_array_elements_text(COALESCE(data -> '$am' -> 'answered_by', '[]'::jsonb)) AS claim
     WHERE network_id = $1 AND at >= COALESCE($2::timestamptz, '-infinity')
       AND data -> '$am' ->> 'answered' = 'true'
       AND (data -> '$am' -> 'kind' ->> '$a') IS DISTINCT FROM 'audit'
     GROUP BY claim
     """
-    |> Sql.rows([Sql.network(scope), since, threshold])
+    |> Sql.rows([Sql.network(scope), since])
     |> Enum.map(fn [claim, people] -> {claim, people} end)
   end
 

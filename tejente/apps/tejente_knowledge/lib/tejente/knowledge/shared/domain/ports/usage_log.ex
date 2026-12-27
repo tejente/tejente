@@ -37,10 +37,11 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.UsageLog do
 
   @doc """
   For each claim that answered a question since `since` (nil: ever), up to two of who got it answered: enough to
-  tell whether one person or more did (ADR-130). Audit entries do not count. An entry says what answered it in
-  `answered_by`; one recorded before that, by the candidates of its results at `threshold` or above.
+  tell whether one person or more did (ADR-130). Audit entries do not count. Only what an entry says answered it,
+  in `answered_by`, counts: one recorded without it counts for nothing, since its other fields cannot tell which
+  claim did without looking at claims the caller may not read.
   """
-  @callback answerers(Scope.t(), since :: DateTime.t() | nil, threshold :: float()) :: [
+  @callback answerers(Scope.t(), since :: DateTime.t() | nil) :: [
               {String.t(), [String.t()]}
             ]
 end

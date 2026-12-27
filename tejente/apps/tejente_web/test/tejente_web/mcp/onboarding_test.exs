@@ -373,6 +373,30 @@ defmodule TejenteWeb.Mcp.OnboardingTest do
     assert log =~ "left out the onboarding"
   end
 
+  test "OG8 a refusal of this part is logged too, and whoami answers without it", %{
+    boss: boss,
+    call: call
+  } do
+    before = Application.get_env(:tejente_web, TejenteWeb.Composition)
+
+    Application.put_env(
+      :tejente_web,
+      TejenteWeb.Composition,
+      Keyword.put(before || [], :onboarding, __MODULE__.RefusingStore)
+    )
+
+    on_exit(fn -> Application.put_env(:tejente_web, TejenteWeb.Composition, before || []) end)
+
+    log = capture_log(fn -> refute Map.has_key?(whoami(call, boss.token), "onboarding") end)
+
+    assert log =~ "left out the onboarding: forbidden"
+  end
+
+  defmodule RefusingStore do
+    def get(_scope, _actor),
+      do: raise(Tejente.Knowledge.Shared.Domain.DomainError.new(:forbidden, "no"))
+  end
+
   defmodule BrokenStore do
     def get(_scope, _actor), do: raise("the store is gone")
   end

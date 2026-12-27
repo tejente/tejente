@@ -104,7 +104,12 @@ defmodule TejenteWeb.Mcp.Tools do
          {:ok, %{} = found} <- DiscoverOnboarding.run(a.deps, a.member.id, onboarding_dates(a)) do
       Map.put(who, :onboarding, found)
     else
-      _ -> who
+      # a deleted network is the one refusal to expect
+      {:error, %DomainError{code: code}} when code != :not_found ->
+        onboarding_failed(who, a.network, Atom.to_string(code))
+
+      _ ->
+        who
     end
   rescue
     error -> onboarding_failed(who, a.network, Exception.message(error))

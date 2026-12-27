@@ -8,7 +8,7 @@ defmodule Tejente.Knowledge.OnboardingTest do
   alias Tejente.Knowledge.Search.Application.Search
   alias Tejente.Knowledge.Shared.Domain.Area
   alias Tejente.Knowledge.Test.Fixture
-  alias Tejente.Knowledge.Test.InMemory.Env
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
   @now ~U[2027-03-31 12:00:00Z]
 
@@ -147,6 +147,11 @@ defmodule Tejente.Knowledge.OnboardingTest do
     id = publish(w, "projects", @open)
     {:ok, _} = History.run(w.d, "eva", %{id: id, include_queries: true})
 
+    # even one that says what answered it
+    Env.update_net(w.d.scope, fn net ->
+      %{net | usage: Enum.map(net.usage, &Map.put(&1, :answered_by, [id]))}
+    end)
+
     assert [%{kind: :audit, answered: true, result_ids: [^id]}] = w.d.usage.list(w.d.scope, %{})
     assert %{next: :first_answer} = boss(w)
   end
@@ -174,17 +179,36 @@ defmodule Tejente.Knowledge.OnboardingTest do
     assert %{next: :first_answer} = guide(w, "boss")
   end
 
-  test "OG3 what was recorded before a search said what answered it goes by its closest claims" do
+  test "OG3 OG7 an answered search that does not say what answered it counts for nothing" do
     w = world()
-    id = publish(w, "projects", @open)
-    ask(w, "pedro", @open)
 
+    disputed =
+      publish(
+        w,
+        "projects",
+        "Partners distribute yearly bonuses among the porch crew in January."
+      )
+
+    publish(w, "money", @hidden)
+
+    Env.update_db(w.d.scope, fn db ->
+      claim = OMap.get(db.claims, disputed)
+      %{db | claims: OMap.put(db.claims, disputed, %{claim | state: :disputed})}
+    end)
+
+    assert %{answered: true} = ask(w, "marta", @hidden)
+
+    # as recorded before a search said what answered it: the hidden claim did, the readable one is as near
     Env.update_net(w.d.scope, fn net ->
       %{net | usage: Enum.map(net.usage, &Map.delete(&1, :answered_by))}
     end)
 
-    assert [%{candidates: [%{id: ^id} | _]}] = w.d.usage.list(w.d.scope, %{})
-    assert %{next: :second_person} = guide(w, "boss")
+    assert [%{answered: true, candidates: near}] = w.d.usage.list(w.d.scope, %{})
+    assert %{score: score} = Enum.find(near, &(&1.id == disputed))
+    assert score >= w.d.config.answer_threshold
+
+    assert %{next: :first_answer} = guide(w, "boss")
+    assert %{next: :first_answer} = guide(w, "marta")
   end
 
   test "OG4 at 30 days the administrator is offered and past them is not" do

@@ -7,7 +7,7 @@ defmodule Tejente.Knowledge.Onboarding.Application.Progress do
 
   @doc "Where the network is for `actor`; `since` narrows the log read to what can matter (nil: all of it)."
   def stage(%Deps{} = d, actor, since) do
-    answered = d.usage.answerers(d.scope, since, d.config.answer_threshold)
+    answered = d.usage.answerers(d.scope, since)
 
     readable =
       d.claims.get_many(d.scope, Enum.map(answered, &elem(&1, 0)))

@@ -4496,8 +4496,11 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **Two results and no phases:** an answered search, and one of a second person. They are read from the log of
   searches at each call; audit entries do not count.
 - **Only what the caller reads counts (ADR-071).** A search records which claims answered it (`answered_by`); one
-  recorded before goes by the closest claims of its results at the answer threshold. An answer given by a claim of
-  a hidden area moves nothing.
+  recorded without it counts for nothing: its results and candidates cannot tell which claim answered without
+  letting a claim the caller cannot read decide whether a readable one counts. An answer given by a claim of a
+  hidden area moves nothing.
+- **An exception to ADR-071 "What others asked":** progress does look at which claims answered other members'
+  searches, only through claims the caller can read now.
 - **Only the person's answer is stored**, per person: `knowledge.onboarding_choices`, when they first read the guide
   and first declined it. A no is final; asking for the guide does not undo it.
 - **Outside the windows the log is not read.** Inside, one query over the range of `usage_log_at` since the network
@@ -4518,4 +4521,6 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - Who ignores the offer without saying no may be offered it again in another session: `whoami` cannot know that it
   was offered.
 - The choice is kept by actor id, so it stays if a member is removed and added again with the same one.
+- Searches answered before this release do not count: a network already in use may be offered the first answer
+  once more, inside its 30 days, and `guide` starts from what is searched after the release.
 - Migration: one new table, expand only; an earlier release does not read it, nor `answered_by`.
