@@ -263,6 +263,9 @@ defmodule TejenteWeb.AdminNetworksLive do
   defp describe({:not_found, _, id}), do: gettext("“%{id}” was not found.", id: id)
   defp describe({:network_deleted, id}), do: gettext("“%{id}” has been deleted.", id: id)
   defp describe({:forbidden, _}), do: gettext("you are not allowed.")
+
+  defp describe({:open_network, id}),
+    do: gettext("“%{id}” was created by registration: whether it needs its own key is fixed.", id: id)
   defp describe(_), do: gettext("check the data and try again.")
 
   @impl true
@@ -364,7 +367,7 @@ defmodule TejenteWeb.AdminNetworksLive do
                     {gettext("Resume")}
                   </button>
                   <button
-                    :if={!n.ai_key.required}
+                    :if={n.origin != :open and !n.ai_key.required}
                     id={"require-key-#{n.id}"}
                     class="cj-btn cj-btn-quiet"
                     phx-click="require_key"
@@ -382,7 +385,7 @@ defmodule TejenteWeb.AdminNetworksLive do
                     {gettext("Require its own AI key")}
                   </button>
                   <button
-                    :if={n.ai_key.required}
+                    :if={n.origin != :open and n.ai_key.required}
                     id={"free-key-#{n.id}"}
                     class="cj-btn cj-btn-quiet"
                     phx-click="free_key"
@@ -567,6 +570,12 @@ defmodule TejenteWeb.AdminNetworksLive do
   end
 
   attr :state, :map, required: true
+
+  defp ai_key(%{state: %{set: false, credit: true}} = assigns) do
+    ~H"""
+    <span>{gettext("AI paid with a credit of the instance")}</span>
+    """
+  end
 
   defp ai_key(%{state: %{required: true, set: false}} = assigns) do
     ~H"""

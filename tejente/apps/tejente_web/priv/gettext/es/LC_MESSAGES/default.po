@@ -12435,3 +12435,18 @@ msgstr "Cómo hacerlo"
 #, elixir-autogen, elixir-format
 msgid "The sudo tejente commands only exist with the install script. If you installed Tejente another way, change the variable in your .env file or in your panel and deploy again."
 msgstr "Las órdenes sudo tejente solo existen con el script de instalación. Si instalaste Tejente de otra forma, cambia la variable en tu archivo .env o en tu panel y vuelve a desplegar."
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid with a credit of the instance"
+msgstr "La IA se paga con un crédito de la instancia"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "its AI is paid with a credit of the instance"
+msgstr "su IA se paga con un crédito de la instancia"
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "“%{id}” was created by registration: whether it needs its own key is fixed."
+msgstr "«%{id}» se creó por registro: que necesite su propia clave no se puede cambiar."

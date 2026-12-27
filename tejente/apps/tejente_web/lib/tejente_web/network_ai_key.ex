@@ -19,7 +19,7 @@ defmodule TejenteWeb.NetworkAiKey do
 
   @doc "Which key pays the AI of `network`."
   @spec load(String.t()) ::
-          :none | :required | {:ready, map()} | {:unreadable, DateTime.t()}
+          :none | :required | {:credit, map()} | {:ready, map()} | {:unreadable, DateTime.t()}
   def load(network) do
     {:ok, answer} = LoadNetworkAiKey.run(%{actor: Actor.system(), network: network})
     answer
@@ -53,13 +53,13 @@ defmodule TejenteWeb.NetworkAiKey do
 
   @doc """
   What the administrators of a network are told on every screen, from the assigns of `NetScope`: `:missing` while
-  the instance demands a key and there is none, `:failing` while the one there is does not work; `nil` otherwise and
+  the instance demands a key and there is none, nor a credit that pays meanwhile, `:failing` while the one there is does not work; `nil` otherwise and
   for the rest of the members.
   """
   @spec alert(map()) :: :missing | :failing | nil
   def alert(%{admin: true, current_actor: actor, network: network}) do
     case GetNetworkAiKey.run(%{actor: actor, network: network}) do
-      {:ok, %{required?: true, key: nil}} -> :missing
+      {:ok, %{required?: true, credit?: false, key: nil}} -> :missing
       {:ok, %{key: %{failure: failure}}} when is_binary(failure) -> :failing
       _ -> nil
     end

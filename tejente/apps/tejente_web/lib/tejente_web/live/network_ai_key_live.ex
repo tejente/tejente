@@ -26,6 +26,7 @@ defmodule TejenteWeb.NetworkAiKeyLive do
        page_title: gettext("AI"),
        key: nil,
        required?: false,
+       credit?: false,
        testing: false,
        info: nil,
        error: nil,
@@ -37,8 +38,8 @@ defmodule TejenteWeb.NetworkAiKeyLive do
   # no longer theirs to administer, or the network gone: away, as the other pages of the administrators
   defp load(socket) do
     case GetNetworkAiKey.run(base(socket)) do
-      {:ok, %{key: key, required?: required?}} ->
-        assign(socket, key: key, required?: required?)
+      {:ok, %{key: key, required?: required?, credit?: credit?}} ->
+        assign(socket, key: key, required?: required?, credit?: credit?)
 
       {:error, _} ->
         socket
@@ -140,21 +141,23 @@ defmodule TejenteWeb.NetworkAiKeyLive do
   defp stored_text("no_credit"), do: NetworkAiKey.reason(:key, :no_credit)
   defp stored_text(_refused), do: NetworkAiKey.reason(:key, :refused)
 
-  defp state(%{failure: nil}, _required?), do: :own
-  defp state(%{}, _required?), do: :failing
-  defp state(nil, true), do: :missing
-  defp state(nil, false), do: :instance
+  defp state(%{failure: nil}, _required?, _credit?), do: :own
+  defp state(%{}, _required?, _credit?), do: :failing
+  defp state(nil, _required?, true), do: :credit
+  defp state(nil, true, false), do: :missing
+  defp state(nil, false, false), do: :instance
 
   defp state_text(:own), do: gettext("the network pays its AI with its own key")
   defp state_text(:failing), do: gettext("the key of the network does not work")
   defp state_text(:missing), do: gettext("setup pending: the key of the network is missing")
   defp state_text(:instance), do: gettext("the instance pays the AI of this network")
+  defp state_text(:credit), do: gettext("its AI is paid with a credit of the instance")
 
   # ------------------------------------------------------------------ render
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, state: state(assigns.key, assigns.required?))
+    assigns = assign(assigns, state: state(assigns.key, assigns.required?, assigns.credit?))
 
     ~H"""
     <Layouts.net flash={@flash} active={:admin} {net_assigns(assigns)}>
@@ -176,9 +179,9 @@ defmodule TejenteWeb.NetworkAiKeyLive do
           <p id="ai-state">
             <span class={[
               "cj-mark px-2 py-0.5 text-xs",
-              if(@state in [:own, :instance], do: "cj-ok", else: "cj-warn")
+              if(@state in [:own, :instance, :credit], do: "cj-ok", else: "cj-warn")
             ]}>
-              {if @state in [:own, :instance], do: "✓", else: "!"} {state_text(@state)}
+              {if @state in [:own, :instance, :credit], do: "✓", else: "!"} {state_text(@state)}
             </span>
           </p>
           <p :if={@key} id="ai-key" class="cj-small">
@@ -187,7 +190,7 @@ defmodule TejenteWeb.NetworkAiKeyLive do
               date: Format.date(@key.saved_at)
             )}
           </p>
-          <p :if={@required?} id="ai-required" class="cj-small">
+          <p :if={@required? and @state != :credit} id="ai-required" class="cj-small">
             {gettext(
               "The administrator of the instance asks this network to have its own key: without it, its AI does not work."
             )}
