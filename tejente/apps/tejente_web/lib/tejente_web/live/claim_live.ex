@@ -15,8 +15,7 @@ defmodule TejenteWeb.ClaimLive do
   alias Tejente.Knowledge.History.Application.{History, Trace}
   alias Tejente.Knowledge.Search.Application.{ClaimUsage, GetClaim}
   alias Tejente.Knowledge.Subscriptions.Application.{ListSubscriptions, Subscribe}
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Citations, ClaimHistory, ClaimReason, Format, Net}
+  alias TejenteWeb.{Cajetin, Citations, ClaimHistory, ClaimReason, Directory, Format, Net}
 
   # How many of each side show before «N más».
   @shown 5
@@ -50,7 +49,7 @@ defmodule TejenteWeb.ClaimLive do
          {:ok, trace} <-
            Net.run(socket, :claim_read, &Trace.run/3, %{id: id, direction: :both, depth: 1}),
          {:ok, usage} <- Net.run(socket, :claim_read, &ClaimUsage.run/3, %{id: id}) do
-      names = names(socket)
+      names = Directory.names(socket.assigns.current_actor, socket.assigns.network)
 
       {:ok,
        assign(socket,
@@ -91,15 +90,6 @@ defmodule TejenteWeb.ClaimLive do
 
       _ ->
         nil
-    end
-  end
-
-  defp names(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} -> Map.new(members, &{&1.actor_id, &1.name})
-      _ -> %{}
     end
   end
 

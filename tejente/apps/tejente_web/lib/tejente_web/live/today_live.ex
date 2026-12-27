@@ -7,12 +7,17 @@ defmodule TejenteWeb.TodayLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Knowledge.Pending.Application.Today
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Format, TodayAgents}
+  alias TejenteWeb.{Cajetin, Directory, Format, TodayAgents}
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, socket |> assign(page_title: gettext("Today"), names: names(socket)) |> load()}
+    {:ok,
+     socket
+     |> assign(
+       page_title: gettext("Today"),
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network)
+     )
+     |> load()}
   end
 
   @impl true
@@ -29,15 +34,6 @@ defmodule TejenteWeb.TodayLive do
       end
 
     assign(socket, today: today, agents: Enum.map(agents, & &1.key))
-  end
-
-  defp names(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} -> Map.new(members, &{&1.actor_id, &1.name})
-      _ -> %{}
-    end
   end
 
   @impl true

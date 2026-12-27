@@ -16,15 +16,18 @@ defmodule TejenteWeb.SkillsLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Knowledge.Skills.Application.Panel
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Format, Net}
+  alias TejenteWeb.{Cajetin, Directory, Format, Net}
 
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: gettext("Skills"), error: nil, panel: empty_panel(), names: %{})
-     |> people()
+     |> assign(
+       page_title: gettext("Skills"),
+       error: nil,
+       panel: empty_panel(),
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network)
+     )
      |> load()}
   end
 
@@ -43,18 +46,6 @@ defmodule TejenteWeb.SkillsLive do
   end
 
   # Names of the people of the network, to show a person instead of an id.
-  defp people(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} ->
-        assign(socket, names: Map.new(members, &{&1.actor_id, &1.name}))
-
-      _ ->
-        socket
-    end
-  end
-
   defp who(names, id), do: Map.get(names, id, id)
 
   defp agents_text(agents, names),

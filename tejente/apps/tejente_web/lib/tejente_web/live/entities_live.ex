@@ -27,8 +27,7 @@ defmodule TejenteWeb.EntitiesLive do
     Update
   }
 
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Format, Net}
+  alias TejenteWeb.{Cajetin, Directory, Format, Net}
 
   @kinds ~w(generic system person document)a
   @person_kinds ~w(external member)a
@@ -66,12 +65,11 @@ defmodule TejenteWeb.EntitiesLive do
        errors: %{},
        deleting: false,
        type_form: %{"area" => "", "name" => "", "kind" => "generic", "description" => ""},
-       names: %{},
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
        can_write: Net.can?(socket, :entity_write),
        # a session has no key to cap it: whoever administers the network declares a system trusted (EN7)
        trust?: socket.assigns.admin
-     )
-     |> people()}
+     )}
   end
 
   @impl true
@@ -175,18 +173,6 @@ defmodule TejenteWeb.EntitiesLive do
 
       {:error, error} ->
         assign(socket, error: Net.message(error))
-    end
-  end
-
-  defp people(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} ->
-        assign(socket, names: Map.new(members, &{&1.actor_id, &1.name}))
-
-      _ ->
-        socket
     end
   end
 

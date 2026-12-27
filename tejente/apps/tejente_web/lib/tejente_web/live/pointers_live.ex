@@ -15,8 +15,7 @@ defmodule TejenteWeb.PointersLive do
 
   alias Tejente.Knowledge.Pointers.Application.{Get, Retire, Search, Verify}
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Format, Net}
+  alias TejenteWeb.{Cajetin, Directory, Format, Net}
 
   @statuses ~w(ok broken stale pending)
 
@@ -34,11 +33,10 @@ defmodule TejenteWeb.PointersLive do
        pointer: nil,
        panel: nil,
        areas: [],
-       names: %{},
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
        can_write: Net.can?(socket, :pointer_write)
      )
-     |> load_areas()
-     |> people()}
+     |> load_areas()}
   end
 
   @impl true
@@ -120,18 +118,6 @@ defmodule TejenteWeb.PointersLive do
 
   defp flatten(areas),
     do: Enum.flat_map(areas, &[&1.id | flatten(Map.get(&1, :children) || [])])
-
-  defp people(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} ->
-        assign(socket, names: Map.new(members, &{&1.actor_id, &1.name}))
-
-      _ ->
-        socket
-    end
-  end
 
   defp who(_names, "system:" <> _), do: gettext("the network")
   defp who(names, id), do: Map.get(names, id, id)

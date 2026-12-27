@@ -10,8 +10,7 @@ defmodule TejenteWeb.WorkLive do
   alias Tejente.Knowledge.Handoffs.Application.Inbox
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
   alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Format, Net, WorkView}
+  alias TejenteWeb.{Cajetin, Directory, Format, Net, WorkView}
 
   @filters ~w(q area estado quien prio vista)
   @page 20
@@ -37,14 +36,13 @@ defmodule TejenteWeb.WorkLive do
        created: nil,
        form: blank_form(),
        errors: %{},
-       names: %{},
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
        open: nil,
        now: DateTime.utc_now(),
        areas: areas(socket),
        filters: %{},
        can_write: writable?(socket)
-     )
-     |> people()}
+     )}
   end
 
   @impl true
@@ -77,18 +75,6 @@ defmodule TejenteWeb.WorkLive do
   defp reload(socket), do: load_list(socket)
 
   # Who can be assigned: the members of the network, by name.
-  defp people(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} ->
-        assign(socket, names: members |> Map.new(&{&1.actor_id, &1.name}))
-
-      _ ->
-        socket
-    end
-  end
-
   # ---------------------------------------------------------------- list and board
 
   defp load_list(socket) do

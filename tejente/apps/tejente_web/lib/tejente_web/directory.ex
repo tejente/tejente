@@ -123,6 +123,15 @@ defmodule TejenteWeb.Directory do
          do: {:ok, members}
   end
 
+  @doc "`%{actor_id => name}` of the members, for a screen; empty when the actor cannot read them."
+  @spec names(Actor.t() | nil, String.t()) :: %{String.t() => String.t()}
+  def names(actor, network) do
+    case members(actor, network) do
+      {:ok, members} -> Map.new(members, &{&1.actor_id, &1.name})
+      _ -> %{}
+    end
+  end
+
   @doc "`%{user_id => email}` of these members."
   @spec emails([map()]) :: %{String.t() => String.t()}
   def emails(members) do
