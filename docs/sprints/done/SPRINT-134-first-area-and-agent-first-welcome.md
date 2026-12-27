@@ -2,7 +2,7 @@
 id: SPRINT-134
 title: "Onboarding 1/2: a new network is born with an area and the welcome connects the agent first"
 slug: first-area-and-agent-first-welcome
-status: running
+status: done
 priority: 57
 created_at: 2026-12-27
 depends_on: [SPRINT-132]
@@ -135,3 +135,4 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-27T21:34:03+01:00
 - Branch: feat/onboarding-and-cases
+- End: 2026-12-27T21:56:08+01:00
