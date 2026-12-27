@@ -1,8 +1,8 @@
 ---
 id: SPRINT-137
-title: "Works, gaps and entities hang from a case, and what hangs is seen"
+title: Works, gaps and entities hang from a case, and what hangs is seen
 slug: case-attachments
-status: queue
+status: running
 priority: 49
 created_at: 2026-12-27
 depends_on: [SPRINT-136]
@@ -119,3 +119,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-27T23:12:15+01:00
+- Branch: feat/onboarding-and-cases
