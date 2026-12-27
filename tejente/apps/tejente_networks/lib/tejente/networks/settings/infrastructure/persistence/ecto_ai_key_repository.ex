@@ -20,6 +20,17 @@ defmodule Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiKeyReposito
   def networks, do: Repo.all(from(k in AiKeySchema, select: k.network_id, order_by: k.network_id))
 
   @impl true
+  def failing do
+    Repo.all(
+      from(k in AiKeySchema,
+        where: not is_nil(k.failure),
+        select: k.network_id,
+        order_by: k.network_id
+      )
+    )
+  end
+
+  @impl true
   def save(%AiKey{} = key) do
     Repo.insert!(struct!(AiKeySchema, Map.take(key, @fields)),
       on_conflict: {:replace_all_except, [:network_id]},

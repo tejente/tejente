@@ -394,6 +394,42 @@ defmodule TejenteWeb.AiCreditScreensTest do
       assert has_element?(view, "#credit-#{spent}", "Agotado")
     end
 
+    test "AIK4 OR21 a key of its own that fails is told as failing, never as paying", %{
+      instance: instance,
+      admin: admin,
+      network: with_credit
+    } do
+      [without, works] = for _ <- 1..2, do: McpHelpers.create_network(McpHelpers.unique("otra"))
+      grant(with_credit)
+
+      for id <- [without, works], do: McpHelpers.add_member(id, admin, "ana", [], true)
+      for id <- [with_credit, without, works], do: own_key(id, admin, @key)
+
+      Tejente.Networks.Shared.Infrastructure.Repo.query!(
+        "UPDATE networks.ai_keys SET failure = 'no_credit', failed_at = now() WHERE network_id = ANY($1)",
+        [[with_credit, without]]
+      )
+
+      {view, html} = networks(instance)
+
+      for id <- [with_credit, without] do
+        assert has_element?(
+                 view,
+                 "#ai-key-#{id} .cj-warn",
+                 "Su propia clave de OpenRouter no funciona"
+               )
+
+        refute has_element?(view, "#ai-key-#{id}", "se paga con su propia clave")
+      end
+
+      assert has_element?(view, "#credit-#{with_credit}", "Sin usar")
+      refute has_element?(view, "#credit-#{with_credit}", "paga con su propia clave")
+      refute has_element?(view, "#credit-#{with_credit} .cj-ok")
+      assert has_element?(view, "#ai-key-#{works}", "se paga con su propia clave")
+      refute has_element?(view, "#ai-key-#{works} .cj-warn")
+      refute html =~ "wxyz"
+    end
+
     test "OR21 the page makes the same queries with 2 networks with credit as with 20", %{
       instance: instance,
       network: network

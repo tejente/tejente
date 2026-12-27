@@ -12510,16 +12510,6 @@ msgstr ""
 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
-msgid "The credit of each network is an amount of more than 0 and at most 1,000, with a point and two decimals at most."
-msgstr ""
-
-#: lib/tejente_web/live/registration_live.ex
-#, elixir-autogen, elixir-format
-msgid "The monthly cap is an amount of more than 0 and at most 100,000, with a point and two decimals at most."
-msgstr ""
-
-#: lib/tejente_web/live/registration_live.ex
-#, elixir-autogen, elixir-format
 msgid "The monthly cap is reached: the calls paid with credit are stopped until next month or a higher cap."
 msgstr ""
 
@@ -12736,4 +12726,24 @@ msgstr ""
 #: lib/tejente_web/live/network_ai_key_live.ex
 #, elixir-autogen, elixir-format
 msgid "Not used: the network pays with its own key. What is left is used, if the key is removed, once the monthly limit of the instance allows it."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its own OpenRouter key does not work: its AI is stopped"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The credit of each network is an amount of more than 0 and at most 1,000, with two decimals at most and no thousands separator."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly cap is an amount of more than 0 and at most 100,000, with two decimals at most and no thousands separator."
 msgstr ""

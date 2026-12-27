@@ -100,17 +100,46 @@ defmodule TejenteWeb.RegistrationLiveTest do
     assert html =~ "solo afectan a las redes que se creen después"
     assert html =~ "revisa los textos legales publicados"
     assert has_element?(view, "#ai_payment_visitor_key[checked]")
-    assert has_element?(view, ~s(#ai_credit[value="1.00"]))
-    assert has_element?(view, ~s(#ai_cap[value="100.00"]))
+    assert has_element?(view, ~s(#ai_credit[value="1,00"]))
+    assert has_element?(view, ~s(#ai_cap[value="100,00"]))
 
     pay(view, %{payment: "instance_credit", credit: "2.5", cap: "80"})
     assert has_element?(view, "#ai_payment_instance_credit[checked]")
-    assert has_element?(view, ~s(#ai_credit[value="2.50"]))
-    assert has_element?(view, ~s(#ai_cap[value="80.00"]))
+    assert has_element?(view, ~s(#ai_credit[value="2,50"]))
+    assert has_element?(view, ~s(#ai_cap[value="80,00"]))
     assert %{ai_payment: :instance_credit, ai_credit_usd: usd} = setting()
     assert Decimal.equal?(usd, "2.50")
     assert has_element?(view, "#ai-full", "50 redes × 2,50 $ = 125,00 $")
     assert has_element?(view, "#ai-full", "80,00 $")
+  end
+
+  test "OR16 an amount is shown as the language writes it and typed with a comma or a point", %{
+    conn: conn
+  } do
+    {conn, _} = log_in(conn, ["instance_admin"])
+    {:ok, view, _} = live(conn, @path)
+
+    pay(view, %{payment: "visitor_key", credit: "1,5", cap: "25000"})
+    assert has_element?(view, ~s(#ai_credit[value="1,50"]))
+    assert has_element?(view, ~s(#ai_cap[value="25000,00"]))
+
+    # what the page shows can be saved again as it is
+    pay(view, %{payment: "visitor_key", credit: "1,50", cap: "25000,00"})
+    refute has_element?(view, "#registration-error")
+    assert %{ai_credit_usd: usd, ai_monthly_cap_usd: cap} = setting()
+    assert Decimal.equal?(usd, "1.50")
+    assert Decimal.equal?(cap, "25000")
+
+    english = put_req_header(build_conn(), "accept-language", "en")
+    {english, _} = log_in(english, ["instance_admin"])
+    {:ok, view, _} = live(english, @path)
+    assert has_element?(view, ~s(#ai_credit[value="1.50"]))
+  end
+
+  test "OR16 the choice of who pays is marked as the one of the sign-up", %{conn: conn} do
+    {conn, _} = log_in(conn, ["instance_admin"])
+    {:ok, view, _} = live(conn, @path)
+    assert has_element?(view, "#registration-ai fieldset.cj-who-options #ai_payment_visitor_key")
   end
 
   test "OR16 zero, negative, text or three decimals are refused and nothing is saved", %{
@@ -125,7 +154,9 @@ defmodule TejenteWeb.RegistrationLiveTest do
           credit: "-1",
           credit: "two",
           credit: "1.005",
-          credit: "1,5",
+          credit: "1,000",
+          credit: "1.000",
+          credit: "1,0.5",
           credit: "1000.01",
           cap: "0",
           cap: "-5",

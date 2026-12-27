@@ -444,6 +444,9 @@ defmodule Tejente.Networks.Test.InMemoryAiKeyRepository do
   def networks, do: Map.keys(all())
 
   @impl true
+  def failing, do: for({id, %{failure: failure}} <- all(), failure != nil, do: id)
+
+  @impl true
   def get(network_id), do: Map.get(all(), network_id)
 
   @impl true

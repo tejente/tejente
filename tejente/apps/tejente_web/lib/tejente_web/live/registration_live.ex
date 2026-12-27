@@ -8,7 +8,7 @@ defmodule TejenteWeb.RegistrationLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Networks.Application.{ChangeRegistration, GetRegistration}
-  alias TejenteWeb.{Auth, Cajetin, Costs}
+  alias TejenteWeb.{Auth, Cajetin, Costs, Format}
 
   @limits ~w(max_networks invitations_per_day storage_mb days)a
 
@@ -31,14 +31,12 @@ defmodule TejenteWeb.RegistrationLive do
 
     ai_form = %{
       "payment" => to_string(registration.ai_payment),
-      "credit" => decimals(registration.ai_credit_usd),
-      "cap" => decimals(registration.ai_monthly_cap_usd)
+      "credit" => Format.field(registration.ai_credit_usd),
+      "cap" => Format.field(registration.ai_monthly_cap_usd)
     }
 
     assign(socket, registration: registration, form: form, ai_form: ai_form)
   end
-
-  defp decimals(amount), do: amount |> Decimal.round(2) |> Decimal.to_string(:normal)
 
   @impl true
   def handle_event("open", _params, socket),
@@ -83,10 +81,12 @@ defmodule TejenteWeb.RegistrationLive do
   defp payment("instance_credit"), do: :instance_credit
   defp payment(_), do: nil
 
-  # digits with a point and two decimals at most: a comma could be read as thousands
+  # a comma or a point, and two decimals at most: `1,000` and `1.000` could be thousands and are refused
   defp amount(text) do
     text = String.trim(text)
-    if Regex.match?(~r/\A\d{1,7}(\.\d{1,2})?\z/, text), do: Decimal.new(text)
+
+    if Regex.match?(~r/\A\d{1,7}([.,]\d{1,2})?\z/, text),
+      do: text |> String.replace(",", ".") |> Decimal.new()
   end
 
   # how much the credits of a full instance add up to
@@ -113,13 +113,13 @@ defmodule TejenteWeb.RegistrationLive do
   defp describe({:invalid, _, :ai_credit_usd}),
     do:
       gettext(
-        "The credit of each network is an amount of more than 0 and at most 1,000, with a point and two decimals at most."
+        "The credit of each network is an amount of more than 0 and at most 1,000, with two decimals at most and no thousands separator."
       )
 
   defp describe({:invalid, _, :ai_monthly_cap_usd}),
     do:
       gettext(
-        "The monthly cap is an amount of more than 0 and at most 100,000, with a point and two decimals at most."
+        "The monthly cap is an amount of more than 0 and at most 100,000, with two decimals at most and no thousands separator."
       )
 
   defp describe({:forbidden, _}), do: gettext("You are not allowed to access this page.")
@@ -286,7 +286,7 @@ defmodule TejenteWeb.RegistrationLive do
             "Who pays and the credit of each network only change the networks created afterwards. The monthly cap is for all the credits, from now on. When you change who pays, review the published legal texts."
           )}
         </p>
-        <fieldset class="cj-choice-group">
+        <fieldset class="cj-choice-group cj-who-options">
           <legend>{gettext("Who pays the AI of a new network")}</legend>
           <label class="cj-choice">
             <input

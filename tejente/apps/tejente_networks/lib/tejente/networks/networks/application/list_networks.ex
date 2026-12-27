@@ -1,7 +1,7 @@
 defmodule Tejente.Networks.Networks.Application.ListNetworks do
   @moduledoc """
   WB14: the instance admin lists every network with its status and how many members it has (the admin
-  screen), whether it has and must have an OpenRouter key of its own (AIK6), the terms of its AI credit (AIK7, OR21), whether
+  screen), whether it has and must have an OpenRouter key of its own (AIK6) and whether that key fails (AIK4), the terms of its AI credit (AIK7, OR21), whether
   it was born from open registration (OR3) and, for those with a date, when it is deleted and whether that waits for a notice that does not go out (OR14). Deleted networks stay listed as tombstones. Never claims, never member names.
   """
   use Tejente.Shared.UseCase
@@ -17,6 +17,7 @@ defmodule Tejente.Networks.Networks.Application.ListNetworks do
   def run(input, deps \\ deps()) do
     with :ok <- Authorization.authorize(input[:actor], @permission) do
       with_key = MapSet.new(deps.ai_keys.networks())
+      failing = MapSet.new(deps.ai_keys.failing())
       expiries = Map.new(deps.expiries.list(), &{&1.network_id, &1})
       credits = credits(deps)
 
@@ -32,6 +33,7 @@ defmodule Tejente.Networks.Networks.Application.ListNetworks do
            ai_key: %{
              required: Network.own_ai_key_required?(n),
              set: n.id.value in with_key,
+             failing: n.id.value in failing,
              credit: credits[n.id.value]
            }
          }

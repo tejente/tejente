@@ -455,6 +455,8 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-address-prefix { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; min-height: 46px; padding: 0 12px; background: var(--cj-page); color: var(--cj-muted); overflow-wrap: anywhere; }
 .cj-field .cj-address input { flex: 999 1 160px; width: auto; min-width: 0; min-height: 46px; border: 0; }
 .cj-who-options { display: flex; flex-wrap: wrap; gap: 10px; border: 0; margin: 0; padding: 0; }
+/* with a legend it is also a group, which stacks: here the options go side by side */
+.cj-choice-group.cj-who-options { flex-direction: row; }
 .cj-who-options .cj-choice { flex: 1 1 220px; border-left-width: 1px; border-left-color: var(--cj-ink); }
 .cj-who-options .cj-choice:has(input:checked) { background: #e0f4f2; }
 /* the choice shows its form without a request: the same page serves the LiveView and a refused form */

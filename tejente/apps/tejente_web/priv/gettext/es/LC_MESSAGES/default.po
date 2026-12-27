@@ -12510,16 +12510,6 @@ msgstr "Gastado por los créditos este mes (UTC): %{amount}."
 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
-msgid "The credit of each network is an amount of more than 0 and at most 1,000, with a point and two decimals at most."
-msgstr "El crédito de cada red es un importe mayor que 0 y de como mucho 1000, con punto decimal y dos decimales como mucho."
-
-#: lib/tejente_web/live/registration_live.ex
-#, elixir-autogen, elixir-format
-msgid "The monthly cap is an amount of more than 0 and at most 100,000, with a point and two decimals at most."
-msgstr "El límite mensual es un importe mayor que 0 y de como mucho 100.000, con punto decimal y dos decimales como mucho."
-
-#: lib/tejente_web/live/registration_live.ex
-#, elixir-autogen, elixir-format
 msgid "The monthly cap is reached: the calls paid with credit are stopped until next month or a higher cap."
 msgstr "Se ha alcanzado el límite mensual. Las llamadas con crédito están paradas hasta el mes que viene o hasta subir el límite."
 
@@ -12737,3 +12727,23 @@ msgstr "Sin usar: la red paga con su propia clave."
 #, elixir-autogen, elixir-format
 msgid "Not used: the network pays with its own key. What is left is used, if the key is removed, once the monthly limit of the instance allows it."
 msgstr "Sin usar: la red paga con su propia clave. Lo que queda se usa, si se quita la clave, cuando el límite mensual de la instancia lo permita."
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its own OpenRouter key does not work: its AI is stopped"
+msgstr "Su propia clave de OpenRouter no funciona: su IA está parada"
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used"
+msgstr "Sin usar"
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The credit of each network is an amount of more than 0 and at most 1,000, with two decimals at most and no thousands separator."
+msgstr "El crédito de cada red es un importe mayor que 0 y de como mucho 1000, con dos decimales como mucho y sin separador de miles."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly cap is an amount of more than 0 and at most 100,000, with two decimals at most and no thousands separator."
+msgstr "El límite mensual es un importe mayor que 0 y de como mucho 100.000, con dos decimales como mucho y sin separador de miles."

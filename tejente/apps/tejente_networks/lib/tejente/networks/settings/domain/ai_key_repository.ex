@@ -5,6 +5,8 @@ defmodule Tejente.Networks.Settings.Domain.AiKeyRepository do
   @callback get(network_id :: String.t()) :: AiKey.t() | nil
   @doc "The networks that have one."
   @callback networks() :: [network_id :: String.t()]
+  @doc "Those whose key fails now (AIK4)."
+  @callback failing() :: [network_id :: String.t()]
   @doc "Inserts or replaces the row of the network; a saved row has no failure."
   @callback save(AiKey.t()) :: :ok
   @callback delete(network_id :: String.t()) :: :ok
