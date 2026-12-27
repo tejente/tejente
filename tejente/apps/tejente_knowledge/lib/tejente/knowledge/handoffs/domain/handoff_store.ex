@@ -5,6 +5,8 @@ defmodule Tejente.Knowledge.Handoffs.Domain.HandoffStore do
   @type handoff :: Tejente.Knowledge.Handoffs.Domain.Handoff.t()
 
   @callback get(Tx.reader(), id :: String.t()) :: handoff() | nil
+  @doc "Handoffs in the order of `ids`, unknown ids skipped (one read, for lists)."
+  @callback get_many(Tx.reader(), ids :: [String.t()]) :: [handoff()]
   @doc "Every handoff, in insertion order."
   @callback list(Tx.reader()) :: [handoff()]
   @doc """

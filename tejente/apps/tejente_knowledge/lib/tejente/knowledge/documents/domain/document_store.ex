@@ -12,11 +12,12 @@ defmodule Tejente.Knowledge.Documents.Domain.DocumentStore do
 
   @doc """
   Documents, retired ones included, in insertion order: of an area, with a version that is this content of
-  the vault, or active with their custody ended at this instant. A filter that is left out or nil is not applied.
+  the vault or has this fingerprint, or active with their custody ended at this instant. A filter that is left out or nil is not applied.
   """
   @callback list(Tx.reader(), %{
               optional(:area) => String.t() | nil,
               optional(:vault_ref) => String.t() | nil,
+              optional(:sha256) => String.t() | nil,
               optional(:retained_until) => DateTime.t() | nil
             }) :: [document()]
 

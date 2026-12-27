@@ -290,6 +290,10 @@ defmodule Tejente.Knowledge.Test.InMemory.GapStore do
   def get(r, id), do: OMap.get(Env.db(r).gaps, id)
 
   @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).gaps, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
   def list(r, f) do
     Env.db(r).gaps
     |> OMap.values()
@@ -452,12 +456,13 @@ defmodule Tejente.Knowledge.Test.InMemory.DocumentStore do
       Env.db(r).documents
       |> OMap.values()
       |> Enum.filter(
-        &((f[:area] == nil or &1.area == f[:area]) and holds?(&1, f[:vault_ref]) and
+        &((f[:area] == nil or &1.area == f[:area]) and holds?(&1, :vault_ref, f[:vault_ref]) and
+            holds?(&1, :sha256, f[:sha256]) and
             ended?(&1, f[:retained_until]))
       )
 
-  defp holds?(_document, nil), do: true
-  defp holds?(document, ref), do: Enum.any?(document.versions, &(&1.vault_ref == ref))
+  defp holds?(_document, _field, nil), do: true
+  defp holds?(document, field, value), do: Enum.any?(document.versions, &(&1[field] == value))
 
   defp ended?(_document, nil), do: true
 
@@ -603,6 +608,10 @@ defmodule Tejente.Knowledge.Test.InMemory.HandoffStore do
 
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).handoffs, id)
+
+  @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).handoffs, &1)) |> Enum.reject(&is_nil/1)
 
   @impl true
   def list(r), do: list(r, %{})

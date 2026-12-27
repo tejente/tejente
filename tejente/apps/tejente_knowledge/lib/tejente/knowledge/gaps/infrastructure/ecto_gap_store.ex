@@ -17,6 +17,20 @@ defmodule Tejente.Knowledge.Gaps.Infrastructure.EctoGapStore do
   end
 
   @impl true
+  def get_many(_reader, []), do: []
+
+  def get_many(reader, ids) do
+    Sql.objects(
+      """
+      SELECT t.data FROM unnest($2::text[]) WITH ORDINALITY AS wanted(id, n)
+      JOIN knowledge.gaps t ON t.network_id = $1 AND t.id = wanted.id
+      ORDER BY wanted.n
+      """ <> if(Sql.for_update(reader) == "", do: "", else: " FOR UPDATE OF t"),
+      [Sql.network(reader), ids]
+    )
+  end
+
+  @impl true
   def list(reader, f) do
     Sql.objects(
       """

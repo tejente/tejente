@@ -15,6 +15,9 @@ defmodule Tejente.Knowledge.Gaps.Domain.GapStore do
   @doc "The gap, or nil."
   @callback get(Tx.reader(), id :: String.t()) :: gap() | nil
 
+  @doc "Gaps in the order of `ids`, unknown ids skipped (one read, for lists)."
+  @callback get_many(Tx.reader(), ids :: [String.t()]) :: [gap()]
+
   @doc """
   Gaps matching the filter, in insertion order. `vector: false` leaves their vector out (`nil`): it is most of
   what a gap weighs, and only who compares meanings needs it.

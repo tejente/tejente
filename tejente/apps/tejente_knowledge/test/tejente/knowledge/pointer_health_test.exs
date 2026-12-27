@@ -4,7 +4,9 @@ defmodule Tejente.Knowledge.PointerHealthTest.DownHandoffs do
   alias Tejente.Knowledge.Test.InMemory.HandoffStore
 
   defdelegate get(reader, id), to: HandoffStore
+  defdelegate get_many(reader, ids), to: HandoffStore
   defdelegate list(reader), to: HandoffStore
+  defdelegate list(reader, filter), to: HandoffStore
   def save(_tx, _handoff), do: raise("the handoffs are down")
 end
 

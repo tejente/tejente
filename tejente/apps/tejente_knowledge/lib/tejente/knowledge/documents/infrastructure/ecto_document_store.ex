@@ -36,13 +36,15 @@ defmodule Tejente.Knowledge.Documents.Infrastructure.EctoDocumentStore do
         AND ($3::jsonb IS NULL OR data->'f'->'versions' @> $3)
         AND ($4::timestamptz IS NULL
              OR status = 'active' AND (data->'f'->'retain_until'->>'$dt')::timestamptz <= $4)
+        AND ($5::jsonb IS NULL OR data->'f'->'versions' @> $5)
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
         Sql.network(reader),
         f[:area],
         f[:vault_ref] && Codec.encode([%{vault_ref: f[:vault_ref]}]),
-        f[:retained_until]
+        f[:retained_until],
+        f[:sha256] && Codec.encode([%{sha256: f[:sha256]}])
       ]
     )
   end

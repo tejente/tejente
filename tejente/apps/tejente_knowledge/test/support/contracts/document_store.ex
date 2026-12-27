@@ -22,6 +22,23 @@ defmodule Tejente.Knowledge.Test.Contracts.DocumentStoreContract do
     assert list.(%{vault_ref: "sha:"}) == []
   end
 
+  @doc "PF4: the documents with a version of this fingerprint."
+  def assert_documents_of_content(a) do
+    versions = &for({sha, n} <- Enum.with_index(&1, 1), do: %{number: n, sha256: sha})
+
+    write(a, fn tx ->
+      save = &(:ok = a.d.documents.save(tx, document(&1, &2)))
+      save.("d1", versions: versions.(["aa", "bb"]))
+      save.("d2", versions: versions.(["bb"]), area: "projects")
+      save.("d3", versions: versions.(["bbb"]))
+    end)
+
+    list = &(a.d.documents.list(a.d.scope, &1) |> ids())
+    assert list.(%{sha256: "bb"}) == ~w(d1 d2)
+    assert list.(%{sha256: "bb", area: "regulations"}) == ~w(d1)
+    assert list.(%{sha256: "b"}) == []
+  end
+
   defmacro __using__(_opts) do
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.Helpers
@@ -105,6 +122,9 @@ defmodule Tejente.Knowledge.Test.Contracts.DocumentStoreContract do
           assert list.(%{retained_until: day(5)}) == ~w(d1)
           assert list.(%{retained_until: day(9)}) == ~w(d1 d3)
         end
+
+        test "PF4 lists the documents of an area with a version of some content",
+          do: unquote(__MODULE__).assert_documents_of_content(adapters())
 
         test "CT2 replaces the document on save, keeping its place and moving it between areas" do
           a = adapters()

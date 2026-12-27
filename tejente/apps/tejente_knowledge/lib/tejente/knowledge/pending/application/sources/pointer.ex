@@ -156,7 +156,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Pointer do
 
       waiting =
         for {%{sender: ^system, anchor: %{type: :area, id: id}} = h, _area} <-
-              Handoff.waiting(d, q, handoffs(d, only)),
+              Handoff.waiting(d, q, Handoff.covered(d, q, only)),
             do: {id, h}
 
       Enum.group_by(waiting, &elem(&1, 0), &elem(&1, 1))
@@ -164,11 +164,6 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Pointer do
       %{}
     end
   end
-
-  defp handoffs(d, :all), do: d.handoffs.list(d.scope)
-
-  defp handoffs(d, items),
-    do: Handoff.fetch(d, for(%{covers: covers} <- items, {:handoff, id} <- covers, do: id))
 
   # The clock alone turns a fresh pointer stale.
   @impl true

@@ -1,5 +1,23 @@
 defmodule Tejente.Knowledge.Test.Contracts.HandoffStoreContract do
   @moduledoc false
+  import ExUnit.Assertions
+  import Tejente.Knowledge.Test.Contracts.Helpers
+
+  @doc "PF4: `get_many/2` of the handoffs and of the gaps."
+  def assert_many(a) do
+    write(a, fn tx ->
+      for id <- ~w(x1 x2 x3) do
+        :ok = a.d.handoffs.save(tx, handoff(id))
+        :ok = a.d.gaps.save(tx, gap(id, []))
+      end
+    end)
+
+    for many <- [&a.d.handoffs.get_many(&1, &2), &a.d.gaps.get_many(&1, &2)] do
+      assert ids(many.(a.d.scope, ["x3", "nope", "x1"])) == ~w(x3 x1)
+      assert many.(a.d.scope, []) == []
+      assert many.(other_scope(a), ["x1"]) == []
+    end
+  end
 
   defmacro __using__(_opts) do
     quote location: :keep do
@@ -38,6 +56,9 @@ defmodule Tejente.Knowledge.Test.Contracts.HandoffStoreContract do
           assert a.d.handoffs.list(a.d.scope) |> ids() == ~w(h2 h1 h3)
           assert a.d.handoffs.get(a.d.scope, "h2").status == :closed
         end
+
+        test "PF4 reads the handoffs, and the gaps, among some ids in the order asked, without the unknown",
+          do: unquote(__MODULE__).assert_many(adapters())
 
         test "PF3 lists the handoffs of some sides, those somebody wrote in and those that ended" do
           a = adapters()

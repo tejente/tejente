@@ -67,9 +67,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
     do: d.work.list(d.scope, %{areas: q.areas, states: Work.standing()})
 
   defp works(d, q, items) do
-    for %{id: id} <- items,
-        work = d.work.get(d.scope, id),
-        work && work.area in q.areas && work.state in Work.standing(),
+    for work <- d.work.get_many(d.scope, Enum.map(items, & &1.id)),
+        work.area in q.areas and work.state in Work.standing(),
         do: work
   end
 
@@ -77,14 +76,9 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   # cover are read again.
   defp assignment_handoffs(d, q, only) do
     if Query.may?(q, Handoff.permission()),
-      do: by_work(Handoff.waiting(d, q, handoffs(d, only))),
+      do: by_work(Handoff.waiting(d, q, Handoff.covered(d, q, only))),
       else: %{}
   end
-
-  defp handoffs(d, :all), do: d.handoffs.list(d.scope)
-
-  defp handoffs(d, items),
-    do: Handoff.fetch(d, for(%{covers: covers} <- items, {:handoff, id} <- covers, do: id))
 
   defp by_work(waiting) do
     anchored = for {%{anchor: %{type: :work, id: id}} = h, _area} <- waiting, do: {id, h}
