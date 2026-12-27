@@ -18,15 +18,16 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
   @impl true
   def asks(_d, %{case_id: nil}), do: nil
 
+  # A closed work asks for nothing (WF55): its case may follow a later version, where its phase is gone.
   def asks(d, work) do
     c = d.cases.get(d.scope, work.case_id)
-    phase = Support.phase(d, d.scope, c, work.phase)
+    phase = Work.open?(work) && Support.phase(d, d.scope, c, work.phase)
 
     %{
       id: c.id,
       phase: work.phase,
-      branches: Flow.answers(phase),
-      requires_approval: phase.requires_approval
+      branches: if(phase, do: Flow.answers(phase), else: []),
+      requires_approval: if(phase, do: phase.requires_approval, else: false)
     }
   end
 
@@ -41,14 +42,17 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
     c = d.cases.get(d.scope, work.case_id)
     phases = Support.phases(d, d.scope, c)
 
-    if Flow.find(phases, work.phase).requires_approval and opts[:decide] != true,
+    # nil for a work read before its case changed version: the check under the lock sees the new name
+    phase = Flow.find(phases, work.phase)
+
+    if requires_approval?(phase) and opts[:decide] != true,
       do:
         Context.fail!(
           :approval_required,
           "Phase #{work.phase} needs approval: close it with a key that holds knowledge.claim.decide"
         )
 
-    if Case.current?(c, work.id) do
+    if phase && Case.current?(c, work.id) do
       _ = Context.ok!(Flow.next(phases, work.phase, outcome, cmd[:branch]))
     end
 
@@ -61,7 +65,7 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
   def record(d, work, outcome, actor_id, at) do
     c = d.cases.get(d.scope, work.case_id)
 
-    if outcome == :done and Support.phase(d, d.scope, c, work.phase).requires_approval,
+    if outcome == :done and requires_approval?(Support.phase(d, d.scope, c, work.phase)),
       do: {Work.approve(work, actor_id, at), %{approved_by: actor_id, approved_at: at}},
       else: {work, %{}}
   end
@@ -74,6 +78,9 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
 
     if Case.current?(c, work.id), do: move(d, ctx, tx, c, work, cmd), else: standing(c, nil, nil)
   end
+
+  defp requires_approval?(nil), do: false
+  defp requires_approval?(phase), do: phase.requires_approval
 
   defp move(d, ctx, tx, c, work, cmd) do
     now = Context.now(d)
