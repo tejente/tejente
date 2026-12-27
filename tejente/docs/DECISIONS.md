@@ -4524,3 +4524,50 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - Searches answered before this release do not count: a network already in use may be offered the first answer
   once more, inside its 30 days, and `guide` starts from what is searched after the release.
 - Migration: one new table, expand only; an earlier release does not read it, nor `answered_by`.
+
+## ADR-131: An open case moves to the approved version only when who decides in the area asks
+
+- **Date:** 2026-12-27
+- **Status:** Accepted (2026-12-27), by the sprint SPRINT-136; amends ADR-081 and ADR-087
+- **Context:** A case kept the version it was born with for its whole life (ADR-081), so a case whose responsible
+  left for good could only be cancelled (ADR-087), and a better version served new cases only.
+
+### Decision
+
+- **`workflow case-upgrade`**, by who decides in the area, for one case or every open case of a workflow, always to
+  the version that rules. Nothing moves by itself, back, or to a version in between.
+- **One pure rule** (`Case.upgrade/5`) decides whether a case moves and under which phase name; the preview
+  (`dryRun`) and the real run share it, and both read the case, its version and its open work again under the lock
+  of the area.
+- **The work under way keeps its text.** It changes hands only while open, untaken and with who the old version
+  named. "Reassigned by hand" is read from the history of the work: an `assigned` (other than a holder of the role
+  taking it), `unassigned` or `agent_assigned` entry since it was created or last handed over. A move by an upgrade
+  writes its own entry, `handed_over`, so the next upgrade still knows the work was never touched.
+- **A renamed step keeps its earlier names** (`was`), which count when the next visit of a name is numbered, so the
+  unique key on case, phase and visit is never reached.
+- **Closing asks for the approval twice**, before anything is proposed and again inside its transaction: with a
+  version that may change, the first answer can be stale. A blocked exit was already asked inside it.
+- **A group call keeps which cases it takes** by `requestId` before changing any, and each case has its own
+  transaction and stored answer, so repeating it after a failure finishes the same work. Those behind go first, so
+  cases already on the version never keep others out of the 100.
+- **Behind is computed, not stored**: the approved number of each workflow, in one read per list.
+
+### Alternatives
+
+- Upgrading on approval: it would change work under way without anybody asking.
+- Storing whether a work was touched: a new column for what its history already says.
+
+### Consequences
+
+- No migration. `CaseUpgraded` is a new event (`from`, `version`, `phase`), not followed by e-mail. A case history
+  gains `upgraded`, a work history `handed_over`.
+- A work under way may be closed with the rules of the new version while carrying the text of the earlier one; the
+  answer of the upgrade names it.
+- A case refused for lack of a responsible stays behind; more than 100 of them, oldest first, would keep a group
+  call from reaching the rest, which are upgraded one by one.
+- A claim that a close proposes is written before its transaction: when the second check refuses that close, the
+  proposed claim stays, as with any close that fails after proposing.
+- **Earlier releases** load an upgraded case and follow its new version, but have neither the second check of the
+  approval nor the tolerance to phases that are gone: during a rolling deploy, upgrade no case until every node has
+  this release.
+
