@@ -31,7 +31,8 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
         }
       end)
 
-    {appendix, left_out?} = attachments(view[:attachments] || [], opts.max_lines)
+    {attached, left_out?} = attachments(view[:attachments] || [], opts.max_lines)
+    appendix = gone(view, phases, steps, current, opts) ++ attached
 
     cut? =
       left_out? or
@@ -66,6 +67,26 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
       },
       opts.max_lines
     )
+  end
+
+  # the steps of phases the version of the case no longer has (WF55), which have no row of their own
+  defp gone(view, phases, steps, current, opts) do
+    named = MapSet.new(phases, & &1.name)
+
+    case Enum.reject(steps, &MapSet.member?(named, &1.phase)) do
+      [] ->
+        []
+
+      left ->
+        names = left |> Enum.map(& &1.phase) |> Enum.uniq()
+
+        [%{text: gettext("Phases no longer in this version"), style: :heading}] ++
+          Enum.flat_map(names, fn name ->
+            here = Enum.filter(left, &(&1.phase == name))
+
+            [%{text: name, style: :body} | visits(view, name, here, current, opts)]
+          end)
+    end
   end
 
   # the phase somebody is working on: none in a closed case nor in one nobody can move

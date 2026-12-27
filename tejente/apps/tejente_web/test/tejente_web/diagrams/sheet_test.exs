@@ -75,6 +75,23 @@ defmodule TejenteWeb.Diagrams.SheetTest do
     assert text =~ "Pointer: title not shown to this key"
   end
 
+  test "WF55 the steps of a phase the version no longer has are drawn, with its name" do
+    view = F.running_case()
+
+    steps =
+      Enum.map(view.steps, fn
+        %{phase: "Rework"} = step -> %{step | phase: "Old rework"}
+        step -> step
+      end)
+
+    text = words(CaseSheet.svg(%{view | steps: steps}, F.opts()))
+
+    assert text =~ "Phases no longer in this version"
+    assert text =~ "Old rework"
+    assert text =~ "Blocked, closed by Ana Ruiz after 10 min"
+    refute words(CaseSheet.svg(view, F.opts())) =~ "Phases no longer in this version"
+  end
+
   test "DG4 a stalled, a blocked and a finished case say so with a symbol and a word" do
     base = F.running_case()
 

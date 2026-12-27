@@ -12752,3 +12752,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "People will find it more useful once the network can answer something. You can also invite them later, from the members screen."
 msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Phases no longer in this version"
+msgstr ""

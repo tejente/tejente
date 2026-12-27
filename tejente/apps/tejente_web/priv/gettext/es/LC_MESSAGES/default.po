@@ -12752,3 +12752,8 @@ msgstr "Ayuda a que nuestra red dé su primera respuesta útil: pregúntame qué
 #, elixir-autogen, elixir-format
 msgid "People will find it more useful once the network can answer something. You can also invite them later, from the members screen."
 msgstr "Le sacarán más partido cuando la red pueda responder algo. También puedes invitarlos más adelante, desde la pantalla de miembros."
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Phases no longer in this version"
+msgstr "Fases que ya no están en esta versión"
