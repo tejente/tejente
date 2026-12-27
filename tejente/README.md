@@ -145,6 +145,12 @@ that network until its administrator fixes or removes it. The instance account m
 what is missing. **AI costs** shows what each network pays apart, and the budgets count only what the instance pays.
 The key is encrypted like the passwords above, and is also lost when `SECRET_KEY_BASE` changes.
 
+**The AI credit on the screens.** For a network with a credit (see «Open registration»), **Settings > AI** tells its
+administrators what it had, what is used and what is left, in USD, and whether it is in use, not used because the
+network pays with its own key, spent, or stopped by the monthly limit of the instance, whose amount they are not told.
+Spent or stopped, they see a notice on every screen until the network has a key that works. **Networks** shows the
+instance account the same amounts and state of each network with credit. The other members see no amounts.
+
 **Terms of use and privacy policy.** `/legal/terms` and `/legal/privacy`, linked from the sign-in page, show a
 default text of Tejente, saying so, until you publish yours. In **Settings > Legal texts** write the name and the
 contact of whoever runs the server and the two texts, in English and, if you want, in Spanish (without it the

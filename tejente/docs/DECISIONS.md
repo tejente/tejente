@@ -4394,7 +4394,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 ## ADR-128: A network may have an AI credit of the instance, and its AI stops at its limit
 
 - **Date:** 2026-12-27
-- **Status:** Accepted, SPRINT-131; completed by SPRINT-132. Amends ADR-120 and ADR-121
+- **Status:** Accepted, SPRINT-131; completed by SPRINT-132 and SPRINT-133. Amends ADR-120 and ADR-121
 - **Context:** Whoever runs an instance wants to pay the AI of some networks up to a limit, without an open end. The
   budget of AI6 only warns, and a demand of an own key (AIK6) pays nothing.
 
@@ -4424,6 +4424,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   the instance account reads why. `networks` asks what was spent through a port (`AiSpend`) whose adapter is in the
   web, and takes a spend it cannot read as a reached cap.
 - **The server never changes the published legal texts** (SPRINT-132): only the default terms cover both modes.
+- **The screens count with the rule of the stop** (SPRINT-133): one pure rule for the date it counts from, equality,
+  the UTC month and the order (own key, credit, cap), and one place in the web that works out the state. What cannot
+  be read is said as such, and the administrators get no notice of it.
 
 ### Alternatives
 
