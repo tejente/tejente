@@ -48,7 +48,11 @@ defmodule Tejente.Knowledge.Test.AiGate do
   def stop(env, code, opts \\ []) do
     network = Keyword.get(opts, :network, "acme")
     gate = %{code: code, at: opts[:at], links: opts[:links] == true, asked: 0}
-    Env.update(env, &Map.update(&1, :ai_gates, %{network => gate}, fn g -> Map.put(g, network, gate) end))
+
+    Env.update(
+      env,
+      &Map.update(&1, :ai_gates, %{network => gate}, fn g -> Map.put(g, network, gate) end)
+    )
   end
 
   def lift(env, network \\ "acme"),
@@ -77,11 +81,15 @@ defmodule Tejente.Knowledge.Test.AiGate do
     end
   end
 
-  defp gate(scope), do: Env.get(scope.handle, &get_in(&1, [Access.key(:ai_gates, %{}), scope.network_id]))
+  defp gate(scope),
+    do: Env.get(scope.handle, &get_in(&1, [Access.key(:ai_gates, %{}), scope.network_id]))
 
   defp count(scope) do
     if gate(scope) do
-      Env.update(scope.handle, &update_in(&1, [:ai_gates, scope.network_id, :asked], fn n -> n + 1 end))
+      Env.update(
+        scope.handle,
+        &update_in(&1, [:ai_gates, scope.network_id, :asked], fn n -> n + 1 end)
+      )
     end
   end
 end

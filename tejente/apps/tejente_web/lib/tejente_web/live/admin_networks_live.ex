@@ -265,7 +265,11 @@ defmodule TejenteWeb.AdminNetworksLive do
   defp describe({:forbidden, _}), do: gettext("you are not allowed.")
 
   defp describe({:open_network, id}),
-    do: gettext("“%{id}” was created by registration: whether it needs its own key is fixed.", id: id)
+    do:
+      gettext("“%{id}” was created by registration: whether it needs its own key is fixed.",
+        id: id
+      )
+
   defp describe(_), do: gettext("check the data and try again.")
 
   @impl true

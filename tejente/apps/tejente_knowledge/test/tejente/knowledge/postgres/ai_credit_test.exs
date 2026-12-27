@@ -48,7 +48,10 @@ defmodule Tejente.Knowledge.Postgres.AiCreditTest do
     count
   end
 
-  test "AIK8 calls recorded at once add all their costs to the counter", %{acme: acme, globex: globex} do
+  test "AIK8 calls recorded at once add all their costs to the counter", %{
+    acme: acme,
+    globex: globex
+  } do
     1..20
     |> Enum.map(fn n ->
       scope = if rem(n, 2) == 0, do: acme, else: globex

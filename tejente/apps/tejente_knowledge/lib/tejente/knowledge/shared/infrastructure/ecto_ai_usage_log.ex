@@ -59,14 +59,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
       entry[:ai_credit] == true
     ]
 
-    cond do
-      is_nil(scope) -> Sql.instance_run(@insert, params)
-      entry[:ai_credit] -> record_with_credit(params, entry)
-      true -> Sql.run(@insert, params)
-    end
-
+    insert(scope, entry, params)
     :ok
   end
+
+  defp insert(nil, _entry, params), do: Sql.instance_run(@insert, params)
+  defp insert(_scope, %{ai_credit: true} = entry, params), do: record_with_credit(params, entry)
+  defp insert(_scope, _entry, params), do: Sql.run(@insert, params)
 
   defp record_with_credit(params, entry) do
     {:ok, _} =

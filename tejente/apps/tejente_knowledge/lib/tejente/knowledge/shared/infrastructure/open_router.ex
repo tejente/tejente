@@ -437,6 +437,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
     clock = config()[:clock] || (&DateTime.utc_now/0)
     DateTime.truncate(clock.(), :millisecond)
   end
+
   defp operation(opts, path), do: opts[:operation] || kind(path)
   defp total(%{"total_tokens" => total}, _prompt, _completion) when is_integer(total), do: total
   defp total(_usage, prompt, completion), do: prompt + completion

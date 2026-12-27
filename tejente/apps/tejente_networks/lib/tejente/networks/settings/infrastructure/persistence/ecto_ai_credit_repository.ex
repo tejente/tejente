@@ -25,7 +25,10 @@ defmodule Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiCreditRepos
     |> struct!(Map.take(credit, @fields))
     |> Ecto.Changeset.change()
     |> Ecto.Changeset.check_constraint(:credit_usd, name: :network_ai_credits_positive)
-    |> Repo.insert!(on_conflict: {:replace_all_except, [:network_id]}, conflict_target: :network_id)
+    |> Repo.insert!(
+      on_conflict: {:replace_all_except, [:network_id]},
+      conflict_target: :network_id
+    )
 
     :ok
   end

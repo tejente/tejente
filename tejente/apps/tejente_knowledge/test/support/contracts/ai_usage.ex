@@ -116,7 +116,12 @@ defmodule Tejente.Knowledge.Test.Contracts.AiUsageContract do
           :ok = a.d.ai_usage.record(s, ai_call("0.1", at: day(10), ai_credit: true))
           :ok = a.d.ai_usage.record(other, ai_call("0.00000000014", at: day(11), ai_credit: true))
           :ok = a.d.ai_usage.record(s, ai_call("5", at: day(11)))
-          :ok = a.d.ai_usage.record(s, ai_call("7", at: DateTime.add(day(31), 5, :day), ai_credit: true))
+
+          :ok =
+            a.d.ai_usage.record(
+              s,
+              ai_call("7", at: DateTime.add(day(31), 5, :day), ai_credit: true)
+            )
 
           assert Decimal.equal?(spent.(month), "0.1000000001")
           assert Decimal.equal?(spent.(Date.shift(month, month: 1)), 7)

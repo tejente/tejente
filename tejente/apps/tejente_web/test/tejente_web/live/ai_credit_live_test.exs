@@ -127,10 +127,11 @@ defmodule TejenteWeb.AiCreditLiveTest do
     refute has_element?(admin_view, "#ai-key-#{network}", "Configuración pendiente")
   end
 
-  test "AIK7 a network of open origin without credit needs a key, and its demand has no buttons", %{
-    conn: conn,
-    network: network
-  } do
+  test "AIK7 a network of open origin without credit needs a key, and its demand has no buttons",
+       %{
+         conn: conn,
+         network: network
+       } do
     open_origin(network)
 
     error = assert_raise DomainError, fn -> embed(network) end
