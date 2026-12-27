@@ -2,7 +2,7 @@
 id: SPRINT-133
 title: "AI credit 3/3: networks and instance see the credit, what is used and why it stopped"
 slug: ai-credit-on-the-screens
-status: queue
+status: done
 priority: 58
 created_at: 2026-12-27
 depends_on: [SPRINT-132]
@@ -68,14 +68,14 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Settings > AI shows credit, used and left, and each of the four states — LiveView tests, one per state.
-- [ ] A spend over the credit shows 0 left — test.
-- [ ] A member who is not an administrator sees neither amounts nor notice, and the administrator of another network cannot open the page — tests.
-- [ ] The notice appears when the credit is spent and when the cap is reached, never two at once, and goes away after saving a key that works — LiveView tests.
-- [ ] The page of the network does not contain the amount of the cap — test.
-- [ ] `/admin/networks` shows the credit and its state, with the same number of queries for 2 and for 20 networks with credit — test.
-- [ ] A network of the instance, and one of `visitor_key`, show what they show today — tests.
-- [ ] Every text has its Spanish translation and the accessibility tests pass — i18n and `screens_accessibility_test.exs`.
+- [x] Settings > AI shows credit, used and left, and each of the four states — LiveView tests, one per state.
+- [x] A spend over the credit shows 0 left — test.
+- [x] A member who is not an administrator sees neither amounts nor notice, and the administrator of another network cannot open the page — tests.
+- [x] The notice appears when the credit is spent and when the cap is reached, never two at once, and goes away after saving a key that works — LiveView tests.
+- [x] The page of the network does not contain the amount of the cap — test.
+- [x] `/admin/networks` shows the credit and its state, with the same number of queries for 2 and for 20 networks with credit — test.
+- [x] A network of the instance, and one of `visitor_key`, show what they show today — tests.
+- [x] Every text has its Spanish translation and the accessibility tests pass — i18n and `screens_accessibility_test.exs`.
 
 ## Verificación
 
@@ -99,13 +99,17 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
+- Start: 2026-12-27T18:29:20+01:00
+- Branch: `feat/ai-credit`, one branch for SPRINT-131 to 133 by the user's order
+- Worktree: ../tejente-ai-credit
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-131 to 133, `feat/ai-credit` to `dev`
+- CI: see the pull request. Local, before it: `mix test --stale` with `TEJENTE_TEST_S3=off`, `mix test --only outbox_e2e` (2 tests, both of the event bus), format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green
+- Review: independent (sprint-reviewer), of the sprint and of the seams of the chain, no blockers. Three suggestions were applied: the text of a network with its own key under the monthly limit, the README on when that notice goes, and a stricter test of the queries
+- Merge (commit): see the pull request
 - Notes / blockers:
+  - Pending, before the merge: the by-hand check of Ricardo, `scripts/verify.sh` as a whole and the S3 tests. The screens were captured in a browser on 2026-12-27 with one network in each state, in a local installation with no call to OpenRouter.
+  - A spend that cannot be read stops the AI but gives no notice on every screen: the sprint lists only the spent credit and the monthly limit. Settings > AI and `/admin/networks` do say it.
+  - Used and left are rounded each on its own, so they may add up to a cent more than the credit.
+  - An open screen does not refresh its amounts by itself.
+- End: 2026-12-27T19:05:08+01:00

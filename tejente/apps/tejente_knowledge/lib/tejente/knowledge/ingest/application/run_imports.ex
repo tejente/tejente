@@ -12,6 +12,9 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   A claim the document says again is not proposed again: it adds its citation to the first proposal of
   the import (IN21, `Repeats`).
 
+  While the AI of the network is stopped (AIK11) the job waits: it is run again, spends no attempt, keeps the
+  last segment it saved and says why, in `error` and in `counts.failure.code`.
+
   Safe to re-run: a job resumes from its last saved segment, and proposals use
   deterministic request ids. Returns `{:ok, %{finished, failed, pending}}`.
   """
@@ -29,7 +32,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   }
 
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Shared.Domain.{AiStopped, DomainError}
 
   @risk %{deviated: 3, updates: 2, new: 1}
 
@@ -50,7 +53,10 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   end
 
   defp run_job(d, queued) do
-    with {:ok, job} <- attempt(queued, fn -> LoadImport.load(d, queued) end),
+    waited = waiting?(queued)
+    queued = if waited, do: resume(queued), else: queued
+
+    with {:ok, job} <- attempt(queued, fn -> LoadImport.load(d, queued, waited: waited) end),
          d = with_caller(d, job),
          {:ok, known} <- attempt(job, fn -> repeats(d, job, segment_count(job)) end),
          {:ok, job} <- process_segments(d, job, segment_count(job), known),
@@ -60,6 +66,12 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
       {:error, job, error} -> fail(d, job, error)
     end
   end
+
+  defp waiting?(%{counts: %{failure: %{code: code}}}), do: AiStopped.code?(code)
+  defp waiting?(_job), do: false
+
+  # What a job waited for is said again only if it is still so.
+  defp resume(job), do: %{job | error: nil, counts: Map.delete(job.counts, :failure)}
 
   # The cost of the model calls of an import is charged to whoever asked for it, even when the
   # job runs minutes later (ADR-048).
@@ -84,6 +96,24 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   end
 
   defp fail(d, job, error) do
+    if stopped?(error), do: wait(d, job, error), else: spend_attempt(d, job, error)
+  end
+
+  defp stopped?(%DomainError{code: code}), do: AiStopped.code?(code)
+  defp stopped?(_error), do: false
+
+  # AIK11: its status is the one it had, so it stays among those to run.
+  defp wait(d, job, %DomainError{code: code, message: message}) do
+    LoadImport.save_job(d, %{
+      job
+      | error: message,
+        counts: Map.put(job.counts, :failure, %{code: code})
+    })
+
+    {:pending, job.id}
+  end
+
+  defp spend_attempt(d, job, error) do
     attempts = job.attempts + 1
     failed = permanent?(error) or attempts >= d.config.max_import_attempts
 
@@ -207,7 +237,9 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     # The links are asked for next to the phrasings, never before them, and never fail the
     # import (IN14, IN18).
     links_call = Task.async(fn -> ImportLinks.ask_links(d, job, pending) end)
-    phrasings = Phrasings.phrasings(d, job, pending, mode)
+
+    phrasings =
+      phrasings_or_stop(links_call, fn -> Phrasings.phrasings(d, job, pending, mode) end)
 
     %{within: links, existing: existing, dropped: dropped, failed: failed} =
       ImportLinks.await_links(links_call)
@@ -236,6 +268,16 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
       end)
 
     {counts, links, known}
+  end
+
+  # A segment that fails leaves no links task behind: its answer would stay in the mailbox of the runner. It is
+  # waited for, not killed: a call already sent is paid, so it has to be metered (AIK8).
+  defp phrasings_or_stop(links_call, fun) do
+    fun.()
+  rescue
+    e ->
+      ImportLinks.await_links(links_call)
+      reraise e, __STACKTRACE__
   end
 
   defp proposed(d, job, p, {questions, gap}, counts, known) do

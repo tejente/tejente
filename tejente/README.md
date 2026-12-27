@@ -145,6 +145,13 @@ that network until its administrator fixes or removes it. The instance account m
 what is missing. **AI costs** shows what each network pays apart, and the budgets count only what the instance pays.
 The key is encrypted like the passwords above, and is also lost when `SECRET_KEY_BASE` changes.
 
+**The AI credit on the screens.** For a network with a credit (see «Open registration»), **Settings > AI** tells its
+administrators what it had, what is used and what is left, in USD, and whether it is in use, not used because the
+network pays with its own key, spent, or stopped by the monthly limit of the instance, whose amount they are not told.
+Spent or stopped, they see a notice on every screen until the network has a key that works; the one of the monthly
+limit also goes with a higher limit or a new month. **Networks** shows the
+instance account the same amounts and state of each network with credit. The other members see no amounts.
+
 **Terms of use and privacy policy.** `/legal/terms` and `/legal/privacy`, linked from the sign-in page, show a
 default text of Tejente, saying so, until you publish yours. In **Settings > Legal texts** write the name and the
 contact of whoever runs the server and the two texts, in English and, if you want, in Spanish (without it the
@@ -162,10 +169,31 @@ publication in force, not who.
 - Mail of the instance, to check the address of whoever registers.
 - Your own terms of use and privacy policy, published once (see above).
 
-Each person gets one network, which they administer and whose AI they pay with their own OpenRouter key. You set how
-many networks there may be, how many invitations each one sends a day and how many MB of files it keeps. **Networks** marks them, and you may
+Each person gets one network, which they administer. You set how many networks there may be, how many invitations
+each one sends a day and how many MB of files it keeps. **Networks** marks them, and you may
 suspend or delete them. For Claude and ChatGPT to connect to them, `TEJENTE_OAUTH_NETWORKS` has to be `*`. Offering
 Tejente to third parties may need a paid license: see [License](../README.md#license).
+
+Under **AI payment** you choose who pays the AI of the networks created from then on:
+
+- **Whoever registers** (the default): they write their own OpenRouter key, which is tested before the network is
+  created.
+- **This instance**: each new network gets a credit in USD (1.00 unless you change it, at most 1,000) that pays with
+  the key of the instance, and nobody is asked for an OpenRouter account or key. The credit is fixed when the network
+  is created: changing the setting does not touch the networks that exist, and it is not renewed. Once it is spent the
+  AI of that network stops, and it goes on if its administrators add a key of their own in **Settings > AI**.
+
+All the credits together share a **monthly cap** (100.00 USD unless you change it) that counts by the UTC month.
+Reached, the calls paid with credit stop until the next month or a higher cap and, while new networks are born with
+credit, registration closes as when there is no room. The limits are checked before each call, so calls made at once
+may go a little over a credit or the cap: put a spending limit on the OpenRouter key of the instance too. The page
+says what was spent this month and what is left.
+
+Going back to the version before this one, registration asks for a key again, and the networks born with credit stop
+their AI until they have a key of their own.
+
+When you change who pays, review your published terms of use and privacy policy: they are yours and the server never
+changes them.
 
 You may also say how many days those networks last (0, the default: they do not end). The date is fixed when each
 one is created; **Networks** shows it, and you may change it or remove it there. Its administrators get an e-mail 7

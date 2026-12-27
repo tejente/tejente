@@ -1,7 +1,8 @@
 defmodule TejenteWeb.NetworkAiKeyLive do
   @moduledoc """
   The OpenRouter key of a network (AIK1, AIK2, AIK4, AIK6), for its administrators: which key pays its AI, whether the
-  instance demands one of its own, why the one it has fails, and the form. «Test and save» asks OpenRouter for the
+  instance demands one of its own, why the one it has fails, what its AI credit had, used and has left (OR19) — never
+  the cap of the instance — and the form. «Test and save» asks OpenRouter for the
   key and each model once, and saves only if they answer. The key is never shown, only its last four characters, and
   is not kept in the state of the page. Each use case checks the admin flag again.
   """
@@ -13,7 +14,7 @@ defmodule TejenteWeb.NetworkAiKeyLive do
     SaveNetworkAiKey
   }
 
-  alias TejenteWeb.{Cajetin, Format, NetworkAiKey, PubSubRelay}
+  alias TejenteWeb.{AiCredit, Cajetin, Format, NetworkAiKey, PubSubRelay}
   alias TejenteWeb.Mail.TestLimit
 
   @tests_per_hour 10
@@ -26,6 +27,7 @@ defmodule TejenteWeb.NetworkAiKeyLive do
        page_title: gettext("AI"),
        key: nil,
        required?: false,
+       credit: nil,
        testing: false,
        info: nil,
        error: nil,
@@ -37,8 +39,9 @@ defmodule TejenteWeb.NetworkAiKeyLive do
   # no longer theirs to administer, or the network gone: away, as the other pages of the administrators
   defp load(socket) do
     case GetNetworkAiKey.run(base(socket)) do
-      {:ok, %{key: key, required?: required?}} ->
-        assign(socket, key: key, required?: required?)
+      {:ok, %{key: key, required?: required?, credit: terms}} ->
+        credit = terms && AiCredit.of(socket.assigns.network, terms, key != nil)
+        assign(socket, key: key, required?: required?, credit: credit)
 
       {:error, _} ->
         socket
@@ -140,21 +143,72 @@ defmodule TejenteWeb.NetworkAiKeyLive do
   defp stored_text("no_credit"), do: NetworkAiKey.reason(:key, :no_credit)
   defp stored_text(_refused), do: NetworkAiKey.reason(:key, :refused)
 
-  defp state(%{failure: nil}, _required?), do: :own
-  defp state(%{}, _required?), do: :failing
-  defp state(nil, true), do: :missing
-  defp state(nil, false), do: :instance
+  defp state(%{failure: nil}, _required?, _credit), do: :own
+  defp state(%{}, _required?, _credit), do: :failing
+  defp state(nil, _required?, %{state: :in_use}), do: :credit
+  defp state(nil, _required?, %{state: :spent}), do: :credit_spent
+  defp state(nil, _required?, %{state: :capped}), do: :credit_capped
+  defp state(nil, _required?, %{}), do: :credit_unknown
+  defp state(nil, true, nil), do: :missing
+  defp state(nil, false, nil), do: :instance
 
   defp state_text(:own), do: gettext("the network pays its AI with its own key")
   defp state_text(:failing), do: gettext("the key of the network does not work")
   defp state_text(:missing), do: gettext("setup pending: the key of the network is missing")
   defp state_text(:instance), do: gettext("the instance pays the AI of this network")
+  defp state_text(:credit), do: gettext("its AI is paid with a credit of the instance")
+
+  defp state_text(:credit_spent),
+    do: gettext("the AI credit of this network is spent: its AI is stopped")
+
+  defp state_text(:credit_capped),
+    do: gettext("its AI is stopped by the monthly limit of the instance")
+
+  defp state_text(:credit_unknown),
+    do: gettext("the AI credit of this network cannot be checked now")
+
+  defp credit_text(%{state: :in_use}),
+    do:
+      gettext(
+        "In use. When it is spent, the AI stops; with its own OpenRouter key the network goes on."
+      )
+
+  defp credit_text(%{state: :spent}),
+    do: gettext("Spent. To go on, add your own OpenRouter key below.")
+
+  defp credit_text(%{state: :capped}),
+    do:
+      gettext(
+        "Stopped by the monthly limit of the instance. To go on now, add your own OpenRouter key below; the credit is used again when the limit allows it, at the latest next month."
+      )
+
+  defp credit_text(%{state: :unknown}),
+    do: gettext("It cannot be checked now, so nothing is sent. Try again later.")
+
+  defp credit_text(%{state: :own_key, without_key: :spent}),
+    do: gettext("Not used: the network pays with its own key. Nothing is left of the credit.")
+
+  defp credit_text(%{state: :own_key, without_key: :capped}),
+    do:
+      gettext(
+        "Not used: the network pays with its own key. What is left is used, if the key is removed, once the monthly limit of the instance allows it."
+      )
+
+  # what cannot be read is not promised
+  defp credit_text(%{state: :own_key, without_key: :unknown}),
+    do: gettext("Not used: the network pays with its own key.")
+
+  defp credit_text(%{state: :own_key}),
+    do:
+      gettext(
+        "Not used: the network pays with its own key. What is left is used if the key is removed."
+      )
 
   # ------------------------------------------------------------------ render
 
   @impl true
   def render(assigns) do
-    assigns = assign(assigns, state: state(assigns.key, assigns.required?))
+    assigns = assign(assigns, state: state(assigns.key, assigns.required?, assigns.credit))
 
     ~H"""
     <Layouts.net flash={@flash} active={:admin} {net_assigns(assigns)}>
@@ -176,9 +230,9 @@ defmodule TejenteWeb.NetworkAiKeyLive do
           <p id="ai-state">
             <span class={[
               "cj-mark px-2 py-0.5 text-xs",
-              if(@state in [:own, :instance], do: "cj-ok", else: "cj-warn")
+              if(@state in [:own, :instance, :credit], do: "cj-ok", else: "cj-warn")
             ]}>
-              {if @state in [:own, :instance], do: "✓", else: "!"} {state_text(@state)}
+              {if @state in [:own, :instance, :credit], do: "✓", else: "!"} {state_text(@state)}
             </span>
           </p>
           <p :if={@key} id="ai-key" class="cj-small">
@@ -187,7 +241,7 @@ defmodule TejenteWeb.NetworkAiKeyLive do
               date: Format.date(@key.saved_at)
             )}
           </p>
-          <p :if={@required?} id="ai-required" class="cj-small">
+          <p :if={@required? and !@credit} id="ai-required" class="cj-small">
             {gettext(
               "The administrator of the instance asks this network to have its own key: without it, its AI does not work."
             )}
@@ -196,11 +250,35 @@ defmodule TejenteWeb.NetworkAiKeyLive do
             <Cajetin.notice kind={:error}>
               ! {stored_text(@key.failure)}
               {gettext("The AI of the network is stopped until it is fixed.")}
-              <span :if={!@required?}>
+              <span :if={!@required? and !@credit}>
                 {gettext("If you stop using the key, the instance pays again.")}
+              </span>
+              <span :if={@credit && @credit.without_key == :in_use}>
+                {gettext("If you stop using the key, what is left of the credit pays again.")}
               </span>
             </Cajetin.notice>
           </div>
+        </div>
+      </section>
+
+      <section :if={@credit} id="ai-credit" class="cj-card" aria-labelledby="credit-title">
+        <div class="cj-pad cj-stack">
+          <h2 id="credit-title" class="font-bold">{gettext("AI credit of the instance")}</h2>
+          <dl class="cj-mail-facts">
+            <div>
+              <dt class="cj-label">{gettext("Credit")}</dt>
+              <dd id="credit-granted">{AiCredit.amount(@credit.credit_usd)}</dd>
+            </div>
+            <div>
+              <dt class="cj-label">{gettext("Used")}</dt>
+              <dd id="credit-used">{AiCredit.amount(@credit.spent)}</dd>
+            </div>
+            <div>
+              <dt class="cj-label">{gettext("Left")}</dt>
+              <dd id="credit-left">{AiCredit.amount(@credit.left)}</dd>
+            </div>
+          </dl>
+          <p id="credit-state">{credit_text(@credit)}</p>
         </div>
       </section>
 
@@ -263,7 +341,7 @@ defmodule TejenteWeb.NetworkAiKeyLive do
             type="button"
             quiet
             phx-click="stop"
-            data-confirm={stop_question(@required?)}
+            data-confirm={stop_question(@required?, @credit)}
             disabled={@testing or @read_only}
           >
             {gettext("Stop using the key")}
@@ -277,9 +355,31 @@ defmodule TejenteWeb.NetworkAiKeyLive do
     """
   end
 
-  defp stop_question(true),
+  # what pays, or does not, once the key is gone
+  defp stop_question(_required?, %{without_key: :in_use}),
+    do: gettext("The key is deleted and what is left of the AI credit pays the AI. Remove it?")
+
+  defp stop_question(_required?, %{without_key: :spent}),
+    do:
+      gettext(
+        "Nothing is left of the AI credit: without its own key the AI of this network stops. Remove it?"
+      )
+
+  defp stop_question(_required?, %{without_key: :capped}),
+    do:
+      gettext(
+        "The monthly AI limit of the instance has been reached: without its own key the AI of this network stops. Remove it?"
+      )
+
+  defp stop_question(_required?, %{without_key: :unknown}),
+    do:
+      gettext(
+        "The AI credit cannot be checked now: without its own key the AI works only if credit is left. Remove it?"
+      )
+
+  defp stop_question(true, nil),
     do: gettext("Without a key of its own the AI of this network stops working. Remove it?")
 
-  defp stop_question(false),
+  defp stop_question(false, nil),
     do: gettext("The key is deleted and the instance pays the AI again. Remove it?")
 end

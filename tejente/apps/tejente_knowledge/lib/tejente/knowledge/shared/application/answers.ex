@@ -25,7 +25,9 @@ defmodule Tejente.Knowledge.Shared.Application.Answers do
   @doc """
   The first active claim the actor can see that the answer judge says answers `question`, with its
   verdict, or nil (GP7–GP10). Only the closest #{@judged} claims at or above `candidate_threshold`
-  are judged. It fails closed: no judge, an error, a refusal or anything but a verdict is "no".
+  are judged. It fails closed: no judge, an error, a refusal or anything but a verdict is "no". But a judge that
+  was not asked because the AI of the network is stopped raises why (AIK10): taking it as "no" would declare a
+  gap for what may be answered.
 
   Returns `%{claim: claim, score: s, confidence: c, model: m}`.
   """
@@ -89,6 +91,7 @@ defmodule Tejente.Knowledge.Shared.Application.Answers do
 
       nil ->
         result = safe_judge(d, question, claim)
+        stopped!(result)
         keep(d, hash, claim, model, result)
         result
     end
@@ -115,6 +118,9 @@ defmodule Tejente.Knowledge.Shared.Application.Answers do
   end
 
   defp keep(_d, _hash, _claim, _model, _result), do: :ok
+
+  defp stopped!({:error, reason}), do: Context.ai_stopped!(reason)
+  defp stopped!(_result), do: :ok
 
   # The model of the judge is part of the key; an adapter without `model/1` uses the configuration.
   defp model(d) do

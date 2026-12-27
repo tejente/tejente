@@ -1,9 +1,10 @@
 defmodule TejenteWeb.SignUpLive do
   @moduledoc """
-  OR3, OR8: steps 3 and 4 of open registration, for a signed-in person with no network of their own: the name and
-  the address, then the OpenRouter key. Nothing is stored until the key passes its test, and then everything at once
-  (`OpenNetwork`). What was typed in step 3 travels in the address of step 4, so the language selector and the back
-  button do not lose it; the key is not kept in the state of the page.
+  OR3, OR8, OR17: the network steps of open registration, for a signed-in person with no network of their own: the
+  name and the address and, when the visitor pays the AI, the OpenRouter key. Nothing is stored until the key
+  passes its test, and then everything at once (`OpenNetwork`). With a credit of the instance there is no key step
+  and the button of the name creates the network. What was typed travels in the address of the key step, so the
+  language selector and the back button do not lose it; the key is not kept in the state of the page.
   """
   use TejenteWeb, :live_view
 
@@ -37,6 +38,9 @@ defmodule TejenteWeb.SignUpLive do
          ask_name: name in [nil, ""],
          member_name: name || "",
          step: 3,
+         # as the page was loaded: `OpenNetwork` reads who pays again when it creates
+         credit: OpenRegistration.ai_payment() == :instance_credit,
+         key_required: false,
          form: NetworkForm.blank(),
          edited: false,
          errors: %{},
@@ -73,7 +77,9 @@ defmodule TejenteWeb.SignUpLive do
     form = %{"name" => name, "address" => address}
     socket = assign(socket, form: form, edited: true, step: 3, errors: %{}, error: nil)
 
-    if params["step"] == "key", do: {:noreply, to_key(socket)}, else: {:noreply, socket}
+    if params["step"] == "key" and not socket.assigns.credit,
+      do: {:noreply, to_key(socket)},
+      else: {:noreply, socket}
   end
 
   def handle_params(_params, _uri, socket), do: {:noreply, assign(socket, step: 3)}
@@ -109,6 +115,9 @@ defmodule TejenteWeb.SignUpLive do
      )}
   end
 
+  def handle_event("continue", _params, %{assigns: %{testing: true}} = socket),
+    do: {:noreply, socket}
+
   def handle_event(
         "continue",
         %{"network" => %{"name" => name, "address" => address} = sent},
@@ -120,7 +129,9 @@ defmodule TejenteWeb.SignUpLive do
 
     with nil <- AccountFields.name_error(member),
          :ok <- checked(socket, id, name) do
-      {:noreply, push_patch(socket, to: step_path(name, id, "key"))}
+      if socket.assigns.credit,
+        do: {:noreply, create_with_credit(socket)},
+        else: {:noreply, push_patch(socket, to: step_path(name, id, "key"))}
     else
       {:error, error} -> {:noreply, refused(socket, error)}
       message -> {:noreply, assign(socket, errors: %{member_name: message})}
@@ -135,29 +146,39 @@ defmodule TejenteWeb.SignUpLive do
         %{"ai" => %{"secret_value" => secret}},
         %{assigns: %{step: 4}} = socket
       ) do
-    %{current_actor: actor, form: form, member_name: member} = socket.assigns
-    actor_id = AccountFields.actor_id(member)
-    id = form["address"]
-
-    input = %{
-      actor: actor,
-      id: id,
-      name: form["name"],
-      actor_id: actor_id,
-      member_name: member,
-      test: &test(actor.id, id, actor_id, &1)
-    }
-
+    %{actor: actor, id: id, actor_id: actor_id} = input = input(socket)
+    input = Map.put(input, :test, &test(actor.id, id, actor_id, &1))
     hidden = fn -> secret end
 
-    {:noreply,
-     socket
-     |> assign(testing: true, error: nil)
-     |> start_async(:create, fn -> create(input, hidden) end)}
+    {:noreply, start_create(socket, fn -> create(input, hidden) end)}
   end
 
   # an event of the other step
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  defp input(socket) do
+    %{current_actor: actor, form: form, member_name: member} = socket.assigns
+
+    %{
+      actor: actor,
+      id: form["address"],
+      name: form["name"],
+      actor_id: AccountFields.actor_id(member),
+      member_name: member
+    }
+  end
+
+  # no key to test: nothing is asked of OpenRouter
+  defp create_with_credit(socket) do
+    input = input(socket)
+    start_create(socket, fn -> OpenNetwork.run(input) end)
+  end
+
+  defp start_create(socket, create) do
+    socket
+    |> assign(testing: true, error: nil, key_required: false)
+    |> start_async(:create, create)
+  end
 
   # nothing of what fails here may reach a crash report, which would carry the key
   defp create(input, secret) do
@@ -179,6 +200,16 @@ defmodule TejenteWeb.SignUpLive do
   @impl true
   def handle_async(:create, {:ok, {:ok, %{id: id}}}, socket),
     do: {:noreply, push_navigate(socket, to: ~p"/sign-up/mail/#{id}")}
+
+  # OR17: the instance stopped paying after the page was loaded: the key step, and why
+  def handle_async(:create, {:ok, {:error, :key_required}}, socket) do
+    %{"name" => name, "address" => address} = socket.assigns.form
+
+    {:noreply,
+     socket
+     |> assign(testing: false, credit: false, key_required: true)
+     |> push_patch(to: step_path(name, address, "key"))}
+  end
 
   def handle_async(:create, {:ok, {:error, error}}, socket),
     do: {:noreply, socket |> assign(testing: false) |> refused(error)}
@@ -250,6 +281,7 @@ defmodule TejenteWeb.SignUpLive do
     <Onboarding.sign_up_shell
       flash={@flash}
       step={@step}
+      credit={@credit}
       email={@email}
       return_to={return_to(@step, @form)}
     >
@@ -288,7 +320,10 @@ defmodule TejenteWeb.SignUpLive do
       />
       <Onboarding.network_fields form={@form} errors={@errors} address_prefix={@address_prefix} />
       <div class="cj-actions">
-        <Cajetin.button type="submit">{gettext("Continue")}</Cajetin.button>
+        <Cajetin.button :if={!@credit} type="submit">{gettext("Continue")}</Cajetin.button>
+        <Cajetin.button :if={@credit} id="create-network" type="submit" disabled={@testing}>
+          {if @testing, do: gettext("Creating…"), else: gettext("Create the network")}
+        </Cajetin.button>
       </div>
     </form>
     """
@@ -305,6 +340,11 @@ defmodule TejenteWeb.SignUpLive do
         )}
       </p>
     </div>
+    <Cajetin.notice :if={@key_required} id="key-required" kind={:warn}>
+      ! {gettext(
+        "How the AI is paid changed while you were here. Each network now pays its AI with its own key: nothing has been created yet."
+      )}
+    </Cajetin.notice>
     <ol id="openrouter-guide" class="cj-guide" phx-no-format>
       <li><Cajetin.sentence text={gettext("Create an account in %{link}.", link: "%{link}")}><:part name="link"><.external href="https://openrouter.ai">openrouter.ai</.external></:part></Cajetin.sentence></li>
       <li><Cajetin.sentence text={gettext("Add credit in %{link}. A few dollars are enough to try.", link: "%{link}")}><:part name="link"><.external href="https://openrouter.ai/settings/credits">Credits</.external></:part></Cajetin.sentence></li>

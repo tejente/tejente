@@ -496,3 +496,18 @@ msgid "This network may send %{count} invitation a day, and it has. Try again to
 msgid_plural "This network may send %{count} invitations a day, and it has. Try again tomorrow."
 msgstr[0] "Esta red puede enviar %{count} invitación al día y ya la ha enviado. Inténtalo mañana."
 msgstr[1] "Esta red puede enviar %{count} invitaciones al día y ya las ha enviado. Inténtalo mañana."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The AI credit of this network cannot be checked now, so nothing was sent. Try again later."
+msgstr "Ahora no se puede comprobar el crédito de IA de esta red, así que no se ha enviado nada. Inténtalo más tarde."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The AI credit of this network is spent, so its AI is stopped. Its administrators can add their own OpenRouter key in Settings, AI."
+msgstr "El crédito de IA de esta red se ha agotado, así que su IA está parada. Sus administradores pueden poner una clave propia de OpenRouter en Configuraciones, IA."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly AI limit of the instance has been reached, so the AI of this network is stopped. Its administrators can add their own OpenRouter key in Settings, AI."
+msgstr "Se ha alcanzado el límite mensual de IA de la instancia, así que la IA de esta red está parada. Sus administradores pueden poner una clave propia de OpenRouter en Configuraciones, IA."

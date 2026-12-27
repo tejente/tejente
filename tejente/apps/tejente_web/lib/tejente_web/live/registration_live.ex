@@ -1,13 +1,14 @@
 defmodule TejenteWeb.RegistrationLive do
   @moduledoc """
-  The registration of the instance (OR1, OR2), for its accounts: whether strangers may create a network, what is
-  missing for it, how many networks were born that way and their limits. The use cases check the permission again,
-  with the actor as it is at that moment.
+  The registration of the instance (OR1, OR2, OR16, OR18), for its accounts: whether strangers may create a
+  network, what is missing for it, how many networks were born that way, their limits, who pays their AI and what
+  the AI credits spent this month. The use cases check the permission again, with the actor as it is at that
+  moment.
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Networks.Application.{ChangeRegistration, GetRegistration}
-  alias TejenteWeb.{Auth, Cajetin}
+  alias TejenteWeb.{Auth, Cajetin, Costs}
 
   @limits ~w(max_networks invitations_per_day storage_mb days)a
 
@@ -27,8 +28,17 @@ defmodule TejenteWeb.RegistrationLive do
 
   defp shown(socket, registration) do
     form = Map.new(@limits, &{to_string(&1), to_string(Map.fetch!(registration, &1))})
-    assign(socket, registration: registration, form: form)
+
+    ai_form = %{
+      "payment" => to_string(registration.ai_payment),
+      "credit" => decimals(registration.ai_credit_usd),
+      "cap" => decimals(registration.ai_monthly_cap_usd)
+    }
+
+    assign(socket, registration: registration, form: form, ai_form: ai_form)
   end
+
+  defp decimals(amount), do: amount |> Decimal.round(2) |> Decimal.to_string(:normal)
 
   @impl true
   def handle_event("open", _params, socket),
@@ -41,6 +51,18 @@ defmodule TejenteWeb.RegistrationLive do
     form = Map.merge(socket.assigns.form, Map.take(typed, Enum.map(@limits, &to_string/1)))
     changes = Map.new(@limits, &{&1, number(form[to_string(&1)])})
     {:noreply, socket |> assign(form: form) |> change(changes, gettext("Limits saved."))}
+  end
+
+  def handle_event("save_ai", %{"ai" => typed}, socket) do
+    form = Map.merge(socket.assigns.ai_form, Map.take(typed, ["payment", "credit", "cap"]))
+
+    changes = %{
+      ai_payment: payment(form["payment"]),
+      ai_credit_usd: amount(form["credit"]),
+      ai_monthly_cap_usd: amount(form["cap"])
+    }
+
+    {:noreply, socket |> assign(ai_form: form) |> change(changes, gettext("AI payment saved."))}
   end
 
   defp change(socket, changes, done) do
@@ -57,6 +79,20 @@ defmodule TejenteWeb.RegistrationLive do
     end
   end
 
+  defp payment("visitor_key"), do: :visitor_key
+  defp payment("instance_credit"), do: :instance_credit
+  defp payment(_), do: nil
+
+  # digits with a point and two decimals at most: a comma could be read as thousands
+  defp amount(text) do
+    text = String.trim(text)
+    if Regex.match?(~r/\A\d{1,7}(\.\d{1,2})?\z/, text), do: Decimal.new(text)
+  end
+
+  # how much the credits of a full instance add up to
+  defp full_total(registration),
+    do: Decimal.mult(registration.ai_credit_usd, registration.max_networks)
+
   defp describe({:not_ready, missing}),
     do: Enum.map_join(missing, " ", &missing_text/1)
 
@@ -72,6 +108,20 @@ defmodule TejenteWeb.RegistrationLive do
   defp describe({:invalid, _, :days}),
     do: gettext("The days are a number from 0 to 3,650.")
 
+  defp describe({:invalid, _, :ai_payment}), do: gettext("Choose who pays the AI.")
+
+  defp describe({:invalid, _, :ai_credit_usd}),
+    do:
+      gettext(
+        "The credit of each network is an amount of more than 0 and at most 1,000, with a point and two decimals at most."
+      )
+
+  defp describe({:invalid, _, :ai_monthly_cap_usd}),
+    do:
+      gettext(
+        "The monthly cap is an amount of more than 0 and at most 100,000, with a point and two decimals at most."
+      )
+
   defp describe({:forbidden, _}), do: gettext("You are not allowed to access this page.")
   defp describe(_other), do: gettext("It could not be saved.")
 
@@ -82,12 +132,14 @@ defmodule TejenteWeb.RegistrationLive do
     do: gettext("The legal texts are not published: publish them in Settings > Legal texts.")
 
   defp state(%{open: false}), do: :closed
+  defp state(%{missing: [], ai_payment: :instance_credit, ai_cap_reached: true}), do: :capped
   defp state(%{missing: []}), do: :open
   defp state(_registration), do: :stopped
 
   defp state_text(:closed), do: gettext("closed: accounts come from invitations")
   defp state_text(:open), do: gettext("open: anybody can create an account and a network")
   defp state_text(:stopped), do: gettext("closed for now: something it needs is missing")
+  defp state_text(:capped), do: gettext("closed for now: the monthly cap of the AI is reached")
 
   @impl true
   def render(assigns) do
@@ -102,7 +154,7 @@ defmodule TejenteWeb.RegistrationLive do
         title={gettext("Registration")}
         intro={
           gettext(
-            "Whether anybody can create an account and a network of their own on this instance. They pay the AI with their own OpenRouter key."
+            "Whether anybody can create an account and a network of their own on this instance, and who pays the AI of those networks."
           )
         }
       />
@@ -115,9 +167,9 @@ defmodule TejenteWeb.RegistrationLive do
           <p id="registration-state">
             <span class={[
               "cj-mark px-2 py-0.5 text-xs",
-              if(@state == :stopped, do: "cj-warn", else: "cj-ok")
+              if(@state in [:stopped, :capped], do: "cj-warn", else: "cj-ok")
             ]}>
-              {if @state == :stopped, do: "!", else: "✓"} {state_text(@state)}
+              {if @state in [:stopped, :capped], do: "!", else: "✓"} {state_text(@state)}
             </span>
           </p>
           <p id="registration-networks" class="cj-small">
@@ -215,7 +267,108 @@ defmodule TejenteWeb.RegistrationLive do
           </div>
         </section>
       </form>
+
+      <.ai_payment registration={@registration} form={@ai_form} />
     </Layouts.instance>
+    """
+  end
+
+  attr :registration, :map, required: true
+  attr :form, :map, required: true
+
+  defp ai_payment(assigns) do
+    ~H"""
+    <form id="registration-ai" phx-submit="save_ai" novalidate>
+      <section class="cj-card cj-pad cj-stack" aria-labelledby="ai-title">
+        <h2 id="ai-title" class="font-bold">{gettext("AI payment")}</h2>
+        <p class="cj-small">
+          {gettext(
+            "Who pays and the credit of each network only change the networks created afterwards. The monthly cap is for all the credits, from now on. When you change who pays, review the published legal texts."
+          )}
+        </p>
+        <fieldset class="cj-choice-group">
+          <legend>{gettext("Who pays the AI of a new network")}</legend>
+          <label class="cj-choice">
+            <input
+              type="radio"
+              id="ai_payment_visitor_key"
+              name="ai[payment]"
+              value="visitor_key"
+              checked={@form["payment"] == "visitor_key"}
+            />
+            <span>
+              <strong>{gettext("Whoever registers")}</strong>
+              <small>{gettext("With their own OpenRouter key.")}</small>
+            </span>
+          </label>
+          <label class="cj-choice">
+            <input
+              type="radio"
+              id="ai_payment_instance_credit"
+              name="ai[payment]"
+              value="instance_credit"
+              checked={@form["payment"] == "instance_credit"}
+            />
+            <span>
+              <strong>{gettext("This instance")}</strong>
+              <small>{gettext("With a limited credit for each network. They need no key.")}</small>
+            </span>
+          </label>
+        </fieldset>
+        <Cajetin.field
+          id="ai_credit"
+          name="ai[credit]"
+          label={gettext("Credit of each new network (USD)")}
+          value={@form["credit"]}
+          inputmode="decimal"
+          maxlength="10"
+        />
+        <Cajetin.field
+          id="ai_cap"
+          name="ai[cap]"
+          label={gettext("Monthly cap of the AI credits (USD)")}
+          value={@form["cap"]}
+          inputmode="decimal"
+          maxlength="10"
+        />
+        <p id="ai-full" class="cj-small">
+          {ngettext(
+            "A full instance: %{count} network × %{credit} = %{total} in credits, next to a monthly cap of %{cap}.",
+            "A full instance: %{count} networks × %{credit} = %{total} in credits, next to a monthly cap of %{cap}.",
+            @registration.max_networks,
+            credit: Costs.money(@registration.ai_credit_usd),
+            total: Costs.money(full_total(@registration)),
+            cap: Costs.money(@registration.ai_monthly_cap_usd)
+          )}
+        </p>
+        <p :if={@registration.ai_spent} id="ai-spent" class="cj-small">
+          {gettext("Spent by the credits this month (UTC): %{amount}.",
+            amount: Costs.money(@registration.ai_spent)
+          )}
+        </p>
+        <p :if={@registration.ai_left} id="ai-left" class="cj-small">
+          {gettext("Left this month: %{amount}.", amount: Costs.money(@registration.ai_left))}
+        </p>
+        <div :if={@registration.ai_cap_reached} id="ai-cap-reached">
+          <Cajetin.notice kind={:warn}>
+            ! {if @registration.ai_spent,
+              do:
+                gettext(
+                  "The monthly cap is reached: the calls paid with credit are stopped until next month or a higher cap."
+                ),
+              else:
+                gettext(
+                  "The spend of this month cannot be read: the calls paid with credit are stopped."
+                )}
+            {if @registration.ai_payment == :instance_credit,
+              do: gettext("Because of it, registration is closed.")}
+          </Cajetin.notice>
+        </div>
+        <div class="cj-actions">
+          <Cajetin.button type="submit">{gettext("Save the AI payment")}</Cajetin.button>
+        </div>
+      </section>
+    </form>
     """
   end
 end

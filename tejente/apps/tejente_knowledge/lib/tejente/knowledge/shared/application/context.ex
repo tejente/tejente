@@ -10,7 +10,7 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
   `{:error, error}` at the use case boundary.
   """
   alias Tejente.Knowledge.Shared.Application.{Deps, FollowQueue, Routing}
-  alias Tejente.Knowledge.Shared.Domain.{DomainError, EffectiveLevel, Scope, Tx}
+  alias Tejente.Knowledge.Shared.Domain.{AiStopped, DomainError, EffectiveLevel, Scope, Tx}
 
   @enforce_keys [:deps, :actor, :ref]
   defstruct [:deps, :actor, :ref]
@@ -289,24 +289,17 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
       {:ok, vectors} ->
         vectors
 
-      {:error, code} when code in [:network_ai_key, :network_ai_key_missing] ->
-        fail!(code, own_key(code))
-
       {:error, reason} ->
+        ai_stopped!(reason)
         fail!(:embedding_failed, "Embedding failed: #{inspect(reason)}")
     end
   end
 
-  # AIK4, AIK6: the reason is for the administrators, on their page
-  defp own_key(:network_ai_key),
-    do:
-      "The network's own OpenRouter key does not work, so its AI is stopped. " <>
-        "The administrators of the network can check it in its settings (AI)."
-
-  defp own_key(:network_ai_key_missing),
-    do:
-      "The network is not fully set up: it needs its own OpenRouter key for its AI to work. " <>
-        "The administrators of the network can add it in its settings (AI)."
+  @doc "AIK10: raises the error of `reason`, what a model adapter answered, when it stops the AI of the network."
+  @spec ai_stopped!(term()) :: :ok
+  def ai_stopped!(reason) do
+    if AiStopped.code?(reason), do: raise(AiStopped.error(reason)), else: :ok
+  end
 
   @doc "Drops nil values: results omit the fields that have no value."
   def compact(map), do: map |> Enum.reject(fn {_k, v} -> is_nil(v) end) |> Map.new()

@@ -17,14 +17,20 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
   without knowing (AIK4, AIK6). Only a 401, 402 or 403 is a failure of the key; `network_key_result` keeps it and
   forgets it with the next good call.
 
+  A network with an AI credit is paid with the key of the instance while it has credit left and the instance is
+  under its monthly cap (AIK7): both are read once per call, before the first attempt and out of any transaction.
+  With either reached, or unreadable, the call is neither sent nor metered and fails with `:ai_credit_exhausted`,
+  `:instance_ai_credit_exhausted` or `:ai_credit_unavailable` (AIK9).
+
   `config :tejente_knowledge, #{inspect(__MODULE__)}, api_key:, embedding_model:, llm_model:,
-  zero_retention:, base_url:, usage_log:, network_key:, network_key_result:` (`post:`, `get:` and
-  `retry_delay:` are for tests; `usage_log: nil` turns metering off, as in tests). `network_key: {m, f}` takes the
-  network and answers `:none`, `:required`, `{:ready, %{secret: fun, revision:, failing?:}}` or
+  zero_retention:, base_url:, usage_log:, network_key:, network_key_result:` (`post:`, `get:`, `retry_delay:`
+  and `clock:`, a function with the time now, are for tests; `usage_log: nil` turns metering off, as in tests, and
+  then no credit can be read). `network_key: {m, f}` takes the network and answers `:none`, `:required`,
+  `{:credit, %{credit_usd:, granted_at:, monthly_cap_usd:}}`, `{:ready, %{secret: fun, revision:, failing?:}}` or
   `{:unreadable, revision}`; `network_key_result: {m, f}` takes the network, the revision and `:ok` or
   `{:failed, reason}`.
   """
-  alias Tejente.Knowledge.Shared.Domain.Scope
+  alias Tejente.Knowledge.Shared.Domain.{AiCredit, AiStopped, Scope}
   alias Tejente.Knowledge.Shared.Infrastructure.Http
 
   require Logger
@@ -39,6 +45,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
           | {:moderated, String.t()}
           | {:transport, term()}
           | {:network_key, :rejected_key | :no_credit | :refused | :unavailable | :missing}
+          | {:ai_credit, :exhausted | :instance_exhausted | :unavailable}
 
   @spec post(
           Scope.t() | nil,
@@ -47,15 +54,20 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
           pos_integer(),
           keyword()
         ) ::
-          {:ok, map()} | {:error, String.t() | :network_ai_key | :network_ai_key_missing}
+          {:ok, map()} | {:error, String.t() | AiStopped.code()}
   def post(scope, path, payload, timeout, opts \\ []) do
     case post_classified(scope, path, payload, timeout, opts) do
       {:ok, json} -> {:ok, json}
       {:error, _message, {:network_key, :missing}} -> {:error, :network_ai_key_missing}
       {:error, _message, {:network_key, _reason}} -> {:error, :network_ai_key}
+      {:error, _message, {:ai_credit, reason}} -> {:error, credit_code(reason)}
       {:error, message, _failure} -> {:error, message}
     end
   end
+
+  defp credit_code(:exhausted), do: :ai_credit_exhausted
+  defp credit_code(:instance_exhausted), do: :instance_ai_credit_exhausted
+  defp credit_code(:unavailable), do: :ai_credit_unavailable
 
   @doc """
   What OpenRouter says of a key (`GET /key`), which costs nothing: `{:ok, data}`. `secret` is a function, so
@@ -98,6 +110,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
       :missing ->
         {:error, "The network has to set its own OpenRouter key", {:network_key, :missing}}
 
+      # AIK9: nothing is sent, so there is no call to meter either
+      {:ai_credit, reason} ->
+        {:error, "The AI credit does not allow the call", {:ai_credit, reason}}
+
       :unavailable ->
         message = "The OpenRouter key of the network cannot be read"
         opts = Keyword.put(opts, :key_source, "network")
@@ -110,17 +126,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
 
   defp paying_key(scope, config, opts) do
     cond do
-      opts[:key] -> {:ok, %{key: opts[:key].(), source: "network", report: nil}}
+      opts[:key] -> {:ok, %{key: opts[:key].(), source: "network", report: nil, credit?: false}}
       is_nil(scope) or scope.network_id == "_instance" -> instance_key(config)
       is_nil(config[:network_key]) -> instance_key(config)
-      true -> network_key(scope.network_id, config)
+      true -> network_key(scope, config)
     end
   end
 
-  defp instance_key(config),
-    do: {:ok, %{key: to_string(config[:api_key]), source: "instance", report: nil}}
+  defp instance_key(config, credit? \\ false) do
+    {:ok, %{key: to_string(config[:api_key]), source: "instance", report: nil, credit?: credit?}}
+  end
 
-  defp network_key(network, config) do
+  defp network_key(%{network_id: network} = scope, config) do
     {module, function} = config[:network_key]
 
     case apply(module, function, [network]) do
@@ -130,12 +147,15 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
       :required ->
         :missing
 
+      {:credit, credit} ->
+        with_credit(scope, credit, config)
+
       {:unreadable, _revision} ->
         :unavailable
 
       {:ready, own} ->
         report = {network, own.revision, own.failing?}
-        {:ok, %{key: own.secret.(), source: "network", report: report}}
+        {:ok, %{key: own.secret.(), source: "network", report: report, credit?: false}}
     end
   rescue
     # not knowing whether it has one is not having none
@@ -145,6 +165,36 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
       )
 
       :unavailable
+  end
+
+  # AIK9: the spend of the network first, then the month of the instance. Calls at once may go a little over either.
+  defp with_credit(scope, credit, config) do
+    since = AiCredit.since(credit.granted_at)
+    month = AiCredit.month(now())
+    log = config[:usage_log]
+
+    cond do
+      AiCredit.reached?(log.credit_spent(scope, since), credit.credit_usd) ->
+        {:ai_credit, :exhausted}
+
+      AiCredit.reached?(log.month_spent(scope, month), credit.monthly_cap_usd) ->
+        instance_exhausted()
+
+      true ->
+        instance_key(config, true)
+    end
+  rescue
+    error -> unread(error.__struct__)
+  catch
+    kind, _ -> unread(kind)
+  end
+
+  defp instance_exhausted, do: {:ai_credit, :instance_exhausted}
+
+  # not knowing what was spent is not having credit left
+  defp unread(what) do
+    Logger.warning("the spend of an AI credit was not read: #{inspect(what)}")
+    {:ai_credit, :unavailable}
   end
 
   defp settle(%{source: "instance"}, result), do: result
@@ -189,7 +239,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
 
   defp call(scope, path, model, payload, timeout, paid, opts) do
     config = config()
-    opts = Keyword.put(opts, :key_source, paid.source)
+    opts = opts |> Keyword.put(:key_source, paid.source) |> Keyword.put(:ai_credit, paid.credit?)
     zdr? = Keyword.get(config, :zero_retention, true)
 
     payload =
@@ -319,6 +369,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
       cost_source: cost_source(usage["cost"]),
       is_byok: usage["is_byok"] == true,
       key_source: opts[:key_source],
+      ai_credit: opts[:ai_credit] == true,
       latency_ms: latency,
       status: "ok",
       openrouter_id: json["id"],
@@ -344,6 +395,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
       cost: Decimal.new(0),
       cost_source: "none",
       key_source: opts[:key_source],
+      ai_credit: opts[:ai_credit] == true,
       latency_ms: latency,
       status: "error",
       error: String.slice(to_string(message), 0, 500),
@@ -383,7 +435,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.OpenRouter do
     :ok
   end
 
-  defp now, do: DateTime.utc_now() |> DateTime.truncate(:millisecond)
+  defp now do
+    clock = config()[:clock] || (&DateTime.utc_now/0)
+    DateTime.truncate(clock.(), :millisecond)
+  end
+
   defp operation(opts, path), do: opts[:operation] || kind(path)
   defp total(%{"total_tokens" => total}, _prompt, _completion) when is_integer(total), do: total
   defp total(_usage, prompt, completion), do: prompt + completion

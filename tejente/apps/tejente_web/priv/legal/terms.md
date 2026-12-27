@@ -8,7 +8,7 @@ If you created your own network by open registration, it may be temporary. In th
 
 ## 3. AI costs
 
-Tejente uses an external AI provider. A network that you create by open registration uses a provider key that you supply, and all its costs are yours. Other networks may use the key of the operator or one of their own. A key saved for a network is stored encrypted, is not shown again and is deleted with the network.
+Tejente uses an external AI provider. For a network that you create by open registration, the operator either asks for a provider key that you supply, and then all its costs are yours, or includes a limited AI credit that is paid with the key of the operator. The credit is fixed when the network is created and is not renewed, and the operator may also limit what all credits together spend in a month. Once the credit is spent, going on needs a key of the network. While that limit is reached, going on needs a key of the network or waiting for the next month. Other networks may use the key of the operator or one of their own. A key saved for a network is stored encrypted, is not shown again and is deleted with the network.
 
 ## 4. Acceptable use
 

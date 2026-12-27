@@ -2,7 +2,7 @@
 id: SPRINT-132
 title: "AI credit 2/3: open registration with the visitor's key or a credit of the instance"
 slug: registration-with-ai-credit
-status: queue
+status: done
 priority: 59
 created_at: 2026-12-27
 depends_on: [SPRINT-131]
@@ -78,17 +78,17 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] An instance updated without touching the setting is in `visitor_key` and the tests of OR1 to OR15 pass unchanged, except for the texts this sprint changes — test run.
-- [ ] Only the instance account changes mode, credit and cap; zero, negative, text or three decimals are refused and nothing is saved — use case and LiveView tests.
-- [ ] In `instance_credit` a visitor goes from the e-mail to the welcome with no key step or field, "of 4" in the steps, and a search in that network works, paid with the key of the instance — web test with a fake transport.
-- [ ] That network has its credit, `own_ai_key_required = true` and no stored key, and no screen says that a key is missing — tests.
-- [ ] In `visitor_key` a key that is not valid creates nothing, and a valid one creates the network with its key and no credit — tests.
-- [ ] Changing the mode or the credit does not change the credit of the networks that exist — test.
-- [ ] With the mode changed between the start and the end, in both directions, the result is the one of the current mode and never a mixture — PostgreSQL tests.
-- [ ] Two creations at once respect the maximum and one per person in both modes — PostgreSQL tests.
-- [ ] With the cap reached in `instance_credit`, the sign-in page offers nothing and the last step creates nothing; in `visitor_key` the cap changes nothing; raising it or a new month opens it again — tests.
-- [ ] The page shows the spend of the month, what is left, the sum of the credits and the notice of the cap reached — LiveView test.
-- [ ] Default terms and README cover both modes, and every text has its Spanish translation — `legal_test.exs`, the i18n tests and the reviewer.
+- [x] An instance updated without touching the setting is in `visitor_key` and the tests of OR1 to OR15 pass unchanged, except for the texts this sprint changes — test run.
+- [x] Only the instance account changes mode, credit and cap; zero, negative, text or three decimals are refused and nothing is saved — use case and LiveView tests.
+- [x] In `instance_credit` a visitor goes from the e-mail to the welcome with no key step or field, "of 4" in the steps, and a search in that network works, paid with the key of the instance — web test with a fake transport.
+- [x] That network has its credit, `own_ai_key_required = true` and no stored key, and no screen says that a key is missing — tests.
+- [x] In `visitor_key` a key that is not valid creates nothing, and a valid one creates the network with its key and no credit — tests.
+- [x] Changing the mode or the credit does not change the credit of the networks that exist — test.
+- [x] With the mode changed between the start and the end, in both directions, the result is the one of the current mode and never a mixture — PostgreSQL tests.
+- [x] Two creations at once respect the maximum and one per person in both modes — PostgreSQL tests.
+- [x] With the cap reached in `instance_credit`, the sign-in page offers nothing and the last step creates nothing; in `visitor_key` the cap changes nothing; raising it or a new month opens it again — tests.
+- [x] The page shows the spend of the month, what is left, the sum of the credits and the notice of the cap reached — LiveView test.
+- [x] Default terms and README cover both modes, and every text has its Spanish translation — `legal_test.exs`, the i18n tests and the reviewer.
 
 ## Verificación
 
@@ -114,13 +114,18 @@ MIX_ENV=test mix ddd.check_migrations
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
+- Start: 2026-12-27T18:05:47+01:00
+- Branch: `feat/ai-credit`, one branch for SPRINT-131 to 133 by the user's order
+- Worktree: ../tejente-ai-credit
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-131 to 133, `feat/ai-credit` to `dev`
+- CI: see the pull request. Local, before it: `mix test --stale` with `TEJENTE_TEST_S3=off`, format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green before the review; the two files changed after it, run on their own, green too
+- Review: independent (sprint-reviewer), no blockers. Two suggestions were applied: the default terms say that the monthly limit ends with the month, and a test pins the credit amount read under the lock
+- Merge (commit): see the pull request
 - Notes / blockers:
+  - Pending, before the merge: the by-hand check of Ricardo, `scripts/verify.sh` as a whole, the S3 tests and `outbox_e2e`. The screens were captured in a browser on 2026-12-27 with one network in each state, in a local installation with no call to OpenRouter.
+  - In credit mode the spend of the month is read again while the registration lock is held: one row by its primary key, but on the pool of `knowledge`. With that pool exhausted, sign-ups would queue until its timeout and then be refused as with no room.
+  - The amounts take a point, not a comma: "1,000" could be read two ways.
+  - If the key fails its test and the mode has changed to credit meanwhile, the network is born with credit.
+  - Saving one of the two forms of the registration page drops what was typed and not saved in the other.
+- End: 2026-12-27T18:29:20+01:00

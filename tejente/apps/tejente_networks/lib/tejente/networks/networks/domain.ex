@@ -3,6 +3,7 @@ defmodule Tejente.Networks.Networks.Domain do
   use Boundary,
     top_level?: true,
     type: :strict,
-    deps: [Tejente.Shared, Tejente.Networks.Shared.Domain, Tejente.NetworksContracts],
+    # Decimal: the monthly cap of the AI credits is an amount of money (AIK8)
+    deps: [Tejente.Shared, Tejente.Networks.Shared.Domain, Tejente.NetworksContracts, Decimal],
     exports: :all
 end

@@ -97,6 +97,14 @@ defmodule Tejente.Networks.Networks.Domain.Network do
   def rename(%__MODULE__{} = n, name) when is_binary(name),
     do: {:ok, {%{n | name: name}, [%NetworkRenamed{network_id: n.id.value}]}}
 
+  @doc """
+  AIK6, AIK7: whether the network is never paid by the instance for want of a key of its own: the instance demands
+  one, or it was born from open registration, whose demand is not changed. A credit is looked at before this.
+  """
+  @spec own_ai_key_required?(t()) :: boolean()
+  def own_ai_key_required?(%__MODULE__{own_ai_key_required: required, origin: origin}),
+    do: required or origin == :open
+
   @doc "Writes are accepted only while active (TN5)."
   @spec writable?(t()) :: boolean()
   def writable?(%__MODULE__{status: status}), do: status == :active

@@ -2,22 +2,30 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
   @moduledoc """
   The PostgreSQL side of AI metering (ADR-048): append-only rows and the reports of the two panels.
   A tenant row is written with its network (`Sql.run`, under RLS); an instance call — the embedding
-  probe — has no network. The instance report reads every network through the instance policy, as
+  probe — has no network. A call paid with an AI credit also adds its cost to the counter of its UTC month, in the
+  same transaction as its row (AIK8). The instance report reads every network through the instance policy, as
   the startup embedding check does; the network report never leaves its own rows.
   """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.AiUsage
 
   alias Tejente.Knowledge.Shared.Domain.{AiBudget, Scope}
-  alias Tejente.Knowledge.Shared.Infrastructure.Sql
+  alias Tejente.Knowledge.Shared.Infrastructure.{Repo, Sql}
 
   @insert """
   INSERT INTO knowledge.ai_usage_log
     (network_id, at, actor_id, api_key_id, api_key_name, kind, operation, model,
      prompt_tokens, completion_tokens, total_tokens, cached_tokens, cost, cost_source,
      is_byok, latency_ms, status, error, openrouter_id, meta,
-     document_id, document_version, job_id, area, key_source)
+     document_id, document_version, job_id, area, key_source, ai_credit)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-          $19, $20::jsonb, $21, $22, $23, $24, $25)
+          $19, $20::jsonb, $21, $22, $23, $24, $25, $26)
+  """
+
+  @add_to_month """
+  INSERT INTO knowledge.ai_credit_months AS m (month, spent_usd, updated_at)
+  VALUES ($1, $2, $3)
+  ON CONFLICT (month) DO UPDATE
+    SET spent_usd = m.spent_usd + EXCLUDED.spent_usd, updated_at = EXCLUDED.updated_at
   """
 
   @impl true
@@ -47,15 +55,70 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAiUsageLog do
       entry[:document_version],
       entry[:job_id],
       entry[:area],
-      Map.get(entry, :key_source, "instance")
+      Map.get(entry, :key_source, "instance"),
+      entry[:ai_credit] == true
     ]
 
-    case scope do
-      nil -> Sql.instance_run(@insert, params)
-      _scope -> Sql.run(@insert, params)
-    end
-
+    insert(scope, entry, params)
     :ok
+  end
+
+  defp insert(nil, _entry, params), do: Sql.instance_run(@insert, params)
+  defp insert(_scope, %{ai_credit: true} = entry, params), do: record_with_credit(params, entry)
+  defp insert(_scope, _entry, params), do: Sql.run(@insert, params)
+
+  defp record_with_credit(params, entry) do
+    {:ok, _} =
+      Repo.transaction(fn ->
+        Sql.run(@insert, params)
+        month = entry.at |> DateTime.to_date() |> Date.beginning_of_month()
+        Sql.instance_run(@add_to_month, [month, entry.cost, entry.at])
+      end)
+  end
+
+  @impl true
+  def credit_spent(%Scope{} = scope, since) do
+    [[cost]] =
+      Sql.rows(
+        """
+        SELECT COALESCE(sum(cost), 0) FROM knowledge.ai_usage_log
+        WHERE network_id = $1 AND at >= $2 AND ai_credit
+        """,
+        [scope.network_id, since]
+      )
+
+    decimal(cost)
+  end
+
+  @impl true
+  def credits_spent(_scope, sinces) when map_size(sinces) == 0, do: %{}
+
+  def credits_spent(_scope, sinces) do
+    {networks, instants} = sinces |> Map.to_list() |> Enum.unzip()
+
+    spent =
+      """
+      SELECT u.network_id, sum(u.cost) FROM knowledge.ai_usage_log u
+      JOIN unnest($1::text[], $2::timestamptz[]) AS c (network_id, since)
+        ON u.network_id = c.network_id AND u.at >= c.since
+      WHERE u.ai_credit
+      GROUP BY u.network_id
+      """
+      |> Sql.instance_rows([networks, instants])
+      |> Map.new(fn [network, cost] -> {network, decimal(cost)} end)
+
+    Map.new(networks, &{&1, Map.get(spent, &1, Decimal.new(0))})
+  end
+
+  @impl true
+  def month_spent(_scope, month) do
+    case Sql.instance_rows(
+           "SELECT spent_usd FROM knowledge.ai_credit_months WHERE month = $1",
+           [month]
+         ) do
+      [] -> Decimal.new(0)
+      [[cost]] -> decimal(cost)
+    end
   end
 
   @impl true

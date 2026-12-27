@@ -29,5 +29,5 @@ defmodule Tejente.Networks.Networks.Infrastructure.Persistence.EctoRegistrationR
     :ok
   end
 
-  defp fields, do: [:open | Registration.limits()]
+  defp fields, do: Registration.fields()
 end

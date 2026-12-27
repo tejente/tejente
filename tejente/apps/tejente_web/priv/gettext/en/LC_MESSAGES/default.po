@@ -11992,11 +11992,6 @@ msgstr ""
 msgid "Whether anybody can create an account and a network"
 msgstr ""
 
-#: lib/tejente_web/live/registration_live.ex
-#, elixir-autogen, elixir-format
-msgid "Whether anybody can create an account and a network of their own on this instance. They pay the AI with their own OpenRouter key."
-msgstr ""
-
 #: lib/tejente_web/live/sign_up_live.ex
 #, elixir-autogen, elixir-format
 msgid "You already have a network of your own."
@@ -12434,4 +12429,311 @@ msgstr ""
 #: lib/tejente_web/components/onboarding.ex
 #, elixir-autogen, elixir-format
 msgid "The sudo tejente commands only exist with the install script. If you installed Tejente another way, change the variable in your .env file or in your panel and deploy again."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "its AI is paid with a credit of the instance"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "“%{id}” was created by registration: whether it needs its own key is fixed."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "A full instance: %{count} network × %{credit} = %{total} in credits, next to a monthly cap of %{cap}."
+msgid_plural "A full instance: %{count} networks × %{credit} = %{total} in credits, next to a monthly cap of %{cap}."
+msgstr[0] "A full instance: %{count} network × %{credit} = %{total} in credits, next to a monthly cap of %{cap}."
+msgstr[1] "A full instance: %{count} networks × %{credit} = %{total} in credits, next to a monthly cap of %{cap}."
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI payment"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI payment saved."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Because of it, registration is closed."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Choose who pays the AI."
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Create the network"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "Creating…"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Credit of each new network (USD)"
+msgstr ""
+
+#: lib/tejente_web/live/sign_up_live.ex
+#, elixir-autogen, elixir-format
+msgid "How the AI is paid changed while you were here. Each network now pays its AI with its own key: nothing has been created yet."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Left this month: %{amount}."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Monthly cap of the AI credits (USD)"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Save the AI payment"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Spent by the credits this month (UTC): %{amount}."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The credit of each network is an amount of more than 0 and at most 1,000, with a point and two decimals at most."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly cap is an amount of more than 0 and at most 100,000, with a point and two decimals at most."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly cap is reached: the calls paid with credit are stopped until next month or a higher cap."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "The spend of this month cannot be read: the calls paid with credit are stopped."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "This instance"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whether anybody can create an account and a network of their own on this instance, and who pays the AI of those networks."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Who pays and the credit of each network only change the networks created afterwards. The monthly cap is for all the credits, from now on. When you change who pays, review the published legal texts."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Who pays the AI of a new network"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "Whoever registers"
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "With a limited credit for each network. They need no key."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "With their own OpenRouter key."
+msgstr ""
+
+#: lib/tejente_web/controllers/sign_up_html.ex
+#, elixir-autogen, elixir-format
+msgid "Your network includes a limited AI credit: you need no OpenRouter account or key."
+msgstr ""
+
+#: lib/tejente_web/live/registration_live.ex
+#, elixir-autogen, elixir-format
+msgid "closed for now: the monthly cap of the AI is reached"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI credit of the instance"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI credit of the instance: %{credit} · spent %{spent} · left %{left}"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Credit"
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Credit spent"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "If you stop using the key, what is left of the credit pays again."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "In use"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "In use. When it is spent, the AI stops; with its own OpenRouter key the network goes on."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "It cannot be checked now"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "It cannot be checked now, so nothing is sent. Try again later."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Left"
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Monthly limit reached"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: it pays with its own key"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key. Nothing is left of the credit."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key. What is left is used if the key is removed."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing is left of the AI credit: without its own key the AI of this network stops. Remove it?"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Spent"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Spent. To go on, add your own OpenRouter key below."
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stopped by the monthly limit"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Stopped by the monthly limit of the instance. To go on now, add your own OpenRouter key below; the credit is used again when the limit allows it, at the latest next month."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The AI credit cannot be checked now: without its own key the AI works only if credit is left. Remove it?"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The AI credit of this network is spent, so its AI is stopped."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The key is deleted and what is left of the AI credit pays the AI. Remove it?"
+msgstr ""
+
+#: lib/tejente_web/components/layouts.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly AI limit of the instance has been reached, so the AI of this network is stopped."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "The monthly AI limit of the instance has been reached: without its own key the AI of this network stops. Remove it?"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Used"
+msgstr ""
+
+#: lib/tejente_web/ai_credit.ex
+#, elixir-autogen, elixir-format
+msgid "cannot be read now"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "its AI is stopped by the monthly limit of the instance"
+msgstr ""
+
+#: lib/tejente_web/ai_credit.ex
+#, elixir-autogen, elixir-format
+msgid "less than %{amount}"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the AI credit of this network cannot be checked now"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "the AI credit of this network is spent: its AI is stopped"
+msgstr ""
+
+#: lib/tejente_web/live/admin_networks_live.ex
+#, elixir-autogen, elixir-format
+msgid "AI paid with a credit of the instance"
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key. What is left is used, if the key is removed, once the monthly limit of the instance allows it."
 msgstr ""

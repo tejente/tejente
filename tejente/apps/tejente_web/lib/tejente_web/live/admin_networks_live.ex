@@ -6,14 +6,15 @@ defmodule TejenteWeb.AdminNetworksLive do
   withdraw while the network has no administrator. It lives outside `/n/:network` and has no way to a
   network's claims: the admin has no membership (ADR-032). Every action is a use case of `networks` that
   authorizes the actor itself. It may also demand that a network pays its AI with its own OpenRouter key (AIK6),
-  and sees whether it has one, never which. Of a network born from open registration it sees the day it is deleted,
+  and sees whether it has one, never which; of one with an AI credit, how much, what it spent and where it stands
+  (OR21). Of a network born from open registration it sees the day it is deleted,
   if it has one, and may change it or take it away (OR12, OR14).
   """
   use TejenteWeb, :live_view
 
   alias Tejente.Networks.Memberships.Application.{FirstAdminStatus, WithdrawFirstInvitation}
   alias Tejente.Networks.Settings.Application.RequireNetworkAiKey
-  alias TejenteWeb.{Cajetin, Format, PubSubRelay}
+  alias TejenteWeb.{AiCredit, Cajetin, Format, PubSubRelay}
   alias TejenteWeb.Setup.Administrator
 
   alias Tejente.Networks.Networks.Application.{
@@ -45,7 +46,22 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   defp load(socket) do
     {:ok, networks} = ListNetworks.run(%{actor: socket.assigns.current_actor})
-    assign(socket, networks: networks, first_admins: first_admins(socket, networks))
+
+    assign(socket,
+      networks: networks,
+      first_admins: first_admins(socket, networks),
+      credits: credits(networks)
+    )
+  end
+
+  # one read of what was spent for all of them, and none with no credit
+  defp credits(networks) do
+    AiCredit.all(
+      for %{id: id, status: status, ai_key: %{credit: %{} = terms, set: set}} <- networks,
+          status != :deleted,
+          into: %{},
+          do: {id, {terms, set}}
+    )
   end
 
   # nothing about people for who may not name administrators
@@ -263,6 +279,13 @@ defmodule TejenteWeb.AdminNetworksLive do
   defp describe({:not_found, _, id}), do: gettext("“%{id}” was not found.", id: id)
   defp describe({:network_deleted, id}), do: gettext("“%{id}” has been deleted.", id: id)
   defp describe({:forbidden, _}), do: gettext("you are not allowed.")
+
+  defp describe({:open_network, id}),
+    do:
+      gettext("“%{id}” was created by registration: whether it needs its own key is fixed.",
+        id: id
+      )
+
   defp describe(_), do: gettext("check the data and try again.")
 
   @impl true
@@ -333,7 +356,10 @@ defmodule TejenteWeb.AdminNetworksLive do
                   <.first_admin network={n.id} state={@first_admins[n.id]} />
                 </div>
                 <div :if={n.status != :deleted} id={"ai-key-#{n.id}"}>
-                  <.ai_key state={n.ai_key} />
+                  <.ai_key state={n.ai_key} credit={@credits[n.id]} />
+                </div>
+                <div :if={@credits[n.id]} id={"credit-#{n.id}"}>
+                  <.credit credit={@credits[n.id]} />
                 </div>
                 <div :if={n.expiry} id={"expiry-#{n.id}"}>
                   <.expiry expiry={n.expiry} />
@@ -364,7 +390,7 @@ defmodule TejenteWeb.AdminNetworksLive do
                     {gettext("Resume")}
                   </button>
                   <button
-                    :if={!n.ai_key.required}
+                    :if={n.origin != :open and !n.ai_key.required}
                     id={"require-key-#{n.id}"}
                     class="cj-btn cj-btn-quiet"
                     phx-click="require_key"
@@ -382,7 +408,7 @@ defmodule TejenteWeb.AdminNetworksLive do
                     {gettext("Require its own AI key")}
                   </button>
                   <button
-                    :if={n.ai_key.required}
+                    :if={n.origin != :open and n.ai_key.required}
                     id={"free-key-#{n.id}"}
                     class="cj-btn cj-btn-quiet"
                     phx-click="free_key"
@@ -567,6 +593,16 @@ defmodule TejenteWeb.AdminNetworksLive do
   end
 
   attr :state, :map, required: true
+  attr :credit, :map, default: nil
+
+  # with no key of its own, the credit pays while it is in use; its line under this one says the rest
+  defp ai_key(%{state: %{set: false, credit: %{}}} = assigns) do
+    ~H"""
+    <span :if={@credit && @credit.state == :in_use}>
+      {gettext("AI paid with a credit of the instance")}
+    </span>
+    """
+  end
 
   defp ai_key(%{state: %{required: true, set: false}} = assigns) do
     ~H"""
@@ -591,6 +627,32 @@ defmodule TejenteWeb.AdminNetworksLive do
     <span>{gettext("AI paid by the instance")}</span>
     """
   end
+
+  attr :credit, :map, required: true
+
+  defp credit(assigns) do
+    ~H"""
+    <span>
+      {gettext("AI credit of the instance: %{credit} · spent %{spent} · left %{left}",
+        credit: AiCredit.amount(@credit.credit_usd),
+        spent: AiCredit.amount(@credit.spent),
+        left: AiCredit.amount(@credit.left)
+      )}
+    </span>
+    <span class={[
+      "cj-mark px-2 py-0.5 text-xs",
+      if(@credit.state in [:in_use, :own_key], do: "cj-ok", else: "cj-warn")
+    ]}>
+      {if @credit.state in [:in_use, :own_key], do: "✓", else: "!"} {credit_state(@credit.state)}
+    </span>
+    """
+  end
+
+  defp credit_state(:in_use), do: gettext("In use")
+  defp credit_state(:own_key), do: gettext("Not used: it pays with its own key")
+  defp credit_state(:spent), do: gettext("Spent")
+  defp credit_state(:capped), do: gettext("Stopped by the monthly limit")
+  defp credit_state(:unknown), do: gettext("It cannot be checked now")
 
   attr :network, :string, required: true
   attr :state, :any, required: true

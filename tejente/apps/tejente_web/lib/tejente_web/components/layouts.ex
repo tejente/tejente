@@ -124,7 +124,7 @@ defmodule TejenteWeb.Layouts do
 
   attr :inbox_count, :integer, default: 0
   attr :read_only, :boolean, default: false
-  attr :ai_key_alert, :atom, default: nil, values: [nil, :missing, :failing]
+  attr :ai_key_alert, :atom, default: nil, values: [nil, :missing, :failing, :spent, :capped]
   attr :ends_at, :any, default: nil
   attr :legal_pending, :integer, default: nil, doc: "LT14: the publication to accept, if any"
   attr :current_path, :string, default: nil
@@ -235,6 +235,15 @@ defmodule TejenteWeb.Layouts do
 
   defp ai_key_alert(:failing),
     do: gettext("The OpenRouter key of the network does not work, so its AI is stopped.")
+
+  defp ai_key_alert(:spent),
+    do: gettext("The AI credit of this network is spent, so its AI is stopped.")
+
+  defp ai_key_alert(:capped),
+    do:
+      gettext(
+        "The monthly AI limit of the instance has been reached, so the AI of this network is stopped."
+      )
 
   @doc """
   The layout of the pages of the platform accounts (WB20): brand, the instance and its host (no network

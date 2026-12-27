@@ -1,15 +1,18 @@
 defmodule Tejente.Networks.Networks.Application.OpenNetwork do
   @moduledoc """
-  OR3–OR5: with registration open, a signed-in person creates a network of their own, which they administer and
-  whose AI is paid with their OpenRouter key. No permission is asked for: being open is what allows it.
+  OR3–OR5, OR17: with registration open, a signed-in person creates a network of their own, which they administer
+  and whose AI is paid as the instance says (OR16): with their OpenRouter key, or with a credit of the instance.
+  No permission is asked for: being open is what allows it.
 
-  `input`: `actor`, `id` and `name` of the network, `actor_id` and `member_name` of the person in it, `secret` (the
-  key) and `test`, a function of the key as in `SaveNetworkAiKey`, called outside any transaction and only once
-  the rest is right. The network, its administrator, the demand of a key (AIK6) and the key are stored together.
+  `input`: `actor`, `id` and `name` of the network, `actor_id` and `member_name` of the person in it and, when the
+  visitor pays, `secret` (the key) and `test`, a function of the key as in `SaveNetworkAiKey`, called outside any
+  transaction and only once the rest is right. The network, its administrator, the demand of a key (AIK6) and the
+  key or the credit (AIK7) are stored together. Who pays is read again under the lock that stores them.
 
   Errors: `:registration_closed`; `:already_has_network`, one per person among those born this way that exist;
-  `:no_room`, past the maximum of the instance; `:account_not_eligible` for a platform account (AUTH21);
-  `{:invalid, module, field}`; `{:already_exists, Network, id}`; and `{:test_failed, reason}`.
+  `:no_room`, past the maximum of the instance or, with credit, its monthly cap; `:key_required` when the visitor
+  pays and no key was sent; `:account_not_eligible` for a platform account (AUTH21); `{:invalid, module, field}`;
+  `{:already_exists, Network, id}`; and `{:test_failed, reason}`.
   """
   use Tejente.Shared.UseCase
 
@@ -17,15 +20,14 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
   alias Tejente.Networks.Memberships.Domain.Membership
   alias Tejente.Networks.Networks.Application.{NewNetwork, Registrations}
   alias Tejente.Networks.Networks.Domain.{Expiry, Network}
-  alias Tejente.Networks.Settings.Domain.{AiKey, Settings}
+  alias Tejente.Networks.Settings.Domain.{AiCredit, AiKey, Settings}
 
   @impl true
   def run(input, deps \\ deps()) do
     with {:ok, user_id} <- person(input),
          {:ok, id, name} <- checked(input, user_id, deps),
          {:ok, member} <- member(input, user_id, id.value),
-         {:ok, plain} <- key(input[:secret]),
-         :ok <- tested(input.test, plain) do
+         {:ok, plain} <- paid(input, deps) do
       born = Network.open(id, name, user_id)
       deps.transaction.run(fn -> create(born, member, plain, deps) end)
     end
@@ -84,16 +86,37 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
     end
   end
 
-  defp key(secret) do
-    with :error <- AiKey.parse(secret), do: {:error, {:invalid, __MODULE__, :secret}}
-  end
-
-  defp tested(test, plain) do
-    case test.(fn -> plain end) do
-      :ok -> :ok
-      {:error, reason} -> {:error, {:test_failed, reason}}
+  # OR17: the key of the visitor, tested, or nil when there is none to keep
+  defp paid(input, deps) do
+    case {payment(deps), input[:secret]} do
+      {:instance_credit, _} -> {:ok, nil}
+      {:visitor_key, nil} -> {:error, :key_required}
+      {:visitor_key, secret} -> tested_key(input, secret, deps)
     end
   end
+
+  defp tested_key(input, secret, deps) do
+    case AiKey.parse(secret) do
+      {:ok, plain} -> tested(input.test, plain, deps)
+      :error -> {:error, {:invalid, __MODULE__, :secret}}
+    end
+  end
+
+  # a key that fails does not stand in the way of who by then needs none
+  defp tested(test, plain, deps) do
+    case test.(fn -> plain end) do
+      :ok ->
+        {:ok, plain}
+
+      {:error, reason} ->
+        case payment(deps) do
+          :instance_credit -> {:ok, nil}
+          :visitor_key -> {:error, {:test_failed, reason}}
+        end
+    end
+  end
+
+  defp payment(deps), do: deps.registration.get().ai_payment
 
   # the test took its time: everything is asked again, holding the lock of the account (AUTH21) and then the one
   # of the count, so two at once neither pass the maximum nor give a person two
@@ -104,11 +127,13 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
     with :ok <- eligible(member.user_id, deps),
          :ok <- room(member.user_id, deps),
          :ok <- NewNetwork.absent(deps, network.id),
+         registration = deps.registration.get(),
+         :ok <- payable(registration.ai_payment, plain),
          :ok <- NewNetwork.save(deps, network, events, Settings.new(network.id.value, %{})),
          :ok <- deps.repository.require_ai_key(network.id, true),
          :ok <- expiry(network.id.value, deps),
          :ok <- deps.memberships.save(member),
-         :ok <- save_key(network.id.value, plain, deps),
+         :ok <- pay(registration, network.id.value, plain, deps),
          :ok <- log(member, deps),
          do: {:ok, Network.summary(network)}
   end
@@ -127,9 +152,22 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
     end
   end
 
-  defp save_key(network, plain, deps) do
+  # the visitor pays, and the mode changed after the page asked for no key
+  defp payable(:visitor_key, nil), do: {:error, :key_required}
+  defp payable(_payment, _plain), do: :ok
+
+  defp pay(%{ai_payment: :visitor_key}, network, plain, deps) do
     encrypted = deps.ai_key_cipher.encrypt(network, plain)
     deps.ai_keys.save(AiKey.new(network, plain, encrypted, deps.clock.utc_now()))
+  end
+
+  # the key that may have been typed is not kept
+  defp pay(%{ai_payment: :instance_credit} = registration, network, _plain, deps) do
+    deps.ai_credits.save(%AiCredit{
+      network_id: network,
+      credit_usd: registration.ai_credit_usd,
+      granted_at: deps.clock.utc_now()
+    })
   end
 
   defp log(member, deps) do

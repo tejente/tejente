@@ -45,6 +45,10 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Event** | Every change is an immutable event. Current state is a projection of events. | Evento |
 | **Projection** | A view derived from events (current claims, gaps, review queue, stats). | Proyección |
 | **Delegation** | Permission for an agent or person to `decide` on behalf of an owner, for specific actions. | Delegación |
+| **AI credit** | A fixed amount in USD that a network may spend with the key of the instance, not renewed (ADR-128). Not the budget of AI6, which only warns. | Crédito de IA |
+| **Monthly cap** | What all the AI credits of the instance may spend together in one UTC month. | Límite mensual |
+| **AI payment** | Who pays the AI of the networks born from open registration: whoever registers, with their key, or the instance, with a credit for each (OR16). | Pago de la IA |
+| **AI stopped** | The AI calls of a network are not made: its credit or the monthly cap is reached or cannot be read, or its own key fails or is missing. The network stays; what needs no AI keeps working. | IA parada |
 
 ## Claim states
 

@@ -212,6 +212,21 @@ defmodule TejenteWeb.Net do
           "errors",
           "The network is not fully set up: it needs its own OpenRouter key for its AI to work. Its administrators can add it in Settings, AI."
         ),
+      ai_credit_exhausted:
+        dgettext(
+          "errors",
+          "The AI credit of this network is spent, so its AI is stopped. Its administrators can add their own OpenRouter key in Settings, AI."
+        ),
+      instance_ai_credit_exhausted:
+        dgettext(
+          "errors",
+          "The monthly AI limit of the instance has been reached, so the AI of this network is stopped. Its administrators can add their own OpenRouter key in Settings, AI."
+        ),
+      ai_credit_unavailable:
+        dgettext(
+          "errors",
+          "The AI credit of this network cannot be checked now, so nothing was sent. Try again later."
+        ),
       duplicate_request: dgettext("errors", "That action had already been sent."),
       invalid_transition:
         dgettext("errors", "That can no longer be done: someone changed it before."),

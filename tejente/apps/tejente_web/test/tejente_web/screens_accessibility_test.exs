@@ -683,6 +683,21 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
           ],
           do: assert_accessible(conn, path)
     end
+
+    test "AX2 OR19 OR20 OR21 the AI credit: the page, the notice and the networks of the instance",
+         %{ana: conn} do
+      TejenteWeb.Test.AiCreditHelpers.grant("estudio")
+      {instance, _} = log_in(build_conn(), ["instance_admin"])
+
+      for spent <- ["0.40", "0.60"] do
+        TejenteWeb.Test.AiCreditHelpers.spend("estudio", spent)
+
+        for path <- ["/n/estudio", "/n/estudio/settings", "/n/estudio/settings/ai"],
+            do: assert_accessible(conn, path)
+
+        assert_accessible(instance, "/admin/networks")
+      end
+    end
   end
 
   describe "the instance admin and the operator" do

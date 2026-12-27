@@ -14,11 +14,15 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.AiUsage do
           required(:cost) => Decimal.t(),
           required(:cost_source) => String.t(),
           optional(:key_source) => String.t() | nil,
+          optional(:ai_credit) => boolean(),
           required(:status) => String.t(),
           optional(atom()) => term()
         }
 
-  @doc "Records one call. A recording failure must never fail the model call."
+  @doc """
+  Records one call. A recording failure must never fail the model call. One with `ai_credit` also adds its cost
+  to the counter of the UTC month of `at`, in the same transaction (AIK8).
+  """
   @callback record(Scope.t() | nil, entry()) :: :ok
 
   @doc """
@@ -38,4 +42,18 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.AiUsage do
   @callback cost_of(Scope.t(), :document_id | :job_id, [String.t()]) :: %{
               String.t() => Decimal.t()
             }
+
+  @doc "What the calls of the network paid with its AI credit cost from `since` on, included (AIK9)."
+  @callback credit_spent(Scope.t(), since :: DateTime.t()) :: Decimal.t()
+
+  @doc """
+  `credit_spent/2` of several networks at once, each since its own instant: `%{network_id => Decimal}` with every
+  one asked for. A read of the instance, across networks (OR21).
+  """
+  @callback credits_spent(Scope.t() | nil, %{String.t() => DateTime.t()}) :: %{
+              String.t() => Decimal.t()
+            }
+
+  @doc "What the AI credits of the whole instance spent in `month`, its first day (AIK8). Of no network."
+  @callback month_spent(Scope.t() | nil, month :: Date.t()) :: Decimal.t()
 end

@@ -100,19 +100,20 @@ defmodule TejenteWeb.Onboarding do
   end
 
   @doc """
-  The page of one step of open registration (OR7, OR8): the frame of `shell/1` with its five steps. On a narrow
-  screen the list gives way to its number. `email` is the account, once there is one; `network` is its network,
-  once it is created.
+  The page of one step of open registration (OR7, OR8): the frame of `shell/1` with its five steps, four with
+  `credit` (OR17: there is no key step). On a narrow screen the list gives way to its number. `email` is the
+  account, once there is one; `network` is its network, once it is created.
   """
   attr :flash, :map, required: true
   attr :step, :integer, required: true
   attr :email, :string, default: nil
   attr :network, :string, default: nil
+  attr :credit, :boolean, default: false
   attr :return_to, :string, required: true
   slot :inner_block, required: true
 
   def sign_up_shell(assigns) do
-    assigns = assign(assigns, :steps, sign_up_steps())
+    assigns = assign(assigns, :steps, sign_up_steps(assigns.credit))
 
     ~H"""
     <div class="cj cj-access-page">
@@ -674,14 +675,15 @@ defmodule TejenteWeb.Onboarding do
       pgettext("network onboarding step", "Connect your agent")
     ]
 
-  defp sign_up_steps,
-    do: [
+  defp sign_up_steps(credit) do
+    key = if credit, do: [], else: [pgettext("sign-up step", "The AI key")]
+
+    [
       pgettext("sign-up step", "Your e-mail"),
       pgettext("sign-up step", "Your account"),
-      pgettext("sign-up step", "Your network"),
-      pgettext("sign-up step", "The AI key"),
-      pgettext("sign-up step", "The mail (optional)")
-    ]
+      pgettext("sign-up step", "Your network")
+    ] ++ key ++ [pgettext("sign-up step", "The mail (optional)")]
+  end
 
   defp position(step, total) when step > total, do: gettext("Installation finished")
   defp position(step, total), do: gettext("Step %{step} of %{total}", step: step, total: total)

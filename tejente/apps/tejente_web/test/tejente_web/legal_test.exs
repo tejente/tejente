@@ -33,6 +33,13 @@ defmodule TejenteWeb.LegalTest do
     refute privacy =~ "{{"
   end
 
+  test "OR16 the default terms cover a key of the visitor and a limited credit of the operator" do
+    terms = page("terms")
+    assert terms =~ "asks for a provider key that you supply"
+    assert terms =~ "includes a limited AI credit"
+    assert terms =~ "going on needs a key of the network"
+  end
+
   test "LT2 what is published is shown with the operator in place, with no restart" do
     publish(%{
       operator_name: "Estudio Nave",

@@ -2,7 +2,7 @@
 id: SPRINT-131
 title: "AI credit 1/3: a network with credit stops at its limit and at the monthly cap"
 slug: ai-credit-brake
-status: queue
+status: done
 priority: 60
 created_at: 2026-12-27
 depends_on: []
@@ -87,19 +87,19 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] With credit left, embeddings, language model and judge send the key of the instance and are recorded with `key_source = instance` and `ai_credit = true` — tests with a fake transport.
-- [ ] With the spend equal to the credit, none of the three sends a request nor writes a row, and the error is `ai_credit_exhausted` — tests.
-- [ ] With the counter at the cap, a network with credit left gets `instance_ai_credit_exhausted`; raising the cap or changing the month lets it go on — tests with a fixed clock.
-- [ ] If the spend cannot be read, nothing is sent and the error is `ai_credit_unavailable` — test.
-- [ ] With a key of its own the call is `key_source = network`, does not count and does not read the spend; if that key fails the credit is not used; removed, the credit left is used — tests.
-- [ ] A network of the instance sends exactly the request of today, with `ai_credit = false`, and does not touch the counter — test.
-- [ ] A network of open origin with no credit gets `network_ai_key_missing` with `own_ai_key_required` true and false; `RequireNetworkAiKey` refuses networks of open origin and their buttons are not shown — use case and LiveView tests.
-- [ ] Two calls recorded at once add both costs to the counter; deleting the network removes its credit and its rows and leaves the counter — PostgreSQL tests.
-- [ ] An import whose AI is stopped at the second segment keeps the first, does not spend attempts after more than 3 runs, shows the reason and finishes when the AI is back, with no proposal twice — test for a spent credit and for a missing own key.
-- [ ] `ExpectQuestions` with the judge refused gives the error and declares no gap for that question — test.
-- [ ] In a run with two networks, the one with its AI stopped does not prevent the work of the other — test.
-- [ ] A network with credit and `own_ai_key_required = true` works with no key and shows no "key is missing" on any screen — LiveView test.
-- [ ] No error carries an amount, by web or MCP — test; `mcp/no_leak_test.exs` passes.
+- [x] With credit left, embeddings, language model and judge send the key of the instance and are recorded with `key_source = instance` and `ai_credit = true` — tests with a fake transport.
+- [x] With the spend equal to the credit, none of the three sends a request nor writes a row, and the error is `ai_credit_exhausted` — tests.
+- [x] With the counter at the cap, a network with credit left gets `instance_ai_credit_exhausted`; raising the cap or changing the month lets it go on — tests with a fixed clock.
+- [x] If the spend cannot be read, nothing is sent and the error is `ai_credit_unavailable` — test.
+- [x] With a key of its own the call is `key_source = network`, does not count and does not read the spend; if that key fails the credit is not used; removed, the credit left is used — tests.
+- [x] A network of the instance sends exactly the request of today, with `ai_credit = false`, and does not touch the counter — test.
+- [x] A network of open origin with no credit gets `network_ai_key_missing` with `own_ai_key_required` true and false; `RequireNetworkAiKey` refuses networks of open origin and their buttons are not shown — use case and LiveView tests.
+- [x] Two calls recorded at once add both costs to the counter; deleting the network removes its credit and its rows and leaves the counter — PostgreSQL tests.
+- [x] An import whose AI is stopped at the second segment keeps the first, does not spend attempts after more than 3 runs, shows the reason and finishes when the AI is back, with no proposal twice — test for a spent credit and for a missing own key.
+- [x] `ExpectQuestions` with the judge refused gives the error and declares no gap for that question — test.
+- [x] In a run with two networks, the one with its AI stopped does not prevent the work of the other — test.
+- [x] A network with credit and `own_ai_key_required = true` works with no key and shows no "key is missing" on any screen — LiveView test.
+- [x] No error carries an amount, by web or MCP — test; `mcp/no_leak_test.exs` passes.
 
 ## Verificación
 
@@ -125,13 +125,17 @@ MIX_ENV=test mix ddd.check_migrations
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
+- Start: 2026-12-27
+- Branch: `feat/ai-credit`, one branch for SPRINT-131 to 133 by the user's order
+- Worktree: ../tejente-ai-credit
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-131 to 133, `feat/ai-credit` to `dev`
+- CI: see the pull request. Local, before it: `mix test --stale` with `TEJENTE_TEST_S3=off`, format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green
+- Review: independent (sprint-reviewer), no blockers. Two of its suggestions were fixed: an import waiting for the AI flagged the claims of an older version on every run, and a stopped segment left its links call unawaited
+- Merge (commit): see the pull request
 - Notes / blockers:
+  - Not run: `scripts/verify.sh` as a whole, the S3 tests and `outbox_e2e`. They are due before the merge.
+  - A waiting import has no time limit and no way to be cancelled: until its AI is back it counts as running for the end of a custody and the removal of its area.
+  - An import waiting because its own key fails sends one refused request on each run, with its error row in `ai_usage_log`.
+  - If the credit itself cannot be loaded, the call is refused with the message of the own key (`network_ai_key`), as before this sprint.
+- End: 2026-12-27T18:05:47+01:00

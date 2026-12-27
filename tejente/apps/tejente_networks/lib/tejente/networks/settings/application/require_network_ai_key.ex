@@ -3,6 +3,7 @@ defmodule Tejente.Networks.Settings.Application.RequireNetworkAiKey do
   AIK6: the instance admin demands, or stops demanding, that a network pays its AI with an OpenRouter key of its
   own. While it is demanded and there is none, the network is not fully set up and its AI does not work. The change
   is told in the admin log of the network; the same again changes nothing. `input`: `actor`, `id`, `required`.
+  The demand of a network born from open registration cannot be changed: `{:error, {:open_network, id}}` (AIK7).
   """
   use Tejente.Shared.UseCase
 
@@ -25,11 +26,15 @@ defmodule Tejente.Networks.Settings.Application.RequireNetworkAiKey do
   defp change(id, required, deps) do
     network = deps.repository.lock(NetworkId.new!(id))
 
-    with :ok <- Invitations.not_deleted(network) do
+    with :ok <- Invitations.not_deleted(network),
+         :ok <- demandable(network) do
       if network.own_ai_key_required != required, do: record(network.id, required, deps)
       {:ok, :done}
     end
   end
+
+  defp demandable(%{origin: :open, id: id}), do: {:error, {:open_network, id.value}}
+  defp demandable(_network), do: :ok
 
   defp record(id, required, deps) do
     :ok = deps.repository.require_ai_key(id, required)

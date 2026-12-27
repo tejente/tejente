@@ -45,5 +45,7 @@ defmodule TejenteWeb.NetworkConfigLive do
 
   defp ai_note(:missing), do: {:warn, gettext("Key missing")}
   defp ai_note(:failing), do: {:bad, gettext("The key does not work")}
+  defp ai_note(:spent), do: {:bad, gettext("Credit spent")}
+  defp ai_note(:capped), do: {:bad, gettext("Monthly limit reached")}
   defp ai_note(nil), do: nil
 end
