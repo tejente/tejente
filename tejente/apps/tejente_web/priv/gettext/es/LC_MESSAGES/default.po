@@ -12727,3 +12727,13 @@ msgstr "el crédito de IA de esta red se ha agotado: su IA está detenida"
 #, elixir-autogen, elixir-format
 msgid "AI paid with a credit of the instance"
 msgstr "La IA se paga con un crédito de la instancia"
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key."
+msgstr "Sin usar: la red paga con su propia clave."
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key. What is left is used, if the key is removed, once the monthly limit of the instance allows it."
+msgstr "Sin usar: la red paga con su propia clave. Lo que queda se usa, si se quita la clave, cuando el límite mensual de la instancia lo permita."

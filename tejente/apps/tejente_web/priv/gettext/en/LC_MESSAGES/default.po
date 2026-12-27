@@ -12727,3 +12727,13 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "AI paid with a credit of the instance"
 msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key."
+msgstr ""
+
+#: lib/tejente_web/live/network_ai_key_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not used: the network pays with its own key. What is left is used, if the key is removed, once the monthly limit of the instance allows it."
+msgstr ""

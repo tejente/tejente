@@ -188,6 +188,16 @@ defmodule TejenteWeb.NetworkAiKeyLive do
   defp credit_text(%{state: :own_key, without_key: :spent}),
     do: gettext("Not used: the network pays with its own key. Nothing is left of the credit.")
 
+  defp credit_text(%{state: :own_key, without_key: :capped}),
+    do:
+      gettext(
+        "Not used: the network pays with its own key. What is left is used, if the key is removed, once the monthly limit of the instance allows it."
+      )
+
+  # what cannot be read is not promised
+  defp credit_text(%{state: :own_key, without_key: :unknown}),
+    do: gettext("Not used: the network pays with its own key.")
+
   defp credit_text(%{state: :own_key}),
     do:
       gettext(

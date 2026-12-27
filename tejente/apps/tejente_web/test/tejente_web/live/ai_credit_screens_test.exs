@@ -94,6 +94,42 @@ defmodule TejenteWeb.AiCreditScreensTest do
       assert has_element?(view, "#credit-state", "En uso")
     end
 
+    test "OR19 not used with the monthly limit reached: what is left waits for the limit", %{
+      conn: conn,
+      admin: admin,
+      network: network
+    } do
+      own_key(network, admin, @key)
+      grant(network)
+      cap("7.77")
+      spend(McpHelpers.create_network(McpHelpers.unique("otra")), "8.00")
+
+      {view, html} = page(conn, network)
+
+      assert has_element?(
+               view,
+               "#credit-state",
+               "Lo que queda se usa, si se quita la clave, cuando el límite mensual de la instancia lo permita."
+             )
+
+      for text <- [html, render(view)], amount <- ["7,77", "7.77"], do: refute(text =~ amount)
+    end
+
+    test "OR19 not used and unreadable: nothing is promised", %{
+      conn: conn,
+      admin: admin,
+      network: network
+    } do
+      own_key(network, admin, @key)
+      grant(network)
+      unreadable()
+
+      {view, _} = page(conn, network)
+      assert has_element?(view, "#credit-state", "Sin usar: la red paga con su propia clave.")
+      refute has_element?(view, "#credit-state", "Lo que queda")
+      refute has_element?(view, "#credit-state", "No queda")
+    end
+
     test "OR19 spent: nothing left, never below zero, and what to do", %{
       conn: conn,
       network: network
@@ -358,21 +394,23 @@ defmodule TejenteWeb.AiCreditScreensTest do
       assert has_element?(view, "#credit-#{spent}", "Agotado")
     end
 
-    test "OR21 the spends are read with the same queries for 2 networks with credit and for 20",
-         %{
-           instance: instance,
-           network: network
-         } do
-      grant(network)
-      others = fn n -> for _ <- 1..n, do: McpHelpers.create_network(McpHelpers.unique("otra")) end
-      Enum.each(others.(1), &grant/1)
-      two = spend_reads(fn -> networks(instance) end)
+    test "OR21 the page makes the same queries with 2 networks with credit as with 20", %{
+      instance: instance,
+      network: network
+    } do
+      others = for _ <- 1..19, do: McpHelpers.create_network(McpHelpers.unique("otra"))
+      networks = [network | others]
+      {two, rest} = Enum.split(networks, 2)
 
-      Enum.each(others.(18), &grant/1)
-      twenty = spend_reads(fn -> networks(instance) end)
+      # the same networks each time: only how many have a credit changes
+      Enum.each(two, &grant/1)
+      with_two = page_queries(fn -> networks(instance) end)
+      Enum.each(rest, &grant/1)
+      with_twenty = page_queries(fn -> networks(instance) end)
 
-      assert two != []
-      assert length(two) == length(twenty)
+      assert Enum.any?(with_two, &spend_read?/1)
+      assert Enum.count(with_two, &spend_read?/1) == Enum.count(with_twenty, &spend_read?/1)
+      assert Enum.frequencies(with_two) == Enum.frequencies(with_twenty)
     end
   end
 
@@ -411,17 +449,29 @@ defmodule TejenteWeb.AiCreditScreensTest do
     assert reads == []
   end
 
-  # the queries on what was spent with a credit that `fun` makes, in any process
-  defp spend_reads(fun) do
-    repo = Tejente.Knowledge.Shared.Infrastructure.Repo
+  # the queries on what was spent with a credit that `fun` makes
+  defp spend_reads(fun), do: fun |> page_queries() |> Enum.filter(&spend_read?/1)
+
+  defp spend_read?(query), do: query =~ ~r/ai_usage_log|ai_credit_months/
+
+  # every query of `fun` on the three repos, by this test or by a screen it opened
+  defp page_queries(fun) do
     test = self()
     id = "ai-credit-screens-#{System.unique_integer([:positive])}"
 
-    :telemetry.attach(
+    events =
+      for repo <- [
+            Tejente.Accounts.Shared.Infrastructure.Repo,
+            Tejente.Knowledge.Shared.Infrastructure.Repo,
+            Tejente.Networks.Shared.Infrastructure.Repo
+          ],
+          do: repo.config()[:telemetry_prefix] ++ [:query]
+
+    :telemetry.attach_many(
       id,
-      repo.config()[:telemetry_prefix] ++ [:query],
+      events,
       fn _event, _measures, %{query: query}, _config ->
-        if query =~ ~r/ai_usage_log|ai_credit_months/, do: send(test, {:spend_read, query})
+        if test in [self() | Process.get(:"$callers", [])], do: send(test, {:query, query})
       end,
       nil
     )
@@ -435,11 +485,11 @@ defmodule TejenteWeb.AiCreditScreensTest do
     drain([])
   end
 
-  defp drain(reads) do
+  defp drain(queries) do
     receive do
-      {:spend_read, query} -> drain([query | reads])
+      {:query, query} -> drain([query | queries])
     after
-      0 -> reads
+      0 -> queries
     end
   end
 end
