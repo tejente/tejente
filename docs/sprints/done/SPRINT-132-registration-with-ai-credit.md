@@ -2,7 +2,7 @@
 id: SPRINT-132
 title: "AI credit 2/3: open registration with the visitor's key or a credit of the instance"
 slug: registration-with-ai-credit
-status: running
+status: done
 priority: 59
 created_at: 2026-12-27
 depends_on: [SPRINT-131]
@@ -88,7 +88,7 @@ Tests first in each step.
 - [x] Two creations at once respect the maximum and one per person in both modes — PostgreSQL tests.
 - [x] With the cap reached in `instance_credit`, the sign-in page offers nothing and the last step creates nothing; in `visitor_key` the cap changes nothing; raising it or a new month opens it again — tests.
 - [x] The page shows the spend of the month, what is left, the sum of the credits and the notice of the cap reached — LiveView test.
-- [ ] Default terms and README cover both modes, and every text has its Spanish translation — `legal_test.exs`, the i18n tests and the reviewer.
+- [x] Default terms and README cover both modes, and every text has its Spanish translation — `legal_test.exs`, the i18n tests and the reviewer.
 
 ## Verificación
 
@@ -114,15 +114,18 @@ MIX_ENV=test mix ddd.check_migrations
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
 - Start: 2026-12-27T18:05:47+01:00
-- Branch: sprint/sprint-132-registration-with-ai-credit
+- Branch: `feat/ai-credit`, local, one branch for SPRINT-131 to 133 by the user's order ("work on a local branch, no PR and no push")
+- Worktree: ../tejente-ai-credit
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run. Local: `mix test --stale` with `TEJENTE_TEST_S3=off`, format, compile with warnings as errors, credo, gettext, boundaries and `ddd.check_migrations`, green before the review; the two files changed after it, run on their own, green too
+- Review: independent (sprint-reviewer), no blockers. Two suggestions were applied: the default terms say that the monthly limit ends with the month, and a test pins the credit amount read under the lock
+- Merge (commit): not merged
+- Notes / blockers:
+  - Pending, before the merge: the by-hand check of Ricardo, `scripts/verify.sh` as a whole, the S3 tests and `outbox_e2e`. Nobody has looked at the screens in a browser.
+  - In credit mode the spend of the month is read again while the registration lock is held: one row by its primary key, but on the pool of `knowledge`. With that pool exhausted, sign-ups would queue until its timeout and then be refused as with no room.
+  - The amounts take a point, not a comma: "1,000" could be read two ways.
+  - If the key fails its test and the mode has changed to credit meanwhile, the network is born with credit.
+  - Saving one of the two forms of the registration page drops what was typed and not saved in the other.
+- End: 2026-12-27T18:29:20+01:00
