@@ -1232,6 +1232,7 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.OnboardingStore do
+  @moduledoc false
   @behaviour Tejente.Knowledge.Onboarding.Domain.OnboardingStore
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 

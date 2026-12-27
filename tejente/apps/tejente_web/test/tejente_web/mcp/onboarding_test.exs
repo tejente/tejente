@@ -9,8 +9,8 @@ defmodule TejenteWeb.Mcp.OnboardingTest do
   alias Tejente.Knowledge.Onboarding.Application.Guides
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoNetworkData, NetworkStatusSubscriber, Sql}
-  alias Tejente.NetworksContracts.{NetworkDeleted, NetworkSuspended}
   alias Tejente.Networks.Networks.Application.{CreateNetwork, DeleteNetwork, SuspendNetwork}
+  alias Tejente.NetworksContracts.{NetworkDeleted, NetworkSuspended}
   alias Tejente.Shared.Actor
   alias TejenteWeb.ApiKeyProfiles
   alias TejenteWeb.Test.AuthHelpers
@@ -353,7 +353,6 @@ defmodule TejenteWeb.Mcp.OnboardingTest do
     boss: boss,
     call: call
   } do
-    role = "onboarding_broken"
     store = Application.get_env(:tejente_web, TejenteWeb.Composition)
 
     Application.put_env(
@@ -368,7 +367,7 @@ defmodule TejenteWeb.Mcp.OnboardingTest do
       capture_log(fn ->
         body = whoami(call, boss.token)
         refute Map.has_key?(body, "onboarding")
-        assert body["actor"]["id"] == "boss", role
+        assert %{"network" => _, "admin" => true} = body
       end)
 
     assert log =~ "left out the onboarding"

@@ -1,8 +1,8 @@
 defmodule Tejente.Knowledge.Test.Contracts.UsageLogContract do
   @moduledoc false
 
-  # `activity` and `answerers`; `record`, `list` and `answer_counts` are in `OtherStoresContract`. The port is written outside
-  # transactions, so there is no rollback to check.
+  # `activity` and `answerers`; `record`, `list` and `answer_counts` are in `OtherStoresContract`. The port is
+  # written outside transactions, so there is no rollback to check.
   defmacro __using__(_opts) do
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.Helpers
