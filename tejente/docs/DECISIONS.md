@@ -4086,7 +4086,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 ### Alternatives
 
 - A shared network to try: strangers would read each other.
-- The instance paying the AI of whoever tries: its cost has no limit.
+- The instance paying the AI of whoever tries: its cost has no limit. *(Replaced by ADR-128, SPRINT-132: it may pay
+  a fixed credit per network under a monthly cap.)*
 - A CAPTCHA: a third party in the sign-in page, for what the code, the key and the maximum already stop.
 - Creating the network before the key: networks that never work would fill the maximum.
 
@@ -4393,7 +4394,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 ## ADR-128: A network may have an AI credit of the instance, and its AI stops at its limit
 
 - **Date:** 2026-12-27
-- **Status:** Accepted, SPRINT-131. Amends ADR-120 and ADR-121
+- **Status:** Accepted, SPRINT-131; completed by SPRINT-132. Amends ADR-120 and ADR-121
 - **Context:** Whoever runs an instance wants to pay the AI of some networks up to a limit, without an open end. The
   budget of AI6 only warns, and a demand of an own key (AIK6) pays nothing.
 
@@ -4414,6 +4415,15 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   network are purged.
 - **The reason reaches the caller.** `AskLlm` and the judge raise it instead of dropping it, so that a refused judge
   does not declare a gap, and an import waits for the AI instead of spending its attempts.
+- **The instance chooses who pays for open registration** (SPRINT-132): the visitor with their key, the default, or
+  the instance with a credit, so that a stranger needs no OpenRouter account. This replaces the alternative ADR-121
+  rejected, "the instance paying the AI of whoever tries": its cost now has a limit, per network and per month.
+- **Who pays is read again under the lock that creates** (SPRINT-132), so a change while a key is tested gives the
+  result of the current mode, never a mixture.
+- **The monthly cap closes registration with credit** (SPRINT-132), looking to a visitor like a full instance; only
+  the instance account reads why. `networks` asks what was spent through a port (`AiSpend`) whose adapter is in the
+  web, and takes a spend it cannot read as a reached cap.
+- **The server never changes the published legal texts** (SPRINT-132): only the default terms cover both modes.
 
 ### Alternatives
 
@@ -4430,5 +4440,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - A waiting import has no time limit: until the AI is back it counts as running for the end of a custody and for
   the removal of its area.
 - Each call of a network with credit reads its spend (index `(network_id, at)`).
+- A network that ends deletes its account (OR15), so the same e-mail may register again and get another credit; the
+  monthly cap contains it.
 - The migrations only add. Going back to the version before this one, a network with credit has its AI stopped by
   the demand, and a network of open origin whose demand was lifted is paid by the instance again.

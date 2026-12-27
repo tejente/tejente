@@ -171,6 +171,6 @@ defmodule TejenteWeb.RegistrationLiveTest do
 
     pay(view, %{payment: "instance_credit", credit: "1", cap: "100"})
     assert has_element?(view, "#ai-cap-reached", "registro está cerrado")
-    assert has_element?(view, "#registration-state", "tope mensual")
+    assert has_element?(view, "#registration-state", "límite mensual")
   end
 end

@@ -12450,8 +12450,8 @@ msgstr "«%{id}» se creó por registro: que necesite su propia clave no se pued
 #, elixir-autogen, elixir-format
 msgid "A full instance: %{count} network × %{credit} = %{total} in credits, next to a monthly cap of %{cap}."
 msgid_plural "A full instance: %{count} networks × %{credit} = %{total} in credits, next to a monthly cap of %{cap}."
-msgstr[0] "Con la instancia llena: %{count} red × %{credit} = %{total} en créditos, junto a un tope mensual de %{cap}."
-msgstr[1] "Con la instancia llena: %{count} redes × %{credit} = %{total} en créditos, junto a un tope mensual de %{cap}."
+msgstr[0] "Con la instancia llena: %{count} red × %{credit} = %{total} en créditos, junto a un límite mensual de %{cap}."
+msgstr[1] "Con la instancia llena: %{count} redes × %{credit} = %{total} en créditos, junto a un límite mensual de %{cap}."
 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
@@ -12501,7 +12501,7 @@ msgstr "Queda este mes: %{amount}."
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "Monthly cap of the AI credits (USD)"
-msgstr "Tope mensual de los créditos de IA (USD)"
+msgstr "Límite mensual de los créditos de IA (USD)"
 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
@@ -12521,12 +12521,12 @@ msgstr "El crédito de cada red es un importe mayor que 0 y de como mucho 1000, 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "The monthly cap is an amount of more than 0 and at most 100,000, with a point and two decimals at most."
-msgstr "El tope mensual es un importe mayor que 0 y de como mucho 100.000, con punto decimal y dos decimales como mucho."
+msgstr "El límite mensual es un importe mayor que 0 y de como mucho 100.000, con punto decimal y dos decimales como mucho."
 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "The monthly cap is reached: the calls paid with credit are stopped until next month or a higher cap."
-msgstr "Se ha alcanzado el tope mensual. Las llamadas con crédito están paradas hasta el mes que viene o hasta subir el tope."
+msgstr "Se ha alcanzado el límite mensual. Las llamadas con crédito están paradas hasta el mes que viene o hasta subir el límite."
 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
@@ -12546,7 +12546,7 @@ msgstr "Si cualquiera puede crear una cuenta y una red propia en esta instancia,
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "Who pays and the credit of each network only change the networks created afterwards. The monthly cap is for all the credits, from now on. When you change who pays, review the published legal texts."
-msgstr "Quién paga y el crédito de cada red solo afectan a las redes que se creen después. El tope mensual vale para todos los créditos desde ahora. Si cambias quién paga, revisa los textos legales publicados."
+msgstr "Quién paga y el crédito de cada red solo afectan a las redes que se creen después. El límite mensual vale para todos los créditos desde ahora. Si cambias quién paga, revisa los textos legales publicados."
 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
@@ -12576,4 +12576,4 @@ msgstr "Tu red incluye un crédito de IA limitado: no necesitas cuenta ni clave 
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "closed for now: the monthly cap of the AI is reached"
-msgstr "cerrado por ahora: se ha alcanzado el tope mensual de la IA"
+msgstr "cerrado por ahora: se ha alcanzado el límite mensual de la IA"
