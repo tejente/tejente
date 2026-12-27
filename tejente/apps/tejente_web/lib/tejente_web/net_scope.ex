@@ -134,22 +134,25 @@ defmodule TejenteWeb.NetScope do
     {:cont, assign(socket, current_path: path)}
   end
 
-  # The nav counter follows the network; the screen reloads its own data in its `handle_info`.
-  defp refresh({:network_changed, _network}, socket),
-    do:
-      {:cont,
-       assign(socket,
-         ai_key_alert: NetworkAiKey.alert(socket.assigns),
-         ends_at: OpenRegistration.ends_at(socket.assigns),
-         inbox_count:
-           Net.inbox_count(socket.assigns.deps, socket.assigns.me, socket.assigns.current_actor),
-         work_count:
-           Net.work_count(
-             socket.assigns.deps,
-             socket.assigns.member.id,
-             socket.assigns.current_actor
-           )
-       )}
+  # The nav counter follows the network; the screen reloads its own data in its `handle_info`. Both read
+  # after the notices already waiting are dropped, so what those told is in this one (PF3).
+  defp refresh({:network_changed, network}, socket) do
+    drop_waiting(network)
+
+    {:cont,
+     assign(socket,
+       ai_key_alert: NetworkAiKey.alert(socket.assigns),
+       ends_at: OpenRegistration.ends_at(socket.assigns),
+       inbox_count:
+         Net.inbox_count(socket.assigns.deps, socket.assigns.me, socket.assigns.current_actor),
+       work_count:
+         Net.work_count(
+           socket.assigns.deps,
+           socket.assigns.member.id,
+           socket.assigns.current_actor
+         )
+     )}
+  end
 
   # A member who is removed leaves at once (MB3): their next request would be refused anyway.
   defp refresh(
@@ -176,6 +179,14 @@ defmodule TejenteWeb.NetScope do
   end
 
   defp refresh(_message, socket), do: {:cont, socket}
+
+  defp drop_waiting(network) do
+    receive do
+      {:network_changed, ^network} -> drop_waiting(network)
+    after
+      0 -> :ok
+    end
+  end
 
   defp lost(socket) do
     socket
