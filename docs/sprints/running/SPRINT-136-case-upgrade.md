@@ -1,8 +1,8 @@
 ---
 id: SPRINT-136
-title: "Open cases can move to the approved version of their workflow"
+title: Open cases can move to the approved version of their workflow
 slug: case-upgrade
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-27
 depends_on: []
@@ -131,3 +131,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-27T22:34:30+01:00
+- Branch: feat/onboarding-and-cases
