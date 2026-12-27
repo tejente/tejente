@@ -23,6 +23,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         "otherwise the case stays on the phase",
     "CaseStalled" => "the phase given has nobody to do it: no work was created for it",
     "CaseResumed" => "a stuck case went back to work on the phase given",
+    "CaseUpgraded" => "an open case moved to the approved version of its workflow",
     "CaseFinished" => "a case ended after its last phase",
     "CaseCancelled" => "a case was cancelled"
   }

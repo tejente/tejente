@@ -274,6 +274,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     until = step.closed_at || c.ended_at || now
 
     step
+    |> Map.delete(:was)
     |> Map.merge(work_facts(d, actor, work))
     |> Map.put(:duration_seconds, DateTime.diff(until, step.opened_at))
     |> Map.put(:late, (work && Work.was_late?(work, now)) || nil)

@@ -7,8 +7,8 @@ defmodule Tejente.Knowledge.Shared.Application.Routing do
 
   # What happens to workflows and cases (WF38, ADR-082); `CaseAttached` is left out.
   @workflow_types ~w(WorkflowProposed WorkflowApproved WorkflowRejected WorkflowArchived
-                     CaseStarted CaseAdvanced CaseBlocked CaseStalled CaseResumed CaseFinished
-                     CaseCancelled)
+                     CaseStarted CaseAdvanced CaseBlocked CaseStalled CaseResumed CaseUpgraded
+                     CaseFinished CaseCancelled)
 
   @category %{
     "VersionApproved" => :change,
