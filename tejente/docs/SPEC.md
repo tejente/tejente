@@ -1192,6 +1192,7 @@ The **paged lists** are `work search`, `pending`, `entity search`, `pointer sear
 ## Counters without loading (2026-12-27)
 
 - **PF1** *(implemented)* The counters read at every change of a network (what waits for the member and the standing works they see), the gap counts of `list_areas` and of the area map, and the sweep of phrasings shall count or pick in the database, without loading the claims, gaps or works they do not show; the numbers are those of the lists. — `light counters › PF1 …`, `contract › GapStore › PF1 …`
+- **PF2** *(implemented)* The open work a search adds (WK10) shall be read from the database only for the claims it found, and the claims in dispute that wait for the member shall be read at once; what each member sees does not change. — `contract › WorkStore › PF2 …`, `light counters › PF2 …`
 
 ## Server-rendered diagrams (SPRINT-071, ADR-090, work `work_de6820a4-0bf1-456e-a47d-52f68d183ebb`)
 

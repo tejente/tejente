@@ -566,9 +566,12 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkStore do
     Env.db(r).work
     |> OMap.values()
     |> Enum.filter(
-      &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states))
+      &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states) and
+          (f[:claims] == nil or about?(&1, f.claims)))
     )
   end
+
+  defp about?(work, claims), do: Enum.any?(work.links, &(&1.type == :claim and &1.id in claims))
 
   @impl true
   def count_by_area(r, areas, states) do

@@ -10,10 +10,14 @@ defmodule Tejente.Knowledge.Work.Domain.WorkStore do
   @doc "The works among `ids` that exist, in no particular order (one read, for lists)."
   @callback get_many(Tx.reader(), ids :: [String.t()]) :: [work()]
 
-  @doc "Work of the given areas (`nil` = every area) and states (`nil` = every state), in creation order."
+  @doc """
+  Work of the given areas, in the given states and linked to any of the given claims (`nil` = no filter), in
+  creation order.
+  """
   @callback list(Tx.reader(), %{
               optional(:areas) => [String.t()] | nil,
-              optional(:states) => [atom()] | nil
+              optional(:states) => [atom()] | nil,
+              optional(:claims) => [String.t()] | nil
             }) :: [work()]
 
   @doc """

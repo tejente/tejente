@@ -71,6 +71,29 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkStoreContract do
           assert list.(%{states: []}) == []
         end
 
+        test "PF2 lists the works linked to some claims, whatever else they link to" do
+          a = adapters()
+          claim = &%{type: :claim, id: &1}
+
+          write(a, fn tx ->
+            :ok = a.d.work.save(tx, work("w1", links: [claim.("claim_1"), claim.("claim_2")]))
+            :ok = a.d.work.save(tx, work("w2", links: [%{type: :document, id: "claim_1"}]))
+
+            :ok =
+              a.d.work.save(tx, work("w3", links: [%{type: :gap, id: "g"}, claim.("claim_2")]))
+
+            :ok = a.d.work.save(tx, work("w4", links: [claim.("claim_1")], state: :done))
+            :ok = a.d.work.save(tx, work("w5"))
+          end)
+
+          list = &(a.d.work.list(a.d.scope, &1) |> ids())
+          assert list.(%{claims: ["claim_1"]}) == ~w(w1 w4)
+          assert list.(%{claims: ["claim_2", "claim_1"], states: [:open]}) == ~w(w1 w3)
+          assert list.(%{claims: ["claim_"]}) == []
+          assert list.(%{claims: []}) == []
+          assert list.(%{claims: nil}) == ~w(w1 w2 w3 w4 w5)
+        end
+
         test "CT2 reads the works among some ids, ignoring the unknown ones and the empty list" do
           a = adapters()
           write(a, fn tx -> for id <- ~w(w1 w2 w3), do: :ok = a.d.work.save(tx, work(id)) end)

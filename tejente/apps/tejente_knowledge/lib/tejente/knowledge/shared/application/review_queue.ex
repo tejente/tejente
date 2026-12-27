@@ -130,9 +130,14 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
 
   @doc "`{dispute, claim}` of the open disputes about claims of `areas` that the actor sees."
   def open_disputes(d, actor, areas) do
-    for x <- d.disputes.list_due(d.scope, @forever),
-        claim = visible(d, actor, x.claim),
-        claim && claim.area in areas,
+    due = d.disputes.list_due(d.scope, @forever)
+    disputed = d.claims.get_many(d.scope, due |> Enum.map(& &1.claim) |> Enum.uniq())
+    claims = Map.new(disputed, &{&1.id, &1})
+
+    for x <- due,
+        claim = claims[x.claim],
+        claim.area in areas,
+        Context.can_see?(d, actor, claim),
         do: {x, claim}
   end
 

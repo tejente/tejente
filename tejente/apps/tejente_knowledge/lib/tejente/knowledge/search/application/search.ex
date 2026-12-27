@@ -194,13 +194,11 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   defp open_work(_d, _actor, []), do: []
 
   defp open_work(d, actor, results) do
-    claims = MapSet.new(results, & &1.id)
+    claims = Enum.map(results, & &1.id)
 
-    d.work.list(d.scope, %{states: Work.standing()})
+    d.work.list(d.scope, %{states: Work.standing(), claims: claims})
+    |> Enum.filter(&Context.can_see_area?(d, actor, &1.area))
     |> Enum.map(&{&1, for(%{type: :claim, id: id} <- &1.links, id in claims, do: id)})
-    |> Enum.filter(fn {work, about} ->
-      about != [] and Context.can_see_area?(d, actor, work.area)
-    end)
     |> Enum.sort_by(fn {work, _} -> -DateTime.to_unix(work.created_at, :microsecond) end)
     |> Enum.take(5)
     |> Enum.map(fn {work, about} ->
