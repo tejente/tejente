@@ -138,19 +138,32 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] In a network just created, `whoami` of its administrator offers `first_answer`; after an answered search, `second_person`; after another member gets an answer, nothing — MCP test.
-- [ ] Two agents of the same person count as one person — test.
-- [ ] A search that is not answered, or an audit entry, reaches nothing — tests.
-- [ ] At 30 days it is offered and past them it is not; the same at 14 days for a member; with no joining date nothing is offered — tests with a fixed clock.
-- [ ] After `decline` no agent of that person is offered it, the other members still are, and `guide` still works — MCP test.
-- [ ] A member who joins an old network gets `orientation` until they read the guide or decline — MCP test.
-- [ ] An answered search about a claim the caller cannot read changes neither `whoami` nor `guide` — no-leak battery and a test of its own, with a restricted area.
-- [ ] Outside the windows, `whoami` makes no read of the log of searches — test that counts queries.
-- [ ] A failure in this part is logged and `whoami` answers without it — test.
-- [ ] A suspended network and a deleted one behave as decided, and deleting a network deletes its rows — tests.
-- [ ] The guides match their fixture byte for byte and name only tools and actions that the server declares — test.
-- [ ] Over MCP, following the administrator's guide with a key of `read`, `write` and `decide` and no permission on areas: propose, approve, search and be answered; a second member asks and is answered; `whoami` falls silent — journey test on a simulation network.
-- [ ] The migration goes up and down and `mix ddd.check_migrations` passes — command.
+- [x] In a network just created, `whoami` of its administrator offers `first_answer`; after an answered search, `second_person`; after another member gets an answer, nothing — MCP test.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG3 OG4 a new network offers first_answer, then second_person, then nothing".
+- [x] Two agents of the same person count as one person — test.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG3 two agents of the same person count as one person".
+- [x] A search that is not answered, or an audit entry, reaches nothing — tests.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG3 a search that is not answered and an audit entry reach nothing"; `tejente_knowledge/onboarding_test.exs`: "OG3 a search that is not answered reaches nothing", "OG3 an audit entry reaches nothing".
+- [x] At 30 days it is offered and past them it is not; the same at 14 days for a member; with no joining date nothing is offered — tests with a fixed clock.
+  - Evidence: `tejente_knowledge/onboarding_test.exs` (fixed clock): "OG4 at 30 days the administrator is offered and past them is not", "OG5 at 14 days a member is offered the orientation and past them is not" (no date included); `tejente_knowledge/onboarding_rule_test.exs`: "OG4 …", "OG5 …"; `tejente_web/mcp/onboarding_test.exs`: "OG4 OG5 the windows go by the dates of the network and of the membership".
+- [x] After `decline` no agent of that person is offered it, the other members still are, and `guide` still works — MCP test.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG2 after decline no agent of that person is offered it, the others are, and guide works".
+- [x] A member who joins an old network gets `orientation` until they read the guide or decline — MCP test.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG5 who joins an old network gets orientation until they read the guide or decline".
+- [x] An answered search about a claim the caller cannot read changes neither `whoami` nor `guide` — no-leak battery and a test of its own, with a restricted area.
+  - Evidence: `mcp/no_leak_test.exs`: "OG7 searches answered only from an invisible area do not move the onboarding guide" and the `onboarding` calls in `calls/1` of `no_leak_world.ex`; `tejente_web/mcp/onboarding_test.exs`: "OG7 a search answered from a restricted area changes nothing for who cannot read it"; `tejente_knowledge/onboarding_test.exs`: the two "OG7 …".
+- [x] Outside the windows, `whoami` makes no read of the log of searches — test that counts queries.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG8 outside the windows and after a no, whoami makes no read of the log of searches" (telemetry on the queries).
+- [x] A failure in this part is logged and `whoami` answers without it — test.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG8 a failure in this part is logged and whoami answers without it".
+- [x] A suspended network and a deleted one behave as decided, and deleting a network deletes its rows — tests.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG9 a suspended network gives the guide without recording and refuses the no", "OG9 deleting a network deletes its rows, and it answers nothing"; `tejente_knowledge/onboarding_test.exs`: "OG9 …"; `contracts/network_data.ex`: "CT6 removes everything of a network…" (in memory and Ecto).
+- [x] The guides match their fixture byte for byte and name only tools and actions that the server declares — test.
+  - Evidence: `tejente_knowledge/onboarding_test.exs`: "OG10 the two guides match their fixtures byte for byte"; `tejente_web/mcp/onboarding_test.exs`: "OG10 the guides name only tools and actions that the server declares".
+- [x] Over MCP, following the administrator's guide with a key of `read`, `write` and `decide` and no permission on areas: propose, approve, search and be answered; a second member asks and is answered; `whoami` falls silent — journey test on a simulation network.
+  - Evidence: `tejente_web/mcp/onboarding_test.exs`: "OG1 OG3 following the administrator's guide, a second person asks and whoami falls silent" (network created with its first area, key of the OAuth scopes `read write decide`).
+- [x] The migration goes up and down and `mix ddd.check_migrations` passes — command.
+  - Evidence: `MIX_ENV=test mix ecto.rollback -r Tejente.Knowledge.Shared.Infrastructure.Repo --step 1` then `mix ecto.migrate`: "Migrated 20270111100000" both ways; `mix ddd.check_migrations`: "lint, lock, shape, drift, events — no issues".
 
 ## Verificación
 
