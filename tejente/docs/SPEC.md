@@ -112,7 +112,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **TH1** When a claim is traced, the core shall walk breadth first by `direction` (default down), `depth` (default 3, max 10) and `types`, returning a flat tree with a summary by kind and state. — `trace ›` (3)
 - **TH2** The core shall replace nodes the actor cannot see by `hidden-N`, count them and keep their visible descendants. Claims of an area the actor does not read (invisible or a door) are the exception: they are neither counted nor shown, and nothing is reached through them (SPRINT-034, ADR-071). — `trace › counts hidden nodes…`
 - **TH3** An external node can start a trace; an unknown node is `not_found`. — `trace › an external node…`
-- **TH4** When history is asked, the core shall list a claim's events including its disputes as readable lines, or reconstruct a claim or an area at a date from `claim_states`, hiding what the actor cannot see. — `history ›` (3), `contract › ClaimStore › keeps how every claim was at each moment`
+- **TH4** When history is asked, the core shall list a claim's events including its disputes as readable lines, or reconstruct a claim or an area at a date from `claim_states`, hiding what the actor cannot see. A claim that moved is only in the area it was in at that date. — `history ›` (3), `contract › ClaimStore › keeps how every claim was at each moment`, `contract › ClaimStore › TH4 …`
 - **TH5** `openSource` shall open the vault copy, or return location + fingerprint with `copy: false`. Only a text file travels as content (EV14). — `history › opens the stored source…`
 - **TH6** `includeQueries` shall need audit permission, and reading it shall be recorded (`kind: audit`); exactly one of id or area is required. — `history › the query log needs audit permission…`, `history › needs exactly one of id or area`, `http › gives the query log only to auditors…`
 
@@ -187,7 +187,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 - **TN6** *(amended by SPRINT-116, ADR-121)* Only the instance admin shall create, suspend, export or delete a network, except the one a person creates for themselves while registration is open (OR3); the instance admin shall not read claims. — `t-lifecycle`
 - **TN7** Area locks of one network shall never block another (`hash64({network_id, area_id})`). — `t-locks`
 - **TN8** The database shall enforce isolation: RLS on every tenant table, `SET LOCAL app.network_id` per transaction, app role without `BYPASSRLS`, and a query guard that raises on a tenant query without `network_id`. — `t-rls`, `t-guard`
-- **TN9** Vector search recall shall hold with networks of very different size. — `t-recall`
+- **TN9** Vector search recall shall hold with networks of very different size. *(2026-12-27)* The search sets how it scans in its own transaction, so it also holds behind a pooler in transaction mode. — `t-recall`, `vector recall › TN9 …`
 - **TN10** `delete_network` shall leave no row and no vault file of the network, with the files on disk or on S3. On disk it shall remove the folder of that network, parts of uploads included, and nothing else: it follows no symbolic link, and refuses, removing nothing, a network folder or `.stage` that is one. A purge that fails shall be tried again with the delivery; one with no vault configured shall warn, naming the network. — `t-delete`, `vault_config_test.exs › TN10 …`, `delete_network_vault_test.exs`, `disk_vault_purge_test.exs`
 - **TN11** Scheduled processes shall run once per active network; a suspended network gets no runs and a failing network does not stop the others. — `t-sched-suspended`, `t-sched-isolated`
 - **TN12** *(SPRINT-112)* A write under way when its network is deleted (`deposit`, `ingest`, `propose` with a file, a part or a completion of an upload) shall leave no file of the network in the vault, on disk or on S3: after storing, the status of the network is looked at, and when it is `deleted` what the network has in the vault is removed and nothing is recorded. The rows are TN13. — `delete_network_crossing_test.exs › TN12 …`, `mcp/vault_delete_crossing › TN12 …`
@@ -260,7 +260,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 
 ## Event bus
 - **R5** Domain events are persisted in the same database transaction as the aggregate change of their context; a rollback leaves no events.
-- **R6** Each subscriber receives each event at least once; failures are retried with exponential backoff, become `dead` after `max_attempts`, and can be retried manually.
+- **R6** Each subscriber receives each event at least once; failures are retried with exponential backoff, become `dead` after `max_attempts`, and can be retried manually. The processes of the bus outlive a Postgres that refuses connections, and go on when it is back.
 - **BUS1** The outbox deletes events older than `retain_events_s` (default 30 days; `nil` keeps them) only when none of their deliveries is `pending`, `processing` or `dead`, in bounded batches.
 - **BUS2** An operator retries every dead delivery of a subscriber at once, or discards one dead delivery (status `discarded`, pruned like `done`).
 - **BUS3** Per-subscriber lag (pending, oldest pending age, dead) is emitted as `[:event_bus, :outbox, :lag]` telemetry every 10 s and shown on `/outbox`.
@@ -324,7 +324,7 @@ Requirements are referenced from tests by their id (`PR1 …`). Framework requir
 
 ## Web (Part D) — LiveView in the style of the cajetín mock-ups
 - **WB1** `Me` tells who the caller is in the network (actor, roles) and the areas where it can decide; the web shows only the buttons that will work.
-- **WB2** A new event of a network notifies the web (`LISTEN/NOTIFY` on `tejente_events`, one listener per node, restarted when its connection is lost); every screen of that network refreshes.
+- **WB2** A new event of a network notifies the web (`LISTEN/NOTIFY` on `tejente_events`, one listener per node, which connects again when its connection is lost and outlives a Postgres that refuses connections); every screen of that network refreshes.
 - **WB3** Components: every state has a symbol and a word; a claim is never shown without its strip (state, owner, source, expiry); fields show errors with a mark and a role.
 - **WB4** A screen of `/n/:network` runs as the member of that network (its actor, roles and the core `Deps`); a user who is not a member, or a network that does not exist, goes back to the picker; a suspended network opens read-only.
 - **WB5** `ListMyNetworks` lists the networks of a user with its actor and roles in each; deleted networks are not listed; the instance admin has none.
@@ -1188,6 +1188,13 @@ The **paged lists** are `work search`, `pending`, `entity search`, `pointer sear
 - **PG4** *(implemented, SPRINT-070)* `list_imports` shall take `cursor`, newest first; the cursor holds the sort key of the last import shown, and `total` counts all the imports of the caller in the areas they see, however old. — `list imports › PG4 …`
 - **PG5** *(implemented, SPRINT-070)* The count of handoffs waiting for a key (HO8, `pendingHandoffs`) shall count all of them. — `handoff pages › PG5 …`
 - **PG6** *(implemented, SPRINT-070)* Over MCP the schemas shall publish the maximum 100, `help` and the tool descriptions shall explain `cursor` and the limits, and `total` shall not count what the actor cannot see (NL1). — `list pages tool › PG6 …`, `no leak › NL1 …`
+
+## Counters without loading (2026-12-27)
+
+- **PF1** *(implemented)* The counters read at every change of a network (what waits for the member and the standing works they see), the gap counts of `list_areas` and of the area map, and the sweep of phrasings shall count or pick in the database, without loading the claims, gaps or works they do not show; the numbers are those of the lists. — `light counters › PF1 …`, `contract › GapStore › PF1 …`
+- **PF2** *(implemented)* The open work a search adds (WK10) shall be read from the database only for the claims it found, and the claims in dispute that wait for the member shall be read at once; what each member sees does not change. — `contract › WorkStore › PF2 …`, `light counters › PF2 …`
+- **PF3** *(implemented)* The end of a custody shall ask the database only for the documents and claims that hold its content and for the custodies that have ended; the handoff inbox, the limit by hour and the expiry of handoffs only for the handoffs of the member, those they wrote in and those that ended. Notices of a network that wait together shall refresh an open screen once. — `contract › DocumentStore, ClaimStore, HandoffStore › PF3 …`, `net scope › PF3 …`
+- **PF4** *(implemented)* The tray of a member and the notice of what waits on the same anchor (HO14) shall read only the handoffs of the member or of who sends; the items of a page and the gaps like a question shall be read at once; a deposit shall read, and hold until it ends, only the documents of the area with its content. — `contract › PF4 …`, `tray reads › PF4 …`
 
 ## Server-rendered diagrams (SPRINT-071, ADR-090, work `work_de6820a4-0bf1-456e-a47d-52f68d183ebb`)
 

@@ -28,7 +28,7 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
   """
   alias Tejente.Knowledge.Documents.Application.Viewer
   alias Tejente.Knowledge.Documents.Domain.Document
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, Words}
 
   @cap 10_000
@@ -106,7 +106,7 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
       agent: cmd[:agent],
       words: Words.split(Enum.join(cmd[:keywords] || [], " ")),
       names: cmd[:names] || %{},
-      cursor: cursor!(cmd[:cursor])
+      cursor: Page.cursor!(:activity, cmd[:cursor], &is_tuple/1)
     }
   end
 
@@ -417,7 +417,7 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
     sorted = Enum.sort_by(matching, & &1.key)
     rest = if q.cursor, do: Enum.filter(sorted, &(&1.key > q.cursor)), else: sorted
     {shown, more} = Enum.split(rest, q.limit)
-    {shown, if(more != [], do: encode(List.last(shown).key))}
+    {shown, if(more != [], do: Page.encode(:activity, List.last(shown).key))}
   end
 
   defp tiles(matching, cost) do
@@ -458,25 +458,4 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
   end
 
   # ── cursor ───────────────────────────────────────────────────────────────────────────────────
-
-  defp encode(key),
-    do: Base.url_encode64(:erlang.term_to_binary({:activity, key}), padding: false)
-
-  defp cursor!(nil), do: nil
-
-  defp cursor!(cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {:activity, key} when is_tuple(key) <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
 end

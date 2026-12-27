@@ -8,8 +8,7 @@ defmodule TejenteWeb.CasesLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Knowledge.Cases.Application.{Get, Search}
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, CaseDiagram, Format, Layouts, Net, WorkView}
+  alias TejenteWeb.{Cajetin, CaseDiagram, Directory, Format, Layouts, Net, WorkView}
 
   @impl true
   def mount(%{"network" => network}, _session, socket) do
@@ -17,7 +16,7 @@ defmodule TejenteWeb.CasesLive do
      assign(socket,
        page_title: gettext("Cases"),
        base: "/n/#{network}/cases",
-       names: names(socket),
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
        cases: [],
        total: 0,
        cursor: nil,
@@ -45,15 +44,6 @@ defmodule TejenteWeb.CasesLive do
 
   def handle_info({:network_changed, _}, socket), do: {:noreply, load_case(socket)}
   def handle_info(_message, socket), do: {:noreply, socket}
-
-  defp names(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} -> Map.new(members, &{&1.actor_id, &1.name})
-      _ -> %{}
-    end
-  end
 
   # a case shows works: it takes both capabilities
   defp read(socket, use_case, cmd) do

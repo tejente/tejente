@@ -53,7 +53,7 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
     counts? = Map.get(cmd, :counts, true)
 
     # `false` leaves the counts out: nothing is read for them
-    {held, aliases} = if counts?, do: tallies(d, actor, visible), else: {%{}, %{}}
+    {held, aliases, gaps} = if counts?, do: tallies(d, actor, visible), else: {%{}, %{}, %{}}
     works = open_works(d, visible, counts? && opts[:works])
 
     visible
@@ -67,7 +67,7 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
           Map.put(
             summary,
             :counts,
-            with_works(counts(d, a, held, Map.get(aliases, a.id, 0)), works, a.id)
+            with_works(counts(a, held, gaps, Map.get(aliases, a.id, 0)), works, a.id)
           ),
         else: summary
     end)
@@ -100,7 +100,7 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
         aliases -> Map.update(aliases, group.area, group.count, &(&1 + group.count))
       end
 
-    {held, aliases}
+    {held, aliases, gap_tallies(d, ids)}
   end
 
   # One read for every area (the map is read often), and only of the areas the actor sees: a work is seen by
@@ -138,23 +138,24 @@ defmodule Tejente.Knowledge.Subscriptions.Application.ListAreas do
 
   defp door?(d, actor, area_id), do: d.access.door?(d.scope, actor, area_id)
 
-  defp counts(d, a, held, with_aliases) do
-    open_gaps = length(d.gaps.list(d.scope, %{area: a.id, states: [:open]}))
+  # One read for every area, as for the claims.
+  defp gap_tallies(d, ids) do
+    d.scope
+    |> d.gaps.count_by_area(ids, [:open, :predicted])
+    |> Map.new(&{{&1.area, &1.state}, &1})
+  end
 
-    # Gaps the use predicted for this area: suggestions its owner has to decide (ADR-038).
-    predicted_gaps = length(d.gaps.list(d.scope, %{area: a.id, states: [:predicted]}))
+  defp gaps(tallies, a, state), do: Map.get(tallies, {a.id, state}, %{count: 0, declared: 0})
 
-    # What its owner declared the area should answer, still waiting for a claim (request 16).
-    declared_gaps =
-      d.gaps.list(d.scope, %{area: a.id, states: [:predicted, :open]})
-      |> Enum.count(&(Tejente.Knowledge.Gaps.Domain.Gap.origin(&1) == :declared))
-
+  defp counts(a, held, gaps, with_aliases) do
     %{
       active: Map.get(held, {a.id, :active}, 0),
       suspect: Map.get(held, {a.id, :suspect}, 0),
-      open_gaps: open_gaps,
-      predicted_gaps: predicted_gaps,
-      declared_gaps: declared_gaps,
+      open_gaps: gaps(gaps, a, :open).count,
+      # those the use predicted for this area: suggestions its owner has to decide (ADR-038)
+      predicted_gaps: gaps(gaps, a, :predicted).count,
+      # what its owner declared the area should answer, still waiting for a claim (request 16)
+      declared_gaps: gaps(gaps, a, :open).declared + gaps(gaps, a, :predicted).declared,
       with_aliases: with_aliases
     }
   end

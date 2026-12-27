@@ -16,7 +16,7 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
   alias Tejente.Knowledge.Entities.Domain.Entity
   alias Tejente.Knowledge.Pointers.Application.Support
   alias Tejente.Knowledge.Pointers.Domain.Pointer
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 20
@@ -28,9 +28,9 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
 
   defp search(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
-    limit = limit!(cmd[:limit])
+    limit = Page.limit!(cmd[:limit], @default, @max)
     areas = areas!(d, actor, List.wrap(cmd[:areas]) ++ List.wrap(cmd[:area]))
-    from = cursor!(cmd[:cursor])
+    from = Page.cursor!(:pointer, cmd[:cursor], &is_tuple/1)
     state = state!(cmd[:state])
     health = health!(cmd[:health])
     name = words(cmd[:name])
@@ -51,13 +51,9 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
     %{
       pointers: Enum.map(shown, &Support.summary(d, &1)),
       total: length(matching),
-      next_cursor: if(more != [], do: encode(key(List.last(shown))))
+      next_cursor: if(more != [], do: Page.encode(:pointer, key(List.last(shown))))
     }
   end
-
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
   defp state!(nil), do: nil
 
@@ -96,24 +92,4 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
   end
 
   defp key(%Pointer{name: name, id: id}), do: {Entity.fold(name), id}
-
-  defp encode(key), do: Base.url_encode64(:erlang.term_to_binary({:pointer, key}), padding: false)
-
-  defp cursor!(nil), do: nil
-
-  defp cursor!(cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {:pointer, key} when is_tuple(key) <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
 end

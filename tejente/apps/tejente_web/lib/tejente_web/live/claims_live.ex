@@ -7,8 +7,7 @@ defmodule TejenteWeb.ClaimsLive do
 
   alias Tejente.Knowledge.Search.Application.ListClaims
   alias Tejente.Knowledge.Subscriptions.Application.{ListAreas, ListSubscriptions, Subscribe}
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Format, Net}
+  alias TejenteWeb.{Cajetin, Directory, Format, Net}
 
   @page 20
   @filters ~w(q area estado caducidad autor tipo orden)
@@ -20,7 +19,7 @@ defmodule TejenteWeb.ClaimsLive do
      assign(socket,
        page_title: gettext("All claims"),
        areas: areas(socket),
-       names: names(socket),
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
        claims: [],
        filters: %{}
      )}
@@ -92,15 +91,6 @@ defmodule TejenteWeb.ClaimsLive do
 
   defp flatten(areas),
     do: Enum.flat_map(areas, &[&1.id | flatten(Map.get(&1, :children) || [])])
-
-  defp names(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} -> Map.new(members, &{&1.actor_id, &1.name})
-      _ -> %{}
-    end
-  end
 
   # What I follow, claim by claim.
   defp followed(socket) do

@@ -22,7 +22,7 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
   `reasons`, `source`, `at`, `escalates_at`, `valid_until`, `dependents`, `bulk?` (may go in a batch
   approval, DQ4) and `view`, what `ReviewQueue` shows of it (only for the items returned).
   """
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps, ReviewQueue}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page, ReviewQueue}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @max 20
@@ -46,13 +46,14 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     do: Context.run(fn -> list(d, actor_id, cmd) end)
 
   defp list(d, actor_id, cmd) do
-    limit = limit!(cmd[:limit])
-    from = cursor!(cmd[:cursor])
+    limit = Page.limit!(cmd[:limit], @max, @max)
+    from = Page.cursor!(:pending, cmd[:cursor])
     actor = Context.resolve!(d, actor_id)
     areas = for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a
     decides = decides(d, actor, areas)
     now = Context.now(d)
-    pending = pending(d, actor, decides, now)
+    # the vector of a gap finds its possible answer when it is shown; the counter shows none
+    pending = pending(d, actor, decides, now, %{vector: !cmd[:count_only]})
 
     base = %{
       counts: counts(pending),
@@ -76,7 +77,7 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     Map.merge(w.base, %{
       total: length(matching),
       items: present(d, actor, Enum.map(shown, &elem(&1, 1))),
-      next_cursor: if(more != [], do: encode(shown |> List.last() |> elem(0)))
+      next_cursor: if(more != [], do: Page.encode(:pending, shown |> List.last() |> elem(0)))
     })
   end
 
@@ -89,10 +90,10 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
 
   # ───────────────────────── what is pending ─────────────────────────
 
-  defp pending(d, actor, decides, now) do
+  defp pending(d, actor, decides, now, gap_opts) do
     proposals(d, actor, decides["approve"]) ++
       disputes(d, actor, decides["approve"]) ++
-      gaps(d, decides["close_gap"]) ++
+      gaps(d, decides["close_gap"], gap_opts) ++
       expiring(d, actor, decides["renew"], now) ++
       access(d, actor, decides["approve"])
   end
@@ -139,8 +140,8 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     end
   end
 
-  defp gaps(d, areas) do
-    for g <- ReviewQueue.open_gaps(d, areas, [:open, :predicted]) do
+  defp gaps(d, areas, opts) do
+    for g <- ReviewQueue.open_gaps(d, areas, [:open, :predicted], opts) do
       type = if g.state == :predicted, do: :predicted, else: :gap
       item(type, g.id, g.area, g.question, %{gap: g}) |> Map.put(:count, g.count)
     end
@@ -338,28 +339,4 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
   defp view(_d, _actor, %{id: id}, proposals), do: proposals[id] || %{}
 
   # ───────────────────────── paging ─────────────────────────
-
-  defp limit!(nil), do: @max
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
-
-  defp encode(key), do: Base.url_encode64(:erlang.term_to_binary({:pending, key}), padding: false)
-
-  defp cursor!(nil), do: nil
-
-  defp cursor!(cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {:pending, key} <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
 end

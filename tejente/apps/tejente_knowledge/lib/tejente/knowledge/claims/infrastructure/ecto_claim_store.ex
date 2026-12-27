@@ -22,6 +22,16 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   end
 
   @impl true
+  def ids(reader, states) do
+    for [id] <-
+          Sql.rows(
+            "SELECT id FROM knowledge.claims WHERE network_id = $1 AND state = ANY($2) ORDER BY seq",
+            [Sql.network(reader), Enum.map(states, &Atom.to_string/1)]
+          ),
+        do: id
+  end
+
+  @impl true
   def get_many(reader, ids) do
     Sql.objects(
       """
@@ -166,6 +176,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         AND ($3::text[] IS NULL OR state = ANY($3))
         AND ($4::timestamptz IS NULL OR valid_until < $4)
         AND ($5::text IS NULL OR source_location = $5)
+        AND ($6::timestamptz IS NULL OR state = 'expired' OR valid_until <= $6)
+        AND ($7::text IS NULL OR data->'f'->'source'->'$am'->>'vault_ref' = $7)
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
@@ -173,7 +185,9 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         f[:area],
         f[:states] && Enum.map(f[:states], &Atom.to_string/1),
         f[:expiring_before],
-        f[:source_location]
+        f[:source_location],
+        f[:ended_by],
+        f[:vault_ref]
       ]
     )
   end
@@ -227,17 +241,23 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
     end
   end
 
-  # A claim never changes area, so filtering snapshots by area before picking the latest is safe.
+  # A claim can move (MV1), so the area only picks the claims that were ever in it: where each one was at `at`
+  # is what its latest snapshot of any area says.
   @impl true
   def list_at(scope, area, at) do
     Sql.objects(
       """
       SELECT latest.snapshot FROM (
-        SELECT DISTINCT ON (id) id, snapshot FROM knowledge.claim_states
+        SELECT DISTINCT id FROM knowledge.claim_states
         WHERE network_id = $1 AND area = $2 AND recorded_at <= $3
-        ORDER BY id, recorded_at DESC, seq DESC
+      ) passed
+      CROSS JOIN LATERAL (
+        SELECT s.area, s.snapshot FROM knowledge.claim_states s
+        WHERE s.network_id = $1 AND s.id = passed.id AND s.recorded_at <= $3
+        ORDER BY s.recorded_at DESC, s.seq DESC LIMIT 1
       ) latest
-      JOIN knowledge.claims c ON c.network_id = $1 AND c.id = latest.id
+      JOIN knowledge.claims c ON c.network_id = $1 AND c.id = passed.id
+      WHERE latest.area = $2
       ORDER BY c.seq
       """,
       [Sql.network(scope), area, at]

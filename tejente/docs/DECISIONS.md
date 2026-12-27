@@ -222,7 +222,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
     - `openSource` opens the vault copy, or returns location + fingerprint with `copy: false`.
     - `includeQueries` needs `canAudit`. Reading the query log is itself recorded (`UsageEntry.kind = "audit"`).
   - New `UsageLog.list(filter)`.
-- **Consequences:** In PostgreSQL `claim_states` is a table with an index on `(id, recorded_at)`. `listAt` uses `DISTINCT ON (id)`. The table grows with every save. Compacting it is a post-MVP concern.
+- **Consequences:** In PostgreSQL `claim_states` is a table with an index on `(id, recorded_at)`. `listAt` takes the claims that were ever in the area and then the latest snapshot of each (amended 2026-12-27: a claim can move, MV1). The table grows with every save. Compacting it is a post-MVP concern.
 
 ## ADR-012: subscribe, notice routing, tags and list_areas
 
@@ -403,7 +403,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 - **Decision:**
   - Each row holds the whole object in `data` (jsonb) plus the columns used to filter. `seq` keeps insertion order, which `list` returns.
   - `get`, `getMany` and `list` with `tx` on claims, gaps, disputes and import jobs lock the rows (`FOR UPDATE`, ADR-017).
-  - `claim_states` has an `area` column: a claim never changes area, so `listAt` filters before picking the latest snapshot.
+  - `claim_states` has an `area` column. It only narrows `listAt` to the claims that were ever in the area; the latest snapshot of each says where it was (amended 2026-12-27: a claim can move, MV1).
   - Query subscriptions are matched by exact scan: there are few, and every one above the threshold is needed.
   - `UsageLog` and `QuestionCache` write outside transactions.
   - `AreaGuideStore.similar` returns the most recent examples, like the in-memory adapter.
@@ -415,7 +415,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 - **Status:** Accepted
 - **Decision:**
   - **Graph:** `walk` is a breadth-first search with one query per level, which gives exactly the same nodes and `via` edges as the in-memory adapter. `hasPath` is a recursive query. This replaces the single `WITH RECURSIVE` walk of ADR-001.
-  - **Vectors:** HNSW with cosine distance. Score = cosine similarity. `hnsw.iterative_scan = strict_order`, so filtered searches still return `k` hits (needs pgvector 0.8).
+  - **Vectors:** HNSW with cosine distance. Score = cosine similarity. `hnsw.iterative_scan = strict_order`, so filtered searches still return `k` hits (needs pgvector 0.8). *(2026-12-27)* The search sets it with `SET LOCAL` in its own transaction, no longer when the connection opens: a pooler in transaction mode (ADR-075) could run a search on a connection that never got it, and it came back short with no error.
   - **Words:** any word of the query matches whole words; score = how many. Case, accents and punctuation are ignored (`unaccent` and the `simple` configuration). The in-memory adapter now does the same instead of matching substrings.
   - `IndexFilter.states`, `scope` and `visibleTo` are ignored by both adapters: the core filters on the loaded claims.
 - **Consequences:** `pg_trgm`, in the first plan, is not used yet (see the review list).

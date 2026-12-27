@@ -17,7 +17,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   one last, ties by creation, with a cursor of its own), `with_overdue` (adds `overdue`: how many of
   everything that matches are standing and past their due date) and `unassigned` (only works nobody has).
   """
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Work.Application.{Create, Support}
   alias Tejente.Knowledge.Work.Domain.Work
@@ -34,10 +34,10 @@ defmodule Tejente.Knowledge.Work.Application.Search do
 
   defp search(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
-    limit = limit!(cmd[:limit])
+    limit = Page.limit!(cmd[:limit], @default, @max)
     areas = areas!(d, actor, List.wrap(cmd[:areas]) ++ List.wrap(cmd[:area]))
     sort = sort!(cmd[:sort])
-    from = cursor!(cmd[:cursor], sort)
+    from = Page.cursor!(tag(sort), cmd[:cursor], &is_tuple/1)
     filters = filters(cmd, actor)
     key = &key(&1, sort)
 
@@ -52,7 +52,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
     result = %{
       works: Enum.map(shown, &Support.view(d, actor, &1)),
       total: length(matching),
-      next_cursor: if(more != [], do: encode(sort, key.(List.last(shown))))
+      next_cursor: if(more != [], do: Page.encode(tag(sort), key.(List.last(shown))))
     }
 
     if cmd[:with_overdue],
@@ -70,10 +70,6 @@ defmodule Tejente.Knowledge.Work.Application.Search do
     do: state in Work.standing() and DateTime.compare(due, now) == :lt
 
   defp overdue?(_work, _now), do: false
-
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
   defp areas!(d, actor, wanted) do
     visible = for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a.id
@@ -165,27 +161,4 @@ defmodule Tejente.Knowledge.Work.Application.Search do
 
   defp tag(:created), do: :work
   defp tag(:due), do: :work_due
-
-  defp encode(sort, key),
-    do: Base.url_encode64(:erlang.term_to_binary({tag(sort), key}), padding: false)
-
-  defp cursor!(nil, _sort), do: nil
-
-  defp cursor!(cursor, sort) do
-    tag = tag(sort)
-
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {^tag, key} when is_tuple(key) <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
 end

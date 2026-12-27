@@ -11,8 +11,7 @@ defmodule TejenteWeb.InboxLive do
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Ingest.Application.DropLink
   alias Tejente.Knowledge.Search.Application.{Explore, ListPending}
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Citations, Format, Net}
+  alias TejenteWeb.{Cajetin, Citations, Directory, Format, Net}
 
   @page 20
 
@@ -34,7 +33,7 @@ defmodule TejenteWeb.InboxLive do
        error: nil,
        info: nil,
        dismissed: MapSet.new(),
-       names: names(socket),
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
        items: [],
        filters: %{},
        citations: []
@@ -121,15 +120,6 @@ defmodule TejenteWeb.InboxLive do
     case options[key] do
       {value, _label} -> value
       nil -> nil
-    end
-  end
-
-  defp names(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} -> Map.new(members, &{&1.actor_id, &1.name})
-      _ -> %{}
     end
   end
 

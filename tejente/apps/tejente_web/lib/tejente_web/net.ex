@@ -15,7 +15,7 @@ defmodule TejenteWeb.Net do
   alias Tejente.Knowledge.Search.Application.ListPending
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.Search, as: WorkSearch
+  alias Tejente.Knowledge.Work.Application.CountStanding
   alias Tejente.Shared.Authorization
   alias TejenteWeb.Composition
 
@@ -134,8 +134,7 @@ defmodule TejenteWeb.Net do
   @doc "The standing works the member sees, for the nav; `nil` when they cannot read work (the entry is hidden)."
   def work_count(deps, member_id, actor) do
     with true <- Authorization.allowed?(actor, @p_work_read),
-         {:ok, %{total: total}} <-
-           WorkSearch.run(deps, member_id, %{states: [:open, :in_progress, :blocked], limit: 1}) do
+         {:ok, total} <- CountStanding.run(deps, member_id) do
       total
     else
       _ -> nil

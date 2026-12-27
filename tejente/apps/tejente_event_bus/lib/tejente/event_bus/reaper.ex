@@ -3,9 +3,11 @@ defmodule Tejente.EventBus.Reaper do
   Periodically releases deliveries stuck in `processing` past `locked_until`
   (crashed consumer or node), prunes old `done`/`discarded` deliveries and (BUS1)
   deletes events older than `retain_events_s` that nobody still needs.
-  Emits `[:event_bus, :reaper, :pruned]` with `%{released, deliveries, events}`.
+  Emits `[:event_bus, :reaper, :pruned]` with `%{released, deliveries, events}`. A database error is logged and
+  the next tick tries again.
   """
   use GenServer
+  require Logger
 
   @interval 30_000
 
@@ -20,6 +22,12 @@ defmodule Tejente.EventBus.Reaper do
 
   @impl true
   def handle_info(:tick, outbox) do
+    sweep(outbox)
+    Process.send_after(self(), :tick, @interval)
+    {:noreply, outbox}
+  end
+
+  defp sweep(outbox) do
     config = outbox.config()
 
     :telemetry.execute(
@@ -31,9 +39,9 @@ defmodule Tejente.EventBus.Reaper do
       },
       %{outbox: inspect(outbox)}
     )
-
-    Process.send_after(self(), :tick, @interval)
-    {:noreply, outbox}
+  rescue
+    error in [DBConnection.ConnectionError, Postgrex.Error] ->
+      Logger.error("event_bus reaper #{inspect(outbox)}: " <> Exception.message(error))
   end
 
   @doc "Returns the number of released deliveries."

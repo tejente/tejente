@@ -176,7 +176,7 @@ defmodule Tejente.Knowledge.Documents.Application.Deposit do
   defp same_content(d, actor, area, attrs, tx) do
     viewer = Access.viewer(d, actor, area)
 
-    d.documents.list(tx, %{area: area})
+    d.documents.list(tx, %{area: area, sha256: attrs.sha256})
     |> Enum.find(&(Document.visible?(&1, viewer) and same_version?(Document.latest(&1), attrs)))
     |> case do
       nil -> nil

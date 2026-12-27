@@ -17,13 +17,41 @@ defmodule Tejente.Knowledge.Handoffs.Infrastructure.EctoHandoffStore do
   end
 
   @impl true
-  def list(reader),
-    do:
-      Sql.objects(
-        "SELECT data FROM knowledge.handoffs WHERE network_id = $1 ORDER BY seq" <>
-          Sql.for_update(reader),
-        [Sql.network(reader)]
-      )
+  def get_many(_reader, []), do: []
+
+  def get_many(reader, ids) do
+    Sql.objects(
+      """
+      SELECT t.data FROM unnest($2::text[]) WITH ORDINALITY AS wanted(id, n)
+      JOIN knowledge.handoffs t ON t.network_id = $1 AND t.id = wanted.id
+      ORDER BY wanted.n
+      """ <> if(Sql.for_update(reader) == "", do: "", else: " FOR UPDATE OF t"),
+      [Sql.network(reader), ids]
+    )
+  end
+
+  @impl true
+  def list(reader), do: list(reader, %{})
+
+  @impl true
+  def list(reader, f) do
+    Sql.objects(
+      """
+      SELECT data FROM knowledge.handoffs
+      WHERE network_id = $1
+        AND ($2::text[] IS NULL OR data->'f'->>'sender' = ANY($2) OR data->'f'->>'to' = ANY($2))
+        AND ($3::jsonb IS NULL OR data->'f'->'messages' @> $3)
+        AND ($4::timestamptz IS NULL OR (data->'f'->'expires_at'->>'$dt')::timestamptz <= $4)
+      ORDER BY seq
+      """ <> Sql.for_update(reader),
+      [
+        Sql.network(reader),
+        f[:sides],
+        f[:writer] && Codec.encode([%{by: f[:writer]}]),
+        f[:ended_by]
+      ]
+    )
+  end
 
   @impl true
   def save(tx, handoff) do

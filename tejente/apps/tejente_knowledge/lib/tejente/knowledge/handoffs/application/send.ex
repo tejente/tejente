@@ -162,7 +162,8 @@ defmodule Tejente.Knowledge.Handoffs.Application.Send do
   defp pending_on_same(d, _sender, about) do
     now = Context.now(d)
 
-    for handoff <- d.handoffs.list(d.scope), Handoff.supersedable(handoff, about, now) == :ok do
+    for handoff <- d.handoffs.list(d.scope, %{sides: [about.sender]}),
+        Handoff.supersedable(handoff, about, now) == :ok do
       [%{text: text} | _] = handoff.messages
       first_line = text |> String.split("\n") |> hd() |> String.trim()
 

@@ -59,6 +59,20 @@ defmodule Tejente.Knowledge.Postgres.VectorRecallTest do
              10
   end
 
+  # Behind a pooler in transaction mode each transaction may get a connection nobody prepared (ADR-075).
+  test "TN9 the search sets its own scan, whatever the connection comes with", ctx do
+    fill(ctx.big, for(n <- 0..299, do: {"big_#{n}", vector(0, 1 + rem(n, 60))}))
+    fill(ctx.small, for(n <- 0..2, do: {"small_#{n}", vector(5 + n)}))
+
+    hits =
+      through_the_index(fn ->
+        Repo.query!("SET LOCAL hnsw.iterative_scan = off")
+        @vectors.nearest(ctx.small, vector(0), 3, %{})
+      end)
+
+    assert hits |> Enum.map(& &1.id) |> Enum.sort() == ["small_0", "small_1", "small_2"]
+  end
+
   test "TN9 the search of a network never returns another network's vectors", ctx do
     fill(ctx.big, [{"shared_id", vector(0)}, {"only_big", vector(1)}])
     fill(ctx.small, [{"shared_id", vector(2)}])

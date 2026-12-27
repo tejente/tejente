@@ -99,7 +99,7 @@ defmodule Tejente.Knowledge.Search.Application.AreaView do
 
   @doc "The open questions of `areas`. Questions have no tags, so a tag group has no count of its own."
   def open_questions(%Deps{} = d, areas),
-    do: Enum.sum_by(areas, &length(d.gaps.list(d.scope, %{area: &1, states: [:open]})))
+    do: d.scope |> d.gaps.count_by_area(areas, [:open]) |> Enum.sum_by(& &1.count)
 
   @doc "A claim as the map draws it, with what its strip says (WB3)."
   def strip(claim),

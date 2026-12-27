@@ -50,8 +50,7 @@ defmodule Tejente.Knowledge.Documents.Application.CustodyEnd do
   @spec custody_of(Deps.t(), Tx.reader(), String.t()) :: :held | :retired | :unknown
   def custody_of(d, reader, ref) do
     {active, retired} =
-      d.documents.list(reader, %{})
-      |> Enum.filter(&has?(&1, ref))
+      d.documents.list(reader, %{vault_ref: ref})
       |> Enum.split_with(&(&1.status == :active))
 
     cond do
@@ -72,17 +71,17 @@ defmodule Tejente.Knowledge.Documents.Application.CustodyEnd do
   end
 
   defp other_document?(d, tx, ref, document_id) do
-    Enum.any?(d.documents.list(tx, %{}), fn other ->
-      other.id != document_id and other.status == :active and has?(other, ref)
-    end)
+    Enum.any?(
+      d.documents.list(tx, %{vault_ref: ref}),
+      &(&1.id != document_id and &1.status == :active)
+    )
   end
-
-  defp has?(document, ref), do: Enum.any?(document.versions, &(&1.vault_ref == ref))
 
   # A claim taken from a retired document loses its copy with it; any other evidence keeps it.
   defp claim_source?(d, ref, retired_ids) do
-    Enum.any?(d.claims.list(d.scope, %{}), fn claim ->
-      claim.source[:vault_ref] == ref and claim.source[:document_id] not in retired_ids
-    end)
+    Enum.any?(
+      d.claims.list(d.scope, %{vault_ref: ref}),
+      &(&1.source[:document_id] not in retired_ids)
+    )
   end
 end

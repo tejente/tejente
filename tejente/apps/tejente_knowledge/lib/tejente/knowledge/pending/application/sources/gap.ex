@@ -39,7 +39,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Gap do
 
   @states [:open, :predicted]
 
-  defp gaps(d, areas, :all), do: ReviewQueue.open_gaps(d, areas, @states)
+  defp gaps(d, areas, :all), do: ReviewQueue.open_gaps(d, areas, @states, %{vector: false})
 
   defp gaps(d, areas, items) do
     for %{id: id} <- items,

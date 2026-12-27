@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.Documents.Application.ExpireDocuments do
 
   defp expire(d) do
     now = Context.now(d)
-    due = Enum.filter(d.documents.list(d.scope, %{}), &due?(&1, now))
+    due = d.documents.list(d.scope, %{retained_until: now})
     %{retired: Enum.flat_map(due, &retire(d, &1, now)), staged: sweep_parts(d, now)}
   end
 

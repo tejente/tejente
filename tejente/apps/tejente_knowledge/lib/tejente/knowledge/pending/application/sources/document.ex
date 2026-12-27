@@ -43,9 +43,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Document do
   defp waiting(d, q, :all), do: PendingDocuments.waiting(d, q.actor, q.key)
 
   defp waiting(d, q, items) do
-    documents =
-      for %{id: id} <- items, document = d.documents.get(d.scope, id), document, do: document
-
+    documents = d.documents.get_many(d.scope, Enum.map(items, & &1.id))
     PendingDocuments.of(d, q.actor, q.key, documents)
   end
 

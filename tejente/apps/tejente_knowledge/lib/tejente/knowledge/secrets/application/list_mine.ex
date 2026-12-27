@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Secrets.Application.ListMine do
   `cursor`. Returns `%{secrets, total, next_cursor}`.
   """
   alias Tejente.Knowledge.Secrets.Domain.{Secret, SecretRequest}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 20
@@ -15,7 +15,7 @@ defmodule Tejente.Knowledge.Secrets.Application.ListMine do
   def run(%Deps{} = d, actor_id, %{owner_user_id: user_id} = cmd) do
     Context.run(fn ->
       actor = Context.resolve!(d, actor_id)
-      limit = limit!(cmd[:limit])
+      limit = Page.limit!(cmd[:limit], @default, @max)
       before = cursor!(cmd[:cursor])
       now = Context.now(d)
 
@@ -49,10 +49,6 @@ defmodule Tejente.Knowledge.Secrets.Application.ListMine do
   end
 
   defp position(item), do: {DateTime.to_unix(item.created_at, :microsecond), item.secret_id}
-
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
   defp encode(item) do
     {stamp, id} = position(item)

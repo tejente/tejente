@@ -1,6 +1,5 @@
 defmodule Tejente.Knowledge.Handoffs.Application.ExpireHandoffs do
   @moduledoc "expire_handoffs: background process that deletes expired handoffs (HO6)."
-  alias Tejente.Knowledge.Handoffs.Domain.Handoff
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -8,7 +7,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.ExpireHandoffs do
   def run(%Deps{} = d, _opts \\ %{}) do
     Context.run(fn ->
       now = Context.now(d)
-      due = Enum.filter(d.handoffs.list(d.scope), &Handoff.expired?(&1, now))
+      due = d.handoffs.list(d.scope, %{ended_by: now})
       %{expired: Enum.map(due, &remove(d, &1))}
     end)
   end

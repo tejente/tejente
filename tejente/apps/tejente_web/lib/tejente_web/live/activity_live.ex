@@ -11,8 +11,7 @@ defmodule TejenteWeb.ActivityLive do
   alias Tejente.Accounts.OAuth.ListConnections
   alias Tejente.Knowledge.History.Application.ListActivity
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
-  alias Tejente.Networks.Memberships.Application.ListDirectory
-  alias TejenteWeb.{Cajetin, Costs, Format, Net}
+  alias TejenteWeb.{Cajetin, Costs, Directory, Format, Net}
 
   @page 20
   @filters ~w(alcance q agente accion resultado area cuando)
@@ -24,7 +23,7 @@ defmodule TejenteWeb.ActivityLive do
      assign(socket,
        page_title: gettext("Activity"),
        areas: areas(socket),
-       names: names(socket),
+       names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
        how: how(socket),
        filters: %{},
        items: [],
@@ -117,15 +116,6 @@ defmodule TejenteWeb.ActivityLive do
 
   defp flatten(areas),
     do: Enum.flat_map(areas, &[&1.id | flatten(Map.get(&1, :children) || [])])
-
-  defp names(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} -> Map.new(members, &{&1.actor_id, &1.name})
-      _ -> %{}
-    end
-  end
 
   # How my own agents come in, by the id they were recorded with; other people's keys are theirs.
   defp how(socket) do

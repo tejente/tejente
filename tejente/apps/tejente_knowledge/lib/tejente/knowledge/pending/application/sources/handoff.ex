@@ -80,13 +80,21 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
          else: (_ -> [])
   end
 
+  @doc "The handoffs the member sent or received, themselves or by a role: the only ones that may wait for them."
+  def all(d, q), do: d.handoffs.list(d.scope, %{sides: [q.actor.id | q.actor.roles]})
+
   @doc "The handoffs of `ids` that exist."
-  def fetch(d, ids), do: for(id <- ids, h = d.handoffs.get(d.scope, id), h, do: h)
+  def fetch(d, ids), do: d.handoffs.get_many(d.scope, ids)
+
+  @doc "The handoffs a source reads: all those of the member, or only the ones its `items` cover."
+  def covered(d, q, :all), do: all(d, q)
+
+  def covered(d, _q, items),
+    do: fetch(d, for(%{covers: covers} <- items, {:handoff, id} <- covers, do: id))
 
   @impl true
   def items(d, q, only) do
-    handoffs =
-      if only == :all, do: d.handoffs.list(d.scope), else: fetch(d, Enum.map(only, & &1.id))
+    handoffs = if only == :all, do: all(d, q), else: fetch(d, Enum.map(only, & &1.id))
 
     for {h, area} <- waiting(d, q, handoffs) do
       %Item{
@@ -105,7 +113,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   # also when the share that showed the document ends.
   @impl true
   def next_change(d, q) do
-    all = d.handoffs.list(d.scope)
+    all = all(d, q)
 
     d
     |> waiting(q, all)

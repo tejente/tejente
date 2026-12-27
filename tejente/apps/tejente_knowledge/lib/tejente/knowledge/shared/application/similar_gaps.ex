@@ -78,10 +78,13 @@ defmodule Tejente.Knowledge.Shared.Application.SimilarGaps do
   defp meets?(d, {actor, _named}, gap), do: Context.can_see_area?(d, actor, gap.area)
 
   defp nearest_gaps(%Deps{} = d, vector, asker) do
-    d.vectors.nearest(d.scope, vector, 10, %{kinds: [:gap]})
-    |> Enum.take_while(&(&1.score >= d.config.gap_similarity))
-    |> Enum.map(&d.gaps.get(d.scope, &1.id))
-    |> Enum.filter(&(&1 && meets?(d, asker, &1)))
+    near =
+      d.vectors.nearest(d.scope, vector, 10, %{kinds: [:gap]})
+      |> Enum.take_while(&(&1.score >= d.config.gap_similarity))
+
+    d.scope
+    |> d.gaps.get_many(Enum.map(near, & &1.id))
+    |> Enum.filter(&meets?(d, asker, &1))
   end
 
   defp same?(d, question, vector, gap) do

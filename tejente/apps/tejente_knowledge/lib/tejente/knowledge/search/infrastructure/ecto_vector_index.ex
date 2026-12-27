@@ -127,7 +127,7 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
     ORDER BY score DESC, min(seq)
     LIMIT $7
     """
-    |> Sql.rows([
+    |> Sql.nearest_rows([
       Sql.network(scope),
       Sql.vector(vector),
       filter[:areas],

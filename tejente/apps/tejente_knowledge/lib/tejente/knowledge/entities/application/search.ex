@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
   """
   alias Tejente.Knowledge.Entities.Application.Support
   alias Tejente.Knowledge.Entities.Domain.{Entity, EntityType}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @default 20
@@ -26,9 +26,9 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
 
   defp search(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
-    limit = limit!(cmd[:limit])
+    limit = Page.limit!(cmd[:limit], @default, @max)
     areas = areas!(d, actor, List.wrap(cmd[:areas]) ++ List.wrap(cmd[:area]))
-    from = cursor!(cmd[:cursor])
+    from = Page.cursor!(:entity, cmd[:cursor], &is_tuple/1)
     filters = filters(cmd)
 
     matching =
@@ -43,13 +43,9 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
     %{
       entities: Enum.map(shown, &Support.view/1),
       total: length(matching),
-      next_cursor: if(more != [], do: encode(key(List.last(shown))))
+      next_cursor: if(more != [], do: Page.encode(:entity, key(List.last(shown))))
     }
   end
-
-  defp limit!(nil), do: @default
-  defp limit!(n) when is_integer(n) and n >= 1 and n <= @max, do: n
-  defp limit!(_), do: Context.fail!(:invalid_input, "limit must be between 1 and #{@max}")
 
   defp areas!(d, actor, wanted) do
     visible = for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a.id
@@ -87,24 +83,4 @@ defmodule Tejente.Knowledge.Entities.Application.Search do
   defp words(text), do: text |> Entity.fold() |> String.split(" ", trim: true)
 
   defp key(%Entity{name: name, id: id}), do: {Entity.fold(name), id}
-
-  defp encode(key), do: Base.url_encode64(:erlang.term_to_binary({:entity, key}), padding: false)
-
-  defp cursor!(nil), do: nil
-
-  defp cursor!(cursor) do
-    with true <- is_binary(cursor),
-         {:ok, bin} <- Base.url_decode64(cursor, padding: false),
-         {:entity, key} when is_tuple(key) <- safe_term(bin) do
-      key
-    else
-      _ -> Context.fail!(:invalid_cursor, "Unknown cursor: start again without one")
-    end
-  end
-
-  defp safe_term(bin) do
-    :erlang.binary_to_term(bin, [:safe])
-  rescue
-    ArgumentError -> :error
-  end
 end

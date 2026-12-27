@@ -225,13 +225,23 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
     |> Map.fetch!(:claims)
     |> OMap.values()
     |> Enum.filter(fn c ->
-      (!f[:area] or c.area == f[:area]) and
-        (!f[:source_location] or c.source.location == f[:source_location]) and
+      asked?(f[:area], c.area) and
+        asked?(f[:source_location], c.source[:location]) and
+        asked?(f[:vault_ref], c.source[:vault_ref]) and
         (!f[:states] or c.state in f[:states]) and
-        (!f[:expiring_before] or
-           (c.valid_until != nil and DateTime.compare(c.valid_until, f[:expiring_before]) == :lt))
+        ends?(c, f[:expiring_before], [:lt]) and
+        (c.state == :expired or ends?(c, f[:ended_by], [:lt, :eq]))
     end)
   end
+
+  defp asked?(wanted, value), do: is_nil(wanted) or wanted == value
+
+  defp ends?(_claim, nil, _orders), do: true
+  defp ends?(%{valid_until: nil}, _at, _orders), do: false
+  defp ends?(claim, at, orders), do: DateTime.compare(claim.valid_until, at) in orders
+
+  @impl true
+  def ids(r, states), do: r |> list(%{states: states}) |> Enum.map(& &1.id)
 
   @impl true
   def save(tx, claim) do
@@ -280,12 +290,30 @@ defmodule Tejente.Knowledge.Test.InMemory.GapStore do
   def get(r, id), do: OMap.get(Env.db(r).gaps, id)
 
   @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).gaps, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
   def list(r, f) do
     Env.db(r).gaps
     |> OMap.values()
     |> Enum.filter(fn g ->
       (!f[:area] or g.area == f[:area]) and (!f[:states] or g.state in f[:states]) and
         (!f[:proposal] or g.proposal == f[:proposal])
+    end)
+    |> Enum.map(&if(f[:vector] == false, do: %{&1 | vector: nil}, else: &1))
+  end
+
+  @impl true
+  def count_by_area(r, areas, states) do
+    r
+    |> list(%{states: states})
+    |> Enum.filter(&(&1.area in areas))
+    |> Enum.group_by(&{&1.area, &1.state})
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.map(fn {{area, state}, gaps} ->
+      declared = Enum.count(gaps, &(Tejente.Knowledge.Gaps.Domain.Gap.origin(&1) == :declared))
+      %{area: area, state: state, count: length(gaps), declared: declared}
     end)
   end
 
@@ -427,7 +455,19 @@ defmodule Tejente.Knowledge.Test.InMemory.DocumentStore do
     do:
       Env.db(r).documents
       |> OMap.values()
-      |> Enum.filter(&(f[:area] == nil or &1.area == f[:area]))
+      |> Enum.filter(
+        &((f[:area] == nil or &1.area == f[:area]) and holds?(&1, :vault_ref, f[:vault_ref]) and
+            holds?(&1, :sha256, f[:sha256]) and
+            ended?(&1, f[:retained_until]))
+      )
+
+  defp holds?(_document, _field, nil), do: true
+  defp holds?(document, field, value), do: Enum.any?(document.versions, &(&1[field] == value))
+
+  defp ended?(_document, nil), do: true
+
+  defp ended?(%{status: status, retain_until: until}, at),
+    do: status == :active and until != nil and DateTime.compare(until, at) != :gt
 
   @impl true
   def save(tx, document),
@@ -545,9 +585,12 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkStore do
     Env.db(r).work
     |> OMap.values()
     |> Enum.filter(
-      &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states))
+      &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states) and
+          (f[:claims] == nil or about?(&1, f.claims)))
     )
   end
+
+  defp about?(work, claims), do: Enum.any?(work.links, &(&1.type == :claim and &1.id in claims))
 
   @impl true
   def count_by_area(r, areas, states) do
@@ -567,7 +610,22 @@ defmodule Tejente.Knowledge.Test.InMemory.HandoffStore do
   def get(r, id), do: OMap.get(Env.db(r).handoffs, id)
 
   @impl true
-  def list(r), do: OMap.values(Env.db(r).handoffs)
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).handoffs, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
+  def list(r), do: list(r, %{})
+
+  @impl true
+  def list(r, f) do
+    Env.db(r).handoffs
+    |> OMap.values()
+    |> Enum.filter(
+      &((f[:sides] == nil or &1.sender in f.sides or &1.to in f.sides) and
+          (f[:writer] == nil or Enum.any?(&1.messages, fn m -> m.by == f.writer end)) and
+          (f[:ended_by] == nil or DateTime.compare(&1.expires_at, f.ended_by) != :gt))
+    )
+  end
 
   @impl true
   def save(tx, handoff),

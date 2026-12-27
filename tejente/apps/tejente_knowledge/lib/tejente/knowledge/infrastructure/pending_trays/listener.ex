@@ -25,11 +25,8 @@ defmodule Tejente.Knowledge.Infrastructure.PendingTrays.Listener do
       end
 
     if Keyword.get(opts, :listen, true) do
-      # a lost connection ends this process and its supervisor starts it again, which listens anew
-      {:ok, notifications} =
-        Postgrex.Notifications.start_link(DirectConnection.config(Repo) ++ [name: nil])
-
-      for channel <- @channels, do: Postgrex.Notifications.listen!(notifications, channel)
+      # a lost connection is opened again and listens anew
+      {:ok, _notifications} = DirectConnection.listen(Repo, @channels)
     end
 
     # not at once: at boot, what builds the deps (the web) is not up yet

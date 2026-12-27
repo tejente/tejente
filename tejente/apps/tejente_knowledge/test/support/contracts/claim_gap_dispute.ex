@@ -1,8 +1,75 @@
 defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
   @moduledoc false
 
+  import ExUnit.Assertions
+  import Tejente.Knowledge.Test.Contracts.Helpers
+
+  @doc "TH4: `claim_1` goes from one area to another and comes back; `claim_2` stays."
+  def assert_moved_claim(a) do
+    save_claims(a, [claim("claim_1"), claim("claim_2")])
+    a.advance_days.(2)
+    save_claims(a, [claim("claim_1", area: "projects", version: 2)])
+    a.advance_days.(2)
+    save_claims(a, [claim("claim_1", version: 3)])
+
+    at = fn area, day ->
+      a.d.scope |> a.d.claims.list_at(area, day) |> Enum.map(&{&1.id, &1.version})
+    end
+
+    assert at.("regulations", day(11)) == [{"claim_1", 1}, {"claim_2", 1}]
+    assert at.("projects", day(11)) == []
+    assert at.("regulations", day(13)) == [{"claim_2", 1}]
+    assert at.("projects", day(13)) == [{"claim_1", 2}]
+    assert at.("regulations", day(15)) == [{"claim_1", 3}, {"claim_2", 1}]
+    assert at.("projects", day(15)) == []
+  end
+
+  @doc "PF1: what the counters of the nav read of claims and gaps, without loading the rest."
+  def assert_light_reads(a) do
+    save_claims(a, [
+      claim("claim_1", valid_until: day(20)),
+      claim("claim_2", valid_until: day(21)),
+      claim("claim_3"),
+      claim("claim_4", state: :expired),
+      claim("claim_5", valid_until: day(1), area: "projects")
+    ])
+
+    ended = &ids(a.d.claims.list(a.d.scope, Map.put(&1, :ended_by, day(20))))
+    assert ended.(%{}) == ["claim_1", "claim_4", "claim_5"]
+    assert ended.(%{area: "regulations", states: [:active]}) == ["claim_1"]
+    assert a.d.claims.ids(a.d.scope, [:active]) == ["claim_1", "claim_2", "claim_3", "claim_5"]
+    assert a.d.claims.ids(a.d.scope, [:expired, :archived]) == ["claim_4"]
+
+    gaps = [
+      gap("gap_1", origin: :declared),
+      gap("gap_2"),
+      gap("gap_3", state: :predicted, kind: :predicted),
+      gap("gap_4", state: :closed),
+      gap("gap_5", area: "projects"),
+      gap("gap_6", area: nil)
+    ]
+
+    write(a, fn tx -> for g <- gaps, do: :ok = a.d.gaps.save(tx, g) end)
+
+    count = &a.d.gaps.count_by_area(a.d.scope, &1, [:open, :predicted])
+
+    assert count.(["regulations", "building"]) == [
+             %{area: "regulations", state: :open, count: 2, declared: 1},
+             %{area: "regulations", state: :predicted, count: 1, declared: 0}
+           ]
+
+    assert count.([]) == []
+
+    light = a.d.gaps.list(a.d.scope, %{area: "projects", vector: false})
+    assert light == [%{gap("gap_5", area: "projects") | vector: nil}]
+    assert [%{vector: [1, 0]}] = a.d.gaps.list(a.d.scope, %{area: "projects"})
+  end
+
   defmacro __using__(_opts) do
     quote location: :keep do
+      import Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract,
+        only: [assert_light_reads: 1, assert_moved_claim: 1]
+
       import Tejente.Knowledge.Test.Contracts.Helpers
 
       alias Tejente.Knowledge.Claims.Application.{Decide, ExpireClaims, Propose}
@@ -93,6 +160,9 @@ defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
                    [2]
         end
 
+        test "TH4 a claim that moved is, at each moment, only in the area it was in",
+          do: assert_moved_claim(adapters())
+
         test "ST1 the last of several saves at the same moment wins" do
           a = adapters()
           save_claims(a, [claim("claim_1"), claim("claim_1", version: 2)])
@@ -103,6 +173,9 @@ defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
       end
 
       describe "GapStore" do
+        test "PF1 counts and lists what the counters need without loading the rest",
+          do: assert_light_reads(adapters())
+
         test "ST1 saves, replaces and filters gaps" do
           a = adapters()
           gap_2 = gap("gap_2", area: nil, state: :proposed, proposal: "claim_1")

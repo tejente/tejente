@@ -83,7 +83,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Support do
     since = DateTime.add(Context.now(d), -3600)
 
     sent =
-      d.handoffs.list(d.scope)
+      d.handoffs.list(d.scope, %{writer: actor.id})
       |> Enum.flat_map(& &1.messages)
       |> Enum.count(&(&1.by == actor.id and DateTime.compare(&1.at, since) == :gt))
 

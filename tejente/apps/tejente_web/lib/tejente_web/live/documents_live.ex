@@ -10,9 +10,8 @@ defmodule TejenteWeb.DocumentsLive do
 
   alias Tejente.Knowledge.Documents.Application.{DescribeDocument, ListDocuments, RetireDocument}
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
-  alias Tejente.Networks.Memberships.Application.ListDirectory
   alias Tejente.Shared.Actor
-  alias TejenteWeb.{Cajetin, Format, Net, SignedLinks}
+  alias TejenteWeb.{Cajetin, Directory, Format, Net, SignedLinks}
 
   @page 20
   @filters ~w(q area tipo mostrar orden)
@@ -55,7 +54,8 @@ defmodule TejenteWeb.DocumentsLive do
   end
 
   defp load(socket, want) do
-    socket = assign(socket, names: names(socket))
+    socket =
+      assign(socket, names: Directory.names(socket.assigns.current_actor, socket.assigns.network))
 
     case socket.assigns.id do
       nil -> load_list(socket, want)
@@ -152,15 +152,6 @@ defmodule TejenteWeb.DocumentsLive do
         %{}
 
     Map.get(version, :link, false) == true
-  end
-
-  defp names(socket) do
-    input = %{actor: socket.assigns.current_actor, network: socket.assigns.network}
-
-    case ListDirectory.run(input) do
-      {:ok, %{members: members}} -> Map.new(members, &{&1.actor_id, &1.name})
-      _ -> %{}
-    end
   end
 
   @impl true

@@ -10,8 +10,16 @@ defmodule Tejente.Knowledge.Documents.Domain.DocumentStore do
   @doc "The documents among `ids` that exist, in no particular order (one read, for lists)."
   @callback get_many(Tx.reader(), ids :: [String.t()]) :: [document()]
 
-  @doc "Documents, retired ones included, of an area or of every area, in insertion order."
-  @callback list(Tx.reader(), %{optional(:area) => String.t() | nil}) :: [document()]
+  @doc """
+  Documents, retired ones included, in insertion order: of an area, with a version that is this content of
+  the vault or has this fingerprint, or active with their custody ended at this instant. A filter that is left out or nil is not applied.
+  """
+  @callback list(Tx.reader(), %{
+              optional(:area) => String.t() | nil,
+              optional(:vault_ref) => String.t() | nil,
+              optional(:sha256) => String.t() | nil,
+              optional(:retained_until) => DateTime.t() | nil
+            }) :: [document()]
 
   @doc "Stores or replaces the document."
   @callback save(Tx.t(), document()) :: :ok

@@ -39,9 +39,15 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
          WHERE network_id = $1
           AND ($2::text[] IS NULL OR area = ANY($2))
           AND ($3::text[] IS NULL OR state = ANY($3))
+          AND ($4::jsonb[] IS NULL OR data @> ANY($4))
         ORDER BY seq
         """ <> Sql.for_update(reader),
-      [Sql.network(reader), f[:areas], f[:states] && Enum.map(f[:states], &Atom.to_string/1)]
+      [
+        Sql.network(reader),
+        f[:areas],
+        f[:states] && Enum.map(f[:states], &Atom.to_string/1),
+        f[:claims] && Enum.map(f[:claims], &linked_to/1)
+      ]
     )
   end
 
@@ -91,6 +97,9 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
 
     :ok
   end
+
+  # What `data` contains when the work links to the claim.
+  defp linked_to(claim), do: %{"f" => %{"links" => Codec.encode([%{type: :claim, id: claim}])}}
 
   defp load(sql, params) do
     for [data | beside] <- Sql.rows(sql, params) do

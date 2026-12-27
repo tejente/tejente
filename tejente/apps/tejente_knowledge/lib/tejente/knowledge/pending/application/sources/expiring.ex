@@ -45,7 +45,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Expiring do
   defp claims(d, q, areas, :all), do: ReviewQueue.expiring_claims(d, q.actor, areas, q.now)
 
   defp claims(d, q, areas, items) do
-    claims = for %{id: id} <- items, claim = d.claims.get(d.scope, id), claim, do: claim
+    claims = d.claims.get_many(d.scope, Enum.map(items, & &1.id))
     ReviewQueue.expiring_of(d, q.actor, areas, q.now, claims)
   end
 
