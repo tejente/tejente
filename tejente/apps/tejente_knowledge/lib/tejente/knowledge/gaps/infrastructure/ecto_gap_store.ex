@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.Gaps.Infrastructure.EctoGapStore do
   def list(reader, f) do
     Sql.objects(
       """
-      SELECT data FROM knowledge.gaps
+      SELECT #{if f[:vector] == false, do: "data #- '{f,vector}'", else: "data"} FROM knowledge.gaps
       WHERE network_id = $1
         AND ($2::text IS NULL OR area = $2)
         AND ($3::text[] IS NULL OR state = ANY($3))
@@ -34,6 +34,31 @@ defmodule Tejente.Knowledge.Gaps.Infrastructure.EctoGapStore do
         f[:proposal]
       ]
     )
+  end
+
+  @impl true
+  def count_by_area(_reader, [], _states), do: []
+
+  def count_by_area(reader, areas, states) do
+    rows =
+      Sql.rows(
+        """
+        SELECT area, state, count(*), count(*) FILTER (WHERE data->'f'->'origin'->>'$a' = 'declared')
+        FROM knowledge.gaps
+        WHERE network_id = $1 AND area = ANY($2) AND state = ANY($3)
+        GROUP BY 1, 2
+        """,
+        [Sql.network(reader), areas, Enum.map(states, &Atom.to_string/1)]
+      )
+
+    # sorted here: the database's collation need not order as the in-memory adapter does
+    for [area, state, count, declared] <- Enum.sort(rows),
+        do: %{
+          area: area,
+          state: String.to_existing_atom(state),
+          count: count,
+          declared: declared
+        }
   end
 
   @impl true

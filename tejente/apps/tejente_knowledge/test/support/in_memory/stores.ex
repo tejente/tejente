@@ -228,10 +228,17 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
       (!f[:area] or c.area == f[:area]) and
         (!f[:source_location] or c.source.location == f[:source_location]) and
         (!f[:states] or c.state in f[:states]) and
-        (!f[:expiring_before] or
-           (c.valid_until != nil and DateTime.compare(c.valid_until, f[:expiring_before]) == :lt))
+        ends?(c, f[:expiring_before], [:lt]) and
+        (c.state == :expired or ends?(c, f[:ended_by], [:lt, :eq]))
     end)
   end
+
+  defp ends?(_claim, nil, _orders), do: true
+  defp ends?(%{valid_until: nil}, _at, _orders), do: false
+  defp ends?(claim, at, orders), do: DateTime.compare(claim.valid_until, at) in orders
+
+  @impl true
+  def ids(r, states), do: r |> list(%{states: states}) |> Enum.map(& &1.id)
 
   @impl true
   def save(tx, claim) do
@@ -286,6 +293,20 @@ defmodule Tejente.Knowledge.Test.InMemory.GapStore do
     |> Enum.filter(fn g ->
       (!f[:area] or g.area == f[:area]) and (!f[:states] or g.state in f[:states]) and
         (!f[:proposal] or g.proposal == f[:proposal])
+    end)
+    |> Enum.map(&if(f[:vector] == false, do: %{&1 | vector: nil}, else: &1))
+  end
+
+  @impl true
+  def count_by_area(r, areas, states) do
+    r
+    |> list(%{states: states})
+    |> Enum.filter(&(&1.area in areas))
+    |> Enum.group_by(&{&1.area, &1.state})
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.map(fn {{area, state}, gaps} ->
+      declared = Enum.count(gaps, &(Tejente.Knowledge.Gaps.Domain.Gap.origin(&1) == :declared))
+      %{area: area, state: state, count: length(gaps), declared: declared}
     end)
   end
 

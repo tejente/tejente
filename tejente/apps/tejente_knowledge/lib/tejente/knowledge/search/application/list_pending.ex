@@ -52,7 +52,8 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     areas = for a <- d.areas.tree(d.scope, nil), Context.can_see_area?(d, actor, a.id), do: a
     decides = decides(d, actor, areas)
     now = Context.now(d)
-    pending = pending(d, actor, decides, now)
+    # the vector of a gap finds its possible answer when it is shown; the counter shows none
+    pending = pending(d, actor, decides, now, %{vector: !cmd[:count_only]})
 
     base = %{
       counts: counts(pending),
@@ -89,10 +90,10 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
 
   # ───────────────────────── what is pending ─────────────────────────
 
-  defp pending(d, actor, decides, now) do
+  defp pending(d, actor, decides, now, gap_opts) do
     proposals(d, actor, decides["approve"]) ++
       disputes(d, actor, decides["approve"]) ++
-      gaps(d, decides["close_gap"]) ++
+      gaps(d, decides["close_gap"], gap_opts) ++
       expiring(d, actor, decides["renew"], now) ++
       access(d, actor, decides["approve"])
   end
@@ -139,8 +140,8 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     end
   end
 
-  defp gaps(d, areas) do
-    for g <- ReviewQueue.open_gaps(d, areas, [:open, :predicted]) do
+  defp gaps(d, areas, opts) do
+    for g <- ReviewQueue.open_gaps(d, areas, [:open, :predicted], opts) do
       type = if g.state == :predicted, do: :predicted, else: :gap
       item(type, g.id, g.area, g.question, %{gap: g}) |> Map.put(:count, g.count)
     end

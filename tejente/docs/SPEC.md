@@ -1189,6 +1189,10 @@ The **paged lists** are `work search`, `pending`, `entity search`, `pointer sear
 - **PG5** *(implemented, SPRINT-070)* The count of handoffs waiting for a key (HO8, `pendingHandoffs`) shall count all of them. — `handoff pages › PG5 …`
 - **PG6** *(implemented, SPRINT-070)* Over MCP the schemas shall publish the maximum 100, `help` and the tool descriptions shall explain `cursor` and the limits, and `total` shall not count what the actor cannot see (NL1). — `list pages tool › PG6 …`, `no leak › NL1 …`
 
+## Counters without loading (2026-12-27)
+
+- **PF1** *(implemented)* The counters read at every change of a network (what waits for the member and the standing works they see), the gap counts of `list_areas` and of the area map, and the sweep of phrasings shall count or pick in the database, without loading the claims, gaps or works they do not show; the numbers are those of the lists. — `light counters › PF1 …`, `contract › GapStore › PF1 …`
+
 ## Server-rendered diagrams (SPRINT-071, ADR-090, work `work_de6820a4-0bf1-456e-a47d-52f68d183ebb`)
 
 A **diagram** is a PNG of a workflow or of a case, drawn by the server from the live data with what the caller may

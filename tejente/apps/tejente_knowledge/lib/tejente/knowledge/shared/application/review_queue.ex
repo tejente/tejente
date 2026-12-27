@@ -136,15 +136,19 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
         do: {x, claim}
   end
 
-  @doc "The gaps of `areas` in any of `states`, area by area."
-  def open_gaps(d, areas, states),
-    do: Enum.flat_map(areas, &d.gaps.list(d.scope, %{area: &1, states: states}))
+  @doc "The gaps of `areas` in any of `states`, area by area; without their vectors when `opts` says so."
+  def open_gaps(d, areas, states, opts \\ %{}) do
+    filter = opts |> Map.take([:vector]) |> Map.put(:states, states)
+    Enum.flat_map(areas, &d.gaps.list(d.scope, Map.put(filter, :area, &1)))
+  end
 
   @expiring_states [:active, :suspect, :expired]
 
   @doc "The claims of `areas` that expired, or expire within the network's warning, that the actor sees."
-  def expiring_claims(d, actor, areas, now),
-    do: expiring_of(d, actor, areas, now, listed(d, areas, @expiring_states))
+  def expiring_claims(d, actor, areas, now) do
+    ended = listed(d, areas, @expiring_states, %{ended_by: horizon(d, now)})
+    expiring_of(d, actor, areas, now, ended)
+  end
 
   @doc "Those of `claims` that `expiring_claims/4` would list."
   def expiring_of(d, actor, areas, now, claims) do
@@ -168,8 +172,10 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
     |> Enum.min(DateTime, fn -> nil end)
   end
 
-  defp listed(d, areas, states),
-    do: Enum.flat_map(areas, &d.claims.list(d.scope, %{area: &1, states: states}))
+  defp listed(d, areas, states, filter \\ %{}) do
+    filter = Map.put(filter, :states, states)
+    Enum.flat_map(areas, &d.claims.list(d.scope, Map.put(filter, :area, &1)))
+  end
 
   defp horizon(d, now), do: IsoDuration.add(now, IsoDuration.new!(d.config.expiry_warning))
 

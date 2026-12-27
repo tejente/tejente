@@ -22,6 +22,16 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   end
 
   @impl true
+  def ids(reader, states) do
+    for [id] <-
+          Sql.rows(
+            "SELECT id FROM knowledge.claims WHERE network_id = $1 AND state = ANY($2) ORDER BY seq",
+            [Sql.network(reader), Enum.map(states, &Atom.to_string/1)]
+          ),
+        do: id
+  end
+
+  @impl true
   def get_many(reader, ids) do
     Sql.objects(
       """
@@ -166,6 +176,7 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         AND ($3::text[] IS NULL OR state = ANY($3))
         AND ($4::timestamptz IS NULL OR valid_until < $4)
         AND ($5::text IS NULL OR source_location = $5)
+        AND ($6::timestamptz IS NULL OR state = 'expired' OR valid_until <= $6)
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
@@ -173,7 +184,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         f[:area],
         f[:states] && Enum.map(f[:states], &Atom.to_string/1),
         f[:expiring_before],
-        f[:source_location]
+        f[:source_location],
+        f[:ended_by]
       ]
     )
   end

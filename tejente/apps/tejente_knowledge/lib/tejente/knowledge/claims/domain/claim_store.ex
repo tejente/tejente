@@ -11,11 +11,16 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
           optional(:area) => String.t(),
           optional(:states) => [atom()],
           optional(:expiring_before) => DateTime.t(),
+          # expired, or with an end at or before this instant
+          optional(:ended_by) => DateTime.t(),
           optional(:source_location) => String.t()
         }
 
   @doc "The claim, or nil."
   @callback get(Tx.reader(), id :: String.t()) :: claim() | nil
+
+  @doc "The ids of the claims in any of `states`, in the order of their first save."
+  @callback ids(Tx.reader(), states :: [atom()]) :: [String.t()]
 
   @doc "Claims in the order of `ids`, unknown ids skipped."
   @callback get_many(Tx.reader(), ids :: [String.t()]) :: [claim()]

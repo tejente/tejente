@@ -16,8 +16,7 @@ defmodule Tejente.Knowledge.Search.Application.IndexClaimAliases do
   def run(%Deps{} = d) do
     if d.config[:index_aliases] do
       batch = d.config[:alias_batch] || @default_batch
-      claims = d.claims.list(d.scope, %{states: [:active]}) |> pick(batch)
-      results = Enum.map(claims, &index_one(d, &1.id))
+      results = d.scope |> d.claims.ids([:active]) |> pick(batch) |> Enum.map(&index_one(d, &1))
       {:ok, summarize(results)}
     else
       {:ok, %{checked: 0, indexed: 0, skipped: 0, failed: 0}}
@@ -33,8 +32,8 @@ defmodule Tejente.Knowledge.Search.Application.IndexClaimAliases do
 
   # At most `batch` per tick: each claim may cost a model call, and a tick is killed at 120 s.
   # Over that, a sample spreads the work across ticks; a script does the full backfill.
-  defp pick(claims, batch) when length(claims) <= batch, do: claims
-  defp pick(claims, batch), do: claims |> Enum.shuffle() |> Enum.take(batch)
+  defp pick(ids, batch) when length(ids) <= batch, do: ids
+  defp pick(ids, batch), do: ids |> Enum.shuffle() |> Enum.take(batch)
 
   defp summarize(results) do
     Enum.reduce(results, %{checked: length(results), indexed: 0, skipped: 0, failed: 0}, fn
