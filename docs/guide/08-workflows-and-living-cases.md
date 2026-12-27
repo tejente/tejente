@@ -32,8 +32,10 @@ whoever has to do it. Nobody has to remember to pass it on.
 ## The case is the file
 
 Ask about a case and you see its whole story: each phase, who closed it, who approved it and how long it took.
-You can attach the claims and documents that matter, and whoever opens the case sees the ones they are allowed
-to see.
+You can attach what the case is about: claims, documents, pointers, other works, open questions and entities such
+as the client. The case screen lists them, and whoever opens it sees only the ones they are allowed to see. What
+was attached by mistake can be taken off by whoever attached it or by whoever decides in the area, through your
+agent.
 
 > **You:** Where is the case for order 1042?
 >

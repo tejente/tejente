@@ -4576,3 +4576,36 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   approval nor the tolerance to phases that are gone: during a rolling deploy, upgrade no case until every node has
   this release.
 
+## ADR-132: A case names works, gaps and entities, and what hangs can be taken off
+
+- **Date:** 2026-12-27
+- **Status:** Accepted (2026-12-27), by the sprint SPRINT-137; extends ADR-081
+- **Context:** A case took claims, documents and pointers only, its panel did not show them, and nothing could be
+  taken off.
+
+### Decision
+
+- **`case-attach` takes `work`, `gap` and `entity`**, with one check of who sees each, the one `work` and
+  `entities` already use. The case keeps type, id, who hung it and when; names and states are read when shown.
+- **`case-detach`** by who hung it or who decides in the area. "Not hung" and "hung but not seen" are one answer,
+  given before any answer about who may, so `forbidden` never says that a hidden thing hangs.
+- **Each reader gets what they see**, in the attachments and in the `attached` and `detached` history entries.
+  Titles go only for the types the key may read; the panel reads with the person's own rights.
+- **Merged entities** are their survivor, once. Taking it off removes every id of it that hangs, with one history
+  entry and one event naming the survivor, and needs having hung all of them or deciding in the area.
+- **One read per type** (`get_many`), also for pointers and entities.
+- **No event leaves the case**: `CaseDetached` is out of the MCP events and e-mails, like `CaseAttached`.
+
+### Alternatives
+
+- Copying names into the case: they would go stale and outlive the right to read them.
+- Keeping a deleted entity out of the count or removing it on delete: a second writer of the case for no reader.
+
+### Consequences
+
+- No migration. A case history gains `detached`.
+- A deleted entity stays as an id that nobody is shown nor can take off, and counts towards the 100 of its case.
+- **Earlier releases** hide attachments of the new types but do not filter a `detached` history entry: during a
+  rolling deploy or after a rollback a reader could get the type and id, never the name, of something they do not
+  see. Take nothing off a case until every node has this release.
+
