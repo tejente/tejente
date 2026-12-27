@@ -11,11 +11,14 @@ defmodule Tejente.Knowledge.Ingest.Application.LoadImport do
 
   def save_job(d, job), do: d.uow.in_area(d.scope, job.area, &d.imports.save(&1, job))
 
-  # First run: read and segment the document, and flag claims from an older version of it.
-  def load(_d, %{mode: :pre_extracted} = job), do: job
-  def load(_d, %{segments: segments} = job) when is_list(segments), do: job
+  # First run: read and segment the document, and flag claims from an older version of it. A run of a job that
+  # was waiting for the AI (`waited: true`) does not flag them again: the run that was stopped already did, and
+  # a claim its owner has renewed meanwhile stays renewed (AIK11).
+  def load(d, job, opts \\ [])
+  def load(_d, %{mode: :pre_extracted} = job, _opts), do: job
+  def load(_d, %{segments: segments} = job, _opts) when is_list(segments), do: job
 
-  def load(d, job) do
+  def load(d, job, opts) do
     {content, media_type} = content_of(d, job)
 
     {sections, info} = read_sections(d, content, media_type)
@@ -29,7 +32,7 @@ defmodule Tejente.Knowledge.Ingest.Application.LoadImport do
         segments: Segments.segment(sections, d.config.segment_chars)
     }
 
-    flag_changed_source(d, loaded)
+    unless opts[:waited], do: flag_changed_source(d, loaded)
 
     # The literal text stays as evidence next to the claims (request 13). It runs before the job is
     # saved, so a failed embedding retries the whole load.

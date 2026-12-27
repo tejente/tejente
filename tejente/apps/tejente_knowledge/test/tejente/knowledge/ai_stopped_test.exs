@@ -5,9 +5,11 @@ defmodule Tejente.Knowledge.AiStoppedTest do
 
   import Tejente.Knowledge.Test.Fixture
 
+  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Gaps.Application.ExpectQuestions
   alias Tejente.Knowledge.Ingest.Application.{Ingest, ListImports, RunImports}
   alias Tejente.Knowledge.Search.Application.{Explore, IndexAliases}
+  alias Tejente.Knowledge.Shared.Application.Prompts.{ClaimQuestions, SuggestLinks}
   alias Tejente.Knowledge.Shared.Domain.{AiStopped, DomainError}
   alias Tejente.Knowledge.Test.AiGate
   alias Tejente.Knowledge.Test.InMemory.{OMap, ScriptedJudge, ScriptedLlm}
@@ -43,6 +45,13 @@ defmodule Tejente.Knowledge.AiStoppedTest do
       })
 
     id
+  end
+
+  defp decide(w, id, action) do
+    {:ok, %{results: [%{ok: true}]}} =
+      Decide.run(w.d, "ana", %{request_id: req(), ids: [id], action: action})
+
+    :ok
   end
 
   defp run(w) do
@@ -110,9 +119,44 @@ defmodule Tejente.Knowledge.AiStoppedTest do
     assert %{attempts: 3} = job(w, id)
   end
 
+  test "AIK11 an import that waits to be read flags the claims of an older version only once" do
+    w = world()
+    first = ingest(w, @alpha)
+    assert %{finished: [^first]} = run(w)
+    [claim] = OMap.values(db(w).claims)
+    :ok = decide(w, claim.id, :approve)
+
+    AiGate.stop(w.env, :ai_credit_exhausted)
+    id = ingest(w, @two_segments)
+    assert %{pending: [^id]} = run(w)
+    assert db(w).claims |> OMap.get(claim.id) |> Map.fetch!(:state) == :suspect
+
+    :ok = decide(w, claim.id, :renew)
+    {events, notices} = {length(db(w).events), length(db(w).outbox)}
+
+    for _ <- 1..2, do: assert(%{pending: [^id]} = run(w))
+
+    assert OMap.get(db(w).claims, claim.id).state == :active
+    assert {length(db(w).events), length(db(w).outbox)} == {events, notices}
+
+    AiGate.lift(w.env)
+    assert %{finished: [^id]} = run(w)
+    assert OMap.get(db(w).claims, claim.id).state == :active
+  end
+
+  test "AIK11 an import stopped between the extraction and the links leaves no message nor task" do
+    w = world(%{questions_inline: :never})
+    AiGate.stop(w.env, :ai_credit_exhausted, only: ClaimQuestions.system())
+    id = ingest(w, "#{@alpha} #{@beta}")
+
+    assert %{pending: [^id]} = run(w)
+    assert %{failure: %{code: :ai_credit_exhausted}} = job(w, id).counts
+    refute_receive _, 500
+  end
+
   test "AIK11 the suggested links of an import stay best effort" do
     w = world()
-    AiGate.stop(w.env, :ai_credit_exhausted, links: true)
+    AiGate.stop(w.env, :ai_credit_exhausted, only: SuggestLinks.system())
     id = ingest(w, "#{@alpha} #{@beta}")
 
     assert %{finished: [^id]} = run(w)

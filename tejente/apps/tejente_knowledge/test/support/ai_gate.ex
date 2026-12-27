@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Test.AiGate do
   the code instead of being asked. With `at:` it stops by itself when that many extractions have been asked for.
   `deps/1` puts the gate in front of the doubles of the world.
   """
-  alias Tejente.Knowledge.Shared.Application.Prompts.{ExtractClaims, SuggestLinks}
+  alias Tejente.Knowledge.Shared.Application.Prompts.ExtractClaims
   alias Tejente.Knowledge.Test.InMemory.Env
 
   defmodule Llm do
@@ -44,10 +44,11 @@ defmodule Tejente.Knowledge.Test.AiGate do
 
   def deps(d), do: %{d | llm: Llm, embedder: Embedder}
 
-  @doc "`opts`: `network` (acme), `at:` the extraction that finds it stopped, or `links: true` for links only."
+  @doc "`opts`: `network` (acme), `at:` the extraction that finds it stopped, or `only:` the system prompt of the one
+  call that is refused."
   def stop(env, code, opts \\ []) do
     network = Keyword.get(opts, :network, "acme")
-    gate = %{code: code, at: opts[:at], links: opts[:links] == true, asked: 0}
+    gate = %{code: code, at: opts[:at], only: opts[:only], asked: 0}
 
     Env.update(
       env,
@@ -61,7 +62,7 @@ defmodule Tejente.Knowledge.Test.AiGate do
   @doc "What the embedder of `scope` is stopped with, if it is."
   def code(scope) do
     case gate(scope) do
-      %{at: nil, links: false, code: code} -> code
+      %{at: nil, only: nil, code: code} -> code
       %{at: at, asked: asked, code: code} when is_integer(at) and asked >= at -> code
       _ -> nil
     end
@@ -69,7 +70,7 @@ defmodule Tejente.Knowledge.Test.AiGate do
 
   def ask(scope, request) do
     cond do
-      request.system == SuggestLinks.system() and match?(%{links: true}, gate(scope)) ->
+      match?(%{only: only} when only == request.system, gate(scope)) ->
         gate(scope).code
 
       request.system == ExtractClaims.system() ->
