@@ -11,8 +11,8 @@ defmodule Tejente.Networks.Postgres.OpenRegistrationTest do
   alias Tejente.Networks.Networks.Infrastructure.Persistence.EctoRegistrationRepository,
     as: Registrations
 
-  alias Tejente.Networks.Shared.Infrastructure.Repo
   alias Tejente.Networks.Settings.Infrastructure.Persistence.EctoAiCreditRepository, as: Credits
+  alias Tejente.Networks.Shared.Infrastructure.Repo
   alias Tejente.Networks.Test.{AiSpend, RegistrationConditions}
   alias Tejente.Shared.Actor
 
