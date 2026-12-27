@@ -218,6 +218,14 @@ defmodule Tejente.Networks.Postgres.OpenRegistrationTest do
       assert [%{origin: :open}] = Networks.list()
     end
 
+    test "OR17 the credit is the one there is when the network is stored" do
+      :ok = Registrations.save(%Registration{open: true, ai_payment: :instance_credit})
+
+      assert {:ok, _} = create_while(%{ai_credit_usd: Decimal.new("2.50")}, "u-ana", %{})
+      assert [%{credit_usd: usd}] = Credits.list()
+      assert Decimal.equal?(usd, "2.50")
+    end
+
     test "OR17 changed to the key of the visitor with none tested: nothing is created" do
       :ok = Registrations.save(%Registration{open: true, ai_payment: :instance_credit})
 
