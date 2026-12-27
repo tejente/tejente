@@ -77,17 +77,28 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A work, a gap and an entity the actor sees are hung once, also when the call is repeated — use case tests.
-- [ ] Hidden and missing targets get the same answer in `case-attach` and `case-detach` — tests and the no-leak battery.
-- [ ] Each reader gets only what they see, in the attachments and in the `attached` and `detached` entries of the history — tests with two readers.
-- [ ] A phase work of the same case is refused; one of another case that the actor sees is accepted — test.
-- [ ] A merged entity appears once as the survivor, and can be detached by either id; a deleted one is not shown and its name is nowhere in the case — tests.
-- [ ] Who hung it and who decides in the area detach; anybody else gets `forbidden`; a done or cancelled case is refused — tests.
-- [ ] What was detached can be attached again, and the history keeps the three steps — test.
-- [ ] `case-get` gives titles only of the types the key may read — MCP tests with a key without each permission.
-- [ ] The screen shows type, name and link, a gap has no link, and an empty case says so, in `en` and `es` — LiveView tests; accessibility test AX2 still passes.
-- [ ] Reading a case with 100 things of one type does not make one query for each to get their titles — test that counts queries.
-- [ ] The payload of `CaseDetached` is frozen and a case stored before this sprint loads — fixture and `mix ddd.check_migrations`.
+- [x] A work, a gap and an entity the actor sees are hung once, also when the call is repeated — use case tests.
+  Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_attachments_test.exs`: "WF69 hangs each of them once, also when the call is repeated".
+- [x] Hidden and missing targets get the same answer in `case-attach` and `case-detach` — tests and the no-leak battery.
+  Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_attachments_test.exs`: "WF69 hidden and missing targets get the same answer, shape included", "WF75 what does not hang and what the actor does not see answer alike"; `apps/tejente_web/test/tejente_web/mcp/no_leak_test.exs`: "NL1 what hangs hidden from a case the actor reads is not there, and is not found", and the battery calls (`hang_writes` of `test/support/no_leak_world.ex`).
+- [x] Each reader gets only what they see, in the attachments and in the `attached` and `detached` entries of the history — tests with two readers.
+  Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_attachments_test.exs`: "WF71 only what they see, in the attachments and in the history"; `apps/tejente_web/test/tejente_web/live/cases_live_test.exs`: "WF71 the screen and its history show a person only what they see".
+- [x] A phase work of the same case is refused; one of another case that the actor sees is accepted — test.
+  Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_attachments_test.exs`: "WF70 a phase work of the same case is refused, one of another case is accepted".
+- [x] A merged entity appears once as the survivor, and can be detached by either id; a deleted one is not shown and its name is nowhere in the case — tests.
+  Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_attachments_test.exs`: "WF73 a merged entity is the survivor, once, also when both hung", "WF73 attaching a merged one hangs the survivor, also through a chain of merges", "WF73 one that hung before it was merged away is detached by either id", "WF73 the survivor of what hung already hangs: it takes no second place", "WF73 a deleted one is not shown, its name is nowhere and it is not found".
+- [x] Who hung it and who decides in the area detach; anybody else gets `forbidden`; a done or cancelled case is refused — tests.
+  Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_attachments_test.exs`: "WF74 who hung it takes it off, and the history and the event say so", "WF74 who decides in the area takes off what another hung", "WF74 a delegate of the approval takes it off too", "WF74 anybody else is forbidden, also who started the case", "WF74 a done or cancelled case is refused"; `apps/tejente_web/test/tejente_web/mcp/case_attachments_tools_test.exs`: "WF74 anybody else is forbidden and the key needs the permissions of case-attach".
+- [x] What was detached can be attached again, and the history keeps the three steps — test.
+  Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_attachments_test.exs`: "WF76 what was detached hangs again, and the history keeps the three steps"; `apps/tejente_web/test/tejente_web/mcp/case_attachments_tools_test.exs`: "WF74 case-detach over MCP takes it off, once, and it may be hung again".
+- [x] `case-get` gives titles only of the types the key may read — MCP tests with a key without each permission.
+  Evidence: `apps/tejente_web/test/tejente_web/mcp/case_attachments_tools_test.exs`: "WF72 case-get names what hangs only for the types the key may read" (a key without each of claim, document, pointer and entity read and claim explore; `case-get` itself needs work read, so no key can call it without that one).
+- [x] The screen shows type, name and link, a gap has no link, and an empty case says so, in `en` and `es` — LiveView tests; accessibility test AX2 still passes.
+  Evidence: `apps/tejente_web/test/tejente_web/live/cases_live_test.exs`: "WF77 the screen shows type, name, state and link of what hangs, a gap with no link", "WF77 an empty case says so and a long name is cut, in en and es"; `apps/tejente_web/test/tejente_web/screens_accessibility_test.exs`: "AX2 Cases".
+- [x] Reading a case with 100 things of one type does not make one query for each to get their titles — test that counts queries.
+  Evidence: `apps/tejente_knowledge/test/tejente/knowledge/postgres/case_attachments_test.exs`: "WF72 100 attachments of type <type> take the queries of one", one test for each of the six types.
+- [x] The payload of `CaseDetached` is frozen and a case stored before this sprint loads — fixture and `mix ddd.check_migrations`.
+  Evidence: `apps/tejente_knowledge/test/fixtures/events/knowledge.case_detached.json` checked by `apps/tejente_knowledge/test/tejente/knowledge/case_attachments_test.exs`: "WF78 CaseDetached reaches no MCP event and no e-mail, and holds its frozen payload"; `apps/tejente_knowledge/test/tejente/knowledge/postgres/case_attachments_test.exs`: "WF72 a case stored before works, gaps and entities could hang loads and reads"; `mix ddd.check_migrations`: "lint, lock, shape, drift, events — no issues".
 
 ## Verificación
 
