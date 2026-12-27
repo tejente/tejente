@@ -415,7 +415,7 @@ Decisions taken to ship the MVP that must be reviewed with real usage:
 - **Status:** Accepted
 - **Decision:**
   - **Graph:** `walk` is a breadth-first search with one query per level, which gives exactly the same nodes and `via` edges as the in-memory adapter. `hasPath` is a recursive query. This replaces the single `WITH RECURSIVE` walk of ADR-001.
-  - **Vectors:** HNSW with cosine distance. Score = cosine similarity. `hnsw.iterative_scan = strict_order`, so filtered searches still return `k` hits (needs pgvector 0.8).
+  - **Vectors:** HNSW with cosine distance. Score = cosine similarity. `hnsw.iterative_scan = strict_order`, so filtered searches still return `k` hits (needs pgvector 0.8). *(2026-12-27)* The search sets it with `SET LOCAL` in its own transaction, no longer when the connection opens: a pooler in transaction mode (ADR-075) could run a search on a connection that never got it, and it came back short with no error.
   - **Words:** any word of the query matches whole words; score = how many. Case, accents and punctuation are ignored (`unaccent` and the `simple` configuration). The in-memory adapter now does the same instead of matching substrings.
   - `IndexFilter.states`, `scope` and `visibleTo` are ignored by both adapters: the core filters on the loaded claims.
 - **Consequences:** `pg_trgm`, in the first plan, is not used yet (see the review list).

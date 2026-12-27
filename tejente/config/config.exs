@@ -73,11 +73,8 @@ config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkMailCi
 config :tejente_networks, Tejente.Networks.Settings.Infrastructure.NetworkAiKeyCipher,
   key: Base.encode64(binary_part(String.duplicate("dev-ai-key-", 3), 0, 32))
 
-# `hnsw.iterative_scan`: keep reading the HNSW index until enough rows pass the area, kind and
-# network filters (pgvector >= 0.8), so a filtered search never comes back short (ADR-031).
 config :tejente_knowledge, Tejente.Knowledge.Shared.Infrastructure.Repo,
-  migration_source: "knowledge_schema_migrations",
-  after_connect: {Postgrex, :query!, ["SET hnsw.iterative_scan = strict_order", []]}
+  migration_source: "knowledge_schema_migrations"
 
 # Size of the embedding vectors: fixed for the life of the database (one model per instance,
 # ADR-019). An HNSW index accepts at most 2000.

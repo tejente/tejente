@@ -20,6 +20,24 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   @spec rows(String.t(), list()) :: [list()]
   def rows(sql, params), do: run_as(sql, params, & &1.rows)
 
+  # Keep reading the HNSW index until enough rows pass the network, area and kind filters (pgvector >= 0.8).
+  @full_scan "SET LOCAL hnsw.iterative_scan = strict_order"
+
+  @doc """
+  `rows/2` of a search by distance through the HNSW index: with filters it never comes back short (TN9).
+  The setting goes in the transaction of the search and not in the connection, which a pooler in
+  transaction mode may change between two of them (ADR-075).
+  """
+  @spec nearest_rows(String.t(), list()) :: [list()]
+  def nearest_rows(sql, [network | _] = params) when is_binary(network) do
+    TenantGuard.check_sql!(sql)
+
+    in_network(network, :any, fn ->
+      Repo.query!(@full_scan)
+      Repo.query!(sql, params).rows
+    end)
+  end
+
   @doc "Number of rows a statement touched."
   @spec run(String.t(), list()) :: non_neg_integer()
   def run(sql, params), do: run_as(sql, params, & &1.num_rows)
