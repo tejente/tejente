@@ -583,4 +583,46 @@ defmodule TejenteWeb.Mcp.CaseToolsTest do
     assert help =~ "case-upgrade"
     refute help =~ "can only be cancelled"
   end
+
+  test "WF55 WF63 a whole workflow moves, and a case whose done phase is gone still reads", %{
+    tool: tool
+  } do
+    started = start(tool)
+    ok(close(tool, "marta", started["workId"]))
+    found = ok(tool.("marta", "workflow", %{"action" => "get", "area" => "offers"}))
+    [_draft, review | rest] = found["phases"]
+
+    revised =
+      ok(
+        tool.("marta", "workflow", %{
+          "action" => "update",
+          "requestId" => unique("w"),
+          "id" => found["id"],
+          "phases" => [review | rest]
+        })
+      )
+
+    ok(
+      tool.("marta", "decide", %{
+        "requestId" => unique("d"),
+        "ids" => [revised["versionId"]],
+        "action" => "approve"
+      })
+    )
+
+    assert %{
+             "version" => 2,
+             "left" => 0,
+             "cases" => [%{"status" => "upgraded", "handoffs" => []}]
+           } =
+             ok(upgrade(tool, "marta", %{"workflowId" => found["id"]}))
+
+    assert %{"assignees" => ["marta"], "case" => %{"phase" => "Draft", "branches" => []}} =
+             ok(tool.("marta", "work", %{"action" => "get", "id" => started["workId"]}))
+
+    assert [%{"phase" => "Draft"}, %{"phase" => "Review"}] =
+             case_get(tool, "marta", started["caseId"])["steps"]
+
+    refute tool.("marta", "workflow", %{"action" => "case-diagram", "id" => started["caseId"]}).error?
+  end
 end

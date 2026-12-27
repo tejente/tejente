@@ -203,13 +203,13 @@ defmodule TejenteWeb.CasesLiveTest do
   } do
     created = workflow!("projects", "Two", [phase("Draft", %{next: "Send"}), phase("Send", %{})])
     started = start!("projects", "Acme")
-    close!("ana", started.work_id)
+    %{case: %{next_work_id: handed}} = close!("ana", started.work_id)
 
     {:ok, revised} =
       Revise.run(deps(), "marta", %{
         request_id: req(),
         id: created.workflow_id,
-        phases: [phase("Deliver", %{})]
+        phases: [phase("Deliver", %{responsible: %{person: "marta"}})]
       })
 
     approve!(revised.version_id)
@@ -226,6 +226,15 @@ defmodule TejenteWeb.CasesLiveTest do
       assert has_element?(view, "#case-history", text)
       assert has_element?(view, ~s(#case-steps [data-step="Draft"]))
       assert has_element?(view, ~s(#case-steps [data-step="Deliver"]))
+    end
+
+    for {locale, text} <- [
+          {"en", "Handed from ana to marta by a new version of the workflow"},
+          {"es", "Pasa de ana a marta por una versión nueva del flujo"}
+        ] do
+      conn = Plug.Conn.put_req_header(conn, "accept-language", locale)
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{handed}")
+      assert has_element?(view, "#work-history", text)
     end
   end
 

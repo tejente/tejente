@@ -182,6 +182,26 @@ defmodule Tejente.Knowledge.CaseUpgradeTest do
       assert {:error, %{code: :invalid_transition}} = close(w, "pedro", s.work_id)
     end
 
+    test "WF55 a closed work asks for nothing, also when its phase still exists" do
+      w = world()
+
+      workflow!(w, [
+        phase("Ask", %{person: "pedro"}, %{
+          requires_approval: true,
+          branches: [%{answer: "yes"}, %{answer: "no"}]
+        })
+      ])
+
+      s = start!(w)
+
+      assert %{branches: ["yes", "no"], requires_approval: true} =
+               work!(w, "pedro", s.work_id).case
+
+      close!(w, "pedro", s.work_id, %{branch: "yes"}, Map.put(key("pedro"), :decide, true))
+
+      assert %{branches: [], requires_approval: false} = work!(w, "pedro", s.work_id).case
+    end
+
     test "WF55 case-get shows the step of the gone phase", %{w: w, started: s} do
       assert [%{phase: "Draft", state: :done}, %{phase: "Send"}] =
                case!(w, "marta", s.case_id).steps
