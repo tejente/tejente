@@ -12,7 +12,8 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
   @doc "The case, if the actor sees its area; `not_found` for a missing one and a hidden one alike (WF22)."
   def visible!(%Deps{} = d, actor, id, reader) do
-    with %Case{} = c <- id && d.cases.get(reader, id),
+    # no id holds a NUL, and Postgres raises when asked for one
+    with %Case{} = c <- id && not String.contains?(id, <<0>>) && d.cases.get(reader, id),
          true <- Context.can_see_area?(d, actor, c.area) do
       c
     else

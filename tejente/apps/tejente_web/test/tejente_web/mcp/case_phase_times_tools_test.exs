@@ -163,6 +163,26 @@ defmodule TejenteWeb.Mcp.CasePhaseTimesToolsTest do
     end
   end
 
+  test "WF84 an id with a NUL byte is one that is not there, never an internal error", %{
+    tool: tool,
+    workflow: id
+  } do
+    nul = id <> <<0>>
+
+    for {args, code} <- [
+          {%{"action" => "get", "id" => nul}, "not_found"},
+          {%{"action" => "get", "id" => <<0>>}, "not_found"},
+          {%{"action" => "get", "area" => "offers" <> <<0>>}, "area_not_found"},
+          {%{"action" => "phase-times", "id" => nul}, "not_found"},
+          {%{"action" => "phase-times", "area" => "offers" <> <<0>>}, "area_not_found"},
+          {%{"action" => "case-get", "id" => "case_1" <> <<0>>}, "not_found"}
+        ] do
+      assert %{error?: true, body: %{"error" => %{"code" => ^code}}} =
+               tool.("marta", "workflow", args),
+             inspect(args)
+    end
+  end
+
   test "WF84 help, the description and status point to phase-times and say what it is not for", %{
     tool: tool
   } do

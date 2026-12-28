@@ -30,7 +30,9 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
   a version of it was approved or they are who may see what is not; else nil.
   """
   def seen(%Deps{} = d, actor, id, reader) do
-    with %Workflow{} = workflow <- id && d.workflows.get(reader, id),
+    # no id holds a NUL, and Postgres raises when asked for one
+    with %Workflow{} = workflow <-
+           id && not String.contains?(id, <<0>>) && d.workflows.get(reader, id),
          true <- Context.can_see_area?(d, actor, workflow.area),
          versions = d.workflows.versions(reader, workflow.id),
          true <- public?(versions) or Enum.any?(versions, &reviewer?(d, actor, &1)) do
