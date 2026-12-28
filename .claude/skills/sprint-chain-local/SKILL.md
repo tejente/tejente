@@ -14,8 +14,11 @@ worktree per sprint do not apply here.
 
 ## What the user decides
 
-- **Never without their word**: push, pull request, merge. A yes to one is not a yes to the next.
-- `auto_merge: false` does not stop the chain, because nothing is merged. Say at the end which sprints have it.
+- **Never without their word**: push and pull request. A yes to a push alone is not a yes to the pull request.
+- **A yes to the pull request covers the rest**: Auto-fix on and the merge once it is green (step 4), unless they say
+  otherwise. Say so in the question.
+- `auto_merge: false` does not stop the chain, because nothing is merged. Say at the end which sprints have it and what
+  a person has to check: the yes to the pull request also covers them.
 - Do not ask in the middle of the chain: doubts follow "Doubts". What is blocked there is blocked here.
 
 ## 1. Start
@@ -77,15 +80,20 @@ as a whole too.
 4. Write the pull request title and body in a file (English; objective, a table of the sprints, behaviour that changes,
    tests, risks, what was not run) and run commitlint on the title.
 5. Report in the user's language: what is done, decisions taken on doubts, what the screenshots showed and was left as
-   it is, what was not run (S3, CI, real calls to AI). Then stop and ask whether to push and open the pull request.
+   it is, what was not run (S3, CI, real calls to AI). Then stop and ask whether to push and open the pull request, with
+   Auto-fix on and the merge once it is green.
 
 ## 4. Only when the user asks
 
 - **Pull request**: fetch, merge `origin/dev` again if it moved, update the `PR:` lines of the sprint files, then one
   push and the pull request opened in its final state. CI costs money: never push and then `gh pr ready`.
-- **Merge**: with every check green on the head commit and no unread review,
-  `gh pr merge <url> --squash --match-head-commit <sha>`. Then check that `dev` has the same content as the branch and
-  run "Close finished cases".
+- **Auto-fix**: right after opening it, turn on Auto-fix for that pull request (`set_monitor` of the ccd_pr tools, with
+  `auto_fix` and `address_comments`). If it is not available, say so and go on. It tells of failures, conflicts and
+  comments, not of a green result: wait for that with one background command with a time limit.
+- **Merge**: when every check is green on the head commit and no review or comment is unread, merge without asking
+  again: `gh pr merge <url> --squash --match-head-commit <sha>`. Never with a check that failed, is pending or is
+  missing, and not with GitHub's auto-merge, which does not wait for checks that `dev` does not require. Then check
+  that `dev` has the same content as the branch and run "Close finished cases".
 - **More changes after the merge**: a new branch from `origin/dev`.
 
 ## Clean up
