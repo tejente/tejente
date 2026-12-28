@@ -2,7 +2,7 @@
 id: SPRINT-146
 title: "What changed since the last time: catch_up"
 slug: catch-up
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-28
 depends_on: []
@@ -145,3 +145,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T18:42:43+01:00
+- Branch: feat/work-notes-to-who-knows
