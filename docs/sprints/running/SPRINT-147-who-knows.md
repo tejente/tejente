@@ -2,7 +2,7 @@
 id: SPRINT-147
 title: "Whom to ask about something, and how to record what is missing: who_knows"
 slug: who-knows
-status: queue
+status: running
 priority: 39
 created_at: 2026-12-28
 depends_on: []
@@ -154,3 +154,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T23:05:40+01:00
+- Branch: feat/work-notes-to-who-knows
