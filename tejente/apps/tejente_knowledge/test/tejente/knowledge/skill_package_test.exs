@@ -74,6 +74,55 @@ defmodule Tejente.Knowledge.SkillPackageTest do
     end
   end
 
+  test "SK35 two names that a disk may write as one file are a repeated path, in either order" do
+    for {one, other} <- [
+          {"SKILL.md", "skill.md"},
+          {"caf\u00E9", "cafe\u0301"},
+          {"strasse", "stra\u00DFe"},
+          {"A/x", "a/x"},
+          {"s/SKILL.md", "s/../SKILL.md"},
+          {"a/b", "a/c/../../a/B"},
+          {"s/x", "s/y/../x"}
+        ],
+        pair <- [[one, other], [other, one]] do
+      zip = Zip.zip(Enum.map(pair, &{&1, &1}))
+      assert {:error, {:repeated_path, path}} = PackageReader.read(zip), inspect(pair)
+      assert is_binary(path)
+    end
+  end
+
+  test "SK35 a file that is also a folder of another entry is a repeated path, in either order" do
+    link = 0o120777 * 65_536
+
+    for entries <- [
+          [{"run", "1"}, {"run/x", "2"}],
+          [{"Run", "1"}, {"run/x", "2"}],
+          [{"run", "1"}, {"run/", ""}],
+          [{"s/run", "1"}, {"s/run.sh", "3"}, {"s/run/a/b", "2"}],
+          [{"d", ".", attrs: link}, {"d/SKILL.md", "2"}]
+        ],
+        entries <- [entries, Enum.reverse(entries)] do
+      assert {:error, {:repeated_path, _}} = PackageReader.read(Zip.zip(entries)),
+             inspect(entries)
+    end
+
+    # folders may be spelled in any way, and a name may only start like another
+    zip = Zip.zip([{"A/", ""}, {"a/", ""}, {"a/x", "1"}, {"a.x", "2"}, {"a/xy", "3"}])
+    assert map_size(files!(zip)) == 3
+    assert files!(Zip.zip([{"x/../x", "1"}, {"y", "2"}])) |> map_size() == 2
+  end
+
+  test "SK35 names that become one file once the root is left out are a repeated path" do
+    for entries <- [
+          [{"s/skill.md", "1"}, {"../SKILL.md", "2"}],
+          [{"s/run/", ""}, {"s/a", "1"}, {"../run", "2"}],
+          [{"s/a", "1"}, {"__MACOSX/s/._a", "2"}, {"__MACOSX/._A", "3"}]
+        ] do
+      assert {:error, {:repeated_path, _}} = PackageReader.read(Zip.zip(entries)),
+             inspect(entries)
+    end
+  end
+
   test "SK34 an encrypted entry and an unknown compression say why the files are not listed" do
     assert {:unreadable, why} = PackageReader.read(Zip.zip([{"a", "x", flags: 1}]))
     assert why =~ "encrypted"
@@ -226,6 +275,14 @@ defmodule Tejente.Knowledge.SkillPackageTest do
 
       same = unicode_path("a", "a")
       assert files!(Zip.zip([{"a", "x", extra: same, local_extra: same}])) == %{"a" => "x"}
+    end
+
+    test "SK34 an extra that tar makes a symlink from, in either header" do
+      extra =
+        <<0x6C78::little-16, 7::little-16, 5, 0x031E::little-16, 0o120777 * 65_536::little-32>>
+
+      unreadable!(Zip.zip([{"a", "x", local_extra: extra}]))
+      unreadable!(Zip.zip([{"a", "x", extra: extra}]))
     end
 
     test "SK34 a directory entry that carries data" do

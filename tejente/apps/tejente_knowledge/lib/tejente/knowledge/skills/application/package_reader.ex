@@ -43,13 +43,10 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   """
   @spec read(binary()) :: {:ok, [file()]} | {:unreadable, String.t()} | {:error, refusal()}
   def read(<<"PK", a, b, _::binary>> = bytes) when {a, b} in [{3, 4}, {5, 6}, {7, 8}] do
-    files =
-      bytes
-      |> directory!()
-      |> entries!(bytes)
-      |> expand!(bytes)
+    entries = bytes |> directory!() |> entries!(bytes)
+    folders = Enum.reject(entries, & &1.file?)
 
-    {:ok, files |> strip_root() |> once_more!()}
+    {:ok, entries |> expand!(bytes) |> rooted!(folders)}
   catch
     :throw, {:unreadable, why} -> {:unreadable, why}
     :throw, {:refused, refusal} -> {:error, refusal}
@@ -161,7 +158,7 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   defp entries!({start, size, counts}, bytes) do
     entries = walk(binary_part(bytes, start, size), [], 0, 0)
     if Enum.any?(counts, &(&1 != length(entries))), do: damaged!()
-    once!(entries)
+    once!(Enum.map(entries, &Map.put(&1, :path, &1.key)))
 
     for e <- entries do
       if (e.flags &&& 1) == 1, do: unreadable!("the zip is encrypted")
@@ -219,10 +216,12 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
 
   defp directory?(name), do: String.ends_with?(name, ["/", "\\"])
 
-  # the fields of an extra, which may not name the entry otherwise
+  # the fields of an extra, which may not name the entry otherwise, nor make another thing of it
   defp extra!(extra, name) do
     fields = extra_fields(extra, [])
     same_name!(fields, name)
+    # `tar` takes the mode from this one, and writes a symlink for what the directory calls a file
+    if List.keymember?(fields, 0x6C78, 0), do: damaged!()
     fields
   end
 
@@ -332,18 +331,63 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
 
   defp code_point(<<char::utf8>>), do: "\\u{" <> Integer.to_string(char, 16) <> "}"
 
+  # No two entries may land on one file: not by the same name on a disk that ignores case or how an
+  # accent is spelled, not by a `..` some unzips resolve and others drop, not one being a folder of
+  # the other. Keys are sorted with the separator before any other byte, so what would clash is next.
   defp once!(entries) do
-    Enum.reduce(entries, MapSet.new(), fn
-      %{file?: true, key: ""}, _seen ->
-        damaged!()
+    entries
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {e, at} -> Enum.map(keys!(e), &{&1, not e.file?, at, e.path}) end)
+    |> Enum.sort()
+    |> apart!()
+  end
 
-      %{file?: true, key: key}, seen ->
-        if MapSet.member?(seen, key), do: refused!({:repeated_path, key})
-        MapSet.put(seen, key)
+  defp keys!(%{parts: parts, file?: file?}) do
+    resolved = resolve(parts)
+    if file? and resolved == [], do: damaged!()
+    dropped = Enum.reject(parts, &(&1 == ".."))
+    paths = Enum.uniq(for one <- [resolved, dropped], one != [], do: Enum.join(one, "/"))
+    for path <- paths, do: path |> fold() |> :binary.replace("/", <<0>>, [:global])
+  end
 
-      _directory, seen ->
-        seen
-    end)
+  # how a disk that ignores case and the spelling of accents tells names apart; most are plain ASCII,
+  # which is folded much faster
+  defp fold(path) do
+    if ascii?(path) do
+      String.downcase(path, :ascii)
+    else
+      path
+      |> :unicode.characters_to_nfc_binary()
+      |> :string.casefold()
+      |> :unicode.characters_to_nfc_binary()
+    end
+  end
+
+  defp ascii?(<<byte, rest::binary>>) when byte < 128, do: ascii?(rest)
+  defp ascii?(rest), do: rest == <<>>
+
+  defp apart!([]), do: :ok
+
+  # a folder may be there more than once
+  defp apart!([{_key, true, _at, _path} | rest]), do: apart!(rest)
+
+  # an entry has two keys at most, so this looks at no more than a few of those that follow
+  defp apart!([{key, false, at, path} | rest]) do
+    rest
+    |> Enum.take_while(fn {other, _, _, _} -> at_or_under?(other, key) end)
+    |> Enum.each(fn {_, _, owner, _} -> if owner != at, do: refused!({:repeated_path, path}) end)
+
+    apart!(rest)
+  end
+
+  defp at_or_under?(other, key) do
+    size = byte_size(key)
+
+    case other do
+      <<^key::binary-size(^size)>> -> true
+      <<^key::binary-size(^size), 0, _::binary>> -> true
+      _ -> false
+    end
   end
 
   # the local header of the entry: an unzip that goes by it must read what the directory says
@@ -438,7 +482,7 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   defp file!(%{file?: false}, _data), do: damaged!()
 
   defp file!(e, data),
-    do: [%{parts: e.parts, prefix: e.prefix, outside: e.outside, link: e.link, data: data}]
+    do: [e |> Map.take([:parts, :prefix, :outside, :link]) |> Map.put(:data, data)]
 
   # Whether an unzip that reads as the zip arrives would take a part of stored data for its descriptor:
   # one with the signature, whose CRC or size is that of what came before, or one without it, before what
@@ -539,28 +583,46 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
 
   # ── the root folder ──────────────────────────────────────────────────────────────────────────
 
-  # the forks Finder keeps beside the folder follow it: they neither make nor unmake a common root
-  defp strip_root(files) do
+  # The files without their common root folder, checked once more: two names may become one. The forks
+  # Finder keeps beside the folder follow it: they neither make nor unmake a common root.
+  defp rooted!(files, folders) do
+    root = root(files)
+    files = Enum.map(files, &file_in(&1, root))
+
+    once!(
+      Enum.map(files, &Map.put(&1, :file?, true)) ++
+        Enum.map(folders, &Map.merge(&1, %{parts: parts_in(&1, root), path: &1.key}))
+    )
+
+    Enum.map(files, &Map.take(&1, [:path, :data, :link, :outside]))
+  end
+
+  defp root(files) do
     inside = Enum.reject(files, &(&1.outside or match?([@forks | _], &1.parts)))
 
-    root =
-      with [%{parts: [root, _ | _]} | _] <- inside,
-           true <- Enum.all?(inside, &match?([^root, _ | _], &1.parts)) do
-        root
-      else
-        _ -> nil
-      end
+    with [%{parts: [root, _ | _]} | _] <- inside,
+         true <- Enum.all?(inside, &match?([^root, _ | _], &1.parts)) do
+      root
+    else
+      _ -> nil
+    end
+  end
 
-    Enum.map(files, fn f ->
-      parts = if root && not f.outside, do: strip(f.parts, root), else: f.parts
+  defp parts_in(%{outside: false, parts: parts}, root) when is_binary(root),
+    do: strip(parts, root)
 
-      %{
-        path: f.prefix <> Enum.join(parts, "/"),
-        data: f.data,
-        link: f.link,
-        outside: f.outside or (f.link and escapes?(parts, f.data))
-      }
-    end)
+  defp parts_in(%{parts: parts}, _root), do: parts
+
+  defp file_in(f, root) do
+    parts = parts_in(f, root)
+
+    %{
+      parts: parts,
+      path: f.prefix <> Enum.join(parts, "/"),
+      data: f.data,
+      link: f.link,
+      outside: f.outside or (f.link and escapes?(parts, f.data))
+    }
   end
 
   defp strip([@forks, root | [_ | _] = rest], root), do: [@forks | rest]
@@ -570,16 +632,6 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
 
   defp strip([root | rest], root), do: rest
   defp strip(parts, _root), do: parts
-
-  # two names may become one once the root is left out
-  defp once_more!(files) do
-    paths = Enum.frequencies_by(files, & &1.path)
-
-    case Enum.find(paths, fn {_path, times} -> times > 1 end) do
-      nil -> files
-      {path, _times} -> refused!({:repeated_path, path})
-    end
-  end
 
   # whether the target of a symlink leads out of the folder of the package
   defp escapes?(_parts, target) when byte_size(target) > @max_target, do: true
