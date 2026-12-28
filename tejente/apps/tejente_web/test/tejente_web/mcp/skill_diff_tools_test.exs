@@ -129,6 +129,21 @@ defmodule TejenteWeb.Mcp.SkillDiffToolsTest do
     assert Enum.count(files, & &1["cut"]) > 200
   end
 
+  test "SK41 combining marks do not make the answer pass its limit", %{
+    call: call,
+    skill: skill
+  } do
+    line = "a" <> String.duplicate("\u0301", 499) <> "\n"
+    release(call, "1.0.0", v1())
+    release(call, "1.1.0", zip("s", [{"SKILL.md", String.duplicate(line, 1_900)}]))
+
+    assert %{error?: false, body: %{"files" => [%{"cut" => cut}]} = body} =
+             diff(skill, "luis", %{"from" => "1.0.0", "to" => "1.1.0"})
+
+    assert cut =~ "limit"
+    assert byte_size(Jason.encode!(body)) < 150_000
+  end
+
   test "SK6 NL1 a hidden skill answers as a missing one", %{call: call, skill: skill} do
     release(call, "1.0.0", v1(), "secret", "marta")
 

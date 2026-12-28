@@ -388,6 +388,21 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       "reason" => "#{word} was wrong."
     })
 
+    # and the one offered now, so that `diff` compares two approved versions with their lines
+    third =
+      boss.("skill", %{
+        "action" => "publish",
+        "requestId" => rid(),
+        "area" => area,
+        "name" => "#{String.downcase(word)}-close",
+        "version" => "1.2.0",
+        "text" =>
+          "---\nname: #{String.downcase(word)}-close\ndescription: #{word}\n---\n#{word} steps.",
+        "confirm" => true
+      })
+
+    boss.("decide", %{"requestId" => rid(), "ids" => [third["versionId"]], "action" => "approve"})
+
     handoff =
       boss.("handoff", %{
         "action" => "send",
