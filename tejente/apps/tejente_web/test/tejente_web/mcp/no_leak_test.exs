@@ -161,8 +161,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     visibility = Map.put(@hidden, "comercial", "discoverable")
     w = World.build(port, areas: @all, visibility: visibility, content: content)
 
-    [changed, archived, base, dependent, moved, disputed] =
-      for text <- ~w(Changed Archived Base Dependent Moved Disputed),
+    [changed, archived, base, dependent, moved, disputed, merged] =
+      for text <- ~w(Changed Archived Base Dependent Moved Disputed Merged),
           do: World.publish(w, "publica", "#{text} rule of the public area.")
 
     link = %{"from" => dependent, "to" => base, "type" => "depends_on"}
@@ -176,12 +176,34 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
         secret
       end
 
+    # a public one merges into one `asker` does not see, there in both worlds
+    target = World.publish(w, "finanzas", "The money rule the public one is merged into.")
+
+    # hidden ones a public one depends on, or is told to be replaced by
+    unseen =
+      if hidden? do
+        unseen = World.publish(w, "finanzas", "A money base the public dependent relies on.")
+        boss!(w, "link", %{"from" => dependent, "to" => unseen, "type" => "depends_on"})
+        unseen
+      end
+
     # `asker` reads `comercial` too, where one of them goes
     World.grant(w, "comercial")
     age(w)
     rewrite!(w, "publica", changed, "Changed rule of the public area, now stricter.")
-    decide!(w, archived, "archive", "No longer true.")
+    # one that names no claim at all is told as one that names a hidden claim
+    decide!(w, archived, "archive", "Replaced by #{unseen || "claim_nowhere"}.")
+    # the hidden cause first: the last save of the dependent is the same in both worlds
+    if unseen, do: decide!(w, unseen, "archive", "Closed.")
     decide!(w, base, "archive", "Replaced.")
+
+    boss!(w, "decide", %{
+      "ids" => [merged],
+      "action" => "merge",
+      "mergeInto" => target
+    })
+    |> tap(&assert %{"results" => [%{"ok" => true}]} = &1)
+
     move!(w, moved, "comercial")
     boss!(w, "dispute", %{"id" => disputed, "type" => "doubtful", "reason" => "Says who?"})
 
@@ -191,13 +213,13 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
       decide!(w, w.ids["fin_claim"], "archive", "Closed.")
     end
 
-    w
+    {w, Enum.reject([target, unseen, secret], &is_nil/1)}
   end
 
   test "CH9 NL1 what changed in older claims is the same with and without what is hidden", %{
     port: port
   } do
-    [with_hidden, without] = Enum.map([true, false], &aged_world(port, &1))
+    [{with_hidden, unseen}, {without, _}] = Enum.map([true, false], &aged_world(port, &1))
     looks = &String.starts_with?(&1, "catch_up")
 
     # there is something to compare: each kind, with its text before, reason and causes
@@ -209,6 +231,9 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert Enum.any?(told, & &1["textBefore"])
     assert Enum.any?(told, & &1["causes"])
     assert Enum.count(told, & &1["reason"]) >= 3
+    # a cause, a merge and a reason that point at what is hidden are there to be told wrong
+    assert length(unseen) == 3
+    for id <- unseen, do: refute(Jason.encode!(told) =~ ~r/#{id}(?![0-9A-Za-z_-])/)
 
     same!(World.run(with_hidden, looks), World.run(without, looks))
   end
