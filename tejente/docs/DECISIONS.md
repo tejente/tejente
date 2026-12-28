@@ -4612,3 +4612,34 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   rolling deploy or after a rollback a reader could get the type and id, never the name, of something they do not
   see. Take nothing off a case until every node has this release.
 
+
+## ADR-133: What is said about a work is a note, kept apart from it
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (2026-12-28), by the sprint SPRINT-138; extends ADR-079 and ADR-088
+- **Context:** The only way to add to a work was to rewrite its description, so two agents writing at once lost
+  text, and a `reason` sent with nothing to change was dropped without a word.
+
+### Decision
+
+- **Notes have their own table** (`knowledge.work_notes`), all in columns, never in the stored work nor in its
+  history: an earlier release loads the work, and writing one rewrites nothing.
+- **Who may change the work writes**; who sees it reads. A note changes nothing of the work, is taken while
+  another key holds it, and only renews the lease of the holder. A closed work takes none.
+- **Checked again under the lock of the area**: closing and a note are ordered by it.
+- **The place of a note in its work** (1 to 200) orders and pages them, so a cursor says nothing about other works
+  or networks.
+- **Notes are not edited.** Their author or the owner of the area removes one: the text is deleted, the rest stays.
+- **Nobody is told.** The events carry the id of the note and are routed nowhere; they only refresh the pages.
+- **`work update` with only a `reason` is refused**, naming `work note`.
+
+### Alternatives
+
+- Notes inside the work or its history: an earlier release could not load an unknown field (`struct!`), lists
+  would load every note, and removing a text would rewrite history.
+- A sequence of the database for the order: its value is shared by all networks and would show in the cursor.
+
+### Consequences
+
+- One migration, a new table (expand). A removed text may stay in backups until they expire.
+- A rolled-back release keeps the table and shows no notes; rolling the migration back drops them.
