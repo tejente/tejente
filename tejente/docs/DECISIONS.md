@@ -4820,3 +4820,35 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - The process `work_dependencies` reads at each tick the dependencies not yet resolved nor told: a mark written
   by the closing would avoid it, but an earlier release would not write it.
 - A dependency that who manages the work cannot see cannot be taken off by them; `startAnyway` still starts it.
+
+## ADR-138: `catch_up` compares two states, and goes back five minutes
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-146)
+- **Context:** An agent that comes back has to know what changed in the criteria. `history` tells one claim or
+  one area event by event, `pending` only what waits for the caller, and the MCP events need a connection that
+  stays. Event positions (`seq`) move with what the caller cannot see, and a change is dated before its
+  transaction ends.
+- **Decision:**
+  - Each claim saved since `since` is compared with its last snapshot at that date. One read of `claim_states`
+    (new index on `(network_id, recorded_at, id)`), one of events and one of disputes; texts are loaded only
+    for what is shown.
+  - `nextSince` is the time of the answer less **300 s**. A write transaction holds its connection 15 s at most
+    (the default of the pool, not raised for claim writes); the rest covers clocks of nodes a little apart. It
+    is a constant: it depends neither on `seq` nor on whether something hidden is being saved.
+  - A claim with no snapshot at `since` is new only if its first one says it was proposed, or is version 1
+    valid from at most those 300 s before; otherwise it is older than its snapshots or was imported, and its
+    state before is taken from its events.
+  - A claim is left out only when the calling key has events that explain every one of its changes and no
+    other author has any. A change with no event is told.
+  - What the reader does not see today is not told, and a state before that they could not see counts as none:
+    the claim is new, with no text before nor reason.
+  - The pages of an area are computed up to the latest save shown in the first one, kept in the cursor with the
+    period. What is saved later comes with the next summary.
+  - Dates are ISO 8601 with offset. Only the summary gives `nextSince`.
+- **Consequences:**
+  - A change may be told twice within the five minutes.
+  - A transaction longer than 300 s (none today) or a node whose clock is that far behind could lose a change.
+  - The work grows with the claims saved since the date, at most 90 days; the queries do not.
+  - One migration, an index built concurrently (expand). Rolling it back drops it.
+  - Core 5 of the network skill, not important: agents get it as any new version of the skill.
