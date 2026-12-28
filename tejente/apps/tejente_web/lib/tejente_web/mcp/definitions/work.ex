@@ -214,7 +214,7 @@ defmodule TejenteWeb.Mcp.Definitions.Work do
         "state in_progress (or acknowledging the assignment) claims the work for your key for leaseMinutes; your updates renew it.",
         "While another key holds it you cannot change its state, close it or take it: the refusal says who and until when.",
         "Never put secrets in a work.",
-        "A work may wait for others: dependsOn on create, addDependsOn and removeDependsOn on update (who may change the work, while it is not closed; at most 20; only works you see; no circles). get gives dependsOn and dependents, get and search give waiting.",
+        "A work may wait for others: dependsOn on create, addDependsOn and removeDependsOn on update (who may change the work, while it is not closed; only works you see; at most 20 of those you see; no circles). A reason sent with them is kept in the history. get gives dependsOn and dependents, get and search give waiting.",
         "A waiting work is not in pending and state in_progress is refused (work_waiting), naming what it waits for. Send startAnyway: true only when the person asks to start it anyway, never on your own.",
         "Acknowledging a handoff about a waiting work only says you know: it neither starts nor claims it. When it is free its people get a handoff, and acknowledging that one starts it.",
         "A dependency closed rejected or obsolete frees nothing: its people are told to take it off or change it (removeDependsOn).",

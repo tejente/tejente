@@ -4794,8 +4794,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **The exception to ADR-071:** a reader of a work that waits for something they cannot see gets `waiting: true`
   and `waitingOnHidden: true`, and its people get a notice that it is free or, if that will never be done, that
   «something you cannot see» will not. Nothing else: no title, area, id, number, date or history. One notice of
-  being stuck, however many hidden works end. So that the limit of 20 tells no number, it counts only what the
-  caller sees.
+  being stuck, however many hidden works end: who was told is written with the notice, under the lock. So that
+  the limit of 20 tells no number, it counts only what who declares them sees. The reason of a change of
+  dependencies is free text: it is read only by who sees every work of that change.
 - **A dependency whose work is gone holds nothing back.**
 
 ### Alternatives
@@ -4810,6 +4811,10 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - While an earlier release runs beside this one it starts waiting works, sends no notice of a closing it makes
   (the process of a new node does) and drops the two new events for its trays; a network it deletes keeps its
   rows until the purge at boot of a new node.
-- A phase that sends the case back after closing `done` frees who waited for it; one closed `obsolete` or
-  `rejected` leaves them stuck.
+- A case only goes back by the blocked exit of a phase (WF3), which closes its work as `obsolete`: who waited
+  for that visit is stuck. A branch and `next` only go forward, to another work.
+- When the holder of a role who took off the last dependency is left out of the notice, each other holder gets
+  a handoff of their own, which stays for them after one takes the work.
+- The process `work_dependencies` reads at each tick the dependencies not yet resolved nor told: a mark written
+  by the closing would avoid it, but an earlier release would not write it.
 - A dependency that who manages the work cannot see cannot be taken off by them; `startAnyway` still starts it.
