@@ -76,20 +76,20 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         action:
           enum(
             ~w(create get list update archive case-start case-get case-search status case-attach case-detach
-               case-resume case-upgrade case-cancel diagram case-diagram subscribe subscriptions subscription unsubscribe)
+               case-resume case-upgrade case-cancel phase-times diagram case-diagram subscribe subscriptions subscription unsubscribe)
           ),
         requestId: request_id(),
         id:
           Map.put(
             id(),
             :description,
-            "get, update, archive, diagram, subscribe: the workflow, workflow_<id>. subscription, unsubscribe: the subscription, wfsub_<id>."
+            "get, update, archive, phase-times, diagram, subscribe: the workflow, workflow_<id>. subscription, unsubscribe: the subscription, wfsub_<id>."
           ),
         area:
           Map.put(
             id(),
             :description,
-            "create: the area of the workflow. get, case-start, diagram, subscribe: instead of id. list, case-search, status: only this area."
+            "create: the area of the workflow. get, case-start, diagram, subscribe: instead of id. phase-times: the area whose workflow, instead of id. list, case-search, status: only this area."
           ),
         name:
           Map.put(text(200), :description, "create, update: the workflow. case-start: the case."),
@@ -133,6 +133,24 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
             :description,
             "subscribe, subscription: what to be told. The names are in help."
           ),
+        since:
+          Map.put(
+            str(%{maxLength: 40}),
+            :description,
+            "phase-times: ISO 8601 date-time the period begins at, included. Default 90 days before until."
+          ),
+        until:
+          Map.put(
+            str(%{maxLength: 40}),
+            :description,
+            "phase-times: ISO 8601 date-time the period ends at, included. Default now."
+          ),
+        version:
+          Map.put(
+            int(1, 1_000_000),
+            :description,
+            "phase-times: only the cases that follow this approved version."
+          ),
         language:
           Map.put(
             enum(~w(en es)),
@@ -160,7 +178,9 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       "case-start (requestId, area or id, name) creates the work of its first phase, and closing each phase " <>
       "work with work close creates the next one with its handoff (branch yes or no where the phase asks; a " <>
       "phase with requiresApproval is closed only with a key that may decide). case-get (id: each phase, who " <>
-      "did it, how long it took and what hangs from it), case-search, status (cases by phase), case-attach " <>
+      "did it, how long it took and what hangs from it), case-search, status (cases by phase; phase-times for " <>
+      "how long), phase-times (id or area, since, until, version: by phase, how long the cases of the last " <>
+      "90 days waited, were worked on and were blocked, with no names; status says where they are now), case-attach " <>
       "(requestId, id, target: a claim, document, pointer, work, gap or entity), case-detach (the same: " <>
       "takes it off; who hung it or who decides in the area), case-resume (requestId, id: a stalled case, or one whose phase work " <>
       "was closed rejected or obsolete, goes back to work on a new visit of the phase; only who decides in the " <>
@@ -280,7 +300,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         ),
         act(
           "status",
-          "Where the cases of each workflow stand: open, done, cancelled, stalled and the open ones by phase.",
+          "Where the cases of each workflow stand: open, done, cancelled, stalled and the open ones by phase. For where they lose their time, phase-times.",
           ["action"],
           ~w(area),
           %{"action" => "status"}
@@ -339,6 +359,16 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
             "id" => "case_<id>",
             "reason" => "The client left."
           }
+        ),
+        act(
+          "phase-times",
+          "Where the cases of one workflow (id or area) lose their time, by phase. since and until (ISO 8601, both " <>
+            "included; default the last 90 days) take a visit of a phase by when it ended and a case by when it " <>
+            "ended; open ones count whatever the period. version: only the cases on that approved version. For " <>
+            "where the cases are now, status.",
+          ["action"],
+          ~w(id area since until version),
+          %{"action" => "phase-times", "area" => "sales", "since" => "2027-01-01T00:00:00Z"}
         ),
         act(
           "diagram",
@@ -411,10 +441,12 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "expectedTime counts from when the work is taken. A late work is more urgent in pending and its case is delayed; onOverdue reopen (role phases) also returns it to open.",
           "Blocking a phase work (work update state blocked, with reason) takes its blockedExit (the blocked work closes as obsolete and the target phase gets a work; decide too if it requires approval) or sends its blockedHandoff (the work stays blocked); with neither, the work stays blocked and the owner of the area is told.",
           "If the next responsible cannot see the area, the case is stalled and the owner of the area is told.",
+          "phase-times measures the process: it is not for judging anybody, more so when one person answers for a whole phase. It shows no person, role, key, case or work, and has no filter by them.",
+          "phase-times figures: visits are the times a phase ended done or by its blocked exit (again: a second visit or later), with blocked and late ones; open, rejected, obsolete and cancelled stay apart. Times are seconds of calendar time, nights and weekends included. median (from 5) and p90 (from 10) are nearest rank: of n times in order, the one at position ceil(p x n / 100). waiting, inProgress and blocked medians are over the visits whose work was taken (untaken: closed without; unknown: the work or its history does not tell); each is its own median, so they need not add up to the total. Phases go by name across versions, gone ones last. Beyond 2000 cases it is refused: ask for a shorter period.",
           "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, approve a version that names another and move the case with case-upgrade.",
           "case-upgrade moves a case to the approved version, also of an archived workflow, never back. The work under way keeps its title, description, acceptance and expected time, so it may carry a text of the earlier version and is closed with the rules of the new one: the answer names it (workId). Only a work still open, that nobody took or reassigned by hand, goes to the new responsible, with its handoff (handedTo); if nobody can do the phase the case is refused (responsible_unavailable).",
           "A phase gone from the new version refuses the case (phase_gone): give phase with its equivalent. For a workflow, each case answers upgraded, already_current or refused with its error; one refused stops no other; at most 100 a call, oldest first, and left says how many remain. A done or cancelled case cannot be upgraded.",
-          "case-start, case-attach, case-detach, case-resume, case-upgrade and case-cancel need knowledge.work.write; case-get, case-search and status need knowledge.work.read.",
+          "case-start, case-attach, case-detach, case-resume, case-upgrade and case-cancel need knowledge.work.write; case-get, case-search, status and phase-times need knowledge.work.read.",
           "case-get titles by type need: claim knowledge.claim.read, document knowledge.document.read, pointer knowledge.pointer.read, work knowledge.work.read, gap knowledge.claim.explore, entity knowledge.entity.read. Without it the attachment keeps type and id.",
           "Hidden and missing targets answer the same link_not_found. At most 100 things hang from a case."
         ] ++ follow_rules() ++ event_rules(),
