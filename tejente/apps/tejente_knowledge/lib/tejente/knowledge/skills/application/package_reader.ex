@@ -368,25 +368,24 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   defp same_local!(e, extra, {crc, usize, csize}) do
     unsaid = if (e.flags &&& 8) == 0, do: [], else: [0]
 
-    {usize, csize} =
-      case zip64_field(extra) do
-        nil ->
-          {usize, csize}
-
-        <<wide_usize::little-64, wide_csize::little-64>> ->
-          if usize not in [wide_usize, 0xFFFFFFFF] or csize not in [wide_csize, 0xFFFFFFFF],
-            do: damaged!()
-
-          {wide_usize, wide_csize}
-
-        _ ->
-          damaged!()
-      end
+    {usize, csize} = local_sizes(zip64_field(extra), usize, csize)
 
     if crc not in [e.crc | unsaid] or usize not in [e.usize | unsaid] or
          csize not in [e.csize | unsaid],
        do: damaged!()
   end
+
+  # the zip64 extra of a local header holds both sizes; a field of the header says them or defers to it
+  defp local_sizes(nil, usize, csize), do: {usize, csize}
+
+  defp local_sizes(<<wide_usize::little-64, wide_csize::little-64>>, usize, csize) do
+    if usize not in [wide_usize, 0xFFFFFFFF] or csize not in [wide_csize, 0xFFFFFFFF],
+      do: damaged!()
+
+    {wide_usize, wide_csize}
+  end
+
+  defp local_sizes(_other, _usize, _csize), do: damaged!()
 
   # from the first byte to the directory: local records, each followed by its descriptor if it has one
   defp covered!([], _bytes, directory), do: if(directory != 0, do: damaged!())
