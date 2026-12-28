@@ -135,7 +135,7 @@ defmodule Tejente.Knowledge.Claims.Application.MoveClaim do
   end
 
   defp apply_now(ctx, tx, candidate, target, locked, reason, source) do
-    moved =
+    {moved, _report} =
       Publish.publish_candidate(ctx, tx, candidate, target, locked, %{reason: reason})
 
     %{status: :moved, claim_id: moved.id, from: source.id, to: target.id, version: moved.version}

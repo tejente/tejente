@@ -120,10 +120,14 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
   Passes the causes of `to` on to the claim `from_id`, notifies its owner and propagates them to
   what depends on it. `Link` and `Publish` (the links an ingest suggested, IN16) use it.
   """
-  def inherit(d, tx, ctx, from_id, to, locked) do
+  def inherit(d, tx, ctx, from_id, to, locked),
+    do: d |> inherit_reaching(tx, ctx, from_id, to, locked) |> elem(0)
+
+  @doc "`inherit/6`, answering also the ids of the claims that were marked: `{causes, ids}`."
+  def inherit_reaching(d, tx, ctx, from_id, to, locked) do
     case causes_of(d, to, tx) do
       [] ->
-        []
+        {[], []}
 
       causes ->
         before = Context.must_claim(d, from_id, tx)
@@ -149,12 +153,15 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
           )
         end
 
-        for cause <- causes, do: propagate_cause(ctx, tx, from_id, cause, locked)
+        below = Enum.flat_map(causes, &propagate_cause(ctx, tx, from_id, &1, locked))
 
-        Enum.filter(
-          after_.suspicion_causes,
-          fn c -> Enum.any?(causes, &SuspicionCause.same?(&1, c)) end
-        )
+        inherited =
+          Enum.filter(
+            after_.suspicion_causes,
+            fn c -> Enum.any?(causes, &SuspicionCause.same?(&1, c)) end
+          )
+
+        {inherited, if(after_ !== before, do: [from_id | below], else: below)}
     end
   end
 end

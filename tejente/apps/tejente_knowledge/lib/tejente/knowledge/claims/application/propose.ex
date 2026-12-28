@@ -186,7 +186,7 @@ defmodule Tejente.Knowledge.Claims.Application.Propose do
 
     res =
       if p.publish_now do
-        published =
+        {published, _report} =
           Publish.publish_candidate(ctx, tx, candidate, w.area, w.locked, %{vector: p.vector})
 
         Context.compact(%{

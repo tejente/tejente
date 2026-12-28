@@ -20,7 +20,8 @@ defmodule Tejente.Knowledge.Test.InMemory.UnitOfWork do
     Enum.each(keys, &Locks.acquire(locks, {scope.network_id, &1}))
 
     try do
-      snapshot = Env.db(scope)
+      # the cached phrasings are a table of the same transaction, though the double keeps them apart
+      %{db: snapshot, questions: questions} = Env.net(scope)
 
       try do
         work.(Tx.new(scope, keys))
@@ -28,6 +29,7 @@ defmodule Tejente.Knowledge.Test.InMemory.UnitOfWork do
         e ->
           undo = Enum.drop(Env.db(scope).undo, -length(snapshot.undo))
           Env.update_db(scope, fn _ -> snapshot end)
+          Env.update_net(scope, &%{&1 | questions: questions})
           Enum.each(undo, &Env.update_net(scope, &1))
           reraise e, __STACKTRACE__
       end

@@ -24,6 +24,15 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   An access request (`areq_…`, ADR-069) is one more thing to decide, one by one and never in a batch: `approve`
   creates the grant (`valid_until` sets its end), `reject` needs a reason; who asked never decides it.
 
+  `effects` names only what the actor sees; what happens to the rest happens all the same (DE19). An item of
+  an action that can reach other claims (approve, renew, archive or merge on a claim, approve or archive on a
+  dispute) also has `by_area`, how many of the claims named as reached are in each area, and `notice`, which
+  is always the same.
+
+  `dry_run` (anything but `false` or nothing) simulates a claim, a dispute or a gap (ADR-134): each id runs
+  its real decision, alone, in a transaction that is undone. The `requestId` is neither read nor stored, a
+  missing reason does not stop it (`needs_reason: true`), and the answer says `dry_run: true`.
+
   Returns `{:ok, %{results: [item]}}`, or `{:error, %DomainError{}}` for an
   unknown actor.
   """
@@ -32,12 +41,18 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   alias Tejente.Knowledge.Pointers.Application.Decision, as: PointerDecision
   alias Tejente.Knowledge.Pointers.Application.Support, as: PointerSupport
   alias Tejente.Knowledge.Pointers.Domain.Pointer
-  alias Tejente.Knowledge.Shared.Application.{Cascade, Context, Deps, Publish, SimilarGaps}
+  alias Tejente.Knowledge.Shared.Application.{Cascade, Context, Deps, Publish}
+  alias Tejente.Knowledge.Shared.Application.{SimilarGaps, Simulation}
   alias Tejente.Knowledge.Shared.Domain.{DomainError, SuspicionCause, TargetKind, TtlPolicy}
   alias Tejente.Knowledge.Skills.Application.Rollout
   alias Tejente.Knowledge.Skills.Application.Support, as: SkillSupport
   alias Tejente.Knowledge.Skills.Domain.{Skill, SkillVersion}
   alias Tejente.Knowledge.Workflows.Application.Decision, as: WorkflowDecision
+
+  @notice "There may be other claims affected that you cannot see."
+  @link_types [:depends_on, :uses, :applies, :translates]
+  # what a simulation takes; an id of no kind fails as it does when deciding
+  @simulable [:claim, :dispute, :gap, nil]
 
   @spec run(Deps.t(), String.t(), map(), map()) ::
           {:ok, %{results: [map()]}} | {:error, DomainError.t()}
@@ -48,25 +63,56 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   def batchable?(%Deps{} = d, id),
     do: not one_by_one?(d, TargetKind.kind_of(id), id)
 
+  # whatever is not a clear no writes nothing
+  defp simulate?(cmd), do: cmd[:dry_run] not in [nil, false]
+
   defp decide(d, actor_id, cmd) do
+    if simulate?(cmd),
+      do: decide_new(d, actor_id, cmd),
+      else: decide_once(d, actor_id, cmd)
+  end
+
+  defp decide_once(d, actor_id, cmd) do
     key = Context.idempotency_key("decide", cmd.request_id)
 
     case d.idempotency.get(d.scope, key) do
-      nil -> decide_new(d, actor_id, cmd, key)
-      previous -> previous
+      nil ->
+        result = decide_new(d, actor_id, cmd)
+        :ok = d.idempotency.save(d.scope, key, result)
+        result
+
+      previous ->
+        previous
     end
   end
 
-  defp decide_new(d, actor_id, cmd, key) do
+  defp decide_new(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     ids!(cmd)
     ids = Enum.reject(cmd.ids, &(&1 in (cmd[:except] || [])))
+    # before anything looks an id up: the answer is the same whether it exists or not
+    if simulate?(cmd), do: simulable!(ids)
     batch!(d, actor, cmd.action, Enum.uniq(ids))
     results = for id <- ids, do: decide_item(d, actor, cmd, id)
-    result = %{results: results}
-    :ok = d.idempotency.save(d.scope, key, result)
-    result
+
+    if simulate?(cmd),
+      do: %{results: results, dry_run: true},
+      else: %{results: results}
+  end
+
+  defp simulable!(ids) do
+    case Enum.reject(ids, &(TargetKind.kind_of(&1) in @simulable)) do
+      [] ->
+        :ok
+
+      refused ->
+        Context.fail!(
+          :invalid_input,
+          "dryRun only simulates claims, disputes and gaps. Decide without it: " <>
+            Enum.join(refused, ", ")
+        )
+    end
   end
 
   # A batch with nothing to decide is not a success: it is a call that forgot the list (ADR-049).
@@ -217,8 +263,9 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   end
 
   defp decide_item(d, actor, cmd, id) do
-    effects = decide_one(d, Context.new(d, actor), cmd, id)
-    %{id: id, ok: true, effects: effects}
+    decided = &decide_one(&1, Context.new(&1, actor), cmd, id)
+    outcome = if simulate?(cmd), do: Simulation.run(d, decided), else: decided.(d)
+    item(cmd, id, outcome)
   rescue
     e in DomainError ->
       %{id: id, ok: false, effects: [], error: %{code: e.code, message: e.message}}
@@ -231,6 +278,37 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
         error: %{code: :internal_error, message: Exception.message(e)}
       }
   end
+
+  # What can reach other claims says so the same way whether it reached any, seen or not (DE18).
+  defp item(cmd, id, %{effects: effects, reached: reached}) do
+    item(cmd, id, effects)
+    |> Map.merge(%{by_area: by_area(reached), notice: @notice})
+  end
+
+  defp item(cmd, id, effects) do
+    item = %{id: id, ok: true, effects: effects}
+
+    if simulate?(cmd) and cmd.action in [:reject, :archive] and blank?(cmd[:reason]),
+      do: Map.put(item, :needs_reason, true),
+      else: item
+  end
+
+  defp by_area(claims) do
+    claims
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.frequencies_by(& &1.area)
+    |> Enum.sort()
+    |> Enum.map(fn {area, n} -> %{area: area, claims: n} end)
+  end
+
+  # The claims of `ids` the actor sees, in their order. The rest is neither named nor counted (DE19).
+  defp seen_claims(d, tx, actor, ids) do
+    found = tx |> d.claims.get_many(ids) |> Map.new(&{&1.id, &1})
+
+    for id <- ids, claim = found[id], Context.can_see?(d, actor, claim), do: claim
+  end
+
+  defp sees_claim?(d, tx, actor, id), do: seen_claims(d, tx, actor, [id]) != []
 
   defp decide_one(d, ctx, cmd, id) do
     refuse_hidden!(d, ctx.actor, cmd.action, id)
@@ -280,10 +358,15 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       do: Context.fail!(:invalid_transition, "Gap #{gap.id} is #{gap.state}")
   end
 
+  defp blank?(reason), do: String.trim(reason || "") == ""
+
+  # a simulation goes on without it, and its item says that deciding will need one (DE13)
   defp require_reason(cmd) do
-    if String.trim(cmd[:reason] || "") == "",
-      do: Context.fail!(:reason_required, ~s("#{cmd.action}" requires a reason)),
-      else: cmd.reason
+    cond do
+      not blank?(cmd[:reason]) -> cmd.reason
+      simulate?(cmd) -> ""
+      true -> Context.fail!(:reason_required, ~s("#{cmd.action}" requires a reason))
+    end
   end
 
   defp authorize(d, ctx, area, action),
@@ -318,7 +401,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       fn tx, locked ->
         fresh = Context.must_claim(d, claim.id, tx)
 
-        published =
+        {published, report} =
           Publish.publish_candidate(ctx, tx, fresh, area, locked, %{
             vector: vector,
             valid_until: cmd[:valid_until]
@@ -333,7 +416,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
                 excerpt: published.source[:excerpt]
               })
 
-        ["#{published.id} active (v#{published.version})"]
+        approved(d, tx, ctx.actor, published, report)
       end,
       extra
     )
@@ -387,8 +470,15 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       cleared =
         Cascade.clear_dependents(ctx, tx, claim.id, locked, SuspicionCause.renewal_of(claim.id))
 
-      ["#{claim.id} active until #{if until, do: DateTime.to_iso8601(until), else: "no expiry"}"] ++
-        Enum.map(cleared, &"#{&1} cause removed")
+      cleared = seen_claims(d, tx, ctx.actor, cleared)
+      ending = if until, do: DateTime.to_iso8601(until), else: "no expiry"
+
+      %{
+        effects:
+          ["#{claim.id} active until #{ending}"] ++
+            Enum.map(cleared, &"#{&1.id} cause removed"),
+        reached: cleared
+      }
     end)
   end
 
@@ -401,7 +491,12 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       Context.unindex_claim(d, tx, claim.id)
       Context.emit(ctx, tx, "ClaimArchived", "claim:#{claim.id}", area.id, %{reason: reason})
       suspect = Cascade.mark_dependents_suspect(ctx, tx, archived, locked, :archive)
-      ["#{claim.id} archived" | Enum.map(suspect, &"#{&1} suspect")]
+      suspect = seen_claims(d, tx, ctx.actor, suspect)
+
+      %{
+        effects: ["#{claim.id} archived" | Enum.map(suspect, &"#{&1.id} suspect")],
+        reached: suspect
+      }
     end)
   end
 
@@ -427,6 +522,23 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   defp claim_action(action, _d, _ctx, _cmd, _claim, _area),
     do: Context.fail!(:invalid_action, ~s("#{action}" does not apply to a claim))
 
+  defp approved(d, tx, actor, published, report) do
+    suspect = seen_claims(d, tx, actor, report.suspect)
+
+    gaps =
+      Enum.filter(report.gaps, &(is_nil(&1.area) or Context.can_see_area?(d, actor, &1.area)))
+
+    effects =
+      ["#{published.id} active (v#{published.version})"] ++
+        Enum.map(suspect, &"#{&1.id} suspect") ++
+        Enum.map(gaps, &"#{&1.id} resolved, #{told(&1.told)}")
+
+    %{effects: effects, reached: suspect}
+  end
+
+  defp told(1), do: "1 person who asked is told"
+  defp told(n), do: "#{n} people who asked are told"
+
   defp merge(d, ctx, tx, claim, area, into) do
     target = Context.must_claim(d, into, tx)
 
@@ -437,6 +549,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     refuse_cycle(d, tx, ctx.actor, claim.id, into)
     :ok = d.claims.save(tx, merged)
     Context.unindex_claim(d, tx, claim.id)
+    moved = moving_links(d, tx, ctx.actor, claim.id, into)
     :ok = d.graph.repoint(tx, claim.id, into)
     Context.emit(ctx, tx, "ClaimsMerged", "claim:#{claim.id}", area.id, %{into: into})
 
@@ -465,10 +578,37 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
                 "Duplicate #{claim.id} was merged into #{into}"
               )
 
-        "#{dup.id} closed (merged)"
+        dup
       end
 
-    ["#{claim.id} merged into #{into}" | closed]
+    # a dispute is seen with the claim it is about
+    closed =
+      for dup <- closed,
+          sees_claim?(d, tx, ctx.actor, dup.claim),
+          do: "#{dup.id} closed (merged)"
+
+    links = if moved == 1, do: "1 link moved", else: "#{moved} links moved"
+
+    %{effects: ["#{claim.id} merged into #{into}", links | closed], reached: []}
+  end
+
+  # How many links of `merged` move to the survivor: not the one between the two, which disappears, nor
+  # those whose other end the actor does not see.
+  defp moving_links(d, tx, actor, merged, into) do
+    ends =
+      for direction <- [:up, :down],
+          type <- @link_types,
+          step <- d.graph.walk(tx, merged, %{direction: direction, depth: 1, types: [type]}),
+          step.node != into,
+          do: step.node
+
+    hidden =
+      for claim <- d.claims.get_many(tx, Enum.uniq(ends)),
+          not Context.can_see?(d, actor, claim),
+          into: MapSet.new(),
+          do: claim.id
+
+    Enum.count(ends, &(not MapSet.member?(hidden, &1)))
   end
 
   # Merging turns both claims into one node, so a `depends_on` path between them
@@ -575,7 +715,14 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
         )
 
     close(d, tx, w, current, :dismissed, cmd[:reason])
-    ["#{w.dispute.id} dismissed"] ++ restored ++ Enum.map(cleared, &"#{&1} cause removed")
+    cleared = seen_claims(d, tx, w.ctx.actor, cleared)
+
+    %{
+      effects:
+        ["#{w.dispute.id} dismissed"] ++
+          Enum.reject(restored, &is_nil/1) ++ Enum.map(cleared, &"#{&1.id} cause removed"),
+      reached: cleared
+    }
   end
 
   defp resolve(:archive, d, tx, locked, w, cmd) do
@@ -595,12 +742,21 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     # dependents never look clean.
     suspect = Cascade.mark_dependents_suspect(w.ctx, tx, archived, locked, :archive)
     clear_all(d, tx, locked, w)
+    suspect = seen_claims(d, tx, w.ctx.actor, suspect)
 
-    ["#{w.dispute.id} upheld", "#{w.claim.id} archived"] ++
-      Enum.map(suspect, &"#{&1} suspect") ++
+    restored =
       if w.other,
-        do: [restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)],
-        else: []
+        do: restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)
+
+    disputed =
+      if sees_claim?(d, tx, w.ctx.actor, w.claim.id), do: "#{w.claim.id} archived"
+
+    %{
+      effects:
+        Enum.reject(["#{w.dispute.id} upheld", disputed], &is_nil/1) ++
+          Enum.map(suspect, &"#{&1.id} suspect") ++ List.wrap(restored),
+      reached: suspect
+    }
   end
 
   defp clear_all(_d, tx, locked, w),
@@ -614,7 +770,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       |> Context.ok!()
 
     :ok = d.claims.save(tx, restored)
-    "#{id} #{restored.state}"
+    if Context.can_see?(d, w.ctx.actor, restored), do: "#{id} #{restored.state}"
   end
 
   # Read again inside the lock: it may have been resolved, or got more evidence (ADR-017).
