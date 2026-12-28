@@ -250,7 +250,7 @@ defmodule Tejente.Knowledge.UndoCausesTest do
       depend(w, id, base)
       archive(w, id)
 
-      [event | _] = events = w.d.events.read(w.d.scope, %{}) |> Enum.to_list()
+      [event | _] = w.d.events.read(w.d.scope, %{}) |> Enum.to_list()
 
       bare =
         for {type, stream} <- [
