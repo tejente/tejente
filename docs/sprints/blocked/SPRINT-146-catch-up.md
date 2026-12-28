@@ -2,7 +2,7 @@
 id: SPRINT-146
 title: "What changed since the last time: catch_up"
 slug: catch-up
-status: running
+status: blocked
 priority: 40
 created_at: 2026-12-28
 depends_on: []
@@ -147,3 +147,4 @@ scripts/verify.sh
 - Notes / blockers:
 - Start: 2026-12-28T18:42:43+01:00
 - Branch: feat/work-notes-to-who-knows
+- Blocked 2026-12-28T21:25:49+01:00: Fix rounds used up (2 of 2). One blocker remains: when a contradiction is upheld, decide.ex emits DisputeResolved before saving the other claim, so on Postgres catch_up does not find the state the calling key left and a later change of that claim is not told. Known fix, tried in memory only by the reviewer: restore the other claim before close/6 in resolve(:archive, ...), with a test on an advancing clock or on Postgres.
