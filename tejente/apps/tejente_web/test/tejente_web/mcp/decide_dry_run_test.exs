@@ -18,18 +18,36 @@ defmodule TejenteWeb.Mcp.DecideDryRunTest do
     knowledge.claim.ingest
     knowledge.workflow.read
     knowledge.workflow.write
+    knowledge.entity.read
+    knowledge.entity.write
+    knowledge.pointer.read
+    knowledge.pointer.write
+    knowledge.skill.read
+    knowledge.skill.write
+    knowledge.access.read
+    knowledge.access.write
+    networks.area.manage
+    networks.role.read
   )
+
+  # an area only the partners read, shown to the rest as a door to ask for
+  @margins %{
+    "id" => "margins",
+    "owner" => "role:partner",
+    "policy" => %{"level" => "open", "defaultVisibility" => "role:partner"}
+  }
 
   @wool "Ventilated facade insulation uses 8 cm mineral wool in zone B."
   @anchors "The wool is fixed with stainless steel anchors."
 
   setup_all do
     real_connections()
+    use_disk_vault()
     start_server()
   end
 
   setup %{port: port} do
-    network = create_network(unique("dry"), areas())
+    network = create_network(unique("dry"), areas() ++ [@margins])
     token = member(network, "marta", :person, ["role:partner"], @permissions)
     other = member(network, "pedro", :person, [], @permissions)
     call = fn name, args -> call(port, token, network, name, args) end
@@ -95,13 +113,64 @@ defmodule TejenteWeb.Mcp.DecideDryRunTest do
     assert state(call, base) == "archived"
   end
 
-  test "DE14 a type that cannot be simulated gets the same answer whether it exists or not", %{
-    call: call
-  } do
-    %{body: %{"versionId" => version}} =
-      call.("workflow", %{
+  defp done(call, name, args) do
+    assert %{error?: false, body: body} =
+             call.(name, Map.put_new(args, "requestId", unique("req")))
+
+    body
+  end
+
+  defp approve(call, id), do: done(call, "decide", %{"ids" => [id], "action" => "approve"})
+
+  # one pending object of each type that cannot be simulated, by the prefix of its id
+  defp pending_objects(call, as_other) do
+    skill =
+      done(call, "skill", %{
+        "action" => "publish",
+        "area" => "projects",
+        "name" => "close-offers",
+        "version" => "1.0.0",
+        "text" => "---\nname: close-offers\ndescription: Offers\n---\nSteps.",
+        "confirm" => true
+      })
+
+    done(call, "entity", %{
+      "action" => "types",
+      "op" => "declare",
+      "area" => "projects",
+      "name" => "ledger",
+      "kind" => "generic"
+    })
+
+    entity =
+      done(call, "entity", %{
         "action" => "create",
-        "requestId" => unique("req"),
+        "area" => "projects",
+        "type" => "ledger",
+        "name" => "Offers ledger",
+        "externalId" => "offers-1"
+      })
+
+    pointer = fn name ->
+      done(call, "pointer", %{
+        "action" => "create",
+        "area" => "projects",
+        "name" => name,
+        "description" => "Where #{name} lives.",
+        "destination" => entity["entityId"],
+        "procedure" => "Open the sheet and read the total."
+      })["pointerId"]
+    end
+
+    revised = pointer.("The balance")
+    approve(call, revised)
+
+    revision =
+      done(call, "pointer", %{"action" => "revise", "id" => revised, "procedure" => "New."})
+
+    workflow =
+      done(call, "workflow", %{
+        "action" => "create",
         "area" => "projects",
         "name" => "Offers",
         "phases" => [
@@ -113,6 +182,35 @@ defmodule TejenteWeb.Mcp.DecideDryRunTest do
           }
         ]
       })
+
+    assert %{error?: false} =
+             call.("manage_areas", %{
+               "action" => "update",
+               "areaId" => "margins",
+               "visibility" => "discoverable"
+             })
+
+    request =
+      done(as_other, "access", %{
+        "action" => "request",
+        "area" => "margins",
+        "reason" => "To prepare the offer."
+      })
+
+    %{
+      "skillv" => skill["versionId"],
+      "pointer" => pointer.("The margin"),
+      "ptrr" => revision["revisionId"],
+      "wfv" => workflow["versionId"],
+      "areq" => request["id"]
+    }
+  end
+
+  test "DE14 a type that cannot be simulated gets the same answer whether it exists or not", %{
+    call: call,
+    as_other: as_other
+  } do
+    objects = pending_objects(call, as_other)
 
     answer = fn id ->
       %{error?: true, body: %{"error" => error}} =
@@ -126,21 +224,18 @@ defmodule TejenteWeb.Mcp.DecideDryRunTest do
       {error["code"], String.replace(error["message"], id, "<id>")}
     end
 
-    missing = "wfv_" <> Ecto.UUID.generate()
-    assert {"invalid_input", _} = expected = answer.(version)
-    assert answer.(missing) == expected
+    expected = answer.("wfv_" <> Ecto.UUID.generate())
+    assert {"invalid_input", _} = expected
 
-    for prefix <- ~w(skillv pointer ptrr areq) do
+    for {prefix, id} <- objects do
+      assert String.starts_with?(id, prefix <> "_")
+      assert answer.(id) == expected
       assert answer.(prefix <> "_" <> Ecto.UUID.generate()) == expected
     end
 
-    # nothing was decided: it is still there to approve
-    assert %{body: %{"results" => [%{"ok" => true}]}} =
-             call.("decide", %{
-               "requestId" => unique("req"),
-               "ids" => [version],
-               "action" => "approve"
-             })
+    # nothing was decided: each one is still there to approve
+    for {_prefix, id} <- objects,
+        do: assert(%{"results" => [%{"ok" => true}]} = approve(call, id))
   end
 
   test "DE20 dryRun with dropLinks is refused and the suggested links stay", %{
