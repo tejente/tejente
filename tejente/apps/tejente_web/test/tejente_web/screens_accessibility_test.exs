@@ -476,6 +476,36 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
           do: assert_accessible(conn, path)
     end
 
+    test "AX2 WK47 a waiting work, what depends on it and the confirmation", %{
+      ana: conn,
+      work: work
+    } do
+      d = WebHelpers.deps("estudio")
+
+      {:ok, %{work_id: waiting}} =
+        Create.run(d, "ana", %{
+          request_id: "ax-waiting",
+          area: "projects",
+          title: "Order the windows",
+          depends_on: [work]
+        })
+
+      for path <- [
+            "/n/estudio/work",
+            "/n/estudio/work?vista=tablero",
+            "/n/estudio/work/#{waiting}",
+            "/n/estudio/work/#{work}"
+          ] do
+        assert_static_accessible(conn, path)
+      end
+
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{waiting}")
+      view |> element("#work-start") |> render_click()
+      assert has_element?(view, "#work-start-confirm")
+      problems = view |> render() |> audit_connected()
+      assert problems == [], Enum.join(Enum.uniq(problems), "\n")
+    end
+
     test "AX2 Cases: the list and one late, blocked case", %{ana: conn} do
       deps = WebHelpers.deps("estudio")
 

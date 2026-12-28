@@ -26,6 +26,13 @@ defmodule TejenteWeb.WorkView do
     """
   end
 
+  @doc "The mark of a work that cannot start yet (WK40)."
+  def waiting_mark(assigns) do
+    ~H"""
+    <span class="cj-mark cj-warn" data-work-waiting>◷ {gettext("Waiting")}</span>
+    """
+  end
+
   attr :priority, :atom, required: true
 
   def priority_mark(assigns) do
@@ -100,37 +107,65 @@ defmodule TejenteWeb.WorkView do
   def due_input(nil), do: nil
   def due_input(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d")
 
-  @doc "One history entry in words."
-  def entry_text(%{kind: :created}), do: gettext("Created")
+  @doc """
+  One history entry in words. `titles` names the works of the dependencies by id; one it does not have is
+  said by its short id.
+  """
+  def entry_text(%{kind: :dependency_added, detail: %{id: id}}, titles),
+    do: gettext("Now waits for %{work}", work: named(id, titles))
 
-  def entry_text(%{kind: :assigned, detail: %{to: to}}),
+  def entry_text(%{kind: :dependency_removed, detail: %{id: id}}, titles),
+    do: gettext("No longer waits for %{work}", work: named(id, titles))
+
+  def entry_text(%{kind: :state, detail: %{anyway: true, from: from, to: to}}, _titles),
+    do:
+      gettext("From “%{from}” to “%{to}”, though it still waited",
+        from: state_label(from),
+        to: state_label(to)
+      )
+
+  def entry_text(entry, _titles), do: entry_text(entry)
+
+  defp named(id, titles) do
+    case titles do
+      %{^id => title} -> gettext("“%{text}”", text: title)
+      _ -> short_id(id)
+    end
+  end
+
+  @doc "The first characters of the id of a work, as the screens show it."
+  def short_id(id), do: id |> String.replace_prefix("work_", "") |> String.slice(0, 8)
+
+  defp entry_text(%{kind: :created}), do: gettext("Created")
+
+  defp entry_text(%{kind: :assigned, detail: %{to: to}}),
     do: gettext("Assigned to %{names}", names: Enum.join(to, ", "))
 
-  def entry_text(%{kind: :unassigned, detail: %{from: from}}),
+  defp entry_text(%{kind: :unassigned, detail: %{from: from}}),
     do: gettext("Removed from %{names}", names: Enum.join(from, ", "))
 
-  def entry_text(%{kind: :state, detail: %{from: from, to: to}}),
+  defp entry_text(%{kind: :state, detail: %{from: from, to: to}}),
     do: gettext("From “%{from}” to “%{to}”", from: state_label(from), to: state_label(to))
 
-  def entry_text(%{kind: :edited, detail: %{fields: fields}}),
+  defp entry_text(%{kind: :edited, detail: %{fields: fields}}),
     do: gettext("Changed: %{fields}", fields: Enum.map_join(fields, ", ", &field_name/1))
 
-  def entry_text(%{kind: :linked}), do: gettext("Links changed")
+  defp entry_text(%{kind: :linked}), do: gettext("Links changed")
 
-  def entry_text(%{kind: :claimed, detail: %{key: key}}),
+  defp entry_text(%{kind: :claimed, detail: %{key: key}}),
     do: gettext("Claimed by agent %{agent}", agent: key)
 
-  def entry_text(%{kind: :agent_assigned, detail: %{to: to, agent: agent}}),
+  defp entry_text(%{kind: :agent_assigned, detail: %{to: to, agent: agent}}),
     do: gettext("Agent %{agent} assigned to %{name}", agent: agent, name: to)
 
-  def entry_text(%{kind: :handed_over, detail: %{from: from, to: to}}),
+  defp entry_text(%{kind: :handed_over, detail: %{from: from, to: to}}),
     do:
       gettext("Handed from %{from} to %{to} by a new version of the workflow",
         from: Enum.join(from, ", "),
         to: Enum.join(to, ", ")
       )
 
-  def entry_text(_other), do: gettext("Change")
+  defp entry_text(_other), do: gettext("Change")
 
   defp field_name(field) do
     case to_string(field) do

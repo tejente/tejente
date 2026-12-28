@@ -5371,6 +5371,7 @@ msgstr ""
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/work_live.ex
+#: lib/tejente_web/work_view.ex
 #, elixir-autogen, elixir-format
 msgid "“%{text}”"
 msgstr ""
@@ -12925,4 +12926,79 @@ msgstr ""
 #: lib/tejente_web/live/activity_live.ex
 #, elixir-autogen, elixir-format
 msgid "undid the rejection of"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "From “%{from}” to “%{to}”, though it still waited"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is taken off or changed from the agent."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "It still waits for:"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "No longer waits for %{work}"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Now waits for %{work}"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Something you cannot see"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start a work that waits?"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start anyway"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "The work changed while you were looking: check it before starting it."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "There are more."
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "What it waits for"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "What it waits for changed since you were asked. Look again."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Will not be done: %{titles}. Somebody has to decide."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works that depend on it"
 msgstr ""
