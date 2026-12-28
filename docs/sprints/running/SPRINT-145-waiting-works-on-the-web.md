@@ -1,8 +1,8 @@
 ---
 id: SPRINT-145
-title: "See on the web what a work waits for"
+title: See on the web what a work waits for
 slug: waiting-works-on-the-web
-status: queue
+status: running
 priority: 41
 created_at: 2026-12-28
 depends_on: [SPRINT-144]
@@ -105,3 +105,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T17:57:15+01:00
+- Branch: feat/work-notes-to-who-knows
