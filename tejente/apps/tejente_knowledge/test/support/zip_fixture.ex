@@ -4,10 +4,15 @@ defmodule Tejente.Knowledge.Test.ZipFixture do
   `{name, data, opts}`; `opts`: `method` (8 by default, 0 stored), `flags`, `crc`, `csize`, `usize`,
   `local_name`, `attrs` (external attributes), `extra` (central), `raw` (the compressed bytes as they are),
   `descriptor` (sizes and crc only after the data), `zip64` (sizes and offset in the extra field), `at` (only a
-  directory entry, pointing at that offset).
+  directory entry, pointing at that offset), and what the local header says when it is not what the
+  directory says: `local_flags`, `local_method`, `local_crc`, `local_csize`, `local_extra`.
   """
 
-  @doc "The zip of `entries`. `opts`: `count` (the number the end record claims), `gap` (bytes before the directory), `zip64`."
+  @doc """
+  The zip of `entries`. `opts`: `count` (the number the end record claims), `gap` (bytes before the
+  directory), `zip64`; `plain: true` keeps the real values in the end record beside the zip64 one, and
+  `plain_start` lies there.
+  """
   def zip(entries, opts \\ []) do
     {locals, centrals, size} =
       Enum.reduce(entries, {[], [], 0}, fn entry, {locals, centrals, offset} ->
@@ -58,10 +63,14 @@ defmodule Tejente.Knowledge.Test.ZipFixture do
         do: <<0x08074B50::little-32, crc::little-32, csize::little-32, usize::little-32>>,
         else: ""
 
+    local_extra = Map.get(o, :local_extra, "")
+
     local =
-      <<0x04034B50::little-32, 20::little-16, flags::little-16, method::little-16, 0::little-32,
-        lcrc::little-32, lcsize::little-32, lusize::little-32, byte_size(local_name)::little-16,
-        0::little-16, local_name::binary, body::binary, trailer::binary>>
+      <<0x04034B50::little-32, 20::little-16, Map.get(o, :local_flags, flags)::little-16,
+        Map.get(o, :local_method, method)::little-16, 0::little-32,
+        Map.get(o, :local_crc, lcrc)::little-32, Map.get(o, :local_csize, lcsize)::little-32,
+        lusize::little-32, byte_size(local_name)::little-16, byte_size(local_extra)::little-16,
+        local_name::binary, local_extra::binary, body::binary, trailer::binary>>
 
     {cusize, ccsize, coffset, extra} =
       if Map.get(o, :zip64, false) do
@@ -83,16 +92,22 @@ defmodule Tejente.Knowledge.Test.ZipFixture do
 
   defp finish(count, dir_size, start, opts) do
     if Keyword.get(opts, :zip64, false) do
+      plain =
+        if Keyword.get(opts, :plain, false),
+          do: end_record(count, dir_size, Keyword.get(opts, :plain_start, start)),
+          else: end_record(0xFFFF, 0xFFFFFFFF, 0xFFFFFFFF)
+
       <<0x06064B50::little-32, 44::little-64, 45::little-16, 45::little-16, 0::little-32,
         0::little-32, count::little-64, count::little-64, dir_size::little-64, start::little-64,
         0x07064B50::little-32, 0::little-32, start + dir_size::little-64, 1::little-32,
-        0x06054B50::little-32, 0::little-32, 0xFFFF::little-16, 0xFFFF::little-16,
-        0xFFFFFFFF::little-32, 0xFFFFFFFF::little-32, 0::little-16>>
+        plain::binary>>
     else
-      count = min(count, 0xFFFF)
-
-      <<0x06054B50::little-32, 0::little-32, count::little-16, count::little-16,
-        dir_size::little-32, start::little-32, 0::little-16>>
+      end_record(min(count, 0xFFFF), dir_size, start)
     end
   end
+
+  defp end_record(count, dir_size, start),
+    do:
+      <<0x06054B50::little-32, 0::little-32, count::little-16, count::little-16,
+        dir_size::little-32, start::little-32, 0::little-16>>
 end

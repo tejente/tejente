@@ -155,18 +155,159 @@ defmodule Tejente.Knowledge.SkillPackageTest do
     assert {:unreadable, _} = PackageReader.read(Zip.zip([{String.duplicate("n", 600), "1"}]))
   end
 
-  test "SK34 an entry is a directory only when its two names say so" do
-    name = "a/"
-    unicode = <<1, :erlang.crc32(name)::little-32, "a">>
-    extra = <<0x7075::little-16, byte_size(unicode)::little-16, unicode::binary>>
-
-    assert files!(Zip.zip([{name, "written by some", extra: extra}])) == %{
-             "a" => "written by some"
-           }
-  end
-
   test "SK34 a zip inside the zip is just a binary file" do
     inner = Zip.zip([{"deep", "x"}])
     assert files!(Zip.zip([{"inner.zip", inner}])) == %{"inner.zip" => inner}
+  end
+
+  describe "what an unzip would write and the directory hides (SK34)" do
+    defp unicode_path(of, name),
+      do:
+        <<0x7075::little-16, byte_size(name) + 5::little-16, 1, :erlang.crc32(of)::little-32,
+          name::binary>>
+
+    # the local record of one stored entry
+    defp record(name, data) do
+      zip = Zip.zip([{name, data, method: 0}])
+      binary_part(zip, 0, 30 + byte_size(name) + byte_size(data))
+    end
+
+    defp unreadable!(zip) do
+      assert {:unreadable, why} = PackageReader.read(zip)
+      assert why =~ "damaged"
+    end
+
+    test "SK34 a directory size that swallows a second local header" do
+      body = Zip.deflate("seen")
+      raw = body <> record("evil.sh", "rm -rf")
+      unreadable!(Zip.zip([{"a", "seen", raw: raw, local_csize: byte_size(body)}]))
+
+      # with data descriptors the local header says nothing: the end of the stream does
+      unreadable!(Zip.zip([{"a", "seen", raw: raw, descriptor: true}]))
+    end
+
+    test "SK34 a stored entry whose descriptor comes before the directory says it ends" do
+      seen = "seen"
+
+      early =
+        seen <>
+          <<0x08074B50::little-32, :erlang.crc32(seen)::little-32, 4::little-32, 4::little-32>> <>
+          record("evil.sh", "rm -rf")
+
+      unreadable!(Zip.zip([{"a", early, method: 0, descriptor: true}]))
+    end
+
+    test "SK34 bytes after the end of the deflate stream" do
+      unreadable!(Zip.zip([{"a", "seen", raw: Zip.deflate("seen") <> record("evil.sh", "x")}]))
+      unreadable!(Zip.zip([{"a", "seen", raw: Zip.deflate("seen") <> "more"}]))
+    end
+
+    test "SK34 a local header that says another thing than the directory" do
+      for opts <- [
+            [local_flags: 0x800],
+            [local_method: 0],
+            [local_crc: 1],
+            [local_csize: 1]
+          ] do
+        unreadable!(Zip.zip([{"a", "seen", opts}]))
+      end
+    end
+
+    test "SK34 a Unicode path that gives another name, in either header" do
+      evil = unicode_path("a", "evil.sh")
+      unreadable!(Zip.zip([{"a", "x", local_extra: evil}]))
+      unreadable!(Zip.zip([{"a", "x", extra: evil}]))
+      unreadable!(Zip.zip([{"a/", "x", extra: unicode_path("a/", "a")}]))
+
+      same = unicode_path("a", "a")
+      assert files!(Zip.zip([{"a", "x", extra: same, local_extra: same}])) == %{"a" => "x"}
+    end
+
+    test "SK34 a directory entry that carries data" do
+      unreadable!(Zip.zip([{"a/", "hidden"}, {"b", "x"}]))
+    end
+  end
+
+  describe "zips of the tools of a computer (SK34)" do
+    alias Tejente.Knowledge.Test.ToolZips
+
+    @tree %{"SKILL.md" => "# Skill\nstep one\n", "scripts/envío.sh" => "echo hi\n"}
+
+    test "SK34 are all read: zip, to a pipe too, Python streamed and git archive" do
+      for tool <- [:infozip, :streamed, :pystream, :pystream0, :git] do
+        assert files!(ToolZips.bytes(tool)) == @tree, inspect(tool)
+      end
+    end
+
+    test "SK34 a zip64 record with plain values, as zip writes from its standard input" do
+      assert files!(ToolZips.bytes(:stdin)) == %{"-" => "x"}
+      assert files!(Zip.zip([{"a", "x"}], zip64: true, plain: true)) == %{"a" => "x"}
+      unreadable!(Zip.zip([{"a", "x"}], zip64: true, plain: true, plain_start: 1))
+    end
+
+    test "SK33 a zip of Finder shares its root with the resource forks beside it" do
+      files = files!(ToolZips.bytes(:ditto))
+      assert Map.take(files, Map.keys(@tree)) == @tree
+
+      assert Enum.sort(Map.keys(files) -- Map.keys(@tree)) == [
+               "__MACOSX/._SKILL.md",
+               "__MACOSX/._scripts",
+               "__MACOSX/scripts/._envío.sh"
+             ]
+
+      own = Zip.zip([{"s/SKILL.md", "a"}, {"__MACOSX/._s", "fork"}])
+      assert files!(own) == %{"SKILL.md" => "a", "__MACOSX/._" => "fork"}
+      # forks alone decide no root
+      assert files!(Zip.zip([{"__MACOSX/s/._a", "f"}])) == %{"__MACOSX/s/._a" => "f"}
+    end
+
+    test "SK35 two names that become one once the root is left out are a repeated path" do
+      zip = Zip.zip([{"s/C:x", "1"}, {"C:x", "2"}])
+      assert {:error, {:repeated_path, "C:x"}} = PackageReader.read(zip)
+    end
+  end
+
+  describe "memory (SK35)" do
+    @symlink 0o120777 * 65_536
+
+    # runs `fun` in a process that dies when its heap passes 20 million words
+    defp bounded!(fun) do
+      limit = %{size: 20_000_000, kill: true, error_logger: false}
+      {pid, ref} = :erlang.spawn_opt(fun, [:monitor, {:max_heap_size, limit}])
+      assert_receive {:DOWN, ^ref, :process, ^pid, reason}, 60_000
+      assert reason == :normal
+    end
+
+    test "SK37 a symlink target of megabytes is outside and is not split" do
+      zip = Zip.zip([{"l", :binary.copy("a/", 20 * 1024 * 1024), attrs: @symlink}])
+
+      bounded!(fn -> {:ok, [%{outside: true}]} = PackageReader.read(zip) end)
+
+      assert {:ok, [%{outside: true}]} =
+               PackageReader.read(Zip.zip([{"l", String.duplicate("a", 4097), attrs: @symlink}]))
+
+      assert {:ok, [%{outside: false}]} =
+               PackageReader.read(Zip.zip([{"l", "a", attrs: @symlink}]))
+    end
+
+    test "SK35 reading and comparing the largest contents takes no memory in proportion to them" do
+      mb = 1024 * 1024
+
+      for data <- [
+            :binary.copy("\n", 40 * mb),
+            :binary.copy("a\r\n", 13 * mb),
+            :binary.copy("\uFEFF", 13 * mb),
+            :binary.copy("\u200B", 13 * mb),
+            :binary.copy("/", 40 * mb),
+            :binary.copy(<<0>>, 40 * mb)
+          ] do
+        zip = Zip.zip([{"s/a", data}, {"s/b.sh", "#!x"}])
+
+        bounded!(fn ->
+          {:ok, files} = PackageReader.read(zip)
+          {:ok, _} = Tejente.Knowledge.Skills.Domain.PackageDiff.compare([], files)
+        end)
+      end
+    end
   end
 end
