@@ -1,8 +1,8 @@
 ---
 id: SPRINT-141
-title: "Undo an archive or a rejection taken by mistake"
+title: Undo an archive or a rejection taken by mistake
 slug: undo-archive-or-reject
-status: queue
+status: running
 priority: 45
 created_at: 2026-12-28
 depends_on: [SPRINT-140]
@@ -140,3 +140,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T13:13:18+01:00
+- Branch: feat/work-notes-to-who-knows
