@@ -130,6 +130,16 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
               settled :: DateTime.t()
             ) :: [change()]
 
+  @doc """
+  The states the claims of `wanted` had at their dates (CH19), with no text: of each claim one of each
+  different state, dated as its latest, and `same_text?` against how it was at `until` (nil: as last saved).
+  """
+  @callback states_at(
+              Scope.t(),
+              wanted :: [{String.t(), DateTime.t()}],
+              until :: DateTime.t() | nil
+            ) :: %{String.t() => [map()]}
+
   @doc "Each claim of `wanted` as it was at its date, those with no save by then left out (CH18)."
   @callback snapshots_of(Scope.t(), wanted :: [{String.t(), DateTime.t()}]) :: %{
               String.t() => claim()

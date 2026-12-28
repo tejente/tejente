@@ -304,6 +304,39 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   end
 
   @impl true
+  def states_at(scope, wanted, until) do
+    saves =
+      scope
+      |> Env.db()
+      |> Map.fetch!(:claim_states)
+      |> by(until)
+      |> Enum.sort_by(& &1.recorded_at, DateTime)
+      |> Enum.group_by(& &1.id)
+
+    for {id, at} <- wanted,
+        mine = Map.get(saves, id, []),
+        then = List.last(by(mine, at)),
+        then != nil,
+        reduce: %{} do
+      found ->
+        state =
+          then.snapshot
+          |> Map.take([:area, :visibility, :state])
+          |> Map.put(:same_text?, stated(then.snapshot) == stated(List.last(mine).snapshot))
+
+        Map.update(found, id, [{state, then.recorded_at}], &[{state, then.recorded_at} | &1])
+    end
+    |> Map.new(fn {id, states} ->
+      distinct =
+        states
+        |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+        |> Enum.map(fn {state, ats} -> Map.put(state, :at, Enum.max(ats, DateTime)) end)
+
+      {id, distinct}
+    end)
+  end
+
+  @impl true
   def snapshots_of(scope, wanted) do
     for {id, at} <- wanted,
         {^id, claim} <- snapshots_at(scope, [id], at),

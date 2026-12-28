@@ -350,6 +350,38 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   end
 
   @impl true
+  def states_at(_scope, [], _until), do: %{}
+
+  def states_at(scope, wanted, until) do
+    {ids, ats} = Enum.unzip(wanted)
+    same = "#{String.replace(@stated, "x.", "n.")} IS NOT DISTINCT FROM " <> then_stated()
+
+    """
+    SELECT DISTINCT ON (1, 2, 3, 4, 5)
+           wanted.id, s.area, s.f ->> 'visibility', s.f -> 'state' ->> '$a', #{same}, s.recorded_at
+    FROM unnest($2::text[], $3::timestamptz[]) AS wanted(id, at)
+    CROSS JOIN LATERAL (
+      SELECT recorded_at, area, snapshot -> 'f' AS f FROM knowledge.claim_states
+      WHERE network_id = $1 AND id = wanted.id AND recorded_at <= wanted.at
+        AND ($4::timestamptz IS NULL OR recorded_at <= $4)
+      ORDER BY recorded_at DESC, seq DESC LIMIT 1
+    ) s
+    CROSS JOIN LATERAL (
+      SELECT snapshot -> 'f' AS f FROM knowledge.claim_states
+      WHERE network_id = $1 AND id = wanted.id AND ($4::timestamptz IS NULL OR recorded_at <= $4)
+      ORDER BY recorded_at DESC, seq DESC LIMIT 1
+    ) n
+    ORDER BY 1, 2, 3, 4, 5, s.recorded_at DESC
+    """
+    |> Sql.rows([Sql.network(scope), ids, ats, until])
+    |> Enum.group_by(&hd/1, fn [_id, area, visibility, state, same?, at] ->
+      %{area: area, visibility: visibility, state: atom(state), same_text?: same?, at: at}
+    end)
+  end
+
+  defp then_stated, do: String.replace(@stated, "x.", "s.")
+
+  @impl true
   def snapshots_of(_scope, []), do: %{}
 
   def snapshots_of(scope, wanted) do

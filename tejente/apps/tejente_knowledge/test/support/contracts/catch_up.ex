@@ -90,6 +90,29 @@ defmodule Tejente.Knowledge.Test.Contracts.CatchUpContract do
           assert changes(a, day(11))["c1"].margin == []
         end
 
+        test "CH19 the different states some claims had at some dates, each dated as its latest" do
+          a = adapters()
+          history_of_claims(a)
+          at = &a.d.claims.states_at(a.d.scope, &1, &2)
+
+          pairs = [{"c1", day(10)}, {"c1", day(13)}, {"c1", day(14)}, {"c2", day(12)}]
+          states = at.(pairs, nil)
+
+          # of c1, two saves said something else than it says now and were the same state but for that
+          assert [was, is] = Enum.sort_by(states["c1"], & &1.at, DateTime)
+          assert %{state: :active, area: "regulations", same_text?: false} = was
+          assert DateTime.compare(was.at, day(12)) == :eq
+          assert is.same_text? and DateTime.compare(is.at, day(14)) == :eq
+          assert [%{area: "regulations", visibility: "internal"}] = states["c2"]
+
+          # up to a date: what it says then is what it is compared with
+          assert [%{same_text?: true}] =
+                   at.([{"c1", day(14)}], day(12))["c1"]
+
+          assert at.([{"c3", day(12)}], nil) == %{}
+          assert at.([], nil) == %{}
+        end
+
         test "CH18 snapshots of claims, each at its own date" do
           a = adapters()
           history_of_claims(a)
