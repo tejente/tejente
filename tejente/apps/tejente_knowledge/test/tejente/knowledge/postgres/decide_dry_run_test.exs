@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.Postgres.DecideDryRunTest do
   @moduletag :postgres
 
   # what a simulated approval does spend
-  @meters ~w(usage_log ai_usage_log)
+  @meters ~w(ai_usage_log)
 
   defmodule ProbeUow do
     @moduledoc false
