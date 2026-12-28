@@ -12935,11 +12935,6 @@ msgstr "De «%{from}» a «%{to}», aunque seguía en espera"
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
-msgid "It is taken off or changed from the agent."
-msgstr "Se quita o se cambia desde el agente."
-
-#: lib/tejente_web/live/work_live.ex
-#, elixir-autogen, elixir-format
 msgid "It still waits for:"
 msgstr "Todavía espera a:"
 
@@ -12970,11 +12965,6 @@ msgstr "Empezar igualmente"
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
-msgid "The work changed while you were looking: check it before starting it."
-msgstr "El trabajo cambió mientras lo mirabas: revísalo antes de empezarlo."
-
-#: lib/tejente_web/live/work_live.ex
-#, elixir-autogen, elixir-format
 msgid "There are more."
 msgstr "Hay más."
 
@@ -12985,20 +12975,30 @@ msgstr "En espera"
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
-msgid "What it waits for"
-msgstr "A qué espera"
-
-#: lib/tejente_web/live/work_live.ex
-#, elixir-autogen, elixir-format
 msgid "What it waits for changed since you were asked. Look again."
-msgstr "Lo que espera cambió desde que te lo preguntamos. Vuelve a mirarlo."
-
-#: lib/tejente_web/live/work_live.ex
-#, elixir-autogen, elixir-format
-msgid "Will not be done: %{titles}. Somebody has to decide."
-msgstr "No se va a hacer: %{titles}. Alguien tiene que decidir."
+msgstr "Aquello a lo que espera ha cambiado desde que te preguntamos. Revísalo otra vez."
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Works that depend on it"
 msgstr "Trabajos que dependen de este"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "The work changed while you were looking: check how it is now."
+msgstr "El trabajo ha cambiado mientras lo mirabas: comprueba cómo está ahora."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "To take it off or change it, ask your agent."
+msgstr "Para quitar o cambiar lo que espera, pídeselo a tu agente."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waits for"
+msgstr "Espera a"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works that will not be done: %{titles}. Somebody has to decide."
+msgstr "Trabajos que no se van a hacer: %{titles}. Alguien tiene que decidir."

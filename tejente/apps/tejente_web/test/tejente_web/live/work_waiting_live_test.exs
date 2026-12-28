@@ -167,6 +167,15 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
       refute has_element?(view, "#work-stuck", "Fotos de obra")
       assert has_element?(view, "#work-stuck", "Alguien tiene que decidir")
 
+      assert has_element?(
+               view,
+               "#work-stuck",
+               "Trabajos que no se van a hacer: «Textos legales»."
+             )
+
+      assert has_element?(view, "#work-stuck", "pídeselo a tu agente")
+      assert has_element?(view, "#work-waits h2", "Espera a")
+
       close!(photos, :obsolete)
       refresh(view)
       assert has_element?(view, "#work-stuck", "Fotos de obra")
@@ -380,7 +389,12 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
       confirm(view)
       assert state(id) == :open
       assert has_element?(view, "#work-dialog", "Planos")
-      assert has_element?(view, "#work-start-changed", "cambió")
+
+      assert has_element?(
+               view,
+               "#work-start-changed",
+               "Aquello a lo que espera ha cambiado desde que te preguntamos. Revísalo otra vez."
+             )
 
       close!(legal, :rejected)
       confirm(view)
@@ -416,7 +430,85 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
       confirm(view)
       assert state(id) == :blocked
       refute has_element?(view, "#work-dialog")
-      assert has_element?(view, "#work-moved", "cambió")
+      assert has_element?(view, "#work-moved", "ha cambiado")
+    end
+
+    test "WK43 an old Start does not resume one that another started and blocked", %{conn: conn} do
+      id = work!("Publicar", %{assignees: ["ana"]})
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      update!(id, %{state: :in_progress})
+      update!(id, %{state: :blocked, reason: "Falta el permiso"})
+
+      start(view)
+      assert state(id) == :blocked
+      refute has_element?(view, "#work-dialog")
+      moved = "#work-moved[tabindex='-1'][phx-mounted*='focus']"
+      assert has_element?(view, moved, "comprueba cómo está ahora")
+
+      # the screen now shows it blocked, and Resume is what it was
+      view |> element("#work-resume") |> render_click()
+      assert state(id) == :in_progress
+      refute has_element?(view, "#work-moved")
+    end
+
+    test "WK43 Start on one already started or closed says it changed, also forged", %{
+      conn: conn
+    } do
+      for change <- [&update!(&1, %{state: :in_progress}), &close!/1] do
+        id = work!("Publicar", %{assignees: ["ana"]})
+        {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+        change.(id)
+        before = get!(id)
+
+        start(view)
+        assert has_element?(view, "#work-moved", "comprueba cómo está ahora")
+        assert get!(id) == before
+
+        for event <- ["move", "start_confirm"] do
+          render_click(view, event, %{"to" => "in_progress"})
+          assert has_element?(view, "#work-moved")
+          assert get!(id) == before
+        end
+      end
+
+      id = work!("Publicar", %{assignees: ["ana"]})
+      update!(id, %{state: :in_progress})
+      update!(id, %{state: :blocked, reason: "Falta el permiso"})
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      render_click(view, "move", %{"to" => "in_progress"})
+      assert state(id) == :blocked
+    end
+
+    test "WK43 any other action takes the notice of the change away", %{conn: conn} do
+      actions = [
+        &(&1 |> form("#work-note-form", note: %{text: "Visto."}) |> render_submit()),
+        &(&1 |> element("#work-actions button", "Cerrar") |> render_click()),
+        &render_submit(&1, "close", %{"close" => %{"outcome" => "done", "reason" => "Hecho"}})
+      ]
+
+      for action <- actions do
+        id = work!("Publicar", %{assignees: ["ana"]})
+        {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+        update!(id, %{state: :in_progress})
+        start(view)
+        assert has_element?(view, "#work-moved")
+
+        action.(view)
+        refute has_element?(view, "#work-moved")
+      end
+    end
+
+    test "WK43 a refusal while the confirmation is open is said inside it", %{owner: owner} do
+      %{id: id} = waiting!()
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      start(view)
+
+      d = deps()
+      :ok = d.network_status.record(d.scope, :suspended)
+
+      confirm(view)
+      assert has_element?(view, "#work-dialog [role='alert']", "suspendida")
+      assert state(id) == :open
     end
 
     test "WK43 a forged event is asked too and never raises", %{conn: conn} do
@@ -630,6 +722,8 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
 
     test "WK47 a link of a dependency is as tall as a finger on a phone, and titles wrap" do
       css = File.read!(Path.expand("../../../assets/css/app.css", __DIR__))
+      assert css =~ ~r/\.cj-w-tl li \{[^}]*overflow-wrap: anywhere;/
+      assert css =~ ~r/#work-stuck \{[^}]*overflow-wrap: anywhere;/
       assert css =~ ~r/\.cj-w-dep \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/
 
       assert css =~
@@ -650,9 +744,11 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
       assert has_element?(list, mark(id), "Waiting")
 
       {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
-      assert has_element?(view, "#work-waits", "What it waits for")
+      assert has_element?(view, "#work-waits h2", "Waits for")
       assert has_element?(view, "#work-waits", "Something you cannot see")
+      assert has_element?(view, "#work-stuck", "Works that will not be done: “Textos legales”.")
       assert has_element?(view, "#work-stuck", "Somebody has to decide")
+      assert has_element?(view, "#work-stuck", "To take it off or change it, ask your agent.")
       assert has_element?(view, "#work-history", "Now waits for")
       start(view)
       assert has_element?(view, "#work-dialog", "Start a work that waits?")

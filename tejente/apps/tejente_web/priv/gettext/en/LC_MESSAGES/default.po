@@ -12935,11 +12935,6 @@ msgstr ""
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
-msgid "It is taken off or changed from the agent."
-msgstr ""
-
-#: lib/tejente_web/live/work_live.ex
-#, elixir-autogen, elixir-format
 msgid "It still waits for:"
 msgstr ""
 
@@ -12970,11 +12965,6 @@ msgstr ""
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
-msgid "The work changed while you were looking: check it before starting it."
-msgstr ""
-
-#: lib/tejente_web/live/work_live.ex
-#, elixir-autogen, elixir-format
 msgid "There are more."
 msgstr ""
 
@@ -12985,20 +12975,30 @@ msgstr ""
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
-msgid "What it waits for"
-msgstr ""
-
-#: lib/tejente_web/live/work_live.ex
-#, elixir-autogen, elixir-format
 msgid "What it waits for changed since you were asked. Look again."
 msgstr ""
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
-msgid "Will not be done: %{titles}. Somebody has to decide."
+msgid "Works that depend on it"
 msgstr ""
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
-msgid "Works that depend on it"
+msgid "The work changed while you were looking: check how it is now."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "To take it off or change it, ask your agent."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waits for"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works that will not be done: %{titles}. Somebody has to decide."
 msgstr ""

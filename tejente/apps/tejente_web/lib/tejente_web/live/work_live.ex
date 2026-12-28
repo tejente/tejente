@@ -36,6 +36,7 @@ defmodule TejenteWeb.WorkLive do
   def mount(%{"network" => network}, _session, socket) do
     {:ok,
      socket
+     |> attach_hook(:moved, :handle_event, &forget_moved/3)
      |> assign(
        page_title: gettext("Work"),
        base: "/n/#{network}/work",
@@ -269,6 +270,9 @@ defmodule TejenteWeb.WorkLive do
 
   # ---------------------------------------------------------------- events
 
+  # whatever the person does next, the notice that the work had changed is over
+  defp forget_moved(_event, _params, socket), do: {:cont, assign(socket, moved: false)}
+
   @impl true
   def handle_event("filter", %{"f" => params}, socket) do
     query = params |> Map.take(@filters) |> Map.reject(fn {_, v} -> v in [nil, ""] end)
@@ -351,29 +355,24 @@ defmodule TejenteWeb.WorkLive do
   def handle_event("dialog_close", _params, socket),
     do: {:noreply, assign(socket, dialog: nil, confirm: nil, error: nil)}
 
+  # "Resume" says so; anything else that asks for `in_progress`, also forged, is "Start"
+  def handle_event(
+        "move",
+        %{"to" => "in_progress", "as" => "resume"},
+        %{assigns: %{work: %{}}} = socket
+      ),
+      do: start(socket, nil)
+
   def handle_event("move", %{"to" => "in_progress"}, %{assigns: %{work: %{}}} = socket),
-    do: start(socket, nil)
+    do: start_open(socket, nil)
 
   def handle_event("move", %{"to" => "open"}, %{assigns: %{work: %{}}} = socket),
     do: change(socket, %{state: :open}, gettext("Done."))
 
   def handle_event("move", _params, socket), do: {:noreply, socket}
 
-  def handle_event("start_confirm", _params, %{assigns: %{work: %{id: id}}} = socket) do
-    seen = socket.assigns.confirm
-
-    # the confirmation was to start an open work: one blocked meanwhile is not resumed by it
-    case seen && Net.run(socket, :work_read, &Get.run/3, %{id: id}) do
-      {:ok, %{state: state}} when state != :open ->
-        {:noreply,
-         socket
-         |> assign(dialog: nil, confirm: nil, error: nil, info: nil, moved: true)
-         |> load_detail(id)}
-
-      _ ->
-        start(socket, seen)
-    end
-  end
+  def handle_event("start_confirm", _params, %{assigns: %{work: %{}}} = socket),
+    do: start_open(socket, socket.assigns.confirm)
 
   def handle_event("start_confirm", _params, socket), do: {:noreply, socket}
 
@@ -428,6 +427,21 @@ defmodule TejenteWeb.WorkLive do
     end
   end
 
+  # To start is for an open work: one that another started, blocked or closed meanwhile is left as it is
+  # (resuming it is another button).
+  defp start_open(%{assigns: %{work: %{id: id}}} = socket, seen) do
+    case Net.run(socket, :work_read, &Get.run/3, %{id: id}) do
+      {:ok, %{state: state}} when state != :open ->
+        {:noreply,
+         socket
+         |> assign(dialog: nil, confirm: nil, error: nil, info: nil, moved: true)
+         |> load_detail(id)}
+
+      _ ->
+        start(socket, seen)
+    end
+  end
+
   # `seen` is what the person was shown of what the work waits for, nil when nothing was
   defp start(socket, seen) do
     case write_change(socket, %{state: :in_progress}, %{confirm_waiting: seen}) do
@@ -442,8 +456,7 @@ defmodule TejenteWeb.WorkLive do
            confirm: waits_for,
            confirm_changed: seen != nil,
            error: nil,
-           info: nil,
-           moved: false
+           info: nil
          )
          |> load_detail(socket.assigns.work.id)}
 
@@ -466,7 +479,6 @@ defmodule TejenteWeb.WorkLive do
        dialog: nil,
        confirm: nil,
        error: nil,
-       moved: false,
        info: info <> failed_handoffs(result)
      )
      |> load_detail(socket.assigns.work.id)}
@@ -1025,9 +1037,9 @@ defmodule TejenteWeb.WorkLive do
     <div :if={@info && @done} id="work-done" tabindex="-1" phx-mounted={JS.focus()}>
       <Cajetin.notice kind={:ok}>{@info}</Cajetin.notice>
     </div>
-    <div :if={@moved} id="work-moved">
+    <div :if={@moved} id="work-moved" tabindex="-1" phx-mounted={JS.focus()}>
       <Cajetin.notice kind={:warn}>
-        {gettext("The work changed while you were looking: check it before starting it.")}
+        {gettext("The work changed while you were looking: check how it is now.")}
       </Cajetin.notice>
     </div>
     <Cajetin.notice :if={@error && @dialog == nil} kind={:error}>{@error}</Cajetin.notice>
@@ -1062,13 +1074,16 @@ defmodule TejenteWeb.WorkLive do
         id="work-start"
         phx-click="move"
         phx-value-to="in_progress"
+        phx-value-as="start"
       >
         ▶ {gettext("Start")}
       </Cajetin.button>
       <Cajetin.button
         :if={@manager and @work.state == :blocked}
+        id="work-resume"
         phx-click="move"
         phx-value-to="in_progress"
+        phx-value-as="resume"
       >
         ▶ {gettext("Resume")}
       </Cajetin.button>
@@ -1191,15 +1206,15 @@ defmodule TejenteWeb.WorkLive do
 
     ~H"""
     <section :if={@work.depends_on != [] or @hidden} class="cj-card" id="work-waits">
-      <h2 class="cj-w-sec">{gettext("What it waits for")}</h2>
+      <h2 class="cj-w-sec">{gettext("Waits for")}</h2>
       <.dependency :for={d <- @work.depends_on} base={@base} dep={d} />
       <div :if={@hidden} class="cj-w-link">{gettext("Something you cannot see")}</div>
       <div :if={@ended != []} id="work-stuck" class="cj-pad">
         <Cajetin.notice kind={:warn}>
-          ! {gettext("Will not be done: %{titles}. Somebody has to decide.",
+          ! {gettext("Works that will not be done: %{titles}. Somebody has to decide.",
             titles: Enum.map_join(@ended, ", ", &gettext("“%{text}”", text: &1.title))
           )}
-          {gettext("It is taken off or changed from the agent.")}
+          {gettext("To take it off or change it, ask your agent.")}
         </Cajetin.notice>
       </div>
     </section>
