@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
   alias Tejente.Knowledge.Pending.Application.PendingSource
   alias Tejente.Knowledge.Pending.Domain.Item
-  alias Tejente.Knowledge.Work.Application.Notify
+  alias Tejente.Knowledge.Work.Application.{Notify, Waiting}
   alias Tejente.Knowledge.Work.Domain.Work
 
   @permission "knowledge.handoff.read"
@@ -34,7 +34,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
     document: ~w(DocumentDeposited DocumentShared DocumentRetired),
     gap: ~w(GapRegistered GapRepeated GapPredicted GapPromoted GapAssigned GapProposed GapResolved
             GapClosed GapReopened),
-    work: ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed),
+    work: ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed
+             WorkDependenciesChanged WorkUnblocked),
     skill: ~w(SkillVersionPublished SkillVersionApproved SkillVersionRejected SkillVersionRetired
               SkillArchived SkillReactivated),
     area: ~w(AreaCreated AreaPolicyChanged AreaRetired),
@@ -68,8 +69,10 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   defp withheld?(d, q, h) do
     work = assigned_work(d, q, h)
 
+    # the assignment of a work that waits is there as a notice (WK34)
     work != nil and Work.open?(work) and
-      not Work.may_take?(work, q.actor.id, q.key, q.now, q.available)
+      not Work.may_take?(work, q.actor.id, q.key, q.now, q.available) and
+      not Waiting.waiting?(d, work, d.scope)
   end
 
   # When a lease that withholds a handoff lapses.

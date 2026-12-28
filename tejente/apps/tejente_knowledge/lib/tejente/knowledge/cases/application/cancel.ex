@@ -8,6 +8,7 @@ defmodule Tejente.Knowledge.Cases.Application.Cancel do
   alias Tejente.Knowledge.Cases.Domain.Case
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
+  alias Tejente.Knowledge.Work.Application.Unblock
   alias Tejente.Knowledge.Work.Domain.Work
 
   @max_reason 1000
@@ -23,6 +24,7 @@ defmodule Tejente.Knowledge.Cases.Application.Cancel do
       nil -> cancel(d, actor_id, cmd, key)
       previous -> previous
     end
+    |> tap(&Unblock.closed(d, &1.closed))
   end
 
   defp cancel(d, actor_id, cmd, key) do

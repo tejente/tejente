@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Domain.Work
+  alias Tejente.Knowledge.Work.Domain.{Dependencies, Work}
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -56,6 +56,8 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
     now = Context.now(d)
 
     with %Work{} = work <- d.work.get(tx, id),
+         # about a work that waits, taking it only says "I know" (WK34)
+         false <- waiting?(d, tx, work),
          {:ok, mine} <- as_assignee(work, actor, handoff, key, now, offered),
          true <- Work.may_take?(mine, actor.id, key, now, offered),
          {:ok, moved} <- progressed(mine, actor, handoff, now) do
@@ -78,6 +80,13 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
   end
 
   defp progress_work(_d, _ctx, _tx, _actor, _handoff, _key, _offered), do: :ok
+
+  defp waiting?(d, tx, work) do
+    rows = d.dependencies.of_works(tx, [work.id])
+    # read without locks: they belong to other areas
+    targets = d.work.get_many(d.scope, Enum.map(rows, & &1.depends_on))
+    Dependencies.waiting?(work, rows, Map.new(targets, &{&1.id, &1}))
+  end
 
   # An assignee, or a holder taking the role work whose handoff to the role this is (WF15).
   defp as_assignee(work, actor, handoff, key, now, offered) do

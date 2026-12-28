@@ -66,6 +66,9 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @lease_range 5..10_080
   @web "web"
   @assignment "Te han asignado un trabajo: "
+  @free "Ya puedes empezar: "
+  # who sends the notices of the network (SK32)
+  @system "system"
 
   @detached [:case_id, :phase, :visit, :role, :expected_time, :expected_at, :late_at]
 
@@ -156,20 +159,28 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @doc "How the text of the handoff that assigning sends begins."
   def assignment_opening, do: @assignment
 
+  @doc "How the text of the notice that a work waits for nothing begins (WK35)."
+  def free_opening, do: @free
+
   @doc """
   Whether `handoff` is the one sent to `to` for the assignment `%{by, at}` of the work `work_id`, and not
-  another one the same sender wrote about it.
+  another one the same sender wrote about it; or the notice of the network that the work is free, which counts
+  as it (WK34).
   """
   def assignment?(handoff, work_id, to, %{by: by, at: at}) do
-    match?(%{anchor: %{type: :work, id: ^work_id}, to: ^to, sender: ^by}, handoff) and
+    match?(%{anchor: %{type: :work, id: ^work_id}, to: ^to}, handoff) and
       DateTime.compare(handoff.created_at, at) != :lt and
-      String.starts_with?(hd(handoff.messages).text, @assignment)
+      (opens?(handoff, by, @assignment) or opens?(handoff, @system, @free))
   end
+
+  defp opens?(handoff, sender, opening),
+    do: handoff.sender == sender and String.starts_with?(hd(handoff.messages).text, opening)
 
   @doc "`assignment?/4` for the handoff that a phase for a role sends, to the role (WF15)."
   def role_assignment?(handoff, %__MODULE__{role: role, id: id}) when is_binary(role) do
     match?(%{anchor: %{type: :work, id: ^id}, to: ^role}, handoff) and
-      String.starts_with?(hd(handoff.messages).text, @assignment)
+      (String.starts_with?(hd(handoff.messages).text, @assignment) or
+         opens?(handoff, @system, @free))
   end
 
   def role_assignment?(_handoff, _work), do: false
@@ -423,6 +434,12 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
            entry(at, by, :state, %{from: from, to: to}, reason)
          )}
     end
+  end
+
+  @doc "Says in the history that the last change, a start, was made while it waited for another work (WK33)."
+  def started_anyway(%__MODULE__{history: history} = work) do
+    {rest, [last]} = Enum.split(history, -1)
+    %{work | history: rest ++ [%{last | detail: Map.put(last.detail, :anyway, true)}]}
   end
 
   # ── the expected time (WF26–WF28) ──────────────────────────────────────────────────────────

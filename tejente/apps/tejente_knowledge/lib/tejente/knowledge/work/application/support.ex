@@ -17,7 +17,8 @@ defmodule Tejente.Knowledge.Work.Application.Support do
 
   @doc "The work, if the actor sees its area; `not_found` for a missing one and a hidden one alike (WK5)."
   def visible!(%Deps{} = d, actor, id, reader) do
-    with %Work{} = work <- id && d.work.get(reader, id),
+    # no id holds a NUL, and Postgres raises when asked for one
+    with %Work{} = work <- id && not String.contains?(id, <<0>>) && d.work.get(reader, id),
          true <- Context.can_see_area?(d, actor, work.area) do
       work
     else

@@ -3,14 +3,15 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   The standing works assigned to the actor in the areas it sees that this key can take: not held by another key
   and not given to another agent (WK21). The handoff that assigning sent, while this
   key has not acknowledged it, is the same matter (PN6): the work covers it, blocks and is closed by
-  acknowledging it, which starts the work. A role work (WF15) also waits for every holder who may take it.
+  acknowledging it, which starts the work. A role work (WF15) also waits for every holder who may take it. A work that waits for another is left
+  out (WK34).
   """
   @behaviour Tejente.Knowledge.Pending.Application.PendingSource
 
   alias Tejente.Knowledge.Pending.Application.{PendingSource, Query}
   alias Tejente.Knowledge.Pending.Application.Sources.Handoff
   alias Tejente.Knowledge.Pending.Domain.Item
-  alias Tejente.Knowledge.Work.Application.Notify
+  alias Tejente.Knowledge.Work.Application.{Notify, Waiting}
   alias Tejente.Knowledge.Work.Domain.Work
 
   @impl true
@@ -23,7 +24,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   def events,
     do:
       ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed WorkOverdue
-         CaseUpgraded) ++
+         WorkDependenciesChanged WorkUnblocked CaseUpgraded) ++
         Handoff.events()
 
   @impl true
@@ -33,6 +34,10 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
         works(d, q, only),
         &(mine?(&1, q) or takeable?(&1, q))
       )
+
+    # one that waits is not work to do (WK34); its assignment stays as a handoff
+    waiting = Waiting.waiting_ids(d, works)
+    works = Enum.reject(works, &MapSet.member?(waiting, &1.id))
 
     handoffs = assignment_handoffs(d, q, only)
     Enum.map(works, &item(&1, q, Map.get(handoffs, &1.id, [])))

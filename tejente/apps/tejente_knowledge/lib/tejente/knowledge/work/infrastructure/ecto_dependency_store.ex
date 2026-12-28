@@ -91,6 +91,7 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
   def due(reader, limit) do
     """
     SELECT d.work_id FROM knowledge.work_dependencies d
+      JOIN knowledge.work_items w ON w.network_id = d.network_id AND w.id = d.work_id
      WHERE d.network_id = $1 AND d.owes_free
        AND NOT EXISTS (
          SELECT 1 FROM knowledge.work_dependencies o

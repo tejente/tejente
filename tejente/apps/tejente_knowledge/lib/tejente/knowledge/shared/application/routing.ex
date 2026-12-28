@@ -39,6 +39,8 @@ defmodule Tejente.Knowledge.Shared.Application.Routing do
     "WorkStateChanged" => :work,
     "WorkClosed" => :work,
     "WorkOverdue" => :work,
+    "WorkDependenciesChanged" => :work,
+    "WorkUnblocked" => :work,
     "HandoffSent" => :handoff,
     "HandoffReplied" => :handoff,
     "HandoffSuperseded" => :handoff,

@@ -4,11 +4,12 @@ defmodule Tejente.Knowledge.Work.Application.Get do
   A work in an area the actor cannot see does not exist for them: `not_found`.
   It adds its `notes`, newest first (WK25): 10, or `limit` up to 100, with `notes_total` (removed ones
   included) and `next_cursor` while there are older ones, which `cursor` asks for.
+  It adds `waiting`, `depends_on`, `dependents` (and `waiting_on_hidden`, WK38), only of what the actor sees.
   The work of a phase adds `case` (`id`, `phase`, `branches`, `requires_approval`): what closing it asks for.
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.Support
+  alias Tejente.Knowledge.Work.Application.{Support, Waiting}
   alias Tejente.Knowledge.Work.Domain.WorkNote
 
   @notes 10
@@ -21,7 +22,14 @@ defmodule Tejente.Knowledge.Work.Application.Get do
   defp get(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
     work = Support.visible!(d, actor, cmd[:id], d.scope)
-    view = Map.merge(Support.view(d, actor, work, history: true), notes(d, work, cmd))
+    {waits, history} = Waiting.detail(d, actor, work)
+
+    view =
+      d
+      |> Support.view(actor, work, history: true)
+      |> Map.put(:history, history)
+      |> Map.merge(waits)
+      |> Map.merge(notes(d, work, cmd))
 
     case d.closing.asks(d, work) do
       nil -> view

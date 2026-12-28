@@ -699,7 +699,11 @@ defmodule Tejente.Knowledge.Test.InMemory.DependencyStore do
           do: dep.work_id
 
     free =
-      for dep <- rows, dep.owes_free, not MapSet.member?(held, dep.work_id), do: dep.work_id
+      for dep <- rows,
+          dep.owes_free,
+          state.(dep.work_id) != nil,
+          not MapSet.member?(held, dep.work_id),
+          do: dep.work_id
 
     stuck =
       for dep <- rows,

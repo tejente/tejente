@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
 
   `cmd`: `area` or `areas` (both together are the union), `states`, `assignee` (`"me"` or an actor id),
   `author`, `priority`, `text` (the words of the title and the description, ignoring case and accents),
-  `due_before`, `link` (the id of what it links to), `phase` (WK23: the works of that phase of a case, the whole name ignoring case and accents),
+  `due_before`, `waiting` (WK30: true for the ones that wait for another, false for the rest), `link` (the id of what it links to), `phase` (WK23: the works of that phase of a case, the whole name ignoring case and accents),
   `limit` (1–100, default 20) and `cursor`. An area the actor cannot see is `area_not_found`, the same answer
   as for one that does not exist.
 
@@ -19,7 +19,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.{Create, Support}
+  alias Tejente.Knowledge.Work.Application.{Create, Support, Waiting}
   alias Tejente.Knowledge.Work.Domain.Work
 
   @default 20
@@ -44,13 +44,20 @@ defmodule Tejente.Knowledge.Work.Application.Search do
     matching =
       d.work.list(d.scope, %{areas: areas, states: states!(cmd[:states])})
       |> Enum.filter(&matches?(&1, filters))
+      |> only_waiting(d, waiting!(cmd[:waiting]))
       |> Enum.sort_by(key)
 
     page = Enum.filter(matching, &(is_nil(from) or key.(&1) > from))
     {shown, more} = Enum.split(page, limit)
 
+    loaded = Waiting.load(d, Enum.map(shown, & &1.id))
+
     result = %{
-      works: Enum.map(shown, &Support.view(d, actor, &1)),
+      works:
+        Enum.map(
+          shown,
+          &Map.merge(Support.view(d, actor, &1), Waiting.fields(d, actor, &1, loaded))
+        ),
       total: length(matching),
       next_cursor: if(more != [], do: Page.encode(tag(sort), key.(List.last(shown))))
     }
@@ -58,6 +65,16 @@ defmodule Tejente.Knowledge.Work.Application.Search do
     if cmd[:with_overdue],
       do: Map.put(result, :overdue, Enum.count(matching, &overdue?(&1, Context.now(d)))),
       else: result
+  end
+
+  defp waiting!(value) when value in [nil, true, false], do: value
+  defp waiting!(_value), do: Context.fail!(:invalid_input, "waiting is true or false")
+
+  defp only_waiting(works, _d, nil), do: works
+
+  defp only_waiting(works, d, wanted) do
+    waiting = Waiting.waiting_ids(d, works)
+    Enum.filter(works, &(MapSet.member?(waiting, &1.id) == wanted))
   end
 
   defp sort!(nil), do: :created

@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.Work.Application.Close do
   alias Tejente.Knowledge.Claims.Application.Propose
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.{Notify, Support}
+  alias Tejente.Knowledge.Work.Application.{Notify, Support, Unblock}
   alias Tejente.Knowledge.Work.Domain.Work
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
@@ -36,7 +36,9 @@ defmodule Tejente.Knowledge.Work.Application.Close do
         previous -> previous
       end
 
-    told(d, actor_id, result, cmd.request_id, opts)
+    answer = told(d, actor_id, result, cmd.request_id, opts)
+    Unblock.closed(d, [result.work_id])
+    answer
   end
 
   # The handoffs of an advance go after it is saved; a repeated request sends none twice.

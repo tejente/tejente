@@ -4,7 +4,8 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
   `cmd`: `request_id`, `id` and any of `title`, `description`, `acceptance`, `priority`, `due_at` (or
   `clear_due: true`), `lease_minutes`, `assign` and `unassign` (members), `agent` (`%{id, name}`, with exactly one
-  in `assign`: a new one gets it, one already there changes to it), `add_links` and `remove_links`, `state` (`open`,
+  in `assign`: a new one gets it, one already there changes to it), `add_links` and `remove_links`,
+  `add_depends_on` and `remove_depends_on` (ids of works it waits for, while it is not closed; `Declare`), `state` (`open`,
   `in_progress` or `blocked`; closing is `close`) and `reason`.
 
   The author, an assignee and the owner of the area change a work and its state; only the author and the
@@ -18,12 +19,22 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   update of the holder renews the lease while it lasts (WK19, WK20). `offered` (the agents the assignees offer)
   lets a revoked agent stop restricting who is not assigned.
 
+  A key that asks for `in_progress` on a work that would still wait for another is refused (`work_waiting`),
+  unless it says `start_anyway`, which the history keeps (WK33). The person on the web is not refused.
+
   A holder of the role of a role work (ADR-081) who asks for `in_progress` takes it and becomes its assignee
   (WF15), while nobody has it or the lease of whoever took it lapsed.
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.{Create, Notify, Support}
+  alias Tejente.Knowledge.Work.Application.{
+    Create,
+    Declare,
+    Notify,
+    Support,
+    Unblock,
+    Waiting
+  }
   alias Tejente.Knowledge.Work.Domain.Work
 
   @states [:open, :in_progress, :blocked]
@@ -46,8 +57,16 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     to_tell = result.added ++ Map.get(result, :reassigned, [])
     handoffs = Notify.run(d, actor_id, work, to_tell, cmd.request_id, opts)
 
-    routed(d, actor_id, Map.put(result, :handoffs, handoffs), cmd.request_id, opts)
+    answer = routed(d, actor_id, Map.put(result, :handoffs, handoffs), cmd.request_id, opts)
+    :ok = unblock(d, result)
+    answer
   end
+
+  # the route of a blocked phase closes its work; new dependencies may have ended meanwhile
+  defp unblock(d, %{case: _, work_id: id}), do: Unblock.closed(d, [id])
+
+  defp unblock(d, %{changed: changed, work_id: id}),
+    do: if(:depends_on in changed, do: Unblock.works(d, [id]), else: :ok)
 
   # The handoffs of the route of a blocked phase (ADR-082), after it is saved.
   defp routed(d, actor_id, %{case: advance} = result, request_id, opts) do
@@ -85,6 +104,9 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     caller = Support.key(opts)
     available = Support.available(opts)
     add = Support.links!(d, actor, cmd[:add_links])
+    wait_for = Declare.ids!(cmd[:add_depends_on])
+    drop = List.wrap(cmd[:remove_depends_on]) |> Enum.filter(&is_binary/1)
+    locks = if wait_for == [], do: [area.id], else: [area.id, Declare.lock()]
     ctx = Context.new(d, actor)
 
     apply_change = fn tx ->
@@ -94,6 +116,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       :ok = may_change!(d, actor, work, cmd, caller, available)
       before = work
+      depends = depend(d, actor, tx, before, wait_for, drop)
       {work, changed} = Work.edit(work, changes, actor.id, now)
       {work, removed} = Work.unassign(work, List.wrap(cmd[:unassign]), actor.id, now)
       {work, added} = Work.assign(work, assign, actor.id, now, agent)
@@ -108,10 +131,12 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       take? = to_string(cmd[:state]) == "in_progress"
       ask = %{take?: take?, moved?: moved?, keys: available, offered: Support.offered(opts)}
       work = hold(work, actor.id, caller, now, ask)
+      starting = %{from: before.state, anyway?: cmd[:start_anyway] == true, key: caller}
+      work = waits!(d, actor, tx, work, moved?, starting)
 
       :ok =
         reason_kept!(reason, %{
-          flags: [moved?, relinked?, taken?, new_claim?(held, work.claim, now)],
+          flags: [moved?, relinked?, taken?, depends != [], new_claim?(held, work.claim, now)],
           lists: [changed, added, removed, reassigned]
         })
 
@@ -121,12 +146,14 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       :ok = d.work.save(tx, work)
       :ok = tell_claim(d, tx, seen.claim, work.claim)
       events(ctx, tx, work, %{added: added, removed: removed, moved?: moved?, reason: reason})
+      :ok = depends_event(ctx, tx, work, depends)
 
       result = %{
         work_id: work.id,
         changed:
           changed ++
             if(relinked?, do: [:links], else: []) ++
+            if(depends != [], do: [:depends_on], else: []) ++
             if(moved?, do: [:state], else: []) ++
             if(taken?, do: [:assignees], else: []) ++
             if(reassigned != [], do: [:agent], else: []) ++
@@ -144,7 +171,58 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     end
 
     # asked again under the lock: a repeat that waited for the first one answers as it did
-    d.uow.in_area(d.scope, area.id, &once(d, &1, key, apply_change))
+    d.uow.in_areas(d.scope, locks, &once(d, &1, key, apply_change))
+  end
+
+  defp depend(_d, _actor, _tx, _work, [], []), do: []
+
+  defp depend(d, actor, tx, work, add, remove) do
+    if not Work.open?(work),
+      do:
+        Context.fail!(
+          :invalid_transition,
+          "Work #{work.id} is #{work.state}: what a closed work waited for does not change"
+        )
+
+    Declare.run(d, actor, tx, work, add, remove)
+  end
+
+  # Starting a work that waits, asked of what this call leaves (WK33). The person on the web starts it as before.
+  defp waits!(d, actor, tx, %Work{state: :in_progress} = work, true, %{from: :open} = starting) do
+    case Waiting.pending(d, work.id, tx) do
+      [] ->
+        work
+
+      pending ->
+        if not (starting.anyway? or Work.web?(starting.key)),
+          do: Context.fail!(:work_waiting, waiting_message(d, actor, work, pending))
+
+        Work.started_anyway(work)
+    end
+  end
+
+  defp waits!(_d, _actor, _tx, work, _moved?, _starting), do: work
+
+  defp waiting_message(d, actor, work, pending) do
+    {seen, unseen} =
+      Enum.split_with(pending, fn {_dep, on} -> Waiting.seen?(d, actor, on) end)
+
+    named = Enum.map(seen, fn {_dep, on} -> Declare.named(on) end)
+    named = if unseen == [], do: named, else: named ++ ["a work you cannot see"]
+
+    "Work #{work.id} waits for #{Enum.join(named, ", ")}: it starts when that is done. " <>
+      "Send startAnyway: true only if the person asks to start it anyway."
+  end
+
+  # the ids stay in the event for who may read them: no feed gives them
+  defp depends_event(_ctx, _tx, _work, []), do: :ok
+
+  defp depends_event(ctx, tx, work, ids) do
+    Context.emit(ctx, tx, "WorkDependenciesChanged", "work:#{work.id}", work.area, %{
+      dependencies: ids
+    })
+
+    :ok
   end
 
   defp once(d, tx, key, apply_change), do: d.idempotency.get(tx, key) || apply_change.(tx)
@@ -208,7 +286,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   defp taker(%Work{assignees: assignees}), do: Enum.map_join(assignees, ", ", & &1.id)
 
   defp only_taking!(cmd) do
-    if Map.keys(Map.drop(cmd, [:request_id, :id, :state, :reason])) != [],
+    if Map.keys(Map.drop(cmd, [:request_id, :id, :state, :reason, :start_anyway])) != [],
       do: Context.fail!(:forbidden, "Take the work first: send only id and state"),
       else: :ok
   end
