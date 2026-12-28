@@ -236,6 +236,29 @@ defmodule TejenteWeb.Mcp.WhoKnowsToolsTest do
     assert body["note"] =~ "knowledge.gap.report"
   end
 
+  test "WN4 what an agent key wrote counts for its person, and the person's other keys are the caller",
+       ctx do
+    %{call: call, network: network, pedro: pedro} = ctx
+    user = TejenteWeb.Test.AuthHelpers.create_user()
+    :ok = add_member(network, user, "eva", [])
+
+    [first, second] =
+      for _ <- 1..2 do
+        Plug.Test.conn(:get, "/")
+        |> TejenteWeb.Test.AuthHelpers.with_api_key_of(user, permissions(), network)
+        |> token()
+      end
+
+    publish(call, first, "A building permit in Alicante takes three months.")
+    publish(call, second, "Building permit fees in Alicante are paid before submitting.")
+
+    assert [%{"actorId" => "eva", "reasons" => [%{"claims" => 2}]}] = ask(ctx, pedro)["people"]
+
+    body = ask(ctx, second)
+    assert body["people"] == []
+    assert %{"note" => "You wrote some of this.", "reasons" => [%{"claims" => 2}]} = body["you"]
+  end
+
   test "WN14 no e-mail anywhere, with the setting on or off", ctx do
     %{call: call, pedro: pedro, rosa: rosa, network: network} = ctx
     publish(call, pedro, "A building permit in Alicante takes three months.")
