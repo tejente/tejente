@@ -27,6 +27,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
+
   alias Tejente.Knowledge.Work.Application.{
     Create,
     Declare,
@@ -35,6 +36,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     Unblock,
     Waiting
   }
+
   alias Tejente.Knowledge.Work.Domain.Work
 
   @states [:open, :in_progress, :blocked]
@@ -104,9 +106,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     caller = Support.key(opts)
     available = Support.available(opts)
     add = Support.links!(d, actor, cmd[:add_links])
-    wait_for = Declare.ids!(cmd[:add_depends_on])
-    drop = List.wrap(cmd[:remove_depends_on]) |> Enum.filter(&is_binary/1)
-    locks = if wait_for == [], do: [area.id], else: [area.id, Declare.lock()]
+    {wait_for, drop, locks} = dependencies(area, cmd)
     ctx = Context.new(d, actor)
 
     apply_change = fn tx ->
@@ -116,7 +116,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       :ok = may_change!(d, actor, work, cmd, caller, available)
       before = work
-      depends = depend(d, actor, tx, before, wait_for, drop)
+      depends = depend(d, actor, tx, before, {wait_for, drop, now})
       {work, changed} = Work.edit(work, changes, actor.id, now)
       {work, removed} = Work.unassign(work, List.wrap(cmd[:unassign]), actor.id, now)
       {work, added} = Work.assign(work, assign, actor.id, now, agent)
@@ -131,8 +131,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       take? = to_string(cmd[:state]) == "in_progress"
       ask = %{take?: take?, moved?: moved?, keys: available, offered: Support.offered(opts)}
       work = hold(work, actor.id, caller, now, ask)
-      starting = %{from: before.state, anyway?: cmd[:start_anyway] == true, key: caller}
-      work = waits!(d, actor, tx, work, moved?, starting)
+      work = waits!(d, actor, tx, work, {before.state, moved?}, {cmd, caller})
 
       :ok =
         reason_kept!(reason, %{
@@ -152,12 +151,14 @@ defmodule Tejente.Knowledge.Work.Application.Update do
         work_id: work.id,
         changed:
           changed ++
-            if(relinked?, do: [:links], else: []) ++
-            if(depends != [], do: [:depends_on], else: []) ++
-            if(moved?, do: [:state], else: []) ++
-            if(taken?, do: [:assignees], else: []) ++
-            if(reassigned != [], do: [:agent], else: []) ++
-            if(not moved? and new_claim?(held, work.claim, now), do: [:claim], else: []),
+            named(
+              links: relinked?,
+              depends_on: depends != [],
+              state: moved?,
+              assignees: taken?,
+              agent: reassigned != [],
+              claim: not moved? and new_claim?(held, work.claim, now)
+            ),
         added: added,
         removed: removed
       }
@@ -174,9 +175,18 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     d.uow.in_areas(d.scope, locks, &once(d, &1, key, apply_change))
   end
 
-  defp depend(_d, _actor, _tx, _work, [], []), do: []
+  defp named(changes), do: for({what, true} <- changes, do: what)
 
-  defp depend(d, actor, tx, work, add, remove) do
+  # what to wait for and what to stop waiting for, and the locks that takes (WK31)
+  defp dependencies(area, cmd) do
+    add = Declare.ids!(cmd[:add_depends_on])
+    remove = cmd[:remove_depends_on] |> List.wrap() |> Enum.filter(&is_binary/1)
+    {add, remove, if(add == [], do: [area.id], else: [area.id, Declare.lock()])}
+  end
+
+  defp depend(_d, _actor, _tx, _work, {[], [], _now}), do: []
+
+  defp depend(d, actor, tx, work, {add, remove, now}) do
     if not Work.open?(work),
       do:
         Context.fail!(
@@ -184,24 +194,25 @@ defmodule Tejente.Knowledge.Work.Application.Update do
           "Work #{work.id} is #{work.state}: what a closed work waited for does not change"
         )
 
-    Declare.run(d, actor, tx, work, add, remove)
+    Declare.run(d, actor, tx, work, add, remove, now)
   end
 
   # Starting a work that waits, asked of what this call leaves (WK33). The person on the web starts it as before.
-  defp waits!(d, actor, tx, %Work{state: :in_progress} = work, true, %{from: :open} = starting) do
+  defp waits!(d, actor, tx, %Work{state: :in_progress} = work, {:open, true}, call) do
     case Waiting.pending(d, work.id, tx) do
-      [] ->
-        work
-
-      pending ->
-        if not (starting.anyway? or Work.web?(starting.key)),
-          do: Context.fail!(:work_waiting, waiting_message(d, actor, work, pending))
-
-        Work.started_anyway(work)
+      [] -> work
+      pending -> started_waiting!(d, actor, work, pending, call)
     end
   end
 
-  defp waits!(_d, _actor, _tx, work, _moved?, _starting), do: work
+  defp waits!(_d, _actor, _tx, work, _moved, _call), do: work
+
+  defp started_waiting!(d, actor, work, pending, {cmd, caller}) do
+    if not (cmd[:start_anyway] == true or Work.web?(caller)),
+      do: Context.fail!(:work_waiting, waiting_message(d, actor, work, pending))
+
+    Work.started_anyway(work)
+  end
 
   defp waiting_message(d, actor, work, pending) do
     {seen, unseen} =

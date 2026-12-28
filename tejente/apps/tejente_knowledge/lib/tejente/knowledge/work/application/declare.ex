@@ -29,12 +29,8 @@ defmodule Tejente.Knowledge.Work.Application.Declare do
   did. The same answer for a hidden and a missing work to wait for; taking off what the caller does not see, or
   what is not there, does nothing.
   """
-  def run(%Deps{} = d, actor, tx, work, add, remove) do
-    if work.id in add,
-      do: Context.fail!(:invalid_input, "A work cannot depend on itself")
-
-    # asked for every one, so that one already there answers as it would when new
-    wanted = Map.new(add, &{&1, Support.visible!(d, actor, &1, d.scope)})
+  def run(%Deps{} = d, actor, tx, work, add, remove, now) do
+    wanted = wanted!(d, actor, work, add)
     rows = d.dependencies.of_works(tx, [work.id])
     targets = Map.merge(Waiting.targets(d, rows), wanted)
     live = Dependencies.live(rows)
@@ -53,19 +49,7 @@ defmodule Tejente.Knowledge.Work.Application.Declare do
     :ok = within_limit!(d, actor, kept, targets, new)
     :ok = no_circle!(d, actor, tx, work, new)
 
-    now = Context.now(d)
-
-    added =
-      for id <- new do
-        %Dependency{
-          id: Context.next_id(d, "dependency"),
-          work_id: work.id,
-          depends_on: id,
-          added_by: actor.id,
-          added_at: now,
-          owes_free: wanted[id].state != :done
-        }
-      end
+    added = Enum.map(new, &added(d, actor, work, wanted[&1], now))
 
     # who leaves it with nothing to wait for is not told that it is free
     freed? =
@@ -74,10 +58,34 @@ defmodule Tejente.Knowledge.Work.Application.Declare do
 
     removed =
       for dep <- gone,
-          do: %{dep | removed_by: actor.id, removed_at: now, freed_by: freed? && actor.id || nil}
+          do: %{
+            dep
+            | removed_by: actor.id,
+              removed_at: now,
+              freed_by: (freed? && actor.id) || nil
+          }
 
     for dep <- removed ++ added, do: :ok = d.dependencies.save(tx, dep)
     Enum.map(removed ++ added, & &1.depends_on)
+  end
+
+  # asked for every one, so that one already there answers as it would when new
+  defp wanted!(d, actor, work, add) do
+    if work.id in add,
+      do: Context.fail!(:invalid_input, "A work cannot depend on itself")
+
+    Map.new(add, &{&1, Support.visible!(d, actor, &1, d.scope)})
+  end
+
+  defp added(d, actor, work, on, now) do
+    %Dependency{
+      id: Context.next_id(d, "dependency"),
+      work_id: work.id,
+      depends_on: on.id,
+      added_by: actor.id,
+      added_at: now,
+      owes_free: on.state != :done
+    }
   end
 
   defp waitable!(works) do
@@ -112,18 +120,18 @@ defmodule Tejente.Knowledge.Work.Application.Declare do
     known = Map.put(known, work.id, work)
     seen? = &Waiting.seen?(d, actor, known[&1])
 
-    case Dependencies.circle(work.id, new, edges, seen?) do
-      nil ->
-        :ok
+    refuse_circle!(Dependencies.circle(work.id, new, edges, seen?), seen?, known)
+  end
 
-      path ->
-        label = fn id -> if seen?.(id), do: named(known[id]) end
+  defp refuse_circle!(nil, _seen?, _known), do: :ok
 
-        Context.fail!(
-          :dependency_circle,
-          "That would close a circle: #{Dependencies.path_text(path, label)}"
-        )
-    end
+  defp refuse_circle!(path, seen?, known) do
+    label = fn id -> if seen?.(id), do: named(known[id]) end
+
+    Context.fail!(
+      :dependency_circle,
+      "That would close a circle: #{Dependencies.path_text(path, label)}"
+    )
   end
 
   @doc "A work in an error message."

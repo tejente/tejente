@@ -85,7 +85,7 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
           assert a.d.dependencies.reachable(a.d.scope, []) == []
         end
 
-        test "WK34 WK35 what is due is a work with something to tell, and no other" do
+        test "WK36 what is due is a work with something to tell, and no other" do
           a = adapters()
 
           save_works(a, [

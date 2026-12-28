@@ -41,7 +41,8 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   # the periodic process tells what is left
   defp logged(d, what, error) do
     Logger.warning(
-      "what works wait for not told #{what} of #{d.scope.network_id}: " <> Exception.message(error)
+      "what works wait for not told #{what} of #{d.scope.network_id}: " <>
+        Exception.message(error)
     )
 
     false
@@ -49,27 +50,24 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
 
   defp settle(d, id) do
     case d.dependencies.of_works(d.scope, [id]) do
-      [] ->
-        false
-
-      rows ->
-        work = d.work.get(d.scope, id)
-        targets = Waiting.targets(d, rows)
-        owing = Enum.filter(rows, & &1.owes_free)
-        open? = match?(%Work{state: :open}, work)
-
-        cond do
-          owing != [] and Dependencies.pending(rows, targets) == [] ->
-            if open?, do: free(d, work, owing), else: clear(d, work, owing)
-
-          open? ->
-            stuck(d, work, rows, targets)
-
-          true ->
-            false
-        end
+      [] -> false
+      rows -> settle(d, d.work.get(d.scope, id), rows)
     end
   end
+
+  defp settle(d, work, rows) do
+    targets = Waiting.targets(d, rows)
+    owing = Enum.filter(rows, & &1.owes_free)
+
+    cond do
+      owing != [] and Dependencies.pending(rows, targets) == [] -> release(d, work, owing)
+      match?(%Work{state: :open}, work) -> stuck(d, work, rows, targets)
+      true -> false
+    end
+  end
+
+  defp release(d, %Work{state: :open} = work, owing), do: free(d, work, owing)
+  defp release(d, work, owing), do: clear(d, work, owing)
 
   # ── free ────────────────────────────────────────────────────────────────────
 
@@ -240,7 +238,9 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
 
   defp stuck_text(work, seen, hidden?) do
     named = Enum.map(seen, &"#{Declare.named(&1)}, #{ended(&1.state)}")
-    named = if hidden?, do: named ++ ["algo que no puedes ver y que no se va a hacer"], else: named
+
+    named =
+      if hidden?, do: named ++ ["algo que no puedes ver y que no se va a hacer"], else: named
 
     "No se puede empezar: #{work.title} (#{work.id})\n\nEspera a: #{Enum.join(named, "; ")}.\n\n" <>
       "No quedará libre hasta que se quite de sus dependencias o se cambie (work update, " <>

@@ -71,6 +71,7 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
 
   defp text(work, waiting?) do
     criterion = if work.acceptance, do: "\n\nCriterio de aceptación: #{work.acceptance}", else: ""
+
     # before the criterion, which may be cut (WK34); what it waits for is not named: the reader may not see it
     waits =
       if waiting?,

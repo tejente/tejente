@@ -57,7 +57,10 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
 
     hidden? =
       Work.open?(work) and
-        Enum.any?(Dependencies.pending(own, targets), &(not seen?(d, actor, targets[&1.depends_on])))
+        Enum.any?(
+          Dependencies.pending(own, targets),
+          &(not seen?(d, actor, targets[&1.depends_on]))
+        )
 
     base = %{waiting: Dependencies.waiting?(work, own, targets)}
     if hidden?, do: Map.put(base, :waiting_on_hidden, true), else: base

@@ -84,7 +84,10 @@ defmodule Tejente.Knowledge.WorkDependsTest do
   end
 
   defp text(handoff), do: hd(handoff.messages).text
-  defp free(w, actor, id), do: Enum.filter(inbox(w, actor, id), &(text(&1) =~ "Ya puedes empezar"))
+
+  defp free(w, actor, id),
+    do: Enum.filter(inbox(w, actor, id), &(text(&1) =~ "Ya puedes empezar"))
+
   defp stuck(w, actor, id), do: Enum.filter(inbox(w, actor, id), &(text(&1) =~ "No se puede"))
 
   defp ack(w, actor, handoff, opts \\ @agent),
@@ -152,6 +155,7 @@ defmodule Tejente.Knowledge.WorkDependsTest do
       refute Map.has_key?(get!(w, id), :waiting_on_hidden)
       assert [%{waiting: true}] = Enum.filter(search!(w), &(&1.id == id))
       assert search!(w, %{waiting: true}) |> Enum.map(& &1.id) == [id]
+
       assert search!(w, %{waiting: false}) |> Enum.map(& &1.id) |> Enum.sort() ==
                Enum.sort([legal, photos])
     end
@@ -390,7 +394,7 @@ defmodule Tejente.Knowledge.WorkDependsTest do
       w = world()
       %{id: id} = publish(w)
 
-      assert {:ok, _} = update(w, id, %{state: :in_progress}, "ana", %{})
+      assert {:ok, _} = update(w, id, %{state: :in_progress}, "ana", %{decide: false})
       assert %{state: :in_progress} = get!(w, id)
     end
 
@@ -502,7 +506,9 @@ defmodule Tejente.Knowledge.WorkDependsTest do
       # the notice to the role claims it
       assert [notice] = free(w, "pedro", id)
       assert {:ok, _} = ack(w, "pedro", notice)
-      assert %{state: :in_progress, assignees: ["pedro"], claim: %{agent: "agent-a"}} = get!(w, id)
+
+      assert %{state: :in_progress, assignees: ["pedro"], claim: %{agent: "agent-a"}} =
+               get!(w, id)
     end
 
     test "WK34 acknowledging any handoff about a waiting work neither starts nor claims it" do
@@ -550,7 +556,9 @@ defmodule Tejente.Knowledge.WorkDependsTest do
   describe "free (WK35)" do
     test "WK35 waits after the first is done and is free after the second, with one handoff" do
       w = world()
-      %{id: id, legal: legal, photos: photos} = publish(w, %{agent: %{id: "k-a", name: "agent-a"}})
+
+      %{id: id, legal: legal, photos: photos} =
+        publish(w, %{agent: %{id: "k-a", name: "agent-a"}})
 
       close!(w, legal)
       assert %{waiting: true} = get!(w, id)

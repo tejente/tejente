@@ -99,7 +99,9 @@ defmodule Tejente.Knowledge.Postgres.WorkDependsTest do
     end
   end
 
-  test "WK35 closing the last while another is added tells once for each time it got free", %{d: d} do
+  test "WK35 closing the last while another is added tells once for each time it got free", %{
+    d: d
+  } do
     for _ <- 1..@rounds do
       a = work!(d, "A")
       more = work!(d, "M", %{area: "building-solutions"})
@@ -156,7 +158,8 @@ defmodule Tejente.Knowledge.Postgres.WorkDependsTest do
           fn -> update(d, b, %{add_depends_on: [a]}) end
         ])
 
-      assert [{:error, %{code: :dependency_circle}}, {:ok, _}] = Enum.sort_by(results, &elem(&1, 0))
+      assert [{:error, %{code: :dependency_circle}}, {:ok, _}] =
+               Enum.sort_by(results, &elem(&1, 0))
     end
   end
 
@@ -262,7 +265,9 @@ defmodule Tejente.Knowledge.Postgres.WorkDependsTest do
     refute data =~ ~s|"#{a}"|
 
     Repo.query!("DELETE FROM knowledge.work_dependencies")
-    assert {:ok, %{waiting: false, depends_on: [], dependents: []}} = Get.run(d, "pedro", %{id: id})
+
+    assert {:ok, %{waiting: false, depends_on: [], dependents: []}} =
+             Get.run(d, "pedro", %{id: id})
   end
 
   test "WK39 another network neither reads the dependencies nor changes them", %{d: d} do

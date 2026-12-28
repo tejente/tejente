@@ -16,7 +16,10 @@ defmodule Tejente.Knowledge.Work.Domain.Dependencies do
 
   @doc "The dependencies whose work is not done."
   def pending(rows, targets),
-    do: rows |> live() |> Enum.filter(&match?(%Work{state: s} when s != :done, targets[&1.depends_on]))
+    do:
+      rows
+      |> live()
+      |> Enum.filter(&match?(%Work{state: s} when s != :done, targets[&1.depends_on]))
 
   @doc "Whether the work waits: `open` with some dependency not done. It is never a state."
   def waiting?(%Work{state: :open}, rows, targets), do: pending(rows, targets) != []
@@ -55,18 +58,21 @@ defmodule Tejente.Knowledge.Work.Domain.Dependencies do
     case Enum.find(paths, &(hd(&1) == goal)) do
       nil ->
         {longer, visited} =
-          Enum.flat_map_reduce(paths, visited, fn [last | _] = path, visited ->
-            onward =
-              for id <- Map.get(next, last, []), allow?.(id), id not in visited, uniq: true, do: id
-
-            {Enum.map(onward, &[&1 | path]), Enum.into(onward, visited)}
-          end)
+          Enum.flat_map_reduce(paths, visited, &onward(&1, &2, next, allow?))
 
         walk(longer, next, goal, allow?, visited)
 
       path ->
         [goal | Enum.reverse(path)]
     end
+  end
+
+  # the paths one step longer than `path`, through what no other path reached
+  defp onward([last | _] = path, visited, next, allow?) do
+    ids =
+      for id <- Map.get(next, last, []), allow?.(id), id not in visited, uniq: true, do: id
+
+    {Enum.map(ids, &[&1 | path]), Enum.into(ids, visited)}
   end
 
   @doc """

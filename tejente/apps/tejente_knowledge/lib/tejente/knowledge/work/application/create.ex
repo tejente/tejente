@@ -78,7 +78,9 @@ defmodule Tejente.Knowledge.Work.Application.Create do
           at: Context.now(d)
         })
 
-      _ = if depends_on != [], do: Declare.run(d, actor, tx, work, depends_on, [])
+      _ =
+        if depends_on != [], do: Declare.run(d, actor, tx, work, depends_on, [], work.created_at)
+
       :ok = d.work.save(tx, work)
 
       Context.emit(ctx, tx, "WorkCreated", "work:#{work.id}", area.id, %{

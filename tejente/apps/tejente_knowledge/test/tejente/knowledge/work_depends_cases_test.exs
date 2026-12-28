@@ -54,8 +54,7 @@ defmodule Tejente.Knowledge.WorkDependsCasesTest do
   end
 
   defp update(w, who, id, fields),
-    do:
-      Works.Update.run(w.d, who, Map.merge(%{request_id: req(), id: id}, fields), key(who))
+    do: Works.Update.run(w.d, who, Map.merge(%{request_id: req(), id: id}, fields), key(who))
 
   defp close(w, who, id, extra \\ %{}) do
     cmd = Map.merge(%{request_id: req(), id: id, outcome: :done, reason: "Ready."}, extra)
@@ -82,7 +81,9 @@ defmodule Tejente.Knowledge.WorkDependsCasesTest do
 
     assert %{waiting: true, state: :open} = get!(w, w.work_id)
     assert case!(w).phase == before.phase
-    assert {:error, %{code: :work_waiting}} = update(w, "pedro", w.work_id, %{state: :in_progress})
+
+    assert {:error, %{code: :work_waiting}} =
+             update(w, "pedro", w.work_id, %{state: :in_progress})
 
     {:ok, _} = close(w, "luis", legal)
     assert said(w, w.work_id, "Ya puedes empezar") == ["pedro"]

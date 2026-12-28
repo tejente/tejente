@@ -41,7 +41,7 @@ defmodule Tejente.Knowledge.WorkDependsDomainTest do
     refute Dependencies.waiting?(work("w"), [dep("gone")], %{})
   end
 
-  test "WK35 a dependency ended rejected or obsolete frees nothing and is stuck" do
+  test "WK37 a dependency ended rejected or obsolete frees nothing and is stuck" do
     rows = [dep("x"), dep("y"), dep("z")]
     found = targets(%{"x" => :rejected, "y" => :obsolete, "z" => :done})
 

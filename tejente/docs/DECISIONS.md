@@ -4771,3 +4771,45 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   zips with data before them or with unlisted bytes, only say that they changed. A retired version delivered with
   no record (a suspended network keeps none) shows only names. A script with no known extension and no `#!` is
   not marked, and a renamed file appears as removed and added.
+
+## ADR-137: A work waits for others, and says only that it waits on what is hidden
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (2026-12-28), by the sprint SPRINT-144; extends ADR-079 and ADR-081; one exception to ADR-071
+- **Context:** Order between works lived in descriptions: agents started what could not be done yet, and nobody
+  was told when it could.
+
+### Decision
+
+- **Dependencies have their own table** (`knowledge.work_dependencies`), never in the stored work nor in its
+  history: an earlier release loads the work and shows no id it should not. Rows are never deleted; they are the
+  history that `get` shows and the record of what was told.
+- **Waiting is computed on reading**, never a state. An agent is refused unless the person asks (`startAnyway`);
+  the person on the web is not.
+- **One lock of the network for dependencies**, taken with that of the area only by a call that adds one; circles
+  are checked under it.
+- **Notices are decided after the change is saved**, never inside its transaction: of two closings at once, the
+  later sees both. The request id of a notice comes from the dependencies it is about, the send is checked again
+  under the lock of the area, and the process `work_dependencies` does what was cut short.
+- **The exception to ADR-071:** a reader of a work that waits for something they cannot see gets `waiting: true`
+  and `waitingOnHidden: true`, and its people get a notice that it is free or, if that will never be done, that
+  «something you cannot see» will not. Nothing else: no title, area, id, number, date or history. One notice of
+  being stuck, however many hidden works end. So that the limit of 20 tells no number, it counts only what the
+  caller sees.
+- **A dependency whose work is gone holds nothing back.**
+
+### Alternatives
+
+- Saying nothing of hidden dependencies: the work would be refused with no reason anybody could act on.
+- A `waiting` state: every closing would have to change other works, in other areas.
+- Dependencies inside the work: an earlier release could not load an unknown field.
+
+### Consequences
+
+- One migration, a new table (expand). Rolling it back drops it.
+- While an earlier release runs beside this one it starts waiting works, sends no notice of a closing it makes
+  (the process of a new node does) and drops the two new events for its trays; a network it deletes keeps its
+  rows until the purge at boot of a new node.
+- A phase that sends the case back after closing `done` frees who waited for it; one closed `obsolete` or
+  `rejected` leaves them stuck.
+- A dependency that who manages the work cannot see cannot be taken off by them; `startAnyway` still starts it.
