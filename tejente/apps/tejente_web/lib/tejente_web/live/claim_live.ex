@@ -11,7 +11,6 @@ defmodule TejenteWeb.ClaimLive do
 
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Disputes.Application.Dispute
-  alias Tejente.Knowledge.Graph.Application.Impact
   alias Tejente.Knowledge.History.Application.{History, Trace}
   alias Tejente.Knowledge.Search.Application.{ClaimUsage, GetClaim}
   alias Tejente.Knowledge.Subscriptions.Application.{ListSubscriptions, Subscribe}
@@ -166,15 +165,21 @@ defmodule TejenteWeb.ClaimLive do
     end
   end
 
-  # What archiving would do: how many claims depend on this one, to the depth of `trace`; nothing
-  # is written.
+  # What archiving would do, as `decide` simulates it (DE10): the claims it would report and their areas.
+  # Nothing is written.
   def handle_event("simulate", _params, socket) do
-    case Net.run(socket, :claim_read, &Impact.run/3, %{id: socket.assigns.claim.id}) do
-      {:ok, found} ->
-        {:noreply, assign(socket, simulation: Map.take(found, [:claims, :areas, :hidden]))}
+    cmd = %{action: :archive, ids: [socket.assigns.claim.id], dry_run: true}
+
+    case Net.write(socket, :claim_decide, &Decide.run/3, cmd) do
+      {:ok, %{results: [%{ok: true, by_area: by_area}]}} ->
+        figures = %{claims: Enum.sum_by(by_area, & &1.claims), areas: length(by_area)}
+        {:noreply, assign(socket, simulation: figures, error: nil)}
+
+      {:ok, %{results: [%{error: error}]}} ->
+        {:noreply, assign(socket, simulation: nil, error: Net.message(error), info: nil)}
 
       {:error, error} ->
-        {:noreply, assign(socket, error: Net.message(error))}
+        {:noreply, assign(socket, simulation: nil, error: Net.message(error), info: nil)}
     end
   end
 
@@ -330,7 +335,12 @@ defmodule TejenteWeb.ClaimLive do
         <button id="open-source" class="cj-btn cj-btn-quiet" phx-click="open_source">
           {gettext("Open the saved original")}
         </button>
-        <button :if={@owns} id="simulate" class="cj-btn cj-btn-quiet" phx-click="simulate">
+        <button
+          :if={@owns and !@read_only}
+          id="simulate"
+          class="cj-btn cj-btn-quiet"
+          phx-click="simulate"
+        >
           {gettext("See what would happen if it is archived")}
         </button>
         <button :if={@owns and !@read_only} id="renew" class="cj-btn cj-btn-quiet" phx-click="renew">
@@ -343,7 +353,7 @@ defmodule TejenteWeb.ClaimLive do
           {gettext("If you archive it, %{claims} claims would become suspect in %{areas} areas",
             claims: @simulation.claims,
             areas: @simulation.areas
-          )}<span :if={@simulation.hidden > 0}> {gettext("(and %{hidden} more that you cannot see)", hidden: @simulation.hidden)}</span>. {gettext(
+          )}. {gettext("There may be other claims affected that you cannot see.")} {gettext(
             "This is only a simulation: nothing has been changed."
           )}
         </span>

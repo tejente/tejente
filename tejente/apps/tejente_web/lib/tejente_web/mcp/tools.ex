@@ -558,7 +558,16 @@ defmodule TejenteWeb.Mcp.Tools do
     )
   end
 
-  # `dropLinks` removes the suggested links the reviewer does not want, then approves (IN16).
+  # `dropLinks` removes the suggested links the reviewer does not want, then approves (IN16). Dropping them
+  # writes, so a simulation takes none (DE20).
+  defp decide_for(_d, _actor, %{dry_run: true, drop_links: [_ | _]}) do
+    {:error,
+     DomainError.new(
+       :invalid_input,
+       "dryRun does not take dropLinks: it would drop the links for good. Decide with them, or simulate without"
+     )}
+  end
+
   defp decide_for(d, actor, cmd) do
     {drops, cmd} = Map.pop(cmd, :drop_links, [])
 

@@ -1698,11 +1698,6 @@ msgstr ""
 msgid "%{who}: “%{reasons}”"
 msgstr ""
 
-#: lib/tejente_web/live/claim_live.ex
-#, elixir-autogen, elixir-format
-msgid "(and %{hidden} more that you cannot see)"
-msgstr ""
-
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "+ New work"
@@ -12880,4 +12875,9 @@ msgstr "Write the note first."
 #: lib/tejente_web/live/documents_live.ex
 #, elixir-autogen, elixir-format
 msgid "Search by title, file, description or tag"
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "There may be other claims affected that you cannot see."
 msgstr ""

@@ -2,10 +2,15 @@ defmodule TejenteWeb.ClaimLiveTest do
   # WB8: the page of one claim (mock-ups Ficha and FichaMovil).
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias TejenteWeb.Test.WebHelpers
+  alias TejenteWeb.Test.{AuthHelpers, McpHelpers, WebHelpers}
 
   @wool "Ventilated facade insulation uses 8 cm mineral wool in zone B."
   @norm "CTE DB-HE: maximum transmittance in zone B is 0.41."
+
+  defp event_count(network) do
+    d = WebHelpers.deps(network)
+    d.scope |> d.events.read(%{}) |> Enum.count()
+  end
 
   # ana is a member without roles; "partner" members own every area
   setup %{conn: conn} do
@@ -116,19 +121,107 @@ defmodule TejenteWeb.ClaimLiveTest do
 
   test "WB13 the owner can preview what archiving would do, and nothing changes", %{
     conn: conn,
-    norm: norm
+    norm: norm,
+    wool: wool
   } do
     {:ok, view, _} = live(conn, "/n/estudio/claims/#{norm}")
     refute has_element?(view, "#simulate")
 
     owner = WebHelpers.owner_conn("estudio", "marta")
     {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+    events = event_count("estudio")
     view |> element("#simulate") |> render_click()
     assert has_element?(view, "#simulation", "1 fichas quedarían sospechosas en 1 áreas")
 
-    # the claim is still active
+    assert has_element?(
+             view,
+             "#simulation",
+             "Puede haber otras fichas afectadas que no puedes ver."
+           )
+
+    # both claims are still active, and nothing was emitted
+    for id <- [norm, wool] do
+      assert WebHelpers.deps("estudio").claims.get(WebHelpers.deps("estudio").scope, id).state ==
+               :active
+    end
+
+    assert event_count("estudio") == events
     assert render(view) =~ "activa"
     refute render(view) =~ "archivada"
+  end
+
+  test "WB13 the preview says nothing of what the owner cannot see, in en and es", %{conn: conn} do
+    areas = [
+      %{"id" => "projects", "owner" => "role:partner", "policy" => %{"level" => "open"}},
+      %{
+        "id" => "vault",
+        "owner" => "role:director",
+        "policy" => %{"level" => "open", "defaultVisibility" => "role:director"}
+      }
+    ]
+
+    network = McpHelpers.create_network("reserva", areas)
+    marta = AuthHelpers.create_user()
+    McpHelpers.add_member(network, marta, "marta", ["role:partner"])
+    dora = AuthHelpers.create_user()
+    McpHelpers.add_member(network, dora, "dora", ["role:director"])
+
+    %{claim_id: base} = WebHelpers.propose(network, "marta", "projects", @norm)
+    %{claim_id: seen} = WebHelpers.propose(network, "marta", "projects", @wool)
+
+    %{claim_id: hidden} =
+      WebHelpers.propose(network, "dora", "vault", "The vault follows the zone B limit.")
+
+    for {from, actor} <- [{seen, "marta"}, {hidden, "dora"}] do
+      {:ok, _} =
+        Tejente.Knowledge.Graph.Application.Link.run(WebHelpers.deps(network), actor, %{
+          request_id: "link-" <> from,
+          from: from,
+          to: base,
+          type: :depends_on
+        })
+    end
+
+    owner = Phoenix.ConnTest.init_test_session(conn, %{"user_token" => marta.token})
+
+    for {locale, figures, notice} <- [
+          {"en", "1 claims would become suspect in 1 areas",
+           "There may be other claims affected that you cannot see."},
+          {"es", "1 fichas quedarían sospechosas en 1 áreas",
+           "Puede haber otras fichas afectadas que no puedes ver."}
+        ] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/#{network}/claims/#{base}")
+      view |> element("#simulate") |> render_click()
+
+      assert has_element?(view, "#simulation", figures)
+      assert has_element?(view, "#simulation", notice)
+      text = view |> element("#simulation") |> render()
+      refute text =~ "more that you cannot see"
+      refute text =~ "que no ves"
+      refute text =~ "vault"
+    end
+  end
+
+  test "WB13 a suspended network offers no preview, as it offers no decision", %{norm: norm} do
+    {:ok, _} =
+      Tejente.Networks.Networks.Application.SuspendNetwork.run(%{
+        actor: Tejente.Shared.Actor.system(),
+        id: "estudio"
+      })
+
+    owner = WebHelpers.owner_conn("estudio", "marta")
+    {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+    refute has_element?(view, "#simulate")
+  end
+
+  test "WB13 a claim that cannot be archived says why instead of giving figures", %{norm: norm} do
+    owner = WebHelpers.owner_conn("estudio", "marta")
+    {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+    view |> form("#archive-form", archive: %{reason: "Old."}) |> render_submit()
+
+    view |> element("#simulate") |> render_click()
+    refute has_element?(view, "#simulation")
   end
 
   test "WB8 the page refreshes when somebody else changes the claim", %{conn: conn, wool: wool} do

@@ -1698,11 +1698,6 @@ msgstr "%{type} · responde %{owner} · por %{author}"
 msgid "%{who}: “%{reasons}”"
 msgstr "%{who}: «%{reasons}»"
 
-#: lib/tejente_web/live/claim_live.ex
-#, elixir-autogen, elixir-format
-msgid "(and %{hidden} more that you cannot see)"
-msgstr "(y %{hidden} más que no puedes ver)"
-
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "+ New work"
@@ -12881,3 +12876,8 @@ msgstr "Escribe la nota."
 #, elixir-autogen, elixir-format
 msgid "Search by title, file, description or tag"
 msgstr "Busca por título, archivo, descripción o etiqueta"
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "There may be other claims affected that you cannot see."
+msgstr "Puede haber otras fichas afectadas que no puedes ver."

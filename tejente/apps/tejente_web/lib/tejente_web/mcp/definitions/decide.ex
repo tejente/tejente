@@ -42,6 +42,12 @@ defmodule TejenteWeb.Mcp.Definitions.Decide do
           |> Map.put(
             :description,
             "With action approve and a single id: the claims whose suggested link to this proposal you do not want; they are dropped, then the proposal is approved."
+          ),
+        dryRun:
+          bool()
+          |> Map.put(
+            :description,
+            "Simulate the decision on claims, disputes or gaps: it says what it would do and changes nothing. Not with dropLinks."
           )
       },
       ["requestId", "ids", "action"]
@@ -49,7 +55,7 @@ defmodule TejenteWeb.Mcp.Definitions.Decide do
   end
 
   def description do
-    "As an owner (or with a delegation): approve, reject, renew, archive or merge claims, resolve disputes (approve = the claim stands, archive = the dispute is right) and close gaps, and approve or reject (with a reason) a skill version, whose id is skillv_… (see explore to_review, skillVersions; download it for review with the skill tool first), a pointer (pointer_…), a workflow version (wfv_…, one by one; read it with the workflow tool, get), an access request (areq_…, one by one: approve, with validUntil for temporary access, or reject with a reason; see explore to_review, access) or a change of the instructions of one (ptrr_…; see explore to_review, pointers and pointerRevisions; read it with the pointer tool, get). ids is a list of ids, e.g. [\"claim_…\"]: to decide one, a list of one. Approving several at once only takes new claims nothing depends on: approve a change, a move, a dispute, a skill version, a pointer, a workflow version, an access request or a change of a pointer's instructions one by one, or the whole batch is refused. Approving a skill version sends a handoff from the network (not from you, and it does not use your handoff limit) to each agent on an older one; any that fail (for example a person who no longer sees the area) are listed in effects and are not retried by themselves: the approval stands and the sending can be run again safely. See explore to_review, where each proposal lists its suggested links; to approve a proposal without some of them pass dropLinks (the ids they point to) with a single id: the links are dropped first and stay dropped if the approval is then refused. Ask the person before deciding in their name."
+    "As an owner (or with a delegation): approve, reject, renew, archive or merge claims, resolve disputes (approve = the claim stands, archive = the dispute is right) and close gaps, and approve or reject (with a reason) a skill version, whose id is skillv_… (see explore to_review, skillVersions; download it for review with the skill tool first), a pointer (pointer_…), a workflow version (wfv_…, one by one; read it with the workflow tool, get), an access request (areq_…, one by one: approve, with validUntil for temporary access, or reject with a reason; see explore to_review, access) or a change of the instructions of one (ptrr_…; see explore to_review, pointers and pointerRevisions; read it with the pointer tool, get). ids is a list of ids, e.g. [\"claim_…\"]: to decide one, a list of one. Approving several at once only takes new claims nothing depends on: approve a change, a move, a dispute, a skill version, a pointer, a workflow version, an access request or a change of a pointer's instructions one by one, or the whole batch is refused. Approving a skill version sends a handoff from the network (not from you, and it does not use your handoff limit) to each agent on an older one; any that fail (for example a person who no longer sees the area) are listed in effects and are not retried by themselves: the approval stands and the sending can be run again safely. See explore to_review, where each proposal lists its suggested links; to approve a proposal without some of them pass dropLinks (the ids they point to) with a single id: the links are dropped first and stay dropped if the approval is then refused. Ask the person before deciding in their name. With dryRun: true, on claims, disputes and gaps only, nothing is decided: the answer says what deciding would do (dryRun: true), so you can tell your person first and ask; needsReason means that deciding will need a reason. Several ids are simulated each one alone on the present state, not one after another. effects names only what you can see; byArea counts the claims reached in each area, and notice reminds that there may be others."
   end
 
   def help do
@@ -70,6 +76,7 @@ defmodule TejenteWeb.Mcp.Definitions.Decide do
       ],
       rules: [
         "ids is always a list, also for one.",
+        "dryRun true simulates a decision on claims, disputes or gaps: same checks and permissions, nothing written, and the same requestId decides afterwards. Each id is simulated alone on the present state. Without the reason of a reject or an archive it still runs and says needsReason. Other targets answer invalid_input, and so does dryRun with dropLinks.",
         "A workflow version (wfv_<id>) is approved or rejected one by one: read it with workflow get first.",
         "An access request (areq_<id>) is approved or rejected alone, never in a batch: approve takes validUntil (without it the end asked rules, and with none the access has no end), reject needs a reason. You cannot decide your own.",
         "Ask the person before deciding in their name.",
@@ -82,7 +89,7 @@ defmodule TejenteWeb.Mcp.Definitions.Decide do
   end
 
   defp decide(action, does, optional) do
-    act(action, does, ~w(requestId ids action), ["except" | optional], %{
+    act(action, does, ~w(requestId ids action), ["except", "dryRun" | optional], %{
       "requestId" => rid(),
       "ids" => [claim()],
       "action" => action
