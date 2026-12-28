@@ -100,7 +100,8 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
           :at => DateTime.t(),
           :now => %{area: String.t(), visibility: String.t(), state: atom(), type: atom()},
           :before =>
-            %{area: String.t(), visibility: String.t(), state: atom(), same_text?: boolean()} | nil,
+            %{area: String.t(), visibility: String.t(), state: atom(), same_text?: boolean()}
+            | nil,
           optional(:first) => %{
             state: atom(),
             version: pos_integer(),

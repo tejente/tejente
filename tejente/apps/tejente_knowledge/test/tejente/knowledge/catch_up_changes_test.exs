@@ -14,7 +14,9 @@ defmodule Tejente.Knowledge.CatchUpChangesTest do
     assert Changes.kinds(nil, at(:suspect)) == [:in_doubt, :new]
     assert Changes.kinds(at(:proposed), at(:active)) == [:new]
     # a proposal that waits or was rejected is not a change, nor what was created and archived
-    for state <- [:proposed, :rejected, :archived], do: assert(Changes.kinds(nil, at(state)) == [])
+    for state <- [:proposed, :rejected, :archived],
+        do: assert(Changes.kinds(nil, at(state)) == [])
+
     assert Changes.kinds(at(:proposed), at(:rejected)) == []
   end
 

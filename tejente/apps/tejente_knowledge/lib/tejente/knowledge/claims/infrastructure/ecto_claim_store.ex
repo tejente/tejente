@@ -268,7 +268,16 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
     |> Enum.map(&change/1)
   end
 
-  defp change([id, area, visibility, at, state, type, was_visibility, was_area | before_and_first]) do
+  defp change([
+         id,
+         area,
+         visibility,
+         at,
+         state,
+         type,
+         was_visibility,
+         was_area | before_and_first
+       ]) do
     [b_state, b_visibility, b_area, same?, first_state, version, valid_from] = before_and_first
 
     row = %{
