@@ -79,7 +79,8 @@ defmodule Tejente.Knowledge.Work.Application.Create do
         })
 
       _ =
-        if depends_on != [], do: Declare.run(d, actor, tx, work, depends_on, [], %{at: work.created_at, reason: nil})
+        if depends_on != [],
+          do: Declare.run(d, actor, tx, work, depends_on, [], %{at: work.created_at, reason: nil})
 
       :ok = d.work.save(tx, work)
 

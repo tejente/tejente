@@ -658,7 +658,9 @@ defmodule Tejente.Knowledge.Test.InMemory.DependencyStore do
   @impl true
   def waiters(r, target_ids, limit) do
     works = Env.db(r).work
-    standing? = &match?(%{state: s} when s in [:open, :in_progress, :blocked], OMap.get(works, &1))
+
+    standing? =
+      &match?(%{state: s} when s in [:open, :in_progress, :blocked], OMap.get(works, &1))
 
     for(
       dep <- all(r),

@@ -37,6 +37,8 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
   def waiting?(_d, _work, _reader), do: false
 
   @doc "Which of the `works` wait, as a set of ids, in two reads."
+  def waiting_ids(_d, []), do: MapSet.new()
+
   def waiting_ids(%Deps{} = d, works) do
     open = Enum.filter(works, &(&1.state == :open))
     {rows, targets} = load(d, Enum.map(open, & &1.id))

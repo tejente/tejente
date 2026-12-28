@@ -72,7 +72,11 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
             dependency("w4", "w8")
           ])
 
-          assert a.d.dependencies.dependents(a.d.scope, "w9") |> Enum.map(& &1.work_id) == ["w0", "w1"]
+          assert a.d.dependencies.dependents(a.d.scope, "w9") |> Enum.map(& &1.work_id) == [
+                   "w0",
+                   "w1"
+                 ]
+
           assert a.d.dependencies.waiters(a.d.scope, ["w9"], 10) == ["w1", "w3"]
           assert a.d.dependencies.waiters(a.d.scope, ["w9", "w8"], 10) == ["w1", "w3", "w4"]
           assert a.d.dependencies.waiters(a.d.scope, ["w9"], 1) == ["w1"]
@@ -139,7 +143,9 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
             dependency("gone-dep", "nowhere", owes_free: true)
           ])
 
-          assert a.d.dependencies.due(a.d.scope, 10) == ~w(free gone-dep off-told started stuck stuck-old)
+          assert a.d.dependencies.due(a.d.scope, 10) ==
+                   ~w(free gone-dep off-told started stuck stuck-old)
+
           assert a.d.dependencies.due(a.d.scope, 2) == ~w(free gone-dep)
         end
 

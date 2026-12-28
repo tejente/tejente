@@ -70,7 +70,8 @@ defmodule Tejente.Knowledge.Handoffs.Application.Acknowledge do
         # about a work that waits, taking it only says "I know" (WK34)
         if waiting?(d, tx, work),
           do: waiting_seen(d, actor, work),
-          else: take(d, ctx, tx, work, %{actor: actor, handoff: handoff, key: key, offered: offered})
+          else:
+            take(d, ctx, tx, work, %{actor: actor, handoff: handoff, key: key, offered: offered})
     end
   end
 
