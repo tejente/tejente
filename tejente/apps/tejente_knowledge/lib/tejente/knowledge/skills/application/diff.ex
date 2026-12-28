@@ -16,6 +16,11 @@ defmodule Tejente.Knowledge.Skills.Application.Diff do
   alias Tejente.Knowledge.Skills.Application.{PackageReader, Support}
   alias Tejente.Knowledge.Skills.Domain.{PackageDiff, Skill, SkillInstall, SkillVersion}
 
+  # code points of the notes and of the reason of a version in the answer
+  @max_text 2000
+  @max_number 256
+  @max_path 2048
+
   @why "Lines, sizes and sha256 of a retired version are shown only to who received it with install " <>
          "or setup, who published it and who governs the skill: names and kinds of change only"
 
@@ -40,10 +45,10 @@ defmodule Tejente.Knowledge.Skills.Application.Diff do
     install = d.skills.get_install(d.scope, skill.id, actor.id, agent.id)
     profile = Support.profile!(d, d.scope, skill, actor, agent, cmd[:agent])
     channel = channel!(cmd[:channel], install)
-    path = text!(cmd[:path], "path")
+    path = text!(cmd[:path], "path", @max_path)
 
-    from = from!(skill, readable, text!(cmd[:from], "from"), install)
-    to = to!(skill, readable, text!(cmd[:to], "to"), versions, channel, profile)
+    from = from!(skill, readable, text!(cmd[:from], "from", @max_number), install)
+    to = to!(skill, readable, text!(cmd[:to], "to", @max_number), versions, channel, profile)
 
     answer = answer(skill, from, to)
 
@@ -59,9 +64,11 @@ defmodule Tejente.Knowledge.Skills.Application.Diff do
     end
   end
 
-  defp text!(nil, _field), do: nil
-  defp text!(value, _field) when is_binary(value), do: value
-  defp text!(_value, field), do: Context.fail!(:invalid_input, "#{field} is a text")
+  defp text!(nil, _field, _max), do: nil
+  defp text!(value, _field, max) when is_binary(value) and byte_size(value) <= max, do: value
+
+  defp text!(_value, field, max),
+    do: Context.fail!(:invalid_input, "#{field} is a text of at most #{max} bytes")
 
   defp channel!(nil, %SkillInstall{channel: channel}), do: channel
   defp channel!(given, _install), do: Support.channel!(given)
@@ -129,6 +136,18 @@ defmodule Tejente.Knowledge.Skills.Application.Diff do
       version
       |> Support.version_view()
       |> Map.take([:version, :state, :notes, :channel, :reason, :sha256])
+      |> Map.new(fn
+        {key, text} when key in [:notes, :reason] -> {key, bounded(text)}
+        other -> other
+      end)
+
+  # stored texts are bounded in graphemes, which have no bound themselves
+  defp bounded(text) do
+    case text |> String.codepoints() |> Enum.split(@max_text) do
+      {_all, []} -> text
+      {head, _rest} -> Enum.join(head) <> "…"
+    end
+  end
 
   defp unchanged(answer, note),
     do: Map.merge(answer, %{changed: false, files: [], note: note})
@@ -181,10 +200,7 @@ defmodule Tejente.Knowledge.Skills.Application.Diff do
         )
 
       {:error, :unknown_path} ->
-        Context.fail!(
-          :not_found,
-          "No file at path #{inspect(opts[:path])} changes between these versions"
-        )
+        Context.fail!(:not_found, "No file at that path changes between these versions")
     end
   end
 

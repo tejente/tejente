@@ -616,6 +616,35 @@ defmodule Tejente.Knowledge.SkillsDiffTest do
       assert {:error, %{code: :not_found}} = diff(w, "luis", Map.put(@both, :path, "a"))
     end
 
+    test "SK41 notes, reasons and arguments are bounded too" do
+      w = world()
+      release!(w, "1.0.0", zip([{"SKILL.md", "a"}]))
+      long = "a" <> String.duplicate("\u0301", 100_000)
+      r = publish!(w, "1.1.0", zip([{"SKILL.md", "b"}]), %{notes: long})
+      decide(w, r.version_id, :approve)
+
+      assert %{to: %{notes: notes}} = diff!(w, "luis", @both)
+      assert length(String.to_charlist(notes)) <= 2001
+
+      for fields <- [%{from: long}, %{to: long, from: "1.0.0"}, Map.put(@both, :path, long)] do
+        assert {:error, %{message: message}} = diff(w, "luis", fields)
+        assert byte_size(message) < 500
+      end
+    end
+
+    test "SK33 a zip of Finder against a plain one changes only its forks" do
+      w = world()
+      release!(w, "1.0.0", zip([{"SKILL.md", "# Skill\nstep one\n"}], "skill-0.9.0"))
+      release!(w, "1.1.0", Tejente.Knowledge.Test.ToolZips.bytes(:ditto))
+
+      assert diff!(w, "luis", @both).files |> Enum.map(&{&1.path, &1.change}) == [
+               {"__MACOSX/._SKILL.md", :added},
+               {"__MACOSX/._scripts", :added},
+               {"__MACOSX/scripts/._envío.sh", :added},
+               {"scripts/envío.sh", :added}
+             ]
+    end
+
     test "SK37 a script with a known extension, one with only #! and an invisible character" do
       w = world()
       release!(w, "1.0.0", zip([{"SKILL.md", "a"}]))

@@ -39,7 +39,7 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
     files =
       if opts[:restricted],
         do: Enum.map(selected, fn {path, change, _, _} -> %{path: path, change: change} end),
-        else: listed(selected)
+        else: listed(selected, opts[:path] != nil)
 
     %{files: files, marks: marks(changes, Keyword.get(opts, :marks, :content))}
   end
@@ -62,7 +62,8 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
   defp select(changes, nil), do: changes
   defp select(changes, path), do: Enum.filter(changes, &(elem(&1, 0) == path))
 
-  defp listed(changes) do
+  # `one?`: the call asked for this file alone, so there is nothing to ask again
+  defp listed(changes, one?) do
     {files, _left} =
       Enum.map_reduce(changes, {@budget, @max_answer}, fn {path, change, old, new}, left ->
         entry =
@@ -74,11 +75,30 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
             symlink: if((old && old.link) || (new && new.link), do: true)
           })
 
-        content(entry, old, new, left)
+        {entry, left} = content(entry, old, new, left)
+        {explain(entry, one?), left}
       end)
 
     files
   end
+
+  defp explain(%{cut: why} = entry, one?), do: %{entry | cut: why(why, one?)}
+  defp explain(entry, _one?), do: entry
+
+  defp why(:spent, false),
+    do: "Lines not compared: too many differences in this answer; ask for it with path"
+
+  defp why(:spent, true),
+    do: "Lines not compared: this file alone takes more work than one answer does"
+
+  defp why(:full, false),
+    do:
+      "Lines cut: the answer reached its limit of #{@max_answer} characters; ask for it with path"
+
+  defp why(:full, true),
+    do: "Lines cut: this file alone passes the limit of #{@max_answer} characters"
+
+  defp why(why, _one?), do: why
 
   defp compact(map), do: Map.reject(map, fn {_k, v} -> is_nil(v) end)
 
@@ -113,21 +133,19 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
   defp sum(data), do: TargetKind.fingerprint(data)
   defp cut(entry, why), do: Map.put(entry, :cut, why)
 
-  @spent "Lines not compared: too many differences in this answer; ask for it with path"
-
   defp lines(entry, _a, _b, budget, room) when budget < 0,
-    do: {cut(entry, @spent), {budget, room}}
+    do: {cut(entry, :spent), {budget, room}}
 
   defp lines(entry, a, b, budget, room) do
     {a_lines, b_lines} = {split(a), split(b)}
 
     case LineDiff.diff(a_lines, b_lines, budget - length(a_lines) - length(b_lines)) do
       {:ok, ops, left} ->
-        crlf? = String.contains?(a, "\r\n") and String.contains?(b, "\r\n")
+        crlf? = only_crlf?(a) and only_crlf?(b)
         shown(entry, ops, a_lines, b_lines, crlf?, {left, room})
 
       {:too_many, left} when left < 0 ->
-        {cut(entry, @spent), {left, room}}
+        {cut(entry, :spent), {left, room}}
 
       {:too_many, left} ->
         {cut(entry, "Lines not shown: the two texts differ in too many lines"), {left, room}}
@@ -138,6 +156,10 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
   defp too_many_lines?(<<?\n, rest::binary>>, count), do: too_many_lines?(rest, count + 1)
   defp too_many_lines?(<<_, rest::binary>>, count), do: too_many_lines?(rest, count)
   defp too_many_lines?(<<>>, _count), do: false
+
+  # whether every line end is CRLF, the only case where the CR says nothing
+  defp only_crlf?(text),
+    do: length(:binary.matches(text, "\n")) == length(:binary.matches(text, "\r\n"))
 
   # lines keep their end, so that a change of it is a change
   defp split(text) do
@@ -161,10 +183,7 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
     entry =
       cond do
         :full in flags ->
-          cut(
-            entry,
-            "Lines cut: the answer reached its limit of #{@max_answer} characters; ask for it with path"
-          )
+          cut(entry, :full)
 
         :long in flags ->
           cut(entry, "Some lines are long and were cut at #{@max_line} characters")
@@ -180,7 +199,8 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
   defp take(hunks, crlf?, room) do
     Enum.reduce_while(hunks, {[], room, MapSet.new()}, fn line, {out, room, flags} ->
       {text, long?} = render(line, crlf?)
-      cost = String.length(text) + 1
+      # code points, not graphemes: a grapheme has no bound
+      cost = points(text) + 1
       flags = if long?, do: MapSet.put(flags, :long), else: flags
 
       if cost > room,
@@ -188,6 +208,8 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
         else: {:cont, {[text | out], room - cost, flags}}
     end)
   end
+
+  defp points(text), do: length(String.to_charlist(text))
 
   defp render({:header, text}, _crlf?), do: {text, false}
 

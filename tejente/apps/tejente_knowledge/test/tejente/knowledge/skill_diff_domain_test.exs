@@ -195,6 +195,30 @@ defmodule Tejente.Knowledge.SkillDiffDomainTest do
     assert Enum.all?(result.files, &(&1.cut =~ "too many lines"))
   end
 
+  test "SK41 the limit counts code points: combining marks do not pass it" do
+    line = "a" <> String.duplicate("\u0301", 499) <> "\n"
+    result = compare!([], [file("f", String.duplicate(line, 1900))])
+
+    assert [%{cut: cut, lines: lines}] = result.files
+    assert cut =~ "limit"
+    assert length(String.to_charlist(lines)) <= 60_000
+  end
+
+  test "SK36 a line that goes from CRLF to LF among mixed endings is seen" do
+    assert one("x\r\ny\n", "x\ny\n").lines == "@@ -1,2 +1,2 @@\n-x<U+000D>\n+x\n y"
+  end
+
+  test "SK41 with path, a cut does not ask for path" do
+    big = Enum.map_join(1..2000, &"#{&1} #{String.duplicate("z", 60)}\n")
+    many = Enum.map_join(1..1900, &"a#{&1}\n")
+    other = Enum.map_join(1..1900, &"b#{&1}\n")
+
+    for {before, after_} <- [{[], [file("f", big)]}, {[file("f", many)], [file("f", other)]}] do
+      assert %{files: [%{cut: cut}]} = compare!(before, after_, path: "f")
+      refute cut =~ "with path"
+    end
+  end
+
   test "SK41 past the limit of the answer the list is whole, each cut file says so and path gives it" do
     big = fn tag -> Enum.map_join(1..600, &"#{tag} #{&1} #{String.duplicate("z", 60)}\n") end
     after_ = [file("a", big.("a")), file("b", big.("b")), file("c", big.("c"))]
