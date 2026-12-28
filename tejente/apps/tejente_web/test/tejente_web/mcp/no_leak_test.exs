@@ -141,6 +141,51 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert length(hung.("boss")) == 12
   end
 
+  test "DE19 NL1 who decides without seeing gets the same answer with and without what is hidden", %{
+    port: port
+  } do
+    delegations = [%{"to" => "asker", "actions" => ["approve", "renew", "archive"]}]
+
+    world = fn content ->
+      World.build(port,
+        areas: @all,
+        visibility: @hidden,
+        delegations: delegations,
+        content: content,
+        links: [{:fin, :pub}, {:res, :pub}]
+      )
+    end
+
+    with_hidden = world.(%{pub: :full, fin: :full, res: :claim})
+    without = world.(%{pub: :full})
+
+    answers = fn w ->
+      for {action, dry_run} <- [{"renew", true}, {"archive", true}, {"archive", false}] do
+        args = %{
+          "requestId" => unique("n"),
+          "ids" => [w.ids["pub_claim"]],
+          "action" => action,
+          "dryRun" => dry_run
+        }
+
+        args = if action == "archive", do: Map.put(args, "reason", "Obsolete."), else: args
+        body = World.ok(World.as(w, "asker", "decide", args))
+        assert [%{"ok" => true, "notice" => _, "byArea" => by_area} = item] = body["results"]
+        {action, dry_run, by_area, tl(item["effects"])}
+      end
+    end
+
+    # nothing but the hidden claims depends on it: with them or without, the same
+    assert answers.(with_hidden) == answers.(without)
+
+    # and they were reached: the owner, who sees them, finds them suspect
+    for zone <- ~w(fin res) do
+      get = %{"id" => with_hidden.ids["#{zone}_claim"]}
+      %{"causes" => causes} = World.ok(World.as(with_hidden, "boss", "get_claim", get))
+      assert Enum.any?(causes, &(&1["origin"] == "archive"))
+    end
+  end
+
   test "NL1 with and without a claim in an invisible area the answers are identical", %{
     port: port
   } do

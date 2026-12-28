@@ -63,11 +63,14 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   * `asked`: zones the owner asks about, twice, whether or not they hold anything. Two worlds that are
     compared take the same ones: the log of what was asked is the same, only what exists differs;
   * `links`: `[{from, to}]` zones whose claims are linked (`from` depends on `to`), when both exist.
+  * `delegations`: `[%{"to" => actor, "actions" => [action]}]` of `publica`: who may decide there without
+    reading the rest.
   """
   def build(port, opts) do
     areas = Keyword.fetch!(opts, :areas)
     content = Keyword.get(opts, :content, %{})
-    network = create_network(unique("noleak"), Enum.map(areas, &area/1))
+    delegations = Keyword.get(opts, :delegations, [])
+    network = create_network(unique("noleak"), Enum.map(areas, &delegated(area(&1), delegations)))
     seed_roles(network, ["role:director"])
     boss = member_permissions(true) ++ @networks
     asker = member_permissions() ++ @networks
@@ -170,6 +173,11 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       :ok = d.fragments.link(tx, claim, fragment.id, text)
     end)
   end
+
+  defp delegated(%{"id" => "publica"} = spec, [_ | _] = delegations),
+    do: put_in(spec, ["policy", "delegations"], delegations)
+
+  defp delegated(spec, _delegations), do: spec
 
   defp area("publica"), do: spec("publica", "public")
   defp area("comercial"), do: spec("comercial", "internal", "Clients and offers.")
@@ -799,6 +807,19 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         {"move_claim into #{area}", "move_claim",
          w.(%{"id" => r["pub_claim"], "area" => area, "reason" => "Wrong area."})},
         {"decide claim #{area}", "decide", w.(%{"ids" => [id.("claim")], "action" => "renew"})},
+        {"decide dryRun claim #{area}", "decide",
+         w.(%{"ids" => [id.("claim")], "action" => "archive", "dryRun" => true})},
+        {"decide dryRun gap #{area}", "decide",
+         w.(%{
+           "ids" => [id.("gap")],
+           "action" => "close_gap",
+           "closeReason" => "not_applicable",
+           "dryRun" => true
+         })},
+        {"decide dryRun dispute #{area}", "decide",
+         w.(%{"ids" => [id.("dispute")], "action" => "approve", "dryRun" => true})},
+        {"decide dryRun skill #{area}", "decide",
+         w.(%{"ids" => [id.("skillv")], "action" => "approve", "dryRun" => true})},
         {"decide gap #{area}", "decide",
          w.(%{"ids" => [id.("gap")], "action" => "close_gap", "closeReason" => "live_data"})},
         {"decide pointer #{area}", "decide",
