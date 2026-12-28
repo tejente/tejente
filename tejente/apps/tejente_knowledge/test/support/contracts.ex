@@ -19,6 +19,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.StorageLedgerContract
       use Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract
       use Tejente.Knowledge.Test.Contracts.OtherStoresContract
+      use Tejente.Knowledge.Test.Contracts.UndoStoresContract
       use Tejente.Knowledge.Test.Contracts.QuestionGraphVectorContract
       use Tejente.Knowledge.Test.Contracts.LexicalIndexContract
       use Tejente.Knowledge.Test.Contracts.ScenariosContract

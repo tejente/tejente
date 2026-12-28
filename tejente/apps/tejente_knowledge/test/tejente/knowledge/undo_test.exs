@@ -5,11 +5,11 @@ defmodule Tejente.Knowledge.UndoTest do
   import Tejente.Knowledge.Test.Fixture
 
   alias Tejente.Knowledge.Claims.Application.{Decide, ExpireClaims, Propose, Undo}
-  alias Tejente.Knowledge.Shared.Application.Prompts.ExtractClaims
   alias Tejente.Knowledge.History.Application.{ListActivity, ListEvents}
   alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, Sources}
   alias Tejente.Knowledge.Search.Application.Search
   alias Tejente.Knowledge.Shared.Application.{Context, ReviewQueue}
+  alias Tejente.Knowledge.Shared.Application.Prompts.ExtractClaims
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Subscriptions.Application.Subscribe
   alias Tejente.Knowledge.Test.DryRunWorld, as: World

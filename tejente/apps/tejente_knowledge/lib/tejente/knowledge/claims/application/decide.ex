@@ -323,21 +323,8 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       :claim ->
         on_claim(d, ctx, cmd, Context.must_claim(d, id))
 
-      kind when kind in [:dispute, :gap, :skill_version] and cmd.action == :undo ->
-        nothing_of_a_claim(d, kind, id)
-
-      :dispute ->
-        dispute =
-          d.disputes.get(d.scope, id) || not_found!(:dispute, id)
-
-        on_dispute(d, ctx, cmd, dispute)
-
-      :gap ->
-        gap = d.gaps.get(d.scope, id) || not_found!(:gap, id)
-        on_gap(d, ctx, cmd, gap)
-
-      :skill_version ->
-        on_skill_version(d, ctx, cmd, id)
+      kind when kind in [:dispute, :gap, :skill_version] ->
+        not_a_claim(d, ctx, cmd, kind, id)
 
       kind when kind in [:pointer, :pointer_revision, :access_request, :workflow_version] ->
         decision(kind).run(d, ctx, cmd, id)
@@ -346,6 +333,17 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
         Context.fail!(:unknown_target, "Cannot decide on #{id}")
     end
   end
+
+  # only a claim is undone (ADR-135)
+  defp not_a_claim(d, _ctx, %{action: :undo}, kind, id), do: nothing_of_a_claim(d, kind, id)
+
+  defp not_a_claim(d, ctx, cmd, :dispute, id),
+    do: on_dispute(d, ctx, cmd, d.disputes.get(d.scope, id) || not_found!(:dispute, id))
+
+  defp not_a_claim(d, ctx, cmd, :gap, id),
+    do: on_gap(d, ctx, cmd, d.gaps.get(d.scope, id) || not_found!(:gap, id))
+
+  defp not_a_claim(d, ctx, cmd, :skill_version, id), do: on_skill_version(d, ctx, cmd, id)
 
   @names %{claim: "Claim", dispute: "Dispute", gap: "Gap", skill_version: "Skill version"}
 

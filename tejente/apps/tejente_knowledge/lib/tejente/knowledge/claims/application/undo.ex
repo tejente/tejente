@@ -333,14 +333,17 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
 
       rectify(ctx, tx, restored, ev, [event.id], summary)
 
-      ["#{claim.id} proposed again"] ++
-        for {gap, back?} <- gaps,
-            is_nil(gap.area) or Context.can_see_area?(d, ctx.actor, gap.area) do
-          if back?,
-            do: "#{gap.id} waits for it again",
-            else: "#{gap.id} is left as it is: #{claim.id} returns without it"
-        end
+      ["#{claim.id} proposed again" | gap_effects(d, ctx.actor, claim.id, gaps)]
     end)
+  end
+
+  # a gap the decider does not see is not named (DE33)
+  defp gap_effects(d, actor, claim, gaps) do
+    for {gap, back?} <- gaps, is_nil(gap.area) or Context.can_see_area?(d, actor, gap.area) do
+      if back?,
+        do: "#{gap.id} waits for it again",
+        else: "#{gap.id} is left as it is: #{claim} returns without it"
+    end
   end
 
   # A gap is written under the lock of its area, which `update_gap` may change: then it starts again.
