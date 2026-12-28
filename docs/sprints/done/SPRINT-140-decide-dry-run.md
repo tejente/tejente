@@ -2,7 +2,7 @@
 id: SPRINT-140
 title: "See what a decision would do before taking it: decide with dryRun"
 slug: decide-dry-run
-status: running
+status: done
 priority: 46
 created_at: 2026-12-28
 depends_on: []
@@ -93,19 +93,19 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] After a simulation of each action, claims, links, gaps, disputes, indexes, cached questions, guides, outbox and stored answers are as before — use case tests, and one against Postgres.
-- [ ] On the same state, the simulation and the decision give the same effects, for each action on claims, disputes and gaps — tests that simulate, decide and compare.
-- [ ] The `requestId` of a simulation decides afterwards; one already used to decide still simulates on the present state — tests.
-- [ ] A decider who does not see a claim, gap or link reached gets no id and no count of it, in the simulation and in the decision, and the notice is the same as without it; the hidden claim does become suspect when deciding — tests and the no-leak battery.
-- [ ] Approving a change names what becomes suspect; approving the answer of a gap names it and how many are told; merging says how many links move — use case tests.
-- [ ] The counts by area add up to the claims named — test.
-- [ ] Rejecting and archiving without a reason simulate and say that one is needed; deciding without it is still refused — tests.
-- [ ] Each type not admitted is refused with the same answer whether it exists or not, and nothing is written — MCP tests.
-- [ ] `dryRun` with `dropLinks` is refused and the suggested links stay — MCP test.
-- [ ] A batch that would be refused is refused in the simulation too — test.
-- [ ] Who may not decide gets the same error simulating as deciding — tests.
-- [ ] When the embedder fails, simulating an approval fails as deciding would — test.
-- [ ] The preview of the claim page gives the figures of archiving, says nothing of hidden claims and changes nothing, in `en` and `es` — LiveView test.
+- [x] After a simulation of each action, claims, links, gaps, disputes, indexes, cached questions, guides, outbox and stored answers are as before — use case tests, and one against Postgres.
+- [x] On the same state, the simulation and the decision give the same effects, for each action on claims, disputes and gaps — tests that simulate, decide and compare.
+- [x] The `requestId` of a simulation decides afterwards; one already used to decide still simulates on the present state — tests.
+- [x] A decider who does not see a claim, gap or link reached gets no id and no count of it, in the simulation and in the decision, and the notice is the same as without it; the hidden claim does become suspect when deciding — tests and the no-leak battery.
+- [x] Approving a change names what becomes suspect; approving the answer of a gap names it and how many are told; merging says how many links move — use case tests.
+- [x] The counts by area add up to the claims named — test.
+- [x] Rejecting and archiving without a reason simulate and say that one is needed; deciding without it is still refused — tests.
+- [x] Each type not admitted is refused with the same answer whether it exists or not, and nothing is written — MCP tests.
+- [x] `dryRun` with `dropLinks` is refused and the suggested links stay — MCP test.
+- [x] A batch that would be refused is refused in the simulation too — test.
+- [x] Who may not decide gets the same error simulating as deciding — tests.
+- [x] When the embedder fails, simulating an approval fails as deciding would — test.
+- [x] The preview of the claim page gives the figures of archiving, says nothing of hidden claims and changes nothing, in `en` and `es` — LiveView test.
 
 ## Verificación
 
@@ -130,15 +130,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, two blockers (a merge locked rows of areas it does not hold; a benchmark script called removed code), fixed in 2756554 and afb0c0a and read by the orchestrator
+- Merge (commit): none
+- Notes / blockers: local tests with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole, the map benchmark. Faults that predate the sprint, not fixed: approving a new claim with a pending link to a claim that is not clean and a dependent in another area fails on every retry (scope changed while locking); merging into a claim of an area the decider cannot see answers forbidden naming the area. Pending before the merge: Ricardo reviews the effects texts and the preview of the claim page.
 - Start: 2026-12-28T12:21:52+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T13:13:17+01:00
