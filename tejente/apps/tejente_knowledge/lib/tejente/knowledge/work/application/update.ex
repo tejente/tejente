@@ -10,7 +10,8 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   The author, an assignee and the owner of the area change a work and its state; only the author and the
   owner assign or unassign. Blocking needs a reason. Returns `{:ok, %{work_id, changed, added, removed}}`:
   `added` is who was assigned now, `reassigned` (when any) whose agent changed, and `handoffs` whether each got
-  their handoff (`Notify`).
+  their handoff (`Notify`). A `reason` with nothing to change is refused (WK28): only a change of state keeps
+  it, and what is said about a work goes in `work note`.
 
   The calling key comes in `opts` (`key`, `key_id`, `available`): an agent key that asks for `state` while another
   holds the work is refused, also when the same call releases that claim; asking for `in_progress` takes it; any
@@ -26,6 +27,8 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   alias Tejente.Knowledge.Work.Domain.Work
 
   @states [:open, :in_progress, :blocked]
+  @changes ~w(title description acceptance priority due_at lease_minutes assign unassign agent add_links
+              remove_links state)a
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -77,6 +80,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     :ok = Context.writable_area!(d, area)
     :ok = may_change!(d, actor, seen, cmd, Support.key(opts), Support.available(opts))
 
+    :ok = something_to_change!(cmd)
     :ok = may_assign!(d, actor, seen, cmd)
     changes = changes!(d, actor, area, cmd)
     assign = Support.assignees!(d, cmd[:assign])
@@ -192,6 +196,18 @@ defmodule Tejente.Knowledge.Work.Application.Update do
          Work.role_takeable?(work, actor.id, actor.roles, caller, now, available),
        do: {Work.take_role(work, actor.id, now), true},
        else: {work, false}
+  end
+
+  defp something_to_change!(cmd) do
+    nothing? = cmd[:clear_due] != true and Enum.all?(@changes, &(cmd[&1] in [nil, []]))
+
+    if nothing? and String.trim(to_string(cmd[:reason] || "")) != "",
+      do:
+        Context.fail!(
+          :invalid_input,
+          "A reason alone changes nothing and would be lost: leave it as a note (work note)"
+        ),
+      else: :ok
   end
 
   defp may_assign!(d, actor, work, cmd) do
