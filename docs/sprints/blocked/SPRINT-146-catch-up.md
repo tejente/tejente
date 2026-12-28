@@ -2,7 +2,7 @@
 id: SPRINT-146
 title: "What changed since the last time: catch_up"
 slug: catch-up
-status: running
+status: blocked
 priority: 40
 created_at: 2026-12-28
 depends_on: []
@@ -154,3 +154,4 @@ scripts/verify.sh
 - Unblocked 2026-12-28T21:29:42+01:00: The user approves one extra fix round (2026-12-28): restore the other claim before the dispute event, with tests on an advancing clock and on Postgres.
 - Start: 2026-12-28T21:29:42+01:00
 - Branch: sprint/sprint-146-catch-up
+- Blocked 2026-12-28T21:53:45+01:00: The extra fix round (d78a6c2) fixes the blocker, but one narrow case stays: the other claim depended on the disputed one through a claim that an entity deletion purged while the dispute was open. It ends active, saved after its event, and a later dispute of it is not told. Known fix, tried in memory only by the reviewer: decide the order from the graph walk instead of from the cause, with a test, the wording of ADR-138 and an in-memory save that moves the clock.
