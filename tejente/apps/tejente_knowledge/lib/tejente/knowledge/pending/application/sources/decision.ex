@@ -18,9 +18,9 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Decision do
 
   @impl true
   def events,
-    do:
-      ~w(ProposalCreated ClaimPublished ClaimRejected ClaimMoved VersionApproved ClaimArchived
-         ClaimsMerged DisputeOpened DisputeEvidenceAdded DisputeEscalated DisputeResolved EntityDeleted)
+    do: ~w(ProposalCreated ClaimPublished ClaimRejected ClaimMoved VersionApproved ClaimArchived
+         ClaimsMerged DisputeOpened DisputeEvidenceAdded DisputeEscalated DisputeResolved EntityDeleted
+         ClaimArchiveUndone ClaimRejectionUndone)
 
   @impl true
   def items(d, q, only) do

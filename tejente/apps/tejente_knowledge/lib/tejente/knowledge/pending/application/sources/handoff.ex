@@ -30,7 +30,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   @anchors [
     claim: ~w(ClaimPublished VersionApproved ClaimRejected ClaimMoved ClaimArchived ClaimsMerged
               ClaimRenewed ClaimExpired ClaimMarkedSuspect SuspicionCleared DisputeOpened
-              DisputeResolved),
+              DisputeResolved ClaimArchiveUndone ClaimRejectionUndone),
     document: ~w(DocumentDeposited DocumentShared DocumentRetired),
     gap: ~w(GapRegistered GapRepeated GapPredicted GapPromoted GapAssigned GapProposed GapResolved
             GapClosed GapReopened),

@@ -6,12 +6,14 @@ defmodule Tejente.Knowledge.UndoTest do
 
   alias Tejente.Knowledge.Claims.Application.{Decide, ExpireClaims, Propose, Undo}
   alias Tejente.Knowledge.Shared.Application.Prompts.ExtractClaims
+  alias Tejente.Knowledge.History.Application.{ListActivity, ListEvents}
+  alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, Sources}
   alias Tejente.Knowledge.Search.Application.Search
   alias Tejente.Knowledge.Shared.Application.{Context, ReviewQueue}
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Subscriptions.Application.Subscribe
   alias Tejente.Knowledge.Test.DryRunWorld, as: World
-  alias Tejente.Knowledge.Test.InMemory.{Clock, Env, HashingEmbedder, OMap}
+  alias Tejente.Knowledge.Test.InMemory.{Clock, Env, HashingEmbedder, OMap, TrayStore}
 
   defmodule DownEmbedder do
     @moduledoc false
@@ -758,6 +760,83 @@ defmodule Tejente.Knowledge.UndoTest do
                entries |> Enum.map(& &1.summary) |> Enum.take(-2)
 
       assert List.last(entries).actor == "ana"
+    end
+  end
+
+  describe "where an undo shows" do
+    test "PN13 a tray takes a proposal again once its rejection is undone, and drops it when rejected" do
+      w = setup()
+      w = %{w | d: %{w.d | trays: TrayStore}}
+      id = propose(w, text: "Doors open outwards.")
+
+      opts = %{
+        key: "claude",
+        key_id: "k-claude",
+        permissions: Enum.map(Sources.all(), & &1.permission())
+      }
+
+      {:ok, _} = Pending.run(w.d, "ana", %{}, opts)
+
+      stored = fn ->
+        {:ok, %{failed: []}} = ApplyChanges.run(w.d)
+        for i <- TrayStore.items(w.d.scope, "k-claude"), do: {i.type, i.id}
+      end
+
+      assert stored.() == [decision: id]
+      reject!(w, id)
+      assert stored.() == []
+      undo!(w, id)
+      assert stored.() == [decision: id]
+    end
+
+    test "PN13 every source that follows a decision follows its undo" do
+      for source <- Sources.all() do
+        types = source.events()
+
+        if "ClaimArchived" in types,
+          do: assert("ClaimArchiveUndone" in types, inspect(source))
+
+        if "ClaimRejected" in types,
+          do: assert("ClaimRejectionUndone" in types, inspect(source))
+      end
+    end
+
+    test "AC2 activity shows both undos, and the proposal waits again" do
+      w = setup()
+      id = roof(w)
+      proposal = propose(w, text: "Doors open outwards.")
+      archive!(w, id)
+      reject!(w, proposal)
+      later(w, 60)
+      undo!(w, id)
+      undo!(w, proposal)
+
+      {:ok, %{items: items}} = ListActivity.run(w.d, "ana", %{scope: :network})
+      of = fn verb -> Enum.find(items, &(&1.verb == verb)) end
+
+      assert %{kind: :decide, result: :ok, link: {:claim, ^id}, info: %{reason: reason}} =
+               of.(:archive_undone)
+
+      assert reason == "It was the wrong one."
+      assert %{kind: :decide, link: {:claim, ^proposal}} = of.(:rejection_undone)
+
+      assert Enum.find(items, &(&1.verb == :proposed and &1.link == {:claim, proposal})).result ==
+               :pending
+    end
+
+    test "MC7 who follows changes reads that an archive was undone, never that a rejection was" do
+      w = setup()
+      id = roof(w)
+      proposal = propose(w, text: "Doors open outwards.")
+      archive!(w, id)
+      reject!(w, proposal)
+      target = %{kind: :change, target: %{area: @area}}
+      {:ok, %{cursor: cursor}} = ListEvents.run(w.d, "pedro", target)
+      undo!(w, id)
+      undo!(w, proposal)
+
+      {:ok, %{events: events}} = ListEvents.run(w.d, "pedro", Map.put(target, :cursor, cursor))
+      assert [%{type: "ClaimArchiveUndone", claim: ^id}] = events
     end
   end
 

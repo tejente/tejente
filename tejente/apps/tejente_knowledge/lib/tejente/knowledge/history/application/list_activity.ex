@@ -38,7 +38,8 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
   @results [:ok, :gap, :pending, :no]
   @event_types ~w(ProposalCreated ClaimPublished VersionApproved ClaimRejected DisputeOpened
     DisputeResolved DocumentDeposited ImportStarted ImportCompleted ImportFailed WorkCreated WorkClosed
-    WorkAssigned HandoffSent HandoffReplied HandoffAcknowledged HandoffSuperseded)
+    WorkAssigned HandoffSent HandoffReplied HandoffAcknowledged HandoffSuperseded
+    ClaimArchiveUndone ClaimRejectionUndone)
   @info_keys ~w(type reason outcome to version location)a
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
@@ -135,6 +136,13 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
   defp ended?(facts, stream, types),
     do: facts.by_stream |> Map.get(stream, []) |> Enum.any?(&(&1.type in types))
 
+  # the window is read newest first: a rejection counts while no later undo took it back
+  defp rejected?(facts, stream) do
+    types = ["ClaimRejected", "ClaimRejectionUndone"]
+    last = facts.by_stream |> Map.get(stream, []) |> Enum.find(&(&1.type in types))
+    last != nil and last.type == "ClaimRejected"
+  end
+
   # ── items ────────────────────────────────────────────────────────────────────────────────────
 
   defp event_item(%{seq: seq, event: e}, facts) do
@@ -164,7 +172,7 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
 
     result =
       cond do
-        ended?(facts, e.stream, ["ClaimRejected"]) -> :no
+        rejected?(facts, e.stream) -> :no
         ended?(facts, e.stream, ["ClaimPublished"]) or MapSet.member?(facts.approved, id) -> :ok
         true -> :pending
       end
@@ -183,6 +191,12 @@ defmodule Tejente.Knowledge.History.Application.ListActivity do
 
   defp classify(%{type: "ClaimRejected"} = e, _),
     do: {:decide, :rejected, :no, {:claim, id_of(e.stream)}}
+
+  defp classify(%{type: "ClaimArchiveUndone"} = e, _),
+    do: {:decide, :archive_undone, :ok, {:claim, id_of(e.stream)}}
+
+  defp classify(%{type: "ClaimRejectionUndone"} = e, _),
+    do: {:decide, :rejection_undone, :ok, {:claim, id_of(e.stream)}}
 
   defp classify(%{type: "DisputeOpened"} = e, facts) do
     result = if ended?(facts, e.stream, ["DisputeResolved"]), do: :ok, else: :pending
