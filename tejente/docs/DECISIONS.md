@@ -4785,7 +4785,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   history: an earlier release loads the work and shows no id it should not. Rows are never deleted; they are the
   history that `get` shows and the record of what was told.
 - **Waiting is computed on reading**, never a state. An agent is refused unless the person asks (`startAnyway`);
-  the person on the web is not.
+  the person on the web is asked to confirm (SPRINT-145, WK43): the screen sends what the person was shown, and
+  the core compares it under the lock of the area, so a screen left open or a dependency added meanwhile asks
+  again. A caller that sends nothing to compare, other than a key, starts it as before.
 - **One lock of the network for dependencies**, taken with that of the area only by a call that adds one; circles
   are checked under it.
 - **Notices are decided after the change is saved**, never inside its transaction: of two closings at once, the
