@@ -956,6 +956,22 @@ defmodule Tejente.Knowledge.WorkDependsTest do
     end
   end
 
+  describe "what another process told between the reads and the lock (WK37)" do
+    test "WK37 one of the works of a notice told elsewhere is left out of it" do
+      w = world()
+      %{id: id, legal: legal, photos: photos} = publish(w)
+      cut(w, legal, :rejected)
+      cut(w, photos, :rejected)
+
+      UnitOfWork.before_next_lock(w.env, fn -> told_elsewhere(w, id, legal, "ana") end)
+
+      assert {:ok, _} = sweep(w)
+      assert [notice] = stuck(w, "ana", id)
+      assert text(notice) =~ "Fotos"
+      refute text(notice) =~ "Textos legales"
+    end
+  end
+
   describe "acknowledging a work that waits (WK34)" do
     test "WK34 the answer says it did not start, also when the dependency came after the assignment" do
       w = world()
