@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.CatchUpTest do
   alias Tejente.Knowledge.History.Application.CatchUp
   alias Tejente.Knowledge.Shared.Domain.Area
   alias Tejente.Knowledge.Test.Fixture
-  alias Tejente.Knowledge.Test.InMemory.{Clock, Env, TickingClock}
+  alias Tejente.Knowledge.Test.InMemory.{Clock, Env}
 
   @start ~U[2026-12-10 10:00:00.000Z]
   @area "building-solutions"
@@ -28,6 +28,19 @@ defmodule Tejente.Knowledge.CatchUpTest do
   @types ~w(ClaimPublished VersionApproved ClaimMoved ClaimArchived ClaimsMerged DisputeOpened
             ClaimMarkedSuspect DisputeResolved ClaimArchiveUndone SuspicionCleared ClaimExpired
             ClaimRenewed)
+
+  defp client(w) do
+    type = %{request_id: req(), area: "projects", name: "client", kind: :generic}
+    {:ok, _} = DeclareType.run(w.d, "marta", type)
+    cmd = %{request_id: req(), area: "projects", type: "client", name: "Acme Corp"}
+    {:ok, %{entity_id: id}} = Create.run(w.d, "marta", cmd)
+    id
+  end
+
+  defp purge(w, entity) do
+    cmd = %{request_id: req(), id: entity, reason: "Asked to be forgotten."}
+    {:ok, _} = Delete.run(w.d, "luis", cmd, %{admin: true})
+  end
 
   defp world do
     vault = %Area{
@@ -516,7 +529,7 @@ defmodule Tejente.Knowledge.CatchUpTest do
   end
 
   describe "dated by a clock that moves at every reading" do
-    defp ticking, do: update_in(world().d, &%{&1 | clock: TickingClock})
+    defp ticking, do: tap(world(), &Clock.tick(&1.env))
 
     defp contradiction(w, a, b) do
       cmd = %{
@@ -547,6 +560,40 @@ defmodule Tejente.Knowledge.CatchUpTest do
       dispute(w, b)
 
       assert [%{id: ^b, change: :disputed}] = since(mine, first.next_since, "ana").top
+    end
+
+    # x depends on the claim the key archives, b on x; x is purged, so the cascade no longer reaches b,
+    # which still holds the cause of the dispute
+    for type <- [:depends_on, :uses] do
+      test "CH19 the other claim the cascade no longer reaches by #{type}, disputed again" do
+        w = ticking()
+        entity = client(w)
+        a = claim_in(w, "The fee is 10 %.", "projects")
+        x = claim_in(w, "Acme pays late.", "projects")
+        b = claim_in(w, "The fee is 15 %.", "projects")
+        {:ok, _} = Hang.run(w.d, "marta", %{request_id: req(), id: entity, target: x})
+
+        for {from, to} <- [{x, a}, {b, x}] do
+          cmd = %{request_id: req(), from: from, to: to, type: unquote(type)}
+          {:ok, _} = Link.run(w.d, "marta", cmd)
+        end
+
+        later(w)
+        from = now(w)
+        upheld = contradiction(w, a, b)
+        purge(w, entity)
+        assert w.d.claims.get(w.d.scope, x) == nil
+        later(w)
+        mine = key(w, "k1")
+        first = since(mine, from, "marta")
+        Clock.set(w.env, DateTime.add(now(w), 600))
+        decide(mine, "marta", :archive, upheld, %{reason: "The first one is old."})
+        assert w.d.claims.get(w.d.scope, b).state == :active
+        Clock.set(w.env, DateTime.add(now(w), 3600))
+        dispute(w, b)
+
+        assert [%{id: ^b, change: :disputed}] = since(mine, first.next_since, "marta").top
+      end
     end
 
     # the key knows the state an operation left only if no save of it is later than its last event
@@ -992,21 +1039,7 @@ defmodule Tejente.Knowledge.CatchUpTest do
     test "CH12 what an entity deletion purged does not come, nor its text before" do
       w = world()
 
-      {:ok, _} =
-        DeclareType.run(w.d, "marta", %{
-          request_id: req(),
-          area: "projects",
-          name: "client",
-          kind: :generic
-        })
-
-      {:ok, %{entity_id: entity}} =
-        Create.run(w.d, "marta", %{
-          request_id: req(),
-          area: "projects",
-          type: "client",
-          name: "Acme Corp"
-        })
+      entity = client(w)
 
       id = claim_in(w, "Acme Corp pays in thirty days.", "projects")
       {:ok, _} = Hang.run(w.d, "marta", %{request_id: req(), id: entity, target: id})
@@ -1016,13 +1049,7 @@ defmodule Tejente.Knowledge.CatchUpTest do
       change(w, id, "Acme Corp pays in sixty days.", "marta", "marta")
       assert ids(since(w, from)) == [id]
 
-      {:ok, _} =
-        Delete.run(
-          w.d,
-          "luis",
-          %{request_id: req(), id: entity, reason: "Asked to be forgotten."},
-          %{admin: true}
-        )
+      purge(w, entity)
 
       assert w.d.claims.get(w.d.scope, id) == nil
       assert %{no_changes: true} = result = since(w, from)

@@ -148,31 +148,27 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessControl do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.Clock do
-  @moduledoc "Fixed clock of the world."
-  @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
-  alias Tejente.Knowledge.Test.InMemory.Env
-
-  @impl true
-  def now(scope), do: Env.get(scope.handle, & &1.clock)
-
-  def advance_days(env, days),
-    do: Env.update(env, &%{&1 | clock: DateTime.add(&1.clock, days * 86_400_000, :millisecond)})
-
-  def set(env, at), do: Env.update(env, &%{&1 | clock: at})
-end
-
-defmodule Tejente.Knowledge.Test.InMemory.TickingClock do
-  @moduledoc "The world's clock, a millisecond later at every reading: no two writes share an instant."
+  @moduledoc """
+  Clock of the world: fixed, unless `tick/1` makes every reading a millisecond later than the one before,
+  so that no two writes share an instant. What the stores date reads it too.
+  """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
   alias Tejente.Knowledge.Test.InMemory.Env
 
   @impl true
   def now(scope) do
     Env.get_and_update(scope.handle, fn env ->
-      at = DateTime.add(env.clock, 1, :millisecond)
+      at = DateTime.add(env.clock, Map.get(env, :tick, 0), :millisecond)
       {at, %{env | clock: at}}
     end)
   end
+
+  def tick(env), do: Env.update(env, &Map.put(&1, :tick, 1))
+
+  def advance_days(env, days),
+    do: Env.update(env, &%{&1 | clock: DateTime.add(&1.clock, days * 86_400_000, :millisecond)})
+
+  def set(env, at), do: Env.update(env, &%{&1 | clock: at})
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.Ids do

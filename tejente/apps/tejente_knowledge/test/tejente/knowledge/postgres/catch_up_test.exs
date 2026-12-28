@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Postgres.CatchUpTest do
   alias Tejente.Knowledge.Disputes.Application.Dispute
   alias Tejente.Knowledge.History.Application.CatchUp
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
-  alias Tejente.Knowledge.Test.InMemory.{Clock, TickingClock}
+  alias Tejente.Knowledge.Test.InMemory.Clock
   alias Tejente.Knowledge.Test.Postgres
 
   @moduletag :postgres
@@ -78,10 +78,8 @@ defmodule Tejente.Knowledge.Postgres.CatchUpTest do
     w: w,
     from: from
   } do
-    clock = Application.get_env(:tejente_knowledge, :clock)
-    Application.put_env(:tejente_knowledge, :clock, TickingClock)
-    on_exit(fn -> Application.put_env(:tejente_knowledge, :clock, clock) end)
-    d = %{w.d | clock: TickingClock}
+    Clock.tick(w.env)
+    d = w.d
     mine = put_in(d.scope.caller, %{actor: "ana", api_key_id: "k1"})
 
     propose = fn text ->
