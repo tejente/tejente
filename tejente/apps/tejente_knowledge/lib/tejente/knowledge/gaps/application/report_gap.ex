@@ -93,7 +93,11 @@ defmodule Tejente.Knowledge.Gaps.Application.ReportGap do
   defp member!(d, id) when is_binary(id) do
     if Context.resolve(d, id),
       do: id,
-      else: Context.fail!(:unknown_member, "mayKnow: #{id} is not a member of this network")
+      else:
+        Context.fail!(
+          :unknown_member,
+          "mayKnow: #{id} is not a member of this network. Leave that id out and send it again."
+        )
   end
 
   defp member!(_d, _id), do: not_actor_ids!()

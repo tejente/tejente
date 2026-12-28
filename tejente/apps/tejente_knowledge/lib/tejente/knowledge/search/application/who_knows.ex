@@ -46,7 +46,7 @@ defmodule Tejente.Knowledge.Search.Application.WhoKnows do
   defp who(d, actor_id, cmd, opts) do
     question = question!(cmd[:question])
     actor = Context.resolve!(d, actor_id)
-    areas = areas(d, cmd[:areas])
+    areas = areas(cmd[:areas])
     search = %{question: question, areas: areas}
     r = Search.assess(d, actor, search)
     close = close_claims(d, actor, areas, r.vector)
@@ -77,7 +77,7 @@ defmodule Tejente.Knowledge.Search.Application.WhoKnows do
 
   # The same form `report_gap` gives a question, so what is prepared here is what it will look for.
   defp question!(question) when is_binary(question) do
-    if not String.valid?(question) or String.contains?(question, <<0>>),
+    if not text?(question),
       do: Context.fail!(:invalid_input, "The question has characters that are not text")
 
     if length(String.codepoints(question)) > @max_question,
@@ -92,13 +92,21 @@ defmodule Tejente.Knowledge.Search.Application.WhoKnows do
   defp question!(nil), do: Context.fail!(:question_required, "A question is required")
   defp question!(_other), do: Context.fail!(:invalid_input, "The question is a text")
 
-  # Only areas that exist go on: an unknown id narrows to nothing, as one that is hidden does. Nil is every area.
-  defp areas(_d, wanted) when wanted in [nil, []], do: nil
+  # An id is not looked up: an unknown area narrows to nothing as a hidden one does, so both answer alike.
+  # Nil is every area; an empty list would be every area the actor reads, so ids that are no text leave `""`,
+  # which names none.
+  defp areas(wanted) when wanted in [nil, []], do: nil
 
-  defp areas(d, wanted) do
-    all = d.scope |> d.areas.tree(nil) |> MapSet.new(& &1.id)
-    wanted |> Enum.filter(&MapSet.member?(all, &1)) |> Enum.uniq()
+  defp areas(wanted) when is_list(wanted) do
+    case wanted |> Enum.filter(&text?/1) |> Enum.uniq() do
+      [] -> [""]
+      areas -> areas
+    end
   end
+
+  defp areas(_other), do: Context.fail!(:invalid_input, "areas is a list of area ids")
+
+  defp text?(id), do: is_binary(id) and String.valid?(id) and not String.contains?(id, <<0>>)
 
   # The claims the caller reads that come close enough in meaning, closest first.
   defp close_claims(d, actor, areas, vector) do

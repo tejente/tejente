@@ -397,6 +397,29 @@ defmodule Tejente.Knowledge.WhoKnowsTest do
       end
 
       assert actors(ask(w, "rosa", %{areas: []})) == ["pedro"]
+
+      # and so for whoever does not read every area: an unknown id is one they do not read
+      areas = [
+        %Area{id: "projects", owner: "role:partner", policy: policy(level: :open)},
+        %Area{id: "bids", owner: "role:partner", policy: policy(level: :open)}
+      ]
+
+      w =
+        Fixture.setup(
+          areas: areas,
+          actors: [
+            %{id: "marta", kind: :person, roles: ["role:partner"]},
+            %{id: "pedro", kind: :person, roles: []}
+          ],
+          access: %{area_visibility: %{"bids" => :invisible}, closed_areas: ["bids"]}
+        )
+
+      publish(w, "marta", @permit)
+
+      for areas <- [["nowhere"], ["bids"], ["pro\u0000jects"]] do
+        r = ask(w, "pedro", %{areas: areas})
+        assert {r.people, r.owner, r.answered_by} == {[], nil, []}, inspect(areas)
+      end
     end
   end
 end
