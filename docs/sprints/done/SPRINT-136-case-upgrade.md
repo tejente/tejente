@@ -123,7 +123,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-onboarding-and-cases
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-134 to 137, `feat/onboarding-and-cases` to `dev`
 - CI: not run
 - Review: sprint-reviewer, one blocker (a repeated group call did not check again who calls), fixed in 1936d1c and read by the orchestrator
 - Merge (commit): none
