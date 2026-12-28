@@ -11,7 +11,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias Tejente.Knowledge.Gaps.Application.{ExpectQuestions, ReportGap, UpdateGap}
   alias Tejente.Knowledge.Graph.Application.{FindPaths, Link, Neighbourhood}
   alias Tejente.Knowledge.Handoffs.Application.PendingHandoffs
-  alias Tejente.Knowledge.History.Application.{History, Trace}
+  alias Tejente.Knowledge.History.Application.{CatchUp, History, Trace}
   alias Tejente.Knowledge.Ingest.Application.{DropLink, Ingest, ListImports}
   alias Tejente.Knowledge.Onboarding.Application.Discover, as: DiscoverOnboarding
   alias Tejente.Knowledge.Search.Application.{Explore, GetClaim, ListClaims, Search}
@@ -427,6 +427,14 @@ defmodule TejenteWeb.Mcp.Tools do
       tool: :history
     )
   end
+
+  def catch_up(args, session),
+    do:
+      ToolKit.call(session, args, &CatchUp.run/3,
+        permission: @p_read,
+        dates: [:since],
+        tool: :catch_up
+      )
 
   # The content of a stored file is only there for text (EV14); the vectors of the query log stay inside.
   defp history_result(result) do

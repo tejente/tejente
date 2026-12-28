@@ -179,6 +179,11 @@ defmodule TejenteWeb.Mcp.Hints do
     history: %{
       "ids" => "ids is not a field of history: history takes exactly one of id or area"
     },
+    catch_up: %{
+      "from" => "from is not a field of catch_up: the date goes in since",
+      "until" => "until is not a field of catch_up: it tells what changed from since up to now",
+      "areas" => "areas is not a field of catch_up: one area goes in area"
+    },
     propose: %{
       "claimId" =>
         "claimId is not a field of propose: a change goes in about, about: \"claim_…\"",

@@ -611,6 +611,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"neighbours publica", "neighbours", %{"id" => r["pub_claim"]}},
       {"trace publica", "trace", %{"id" => r["pub_claim"], "direction" => "both"}},
       {"history publica", "history", %{"area" => "publica"}},
+      {"catch_up", "catch_up", %{}},
+      {"catch_up publica", "catch_up", %{"area" => "publica"}},
+      {"catch_up page", "catch_up", %{"area" => "publica", "limit" => 1}},
       {"custody list", "custody", %{"action" => "list"}},
       {"work search", "work", %{"action" => "search"}},
       {"work search waiting", "work", %{"action" => "search", "waiting" => true}},
@@ -708,6 +711,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"history gap #{area}", "history", %{"id" => id.("gap")}},
       {"history handoff #{area}", "history", %{"id" => id.("handoff")}},
       {"history area #{area}", "history", %{"area" => area}},
+      {"catch_up area #{area}", "catch_up", %{"area" => area}},
       {"custody list #{area}", "custody", %{"action" => "list", "area" => area}},
       {"custody list words #{area}", "custody", %{"action" => "list", "keywords" => [word]}},
       {"custody get #{area}", "custody", %{"action" => "get", "documentId" => id.("doc")}},
@@ -1277,6 +1281,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
   # The cursor holds the random id of the last document shown: only whether there is one is compared.
   defp comparable(%{error?: false, body: body} = answer, "custody list page"),
+    do: %{answer | body: Map.replace(body, "nextCursor", "<cursor>")}
+
+  defp comparable(%{error?: false, body: %{"nextCursor" => _} = body} = answer, "catch_up page"),
     do: %{answer | body: Map.replace(body, "nextCursor", "<cursor>")}
 
   defp comparable(answer, _label), do: answer

@@ -11,6 +11,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     Access,
     AdminLog,
     AgentKey,
+    CatchUp,
     Custody,
     Decide,
     Dispute,
@@ -64,6 +65,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     neighbours: Neighbours,
     paths: Paths,
     history: History,
+    catch_up: CatchUp,
     list_imports: ListImports,
     list_subscriptions: ListSubscriptions,
     # writing

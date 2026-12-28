@@ -108,6 +108,16 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     end
   end
 
+  # without it the two catch_up of the battery could both say "no changes" and compare nothing
+  test "CH9 the catch_up of the battery does tell changes, and none of a hidden area",
+       %{port: port} do
+    w = World.build(port, areas: @all, visibility: @hidden, content: %{pub: :full, fin: :full})
+
+    assert %{"top" => [_ | _] = told} = World.ok(World.as(w, "asker", "catch_up", %{}))
+    assert w.ids["pub_claim"] in Enum.map(told, & &1["id"])
+    refute w.ids["fin_claim"] in Enum.map(told, & &1["id"])
+  end
+
   test "NL1 what hangs hidden from a case the actor reads is not there, and is not found", %{
     port: port
   } do

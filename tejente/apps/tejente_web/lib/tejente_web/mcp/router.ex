@@ -165,6 +165,13 @@ defmodule TejenteWeb.Mcp.Router do
     open_world: false
   )
 
+  tool(:catch_up, Tools,
+    description: Definitions.CatchUp.description(),
+    input_schema: Definitions.CatchUp.schema(),
+    read_only: true,
+    open_world: false
+  )
+
   tool(:propose, Tools,
     description: Definitions.Propose.description(),
     input_schema: Definitions.Propose.schema(),
