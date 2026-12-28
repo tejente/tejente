@@ -76,10 +76,24 @@ defmodule Tejente.Knowledge.CasePhaseFiguresTest do
   end
 
   defp running(id, phase, opened) do
-    step = %{phase: phase, visit: 1, work_id: id, opened_at: at(opened), closed_at: nil, outcome: nil}
+    step = %{
+      phase: phase,
+      visit: 1,
+      work_id: id,
+      opened_at: at(opened),
+      closed_at: nil,
+      outcome: nil
+    }
 
     {step,
-     %Work{id: id, area: "projects", title: phase, author: "x", created_at: at(opened), history: []}}
+     %Work{
+       id: id,
+       area: "projects",
+       title: phase,
+       author: "x",
+       created_at: at(opened),
+       history: []
+     }}
   end
 
   defp a_case(n, visits, fields \\ []) do

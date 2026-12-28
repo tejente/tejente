@@ -36,7 +36,9 @@ defmodule Tejente.Knowledge.Postgres.CasePhaseTimesTest do
       area: "projects",
       number: 1,
       name: "Proposals",
-      phases: [%Phase{name: "Plan", responsible: %{person: "marta"}, closes: "c", work_title: "Plan"}],
+      phases: [
+        %Phase{name: "Plan", responsible: %{person: "marta"}, closes: "c", work_title: "Plan"}
+      ],
       author: "marta",
       created_at: @t0,
       state: :approved

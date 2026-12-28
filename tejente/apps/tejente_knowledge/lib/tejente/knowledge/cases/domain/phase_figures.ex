@@ -32,8 +32,7 @@ defmodule Tejente.Knowledge.Cases.Domain.PhaseFigures do
 
   defp seen(c, works, period) do
     visits =
-      for {_step, i} <- Enum.with_index(c.steps),
-          step = Enum.at(c.steps, i),
+      for {step, i} <- Enum.with_index(c.steps),
           is_binary(Map.get(step, :phase)),
           v = PhaseTiming.visit(c, i, works[Map.get(step, :work_id)], period.now),
           v.category == :open or is_nil(v.ended_at) or within?(v.ended_at, period),
@@ -138,7 +137,11 @@ defmodule Tejente.Knowledge.Cases.Domain.PhaseFigures do
   defp open_figures([]), do: %{count: 0}
 
   defp open_figures(ages),
-    do: %{count: length(ages), median_seconds: percentile(ages, 50), oldest_seconds: Enum.max(ages)}
+    do: %{
+      count: length(ages),
+      median_seconds: percentile(ages, 50),
+      oldest_seconds: Enum.max(ages)
+    }
 
   # ── the minimums ────────────────────────────────────────────────────────────
 

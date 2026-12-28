@@ -29,7 +29,9 @@ defmodule Tejente.Knowledge.Cases.Application.PhaseTimes do
     version = version!(workflow, approved, cmd[:version])
     areas = Support.areas!(d, actor, nil)
     cases = cases!(d, workflow, areas, version, period, Map.get(opts, :max_cases, @max_cases))
-    figures = PhaseFigures.figures(cases, works(d, cases, areas), approved, Map.put(period, :now, now))
+
+    figures =
+      PhaseFigures.figures(cases, works(d, cases, areas), approved, Map.put(period, :now, now))
 
     %{workflow_id: workflow.id, area: workflow.area, period: period, version: version}
     |> Map.merge(figures)
@@ -51,7 +53,10 @@ defmodule Tejente.Knowledge.Cases.Application.PhaseTimes do
     if Enum.any?(approved, &(&1.number === number)),
       do: number,
       else:
-        Context.fail!(:invalid_input, "Workflow #{workflow.id} has no approved version with that number")
+        Context.fail!(
+          :invalid_input,
+          "Workflow #{workflow.id} has no approved version with that number"
+        )
   end
 
   defp period!(cmd, now) do

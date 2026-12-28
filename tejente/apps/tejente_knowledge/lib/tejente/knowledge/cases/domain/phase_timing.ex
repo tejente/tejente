@@ -103,7 +103,9 @@ defmodule Tejente.Knowledge.Cases.Domain.PhaseTiming do
   end
 
   defp add(sums, _state, 0), do: sums
-  defp add(sums, state, seconds), do: Map.update!(sums, Map.fetch!(@buckets, state), &(&1 + seconds))
+
+  defp add(sums, state, seconds),
+    do: Map.update!(sums, Map.fetch!(@buckets, state), &(&1 + seconds))
 
   # the step and the work of the visit say it; the case, by name, only when the work cannot
   defp blocked?(c, step, work, moves, window) do

@@ -205,7 +205,9 @@ defmodule Tejente.Knowledge.CasePhaseTimingTest do
       assert timing({step(closed_at: at(200), outcome: :done), w}).late? == true
     end
 
-    on_time = work([move(:open, :done, 100)], state: :done, expected_at: at(500), closed_at: at(100))
+    on_time =
+      work([move(:open, :done, 100)], state: :done, expected_at: at(500), closed_at: at(100))
+
     refute timing({step(closed_at: at(100), outcome: :done), on_time}).late?
   end
 
@@ -221,7 +223,15 @@ defmodule Tejente.Knowledge.CasePhaseTimingTest do
     assert v.late?
 
     # another visit of the phase, later, takes nothing from those entries
-    later = step(phase: "New name", was: ["Old name"], opened_at: at(200), closed_at: at(300), outcome: :done)
+    later =
+      step(
+        phase: "New name",
+        was: ["Old name"],
+        opened_at: at(200),
+        closed_at: at(300),
+        outcome: :done
+      )
+
     v = PhaseTiming.visit(a_case([renamed, later], history: history), 1, nil, at(500))
     refute v.blocked?
     refute v.late?

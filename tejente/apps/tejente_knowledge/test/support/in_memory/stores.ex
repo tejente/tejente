@@ -1872,20 +1872,21 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
 
   @impl true
   def list(r, filter) do
-    found =
-      Env.db(r).cases
-      |> OMap.values()
-      |> Enum.filter(fn c ->
-        (is_nil(filter[:areas]) or c.area in filter[:areas]) and
-          (is_nil(filter[:states]) or c.state in filter[:states]) and
-          (is_nil(filter[:workflow_id]) or c.workflow_id == filter[:workflow_id]) and
-          (is_nil(filter[:version]) or c.version == filter[:version]) and
-          (is_nil(filter[:period]) or in_period?(c, filter.period))
-      end)
+    found = Env.db(r).cases |> OMap.values() |> Enum.filter(&listed?(&1, filter))
 
     if filter[:limit], do: Enum.take(found, filter.limit), else: found
   end
 
+  defp listed?(c, filter),
+    do:
+      any_of?(filter[:areas], c.area) and any_of?(filter[:states], c.state) and
+        same?(filter[:workflow_id], c.workflow_id) and same?(filter[:version], c.version) and
+        in_period?(c, filter[:period])
+
+  defp any_of?(wanted, value), do: is_nil(wanted) or value in wanted
+  defp same?(wanted, value), do: is_nil(wanted) or value == wanted
+
+  defp in_period?(_case, nil), do: true
   defp in_period?(%{state: :open}, _period), do: true
 
   defp in_period?(c, period),
