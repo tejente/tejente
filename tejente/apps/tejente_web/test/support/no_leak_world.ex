@@ -1283,8 +1283,24 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   defp comparable(%{error?: false, body: body} = answer, "custody list page"),
     do: %{answer | body: Map.replace(body, "nextCursor", "<cursor>")}
 
-  defp comparable(%{error?: false, body: %{"nextCursor" => _} = body} = answer, "catch_up page"),
-    do: %{answer | body: Map.replace(body, "nextCursor", "<cursor>")}
+  defp comparable(%{error?: false, body: %{"nextCursor" => _} = body}, "catch_up page" = label),
+    do:
+      comparable(
+        %{error?: false, body: Map.delete(body, "nextCursor")},
+        label <> " without cursor"
+      )
+
+  # `nextSince` is compared for real (CH14): the clock is the same in both worlds, but for the microsecond
+  # each reading takes, so it is kept to the second, out of reach of what turns dates into `<time>`
+  defp comparable(%{error?: false, body: body} = answer, "catch_up" <> _) do
+    seconds =
+      for key <- ~w(since nextSince), date = body[key], into: %{} do
+        {:ok, at, 0} = DateTime.from_iso8601(date)
+        {key <> "Second", DateTime.to_unix(at)}
+      end
+
+    %{answer | body: Map.merge(body, seconds)}
+  end
 
   defp comparable(answer, _label), do: answer
 

@@ -142,6 +142,16 @@ defmodule TejenteWeb.Mcp.CatchUpToolsTest do
              call.(pedro, "catch_up", Map.put(args, "cursor", "forged"))
   end
 
+  test "CH18 the description says that a change may come twice, and the cursor carries since",
+       ctx do
+    %{pedro: pedro, network: network, port: port} = ctx
+    tools = rpc(port, pedro, network, "tools/list").message["result"]["tools"]
+    tool = Enum.find(tools, &(&1["name"] == "catch_up"))
+
+    assert tool["description"] =~ "may come twice"
+    assert tool["inputSchema"]["properties"]["cursor"]["description"] =~ "since"
+  end
+
   test "CH16 a key without permission to read claims is refused naming it", ctx do
     %{call: call, network: network} = ctx
     limited = member(network, "limited", :person, [], ["knowledge.document.read"])

@@ -118,6 +118,101 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     refute w.ids["fin_claim"] in Enum.map(told, & &1["id"])
   end
 
+  # What was there before the period: saved long ago, so that what happens now has a state to be compared
+  # with, and the answer carries texts before, reasons and causes.
+  defp age(w) do
+    Tejente.Knowledge.Shared.Infrastructure.Repo.query!(
+      "UPDATE knowledge.claim_states SET recorded_at = $2 WHERE network_id = $1",
+      [w.network, DateTime.add(@now, -30 * 86_400)]
+    )
+
+    w
+  end
+
+  defp boss!(w, tool, args),
+    do: World.ok(World.as(w, "boss", tool, Map.put(args, "requestId", unique("n"))))
+
+  defp decide!(w, id, action, reason),
+    do:
+      boss!(w, "decide", %{"ids" => [id], "action" => action, "reason" => reason})
+      |> tap(&assert %{"results" => [%{"ok" => true}]} = &1)
+
+  defp move!(w, id, area),
+    do:
+      boss!(w, "move_claim", %{"id" => id, "area" => area, "reason" => "It belongs in #{area}."})
+
+  defp rewrite!(w, area, id, text) do
+    source = %{"location" => "drive://#{area}", "excerpt" => text}
+
+    args = %{
+      "type" => "change",
+      "about" => id,
+      "area" => area,
+      "text" => text,
+      "source" => source
+    }
+
+    assert %{"claimId" => _} = boss!(w, "propose", args)
+  end
+
+  # claims of `publica`, older than the period, and what happens to each of them
+  defp aged_world(port, hidden?) do
+    content = if hidden?, do: %{pub: :claim, fin: :claim}, else: %{pub: :claim}
+    visibility = Map.put(@hidden, "comercial", "discoverable")
+    w = World.build(port, areas: @all, visibility: visibility, content: content)
+
+    [changed, archived, base, dependent, moved, disputed] =
+      for text <- ~w(Changed Archived Base Dependent Moved Disputed),
+          do: World.publish(w, "publica", "#{text} rule of the public area.")
+
+    link = %{"from" => dependent, "to" => base, "type" => "depends_on"}
+    boss!(w, "link", link)
+
+    # hidden ones that depend on a public one: the cascade reaches them, unseen
+    secret =
+      if hidden? do
+        secret = World.publish(w, "finanzas", "A money rule that relies on the public base.")
+        boss!(w, "link", %{"from" => secret, "to" => base, "type" => "depends_on"})
+        secret
+      end
+
+    # `asker` reads `comercial` too, where one of them goes
+    World.grant(w, "comercial")
+    age(w)
+    rewrite!(w, "publica", changed, "Changed rule of the public area, now stricter.")
+    decide!(w, archived, "archive", "No longer true.")
+    decide!(w, base, "archive", "Replaced.")
+    move!(w, moved, "comercial")
+    boss!(w, "dispute", %{"id" => disputed, "type" => "doubtful", "reason" => "Says who?"})
+
+    if secret do
+      rewrite!(w, "finanzas", w.ids["fin_claim"], "The money rule, rewritten.")
+      move!(w, secret, "nominas")
+      decide!(w, w.ids["fin_claim"], "archive", "Closed.")
+    end
+
+    w
+  end
+
+  test "CH9 NL1 what changed in older claims is the same with and without what is hidden", %{
+    port: port
+  } do
+    [with_hidden, without] = Enum.map([true, false], &aged_world(port, &1))
+    looks = &String.starts_with?(&1, "catch_up")
+
+    # there is something to compare: each kind, with its text before, reason and causes
+    told = World.ok(World.as(with_hidden, "asker", "catch_up", %{}))["top"]
+
+    assert told |> Enum.map(& &1["change"]) |> Enum.uniq() |> Enum.sort() ==
+             ~w(archived changed disputed in_doubt moved)
+
+    assert Enum.any?(told, & &1["textBefore"])
+    assert Enum.any?(told, & &1["causes"])
+    assert Enum.count(told, & &1["reason"]) >= 3
+
+    same!(World.run(with_hidden, looks), World.run(without, looks))
+  end
+
   test "NL1 what hangs hidden from a case the actor reads is not there, and is not found", %{
     port: port
   } do
