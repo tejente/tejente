@@ -109,7 +109,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.SkillUpdate do
         item
         | summary:
             PendingSource.line(
-              "Skill #{skill.name}: you have #{install.version}, #{offered.version} is approved"
+              "Skill #{skill.name}: you have #{install.version}, #{offered.version} is approved. " <>
+                "skill diff shows what changes"
             ),
           view: %{
             label: :skill_update,
