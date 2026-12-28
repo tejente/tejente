@@ -95,16 +95,18 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
     bytes
     |> :binary.matches(@end_record, scope: {from, size - from})
     |> Enum.reverse()
-    |> Enum.find_value(fn {at, _} ->
-      case bytes do
-        <<_::binary-size(^at), _::binary-size(20), comment::little-16, _::binary>>
-        when at + 22 + comment <= size ->
-          if padding?(binary_part(bytes, at + 22 + comment, size - at - 22 - comment)), do: at
+    |> Enum.find_value(fn {at, _} -> if ends?(bytes, at), do: at end) || damaged!()
+  end
 
-        _ ->
-          nil
-      end
-    end) || damaged!()
+  defp ends?(bytes, at) do
+    case bytes do
+      <<_::binary-size(^at), _::binary-size(20), comment::little-16, rest::binary>>
+      when byte_size(rest) >= comment ->
+        padding?(binary_part(rest, comment, byte_size(rest) - comment))
+
+      _ ->
+        false
+    end
   end
 
   # a tar record is 10,240 bytes, so the padding is shorter
@@ -437,12 +439,12 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
 
   # two names may become one once the root is left out
   defp once_more!(files) do
-    Enum.reduce(files, MapSet.new(), fn %{path: path}, seen ->
-      if MapSet.member?(seen, path), do: refused!({:repeated_path, path})
-      MapSet.put(seen, path)
-    end)
+    paths = Enum.frequencies_by(files, & &1.path)
 
-    files
+    case Enum.find(paths, fn {_path, times} -> times > 1 end) do
+      nil -> files
+      {path, _times} -> refused!({:repeated_path, path})
+    end
   end
 
   # whether the target of a symlink leads out of the folder of the package
