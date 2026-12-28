@@ -540,6 +540,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       # their totals count only what the actor sees, whatever the page (PG6)
       {"handoff inbox page", "handoff", %{"action" => "inbox", "limit" => 1}},
       {"custody list page", "custody", %{"action" => "list", "limit" => 1}},
+      {"custody list keywords", "custody", %{"action" => "list", "keywords" => ["minutes"]}},
       {"list_imports page", "list_imports", %{"limit" => 1}},
       {"skill list", "skill", %{"action" => "list"}},
       {"skill setup", "skill", %{"action" => "setup"}},
@@ -615,6 +616,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"history handoff #{area}", "history", %{"id" => id.("handoff")}},
       {"history area #{area}", "history", %{"area" => area}},
       {"custody list #{area}", "custody", %{"action" => "list", "area" => area}},
+      {"custody list words #{area}", "custody", %{"action" => "list", "keywords" => [word]}},
       {"custody get #{area}", "custody", %{"action" => "get", "documentId" => id.("doc")}},
       {"custody get link #{area}", "custody", %{"action" => "get", "documentId" => id.("link")}},
       {"work search #{area}", "work", %{"action" => "search", "areas" => [area]}},
@@ -1106,12 +1108,22 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     answers =
       for {label, tool, args} <- calls(refs), keep.(label) do
-        {label, as(w, "asker", tool, args)}
+        {label, w |> as("asker", tool, args) |> comparable(label)}
       end
 
     names = Map.new(refs, fn {name, id} -> {id, "<#{name}>"} end)
     Enum.map(answers, fn {label, answer} -> {label, normalize(answer, w, names)} end)
   end
+
+  # Under a frozen clock the documents of a page of one tie, and their random ids decide which comes
+  # first and what the cursor holds: the page is compared by its total and whether it goes on. The
+  # documents themselves are compared by "custody list".
+  defp comparable(%{error?: false, body: body} = answer, "custody list page") do
+    body = body |> Map.delete("documents") |> Map.replace("nextCursor", "<cursor>")
+    %{answer | body: body}
+  end
+
+  defp comparable(answer, _label), do: answer
 
   @doc "`answer` with its chance parts put in one form."
   def normalize(answer, w, names \\ %{}) do

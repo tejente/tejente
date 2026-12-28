@@ -639,4 +639,137 @@ defmodule TejenteWeb.Mcp.CustodyTest do
     assert %{error?: true, body: %{"error" => %{"code" => "invalid_input"}}} =
              link(call, "muse", %{"text" => "also text"})
   end
+
+  # One document per call, with its own content: the same content in an area is the same document.
+  defp kept(call, title, extra \\ %{}) do
+    assert %{error?: false, body: %{"documentId" => id}} =
+             deposit(call, Map.merge(%{"title" => title, "text" => "content of #{title}"}, extra))
+
+    id
+  end
+
+  defp find(call, who, extra),
+    do: call.(who, "custody", Map.merge(%{"action" => "list"}, extra))
+
+  defp found(call, who, extra) do
+    assert %{error?: false, body: body} = find(call, who, extra)
+    Enum.map(body["documents"], & &1["title"])
+  end
+
+  test "CU37 keywords find by the description, and combine with area, tag, since and sharedWithMe",
+       %{call: call} do
+    kept(call, "Roof quote", %{"tags" => ["works"], "description" => "Zinc gutters"})
+    kept(call, "Roof photos", %{"tags" => ["works"], "shareWith" => ["ana"]})
+    kept(call, "Roof minutes")
+
+    assert found(call, "muse", %{"keywords" => ["gutters", "quote"]}) == ["Roof quote"]
+
+    roof = %{"keywords" => ["roof"]}
+    assert %{body: %{"total" => 3}} = find(call, "muse", roof)
+
+    works = Map.merge(roof, %{"tag" => "works", "area" => "projects", "limit" => 1})
+
+    assert %{body: %{"total" => 2, "nextCursor" => cursor, "documents" => [first]}} =
+             find(call, "muse", works)
+
+    assert %{body: %{"total" => 2, "documents" => [second]} = last} =
+             find(call, "muse", Map.put(works, "cursor", cursor))
+
+    refute Map.has_key?(last, "nextCursor")
+    assert Enum.sort([first["title"], second["title"]]) == ["Roof photos", "Roof quote"]
+
+    assert found(call, "ana", Map.put(roof, "sharedWithMe", true)) == ["Roof photos"]
+    assert found(call, "muse", Map.put(roof, "since", "2000-01-01T00:00:00Z")) |> length() == 3
+    assert found(call, "muse", Map.put(roof, "since", "2100-01-01T00:00:00Z")) == []
+  end
+
+  test "CU37 with nothing found the answer says that only what was written was compared", %{
+    call: call
+  } do
+    kept(call, "Roof quote")
+
+    assert %{error?: false, body: %{"documents" => [], "total" => 0, "guidance" => guidance}} =
+             find(call, "muse", %{"keywords" => ["boiler"]})
+
+    assert guidance =~ "not their content"
+    assert guidance =~ "search"
+
+    for args <- [%{"keywords" => ["roof"]}, %{"area" => "projects"}, %{"tag" => "none"}] do
+      assert %{error?: false, body: body} = find(call, "muse", args)
+      refute Map.has_key?(body, "guidance"), inspect(args)
+    end
+  end
+
+  test "CU37 a document the reader cannot see changes neither the list, the total nor the guidance",
+       %{call: call} do
+    none = find(call, "luis", %{"keywords" => ["boiler"]}).body
+    kept(call, "Boiler report", %{"shareWith" => ["ana"]})
+
+    assert find(call, "luis", %{"keywords" => ["boiler"]}).body == none
+    assert found(call, "ana", %{"keywords" => ["boiler"]}) == ["Boiler report"]
+  end
+
+  test "CU37 keywords with only signs, too many or too long are refused and say why", %{
+    call: call
+  } do
+    refused = fn keywords ->
+      answer = find(call, "muse", %{"keywords" => keywords})
+      assert answer.error?, inspect(keywords)
+      inspect(answer.body)
+    end
+
+    for signs <- [["!!"], ["roof", "¿?"], [" - "]] do
+      message = refused.(signs)
+      assert message =~ "invalid_input"
+      assert message =~ "no letter or number"
+    end
+
+    assert refused.(List.duplicate("roof", 11)) =~ "at most 10"
+    assert refused.([String.duplicate("a", 51)]) =~ "at most 50"
+
+    assert found(call, "muse", %{"keywords" => List.duplicate(String.duplicate("a", 50), 10)}) ==
+             []
+
+    for wrong <- ["roof", [1], [%{"a" => "b"}]] do
+      assert refused.(wrong) =~ "$.keywords", inspect(wrong)
+    end
+
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_input"}}} =
+             call.("muse", "custody", %{
+               "action" => "get",
+               "documentId" => "document_x",
+               "keywords" => ["roof"]
+             })
+  end
+
+  test "FD5 retiring the last document shown between two pages hides none of the rest", %{
+    call: call
+  } do
+    for n <- 1..3, do: kept(call, "Plan #{n}")
+
+    assert %{body: %{"documents" => [shown], "nextCursor" => cursor}} =
+             find(call, "muse", %{"limit" => 1})
+
+    assert %{error?: false} =
+             call.("muse", "custody", %{
+               "action" => "retire",
+               "requestId" => uuid(),
+               "documentId" => shown["documentId"]
+             })
+
+    assert %{body: %{"total" => 2} = rest} = find(call, "muse", %{"cursor" => cursor})
+
+    assert Enum.sort([shown["title"] | Enum.map(rest["documents"], & &1["title"])]) ==
+             ["Plan 1", "Plan 2", "Plan 3"]
+  end
+
+  test "FD5 a cursor of the old form or forged is refused as any invalid cursor", %{call: call} do
+    id = kept(call, "Plan")
+    forged = Base.url_encode64(:erlang.term_to_binary({:recent, {1, "x"}}), padding: false)
+
+    for cursor <- [id, forged] do
+      assert %{error?: true, body: %{"error" => %{"code" => "invalid_cursor"}}} =
+               find(call, "muse", %{"cursor" => cursor})
+    end
+  end
 end
