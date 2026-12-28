@@ -160,8 +160,23 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     with_hidden = world.(%{pub: :full, fin: :full, res: :claim})
     without = world.(%{pub: :full})
 
+    # what the owner of the hidden areas, who sees them, reads on them
+    causes = fn w ->
+      for zone <- ~w(fin res) do
+        get = %{"id" => w.ids["#{zone}_claim"]}
+        %{"causes" => causes} = World.ok(World.as(w, "boss", "get_claim", get))
+        Enum.map(causes, & &1["origin"])
+      end
+    end
+
     answers = fn w ->
-      for {action, dry_run} <- [{"renew", true}, {"archive", true}, {"archive", false}] do
+      for {action, dry_run} <- [
+            {"renew", true},
+            {"archive", true},
+            {"archive", false},
+            {"undo", true},
+            {"undo", false}
+          ] do
         args = %{
           "requestId" => unique("n"),
           "ids" => [w.ids["pub_claim"]],
@@ -169,9 +184,14 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
           "dryRun" => dry_run
         }
 
-        args = if action == "archive", do: Map.put(args, "reason", "Obsolete."), else: args
+        args = if action == "renew", do: args, else: Map.put(args, "reason", "Obsolete.")
         body = World.ok(World.as(w, "asker", "decide", args))
         assert [%{"ok" => true, "notice" => _, "byArea" => by_area} = item] = body["results"]
+
+        # the archive did reach them, though nobody said so
+        if w.ids == with_hidden.ids and action == "archive" and not dry_run,
+          do: assert(causes.(w) == [["archive"], ["archive"]])
+
         {action, dry_run, by_area, tl(item["effects"])}
       end
     end
@@ -179,12 +199,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     # nothing but the hidden claims depends on it: with them or without, the same
     assert answers.(with_hidden) == answers.(without)
 
-    # and they were reached: the owner, who sees them, finds them suspect
-    for zone <- ~w(fin res) do
-      get = %{"id" => with_hidden.ids["#{zone}_claim"]}
-      %{"causes" => causes} = World.ok(World.as(with_hidden, "boss", "get_claim", get))
-      assert Enum.any?(causes, &(&1["origin"] == "archive"))
-    end
+    # and the undo reached them too: they are clean again
+    assert causes.(with_hidden) == [[], []]
   end
 
   test "NL1 with and without a claim in an invisible area the answers are identical", %{
