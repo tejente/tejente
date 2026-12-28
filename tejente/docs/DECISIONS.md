@@ -4681,8 +4681,10 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - `decide` with `undo` takes back the last decision of a claim, checked again under the locks, when it is an
     archive or a rejection at most 7 days old (from its event; not configurable). It takes the permission of that
     same decision now.
-  - The state is not restored blindly: it is worked out from the causes, adding what happened to the claims it
-    stands on while it was archived, found in their events. Its dependents lose only the cause of that archive.
+  - The state is not restored blindly: it is worked out from the causes. The events of the network are walked
+    again, with the links as they were at each one (also before a merge moved them) and what each claim held,
+    which is what a link made meanwhile passes on; a cause counts while it has not been lifted at its root
+    (renewed, dispute closed, archive taken back). Its dependents lose only the cause of that archive.
   - It is recorded with new events; nothing is removed from the history. The previous state is carried by the
     decision since this ADR, so what was decided before cannot be undone.
   - A rejected proposal returns with the gaps that are still free; the example the rejection left in the guide of
@@ -4693,8 +4695,15 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **Alternatives:** a soft state before the archive takes effect: every reader would have to know it. Compensating
   by hand (propose again, relink): loses id and history. Restoring the stored copy of before: would overwrite what
   changed meanwhile.
-- **Consequences:** Undoing an archive costs one embedding, asked before the locks. A link added after an old
-  change of a claim further up may bring a cause that was not strictly needed (the safe side). Merges, approvals,
+- **Consequences:** Undoing an archive costs one embedding and reading the link and cause events of the
+  network, both before the locks. The walk relies on every link being written with `LinkCreated`. A change of
+  the claim's own source while it is archived is not seen by the undo: an import only checks claims that stand,
+  and nothing records it. A change taken back from a rejection may no longer fit its claim: the answer says so
+  and whoever decides judges. Merges, approvals,
   renewals, disputes, closed gaps, skills, pointers, workflows and access requests are not undone. An earlier
   release skips the new events and ignores the new field.
-
+- **Risk, during a rolling deploy:** a node of an earlier release that applies the tray change of
+  `ClaimRejectionUndone` or `ClaimArchiveUndone` recomputes nothing and drops it, so the stored trays may lack
+  the returned proposal (when no gap came back with it) or its expiry line. Nothing rebuilds them for that: they
+  recover at the next change their source follows, when the key's access changes, or with «Rebuild» in the
+  event delivery page of the administration.
