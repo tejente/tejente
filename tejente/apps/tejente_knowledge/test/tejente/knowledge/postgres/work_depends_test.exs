@@ -5,6 +5,7 @@ defmodule Tejente.Knowledge.Postgres.WorkDependsTest do
 
   import Tejente.Knowledge.Test.Fixture, only: [req: 0]
 
+  alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, Sources}
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Test.Postgres
@@ -249,6 +250,57 @@ defmodule Tejente.Knowledge.Postgres.WorkDependsTest do
       assert {length(ten), length(all)} == {10, 100}
       assert many == few, "#{few} queries for 10 works and #{many} for 100"
     end
+  end
+
+  defp pending(d) do
+    key = %{key: "agent-a", key_id: "k-a", available: ["k-a"]}
+    Pending.run(d, "ana", %{limit: 100}, Map.put(key, :permissions, permissions()))
+  end
+
+  defp permissions, do: Enum.map(Sources.all(), & &1.permission())
+
+  defp work_items({:ok, %{groups: groups}}),
+    do: for(group <- groups, %{type: :work, id: id} <- group.items, do: id)
+
+  # 5 works waiting and 5 free, then ten times as many
+  defp pending_queries(d, prepare) do
+    a = work!(d, "A")
+    more = fn n -> for i <- 1..n, do: waiting_and_free(d, a, "#{n}-#{i}") end
+
+    measure = fn ->
+      prepare.()
+      {answer, queries} = queries(fn -> pending(d) end)
+      {length(work_items(answer)), queries}
+    end
+
+    more.(5)
+    few = measure.()
+    more.(45)
+    {few, measure.()}
+  end
+
+  # ana's own: nobody is told of an assignment to oneself, so no handoff comes with them (the handoffs of
+  # `pending` are read one by one whatever they are about)
+  defp waiting_and_free(d, a, n) do
+    for {title, waits} <- [{"W#{n}", [a]}, {"F#{n}", []}] do
+      cmd = %{request_id: req(), area: "projects", title: title, assignees: ["ana"]}
+      {:ok, _} = Create.run(d, "ana", Map.put(cmd, :depends_on, waits))
+    end
+  end
+
+  test "WK34 the queries of a live pending do not grow with the works", %{d: d} do
+    {{5, few}, {50, many}} = pending_queries(%{d | trays: nil}, fn -> :ok end)
+    assert many == few, "#{few} queries with 10 works and #{many} with 100"
+  end
+
+  test "WK34 the queries of a prepared pending do not grow with the works", %{d: d} do
+    prepare = fn ->
+      {:ok, _} = pending(d)
+      {:ok, %{failed: []}} = ApplyChanges.run(d)
+    end
+
+    {{5, few}, {50, many}} = pending_queries(d, prepare)
+    assert many == few, "#{few} queries with 10 works and #{many} with 100"
   end
 
   # `data` as `EctoWorkStore` writes a work: nothing of it says what it waits for
