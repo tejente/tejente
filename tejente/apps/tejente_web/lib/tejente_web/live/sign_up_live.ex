@@ -164,7 +164,8 @@ defmodule TejenteWeb.SignUpLive do
       id: form["address"],
       name: form["name"],
       actor_id: AccountFields.actor_id(member),
-      member_name: member
+      member_name: member,
+      first_area: NetworkForm.first_area()
     }
   end
 

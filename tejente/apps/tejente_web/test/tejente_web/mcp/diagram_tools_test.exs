@@ -456,7 +456,25 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
 
     boss.("decide", %{"ids" => [pointer], "action" => "approve"})
 
-    for {type, id} <- [{"claim", claim}, {"document", document}, {"pointer", pointer}] do
+    work =
+      boss.("work", %{"action" => "create", "area" => "offers", "title" => "Call the client"})[
+        "workId"
+      ]
+
+    gap =
+      boss.("report_gap", %{
+        "question" => "Who signs the offers?",
+        "suggestedArea" => "offers"
+      })["gapId"]
+
+    for {type, id} <- [
+          {"claim", claim},
+          {"document", document},
+          {"pointer", pointer},
+          {"work", work},
+          {"gap", gap},
+          {"entity", entity}
+        ] do
       boss.("workflow", %{
         "action" => "case-attach",
         "id" => case_id,
@@ -475,8 +493,14 @@ defmodule TejenteWeb.Mcp.DiagramToolsTest do
     assert drawn =~ "Claim: title not shown to this key"
     assert drawn =~ "Document: title not shown to this key"
     assert drawn =~ "Pointer: title not shown to this key"
+    assert drawn =~ "Gap: title not shown to this key"
+    assert drawn =~ "Entity: title not shown to this key"
+    # the picture of a case takes `knowledge.work.read`, so a work is always named
+    assert drawn =~ "Work: Call the client"
 
     reads = %{
+      "knowledge.claim.explore" => "Gap: Who signs the offers?",
+      "knowledge.entity.read" => "Entity: Offers ledger",
       "knowledge.claim.read" => "Claim: Offers are valid for thirty days.",
       "knowledge.document.read" => "Document: Price list of the year",
       "knowledge.pointer.read" => "Pointer: Balance of offers"

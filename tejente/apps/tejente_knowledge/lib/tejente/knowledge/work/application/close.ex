@@ -82,6 +82,8 @@ defmodule Tejente.Knowledge.Work.Application.Close do
       work = Support.visible!(d, actor, seen.id, tx)
       now = Context.now(d)
       :ok = Support.free!(work, actor.id, caller, now, available)
+      # asked again under the lock: its case may have changed version since (WF55)
+      :ok = d.closing.check!(d, work, outcome, cmd, opts)
       extra = if claim_id, do: %{claim_id: claim_id, claim_status: claim_status}, else: %{}
       {work, recorded} = d.closing.record(d, work, outcome, actor.id, now)
       extra = Map.merge(extra, recorded)

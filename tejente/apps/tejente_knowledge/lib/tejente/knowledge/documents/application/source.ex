@@ -64,7 +64,11 @@ defmodule Tejente.Knowledge.Documents.Application.Source do
   def readable?(%Deps{} = d, actor, id) do
     case d.documents.get(d.scope, id) do
       nil -> false
-      document -> Document.visible?(document, Access.viewer(d, actor, document.area))
+      document -> readable_document?(d, actor, document)
     end
   end
+
+  @doc "`readable?/3` of a document that was already read."
+  def readable_document?(%Deps{} = d, actor, %Document{} = document),
+    do: Document.visible?(document, Access.viewer(d, actor, document.area))
 end

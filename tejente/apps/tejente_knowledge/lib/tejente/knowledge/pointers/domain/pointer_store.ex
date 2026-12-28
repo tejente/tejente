@@ -10,6 +10,9 @@ defmodule Tejente.Knowledge.Pointers.Domain.PointerStore do
   @doc "The pointer, or nil."
   @callback get(Tx.reader(), id :: String.t()) :: pointer() | nil
 
+  @doc "The pointers among `ids` that exist, in no particular order (one read, for lists)."
+  @callback get_many(Tx.reader(), ids :: [String.t()]) :: [pointer()]
+
   @doc "Pointers of the given areas (`nil` = every area) and states (`nil` = every state), in creation order."
   @callback list(Tx.reader(), %{
               optional(:areas) => [String.t()] | nil,

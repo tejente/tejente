@@ -8,10 +8,13 @@ defmodule Tejente.Knowledge.Entities.Application.Support do
 
   @type_fields ~w(webhook_url trusted person_kind member_id document_kind document_id)a
 
+  @doc "Whether the actor sees an entity that was already read."
+  def sees?(%Deps{} = d, actor, %Entity{area: area}), do: Context.can_see_area?(d, actor, area)
+
   @doc "The entity, if the actor sees its area; `not_found` for a missing one and a hidden one alike (EN9)."
   def visible!(%Deps{} = d, actor, id, reader) do
     with %Entity{} = entity <- id && d.entities.get(reader, id),
-         true <- Context.can_see_area?(d, actor, entity.area) do
+         true <- sees?(d, actor, entity) do
       entity
     else
       _ -> missing!(d, actor, id, reader)

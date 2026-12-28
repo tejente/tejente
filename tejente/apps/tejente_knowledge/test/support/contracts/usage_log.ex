@@ -1,8 +1,8 @@
 defmodule Tejente.Knowledge.Test.Contracts.UsageLogContract do
   @moduledoc false
 
-  # `activity`; `record`, `list` and `answer_counts` are in `OtherStoresContract`. The port is written outside
-  # transactions, so there is no rollback to check.
+  # `activity` and `answerers`; `record`, `list` and `answer_counts` are in `OtherStoresContract`. The port is
+  # written outside transactions, so there is no rollback to check.
   defmacro __using__(_opts) do
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.Helpers
@@ -42,6 +42,51 @@ defmodule Tejente.Knowledge.Test.Contracts.UsageLogContract do
 
           # without the vector and the candidates, with everything else
           assert List.last(rows).entry == usage(question: "q3", at: day(10))
+        end
+
+        test "CT6 OG3 gives, for each claim that answered, up to two of who got it answered" do
+          a = adapters()
+          s = a.d.scope
+
+          for entry <- [
+                usage(actor: "ana", answered: true, result_ids: ~w(c1 c2), answered_by: ~w(c1)),
+                usage(actor: "ana", answered: true, result_ids: ~w(c1), answered_by: ~w(c1)),
+                usage(actor: "luis", answered: true, result_ids: ~w(c1), answered_by: ~w(c1)),
+                usage(actor: "rosa", answered: true, result_ids: ~w(c1), answered_by: ~w(c1)),
+                usage(
+                  actor: "marta",
+                  at: day(12),
+                  answered: true,
+                  result_ids: ~w(c3 c4),
+                  answered_by: ~w(c3)
+                ),
+                # says nothing of what answered it: none of its claims counts, however near
+                usage(
+                  actor: "noa",
+                  at: day(12),
+                  answered: true,
+                  result_ids: ~w(c8 c9),
+                  top_score: 0.9,
+                  candidates: [%{id: "c8", score: 0.9}, %{id: "c9", score: 0.9}]
+                ),
+                usage(actor: "eva", answered: false, result_ids: ~w(c6), answered_by: ~w(c6)),
+                usage(
+                  actor: "eva",
+                  answered: true,
+                  kind: :audit,
+                  result_ids: ~w(c7),
+                  answered_by: ~w(c7)
+                )
+              ],
+              do: :ok = a.d.usage.record(s, entry)
+
+          assert %{"c1" => [_, _] = two, "c3" => ["marta"]} =
+                   found = Map.new(a.d.usage.answerers(s, nil))
+
+          assert Enum.all?(two, &(&1 in ~w(ana luis rosa)))
+          assert Map.keys(found) |> Enum.sort() == ~w(c1 c3)
+          assert Map.keys(Map.new(a.d.usage.answerers(s, day(11)))) == ~w(c3)
+          assert a.d.usage.answerers(other_scope(a), nil) == []
         end
 
         test "CT6 keeps the usage of each network apart" do

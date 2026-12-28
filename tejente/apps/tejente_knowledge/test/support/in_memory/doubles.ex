@@ -452,6 +452,19 @@ defmodule Tejente.Knowledge.Test.InMemory.UsageLog do
     |> Enum.frequencies()
   end
 
+  @impl true
+  def answerers(scope, since) do
+    scope
+    |> entries()
+    |> Enum.filter(
+      &(&1[:answered] && &1[:kind] != :audit &&
+          (is_nil(since) or DateTime.compare(&1.at, since) != :lt))
+    )
+    |> Enum.flat_map(fn e -> Enum.map(Map.get(e, :answered_by, []), &{&1, e[:actor]}) end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.map(fn {claim, people} -> {claim, people |> Enum.uniq() |> Enum.take(2)} end)
+  end
+
   def entries(scope), do: Env.net(scope).usage
 end
 

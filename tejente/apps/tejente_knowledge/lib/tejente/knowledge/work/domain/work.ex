@@ -215,6 +215,67 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
   defp release_role(work, _to), do: work
 
+  # ── the work of a phase when its case changes version (WF57, WF58) ──────────────────────────
+
+  @doc """
+  Whether nobody has taken it and it is still with whoever `responsible` of its phase names: `open`, with no
+  claim, never assigned, unassigned or given to an agent by hand, and held by that person or that role.
+  """
+  @spec untouched?(t(), map()) :: boolean()
+  def untouched?(%__MODULE__{state: :open, claim: nil} = work, responsible),
+    do: not handled?(work) and held_by?(work, responsible)
+
+  def untouched?(%__MODULE__{}, _responsible), do: false
+
+  defp held_by?(%{role: role, assignees: []}, %{role: role}), do: true
+
+  defp held_by?(%{role: nil, assignees: [%{id: id} = assignment]}, responsible),
+    do:
+      not Map.has_key?(assignment, :agent) and
+        id in [responsible[:person], responsible[:agent_of]]
+
+  defp held_by?(_work, _responsible), do: false
+
+  # an assignment made by hand since it was created, or since a change of version handed it over
+  defp handled?(work) do
+    Enum.any?(since_given(work), fn
+      %{kind: :assigned, detail: detail} -> not Map.has_key?(detail, :role)
+      %{kind: kind} -> kind in [:unassigned, :agent_assigned]
+    end)
+  end
+
+  defp since_given(%{history: history} = work) do
+    case history |> Enum.reverse() |> Enum.split_while(&(&1.kind != :handed_over)) do
+      {_all, []} -> without_birth(work)
+      {later, _earlier} -> later
+    end
+  end
+
+  # a work born for a person has the assignment of its creation right after it; one born for a role, none
+  defp without_birth(%{role: nil, history: [_created, %{kind: :assigned} | rest]}), do: rest
+  defp without_birth(%{history: [_created | rest]}), do: rest
+
+  @doc """
+  The work of an open phase goes to another person or role, as the new version of its case names: its texts and
+  times stay. `to` is `{:assignee, id}` or `{:role, role}`.
+  """
+  @spec hand_over(t(), {:assignee | :role, String.t()}, String.t(), DateTime.t()) :: t()
+  def hand_over(%__MODULE__{} = work, to, by, at) do
+    from = if work.assignees == [], do: [work.role], else: Enum.map(work.assignees, & &1.id)
+
+    {assignees, role, named} =
+      case to do
+        {:assignee, id} -> {[assignment(id, nil, by, at)], nil, id}
+        {:role, role} -> {[], role, role}
+      end
+
+    touch(
+      %{work | assignees: assignees, role: role},
+      at,
+      entry(at, by, :handed_over, %{from: from, to: [named]}, nil)
+    )
+  end
+
   @doc "Notes in the history that a phase work was approved (WF16)."
   def approve(%__MODULE__{} = work, by, at),
     do: touch(work, at, entry(at, by, :approved, %{}, nil))

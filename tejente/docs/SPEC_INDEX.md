@@ -81,6 +81,8 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Instance onboarding: confirmed e-mail, test mail and commands | ON37–40 | 114 | accounts, web |
 | Network onboarding: welcome and first invitations | ON19–27 | 032 | networks, web |
 | Network onboarding: name the agent, listen and see it connected | ON28–36 | 032 | web, accounts |
+| Network onboarding: the first area and the agent first | ON41–42 | 129 | networks, web |
+| Onboarding: the agent leads to the first useful answer | OG1–10 | 130 | knowledge, networks, web |
 | Entities | EN1–34 | 060 | knowledge, web |
 | Pointers | PT1–16 | 049, 061 | knowledge, web |
 | Cut 2 of 4 (SPRINT-025, ADR-062): links, answers, retiring and the old pointer claims | PT17–35 | 062 | knowledge, web |
@@ -99,6 +101,8 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Workflow cases | WF12–24 | 081 | knowledge, web |
 | Workflow timing, blocked routes and the case panel | WF25–32 | 082 | knowledge, web |
 | Resuming a stuck case | WF33–36 | 087 | knowledge, web |
+| Moving a case to the approved version | WF55–68 | 131 | knowledge, web |
+| Works, gaps and entities hanging from a case | WF69–78 | 132 | knowledge, web |
 | Following workflows and cases | WF37–38 | 082 | knowledge, web |
 | Following a workflow by e-mail | WF39–54 | 125 | knowledge, web |
 | Lists up to 100 per page | PG1–6 | 089 | knowledge, networks, web |

@@ -32,7 +32,11 @@ defmodule TejenteWeb.Diagrams do
   @titles [
     claim: Permissions.fetch!("knowledge.claim.read"),
     document: Permissions.fetch!("knowledge.document.read"),
-    pointer: Permissions.fetch!("knowledge.pointer.read")
+    pointer: Permissions.fetch!("knowledge.pointer.read"),
+    work: @work_read,
+    # a gap has no read permission of its own: its question takes the one that lists gaps
+    gap: Permissions.fetch!("knowledge.claim.explore"),
+    entity: Permissions.fetch!("knowledge.entity.read")
   ]
 
   @doc "What a key needs for each picture: the same as for the answer in words."
@@ -40,6 +44,10 @@ defmodule TejenteWeb.Diagrams do
   def permissions(:case), do: [@workflow_read, @work_read]
   def permissions(:areas), do: [@area_read]
   def permissions(:pending), do: [@pending_read]
+
+  @doc "The types whose title and state the key behind `session` may read (WF72)."
+  def titled(session),
+    do: for({type, permission} <- @titles, allowed?(session, permission), do: type)
 
   @doc "The arguments of a call that a picture of `kind` takes, and that its link carries."
   def filters(:areas), do: [:root, :depth]
@@ -140,8 +148,7 @@ defmodule TejenteWeb.Diagrams do
   end
 
   defp view(session, :case, params) do
-    titles = for {type, permission} <- @titles, allowed?(session, permission), do: type
-    cmd = %{id: params[:id], with_diagram: true, with_titles: titles}
+    cmd = %{id: params[:id], with_diagram: true, with_titles: titled(session)}
     CaseGet.run(session.deps, session.member_id, cmd)
   end
 
@@ -175,7 +182,7 @@ defmodule TejenteWeb.Diagrams do
     end
   end
 
-  defp allowed?(session, permission), do: Authorization.allowed?(session.actor, permission)
+  defp allowed?(%{actor: actor}, permission), do: Authorization.allowed?(actor, permission)
 
   defp today(deps), do: deps.clock.now(deps.scope) |> DateTime.to_date()
 end

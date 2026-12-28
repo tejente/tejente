@@ -1,8 +1,8 @@
 defmodule TejenteWeb.WelcomeLive do
   @moduledoc """
-  Step 1 of the onboarding of a network (ON19–ON28), for an administrator of it while it has not ended:
-  invite the first people and go on to step 2, or leave it for later. The invitations are saved on the submission and their e-mails sent in a
-  supervised task that closing or reloading the page does not stop. A link that could not be sent lives only
+  Step 2 of the onboarding of a network (ON19–ON28), for an administrator of it while it has not ended:
+  invite the first people and enter the network, or leave it for later; either ends the onboarding. The
+  invitations are saved on the submission and their e-mails sent in a supervised task that closing or reloading the page does not stop. A link that could not be sent lives only
   in this page: in no address, flash or log (`Hidden`), and a reload does not bring it back.
   """
   use TejenteWeb, :live_view
@@ -16,6 +16,7 @@ defmodule TejenteWeb.WelcomeLive do
       {:ok,
        assign(socket,
          page_title: gettext("Invite your team"),
+         agent?: NetworkWelcome.agent?(socket.assigns),
          text: "",
          error: nil,
          refused: [],
@@ -44,10 +45,6 @@ defmodule TejenteWeb.WelcomeLive do
       {:error, error} -> {:noreply, assign(socket, error: error, refused: [])}
     end
   end
-
-  # ON28: on to step 2; the onboarding goes on
-  def handle_event("continue", _params, socket),
-    do: {:noreply, push_navigate(socket, to: ~p"/n/#{socket.assigns.network}/welcome/agent")}
 
   def handle_event("finish", _params, socket) do
     to = NetworkWelcome.finish(socket.assigns.current_actor, socket.assigns.network)
@@ -137,8 +134,9 @@ defmodule TejenteWeb.WelcomeLive do
       flash={@flash}
       network_name={@network_name}
       member_name={@member_name}
-      step={1}
-      return_to={if @sent == [], do: ~p"/n/#{@network}/welcome"}
+      step={2}
+      agent?={@agent?}
+      return_to={if @sent == [], do: ~p"/n/#{@network}/welcome/invite"}
     >
       <%= if @sent == [] do %>
         <div>
@@ -148,12 +146,17 @@ defmodule TejenteWeb.WelcomeLive do
               "Invite the first people. They will be able to read and contribute in the internal areas, and you can change their permissions whenever you want."
             )}
           </p>
+          <p class="cj-page-intro">
+            {gettext(
+              "People will find it more useful once the network can answer something. You can also invite them later, from the members screen."
+            )}
+          </p>
         </div>
         <.invite_form
           text={@text}
           error={@error}
           refused={@refused}
-          label={gettext("Invite and continue")}
+          label={gettext("Invite")}
         >
           <Cajetin.button id="welcome-later" type="button" quiet phx-click="finish">
             {gettext("I will do it later")}
@@ -197,12 +200,12 @@ defmodule TejenteWeb.WelcomeLive do
         />
         <div class="cj-actions">
           <Cajetin.button
-            id="welcome-continue"
+            id="welcome-enter"
             type="button"
-            phx-click="continue"
+            phx-click="finish"
             disabled={@sending}
           >
-            {gettext("Continue")}
+            {gettext("Enter the network")}
           </Cajetin.button>
         </div>
       <% end %>

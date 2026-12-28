@@ -8,6 +8,9 @@ defmodule Tejente.Knowledge.Entities.Domain.EntityStore do
   @doc "The entity, or nil."
   @callback get(Tx.reader(), id :: String.t()) :: entity() | nil
 
+  @doc "The entities among `ids` that exist, in no particular order (one read, for lists)."
+  @callback get_many(Tx.reader(), ids :: [String.t()]) :: [entity()]
+
   @doc "The entity of `area` and `type` whose external identifier is exactly `external_id`, or nil."
   @callback find_by_external_id(
               Tx.reader(),

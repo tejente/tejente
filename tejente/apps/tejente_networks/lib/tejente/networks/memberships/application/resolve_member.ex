@@ -24,6 +24,8 @@ defmodule Tejente.Networks.Memberships.Application.ResolveMember do
            roles: Membership.active_roles(m, deps.clock.utc_now())
          },
          admin: m.admin,
+         # OG5: nil for a membership from before it was kept
+         joined_at: m.joined_at,
          wake_on_handoff: m.wake_on_handoff
        }}
     else

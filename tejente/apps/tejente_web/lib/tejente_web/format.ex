@@ -110,6 +110,15 @@ defmodule TejenteWeb.Format do
     sign <> digits <> if(frac == "", do: "", else: table.decimal <> frac)
   end
 
+  @doc ~s|An amount for a text field, two decimals and no thousands: `1842.50` in `en`, `1842,50` in `es`.|
+  @spec field(Decimal.t(), String.t()) :: String.t()
+  def field(%Decimal{} = value, locale \\ current()) do
+    value
+    |> Decimal.round(2)
+    |> Decimal.to_string(:normal)
+    |> String.replace(".", table(locale).decimal)
+  end
+
   defp split_decimals(text) do
     case String.split(text, ".") do
       [int, frac] -> [int, frac]

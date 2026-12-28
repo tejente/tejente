@@ -292,6 +292,21 @@ defmodule Tejente.Knowledge.Test.Contracts.EntityStoreContract do
             assert s.list_tombstones(a.d.scope, nil) == []
           end
 
+          test "CT6 gives the entities among the ids asked, and none of another network" do
+            a = adapters()
+
+            write(a, fn tx ->
+              for id <- ~w(e1 e2 e3), do: :ok = a.d.entities.save(tx, entity(id))
+            end)
+
+            many = &(a.d.entities.get_many(a.d.scope, &1) |> ids() |> Enum.sort())
+            assert many.(["e3", "e1", "nope"]) == ~w(e1 e3)
+            assert many.([]) == []
+
+            other = other_scope(a)
+            assert a.d.entities.get_many(other, ["e1"]) == []
+          end
+
           test "CT6 keeps the entities of each network apart" do
             a = adapters()
             s = a.d.entities

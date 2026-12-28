@@ -1,8 +1,8 @@
 ---
 id: SPRINT-136
-title: "Open cases can move to the approved version of their workflow"
+title: Open cases can move to the approved version of their workflow
 slug: case-upgrade
-status: queue
+status: done
 priority: 50
 created_at: 2026-12-27
 depends_on: []
@@ -83,22 +83,22 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A case born in version 1 is upgraded to 2, and closing its work opens the next phase of version 2 — use case test.
-- [ ] A case stalled because its responsible left is upgraded to a version that names another person and `case-resume` opens the work for them — use case test.
-- [ ] An open, untaken work goes to the new responsible (person to person, person to role, role to person), with one handoff, also when the call is repeated — tests.
-- [ ] A work taken, blocked or reassigned by hand keeps its people, text and expected time — tests.
-- [ ] A renamed phase is refused without `phase` and upgraded with it, and its open work closes and advances; `phase` is refused when the current name still exists or the one given does not — tests.
-- [ ] A phase that is gone, or a responsible not available, refuses the case and writes nothing — tests that compare the stored case and work.
-- [ ] With several cases, one refused does not stop the others and the answer says why; more than 100 says how many are left — tests.
-- [ ] `dryRun` writes nothing, sends nothing and lets the same `requestId` be used after; its answer matches the one of the real run — test.
-- [ ] A close checked before the upgrade and saved after it cannot close without approval a phase that now needs it; the same for leaving it by its blocked exit — tests that interleave both, on Postgres.
-- [ ] Two upgrades at once, and an upgrade with a cancel, leave one history entry and a valid case — test on Postgres.
-- [ ] A done or cancelled case is refused, and is not in the group of a workflow — test.
-- [ ] `work get` of a closed work whose phase is gone answers; `case-get`, the panel and `case-diagram` show that step — tests.
-- [ ] Who does not decide in the area gets `forbidden` and who does not see it `not_found`, the same as for a missing one — tests and the no-leak battery.
-- [ ] Approving a version answers how many open cases are behind, `behind` appears in `case-get`, `case-search` and `status`, and it goes away after the upgrade — MCP tests.
-- [ ] `case-search` makes the same number of queries for 2 and for 20 cases of the same workflow to work out `behind` — test.
-- [ ] `CaseUpgraded` reaches the MCP event without names or texts, and its payload is frozen — test and `mix ddd.check_migrations`.
+- [x] A case born in version 1 is upgraded to 2, and closing its work opens the next phase of version 2 — use case test. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF56 a case born in version 1 moves to 2, and closing opens the next phase of 2".
+- [x] A case stalled because its responsible left is upgraded to a version that names another person and `case-resume` opens the work for them — use case test. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF61 a stalled case is upgraded, stays stuck and resumes for the new person".
+- [x] An open, untaken work goes to the new responsible (person to person, person to role, role to person), with one handoff, also when the call is repeated — tests. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF58 an open work nobody took goes …" (person to person, person to role, role to person) and "WF56 a handoff that failed goes out once when the call is repeated".
+- [x] A work taken, blocked or reassigned by hand keeps its people, text and expected time — tests. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, the five "WF57 …" tests (taken, role taken, blocked, reassigned, role work given by hand); `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_rule_test.exs`, "WF57 …".
+- [x] A renamed phase is refused without `phase` and upgraded with it, and its open work closes and advances; `phase` is refused when the current name still exists or the one given does not — tests. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF59 a renamed phase is refused without phase …", "WF59 upgraded with phase, its open work takes the name, closes and advances", "WF59 phase is refused while the name exists, or for a phase the version lacks".
+- [x] A phase that is gone, or a responsible not available, refuses the case and writes nothing — tests that compare the stored case and work. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF59 a renamed phase is refused without phase and writes nothing", "WF60 a responsible who is not available refuses the case and writes nothing".
+- [x] With several cases, one refused does not stop the others and the answer says why; more than 100 says how many are left — tests. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF63 one refused does not stop the others, and the answer says why", "WF63 a call takes 100, oldest first, and says how many are left".
+- [x] `dryRun` writes nothing, sends nothing and lets the same `requestId` be used after; its answer matches the one of the real run — test. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF64 dryRun writes and sends nothing, and leaves the requestId for the real run", "WF64 dryRun of one case answers as the real run, refusals included".
+- [x] A close checked before the upgrade and saved after it cannot close without approval a phase that now needs it; the same for leaving it by its blocked exit — tests that interleave both, on Postgres. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_lock_test.exs` (Postgres), "WF55 a close checked before the change cannot close without approval", "WF55 a block checked before the change cannot leave by the exit without approval".
+- [x] Two upgrades at once, and an upgrade with a cancel, leave one history entry and a valid case — test on Postgres. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_lock_test.exs` (Postgres), "WF63 upgrades at once, of one case or of all, leave one history entry", "WF63 an upgrade with a cancel leaves a valid case".
+- [x] A done or cancelled case is refused, and is not in the group of a workflow — test. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF56 a done or cancelled case is refused".
+- [x] `work get` of a closed work whose phase is gone answers; `case-get`, the panel and `case-diagram` show that step — tests. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF55 work get answers its closed work, which asks for nothing", "WF55 case-get shows the step of the gone phase"; `apps/tejente_web/test/tejente_web/live/cases_live_test.exs`, "WF65 the panel shows the change of version and the steps of gone phases, in en and es"; `apps/tejente_web/test/tejente_web/diagrams/sheet_test.exs`, "WF55 the steps of a phase the version no longer has are drawn, with its name"; `apps/tejente_web/test/tejente_web/mcp/case_tools_test.exs`, "WF55 WF63 a whole workflow moves, and a case whose done phase is gone still reads".
+- [x] Who does not decide in the area gets `forbidden` and who does not see it `not_found`, the same as for a missing one — tests and the no-leak battery. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF62 only who decides in the area; not the starter", "WF62 who does not see the area gets the answer of one that does not exist"; `apps/tejente_web/test/tejente_web/mcp/case_tools_test.exs`, "WF62 WF68 …"; `apps/tejente_web/test/tejente_web/mcp/no_leak_test.exs` with the `case-upgrade` calls of `test/support/no_leak_world.ex`.
+- [x] Approving a version answers how many open cases are behind, `behind` appears in `case-get`, `case-search` and `status`, and it goes away after the upgrade — MCP tests. — Evidence: `apps/tejente_web/test/tejente_web/mcp/case_tools_test.exs`, "WF66 WF67 approving says who is behind, and the marks go after the upgrade".
+- [x] `case-search` makes the same number of queries for 2 and for 20 cases of the same workflow to work out `behind` — test. — Evidence: `apps/tejente_knowledge/test/tejente/knowledge/case_upgrade_test.exs`, "WF67 case-search reads the versions once, for 2 cases as for 20".
+- [x] `CaseUpgraded` reaches the MCP event without names or texts, and its payload is frozen — test and `mix ddd.check_migrations`. — Evidence: `apps/tejente_web/test/tejente_web/mcp/workflow_events_test.exs`, "WF65 a case moved to a new version reaches the event with no name or text"; `test/fixtures/events/knowledge.case_upgraded.json`; `mix ddd.check_migrations`: "lint, lock, shape, drift, events — no issues".
 
 ## Verificación
 
@@ -121,13 +121,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-onboarding-and-cases
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-134 to 137, `feat/onboarding-and-cases` to `dev`
+- CI: not run
+- Review: sprint-reviewer, one blocker (a repeated group call did not check again who calls), fixed in 1936d1c and read by the orchestrator
+- Merge (commit): none
+- Notes / blockers: known limits, in ADR-131: a close refused by the second check may leave the claim it proposed; more than 100 refused cases keep a group call from the rest. If a newer version is approved between a group call and its repeat, the answer still shows the number of the first one. Local tests with --stale before the fix and by file after it; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole.
+- Start: 2026-12-27T22:34:30+01:00
+- Branch: feat/onboarding-and-cases
+- End: 2026-12-27T23:12:14+01:00

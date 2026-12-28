@@ -242,7 +242,7 @@ defmodule TejenteWeb.OpenRegistrationTest do
 
       assert render(welcome) =~ "Estudio Norte"
 
-      {:ok, agent, _} = live(conn, "/n/estudio-norte/welcome/agent")
+      {:ok, agent, _} = live(conn, "/n/estudio-norte/welcome")
       html = agent |> element("#welcome-agent-form") |> render_submit(%{"name" => "Agente"})
       [token] = Regex.run(~r/ak_[a-z2-7]{8}_[\w-]+/, html)
       %{port: port} = McpHelpers.start_server()

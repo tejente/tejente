@@ -45,6 +45,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       fragments: M.FragmentStore,
       work: M.WorkStore,
       skills: M.SkillStore,
+      onboarding: M.OnboardingStore,
       pointers: M.PointerStore,
       workflows: M.WorkflowStore,
       cases: M.CaseStore,

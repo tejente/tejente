@@ -6,7 +6,7 @@ defmodule TejenteWeb.AdminNetworksLive do
   withdraw while the network has no administrator. It lives outside `/n/:network` and has no way to a
   network's claims: the admin has no membership (ADR-032). Every action is a use case of `networks` that
   authorizes the actor itself. It may also demand that a network pays its AI with its own OpenRouter key (AIK6),
-  and sees whether it has one, never which; of one with an AI credit, how much, what it spent and where it stands
+  and sees whether it has one and whether it fails, never which; of one with an AI credit, how much, what it spent and where it stands
   (OR21). Of a network born from open registration it sees the day it is deleted,
   if it has one, and may change it or take it away (OR12, OR14).
   """
@@ -14,7 +14,7 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   alias Tejente.Networks.Memberships.Application.{FirstAdminStatus, WithdrawFirstInvitation}
   alias Tejente.Networks.Settings.Application.RequireNetworkAiKey
-  alias TejenteWeb.{AiCredit, Cajetin, Format, PubSubRelay}
+  alias TejenteWeb.{AiCredit, Cajetin, Format, NetworkForm, PubSubRelay}
   alias TejenteWeb.Setup.Administrator
 
   alias Tejente.Networks.Networks.Application.{
@@ -75,7 +75,9 @@ defmodule TejenteWeb.AdminNetworksLive do
 
   @impl true
   def handle_event("create", %{"create" => %{"id" => id, "name" => name}}, socket) do
-    case CreateNetwork.run(%{actor: actor(socket), id: id, name: name}) do
+    input = %{actor: actor(socket), id: id, name: name, first_area: NetworkForm.first_area()}
+
+    case CreateNetwork.run(input) do
       {:ok, _} ->
         {:noreply, socket |> load() |> assign(info: gettext("Network created."), error: nil)}
 
@@ -359,7 +361,7 @@ defmodule TejenteWeb.AdminNetworksLive do
                   <.ai_key state={n.ai_key} credit={@credits[n.id]} />
                 </div>
                 <div :if={@credits[n.id]} id={"credit-#{n.id}"}>
-                  <.credit credit={@credits[n.id]} />
+                  <.credit credit={@credits[n.id]} key_fails={n.ai_key.failing} />
                 </div>
                 <div :if={n.expiry} id={"expiry-#{n.id}"}>
                   <.expiry expiry={n.expiry} />
@@ -612,6 +614,14 @@ defmodule TejenteWeb.AdminNetworksLive do
     """
   end
 
+  defp ai_key(%{state: %{set: true, failing: true}} = assigns) do
+    ~H"""
+    <span class="cj-mark cj-warn px-2 py-0.5 text-xs">
+      ! {gettext("Its own OpenRouter key does not work: its AI is stopped")}
+    </span>
+    """
+  end
+
   defp ai_key(%{state: %{set: true}} = assigns) do
     ~H"""
     <span>
@@ -629,6 +639,7 @@ defmodule TejenteWeb.AdminNetworksLive do
   end
 
   attr :credit, :map, required: true
+  attr :key_fails, :boolean, required: true
 
   defp credit(assigns) do
     ~H"""
@@ -639,10 +650,17 @@ defmodule TejenteWeb.AdminNetworksLive do
         left: AiCredit.amount(@credit.left)
       )}
     </span>
-    <span class={[
-      "cj-mark px-2 py-0.5 text-xs",
-      if(@credit.state in [:in_use, :own_key], do: "cj-ok", else: "cj-warn")
-    ]}>
+    <%!-- the line of the key, above, already says that it fails and that nothing is paid --%>
+    <span :if={@credit.state == :own_key and @key_fails} class="cj-mark px-2 py-0.5 text-xs">
+      {gettext("Not used")}
+    </span>
+    <span
+      :if={@credit.state != :own_key or !@key_fails}
+      class={[
+        "cj-mark px-2 py-0.5 text-xs",
+        if(@credit.state in [:in_use, :own_key], do: "cj-ok", else: "cj-warn")
+      ]}
+    >
       {if @credit.state in [:in_use, :own_key], do: "✓", else: "!"} {credit_state(@credit.state)}
     </span>
     """

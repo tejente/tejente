@@ -13,6 +13,7 @@ defmodule TejenteWeb.Mcp.Definitions.Whoami do
     one(schema(), "Who your API key is in this network and what it may do.", [], [%{}],
       rules: [
         "When you connect, call pending with summary true to see what waits for you.",
+        "onboarding, present only when there is something to offer: next (first_answer, second_person or orientation) and an instruction. Offer it once; if your person says no, call onboarding with action decline.",
         "pending, present when something waits, gives only how much and the type of the most urgent: call pending for the list.",
         "networkSkill, for a key that reads skills: name, latestVersion and carriedVersion of the network skill. With an instruction, ask your person before calling skill setup; if they say no, call skill setup with declined: true."
       ],

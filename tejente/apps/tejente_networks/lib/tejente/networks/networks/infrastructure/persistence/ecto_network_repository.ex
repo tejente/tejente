@@ -40,6 +40,13 @@ defmodule Tejente.Networks.Networks.Infrastructure.Persistence.EctoNetworkReposi
   def search(id), do: NetworkSchema |> Repo.get(id.value) |> to_domain()
 
   @impl true
+  def created_at(id) do
+    import Ecto.Query, only: [from: 2]
+
+    from(n in NetworkSchema, where: n.id == ^id.value, select: n.inserted_at) |> Repo.one()
+  end
+
+  @impl true
   def lock(id) do
     import Ecto.Query, only: [from: 2]
 

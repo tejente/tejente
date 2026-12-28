@@ -6,7 +6,8 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
 
   `input`: `actor`, `id` and `name` of the network, `actor_id` and `member_name` of the person in it and, when the
   visitor pays, `secret` (the key) and `test`, a function of the key as in `SaveNetworkAiKey`, called outside any
-  transaction and only once the rest is right. The network, its administrator, the demand of a key (AIK6) and the
+  transaction and only once the rest is right. With `first_area`, a description, the network is born with one
+  area (ON41). The network, its administrator, the demand of a key (AIK6) and the
   key or the credit (AIK7) are stored together. Who pays is read again under the lock that stores them.
 
   Errors: `:registration_closed`; `:already_has_network`, one per person among those born this way that exist;
@@ -28,8 +29,9 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
          {:ok, id, name} <- checked(input, user_id, deps),
          {:ok, member} <- member(input, user_id, id.value),
          {:ok, plain} <- paid(input, deps) do
-      born = Network.open(id, name, user_id)
-      deps.transaction.run(fn -> create(born, member, plain, deps) end)
+      {network, _} = born = Network.open(id, name, user_id)
+      settings = first_settings(network, input[:first_area])
+      deps.transaction.run(fn -> create(born, settings, member, plain, deps) end)
     end
   end
 
@@ -120,7 +122,7 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
 
   # the test took its time: everything is asked again, holding the lock of the account (AUTH21) and then the one
   # of the count, so two at once neither pass the maximum nor give a person two
-  defp create({network, events}, member, plain, deps) do
+  defp create({network, events}, settings, member, plain, deps) do
     :ok = deps.account_lock.lock(member.user_id)
     :ok = Registrations.lock(deps)
 
@@ -129,13 +131,17 @@ defmodule Tejente.Networks.Networks.Application.OpenNetwork do
          :ok <- NewNetwork.absent(deps, network.id),
          registration = deps.registration.get(),
          :ok <- payable(registration.ai_payment, plain),
-         :ok <- NewNetwork.save(deps, network, events, Settings.new(network.id.value, %{})),
+         :ok <- NewNetwork.save(deps, network, events, settings),
          :ok <- deps.repository.require_ai_key(network.id, true),
          :ok <- expiry(network.id.value, deps),
          :ok <- deps.memberships.save(member),
          :ok <- pay(registration, network.id.value, plain, deps),
          :ok <- log(member, deps),
          do: {:ok, Network.summary(network)}
+  end
+
+  defp first_settings(network, description) do
+    network.id.value |> Settings.new(%{}) |> Settings.with_first_area(description)
   end
 
   defp eligible(user_id, deps) do

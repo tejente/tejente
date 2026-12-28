@@ -88,7 +88,13 @@ defmodule TejenteWeb.SetupLive do
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   defp create(socket, id, name) do
-    input = %{actor: socket.assigns.current_actor, id: id, name: name, first: true}
+    input = %{
+      actor: socket.assigns.current_actor,
+      id: id,
+      name: name,
+      first: true,
+      first_area: NetworkForm.first_area()
+    }
 
     case CreateNetwork.run(input) do
       {:ok, network} ->

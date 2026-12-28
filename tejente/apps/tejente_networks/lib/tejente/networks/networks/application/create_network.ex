@@ -2,7 +2,8 @@ defmodule Tejente.Networks.Networks.Application.CreateNetwork do
   @moduledoc """
   TN6: the instance admin creates a network with its settings (areas and
   policies as in `network.json`, LLM settings, vault prefix, quotas). Ids are
-  slugs; an existing id is refused. With `first: true` (the onboarding, ON11) it is also refused,
+  slugs; an existing id is refused. With `first_area`, a description, a network whose settings name no area is
+  born with one (ON41). With `first: true` (the onboarding, ON11) it is also refused,
   `:not_first_network`, once there is any network: asked holding the lock, so two at once make one.
   """
   use Tejente.Shared.UseCase
@@ -19,7 +20,12 @@ defmodule Tejente.Networks.Networks.Application.CreateNetwork do
     with :ok <- Authorization.authorize(input[:actor], @permission),
          {:ok, id, name} <- NewNetwork.parse(input, deps) do
       {network, events} = Network.create(id, name)
-      settings = Settings.new(id.value, Map.get(input, :settings, %{}))
+
+      settings =
+        id.value
+        |> Settings.new(Map.get(input, :settings, %{}))
+        |> Settings.with_first_area(input[:first_area])
+
       first? = input[:first] == true
       deps.transaction.run(fn -> save(deps, network, events, settings, first?) end)
     end

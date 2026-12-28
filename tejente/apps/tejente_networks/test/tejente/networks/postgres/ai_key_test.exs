@@ -56,6 +56,7 @@ defmodule Tejente.Networks.Postgres.AiKeyTest do
     assert %{failure: nil} = Keys.get("estudio")
     :ok = Keys.mark_failed("estudio", @revision, @revision, "no_credit")
     assert %{failure: "no_credit", failed_at: @revision} = Keys.get("estudio")
+    assert Keys.failing() == ["estudio"]
 
     # the same reason again writes nothing: it keeps when it began
     :ok = Keys.mark_failed("estudio", @revision, DateTime.add(@revision, 60), "no_credit")
@@ -63,6 +64,7 @@ defmodule Tejente.Networks.Postgres.AiKeyTest do
 
     :ok = Keys.clear_failure("estudio", @revision)
     assert %{failure: nil, failed_at: nil} = Keys.get("estudio")
+    assert Keys.failing() == []
     :ok = Keys.mark_failed("estudio", @revision, @revision, "no_credit")
     :ok = Keys.save(key())
     assert %{failure: nil} = Keys.get("estudio")

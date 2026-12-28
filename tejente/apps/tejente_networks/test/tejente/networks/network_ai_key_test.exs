@@ -230,7 +230,9 @@ defmodule Tejente.Networks.NetworkAiKeyTest do
     assert :ok = record.({:failed, :no_credit}, revision)
     assert {:ok, %{failure: "no_credit", failed_at: %DateTime{}}} = get(deps)
     assert {:ok, {:ready, %{failing?: true}}} = load(deps)
+    assert %{set: true, failing: true} = listed(deps)
     assert :ok = record.(:ok, revision)
+    assert %{set: true, failing: false} = listed(deps)
     assert {:ok, %{failure: nil}} = get(deps)
 
     assert :ok = record.({:failed, :rejected_key}, DateTime.add(revision, -1))
@@ -243,17 +245,17 @@ defmodule Tejente.Networks.NetworkAiKeyTest do
   test "AIK6 the instance demands it: until there is one the network has no key to use, not even the instance's" do
     deps = world()
     refute required?(deps)
-    assert listed(deps) == %{required: false, set: false, credit: nil}
+    assert listed(deps) == %{required: false, set: false, failing: false, credit: nil}
 
     assert :ok = demand(deps, true)
     assert required?(deps)
     assert {:ok, :required} = load(deps)
     assert {:ok, :none} = load(deps, "taller")
-    assert listed(deps) == %{required: true, set: false, credit: nil}
+    assert listed(deps) == %{required: true, set: false, failing: false, credit: nil}
 
     assert :ok = save(deps)
     assert {:ok, {:ready, _}} = load(deps)
-    assert listed(deps) == %{required: true, set: true, credit: nil}
+    assert listed(deps) == %{required: true, set: true, failing: false, credit: nil}
 
     # removing it leaves the network to be finished again
     assert :ok = RemoveNetworkAiKey.run(input(%{}), deps)

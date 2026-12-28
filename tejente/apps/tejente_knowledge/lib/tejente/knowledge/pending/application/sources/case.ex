@@ -20,7 +20,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Case do
   # a phase work closed without advancing tells no case event, only `WorkClosed`
   @impl true
   def events,
-    do: ~w(CaseStarted CaseAdvanced CaseStalled CaseResumed CaseFinished CaseCancelled WorkClosed)
+    do: ~w(CaseStarted CaseAdvanced CaseStalled CaseResumed CaseUpgraded
+         CaseFinished CaseCancelled WorkClosed)
 
   @impl true
   def items(d, q, only) do
