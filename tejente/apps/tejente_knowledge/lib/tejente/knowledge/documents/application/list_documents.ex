@@ -3,8 +3,9 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
   CU2, CU11: the documents the actor may see, newest first. `cmd`: `area`, `shared_with_me`,
   `since` (latest version on or after), `tag`, `keywords` (CU37: split into words, looked for in the
   title, the file name of the latest version, the description and the tags, ignoring case and accents;
-  all of them, or any with `match: :any`; without a letter or a number they filter nothing), `limit`
-  (1–100, default 20) and `cursor`.
+  all of them, or any with `match: :any`; without a letter or a number they filter nothing;
+  `without_description: true` leaves the description out, as the related documents of a question do),
+  `limit` (1–100, default 20) and `cursor`.
 
   The web adds (FD1–FD3), all optional; without them the answer is the one agents have always had
   (newest first, the id of the last document as cursor):
@@ -58,7 +59,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
 
   defp wanted?(document, viewer, cmd, key) do
     Document.visible?(document, viewer) and addressed?(document, viewer, cmd, key) and
-      described?(document, cmd) and mentions?(document, words(cmd[:keywords]), cmd[:match])
+      described?(document, cmd) and mentions?(document, words(cmd[:keywords]), cmd)
   end
 
   # Who the document is for and who put it there.
@@ -88,14 +89,14 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
 
   defp words(keywords), do: Enum.flat_map(keywords || [], &Words.split/1)
 
-  defp mentions?(_document, [], _match), do: true
+  defp mentions?(_document, [], _cmd), do: true
 
-  defp mentions?(document, words, match) do
-    %{title: title, description: description, tags: tags} = document
-    written = [title, Document.latest(document).name, description | tags]
+  defp mentions?(document, words, cmd) do
+    description = if !cmd[:without_description], do: document.description
+    written = [document.title, Document.latest(document).name, description | document.tags]
     haystack = Words.normalize(Enum.join(written, " "))
     found? = &String.contains?(haystack, &1)
-    if match == :any, do: Enum.any?(words, found?), else: Enum.all?(words, found?)
+    if cmd[:match] == :any, do: Enum.any?(words, found?), else: Enum.all?(words, found?)
   end
 
   # Without `sort`: newest first, the id of the last document shown as cursor.

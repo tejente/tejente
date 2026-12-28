@@ -151,10 +151,12 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       for e <- Evidence.answering(d, actor, r.vector, cmd[:areas], @related),
           do: %{id: e.document.id, title: e.document.title, area: e.document.area}
 
+    # by title, file name and tags only: a long description would push the title matches out
+    by_words = %{keywords: words, match: :any, without_description: true, limit: @related}
+
     named =
       with [_ | _] <- words,
-           {:ok, %{documents: docs}} <-
-             ListDocuments.run(d, actor.id, %{keywords: words, match: :any, limit: @related}) do
+           {:ok, %{documents: docs}} <- ListDocuments.run(d, actor.id, by_words) do
         Enum.map(docs, &%{id: &1.document_id, title: &1.title, area: &1.area})
       else
         _ -> []
