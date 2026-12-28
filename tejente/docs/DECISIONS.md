@@ -2526,6 +2526,16 @@ phase it goes to, and with an exit it comes before `CaseAdvanced` or `CaseStalle
 do not change. Events stored before carry only `phase`, and the cases blocked before are not written again. The
 MCP event `knowledge.workflow` tells it, without the reason (MC37).
 
+**Note (SPRINT-143).** `workflow phase-times` (WF79–WF85) tells where the cases of a workflow lose their time from
+what is already stored: the steps of the case and the history of the work of each visit. Nothing computed is kept
+and nothing new is written. A visit is shared among waiting, in progress and blocked only when the changes of
+state of its work lead from `open` to the state it has; otherwise it is said to be unknown. Blocks and delays come
+from the work, and from the history of the case, by the name of the phase and the earlier ones, only when the work
+is gone or unreadable, so they are never counted twice. It shows no person, case or work: it measures the process.
+Percentiles are nearest rank, with 5 times for a median and 10 for a 90th percentile. The cases are filtered in the
+store over the existing index on network, area and state, with workflow, version and dates read from the columns
+and `data`: no migration. Beyond 2,000 cases it refuses, since figures over part of them would mislead.
+
 ## ADR-083: The network skill has no area, keeps its text in its versions and is governed by admins
 
 - **Date:** 2026-12-20

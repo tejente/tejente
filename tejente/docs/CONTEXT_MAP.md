@@ -41,7 +41,7 @@ that is why they are modules of one context, not contexts (plan D4).
 | `PointerStore` | `Tejente.Knowledge.Pointers.Domain` | pointers of an area (by state) and their revisions (the last approved rules; one pending at a time); the filters are columns, the object is in `data`; and their links to claims and entities with the note of use |
 | `DestinationPurger` | `Tejente.Knowledge.Entities.Domain` | implemented by `pointers`: what deleting an entity does, in the same transaction, to the pointers that point at it (retired and emptied, ADR-064) |
 | `WorkflowStore` | `Tejente.Knowledge.Workflows.Domain` | the workflow of an area (one proposed or active) and its versions (one pending at most); area, state and number are columns, the object is in `data` |
-| `CaseStore` | `Tejente.Knowledge.Cases.Domain` | the cases of an area by state; area, workflow and state are columns, the object is in `data` |
+| `CaseStore` | `Tejente.Knowledge.Cases.Domain` | the cases of an area by state, workflow, version and period (WF85); area, workflow and state are columns, the object is in `data` |
 | `WorkNoteStore` | `Tejente.Knowledge.Work.Domain` | the notes of a work, apart from it: added once, paged newest first by their place in the work, and removed by deleting their text (ADR-133) |
 | `CaseClosing` | `Tejente.Knowledge.Work.Domain` | what closing a phase work means for its case: checks before and again inside the closing, and advances there; implemented by `cases` |
 | `SecretStore` | `Tejente.Knowledge.Secrets.Domain` | pending secrets found by the hash of their token, taken once in one statement; their PINs and the counts that limit them; the audit, which outlives the content (ADR-103) |
