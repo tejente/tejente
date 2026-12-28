@@ -4725,9 +4725,13 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - **A reader of its own** (`Skills.Application.PackageReader`), zip and text only: the central directory is
     parsed and each entry expanded with `:zlib.safeInflate`, counting every chunk against 50 MB and 2,000
     files per package, constants. No size or count of a header is believed.
-  - **A zip is read only whole:** entries that share bytes, gaps a file could hide in, a local header naming
-    another file, a wrong CRC or an end that does not fit make it unreadable. What is listed is then what an
-    unzip would write.
+  - **A zip is read only whole:** entries that share bytes, gaps a file could hide in, a local header whose
+    name, flags, method, CRC or sizes differ from the directory's, a Unicode path extra giving another name,
+    bytes after the end of a stream, a directory with data, a wrong CRC or an end that does not fit make it
+    unreadable. What is listed is then what an unzip would write, whether it goes by the directory or reads
+    the zip as it arrives. Ordinary zips of `zip`, Python, `git archive` and Finder are pinned by a test.
+  - The `__MACOSX` forks of Finder follow the root folder and do not decide it. Lengths are counted in code
+    points: a grapheme has no bound.
   - **Nothing is written, run or kept expanded.** The vault is read before the transaction that records
     (ADR-009).
   - **The line difference is our own** (Myers), with a bound on the differences and a budget of work for the
