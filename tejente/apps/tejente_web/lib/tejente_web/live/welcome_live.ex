@@ -16,6 +16,7 @@ defmodule TejenteWeb.WelcomeLive do
       {:ok,
        assign(socket,
          page_title: gettext("Invite your team"),
+         agent?: NetworkWelcome.agent?(socket.assigns),
          text: "",
          error: nil,
          refused: [],
@@ -134,6 +135,7 @@ defmodule TejenteWeb.WelcomeLive do
       network_name={@network_name}
       member_name={@member_name}
       step={2}
+      agent?={@agent?}
       return_to={if @sent == [], do: ~p"/n/#{@network}/welcome/invite"}
     >
       <%= if @sent == [] do %>

@@ -195,7 +195,7 @@ defmodule TejenteWeb.CasesLive do
           class="cj-key-row cj-today-row"
         >
           <p class="cj-key-meta">{CaseSheet.kind_label(a.type)}</p>
-          <p>
+          <p class="cj-attachment-name">
             <.link :if={a.type != :gap} navigate={page(@root, a)}>{label(a)}</.link>
             <span :if={a.type == :gap}>{label(a)}</span>
           </p>
@@ -208,8 +208,8 @@ defmodule TejenteWeb.CasesLive do
 
     <section class="cj-card" aria-labelledby="case-steps-title">
       <h2 id="case-steps-title" class="cj-key-header">{gettext("Phases reached")}</h2>
-      <div class="cj-table-wrap">
-        <table id="case-steps" class="cj-table">
+      <div class="cj-scroll">
+        <table id="case-steps" class="cj-table cj-case-steps">
           <thead>
             <tr>
               <th scope="col">{gettext("Phase")}</th>
@@ -284,12 +284,19 @@ defmodule TejenteWeb.CasesLive do
 
   # the title, cut when long; the id of what the person may not read
   defp label(%{title: title}) when is_binary(title) do
-    if String.length(title) > @shown,
-      do: String.slice(title, 0, @shown - 1) <> "…",
-      else: title
+    if String.length(title) > @shown, do: cut(title) <> "…", else: title
   end
 
   defp label(%{id: id}), do: id
+
+  # between words; inside one only when it is so long that little would be left before it
+  defp cut(title) do
+    whole = title |> String.slice(0, @shown) |> String.replace(~r/\s+\S*$/u, "")
+
+    if String.length(whole) in div(@shown, 2)..(@shown - 1),
+      do: whole,
+      else: String.slice(title, 0, @shown - 1)
+  end
 
   defp page(root, %{type: :claim, id: id}), do: "#{root}/claims/#{id}"
   defp page(root, %{type: :document, id: id}), do: "#{root}/documents/#{id}"

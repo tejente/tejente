@@ -156,17 +156,23 @@ defmodule TejenteWeb.Onboarding do
 
   @doc """
   The page of the onboarding of a network (ON22): the network and who administers it on top, and its two
-  steps. `step` is 1 (invite), 2 (connect the agent) or 3 (both done).
+  steps. `step` is 1 (connect the agent) or 2 (invite). Without `agent?` the first one is never shown as done: the
+  invitation can be opened by its address.
   """
   attr :flash, :map, required: true
   attr :network_name, :string, required: true
   attr :member_name, :string, required: true
   attr :step, :integer, required: true
+  attr :agent?, :boolean, default: true
   attr :return_to, :string, default: nil
   slot :inner_block, required: true
 
   def network_shell(assigns) do
-    assigns = assign(assigns, :steps, network_steps())
+    steps =
+      for {title, number} <- Enum.with_index(network_steps(), 1),
+          do: {title, number, network_state(number, assigns.step, assigns.agent?)}
+
+    assigns = assign(assigns, :steps, steps)
 
     ~H"""
     <div class="cj">
@@ -189,15 +195,15 @@ defmodule TejenteWeb.Onboarding do
         <div class="cj-welcome">
           <ol id="welcome-steps" class="cj-stepbar">
             <li
-              :for={{title, number} <- Enum.with_index(@steps, 1)}
-              data-state={state(number, @step)}
+              :for={{title, number, state} <- @steps}
+              data-state={state}
               aria-current={number == @step && "step"}
             >
               <span class="cj-step-number" aria-hidden="true">
-                {if number < @step, do: "✓", else: number}
+                {if state == "done", do: "✓", else: number}
               </span>
               <span>
-                <span class="cj-label">{state_word(state(number, @step))}</span>
+                <span class="cj-label">{state_word(state)}</span>
                 <strong>{title}</strong>
               </span>
             </li>
@@ -687,6 +693,9 @@ defmodule TejenteWeb.Onboarding do
 
   defp position(step, total) when step > total, do: gettext("Installation finished")
   defp position(step, total), do: gettext("Step %{step} of %{total}", step: step, total: total)
+
+  defp network_state(1, 2, false), do: "pending"
+  defp network_state(number, step, _agent?), do: state(number, step)
 
   defp state(number, step) when number < step, do: "done"
   defp state(step, step), do: "now"

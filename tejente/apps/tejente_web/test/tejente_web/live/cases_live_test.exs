@@ -401,6 +401,34 @@ defmodule TejenteWeb.CasesLiveTest do
     refute has_element?(view, "#case-attachments", "Nothing hangs")
   end
 
+  test "WF77 a long name is cut between words, unless that would leave little of it", %{
+    conn: conn
+  } do
+    workflow!("projects", "One", [phase("Only", %{})])
+    started = start!("projects", "Acme")
+    words = String.duplicate("a", 150)
+
+    for {title, shown} <- [
+          {words <> " reason and date", words <> " reason…"},
+          {words <> " exactly9 and more", words <> " exactly9…"},
+          {"See " <> String.duplicate("b", 190), "See " <> String.duplicate("b", 155) <> "…"}
+        ] do
+      {:ok, %{work_id: work}} =
+        CreateWork.run(deps(), "marta", %{request_id: req(), area: "projects", title: title})
+
+      {:ok, _} =
+        Attach.run(deps(), "marta", %{
+          request_id: req(),
+          id: started.case_id,
+          target: %{type: :work, id: work}
+        })
+
+      {:ok, view, _} = live(conn, "/n/estudio/cases/#{started.case_id}")
+      link = view |> element(~s(#case-attachments [data-attachment="#{work}"] a)) |> render()
+      assert link =~ ">" <> shown <> "<"
+    end
+  end
+
   test "WF71 the screen and its history show a person only what they see", %{
     conn: conn,
     owner: owner

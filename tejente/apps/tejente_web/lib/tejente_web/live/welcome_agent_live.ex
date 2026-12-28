@@ -51,7 +51,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
         {:ok, leave(socket)}
 
       # ON42: who left to talk to their agent comes back to the invitation
-      not referenced?(params) and agent?(socket) ->
+      not referenced?(params) and NetworkWelcome.agent?(socket.assigns) ->
         {:ok, invite(socket)}
 
       true ->
@@ -66,19 +66,6 @@ defmodule TejenteWeb.WelcomeAgentLive do
   end
 
   defp referenced?(params), do: Map.has_key?(params, "key") or Map.has_key?(params, "wait")
-
-  # a full key that has been used, or a connection by e-mail, of this person in this network and still alive
-  defp agent?(socket) do
-    now = DateTime.utc_now()
-
-    Enum.any?(keys(socket), &(&1.full and &1.last_used_at != nil and alive?(&1, now))) or
-      Enum.any?(connections(socket), &is_nil(&1.revoked_at))
-  end
-
-  defp alive?(key, now),
-    do:
-      is_nil(key.revoked_at) and
-        (key.expires_at == nil or DateTime.compare(now, key.expires_at) == :lt)
 
   # why the e-mail way is not there, or nil (ON35, ML10): no mail for the network, or none that a PIN of this
   # person, who is in several, could go by
@@ -155,7 +142,7 @@ defmodule TejenteWeb.WelcomeAgentLive do
     Enum.find(keys(socket), fn key ->
       key.id == id and key.full and key.expires_at != nil and
         DateTime.diff(key.expires_at, key.inserted_at, :day) == @days and
-        alive?(key, DateTime.utc_now())
+        NetworkWelcome.alive?(key, DateTime.utc_now())
     end)
   end
 

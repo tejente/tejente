@@ -161,7 +161,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
       assert text_of(html, "#welcome-network") =~ "estudio"
       assert text_of(html, "#welcome-account") =~ "Administra la red"
       assert has_element?(view, ~s(#welcome-steps li[aria-current="step"]), "Invitar a tu equipo")
-      assert has_element?(view, ~s(#welcome-steps li[data-state="done"]), "Conectar tu agente")
+      assert has_element?(view, ~s(#welcome-steps li[data-state="pending"]), "Conectar tu agente")
       assert has_element?(view, ~s(#language-picker input[name="return_to"][value="#{@invite}"]))
       assert html =~ "Le sacarán más partido cuando la red pueda responder algo"
       assert html =~ "desde la pantalla de miembros"

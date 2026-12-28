@@ -567,6 +567,25 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       assert connected?(again)
     end
 
+    test "ON22 the invitation shows step 1 done only to who has an agent here", %{
+      conn: conn,
+      ana: ana
+    } do
+      conn = Plug.Conn.put_req_header(conn, "accept-language", "en")
+      first = "#welcome-steps li:first-child"
+      new = new_key(ana, "Unused", "estudio")
+
+      {:ok, view, _} = live(conn, @invite)
+      assert has_element?(view, first <> ~s([data-state="pending"]), "Pending")
+      assert has_element?(view, first <> " .cj-step-number", "1")
+      assert has_element?(view, ~s(#welcome-steps li:last-child[aria-current="step"]), "Now")
+
+      use_key(new.id)
+      {:ok, view, _} = live(conn, @invite)
+      assert has_element?(view, first <> ~s([data-state="done"]), "Done")
+      assert has_element?(view, first <> " .cj-step-number", "✓")
+    end
+
     test "ON28 the old address of this step leads to it and waits for the same key", %{
       conn: conn,
       ana: ana
