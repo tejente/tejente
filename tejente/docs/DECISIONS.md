@@ -4725,11 +4725,17 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - **A reader of its own** (`Skills.Application.PackageReader`), zip and text only: the central directory is
     parsed and each entry expanded with `:zlib.safeInflate`, counting every chunk against 50 MB and 2,000
     files per package, constants. No size or count of a header is believed.
-  - **A zip is read only whole:** entries that share bytes, gaps a file could hide in, a local header whose
-    name, flags, method, CRC or sizes differ from the directory's, a Unicode path extra giving another name,
-    bytes after the end of a stream, a directory with data, a wrong CRC or an end that does not fit make it
-    unreadable. What is listed is then what an unzip would write, whether it goes by the directory or reads
-    the zip as it arrives. Ordinary zips of `zip`, Python, `git archive` and Finder are pinned by a test.
+  - **A zip is read only with one possible reading:** every byte belongs to one known part (a local header,
+    its data, the exact descriptor of that data, the central directory, the zip64 record of 56 bytes and its
+    locator, the end record, its comment, the zeros `tar` pads with), and every part says what the others say.
+    Only the last end record counts. Unreadable: entries that share bytes or leave any between them; a local
+    header, a zip64 extra or a Unicode path extra that says another thing than the directory; a size, a CRC, a
+    number of entries or a disk number that is not the real one; a signature of an end record in a comment or a
+    name; bytes after the end of a stream; a directory with data; stored data a reader could cut as the zip
+    arrives (a descriptor inside it whose CRC or size fits what came before); and names that `unzip` rewrites
+    (control characters, a trailing `;number`). What is listed is then what an unzip would write, whether it
+    goes by the directory or reads the zip as it arrives. Ordinary zips of `zip`, Python, `git archive` and
+    Finder are pinned by a test.
   - The `__MACOSX` forks of Finder follow the root folder and do not decide it. Lengths are counted in code
     points: a grapheme has no bound.
   - **Nothing is written, run or kept expanded.** The vault is read before the transaction that records
@@ -4741,7 +4747,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
     the skill can send it. Others get names and kinds of change.
   - A pending version is compared as it is downloaded by `get`, with the same record; a rejected one is not.
 - **Alternatives:** `:zip` in a process with a memory limit: it still does not tell overlapping or hidden
-  entries. Trusting declared sizes: they lie. Opening packages at `publish`: what is already stored would still
+  entries. Trusting declared sizes: they lie. Refusing only the hiding tricks known: each
+  reader of zips differs, and the next one would pass. Opening packages at `publish`: what is already stored would still
   have to be read with care. Showing retired versions to everybody who sees the skill: it would give back what
   was taken away.
 - **Consequences:** A call may hold two expanded packages, up to 100 MB. Formats other than zip and text, and
