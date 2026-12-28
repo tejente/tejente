@@ -66,6 +66,7 @@ defmodule Tejente.Knowledge.GapContextTest do
 
     {:error, unknown} = report(w, "pedro", %{may_know: ["nobody"]})
     {:error, other} = report(w, "pedro", %{may_know: ["nobody_else"]})
+
     assert String.replace(unknown.message, "nobody", "x") ==
              String.replace(other.message, "nobody_else", "x")
 

@@ -170,10 +170,16 @@ defmodule Tejente.Knowledge.WhoKnowsTest do
       day(w, 3)
 
       change =
-        publish(w, "pedro", "A building permit in Alicante takes four months.", %{
-          type: :change,
-          about: claim
-        }, %{force_review: true})
+        publish(
+          w,
+          "pedro",
+          "A building permit in Alicante takes four months.",
+          %{
+            type: :change,
+            about: claim
+          },
+          %{force_review: true}
+        )
 
       written_at = Clock.now(w.d.scope)
       day(w, 5)
@@ -195,6 +201,7 @@ defmodule Tejente.Knowledge.WhoKnowsTest do
       r = ask(w, "eva", %{question: question})
       assert ["ana" | rest] = actors(r)
       assert Enum.sort(rest) == ["pedro", "rosa"]
+
       assert [%{reason: :responsible, entity_id: ^id, entity: "Urbanism Desk"}] =
                person(r, "ana").reasons
 
@@ -325,6 +332,26 @@ defmodule Tejente.Knowledge.WhoKnowsTest do
 
       r = ask(w, "rosa", %{question: question, areas: ["projects"]})
       assert %{similar: %{question: ^question, count: 2, area: "projects"}} = r.gap
+    end
+
+    test "WN7 no gap is prepared for an area that is retiring, which report_gap would refuse" do
+      w = setup()
+      publish(w, "pedro", @permit)
+      question = "Who signs an appeal when a permit is denied in Alicante?"
+      assert %{recordable: true} = ask(w, "rosa", %{question: question, areas: ["projects"]}).gap
+
+      Agent.update(w.env, fn state ->
+        update_in(state, [:networks, network(), :areas, "projects"], &%{&1 | status: :retiring})
+      end)
+
+      assert %{recordable: false} = ask(w, "rosa", %{question: question, areas: ["projects"]}).gap
+
+      assert {:error, _} =
+               ReportGap.run(w.d, "rosa", %{
+                 request_id: req(),
+                 question: question,
+                 suggested_area: "projects"
+               })
     end
 
     test "WN7 with an answer there is no gap, and it names the claims that answer" do

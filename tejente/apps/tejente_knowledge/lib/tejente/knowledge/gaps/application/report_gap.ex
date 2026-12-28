@@ -64,6 +64,7 @@ defmodule Tejente.Knowledge.Gaps.Application.ReportGap do
 
     area = (existing && existing.area) || suggested || infer_area(d, actor, vector)
     :ok = area_writable!(d, area)
+
     w = %{
       ctx: Context.new(d, actor),
       cmd: cmd,
