@@ -4733,9 +4733,15 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
     number of entries or a disk number that is not the real one; a signature of an end record in a comment or a
     name; bytes after the end of a stream; a directory with data; stored data a reader could cut as the zip
     arrives (a descriptor inside it whose CRC or size fits what came before); and names that `unzip` rewrites
-    (control characters, a trailing `;number`). What is listed is then what an unzip would write, whether it
+    (control characters, a trailing `;number`); an extra that `tar` makes a symlink from (0x6C78). What is listed is then what an unzip would write, whether it
     goes by the directory or reads the zip as it arrives. Ordinary zips of `zip`, Python, `git archive` and
     Finder are pinned by a test.
+  - **No two entries land on one file:** names equal after NFC and case folding, or once `..` is dropped or
+    resolved, and a file that is also a folder of another, are refused as a repeated path, or the order of
+    the entries would decide what is written without the diff showing it.
+  - **Limits known:** the `Icon\r` file macOS makes for a folder with its own icon makes the zip unreadable by
+    the rule of control characters; a change of only the execute permission is not reported; names that are
+    not UTF-8 show as `\xNN`.
   - The `__MACOSX` forks of Finder follow the root folder and do not decide it. Lengths are counted in code
     points: a grapheme has no bound.
   - **Nothing is written, run or kept expanded.** The vault is read before the transaction that records
