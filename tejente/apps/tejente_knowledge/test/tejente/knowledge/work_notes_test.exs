@@ -330,6 +330,12 @@ defmodule Tejente.Knowledge.WorkNotesTest do
 
       assert {:error, %{code: :invalid_cursor}} = get(w, "ana", two, %{cursor: cursor})
       assert {:error, %{code: :invalid_cursor}} = get(w, "ana", two, %{cursor: "nope"})
+
+      for n <- [-1, 0, 201, 10_000_000_000, "1"] do
+        forged = Tejente.Knowledge.Shared.Application.Page.encode(:work_notes, {two, n})
+        assert {:error, %{code: :invalid_cursor}} = get(w, "ana", two, %{cursor: forged})
+      end
+
       assert {:error, %{code: :invalid_input}} = get(w, "ana", one, %{limit: 101})
     end
   end
@@ -399,6 +405,39 @@ defmodule Tejente.Knowledge.WorkNotesTest do
       for wrong <- [note_id, "note_no", nil] do
         assert {:error, %{code: :not_found, message: message}} = remove(w, "ana", two, wrong)
         assert message == "Note #{wrong} not found"
+      end
+    end
+  end
+
+  describe "a retiring area (WK24, WK26)" do
+    defp retire(w),
+      do: Env.update_net(w.d.scope, fn net -> put_in(net.areas["projects"].status, :retiring) end)
+
+    test "WK24 WK26 takes and removes no note" do
+      w = world()
+      id = work(w)
+      note_id = note!(w, "ana", id, "Antes")
+      retire(w)
+
+      assert {:error, %{code: :area_retiring}} = note(w, "ana", id, "No")
+      assert {:error, %{code: :area_retiring}} = remove(w, "ana", id, note_id)
+      assert texts(w, id) == ["Antes"]
+    end
+
+    test "WK24 WK26 also when the area starts retiring between the read and the lock" do
+      for write <- [:note, :remove] do
+        w = world()
+        id = work(w)
+        note_id = note!(w, "ana", id, "Antes")
+        UnitOfWork.before_next_lock(w.env, fn -> retire(w) end)
+
+        result =
+          if write == :note,
+            do: note(w, "ana", id, "No"),
+            else: remove(w, "ana", id, note_id)
+
+        assert {:error, %{code: :area_retiring}} = result
+        assert texts(w, id) == ["Antes"]
       end
     end
   end

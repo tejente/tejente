@@ -48,6 +48,7 @@ defmodule Tejente.Knowledge.Work.Application.AddNote do
       case d.idempotency.get(tx, key) do
         nil ->
           work = Support.visible!(d, actor, seen.id, tx)
+          :ok = Context.writable_area!(d, Context.must_area(d, work.area))
           :ok = may_write!(d, actor, work)
           result = write(d, tx, actor, work, text, caller)
           :ok = d.idempotency.save(tx, key, result)

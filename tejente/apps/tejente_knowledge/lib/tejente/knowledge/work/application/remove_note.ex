@@ -23,6 +23,7 @@ defmodule Tejente.Knowledge.Work.Application.RemoveNote do
 
     d.uow.in_area(d.scope, area.id, fn tx ->
       work = Support.visible!(d, actor, seen.id, tx)
+      :ok = Context.writable_area!(d, Context.must_area(d, work.area))
       note = note!(d, tx, work, cmd[:note_id])
       :ok = may_remove!(d, actor, work, note)
       if not WorkNote.removed?(note), do: take_off(d, tx, actor, work, note)

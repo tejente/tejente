@@ -126,6 +126,39 @@ defmodule Tejente.Knowledge.Postgres.WorkNotesTest do
     assert {:ok, %{notes: [%{id: ^note_id, text: "De acme"}]}} = get(ctx.d, ctx.id)
   end
 
+  # `data` as `EctoWorkStore` wrote it before there were notes (SPRINT-138)
+  @before """
+  {"$s":"Elixir.Tejente.Knowledge.Work.Domain.Work","f":{"acceptance":null,"area":"projects",
+  "assignees":[{"$am":{"at":{"$dt":"2026-12-20T10:00:00Z"},"by":"pedro","id":"ana"}}],"author":"pedro",
+  "claim":null,"closed_at":null,"created_at":{"$dt":"2026-12-20T10:00:00Z"},"description":"Lo pedido.",
+  "due_at":null,"history":[{"$am":{"at":{"$dt":"2026-12-20T10:00:00Z"},"by":"pedro","detail":{"$am":
+  {"priority":{"$a":"normal"}}},"kind":{"$a":"created"},"reason":null}}],"id":"work_before",
+  "lease_minutes":60,"links":[],"overdue_notified_at":null,"priority":{"$a":"normal"},"result":null,
+  "state":{"$a":"open"},"title":"Antes","updated_at":{"$dt":"2026-12-20T10:00:00Z"}}}
+  """
+
+  test "WK27 a work stored before this sprint loads with no notes and takes one", ctx do
+    Repo.query!(
+      "INSERT INTO knowledge.work_items (network_id, id, area, state, data) " <>
+        "VALUES ('acme', 'work_before', 'projects', 'open', $1::text::jsonb)",
+      [@before]
+    )
+
+    assert {:ok, %{title: "Antes", description: "Lo pedido.", notes: [], notes_total: 0}} =
+             get(ctx.d, "work_before")
+
+    assert {:ok, _} = note(ctx.d, "ana", "work_before", "La primera")
+    assert {:ok, %{notes_total: 1}} = get(ctx.d, "work_before")
+  end
+
+  test "WK25 a forged cursor past what the column holds is refused", ctx do
+    forged =
+      Tejente.Knowledge.Shared.Application.Page.encode(:work_notes, {ctx.id, 10_000_000_000})
+
+    assert {:error, %{code: :invalid_cursor}} =
+             Get.run(ctx.d, "pedro", %{id: ctx.id, cursor: forged})
+  end
+
   # the tables of the network with `text` anywhere in a row
   defp holding(text) do
     for table <- TenantGuard.tables(),

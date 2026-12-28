@@ -33,8 +33,9 @@ defmodule Tejente.Knowledge.Work.Application.Get do
     limit = Page.limit!(cmd[:limit], @notes, @max_notes)
     id = work.id
 
-    before =
-      Page.cursor!(:work_notes, cmd[:cursor], &match?({^id, n} when is_integer(n), &1))
+    # a forged place past what the column holds would reach the database
+    place? = &(is_integer(&1) and &1 in 1..WorkNote.max_per_work())
+    before = Page.cursor!(:work_notes, cmd[:cursor], &match_cursor?(&1, id, place?))
 
     page = d.work_notes.page(d.scope, id, before && elem(before, 1), limit + 1)
     {shown, older} = Enum.split(page, limit)
@@ -48,6 +49,9 @@ defmodule Tejente.Knowledge.Work.Application.Get do
       do: result,
       else: Map.put(result, :next_cursor, Page.encode(:work_notes, {id, List.last(shown).n}))
   end
+
+  defp match_cursor?({id, n}, id, place?), do: place?.(n)
+  defp match_cursor?(_key, _id, _place?), do: false
 
   # a removed note has no text, and one written on the web no agent
   defp note_view(%WorkNote{} = note),
