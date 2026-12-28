@@ -4644,3 +4644,30 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 
 - One migration, a new table (expand). A removed text may stay in backups until they expire.
 - A rolled-back release keeps the table and shows no notes; rolling the migration back drops them.
+
+## ADR-134: A decision is simulated by taking it and undoing it
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-140, work `work_0fd636f4-033b-4cc4-b395-275b22a1edee`)
+- **Context:** An agent has to tell its person what a decision would do before taking it. The preview of the web
+  computed it apart (`Impact`) and counted something else: every link type, depth 10, any state, and the claims
+  the reader cannot see. `decide` named in `effects` every claim it reached, also the hidden ones.
+- **Decision:**
+  - `decide` with `dryRun` runs the real decision, for claims, disputes and gaps. `Shared.Application.Simulation`
+    gives it a unit of work that raises at the end of the work, inside the transaction, so the adapter rolls it
+    back as after any exception. Checks, permissions, locks and errors are those of deciding.
+  - Each id is simulated alone. The `requestId` is neither read nor stored.
+  - Other targets (skill versions, pointers, workflow versions, access requests) are refused by the form of their
+    id: some of them act outside one transaction.
+  - What the decider does not see is neither named nor counted, simulating and deciding; a fixed notice is on
+    every item of an action that can reach other claims.
+  - The preview of the web uses the same call; `Impact`, `DependencyGraph.reach` and `ClaimStore.count_by_access`
+    are removed.
+- **Alternatives:** computing the effects without writing: a second copy of the rules that drifts, as `Impact`
+  did. Holding the transaction open until the person answers: locks held on a person.
+- **Consequences:** A simulation holds the locks of the areas it reaches while it runs, so the preview, a read
+  before, now takes them and is slower on a claim with very many dependents. A simulated approval costs one
+  embedding. Whatever a decision writes must go through its unit of work, or a simulation would leave it.
+  Something may change between simulating and deciding. The answer of a `requestId` stored before this change
+  is returned as it was, hidden ids included: over MCP it goes only to the actor who got it then.
+

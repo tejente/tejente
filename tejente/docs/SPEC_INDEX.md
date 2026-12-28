@@ -18,7 +18,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Knowledge context (group) |  |  |  |
 | Claim lifecycle | CL1–6 | 005 | accounts, knowledge, web |
 | propose | PR1–12 | 005, 025, 052 | knowledge |
-| decide | DE1–9 | 005, 006, 017 | knowledge |
+| decide | DE1–20 | 005, 006, 017, 134 | knowledge, web |
 | merge | ME1–2 | 018 | knowledge |
 | dispute | DI1–8 | 006 | knowledge |
 | link | LI1–4 | 008, 017 | knowledge |
