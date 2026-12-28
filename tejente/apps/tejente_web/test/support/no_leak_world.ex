@@ -79,8 +79,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     w = %{network: network, port: port, tokens: tokens, ids: %{}}
 
+    # `pub`, which the asker reads, goes first: what is hidden is newer, so it would head a page it leaked
+    # into
     w =
-      Enum.reduce(content, w, fn {zone, what}, w ->
+      content
+      |> Enum.sort_by(fn {zone, _} -> {zone != :pub, zone} end)
+      |> Enum.reduce(w, fn {zone, what}, w ->
         if @zones[zone].area in areas, do: fill(w, zone, what), else: w
       end)
 
@@ -1115,13 +1119,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     Enum.map(answers, fn {label, answer} -> {label, normalize(answer, w, names)} end)
   end
 
-  # Under a frozen clock the documents of a page of one tie, and their random ids decide which comes
-  # first and what the cursor holds: the page is compared by its total and whether it goes on. The
-  # documents themselves are compared by "custody list".
-  defp comparable(%{error?: false, body: body} = answer, "custody list page") do
-    body = body |> Map.delete("documents") |> Map.replace("nextCursor", "<cursor>")
-    %{answer | body: body}
-  end
+  # The cursor holds the random id of the last document shown: only whether there is one is compared.
+  defp comparable(%{error?: false, body: body} = answer, "custody list page"),
+    do: %{answer | body: Map.replace(body, "nextCursor", "<cursor>")}
 
   defp comparable(answer, _label), do: answer
 

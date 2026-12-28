@@ -12,10 +12,15 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
     @key {__MODULE__, :now}
 
+    # each reading is a microsecond later than the one before, so that what is created is ordered by
+    # creation in both worlds, never by its random id
     @impl true
-    def now(_scope), do: :persistent_term.get(@key)
+    def now(_scope) do
+      {now, ticks} = :persistent_term.get(@key)
+      DateTime.add(now, :atomics.add_get(ticks, 1, 1), :microsecond)
+    end
 
-    def set(now), do: :persistent_term.put(@key, now)
+    def set(now), do: :persistent_term.put(@key, {now, :atomics.new(1, [])})
   end
 
   @now ~U[2026-12-18 10:00:00Z]
