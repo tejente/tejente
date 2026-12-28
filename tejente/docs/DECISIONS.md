@@ -4912,6 +4912,13 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **Consequences:**
   - A person named who leaves before the gap is reported makes `report_gap` refuse, saying to leave the id out.
   - Only the 50 closest claims are counted, and the answer says when there were more.
+  - They are looked for among 200 rows of the index. Hidden claims in a readable area take some of them, as they
+    already do in `search`: with about 200 closer than the visible ones, a person may not come out.
+  - With no area for a gap, none is ready while an area the caller sees is retiring: what `report_gap` would
+    infer is not told.
+  - A member whose name is the actor id of another leaves that other without a prepared handoff, since `handoff`
+    reads `to` as either.
+  - The hourly limit of handoffs is not foreseen: a prepared one may be refused for it.
   - A question for a gap is recognised by its form (one question mark, three words): a topic written as a
     question passes.
 
