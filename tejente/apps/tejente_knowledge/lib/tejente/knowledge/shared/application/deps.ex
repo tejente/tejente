@@ -150,6 +150,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :documents,
     :fragments,
     :work,
+    :work_notes,
     :skills,
     :onboarding,
     :pointers,

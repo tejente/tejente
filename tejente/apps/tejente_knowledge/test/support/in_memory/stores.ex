@@ -601,6 +601,52 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkStore do
   def save(tx, work), do: Env.update_db(tx, &%{&1 | work: OMap.put(&1.work, work.id, work)})
 end
 
+defmodule Tejente.Knowledge.Test.InMemory.WorkNoteStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Work.Domain.WorkNoteStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def add(tx, note),
+    do: Env.update_db(tx, &%{&1 | work_notes: OMap.put(&1.work_notes, note.id, note)})
+
+  @impl true
+  def get(r, work_id, id) do
+    case OMap.get(Env.db(r).work_notes, id) do
+      %{work_id: ^work_id} = note -> note
+      _ -> nil
+    end
+  end
+
+  @impl true
+  def count(r, work_id), do: length(of(r, work_id))
+
+  @impl true
+  def page(r, work_id, before, limit) do
+    of(r, work_id)
+    |> Enum.filter(&(is_nil(before) or &1.n < before))
+    |> Enum.sort_by(& &1.n, :desc)
+    |> Enum.take(limit)
+  end
+
+  @impl true
+  def remove(tx, id, by, at) do
+    Env.update_db(tx, fn db ->
+      case OMap.get(db.work_notes, id) do
+        nil ->
+          db
+
+        note ->
+          gone = %{note | text: nil, removed_by: by, removed_at: at}
+          %{db | work_notes: OMap.put(db.work_notes, id, gone)}
+      end
+    end)
+  end
+
+  defp of(r, work_id),
+    do: Env.db(r).work_notes |> OMap.values() |> Enum.filter(&(&1.work_id == work_id))
+end
+
 defmodule Tejente.Knowledge.Test.InMemory.HandoffStore do
   @moduledoc false
   @behaviour Tejente.Knowledge.Handoffs.Domain.HandoffStore

@@ -24,6 +24,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       documents: Tejente.Knowledge.Documents.Infrastructure.EctoDocumentStore,
       fragments: Tejente.Knowledge.Documents.Infrastructure.EctoFragmentStore,
       work: Tejente.Knowledge.Work.Infrastructure.EctoWorkStore,
+      work_notes: Tejente.Knowledge.Work.Infrastructure.EctoWorkNoteStore,
       skills: Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore,
       onboarding: Tejente.Knowledge.Onboarding.Infrastructure.EctoOnboardingStore,
       pointers: Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore,

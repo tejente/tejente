@@ -80,6 +80,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       documents: OMap.new(),
       fragments: OMap.new(),
       work: OMap.new(),
+      work_notes: OMap.new(),
       skills: OMap.new(),
       skill_versions: OMap.new(),
       skill_installs: OMap.new(),
