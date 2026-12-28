@@ -354,6 +354,31 @@ defmodule Tejente.Knowledge.WhoKnowsTest do
                })
     end
 
+    test "WN7 with no area, no gap is ready while an area the caller sees is retiring" do
+      w = setup()
+      publish(w, "pedro", @permit)
+      question = "How long does a building permit in Alicante take?"
+      nowhere = %{question: question, areas: ["nowhere"]}
+
+      two = %{
+        question: "Which tide opens the old harbour gate?",
+        areas: ["projects", "regulations"]
+      }
+
+      assert %{area: nil, recordable: true} = ask(w, "rosa", nowhere).gap
+      assert %{area: nil, recordable: true} = ask(w, "rosa", two).gap
+
+      Agent.update(w.env, fn state ->
+        update_in(state, [:networks, network(), :areas, "projects"], &%{&1 | status: :retiring})
+      end)
+
+      # report_gap would infer the retiring area from the claim, and refuse
+      assert %{area: nil, recordable: false} = ask(w, "rosa", nowhere).gap
+      assert %{area: nil, recordable: false} = ask(w, "rosa", two).gap
+
+      assert {:error, _} = ReportGap.run(w.d, "rosa", %{request_id: req(), question: question})
+    end
+
     test "WN7 with an answer there is no gap, and it names the claims that answer" do
       w = setup()
       claim = publish(w, "pedro", @permit)

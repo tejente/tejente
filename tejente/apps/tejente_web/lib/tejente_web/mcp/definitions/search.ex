@@ -41,7 +41,7 @@ defmodule TejenteWeb.Mcp.Definitions.Search do
         "doors lists an area you cannot read that has knowledge about the question, with its owner and no content: never guess what it hides. Leave a gap for that owner with report_gap (suggestedArea) or ask for access with access request."
       ],
       errors: [{"Sending query", "The question goes in question."}],
-      see_also: ["report_gap", "get_claim"]
+      see_also: ["report_gap", "who_knows", "get_claim"]
     )
   end
 end

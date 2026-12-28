@@ -255,7 +255,7 @@ defmodule Tejente.Knowledge.Search.Application.WhoKnows do
     case similar do
       %{state: state} = gap when state in [:open, :proposed, :predicted] ->
         shown = %{id: gap.id, question: gap.question, area: gap.area, count: gap.count}
-        Map.put(destination(d, gap.area), :similar, shown)
+        Map.put(destination(d, actor, gap.area), :similar, shown)
 
       _ ->
         area =
@@ -264,18 +264,29 @@ defmodule Tejente.Knowledge.Search.Application.WhoKnows do
             [] -> owner && owner.area
           end
 
-        Map.put(destination(d, area), :similar, nil)
+        Map.put(destination(d, actor, area), :similar, nil)
     end
   end
 
   # Where a gap would go, and whether `report_gap` would take it there today.
-  defp destination(d, id) do
+  defp destination(d, actor, id) do
     area = id && d.areas.get(d.scope, id)
 
     %{
       area: area && area.id,
       role: area && area.owner,
-      recordable: Context.writable?(d) and (area == nil or area.status != :retiring)
+      recordable: Context.writable?(d) and takes?(d, actor, area)
     }
   end
+
+  # With no area `report_gap` infers one from the caller's nearest claims, among which some they do not read
+  # take places: what it would infer is not told. So not ready while any area the caller sees is retiring.
+  defp takes?(d, actor, nil) do
+    not Enum.any?(
+      d.areas.tree(d.scope, nil),
+      &(&1.status == :retiring and Context.can_see_area?(d, actor, &1.id))
+    )
+  end
+
+  defp takes?(_d, _actor, area), do: area.status != :retiring
 end

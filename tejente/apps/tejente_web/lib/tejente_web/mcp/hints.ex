@@ -269,6 +269,8 @@ defmodule TejenteWeb.Mcp.Hints do
     },
     report_gap: %{
       "question" => "the question the network cannot answer",
+      "mayKnow" =>
+        "mayKnow is up to 3 actorId of members who may know the answer (member list; who_knows prepares it)",
       "suggestedArea" =>
         "suggestedArea is the area the gap belongs to (list_areas, or an area of `doors` in the answer of a search)"
     },

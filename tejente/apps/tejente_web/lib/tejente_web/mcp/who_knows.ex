@@ -148,7 +148,8 @@ defmodule TejenteWeb.Mcp.WhoKnows do
   defp note(r, may) do
     [
       r.people == [] && "Nobody is clearly the one who knows this.",
-      r.people != [] && "Who wrote about it, not who knows most: it judges nobody.",
+      r.people != [] &&
+        "Who wrote about it or answers for it, not who knows most: it judges nobody.",
       r.capped && "Only the closest claims are counted.",
       (r.gap != nil and not may.gap) &&
         "This API key cannot record gaps: it lacks the permission knowledge.gap.report."

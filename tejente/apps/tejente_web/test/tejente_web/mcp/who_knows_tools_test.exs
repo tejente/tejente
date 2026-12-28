@@ -89,6 +89,46 @@ defmodule TejenteWeb.Mcp.WhoKnowsToolsTest do
       do: assert(%{error?: false} = call.(rosa, "report_gap", gap))
   end
 
+  test "WN10 the handoff to a responsible who wrote nothing hangs from the area and is accepted",
+       ctx do
+    %{call: call, marta: marta, rosa: rosa} = ctx
+
+    %{error?: false} =
+      call.(marta, "entity", %{
+        "action" => "types",
+        "op" => "declare",
+        "requestId" => unique("t"),
+        "area" => "projects",
+        "name" => "system",
+        "kind" => "generic"
+      })
+
+    %{error?: false} =
+      call.(marta, "entity", %{
+        "action" => "create",
+        "requestId" => unique("e"),
+        "area" => "projects",
+        "type" => "system",
+        "name" => "Urbanism Desk",
+        "responsible" => "pedro"
+      })
+
+    body = ask(ctx, rosa, %{"question" => "Who opens the Urbanism Desk on Monday?"})
+
+    assert [%{"actorId" => "pedro", "reasons" => [%{"reason" => "responsible"}]} = person] =
+             body["people"]
+
+    assert body["note"] =~ "answers for it"
+    assert %{"area" => "projects"} = handoff = person["handoff"]
+    refute Map.has_key?(handoff, "claimId")
+    assert %{error?: false, body: %{"handoffId" => _}} = call.(rosa, "handoff", handoff)
+  end
+
+  test "GA10 the hints of report_gap say what mayKnow takes, and search help names who_knows" do
+    assert TejenteWeb.Mcp.Hints.missing(:report_gap, "mayKnow") =~ "actorId"
+    assert "who_knows" in TejenteWeb.Mcp.Definitions.Search.help().see_also
+  end
+
   test "WN10 the prepared gap is accepted by report_gap as it is, with who may know", ctx do
     %{call: call, pedro: pedro, rosa: rosa, marta: marta} = ctx
     publish(call, pedro, "A building permit in Alicante takes three months.")
