@@ -1,8 +1,8 @@
 ---
 id: SPRINT-138
-title: "Notes on a work, without rewriting its description"
+title: Notes on a work, without rewriting its description
 slug: work-notes
-status: queue
+status: running
 priority: 48
 created_at: 2026-12-28
 depends_on: []
@@ -130,3 +130,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T11:01:31+01:00
+- Branch: feat/work-notes-to-who-knows
