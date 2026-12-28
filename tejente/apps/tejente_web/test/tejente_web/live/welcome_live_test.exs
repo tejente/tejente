@@ -1,5 +1,5 @@
 defmodule TejenteWeb.WelcomeLiveTest do
-  # ON19–ON27: the onboarding of a network, where its administrator invites the first people.
+  # ON19–ON27: step 2 of the onboarding of a network, where its administrator invites the first people.
   use TejenteWeb.Test.ConnCase, async: false
 
   alias Tejente.Networks.Memberships.Application.{ListInvitations, ListMembers}
@@ -8,6 +8,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
   alias TejenteWeb.Test.McpHelpers
 
   @welcome "/n/estudio/welcome"
+  @invite "/n/estudio/welcome/invite"
 
   # sends every message but those to an address with "fail"
   defmodule PickyMail do
@@ -110,6 +111,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
 
       assert {:ok, _, _} = live(luis, "/n/estudio")
       assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(luis, @welcome)
+      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(luis, @invite)
       assert redirected_to(get(luis, @welcome)) == "/n/estudio"
     end
 
@@ -136,7 +138,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
 
     test "ON19 an administrator who loses the role on the page ends nothing", %{conn: conn} do
       {_, user} = member("eva", true)
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       {:ok, _} =
         Tejente.Networks.Memberships.Application.SetNetworkAdmin.run(%{
@@ -154,26 +156,28 @@ defmodule TejenteWeb.WelcomeLiveTest do
   describe "the page" do
     test "ON22 shows the network, the administrator, the two steps and the language selector",
          %{conn: conn} do
-      {:ok, view, html} = live(conn, @welcome)
+      {:ok, view, html} = live(conn, @invite)
 
       assert text_of(html, "#welcome-network") =~ "estudio"
       assert text_of(html, "#welcome-account") =~ "Administra la red"
       assert has_element?(view, ~s(#welcome-steps li[aria-current="step"]), "Invitar a tu equipo")
       assert has_element?(view, ~s(#welcome-steps li[data-state="pending"]), "Conectar tu agente")
-      assert has_element?(view, ~s(#language-picker input[name="return_to"][value="#{@welcome}"]))
+      assert has_element?(view, ~s(#language-picker input[name="return_to"][value="#{@invite}"]))
+      assert html =~ "Le sacarán más partido cuando la red pueda responder algo"
+      assert html =~ "desde la pantalla de miembros"
       assert has_element?(view, "label[for=welcome-emails]", "Correos, uno por línea")
       assert has_element?(view, "textarea#welcome-emails[maxlength]")
     end
 
     test "ON27 \"later\" ends the onboarding, enters the network and it does not come back",
          %{conn: conn} do
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       assert {:error, {:live_redirect, %{to: "/n/estudio"}}} =
                view |> element("#welcome-later") |> render_click()
 
       assert {:ok, _, _} = live(conn, "/n/estudio")
-      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(conn, @welcome)
+      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(conn, @invite)
 
       {eva, _} = member("eva", true)
       assert {:ok, _, _} = live(eva, "/n/estudio")
@@ -189,7 +193,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
     test "ON23 invites the good lines as Member and keeps the others with their reason",
          %{conn: conn, ana: ana} do
       {_, luis} = member("luis")
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       html =
         submit(view, """
@@ -226,7 +230,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
 
     test "ON23 says nothing about a platform account", %{conn: conn, ana: ana} do
       operator = create_user(["operator"])
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       html = submit(view, operator.email)
 
@@ -238,7 +242,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
     test "ON24 two e-mails with the same local part, taken and reserved names get a number",
          %{conn: conn, ana: ana} do
       member("marta")
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       submit(view, """
       marta@uno.example
@@ -262,7 +266,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
     end
 
     test "ON23 takes the addresses out of what a list is pasted with", %{conn: conn, ana: ana} do
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       html =
         submit(view, """
@@ -301,7 +305,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
         "g..h@example.com"
       ]
 
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
       html = submit(view, Enum.join(wrong, "\n"))
 
       assert invitations(ana) == %{}
@@ -310,14 +314,14 @@ defmodule TejenteWeb.WelcomeLiveTest do
     end
 
     test "ON23 counts the addresses, not the lines", %{conn: conn, ana: ana} do
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       assert submit(view, Enum.map_join(1..21, ", ", &"p#{&1}@example.com")) =~ "Como mucho 20"
       assert invitations(ana) == %{}
     end
 
     test "ON23 more than 20 are all refused and the text stays", %{conn: conn, ana: ana} do
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
       text = Enum.map_join(1..21, "\n", &"p#{&1}@example.com")
 
       html = submit(view, text)
@@ -333,7 +337,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
     end
 
     test "ON23 a text far too long, and an empty one, invite nobody", %{conn: conn, ana: ana} do
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       assert submit(view, String.duplicate("a", 20_000)) =~ "El texto es demasiado largo"
       assert submit(view, "  \n ") =~ "Escribe al menos un correo"
@@ -342,7 +346,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
 
     test "ON25 with mail, the sent ones are listed and no link is shown", %{conn: conn} do
       with_mail()
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       html = submit(view, "marta@example.com")
 
@@ -358,7 +362,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
     test "ON25 a failed or crashed sending shows its link, and the others are still sent",
          %{conn: conn, ana: ana} do
       with_mail()
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       {html, log} =
         ExUnit.CaptureLog.with_log(fn ->
@@ -373,38 +377,39 @@ defmodule TejenteWeb.WelcomeLiveTest do
       assert has_element?(view, "#welcome-sent button[aria-label*='fail@example.com']")
       refute log =~ "inv_"
 
-      {:ok, _, html} = live(conn, @welcome)
+      {:ok, _, html} = live(conn, @invite)
       assert links(html) == []
     end
 
     test "ON26 says it is sending, takes nothing else meanwhile and then lets continue",
          %{conn: conn, ana: ana} do
       with_mail(delay: 300)
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       html = view |> element("#welcome-invite") |> render_submit(%{"emails" => "a@example.com"})
 
       assert html =~ "Enviando las invitaciones"
-      assert has_element?(view, "#welcome-continue[disabled]")
+      assert has_element?(view, "#welcome-enter[disabled]")
       refute has_element?(view, "#language-picker")
       render_hook(view, "invite", %{"emails" => "b@example.com"})
       render_hook(view, "finish", %{})
-      render_hook(view, "continue", %{})
       sent(view)
 
       assert Map.keys(invitations(ana)) == ["a@example.com"]
 
-      assert {:error, {:live_redirect, %{to: "/n/estudio/welcome/agent"}}} =
-               view |> element("#welcome-continue") |> render_click()
-
-      # ON28: continuing does not end it
+      # ON27: sending the invitations does not end it
       assert {:error, {:live_redirect, %{to: @welcome}}} = live(conn, "/n/estudio")
+
+      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} =
+               view |> element("#welcome-enter") |> render_click()
+
+      assert {:ok, _, _} = live(conn, "/n/estudio")
     end
 
     test "ON26 the e-mails leave also when the page is closed, and a failure is logged without them",
          %{conn: conn, ana: ana} do
       with_mail(delay: 200)
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       log =
         ExUnit.CaptureLog.capture_log(fn ->
@@ -431,7 +436,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
     end
 
     test "ON25 a crash of the page prints no link nor token", %{conn: conn} do
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
       assert submit(view, "a@example.com") =~ "/invitations/inv_"
 
       level = Logger.level()
@@ -457,7 +462,7 @@ defmodule TejenteWeb.WelcomeLiveTest do
     test "ON23 only an administrator invites: one who stopped being it goes back",
          %{conn: conn} do
       {_, user} = member("eva", true)
-      {:ok, view, _} = live(conn, @welcome)
+      {:ok, view, _} = live(conn, @invite)
 
       {:ok, _} =
         Tejente.Networks.Memberships.Application.SetNetworkAdmin.run(%{

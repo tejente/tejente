@@ -32,6 +32,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     Member,
     MoveClaim,
     Neighbours,
+    Onboarding,
     Paths,
     Pending,
     Pointer,
@@ -53,6 +54,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     # reading
     help: Help,
     whoami: Whoami,
+    onboarding: Onboarding,
     list_areas: ListAreas,
     search: Search,
     get_claim: GetClaim,

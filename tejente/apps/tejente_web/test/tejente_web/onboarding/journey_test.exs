@@ -15,14 +15,14 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
       network: "Create your first network",
       who: "Who will administer Estudio Norte?",
       create: "Create the account and enter the network",
-      welcome: "You are in. Who else?"
+      welcome: "Connect your agent"
     },
     "es" => %{
       ready: "Todo listo para empezar",
       network: "Crea tu primera red",
       who: "¿Quién administrará Estudio Norte?",
       create: "Crear cuenta y entrar en la red",
-      welcome: "Ya estás dentro. ¿Quién más?"
+      welcome: "Conecta tu agente"
     }
   }
 
@@ -134,7 +134,7 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
   end
 
   # ON28: from the first sign-in of the administrator to the network, with an agent connected for real
-  test "ON36 invite, continue, create the key, call with it, see it connected and enter" do
+  test "ON36 create the key, call with it, see it connected, continue, invite and enter" do
     %{port: port} = McpHelpers.start_server()
     instance = create_user(["instance_admin"])
 
@@ -167,21 +167,7 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
       })
       |> recycle()
 
-    {:ok, welcome, _} = live(conn, "/n/estudio-norte/welcome")
-
-    welcome
-    |> element("#welcome-invite")
-    |> render_submit(%{"emails" => "marta@tuempresa.com"})
-
-    for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
-      ref = Process.monitor(pid)
-      assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
-    end
-
-    assert {:error, {:live_redirect, %{to: "/n/estudio-norte/welcome/agent" = step_2}}} =
-             welcome |> element("#welcome-continue") |> render_click()
-
-    {:ok, agent, _} = live(conn, step_2)
+    {:ok, agent, _} = live(conn, "/n/estudio-norte/welcome")
 
     html =
       agent |> element("#welcome-agent-form") |> render_submit(%{"name" => "Agente de Ana"})
@@ -197,12 +183,26 @@ defmodule TejenteWeb.Onboarding.JourneyTest do
     assert has_element?(agent, "#agent-connected", "Agente de Ana")
     assert has_element?(agent, "#agent-facts", "Ana Ruiz")
 
+    assert {:error, {:live_redirect, %{to: "/n/estudio-norte/welcome/invite" = step_2}}} =
+             agent |> element("#agent-continue") |> render_click()
+
+    {:ok, welcome, _} = live(conn, step_2)
+
+    welcome
+    |> element("#welcome-invite")
+    |> render_submit(%{"emails" => "marta@tuempresa.com"})
+
+    for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
+      ref = Process.monitor(pid)
+      assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
+    end
+
     assert {:error, {:live_redirect, %{to: "/n/estudio-norte"}}} =
-             agent |> element("#agent-enter") |> render_click()
+             welcome |> element("#welcome-enter") |> render_click()
 
     assert {:ok, _, _} = live(conn, "/n/estudio-norte")
 
-    for path <- ~w(welcome welcome/agent) do
+    for path <- ~w(welcome welcome/invite) do
       assert {:error, {:live_redirect, %{to: "/n/estudio-norte"}}} =
                live(conn, "/n/estudio-norte/#{path}")
     end

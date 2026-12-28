@@ -37,6 +37,26 @@ defmodule Tejente.Knowledge.Test.Contracts.PointerStoreContract do
             assert same_instants(a.d.pointers.get(a.d.scope, "p1")) == same_instants(cleared)
           end
 
+          test "CT5 gives the pointers among the ids asked, whole, and none of another network" do
+            a = adapters()
+            kept = pointer("p1", state: :active, health: :broken, broken_reason: "moved")
+
+            write(a, fn tx ->
+              :ok = a.d.pointers.save(tx, kept)
+              :ok = a.d.pointers.save(tx, pointer("p2"))
+            end)
+
+            many = &(a.d.pointers.get_many(a.d.scope, &1) |> ids() |> Enum.sort())
+            assert many.(["p2", "p1", "nope"]) == ~w(p1 p2)
+            assert many.([]) == []
+
+            assert same_instants(a.d.pointers.get_many(a.d.scope, ["p1"])) ==
+                     same_instants([kept])
+
+            other = other_scope(a)
+            assert a.d.pointers.get_many(other, ["p1"]) == []
+          end
+
           test "CT5 lists the pointers in creation order, by area and by state, keeping a replaced one in place" do
             a = adapters()
 

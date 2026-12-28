@@ -64,6 +64,7 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkDataContract do
             :ok = d.skills.save_version(tx, skill_version("sv1"))
             :ok = d.skills.save_install(tx, skill_install("in1"))
             :ok = d.skills.save_refusal(tx, refusal())
+            :ok = d.onboarding.mark_declined(tx, "ana", day(10))
             :ok = d.pointers.save(tx, pointer("p1"))
             :ok = d.pointers.save_revision(tx, pointer_revision("r1"))
             :ok = d.pointers.put_link(tx, pointer_link("p1", "c1"))
@@ -117,6 +118,7 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkDataContract do
             skill_versions: d.skills.get_version(s, "sv1"),
             skill_installs: d.skills.installs(s, "s1"),
             skill_refusals: d.skills.get_refusal(s, "s1", "ana", "k-1"),
+            onboarding_choices: d.onboarding.get(s, "ana"),
             pointers: d.pointers.get(s, "p1"),
             pointer_revisions: d.pointers.get_revision(s, "r1"),
             pointer_links: d.pointers.links_of(s, "p1"),

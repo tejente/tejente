@@ -22,7 +22,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Work do
   @impl true
   def events,
     do:
-      ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed WorkOverdue) ++
+      ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed WorkOverdue
+         CaseUpgraded) ++
         Handoff.events()
 
   @impl true

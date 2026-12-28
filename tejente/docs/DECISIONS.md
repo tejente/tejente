@@ -4447,3 +4447,168 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   monthly cap contains it.
 - The migrations only add. Going back to the version before this one, a network with credit has its AI stopped by
   the demand, and a network of open origin whose demand was lifted is paid by the instance again.
+
+## ADR-129: A network created on a screen is born with an area, and the welcome connects the agent first
+
+- **Date:** 2026-12-27
+- **Status:** Accepted, SPRINT-134
+- **Context:** A network created on the web had no area, so nothing could be saved in it until somebody created one,
+  which an OAuth connection may not do unless the person ticks an administration permission. And the welcome asked to
+  invite the team before the network could answer anything.
+
+### Decision
+
+- **A first area, `general`, of the administrator**, with the default policy, in every network created from the three
+  screens, in the transaction that creates it. Its id is the same in every language; its description is that of the
+  page. It is an ordinary area: it can be changed and retired.
+- **An input of the use cases, not a default**, so a caller that needs an empty network keeps getting one.
+- **The agent first, the invitations after.** Connecting no longer ends the onboarding; entering from the second step,
+  or leaving either for later, does.
+- **The step where a person is is not stored.** Who has an agent in the network (a used full key or an OAuth
+  connection, alive) and opens the first step with no reference goes to the second.
+
+### Alternatives
+
+- Ticking the administration permissions of OAuth: it gives an agent far more than saving a criterion needs.
+- Adding the area to the networks that exist: they have chosen their areas already.
+- Storing the step: a migration for what the keys and connections already say.
+
+### Consequences
+
+- `general` may become a mixed bag until somebody splits it.
+- No migration. Going back leaves the area in the networks created meanwhile, as an ordinary one; a welcome under
+  way goes on in the old order.
+- Who had connected an agent before the welcome started goes straight to the invitations.
+
+## ADR-130: The agent leads a new network to its first useful answer, and only the no is stored
+
+- **Date:** 2026-12-27
+- **Status:** Accepted, SPRINT-135
+- **Context:** A new network answers nothing until somebody saves a criterion, and nobody says where to start. The
+  agent is who the person talks to, and it already calls `whoami` on connecting. It cannot know whether an agent
+  cited a source, so what counts is what the network saw.
+
+### Decision
+
+- **A tool, `onboarding`** (`guide`, `decline`) with `knowledge.claim.read`, and in `whoami` an `onboarding` part
+  only while there is something to offer: the next result to an administrator during the first 30 days of the
+  network, an orientation to who joined during 14 days.
+- **Two results and no phases:** an answered search, and one of a second person. They are read from the log of
+  searches at each call; audit entries do not count.
+- **Only what the caller reads counts (ADR-071).** A search records which claims answered it (`answered_by`); one
+  recorded without it counts for nothing: its results and candidates cannot tell which claim answered without
+  letting a claim the caller cannot read decide whether a readable one counts. An answer given by a claim of a
+  hidden area moves nothing.
+- **An exception to ADR-071 "What others asked":** progress does look at which claims answered other members'
+  searches, only through claims the caller can read now.
+- **Only the person's answer is stored**, per person: `knowledge.onboarding_choices`, when they first read the guide
+  and first declined it. A no is final; asking for the guide does not undo it.
+- **Outside the windows the log is not read.** Inside, one query over the range of `usage_log_at` since the network
+  was created, giving per claim at most two of who got it answered.
+- **The guides are files of the release**, pinned by a fixture, with no text of any network.
+- Narrow readings: an administrator is never offered the orientation, also in an old network; a suspended network
+  offers nothing, since the no could not be kept.
+
+### Alternatives
+
+- Storing the progress: a write on each search for what the log already says.
+- Telling by the answered flag alone: it would tell a member that somebody was answered from what they cannot read.
+- Putting it in the core of the network skill: every agent that carries it would show as pending.
+- Postponing for some days, progress numbers, a screen: not asked.
+
+### Consequences
+
+- Who ignores the offer without saying no may be offered it again in another session: `whoami` cannot know that it
+  was offered.
+- The choice is kept by actor id, so it stays if a member is removed and added again with the same one.
+- Searches answered before this release do not count: a network already in use may be offered the first answer
+  once more, inside its 30 days, and `guide` starts from what is searched after the release.
+- Migration: one new table, expand only; an earlier release does not read it, nor `answered_by`.
+
+## ADR-131: An open case moves to the approved version only when who decides in the area asks
+
+- **Date:** 2026-12-27
+- **Status:** Accepted (2026-12-27), by the sprint SPRINT-136; amends ADR-081 and ADR-087
+- **Context:** A case kept the version it was born with for its whole life (ADR-081), so a case whose responsible
+  left for good could only be cancelled (ADR-087), and a better version served new cases only.
+
+### Decision
+
+- **`workflow case-upgrade`**, by who decides in the area, for one case or every open case of a workflow, always to
+  the version that rules. Nothing moves by itself, back, or to a version in between.
+- **One pure rule** (`Case.upgrade/5`) decides whether a case moves and under which phase name; the preview
+  (`dryRun`) and the real run share it, and both read the case, its version and its open work again under the lock
+  of the area.
+- **The work under way keeps its text.** It changes hands only while open, untaken and with who the old version
+  named. "Reassigned by hand" is read from the history of the work: an `assigned` (other than a holder of the role
+  taking it), `unassigned` or `agent_assigned` entry since it was created or last handed over. A move by an upgrade
+  writes its own entry, `handed_over`, so the next upgrade still knows the work was never touched.
+- **Untaken means nobody has it now.** A work taken and put back to `open`, by hand or for being late, goes to
+  the new responsible like one never taken.
+- **A renamed step keeps its earlier names** (`was`), which count when the next visit of a name is numbered, so the
+  unique key on case, phase and visit is never reached.
+- **Closing asks for the approval twice**, before anything is proposed and again inside its transaction: with a
+  version that may change, the first answer can be stale. A blocked exit was already asked inside it.
+- **A group call keeps which cases it takes** by `requestId` before changing any, and each case has its own
+  transaction and stored answer, so repeating it after a failure finishes the same work. Those behind go first, so
+  cases already on the version never keep others out of the 100.
+- **A repeated group call is authorized again** while a case of it is left to do: writable network and area, and
+  deciding in the area. The `requestId` answers only for its own workflow and only to who sees the area.
+- **Behind is computed, not stored**: the approved number of each workflow, in one read per list.
+
+### Alternatives
+
+- Upgrading on approval: it would change work under way without anybody asking.
+- Storing whether a work was touched: a new column for what its history already says.
+
+### Consequences
+
+- No migration. `CaseUpgraded` is a new event (`from`, `version`, `phase`), not followed by e-mail. A case history
+  gains `upgraded`, a work history `handed_over`.
+- A work under way may be closed with the rules of the new version while carrying the text of the earlier one; the
+  answer of the upgrade names it.
+- A case refused for lack of a responsible stays behind; more than 100 of them, oldest first, would keep a group
+  call from reaching the rest, which are upgraded one by one.
+- A close proposes its claim before its transaction. When the second check of the approval refuses that close,
+  nothing of the work or the case is written but the proposed claim stays, as with any close that fails after
+  proposing.
+- **Earlier releases** load an upgraded case and follow its new version, but have neither the second check of the
+  approval nor the tolerance to phases that are gone: during a rolling deploy, upgrade no case until every node has
+  this release.
+
+## ADR-132: A case names works, gaps and entities, and what hangs can be taken off
+
+- **Date:** 2026-12-27
+- **Status:** Accepted (2026-12-27), by the sprint SPRINT-137; extends ADR-081
+- **Context:** A case took claims, documents and pointers only, its panel did not show them, and nothing could be
+  taken off.
+
+### Decision
+
+- **`case-attach` takes `work`, `gap` and `entity`**, with one check of who sees each, the one `work` and
+  `entities` already use. The case keeps type, id, who hung it and when; names and states are read when shown.
+- **`case-detach`** by who hung it or who decides in the area. "Not hung" and "hung but not seen" are one answer,
+  given before any answer about who may, so `forbidden` never says that a hidden thing hangs.
+- **Each reader gets what they see**, in the attachments and in the `attached` and `detached` history entries.
+  Titles go only for the types the key may read; the panel reads with the person's own rights.
+- **Merged entities** are their survivor, once. Taking it off removes every id of it that hangs, with one history
+  entry and one event naming the survivor, and needs having hung all of them or deciding in the area.
+- **One read per type** (`get_many`), also for pointers and entities.
+- **No event leaves the case**: `CaseDetached` is out of the MCP events and e-mails, like `CaseAttached`.
+
+### Alternatives
+
+- Copying names into the case: they would go stale and outlive the right to read them.
+- Keeping a deleted entity out of the count or removing it on delete: a second writer of the case for no reader.
+
+### Consequences
+
+- No migration. A case history gains `detached`.
+- A deleted entity, or a document or pointer retired after it was hung, stays as an id that nobody is shown nor can
+  take off, and counts towards the 100 of its case.
+- What a reader does not see counts towards the 100 too, as before (WF19): who hangs things until the limit refuses
+  them learns how many they do not see, never their type, id or name.
+- **Earlier releases** hide attachments of the new types but do not filter a `detached` history entry: during a
+  rolling deploy or after a rollback a reader could get the type and id, never the name, of something they do not
+  see. Take nothing off a case until every node has this release.
+

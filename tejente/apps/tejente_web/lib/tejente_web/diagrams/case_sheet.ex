@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Diagrams.CaseSheet do
   @moduledoc """
-  The picture of a case on the version it was born with (DG4, ADR-090), from the view `case-get` answers:
+  The picture of a case on the version it follows (DG4, ADR-090, ADR-131), from the view `case-get` answers:
   where it stands, who closed each phase and how long it took, and what hangs from it that the caller sees.
   `opts`: `names` (actor id to name), `date` and `max_lines`. When texts have to be cut, only the last
   visits of a phase and the first attachments are listed, and the picture says how many are left out.
@@ -31,7 +31,8 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
         }
       end)
 
-    {appendix, left_out?} = attachments(view[:attachments] || [], opts.max_lines)
+    {attached, left_out?} = attachments(view[:attachments] || [], opts.max_lines)
+    appendix = gone(view, phases, steps, current, opts) ++ attached
 
     cut? =
       left_out? or
@@ -66,6 +67,26 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
       },
       opts.max_lines
     )
+  end
+
+  # the steps of phases the version of the case no longer has (WF55), which have no row of their own
+  defp gone(view, phases, steps, current, opts) do
+    named = MapSet.new(phases, & &1.name)
+
+    case Enum.reject(steps, &MapSet.member?(named, &1.phase)) do
+      [] ->
+        []
+
+      left ->
+        names = left |> Enum.map(& &1.phase) |> Enum.uniq()
+
+        [%{text: gettext("Phases no longer in this version"), style: :heading}] ++
+          Enum.flat_map(names, fn name ->
+            here = Enum.filter(left, &(&1.phase == name))
+
+            [%{text: name, style: :body} | visits(view, name, here, current, opts)]
+          end)
+    end
   end
 
   # the phase somebody is working on: none in a closed case nor in one nobody can move
@@ -233,7 +254,7 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
     lines =
       Enum.map(shown, fn a ->
         title = a[:title] || gettext("title not shown to this key")
-        %{text: "#{kind(a.type)}: #{title}", style: :body}
+        %{text: "#{kind_label(a.type)}: #{title}", style: :body}
       end)
 
     more =
@@ -244,7 +265,11 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
     {[%{text: gettext("Attachments"), style: :heading} | lines ++ more], rest > 0}
   end
 
-  defp kind(:claim), do: pgettext("attachment", "Claim")
-  defp kind(:document), do: pgettext("attachment", "Document")
-  defp kind(:pointer), do: pgettext("attachment", "Pointer")
+  @doc "The word for the type of a thing that hangs from a case, also for the case screen."
+  def kind_label(:claim), do: pgettext("attachment", "Claim")
+  def kind_label(:document), do: pgettext("attachment", "Document")
+  def kind_label(:pointer), do: pgettext("attachment", "Pointer")
+  def kind_label(:work), do: pgettext("attachment", "Work")
+  def kind_label(:gap), do: pgettext("attachment", "Gap")
+  def kind_label(:entity), do: pgettext("attachment", "Entity")
 end

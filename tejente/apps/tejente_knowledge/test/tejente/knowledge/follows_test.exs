@@ -410,7 +410,11 @@ defmodule Tejente.Knowledge.FollowsTest do
     end
 
     test "WF42 every event type of workflows and cases has a name to follow" do
-      for type <- Routing.workflow_types(), do: assert(Events.by_type(type), type)
+      # a change of version is told to agents only, not by e-mail (WF65, ADR-131)
+      for type <- Routing.workflow_types() -- ["CaseUpgraded"],
+          do: assert(Events.by_type(type), type)
+
+      refute Events.by_type("CaseUpgraded")
       assert length(Events.names()) == 16
     end
   end

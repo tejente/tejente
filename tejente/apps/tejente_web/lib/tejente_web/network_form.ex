@@ -12,6 +12,13 @@ defmodule TejenteWeb.NetworkForm do
 
   def blank, do: %{"name" => "", "address" => ""}
 
+  @doc """
+  ON41: the description of the area a network created on a screen is born with, in the language of the page.
+  Read it in the process of the page: another does not have its language.
+  """
+  def first_area,
+    do: gettext("General criteria of the network, until it has more specific areas.")
+
   @doc "The form after something was typed in it, and whether the address is already somebody's words."
   @spec typed(map(), boolean(), map(), [String.t()] | nil) :: {map(), boolean()}
   def typed(form, edited, typed, target) do

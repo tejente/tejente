@@ -103,6 +103,39 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     end
   end
 
+  test "NL1 what hangs hidden from a case the actor reads is not there, and is not found", %{
+    port: port
+  } do
+    w = World.build(port, areas: @all, visibility: @hidden, content: %{pub: :full, fin: :full})
+    case_id = w.ids["pub_case"]
+    get = %{"action" => "case-get", "id" => case_id}
+    hung = fn who -> World.ok(World.as(w, who, "workflow", get))["attachments"] end
+
+    hidden =
+      for key <- ~w(claim doc pointer work gap entity), do: w.ids["fin_#{key}"]
+
+    assert Enum.all?(hidden, &(&1 in Enum.map(hung.("boss"), fn a -> a["id"] end)))
+    assert Enum.map(hung.("asker"), & &1["id"]) -- hidden == Enum.map(hung.("asker"), & &1["id"])
+
+    # the actor reads the public ones and may hang from the case: what follows is not a refusal of the key
+    assert w.ids["pub_work"] in Enum.map(hung.("asker"), & &1["id"])
+
+    for {type, key} <- [{"work", "work"}, {"gap", "gap"}, {"entity", "entity"}],
+        action <- ~w(case-attach case-detach) do
+      args = %{
+        "action" => action,
+        "requestId" => unique("n"),
+        "id" => case_id,
+        "target" => %{"type" => type, "id" => w.ids["fin_#{key}"]}
+      }
+
+      assert %{error?: true, body: %{"error" => %{"code" => "link_not_found"}}} =
+               World.as(w, "asker", "workflow", args)
+    end
+
+    assert length(hung.("boss")) == 12
+  end
+
   test "NL1 with and without a claim in an invisible area the answers are identical", %{
     port: port
   } do
@@ -162,6 +195,20 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
              boss.("work", %{"action" => "search", "phase" => "#{World.word(:fin)} draft"})
 
     assert %{"totals" => %{"total" => 1}} = boss.("pending", %{"types" => ["case"]})
+  end
+
+  test "OG7 searches answered only from an invisible area do not move the onboarding guide", %{
+    port: port
+  } do
+    # the only thing anybody got answered is in `finanzas`
+    opts = [areas: @all, visibility: @hidden, asked: [:fin]]
+    with_claim = World.build(port, [content: %{fin: :claim}] ++ opts)
+    without = World.build(port, [content: %{}] ++ opts)
+
+    guide = &World.ok(World.as(&1, &2, "onboarding", %{"action" => "guide"}))
+
+    assert %{"next" => "second_person"} = guide.(with_claim, "boss")
+    assert guide.(with_claim, "asker") == guide.(without, "asker")
   end
 
   test "NL2 an invisible area with everything in it answers as an area that was never there", %{

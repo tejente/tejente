@@ -43,6 +43,13 @@ The first question after connecting is always the same:
 
 If the answer is not what you expected, correct it now and not after a week of work.
 
+## The first useful answer
+
+In a new network, the agent of whoever runs it offers, once, to get a first useful answer: it asks what people keep
+asking you, writes a few criteria from your reply and saves them only with your yes. Then it offers to bring in a
+second person. Whoever joins a network gets a short orientation once. Say no and it stops, for all your agents;
+later you can always ask: *"Where do I start?"* or *"How does this network work?"*
+
 ## One agent, one key
 
 Give each agent its own key, with a name that says what it is: "Claude on my laptop", "Night report". Then:

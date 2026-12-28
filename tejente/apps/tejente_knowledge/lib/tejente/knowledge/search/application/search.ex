@@ -289,6 +289,8 @@ defmodule Tejente.Knowledge.Search.Application.Search do
           best_score: r.best_candidate,
           candidates: r.candidates,
           result_ids: Enum.map(r.results, & &1.id),
+          # which of them answered, so who may not read those does not count the answer (ADR-130)
+          answered_by: r.answered_by,
           vector: r.vector,
           vector_model: d.embedder.model(d.scope)
         })
@@ -371,11 +373,12 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       |> Enum.map(fn {c, score} -> hit(d, actor, c, score, fused) end)
 
     # 6. Usage: answered when an active result is close enough in meaning.
-    active_scores =
-      for r <- results, r.state == :active, do: Map.get(meaning_score, r.id, 0)
+    active =
+      for r <- results, r.state == :active, do: {r.id, Map.get(meaning_score, r.id, 0)}
 
-    top_score = if active_scores != [], do: Enum.max(active_scores)
-    answered = top_score != nil and top_score >= d.config.answer_threshold
+    top_score = if active != [], do: active |> Enum.map(&elem(&1, 1)) |> Enum.max()
+    answered_by = for {id, score} <- active, score >= d.config.answer_threshold, do: id
+    answered = answered_by != []
 
     # Weak vs none: something was found but it is not an answer (ADR-036). What the actor cannot see does
     # not count (DS5, ADR-068): a question that only lives in an area hidden from them is `none`, exactly
@@ -394,6 +397,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       vector: vector,
       limit: limit,
       answered: answered,
+      answered_by: answered_by,
       outcome: outcome,
       top_score: top_score,
       best_candidate: best_candidate,

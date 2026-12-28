@@ -33,8 +33,10 @@ defmodule Tejente.Knowledge.Cases.Application.Search do
     {shown, more} =
       matching |> Enum.filter(&(is_nil(from) or key(&1) > from)) |> Enum.split(limit)
 
+    live = Support.live_numbers(d, shown |> Enum.map(& &1.area) |> Enum.uniq())
+
     %{
-      cases: Enum.map(shown, &Support.summary(d, &1)),
+      cases: Enum.map(shown, &Support.summary(d, &1, live)),
       total: length(matching),
       next_cursor: if(more != [], do: Page.encode(:case, key(List.last(shown))))
     }

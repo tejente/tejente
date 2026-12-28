@@ -1,10 +1,10 @@
 defmodule TejenteWeb.WelcomeAgentLiveTest do
-  # ON28–ON36: step 2 of the onboarding of a network, where its administrator connects a first agent.
+  # ON28–ON42: step 1 of the onboarding of a network, where its administrator connects a first agent.
   use TejenteWeb.Test.ConnCase, async: false
 
   alias Tejente.Accounts.ApiKeys.Application.{CreateApiKey, ListApiKeys, RevokeApiKey}
   alias Tejente.Accounts.ApiKeys.Infrastructure.Persistence.EctoApiKeyRepository
-  alias Tejente.Accounts.OAuth.RecordConnection
+  alias Tejente.Accounts.OAuth.{RecordConnection, RevokeConnection}
   alias Tejente.Networks.Memberships.Application.SetNetworkAdmin
   alias Tejente.Networks.Networks.Application.SuspendNetwork
   alias Tejente.Shared.Actor
@@ -12,7 +12,9 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
 
   import TejenteWeb.Test.NetworkMailHelpers
 
-  @agent "/n/estudio/welcome/agent"
+  @agent "/n/estudio/welcome"
+  @invite "/n/estudio/welcome/invite"
+  @old "/n/estudio/welcome/agent"
 
   # the store of keys, counting the reads of the page and failing them on demand
   defmodule WatchedKeys do
@@ -94,6 +96,14 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
   defp use_key(id),
     do: :ok = EctoApiKeyRepository.touch(%{value: id}, DateTime.utc_now())
 
+  defp expire_key(id) do
+    %{num_rows: 1} =
+      Tejente.Accounts.Shared.Infrastructure.Repo.query!(
+        "UPDATE accounts.api_keys SET expires_at = now() - interval '1 second' WHERE id = $1",
+        [Ecto.UUID.dump!(id)]
+      )
+  end
+
   defp new_key(user, name, network, opts \\ []) do
     {:ok, %{id: id, token: token}} =
       CreateApiKey.run(%{
@@ -108,6 +118,19 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       })
 
     %{id: id, token: token}
+  end
+
+  defp connect_oauth(user, name, network \\ "estudio") do
+    {:ok, %{id: id}} =
+      RecordConnection.run(%{
+        user_id: user.id,
+        network: network,
+        client_id: Ecto.UUID.generate(),
+        client_name: name,
+        scopes: ["full", "net:" <> network]
+      })
+
+    id
   end
 
   defp poll(view) do
@@ -142,22 +165,23 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
     do: match?({:error, {:live_redirect, %{to: "/n/estudio/welcome"}}}, live(conn, "/n/estudio"))
 
   describe "access" do
-    test "ON28 Continue of step 1 leads to step 2 and does not end the onboarding", %{conn: conn} do
-      {:ok, view, _} = live(conn, "/n/estudio/welcome")
-      view |> element("#welcome-invite") |> render_submit(%{"emails" => "a@example.com"})
+    test "ON28 Continue leads to step 2, and entering the network from it ends the onboarding",
+         %{conn: conn, ana: ana} do
+      {view, _} = open(conn)
+      create(view)
+      use_key(key(ana, "Agente de Ana").id)
+      poll(view)
 
-      for pid <- Task.Supervisor.children(TejenteWeb.MailTasks) do
-        ref = Process.monitor(pid)
-        assert_receive {:DOWN, ^ref, :process, ^pid, _}, 5_000
-      end
-
-      assert {:error, {:live_redirect, %{to: @agent}}} =
-               view |> element("#welcome-continue") |> render_click()
+      assert {:error, {:live_redirect, %{to: @invite}}} =
+               view |> element("#agent-continue") |> render_click()
 
       assert pending?(conn)
-      assert {:ok, _, _} = live(conn, @agent)
-      # who leaves in step 2 comes back to the onboarding at step 1
-      assert redirected_to(get(conn, "/n/estudio")) == "/n/estudio/welcome"
+      {:ok, invite, _} = live(conn, @invite)
+
+      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} =
+               invite |> element("#welcome-later") |> render_click()
+
+      assert {:ok, _, _} = live(conn, "/n/estudio")
     end
 
     test "ON28 \"later\" ends it and enters the network", %{conn: conn} do
@@ -176,9 +200,11 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       {luis, user} = log_in(build_conn())
       McpHelpers.add_member("estudio", user, "luis", [])
       assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(luis, @agent)
+      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(luis, @invite)
 
       {instance, _} = log_in(build_conn(), ["instance_admin"])
       assert {:error, {:redirect, %{to: "/networks"}}} = live(instance, @agent)
+      assert {:error, {:redirect, %{to: "/networks"}}} = live(instance, @invite)
 
       {:ok, _} = SuspendNetwork.run(%{actor: Actor.system(), id: "estudio"})
       assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(conn, @agent)
@@ -220,8 +246,14 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
     test "ON29 offers the clients that take a key first, and names the agent", %{conn: conn} do
       {view, html} = open(conn)
 
-      assert has_element?(view, ~s(#welcome-steps li[data-state="done"]), "Invitar a tu equipo")
       assert has_element?(view, ~s(#welcome-steps li[aria-current="step"]), "Conectar tu agente")
+
+      assert has_element?(
+               view,
+               ~s(#welcome-steps li[data-state="pending"]),
+               "Invitar a tu equipo"
+             )
+
       assert has_element?(view, ~s(button[data-client="claude_code"][aria-pressed="true"]))
       assert has_element?(view, ~s(input#agent-name[value="Agente de ana"]))
       assert html =~ "podrá hacer en esta red lo mismo que tú. Caduca en 90 días."
@@ -475,12 +507,112 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
     end
   end
 
+  describe "coming back" do
+    defp comes_back(conn) do
+      assert {:error, {:live_redirect, %{to: "/n/estudio/welcome"}}} = live(conn, "/n/estudio")
+      assert {:error, {:live_redirect, %{to: @invite}}} = live(conn, @agent)
+      assert redirected_to(get(conn, @agent)) == @invite
+      assert {:ok, _, _} = live(conn, @invite)
+    end
+
+    test "ON42 with a full key that has been used, to the invitation", %{conn: conn, ana: ana} do
+      use_key(new_key(ana, "CI", "estudio").id)
+
+      comes_back(conn)
+    end
+
+    test "ON42 with an OAuth connection, to the invitation", %{conn: conn, ana: ana} do
+      connect_oauth(ana, "Claude de Ana")
+
+      comes_back(conn)
+    end
+
+    test "ON42 keys and connections that are not the agent of this person here skip nothing",
+         %{conn: conn, ana: ana} do
+      McpHelpers.create_network("otra")
+      McpHelpers.add_member("otra", ana, "ana", [], true)
+      {_, luis} = log_in(build_conn())
+      McpHelpers.add_member("estudio", luis, "luis", [], true)
+
+      new_key(ana, "Unused", "estudio")
+      use_key(new_key(luis, "Luis", "estudio").id)
+      use_key(new_key(ana, "Elsewhere", "otra").id)
+      read = new_key(ana, "Read", "estudio", full: false, permissions: ["knowledge.claim.read"])
+      use_key(read.id)
+      revoked = new_key(ana, "Revoked", "estudio")
+      use_key(revoked.id)
+      :ok = RevokeApiKey.run(%{id: revoked.id, actor: ana.actor})
+      connect_oauth(luis, "Theirs")
+      connect_oauth(ana, "Elsewhere", "otra")
+      expired = new_key(ana, "Expired", "estudio")
+      use_key(expired.id)
+      expire_key(expired.id)
+      gone = connect_oauth(ana, "Gone")
+      {:ok, _} = RevokeConnection.run(%{user_id: ana.id, connection_id: gone})
+
+      {view, _} = open(conn)
+      assert has_element?(view, "#welcome-agent-form")
+    end
+
+    test "ON42 an address with a reference stays, whatever the person has", %{
+      conn: conn,
+      ana: ana
+    } do
+      {view, _} = open(conn)
+      create(view)
+      path = assert_patch(view)
+      use_key(key(ana, "Agente de Ana").id)
+
+      {again, _} = open(conn, path)
+      assert connected?(again)
+    end
+
+    test "ON22 the invitation shows step 1 done only to who has an agent here", %{
+      conn: conn,
+      ana: ana
+    } do
+      conn = Plug.Conn.put_req_header(conn, "accept-language", "en")
+      first = "#welcome-steps li:first-child"
+      new = new_key(ana, "Unused", "estudio")
+
+      {:ok, view, _} = live(conn, @invite)
+      assert has_element?(view, first <> ~s([data-state="pending"]), "Pending")
+      assert has_element?(view, first <> " .cj-step-number", "1")
+      assert has_element?(view, ~s(#welcome-steps li:last-child[aria-current="step"]), "Now")
+
+      use_key(new.id)
+      {:ok, view, _} = live(conn, @invite)
+      assert has_element?(view, first <> ~s([data-state="done"]), "Done")
+      assert has_element?(view, first <> " .cj-step-number", "✓")
+    end
+
+    test "ON28 the old address of this step leads to it and waits for the same key", %{
+      conn: conn,
+      ana: ana
+    } do
+      {view, _} = open(conn)
+      secret = view |> create() |> token() |> String.split("_", parts: 3) |> List.last()
+      "/n/estudio/welcome?" <> query = assert_patch(view)
+
+      assert redirected_to(get(conn, @old)) == @agent
+      to = redirected_to(get(conn, @old <> "?" <> query))
+      assert to == @agent <> "?" <> query
+      refute to =~ secret
+
+      {again, html} = open(conn, to)
+      refute html =~ secret
+      assert listening?(again)
+      assert has_element?(again, "#agent-listening", "Agente de Ana")
+      assert length(keys(ana)) == 1
+    end
+  end
+
   describe "listening" do
     setup do
       McpHelpers.start_server()
     end
 
-    test "ON32 a real MCP call with the key shows it connected and ends the onboarding", %{
+    test "ON32 a real MCP call with the key shows it connected, and the onboarding goes on", %{
       conn: conn,
       port: port
     } do
@@ -500,14 +632,21 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       assert has_element?(view, "#agent-facts", "ana")
       assert has_element?(view, "#agent-facts", "Los tuyos")
       assert has_element?(view, "#agent-facts", "En 90 días")
-      assert has_element?(view, "#first-request", "primeras áreas")
+
+      assert has_element?(
+               view,
+               "#first-request",
+               "Ayuda a que nuestra red dé su primera respuesta útil"
+             )
+
       assert has_element?(view, ~s(button[aria-label="Copiar la primera petición"]))
       assert has_element?(view, ~s(#welcome-steps li[data-state="done"]), "Conectar tu agente")
       refute html =~ "ak_"
-      assert {:ok, _, _} = live(conn, "/n/estudio")
+      refute has_element?(view, "#agent-later")
+      assert pending?(conn)
 
-      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} =
-               view |> element("#agent-enter") |> render_click()
+      assert {:error, {:live_redirect, %{to: @invite}}} =
+               view |> element("#agent-continue") |> render_click()
     end
 
     test "ON32 a call with another key, or of another person, does not", %{
@@ -541,10 +680,10 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
 
       {again, _} = open(conn, path)
       assert connected?(again)
-      assert {:ok, _, _} = live(conn, "/n/estudio")
+      assert pending?(conn)
     end
 
-    test "ON32 it stays on the screen when the onboarding cannot be ended", %{
+    test "ON28 Continue after the network was suspended goes to the network", %{
       conn: conn,
       ana: ana
     } do
@@ -555,6 +694,11 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
 
       poll(view)
       assert connected?(view)
+
+      assert {:error, {:live_redirect, %{to: @invite}}} =
+               view |> element("#agent-continue") |> render_click()
+
+      assert {:error, {:live_redirect, %{to: "/n/estudio"}}} = live(conn, @invite)
     end
 
     test "ON33 looks on its own, only while it waits, and stops when connected or closed", %{
@@ -564,6 +708,8 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       put_env(:tejente_web, :agent_poll_ms, 50)
       watch_keys()
       {view, _} = open(conn)
+      # the reads of arriving (ON42)
+      drain()
       refute_receive :keys_read, 200
 
       create(view)
@@ -615,19 +761,6 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
   end
 
   describe "with the e-mail" do
-    defp connect_oauth(user, name, network \\ "estudio") do
-      {:ok, %{id: id}} =
-        RecordConnection.run(%{
-          user_id: user.id,
-          network: network,
-          client_id: Ecto.UUID.generate(),
-          client_name: name,
-          scopes: ["full", "net:" <> network]
-        })
-
-      id
-    end
-
     defp wait_for(view, client) do
       pick(view, client)
       view |> element("#welcome-agent-form") |> render_submit(%{})
@@ -638,8 +771,8 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       ana: ana
     } do
       OAuthFlow.pilot(["estudio"])
-      connect_oauth(ana, "Old")
       {view, _} = open(conn)
+      connect_oauth(ana, "Old")
 
       pick(view, "claude")
       refute has_element?(view, "#agent-name")
@@ -670,7 +803,7 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
       refute render(view) =~ "ya está dentro"
       assert has_element?(view, "#agent-facts", "Claude de Ana")
       assert has_element?(view, "#agent-facts", "Hasta que lo desconectes")
-      assert {:ok, _, _} = live(conn, "/n/estudio")
+      assert pending?(conn)
     end
 
     test "ON34 a reload keeps the baseline: an old connection is not new, one made meanwhile is",
@@ -679,8 +812,8 @@ defmodule TejenteWeb.WelcomeAgentLiveTest do
            ana: ana
          } do
       OAuthFlow.pilot(["estudio"])
-      connect_oauth(ana, "Old")
       {view, _} = open(conn)
+      connect_oauth(ana, "Old")
       wait_for(view, "chatgpt")
       path = assert_patch(view)
 

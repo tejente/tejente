@@ -119,7 +119,8 @@ In your network, open **Connect** and choose your assistant: the screen gives th
   [one more setting](docs/ENVIRONMENT.md#claude-and-chatgpt), which the install script sets for you.
 - **Any other agent that speaks MCP** connects with an API key, which can be limited to reading.
 
-Then ask it: *"Who are you in Tejente, and what can you do?"* More in
+Then ask it: *"Who are you in Tejente, and what can you do?"* In a new network it offers to lead you to a first
+useful answer; you can also ask it *"Where do I start?"*. More in
 [chapter 17 of the guide](docs/guide/17-connect-your-agent.md).
 
 ## Documentation

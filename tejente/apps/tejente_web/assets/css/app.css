@@ -486,6 +486,13 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-case-list { list-style: none; margin: 0; padding: 0; }
 .cj-case-list p { margin: 0; }
 .cj-case-list a { display: inline-flex; align-items: center; min-height: 44px; }
+/* the same space with a link or without, on one line or several */
+.cj-case-list .cj-attachment-name > * { display: block; min-height: 0; padding-block: 10px; line-height: 24px; }
+/* on a phone the columns come closer, so that the last one is not cut */
+@media (max-width: 560px) {
+  .cj-case-steps th:not(:first-child), .cj-case-steps td:not(:first-child) { padding-left: 8px; }
+  .cj-case-steps th:not(:last-child), .cj-case-steps td:not(:last-child) { padding-right: 8px; }
+}
 .cj-diagram { display: block; max-width: 640px; margin: 0 auto; }
 .cj-diagram text { font-size: 13px; fill: var(--cj-ink); }
 .cj-diagram marker path { fill: var(--cj-ink); }

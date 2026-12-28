@@ -84,6 +84,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         if @zones[zone].area in areas, do: fill(w, zone, what), else: w
       end)
 
+    w = hang_on_public_case(w, Map.keys(content))
+
     for zone <- Keyword.get(opts, :asked, []), _ <- 1..2 do
       ok(as(w, "boss", "search", %{"question" => question(zone)}))
     end
@@ -113,6 +115,35 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     w
   end
+
+  # what `calls/1` names of a zone and may hang from a case (ADR-132)
+  @hangable [
+    {"claim", "claim"},
+    {"document", "doc"},
+    {"pointer", "pointer"},
+    {"work", "work"},
+    {"gap", "gap"},
+    {"entity", "entity"}
+  ]
+
+  # The owner hangs from the public case, which `asker` reads, one thing of each kind of every zone that holds
+  # something: what `asker` does not see of it has to change nothing.
+  defp hang_on_public_case(%{ids: %{"pub_case" => public}} = w, zones) do
+    for zone <- Enum.sort(zones), {type, key} <- @hangable, id = w.ids["#{zone}_#{key}"] do
+      ok(
+        as(w, "boss", "workflow", %{
+          "action" => "case-attach",
+          "requestId" => rid(),
+          "id" => public,
+          "target" => %{"type" => type, "id" => id}
+        })
+      )
+    end
+
+    w
+  end
+
+  defp hang_on_public_case(w, _zones), do: w
 
   # The evidence of the claim is a fragment with its page (SPRINT-084). No import runs in the battery,
   # so it is written to the store as an import would.
@@ -463,6 +494,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     fixed = [
       {"whoami", "whoami", %{}},
       {"help", "help", %{}},
+      {"onboarding guide", "onboarding", %{"action" => "guide"}},
+      {"onboarding decline", "onboarding", %{"action" => "decline"}},
+      {"whoami after", "whoami", %{}},
       {"listen install", "listen", %{"action" => "install"}},
       {"list_areas", "list_areas", %{"depth" => 10, "includePolicy" => true}},
       {"explore answerable", "explore", %{"mode" => "answerable", "limit" => 20}},
@@ -656,6 +690,27 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     general ++ per_zone
   end
 
+  # case-attach and case-detach of each kind of thing of the zone, on the public case and on its own (NL: hidden
+  # and missing alike, also when the hidden one does hang)
+  defp hang_writes(r, zone) do
+    %{area: area} = @zones[zone]
+
+    for {type, key} <- @hangable,
+        {action, on, case_id} <- [
+          {"case-attach", "public", r["pub_case"]},
+          {"case-detach", "public", r["pub_case"]},
+          {"case-detach", "its", r["#{zone}_case"]}
+        ] do
+      {"workflow #{action} #{type} of #{area} on #{on} case", "workflow",
+       %{
+         "requestId" => rid(),
+         "action" => action,
+         "id" => case_id,
+         "target" => %{"type" => type, "id" => r["#{zone}_#{key}"]}
+       }}
+    end
+  end
+
   defp zone_writes(r, zone) do
     %{area: area, word: word} = @zones[zone]
     id = &r["#{zone}_#{&1}"]
@@ -663,320 +718,338 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     source = %{"location" => "drive://x"}
     new = %{"type" => "new", "source" => source}
 
-    [
-      {"secret cancel #{area}", "secret", %{"action" => "cancel", "secretId" => id.("secret")}},
-      {"report_gap same as claim #{area}", "report_gap", w.(%{"question" => question(zone)})},
-      {"report_gap same as gap #{area}", "report_gap", w.(%{"question" => gap_question(zone)})},
-      {"report_gap suggested #{area}", "report_gap",
-       w.(%{"question" => "Which tide opens #{word}?", "suggestedArea" => area})},
-      {"expect_questions #{area}", "expect_questions",
-       w.(%{"area" => area, "questions" => ["When does #{word} open?"]})},
-      {"expect_questions publica #{area}", "expect_questions",
-       w.(%{"area" => "publica", "questions" => [question(zone)]})},
-      {"propose into #{area}", "propose",
-       w.(Map.merge(new, %{"area" => area, "text" => "x y z"}))},
-      {"propose duplicate #{area}", "propose",
-       w.(Map.merge(new, %{"area" => "publica", "text" => claim_text(zone), "dryRun" => true}))},
-      {"propose about #{area}", "propose",
-       w.(%{
-         "type" => "change",
-         "area" => "publica",
-         "about" => id.("claim"),
-         "text" => "Changed.",
-         "source" => source
-       })},
-      {"propose resolvesGap #{area}", "propose",
-       w.(
-         Map.merge(new, %{
+    hang_writes(r, zone) ++
+      [
+        {"secret cancel #{area}", "secret", %{"action" => "cancel", "secretId" => id.("secret")}},
+        {"report_gap same as claim #{area}", "report_gap", w.(%{"question" => question(zone)})},
+        {"report_gap same as gap #{area}", "report_gap", w.(%{"question" => gap_question(zone)})},
+        {"report_gap suggested #{area}", "report_gap",
+         w.(%{"question" => "Which tide opens #{word}?", "suggestedArea" => area})},
+        {"expect_questions #{area}", "expect_questions",
+         w.(%{"area" => area, "questions" => ["When does #{word} open?"]})},
+        {"expect_questions publica #{area}", "expect_questions",
+         w.(%{"area" => "publica", "questions" => [question(zone)]})},
+        {"propose into #{area}", "propose",
+         w.(Map.merge(new, %{"area" => area, "text" => "x y z"}))},
+        {"propose duplicate #{area}", "propose",
+         w.(Map.merge(new, %{"area" => "publica", "text" => claim_text(zone), "dryRun" => true}))},
+        {"propose about #{area}", "propose",
+         w.(%{
+           "type" => "change",
            "area" => "publica",
-           "text" => "An answer.",
-           "resolvesGap" => id.("gap")
-         })
-       )},
-      {"ingest into #{area}", "ingest",
-       w.(%{
-         "area" => area,
-         "mode" => "pre_extracted",
-         "source" => %{"location" => "drive://y", "file" => file()},
-         "claims" => []
-       })},
-      {"ingest linkTo #{area}", "ingest",
-       w.(%{
-         "area" => "publica",
-         "linkTo" => id.("claim"),
-         "source" => %{"location" => "drive://y"}
-       })},
-      {"ingest document #{area}", "ingest",
-       w.(%{"area" => "publica", "documentId" => id.("doc")})},
-      {"link from publica #{area}", "link",
-       w.(%{"from" => r["pub_claim"], "to" => id.("claim"), "type" => "uses"})},
-      {"link from #{area}", "link",
-       w.(%{"from" => id.("claim"), "to" => r["pub_claim"], "type" => "uses"})},
-      {"dispute #{area}", "dispute",
-       w.(%{"id" => id.("claim"), "type" => "doubtful", "reason" => "Unsure."})},
-      {"dispute against #{area}", "dispute",
-       w.(%{
-         "id" => r["pub_claim"],
-         "type" => "contradiction",
-         "against" => id.("claim"),
-         "reason" => "Unsure."
-       })},
-      {"move_claim from #{area}", "move_claim",
-       w.(%{"id" => id.("claim"), "area" => "publica", "reason" => "Wrong area."})},
-      {"move_claim into #{area}", "move_claim",
-       w.(%{"id" => r["pub_claim"], "area" => area, "reason" => "Wrong area."})},
-      {"decide claim #{area}", "decide", w.(%{"ids" => [id.("claim")], "action" => "renew"})},
-      {"decide gap #{area}", "decide",
-       w.(%{"ids" => [id.("gap")], "action" => "close_gap", "closeReason" => "live_data"})},
-      {"decide pointer #{area}", "decide",
-       w.(%{"ids" => [id.("pointer")], "action" => "approve"})},
-      {"decide skill #{area}", "decide", w.(%{"ids" => [id.("skillv")], "action" => "approve"})},
-      {"decide dispute #{area}", "decide",
-       w.(%{"ids" => [id.("dispute")], "action" => "approve"})},
-      {"update_gap ids #{area}", "update_gap",
-       w.(%{"ids" => [id.("gap")], "action" => "assign", "area" => "publica"})},
-      {"update_gap into #{area}", "update_gap",
-       w.(%{"ids" => [r["pub_gap"]], "action" => "assign", "area" => area})},
-      {"subscribe claim #{area}", "subscribe", w.(%{"target" => %{"claim" => id.("claim")}})},
-      {"subscribe area #{area}", "subscribe", w.(%{"target" => %{"area" => area}})},
-      {"subscribe query in #{area}", "subscribe",
-       w.(%{"target" => %{"query" => "settlement", "areas" => [area]}})},
-      {"subscribe cancel #{area}", "subscribe", w.(%{"cancel" => id.("sub")})},
-      {"work create in #{area}", "work",
-       w.(%{"action" => "create", "area" => area, "title" => "A task"})},
-      {"work create link claim #{area}", "work",
-       w.(%{
-         "action" => "create",
-         "area" => "publica",
-         "title" => "A task",
-         "links" => [%{"type" => "claim", "id" => id.("claim")}]
-       })},
-      {"work create link gap #{area}", "work",
-       w.(%{
-         "action" => "create",
-         "area" => "publica",
-         "title" => "A task",
-         "links" => [%{"type" => "gap", "id" => id.("gap")}]
-       })},
-      {"work create link work #{area}", "work",
-       w.(%{
-         "action" => "create",
-         "area" => "publica",
-         "title" => "A task",
-         "links" => [%{"type" => "work", "id" => id.("work")}]
-       })},
-      {"work create link document #{area}", "work",
-       w.(%{
-         "action" => "create",
-         "area" => "publica",
-         "title" => "A task",
-         "links" => [%{"type" => "document", "id" => id.("doc")}]
-       })},
-      {"work create for agent #{area}", "work",
-       w.(%{
-         "action" => "create",
-         "area" => area,
-         "title" => "A task",
-         "assignees" => ["asker"],
-         "agent" => "nobody",
-         "leaseMinutes" => 30
-       })},
-      {"work take #{area}", "work",
-       w.(%{"action" => "update", "id" => id.("work"), "state" => "in_progress"})},
-      {"work update #{area}", "work",
-       w.(%{"action" => "update", "id" => id.("work"), "title" => "Renamed"})},
-      {"work close #{area}", "work",
-       w.(%{"action" => "close", "id" => id.("work"), "outcome" => "done", "reason" => "Done."})},
-      {"entity create in #{area}", "entity",
-       w.(%{"action" => "create", "area" => area, "type" => "#{word}type", "name" => "Other"})},
-      {"entity create same name #{area}", "entity",
-       w.(%{
-         "action" => "create",
-         "area" => "publica",
-         "type" => "#{word}type",
-         "name" => "#{word} Ledger"
-       })},
-      {"entity types declare #{area}", "entity",
-       w.(%{
-         "action" => "types",
-         "op" => "declare",
-         "area" => area,
-         "name" => "n",
-         "kind" => "generic"
-       })},
-      {"entity update #{area}", "entity",
-       w.(%{"action" => "update", "id" => id.("entity"), "name" => "Renamed"})},
-      {"entity link #{area}", "entity",
-       w.(%{"action" => "link", "id" => id.("entity"), "target" => r["pub_claim"]})},
-      {"entity unlink #{area}", "entity",
-       w.(%{"action" => "unlink", "id" => id.("entity"), "target" => id.("claim")})},
-      {"entity merge #{area}", "entity",
-       w.(%{
-         "action" => "merge",
-         "from" => id.("entity"),
-         "into" => r["pub_entity"],
-         "reason" => "Same."
-       })},
-      {"entity delete #{area}", "entity",
-       w.(%{"action" => "delete", "id" => id.("entity"), "reason" => "Gone."})},
-      {"pointer create in #{area}", "pointer",
-       w.(%{
-         "action" => "create",
-         "area" => area,
-         "name" => "n",
-         "description" => "d",
-         "destination" => id.("entity")
-       })},
-      {"pointer create destination #{area}", "pointer",
-       w.(%{
-         "action" => "create",
-         "area" => "publica",
-         "name" => "n",
-         "description" => "d",
-         "destination" => id.("entity"),
-         "procedure" => "Read it."
-       })},
-      {"pointer link #{area}", "pointer",
-       w.(%{
-         "action" => "link",
-         "id" => id.("pointer"),
-         "target" => r["pub_claim"],
-         "useNote" => "n"
-       })},
-      {"pointer retire #{area}", "pointer",
-       w.(%{"action" => "retire", "id" => id.("pointer"), "reason" => "Gone."})},
-      {"pointer verify #{area}", "pointer",
-       w.(%{"action" => "verify", "id" => id.("pointer"), "outcome" => "ok"})},
-      {"pointer revise #{area}", "pointer",
-       w.(%{"action" => "revise", "id" => id.("pointer"), "procedure" => "Else."})},
-      {"pointer update #{area}", "pointer",
-       w.(%{"action" => "update", "id" => id.("pointer"), "name" => "Renamed"})},
-      {"workflow create in #{area}", "workflow",
-       w.(%{
-         "action" => "create",
-         "area" => area,
-         "name" => "n",
-         "phases" => [
-           %{
-             "name" => "p",
-             "responsible" => %{"role" => "role:boss"},
-             "closes" => "c",
-             "workTitle" => "t"
-           }
-         ]
-       })},
-      {"workflow update #{area}", "workflow",
-       w.(%{"action" => "update", "id" => id.("workflow"), "name" => "Renamed"})},
-      {"workflow archive #{area}", "workflow",
-       w.(%{"action" => "archive", "id" => id.("workflow"), "reason" => "Gone."})},
-      {"decide workflow #{area}", "decide", w.(%{"ids" => [id.("wfv")], "action" => "approve"})},
-      {"history workflow #{area}", "history", %{"id" => id.("workflow")}},
-      {"history case #{area}", "history", %{"id" => id.("case")}},
-      {"workflow subscribe in #{area}", "workflow",
-       w.(%{
-         "action" => "subscribe",
-         "area" => area,
-         "events" => [%{"event" => "case.started"}]
-       })},
-      {"workflow subscribe of #{area}", "workflow",
-       w.(%{
-         "action" => "subscribe",
-         "id" => id.("workflow"),
-         "events" => [%{"event" => "case.advanced", "phases" => ["nope"]}]
-       })},
-      {"workflow subscription replace #{area}", "workflow",
-       w.(%{
-         "action" => "subscription",
-         "id" => id.("follow"),
-         "events" => [
-           %{"event" => "case.started", "title" => "{{case.name}}", "body" => "{{link}}"}
-         ]
-       })},
-      {"workflow unsubscribe #{area}", "workflow",
-       w.(%{"action" => "unsubscribe", "id" => id.("follow")})},
-      {"workflow case-start in #{area}", "workflow",
-       w.(%{"action" => "case-start", "area" => area, "name" => "n"})},
-      {"workflow case-start of #{area}", "workflow",
-       w.(%{"action" => "case-start", "id" => id.("workflow"), "name" => "n"})},
-      {"workflow case-attach #{area}", "workflow",
-       w.(%{
-         "action" => "case-attach",
-         "id" => id.("case"),
-         "target" => %{"type" => "claim", "id" => id.("claim")}
-       })},
-      {"workflow case-resume #{area}", "workflow",
-       w.(%{"action" => "case-resume", "id" => id.("case")})},
-      {"workflow case-cancel #{area}", "workflow",
-       w.(%{"action" => "case-cancel", "id" => id.("case"), "reason" => "Gone."})},
-      {"work close phase #{area}", "work",
-       w.(%{
-         "action" => "close",
-         "id" => id.("casework"),
-         "outcome" => "done",
-         "reason" => "Done."
-       })},
-      {"custody deposit into #{area}", "custody",
-       w.(%{"action" => "deposit", "area" => area, "name" => "a.md", "text" => "hello"})},
-      {"custody deposit link into #{area}", "custody",
-       w.(%{
-         "action" => "deposit",
-         "area" => area,
-         "title" => "a link",
-         "description" => "a note",
-         "url" => "https://example.com/a"
-       })},
-      {"custody share #{area}", "custody",
-       w.(%{"action" => "share", "documentId" => id.("doc"), "shareWith" => ["asker"]})},
-      {"custody retire #{area}", "custody",
-       w.(%{"action" => "retire", "documentId" => id.("doc")})},
-      {"handoff send claim #{area}", "handoff",
-       w.(%{"action" => "send", "to" => "boss", "text" => "See.", "claimId" => id.("claim")})},
-      {"handoff send area #{area}", "handoff",
-       w.(%{"action" => "send", "to" => "boss", "text" => "See.", "area" => area})},
-      {"handoff send work #{area}", "handoff",
-       w.(%{"action" => "send", "to" => "boss", "text" => "See.", "workId" => id.("work")})},
-      {"handoff reply #{area}", "handoff",
-       w.(%{"action" => "reply", "handoffId" => id.("handoff"), "text" => "Ok."})},
-      {"handoff ack #{area}", "handoff", w.(%{"action" => "ack", "handoffId" => id.("handoff")})},
-      {"skill publish into #{area}", "skill",
-       w.(%{
-         "action" => "publish",
-         "area" => area,
-         "name" => "mine",
-         "version" => "1.0.0",
-         "text" => "x",
-         "confirm" => true
-       })},
-      {"skill report #{area}", "skill",
-       w.(%{
-         "action" => "report",
-         "area" => area,
-         "name" => "#{String.downcase(word)}-close",
-         "version" => "1.0.0",
-         "sha256" => "sha256:" <> String.duplicate("0", 64)
-       })},
-      {"skill archive #{area}", "skill",
-       w.(%{
-         "action" => "archive",
-         "area" => area,
-         "name" => "#{String.downcase(word)}-close",
-         "reason" => "Old."
-       })},
-      {"access revoke #{area}", "access",
-       w.(%{"action" => "revoke", "id" => "agrant_" <> Ecto.UUID.generate(), "reason" => "Gone."})},
-      {"access cancel #{area}", "access",
-       w.(%{"action" => "cancel", "id" => "areq_" <> Ecto.UUID.generate()})},
-      {"manage_areas visibility #{area}", "manage_areas",
-       %{"action" => "update", "areaId" => area, "visibility" => "open"}},
-      {"role assign #{area}", "role",
-       %{"action" => "assign", "actorId" => "asker", "roles" => ["role:boss"]}},
-      {"role update #{area}", "role",
-       w.(%{
-         "action" => "update",
-         "id" => "role:boss",
-         "set" => [%{"area" => area, "level" => "read"}]
-       })}
-    ] ++
+           "about" => id.("claim"),
+           "text" => "Changed.",
+           "source" => source
+         })},
+        {"propose resolvesGap #{area}", "propose",
+         w.(
+           Map.merge(new, %{
+             "area" => "publica",
+             "text" => "An answer.",
+             "resolvesGap" => id.("gap")
+           })
+         )},
+        {"ingest into #{area}", "ingest",
+         w.(%{
+           "area" => area,
+           "mode" => "pre_extracted",
+           "source" => %{"location" => "drive://y", "file" => file()},
+           "claims" => []
+         })},
+        {"ingest linkTo #{area}", "ingest",
+         w.(%{
+           "area" => "publica",
+           "linkTo" => id.("claim"),
+           "source" => %{"location" => "drive://y"}
+         })},
+        {"ingest document #{area}", "ingest",
+         w.(%{"area" => "publica", "documentId" => id.("doc")})},
+        {"link from publica #{area}", "link",
+         w.(%{"from" => r["pub_claim"], "to" => id.("claim"), "type" => "uses"})},
+        {"link from #{area}", "link",
+         w.(%{"from" => id.("claim"), "to" => r["pub_claim"], "type" => "uses"})},
+        {"dispute #{area}", "dispute",
+         w.(%{"id" => id.("claim"), "type" => "doubtful", "reason" => "Unsure."})},
+        {"dispute against #{area}", "dispute",
+         w.(%{
+           "id" => r["pub_claim"],
+           "type" => "contradiction",
+           "against" => id.("claim"),
+           "reason" => "Unsure."
+         })},
+        {"move_claim from #{area}", "move_claim",
+         w.(%{"id" => id.("claim"), "area" => "publica", "reason" => "Wrong area."})},
+        {"move_claim into #{area}", "move_claim",
+         w.(%{"id" => r["pub_claim"], "area" => area, "reason" => "Wrong area."})},
+        {"decide claim #{area}", "decide", w.(%{"ids" => [id.("claim")], "action" => "renew"})},
+        {"decide gap #{area}", "decide",
+         w.(%{"ids" => [id.("gap")], "action" => "close_gap", "closeReason" => "live_data"})},
+        {"decide pointer #{area}", "decide",
+         w.(%{"ids" => [id.("pointer")], "action" => "approve"})},
+        {"decide skill #{area}", "decide",
+         w.(%{"ids" => [id.("skillv")], "action" => "approve"})},
+        {"decide dispute #{area}", "decide",
+         w.(%{"ids" => [id.("dispute")], "action" => "approve"})},
+        {"update_gap ids #{area}", "update_gap",
+         w.(%{"ids" => [id.("gap")], "action" => "assign", "area" => "publica"})},
+        {"update_gap into #{area}", "update_gap",
+         w.(%{"ids" => [r["pub_gap"]], "action" => "assign", "area" => area})},
+        {"subscribe claim #{area}", "subscribe", w.(%{"target" => %{"claim" => id.("claim")}})},
+        {"subscribe area #{area}", "subscribe", w.(%{"target" => %{"area" => area}})},
+        {"subscribe query in #{area}", "subscribe",
+         w.(%{"target" => %{"query" => "settlement", "areas" => [area]}})},
+        {"subscribe cancel #{area}", "subscribe", w.(%{"cancel" => id.("sub")})},
+        {"work create in #{area}", "work",
+         w.(%{"action" => "create", "area" => area, "title" => "A task"})},
+        {"work create link claim #{area}", "work",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "title" => "A task",
+           "links" => [%{"type" => "claim", "id" => id.("claim")}]
+         })},
+        {"work create link gap #{area}", "work",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "title" => "A task",
+           "links" => [%{"type" => "gap", "id" => id.("gap")}]
+         })},
+        {"work create link work #{area}", "work",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "title" => "A task",
+           "links" => [%{"type" => "work", "id" => id.("work")}]
+         })},
+        {"work create link document #{area}", "work",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "title" => "A task",
+           "links" => [%{"type" => "document", "id" => id.("doc")}]
+         })},
+        {"work create for agent #{area}", "work",
+         w.(%{
+           "action" => "create",
+           "area" => area,
+           "title" => "A task",
+           "assignees" => ["asker"],
+           "agent" => "nobody",
+           "leaseMinutes" => 30
+         })},
+        {"work take #{area}", "work",
+         w.(%{"action" => "update", "id" => id.("work"), "state" => "in_progress"})},
+        {"work update #{area}", "work",
+         w.(%{"action" => "update", "id" => id.("work"), "title" => "Renamed"})},
+        {"work close #{area}", "work",
+         w.(%{"action" => "close", "id" => id.("work"), "outcome" => "done", "reason" => "Done."})},
+        {"entity create in #{area}", "entity",
+         w.(%{"action" => "create", "area" => area, "type" => "#{word}type", "name" => "Other"})},
+        {"entity create same name #{area}", "entity",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "type" => "#{word}type",
+           "name" => "#{word} Ledger"
+         })},
+        {"entity types declare #{area}", "entity",
+         w.(%{
+           "action" => "types",
+           "op" => "declare",
+           "area" => area,
+           "name" => "n",
+           "kind" => "generic"
+         })},
+        {"entity update #{area}", "entity",
+         w.(%{"action" => "update", "id" => id.("entity"), "name" => "Renamed"})},
+        {"entity link #{area}", "entity",
+         w.(%{"action" => "link", "id" => id.("entity"), "target" => r["pub_claim"]})},
+        {"entity unlink #{area}", "entity",
+         w.(%{"action" => "unlink", "id" => id.("entity"), "target" => id.("claim")})},
+        {"entity merge #{area}", "entity",
+         w.(%{
+           "action" => "merge",
+           "from" => id.("entity"),
+           "into" => r["pub_entity"],
+           "reason" => "Same."
+         })},
+        {"entity delete #{area}", "entity",
+         w.(%{"action" => "delete", "id" => id.("entity"), "reason" => "Gone."})},
+        {"pointer create in #{area}", "pointer",
+         w.(%{
+           "action" => "create",
+           "area" => area,
+           "name" => "n",
+           "description" => "d",
+           "destination" => id.("entity")
+         })},
+        {"pointer create destination #{area}", "pointer",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "name" => "n",
+           "description" => "d",
+           "destination" => id.("entity"),
+           "procedure" => "Read it."
+         })},
+        {"pointer link #{area}", "pointer",
+         w.(%{
+           "action" => "link",
+           "id" => id.("pointer"),
+           "target" => r["pub_claim"],
+           "useNote" => "n"
+         })},
+        {"pointer retire #{area}", "pointer",
+         w.(%{"action" => "retire", "id" => id.("pointer"), "reason" => "Gone."})},
+        {"pointer verify #{area}", "pointer",
+         w.(%{"action" => "verify", "id" => id.("pointer"), "outcome" => "ok"})},
+        {"pointer revise #{area}", "pointer",
+         w.(%{"action" => "revise", "id" => id.("pointer"), "procedure" => "Else."})},
+        {"pointer update #{area}", "pointer",
+         w.(%{"action" => "update", "id" => id.("pointer"), "name" => "Renamed"})},
+        {"workflow create in #{area}", "workflow",
+         w.(%{
+           "action" => "create",
+           "area" => area,
+           "name" => "n",
+           "phases" => [
+             %{
+               "name" => "p",
+               "responsible" => %{"role" => "role:boss"},
+               "closes" => "c",
+               "workTitle" => "t"
+             }
+           ]
+         })},
+        {"workflow update #{area}", "workflow",
+         w.(%{"action" => "update", "id" => id.("workflow"), "name" => "Renamed"})},
+        {"workflow archive #{area}", "workflow",
+         w.(%{"action" => "archive", "id" => id.("workflow"), "reason" => "Gone."})},
+        {"decide workflow #{area}", "decide",
+         w.(%{"ids" => [id.("wfv")], "action" => "approve"})},
+        {"history workflow #{area}", "history", %{"id" => id.("workflow")}},
+        {"history case #{area}", "history", %{"id" => id.("case")}},
+        {"workflow subscribe in #{area}", "workflow",
+         w.(%{
+           "action" => "subscribe",
+           "area" => area,
+           "events" => [%{"event" => "case.started"}]
+         })},
+        {"workflow subscribe of #{area}", "workflow",
+         w.(%{
+           "action" => "subscribe",
+           "id" => id.("workflow"),
+           "events" => [%{"event" => "case.advanced", "phases" => ["nope"]}]
+         })},
+        {"workflow subscription replace #{area}", "workflow",
+         w.(%{
+           "action" => "subscription",
+           "id" => id.("follow"),
+           "events" => [
+             %{"event" => "case.started", "title" => "{{case.name}}", "body" => "{{link}}"}
+           ]
+         })},
+        {"workflow unsubscribe #{area}", "workflow",
+         w.(%{"action" => "unsubscribe", "id" => id.("follow")})},
+        {"workflow case-start in #{area}", "workflow",
+         w.(%{"action" => "case-start", "area" => area, "name" => "n"})},
+        {"workflow case-start of #{area}", "workflow",
+         w.(%{"action" => "case-start", "id" => id.("workflow"), "name" => "n"})},
+        {"workflow case-attach #{area}", "workflow",
+         w.(%{
+           "action" => "case-attach",
+           "id" => id.("case"),
+           "target" => %{"type" => "claim", "id" => id.("claim")}
+         })},
+        {"workflow case-resume #{area}", "workflow",
+         w.(%{"action" => "case-resume", "id" => id.("case")})},
+        {"workflow case-upgrade #{area}", "workflow",
+         w.(%{"action" => "case-upgrade", "id" => id.("case")})},
+        {"workflow case-upgrade phase #{area}", "workflow",
+         w.(%{"action" => "case-upgrade", "id" => id.("case"), "phase" => "nope"})},
+        {"workflow case-upgrade preview #{area}", "workflow",
+         w.(%{"action" => "case-upgrade", "id" => id.("case"), "dryRun" => true})},
+        {"workflow case-upgrade all of #{area}", "workflow",
+         w.(%{"action" => "case-upgrade", "workflowId" => id.("workflow"), "dryRun" => true})},
+        {"workflow case-upgrade every #{area}", "workflow",
+         w.(%{"action" => "case-upgrade", "workflowId" => id.("workflow")})},
+        {"workflow case-cancel #{area}", "workflow",
+         w.(%{"action" => "case-cancel", "id" => id.("case"), "reason" => "Gone."})},
+        {"work close phase #{area}", "work",
+         w.(%{
+           "action" => "close",
+           "id" => id.("casework"),
+           "outcome" => "done",
+           "reason" => "Done."
+         })},
+        {"custody deposit into #{area}", "custody",
+         w.(%{"action" => "deposit", "area" => area, "name" => "a.md", "text" => "hello"})},
+        {"custody deposit link into #{area}", "custody",
+         w.(%{
+           "action" => "deposit",
+           "area" => area,
+           "title" => "a link",
+           "description" => "a note",
+           "url" => "https://example.com/a"
+         })},
+        {"custody share #{area}", "custody",
+         w.(%{"action" => "share", "documentId" => id.("doc"), "shareWith" => ["asker"]})},
+        {"custody retire #{area}", "custody",
+         w.(%{"action" => "retire", "documentId" => id.("doc")})},
+        {"handoff send claim #{area}", "handoff",
+         w.(%{"action" => "send", "to" => "boss", "text" => "See.", "claimId" => id.("claim")})},
+        {"handoff send area #{area}", "handoff",
+         w.(%{"action" => "send", "to" => "boss", "text" => "See.", "area" => area})},
+        {"handoff send work #{area}", "handoff",
+         w.(%{"action" => "send", "to" => "boss", "text" => "See.", "workId" => id.("work")})},
+        {"handoff reply #{area}", "handoff",
+         w.(%{"action" => "reply", "handoffId" => id.("handoff"), "text" => "Ok."})},
+        {"handoff ack #{area}", "handoff",
+         w.(%{"action" => "ack", "handoffId" => id.("handoff")})},
+        {"skill publish into #{area}", "skill",
+         w.(%{
+           "action" => "publish",
+           "area" => area,
+           "name" => "mine",
+           "version" => "1.0.0",
+           "text" => "x",
+           "confirm" => true
+         })},
+        {"skill report #{area}", "skill",
+         w.(%{
+           "action" => "report",
+           "area" => area,
+           "name" => "#{String.downcase(word)}-close",
+           "version" => "1.0.0",
+           "sha256" => "sha256:" <> String.duplicate("0", 64)
+         })},
+        {"skill archive #{area}", "skill",
+         w.(%{
+           "action" => "archive",
+           "area" => area,
+           "name" => "#{String.downcase(word)}-close",
+           "reason" => "Old."
+         })},
+        {"access revoke #{area}", "access",
+         w.(%{
+           "action" => "revoke",
+           "id" => "agrant_" <> Ecto.UUID.generate(),
+           "reason" => "Gone."
+         })},
+        {"access cancel #{area}", "access",
+         w.(%{"action" => "cancel", "id" => "areq_" <> Ecto.UUID.generate()})},
+        {"manage_areas visibility #{area}", "manage_areas",
+         %{"action" => "update", "areaId" => area, "visibility" => "open"}},
+        {"role assign #{area}", "role",
+         %{"action" => "assign", "actorId" => "asker", "roles" => ["role:boss"]}},
+        {"role update #{area}", "role",
+         w.(%{
+           "action" => "update",
+           "id" => "role:boss",
+           "set" => [%{"area" => area, "level" => "read"}]
+         })}
+      ] ++
       if(area == "comercial",
         do: [],
         else: [

@@ -21,8 +21,15 @@ defmodule Tejente.Networks.Test.InMemoryNetworkRepository do
       end
 
     Process.put(@key, Map.put(networks, network.id.value, network))
+    # as the database: the date of the first save
+    if !networks[network.id.value],
+      do: Process.put({@key, :created, network.id.value}, DateTime.utc_now())
+
     :ok
   end
+
+  @impl true
+  def created_at(id), do: Process.get({@key, :created, id.value})
 
   @impl true
   def require_ai_key(id, required) do

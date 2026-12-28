@@ -249,6 +249,39 @@ defmodule TejenteWeb.Mcp.WorkflowEventsTest do
     for word <- ["Too dear", "Acme", "Secret recipe", "Client left"], do: refute(text =~ word)
   end
 
+  test "WF65 a case moved to a new version reaches the event with no name or text", ctx do
+    created = workflow!(ctx)
+    %{"caseId" => id} = start_case(ctx)
+
+    revised =
+      ctx.tool.("marta", "workflow", %{
+        "action" => "update",
+        "requestId" => unique("req"),
+        "id" => created["workflowId"],
+        "name" => "Secret second recipe",
+        "phases" => phases()
+      })
+
+    decide(ctx, revised, "approve")
+    cursor = head(ctx)
+
+    %{"status" => "upgraded"} =
+      ctx.tool.("marta", "workflow", %{
+        "action" => "case-upgrade",
+        "requestId" => unique("req"),
+        "id" => id
+      })
+
+    result = poll(ctx, "pedro", %{"case" => id}, cursor)
+
+    assert [%{"type" => "CaseUpgraded", "case" => ^id, "phase" => "Draft"} = upgraded] =
+             data(result)
+
+    assert Map.keys(upgraded) |> Enum.sort() == ~w(area case phase summary type workflow)
+    text = JSON.encode!(result)
+    for word <- ["Acme", "Secret second recipe", "Draft for"], do: refute(text =~ word)
+  end
+
   test "MC37 following a case gives only what happens to that case", ctx do
     workflow!(ctx)
     cursor = head(ctx)

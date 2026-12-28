@@ -88,8 +88,14 @@ defmodule Tejente.Knowledge.Pointers.Application.Support do
   public, they are its author or can approve in the area.
   """
   def visible?(%Deps{} = d, actor, %Pointer{} = pointer, reader) do
+    destination = pointer.destination && d.entities.get(reader, pointer.destination)
+    visible_to?(d, actor, pointer, destination)
+  end
+
+  @doc "`visible?/4` with the destination already read (nil when there is none)."
+  def visible_to?(%Deps{} = d, actor, %Pointer{} = pointer, destination) do
     Context.can_see_area?(d, actor, pointer.area) and
-      destination(d, actor, pointer.destination, reader) != nil and
+      match?(%Entity{}, destination) and Context.can_see_area?(d, actor, destination.area) and
       (Pointer.public?(pointer) or reviewer?(d, actor, pointer))
   end
 

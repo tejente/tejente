@@ -1,0 +1,111 @@
+{
+  "$s": "Elixir.Tejente.Knowledge.Cases.Domain.Case",
+  "f": {
+    "area": "projects",
+    "attachments": [
+      {
+        "$am": {
+          "at": {
+            "$dt": "2026-12-19T10:00:00Z"
+          },
+          "by": "marta",
+          "id": "CLAIM_ID",
+          "type": {
+            "$a": "claim"
+          }
+        }
+      }
+    ],
+    "author": "marta",
+    "created_at": {
+      "$dt": "2026-12-19T10:00:00Z"
+    },
+    "ended_at": null,
+    "history": [
+      {
+        "$am": {
+          "at": {
+            "$dt": "2026-12-19T10:00:00Z"
+          },
+          "by": "marta",
+          "detail": {
+            "$am": {
+              "version": 1
+            }
+          },
+          "kind": {
+            "$a": "started"
+          }
+        }
+      },
+      {
+        "$am": {
+          "at": {
+            "$dt": "2026-12-19T10:00:00Z"
+          },
+          "by": "marta",
+          "detail": {
+            "$am": {
+              "phase": "Draft",
+              "work_id": "work_old"
+            }
+          },
+          "kind": {
+            "$a": "phase"
+          }
+        }
+      },
+      {
+        "$am": {
+          "at": {
+            "$dt": "2026-12-19T10:00:00Z"
+          },
+          "by": "marta",
+          "detail": {
+            "$am": {
+              "id": "CLAIM_ID",
+              "type": {
+                "$a": "claim"
+              }
+            }
+          },
+          "kind": {
+            "$a": "attached"
+          }
+        }
+      }
+    ],
+    "id": "case_old",
+    "name": "Acme",
+    "phase": "Draft",
+    "reason": null,
+    "stalled": null,
+    "state": {
+      "$a": "open"
+    },
+    "steps": [
+      {
+        "$am": {
+          "approved_at": null,
+          "approved_by": null,
+          "branch": null,
+          "closed_at": null,
+          "closed_by": null,
+          "opened_at": {
+            "$dt": "2026-12-19T10:00:00Z"
+          },
+          "outcome": null,
+          "phase": "Draft",
+          "visit": 1,
+          "work_id": "work_old"
+        }
+      }
+    ],
+    "updated_at": {
+      "$dt": "2026-12-19T10:00:00Z"
+    },
+    "version": 1,
+    "version_id": "wfv_1",
+    "workflow_id": "workflow_1"
+  }
+}

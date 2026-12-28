@@ -54,7 +54,8 @@ defmodule Tejente.Knowledge.Workflows.Application.Decision do
         "Your version #{approved.number} of workflow #{approved.name} (#{active.id}) was approved"
       )
 
-      ["#{approved.id} approved (version #{approved.number} of #{active.id})"]
+      ["#{approved.id} approved (version #{approved.number} of #{active.id})"] ++
+        behind(d, approved)
     end)
   end
 
@@ -96,6 +97,25 @@ defmodule Tejente.Knowledge.Workflows.Application.Decision do
         :invalid_action,
         ~s["#{action}" does not apply to a workflow version (use approve or reject)]
       )
+
+  # who approves is told how many open cases of the area still follow an earlier version (WF66)
+  defp behind(d, approved) do
+    open = d.cases.list(d.scope, %{areas: [approved.area], states: [:open]})
+
+    case Enum.count(
+           open,
+           &(&1.workflow_id == approved.workflow_id and &1.version < approved.number)
+         ) do
+      0 ->
+        []
+
+      n ->
+        [
+          "#{n} open #{if n == 1, do: "case follows", else: "cases follow"} an earlier version: " <>
+            "move them with workflow case-upgrade"
+        ]
+    end
+  end
 
   # read again under the lock of the area
   defp in_area(d, version, fun) do

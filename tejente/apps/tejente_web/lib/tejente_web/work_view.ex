@@ -123,6 +123,13 @@ defmodule TejenteWeb.WorkView do
   def entry_text(%{kind: :agent_assigned, detail: %{to: to, agent: agent}}),
     do: gettext("Agent %{agent} assigned to %{name}", agent: agent, name: to)
 
+  def entry_text(%{kind: :handed_over, detail: %{from: from, to: to}}),
+    do:
+      gettext("Handed from %{from} to %{to} by a new version of the workflow",
+        from: Enum.join(from, ", "),
+        to: Enum.join(to, ", ")
+      )
+
   def entry_text(_other), do: gettext("Change")
 
   defp field_name(field) do

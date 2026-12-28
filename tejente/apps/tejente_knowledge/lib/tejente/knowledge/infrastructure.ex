@@ -7,6 +7,7 @@ defmodule Tejente.Knowledge.Infrastructure do
       Tejente.Knowledge.Shared.Application,
       Tejente.Knowledge.Shared.Infrastructure,
       Tejente.Knowledge.Claims.Application,
+      Tejente.Knowledge.Onboarding.Infrastructure,
       Tejente.Knowledge.Follows.Application,
       Tejente.Knowledge.Follows.Infrastructure,
       Tejente.Knowledge.Secrets.Application,

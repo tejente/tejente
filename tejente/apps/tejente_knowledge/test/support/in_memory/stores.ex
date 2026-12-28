@@ -1231,6 +1231,29 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   end
 end
 
+defmodule Tejente.Knowledge.Test.InMemory.OnboardingStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Onboarding.Domain.OnboardingStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, actor), do: OMap.get(Env.db(r).onboarding_choices, actor)
+
+  @impl true
+  def mark_read(tx, actor, at), do: mark(tx, actor, :read_at, at)
+
+  @impl true
+  def mark_declined(tx, actor, at), do: mark(tx, actor, :declined_at, at)
+
+  defp mark(tx, actor, field, at) do
+    Env.update_db(tx, fn db ->
+      choice = OMap.get(db.onboarding_choices, actor) || %{read_at: nil, declined_at: nil}
+      choice = Map.update!(choice, field, &(&1 || at))
+      %{db | onboarding_choices: OMap.put(db.onboarding_choices, actor, choice)}
+    end)
+  end
+end
+
 defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   @moduledoc false
   @behaviour Tejente.Knowledge.Pointers.Domain.PointerStore
@@ -1240,6 +1263,10 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   # the domain never changes.
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).pointers, id)
+
+  @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).pointers, &1)) |> Enum.reject(&is_nil/1)
 
   @impl true
   def list(r, f) do
@@ -1319,6 +1346,10 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityStore do
 
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).entities, id)
+
+  @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).entities, &1)) |> Enum.reject(&is_nil/1)
 
   # `external_id = NULL` finds nothing in the table
   @impl true

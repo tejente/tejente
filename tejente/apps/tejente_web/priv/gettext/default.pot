@@ -188,7 +188,7 @@ msgstr ""
 
 #: lib/tejente_web/live/setup_live.ex
 #: lib/tejente_web/live/sign_up_live.ex
-#: lib/tejente_web/live/welcome_live.ex
+#: lib/tejente_web/live/welcome_agent_live.ex
 #: lib/tejente_web/oauth/pages.ex
 #, elixir-autogen, elixir-format
 msgid "Continue"
@@ -8420,11 +8420,6 @@ msgstr ""
 msgid "Solid arrows: advance. Dashed arrows: blocked."
 msgstr ""
 
-#: lib/tejente_web/live/cases_live.ex
-#, elixir-autogen, elixir-format
-msgid "Something attached"
-msgstr ""
-
 #: lib/tejente_web/diagrams/case_sheet.ex
 #: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
@@ -8590,6 +8585,7 @@ msgid "Approved by %{who}"
 msgstr ""
 
 #: lib/tejente_web/diagrams/case_sheet.ex
+#: lib/tejente_web/live/cases_live.ex
 #, elixir-autogen, elixir-format
 msgid "Attachments"
 msgstr ""
@@ -10155,11 +10151,6 @@ msgstr ""
 
 #: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
-msgid "Invite and continue"
-msgstr ""
-
-#: lib/tejente_web/live/welcome_live.ex
-#, elixir-autogen, elixir-format
 msgid "Invite the first people. They will be able to read and contribute in the internal areas, and you can change their permissions whenever you want."
 msgstr ""
 
@@ -10308,7 +10299,7 @@ msgstr ""
 msgid "Create key and connect"
 msgstr ""
 
-#: lib/tejente_web/live/welcome_agent_live.ex
+#: lib/tejente_web/live/welcome_live.ex
 #, elixir-autogen, elixir-format
 msgid "Enter the network"
 msgstr ""
@@ -10321,11 +10312,6 @@ msgstr ""
 #: lib/tejente_web/live/welcome_agent_live.ex
 #, elixir-autogen, elixir-format
 msgid "From now on you can manage the network by talking to it."
-msgstr ""
-
-#: lib/tejente_web/live/welcome_agent_live.ex
-#, elixir-autogen, elixir-format
-msgid "Help me create the first areas of our network."
 msgstr ""
 
 #: lib/tejente_web/live/welcome_agent_live.ex
@@ -12746,4 +12732,107 @@ msgstr ""
 #: lib/tejente_web/live/registration_live.ex
 #, elixir-autogen, elixir-format
 msgid "The monthly cap is an amount of more than 0 and at most 100,000, with two decimals at most and no thousands separator."
+msgstr ""
+
+#: lib/tejente_web/network_form.ex
+#, elixir-autogen, elixir-format
+msgid "General criteria of the network, until it has more specific areas."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_agent_live.ex
+#, elixir-autogen, elixir-format
+msgid "Help our network give its first useful answer: ask me what people keep asking me, propose the criteria and, once I approve them, ask the network."
+msgstr ""
+
+#: lib/tejente_web/live/welcome_live.ex
+#, elixir-autogen, elixir-format
+msgid "People will find it more useful once the network can answer something. You can also invite them later, from the members screen."
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgid "Phases no longer in this version"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Handed from %{from} to %{to} by a new version of the workflow"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Moved from version %{from} to %{to}"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Moved from version %{from} to %{to}; phase %{old} is now %{new}"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Attached (%{kind}): %{name}"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing hangs from this case."
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "State: %{state}"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgid "Taken off (%{kind}): %{name}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Entity"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Gap"
+msgstr ""
+
+#: lib/tejente_web/diagrams/case_sheet.ex
+#, elixir-autogen, elixir-format
+msgctxt "attachment"
+msgid "Work"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "answered"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "closed"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "expected"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "not yet answered"
+msgstr ""
+
+#: lib/tejente_web/live/cases_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "gap state"
+msgid "with a proposal"
 msgstr ""

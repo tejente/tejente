@@ -9,7 +9,8 @@ defmodule Tejente.Knowledge.Work.Domain.CaseClosing do
 
   @doc """
   Before anything is written or proposed: refuses (raising a domain error) a close that the phase does not
-  allow, such as an approval without the capability `decide` or a missing yes/no answer.
+  allow, such as an approval without the capability `decide` or a missing yes/no answer. Asked twice: before
+  anything is proposed, and again inside the closing unit of work, where the case cannot change.
   """
   @callback check!(
               deps :: term(),

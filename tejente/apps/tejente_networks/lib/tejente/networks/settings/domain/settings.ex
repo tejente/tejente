@@ -48,4 +48,25 @@ defmodule Tejente.Networks.Settings.Domain.Settings do
       encryption_key_ref: Map.get(fields, :encryption_key_ref)
     }
   end
+
+  @first_area "general"
+
+  @doc """
+  ON41: `settings` with the area a network is born with, described as `description`: `general`, of the
+  administrator, with the default policy. Unchanged when there is no description or it has areas of its own.
+  """
+  @spec with_first_area(t(), String.t() | nil) :: t()
+  def with_first_area(%__MODULE__{areas: []} = settings, description)
+      when is_binary(description) do
+    area = %{
+      "id" => @first_area,
+      "owner" => "role:admin",
+      "description" => description,
+      "policy" => %{}
+    }
+
+    %{settings | areas: [area]}
+  end
+
+  def with_first_area(%__MODULE__{} = settings, _description), do: settings
 end

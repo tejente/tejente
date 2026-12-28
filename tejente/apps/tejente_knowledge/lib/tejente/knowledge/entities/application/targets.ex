@@ -18,6 +18,9 @@ defmodule Tejente.Knowledge.Entities.Application.Targets do
     end
   end
 
+  @doc "Whether the actor sees a claim, work or gap that was already read."
+  def sees?(%Deps{} = d, actor, type, target), do: visible?(d, actor, type, target)
+
   defp lookup(d, :claim, id), do: d.claims.get(d.scope, id)
   defp lookup(d, :work, id), do: d.work.get(d.scope, id)
   defp lookup(d, :gap, id), do: d.gaps.get(d.scope, id)

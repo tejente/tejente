@@ -99,7 +99,7 @@ defmodule TejenteWeb.AiPaymentTest do
       assert has_element?(settings, "#ai-state", "crédito de la instancia")
       refute has_element?(settings, "#ai-key-alert")
 
-      {:ok, agent, _} = live(conn, "/n/estudio-norte/welcome/agent")
+      {:ok, agent, _} = live(conn, "/n/estudio-norte/welcome")
       html = agent |> element("#welcome-agent-form") |> render_submit(%{"name" => "Agente"})
       [token] = Regex.run(~r/ak_[a-z2-7]{8}_[\w-]+/, html)
       %{port: port} = McpHelpers.start_server()
