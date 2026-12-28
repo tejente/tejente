@@ -392,6 +392,15 @@ defmodule Tejente.Knowledge.SkillsDiffTest do
     test "SK40 a refused call writes nothing" do
       w = pending_world()
       assert {:error, %{code: :not_found}} = diff(w, "marta", %{from: "1.0.0", to: "9.0.0"})
+
+      assert {:error, %{code: :not_found}} =
+               diff(w, "marta", %{from: "1.0.0", to: "1.1.0", path: "nope"})
+
+      publish!(w, "1.2.0", Zip.zip([{"a", "1"}, {"a", "2"}]))
+
+      assert {:error, %{code: :package_repeated_path}} =
+               diff(w, "marta", %{from: "1.0.0", to: "1.2.0"})
+
       assert downloads(w) == []
     end
   end

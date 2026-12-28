@@ -157,16 +157,18 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
          files,
          all
        ) do
-    file? = not String.ends_with?(name, ["/", "\\"])
+    extra = extra_fields(extra, %{})
+    shown_name = unicode_name(extra, name)
+    # an unzip may go by either name: it is a directory only when both say so
+    file? = not (directory?(name) and directory?(shown_name))
     files = if file?, do: files + 1, else: files
     if files > @max_files or all >= @max_entries, do: refused!(:too_many_files)
 
-    extra = extra_fields(extra, %{})
     {csize, offset} = zip64(extra, usize, csize, offset)
 
     entry = %{
       raw_name: name,
-      name: unicode_name(extra, name),
+      name: shown_name,
       file?: file?,
       flags: flags,
       method: method,
@@ -180,6 +182,8 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   end
 
   defp walk(_other, _entries, _files, _all), do: damaged!()
+
+  defp directory?(name), do: String.ends_with?(name, ["/", "\\"])
 
   defp extra_fields(
          <<id::little-16, size::little-16, data::binary-size(size), rest::binary>>,

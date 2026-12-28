@@ -1,6 +1,6 @@
 defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
   @moduledoc """
-  What changes between the files of two packages (SK36, SK37, SK39, SK40, ADR-136). Pure.
+  What changes between the files of two packages (SK36, SK37, SK39, SK41, ADR-136). Pure.
 
   A file is `%{path, data, link, outside}`. The bytes are not trusted: lines are compared within a budget
   for the whole call, and what is shown of them is cut to a limit and carries no character nobody sees.
@@ -94,6 +94,10 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
       byte_size(a) > @max_text or byte_size(b) > @max_text ->
         {cut(entry, "Lines not compared: the file is too large"), {budget, room}}
 
+      # counted before splitting: a list of millions of lines is work too
+      too_many_lines?(a, 0) or too_many_lines?(b, 0) ->
+        {cut(entry, "Lines not compared: the file has too many lines"), {budget, room}}
+
       true ->
         lines(entry, a, b, budget - div(byte_size(a) + byte_size(b), 10), room)
     end
@@ -111,22 +115,23 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
   defp lines(entry, a, b, budget, room) do
     {a_lines, b_lines} = {split(a), split(b)}
 
-    if length(a_lines) > @max_lines or length(b_lines) > @max_lines do
-      {cut(entry, "Lines not compared: the file has too many lines"), {budget, room}}
-    else
-      case LineDiff.diff(a_lines, b_lines, budget) do
-        {:ok, ops, left} ->
-          crlf? = String.contains?(a, "\r\n") and String.contains?(b, "\r\n")
-          shown(entry, ops, a_lines, b_lines, crlf?, {left, room})
+    case LineDiff.diff(a_lines, b_lines, budget - length(a_lines) - length(b_lines)) do
+      {:ok, ops, left} ->
+        crlf? = String.contains?(a, "\r\n") and String.contains?(b, "\r\n")
+        shown(entry, ops, a_lines, b_lines, crlf?, {left, room})
 
-        {:too_many, left} when left < 0 ->
-          {cut(entry, @spent), {left, room}}
+      {:too_many, left} when left < 0 ->
+        {cut(entry, @spent), {left, room}}
 
-        {:too_many, left} ->
-          {cut(entry, "Lines not shown: the two texts differ in too many lines"), {left, room}}
-      end
+      {:too_many, left} ->
+        {cut(entry, "Lines not shown: the two texts differ in too many lines"), {left, room}}
     end
   end
+
+  defp too_many_lines?(_text, count) when count > @max_lines, do: true
+  defp too_many_lines?(<<?\n, rest::binary>>, count), do: too_many_lines?(rest, count + 1)
+  defp too_many_lines?(<<_, rest::binary>>, count), do: too_many_lines?(rest, count)
+  defp too_many_lines?(<<>>, _count), do: false
 
   # lines keep their end, so that a change of it is a change
   defp split(text) do

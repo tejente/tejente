@@ -1,5 +1,5 @@
 defmodule Tejente.Knowledge.SkillDiffDomainTest do
-  @moduledoc "SK36, SK37, SK40: the comparison of two sets of files. Pure."
+  @moduledoc "SK36, SK37, SK41: the comparison of two sets of files. Pure."
   use ExUnit.Case, async: true
 
   alias Tejente.Knowledge.Skills.Domain.{LineDiff, PackageDiff}
@@ -145,7 +145,7 @@ defmodule Tejente.Knowledge.SkillDiffDomainTest do
     refute inspect(result) =~ "secret"
   end
 
-  test "SK40 a very long line is cut at a character boundary and says so" do
+  test "SK41 a very long line is cut at a character boundary and says so" do
     entry = one("x\n", String.duplicate("é", 3_000_00) <> "\n")
 
     assert entry.cut =~ "long"
@@ -153,7 +153,7 @@ defmodule Tejente.Knowledge.SkillDiffDomainTest do
     assert String.length(entry.lines) < 600
   end
 
-  test "SK40 two texts of 20,000 lines all different answer at once, saying the lines were cut" do
+  test "SK41 two texts of 20,000 lines all different answer at once, saying the lines were cut" do
     a = numbered(1..20_000)
     b = numbered(30_001..50_000)
 
@@ -164,14 +164,14 @@ defmodule Tejente.Knowledge.SkillDiffDomainTest do
     refute Map.has_key?(entry, :lines)
   end
 
-  test "SK40 one change in 20,000 lines is shown" do
+  test "SK41 one change in 20,000 lines is shown" do
     a = numbered(1..20_000)
     b = String.replace(a, "line 10000\n", "other\n")
     assert %{added: 1, removed: 1, lines: lines} = one(a, b)
     assert lines =~ "+other"
   end
 
-  test "SK40 the work of one comparison is bounded over many files and huge ones" do
+  test "SK41 the work of one comparison is bounded over many files and huge ones" do
     lines = fn salt -> Enum.map_join(1..1500, &"#{rem(&1 * salt, 7)}\n") end
     before = for i <- 1..300, do: file("f#{i}", lines.(3))
     after_ = for i <- 1..300, do: file("f#{i}", lines.(5))
@@ -185,7 +185,17 @@ defmodule Tejente.Knowledge.SkillDiffDomainTest do
     assert Enum.find(result.files, &(&1.path == "huge")).cut =~ "too large"
   end
 
-  test "SK40 past the limit of the answer the list is whole, each cut file says so and path gives it" do
+  test "SK41 files of millions of lines are not split, however many there are" do
+    before = for i <- 1..25, do: file("f#{i}", :binary.copy("\n", 1_900_000))
+    after_ = for i <- 1..25, do: file("f#{i}", :binary.copy("\n", 1_900_001))
+
+    {micro, result} = :timer.tc(fn -> compare!(before, after_) end)
+
+    assert micro < 3_000_000
+    assert Enum.all?(result.files, &(&1.cut =~ "too many lines"))
+  end
+
+  test "SK41 past the limit of the answer the list is whole, each cut file says so and path gives it" do
     big = fn tag -> Enum.map_join(1..600, &"#{tag} #{&1} #{String.duplicate("z", 60)}\n") end
     after_ = [file("a", big.("a")), file("b", big.("b")), file("c", big.("c"))]
 

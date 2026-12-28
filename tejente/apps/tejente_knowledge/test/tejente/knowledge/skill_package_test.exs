@@ -155,6 +155,16 @@ defmodule Tejente.Knowledge.SkillPackageTest do
     assert {:unreadable, _} = PackageReader.read(Zip.zip([{String.duplicate("n", 600), "1"}]))
   end
 
+  test "SK34 an entry is a directory only when its two names say so" do
+    name = "a/"
+    unicode = <<1, :erlang.crc32(name)::little-32, "a">>
+    extra = <<0x7075::little-16, byte_size(unicode)::little-16, unicode::binary>>
+
+    assert files!(Zip.zip([{name, "written by some", extra: extra}])) == %{
+             "a" => "written by some"
+           }
+  end
+
   test "SK34 a zip inside the zip is just a binary file" do
     inner = Zip.zip([{"deep", "x"}])
     assert files!(Zip.zip([{"inner.zip", inner}])) == %{"inner.zip" => inner}

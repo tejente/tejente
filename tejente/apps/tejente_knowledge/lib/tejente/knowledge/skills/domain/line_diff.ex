@@ -1,6 +1,6 @@
 defmodule Tejente.Knowledge.Skills.Domain.LineDiff do
   @moduledoc """
-  The shortest way from some lines to others (Myers), with a bound on the work (SK40). Pure.
+  The shortest way from some lines to others (Myers), with a bound on the work (SK41). Pure.
 
   `List.myers_difference` has no bound, and its cost grows with the square of the differences.
   """

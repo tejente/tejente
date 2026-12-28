@@ -138,28 +138,33 @@ defmodule Tejente.Knowledge.Skills.Application.Diff do
     old = Support.content!(d, from)
     new = Support.content!(d, to)
 
+    answer = Map.put(answer, :changed, true)
+
+    result =
+      case {read!(skill, from, old), read!(skill, to, new)} do
+        {{:ok, a}, {:ok, b}} ->
+          marks = if entitled?(d, actor, skill, to), do: :content, else: :names
+          files(answer, a, b, restricted: restricted?, marks: marks, path: path)
+
+        {a, b} ->
+          why =
+            for {{:unreadable, why}, v} <- [{a, from}, {b, to}],
+                do: "version #{v.version}: #{why}"
+
+          Map.merge(answer, %{
+            files: [],
+            not_listed:
+              "The package changed (its sha256 differs) but its files are not listed. " <>
+                Enum.join(why, ". ")
+          })
+      end
+
+    # as get: the download of a pending version is recorded when it is given, not when refused
     for v <- [from, to], SkillVersion.reviewable?(v) do
       Support.record_download!(d, actor, skill, v, opts)
     end
 
-    answer = Map.put(answer, :changed, true)
-
-    case {read!(skill, from, old), read!(skill, to, new)} do
-      {{:ok, a}, {:ok, b}} ->
-        marks = if entitled?(d, actor, skill, to), do: :content, else: :names
-        files(answer, a, b, restricted: restricted?, marks: marks, path: path)
-
-      {a, b} ->
-        why =
-          for {{:unreadable, why}, v} <- [{a, from}, {b, to}], do: "version #{v.version}: #{why}"
-
-        Map.merge(answer, %{
-          files: [],
-          not_listed:
-            "The package changed (its sha256 differs) but its files are not listed. " <>
-              Enum.join(why, ". ")
-        })
-    end
+    result
   end
 
   defp files(answer, a, b, opts) do
