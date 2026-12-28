@@ -2,7 +2,7 @@
 id: SPRINT-140
 title: "See what a decision would do before taking it: decide with dryRun"
 slug: decide-dry-run
-status: queue
+status: running
 priority: 46
 created_at: 2026-12-28
 depends_on: []
@@ -140,3 +140,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T12:21:52+01:00
+- Branch: feat/work-notes-to-who-knows
