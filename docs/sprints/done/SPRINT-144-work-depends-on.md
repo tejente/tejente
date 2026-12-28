@@ -2,7 +2,7 @@
 id: SPRINT-144
 title: "A work waits for others and tells when it is free: dependsOn"
 slug: work-depends-on
-status: running
+status: done
 priority: 42
 created_at: 2026-12-28
 depends_on: []
@@ -96,21 +96,21 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A work that depends on two waits after the first is done and is free after the second, with one handoff to its assignee — use case test.
-- [ ] The two closed at once, in two areas, give exactly one handoff — Postgres test with two transactions.
-- [ ] If the process stops between the closing and the notice, the periodic one sends it, and running it again sends nothing — test.
-- [ ] While it waits, `pending` does not offer it, also from the prepared tray; once free it does, with the handoff in the same item — tests.
-- [ ] Acknowledging the assignment of a waiting work leaves it `open` and unclaimed; acknowledging the free notice starts and claims it; a work with no dependencies behaves as today — tests.
-- [ ] A key is refused with what it waits for; with `startAnyway` it starts and the history says so; the lease and the agent reservation still apply — tests.
-- [ ] A to B to C to A is refused with the path; two changes at once that would close a circle leave only one — domain test and Postgres test.
-- [ ] A dependency closed as `rejected` or `obsolete`, by `work close`, by a blocked exit and by cancelling a case, frees nothing and tells once each person — tests.
-- [ ] Taking off the last pending dependency frees the work and does not tell who did it — test.
-- [ ] A phase waits and is waited for, and the case does not move because of it — test.
-- [ ] With a hidden dependency, `get`, `search`, `pending`, the refusal, the circle and both handoffs give no title, id, area or number — tests over the whole answers, and the no-leak battery with its one exception.
-- [ ] A hidden and a missing work given to `dependsOn` get the same answer; so does who cannot see the waiting work — tests.
-- [ ] 21 dependencies, itself, and one already rejected are refused, each with its message; the same `requestId` changes nothing twice — tests.
-- [ ] Listing 100 works makes the same number of queries as listing 10 — Postgres test.
-- [ ] A work stored before this sprint loads with no dependencies, an earlier release loads one that has them, and deleting a network deletes its own — store tests and `mix ddd.check_migrations`.
+- [x] A work that depends on two waits after the first is done and is free after the second, with one handoff to its assignee — use case test.
+- [x] The two closed at once, in two areas, give exactly one handoff — Postgres test with two transactions.
+- [x] If the process stops between the closing and the notice, the periodic one sends it, and running it again sends nothing — test.
+- [x] While it waits, `pending` does not offer it, also from the prepared tray; once free it does, with the handoff in the same item — tests.
+- [x] Acknowledging the assignment of a waiting work leaves it `open` and unclaimed; acknowledging the free notice starts and claims it; a work with no dependencies behaves as today — tests.
+- [x] A key is refused with what it waits for; with `startAnyway` it starts and the history says so; the lease and the agent reservation still apply — tests.
+- [x] A to B to C to A is refused with the path; two changes at once that would close a circle leave only one — domain test and Postgres test.
+- [x] A dependency closed as `rejected` or `obsolete`, by `work close`, by a blocked exit and by cancelling a case, frees nothing and tells once each person — tests.
+- [x] Taking off the last pending dependency frees the work and does not tell who did it — test.
+- [x] A phase waits and is waited for, and the case does not move because of it — test.
+- [x] With a hidden dependency, `get`, `search`, `pending`, the refusal, the circle and both handoffs give no title, id, area or number — tests over the whole answers, and the no-leak battery with its one exception.
+- [x] A hidden and a missing work given to `dependsOn` get the same answer; so does who cannot see the waiting work — tests.
+- [x] 21 dependencies, itself, and one already rejected are refused, each with its message; the same `requestId` changes nothing twice — tests.
+- [x] Listing 100 works makes the same number of queries as listing 10 — Postgres test.
+- [x] A work stored before this sprint loads with no dependencies, an earlier release loads one that has them, and deleting a network deletes its own — store tests and `mix ddd.check_migrations`.
 
 ## Verificación
 
@@ -134,15 +134,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer in two passes: one blocker (the notice to the author of a work nobody has promised that acknowledging it starts it), fixed in 9392758 and checked again; lesser findings in the same round; mutations of the main rules fail a test
+- Merge (commit): none
+- Notes / blockers: local tests with --stale; not run: S3, CI, scripts/verify.sh as a whole. Assumptions: acknowledging the free notice does not start the work for an author who is not its assignee; the 20 dependencies are those who declares them sees. Known limits in ADR-137: an old node sends no notice for what it closes (a new one does later), and the notices to the other holders of a role stay after one takes the work. Pending: a test that forces the check of claim_notice, asked in the next sprint.
 - Start: 2026-12-28T16:43:49+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T17:57:14+01:00
