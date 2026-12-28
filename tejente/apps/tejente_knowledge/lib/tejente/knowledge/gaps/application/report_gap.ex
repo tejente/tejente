@@ -6,8 +6,9 @@ defmodule Tejente.Knowledge.Gaps.Application.ReportGap do
   in meaning and asking for the same thing in words (ADR-029).
 
   `cmd` (snake_case): `request_id`, `question`,
-  `suggested_area` and `context` (who asked and what for; kept in the event,
-  not in the gap).
+  `suggested_area`, `context` (who asked and what for) and `may_know` (up to 3 actor ids of members who may
+  know the answer). `context` and `may_know` are kept in the event, not in the gap: whoever decides the gap
+  reads them (`ReviewQueue`), and nobody is told that they were named (GA10).
 
   Returns `{:ok, %{gap_id, is_new, promoted, count}}` plus `area` and
   `assigned_to` when the actor may see the area, or `{:error, %DomainError{}}`.
@@ -24,6 +25,7 @@ defmodule Tejente.Knowledge.Gaps.Application.ReportGap do
   alias Tejente.Knowledge.Shared.Application.{Context, Deps, SimilarGaps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
+  @max_may_know 3
   @unassigned SimilarGaps.unassigned()
   @matchable SimilarGaps.matchable()
 
@@ -49,6 +51,7 @@ defmodule Tejente.Knowledge.Gaps.Application.ReportGap do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     suggested = cmd[:suggested_area]
+    may_know = may_know!(d, cmd[:may_know])
 
     if suggested && !reachable?(d, actor, suggested),
       do: Context.fail!(:area_not_found, "Area #{suggested} not found")
@@ -61,10 +64,41 @@ defmodule Tejente.Knowledge.Gaps.Application.ReportGap do
 
     area = (existing && existing.area) || suggested || infer_area(d, actor, vector)
     :ok = area_writable!(d, area)
-    w = %{ctx: Context.new(d, actor), cmd: cmd, key: key, question: question, vector: vector}
+    w = %{
+      ctx: Context.new(d, actor),
+      cmd: cmd,
+      key: key,
+      question: question,
+      vector: vector,
+      may_know: may_know
+    }
 
     d.uow.in_area(d.scope, area || @unassigned, &record(d, &1, w, existing, area))
   end
+
+  # Members of the network, whatever they read: saying whether one reads the area would tell about them.
+  defp may_know!(_d, nil), do: []
+
+  defp may_know!(d, ids) when is_list(ids) do
+    ids = Enum.uniq(ids)
+
+    if length(ids) > @max_may_know,
+      do: Context.fail!(:invalid_input, "mayKnow takes at most #{@max_may_know} people")
+
+    for id <- ids, do: member!(d, id)
+  end
+
+  defp may_know!(_d, _other), do: not_actor_ids!()
+
+  defp member!(d, id) when is_binary(id) do
+    if Context.resolve(d, id),
+      do: id,
+      else: Context.fail!(:unknown_member, "mayKnow: #{id} is not a member of this network")
+  end
+
+  defp member!(_d, _id), do: not_actor_ids!()
+
+  defp not_actor_ids!, do: Context.fail!(:invalid_input, "mayKnow is a list of actor ids")
 
   defp area_writable!(_d, nil), do: :ok
 
@@ -90,11 +124,9 @@ defmodule Tejente.Knowledge.Gaps.Application.ReportGap do
 
     :ok = d.gaps.save(tx, gap)
 
-    Context.emit(w.ctx, tx, event, "gap:#{gap.id}", gap.area, %{
-      question: w.question,
-      context: w.cmd[:context],
-      count: gap.count
-    })
+    data = %{question: w.question, context: w.cmd[:context], count: gap.count}
+    data = if w.may_know == [], do: data, else: Map.put(data, :may_know, w.may_know)
+    Context.emit(w.ctx, tx, event, "gap:#{gap.id}", gap.area, data)
 
     # The gap may belong to an area this actor cannot see: do not say which, unless it is a door.
     shown = if gap.area && reachable?(d, actor, gap.area), do: gap.area

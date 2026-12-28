@@ -23,6 +23,10 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   `skill_versions` are the versions of skills waiting for approval in the areas where the actor may approve
   (ADR-058, SK12), oldest first: they are decided with `decide` like a proposal.
 
+  `gaps` and `predicted` also carry, for who decides them, what `report_gap` was told about each (GA11):
+  `contexts`, the last 5 of them, without who asked, leaving out one with data the area does not keep and saying
+  so in `contexts_left_out`; and `may_know`, the members named as maybe knowing the answer.
+
   `pointers` are the proposed pointers of those areas and `pointer_revisions` the proposals to change the instructions
   of an active one (ADR-061, PT13), oldest first, each with the instructions the owner decides on; only those whose
   area and destination the actor sees. They are decided with `decide` by their `pointer_…` and `ptrr_…` ids.
@@ -31,6 +35,13 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   alias Tejente.Knowledge.Pointers.Domain.PointerRevision
   alias Tejente.Knowledge.Shared.Application.{Answers, Cascade, Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.IsoDuration
+
+  @gap_events ~w(GapRegistered GapRepeated GapPromoted GapReopened)
+  # events read of each gap, the newest first; the contexts shown, their length and the people named
+  @noted 20
+  @contexts 5
+  @max_context 2000
+  @may_know 10
 
   # Later than any deadline: `list_due` then returns every open dispute.
   @forever ~U[9999-12-31 00:00:00Z]
@@ -95,11 +106,17 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
 
     more = for {name, {_shown, next}} <- pages, next, into: %{}, do: {name, next}
 
+    asked_page = shown(pages[:gaps])
+    predicted_page = shown(pages[:predicted])
+    notes = notes(d, asked_page ++ predicted_page)
+    answers = answers(d, actor, asked_page ++ predicted_page)
+    gap_views = fn gaps -> Enum.map(gaps, &noted(d, gap(d, &1, answers[&1.id]), notes[&1.id])) end
+
     result = %{
       proposals: pages[:proposals] |> shown() |> proposals(d, visible),
       disputes: shown(pages[:disputes]),
-      gaps: pages[:gaps] |> shown() |> Enum.map(&gap(d, actor, &1)),
-      predicted: pages[:predicted] |> shown() |> Enum.map(&gap(d, actor, &1)),
+      gaps: gap_views.(asked_page),
+      predicted: gap_views.(predicted_page),
       skill_versions: pages[:skill_versions] |> shown() |> Enum.map(&skill_version(d, &1)),
       pointers: pages[:pointers] |> shown() |> Enum.map(&pointer(d, &1)),
       pointer_revisions:
@@ -307,7 +324,7 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   def dispute_view(d, actor, x, claim), do: dispute(x, claim, &visible(d, actor, &1))
 
   @doc "A gap as the review shows it, with the claim that may answer it."
-  def gap_view(d, actor, g), do: gap(d, actor, g)
+  def gap_view(d, actor, g), do: gap(d, g, answers(d, actor, [g])[g.id])
 
   # Each import is read once for all its proposals on the page.
   defp proposals(claims, d, visible) do
@@ -493,11 +510,15 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
     }
   end
 
-  defp gap(d, actor, g) do
-    answer =
-      if g.vector_model == d.embedder.model(d.scope),
-        do: Answers.answering_claim(d, actor, g.vector)
+  # The claim that may answer each gap, by gap id, all looked for at once.
+  defp answers(d, actor, gaps) do
+    model = d.embedder.model(d.scope)
+    asked = Enum.filter(gaps, &(&1.vector_model == model))
+    claims = Answers.answering_claims(d, actor, Enum.map(asked, & &1.vector))
+    asked |> Enum.map(& &1.id) |> Enum.zip(claims) |> Map.new()
+  end
 
+  defp gap(_d, g, answer) do
     Context.compact(%{
       id: g.id,
       kind: g.kind,
@@ -510,4 +531,75 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
       possible_answer: answer && %{claim_id: answer.id, text: answer.text}
     })
   end
+
+  # What was said when each gap of the page was reported, in one read of the events.
+  defp notes(_d, []), do: %{}
+
+  defp notes(d, gaps) do
+    streams = Enum.map(gaps, &"gap:#{&1.id}")
+
+    d.events.notes_of(d.scope, streams, @gap_events, [:context, :may_know], @noted)
+    |> Enum.group_by(fn %{stream: "gap:" <> id} -> id end)
+  end
+
+  defp noted(_d, view, nil), do: view
+
+  # Stored events may be old or incomplete: every field is optional.
+  defp noted(d, view, events) do
+    forbidden =
+      case d.areas.get(d.scope, view[:area]) do
+        nil -> []
+        area -> area.policy.forbidden_data
+      end
+
+    {contexts, left_out} = contexts(d, events, forbidden)
+
+    view
+    |> put_some(:contexts, contexts)
+    |> put_some(:contexts_left_out, left_out(left_out))
+    |> put_some(:may_know, named(d, events))
+  end
+
+  # The newest first. What the area does not keep is counted only among those passed over to find them.
+  defp contexts(d, events, forbidden) do
+    events
+    |> Enum.map(& &1.data[:context])
+    |> Enum.filter(&(is_binary(&1) and String.trim(&1) != ""))
+    |> Enum.uniq()
+    |> Enum.reduce_while({[], 0}, fn
+      _text, {kept, out} when length(kept) == @contexts ->
+        {:halt, {kept, out}}
+
+      text, {kept, out} ->
+        if d.forbidden.detect(text, forbidden) == [],
+          do: {:cont, {kept ++ [clip(text)], out}},
+          else: {:cont, {kept, out + 1}}
+    end)
+  end
+
+  defp clip(text) do
+    case String.codepoints(text) do
+      points when length(points) <= @max_context -> text
+      points -> (points |> Enum.take(@max_context) |> Enum.join()) <> "…"
+    end
+  end
+
+  defp left_out(0), do: nil
+
+  defp left_out(n) do
+    contexts = if n == 1, do: "1 context", else: "#{n} contexts"
+    "#{contexts} left out: with data this area does not keep"
+  end
+
+  # Who is still a member.
+  defp named(d, events) do
+    events
+    |> Enum.flat_map(&List.wrap(&1.data[:may_know]))
+    |> Enum.uniq()
+    |> Enum.filter(&(is_binary(&1) and Context.resolve(d, &1) != nil))
+    |> Enum.take(@may_know)
+  end
+
+  defp put_some(view, _key, value) when value in [nil, []], do: view
+  defp put_some(view, key, value), do: Map.put(view, key, value)
 end

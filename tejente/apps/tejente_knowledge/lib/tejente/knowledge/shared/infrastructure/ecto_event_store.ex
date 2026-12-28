@@ -79,6 +79,31 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoEventStore do
   end
 
   @impl true
+  def notes_of(_scope, [], _types, _keys, _per_stream), do: []
+
+  def notes_of(scope, streams, types, keys, per_stream) do
+    """
+    SELECT data FROM (
+      SELECT data, seq, row_number() OVER (PARTITION BY stream ORDER BY seq DESC) AS n
+      FROM knowledge.events
+      WHERE network_id = $1 AND stream = ANY($2) AND type = ANY($3)
+        AND EXISTS (
+          SELECT 1 FROM unnest($4::text[]) AS wanted(key)
+          WHERE jsonb_typeof(data #> ARRAY['$am', 'data', '$am', wanted.key]) <> 'null')
+    ) newest
+    WHERE n <= $5
+    ORDER BY seq DESC
+    """
+    |> Sql.objects([
+      Sql.network(scope),
+      streams,
+      types,
+      Enum.map(keys, &Atom.to_string/1),
+      per_stream
+    ])
+  end
+
+  @impl true
   def read_after(scope, after_seq, limit) do
     "SELECT seq, data FROM knowledge.events WHERE network_id = $1 AND seq > $2 ORDER BY seq LIMIT $3"
     |> Sql.rows([Sql.network(scope), after_seq, limit])

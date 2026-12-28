@@ -116,6 +116,26 @@ defmodule Tejente.Knowledge.Test.Contracts.QuestionGraphVectorContract do
           assert a.d.vectors.nearest(a.d.scope, at_angle(0), 5, %{areas: []}) == []
         end
 
+        test "GA11 gives the nearest of each of several vectors in one read, as one by one" do
+          a = vector_index(adapters())
+          s = a.d.scope
+          vectors = [at_angle(0), at_angle(9), at_angle(0)]
+
+          for filter <- [
+                %{},
+                %{kinds: [:claim]},
+                %{areas: ["regulations"], kinds: [:claim]},
+                %{areas: []}
+              ] do
+            each = a.d.vectors.nearest_each(s, vectors, 2, filter)
+            one = Enum.map(vectors, &a.d.vectors.nearest(s, &1, 2, filter))
+            assert Enum.map(each, &ids/1) == Enum.map(one, &ids/1), inspect(filter)
+          end
+
+          assert a.d.vectors.nearest_each(s, [], 2, %{}) == []
+          assert a.d.vectors.nearest_each(other_scope(a), [at_angle(0)], 2, %{}) == [[]]
+        end
+
         test "ST1 replaces and removes entries, and reports the models in use" do
           a = vector_index(adapters())
 

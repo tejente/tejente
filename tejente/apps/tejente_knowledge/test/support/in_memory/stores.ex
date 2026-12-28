@@ -94,6 +94,29 @@ defmodule Tejente.Knowledge.Test.InMemory.EventStore do
   end
 
   @impl true
+  def notes_of(scope, streams, types, keys, per_stream) do
+    wanted = MapSet.new(streams)
+
+    scope
+    |> Env.db()
+    |> Map.fetch!(:events)
+    |> Enum.filter(fn e ->
+      e.stream in wanted and e.type in types and
+        Enum.any?(keys, &(Map.get(e.data || %{}, &1) != nil))
+    end)
+    |> Enum.reverse()
+    |> Enum.reduce({[], %{}}, fn e, {kept, counts} ->
+      n = Map.get(counts, e.stream, 0)
+
+      if n < per_stream,
+        do: {[e | kept], Map.put(counts, e.stream, n + 1)},
+        else: {kept, counts}
+    end)
+    |> elem(0)
+    |> Enum.reverse()
+  end
+
+  @impl true
   def changes_of(scope, streams, types, from) do
     wanted = MapSet.new(streams)
 
@@ -1144,6 +1167,9 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
     |> Enum.map(fn {id, e} -> %{id: e.meta[:claim_id] || id, score: dot(e.vector, vector)} end)
     |> best_per_claim(k)
   end
+
+  @impl true
+  def nearest_each(scope, vectors, k, f), do: Enum.map(vectors, &nearest(scope, &1, k, f))
 
   @doc """
   One hit per claim with its best score, the best first and at most `k`. Equal scores keep the order the rows

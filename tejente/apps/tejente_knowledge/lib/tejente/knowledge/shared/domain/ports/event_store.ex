@@ -42,6 +42,18 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.EventStore do
             ) :: [map()]
 
   @doc """
+  The newest events of `types` of each of `streams` whose data has a value under any of `keys`, at most
+  `per_stream` of each, newest first and in one read (GA11).
+  """
+  @callback notes_of(
+              Scope.t(),
+              streams :: [String.t()],
+              types :: [String.t()],
+              keys :: [atom()],
+              per_stream :: pos_integer()
+            ) :: [event()]
+
+  @doc """
   The first event of each of `streams` (of one of `types` when given), by stream; a stream without
   one is absent.
   """
