@@ -2,7 +2,7 @@
 id: SPRINT-143
 title: "See in which phases the cases of a workflow get stuck: workflow phase-times"
 slug: phase-times
-status: running
+status: done
 priority: 43
 created_at: 2026-12-28
 depends_on: []
@@ -99,20 +99,20 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] With cases of known times, the counts, median, 90th percentile, waiting, in progress and blocked times match the ones worked out by hand in the test — domain tests.
-- [ ] A work taken, given back, taken again, blocked and unblocked adds each stretch to its state, and the three add up to the total — domain test.
-- [ ] Works closed without being taken count in the total, not in the split, and the answer says how many — test.
-- [ ] A case that goes back by a blocked exit counts one block and a second visit; a resume counts a second visit and no block — use case tests.
-- [ ] A phase late once and one late twice in the same visit count one late visit each — test.
-- [ ] The phase a cancelled case was on is neither open nor finished — test.
-- [ ] A visit that ended out of the period does not count, though its case ended in it; open ones appear whatever the period — tests.
-- [ ] With 4 visits there is no median, with 5 there is; with 9 there is no 90th percentile, with 10 there is; the notice says why — tests.
-- [ ] Cases of two versions are grouped by phase name and the answer says so; `version` leaves one; a phase gone is marked; a phase renamed by an upgrade keeps its blocks — tests.
-- [ ] A workflow with no case answers with zeros, and an archived one answers by its id — tests.
-- [ ] The answer holds no id or name of a person, role, key, case or work — test over the whole answer.
-- [ ] Who does not see the area gets the same as for a workflow that does not exist, and the no-leak battery passes with the new calls — battery.
-- [ ] A key without either permission is refused naming it — MCP test.
-- [ ] The number of queries does not grow with the number of cases, and 2,001 cases are refused — Postgres test, with the limit lowered if needed.
+- [x] With cases of known times, the counts, median, 90th percentile, waiting, in progress and blocked times match the ones worked out by hand in the test — domain tests.
+- [x] A work taken, given back, taken again, blocked and unblocked adds each stretch to its state, and the three add up to the total — domain test.
+- [x] Works closed without being taken count in the total, not in the split, and the answer says how many — test.
+- [x] A case that goes back by a blocked exit counts one block and a second visit; a resume counts a second visit and no block — use case tests.
+- [x] A phase late once and one late twice in the same visit count one late visit each — test.
+- [x] The phase a cancelled case was on is neither open nor finished — test.
+- [x] A visit that ended out of the period does not count, though its case ended in it; open ones appear whatever the period — tests.
+- [x] With 4 visits there is no median, with 5 there is; with 9 there is no 90th percentile, with 10 there is; the notice says why — tests.
+- [x] Cases of two versions are grouped by phase name and the answer says so; `version` leaves one; a phase gone is marked; a phase renamed by an upgrade keeps its blocks — tests.
+- [x] A workflow with no case answers with zeros, and an archived one answers by its id — tests.
+- [x] The answer holds no id or name of a person, role, key, case or work — test over the whole answer.
+- [x] Who does not see the area gets the same as for a workflow that does not exist, and the no-leak battery passes with the new calls — battery.
+- [x] A key without either permission is refused naming it — MCP test.
+- [x] The number of queries does not grow with the number of cases, and 2,001 cases are refused — Postgres test, with the limit lowered if needed.
 
 ## Verificación
 
@@ -136,15 +136,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer in two passes: one blocker (visits left out of the split when the clock changed second between closing the work and the step), fixed in ea5f602 and checked again through the real use cases with a moving clock, in memory and Postgres; lesser findings in 4bc5a34 and e6f3009
+- Merge (commit): none
+- Notes / blockers: local tests with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole, the plan of the query on a large table. Known limits: every open case counts against the 2,000, whatever the period; case-upgrade with a NUL byte in workflowId answers internal_error, as before this sprint.
 - Start: 2026-12-28T15:56:29+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T16:43:48+01:00
