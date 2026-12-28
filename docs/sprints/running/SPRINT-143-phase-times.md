@@ -2,7 +2,7 @@
 id: SPRINT-143
 title: "See in which phases the cases of a workflow get stuck: workflow phase-times"
 slug: phase-times
-status: queue
+status: running
 priority: 43
 created_at: 2026-12-28
 depends_on: []
@@ -146,3 +146,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T15:56:29+01:00
+- Branch: feat/work-notes-to-who-knows
