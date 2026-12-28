@@ -2,7 +2,7 @@
 id: SPRINT-142
 title: "See what changes between two versions of a skill before updating: skill diff"
 slug: skill-diff
-status: queue
+status: running
 priority: 44
 created_at: 2026-12-28
 depends_on: []
@@ -149,3 +149,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T14:22:52+01:00
+- Branch: feat/work-notes-to-who-knows
