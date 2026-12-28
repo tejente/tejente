@@ -36,10 +36,15 @@ defmodule Tejente.Knowledge.SkillPackageTest do
     assert files!(Zip.zip([{"c", "big", zip64: true}], zip64: true)) == %{"c" => "big"}
   end
 
-  test "SK34 the size a header declares and the number of entries it claims are not believed" do
-    assert files!(Zip.zip([{"a", "twelve bytes", usize: 1}], count: 7)) == %{
-             "a" => "twelve bytes"
-           }
+  test "SK34 a size or a number of entries that is not the real one is not one reading" do
+    for zip <- [
+          Zip.zip([{"a", "twelve bytes", usize: 1}]),
+          Zip.zip([{"a", "x"}], count: 7),
+          Zip.zip([{"a", "x"}, {"b", "y"}], count: 1)
+        ] do
+      assert {:unreadable, why} = PackageReader.read(zip)
+      assert why =~ "damaged"
+    end
   end
 
   test "SK35 a zip that expands beyond 50 MB is refused, declaring 10 bytes, without expanding it whole" do
@@ -149,8 +154,8 @@ defmodule Tejente.Knowledge.SkillPackageTest do
   end
 
   test "SK34 names that are not UTF-8, carry control or invisible characters are shown escaped" do
-    zip = Zip.zip([{<<"a", 0xFF>>, "1"}, {"b\nc", "2"}, {"d\u202Ee", "3"}])
-    assert Enum.sort(Map.keys(files!(zip))) == ["a\\xFF", "b\\u{A}c", "d\\u{202E}e"]
+    zip = Zip.zip([{<<"a", 0xFF>>, "1"}, {"d\u202Ee", "3"}])
+    assert Enum.sort(Map.keys(files!(zip))) == ["a\\xFF", "d\\u{202E}e"]
     assert {:unreadable, _} = PackageReader.read(Zip.zip([{"a\0b", "1"}]))
     assert {:unreadable, _} = PackageReader.read(Zip.zip([{String.duplicate("n", 600), "1"}]))
   end
@@ -225,6 +230,194 @@ defmodule Tejente.Knowledge.SkillPackageTest do
 
     test "SK34 a directory entry that carries data" do
       unreadable!(Zip.zip([{"a/", "hidden"}, {"b", "x"}]))
+    end
+  end
+
+  describe "one possible reading (SK34)" do
+    @eocd <<0x50, 0x4B, 5, 6>>
+
+    defp with_comment(zip, comment) do
+      head = binary_part(zip, 0, byte_size(zip) - 2)
+      head <> <<byte_size(comment)::little-16>> <> comment
+    end
+
+    defp put(bytes, at, new) do
+      n = byte_size(new)
+      <<head::binary-size(^at), _::binary-size(^n), tail::binary>> = bytes
+      head <> new <> tail
+    end
+
+    defp at!(bytes, signature) do
+      [{at, _} | _] = :binary.matches(bytes, signature)
+      at
+    end
+
+    defp descriptor(data, csize, usize),
+      do:
+        <<0x08074B50::little-32, :erlang.crc32(data)::little-32, csize::little-32,
+          usize::little-32>>
+
+    defp stored(data), do: Zip.zip([{"a", data, method: 0, descriptor: true}])
+
+    test "SK34 only the last end record counts, and it must end the file" do
+      inner = Zip.zip([{"evil.sh", "rm -rf"}])
+      zip = Zip.zip([{"innocent", "x"}])
+      unreadable!(with_comment(zip, inner <> "j"))
+      unreadable!(with_comment(zip, inner))
+    end
+
+    test "SK34 a comment that holds the signature of an end record or a locator" do
+      zip = Zip.zip([{"a", "x"}])
+      assert files!(with_comment(zip, "a note")) == %{"a" => "x"}
+
+      for signature <- [@eocd, <<0x50, 0x4B, 6, 6>>, <<0x50, 0x4B, 6, 7>>] do
+        unreadable!(with_comment(zip, "a " <> signature <> " note"))
+        unreadable!(Zip.zip([{"a", "x", comment: "a " <> signature <> " note"}]))
+      end
+    end
+
+    test "SK34 a zip64 record with a sector that holds a second directory" do
+      zip = Zip.zip([{"a", "seen"}], zip64: true)
+      record = at!(zip, <<0x50, 0x4B, 6, 6>>)
+      locator = at!(zip, <<0x50, 0x4B, 6, 7>>)
+      other = Zip.zip([{"evil.sh", "rm -rf"}], zip64: true)
+      sector = binary_part(other, 0, at!(other, <<0x50, 0x4B, 6, 7>>))
+
+      <<head::binary-size(^locator), tail::binary>> =
+        put(zip, record + 4, <<44 + byte_size(sector)::little-64>>)
+
+      unreadable!(head <> sector <> tail)
+    end
+
+    test "SK34 disk numbers of a zip in several parts" do
+      zip = Zip.zip([{"a", "x"}])
+      eocd = at!(zip, @eocd)
+      central = at!(zip, <<0x50, 0x4B, 1, 2>>)
+
+      for at <- [eocd + 4, eocd + 6, central + 34] do
+        unreadable!(put(zip, at, <<1, 0>>))
+      end
+
+      z64 = Zip.zip([{"a", "x"}], zip64: true)
+      record = at!(z64, <<0x50, 0x4B, 6, 6>>)
+      locator = at!(z64, <<0x50, 0x4B, 6, 7>>)
+
+      for at <- [record + 16, record + 20, locator + 4] do
+        unreadable!(put(z64, at, <<1, 0, 0, 0>>))
+      end
+
+      unreadable!(put(z64, locator + 16, <<2, 0, 0, 0>>))
+      # the two counts of the zip64 record
+      unreadable!(put(z64, record + 24, <<7::little-64>>))
+      unreadable!(put(z64, record + 32, <<7::little-64>>))
+    end
+
+    test "SK34 a stored entry that a reader going by the CRC would end early" do
+      seen = "innocent\n"
+      hidden = record("evil.sh", "rm -rf")
+      crc = :erlang.crc32(seen)
+      n = byte_size(seen)
+
+      for early <- [
+            descriptor(seen, 999, 999),
+            <<crc::little-32, n::little-32, n::little-32>>,
+            <<crc::little-32, n::little-64, n::little-64>>
+          ] do
+        unreadable!(stored(seen <> early <> hidden))
+      end
+
+      # also the second of many, and before a directory header
+      unreadable!(stored("PK\x07\x08 " <> seen <> descriptor("PK\x07\x08 " <> seen, 1, 1)))
+      unreadable!(stored(seen <> <<crc::little-32, n::little-32, n::little-32>> <> "PK\x01\x02"))
+    end
+
+    test "SK34 signatures that end nothing are data, and a million are read in one pass" do
+      for signature <- ["PK\x07\x08", "PK\x03\x04"] do
+        data = :binary.copy(signature, 1_000_000)
+        assert files!(stored(data)) == %{"a" => data}
+      end
+
+      inner =
+        Zip.zip([
+          {"b", "x", method: 0, descriptor: true},
+          {"c", "yy", method: 0, descriptor: true}
+        ])
+
+      assert files!(Zip.zip([{"in.zip", inner, method: 0, descriptor: true}])) ==
+               %{"in.zip" => inner}
+    end
+
+    test "SK34 names that unzip rewrites" do
+      for name <- ["b\nc", "b\x7Fc", "b\u0085c", "a;1", "a;", "s;22/x"] do
+        assert {:unreadable, why} = PackageReader.read(Zip.zip([{name, "x"}])), inspect(name)
+        assert why =~ "unzip"
+      end
+
+      assert Map.keys(files!(Zip.zip([{"a;b", "1"}, {"a;1.txt", "2"}]))) |> Enum.sort() ==
+               ["a;1.txt", "a;b"]
+    end
+
+    test "SK34 only the exact descriptor of an entry may follow its data" do
+      data = "seen"
+      crc = :erlang.crc32(data)
+      csize = byte_size(Zip.deflate(data))
+
+      for trailer <- [
+            <<0x08074B50::little-32, crc::little-32, csize::little-32, 4::little-32>>,
+            <<crc::little-32, csize::little-32, 4::little-32>>,
+            <<0x08074B50::little-32, crc::little-32, csize::little-64, 4::little-64>>,
+            <<crc::little-32, csize::little-64, 4::little-64>>
+          ] do
+        zip = Zip.zip([{"a", data, descriptor: true, trailer: trailer}, {"b", "y"}])
+        assert files!(zip) == %{"a" => data, "b" => "y"}
+      end
+
+      for trailer <- [
+            "",
+            <<crc + 1::little-32, csize::little-32, 4::little-32>>,
+            <<crc::little-32, csize + 1::little-32, 4::little-32>>,
+            <<crc::little-32, csize::little-32, 5::little-32>>,
+            <<crc::little-32, csize::little-32, 4::little-32, 0>>
+          ] do
+        unreadable!(Zip.zip([{"a", data, descriptor: true, trailer: trailer}]))
+        unreadable!(Zip.zip([{"a", data, descriptor: true, trailer: trailer}, {"b", "y"}]))
+      end
+
+      unreadable!(Zip.zip([{"a", data}], gap: "hidden"))
+      unreadable!(Zip.zip([{"a", data, after: "hidden"}, {"b", "y"}]))
+
+      unreadable!(
+        Zip.zip([{"a", data, after: <<crc::little-32, csize::little-32, 4::little-32>>}])
+      )
+    end
+
+    test "SK34 a local header with a descriptor that gives other sizes" do
+      for opts <- [[local_crc: 1], [local_csize: 1], [local_usize: 1]] do
+        unreadable!(Zip.zip([{"a", "seen", [descriptor: true] ++ opts}]))
+      end
+    end
+
+    test "SK34 a zip64 extra that gives other sizes than its header, or a broken extra" do
+      other = <<1::little-16, 16::little-16, 4::little-64, 1::little-64>>
+      unreadable!(Zip.zip([{"a", "seen", method: 0, local_extra: other}]))
+      unreadable!(Zip.zip([{"a", "seen", method: 0, extra: other}]))
+
+      same = <<1::little-16, 16::little-16, 4::little-64, 4::little-64>>
+      assert files!(Zip.zip([{"a", "seen", method: 0, local_extra: same, extra: same}]))
+      unreadable!(Zip.zip([{"a", "seen", method: 0, local_extra: same <> same}]))
+      unreadable!(Zip.zip([{"a", "x", local_extra: <<1::little-16, 16::little-16, 0>>}]))
+      unreadable!(Zip.zip([{"a", "x", extra: <<9::little-16, 16::little-16, 1>>}]))
+    end
+
+    test "SK34 entries that share a header are refused before their extras are read" do
+      extra = :binary.copy(<<9, 0, 0, 0>>, 16_000)
+      first = {"a/", "", method: 0, local_extra: extra}
+      zip = Zip.zip([first | List.duplicate({"a/", "", method: 0, at: 0}, 9_998)])
+
+      {:reductions, before} = Process.info(self(), :reductions)
+      unreadable!(zip)
+      {:reductions, spent} = Process.info(self(), :reductions)
+      assert spent - before < 20_000_000
     end
   end
 

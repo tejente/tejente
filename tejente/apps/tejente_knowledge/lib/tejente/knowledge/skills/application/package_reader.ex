@@ -4,9 +4,10 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   trusted. Nothing is written to disk and nothing is run.
 
   The sizes and the number of entries a zip declares are never believed: the limits are counted while
-  expanding, chunk by chunk. A zip is read only when its directory accounts for all of it and each local
-  header says the same, so that an unzip writes no file that is left out of the comparison, or by another
-  name.
+  expanding, chunk by chunk. A zip is read only when it has one possible reading: every byte belongs to
+  one known part (a local header, its data, the exact descriptor of that data, the central directory, the
+  zip64 record and its locator, the end record, its comment, the zeros tar pads with) and every part says
+  what the others say. So an unzip writes no file that is left out of the comparison, or by another name.
   """
   import Bitwise
 
@@ -22,12 +23,13 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   # where Finder puts, beside the folder, what a file carries apart from its bytes
   @forks "__MACOSX"
   @descriptor <<0x50, 0x4B, 7, 8>>
-  # the largest data descriptor; too short to hide a file, whose header alone is 30 bytes
-  @max_gap 24
-
   @central 0x02014B50
   @local 0x04034B50
+  @central_signature <<0x50, 0x4B, 1, 2>>
+  @local_signature <<0x50, 0x4B, 3, 4>>
   @end_record <<0x50, 0x4B, 5, 6>>
+  # what a reader looks for from the end of a zip: the end record and the two of zip64
+  @closing [@end_record, <<0x50, 0x4B, 6, 6>>, <<0x50, 0x4B, 6, 7>>]
 
   @type file :: %{path: String.t(), data: binary(), link: boolean(), outside: boolean()}
   @type refusal :: {:too_large, pos_integer()} | :too_many_files | {:repeated_path, String.t()}
@@ -75,74 +77,90 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
 
   # ── the directory ────────────────────────────────────────────────────────────────────────────
 
-  # where the central directory starts and ends, as the end record (or its zip64 form) says
+  # where the central directory is and how many entries it says it has, by the end record (or zip64)
   defp directory!(bytes) do
     at = end_record!(bytes)
 
-    <<_::binary-size(^at), _::binary-size(12), size::little-32, start::little-32, _::binary>> =
-      bytes
+    <<_::binary-size(^at), _::32, disk::little-16, first::little-16, here::little-16,
+      all::little-16, size::little-32, start::little-32, _::binary>> = bytes
 
-    {start, size, stop} = zip64_directory(bytes, at, {start, size, at})
+    if {disk, first} != {0, 0}, do: damaged!()
+    {start, size, stop, counts} = zip64_directory(bytes, at, {start, size, [here, all]})
     if start + size != stop, do: damaged!()
-    {start, size}
+    if closing?(binary_part(bytes, start, size)), do: damaged!()
+    {start, size, counts}
   end
 
-  # the last record whose comment ends where the file does, or where only the zeros tar pads with follow
+  # the last signature is the only end record: it ends the file, or only the zeros tar pads with follow
   defp end_record!(bytes) do
     size = byte_size(bytes)
-    from = max(size - 65_557, 0)
+    # the record, the longest comment and the longest padding
+    from = max(size - (22 + 65_535 + 10_239), 0)
 
-    bytes
-    |> :binary.matches(@end_record, scope: {from, size - from})
-    |> Enum.reverse()
-    |> Enum.find_value(fn {at, _} -> if ends?(bytes, at), do: at end) || damaged!()
-  end
-
-  defp ends?(bytes, at) do
-    case bytes do
-      <<_::binary-size(^at), _::binary-size(20), comment::little-16, rest::binary>>
-      when byte_size(rest) >= comment ->
-        padding?(binary_part(rest, comment, byte_size(rest) - comment))
-
-      _ ->
-        false
+    case :binary.matches(bytes, @end_record, scope: {from, size - from}) do
+      [] -> damaged!()
+      matches -> ending!(bytes, matches |> List.last() |> elem(0))
     end
   end
+
+  defp ending!(bytes, at) do
+    case bytes do
+      <<_::binary-size(^at), _::binary-size(20), length::little-16, comment::binary-size(length),
+        rest::binary>> ->
+        if closing?(comment) or not padding?(rest), do: damaged!()
+        at
+
+      _ ->
+        damaged!()
+    end
+  end
+
+  # a comment or a name that a reader could take for the end of the zip
+  defp closing?(bytes), do: :binary.match(bytes, @closing) != :nomatch
 
   # a tar record is 10,240 bytes, so the padding is shorter
   defp padding?(rest),
     do: byte_size(rest) < 10_240 and rest == :binary.copy(<<0>>, byte_size(rest))
 
-  # what the plain record says must agree with the zip64 one, where it says anything
-  defp zip64_directory(bytes, at, {plain_start, plain_size, _} = plain) when at >= 20 do
+  # the zip64 record is the 56 bytes before its locator, and the directory ends where it starts
+  defp zip64_directory(bytes, at, plain) when at >= 20 do
     locator = at - 20
 
     case bytes do
-      <<_::binary-size(^locator), 0x07064B50::little-32, _::32, record::little-64, _::binary>>
-      when record + 56 <= locator ->
-        case bytes do
-          <<_::binary-size(^record), 0x06064B50::little-32, length::little-64, _::binary-size(28),
-            size::little-64, start::little-64, _::binary>>
-          when record + 12 + length == locator and plain_size in [size, 0xFFFFFFFF] and
-                 plain_start in [start, 0xFFFFFFFF] ->
-            {start, size, record}
+      <<_::binary-size(^locator), 0x07064B50::little-32, 0::32, record::little-64, 1::little-32,
+        _::binary>>
+      when record + 56 == locator ->
+        zip64_record(bytes, record, plain)
 
-          _ ->
-            damaged!()
-        end
+      <<_::binary-size(^locator), 0x07064B50::little-32, _::binary>> ->
+        damaged!()
 
       _ ->
-        plain
+        {elem(plain, 0), elem(plain, 1), at, elem(plain, 2)}
     end
   end
 
-  defp zip64_directory(_bytes, _at, plain), do: plain
+  defp zip64_directory(_bytes, at, {start, size, counts}), do: {start, size, at, counts}
+
+  # what the plain record says must agree with the zip64 one, where it says anything
+  defp zip64_record(bytes, record, {plain_start, plain_size, plain_counts}) do
+    case bytes do
+      <<_::binary-size(^record), 0x06064B50::little-32, 44::little-64, _::32, 0::32, 0::32,
+        here::little-64, all::little-64, size::little-64, start::little-64, _::binary>>
+      when plain_size in [size, 0xFFFFFFFF] and plain_start in [start, 0xFFFFFFFF] ->
+        {start, size, record, [here, all | Enum.reject(plain_counts, &(&1 == 0xFFFF))]}
+
+      _ ->
+        damaged!()
+    end
+  end
 
   # ── the entries ──────────────────────────────────────────────────────────────────────────────
 
   # every entry of the directory, with its path and where its data is
-  defp entries!({start, size}, bytes) do
+  defp entries!({start, size, counts}, bytes) do
     entries = walk(binary_part(bytes, start, size), [], 0, 0)
+    if Enum.any?(counts, &(&1 != length(entries))), do: damaged!()
     once!(entries)
 
     for e <- entries do
@@ -152,9 +170,17 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
         do: unreadable!("the zip uses a compression that is not read (method #{e.method})")
     end
 
-    located = Enum.map(entries, &locate!(&1, bytes, start))
-    covered!(located, start)
+    limits = limits!(entries, start)
+    located = Enum.map(entries, &locate!(&1, bytes, Map.fetch!(limits, &1.offset)))
+    covered!(located, bytes, start)
     located
+  end
+
+  # where each local record must have ended: where the next one, or the directory, starts
+  defp limits!(entries, directory) do
+    offsets = entries |> Enum.map(& &1.offset) |> Enum.sort()
+    if offsets != Enum.dedup(offsets), do: damaged!()
+    offsets |> Enum.zip(Enum.drop(offsets, 1) ++ [directory]) |> Map.new()
   end
 
   defp walk(<<>>, entries, _files, _all), do: Enum.reverse(entries)
@@ -162,7 +188,7 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   defp walk(
          <<@central::little-32, _::32, flags::little-16, method::little-16, _::32, crc::little-32,
            csize::little-32, usize::little-32, nlen::little-16, elen::little-16, clen::little-16,
-           _::32, attrs::little-32, offset::little-32, name::binary-size(nlen),
+           0::little-16, _::16, attrs::little-32, offset::little-32, name::binary-size(nlen),
            extra::binary-size(elen), _::binary-size(clen), rest::binary>>,
          entries,
          files,
@@ -172,9 +198,7 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
     files = if file?, do: files + 1, else: files
     if files > @max_files or all >= @max_entries, do: refused!(:too_many_files)
 
-    extra = extra_fields(extra, [])
-    same_name!(extra, name)
-    {usize, csize, offset} = zip64(extra, usize, csize, offset)
+    {usize, csize, offset} = zip64(extra!(extra, name), usize, csize, offset)
 
     entry = %{
       name: name,
@@ -195,31 +219,64 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
 
   defp directory?(name), do: String.ends_with?(name, ["/", "\\"])
 
+  # the fields of an extra, which may not name the entry otherwise
+  defp extra!(extra, name) do
+    fields = extra_fields(extra, [])
+    same_name!(fields, name)
+    fields
+  end
+
   defp extra_fields(
          <<id::little-16, size::little-16, data::binary-size(size), rest::binary>>,
          fields
        ),
        do: extra_fields(rest, [{id, data} | fields])
 
-  defp extra_fields(_rest, fields), do: Enum.reverse(fields)
+  # zeros that align may follow; anything else is a field that says it is longer than what there is
+  defp extra_fields(rest, fields) do
+    if rest != :binary.copy(<<0>>, byte_size(rest)), do: damaged!()
+    Enum.reverse(fields)
+  end
 
   defp zip64_field(extra) do
-    case List.keyfind(extra, 1, 0) do
-      {_, data} -> data
-      nil -> <<>>
+    case for({1, data} <- extra, do: data) do
+      [] -> nil
+      [data] -> data
+      _ -> damaged!()
     end
   end
 
-  # zip64 keeps, in this order, only the values that did not fit
+  # zip64 keeps, in this order, only the values that did not fit; some readers take it for them all
+  # the same, so what it holds for a value that did fit must be that value
   defp zip64(extra, usize, csize, offset) do
-    {usize, data} = wide(usize, zip64_field(extra))
-    {csize, data} = wide(csize, data)
-    {offset, _data} = wide(offset, data)
-    {usize, csize, offset}
+    values = [usize, csize, offset]
+    wanted = Enum.count(values, &(&1 == 0xFFFFFFFF))
+
+    case zip64_field(extra) do
+      nil when wanted == 0 ->
+        {usize, csize, offset}
+
+      nil ->
+        damaged!()
+
+      data when wanted == 0 ->
+        same = <<usize::little-64, csize::little-64, offset::little-64>>
+
+        if rem(byte_size(data), 8) != 0 or not String.starts_with?(same, data), do: damaged!()
+        {usize, csize, offset}
+
+      data when byte_size(data) == 8 * wanted ->
+        {usize, data} = wide(usize, data)
+        {csize, data} = wide(csize, data)
+        {offset, <<>>} = wide(offset, data)
+        {usize, csize, offset}
+
+      _ ->
+        damaged!()
+    end
   end
 
   defp wide(0xFFFFFFFF, <<value::little-64, rest::binary>>), do: {value, rest}
-  defp wide(0xFFFFFFFF, _data), do: damaged!()
   defp wide(value, data), do: {value, data}
 
   # some unzips write the name of a Unicode path extra instead: it may give no other
@@ -231,13 +288,11 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   defp path!(%{name: name}) do
     if byte_size(name) > @max_name, do: long_name!()
 
-    if :binary.match(name, <<0>>) != :nomatch, do: damaged!()
-
     slashed = :binary.replace(name, "\\", "/", [:global])
     parts = for part <- :binary.split(slashed, "/", [:global]), part not in ["", "."], do: part
     absolute? = String.starts_with?(slashed, "/")
     drive? = match?(<<_, ":", _::binary>>, slashed)
-    parts = Enum.map(parts, &shown/1)
+    parts = Enum.map(parts, &shown!/1)
     # what is shown is longer than what is written, and the list is given whole
     if Enum.reduce(parts, 0, &(byte_size(&1) + 1 + &2)) > @max_name + 1, do: long_name!()
 
@@ -261,18 +316,19 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   end
 
   # a name is shown as written, except what cannot be seen or is not UTF-8
-  defp shown(part), do: part |> utf8([]) |> visible()
+  defp shown!(part) do
+    part = utf8(part, [])
+    # unzip leaves out control characters and a last ";number": the file would have another name
+    if Regex.match?(~r/[\x00-\x1F\x7F-\x{9F}]|;[0-9]*\z/u, part),
+      do:
+        unreadable!("a name of the zip is one that unzip rewrites (control characters, ;number)")
+
+    Regex.replace(HouseRules.invisible(), part, fn char -> code_point(char) end)
+  end
 
   defp utf8(<<>>, out), do: out |> Enum.reverse() |> IO.iodata_to_binary()
   defp utf8(<<char::utf8, rest::binary>>, out), do: utf8(rest, [<<char::utf8>> | out])
   defp utf8(<<byte, rest::binary>>, out), do: utf8(rest, ["\\x" <> Base.encode16(<<byte>>) | out])
-
-  defp visible(part) do
-    part =
-      Regex.replace(~r/[\x00-\x1F\x7F-\x{9F}]/u, part, fn char -> code_point(char) end)
-
-    Regex.replace(HouseRules.invisible(), part, fn char -> code_point(char) end)
-  end
 
   defp code_point(<<char::utf8>>), do: "\\u{" <> Integer.to_string(char, 16) <> "}"
 
@@ -291,18 +347,16 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   end
 
   # the local header of the entry: an unzip that goes by it must read what the directory says
-  defp locate!(%{offset: offset, name: name, flags: flags, method: method} = e, bytes, directory) do
+  defp locate!(%{offset: offset, name: name, flags: flags, method: method} = e, bytes, limit) do
     case bytes do
       <<_::binary-size(^offset), @local::little-32, _::16, ^flags::little-16, ^method::little-16,
         _::32, crc::little-32, csize::little-32, usize::little-32, nlen::little-16,
         elen::little-16, local::binary-size(nlen), extra::binary-size(elen), _::binary>>
       when local == name ->
-        extra = extra_fields(extra, [])
-        same_name!(extra, name)
-        # with a data descriptor the local header says nothing of the sizes
-        if (flags &&& 8) == 0, do: same_sizes!(e, crc, local_sizes(extra, usize, csize))
         from = offset + 30 + nlen + elen
-        if from + e.csize > directory, do: damaged!()
+        # before the extra is read: entries that overlap would have it read once for each
+        if from + e.csize > limit, do: damaged!()
+        same_local!(e, extra!(extra, name), {crc, usize, csize})
         Map.put(e, :from, from)
 
       _ ->
@@ -310,28 +364,60 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
     end
   end
 
-  defp local_sizes(extra, usize, csize) do
-    {usize, data} = wide(usize, zip64_field(extra))
-    {csize, _data} = wide(csize, data)
-    {usize, csize}
+  # with a data descriptor the local header may say nothing of the CRC and sizes, but not another thing
+  defp same_local!(e, extra, {crc, usize, csize}) do
+    unsaid = if (e.flags &&& 8) == 0, do: [], else: [0]
+
+    {usize, csize} =
+      case zip64_field(extra) do
+        nil ->
+          {usize, csize}
+
+        <<wide_usize::little-64, wide_csize::little-64>> ->
+          if usize not in [wide_usize, 0xFFFFFFFF] or csize not in [wide_csize, 0xFFFFFFFF],
+            do: damaged!()
+
+          {wide_usize, wide_csize}
+
+        _ ->
+          damaged!()
+      end
+
+    if crc not in [e.crc | unsaid] or usize not in [e.usize | unsaid] or
+         csize not in [e.csize | unsaid],
+       do: damaged!()
   end
 
-  defp same_sizes!(e, crc, {usize, csize}),
-    do: if({crc, usize, csize} != {e.crc, e.usize, e.csize}, do: damaged!())
+  # from the first byte to the directory: local records, each followed by its descriptor if it has one
+  defp covered!([], _bytes, directory), do: if(directory != 0, do: damaged!())
 
-  # the entries neither share bytes nor leave room for one the directory does not list
-  defp covered!(entries, directory) do
-    stop =
-      entries
-      |> Enum.sort_by(& &1.offset)
-      |> Enum.reduce(0, fn e, stop ->
-        gap = e.offset - stop
-        if gap < 0 or gap > @max_gap or (stop == 0 and gap != 0), do: damaged!()
-        e.from + e.csize
-      end)
+  defp covered!(entries, bytes, directory) do
+    sorted = Enum.sort_by(entries, & &1.offset)
+    if hd(sorted).offset != 0, do: damaged!()
 
-    if directory - stop > @max_gap or (entries == [] and directory != 0), do: damaged!()
+    sorted
+    |> Enum.zip(Enum.map(tl(sorted), & &1.offset) ++ [directory])
+    |> Enum.each(fn {e, next} ->
+      stop = e.from + e.csize
+      if not descriptor?(e, binary_part(bytes, stop, next - stop)), do: damaged!()
+    end)
   end
+
+  # exactly the descriptor of the entry: signed or not, with sizes of 32 or 64 bits
+  defp descriptor?(%{flags: flags}, after_data) when (flags &&& 8) == 0, do: after_data == <<>>
+
+  defp descriptor?(e, <<@descriptor, rest::binary>>) when byte_size(rest) in [12, 20],
+    do: sizes?(e, rest)
+
+  defp descriptor?(e, unsigned), do: sizes?(e, unsigned)
+
+  defp sizes?(e, <<crc::little-32, csize::little-32, usize::little-32>>),
+    do: {crc, csize, usize} == {e.crc, e.csize, e.usize}
+
+  defp sizes?(e, <<crc::little-32, csize::little-64, usize::little-64>>),
+    do: {crc, csize, usize} == {e.crc, e.csize, e.usize}
+
+  defp sizes?(_e, _other), do: false
 
   # ── expanding ────────────────────────────────────────────────────────────────────────────────
 
@@ -340,8 +426,8 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
     {files, _total} =
       Enum.flat_map_reduce(entries, 0, fn e, total ->
         data = content!(e.method, binary_part(bytes, e.from, e.csize), total)
-        if :erlang.crc32(data) != e.crc, do: damaged!()
-        if e.method == 0 and (e.flags &&& 8) != 0 and ends_early?(data, 0), do: damaged!()
+        if byte_size(data) != e.usize or :erlang.crc32(data) != e.crc, do: damaged!()
+        if e.method == 0 and (e.flags &&& 8) != 0 and ends_early?(data), do: damaged!()
 
         {file!(e, data), total + byte_size(data)}
       end)
@@ -355,17 +441,66 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
   defp file!(e, data),
     do: [%{parts: e.parts, prefix: e.prefix, outside: e.outside, link: e.link, data: data}]
 
-  # whether an unzip that reads as the zip arrives would take a part of the data for its descriptor
-  defp ends_early?(data, from) do
-    case :binary.match(data, @descriptor, scope: {from, byte_size(data) - from}) do
+  # Whether an unzip that reads as the zip arrives would take a part of stored data for its descriptor:
+  # one with the signature, whose CRC or size is that of what came before, or one without it, before what
+  # looks like the next header. One pass, the CRC carried along: data may be full of signatures.
+  defp ends_early?(data) do
+    signatures =
+      :binary.compile_pattern([@descriptor, @local_signature, @central_signature])
+
+    ends_early?(data, signatures, 0, {0, 0})
+  end
+
+  defp ends_early?(data, signatures, from, seen) do
+    case :binary.match(data, signatures, scope: {from, byte_size(data) - from}) do
       :nomatch ->
         false
 
-      {at, _} ->
-        match?(<<_::binary-size(^at), _::64, ^at::little-32, _::binary>>, data) or
-          ends_early?(data, at + 1)
+      {at, 4} ->
+        # no descriptor seen from here on starts further back than this
+        seen = advance(data, seen, max(at - 20, 0))
+
+        cut_at?(data, binary_part(data, at, 4), at, seen) or
+          ends_early?(data, signatures, at + 4, seen)
     end
   end
+
+  defp advance(data, {pos, crc}, to) when to > pos,
+    do: {to, :erlang.crc32(crc, binary_part(data, pos, to - pos))}
+
+  defp advance(_data, seen, _to), do: seen
+
+  defp cut_at?(data, @descriptor, at, seen) do
+    case data do
+      <<_::binary-size(^at), _::32, crc::little-32, csize::little-32, _::binary>> ->
+        csize == at or crc_to?(data, seen, at, crc)
+
+      <<_::binary-size(^at), _::32, crc::little-32, _::binary>> ->
+        crc_to?(data, seen, at, crc)
+
+      _ ->
+        false
+    end
+  end
+
+  defp cut_at?(data, _header, at, seen),
+    do: unsigned?(data, at - 12, 32, seen) or unsigned?(data, at - 20, 64, seen)
+
+  defp unsigned?(data, at, bits, seen) when at >= 0 do
+    case data do
+      <<_::binary-size(^at), crc::little-32, csize::little-size(^bits), usize::little-size(^bits),
+        _::binary>>
+      when csize == at and usize == at ->
+        crc_to?(data, seen, at, crc)
+
+      _ ->
+        false
+    end
+  end
+
+  defp unsigned?(_data, _at, _bits, _seen), do: false
+
+  defp crc_to?(data, seen, at, crc), do: match?({_, ^crc}, advance(data, seen, at))
 
   defp content!(0, stored, total) do
     within!(total + byte_size(stored))

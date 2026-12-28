@@ -5,7 +5,9 @@ defmodule Tejente.Knowledge.Test.ZipFixture do
   `local_name`, `attrs` (external attributes), `extra` (central), `raw` (the compressed bytes as they are),
   `descriptor` (sizes and crc only after the data), `zip64` (sizes and offset in the extra field), `at` (only a
   directory entry, pointing at that offset), and what the local header says when it is not what the
-  directory says: `local_flags`, `local_method`, `local_crc`, `local_csize`, `local_extra`.
+  directory says: `local_flags`, `local_method`, `local_crc`, `local_csize`, `local_usize`,
+  `local_extra`; `trailer` (what follows the data, the descriptor by default), `after` (bytes past it) and
+  `comment` (of the directory entry).
   """
 
   @doc """
@@ -59,18 +61,23 @@ defmodule Tejente.Knowledge.Test.ZipFixture do
     {lcrc, lcsize, lusize} = if descriptor?, do: {0, 0, 0}, else: {crc, csize, usize}
 
     trailer =
-      if descriptor?,
-        do: <<0x08074B50::little-32, crc::little-32, csize::little-32, usize::little-32>>,
-        else: ""
+      Map.get_lazy(o, :trailer, fn ->
+        if descriptor?,
+          do: <<0x08074B50::little-32, crc::little-32, csize::little-32, usize::little-32>>,
+          else: ""
+      end)
 
+    after_it = Map.get(o, :after, "")
+    comment = Map.get(o, :comment, "")
     local_extra = Map.get(o, :local_extra, "")
 
     local =
       <<0x04034B50::little-32, 20::little-16, Map.get(o, :local_flags, flags)::little-16,
         Map.get(o, :local_method, method)::little-16, 0::little-32,
         Map.get(o, :local_crc, lcrc)::little-32, Map.get(o, :local_csize, lcsize)::little-32,
-        lusize::little-32, byte_size(local_name)::little-16, byte_size(local_extra)::little-16,
-        local_name::binary, local_extra::binary, body::binary, trailer::binary>>
+        Map.get(o, :local_usize, lusize)::little-32, byte_size(local_name)::little-16,
+        byte_size(local_extra)::little-16, local_name::binary, local_extra::binary, body::binary,
+        trailer::binary, after_it::binary>>
 
     {cusize, ccsize, coffset, extra} =
       if Map.get(o, :zip64, false) do
@@ -83,9 +90,9 @@ defmodule Tejente.Knowledge.Test.ZipFixture do
     central =
       <<0x02014B50::little-32, 0x0314::little-16, 20::little-16, flags::little-16,
         method::little-16, 0::little-32, crc::little-32, ccsize::little-32, cusize::little-32,
-        byte_size(name)::little-16, byte_size(extra)::little-16, 0::little-16, 0::little-16,
-        0::little-16, Map.get(o, :attrs, 0)::little-32, coffset::little-32, name::binary,
-        extra::binary>>
+        byte_size(name)::little-16, byte_size(extra)::little-16, byte_size(comment)::little-16,
+        0::little-16, 0::little-16, Map.get(o, :attrs, 0)::little-32, coffset::little-32,
+        name::binary, extra::binary, comment::binary>>
 
     {local, central}
   end
