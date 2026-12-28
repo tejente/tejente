@@ -2,7 +2,7 @@
 id: SPRINT-146
 title: "What changed since the last time: catch_up"
 slug: catch-up
-status: blocked
+status: running
 priority: 40
 created_at: 2026-12-28
 depends_on: []
@@ -81,6 +81,8 @@ Tests first in each step.
 
 ## Decisiones ya tomadas
 
+- The user asks to fix this case too (2026-12-28) and go on. Another case as rare as this one is written down as a limit; one of normal use stops the chain.
+
 - The user approves one extra fix round (2026-12-28): restore the other claim before the dispute event, with tests on an advancing clock and on Postgres.
 
 - Ricardo, 2026-12-28 (chat), accepting the recommendations: a date that the agent keeps and nothing stored; 7 days by default and 90 at most; only claims; the order and the 10 of the summary; own changes left out; what is seen today decides; when the network skill recommends it.
@@ -92,6 +94,7 @@ Tests first in each step.
   - It merges without a person's review: there is no screen to look at.
 
 ## Preguntas abiertas
+
 
 
 - (ninguna)
@@ -155,3 +158,6 @@ scripts/verify.sh
 - Start: 2026-12-28T21:29:42+01:00
 - Branch: sprint/sprint-146-catch-up
 - Blocked 2026-12-28T21:53:45+01:00: The extra fix round (d78a6c2) fixes the blocker, but one narrow case stays: the other claim depended on the disputed one through a claim that an entity deletion purged while the dispute was open. It ends active, saved after its event, and a later dispute of it is not told. Known fix, tried in memory only by the reviewer: decide the order from the graph walk instead of from the cause, with a test, the wording of ADR-138 and an in-memory save that moves the clock.
+- Unblocked 2026-12-28T22:28:09+01:00: The user asks to fix this case too (2026-12-28) and go on. Another case as rare as this one is written down as a limit; one of normal use stops the chain.
+- Start: 2026-12-28T22:28:09+01:00
+- Branch: sprint/sprint-146-catch-up
