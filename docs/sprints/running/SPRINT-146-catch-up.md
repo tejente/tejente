@@ -2,7 +2,7 @@
 id: SPRINT-146
 title: "What changed since the last time: catch_up"
 slug: catch-up
-status: blocked
+status: running
 priority: 40
 created_at: 2026-12-28
 depends_on: []
@@ -81,6 +81,8 @@ Tests first in each step.
 
 ## Decisiones ya tomadas
 
+- The user approves one extra fix round (2026-12-28): restore the other claim before the dispute event, with tests on an advancing clock and on Postgres.
+
 - Ricardo, 2026-12-28 (chat), accepting the recommendations: a date that the agent keeps and nothing stored; 7 days by default and 90 at most; only claims; the order and the 10 of the summary; own changes left out; what is seen today decides; when the network skill recommends it.
 - Settled while planning, not asked:
   - The date is a plain ISO 8601 one, not a coded mark: "since Thursday" works the same way.
@@ -90,6 +92,7 @@ Tests first in each step.
   - It merges without a person's review: there is no screen to look at.
 
 ## Preguntas abiertas
+
 
 - (ninguna)
 
@@ -148,3 +151,6 @@ scripts/verify.sh
 - Start: 2026-12-28T18:42:43+01:00
 - Branch: feat/work-notes-to-who-knows
 - Blocked 2026-12-28T21:25:49+01:00: Fix rounds used up (2 of 2). One blocker remains: when a contradiction is upheld, decide.ex emits DisputeResolved before saving the other claim, so on Postgres catch_up does not find the state the calling key left and a later change of that claim is not told. Known fix, tried in memory only by the reviewer: restore the other claim before close/6 in resolve(:archive, ...), with a test on an advancing clock or on Postgres.
+- Unblocked 2026-12-28T21:29:42+01:00: The user approves one extra fix round (2026-12-28): restore the other claim before the dispute event, with tests on an advancing clock and on Postgres.
+- Start: 2026-12-28T21:29:42+01:00
+- Branch: sprint/sprint-146-catch-up
