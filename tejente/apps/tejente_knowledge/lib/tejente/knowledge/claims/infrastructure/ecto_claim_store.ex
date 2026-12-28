@@ -235,7 +235,7 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   @stated "ROW(x.f -> 'text', x.f -> 'type', x.f -> 'scope', x.f -> 'pointer', x.f -> 'context')"
 
   @impl true
-  def changes(scope, since, until) do
+  def changes(scope, since, until, settled) do
     """
     WITH saved AS (
       SELECT id, max(recorded_at) AS at FROM knowledge.claim_states
@@ -246,7 +246,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
            n.f -> 'state' ->> '$a', n.f -> 'type' ->> '$a', n.f ->> 'visibility', n.area,
            b.f -> 'state' ->> '$a', b.f ->> 'visibility', b.area,
            #{String.replace(@stated, "x.", "n.")} IS NOT DISTINCT FROM #{String.replace(@stated, "x.", "b.")},
-           first.f -> 'state' ->> '$a', (first.f ->> 'version')::int, first.f -> 'valid_from' ->> '$dt'
+           first.f -> 'state' ->> '$a', (first.f ->> 'version')::int, first.f -> 'valid_from' ->> '$dt',
+           margin.ats, margin.areas, margin.visibilities, margin.states, margin.same
     FROM saved
     JOIN knowledge.claims c ON c.network_id = $1 AND c.id = saved.id
     CROSS JOIN LATERAL (
@@ -262,9 +263,23 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
       WHERE network_id = $1 AND id = saved.id AND b.f IS NULL
       ORDER BY recorded_at, seq LIMIT 1
     ) first ON true
+    CROSS JOIN LATERAL (
+      SELECT array_agg(w.recorded_at ORDER BY w.recorded_at) AS ats,
+             array_agg(w.area ORDER BY w.recorded_at) AS areas,
+             array_agg(w.f ->> 'visibility' ORDER BY w.recorded_at) AS visibilities,
+             array_agg(w.f -> 'state' ->> '$a' ORDER BY w.recorded_at) AS states,
+             array_agg(#{String.replace(@stated, "x.", "n.")} IS NOT DISTINCT FROM #{String.replace(@stated, "x.", "w.")} ORDER BY w.recorded_at) AS same
+      FROM (
+        SELECT DISTINCT ON (recorded_at) recorded_at, area, snapshot -> 'f' AS f
+        FROM knowledge.claim_states
+        WHERE network_id = $1 AND id = saved.id AND recorded_at > $2 AND recorded_at <= $4
+          AND ($3::timestamptz IS NULL OR recorded_at <= $3)
+        ORDER BY recorded_at, seq DESC
+      ) w
+    ) margin
     WHERE c.data -> 'f' -> 'kind' ->> '$a' NOT IN ('change', 'move')
     """
-    |> Sql.rows([Sql.network(scope), since, until])
+    |> Sql.rows([Sql.network(scope), since, until, settled])
     |> Enum.map(&change/1)
   end
 
@@ -278,13 +293,15 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
          was_visibility,
          was_area | before_and_first
        ]) do
-    [b_state, b_visibility, b_area, same?, first_state, version, valid_from] = before_and_first
+    [b_state, b_visibility, b_area, same?, first_state, version, valid_from | margin] =
+      before_and_first
 
     row = %{
       id: id,
       area: area,
       visibility: visibility,
       at: at,
+      margin: states(margin),
       now: %{area: was_area, visibility: was_visibility, state: atom(state), type: atom(type)}
     }
 
@@ -301,6 +318,15 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
           before: nil,
           first: %{state: atom(first_state), version: version, valid_from: instant(valid_from)}
         })
+  end
+
+  # no save in the margin aggregates to nulls
+  defp states([nil | _]), do: []
+
+  defp states(columns) do
+    Enum.zip_with(columns, fn [at, area, visibility, state, same?] ->
+      %{at: at, area: area, visibility: visibility, state: atom(state), same_text?: same?}
+    end)
   end
 
   defp atom(name), do: String.to_existing_atom(name)
@@ -320,6 +346,24 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
     ) latest
     """
     |> Sql.objects([Sql.network(scope), ids, at])
+    |> Map.new(&{&1.id, &1})
+  end
+
+  @impl true
+  def snapshots_of(_scope, []), do: %{}
+
+  def snapshots_of(scope, wanted) do
+    {ids, ats} = Enum.unzip(wanted)
+
+    """
+    SELECT latest.snapshot FROM unnest($2::text[], $3::timestamptz[]) AS wanted(id, at)
+    CROSS JOIN LATERAL (
+      SELECT snapshot FROM knowledge.claim_states
+      WHERE network_id = $1 AND id = wanted.id AND recorded_at <= wanted.at
+      ORDER BY recorded_at DESC, seq DESC LIMIT 1
+    ) latest
+    """
+    |> Sql.objects([Sql.network(scope), ids, ats])
     |> Map.new(&{&1.id, &1})
   end
 

@@ -65,4 +65,31 @@ defmodule Tejente.Knowledge.CatchUpChangesTest do
     assert Enum.map(Enum.sort_by(items, &Changes.key/1), & &1.id) ==
              ~w(ar ad ap af d s e c m v n)
   end
+
+  test "CH18 compared with each earlier state: every difference, each from the latest that has it" do
+    at = fn state, area, same? -> %{state: state, area: area, same_text?: same?} end
+    now = %{state: :active, area: "a"}
+    same = at.(:active, "a", true)
+    archived = at.(:archived, "a", true)
+    other = at.(:active, "a", false)
+
+    assert Changes.against([same], now) == :same
+    assert Changes.against([nil], %{state: :archived, area: "a"}) == :same
+
+    assert Changes.against([archived, same], now) ==
+             {:differs, [:valid_again], %{valid_again: archived}}
+
+    assert Changes.against([other, archived, same], now) ==
+             {:differs, [:changed, :valid_again], %{changed: other, valid_again: archived}}
+
+    assert Changes.against([nil, same], now) == {:differs, [:new], %{new: nil}}
+
+    # the latest state only moved: that it had expired meanwhile is told all the same
+    expired = %{state: :expired, area: "a"}
+    was = at.(:active, "b", true)
+    meanwhile = at.(:expired, "b", true)
+
+    assert Changes.against([was, meanwhile], expired) ==
+             {:differs, [:expired, :moved], %{expired: was, moved: meanwhile}}
+  end
 end

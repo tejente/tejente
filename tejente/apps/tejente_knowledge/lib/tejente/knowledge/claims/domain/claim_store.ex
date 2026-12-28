@@ -102,6 +102,15 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
           :before =>
             %{area: String.t(), visibility: String.t(), state: atom(), same_text?: boolean()}
             | nil,
+          :margin => [
+            %{
+              at: DateTime.t(),
+              area: String.t(),
+              visibility: String.t(),
+              state: atom(),
+              same_text?: boolean()
+            }
+          ],
           optional(:first) => %{
             state: atom(),
             version: pos_integer(),
@@ -111,9 +120,20 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
 
   @doc """
   The claims, not the proposals of a change or a move, saved after `since` and, with `until`, no later than
-  it: as they were at `since` against how they were at `until` (CH5).
+  it: as they were at `since` against how they were at `until` (CH5). `margin` are the states saved after
+  `since` and no later than `settled`, oldest first, one per instant: the last save of it (CH18).
   """
-  @callback changes(Scope.t(), since :: DateTime.t(), until :: DateTime.t() | nil) :: [change()]
+  @callback changes(
+              Scope.t(),
+              since :: DateTime.t(),
+              until :: DateTime.t() | nil,
+              settled :: DateTime.t()
+            ) :: [change()]
+
+  @doc "Each claim of `wanted` as it was at its date, those with no save by then left out (CH18)."
+  @callback snapshots_of(Scope.t(), wanted :: [{String.t(), DateTime.t()}]) :: %{
+              String.t() => claim()
+            }
 
   @doc "Each of `ids` as it was at `at` (nil: as last saved), those with no save by then left out."
   @callback snapshots_at(Scope.t(), ids :: [String.t()], at :: DateTime.t() | nil) :: %{

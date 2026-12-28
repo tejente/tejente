@@ -1,5 +1,5 @@
 defmodule Tejente.Knowledge.CatchUpTest do
-  @moduledoc "CH1-CH16 (SPRINT-146, ADR-138): what changed since the last time."
+  @moduledoc "CH1-CH18 (SPRINT-146, ADR-138): what changed since the last time."
   use ExUnit.Case, async: true
 
   import Tejente.Knowledge.Test.Fixture
@@ -80,10 +80,13 @@ defmodule Tejente.Knowledge.CatchUpTest do
       Dispute.run(w.d, actor, %{request_id: req(), id: id, type: :doubtful, reason: reason})
   end
 
-  defp move(w, id, area, actor \\ "marta") do
-    cmd = %{request_id: req(), id: id, area: area, reason: "It belongs there."}
+  defp move(w, id, area, actor \\ "marta", reason \\ "It belongs there.") do
+    cmd = %{request_id: req(), id: id, area: area, reason: reason}
     {:ok, r} = MoveClaim.run(w.d, actor, cmd)
-    if r.status == :queued, do: decide(w, owner(area), :approve, r.proposal_id)
+
+    if r.status == :queued,
+      do: decide(w, owner(area), :approve, r.proposal_id, %{reason: reason})
+
     r
   end
 
@@ -261,6 +264,152 @@ defmodule Tejente.Knowledge.CatchUpTest do
     end
   end
 
+  describe "a change taken back after the agent was told it" do
+    # `before` happens long ago, `seen` just before the agent asks, `back` a day later: the second call,
+    # with the nextSince of the first, has to tell the claim
+    defp taken_back(seen, back, before \\ fn _w, id -> id end) do
+      w = world()
+      id = claim_in(w, "The discount is 10 %.")
+      id = before.(w, id)
+      later(w)
+      from = now(w)
+      later(w)
+      seen.(w, id)
+      Clock.set(w.env, DateTime.add(now(w), 60))
+      first = since(w, from, "ana")
+      assert id in ids(first)
+      later(w)
+      back.(w, id)
+      {w, id, since(w, first.next_since, "ana")}
+    end
+
+    test "CH18 an archive undone" do
+      {_w, id, second} =
+        taken_back(&archive/2, &decide(&1, "ana", :undo, &2, %{reason: "By mistake."}))
+
+      assert [%{id: ^id, change: :valid_again, reason: "By mistake."}] = second.top
+    end
+
+    test "CH18 a text changed and changed back" do
+      {_w, id, second} =
+        taken_back(
+          &change(&1, &2, "The discount is 15 %."),
+          &change(&1, &2, "The discount is 10 %.")
+        )
+
+      assert [%{id: ^id, change: :changed} = item] = second.top
+      assert item.text == "The discount is 10 %."
+      assert item.text_before == "The discount is 15 %."
+    end
+
+    test "CH18 a dispute opened and dismissed" do
+      settle = fn w, id ->
+        [dispute] = w.d.disputes.find_open_involving(w.d.scope, id)
+        decide(w, "ana", :approve, dispute.id, %{reason: "It holds."})
+      end
+
+      {_w, id, second} = taken_back(&dispute/2, settle)
+      assert [%{id: ^id, change: :valid_again, reason: "It holds."}] = second.top
+    end
+
+    test "CH18 a suspicion cleared" do
+      with_base = fn w, id ->
+        base = claim_in(w, "The base of the discount.")
+        depend(w, id, base)
+        Process.put(:base, base)
+        id
+      end
+
+      {_w, id, second} =
+        taken_back(
+          fn w, _id -> archive(w, Process.get(:base)) end,
+          fn w, _id -> decide(w, "ana", :undo, Process.get(:base), %{reason: "By mistake."}) end,
+          with_base
+        )
+
+      assert %{change: :valid_again} = one(second.top, id)
+    end
+
+    test "CH18 a move and back" do
+      {_w, id, second} = taken_back(&move(&1, &2, "projects"), &move(&1, &2, @area))
+      assert [%{id: ^id, change: :moved, moved_from: "projects", area: @area}] = second.top
+    end
+
+    test "CH18 an expiry and its renewal" do
+      lapse = fn w, id ->
+        decide(w, "ana", :renew, id, %{valid_until: DateTime.add(now(w), 60)})
+        Clock.set(w.env, DateTime.add(now(w), 120))
+        {:ok, %{expired: [^id]}} = ExpireClaims.run(w.d)
+      end
+
+      {_w, id, second} = taken_back(lapse, &decide(&1, "ana", :renew, &2))
+      assert [%{id: ^id, change: :valid_again}] = second.top
+    end
+
+    test "CH18 published just before the first call and archived later comes as archived" do
+      w = world()
+      from = now(w)
+      later(w)
+      id = claim_in(w, "A rule published a minute before.")
+      Clock.set(w.env, DateTime.add(now(w), 60))
+      first = since(w, from)
+      later(w)
+      archive(w, id)
+
+      assert [%{id: ^id, change: :archived}] = since(w, first.next_since).top
+    end
+
+    test "CH18 an older claim with no save before the date, archived and undone" do
+      w = world()
+      id = claim_in(w, "An old rule kept from before the snapshots.")
+      later(w, 40)
+      Env.update_db(w.d.scope, fn db -> %{db | claim_states: []} end)
+      from = now(w)
+      later(w)
+      archive(w, id)
+      Clock.set(w.env, DateTime.add(now(w), 60))
+      first = since(w, from)
+      later(w)
+      decide(w, "ana", :undo, id, %{reason: "By mistake."})
+
+      assert [%{id: ^id, change: :valid_again}] = since(w, first.next_since).top
+      # both within one period, away from its start: nothing changed
+      assert %{no_changes: true} = since(w, from)
+    end
+
+    test "CH18 what was only in a hidden area is not what it is compared with" do
+      w = world()
+      id = claim_in(w, "The margin is 20 %.", "projects", visibility: "internal")
+      later(w)
+      from = now(w)
+      Clock.set(w.env, DateTime.add(from, 10))
+      move(w, id, "vault")
+      change(w, id, "The margin is 25 %.", "marta", "marta")
+      change(w, id, "The margin is 20 %.", "marta", "marta")
+      move(w, id, "projects")
+      later(w)
+
+      assert %{no_changes: true} = since(w, from)
+    end
+  end
+
+  describe "a claim that was out of sight at the date" do
+    test "CH18 back and archived since, it is told as archived, with nothing of where it was" do
+      w = world()
+      id = claim_in(w, "The margin is 20 %.", "projects", visibility: "internal")
+      later(w)
+      move(w, id, "vault")
+      later(w)
+      from = now(w)
+      later(w)
+      move(w, id, "projects")
+      archive(w, id, "marta", "Dropped.")
+
+      assert [%{id: ^id, change: :archived, area: "projects"} = item] = since(w, from).top
+      for key <- [:text_before, :moved_from, :reason, :also], do: refute(Map.has_key?(item, key))
+    end
+  end
+
   describe "whose changes" do
     defp mine_world do
       w = world()
@@ -305,6 +454,24 @@ defmodule Tejente.Knowledge.CatchUpTest do
       %{w: w, id: id, from: from} = mine_world()
       dispute(key(w, "k_mine"), id, "ana")
       assert %{no_changes: true} = since(key(w, "k_mine"), from, "ana")
+    end
+
+    test "CH7 what the key's archive of a base put in doubt is the key's change too" do
+      w = world()
+      base = claim_in(w, "The base rule about roof slabs.")
+      dependent = claim_in(w, "A quote that assumes the base rule.")
+      depend(w, dependent, base)
+      later(w)
+      from = now(w)
+      later(w)
+      archive(key(w, "k_mine"), base)
+
+      # the cascade is of the key that archived: its events carry it (`via_id`)
+      assert [%{data: %{via_id: "k_mine"}}] =
+               Enum.filter(Env.db(w.d.scope).events, &(&1.type == "ClaimMarkedSuspect"))
+
+      assert %{no_changes: true} = since(key(w, "k_mine"), from, "ana")
+      assert Enum.sort(ids(since(key(w, "k_other"), from, "ana"))) == Enum.sort([base, dependent])
     end
 
     test "CH7 a change with no event to say who made it is told" do
@@ -427,8 +594,9 @@ defmodule Tejente.Knowledge.CatchUpTest do
       decide(w, "marta", :merge, merged, %{merge_into: target})
 
       result = since(w, from)
-      assert %{causes: [%{origin: :archive} = cause]} = one(result.top, shown)
-      refute Map.has_key?(cause, :claim)
+      # as history does: a cause whose root is hidden is not there
+      assert %{change: :in_doubt} = put = one(result.top, shown)
+      refute Map.has_key?(put, :causes)
       assert %{reason: reason} = one(result.top, other)
       assert reason == "Replaced by (a claim you cannot see), see #{shown}."
       refute Map.has_key?(one(result.top, merged), :merged_into)
@@ -456,6 +624,84 @@ defmodule Tejente.Knowledge.CatchUpTest do
       assert [item] = since(w, from).top
       assert item.change == :disputed
       refute Map.has_key?(item, :reason)
+    end
+
+    test "CH11 a resolved dispute against a hidden claim gives no reason either" do
+      w = world()
+      hidden = claim_in(w, "The vault says 8 cm.", "vault")
+      shown = claim_in(w, "The wool is 12 cm thick.", "projects")
+
+      {:ok, %{dispute_id: dispute}} =
+        Dispute.run(w.d, "marta", %{
+          request_id: req(),
+          id: shown,
+          type: :contradiction,
+          against: hidden,
+          reason: "The vault says 8 cm."
+        })
+
+      later(w)
+      from = now(w)
+      later(w)
+      decide(w, "marta", :approve, dispute, %{reason: "The vault was wrong: 8 cm it is not."})
+
+      assert [%{id: ^shown, change: :valid_again} = item] = since(w, from).top
+      refute Map.has_key?(item, :reason)
+    end
+
+    test "CH11 an old reason does not explain a later change" do
+      w = world()
+      id = claim_in(w, "Gutters are cleaned in October.")
+      later(w)
+      archive(w, id, "ana", "Obsolete.")
+      decide(w, "ana", :undo, id, %{reason: "By mistake."})
+      decide(w, "ana", :renew, id, %{valid_until: DateTime.add(now(w), 60)})
+      Clock.set(w.env, DateTime.add(now(w), 120))
+      {:ok, %{expired: [^id]}} = ExpireClaims.run(w.d)
+      later(w)
+      mid = now(w)
+      later(w)
+      decide(w, "ana", :renew, id)
+
+      assert [%{change: :valid_again} = item] = since(w, mid).top
+      refute Map.has_key?(item, :reason)
+    end
+
+    test "CH11 a move through two areas gives the reason of the last one, or none" do
+      w = world()
+      id = claim_in(w, "Logbooks are kept.")
+      back = claim_in(w, "Site diaries are kept.", "projects")
+      later(w)
+      from = now(w)
+      later(w)
+      # a move that waits for approval leaves no reason; one made at once does
+      move(w, id, "regulations", "marta", "First, it is a regulation.")
+      move(w, back, @area, "marta", "First, to the builders.")
+      later(w)
+      move(w, id, "projects", owner_of("regulations"), "Then, to the projects.")
+      move(w, back, "regulations", "marta", "Then, it is a regulation.")
+
+      told = since(w, from).top
+
+      assert %{moved_from: @area, area: "projects", reason: "Then, to the projects."} =
+               one(told, id)
+
+      assert %{moved_from: "projects", area: "regulations"} = gone = one(told, back)
+      refute Map.has_key?(gone, :reason)
+    end
+
+    test "CH9 one that came from a hidden area is dated when it came, not at its last save" do
+      w = world()
+      id = claim_in(w, "The margin is 20 %.", "vault", visibility: "internal")
+      later(w)
+      from = now(w)
+      later(w)
+      move(w, id, "projects")
+      came = now(w)
+      later(w)
+      decide(w, "marta", :renew, id)
+
+      assert [%{id: ^id, change: :new, at: ^came}] = since(w, from).top
     end
 
     test "CH12 what an entity deletion purged does not come, nor its text before" do
@@ -625,8 +871,13 @@ defmodule Tejente.Knowledge.CatchUpTest do
       archive(w, List.first(new))
       archive(w, hd(old))
 
-      # the period is the first one's, whatever is sent with the cursor
-      second = catch_up(w, "pedro", %{area: @area, cursor: first.next_cursor, since: now(w)})
+      # the period is the first one's: another one with its cursor is refused, never ignored
+      other = %{area: @area, cursor: first.next_cursor, since: now(w)}
+
+      assert %{code: :invalid_input, message: "since is not that of the cursor" <> _} =
+               refused(w, "pedro", other)
+
+      second = catch_up(w, "pedro", %{area: @area, cursor: first.next_cursor, since: first.since})
       refute Map.has_key?(second, :next_cursor)
       assert DateTime.compare(second.since, from) == :eq
 

@@ -271,7 +271,7 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   end
 
   @impl true
-  def changes(scope, since, until) do
+  def changes(scope, since, until, settled) do
     db = Env.db(scope)
     saves = Enum.sort_by(db.claim_states, & &1.recorded_at, DateTime)
 
@@ -282,8 +282,33 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
         upto != [],
         last = List.last(upto),
         DateTime.after?(last.recorded_at, since) do
-      change(claim, mine, by(mine, since), last)
+      claim
+      |> change(mine, by(mine, since), last)
+      |> Map.put(:margin, margin(upto, since, settled, last.snapshot))
     end
+  end
+
+  defp margin(saves, since, settled, now) do
+    saves
+    |> by(settled)
+    |> Enum.filter(&DateTime.after?(&1.recorded_at, since))
+    # of the saves of one instant, the last
+    |> Enum.reverse()
+    |> Enum.uniq_by(& &1.recorded_at)
+    |> Enum.reverse()
+    |> Enum.map(fn %{snapshot: was, recorded_at: at} ->
+      was
+      |> Map.take([:area, :visibility, :state])
+      |> Map.merge(%{at: at, same_text?: stated(was) == stated(now)})
+    end)
+  end
+
+  @impl true
+  def snapshots_of(scope, wanted) do
+    for {id, at} <- wanted,
+        {^id, claim} <- snapshots_at(scope, [id], at),
+        into: %{},
+        do: {id, claim}
   end
 
   defp by(saves, nil), do: saves

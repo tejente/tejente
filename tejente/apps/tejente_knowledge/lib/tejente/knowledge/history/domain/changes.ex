@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.History.Domain.Changes do
   @moduledoc """
-  What changed in a claim between two of its states (CH1-CH4, ADR-138). States are compared, not events:
-  what was changed and put back is no change.
+  What changed in a claim between two of its states (CH1-CH4, CH18, ADR-138). States are compared, not
+  events: what was changed and put back is no change, unless the reader may have been told of it.
 
   A state is `%{state, area}` and, of the earlier one, `same_text?`: whether it says what the later one says.
   """
@@ -40,6 +40,19 @@ defmodule Tejente.Knowledge.History.Domain.Changes do
     do: sort(said(before, now) ++ doubt(before, now) ++ again(before, now))
 
   def kinds(_before, _now), do: []
+
+  @doc """
+  How `now` differs from `earlier` (oldest first), each a state the reader was, or may have been, told:
+  nil, that the claim was not there (CH18). Every kind it differs in from any of them, the most important
+  first, and for each kind the latest of those it differs from in it.
+  """
+  @spec against([map() | nil], map()) ::
+          :same | {:differs, [kind(), ...], %{kind() => map() | nil}}
+  def against(earlier, now) do
+    from = for before <- earlier, kind <- kinds(before, now), into: %{}, do: {kind, before}
+
+    if from == %{}, do: :same, else: {:differs, sort(Map.keys(from)), from}
+  end
 
   defp said(before, now),
     do:

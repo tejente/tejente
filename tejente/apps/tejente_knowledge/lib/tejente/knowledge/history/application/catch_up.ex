@@ -21,7 +21,8 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
   # How far `next_since` goes back. A change takes its date when it is saved and is seen when its transaction
   # ends: a unit of work holds its connection 15 s at most (the default of the pool, which no write of a claim
   # changes). The rest is for two nodes whose clocks differ. It is a constant: it says nothing of what is
-  # being saved.
+  # being saved. So an answer may have told any state saved up to that long after its `next_since`: the
+  # next call compares with each of them, not only with the one at `since` (CH18).
   @margin_s 300
   @top 10
   @page 20
@@ -41,7 +42,6 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
     valid_again: ~w(ClaimRenewed ClaimArchiveUndone SuspicionCleared DisputeResolved)
   }
   @types @explains |> Map.values() |> List.flatten() |> Enum.uniq()
-  @doubted [:disputed, :suspect, :expired]
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd \\ %{}, _opts \\ %{}),
@@ -58,6 +58,7 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
     cursor = cursor!(cmd[:cursor], area, now)
     # the pages of a detail keep the period of the first one
     {since, until, after_key} = cursor || {since!(cmd[:since], now), nil, nil}
+    if cursor && cmd[:since], do: same_period!(cmd[:since], since)
     reader = %{d: d, actor: actor, since: since}
     changes = changes(reader, until)
 
@@ -105,6 +106,16 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
 
   defp since!(_since, _now), do: Context.fail!(:invalid_input, "since must be a date and time")
 
+  # the cursor carries the period: another one sent with it would be ignored, so it is refused
+  defp same_period!(%DateTime{} = sent, since) do
+    if DateTime.compare(sent, since) != :eq,
+      do:
+        Context.fail!(
+          :invalid_input,
+          "since is not that of the cursor: send the cursor alone, or with the same since"
+        )
+  end
+
   # A cursor holds numbers, never dates, and only of a period a first page could have had, with a day more
   # for a page asked right at the limit.
   defp cursor!(cursor, area, now) do
@@ -133,11 +144,13 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
 
   # In the order they are told in, what the reader sees today and did not do with this key only.
   defp changes(%{d: d, since: since} = r, until) do
+    settled = DateTime.add(since, @margin_s)
+
     rows =
-      for row <- d.claims.changes(d.scope, since, until),
+      for row <- d.claims.changes(d.scope, since, until, settled),
           visible?(r, row) and visible?(r, row.now),
           row = from(r, row),
-          row.kinds != [],
+          row.legacy? or row.kinds != [],
           do: row
 
     {events, disputes} = read_events(r, rows)
@@ -145,14 +158,14 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
     seen = seen_areas(r, events)
 
     for row <- rows,
-        events = Map.get(events, row.id, []),
-        row = legacy(r, row, events),
+        of_claim = Map.get(events, row.id, []),
+        row = legacy(r, row, of_claim),
         row.kinds != [],
-        not own?(mine, row.kinds, events) do
-      told = Enum.filter(events, &MapSet.member?(seen, &1.area))
+        not own?(mine, row.kinds, of_claim) do
+      told = Enum.filter(of_claim, &MapSet.member?(seen, &1.area))
 
       Map.merge(row, %{
-        at: changed_at(row, told),
+        at: changed_at(r, row, told, of_claim),
         events: told,
         disputes: Map.get(disputes, row.id, [])
       })
@@ -163,9 +176,10 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
   defp visible?(%{d: d, actor: actor}, %{area: area, visibility: visibility}),
     do: Context.can_see?(d, actor, %{area: area, context: [], visibility: visibility})
 
-  # What it is compared with. One that came from where the reader does not see is new to them, and nothing
-  # of what it was is told. One with no save of that date is new only when it was born since then; an
-  # older one is left to what its events say (`legacy/3`).
+  # What it is compared with: how it was at `since` and each state saved within the margin after it,
+  # those the reader could see. One that came from where the reader does not see was not there for them.
+  # One with no save of that date was not there if it was born since then; an older one is left to what its
+  # events say (`legacy/3`).
   defp from(r, row) do
     change = %{
       id: row.id,
@@ -173,8 +187,9 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
       type: row.now.type,
       now: row.now,
       saved_at: row.at,
-      at: row.at,
-      before: row.before,
+      margin:
+        for(state <- row.margin, visible?(r, state), do: Map.put(state, :at_save, state.at)),
+      from: %{},
       hidden?: false,
       legacy?: false,
       kinds: []
@@ -182,16 +197,37 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
 
     cond do
       row.before && visible?(r, row.before) ->
-        %{change | kinds: Changes.kinds(row.before, row.now)}
+        compare(change, Map.put(row.before, :at_save, r.since), false)
 
       row.before ->
-        %{change | before: nil, hidden?: true, kinds: Changes.kinds(nil, row.now)}
+        compare(change, nil, true)
 
       born?(row.first, r.since) ->
-        %{change | kinds: Changes.kinds(nil, row.now)}
+        compare(change, nil, false)
 
       true ->
-        %{change | legacy?: true, kinds: [:unknown]}
+        %{change | legacy?: true}
+    end
+  end
+
+  # Which of those states was told is not kept, so each difference with any of them is told. `hidden?` marks
+  # one told only because it was not there for the reader: of what it was, nothing is said.
+  defp compare(change, start, hidden?) do
+    case Changes.against([start | change.margin], change.now) do
+      # out of sight at the date and archived now: the reader may hold it from before it left (CH18)
+      :same when hidden? and change.now.state == :archived ->
+        %{change | from: %{}, kinds: [:archived], hidden?: true}
+
+      :same ->
+        %{change | kinds: []}
+
+      {:differs, kinds, from} ->
+        %{
+          change
+          | from: from,
+            kinds: kinds,
+            hidden?: hidden? and Enum.all?(Map.values(from), &is_nil/1)
+        }
     end
   end
 
@@ -207,37 +243,34 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
   defp legacy(_r, %{legacy?: false} = row, _events), do: row
 
   defp legacy(r, %{now: now} = row, events) do
-    types = MapSet.new(events, & &1.type)
-    any? = fn wanted -> Enum.any?(wanted, &(&1 in types)) end
-
     moved_from = Enum.find_value(events, &(&1.type == "ClaimMoved" && data(&1)[:from]))
 
     before = %{
-      state: state_before(now.state, any?),
+      state: state_before(now.state, events),
       area: moved_from || now.area,
-      same_text?: not any?.(~w(VersionApproved))
+      same_text?: not Enum.any?(events, &(&1.type == "VersionApproved")),
+      at_save: r.since
     }
 
     if moved_from && not Context.can_see_area?(r.d, r.actor, moved_from),
-      do: %{row | hidden?: true, kinds: Changes.kinds(nil, now)},
-      else: %{row | before: before, kinds: Changes.kinds(before, now)}
+      do: compare(row, nil, true),
+      else: compare(row, before, false)
   end
 
-  defp state_before(:archived, any?),
-    do: if(any?.(@explains.archived), do: :active, else: :archived)
+  # The first event of the period that opens or closes a state says where the claim was: what opens one
+  # found it active, what closes it found it in it.
+  @states_left %{
+    "ClaimArchived" => :active,
+    "ClaimsMerged" => :active,
+    "DisputeOpened" => :active,
+    "ClaimMarkedSuspect" => :active,
+    "ClaimExpired" => :active,
+    "ClaimArchiveUndone" => :archived,
+    "SuspicionCleared" => :suspect,
+    "DisputeResolved" => :disputed
+  }
 
-  defp state_before(state, any?) when state in @doubted,
-    do: if(any?.(~w(DisputeOpened ClaimMarkedSuspect ClaimExpired)), do: :active, else: state)
-
-  defp state_before(:active, any?) do
-    cond do
-      any?.(~w(ClaimArchiveUndone)) -> :archived
-      any?.(~w(SuspicionCleared DisputeResolved)) -> :suspect
-      true -> :active
-    end
-  end
-
-  defp state_before(state, _any?), do: state
+  defp state_before(now, events), do: Enum.find_value(events, now, &@states_left[&1.type])
 
   # One read of the disputes and one of the events, however many claims changed.
   defp read_events(_r, []), do: {%{}, %{}}
@@ -295,14 +328,33 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
       Enum.all?(kinds, fn kind -> Enum.any?(events, &(&1.type in @explains[kind])) end)
   end
 
-  # When the change that is told happened; a later renewal or warning does not move it.
-  defp changed_at(%{kinds: [kind | _], saved_at: saved_at}, events) do
+  # When the change that is told happened; a later renewal or warning does not move it. Of one that came
+  # from where the reader does not see, told as new, when it arrived: its later saves say nothing of that.
+  defp changed_at(r, %{kinds: [:new | _], hidden?: true} = row, _told, events),
+    do: arrived_at(r, events) || row.saved_at
+
+  defp changed_at(_r, %{kinds: [kind | _], saved_at: saved_at}, told, _events) do
     limit = DateTime.add(saved_at, 1)
 
-    events
+    told
     |> Enum.filter(&(&1.type in @explains[kind] and not DateTime.after?(&1.at, limit)))
     |> Enum.map(& &1.at)
     |> Enum.max(DateTime, fn -> saved_at end)
+  end
+
+  # the last move that brought it in sight
+  defp arrived_at(%{d: d, actor: actor}, events) do
+    events
+    |> Enum.filter(&(&1.type == "ClaimMoved"))
+    |> Enum.reduce(nil, fn move, arrived ->
+      %{from: from, to: to} = data(move)
+
+      cond do
+        not Context.can_see_area?(d, actor, to) -> nil
+        Context.can_see_area?(d, actor, from) -> arrived
+        true -> move.at
+      end
+    end)
   end
 
   defp data(event), do: event.data || %{}
@@ -371,23 +423,24 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
   # ── each change ────────────────────────────────────────────────────────────
 
   # The texts and the rest of what is shown are read only now, of what is shown.
-  defp items(%{d: d, since: since} = r, changes, until) do
+  defp items(%{d: d} = r, changes, until) do
     ids = Enum.map(changes, & &1.id)
     now = d.claims.snapshots_at(d.scope, ids, until)
-    said = for c <- changes, :changed in c.kinds, do: c.id
-    before = d.claims.snapshots_at(d.scope, said, since)
+    said = for c <- changes, was = c.from[:changed], do: {c.id, was.at_save}
+    before = d.claims.snapshots_of(d.scope, said)
 
     drafts =
       for change <- changes, claim = now[change.id], visible?(r, claim) do
         was = before[change.id]
-        was = if was && !change.hidden? && visible?(r, was), do: was
+        was = if was && visible?(r, was), do: was
         {change, claim, was}
       end
 
     readable = readable(r, drafts)
 
     Enum.map(drafts, fn {change, claim, was} ->
-      item({open_to(change, readable), claim, was}, readable)
+      change = open_to(change, readable)
+      item({change, claim, was}, reason(r, change), readable)
     end)
   end
 
@@ -398,7 +451,7 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
         List.wrap(claim.merged_into) ++
           Enum.map(claim.suspicion_causes, & &1.root) ++
           Enum.flat_map(change.disputes, &parties/1) ++
-          ids_in(reason(change) || "")
+          ids_in(reason(r, change) || "")
       end)
 
     for facet <- d.claims.facets(d.scope, Enum.uniq(named)),
@@ -425,7 +478,7 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
         if MapSet.member?(readable, id), do: id, else: @hidden
       end)
 
-  defp item({%{kinds: [kind | also]} = change, claim, was}, readable) do
+  defp item({%{kinds: [kind | also]} = change, claim, was}, reason, readable) do
     causes = if :in_doubt in change.kinds, do: causes(claim, readable)
 
     Context.compact(%{
@@ -437,48 +490,74 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
       at: change.at,
       text: claim.text,
       text_before: was && was.text,
-      moved_from: if(:moved in change.kinds, do: change.before.area),
+      moved_from: change.from[:moved] && change.from[:moved].area,
       merged_into:
         if(kind == :archived && MapSet.member?(readable, claim.merged_into),
           do: claim.merged_into
         ),
-      reason: scrub(reason(change), readable),
+      reason: scrub(reason, readable),
       causes: causes
     })
   end
 
+  # as `history`: a cause whose root the reader does not see is not there
   defp causes(claim, readable) do
-    for cause <- claim.suspicion_causes do
-      root = if MapSet.member?(readable, cause.root), do: cause.root
-      Context.compact(%{claim: root, origin: cause.origin})
+    causes =
+      for cause <- claim.suspicion_causes, MapSet.member?(readable, cause.root) do
+        %{claim: cause.root, origin: cause.origin}
+      end
+
+    if causes != [], do: causes
+  end
+
+  # Why, from the most important of its kinds that says it, and only when the last event that could have
+  # made that kind does: an older one does not explain it. Nothing of one that came from where the reader
+  # does not see.
+  defp reason(_r, %{hidden?: true}), do: nil
+  defp reason(r, change), do: Enum.find_value(change.kinds, &reason(&1, r, change))
+
+  # a merge says no reason
+  defp reason(:archived, _r, change) do
+    case last(change, ~w(ClaimArchived ClaimsMerged)) do
+      %{type: "ClaimArchived"} = event -> said(change, event, data(event)[:dispute])
+      _ -> nil
     end
   end
 
-  # Why, from the most important of its kinds that says it. Nothing of one that came from where the reader
-  # does not see.
-  defp reason(%{hidden?: true}), do: nil
-  defp reason(change), do: Enum.find_value(change.kinds, &reason(&1, change))
-
-  defp reason(:archived, change), do: said(change, ~w(ClaimArchived))
-
-  defp reason(:disputed, change) do
+  defp reason(:disputed, _r, change) do
     Enum.find_value(change.disputes, fn dispute -> dispute.open && List.first(dispute.reasons) end)
   end
 
-  defp reason(:moved, change),
-    do: said(change, ~w(ClaimMoved), &(&1[:from] == change.before.area))
-
-  defp reason(:valid_again, change), do: said(change, ~w(ClaimArchiveUndone DisputeResolved))
-  defp reason(_kind, _change), do: nil
-
-  defp said(change, types, about? \\ fn _data -> true end) do
-    change.events
-    |> Enum.reverse()
-    |> Enum.find_value(&(&1.type in types and about?.(data(&1)) and data(&1)[:reason]))
-    |> case do
-      reason when is_binary(reason) -> reason
+  # of the last move, when it is the one that left it where it is
+  defp reason(:moved, %{d: d, actor: actor}, %{now: now} = change) do
+    with %{} = move <- last(change, ~w(ClaimMoved)),
+         %{from: from, to: to} <- data(move),
+         true <- to == now.area and Context.can_see_area?(d, actor, from) do
+      said(change, move, nil)
+    else
       _ -> nil
     end
+  end
+
+  defp reason(:valid_again, _r, change) do
+    case last(change, ~w(ClaimRenewed ClaimArchiveUndone SuspicionCleared DisputeResolved)) do
+      %{type: "ClaimArchiveUndone"} = event -> said(change, event, nil)
+      %{type: "DisputeResolved", stream: "dispute:" <> id} = event -> said(change, event, id)
+      _ -> nil
+    end
+  end
+
+  defp reason(_kind, _r, _change), do: nil
+
+  defp last(change, types),
+    do: change.events |> Enum.reverse() |> Enum.find(&(&1.type in types))
+
+  # What was said of a dispute is said to who sees all it is between: `open_to/2` left only those.
+  defp said(change, event, dispute) do
+    reason = data(event)[:reason]
+
+    if is_binary(reason) and (dispute == nil or Enum.any?(change.disputes, &(&1.id == dispute))),
+      do: reason
   end
 
   # Long texts are cut in the summary, saying so; in code points, so that it bounds what is sent.

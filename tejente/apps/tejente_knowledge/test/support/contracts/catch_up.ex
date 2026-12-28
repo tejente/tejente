@@ -23,8 +23,11 @@ defmodule Tejente.Knowledge.Test.Contracts.CatchUpContract do
           ])
         end
 
-        defp changes(a, since, until \\ nil),
-          do: a.d.claims.changes(a.d.scope, since, until) |> Map.new(&{&1.id, &1})
+        # `settled`: up to when the states after `since` are given one by one
+        defp changes(a, since, until \\ nil, settled \\ nil),
+          do:
+            a.d.claims.changes(a.d.scope, since, until, settled || since)
+            |> Map.new(&{&1.id, &1})
 
         test "CH5 the claims saved since a date, as they were then and as they are" do
           a = adapters()
@@ -65,6 +68,38 @@ defmodule Tejente.Knowledge.Test.Contracts.CatchUpContract do
           assert Map.keys(rows) |> Enum.sort() == ~w(c1 c6)
           assert DateTime.compare(row.at, day(12)) == :eq
           assert changes(a, day(14)) == %{}
+        end
+
+        test "CH18 the states saved just after the date, one per instant, without texts" do
+          a = adapters()
+          history_of_claims(a)
+
+          rows = changes(a, day(11), nil, day(14))
+          assert [second, third] = rows["c1"].margin
+          assert %{state: :active, area: "regulations", visibility: "internal"} = second
+          assert DateTime.compare(second.at, day(12)) == :eq
+          refute second.same_text?
+          assert third.same_text? and DateTime.compare(third.at, day(14)) == :eq
+
+          # of the saves of one instant only the last is a state the claim had
+          assert [%{state: :suspect}] = rows["c3"].margin
+          assert [%{area: "projects", visibility: "role:partner"}] = rows["c2"].margin
+
+          assert [_] = changes(a, day(11), nil, day(13))["c1"].margin
+          assert [_] = changes(a, day(11), day(13), day(14))["c1"].margin
+          assert changes(a, day(11))["c1"].margin == []
+        end
+
+        test "CH18 snapshots of claims, each at its own date" do
+          a = adapters()
+          history_of_claims(a)
+          of = &a.d.claims.snapshots_of(a.d.scope, &1)
+
+          assert %{"c1" => %{text: "Second"}, "c3" => %{state: :suspect}} =
+                   of.([{"c1", day(13)}, {"c3", day(14)}])
+
+          assert of.([{"c3", day(12)}]) == %{}
+          assert of.([]) == %{}
         end
 
         test "CH5 snapshots of some claims at a date, the latest without one" do
