@@ -87,4 +87,35 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
 
   @doc "Every claim of `area` as it was at `at`."
   @callback list_at(Scope.t(), area :: String.t(), at :: DateTime.t()) :: [claim()]
+
+  @typedoc """
+  A claim saved after a date: where it is today, when it was last saved, and how it was then (`before`,
+  nil when nothing of that date is kept) and is (`now`). Without `before`, `first` says how its first
+  save was. No text of it: `same_text?` says whether what it states is the same.
+  """
+  @type change :: %{
+          :id => String.t(),
+          :area => String.t(),
+          :visibility => String.t(),
+          :at => DateTime.t(),
+          :now => %{area: String.t(), visibility: String.t(), state: atom(), type: atom()},
+          :before =>
+            %{area: String.t(), visibility: String.t(), state: atom(), same_text?: boolean()} | nil,
+          optional(:first) => %{
+            state: atom(),
+            version: pos_integer(),
+            valid_from: DateTime.t() | nil
+          }
+        }
+
+  @doc """
+  The claims, not the proposals of a change or a move, saved after `since` and, with `until`, no later than
+  it: as they were at `since` against how they were at `until` (CH5).
+  """
+  @callback changes(Scope.t(), since :: DateTime.t(), until :: DateTime.t() | nil) :: [change()]
+
+  @doc "Each of `ids` as it was at `at` (nil: as last saved), those with no save by then left out."
+  @callback snapshots_at(Scope.t(), ids :: [String.t()], at :: DateTime.t() | nil) :: %{
+              String.t() => claim()
+            }
 end

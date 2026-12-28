@@ -94,6 +94,15 @@ defmodule Tejente.Knowledge.Test.InMemory.EventStore do
   end
 
   @impl true
+  def changes_of(scope, streams, types, from) do
+    wanted = MapSet.new(streams)
+
+    for e <- read(scope, %{types: types, from: from}), e.stream in wanted do
+      %{e | data: Map.delete(e.data || %{}, :previous_text)}
+    end
+  end
+
+  @impl true
   def read_after(scope, after_seq, limit) do
     scope
     |> Env.db()
@@ -262,6 +271,65 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   end
 
   @impl true
+  def changes(scope, since, until) do
+    db = Env.db(scope)
+    saves = Enum.sort_by(db.claim_states, & &1.recorded_at, DateTime)
+
+    for {id, mine} <- Enum.group_by(saves, & &1.id),
+        claim = OMap.get(db.claims, id),
+        claim != nil and claim.kind not in [:change, :move],
+        upto = by(mine, until),
+        upto != [],
+        last = List.last(upto),
+        DateTime.after?(last.recorded_at, since) do
+      change(claim, mine, by(mine, since), last)
+    end
+  end
+
+  defp by(saves, nil), do: saves
+  defp by(saves, at), do: Enum.reject(saves, &DateTime.after?(&1.recorded_at, at))
+
+  defp change(claim, mine, then, %{snapshot: now, recorded_at: at}) do
+    row = %{
+      id: claim.id,
+      area: claim.area,
+      visibility: claim.visibility,
+      at: at,
+      now: Map.take(now, [:area, :visibility, :state, :type])
+    }
+
+    case List.last(then) do
+      nil ->
+        first = Map.take(hd(mine).snapshot, [:state, :version, :valid_from])
+        Map.merge(row, %{before: nil, first: first})
+
+      %{snapshot: was} ->
+        same? = stated(was) == stated(now)
+
+        Map.put(
+          row,
+          :before,
+          was |> Map.take([:area, :visibility, :state]) |> Map.put(:same_text?, same?)
+        )
+    end
+  end
+
+  defp stated(claim), do: Map.take(claim, [:text, :type, :scope, :pointer, :context])
+
+  @impl true
+  def snapshots_at(scope, ids, at) do
+    wanted = MapSet.new(ids)
+
+    scope
+    |> Env.db()
+    |> Map.fetch!(:claim_states)
+    |> by(at)
+    |> Enum.sort_by(& &1.recorded_at, DateTime)
+    |> Enum.filter(&(&1.id in wanted))
+    |> Map.new(&{&1.id, &1.snapshot})
+  end
+
+  @impl true
   def list_at(scope, area, at) do
     scope
     |> Env.db()
@@ -324,6 +392,10 @@ defmodule Tejente.Knowledge.Test.InMemory.DisputeStore do
   @impl true
   def find_open_involving(r, claim),
     do: r |> all() |> Enum.filter(&(&1.open and (&1.claim == claim or &1.against == claim)))
+
+  @impl true
+  def involving(r, claims),
+    do: r |> all() |> Enum.filter(&(&1.claim in claims or &1.against in claims))
 
   @impl true
   def list_due(r, now),

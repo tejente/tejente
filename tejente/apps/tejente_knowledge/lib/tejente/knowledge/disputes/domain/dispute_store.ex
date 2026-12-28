@@ -12,6 +12,9 @@ defmodule Tejente.Knowledge.Disputes.Domain.DisputeStore do
   @doc "Open disputes where the claim is the target or the `against` claim."
   @callback find_open_involving(Tx.reader(), claim_id :: String.t()) :: [dispute()]
 
+  @doc "The disputes, open or closed, where any of the claims is the target or the `against` claim."
+  @callback involving(Tx.reader(), claim_ids :: [String.t()]) :: [dispute()]
+
   @doc "Open disputes past their deadline at `now` (escalation)."
   @callback list_due(Tx.reader(), now :: DateTime.t()) :: [dispute()]
 

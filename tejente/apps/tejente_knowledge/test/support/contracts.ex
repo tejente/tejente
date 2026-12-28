@@ -55,6 +55,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.VectorIndexContract
       use Tejente.Knowledge.Test.Contracts.NetworkDataContract
       use Tejente.Knowledge.Test.Contracts.EntityPurgeContract
+      use Tejente.Knowledge.Test.Contracts.CatchUpContract
     end
   end
 end

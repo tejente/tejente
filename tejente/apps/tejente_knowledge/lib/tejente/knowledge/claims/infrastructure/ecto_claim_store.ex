@@ -224,6 +224,96 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
     end
   end
 
+  # Only what compares two states is read of the snapshots, never a text. Each claim takes its latest save
+  # up to each date, and its first one only when nothing of the older date is kept.
+  @latest """
+  SELECT snapshot -> 'f' AS f FROM knowledge.claim_states
+  WHERE network_id = $1 AND id = saved.id AND ($3::timestamptz IS NULL OR recorded_at <= $3)
+  ORDER BY recorded_at DESC, seq DESC LIMIT 1
+  """
+
+  @stated "ROW(x.f -> 'text', x.f -> 'type', x.f -> 'scope', x.f -> 'pointer', x.f -> 'context')"
+
+  @impl true
+  def changes(scope, since, until) do
+    """
+    WITH saved AS (
+      SELECT id, max(recorded_at) AS at FROM knowledge.claim_states
+      WHERE network_id = $1 AND recorded_at > $2 AND ($3::timestamptz IS NULL OR recorded_at <= $3)
+      GROUP BY id
+    )
+    SELECT saved.id, c.area, c.data -> 'f' ->> 'visibility', saved.at,
+           n.f -> 'state' ->> '$a', n.f -> 'type' ->> '$a', n.f ->> 'visibility', n.area,
+           b.f -> 'state' ->> '$a', b.f ->> 'visibility', b.area,
+           #{String.replace(@stated, "x.", "n.")} IS NOT DISTINCT FROM #{String.replace(@stated, "x.", "b.")},
+           first.f -> 'state' ->> '$a', (first.f ->> 'version')::int, first.f -> 'valid_from' ->> '$dt'
+    FROM saved
+    JOIN knowledge.claims c ON c.network_id = $1 AND c.id = saved.id
+    CROSS JOIN LATERAL (
+      SELECT s.f, s.f ->> 'area' AS area FROM (#{@latest}) s
+    ) n
+    LEFT JOIN LATERAL (
+      SELECT snapshot -> 'f' AS f, area FROM knowledge.claim_states
+      WHERE network_id = $1 AND id = saved.id AND recorded_at <= $2
+      ORDER BY recorded_at DESC, seq DESC LIMIT 1
+    ) b ON true
+    LEFT JOIN LATERAL (
+      SELECT snapshot -> 'f' AS f FROM knowledge.claim_states
+      WHERE network_id = $1 AND id = saved.id AND b.f IS NULL
+      ORDER BY recorded_at, seq LIMIT 1
+    ) first ON true
+    WHERE c.data -> 'f' -> 'kind' ->> '$a' NOT IN ('change', 'move')
+    """
+    |> Sql.rows([Sql.network(scope), since, until])
+    |> Enum.map(&change/1)
+  end
+
+  defp change([id, area, visibility, at, state, type, was_visibility, was_area | before_and_first]) do
+    [b_state, b_visibility, b_area, same?, first_state, version, valid_from] = before_and_first
+
+    row = %{
+      id: id,
+      area: area,
+      visibility: visibility,
+      at: at,
+      now: %{area: was_area, visibility: was_visibility, state: atom(state), type: atom(type)}
+    }
+
+    if b_state,
+      do:
+        Map.put(row, :before, %{
+          area: b_area,
+          visibility: b_visibility,
+          state: atom(b_state),
+          same_text?: same?
+        }),
+      else:
+        Map.merge(row, %{
+          before: nil,
+          first: %{state: atom(first_state), version: version, valid_from: instant(valid_from)}
+        })
+  end
+
+  defp atom(name), do: String.to_existing_atom(name)
+  defp instant(nil), do: nil
+  defp instant(iso), do: Codec.decode(%{"$dt" => iso})
+
+  @impl true
+  def snapshots_at(_scope, [], _at), do: %{}
+
+  def snapshots_at(scope, ids, at) do
+    """
+    SELECT latest.snapshot FROM unnest($2::text[]) AS wanted(id)
+    CROSS JOIN LATERAL (
+      SELECT snapshot FROM knowledge.claim_states
+      WHERE network_id = $1 AND id = wanted.id AND ($3::timestamptz IS NULL OR recorded_at <= $3)
+      ORDER BY recorded_at DESC, seq DESC LIMIT 1
+    ) latest
+    """
+    |> Sql.objects([Sql.network(scope), ids, at])
+    |> Map.new(&{&1.id, &1})
+  end
+
   # A claim can move (MV1), so the area only picks the claims that were ever in it: where each one was at `at`
   # is what its latest snapshot of any area says.
   @impl true

@@ -67,6 +67,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoEventStore do
   end
 
   @impl true
+  def changes_of(_scope, [], _types, _from), do: []
+
+  def changes_of(scope, streams, types, from) do
+    """
+    SELECT data #- '{$am,data,$am,previous_text}' FROM knowledge.events
+    WHERE network_id = $1 AND stream = ANY($2) AND type = ANY($3) AND at >= $4
+    ORDER BY seq
+    """
+    |> Sql.objects([Sql.network(scope), streams, types, from])
+  end
+
+  @impl true
   def read_after(scope, after_seq, limit) do
     "SELECT seq, data FROM knowledge.events WHERE network_id = $1 AND seq > $2 ORDER BY seq LIMIT $3"
     |> Sql.rows([Sql.network(scope), after_seq, limit])

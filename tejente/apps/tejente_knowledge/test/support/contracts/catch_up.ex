@@ -1,0 +1,120 @@
+defmodule Tejente.Knowledge.Test.Contracts.CatchUpContract do
+  @moduledoc "What `catch_up` reads of the stores (SPRINT-146), the same on both adapters."
+
+  defmacro __using__(_opts) do
+    quote location: :keep do
+      import Tejente.Knowledge.Test.Contracts.Helpers
+
+      describe "catch_up reads" do
+        # c1 changes its text twice, c2 moves, c3 is new, c4 does not change, c5 is a change proposal
+        defp history_of_claims(a) do
+          save_claims(a, [claim("c1"), claim("c2"), claim("c4"), claim("c6")])
+          a.advance_days.(2)
+          save_claims(a, [claim("c1", text: "Second", version: 2), claim("c6", tags: ["x"])])
+          a.advance_days.(2)
+
+          save_claims(a, [
+            claim("c1", text: "Third", version: 3),
+            claim("c2", area: "projects", visibility: "role:partner", version: 2),
+            claim("c3", state: :proposed),
+            claim("c3", state: :suspect),
+            claim("c5", kind: :change, state: :proposed),
+            claim("c7", kind: :move, state: :proposed)
+          ])
+        end
+
+        defp changes(a, since, until \\ nil),
+          do: a.d.claims.changes(a.d.scope, since, until) |> Map.new(&{&1.id, &1})
+
+        test "CH5 the claims saved since a date, as they were then and as they are" do
+          a = adapters()
+          history_of_claims(a)
+          rows = changes(a, day(11))
+
+          assert rows |> Map.keys() |> Enum.sort() == ~w(c1 c2 c3 c6)
+
+          assert %{area: "regulations", visibility: "internal", now: now, before: before} =
+                   rows["c1"]
+
+          assert %{state: :active, area: "regulations", type: :fact} = now
+          assert %{state: :active, area: "regulations", same_text?: false} = before
+          assert DateTime.compare(rows["c1"].at, day(14)) == :eq
+
+          # a move says the same, from somewhere else; who sees it today is told by the claim
+          assert %{area: "projects", visibility: "role:partner", now: moved, before: from} =
+                   rows["c2"]
+
+          assert moved.area == "projects" and moved.visibility == "role:partner"
+          assert from.area == "regulations" and from.same_text?
+
+          # a new one has nothing before, and its first save says how it was born: of two saves of the
+          # same instant, the later is how it is
+          assert %{before: nil, first: %{state: :proposed, version: 1}} = rows["c3"]
+          assert rows["c3"].now.state == :suspect
+          assert rows["c1"][:first] == nil
+
+          # tags are not what it states
+          assert rows["c6"].before.same_text?
+        end
+
+        test "CH5 up to a date, as they were then; nothing saved, nothing answered" do
+          a = adapters()
+          history_of_claims(a)
+
+          assert %{"c1" => row, "c6" => _} = rows = changes(a, day(11), day(13))
+          assert Map.keys(rows) |> Enum.sort() == ~w(c1 c6)
+          assert DateTime.compare(row.at, day(12)) == :eq
+          assert changes(a, day(14)) == %{}
+        end
+
+        test "CH5 snapshots of some claims at a date, the latest without one" do
+          a = adapters()
+          history_of_claims(a)
+          at = &a.d.claims.snapshots_at(a.d.scope, ["c1", "c3", "nope"], &1)
+
+          assert %{"c1" => %{text: "Second"}} = snapshots = at.(day(13))
+          assert Map.keys(snapshots) == ["c1"]
+          assert at.(nil)["c1"].text == "Third"
+          assert at.(nil)["c3"].state == :suspect
+          assert a.d.claims.snapshots_at(a.d.scope, [], nil) == %{}
+        end
+
+        test "CH8 the events of some streams since a date, without the text they replaced" do
+          a = adapters()
+
+          append(a, [
+            event("e1", type: "VersionApproved", data: %{previous_text: "Old", via_id: "k1"}),
+            event("e2", type: "ClaimExpiryWarned"),
+            event("e3", type: "ClaimArchived", stream: "claim:claim_2", data: %{reason: "Gone."}),
+            event("e4", type: "ClaimArchived", at: day(1)),
+            event("e5", type: "DisputeOpened", stream: "dispute:d1", data: %{claim: "claim_1"})
+          ])
+
+          types = ~w(VersionApproved ClaimArchived DisputeOpened)
+          read = &a.d.events.changes_of(a.d.scope, &1, types, day(5))
+
+          assert [first, second] = read.(["claim:claim_1", "dispute:d1"])
+          assert %{id: "e1", stream: "claim:claim_1", data: %{via_id: "k1"}} = first
+          refute Map.has_key?(first.data, :previous_text)
+          assert second.id == "e5"
+          assert [%{id: "e3", data: %{reason: "Gone."}}] = read.(["claim:claim_2"])
+          assert read.([]) == []
+        end
+
+        test "CH8 the disputes of some claims, closed ones included" do
+          a = adapters()
+
+          write(a, fn tx ->
+            :ok = a.d.disputes.save(tx, dispute("d1", claim: "c1", against: nil, open: false))
+            :ok = a.d.disputes.save(tx, dispute("d2", claim: "c2", against: "c3"))
+            :ok = a.d.disputes.save(tx, dispute("d3", claim: "c9", against: nil))
+          end)
+
+          involving = &(a.d.disputes.involving(a.d.scope, &1) |> ids() |> Enum.sort())
+          assert involving.(["c1", "c3"]) == ["d1", "d2"]
+          assert involving.([]) == []
+        end
+      end
+    end
+  end
+end
