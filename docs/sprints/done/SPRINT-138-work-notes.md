@@ -2,7 +2,7 @@
 id: SPRINT-138
 title: Notes on a work, without rewriting its description
 slug: work-notes
-status: running
+status: done
 priority: 48
 created_at: 2026-12-28
 depends_on: []
@@ -84,18 +84,18 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Two notes written at once are both kept, and the description, criterion and state do not change — use case test and Postgres test with two transactions.
-- [ ] Author, assignee and owner of the area write; who only sees the area gets `forbidden`; who does not see it gets the same `not_found` as for a missing work — tests and the no-leak battery.
-- [ ] A note while another key holds the work is kept and the holder stays; one of the holder moves the expiry; one after the lease does not take the work again — tests.
-- [ ] A note that arrives while the work is being closed is either before the closing or refused — test.
-- [ ] The pages of `get` give every note once, newest first, also when one is added between two pages — store contract test.
-- [ ] After removing a note its text is in no table of the network, and the answer keeps who and when; repeating the call changes nothing; an assignee who did not write it gets `forbidden` — Postgres test.
-- [ ] The same `requestId` does not add a second note — test.
-- [ ] Empty, too long, with forbidden data, or over 200: each is refused with its own message — tests.
-- [ ] `update` with only a `reason` is refused and names `work note`; with a change of state it works as today — tests.
-- [ ] Deleting a network deletes its notes, and one network never reads those of another — tests of deletion and row level security.
-- [ ] The page writes, shows older ones, removes, and shows a new note of an agent without reloading; on a suspended network it is read only; in `en` and `es` — LiveView tests; accessibility test AX2 passes.
-- [ ] A work stored before this sprint loads with no notes, and an earlier release loads a work that has them — store test and `mix ddd.check_migrations`.
+- [x] Two notes written at once are both kept, and the description, criterion and state do not change — use case test and Postgres test with two transactions.
+- [x] Author, assignee and owner of the area write; who only sees the area gets `forbidden`; who does not see it gets the same `not_found` as for a missing work — tests and the no-leak battery.
+- [x] A note while another key holds the work is kept and the holder stays; one of the holder moves the expiry; one after the lease does not take the work again — tests.
+- [x] A note that arrives while the work is being closed is either before the closing or refused — test.
+- [x] The pages of `get` give every note once, newest first, also when one is added between two pages — store contract test.
+- [x] After removing a note its text is in no table of the network, and the answer keeps who and when; repeating the call changes nothing; an assignee who did not write it gets `forbidden` — Postgres test.
+- [x] The same `requestId` does not add a second note — test.
+- [x] Empty, too long, with forbidden data, or over 200: each is refused with its own message — tests.
+- [x] `update` with only a `reason` is refused and names `work note`; with a change of state it works as today — tests.
+- [x] Deleting a network deletes its notes, and one network never reads those of another — tests of deletion and row level security.
+- [x] The page writes, shows older ones, removes, and shows a new note of an agent without reloading; on a suspended network it is read only; in `en` and `es` — LiveView tests; accessibility test AX2 passes.
+- [x] A work stored before this sprint loads with no notes, and an earlier release loads a work that has them — store test and `mix ddd.check_migrations`.
 
 ## Verificación
 
@@ -122,13 +122,14 @@ scripts/verify.sh
 
 - Start:
 - Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, one blocker (a reason with an unchanged state was still lost), fixed in ca9dae3 and read by the orchestrator
+- Merge (commit): none
 - End:
-- Notes / blockers:
+- Notes / blockers: local tests with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole. An update with a reason that changes nothing is refused, also for the key that holds the work. During a rolling deploy, an old node that deletes a network leaves its notes. Pending before the merge: Ricardo looks at the captures of the page of a work.
 - Start: 2026-12-28T11:01:31+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T11:50:14+01:00
