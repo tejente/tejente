@@ -356,4 +356,102 @@ defmodule TejenteWeb.ClaimLiveTest do
     assert has_element?(view, "#aliases")
     assert html =~ "aún no la ha procesado"
   end
+
+  defp decide!(network, actor, cmd) do
+    cmd = Map.put(cmd, :request_id, McpHelpers.unique("d"))
+
+    {:ok, %{results: [%{ok: true}]}} =
+      Tejente.Knowledge.Claims.Application.Decide.run(WebHelpers.deps(network), actor, cmd)
+  end
+
+  defp state_of(network, id),
+    do: WebHelpers.deps(network).claims.get(WebHelpers.deps(network).scope, id).state
+
+  test "WB24 who may undo sees the button, who decided and until when, in en and es", %{
+    conn: conn,
+    norm: norm
+  } do
+    owner = WebHelpers.owner_conn("estudio", "marta")
+    {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+    refute has_element?(view, "#undo-form")
+
+    view |> form("#archive-form", archive: %{reason: "Wrong one."}) |> render_submit()
+    assert has_element?(view, "#undo-form", "la archivó el")
+
+    # a member who owns nothing sees the claim and no button
+    {:ok, other, _} = live(conn, "/n/estudio/claims/#{norm}")
+    refute has_element?(other, "#undo-form")
+
+    for {locale, who, button, history} <- [
+          {"en", "marta archived it on", "Undo", "Archive undone"},
+          {"es", "marta la archivó el", "Deshacer", "Archivado deshecho"}
+        ] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+      assert has_element?(view, "#undo-form", who), render(view)
+      assert has_element?(view, "#undo-form button", button)
+      refute has_element?(view, "#history", history)
+    end
+
+    {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+
+    assert view |> form("#undo-form", undo: %{reason: " "}) |> render_submit() =~
+             "Escribe el motivo"
+
+    assert state_of("estudio", norm) == :archived
+
+    html = view |> form("#undo-form", undo: %{reason: "It was the other."}) |> render_submit()
+    assert html =~ "Decisión deshecha."
+    assert html =~ "Archivado deshecho: It was the other."
+    refute has_element?(view, "#undo-form")
+    assert state_of("estudio", norm) == :active
+
+    for {locale, line} <- [{"en", "Archive undone: It was the other."}] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+      assert has_element?(view, "#history", line)
+    end
+  end
+
+  test "WB24 a rejected proposal offers the undo on its page", %{conn: conn} do
+    areas = [
+      %{"id" => "projects", "owner" => "role:partner", "policy" => %{"level" => "reviewed"}}
+    ]
+
+    network = McpHelpers.create_network("retract", areas)
+    marta = AuthHelpers.create_user()
+    McpHelpers.add_member(network, marta, "marta", ["role:partner"])
+    %{claim_id: id} = WebHelpers.propose(network, "marta", "projects", @wool)
+    decide!(network, "marta", %{ids: [id], action: :reject, reason: "Not yet."})
+
+    owner = Phoenix.ConnTest.init_test_session(conn, %{"user_token" => marta.token})
+    {:ok, view, _} = live(owner, "/n/#{network}/claims/#{id}")
+    assert has_element?(view, "#undo-form", "marta la rechazó el")
+
+    html = view |> form("#undo-form", undo: %{reason: "It was right."}) |> render_submit()
+    assert html =~ "Rechazo deshecho: It was right."
+    assert state_of(network, id) == :proposed
+  end
+
+  test "WB24 a suspended network offers no undo, and a refusal is said in words", %{norm: norm} do
+    owner = WebHelpers.owner_conn("estudio", "marta")
+    decide!("estudio", "marta", %{ids: [norm], action: :archive, reason: "Old."})
+    {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+
+    # somebody else undid it while the page was open
+    decide!("estudio", "marta", %{ids: [norm], action: :undo, reason: "Back."})
+    html = render_submit(view, "undo", %{"undo" => %{"reason" => "Back."}})
+    assert html =~ "No hay nada que deshacer: la ficha ha cambiado entretanto."
+
+    decide!("estudio", "marta", %{ids: [norm], action: :archive, reason: "Old."})
+
+    {:ok, _} =
+      Tejente.Networks.Networks.Application.SuspendNetwork.run(%{
+        actor: Tejente.Shared.Actor.system(),
+        id: "estudio"
+      })
+
+    {:ok, view, _} = live(owner, "/n/estudio/claims/#{norm}")
+    refute has_element?(view, "#undo-form")
+  end
 end

@@ -34,10 +34,10 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
   What `actor_id` could undo of the claim `id` right now, for the button of its page: `nil` when there is
   nothing, the time ran out or the actor may not. `by` and `at` are of the decision, `until` when it ends.
   """
-  @spec available(Deps.t(), String.t(), String.t()) ::
+  @spec available(Deps.t(), String.t(), map(), map()) ::
           {:ok, nil | %{kind: atom(), by: String.t(), at: DateTime.t(), until: DateTime.t()}}
           | {:error, DomainError.t()}
-  def available(%Deps{} = d, actor_id, id) do
+  def available(%Deps{} = d, actor_id, %{id: id}, _opts \\ %{}) do
     Context.run(fn ->
       actor = Context.resolve!(d, actor_id)
       claim = d.claims.get(d.scope, id)

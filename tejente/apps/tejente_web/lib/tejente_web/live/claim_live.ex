@@ -3,16 +3,17 @@ defmodule TejenteWeb.ClaimLive do
   The page of one claim (WB8, VF1, mock-ups Ficha and FichaMovil): the claim with its strip, the
   change waiting for the owner, what it relies on and what depends on it, its history (with the
   reader's own questions, never those of others), and the actions each member may take: follow,
-  dispute, propose a change; the owner of the area also renews or archives. The use cases decide; the
-  buttons only appear where `Me.decides` says they will work. A claim taken from a document shows its
+  dispute, propose a change; the owner of the area also renews or archives, and who may take back a recent archive or
+  rejection undoes it (ADR-135). The use cases decide; the buttons only appear where `Me.decides` says they will work. A claim taken from a document shows its
   citations to who may read it (EV16, EV17).
   """
   use TejenteWeb, :live_view
 
-  alias Tejente.Knowledge.Claims.Application.Decide
+  alias Tejente.Knowledge.Claims.Application.{Decide, Undo}
   alias Tejente.Knowledge.Disputes.Application.Dispute
   alias Tejente.Knowledge.History.Application.{History, Trace}
   alias Tejente.Knowledge.Search.Application.{ClaimUsage, GetClaim}
+  alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Subscriptions.Application.{ListSubscriptions, Subscribe}
   alias TejenteWeb.{Cajetin, Citations, ClaimHistory, ClaimReason, Directory, Format, Net}
 
@@ -60,10 +61,19 @@ defmodule TejenteWeb.ClaimLive do
          relies_on: side(trace.nodes, :up),
          dependents: side(trace.nodes, :down),
          followed: followed(socket, id),
-         owns: claim.area in socket.assigns.me.decides
+         owns: claim.area in socket.assigns.me.decides,
+         undo: undo(socket, id)
        )}
     else
       _ -> :error
+    end
+  end
+
+  # what the member could take back right now, or nil
+  defp undo(socket, id) do
+    case Net.run(socket, :claim_decide, &Undo.available/3, %{id: id}) do
+      {:ok, undo} -> undo
+      _ -> nil
     end
   end
 
@@ -194,23 +204,35 @@ defmodule TejenteWeb.ClaimLive do
       else: decide(socket, %{action: :archive, reason: reason}, gettext("Claim archived."))
   end
 
+  def handle_event("undo", %{"undo" => %{"reason" => reason}}, socket) do
+    reason = String.trim(reason)
+
+    if reason == "",
+      do: {:noreply, assign(socket, error: gettext("Write the reason."), info: nil)},
+      else: decide(socket, %{action: :undo, reason: reason}, gettext("Decision undone."))
+  end
+
   defp decide(socket, cmd, done) do
     cmd = Map.put(cmd, :ids, [socket.assigns.claim.id])
 
-    with {:ok, %{results: [result]}} <- Net.write(socket, :claim_decide, &Decide.run/3, cmd),
-         true <- result.ok do
-      {:noreply, socket |> reload() |> assign(info: done, error: nil)}
-    else
+    case Net.write(socket, :claim_decide, &Decide.run/3, cmd) do
+      {:ok, %{results: [%{ok: true}]}} ->
+        {:noreply, socket |> reload() |> assign(info: done, error: nil)}
+
+      # it may have changed under the page: show it as it is now
       {:ok, %{results: [%{error: error}]}} ->
-        {:noreply, assign(socket, error: Net.message(error), info: nil)}
+        {:noreply, socket |> reload() |> assign(error: refusal(cmd, error), info: nil)}
 
       {:error, error} ->
         {:noreply, assign(socket, error: Net.message(error), info: nil)}
-
-      _ ->
-        {:noreply, assign(socket, error: Net.message(nil), info: nil)}
     end
   end
+
+  # why an undo was refused is said in the words of its code
+  defp refusal(%{action: :undo}, %{code: code, message: message}),
+    do: Net.message(DomainError.new(code, message))
+
+  defp refusal(_cmd, error), do: Net.message(error)
 
   @impl true
   def render(assigns) do
@@ -287,6 +309,19 @@ defmodule TejenteWeb.ClaimLive do
             )}
           </span>
         </div>
+      </.form>
+
+      <.form
+        :if={@undo && !@read_only}
+        for={%{}}
+        as={:undo}
+        id="undo-form"
+        phx-submit="undo"
+        class="cj-card cj-pad cj-stack"
+      >
+        <p>{undo_text(@undo, @names)}</p>
+        <Cajetin.field id="undo_reason" name="undo[reason]" label={gettext("Why you undo it")} />
+        <div><Cajetin.button type="submit">{gettext("Undo")}</Cajetin.button></div>
       </.form>
 
       <Citations.section citations={@citations} />
@@ -474,6 +509,22 @@ defmodule TejenteWeb.ClaimLive do
     </section>
     """
   end
+
+  defp undo_text(%{kind: :archive} = undo, names),
+    do:
+      gettext("%{name} archived it on %{date}. It can be undone until %{until}.",
+        name: Map.get(names, undo.by, undo.by),
+        date: Format.date(undo.at),
+        until: Format.datetime(undo.until)
+      )
+
+  defp undo_text(%{kind: :rejection} = undo, names),
+    do:
+      gettext("%{name} rejected it on %{date}. It can be undone until %{until}.",
+        name: Map.get(names, undo.by, undo.by),
+        date: Format.date(undo.at),
+        until: Format.datetime(undo.until)
+      )
 
   defp pending_text(%{kind: :move, text: text}),
     do: gettext("There is a proposed move: “%{text}”", text: text)

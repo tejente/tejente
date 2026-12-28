@@ -965,18 +965,18 @@ defmodule Tejente.Knowledge.UndoTest do
     test "WB24 tells who may undo, who decided and until when, and nothing otherwise" do
       w = setup()
       id = roof(w)
-      assert {:ok, nil} = Undo.available(w.d, "ana", id)
+      assert {:ok, nil} = Undo.available(w.d, "ana", %{id: id})
       at = Clock.now(w.d.scope)
       archive!(w, id)
 
       assert {:ok, %{kind: :archive, by: "ana", at: ^at, until: until}} =
-               Undo.available(w.d, "ana", id)
+               Undo.available(w.d, "ana", %{id: id})
 
       assert DateTime.diff(until, at) == @week
-      assert {:ok, nil} = Undo.available(w.d, "pedro", id)
-      assert {:ok, nil} = Undo.available(w.d, "ana", "claim_999999")
+      assert {:ok, nil} = Undo.available(w.d, "pedro", %{id: id})
+      assert {:ok, nil} = Undo.available(w.d, "ana", %{id: "claim_999999"})
       later(w, @week + 1)
-      assert {:ok, nil} = Undo.available(w.d, "ana", id)
+      assert {:ok, nil} = Undo.available(w.d, "ana", %{id: id})
     end
   end
 

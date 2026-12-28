@@ -31,7 +31,7 @@ defmodule TejenteWeb.Mcp.Hints do
         "claimIds is not a field of decide: ids is a list of claim ids, e.g. [\"claim_…\"]",
       "id" => "id is not a field of decide: ids is a list of claim ids, e.g. [\"claim_…\"]",
       "state" =>
-        "state is not a field of decide: action is what to do: approve, reject, renew, archive, merge or close_gap"
+        "state is not a field of decide: action is what to do: approve, reject, renew, archive, merge, close_gap or undo"
     },
     update_gap: %{
       "claimId" =>
@@ -227,7 +227,7 @@ defmodule TejenteWeb.Mcp.Hints do
     neighbours: %{"id" => "the claim in the centre, \"claim_…\" (search or list_claims give it)"},
     decide: %{
       "ids" => "send ids: [\"claim_…\"], a list; for one claim, a list of one",
-      "action" => "say what to do: approve, reject, renew, archive, merge or close_gap"
+      "action" => "say what to do: approve, reject, renew, archive, merge, close_gap or undo"
     },
     move_claim: %{
       "id" => "id is the claim to move, \"claim_…\"",

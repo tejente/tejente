@@ -516,3 +516,18 @@ msgstr "Se ha alcanzado el límite mensual de IA de la instancia, así que la IA
 #, elixir-autogen, elixir-format
 msgid "Nothing changed, so the reason was not kept: somebody may have done it already. Leave it as a note."
 msgstr "No ha cambiado nada, así que el motivo no se ha guardado: puede que otra persona ya lo hubiera hecho. Déjalo como nota."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "More than 7 days have passed: it can no longer be undone."
+msgstr "Han pasado más de 7 días: ya no se puede deshacer."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "There is nothing to undo: the claim has changed meanwhile."
+msgstr "No hay nada que deshacer: la ficha ha cambiado entretanto."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "This decision cannot be undone."
+msgstr "Esta decisión no se puede deshacer."

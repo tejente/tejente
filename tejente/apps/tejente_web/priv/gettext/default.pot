@@ -12881,3 +12881,48 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "There may be other claims affected that you cannot see."
 msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} archived it on %{date}. It can be undone until %{until}."
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} rejected it on %{date}. It can be undone until %{until}."
+msgstr ""
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Archive undone"
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Decision undone."
+msgstr ""
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Rejection undone"
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Undo"
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Why you undo it"
+msgstr ""
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "undid the archive of"
+msgstr ""
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "undid the rejection of"
+msgstr ""

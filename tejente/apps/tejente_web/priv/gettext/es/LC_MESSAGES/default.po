@@ -12881,3 +12881,48 @@ msgstr "Busca por título, archivo, descripción o etiqueta"
 #, elixir-autogen, elixir-format
 msgid "There may be other claims affected that you cannot see."
 msgstr "Puede haber otras fichas afectadas que no puedes ver."
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} archived it on %{date}. It can be undone until %{until}."
+msgstr "%{name} la archivó el %{date}. Se puede deshacer hasta el %{until}."
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} rejected it on %{date}. It can be undone until %{until}."
+msgstr "%{name} la rechazó el %{date}. Se puede deshacer hasta el %{until}."
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Archive undone"
+msgstr "Archivado deshecho"
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Decision undone."
+msgstr "Decisión deshecha."
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Rejection undone"
+msgstr "Rechazo deshecho"
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Undo"
+msgstr "Deshacer"
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Why you undo it"
+msgstr "Por qué lo deshaces"
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "undid the archive of"
+msgstr "deshizo el archivado de"
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "undid the rejection of"
+msgstr "deshizo el rechazo de"
