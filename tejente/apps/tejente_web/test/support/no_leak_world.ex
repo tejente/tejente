@@ -65,6 +65,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   * `links`: `[{from, to}]` zones whose claims are linked (`from` depends on `to`), when both exist.
   * `delegations`: `[%{"to" => actor, "actions" => [action]}]` of `publica`: who may decide there without
     reading the rest.
+  * `waits`: a list of zones (SPRINT-144): a work of `publica` for `asker`, `pub_wait`, is made to wait for the
+    work of each of them.
   """
   def build(port, opts) do
     areas = Keyword.fetch!(opts, :areas)
@@ -92,6 +94,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       end)
 
     w = hang_on_public_case(w, Map.keys(content))
+    w = make_wait(w, Keyword.get(opts, :waits))
 
     for zone <- Keyword.get(opts, :asked, []), _ <- 1..2 do
       ok(as(w, "boss", "search", %{"question" => question(zone)}))
@@ -121,6 +124,35 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     end
 
     w
+  end
+
+  # a work `asker` reads and has to do, waiting for works of areas it may not see
+  defp make_wait(w, nil), do: w
+
+  defp make_wait(w, zones) do
+    %{"workId" => id} =
+      ok(
+        as(w, "boss", "work", %{
+          "action" => "create",
+          "requestId" => rid(),
+          "area" => "publica",
+          "title" => "Publish the #{word(:pub)} page",
+          "assignees" => ["asker"]
+        })
+      )
+
+    if zones != [] do
+      ok(
+        as(w, "boss", "work", %{
+          "action" => "update",
+          "requestId" => rid(),
+          "id" => id,
+          "addDependsOn" => Enum.map(zones, &w.ids["#{&1}_work"])
+        })
+      )
+    end
+
+    put(w, :pub, "wait", id)
   end
 
   # what `calls/1` names of a zone and may hang from a case (ADR-132)
@@ -581,6 +613,13 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"history publica", "history", %{"area" => "publica"}},
       {"custody list", "custody", %{"action" => "list"}},
       {"work search", "work", %{"action" => "search"}},
+      {"work search waiting", "work", %{"action" => "search", "waiting" => true}},
+      {"work search not waiting", "work", %{"action" => "search", "waiting" => false}},
+      {"work get waiting", "work", %{"action" => "get", "id" => r["pub_wait"]}},
+      {"work get public", "work", %{"action" => "get", "id" => r["pub_work"]}},
+      {"pending", "pending", %{}},
+      {"events work publica", "events/poll",
+       %{"name" => "knowledge.work", "arguments" => %{"area" => "publica"}, "cursor" => "0"}},
       {"entity search", "entity", %{"action" => "search"}},
       {"entity search text", "entity", %{"action" => "search", "text" => "Ledger"}},
       {"entity types", "entity", %{"action" => "types", "op" => "list"}},
@@ -764,7 +803,23 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     per_zone = for zone <- [:fin, :nom, :com, :dir, :res], call <- zone_writes(r, zone), do: call
 
-    general ++ per_zone
+    general ++ per_zone ++ waiting_writes(r)
+  end
+
+  # about the work of `publica` that waits: starting it, and taking off what `asker` does not see
+  defp waiting_writes(r) do
+    update = &Map.merge(%{"requestId" => rid(), "action" => "update", "id" => r["pub_wait"]}, &1)
+
+    [
+      {"work take waiting", "work", update.(%{"state" => "in_progress"})},
+      {"work waiting add missing", "work", update.(%{"addDependsOn" => ["work_nowhere"]})},
+      {"work waiting remove hidden", "work",
+       update.(%{"removeDependsOn" => [r["fin_work"], r["nom_work"]]})},
+      {"work waiting add hidden", "work", update.(%{"addDependsOn" => [r["fin_work"]]})},
+      {"work waiting get after", "work", %{"action" => "get", "id" => r["pub_wait"]}},
+      {"work waiting start anyway", "work",
+       update.(%{"state" => "in_progress", "startAnyway" => true})}
+    ]
   end
 
   # case-attach and case-detach of each kind of thing of the zone, on the public case and on its own (NL: hidden
@@ -942,6 +997,24 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          w.(%{"action" => "update", "id" => id.("work"), "state" => "in_progress"})},
         {"work update #{area}", "work",
          w.(%{"action" => "update", "id" => id.("work"), "title" => "Renamed"})},
+        {"work create dependsOn #{area}", "work",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "title" => "A task",
+           "dependsOn" => [id.("work")]
+         })},
+        {"work add dependsOn #{area}", "work",
+         w.(%{"action" => "update", "id" => r["pub_work"], "addDependsOn" => [id.("work")]})},
+        {"work remove dependsOn #{area}", "work",
+         w.(%{"action" => "update", "id" => r["pub_work"], "removeDependsOn" => [id.("work")]})},
+        {"work take anyway #{area}", "work",
+         w.(%{
+           "action" => "update",
+           "id" => id.("work"),
+           "state" => "in_progress",
+           "startAnyway" => true
+         })},
         {"work note #{area}", "work",
          w.(%{"action" => "note", "id" => id.("work"), "note" => "Seen."})},
         {"work note-remove #{area}", "work",
@@ -1205,6 +1278,20 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   # The cursor holds the random id of the last document shown: only whether there is one is compared.
   defp comparable(%{error?: false, body: body} = answer, "custody list page"),
     do: %{answer | body: Map.replace(body, "nextCursor", "<cursor>")}
+
+  # The inbox cursor holds a random id too, and the picture of `pending` changes with the ids it is drawn from:
+  # what it shows is compared as the answer of `pending`.
+  defp comparable(
+         %{error?: false, body: %{"nextCursor" => _} = body} = answer,
+         "handoff inbox page"
+       ),
+       do: %{answer | body: %{body | "nextCursor" => "<cursor>"}}
+
+  defp comparable(
+         %{error?: false, body: %{"imageSha256" => hashes} = body} = answer,
+         "pending diagram"
+       ),
+       do: %{answer | body: %{body | "imageSha256" => length(hashes)}}
 
   defp comparable(answer, _label), do: answer
 

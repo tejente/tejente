@@ -203,6 +203,68 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert causes.(with_hidden) == [[], []]
   end
 
+  test "NL1 WK38 what a work waits for unseen tells only waitingOnHidden, however much it is", %{
+    port: port
+  } do
+    opts = [areas: @all, visibility: @hidden, content: %{pub: :full, fin: :full, nom: :full}]
+
+    # one hidden work, or two of two areas
+    one = World.build(port, [waits: [:fin]] ++ opts)
+    two = World.build(port, [waits: [:fin, :nom]] ++ opts)
+    none = World.build(port, [waits: []] ++ opts)
+
+    reject = fn w, zone ->
+      World.ok(
+        World.as(w, "boss", "work", %{
+          "action" => "close",
+          "requestId" => unique("n"),
+          "id" => w.ids["#{zone}_work"],
+          "outcome" => "rejected",
+          "reason" => "Not this year."
+        })
+      )
+    end
+
+    get = fn w, who ->
+      World.ok(World.as(w, who, "work", %{"action" => "get", "id" => w.ids["pub_wait"]}))
+    end
+
+    # who sees the areas reads them; `asker` only that there is something
+    assert [_] = get.(one, "boss")["dependsOn"]
+    assert [_, _] = get.(two, "boss")["dependsOn"]
+    assert %{"waiting" => true, "waitingOnHidden" => true, "dependsOn" => []} = get.(two, "asker")
+
+    # the one exception to ADR-071: these two fields, and nothing else
+    assert %{"waiting" => false} = plain = get.(none, "asker")
+    refute Map.has_key?(plain, "waitingOnHidden")
+
+    comparable = fn w, body ->
+      body
+      |> Map.drop(["waiting", "waitingOnHidden"])
+      |> World.normalize(w, %{w.ids["pub_wait"] => "<wait>"})
+      |> Map.update!("history", &length/1)
+    end
+
+    assert comparable.(one, get.(one, "asker")) == comparable.(none, plain)
+    # the reads about it, before anything starts it
+    looks = &(&1 in ["work get waiting", "work search", "work search waiting", "pending"])
+    same!(World.run(one, looks), World.run(two, looks))
+
+    # both are rejected in one, the only one in the other: told once, with the same words
+    for w <- [one, two], do: reject.(w, :fin)
+    reject.(two, :nom)
+
+    inbox = fn w ->
+      World.as(w, "asker", "handoff", %{"action" => "inbox"})
+      |> World.normalize(w, %{w.ids["pub_wait"] => "<wait>"})
+    end
+
+    assert inspect(inbox.(one)) =~ "algo que no puedes ver"
+    refute inspect(inbox.(one)) =~ World.word(:fin)
+    assert inbox.(one) == inbox.(two)
+    same!(World.run(one), World.run(two))
+  end
+
   test "NL1 with and without a claim in an invisible area the answers are identical", %{
     port: port
   } do
