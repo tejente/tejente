@@ -231,14 +231,18 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
     end
   end
 
+  # oldest first; nothing before them all for one that was out of sight within the margin
+  defp earlier(%{start: start, gone?: gone?} = change, left) do
+    states = Enum.sort_by(change.margin ++ left, & &1.at_save, DateTime)
+    if gone?, do: [nil, start | states], else: [start | states]
+  end
+
   # Against how it was at `since`, the states of the margin and those the key left. `hidden?` marks one
   # told only because it was not there for the reader: of what it was, nothing is said.
-  defp compare(%{start: start, hidden?: hidden?, gone?: gone?} = change, left) do
-    states = Enum.sort_by(change.margin ++ left, & &1.at_save, DateTime)
-    earlier = if gone?, do: [nil, start | states], else: [start | states]
-    hidden? = hidden? or gone?
+  defp compare(%{start: start} = change, left) do
+    hidden? = change.hidden? or change.gone?
 
-    case Changes.against(earlier, change.now) do
+    case Changes.against(earlier(change, left), change.now) do
       # out of sight at the date and archived now: the reader may hold it from before it left (CH18)
       :same when hidden? and change.now.state == :archived ->
         %{change | from: %{}, kinds: [:archived]}

@@ -2,6 +2,7 @@ defmodule Tejente.Knowledge.Test.Contracts.CatchUpContract do
   @moduledoc "What `catch_up` reads of the stores (SPRINT-146), the same on both adapters."
 
   defmacro __using__(_opts) do
+    # credo:disable-for-next-line Credo.Check.Refactor.LongQuoteBlocks
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.Helpers
 
