@@ -1,4 +1,4 @@
-defmodule Tejente.Knowledge.Test.Contracts.ImpactReadsContract do
+defmodule Tejente.Knowledge.Test.Contracts.AreaCountsContract do
   @moduledoc false
 
   defmacro __using__(_opts) do

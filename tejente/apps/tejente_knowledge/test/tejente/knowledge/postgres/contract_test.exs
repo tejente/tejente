@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Postgres.ContractTest do
   use Tejente.Knowledge.Test.Contracts.LexicalIndexContract
   use Tejente.Knowledge.Test.Contracts.ScenariosContract
   use Tejente.Knowledge.Test.Contracts.WebReadsContract
-  use Tejente.Knowledge.Test.Contracts.ImpactReadsContract
+  use Tejente.Knowledge.Test.Contracts.AreaCountsContract
   use Tejente.Knowledge.Test.Contracts.PathReadsContract
   use Tejente.Knowledge.Test.Contracts.AreaReadsContract
   use Tejente.Knowledge.Test.Contracts.WorkCountContract
