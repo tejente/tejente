@@ -141,9 +141,10 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert length(hung.("boss")) == 12
   end
 
-  test "DE19 NL1 who decides without seeing gets the same answer with and without what is hidden", %{
-    port: port
-  } do
+  test "DE19 NL1 who decides without seeing gets the same answer with and without what is hidden",
+       %{
+         port: port
+       } do
     delegations = [%{"to" => "asker", "actions" => ["approve", "renew", "archive"]}]
 
     world = fn content ->

@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.Shared.Application.Simulation do
 
   @key {__MODULE__, :uow}
 
-  defmodule Undo do
+  defmodule UndoError do
     @moduledoc "Raised inside the transaction of a simulation to roll it back; it carries what the work returned."
     defexception [:result, message: "A simulation is undone"]
   end
@@ -26,7 +26,7 @@ defmodule Tejente.Knowledge.Shared.Application.Simulation do
     try do
       fun.(%{d | uow: __MODULE__})
     rescue
-      undone in Undo -> undone.result
+      undone in UndoError -> undone.result
     after
       if previous, do: Process.put(@key, previous), else: Process.delete(@key)
     end
@@ -37,5 +37,5 @@ defmodule Tejente.Knowledge.Shared.Application.Simulation do
 
   @impl true
   def in_areas(scope, areas, work),
-    do: Process.get(@key).in_areas(scope, areas, fn tx -> raise Undo, result: work.(tx) end)
+    do: Process.get(@key).in_areas(scope, areas, fn tx -> raise UndoError, result: work.(tx) end)
 end
