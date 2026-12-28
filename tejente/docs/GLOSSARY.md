@@ -72,5 +72,5 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 - `ingest` modes: `once` · `continuous` · `pre_extracted`
 - `dispute` types: `contradiction` · `doubtful` · `duplicate`
 - `workflow` actions: `list` · `get` · `create` · `update` · `archive`
-- `decide` actions: `approve` · `reject` · `renew` · `archive` · `merge` · `close_gap`
+- `decide` actions: `approve` · `reject` · `renew` · `archive` · `merge` · `close_gap` · `undo` (the archive or rejection of the last 7 days, ADR-135)
 - `close_gap` reasons: `not_applicable` · `live_data` · `not_covered` · `duplicate`

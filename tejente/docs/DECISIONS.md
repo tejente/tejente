@@ -4671,3 +4671,30 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   Something may change between simulating and deciding. The answer of a `requestId` stored before this change
   is returned as it was, hidden ids included: over MCP it goes only to the actor who got it then.
 
+## ADR-135: An archive or a rejection can be undone for seven days
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-141)
+- **Context:** An archive or a rejection taken by mistake had no way back: proposing the text again made another
+  claim, with another id, without its links nor its history, and left the dependents suspect.
+- **Decision:**
+  - `decide` with `undo` takes back the last decision of a claim, checked again under the locks, when it is an
+    archive or a rejection at most 7 days old (from its event; not configurable). It takes the permission of that
+    same decision now.
+  - The state is not restored blindly: it is worked out from the causes, adding what happened to the claims it
+    stands on while it was archived, found in their events. Its dependents lose only the cause of that archive.
+  - It is recorded with new events; nothing is removed from the history. The previous state is carried by the
+    decision since this ADR, so what was decided before cannot be undone.
+  - A rejected proposal returns with the gaps that are still free; the example the rejection left in the guide of
+    the area is removed by the id it now carries.
+  - Who was told of the decision and still sees the claim gets a rectification. Followers get no generic notice,
+    and a rejection undone is not in the change feed: rejected proposals never were.
+  - An undo is not undone: the decision is taken again.
+- **Alternatives:** a soft state before the archive takes effect: every reader would have to know it. Compensating
+  by hand (propose again, relink): loses id and history. Restoring the stored copy of before: would overwrite what
+  changed meanwhile.
+- **Consequences:** Undoing an archive costs one embedding, asked before the locks. A link added after an old
+  change of a claim further up may bring a cause that was not strictly needed (the safe side). Merges, approvals,
+  renewals, disputes, closed gaps, skills, pointers, workflows and access requests are not undone. An earlier
+  release skips the new events and ignores the new field.
+

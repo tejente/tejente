@@ -18,7 +18,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Knowledge context (group) |  |  |  |
 | Claim lifecycle | CL1–6 | 005 | accounts, knowledge, web |
 | propose | PR1–12 | 005, 025, 052 | knowledge |
-| decide | DE1–20 | 005, 006, 017, 134 | knowledge, web |
+| decide | DE1–33 | 005, 006, 017, 134, 135 | knowledge, web |
 | merge | ME1–2 | 018 | knowledge |
 | dispute | DI1–8 | 006 | knowledge |
 | link | LI1–4 | 008, 017 | knowledge |
@@ -47,7 +47,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
 | Inbox administration through MCP | IB1–3 | 037 | web |
 | Network audit and administration tools | LC1–3, LS1, DU1 | 042 | knowledge, web |
-| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16, WB20–23 | 117 | knowledge, networks, web |
+| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16, WB20–24 | 117, 135 | knowledge, networks, web |
 | Area and member administration | AR1–7, MB1–4, ML1–10, IV1–4, WB17–19, AD1–2 | 035, 036, 115, 116, 118 | knowledge, knowledge_contracts, networks, web |
 | Network administration through MCP | MAN1–13 | 031, 035, 042, 076 | web |
 | Custody | CU1–37 | 043, 091, 092, 094, 105, 111 | knowledge, web |

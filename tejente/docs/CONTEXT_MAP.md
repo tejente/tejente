@@ -388,3 +388,11 @@ Menu of the instance (WB21–WB23, ADR-117): `networks` gains `SummarizeNetworks
 Legal texts of the instance (LT1–LT10, ADR-122): `accounts` gains the module `LegalTexts`, with the value `Publication` (only added, numbered), the port `PublicationRepository` (in-memory and Ecto adapters under one contract) and the use cases `CurrentPublication` (anybody), `ListPublications`, `ReadPublication` and `PublishLegalTexts` (`accounts.legal_texts.manage`, a person only). Table `accounts.legal_publications`; migration (expand). The default texts are files of the web (`priv/legal/`), which shows them and the publications (`TejenteWeb.Legal`); `RegistrationConditions` answers `:legal` from there. `TEJENTE_LEGAL_DIR` is gone. No event or MCP change.
 
 Their acceptance (LT11–LT18, ADR-122): `LegalTexts` gains the value `Acceptance`, the ports `AcceptanceRepository` (in-memory and Ecto adapters under one contract; table `accounts.legal_acceptances`, migration expand, deleted with the user) and `PlatformRoles` (answered by `Users`), and the use cases `AcceptLegalTexts`, `PendingAcceptance`, `LastAcceptance` and `CountAcceptances`. `Users` gains the port `LegalAcceptances`, implemented by `LegalTexts`, so that `RegisterUser` writes the account and its acceptance in one transaction. The web carries what each form showed (`TejenteWeb.LegalAcceptance`), shows the notice in the layouts and takes `POST /legal/accept`. No event or MCP change.
+
+SPRINT-141, undo an archive or a rejection (DE21–DE33, WB24, ADR-135): no new context, aggregate or migration.
+`decide` takes `undo` (`Claims.Application.Undo`; `Claim.unarchive`, `Claim.unreject`). New events
+`ClaimArchiveUndone` (reason, undoes, state) and `ClaimRejectionUndone` (reason, undoes), stream `claim:<id>`;
+`ClaimArchived` and `ClaimRejected` carry `previous`. Both new events are read by the history, the activity and
+the pending trays that follow a decision; only `ClaimArchiveUndone` is in the MCP change feed, and neither sends
+generic notices to followers (they get a rectification). Port additions: `AreaGuideStore.remove_examples/3`,
+`OutboxStore.of_events/2`.
