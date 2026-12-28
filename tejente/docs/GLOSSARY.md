@@ -62,7 +62,7 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 
 | Verb | Tools |
 |---|---|
-| Discover and read | `list_areas` · `explore` · `search` · `trace` · `history` · `catch_up` |
+| Discover and read | `list_areas` · `explore` · `search` · `trace` · `history` · `catch_up` · `who_knows` |
 | Propose | `propose` · `ingest` · `link` |
 | Signal | `dispute` · `report_gap` |
 | Observe and decide | `subscribe` · `decide` |

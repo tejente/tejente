@@ -4888,3 +4888,30 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - The work grows with the claims saved since the date, at most 90 days; the queries do not.
   - One migration, an index built concurrently (expand). Rolling it back drops it.
   - Core 5 of the network skill, not important: agents get it as any new version of the skill.
+
+## ADR-139: `who_knows` says who wrote, and what was asked about a gap stays in its events
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-147)
+- **Context:** An agent with no answer could leave a gap, but not say whom its person could ask, and the owner of
+  a gap saw the question without why it was asked nor who might know.
+- **Decision:**
+  - **Who wrote, not who knows most.** No profile, score or ranking: the responsibles of the entities named,
+    then who proposed the claims close to the question or a version of them, the latest first, then the owner
+    role. An import is nobody's writing, a move makes no author and approving is not knowing.
+  - **Only what both read.** A claim counts for a person when the caller reads it and the person reads it today,
+    so who is left out tells the caller nothing about what they cannot read. An area id is not looked up: an
+    unknown one answers as a hidden one.
+  - **It sends and writes nothing.** It prepares the arguments of `handoff` and `report_gap`, only those the key
+    could send, and registers no predicted gap: asking whom to ask is not asking the network.
+  - **`context` and `mayKnow` are read from the events** of the gap, not stored in it: no migration, the gap an
+    earlier release loads does not change, and what was written before is read too. Only who decides the gap
+    reads them, without who asked. A context with data its area does not keep is hidden on reading, not refused
+    on writing, so `report_gap` never fails for it.
+  - **`mayKnow` takes members only.** Whether one reads the area is not checked: the refusal would tell it.
+- **Consequences:**
+  - A person named who leaves before the gap is reported makes `report_gap` refuse, saying to leave the id out.
+  - Only the 50 closest claims are counted, and the answer says when there were more.
+  - A question for a gap is recognised by its form (one question mark, three words): a topic written as a
+    question passes.
+

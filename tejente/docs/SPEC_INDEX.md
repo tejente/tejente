@@ -23,7 +23,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | dispute | DI1–8 | 006 | knowledge |
 | link | LI1–4 | 008, 017 | knowledge |
 | search and retrieve | SE1–9 | 007, 022, 039, 040, 041 | knowledge, web |
-| report_gap and gaps | GA1–9 | 008, 029, 038, 039 | knowledge |
+| report_gap and gaps | GA1–12 | 008, 029, 038, 039, 139 | knowledge, web |
 | Transactions and notices | TX1–4 | 004, 009 | knowledge |
 | Background processes | BG1–5 | 010, 026 | knowledge |
 | trace and history | TH1–6 | 011, 071 | knowledge |
@@ -112,3 +112,4 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Contract suite coverage | CT1–6 | 095 | knowledge |
 | One-time secrets | OS1–33 | 103, 104 | knowledge, web |
 | What changed since a date: catch_up | CH1–19 | 138 | knowledge, web |
+| Whom to ask: who_knows | WN1–15 | 139 | knowledge, web |
