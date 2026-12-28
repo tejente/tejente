@@ -663,6 +663,32 @@ defmodule TejenteWeb.WorkLiveTest do
       refute has_element?(view, ~s([data-note="#{of_ana}"] button))
     end
 
+    test "WK28 blocking what somebody else just blocked says why the reason was not kept", %{
+      owner: owner
+    } do
+      id = work("marta", %{assignees: ["ana"]})
+      d = WebHelpers.deps("estudio")
+      {:ok, _} = Update.run(d, "ana", %{request_id: "start-" <> id, id: id, state: :in_progress})
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      view |> element(~s(#work-actions button[phx-value-d="block"])) |> render_click()
+
+      {:ok, _} =
+        Update.run(d, "ana", %{
+          request_id: "block-" <> id,
+          id: id,
+          state: :blocked,
+          reason: "Antes."
+        })
+
+      view
+      |> form(~s(form[phx-submit="block"]), block: %{reason: "Yo también."})
+      |> render_submit()
+
+      assert has_element?(view, "#work-dialog", "el motivo no se ha guardado")
+      assert has_element?(view, "#work-dialog", "nota")
+    end
+
     test "WK29 a closed work takes no note and its notes can still be removed", %{owner: owner} do
       id = work("marta")
       note = add_note("marta", id, "Antes de cerrar")

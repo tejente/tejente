@@ -10,8 +10,8 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   The author, an assignee and the owner of the area change a work and its state; only the author and the
   owner assign or unassign. Blocking needs a reason. Returns `{:ok, %{work_id, changed, added, removed}}`:
   `added` is who was assigned now, `reassigned` (when any) whose agent changed, and `handoffs` whether each got
-  their handoff (`Notify`). A `reason` with nothing to change is refused (WK28): only a change of state keeps
-  it, and what is said about a work goes in `work note`.
+  their handoff (`Notify`). A `reason` with a call that changes nothing (no move, no field, assignee or link that
+  differs, no new holder) is refused and writes nothing (WK28): it would be lost, and belongs in `work note`.
 
   The calling key comes in `opts` (`key`, `key_id`, `available`): an agent key that asks for `state` while another
   holds the work is refused, also when the same call releases that claim; asking for `in_progress` takes it; any
@@ -27,8 +27,6 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   alias Tejente.Knowledge.Work.Domain.Work
 
   @states [:open, :in_progress, :blocked]
-  @changes ~w(title description acceptance priority due_at lease_minutes assign unassign agent add_links
-              remove_links state)a
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
@@ -80,7 +78,6 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     :ok = Context.writable_area!(d, area)
     :ok = may_change!(d, actor, seen, cmd, Support.key(opts), Support.available(opts))
 
-    :ok = something_to_change!(cmd)
     :ok = may_assign!(d, actor, seen, cmd)
     changes = changes!(d, actor, area, cmd)
     assign = Support.assignees!(d, cmd[:assign])
@@ -90,7 +87,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     add = Support.links!(d, actor, cmd[:add_links])
     ctx = Context.new(d, actor)
 
-    d.uow.in_area(d.scope, area.id, fn tx ->
+    apply_change = fn tx ->
       work = Support.visible!(d, actor, seen.id, tx)
       now = Context.now(d)
       reason = Support.reason!(cmd[:reason], false)
@@ -111,6 +108,12 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       take? = to_string(cmd[:state]) == "in_progress"
       ask = %{take?: take?, moved?: moved?, keys: available, offered: Support.offered(opts)}
       work = hold(work, actor.id, caller, now, ask)
+
+      :ok =
+        reason_kept!(reason, %{
+          flags: [moved?, relinked?, taken?, new_claim?(held, work.claim, now)],
+          lists: [changed, added, removed, reassigned]
+        })
 
       blocking? = moved? and work.state == :blocked
       :ok = check_block!(d, work, blocking?, opts)
@@ -138,7 +141,26 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       :ok = d.idempotency.save(tx, key, result)
       result
-    end)
+    end
+
+    # asked again under the lock: a repeat that waited for the first one answers as it did
+    d.uow.in_area(d.scope, area.id, &once(d, &1, key, apply_change))
+  end
+
+  defp once(d, tx, key, apply_change), do: d.idempotency.get(tx, key) || apply_change.(tx)
+
+  # when nothing of what was asked differs, the reason would be lost
+  defp reason_kept!(nil, _altered), do: :ok
+
+  defp reason_kept!(_reason, %{flags: flags, lists: lists}) do
+    if Enum.any?(flags) or Enum.any?(lists, &(&1 != [])),
+      do: :ok,
+      else:
+        Context.fail!(
+          :invalid_input,
+          "Nothing changes, so the reason would be lost: leave it as a note (work note)",
+          %{reason_without_change: true}
+        )
   end
 
   # Blocking a phase work takes the route of its phase (ADR-082).
@@ -196,18 +218,6 @@ defmodule Tejente.Knowledge.Work.Application.Update do
          Work.role_takeable?(work, actor.id, actor.roles, caller, now, available),
        do: {Work.take_role(work, actor.id, now), true},
        else: {work, false}
-  end
-
-  defp something_to_change!(cmd) do
-    nothing? = cmd[:clear_due] != true and Enum.all?(@changes, &(cmd[&1] in [nil, []]))
-
-    if nothing? and String.trim(to_string(cmd[:reason] || "")) != "",
-      do:
-        Context.fail!(
-          :invalid_input,
-          "A reason alone changes nothing and would be lost: leave it as a note (work note)"
-        ),
-      else: :ok
   end
 
   defp may_assign!(d, actor, work, cmd) do

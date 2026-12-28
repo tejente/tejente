@@ -472,5 +472,65 @@ defmodule Tejente.Knowledge.WorkNotesTest do
 
       assert List.last(stored(w, id).history).reason == "Falta el dato"
     end
+
+    defp refused_writing_nothing(w, actor, id, fields, opts) do
+      before = stored(w, id)
+      events = w.d.events.head(w.d.scope)
+
+      assert {:error, %{code: :invalid_input, message: message}} =
+               update(w, actor, id, fields, opts)
+
+      assert message =~ "work note"
+      assert stored(w, id) == before
+      assert w.d.events.head(w.d.scope) == events
+    end
+
+    test "WK28 a state, a title, an assignee that change nothing lose no reason: refused, nothing written" do
+      w = world()
+      id = work(w)
+      {:ok, _} = update(w, "ana", id, %{state: :in_progress}, @claude)
+      later(w, 10)
+
+      # the holder asking again for what it has: the lease is not renewed either
+      refused_writing_nothing(w, "ana", id, %{state: :in_progress, reason: "Voy"}, @claude)
+      refused_writing_nothing(w, "ana", id, %{title: "Tarea", reason: "Voy"}, @claude)
+      refused_writing_nothing(w, "pedro", id, %{assign: ["ana"], reason: "Tuyo"}, %{})
+      refused_writing_nothing(w, "pedro", id, %{unassign: ["eva"], reason: "No"}, %{})
+
+      {:ok, _} = update(w, "ana", id, %{state: :blocked, reason: "Falta"}, @claude)
+      refused_writing_nothing(w, "ana", id, %{state: :blocked, reason: "Sigue"}, @claude)
+    end
+
+    test "WK28 taking a free or expired work with in_progress and a reason works as before" do
+      w = world()
+      id = work(w)
+      {:ok, _} = update(w, "ana", id, %{state: :in_progress})
+
+      assert {:ok, %{changed: [:claim]}} =
+               update(w, "ana", id, %{state: :in_progress, reason: "Mío"}, @claude)
+
+      later(w, 61)
+
+      assert {:ok, %{changed: [:claim]}} =
+               update(w, "ana", id, %{state: :in_progress, reason: "Otra vez"}, @claude)
+
+      later(w, 130)
+
+      assert {:ok, %{changed: [:claim]}} =
+               update(w, "ana", id, %{state: :in_progress, reason: "Yo"}, @muse)
+    end
+
+    test "WK28 a repeated requestId answers as it did, also when the repeat crosses the first" do
+      w = world()
+      id = work(w)
+      {:ok, _} = update(w, "ana", id, %{state: :in_progress}, @claude)
+
+      cmd = %{request_id: "block-1", id: id, state: :blocked, reason: "Falta"}
+      again = fn -> Update.run(w.d, "ana", cmd, @claude) end
+      UnitOfWork.before_next_lock(w.env, fn -> {:ok, _} = again.() end)
+
+      assert {:ok, %{changed: [:state]} = first} = again.()
+      assert {:ok, ^first} = again.()
+    end
   end
 end

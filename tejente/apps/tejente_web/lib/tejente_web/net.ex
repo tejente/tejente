@@ -184,6 +184,13 @@ defmodule TejenteWeb.Net do
     )
   end
 
+  def message(%DomainError{code: :invalid_input, details: %{reason_without_change: true}}) do
+    dgettext(
+      "errors",
+      "Nothing changed, so the reason was not kept: somebody may have done it already. Leave it as a note."
+    )
+  end
+
   def message(%DomainError{code: code, message: message}), do: Map.get(messages(), code, message)
   def message(_other), do: dgettext("errors", "The action could not be completed.")
 

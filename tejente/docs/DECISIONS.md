@@ -4631,7 +4631,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   or networks.
 - **Notes are not edited.** Their author or the owner of the area removes one: the text is deleted, the rest stays.
 - **Nobody is told.** The events carry the id of the note and are routed nowhere; they only refresh the pages.
-- **`work update` with only a `reason` is refused**, naming `work note`.
+- **A `work update` with a `reason` that changes nothing is refused**, naming `work note`, also when it names fields
+  or a state the work already has; decided under the lock, so it writes nothing.
 
 ### Alternatives
 
