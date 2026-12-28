@@ -4710,3 +4710,37 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   the returned proposal (when no gap came back with it) or its expiry line. Nothing rebuilds them for that: they
   recover at the next change their source follows, when the key's access changes, or with «Rebuild» in the
   event delivery page of the administration.
+
+## ADR-136: Packages are opened in memory to compare them, and a retired version shows its content to who had it
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-142, work `work_c7452bef-e660-49a9-aef5-cb2fd9efe63a`)
+- **Context:** An agent has to tell its person what really changes before updating a skill, and nothing in the
+  project opened a package: `publish` takes any file. The bytes are not trusted. `:zip.unzip` expands whatever
+  comes (194 KB to 200 MB, also declaring 10 bytes), rewrites paths, accepts repeated names and raises on
+  garbage; `:zip.list_dir` gives no real size. `List.myers_difference` has no bound (9.9 s for 6,000 different
+  lines a side). And a retired version is no longer delivered by `install`, while its sha256 is shown to everybody
+  who sees the skill.
+- **Decision:**
+  - **A reader of its own** (`Skills.Application.PackageReader`), zip and text only: the central directory is
+    parsed and each entry expanded with `:zlib.safeInflate`, counting every chunk against 50 MB and 2,000
+    files per package, constants. No size or count of a header is believed.
+  - **A zip is read only whole:** entries that share bytes, gaps a file could hide in, a local header naming
+    another file, a wrong CRC or an end that does not fit make it unreadable. What is listed is then what an
+    unzip would write.
+  - **Nothing is written, run or kept expanded.** The vault is read before the transaction that records
+    (ADR-009).
+  - **The line difference is our own** (Myers), with a bound on the differences and a budget of work for the
+    call, so time does not depend on what the package holds.
+  - **The content of a retired version** (lines, sizes, sha256 of files) is given to who received it with
+    `install` or `setup`, who published it and who governs the skill. A `report` is no proof, as anyone who sees
+    the skill can send it. Others get names and kinds of change.
+  - A pending version is compared as it is downloaded by `get`, with the same record; a rejected one is not.
+- **Alternatives:** `:zip` in a process with a memory limit: it still does not tell overlapping or hidden
+  entries. Trusting declared sizes: they lie. Opening packages at `publish`: what is already stored would still
+  have to be read with care. Showing retired versions to everybody who sees the skill: it would give back what
+  was taken away.
+- **Consequences:** A call may hold two expanded packages, up to 100 MB. Formats other than zip and text, and
+  zips with data before them or with unlisted bytes, only say that they changed. A retired version delivered with
+  no record (a suspended network keeps none) shows only names. A script with no known extension and no `#!` is
+  not marked, and a renamed file appears as removed and added.
