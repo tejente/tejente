@@ -1,8 +1,8 @@
 ---
 id: SPRINT-139
-title: "Agents find a document by the words of its title, name, description or tags"
+title: Agents find a document by the words of its title, name, description or tags
 slug: find-documents-by-words
-status: queue
+status: running
 priority: 47
 created_at: 2026-12-28
 depends_on: []
@@ -118,3 +118,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T11:50:14+01:00
+- Branch: feat/work-notes-to-who-knows
