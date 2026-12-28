@@ -11,6 +11,7 @@ defmodule TejenteWeb.WorkLive do
   """
   use TejenteWeb, :live_view
 
+  alias Phoenix.LiveView.JS
   alias Tejente.Knowledge.Handoffs.Application.Inbox
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
 
@@ -25,7 +26,6 @@ defmodule TejenteWeb.WorkLive do
   }
 
   alias Tejente.Knowledge.Work.Domain.WorkNote
-  alias Phoenix.LiveView.JS
   alias TejenteWeb.{Cajetin, Directory, Format, Net, WorkView}
 
   @filters ~w(q area estado quien prio vista)

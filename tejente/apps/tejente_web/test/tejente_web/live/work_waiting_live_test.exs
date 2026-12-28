@@ -3,10 +3,10 @@ defmodule TejenteWeb.WorkWaitingLiveTest do
   # ana holds `role:site-manager`.
   use TejenteWeb.Test.ConnCase, async: false
 
+  alias Tejente.Knowledge.Cases.Application.Start
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Update}
   alias Tejente.Knowledge.Workflows.Application.Propose
-  alias Tejente.Knowledge.Cases.Application.Start
   alias TejenteWeb.Test.{AuthHelpers, McpHelpers, WebHelpers}
 
   @areas [
