@@ -2,7 +2,7 @@
 id: SPRINT-142
 title: "See what changes between two versions of a skill before updating: skill diff"
 slug: skill-diff
-status: running
+status: done
 priority: 44
 created_at: 2026-12-28
 depends_on: []
@@ -100,21 +100,21 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Between two zips with a file added, one removed and one changed, the answer tells them apart and gives the changed lines and their counts — use case test.
-- [ ] The same files under `skill-1.2.0/` and `skill-1.3.0/` give no change; a text package against a zip with only `SKILL.md` compares that file — tests.
-- [ ] Without versions it goes from the reported one to the offered one, also when the offered one is older; with nothing reported it asks for `from`; the same version says that nothing changes — tests.
-- [ ] Who received a retired version sees its lines, also from another of their agents; who only reported it gets names without lines, sizes or sha256; its publisher and who governs the skill see them — tests.
-- [ ] A pending version is compared only by its reviewers and leaves one history entry and one event; anyone else gets the same `not_found` as for a version that does not exist; a rejected one is refused — tests.
-- [ ] A hidden skill answers as a missing one, and the no-leak battery passes with the new calls — battery.
-- [ ] A zip that expands beyond 50 MB is refused, also when it declares 10 bytes, without expanding it whole — test that checks how much was expanded.
-- [ ] More than 2,000 files, repeated paths, a broken zip and an encrypted one get the answer described, never a crash — tests.
-- [ ] A path such as `../../x` is marked and nothing is written to disk — test.
-- [ ] Two texts of 20,000 lines all different answer in under 2 seconds, saying that the lines were cut — test.
-- [ ] An answer over the limit keeps the whole list of files and says what was cut; `path` gives that file; an unknown `path` is refused — tests.
-- [ ] A new script with a known extension, one with only `#!` and a text with an invisible character are marked — tests.
-- [ ] A tar.gz says only whether the package changed — test.
-- [ ] `pending` and the handoff suggest `skill diff`, and `install` still closes the item — tests.
-- [ ] The network skill is compared by name alone — test.
+- [x] Between two zips with a file added, one removed and one changed, the answer tells them apart and gives the changed lines and their counts — use case test.
+- [x] The same files under `skill-1.2.0/` and `skill-1.3.0/` give no change; a text package against a zip with only `SKILL.md` compares that file — tests.
+- [x] Without versions it goes from the reported one to the offered one, also when the offered one is older; with nothing reported it asks for `from`; the same version says that nothing changes — tests.
+- [x] Who received a retired version sees its lines, also from another of their agents; who only reported it gets names without lines, sizes or sha256; its publisher and who governs the skill see them — tests.
+- [x] A pending version is compared only by its reviewers and leaves one history entry and one event; anyone else gets the same `not_found` as for a version that does not exist; a rejected one is refused — tests.
+- [x] A hidden skill answers as a missing one, and the no-leak battery passes with the new calls — battery.
+- [x] A zip that expands beyond 50 MB is refused, also when it declares 10 bytes, without expanding it whole — test that checks how much was expanded.
+- [x] More than 2,000 files, repeated paths, a broken zip and an encrypted one get the answer described, never a crash — tests.
+- [x] A path such as `../../x` is marked and nothing is written to disk — test.
+- [x] Two texts of 20,000 lines all different answer in under 2 seconds, saying that the lines were cut — test.
+- [x] An answer over the limit keeps the whole list of files and says what was cut; `path` gives that file; an unknown `path` is refused — tests.
+- [x] A new script with a known extension, one with only `#!` and a text with an invisible character are marked — tests.
+- [x] A tar.gz says only whether the package changed — test.
+- [x] `pending` and the handoff suggest `skill diff`, and `install` still closes the item — tests.
+- [x] The network skill is compared by name alone — test.
 
 ## Verificación
 
@@ -139,15 +139,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer in three passes: seven blockers (size of the answer, root folder of Finder zips, memory of a symlink target, and files a crafted zip hid from the list), fixed in 31bbf5e, c50af03 and 06f9e75 and checked again against unzip, tar, ditto and Python; lesser findings closed in 57e4685
+- Merge (commit): none
+- Notes / blockers: local tests with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole, zips made on Windows or by 7-Zip. Known limits in ADR-136: a change of only the execute permission is not reported, and a zip that can be read in two ways, or with an Icon file of macOS, is said to have changed without its list of files.
 - Start: 2026-12-28T14:22:52+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T15:56:28+01:00
