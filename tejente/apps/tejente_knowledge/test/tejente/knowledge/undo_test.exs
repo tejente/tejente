@@ -5,6 +5,7 @@ defmodule Tejente.Knowledge.UndoTest do
   import Tejente.Knowledge.Test.Fixture
 
   alias Tejente.Knowledge.Claims.Application.{Decide, ExpireClaims, Propose, Undo}
+  alias Tejente.Knowledge.Graph.Application.Link
   alias Tejente.Knowledge.History.Application.{ListActivity, ListEvents}
   alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, Sources}
   alias Tejente.Knowledge.Search.Application.Search
@@ -89,8 +90,13 @@ defmodule Tejente.Knowledge.UndoTest do
   # a claim of the area that `id` depends on
   defp under(w, id, text \\ "Membranes are certified yearly.") do
     base = claim_in(w, @area, text)
-    link(w, id, base)
+    depend(w, id, base)
     base
+  end
+
+  # with the use case: what happened meanwhile is worked out from the events
+  defp depend(w, from, to) do
+    {:ok, _} = Link.run(w.d, "ana", %{request_id: req(), from: from, to: to, type: :depends_on})
   end
 
   describe "undoing an archive" do
@@ -660,6 +666,35 @@ defmodule Tejente.Knowledge.UndoTest do
       assert List.last(events(w, "ClaimArchiveUndone")).data.undoes == second.id
     end
 
+    test "DE31 another archive between the look and the lock: who was told of that one hears" do
+      w = setup()
+      id = roof(w)
+      wall = claim_in(w, "projects", "The Ruzafa wall uses the roof membrane.")
+      depend(w, wall, id)
+      archive!(w, id)
+
+      item =
+        undo_after(w, id, fn ->
+          undo!(w, id)
+
+          {:ok, _} =
+            Subscribe.run(w.d, "pedro", %{
+              request_id: req(),
+              target: %{claim: id},
+              events: [:change]
+            })
+
+          archive!(w, id)
+        end)
+
+      assert item.ok
+      [_, undone] = events(w, "ClaimArchiveUndone")
+      told = for n <- notices(w), n.event.id == undone.id, do: n.recipient
+      assert "pedro" in told
+      assert claim(w, wall).owner in told
+      assert told == Enum.uniq(told)
+    end
+
     test "DE23 a change and a merge of what it depends on, made before the locks, are seen" do
       w = setup()
       id = roof(w)
@@ -928,12 +963,48 @@ defmodule Tejente.Knowledge.UndoTest do
     end
   end
 
+  describe "a change that waits again" do
+    test "DE26 says when its claim has a newer version, also simulating" do
+      w = setup()
+      id = roof(w)
+      first = propose(w, type: :change, about: id, text: "Roofs have a triple membrane.")
+      reject!(w, first)
+      assert undo!(w, first).effects == ["#{first} proposed again"]
+      reject!(w, first)
+
+      second = propose(w, type: :change, about: id, text: "Roofs have a single membrane.")
+      decide!(w, "ana", %{ids: [second], action: :approve})
+
+      said =
+        "#{first} changes #{id}, which has a newer version (v2) than the one it was written on"
+
+      assert undo(w, first, "ana", %{dry_run: true}).effects == ["#{first} proposed again", said]
+      assert undo!(w, first).effects == ["#{first} proposed again", said]
+      assert claim(w, first).state == :proposed
+    end
+
+    test "DE26 says when its claim no longer stands, only to who sees it" do
+      w = setup()
+      id = roof(w)
+      change = propose(w, type: :change, about: id, text: "Roofs have a triple membrane.")
+      reject!(w, change)
+      archive!(w, id)
+
+      said = "#{change} changes #{id}, which is archived now"
+      assert said in undo(w, change, "ana", %{dry_run: true}).effects
+
+      put(w, id, area: "projects", visibility: "role:partner")
+      hide_area(w, "projects", "role:partner")
+      assert undo!(w, change).effects == ["#{change} proposed again"]
+    end
+  end
+
   describe "what the decider does not see" do
     test "DE33 a hidden cause makes it suspect and a hidden gap returns, and neither is named" do
       w = setup()
       id = roof(w)
       secret = claim_in(w, "projects", "The partner's secret price list.")
-      link(w, id, secret)
+      depend(w, id, secret)
       proposal = propose(w, text: "Doors open outwards.")
       World.gap(w, "gap_secret", state: :proposed, proposal: proposal, area: "projects")
       archive!(w, id)

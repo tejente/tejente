@@ -20,8 +20,8 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
   @window @days * 86_400
   @cascade_links [:depends_on, :uses]
   # what, after an archive, can have given a cause to the claim or taken one away
-  @since ~w(ClaimArchived VersionApproved ClaimRenewed ClaimExpired ClaimMarkedSuspect DisputeOpened
-            ClaimsMerged)
+  @since ~w(LinkCreated ClaimsMerged ClaimArchived VersionApproved ClaimRenewed ClaimExpired
+            ClaimMarkedSuspect SuspicionCleared DisputeOpened)
 
   @type decision :: %{kind: :archive | :rejection, event: map(), until: DateTime.t()}
 
@@ -142,11 +142,21 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
     |> Enum.drop(1)
   end
 
+  # The events written before `event`, of the types of `@since` and its own.
+  defp before(d, event),
+    do:
+      d.events.read(d.scope, %{types: Enum.uniq([event.type | @since])})
+      |> Enum.take_while(&(&1.id != event.id))
+
   # ── an archive ─────────────────────────────────────────────────────────────────────────────
 
   defp undo_archive(d, ctx, claim, area, reason) do
-    # before locking (ADR-009); the text of an archived claim does not change
+    # before locking (ADR-009): the embedding, as the text of an archived claim does not change, and what
+    # was already written and will not change, the events before the archive and who was told of it
     [vector] = Context.embed!(d, [claim.text], :document)
+    %{event: seen_event} = must_decision!(d, claim)
+    earlier = before(d, seen_event)
+    notified = notified(d, told(d, claim.id, seen_event, since(d, seen_event, @since)))
 
     Cascade.with_lock(
       d,
@@ -156,13 +166,15 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
         fresh = Context.must_claim(d, claim.id, tx)
         %{event: event} = must_decision!(d, fresh)
         after_ = since(d, event, @since)
+        # another archive meanwhile: its past is another
+        past = if event.id == seen_event.id, do: earlier, else: before(d, event)
 
         restored =
           fresh
           |> Claim.unarchive(event.data.previous, disputed?(d, fresh))
           |> Context.ok!()
           |> then(
-            &Enum.reduce(meanwhile(d, fresh, after_), &1, fn c, acc ->
+            &Enum.reduce(meanwhile(d, fresh, event, past ++ [event | after_]), &1, fn c, acc ->
               Claim.add_suspicion(acc, c)
             end)
           )
@@ -177,9 +189,14 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
             state: restored.state
           })
 
-        told = [event.id | for(e <- after_, of_archive?(e, claim.id), do: e.id)]
-
-        rectify(ctx, tx, restored, ev, told, "The archive of #{claim.id} was undone: #{reason}")
+        rectify(
+          ctx,
+          tx,
+          restored,
+          ev,
+          {told(d, claim.id, event, after_), notified},
+          "The archive of #{claim.id} was undone: #{reason}"
+        )
 
         suspect(ctx, tx, restored, restored.suspicion_causes -- fresh.suspicion_causes)
 
@@ -207,73 +224,128 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
       d.disputes.find_open_involving(d.scope, claim.id)
       |> Enum.any?(&(&1.type != :duplicate))
 
-  # The causes the cascade gives the claim for what happened, since it was archived, in what it depends on,
-  # directly or further down. Read with the scope: the locks of the claim's area already hold back every
-  # cascade that could reach it.
-  defp meanwhile(d, claim, events) do
-    walk = %{direction: :up, depth: d.config.max_cascade_depth, types: @cascade_links}
+  # The causes the cascade would have given the claim, had it not been archived: the events of the network
+  # are walked again, keeping the links as they were at each one (all of them are written with
+  # `LinkCreated`, and a merge moves them) and what each claim held, which is what a new link passes on.
+  # A cause counts while it has not been lifted at its root.
+  defp meanwhile(d, claim, archive, events) do
+    past = %{links: %{}, holds: %{}, expired: MapSet.new(), disputes: [], got: [], since: false}
 
-    ancestors =
-      for step <- d.graph.walk(d.scope, claim.id, walk), into: MapSet.new(), do: step.node
-
-    # one merged away since: its links are on the survivor, what happened to it before still counts
-    ancestors =
+    walked =
       events
-      |> Enum.reverse()
-      |> Enum.reduce(ancestors, fn
-        %{type: "ClaimsMerged", stream: "claim:" <> id, data: %{into: into}}, acc ->
-          if into in acc, do: MapSet.put(acc, id), else: acc
-
-        _, acc ->
-          acc
+      |> Enum.with_index()
+      |> Enum.reduce(past, fn {event, i}, past ->
+        if event.id == archive.id,
+          do: %{past | since: true},
+          else: happened(past, event, i, {claim.id, d.config.max_cascade_depth})
       end)
-      |> MapSet.delete(claim.id)
 
-    streams = Enum.group_by(events, & &1.stream)
-    opened = Enum.filter(events, &(&1.type == "DisputeOpened"))
+    renewed =
+      for {%{type: "ClaimRenewed", stream: "claim:" <> id}, i} <- Enum.with_index(events),
+          into: %{},
+          do: {id, i}
 
-    d.claims.get_many(d.scope, MapSet.to_list(ancestors))
-    |> Enum.flat_map(&causes_since(d, &1, Map.get(streams, "claim:#{&1.id}", []), opened))
-    |> Enum.reject(&(&1.root == claim.id))
+    walked.got
+    |> Enum.reverse()
+    |> Enum.reject(fn {cause, i} ->
+      cause.root == claim.id or lifted?(d, cause, i, renewed)
+    end)
+    |> Enum.map(&elem(&1, 0))
   end
 
-  defp causes_since(d, root, own, opened) do
-    # a renewal takes back every cause of its claim but those of disputes
-    current =
-      own
-      |> Enum.reverse()
-      |> Enum.take_while(&(&1.type != "ClaimRenewed"))
-      |> Enum.reverse()
+  defp lifted?(d, %{origin: :dispute, ref: id}, _i, _renewed),
+    do: not match?(%{open: true}, d.disputes.get(d.scope, id))
 
-    changed =
-      for %{type: "VersionApproved", data: %{version: v}} <- current,
-          do: SuspicionCause.new(root.id, :change, "v#{v}")
+  defp lifted?(d, %{origin: :archive, root: id}, _i, _renewed),
+    do: not match?(%{state: :archived, merged_into: nil}, d.claims.get(d.scope, id))
 
-    gone =
-      if root.state == :archived and is_nil(root.merged_into) and has?(current, "ClaimArchived"),
-        do: [SuspicionCause.new(root.id, :archive)],
-        else: []
+  defp lifted?(_d, %{root: id}, i, renewed), do: Map.get(renewed, id, -1) > i
 
-    expired =
-      if has?(current, "ClaimExpired"), do: [SuspicionCause.new(root.id, :expiry)], else: []
-
-    # what it says itself: a changed source, and what a new link passed on to it
-    held =
-      for %{type: "ClaimMarkedSuspect", data: data} <- current,
-          cause <- List.wrap(data[:cause]) ++ List.wrap(data[:causes]),
-          Enum.any?(root.suspicion_causes, &SuspicionCause.same?(&1, cause)),
-          do: cause
-
-    changed ++ gone ++ expired ++ held ++ disputes_since(d, root, opened)
+  defp happened(past, %{type: "LinkCreated", data: %{type: type} = edge}, i, of)
+       when type in @cascade_links do
+    reached? = below?(past, edge.from, of)
+    past = update_in(past.links, &add(&1, edge.from, [edge.to]))
+    if reached?, do: got(past, passed(past, edge.to), i), else: past
   end
 
-  defp has?(events, type), do: Enum.any?(events, &(&1.type == type))
+  defp happened(past, %{type: "ClaimsMerged", stream: "claim:" <> id, data: %{into: into}}, _, _)
+       when is_binary(into),
+       do: %{past | links: repoint(past.links, id, into)}
 
-  defp disputes_since(d, root, opened) do
-    for %{data: data, stream: "dispute:" <> id} <- opened,
-        data[:type] != :duplicate and root.id in [data[:claim], data[:against]],
-        match?(%{open: true}, d.disputes.get(d.scope, id)),
-        do: SuspicionCause.new(root.id, :dispute, id)
+  defp happened(past, %{type: "ClaimMarkedSuspect", stream: "claim:" <> id, data: data}, i, of) do
+    causes = List.wrap(data[:cause]) ++ List.wrap(data[:causes])
+    reaching(update_in(past.holds, &add(&1, id, causes)), id, causes, i, of)
+  end
+
+  defp happened(past, %{type: "SuspicionCleared", stream: "claim:" <> id, data: data}, _, _),
+    do: update_in(past.holds[id], &Enum.reject(&1 || [], fn c -> c in data.removed end))
+
+  # a new version or a renewal clears what its own claim holds, not what it passed on
+  defp happened(past, %{type: "VersionApproved", stream: "claim:" <> id, data: data}, i, of) do
+    past = update_in(past.holds, &Map.delete(&1, id))
+    reaching(past, id, [SuspicionCause.new(id, :change, "v#{data.version}")], i, of)
+  end
+
+  defp happened(past, %{type: "ClaimRenewed", stream: "claim:" <> id}, _, _),
+    do: %{past | holds: Map.delete(past.holds, id), expired: MapSet.delete(past.expired, id)}
+
+  defp happened(past, %{type: "ClaimExpired", stream: "claim:" <> id}, i, of) do
+    past = update_in(past.expired, &MapSet.put(&1, id))
+    reaching(past, id, [SuspicionCause.new(id, :expiry)], i, of)
+  end
+
+  defp happened(past, %{type: "ClaimArchived", stream: "claim:" <> id}, i, of),
+    do: reaching(past, id, [SuspicionCause.new(id, :archive)], i, of)
+
+  defp happened(past, %{type: "DisputeOpened", stream: "dispute:" <> id, data: data}, i, of) do
+    if data.type == :duplicate do
+      past
+    else
+      Enum.reduce(Enum.reject([data.claim, data[:against]], &is_nil/1), past, fn root, past ->
+        cause = SuspicionCause.new(root, :dispute, id)
+        past = update_in(past.disputes, &[cause | &1])
+        reaching(past, root, [cause], i, of)
+      end)
+    end
+  end
+
+  defp happened(past, _event, _i, _of), do: past
+
+  # what happened to `id` reaches the claim when `id` was below it then
+  defp reaching(past, id, causes, i, of),
+    do: if(below?(past, id, of) and id != elem(of, 0), do: got(past, causes, i), else: past)
+
+  defp got(%{since: false} = past, _causes, _i), do: past
+  defp got(past, causes, i), do: %{past | got: Enum.reduce(causes, past.got, &[{&1, i} | &2])}
+
+  # what a link to `id` passes on (`Cascade.causes_of/3`)
+  defp passed(past, id) do
+    expiry = if id in past.expired, do: [SuspicionCause.new(id, :expiry)], else: []
+    Map.get(past.holds, id, []) ++ expiry ++ Enum.filter(past.disputes, &(&1.root == id))
+  end
+
+  # whether `id` is the claim or something it depends on, as deep as a cascade goes
+  defp below?(past, id, {claim, depth}), do: reaches?(past.links, [claim], id, depth)
+
+  defp reaches?(links, level, id, depth) do
+    cond do
+      id in level -> true
+      depth == 0 or level == [] -> false
+      true -> reaches?(links, Enum.flat_map(level, &Map.get(links, &1, [])), id, depth - 1)
+    end
+  end
+
+  defp add(map, key, values), do: Map.update(map, key, values, &Enum.uniq(&1 ++ values))
+
+  defp repoint(links, merged, into) do
+    {own, rest} = Map.pop(links, merged, [])
+
+    rest
+    |> add(into, own)
+    |> Map.new(fn {from, tos} ->
+      {from,
+       tos |> Enum.map(&if(&1 == merged, do: into, else: &1)) |> Enum.uniq() |> List.delete(from)}
+    end)
   end
 
   # a claim marked suspect because `id` was archived: its owner was told of the archive
@@ -314,6 +386,8 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
           rejected == claim.id,
           do: id
 
+    notified = notified(d, [decision.event.id])
+
     with_gap_areas(d, area, gap_ids, 0, fn tx, locked ->
       fresh = Context.must_claim(d, claim.id, tx)
       %{event: event} = must_decision!(d, fresh)
@@ -331,10 +405,49 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
       summary =
         "Your proposal #{claim.id} waits for review again, its rejection was undone: #{reason}"
 
-      rectify(ctx, tx, restored, ev, [event.id], summary)
+      rectify(ctx, tx, restored, ev, {[event.id], notified}, summary)
 
-      ["#{claim.id} proposed again" | gap_effects(d, ctx.actor, claim.id, gaps)]
+      ["#{claim.id} proposed again" | gap_effects(d, ctx.actor, claim.id, gaps)] ++
+        base_effects(d, ctx.actor, restored, tx)
     end)
+  end
+
+  # A change that waits again may no longer fit its claim: it is said, and left to who decides.
+  defp base_effects(d, actor, %{kind: kind, about: about} = change, tx)
+       when kind in [:change, :move] do
+    base = d.claims.get(tx, about)
+
+    cond do
+      is_nil(base) or not Context.can_see?(d, actor, base) ->
+        []
+
+      base.state not in [:active, :suspect, :expired] ->
+        ["#{change.id} changes #{about}, which is #{base.state} now"]
+
+      newer_version?(d, change, base) ->
+        [
+          "#{change.id} changes #{about}, which has a newer version (v#{base.version}) " <>
+            "than the one it was written on"
+        ]
+
+      true ->
+        []
+    end
+  end
+
+  defp base_effects(_d, _actor, _claim, _tx), do: []
+
+  defp newer_version?(d, change, base) do
+    case last(d, change, "ProposalCreated") do
+      nil ->
+        false
+
+      proposed ->
+        Enum.any?(
+          since(d, proposed, ["VersionApproved"]),
+          &(&1.type == "VersionApproved" and &1.stream == "claim:#{base.id}")
+        )
+    end
   end
 
   # a gap the decider does not see is not named (DE33)
@@ -378,11 +491,25 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
 
   # ── who was told ───────────────────────────────────────────────────────────────────────────
 
-  # One notice to each who got one of the decision and still sees the claim (DE31).
-  defp rectify(%Context{deps: d} = ctx, tx, claim, event, told, summary) do
-    recipients = d.outbox.of_events(d.scope, told) |> Enum.map(& &1.recipient) |> Enum.uniq()
+  # the events whose notices a rectification answers: the decision and what its archive made suspect
+  defp told(_d, claim, event, after_),
+    do: [event.id | for(e <- after_, of_archive?(e, claim), do: e.id)]
 
-    for recipient <- recipients, sees?(d, recipient, claim) do
+  # `{events, who was told of them}`. The outbox is large: it is looked through before the locks.
+  defp notified(d, events),
+    do: {events, d.outbox.of_events(d.scope, events) |> Enum.map(& &1.recipient)}
+
+  # One notice to each who got one of the decision and still sees the claim (DE31).
+  defp rectify(%Context{deps: d} = ctx, tx, claim, event, {told, {seen, recipients}}, summary) do
+    # only what was written between the look and the locks is looked for again
+    recipients =
+      cond do
+        seen -- told != [] -> elem(notified(d, told), 1)
+        told -- seen != [] -> recipients ++ elem(notified(d, told -- seen), 1)
+        true -> recipients
+      end
+
+    for recipient <- Enum.uniq(recipients), sees?(d, recipient, claim) do
       Context.notify(ctx, tx, recipient, event, summary, claim.id)
     end
 

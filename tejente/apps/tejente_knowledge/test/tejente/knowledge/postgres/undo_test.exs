@@ -5,6 +5,7 @@ defmodule Tejente.Knowledge.Postgres.UndoTest do
   import Tejente.Knowledge.Test.Fixture, only: [req: 0, link: 3]
 
   alias Tejente.Knowledge.Claims.Application.Decide
+  alias Tejente.Knowledge.Graph.Application.Link
   alias Tejente.Knowledge.Search.Application.Search
   alias Tejente.Knowledge.Test.DryRunWorld, as: World
   alias Tejente.Knowledge.Test.Postgres
@@ -79,5 +80,39 @@ defmodule Tejente.Knowledge.Postgres.UndoTest do
 
     types = w.d.events.read(w.d.scope, %{stream: "claim:#{id}"}) |> Enum.map(& &1.type)
     assert Enum.count(types, &(&1 == "ClaimArchiveUndone")) == 1
+  end
+
+  # the walk over the stored events: links, causes and a merge as the adapter gives them back
+  test "DE23 what a link passed on and what a merge moved come back from the stored events", %{
+    w: w
+  } do
+    [id, a, x, y, stranger] =
+      for name <- ~w(wall roof beam pillar slab),
+          do: World.claim_in(w, "building-solutions", "The #{name} is checked yearly.")
+
+    depend = fn from, to ->
+      cmd = %{request_id: req(), from: from, to: to, type: :depends_on}
+      {:ok, _} = Link.run(w.d, "ana", cmd)
+    end
+
+    change = fn about ->
+      text = "Revised: #{about}."
+      fields = [area: "building-solutions", type: :change, about: about, text: text]
+      candidate = World.propose(w, "pedro", fields)
+      assert %{ok: true} = decide(w, "ana", %{ids: [candidate], action: :approve})
+    end
+
+    depend.(id, a)
+    depend.(x, y)
+    assert %{ok: true} = decide(w, "ana", %{ids: [id], action: :archive, reason: "Wrong."})
+    change.(y)
+    depend.(a, x)
+    assert %{ok: true} = decide(w, "ana", %{ids: [a], action: :renew})
+    change.(stranger)
+
+    assert %{ok: true} = decide(w, "ana", %{ids: [stranger], action: :merge, merge_into: a})
+    assert %{ok: true} = decide(w, "ana", %{ids: [id], action: :undo, reason: "Back."})
+
+    assert [%{root: ^y, origin: :change}] = w.d.claims.get(w.d.scope, id).suspicion_causes
   end
 end
