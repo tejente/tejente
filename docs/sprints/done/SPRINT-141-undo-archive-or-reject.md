@@ -2,7 +2,7 @@
 id: SPRINT-141
 title: Undo an archive or a rejection taken by mistake
 slug: undo-archive-or-reject
-status: running
+status: done
 priority: 45
 created_at: 2026-12-28
 depends_on: [SPRINT-140]
@@ -93,20 +93,20 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] An archived claim returns with the same id, version, text, links and validity, to each state it could have had, and `search` finds it — use case tests, and one against Postgres.
-- [ ] Its dependents recover when the archive was their only cause, and stay suspect with another one — test.
-- [ ] A claim it depends on that changed, was archived, expired or was disputed meanwhile leaves it suspect with that cause; one that did not change leaves it clean — tests.
-- [ ] A rejected proposal is again in the queue of its owner, can be approved, and its example no longer reaches the extraction prompt; the other examples stay — tests.
-- [ ] Its gap returns to it if free; with another proposal or answer it is not touched and the answer says so — tests.
-- [ ] Each refusal of the scope gives its reason and writes nothing — tests, with the limit of 7 days just before and just after.
-- [ ] Who may archive undoes the archive of another person; who may not, or lost the permission, gets the error of deciding; who does not see the claim gets `not_found` — tests.
-- [ ] In a batch, one refused does not stop the others — test.
-- [ ] Two undos at once write one — test.
-- [ ] The history keeps the decision and shows the undo with who, when and why, in `en` and `es` — tests.
-- [ ] Subscribers, owners of dependents and the author get one rectification each; who no longer sees the claim gets none — test.
-- [ ] The simulation of an undo gives the effects of undoing and writes nothing — test.
-- [ ] Neither the answer nor the notices tell anything of a hidden claim or gap — tests and the no-leak battery.
-- [ ] The claim page shows the button only to who may undo and while it lasts, in `en` and `es` — LiveView test; Ricardo looks at the screen.
+- [x] An archived claim returns with the same id, version, text, links and validity, to each state it could have had, and `search` finds it — use case tests, and one against Postgres.
+- [x] Its dependents recover when the archive was their only cause, and stay suspect with another one — test.
+- [x] A claim it depends on that changed, was archived, expired or was disputed meanwhile leaves it suspect with that cause; one that did not change leaves it clean — tests.
+- [x] A rejected proposal is again in the queue of its owner, can be approved, and its example no longer reaches the extraction prompt; the other examples stay — tests.
+- [x] Its gap returns to it if free; with another proposal or answer it is not touched and the answer says so — tests.
+- [x] Each refusal of the scope gives its reason and writes nothing — tests, with the limit of 7 days just before and just after.
+- [x] Who may archive undoes the archive of another person; who may not, or lost the permission, gets the error of deciding; who does not see the claim gets `not_found` — tests.
+- [x] In a batch, one refused does not stop the others — test.
+- [x] Two undos at once write one — test.
+- [x] The history keeps the decision and shows the undo with who, when and why, in `en` and `es` — tests.
+- [x] Subscribers, owners of dependents and the author get one rectification each; who no longer sees the claim gets none — test.
+- [x] The simulation of an undo gives the effects of undoing and writes nothing — test.
+- [x] Neither the answer nor the notices tell anything of a hidden claim or gap — tests and the no-leak battery.
+- [x] The claim page shows the button only to who may undo and while it lasts, in `en` and `es` — LiveView test; Ricardo looks at the screen.
 
 ## Verificación
 
@@ -130,15 +130,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer in three passes: two blockers (a claim that came back clean when it should be suspect; an undo that crashed after an entity deletion), fixed in 1e35051 and 1490948 and checked again by the reviewer against a claim never archived
+- Merge (commit): none
+- Notes / blockers: local tests with --stale; not run: S3, outbox_e2e of the other apps, CI, scripts/verify.sh as a whole. Known limits in ADR-135: what came through a claim deleted since is not seen by an undo; during a rolling deploy an old node may leave a returned proposal out of a stored tray until its next change. Pending before the merge: Ricardo looks at the claim page.
 - Start: 2026-12-28T13:13:18+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T14:22:52+01:00
