@@ -5,7 +5,16 @@ defmodule Tejente.Knowledge.WorkNotesTest do
   import Tejente.Knowledge.Test.Fixture
 
   alias Tejente.Knowledge.Test.InMemory.{Env, UnitOfWork}
-  alias Tejente.Knowledge.Work.Application.{AddNote, Close, Create, Get, RemoveNote, Search, Update}
+
+  alias Tejente.Knowledge.Work.Application.{
+    AddNote,
+    Close,
+    Create,
+    Get,
+    RemoveNote,
+    Search,
+    Update
+  }
 
   @claude %{key: "claude", key_id: "k-claude", available: ["k-claude", "k-muse"]}
   @muse %{key: "muse", key_id: "k-muse", available: ["k-claude", "k-muse"]}
@@ -43,8 +52,7 @@ defmodule Tejente.Knowledge.WorkNotesTest do
   end
 
   defp remove(w, actor, id, note_id, request \\ nil),
-    do:
-      RemoveNote.run(w.d, actor, %{request_id: request || req(), id: id, note_id: note_id})
+    do: RemoveNote.run(w.d, actor, %{request_id: request || req(), id: id, note_id: note_id})
 
   defp get(w, actor, id, fields \\ %{}), do: Get.run(w.d, actor, Map.put(fields, :id, id))
 
@@ -56,8 +64,7 @@ defmodule Tejente.Knowledge.WorkNotesTest do
   defp texts(w, id), do: Enum.map(notes(w, id), & &1[:text])
 
   defp close(w, id),
-    do:
-      Close.run(w.d, "ana", %{request_id: req(), id: id, outcome: :done, reason: "Hecho"})
+    do: Close.run(w.d, "ana", %{request_id: req(), id: id, outcome: :done, reason: "Hecho"})
 
   defp update(w, actor, id, fields, opts \\ %{}),
     do: Update.run(w.d, actor, Map.merge(%{request_id: req(), id: id}, fields), opts)
@@ -117,6 +124,7 @@ defmodule Tejente.Knowledge.WorkNotesTest do
         end)
 
       w = world(areas: areas)
+
       {:ok, %{work_id: id}} =
         Create.run(w.d, "marta", %{request_id: req(), area: "projects", title: "Oculta"})
 

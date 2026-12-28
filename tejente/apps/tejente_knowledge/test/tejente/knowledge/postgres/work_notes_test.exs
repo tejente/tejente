@@ -46,12 +46,14 @@ defmodule Tejente.Knowledge.Postgres.WorkNotesTest do
     |> Task.await_many()
   end
 
-  test "WK24 notes written by transactions at once are all kept and the work does not change", ctx do
+  test "WK24 notes written by transactions at once are all kept and the work does not change",
+       ctx do
     {:ok, before} = get(ctx.d, ctx.id)
 
     results =
       at_once(
-        for n <- 1..8, do: fn -> note(ctx.d, Enum.at(~w(ana pedro), rem(n, 2)), ctx.id, "n#{n}") end
+        for n <- 1..8,
+            do: fn -> note(ctx.d, Enum.at(~w(ana pedro), rem(n, 2)), ctx.id, "n#{n}") end
       )
 
     assert Enum.all?(results, &match?({:ok, _}, &1))

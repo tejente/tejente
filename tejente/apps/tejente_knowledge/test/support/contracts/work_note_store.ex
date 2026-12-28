@@ -17,7 +17,9 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkNoteStoreContract do
           note = work_note("w1", 1, agent: "claude", text: "Half done.")
           write(a, &(:ok = a.d.work_notes.add(&1, note)))
 
-          assert same_instants(a.d.work_notes.get(a.d.scope, "w1", note.id)) == same_instants(note)
+          assert same_instants(a.d.work_notes.get(a.d.scope, "w1", note.id)) ==
+                   same_instants(note)
+
           assert a.d.work_notes.get(a.d.scope, "w2", note.id) == nil
           assert a.d.work_notes.get(a.d.scope, "w1", "nope") == nil
           assert a.d.work_notes.count(a.d.scope, "w1") == 1
