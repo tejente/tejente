@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.WorkDependsTest do
   alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, Sources}
   alias Tejente.Knowledge.Shared.Domain.Area
   alias Tejente.Knowledge.Test.Fixture
-  alias Tejente.Knowledge.Test.InMemory.{Env, TrayStore}
+  alias Tejente.Knowledge.Test.InMemory.{Env, TrayStore, UnitOfWork}
 
   alias Tejente.Knowledge.Work.Application.{
     Close,
@@ -681,6 +681,16 @@ defmodule Tejente.Knowledge.WorkDependsTest do
     end)
   end
 
+  # what `claim_notice` of another process writes
+  defp told_elsewhere(w, id, depends_on, to) do
+    w.d.uow.in_area(w.d.scope, "projects", fn tx ->
+      [dep] =
+        Enum.filter(w.d.dependencies.of_works(tx, [id]), &(&1.depends_on == depends_on))
+
+      :ok = w.d.dependencies.save(tx, %{dep | told_to: dep.told_to ++ [to]})
+    end)
+  end
+
   describe "stuck (WK37)" do
     test "WK37 a rejected or obsolete dependency frees nothing and tells each person once" do
       for outcome <- [:rejected, :obsolete] do
@@ -865,6 +875,29 @@ defmodule Tejente.Knowledge.WorkDependsTest do
       assert [_] = stuck(w, "ana", id)
       # who sees them is told of each
       assert Enum.any?(stuck(w, "marta", id), &(text(&1) =~ "Zanzibar 2"))
+    end
+
+    test "WK37 who another process just told of something hidden is not told of it again" do
+      w = world()
+
+      [first, second] =
+        for n <- 1..2, do: work!(w, "Zanzibar #{n}", %{area: "secret"}, "marta")
+
+      id = work!(w, "Publicar", %{assignees: ["ana"]})
+      {:ok, _} = update(w, id, %{add_depends_on: [first, second]}, "marta")
+      cut(w, second, :rejected)
+
+      # between this process's reads and its lock: the first one ends too, and another process, which
+      # saw it, tells ana and writes it down
+      UnitOfWork.before_next_lock(w.env, fn ->
+        cut(w, first, :rejected)
+        told_elsewhere(w, id, first, "ana")
+      end)
+
+      assert {:ok, _} = sweep(w)
+      assert stuck(w, "ana", id) == []
+      # the others, whom nobody else told, do get it
+      assert [_] = stuck(w, "pedro", id)
     end
   end
 
