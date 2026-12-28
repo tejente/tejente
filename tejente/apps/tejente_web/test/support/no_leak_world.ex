@@ -301,7 +301,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         "area" => area,
         "type" => "#{word}type",
         "name" => "#{word} Ledger",
-        "externalId" => "#{word}-7"
+        "externalId" => "#{word}-7",
+        # WN3: somebody answers for it, so that who_knows has a person it could tell of a hidden area
+        "responsible" => "boss"
       })
 
     entity_id = entity["entityId"]
@@ -670,6 +672,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"list_areas diagram", "list_areas", %{"action" => "diagram", "depth" => 10}},
       {"pending diagram", "pending", %{"action" => "diagram"}},
       {"secret list", "secret", %{"action" => "list"}},
+      {"who_knows publica", "who_knows", %{"question" => question(:pub)}},
+      {"who_knows topic", "who_knows", %{"question" => "wholesale settlement terms"}},
+      {"who_knows unrelated", "who_knows", %{"question" => "Zeppelins fly above bakery?"}},
       follow("events workflow publica", %{"area" => "publica"}),
       follow("events workflow case publica", %{"case" => r["pub_case"]})
     ]
@@ -701,6 +706,11 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"search entity #{area}", "search", %{"question" => "Tell me about #{word} Ledger"}},
       {"search in #{area}", "search", %{"question" => question(zone), "areas" => [area]}},
       {"search gap #{area}", "search", %{"question" => gap_question(zone)}},
+      {"who_knows #{area}", "who_knows", %{"question" => question(zone)}},
+      {"who_knows in #{area}", "who_knows", %{"question" => question(zone), "areas" => [area]}},
+      {"who_knows gap #{area}", "who_knows", %{"question" => gap_question(zone)}},
+      {"who_knows entity #{area}", "who_knows",
+       %{"question" => "Who answers for #{word} Ledger?"}},
       {"list_claims area #{area}", "list_claims", %{"area" => area}},
       {"list_claims cursor #{area}", "list_claims", %{"cursor" => id.("claim")}},
       {"get_claim #{area}", "get_claim", %{"id" => id.("claim"), "includeEvidence" => true}},
@@ -788,6 +798,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"skill setup-update", "skill",
        w.(%{"action" => "setup-update", "houseRules" => "Ask first.", "confirm" => true})},
       {"report_gap plain", "report_gap", w.(%{"question" => "Which tide opens the harbour?"})},
+      {"report_gap may know", "report_gap",
+       w.(%{"question" => "Which tide opens the old gate?", "mayKnow" => ["boss"]})},
+      {"report_gap may know nobody", "report_gap",
+       w.(%{"question" => "Which tide opens the new gate?", "mayKnow" => ["nobody"]})},
       {"link external", "link",
        w.(%{
          "from" => "#{word(:fin)}type:#{word(:fin)}-7",
@@ -858,6 +872,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       [
         {"secret cancel #{area}", "secret", %{"action" => "cancel", "secretId" => id.("secret")}},
         {"report_gap same as claim #{area}", "report_gap", w.(%{"question" => question(zone)})},
+        {"report_gap may know #{area}", "report_gap",
+         w.(%{"question" => "Which tide closes #{word}?", "mayKnow" => ["boss"]})},
         {"report_gap same as gap #{area}", "report_gap", w.(%{"question" => gap_question(zone)})},
         {"report_gap suggested #{area}", "report_gap",
          w.(%{"question" => "Which tide opens #{word}?", "suggestedArea" => area})},

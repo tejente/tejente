@@ -47,6 +47,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     Trace,
     UpdateGap,
     Whoami,
+    WhoKnows,
     Work,
     Workflow
   }
@@ -58,6 +59,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     onboarding: Onboarding,
     list_areas: ListAreas,
     search: Search,
+    who_knows: WhoKnows,
     get_claim: GetClaim,
     list_claims: ListClaims,
     explore: Explore,

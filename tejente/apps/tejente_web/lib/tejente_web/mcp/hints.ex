@@ -264,6 +264,9 @@ defmodule TejenteWeb.Mcp.Hints do
       "reason" => "why, in a sentence",
       "type" => "type is contradiction, doubtful or duplicate"
     },
+    who_knows: %{
+      "question" => "the topic or question you need somebody for"
+    },
     report_gap: %{
       "question" => "the question the network cannot answer",
       "suggestedArea" =>

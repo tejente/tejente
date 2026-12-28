@@ -27,6 +27,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Custody
   alias TejenteWeb.Mcp.Entity
   alias TejenteWeb.Mcp.Handoff
+  alias TejenteWeb.Mcp.WhoKnows
   alias TejenteWeb.Mcp.Help
   alias TejenteWeb.Mcp.Listen
   alias TejenteWeb.Mcp.Member
@@ -193,6 +194,7 @@ defmodule TejenteWeb.Mcp.Tools do
   def pointer(args, session), do: Pointer.call(args, session)
   def workflow(args, session), do: Workflow.call(args, session)
   def handoff(args, session), do: Handoff.call(args, session)
+  def who_knows(args, session), do: WhoKnows.call(args, session)
   def role(args, session), do: Role.call(args, session)
 
   defp pending_handoffs(who, %{assigns: a} = session) do

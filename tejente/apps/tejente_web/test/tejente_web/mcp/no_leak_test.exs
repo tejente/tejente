@@ -524,12 +524,36 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     "access request direccion"
   ]
 
+  # who_knows shows the door a search would, and sends the gap to its owner: the people, the claims that
+  # answer and the owner of the closest claims do not change (WN6)
+  defp only_a_door?(label, %{"body" => a} = x, %{"body" => b} = y) when is_map_key(a, "people"),
+    do:
+      label =~ "who_knows" and x["error?"] == y["error?"] and
+        Map.drop(a, ["doors", "gap"]) == Map.drop(b, ["doors", "gap"]) and
+        Enum.all?(a["doors"] || [], &(&1["area"] in ~w(comercial direccion))) and
+        gap_to_door?(a, b)
+
   # a search may show a door where it would not without one; its results and outcome do not change
   defp only_a_door?(label, %{"body" => a} = x, %{"body" => b} = y),
     do:
       label =~ "search" and is_list(a["results"]) and x["error?"] == y["error?"] and
         Map.drop(a, ["doors", "guidance"]) == Map.drop(b, ["doors", "guidance"]) and
         Enum.all?(a["doors"] || [], &(&1["area"] in ~w(comercial direccion)))
+
+  defp gap_to_door?(%{"gap" => same}, %{"gap" => same}), do: true
+
+  defp gap_to_door?(%{"gap" => %{} = a, "doors" => [%{"area" => door} | _]}, %{"gap" => %{} = b}),
+    do: a["area"] == door and without_area(a) == without_area(b)
+
+  defp gap_to_door?(a, b), do: a["gap"] == b["gap"]
+
+  defp without_area(gap) do
+    gap = Map.drop(gap, ["area", "assignedTo"])
+
+    if report = gap["reportGap"],
+      do: Map.put(gap, "reportGap", Map.delete(report, "suggestedArea")),
+      else: gap
+  end
 
   test "NL3 a discoverable area shows its door and nothing else", %{port: port} do
     content = %{pub: :full, com: :full, dir: :claim}
