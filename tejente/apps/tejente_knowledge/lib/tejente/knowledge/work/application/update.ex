@@ -20,7 +20,10 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   lets a revoked agent stop restricting who is not assigned.
 
   A key that asks for `in_progress` on a work that would still wait for another is refused (`work_waiting`),
-  unless it says `start_anyway`, which the history keeps (WK33). The person on the web is not refused.
+  unless it says `start_anyway`, which the history keeps (WK33). The person on the web is not refused, unless
+  the screen asks to be (WK43): with `confirm_waiting` in `opts` (what the person was shown, or nil) a start
+  of a work that waits is refused (`work_waiting`, with `waits_for` in its details) while that is not what it
+  waits for now, asked under the lock of its area.
 
   A holder of the role of a role work (ADR-081) who asks for `in_progress` takes it and becomes its assignee
   (WF15), while nobody has it or the lease of whoever took it lapsed.
@@ -131,7 +134,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       take? = to_string(cmd[:state]) == "in_progress"
       ask = %{take?: take?, moved?: moved?, keys: available, offered: Support.offered(opts)}
       work = hold(work, actor.id, caller, now, ask)
-      work = waits!(d, actor, tx, work, {before.state, moved?}, {cmd, caller})
+      work = waits!(d, actor, tx, work, {before.state, moved?}, {cmd, caller, opts})
 
       :ok =
         reason_kept!(reason, %{
@@ -209,7 +212,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     Declare.run(d, actor, tx, work, add, remove, said)
   end
 
-  # Starting a work that waits, asked of what this call leaves (WK33). The person on the web starts it as before.
+  # Starting a work that waits, asked of what this call leaves (WK33, WK43).
   defp waits!(d, actor, tx, %Work{state: :in_progress} = work, {:open, true}, call) do
     case Waiting.pending(d, work.id, tx) do
       [] -> work
@@ -219,12 +222,26 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
   defp waits!(_d, _actor, _tx, work, _moved, _call), do: work
 
-  defp started_waiting!(d, actor, work, pending, {cmd, caller}) do
-    if not (cmd[:start_anyway] == true or Work.web?(caller)),
-      do: Context.fail!(:work_waiting, waiting_message(d, actor, work, pending))
+  defp started_waiting!(d, actor, work, pending, {cmd, caller, opts}) do
+    cond do
+      cmd[:start_anyway] == true -> :ok
+      Work.web?(caller) -> confirmed!(d, actor, work, pending, opts)
+      true -> Context.fail!(:work_waiting, waiting_message(d, actor, work, pending))
+    end
 
     Work.started_anyway(work)
   end
+
+  # the screen that asks to confirm: only what the person was shown starts it
+  defp confirmed!(d, actor, work, pending, %{confirm_waiting: seen}) do
+    now = Waiting.shown(d, actor, pending)
+
+    if not Waiting.same?(seen, now),
+      do:
+        Context.fail!(:work_waiting, waiting_message(d, actor, work, pending), %{waits_for: now})
+  end
+
+  defp confirmed!(_d, _actor, _work, _pending, _opts), do: :ok
 
   defp waiting_message(d, actor, work, pending) do
     {seen, unseen} =

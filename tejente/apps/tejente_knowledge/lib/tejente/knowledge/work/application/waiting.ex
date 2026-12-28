@@ -49,6 +49,21 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
         do: work.id
   end
 
+  @doc """
+  What `actor` is shown of the `pending` dependencies before starting anyway: the works it sees and whether
+  there is something it does not. No number and nothing else of the hidden ones (WK38).
+  """
+  def shown(%Deps{} = d, actor, pending) do
+    {seen, unseen} = Enum.split_with(pending, fn {_dep, on} -> seen?(d, actor, on) end)
+    %{works: Enum.map(seen, fn {_dep, on} -> short(on) end), hidden: unseen != []}
+  end
+
+  @doc "Whether two of `shown/3` say the same, in whatever order."
+  def same?(%{works: a, hidden: hidden}, %{works: b, hidden: hidden}),
+    do: Enum.sort_by(a, & &1.id) == Enum.sort_by(b, & &1.id)
+
+  def same?(_seen, _shown), do: false
+
   @doc "Whether the reader sees the work."
   def seen?(%Deps{} = d, actor, %Work{area: area}), do: Context.can_see_area?(d, actor, area)
   def seen?(_d, _actor, _work), do: false

@@ -901,6 +901,61 @@ defmodule Tejente.Knowledge.WorkDependsTest do
     end
   end
 
+  describe "asked on the web before starting (WK43)" do
+    @web %{}
+
+    defp confirm(w, id, seen),
+      do: update(w, id, %{state: :in_progress}, "ana", Map.put(@web, :confirm_waiting, seen))
+
+    test "WK43 a screen that asks is refused with what it shows, and only that starts it" do
+      w = world()
+      %{id: id, legal: legal, photos: photos} = publish(w)
+
+      assert {:error, %{code: :work_waiting, details: %{waits_for: seen}}} = confirm(w, id, nil)
+      assert seen.hidden == false
+
+      assert Enum.sort_by(seen.works, & &1.id) ==
+               Enum.sort_by(
+                 [
+                   %{id: legal, title: "Textos legales", state: :open},
+                   %{id: photos, title: "Fotos", state: :open}
+                 ],
+                 & &1.id
+               )
+
+      assert %{state: :open} = get!(w, id)
+      # in whatever order
+      assert {:ok, _} = confirm(w, id, %{seen | works: Enum.reverse(seen.works)})
+
+      assert %{detail: %{anyway: true}} = Enum.find(get!(w, id).history, &(&1.kind == :state))
+    end
+
+    test "WK43 a dependency added between the reads and the lock is asked again" do
+      w = world()
+      %{id: id} = publish(w)
+      {:error, %{details: %{waits_for: seen}}} = confirm(w, id, nil)
+      plans = work!(w, "Planos")
+
+      UnitOfWork.before_next_lock(w.env, fn ->
+        {:ok, _} = update(w, id, %{add_depends_on: [plans]})
+      end)
+
+      assert {:error, %{code: :work_waiting, details: %{waits_for: now}}} = confirm(w, id, seen)
+      assert plans in Enum.map(now.works, & &1.id)
+      assert %{state: :open} = get!(w, id)
+    end
+
+    test "WK43 of what is hidden it says only that there is something, however many" do
+      w = world()
+      secrets = for n <- 1..2, do: work!(w, "Zanzibar #{n}", %{area: "secret"}, "marta")
+      id = work!(w, "Publicar", %{assignees: ["ana"]})
+      {:ok, _} = update(w, id, %{add_depends_on: secrets}, "marta")
+
+      assert {:error, %{details: details}} = confirm(w, id, nil)
+      assert details == %{waits_for: %{works: [], hidden: true}}
+    end
+  end
+
   describe "acknowledging a work that waits (WK34)" do
     test "WK34 the answer says it did not start, also when the dependency came after the assignment" do
       w = world()
