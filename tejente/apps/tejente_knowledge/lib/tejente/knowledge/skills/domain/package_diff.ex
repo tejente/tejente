@@ -82,24 +82,30 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
 
   defp compact(map), do: Map.reject(map, fn {_k, v} -> is_nil(v) end)
 
-  defp content(entry, old, new, {budget, room}) do
+  defp content(entry, old, new, left) do
     a = if old, do: old.data, else: ""
     b = if new, do: new.data, else: ""
 
     cond do
       not (text?(a) and text?(b)) ->
         sums = %{sha256_before: old && sum(a), sha256_after: new && sum(b)}
-        {entry |> Map.put(:binary, true) |> Map.merge(compact(sums)), {budget, room}}
+        {entry |> Map.put(:binary, true) |> Map.merge(compact(sums)), left}
 
-      byte_size(a) > @max_text or byte_size(b) > @max_text ->
-        {cut(entry, "Lines not compared: the file is too large"), {budget, room}}
-
-      # counted before splitting: a list of millions of lines is work too
-      too_many_lines?(a, 0) or too_many_lines?(b, 0) ->
-        {cut(entry, "Lines not compared: the file has too many lines"), {budget, room}}
+      why = too_big(a, b) ->
+        {cut(entry, "Lines not compared: the file " <> why), left}
 
       true ->
+        {budget, room} = left
         lines(entry, a, b, budget - div(byte_size(a) + byte_size(b), 10), room)
+    end
+  end
+
+  defp too_big(a, b) do
+    cond do
+      byte_size(a) > @max_text or byte_size(b) > @max_text -> "is too large"
+      # counted before splitting: a list of millions of lines is work too
+      too_many_lines?(a, 0) or too_many_lines?(b, 0) -> "has too many lines"
+      true -> nil
     end
   end
 
@@ -270,17 +276,16 @@ defmodule Tejente.Knowledge.Skills.Domain.PackageDiff do
   defp marks(changes, from) do
     new = for {path, _change, _old, new} <- changes, new, do: {path, new}
 
-    %{
+    marks = %{
       scripts: for({path, f} <- new, script?(path, from == :content && f.data), do: path),
       outside: for({path, f} <- new, outside?(f, path, from), do: path),
       note: @script_note
     }
-    |> then(fn marks ->
-      if from == :content,
-        do: Map.put(marks, :invisible, for({path, f} <- new, hidden?(f.data), do: path)),
-        else: marks
-    end)
+
+    if from == :content, do: Map.put(marks, :invisible, invisible(new)), else: marks
   end
+
+  defp invisible(new), do: for({path, f} <- new, hidden?(f.data), do: path)
 
   defp script?(path, data) do
     String.downcase(Path.extname(path)) in @scripts or

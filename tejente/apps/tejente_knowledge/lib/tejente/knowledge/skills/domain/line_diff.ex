@@ -39,7 +39,7 @@ defmodule Tejente.Knowledge.Skills.Domain.LineDiff do
     # what one side has and the other lacks is a difference whatever the order
     if n + m - 2 * shared(a, b) > @max_differences,
       do: {:too_many, budget},
-      else: search(List.to_tuple(a), List.to_tuple(b), n, m, 0, [], budget)
+      else: search({List.to_tuple(a), List.to_tuple(b), n, m}, 0, [], budget)
   end
 
   defp shared(a, b) do
@@ -51,20 +51,20 @@ defmodule Tejente.Knowledge.Skills.Domain.LineDiff do
   end
 
   # one round per number of differences; `trace` keeps the furthest x of each diagonal of each round
-  defp search(_a, _b, _n, _m, d, _trace, budget) when d > @max_differences or budget < 0,
+  defp search(_grid, d, _trace, budget) when d > @max_differences or budget < 0,
     do: {:too_many, budget}
 
-  defp search(a, b, n, m, d, trace, budget) do
-    case round_of(a, b, n, m, d, List.first(trace), 0, [], budget) do
+  defp search({_a, _b, n, m} = grid, d, trace, budget) do
+    case round_of(grid, d, List.first(trace), 0, [], budget) do
       {:found, left} -> {:ok, back(trace, d, n, m, []), left}
-      {:on, row, left} -> search(a, b, n, m, d + 1, [row | trace], left)
+      {:on, row, left} -> search(grid, d + 1, [row | trace], left)
     end
   end
 
-  defp round_of(_a, _b, _n, _m, d, _prev, i, row, budget) when i > d,
+  defp round_of(_grid, d, _prev, i, row, budget) when i > d,
     do: {:on, row |> Enum.reverse() |> List.to_tuple(), budget}
 
-  defp round_of(a, b, n, m, d, prev, i, row, budget) do
+  defp round_of({_a, _b, n, m} = grid, d, prev, i, row, budget) do
     k = 2 * i - d
 
     from =
@@ -74,19 +74,19 @@ defmodule Tejente.Knowledge.Skills.Domain.LineDiff do
         true -> elem(prev, i - 1) + 1
       end
 
-    x = snake(a, b, n, m, from, from - k)
+    x = snake(grid, from, from - k)
     budget = budget - 1 - (x - from)
 
     if x >= n and x - k >= m,
       do: {:found, budget},
-      else: round_of(a, b, n, m, d, prev, i + 1, [x | row], budget)
+      else: round_of(grid, d, prev, i + 1, [x | row], budget)
   end
 
   defp down?(prev, d, i), do: i == 0 or (i != d and elem(prev, i - 1) < elem(prev, i))
 
-  defp snake(a, b, n, m, x, y) do
+  defp snake({a, b, n, m} = grid, x, y) do
     if x < n and y < m and elem(a, x) == elem(b, y),
-      do: snake(a, b, n, m, x + 1, y + 1),
+      do: snake(grid, x + 1, y + 1),
       else: x
   end
 

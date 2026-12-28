@@ -146,7 +146,7 @@ defmodule Tejente.Knowledge.SkillDiffDomainTest do
   end
 
   test "SK41 a very long line is cut at a character boundary and says so" do
-    entry = one("x\n", String.duplicate("é", 3_000_00) <> "\n")
+    entry = one("x\n", String.duplicate("é", 300_000) <> "\n")
 
     assert entry.cut =~ "long"
     assert String.valid?(entry.lines)
