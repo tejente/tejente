@@ -3907,11 +3907,6 @@ msgstr "Buscar"
 msgid "Search a question, claim or agent"
 msgstr "Busca una pregunta, ficha o agente"
 
-#: lib/tejente_web/live/documents_live.ex
-#, elixir-autogen, elixir-format
-msgid "Search by title, file or tag"
-msgstr "Busca por título, archivo o etiqueta"
-
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "Search by words: the text, who brings it, the reason"
@@ -12881,3 +12876,8 @@ msgstr "Este trabajo ya tiene todas las notas que admite."
 #, elixir-autogen, elixir-format
 msgid "Write the note first."
 msgstr "Escribe la nota."
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgid "Search by title, file, description or tag"
+msgstr "Busca por título, archivo, descripción o etiqueta"
