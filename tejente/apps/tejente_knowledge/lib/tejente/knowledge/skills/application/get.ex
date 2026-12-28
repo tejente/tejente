@@ -97,25 +97,7 @@ defmodule Tejente.Knowledge.Skills.Application.Get do
   # SK7: the package of a pending version, to its reviewers, and the download in the history.
   defp download(d, actor, skill, version, shown, opts) do
     package = Support.package!(d, version)
-    key = Map.get(opts, :key, "web")
-    ctx = Context.new(d, actor)
-
-    recorded =
-      d.uow.in_area(d.scope, skill.area, fn tx ->
-        current = d.skills.get_version(tx, version.id)
-        updated = SkillVersion.downloaded_for_review(current, actor.id, Context.now(d), key)
-        :ok = d.skills.save_version(tx, updated)
-
-        area = Skill.public_area(skill)
-
-        Context.emit(ctx, tx, "SkillVersionDownloaded", "skill:#{skill.id}", area, %{
-          skill: skill.name,
-          version: version.version,
-          version_id: version.id
-        })
-
-        updated
-      end)
+    recorded = Support.record_download!(d, actor, skill, version, opts)
 
     shown
     |> Map.put(:package, package)

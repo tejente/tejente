@@ -186,22 +186,26 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
       Context.fail!(:not_found, "Skill #{skill.name} has no version #{number}")
   end
 
+  @doc "The package of a version as `install` and `get` give it: see `content!/2`."
+  def package!(%Deps{} = d, %SkillVersion{package: pkg} = version),
+    do: encoded(pkg, content!(d, version))
+
   @doc """
-  The package of a version. The system skill keeps its text in the version (SS1); any other is read from the
-  vault and checked against the sha256 custody keeps (SK8). The vault
+  The bytes of the package of a version. The system skill keeps its text in the version (SS1); any other is
+  read from the vault and checked against the sha256 custody keeps (SK8). The vault
   is never called with locks held: use it before the transaction.
   """
-  def package!(%Deps{}, %SkillVersion{package: %{text: text} = pkg}) do
+  def content!(%Deps{}, %SkillVersion{package: %{text: text} = pkg}) do
     if TargetKind.fingerprint(text) != pkg.sha256, do: unreadable!()
-    encoded(pkg, text)
+    text
   end
 
-  def package!(%Deps{} = d, %SkillVersion{package: pkg}) do
+  def content!(%Deps{} = d, %SkillVersion{package: pkg}) do
     with %Document{} = document <- d.documents.get(d.scope, pkg.document_id),
          %{vault_ref: ref} <- Document.version(document, pkg.document_version),
          %{content: content} <- kept(d, ref),
          true <- TargetKind.fingerprint(content) == pkg.sha256 do
-      encoded(pkg, content)
+      content
     else
       _ -> unreadable!()
     end
@@ -231,6 +235,31 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
 
   defp unreadable!,
     do: Context.fail!(:content_unavailable, "The package of this version cannot be read")
+
+  @doc """
+  Notes in the history of a pending version that the actor got its package (SK7), with its event, and
+  returns the version as recorded.
+  """
+  def record_download!(%Deps{} = d, actor, %Skill{} = skill, %SkillVersion{} = version, opts) do
+    key = Map.get(opts, :key, "web")
+    ctx = Context.new(d, actor)
+
+    d.uow.in_area(d.scope, skill.area, fn tx ->
+      current = d.skills.get_version(tx, version.id)
+      updated = SkillVersion.downloaded_for_review(current, actor.id, Context.now(d), key)
+      :ok = d.skills.save_version(tx, updated)
+
+      area = Skill.public_area(skill)
+
+      Context.emit(ctx, tx, "SkillVersionDownloaded", "skill:#{skill.id}", area, %{
+        skill: skill.name,
+        version: version.version,
+        version_id: version.id
+      })
+
+      updated
+    end)
+  end
 
   @doc "A text of the person: trimmed, at most `max`, nil when empty."
   def notes!(value) do
