@@ -4,14 +4,34 @@ defmodule Tejente.Knowledge.CasePhaseTimesTest do
 
   import Tejente.Knowledge.Test.Fixture, only: [req: 0]
 
-  alias Tejente.Knowledge.Cases.Application.{Cancel, PhaseTimes, Resume, Start, Upgrade}
+  alias Tejente.Knowledge.Cases.Application.{
+    Cancel,
+    PhaseTimes,
+    Resume,
+    Start,
+    SweepLate,
+    Upgrade
+  }
+
+  alias Tejente.Knowledge.Cases.Domain.PhaseTiming
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Shared.Domain.Area
   alias Tejente.Knowledge.Test.Contracts.Helpers
   alias Tejente.Knowledge.Test.Fixture
-  alias Tejente.Knowledge.Test.InMemory.Clock
+  alias Tejente.Knowledge.Test.InMemory.{Clock, Env}
   alias Tejente.Knowledge.Work.Application, as: Works
   alias Tejente.Knowledge.Workflows.Application.{Archive, Propose, Revise}
+
+  # a clock that moves on 370 ms every time it is read, as a real one moves between two reads
+  defmodule TickingClock do
+    @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
+
+    @impl true
+    def now(scope) do
+      Env.update(scope.handle, &%{&1 | clock: DateTime.add(&1.clock, 370, :millisecond)})
+      Env.get(scope.handle, & &1.clock)
+    end
+  end
 
   @t0 ~U[2026-06-01 09:00:00Z]
   defp at(seconds), do: DateTime.add(@t0, seconds, :second)
@@ -147,6 +167,85 @@ defmodule Tejente.Knowledge.CasePhaseTimesTest do
     assert %{cancelled: 1, done: 0, open: 0} = result.cases
   end
 
+  test "WF80 with a clock that moves at every read, no visit closed through the use cases is unknown" do
+    w = world()
+    wf = workflow!(w, "projects", [phase("Plan", %{})])
+    w = %{w | d: %{w.d | clock: TickingClock}}
+
+    for n <- 1..100 do
+      started = start!(w)
+
+      # every third one is closed without being taken, every other one is blocked on the way
+      if rem(n, 3) != 0 do
+        move!(w, started.work_id, :in_progress)
+
+        if rem(n, 2) == 0 do
+          move!(w, started.work_id, :blocked)
+          move!(w, started.work_id, :in_progress)
+        end
+      end
+
+      close!(w, started.work_id)
+    end
+
+    plan = by_name(times(w, "marta", %{id: wf.workflow_id}), "Plan")
+    assert %{visits: 100, unknown: 0, taken: 67, untaken: 33} = plan
+
+    works = Map.new(w.d.work.list(w.d.scope, %{}), &{&1.id, &1})
+    now = TickingClock.now(w.d.scope)
+
+    for c <- w.d.cases.list(w.d.scope, %{}),
+        %{split: %{} = split} = v <- PhaseTiming.visits(c, works, now) do
+      assert split.waiting + split.in_progress + split.blocked == v.seconds
+    end
+  end
+
+  test "WF81 the times by state are those of the works as they were taken, blocked and closed" do
+    w = world()
+    wf = workflow!(w, "projects", [phase("Plan", %{})])
+
+    for n <- 0..4 do
+      base = n * 1_000
+      started = start!(clock(w, base))
+      move!(clock(w, base + 100), started.work_id, :in_progress)
+      move!(clock(w, base + 130), started.work_id, :blocked)
+      move!(clock(w, base + 150), started.work_id, :in_progress)
+      close!(clock(w, base + 160), started.work_id)
+    end
+
+    assert %{
+             visits: 5,
+             taken: 5,
+             blocked: 5,
+             median_seconds: 160,
+             waiting_median_seconds: 100,
+             in_progress_median_seconds: 40,
+             blocked_median_seconds: 20
+           } = by_name(times(clock(w, 10_000), "marta", %{id: wf.workflow_id}), "Plan")
+  end
+
+  test "WF81 a work the sweep told late counts as a late visit, also when the work is gone" do
+    w = world()
+    wf = workflow!(w, "projects", [phase("Plan", %{expected_time: "P1D"})])
+    day = 86_400
+
+    late = start!(w)
+    on_time = start!(w)
+    move!(clock(w, 10), late.work_id, :in_progress)
+    move!(w, on_time.work_id, :in_progress)
+    close!(clock(w, 20), on_time.work_id)
+
+    assert {:ok, %{late: [told]}} = SweepLate.run(clock(w, 2 * day).d)
+    assert told == late.work_id
+    close!(clock(w, 2 * day + 10), late.work_id)
+
+    plan = fn -> by_name(times(w, "marta", %{id: wf.workflow_id}), "Plan") end
+    assert %{visits: 2, late: 1} = plan.()
+
+    lose_work(w, late.case_id)
+    assert %{visits: 2, late: 1, unknown: 1} = plan.()
+  end
+
   test "WF83 a phase renamed by an upgrade counts under its name and keeps its blocks, and version leaves one" do
     w = world()
     wf = workflow!(w, "projects", [phase("Plan", %{next: "Build"}), phase("Build", %{})])
@@ -171,7 +270,8 @@ defmodule Tejente.Knowledge.CasePhaseTimesTest do
     assert %{visits: 1, blocked: 1} = by_name(result, "Make")
     assert result.versions == [1, 2]
     assert Enum.any?(result.notices, &(&1 =~ "versions 1, 2"))
-    refute by_name(result, "Build")[:visits] == 1
+    # the case left on version 1 is now on Build, which is gone from the approved one
+    assert %{gone: true, visits: 0, open: %{count: 1}} = by_name(result, "Build")
 
     one = times(w, "marta", %{id: wf.workflow_id, version: 1})
     assert one.versions == [1]
@@ -362,17 +462,21 @@ defmodule Tejente.Knowledge.CasePhaseTimesTest do
     assert refused(w, "marta", %{id: wf.workflow_id}, %{max_cases: 1}).code == :invalid_input
   end
 
+  # the step of the case names a work that is not there
+  defp lose_work(w, case_id) do
+    w.d.uow.in_area(w.d.scope, "projects", fn tx ->
+      c = w.d.cases.get(tx, case_id)
+      [first | rest] = c.steps
+      :ok = w.d.cases.save(tx, %{c | steps: [%{first | work_id: "work_gone"} | rest]})
+    end)
+  end
+
   test "WF80 a case whose work is gone is counted and its split is not told" do
     w = world()
     wf = workflow!(w)
     started = start!(w)
     close!(clock(w, 10), started.work_id)
-
-    w.d.uow.in_area(w.d.scope, "projects", fn tx ->
-      c = w.d.cases.get(tx, started.case_id)
-      [first | rest] = c.steps
-      :ok = w.d.cases.save(tx, %{c | steps: [%{first | work_id: "work_gone"} | rest]})
-    end)
+    lose_work(w, started.case_id)
 
     assert %{visits: 1, unknown: 1, taken: 0, untaken: 0} =
              by_name(times(w, "marta", %{id: wf.workflow_id}), "Plan")

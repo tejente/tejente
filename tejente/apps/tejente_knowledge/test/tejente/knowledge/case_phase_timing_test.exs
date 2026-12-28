@@ -62,8 +62,11 @@ defmodule Tejente.Knowledge.CasePhaseTimingTest do
     {step(closed_at: at(seconds), outcome: :done), work(history, state: state)}
   end
 
-  defp timing({step, work}, now \\ 100_000),
-    do: PhaseTiming.visit(a_case([step]), 0, work, at(now))
+  # the visit of the step at `index`, the steps of work "w1" having `work`
+  defp visit(c, index, work, now),
+    do: c |> PhaseTiming.visits(%{"w1" => work}, now) |> Enum.at(index)
+
+  defp timing({step, work}, now \\ 100_000), do: visit(a_case([step]), 0, work, at(now))
 
   test "WF80 a work taken, given back, taken again, blocked and unblocked adds each stretch to its state" do
     history = [
@@ -156,6 +159,42 @@ defmodule Tejente.Knowledge.CasePhaseTimingTest do
     refute purged.late?
   end
 
+  # the step is closed by the case, which reads the clock again after the work is closed
+  test "WF80 a close written an instant before the step ends counts at the end of the visit" do
+    ms = &DateTime.add(@t0, &1, :millisecond)
+    closing = fn from, to, at -> %{move(from, to, 0) | at: ms.(at)} end
+    taken = closing.(:open, :in_progress, 2_000)
+
+    for {history, split} <- [
+          {[taken, closing.(:in_progress, :done, 4_999)],
+           %{waiting: 2, in_progress: 3, blocked: 0}},
+          {[closing.(:open, :done, 4_999)], :untaken}
+        ] do
+      step = step(closed_at: ms.(5_001), outcome: :done)
+      v = timing({step, work(history, state: :done)})
+
+      assert v.seconds == 5
+      assert v.split == split
+    end
+  end
+
+  test "WF80 a work closed more than a minute away from the end of its visit is not told" do
+    for {closed, step_closed, told?} <- [
+          {940, 1_000, true},
+          {939, 1_000, false},
+          {10, 1_000, false},
+          {1_061, 1_000, false}
+        ] do
+      history = [move(:open, :in_progress, 5), move(:in_progress, :done, closed)]
+      v = timing({step(closed_at: at(step_closed), outcome: :done), work(history, state: :done)})
+
+      expected =
+        if told?, do: %{waiting: 5, in_progress: 995, blocked: 0}, else: :unknown
+
+      assert v.split == expected, "closed at #{closed}"
+    end
+  end
+
   test "WF80 a visit whose times cannot be read is unreadable and has no time" do
     for fields <- [
           [closed_at: at(-10), outcome: :done],
@@ -168,20 +207,20 @@ defmodule Tejente.Knowledge.CasePhaseTimingTest do
     end
 
     # an open step that is not the last one of its case is not the current phase
-    stray = PhaseTiming.visit(a_case([step([]), step(work_id: "w2")]), 0, nil, at(10))
+    stray = visit(a_case([step([]), step(work_id: "w2")]), 0, nil, at(10))
     assert stray.category == :unreadable
   end
 
   test "WF80 the phase of a cancelled case is neither open nor finished, and an open one counts to now" do
     cancelled = a_case([step([])], state: :cancelled, ended_at: at(40))
-    v = PhaseTiming.visit(cancelled, 0, nil, at(1_000))
+    v = visit(cancelled, 0, nil, at(1_000))
     assert {v.category, v.seconds, v.ended_at} == {:cancelled, 40, at(40)}
 
-    open = PhaseTiming.visit(a_case([step([])]), 0, nil, at(1_000))
+    open = visit(a_case([step([])]), 0, nil, at(1_000))
     assert {open.category, open.seconds, open.ended_at} == {:open, 1_000, nil}
 
     # a clock behind the one that wrote the step gives no negative age
-    assert PhaseTiming.visit(a_case([step([])]), 0, nil, at(-5)).seconds == 0
+    assert visit(a_case([step([])]), 0, nil, at(-5)).seconds == 0
   end
 
   test "WF80 a work late once or twice in a visit is one late visit" do
@@ -218,7 +257,7 @@ defmodule Tejente.Knowledge.CasePhaseTimingTest do
 
     history = [entry.(:blocked, "Old name", 20), entry.(:late, "Old name", 30)]
     renamed = step(phase: "New name", was: ["Old name"], closed_at: at(100), outcome: :done)
-    v = PhaseTiming.visit(a_case([renamed], history: history), 0, nil, at(500))
+    v = visit(a_case([renamed], history: history), 0, nil, at(500))
     assert v.blocked?
     assert v.late?
 
@@ -232,11 +271,11 @@ defmodule Tejente.Knowledge.CasePhaseTimingTest do
         outcome: :done
       )
 
-    v = PhaseTiming.visit(a_case([renamed, later], history: history), 1, nil, at(500))
+    v = visit(a_case([renamed, later], history: history), 1, nil, at(500))
     refute v.blocked?
     refute v.late?
 
     other = step(phase: "Other", closed_at: at(100), outcome: :done)
-    refute PhaseTiming.visit(a_case([other], history: history), 0, nil, at(500)).blocked?
+    refute visit(a_case([other], history: history), 0, nil, at(500)).blocked?
   end
 end

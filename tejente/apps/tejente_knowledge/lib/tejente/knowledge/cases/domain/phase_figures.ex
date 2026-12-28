@@ -32,9 +32,8 @@ defmodule Tejente.Knowledge.Cases.Domain.PhaseFigures do
 
   defp seen(c, works, period) do
     visits =
-      for {step, i} <- Enum.with_index(c.steps),
-          is_binary(Map.get(step, :phase)),
-          v = PhaseTiming.visit(c, i, works[Map.get(step, :work_id)], period.now),
+      for v <- PhaseTiming.visits(c, works, period.now),
+          is_binary(v.phase),
           v.category == :open or is_nil(v.ended_at) or within?(v.ended_at, period),
           do: v
 

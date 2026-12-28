@@ -9,28 +9,45 @@ defmodule Tejente.Knowledge.Cases.Domain.PhaseTiming do
   `split` shares out those seconds among `waiting`, `in_progress` and `blocked`, which add up to them; it is
   `:untaken` for a work never moved to `in_progress`, and `:unknown` when the work is gone or its history does
   not lead to its state: nothing is guessed.
+
+  Closing a phase work reads the clock for the work and again for the step of its case, so the move into a
+  closed state is a little before the end of the visit, maybe in the second before it: it counts as happening
+  at the end. More than a minute apart, they are not one closing, and the split is `:unknown`. A visit opens
+  with the instant its work is created with, and the entries of the case are written while the step is open,
+  so neither has that gap.
   """
   alias Tejente.Knowledge.Cases.Domain.Case
   alias Tejente.Knowledge.Work.Domain.Work
 
   @buckets %{open: :waiting, in_progress: :in_progress, blocked: :blocked}
+  # how far apart, in microseconds, the two instants of one closing may be
+  @closing_slack 60_000_000
 
-  @doc "The visit of the step at `index` of `c`, with its `work` (nil when it is gone)."
-  @spec visit(Case.t(), non_neg_integer(), Work.t() | nil, DateTime.t()) :: map()
-  def visit(%Case{steps: steps} = c, index, work, now) do
-    step = Enum.at(steps, index)
-    {category, ended_at} = ended(c, step, index == length(steps) - 1)
+  @doc "The visit of every step of `c`, in one pass, with the `works` by id (a work may be gone)."
+  @spec visits(Case.t(), %{optional(String.t()) => Work.t() | nil}, DateTime.t()) :: [map()]
+  def visits(%Case{steps: steps} = c, works, now), do: walk(c, steps, works, now)
+
+  defp walk(_c, [], _works, _now), do: []
+
+  defp walk(c, [step | rest], works, now),
+    do: [
+      visit(c, step, rest == [], works[Map.get(step, :work_id)], now)
+      | walk(c, rest, works, now)
+    ]
+
+  defp visit(c, step, last?, work, now) do
+    {category, ended_at} = ended(c, step, last?)
     until = if category == :open, do: now, else: ended_at
     seconds = if category != :unreadable, do: elapsed(step.opened_at, until)
     moves = moves(work)
 
     %{
-      phase: step.phase,
+      phase: Map.get(step, :phase),
       visit: Map.get(step, :visit) || 1,
       category: category,
       ended_at: ended_at,
       seconds: seconds,
-      split: split(work, moves, step, seconds),
+      split: split(work, moves, step, until, seconds),
       blocked?: blocked?(c, step, work, moves, {step.opened_at, until || now}),
       late?: late?(c, step, work, {step.opened_at, until || now}, now)
     }
@@ -75,31 +92,41 @@ defmodule Tejente.Knowledge.Cases.Domain.PhaseTiming do
   defp moves(_work), do: nil
 
   # the work begins `open`; every change has to start where the one before ended and lead to where it is
-  defp split(_work, nil, _step, _seconds), do: :unknown
-  defp split(_work, _moves, _step, nil), do: :unknown
+  defp split(_work, nil, _step, _until, _seconds), do: :unknown
+  defp split(_work, _moves, _step, _until, nil), do: :unknown
 
-  defp split(work, moves, step, seconds) do
+  defp split(work, moves, step, until, seconds) do
     start = {:open, 0, %{waiting: 0, in_progress: 0, blocked: 0}}
 
     walked =
       Enum.reduce_while(moves, start, fn
         %{at: at, detail: %{from: state, to: to}}, {state, passed, sums} ->
-          offset = min(elapsed(step.opened_at, at), seconds)
-          {:cont, {to, offset, add(sums, state, offset - passed)}}
+          case offset(to, at, step.opened_at, until, seconds) do
+            nil -> {:halt, :unknown}
+            offset -> {:cont, {to, offset, add(sums, state, offset - passed)}}
+          end
 
         _broken, _acc ->
           {:halt, :unknown}
       end)
 
-    with {state, passed, sums} <- walked,
-         true <- state == work.state,
-         true <- passed == seconds or Map.has_key?(@buckets, state) do
-      if Enum.any?(moves, &(&1.detail.to == :in_progress)),
-        do: add(sums, state, seconds - passed),
-        else: :untaken
-    else
-      _ -> :unknown
+    case walked do
+      {state, passed, sums} when state == work.state ->
+        if Enum.any?(moves, &(&1.detail.to == :in_progress)),
+          do: add(sums, state, seconds - passed),
+          else: :untaken
+
+      _ ->
+        :unknown
     end
+  end
+
+  # where in the visit a change happened; nil for a closing that is not the one that ended it
+  defp offset(to, at, opened_at, _until, seconds) when is_map_key(@buckets, to),
+    do: min(elapsed(opened_at, at), seconds)
+
+  defp offset(_closed, at, _opened_at, until, seconds) do
+    if abs(DateTime.diff(until, at, :microsecond)) <= @closing_slack, do: seconds
   end
 
   defp add(sums, _state, 0), do: sums
