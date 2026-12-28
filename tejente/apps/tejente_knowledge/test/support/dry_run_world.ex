@@ -70,7 +70,8 @@ defmodule Tejente.Knowledge.Test.DryRunWorld do
     id
   end
 
-  defp claim_in(w, area, text), do: active_claim(w, area: area, text: text)
+  @doc "A published claim of `area`."
+  def claim_in(w, area, text), do: active_claim(w, area: area, text: text)
 
   def build(w) do
     base = claim_in(w, "building-solutions", "Roofs are built with a double membrane.")

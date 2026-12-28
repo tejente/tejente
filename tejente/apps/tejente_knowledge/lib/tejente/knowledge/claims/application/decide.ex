@@ -302,13 +302,15 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   end
 
   # The claims of `ids` the actor sees, in their order. The rest is neither named nor counted (DE19).
-  defp seen_claims(d, tx, actor, ids) do
-    found = tx |> d.claims.get_many(ids) |> Map.new(&{&1.id, &1})
+  # Read with the scope: inside the unit of work it sees what the transaction wrote and, unlike a read with
+  # `tx`, locks no row, so what a decision holds is what it held before it said this.
+  defp seen_claims(d, actor, ids) do
+    found = d.scope |> d.claims.get_many(ids) |> Map.new(&{&1.id, &1})
 
     for id <- ids, claim = found[id], Context.can_see?(d, actor, claim), do: claim
   end
 
-  defp sees_claim?(d, tx, actor, id), do: seen_claims(d, tx, actor, [id]) != []
+  defp sees_claim?(d, actor, id), do: seen_claims(d, actor, [id]) != []
 
   defp decide_one(d, ctx, cmd, id) do
     refuse_hidden!(d, ctx.actor, cmd.action, id)
@@ -416,7 +418,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
                 excerpt: published.source[:excerpt]
               })
 
-        approved(d, tx, ctx.actor, published, report)
+        approved(d, ctx.actor, published, report)
       end,
       extra
     )
@@ -470,7 +472,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       cleared =
         Cascade.clear_dependents(ctx, tx, claim.id, locked, SuspicionCause.renewal_of(claim.id))
 
-      cleared = seen_claims(d, tx, ctx.actor, cleared)
+      cleared = seen_claims(d, ctx.actor, cleared)
       ending = if until, do: DateTime.to_iso8601(until), else: "no expiry"
 
       %{
@@ -491,7 +493,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       Context.unindex_claim(d, tx, claim.id)
       Context.emit(ctx, tx, "ClaimArchived", "claim:#{claim.id}", area.id, %{reason: reason})
       suspect = Cascade.mark_dependents_suspect(ctx, tx, archived, locked, :archive)
-      suspect = seen_claims(d, tx, ctx.actor, suspect)
+      suspect = seen_claims(d, ctx.actor, suspect)
 
       %{
         effects: ["#{claim.id} archived" | Enum.map(suspect, &"#{&1.id} suspect")],
@@ -522,8 +524,8 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   defp claim_action(action, _d, _ctx, _cmd, _claim, _area),
     do: Context.fail!(:invalid_action, ~s("#{action}" does not apply to a claim))
 
-  defp approved(d, tx, actor, published, report) do
-    suspect = seen_claims(d, tx, actor, report.suspect)
+  defp approved(d, actor, published, report) do
+    suspect = seen_claims(d, actor, report.suspect)
 
     gaps =
       Enum.filter(report.gaps, &(is_nil(&1.area) or Context.can_see_area?(d, actor, &1.area)))
@@ -549,7 +551,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     refuse_cycle(d, tx, ctx.actor, claim.id, into)
     :ok = d.claims.save(tx, merged)
     Context.unindex_claim(d, tx, claim.id)
-    moved = moving_links(d, tx, ctx.actor, claim.id, into)
+    moved = moving_links(d, ctx.actor, claim.id, into)
     :ok = d.graph.repoint(tx, claim.id, into)
     Context.emit(ctx, tx, "ClaimsMerged", "claim:#{claim.id}", area.id, %{into: into})
 
@@ -584,7 +586,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     # a dispute is seen with the claim it is about
     closed =
       for dup <- closed,
-          sees_claim?(d, tx, ctx.actor, dup.claim),
+          sees_claim?(d, ctx.actor, dup.claim),
           do: "#{dup.id} closed (merged)"
 
     links = if moved == 1, do: "1 link moved", else: "#{moved} links moved"
@@ -592,18 +594,19 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     %{effects: ["#{claim.id} merged into #{into}", links | closed], reached: []}
   end
 
-  # How many links of `merged` move to the survivor: not the one between the two, which disappears, nor
-  # those whose other end the actor does not see.
-  defp moving_links(d, tx, actor, merged, into) do
+  # How many links of `merged` move to the survivor, asked before they do: not the one between the two,
+  # which disappears, nor those whose other end the actor does not see.
+  defp moving_links(d, actor, merged, into) do
     ends =
       for direction <- [:up, :down],
           type <- @link_types,
-          step <- d.graph.walk(tx, merged, %{direction: direction, depth: 1, types: [type]}),
+          step <-
+            d.graph.walk(d.scope, merged, %{direction: direction, depth: 1, types: [type]}),
           step.node != into,
           do: step.node
 
     hidden =
-      for claim <- d.claims.get_many(tx, Enum.uniq(ends)),
+      for claim <- d.claims.get_many(d.scope, Enum.uniq(ends)),
           not Context.can_see?(d, actor, claim),
           into: MapSet.new(),
           do: claim.id
@@ -715,7 +718,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
         )
 
     close(d, tx, w, current, :dismissed, cmd[:reason])
-    cleared = seen_claims(d, tx, w.ctx.actor, cleared)
+    cleared = seen_claims(d, w.ctx.actor, cleared)
 
     %{
       effects:
@@ -742,14 +745,14 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     # dependents never look clean.
     suspect = Cascade.mark_dependents_suspect(w.ctx, tx, archived, locked, :archive)
     clear_all(d, tx, locked, w)
-    suspect = seen_claims(d, tx, w.ctx.actor, suspect)
+    suspect = seen_claims(d, w.ctx.actor, suspect)
 
     restored =
       if w.other,
         do: restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)
 
     disputed =
-      if sees_claim?(d, tx, w.ctx.actor, w.claim.id), do: "#{w.claim.id} archived"
+      if sees_claim?(d, w.ctx.actor, w.claim.id), do: "#{w.claim.id} archived"
 
     %{
       effects:
