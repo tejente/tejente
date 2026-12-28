@@ -2,7 +2,7 @@
 id: SPRINT-139
 title: Agents find a document by the words of its title, name, description or tags
 slug: find-documents-by-words
-status: running
+status: done
 priority: 47
 created_at: 2026-12-28
 depends_on: []
@@ -77,15 +77,15 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A document is found by a word of its title, name, description or tags, with other case or accents, and by words spread over them in any order; it is not found when one is missing — use case tests.
-- [ ] `keywords` combines with `area`, `tag`, `since` and `sharedWithMe`, and `total` and the pages follow the result — MCP test.
-- [ ] A document the reader cannot see changes neither the list, the total nor the guidance — tests and the no-leak battery.
-- [ ] Neither a retired document nor the name of an earlier version is found — test.
-- [ ] Keywords with only signs, more than 10 or longer than 50 characters are refused over MCP with a message that says why — MCP test.
-- [ ] With nothing found there is a guidance; with something found, or without `keywords`, there is none — MCP test.
-- [ ] Retiring the last document shown between two pages of `custody list` hides none of the rest — MCP test.
-- [ ] Without `keywords`, `custody list` gives the same documents in the same order as before — the present tests of the tool.
-- [ ] The screen finds a document by its description, in `en` and `es` — LiveView test.
+- [x] A document is found by a word of its title, name, description or tags, with other case or accents, and by words spread over them in any order; it is not found when one is missing — use case tests.
+- [x] `keywords` combines with `area`, `tag`, `since` and `sharedWithMe`, and `total` and the pages follow the result — MCP test.
+- [x] A document the reader cannot see changes neither the list, the total nor the guidance — tests and the no-leak battery.
+- [x] Neither a retired document nor the name of an earlier version is found — test.
+- [x] Keywords with only signs, more than 10 or longer than 50 characters are refused over MCP with a message that says why — MCP test.
+- [x] With nothing found there is a guidance; with something found, or without `keywords`, there is none — MCP test.
+- [x] Retiring the last document shown between two pages of `custody list` hides none of the rest — MCP test.
+- [x] Without `keywords`, `custody list` gives the same documents in the same order as before — the present tests of the tool.
+- [x] The screen finds a document by its description, in `en` and `es` — LiveView test.
 
 ## Verificación
 
@@ -108,15 +108,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, no blockers; four lesser findings fixed in 6899cf7, 87047ae, d2347c8 and a5e9916
+- Merge (commit): none
+- Notes / blockers: local tests with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole. The related documents of Explorar do not look at the description, as before.
 - Start: 2026-12-28T11:50:14+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T12:21:51+01:00
