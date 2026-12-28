@@ -5,7 +5,8 @@ defmodule Tejente.Knowledge.Cases.Application.PhaseTimes do
   (ISO 8601, the last 90 days unless given) and `version`.
 
   Only the cases of areas the actor sees are read, filtered by the store, and their works in one read, so the
-  number of reads does not grow with the cases. Beyond 2,000 cases (`opts[:max_cases]`) it is refused.
+  number of reads does not grow with the cases. Beyond 2,000 cases (`opts[:max_cases]`),
+  every open one among them, it is refused.
   """
   alias Tejente.Knowledge.Cases.Application.Support
   alias Tejente.Knowledge.Cases.Domain.PhaseFigures
@@ -109,7 +110,8 @@ defmodule Tejente.Knowledge.Cases.Application.PhaseTimes do
       do:
         Context.fail!(
           :invalid_input,
-          "More than #{max} cases fall in that period: ask for a shorter period"
+          "More than #{max} cases to read, and every open case counts, whatever the period: " <>
+            "ask for a shorter period or one version"
         ),
       else: found
   end

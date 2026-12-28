@@ -191,6 +191,8 @@ defmodule TejenteWeb.Mcp.CasePhaseTimesToolsTest do
     status = ok(tool.("marta", "help", %{"tool" => "workflow", "action" => "status"}))
 
     assert JSON.encode!(help) =~ "not for judging anybody"
+    assert JSON.encode!(help) =~ "the open ones have no minimum"
+    assert JSON.encode!(help) =~ "the lower of the two middle times"
     assert JSON.encode!(act) =~ "since"
     assert JSON.encode!(act) =~ "status"
     assert JSON.encode!(status) =~ "phase-times"

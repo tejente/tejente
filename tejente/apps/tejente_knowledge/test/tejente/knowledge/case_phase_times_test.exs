@@ -511,5 +511,20 @@ defmodule Tejente.Knowledge.CasePhaseTimesTest do
     assert error.code == :invalid_input
     assert error.message =~ "2000 cases"
     assert error.message =~ "shorter period"
+    assert error.message =~ "every open case counts, whatever the period"
+    assert error.message =~ "version"
+
+    # open cases alone reach it, however short the period
+    w.d.uow.in_area(w.d.scope, "projects", fn tx ->
+      for n <- 1..2_001 do
+        c = w.d.cases.get(tx, "case_#{n}")
+        :ok = w.d.cases.save(tx, %{c | state: :open, ended_at: nil})
+      end
+
+      :ok
+    end)
+
+    assert refused(w, "marta", %{id: wf.workflow_id, since: at(0), until: at(0)}).message =~
+             "every open case counts"
   end
 end
