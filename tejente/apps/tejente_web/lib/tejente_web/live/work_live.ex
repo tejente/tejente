@@ -1250,7 +1250,7 @@ defmodule TejenteWeb.WorkLive do
       </div>
       <Cajetin.notice :if={@error} kind={:error}>{@error}</Cajetin.notice>
       <p>{gettext("It still waits for:")}</p>
-      <ul class="cj-plain">
+      <ul class="cj-plain cj-w-dialog-list">
         <li :for={d <- @confirm.works} class="cj-w-link">
           <WorkView.state_mark state={d.state} />
           <span class="cj-w-dep">{d.title}</span>

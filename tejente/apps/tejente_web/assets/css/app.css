@@ -652,6 +652,8 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-w-form { display: grid; gap: 16px; max-width: 760px; }
 .cj-w-dialog-wrap { position: fixed; inset: 0; background: rgba(16, 20, 24, 0.55); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 12px; }
 .cj-w-dialog { width: 100%; max-width: 640px; max-height: 92vh; overflow: auto; }
+/* a long list scrolls by itself: the question and the buttons stay in sight */
+.cj-w-dialog-list { max-height: 40vh; overflow: auto; }
 @media (max-width: 760px) {
   .cj a.cj-w-dep { display: flex; align-items: center; min-height: 44px; }
   .cj-w-row { grid-template-columns: 1fr; gap: 4px; }
