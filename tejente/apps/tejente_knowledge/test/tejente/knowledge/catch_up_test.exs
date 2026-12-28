@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.CatchUpTest do
   alias Tejente.Knowledge.History.Application.CatchUp
   alias Tejente.Knowledge.Shared.Domain.Area
   alias Tejente.Knowledge.Test.Fixture
-  alias Tejente.Knowledge.Test.InMemory.{Clock, Env}
+  alias Tejente.Knowledge.Test.InMemory.{Clock, Env, TickingClock}
 
   @start ~U[2026-12-10 10:00:00.000Z]
   @area "building-solutions"
@@ -25,6 +25,10 @@ defmodule Tejente.Knowledge.CatchUpTest do
   end
 
   # `vault` is an area that only partners see: `pedro`, an employee, does not
+  @types ~w(ClaimPublished VersionApproved ClaimMoved ClaimArchived ClaimsMerged DisputeOpened
+            ClaimMarkedSuspect DisputeResolved ClaimArchiveUndone SuspicionCleared ClaimExpired
+            ClaimRenewed)
+
   defp world do
     vault = %Area{
       id: "vault",
@@ -511,6 +515,103 @@ defmodule Tejente.Knowledge.CatchUpTest do
     end
   end
 
+  describe "dated by a clock that moves at every reading" do
+    defp ticking, do: update_in(world().d, &%{&1 | clock: TickingClock})
+
+    defp contradiction(w, a, b) do
+      cmd = %{
+        request_id: req(),
+        id: a,
+        against: b,
+        type: :contradiction,
+        reason: "Both cannot be."
+      }
+
+      {:ok, %{dispute_id: id}} = Dispute.run(w.d, "rosa", cmd)
+      id
+    end
+
+    test "CH19 the other claim of a dispute it upheld, disputed again by a person" do
+      w = ticking()
+      a = claim_in(w, "The discount is 10 %.")
+      b = claim_in(w, "The discount is 15 %.")
+      later(w)
+      from = now(w)
+      upheld = contradiction(w, a, b)
+      later(w)
+      mine = key(w, "k1")
+      first = since(mine, from, "ana")
+      Clock.set(w.env, DateTime.add(now(w), 600))
+      decide(mine, "ana", :archive, upheld, %{reason: "The first one is old."})
+      Clock.set(w.env, DateTime.add(now(w), 3600))
+      dispute(w, b)
+
+      assert [%{id: ^b, change: :disputed}] = since(mine, first.next_since, "ana").top
+    end
+
+    # the key knows the state an operation left only if no save of it is later than its last event
+    test "CH19 no use case saves a claim after the last event it leaves of it" do
+      w = ticking()
+      [a, b, c, e] = for n <- 1..4, do: claim_in(w, "Rule #{n} of the area.")
+      base = claim_in(w, "The base rule.")
+      depend(w, a, base)
+
+      covered = fn run, ids -> assert ids -- dated_last(w, run) == [] end
+
+      covered.(fn -> change(w, c, "Rule 3, rewritten.") end, [c])
+      covered.(fn -> move(w, e, "projects", "ana") end, [e])
+      covered.(fn -> archive(w, base) end, [base, a])
+      covered.(fn -> decide(w, "ana", :undo, base, %{reason: "Back."}) end, [base, a])
+      covered.(fn -> decide(w, "ana", :renew, c) end, [c])
+      covered.(fn -> decide(w, "ana", :merge, c, %{merge_into: b}) end, [c])
+      covered.(fn -> dispute(w, base) end, [base, a])
+
+      doubt = fn id -> hd(w.d.disputes.find_open_involving(w.d.scope, id)).id end
+      covered.(fn -> decide(w, "ana", :approve, doubt.(base)) end, [base, a])
+
+      covered.(fn -> contradiction(w, b, base) end, [b, base, a])
+      covered.(fn -> decide(w, "ana", :approve, doubt.(b)) end, [b, base, a])
+      contradiction(w, b, base)
+
+      covered.(
+        fn -> decide(w, "ana", :archive, doubt.(b), %{reason: "Old."}) end,
+        [b, base, a]
+      )
+
+      short = claim_in(w, "A rule for a while.")
+      decide(w, "ana", :renew, short, %{valid_until: DateTime.add(now(w), 60)})
+      depend(w, a, short)
+      Clock.set(w.env, DateTime.add(now(w), 4000))
+      covered.(fn -> ExpireClaims.run(w.d) end, [short, a])
+    end
+
+    # the claims `run` saved and left an event of, none of them saved after the last one
+    defp dated_last(w, run) do
+      before = Env.db(w.d.scope)
+      run.()
+      db = Env.db(w.d.scope)
+      events = Enum.filter(db.events -- before.events, &(&1.type in @types))
+
+      for {id, saves} <- Enum.group_by(db.claim_states -- before.claim_states, & &1.id),
+          dates = for(event <- events, of?(w, event, id), do: event.at),
+          dates != [] do
+        saved = saves |> Enum.map(& &1.recorded_at) |> Enum.max(DateTime)
+        last = Enum.max(dates, DateTime)
+        refute DateTime.after?(saved, last), "#{id} is saved after its last event"
+        id
+      end
+    end
+
+    defp of?(_w, %{stream: "claim:" <> of}, id), do: of == id
+
+    defp of?(w, %{stream: "dispute:" <> dispute}, id) do
+      record = w.d.disputes.get(w.d.scope, dispute)
+      id in [record.claim, record.against]
+    end
+
+    defp of?(_w, _event, _id), do: false
+  end
+
   describe "a claim born after the date" do
     test "CH3 is new before it is changed, moved or valid again, unless it cannot be taken as good" do
       w = world()
@@ -529,10 +630,6 @@ defmodule Tejente.Knowledge.CatchUpTest do
   end
 
   describe "stored events that are old or purged" do
-    @types ~w(ClaimPublished VersionApproved ClaimMoved ClaimArchived ClaimsMerged DisputeOpened
-              ClaimMarkedSuspect DisputeResolved ClaimArchiveUndone SuspicionCleared ClaimExpired
-              ClaimRenewed)
-
     test "CH11 events with no data, or part of it, are read and never raise" do
       w = world()
       arrived = claim_in(w, "The margin is 20 %.", "vault", visibility: "internal")

@@ -780,6 +780,11 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     archived = Context.ok!(Claim.archive(fresh))
     :ok = d.claims.save(tx, archived)
     Context.unindex_claim(d, tx, w.claim.id)
+
+    # Saved before the events of the resolution, so that they date the state it left (CH19). One that
+    # depends on the archived claim waits for the cascade, which its state comes from.
+    cascaded? = w.other != nil and holds_dispute?(d, tx, w)
+    early = if w.other && not cascaded?, do: restore_other(d, tx, w)
     close(d, tx, w, current, :upheld, reason)
 
     Context.emit(w.ctx, tx, "ClaimArchived", "claim:#{w.claim.id}", w.area.id, %{
@@ -794,9 +799,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     clear_all(d, tx, locked, w)
     suspect = seen_claims(d, w.ctx.actor, suspect)
 
-    restored =
-      if w.other,
-        do: restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)
+    restored = if cascaded?, do: restore_other(d, tx, w), else: early
 
     disputed =
       if sees_claim?(d, w.ctx.actor, w.claim.id), do: "#{w.claim.id} archived"
@@ -811,6 +814,12 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
 
   defp clear_all(_d, tx, locked, w),
     do: Enum.flat_map(w.roots, &Cascade.clear_dependents(w.ctx, tx, &1, locked, w.match))
+
+  defp holds_dispute?(d, tx, w),
+    do: Enum.any?(Context.must_claim(d, w.other, tx).suspicion_causes, w.match)
+
+  defp restore_other(d, tx, w),
+    do: restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)
 
   defp restore(d, tx, w, id, previous) do
     restored =

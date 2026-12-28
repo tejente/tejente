@@ -161,6 +161,20 @@ defmodule Tejente.Knowledge.Test.InMemory.Clock do
   def set(env, at), do: Env.update(env, &%{&1 | clock: at})
 end
 
+defmodule Tejente.Knowledge.Test.InMemory.TickingClock do
+  @moduledoc "The world's clock, a millisecond later at every reading: no two writes share an instant."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
+  alias Tejente.Knowledge.Test.InMemory.Env
+
+  @impl true
+  def now(scope) do
+    Env.get_and_update(scope.handle, fn env ->
+      at = DateTime.add(env.clock, 1, :millisecond)
+      {at, %{env | clock: at}}
+    end)
+  end
+end
+
 defmodule Tejente.Knowledge.Test.InMemory.Ids do
   @moduledoc "Sequential ids, one counter for every prefix."
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.IdGenerator

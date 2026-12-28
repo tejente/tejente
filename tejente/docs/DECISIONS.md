@@ -4876,6 +4876,11 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - Dates are ISO 8601 with offset. Only the summary gives `nextSince`.
 - **Consequences:**
   - A change may be told twice within the five minutes.
+  - A key that changes a claim and puts it back itself may be told `changed` if somebody else also touched it
+    (a renewal, for instance).
+  - Dates depend on the clocks of the nodes: what a key left is found by dating its events against the saves.
+  - Upholding a contradiction whose other claim depends on the disputed one saves it after its last event (it
+    takes its state from the cascade): what somebody else takes back from that state is not told to the key.
   - What the agent learns elsewhere (a detail asked later than the summary, `get_claim`, `search`) is not
     tracked: a state seen only there and taken back before the next summary's `nextSince` window is not told.
   - A transaction longer than 300 s (none today) or a node whose clock is that far behind could lose a change.
