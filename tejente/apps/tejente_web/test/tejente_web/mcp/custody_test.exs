@@ -661,11 +661,13 @@ defmodule TejenteWeb.Mcp.CustodyTest do
     kept(call, "Roof quote", %{"tags" => ["works"], "description" => "Zinc gutters"})
     kept(call, "Roof photos", %{"tags" => ["works"], "shareWith" => ["ana"]})
     kept(call, "Roof minutes")
+    # matches the words and the tag: only its area sets it apart
+    kept(call, "Roof code", %{"tags" => ["works"], "area" => "regulations"})
 
     assert found(call, "muse", %{"keywords" => ["gutters", "quote"]}) == ["Roof quote"]
 
     roof = %{"keywords" => ["roof"]}
-    assert %{body: %{"total" => 3}} = find(call, "muse", roof)
+    assert %{body: %{"total" => 4}} = find(call, "muse", roof)
 
     works = Map.merge(roof, %{"tag" => "works", "area" => "projects", "limit" => 1})
 
@@ -679,7 +681,7 @@ defmodule TejenteWeb.Mcp.CustodyTest do
     assert Enum.sort([first["title"], second["title"]]) == ["Roof photos", "Roof quote"]
 
     assert found(call, "ana", Map.put(roof, "sharedWithMe", true)) == ["Roof photos"]
-    assert found(call, "muse", Map.put(roof, "since", "2000-01-01T00:00:00Z")) |> length() == 3
+    assert found(call, "muse", Map.put(roof, "since", "2000-01-01T00:00:00Z")) |> length() == 4
     assert found(call, "muse", Map.put(roof, "since", "2100-01-01T00:00:00Z")) == []
   end
 
