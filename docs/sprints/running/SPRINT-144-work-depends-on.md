@@ -2,7 +2,7 @@
 id: SPRINT-144
 title: "A work waits for others and tells when it is free: dependsOn"
 slug: work-depends-on
-status: queue
+status: running
 priority: 42
 created_at: 2026-12-28
 depends_on: []
@@ -144,3 +144,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-28T16:43:49+01:00
+- Branch: feat/work-notes-to-who-knows
