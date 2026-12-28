@@ -231,32 +231,39 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   # (`claim_notice`), and when another got there first it is worked out again.
   defp tell_stuck(d, work, to, new, tries) do
     case Context.resolve(d, to) do
-      nil ->
-        :unknown_recipient
+      nil -> :unknown_recipient
+      actor -> send_stuck(d, work, to, what_stuck(d, work, to, actor, new), {new, tries})
+    end
+  end
 
-      actor ->
-        rows = Dependencies.live(d.dependencies.of_works(d.scope, [work.id]))
-        targets = Waiting.targets(d, rows)
-        sees? = &Waiting.seen?(d, actor, targets[&1.depends_on])
-        fresh = Enum.filter(rows, &(&1.id in new and to not in &1.told_to))
-        told_hidden? = told_hidden?(rows, to, sees?)
-        {seen, unseen} = Enum.split_with(fresh, sees?)
-        hidden? = unseen != [] and not told_hidden?
+  # the text and the claim of the notice `actor` is still owed, or nil
+  defp what_stuck(d, work, to, actor, new) do
+    rows = Dependencies.live(d.dependencies.of_works(d.scope, [work.id]))
+    targets = Waiting.targets(d, rows)
+    sees? = &Waiting.seen?(d, actor, targets[&1.depends_on])
+    fresh = Enum.filter(rows, &(&1.id in new and to not in &1.told_to))
+    told_hidden? = told_hidden?(rows, to, sees?)
+    {seen, unseen} = Enum.split_with(fresh, sees?)
+    hidden? = unseen != [] and not told_hidden?
 
-        if seen == [] and not hidden? do
-          :ok
-        else
-          request = "work_stuck:#{work.id}:#{episode(fresh)}:#{to}"
-          text = stuck_text(work, Enum.map(seen, &targets[&1.depends_on]), hidden?)
-          claim = %{to: to, ids: ids(fresh), told_hidden?: told_hidden?, sees?: sees?}
-          still = &claim_notice(d, &1, work.id, claim)
+    if seen != [] or hidden? do
+      %{
+        request: "work_stuck:#{work.id}:#{episode(fresh)}:#{to}",
+        text: stuck_text(work, Enum.map(seen, &targets[&1.depends_on]), hidden?),
+        claim: %{to: to, ids: ids(fresh), told_hidden?: told_hidden?, sees?: sees?}
+      }
+    end
+  end
 
-          case notify(d, work, to, request, text, still) do
-            :conflict when tries > 0 -> tell_stuck(d, work, to, new, tries - 1)
-            :conflict -> :stale
-            other -> other
-          end
-        end
+  defp send_stuck(_d, _work, _to, nil, _again), do: :ok
+
+  defp send_stuck(d, work, to, notice, {new, tries}) do
+    still = &claim_notice(d, &1, work.id, notice.claim)
+
+    case notify(d, work, to, notice.request, notice.text, still) do
+      :conflict when tries > 0 -> tell_stuck(d, work, to, new, tries - 1)
+      :conflict -> :stale
+      other -> other
     end
   end
 

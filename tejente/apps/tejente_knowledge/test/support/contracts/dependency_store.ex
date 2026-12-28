@@ -1,7 +1,9 @@
 defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
   @moduledoc false
 
-  defmacro __using__(_opts) do
+  defmacro __using__(_opts), do: [stored(), due()]
+
+  defp stored do
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.Helpers
 
@@ -101,7 +103,15 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
           assert a.d.dependencies.reachable(a.d.scope, ["x"]) == []
           assert a.d.dependencies.reachable(a.d.scope, []) == []
         end
+      end
+    end
+  end
 
+  defp due do
+    quote location: :keep do
+      import Tejente.Knowledge.Test.Contracts.Helpers
+
+      describe "DependencyStore, what is due and whose" do
         test "WK36 what is due is a work with something to tell, and no other" do
           a = adapters()
 
