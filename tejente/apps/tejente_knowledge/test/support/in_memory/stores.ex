@@ -639,6 +639,81 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkNoteStore do
     do: Env.db(r).work_notes |> OMap.values() |> Enum.filter(&(&1.work_id == work_id))
 end
 
+defmodule Tejente.Knowledge.Test.InMemory.DependencyStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Work.Domain.DependencyStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def save(tx, dep),
+    do: Env.update_db(tx, &%{&1 | dependencies: OMap.put(&1.dependencies, dep.id, dep)})
+
+  @impl true
+  def of_works(r, work_ids), do: Enum.filter(all(r), &(&1.work_id in work_ids))
+
+  @impl true
+  def dependents(r, work_id),
+    do: Enum.filter(all(r), &(&1.depends_on == work_id and is_nil(&1.removed_at)))
+
+  @impl true
+  def waiters(r, target_ids, limit) do
+    for(
+      dep <- all(r),
+      dep.depends_on in target_ids,
+      is_nil(dep.removed_at) or dep.owes_free,
+      uniq: true,
+      do: dep.work_id
+    )
+    |> Enum.sort()
+    |> Enum.take(limit)
+  end
+
+  @impl true
+  def reachable(r, ids) do
+    live = Enum.filter(all(r), &is_nil(&1.removed_at))
+    walk(live, ids, MapSet.new(ids), [])
+  end
+
+  defp walk(_live, [], _visited, edges), do: edges
+
+  defp walk(live, ids, visited, edges) do
+    found = for dep <- live, dep.work_id in ids, do: {dep.work_id, dep.depends_on}
+
+    onward =
+      for {_, to} <- found, not MapSet.member?(visited, to), uniq: true, do: to
+
+    walk(live, onward, Enum.into(onward, visited), edges ++ found)
+  end
+
+  @impl true
+  def due(r, limit) do
+    works = Env.db(r).work
+    state = fn id -> with %{state: state} <- OMap.get(works, id), do: state end
+    rows = all(r)
+
+    held =
+      for dep <- rows,
+          is_nil(dep.removed_at),
+          state.(dep.depends_on) not in [nil, :done],
+          into: MapSet.new(),
+          do: dep.work_id
+
+    free =
+      for dep <- rows, dep.owes_free, not MapSet.member?(held, dep.work_id), do: dep.work_id
+
+    stuck =
+      for dep <- rows,
+          is_nil(dep.removed_at) and is_nil(dep.stuck_told_at),
+          state.(dep.depends_on) in [:rejected, :obsolete],
+          state.(dep.work_id) == :open,
+          do: dep.work_id
+
+    (free ++ stuck) |> Enum.uniq() |> Enum.sort() |> Enum.take(limit)
+  end
+
+  defp all(r), do: OMap.values(Env.db(r).dependencies)
+end
+
 defmodule Tejente.Knowledge.Test.InMemory.HandoffStore do
   @moduledoc false
   @behaviour Tejente.Knowledge.Handoffs.Domain.HandoffStore

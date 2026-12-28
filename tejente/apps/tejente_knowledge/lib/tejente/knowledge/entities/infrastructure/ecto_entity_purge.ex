@@ -54,6 +54,8 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
        "the links of the deleted claims to fragments of documents, with the literal excerpt each one keeps; the fragments and the documents of custody stay"},
     "document_fragments" =>
       {:none, "text of the documents of custody, not of claims: the documents are not touched"},
+    "work_dependencies" =>
+      {:none, "which work waits for which, and who said it and when: ids and times, no text"},
     "usage_log" =>
       {:purged,
        "the uses (question and results) that returned a deleted claim or whose question names a deleted entity"},

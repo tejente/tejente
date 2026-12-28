@@ -370,6 +370,23 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     )
   end
 
+  @doc "`work_id` waits for `depends_on`."
+  def dependency(work_id, depends_on, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Work.Domain.Dependency,
+      Keyword.merge(
+        [
+          id: "dep_#{work_id}_#{depends_on}",
+          work_id: work_id,
+          depends_on: depends_on,
+          added_by: "ana",
+          added_at: day(2)
+        ],
+        fields
+      )
+    )
+  end
+
   @doc "A handoff."
   def handoff(id, fields \\ []) do
     struct!(
