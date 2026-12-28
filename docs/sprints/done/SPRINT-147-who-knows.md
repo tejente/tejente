@@ -2,7 +2,7 @@
 id: SPRINT-147
 title: "Whom to ask about something, and how to record what is missing: who_knows"
 slug: who-knows
-status: running
+status: done
 priority: 39
 created_at: 2026-12-28
 depends_on: []
@@ -104,23 +104,23 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] With claims of two authors, both come and the owner after, each with number, ids and date that match what was written — use case test.
-- [ ] Who only imported the document, approved or moved a claim does not come as an author — tests.
-- [ ] The responsible of a named entity comes first; with claims too, once with both reasons — test.
-- [ ] A former member, somebody who no longer reads the area and the caller are not among the people; a claim of an agent counts for its person — tests.
-- [ ] A question far from everything says that nobody is clear and invents no one; an owner role with no holder is said — tests.
-- [ ] With a door, only its owner comes, with no person, number or date — test.
-- [ ] The handoff it prepares is accepted by `handoff send` as it is, and the gap by `report_gap` — MCP tests.
-- [ ] With no answer and a similar gap, it is shown with how many asked; without one, a gap is prepared; with an answer, neither — tests.
-- [ ] A bare topic is not given as a gap ready to send, and the answer says what to settle — test.
-- [ ] After any call there are no new gaps, events, notices or usage entries that predict a gap — test.
-- [ ] `mayKnow` refuses a non member and a fourth person; two people that report the same gap with different names keep both — tests.
-- [ ] Who may decide the gap reads the contexts and who may know; who only reads the area does not; none says who asked — tests over the whole answer.
-- [ ] A context with data the area does not keep is left out, saying so, also one written before — test.
-- [ ] Two networks that differ only in what the actor cannot read give the same answer — the no-leak battery, with the new calls.
-- [ ] No e-mail comes, with the setting of the network on or off — test.
-- [ ] The number of queries of a page of the review does not grow with its gaps — Postgres test.
-- [ ] No language model is called — test.
+- [x] With claims of two authors, both come and the owner after, each with number, ids and date that match what was written — use case test.
+- [x] Who only imported the document, approved or moved a claim does not come as an author — tests.
+- [x] The responsible of a named entity comes first; with claims too, once with both reasons — test.
+- [x] A former member, somebody who no longer reads the area and the caller are not among the people; a claim of an agent counts for its person — tests.
+- [x] A question far from everything says that nobody is clear and invents no one; an owner role with no holder is said — tests.
+- [x] With a door, only its owner comes, with no person, number or date — test.
+- [x] The handoff it prepares is accepted by `handoff send` as it is, and the gap by `report_gap` — MCP tests.
+- [x] With no answer and a similar gap, it is shown with how many asked; without one, a gap is prepared; with an answer, neither — tests.
+- [x] A bare topic is not given as a gap ready to send, and the answer says what to settle — test.
+- [x] After any call there are no new gaps, events, notices or usage entries that predict a gap — test.
+- [x] `mayKnow` refuses a non member and a fourth person; two people that report the same gap with different names keep both — tests.
+- [x] Who may decide the gap reads the contexts and who may know; who only reads the area does not; none says who asked — tests over the whole answer.
+- [x] A context with data the area does not keep is left out, saying so, also one written before — test.
+- [x] Two networks that differ only in what the actor cannot read give the same answer — the no-leak battery, with the new calls.
+- [x] No e-mail comes, with the setting of the network on or off — test.
+- [x] The number of queries of a page of the review does not grow with its gaps — Postgres test.
+- [x] No language model is called — test.
 
 ## Verificación
 
@@ -144,15 +144,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: No blocker. Lesser findings fixed in f6259fb and ab83be3. The reviewer also looked at the ten sprints together and found nothing between them. All tests run with --stale
+- Merge (commit): none
+- Notes / blockers: Limits in ADR-139: hidden claims in a readable area take rows of the 200 looked at, as in search; a member named as the id of another gets no prepared handoff; the hourly limit of handoffs is not foreseen. Not run: S3, outbox_e2e, full suites, CI
 - Start: 2026-12-28T23:05:40+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T23:57:35+01:00
