@@ -216,7 +216,7 @@ defmodule TejenteWeb.Mcp.Definitions.Work do
         "Never put secrets in a work.",
         "A work may wait for others: dependsOn on create, addDependsOn and removeDependsOn on update (who may change the work, while it is not closed; only works you see; at most 20 of those you see; no circles). A reason sent with them is kept in the history. get gives dependsOn and dependents, get and search give waiting.",
         "A waiting work is not in pending and state in_progress is refused (work_waiting), naming what it waits for. Send startAnyway: true only when the person asks to start it anyway, never on your own.",
-        "Acknowledging a handoff about a waiting work only says you know: it neither starts nor claims it. When it is free its people get a handoff, and acknowledging that one starts it.",
+        "Acknowledging a handoff about a waiting work only says you know: it neither starts nor claims it. When it is free its people get a handoff, and acknowledging that one starts it, unless nobody has the work: its author is told, to take or assign it.",
         "A dependency closed rejected or obsolete frees nothing: its people are told to take it off or change it (removeDependsOn).",
         "waitingOnHidden: true means it waits for something you cannot see. Nothing else is said about it; do not guess.",
         "How it goes is a note, not the description: the author, an assignee or the area owner writes it (up to 2,000 characters, 200 per work), also while another agent holds the work; the holder's note renews the lease. A closed work takes none, but one can be removed. Nobody is told.",
