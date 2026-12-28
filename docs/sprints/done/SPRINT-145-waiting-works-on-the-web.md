@@ -2,7 +2,7 @@
 id: SPRINT-145
 title: See on the web what a work waits for
 slug: waiting-works-on-the-web
-status: running
+status: done
 priority: 41
 created_at: 2026-12-28
 depends_on: [SPRINT-144]
@@ -67,12 +67,12 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A waiting work has the mark in list and board, and loses it without reloading when its last dependency is done — LiveView tests.
-- [ ] The page shows what it waits for and what depends on it, with links; a stuck one says so; a work with none shows no section — LiveView tests.
-- [ ] Of a hidden dependency the HTML has no title, id, area or number — test over the whole page.
-- [ ] Starting a waiting work asks first; confirming starts it and the history says so; cancelling leaves it as it was; an old screen is asked too — LiveView tests.
-- [ ] On a suspended network it is read only, and who may not change the work sees no button — LiveView tests.
-- [ ] In `en` and `es`, usable at 390 px and by keyboard — tests, with AX2 passing.
+- [x] A waiting work has the mark in list and board, and loses it without reloading when its last dependency is done — LiveView tests.
+- [x] The page shows what it waits for and what depends on it, with links; a stuck one says so; a work with none shows no section — LiveView tests.
+- [x] Of a hidden dependency the HTML has no title, id, area or number — test over the whole page.
+- [x] Starting a waiting work asks first; confirming starts it and the history says so; cancelling leaves it as it was; an old screen is asked too — LiveView tests.
+- [x] On a suspended network it is read only, and who may not change the work sees no button — LiveView tests.
+- [x] In `en` and `es`, usable at 390 px and by keyboard — tests, with AX2 passing.
 
 ## Verificación
 
@@ -95,15 +95,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: ../tejente-work-notes-to-who-knows
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer: no blocker; lesser findings (texts, an old Start button that resumed a blocked work, focus, long titles, missing tests) closed in b67d5c0 and 65794f7
+- Merge (commit): none
+- Notes / blockers: local tests with --stale; not run: S3, CI, scripts/verify.sh as a whole, a real browser until the captures at the end of the chain. Known limits: a renamed dependency is not refreshed by itself; a work blocked in the instant between reading and starting is still resumed. Pending before the merge: Ricardo looks at the captures.
 - Start: 2026-12-28T17:57:15+01:00
 - Branch: feat/work-notes-to-who-knows
+- End: 2026-12-28T18:42:42+01:00
