@@ -63,6 +63,12 @@ defmodule Tejente.Knowledge.S3VaultFaultsTest do
     assert S3Stub.objects(stub) == []
   end
 
+  # one byte changed, always: writing a fixed one over it leaves it as it was one time in 256
+  defp flip(raw, at) do
+    <<head::binary-size(^at), byte, rest::binary>> = raw
+    head <> <<Bitwise.bxor(byte, 1)>> <> rest
+  end
+
   test "AD7 an altered object raises, whole or as a stream", %{stub: stub, scope: scope} do
     {:ok, %{ref: ref}} = S3Vault.put_stream(scope, [big()], meta(), VaultSuite.sha(big()))
     [key] = S3Stub.objects(stub)
@@ -72,7 +78,7 @@ defmodule Tejente.Knowledge.S3VaultFaultsTest do
           binary_part(raw, 0, byte_size(raw) - 100),
           raw <> "more",
           "XXXX" <> binary_part(raw, 4, byte_size(raw) - 4),
-          binary_part(raw, 0, 100) <> "?" <> binary_part(raw, 101, byte_size(raw) - 101)
+          flip(raw, 100)
         ] do
       :ok = S3.put(stub.config, key, altered)
 
