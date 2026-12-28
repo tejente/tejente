@@ -20,8 +20,11 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   @final [:unknown_recipient, :anchor_not_found, :conflict]
 
   @doc "After these works were closed: tells the works that waited for them. Never fails who closed them."
-  def closed(%Deps{} = d, ids),
-    do: works(d, d.dependencies.waiters(d.scope, ids, @inline))
+  def closed(%Deps{} = d, ids) do
+    works(d, d.dependencies.waiters(d.scope, ids, @inline))
+  rescue
+    error -> logged(d, "after closing #{Enum.join(ids, ", ")}", error)
+  end
 
   @doc "Tells what there is to tell about these works. Never fails who called."
   def works(%Deps{} = d, ids) do
@@ -32,13 +35,16 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   def safely(%Deps{} = d, id) do
     settle(%{d | scope: %{d.scope | caller: nil}}, id)
   rescue
-    error ->
-      Logger.warning(
-        "work #{id} of #{d.scope.network_id} not told what it waits for: " <>
-          Exception.message(error)
-      )
+    error -> logged(d, "for #{id}", error)
+  end
 
-      false
+  # the periodic process tells what is left
+  defp logged(d, what, error) do
+    Logger.warning(
+      "what works wait for not told #{what} of #{d.scope.network_id}: " <> Exception.message(error)
+    )
+
+    false
   end
 
   defp settle(d, id) do
