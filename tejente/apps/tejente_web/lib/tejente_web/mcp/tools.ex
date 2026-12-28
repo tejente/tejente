@@ -27,7 +27,6 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Custody
   alias TejenteWeb.Mcp.Entity
   alias TejenteWeb.Mcp.Handoff
-  alias TejenteWeb.Mcp.WhoKnows
   alias TejenteWeb.Mcp.Help
   alias TejenteWeb.Mcp.Listen
   alias TejenteWeb.Mcp.Member
@@ -39,6 +38,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Secret
   alias TejenteWeb.Mcp.Skill
   alias TejenteWeb.Mcp.ToolKit
+  alias TejenteWeb.Mcp.WhoKnows
   alias TejenteWeb.Mcp.Work
   alias TejenteWeb.Mcp.Workflow
 

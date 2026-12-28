@@ -11,8 +11,8 @@ defmodule TejenteWeb.Mcp.WhoKnows do
   alias Tejente.Knowledge.Shared.Application.{Context, Permissions}
   alias Tejente.Networks.Memberships.Application.Permissions, as: Members
   alias TejenteWeb.Directory
-  alias TejenteWeb.Uuid
   alias TejenteWeb.Mcp.{Entity, ToolKit}
+  alias TejenteWeb.Uuid
 
   @p_read Permissions.fetch!("knowledge.claim.read")
   @p_gap Permissions.fetch!("knowledge.gap.report")
