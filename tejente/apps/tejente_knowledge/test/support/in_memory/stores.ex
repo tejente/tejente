@@ -1111,6 +1111,13 @@ defmodule Tejente.Knowledge.Test.InMemory.Guides do
     do: Env.update_db(tx, &%{&1 | guides: &1.guides ++ [%{area: area, example: example}]})
 
   @impl true
+  def remove_examples(tx, area, claim),
+    do:
+      Env.update_db(tx, fn db ->
+        %{db | guides: Enum.reject(db.guides, &(&1.area == area and &1.example[:claim] == claim))}
+      end)
+
+  @impl true
   def similar(scope, area, _text, k),
     do:
       Env.db(scope).guides
@@ -1131,6 +1138,10 @@ defmodule Tejente.Knowledge.Test.InMemory.Outbox do
   @impl true
   def pending(scope, limit),
     do: Env.db(scope).outbox |> Enum.reject(& &1.delivered) |> Enum.take(limit)
+
+  @impl true
+  def of_events(scope, events),
+    do: Enum.filter(Env.db(scope).outbox, &(&1.event.id in events))
 
   @impl true
   def mark_delivered(scope, ids) do

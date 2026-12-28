@@ -8,8 +8,8 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   failed (`error: %{code, message}`; any non-domain failure is `:internal_error`).
 
   `cmd` (snake_case): `request_id`, `ids`, `except`,
-  `action` (`:approve | :reject | :renew | :archive | :merge | :close_gap`),
-  `reason` (required for reject and archive), `valid_until`,
+  `action` (`:approve | :reject | :renew | :archive | :merge | :close_gap | :undo`),
+  `reason` (required for reject, archive and undo), `valid_until`,
   `close_reason`, `pointer` (active pointer claim, required when `close_reason`
   is `:live_data`) and `merge_into` (surviving claim, required for merge).
 
@@ -24,6 +24,9 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   An access request (`areq_…`, ADR-069) is one more thing to decide, one by one and never in a batch: `approve`
   creates the grant (`valid_until` sets its end), `reject` needs a reason; who asked never decides it.
 
+  `undo` puts back the last decision of a claim when it was an archive or a rejection of the last 7 days
+  (`Claims.Application.Undo`, ADR-135); it takes the permission of that decision.
+
   `effects` names only what the actor sees; what happens to the rest happens all the same (DE19). An item of
   an action that can reach other claims (approve, renew, archive or merge on a claim, approve or archive on a
   dispute) also has `by_area`, how many of the claims named as reached are in each area, and `notice`, which
@@ -37,6 +40,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   unknown actor.
   """
   alias Tejente.Knowledge.AccessRequests.Application.Decision, as: AccessDecision
+  alias Tejente.Knowledge.Claims.Application.Undo
   alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.Pointers.Application.Decision, as: PointerDecision
   alias Tejente.Knowledge.Pointers.Application.Support, as: PointerSupport
@@ -288,7 +292,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   defp item(cmd, id, effects) do
     item = %{id: id, ok: true, effects: effects}
 
-    if simulate?(cmd) and cmd.action in [:reject, :archive] and blank?(cmd[:reason]),
+    if simulate?(cmd) and cmd.action in [:reject, :archive, :undo] and blank?(cmd[:reason]),
       do: Map.put(item, :needs_reason, true),
       else: item
   end
@@ -319,6 +323,9 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       :claim ->
         on_claim(d, ctx, cmd, Context.must_claim(d, id))
 
+      kind when kind in [:dispute, :gap, :skill_version] and cmd.action == :undo ->
+        nothing_of_a_claim(d, kind, id)
+
       :dispute ->
         dispute =
           d.disputes.get(d.scope, id) || not_found!(:dispute, id)
@@ -343,6 +350,15 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   @names %{claim: "Claim", dispute: "Dispute", gap: "Gap", skill_version: "Skill version"}
 
   defp not_found!(kind, id), do: Context.fail!(:not_found, "#{@names[kind]} #{id} not found")
+
+  # One that is not there is told as for any other action, so the answer does not say whether it is.
+  defp nothing_of_a_claim(d, kind, id) do
+    store = %{dispute: d.disputes, gap: d.gaps}[kind]
+    found = if store, do: store.get(d.scope, id), else: d.skills.get_version(d.scope, id)
+    if !found, do: not_found!(kind, id)
+
+    Context.fail!(:invalid_action, ~s("undo" only applies to a claim: an archive or a rejection))
+  end
 
   # What has its own module to be decided with.
   defp decision(:access_request), do: AccessDecision
@@ -378,7 +394,14 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
 
   defp on_claim(d, ctx, cmd, claim) do
     area = Context.must_area(d, claim.area)
-    authorize(d, ctx, area.id, cmd.action)
+    # undoing takes the permission of the decision it undoes
+    authorize(
+      d,
+      ctx,
+      area.id,
+      if(cmd.action == :undo, do: Undo.action_of(claim), else: cmd.action)
+    )
+
     claim_action(cmd.action, d, ctx, cmd, claim, area)
   end
 
@@ -424,13 +447,21 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     )
   end
 
+  defp claim_action(:undo, d, ctx, cmd, claim, area),
+    do: Undo.run(d, ctx, claim, area, require_reason(cmd))
+
   defp claim_action(:reject, d, ctx, cmd, claim, area) do
     reason = require_reason(cmd)
 
     Cascade.with_lock(d, area.id, nil, fn tx, _locked ->
       rejected = Context.ok!(Claim.reject(Context.must_claim(d, claim.id, tx)))
       :ok = d.claims.save(tx, rejected)
-      ev = Context.emit(ctx, tx, "ClaimRejected", "claim:#{claim.id}", area.id, %{reason: reason})
+
+      ev =
+        Context.emit(ctx, tx, "ClaimRejected", "claim:#{claim.id}", area.id, %{
+          reason: reason,
+          previous: :proposed
+        })
 
       Context.notify(
         ctx,
@@ -450,6 +481,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
           :ok =
             d.guides.add_example(tx, area.id, %{
               kind: :rejected,
+              claim: rejected.id,
               claim_text: rejected.text,
               excerpt: rejected.source[:excerpt],
               reason: reason
@@ -488,10 +520,16 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     reason = require_reason(cmd)
 
     Cascade.with_lock(d, area.id, claim.id, fn tx, locked ->
-      archived = Context.ok!(Claim.archive(Context.must_claim(d, claim.id, tx)))
+      fresh = Context.must_claim(d, claim.id, tx)
+      archived = Context.ok!(Claim.archive(fresh))
       :ok = d.claims.save(tx, archived)
       Context.unindex_claim(d, tx, claim.id)
-      Context.emit(ctx, tx, "ClaimArchived", "claim:#{claim.id}", area.id, %{reason: reason})
+
+      Context.emit(ctx, tx, "ClaimArchived", "claim:#{claim.id}", area.id, %{
+        reason: reason,
+        previous: fresh.state
+      })
+
       suspect = Cascade.mark_dependents_suspect(ctx, tx, archived, locked, :archive)
       suspect = seen_claims(d, ctx.actor, suspect)
 
@@ -740,13 +778,15 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   defp resolve(:archive, d, tx, locked, w, cmd) do
     reason = require_reason(cmd)
     current = still_open(d, tx, w.dispute)
-    archived = Context.ok!(Claim.archive(Context.must_claim(d, w.claim.id, tx)))
+    fresh = Context.must_claim(d, w.claim.id, tx)
+    archived = Context.ok!(Claim.archive(fresh))
     :ok = d.claims.save(tx, archived)
     Context.unindex_claim(d, tx, w.claim.id)
     close(d, tx, w, current, :upheld, reason)
 
     Context.emit(w.ctx, tx, "ClaimArchived", "claim:#{w.claim.id}", w.area.id, %{
       reason: reason,
+      previous: fresh.state,
       dispute: w.dispute.id
     })
 

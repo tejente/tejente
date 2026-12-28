@@ -21,6 +21,9 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.OutboxStore do
   @doc "Pending notices, oldest first."
   @callback pending(Scope.t(), limit :: pos_integer()) :: [item()]
 
+  @doc "The notices written for any of `events` (their ids), delivered or not: who was told (DE31)."
+  @callback of_events(Scope.t(), events :: [String.t()]) :: [item()]
+
   @doc "Marks notices delivered."
   @callback mark_delivered(Scope.t(), ids :: [String.t()]) :: :ok
 end
