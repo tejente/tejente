@@ -120,15 +120,12 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
 - PR: none, not pushed
 - CI: not run
 - Review: sprint-reviewer, one blocker (a reason with an unchanged state was still lost), fixed in ca9dae3 and read by the orchestrator
 - Merge (commit): none
-- End:
 - Notes / blockers: local tests with --stale; not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole. An update with a reason that changes nothing is refused, also for the key that holds the work. During a rolling deploy, an old node that deletes a network leaves its notes. Pending before the merge: Ricardo looks at the captures of the page of a work.
 - Start: 2026-12-28T11:01:31+01:00
 - Branch: feat/work-notes-to-who-knows
