@@ -87,7 +87,7 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
     {start, size}
   end
 
-  # the last record whose comment ends where the file does
+  # the last record whose comment ends where the file does, or where only the zeros tar pads with follow
   defp end_record!(bytes) do
     size = byte_size(bytes)
     from = max(size - 65_557, 0)
@@ -98,14 +98,18 @@ defmodule Tejente.Knowledge.Skills.Application.PackageReader do
     |> Enum.find_value(fn {at, _} ->
       case bytes do
         <<_::binary-size(^at), _::binary-size(20), comment::little-16, _::binary>>
-        when at + 22 + comment == size ->
-          at
+        when at + 22 + comment <= size ->
+          if padding?(binary_part(bytes, at + 22 + comment, size - at - 22 - comment)), do: at
 
         _ ->
           nil
       end
     end) || damaged!()
   end
+
+  # a tar record is 10,240 bytes, so the padding is shorter
+  defp padding?(rest),
+    do: byte_size(rest) < 10_240 and rest == :binary.copy(<<0>>, byte_size(rest))
 
   # what the plain record says must agree with the zip64 one, where it says anything
   defp zip64_directory(bytes, at, {plain_start, plain_size, _} = plain) when at >= 20 do

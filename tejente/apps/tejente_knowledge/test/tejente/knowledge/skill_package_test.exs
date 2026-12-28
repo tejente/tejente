@@ -239,6 +239,13 @@ defmodule Tejente.Knowledge.SkillPackageTest do
       end
     end
 
+    test "SK34 the zeros tar pads a zip to a pipe with are not part of it" do
+      zip = Zip.zip([{"a", "x"}])
+      assert files!(zip <> :binary.copy(<<0>>, 8_585)) == %{"a" => "x"}
+      unreadable!(zip <> :binary.copy(<<0>>, 100) <> "more")
+      unreadable!(zip <> :binary.copy(<<0>>, 20_000))
+    end
+
     test "SK34 a zip64 record with plain values, as zip writes from its standard input" do
       assert files!(ToolZips.bytes(:stdin)) == %{"-" => "x"}
       assert files!(Zip.zip([{"a", "x"}], zip64: true, plain: true)) == %{"a" => "x"}
