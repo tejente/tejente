@@ -4839,8 +4839,24 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - A claim with no snapshot at `since` is new only if its first one says it was proposed, or is version 1
     valid from at most those 300 s before; otherwise it is older than its snapshots or was imported, and its
     state before is taken from its events.
+  - **Compared with more than the state at `since`.** Since `nextSince` goes 300 s back, an answer may have
+    told a state saved after it: comparing only with the one at `since`, a change taken back after being
+    told would never be told (an archive undone, 10 % to 15 % and back, a claim published just before the
+    first call and archived later). So each claim is compared with the state at `since` and with each one
+    saved in the 300 s after it, one per instant, in the same read. Which of them was told is not kept: every
+    kind it differs in from any is told, the text before and the area it came from taken from the latest
+    that differs in that. Telling only what differs from the latest one would lose an expiry followed by a
+    move that nobody asked between. Within those 300 s what was put in doubt and cleared, or created and
+    archived, is therefore told; away from them it is not.
+  - One out of sight at `since` and archived now is told as archived: the reader may hold it from before it
+    left, and nothing says whether it did.
   - A claim is left out only when the calling key has events that explain every one of its changes and no
-    other author has any. A change with no event is told.
+    other author has any. A change with no event is told. What the key's archive of a base, or its dispute,
+    puts in doubt in claims of others is a change of the key too: the events of the cascade carry its
+    `via_id`. So that key is not told by `catch_up` that they became `in_doubt` (`decide` names them in its
+    `effects`); another key is.
+  - A reason comes from the last event that could have made the change; a cause whose root is hidden is not
+    told, as in `history`.
   - What the reader does not see today is not told, and a state before that they could not see counts as none:
     the claim is new, with no text before nor reason.
   - The pages of an area are computed up to the latest save shown in the first one, kept in the cursor with the
@@ -4848,6 +4864,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - Dates are ISO 8601 with offset. Only the summary gives `nextSince`.
 - **Consequences:**
   - A change may be told twice within the five minutes.
+  - What the agent learns elsewhere (a detail asked later than the summary, `get_claim`, `search`) is not
+    tracked: a state seen only there and taken back before the next summary's `nextSince` window is not told.
   - A transaction longer than 300 s (none today) or a node whose clock is that far behind could lose a change.
   - The work grows with the claims saved since the date, at most 90 days; the queries do not.
   - One migration, an index built concurrently (expand). Rolling it back drops it.
