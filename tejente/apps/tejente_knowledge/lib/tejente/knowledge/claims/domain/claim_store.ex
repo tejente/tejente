@@ -28,14 +28,6 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
   @callback get_many(Tx.reader(), ids :: [String.t()]) :: [claim()]
 
   @doc """
-  How many of `ids` there are by area, visibility and owner, so a read can count what a member
-  sees without loading the claims (MG12). Ids that are not claims are left out.
-  """
-  @callback count_by_access(Tx.reader(), ids :: [String.t()]) :: [
-              %{area: String.t(), visibility: String.t(), owner: String.t(), count: pos_integer()}
-            ]
-
-  @doc """
   How many claims each area holds in each of `states`, sorted by area and state, so a read can
   count an area without loading what is in it (MG12). Areas of their own: sub-areas are not added up.
   """

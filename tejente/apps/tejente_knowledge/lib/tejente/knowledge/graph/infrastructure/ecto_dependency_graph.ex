@@ -314,36 +314,6 @@ defmodule Tejente.Knowledge.Graph.Infrastructure.EctoDependencyGraph do
   end
 
   @impl true
-  def reach(reader, node, types, depth) do
-    types = types && Enum.map(types, &Atom.to_string/1)
-
-    reader
-    |> gather([node], MapSet.new([node]), types, depth)
-    |> MapSet.delete(node)
-    |> MapSet.to_list()
-  end
-
-  # One query per level for the ids alone: a hub reaches tens of thousands of claims.
-  defp gather(_reader, frontier, seen, _types, depth) when frontier == [] or depth == 0, do: seen
-
-  defp gather(reader, frontier, seen, types, depth) do
-    next =
-      for [from] <-
-            Sql.rows(
-              """
-              SELECT DISTINCT from_node FROM knowledge.edges
-              WHERE network_id = $1 AND to_node = ANY($3)
-                AND ($2::text[] IS NULL OR type = ANY($2))
-              """,
-              [Sql.network(reader), types, frontier]
-            ),
-          not MapSet.member?(seen, from),
-          do: from
-
-    gather(reader, next, Enum.into(next, seen), types, depth - 1)
-  end
-
-  @impl true
   def has_path?(_reader, same, same, _types), do: false
 
   def has_path?(reader, from, to, types) do

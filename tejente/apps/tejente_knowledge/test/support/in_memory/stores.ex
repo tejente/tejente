@@ -205,16 +205,6 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   def groups(_claim, :area), do: [nil]
 
   @impl true
-  def count_by_access(r, ids) do
-    r
-    |> get_many(ids)
-    |> Enum.frequencies_by(&{&1.area, &1.visibility, &1.owner})
-    |> Enum.map(fn {{area, visibility, owner}, count} ->
-      %{area: area, visibility: visibility, owner: owner, count: count}
-    end)
-  end
-
-  @impl true
   def facets(r, ids) do
     for claim <- get_many(r, ids),
         do: %{id: claim.id, area: claim.area, visibility: claim.visibility}
@@ -807,10 +797,6 @@ defmodule Tejente.Knowledge.Test.InMemory.Graph do
         claim = OMap.get(db.claims, far),
         do: Map.merge(e, %{area: claim.area, visibility: claim.visibility})
   end
-
-  @impl true
-  def reach(r, node, types, depth),
-    do: r |> walk(node, %{direction: :down, depth: depth, types: types}) |> Enum.map(& &1.node)
 
   @impl true
   def walk(r, start, o) do

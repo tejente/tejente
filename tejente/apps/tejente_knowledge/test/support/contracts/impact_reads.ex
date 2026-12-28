@@ -5,28 +5,6 @@ defmodule Tejente.Knowledge.Test.Contracts.ImpactReadsContract do
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.Helpers
 
-      describe "DependencyGraph reach" do
-        test "MG12 reaches what the walk down reaches, as ids only" do
-          a = adapters()
-
-          add_edges(a, [
-            dep("a", "root"),
-            dep("b", "root", :uses),
-            dep("c", "a"),
-            dep("project:x", "a", :applies),
-            dep("root", "c")
-          ])
-
-          reach = fn types, depth ->
-            a.d.scope |> a.d.graph.reach("root", types, depth) |> Enum.sort()
-          end
-
-          assert reach.(nil, 10) == ["a", "b", "c", "project:x"]
-          assert reach.([:depends_on, :uses], 10) == ["a", "b", "c"]
-          assert reach.(nil, 1) == ["a", "b"]
-        end
-      end
-
       describe "DependencyGraph area_link_counts" do
         test "MG1 counts the links between areas by the area and visibility of both ends" do
           a = adapters()
@@ -91,27 +69,6 @@ defmodule Tejente.Knowledge.Test.Contracts.ImpactReadsContract do
                    %{area: "regulations", state: :active, count: 2},
                    %{area: "regulations", state: :suspect, count: 1}
                  ]
-        end
-      end
-
-      describe "ClaimStore count_by_access" do
-        test "MG12 counts claims by area, visibility and owner, and nothing else" do
-          a = adapters()
-
-          save_claims(a, [
-            claim("a", area: "ops", owner: "ana", visibility: "internal"),
-            claim("b", area: "ops", owner: "ana", visibility: "internal"),
-            claim("c", area: "legal", owner: "luis", visibility: "public")
-          ])
-
-          assert a.d.scope
-                 |> a.d.claims.count_by_access(["a", "b", "c", "project:x"])
-                 |> Enum.sort_by(& &1.area) == [
-                   %{area: "legal", visibility: "public", owner: "luis", count: 1},
-                   %{area: "ops", visibility: "internal", owner: "ana", count: 2}
-                 ]
-
-          assert a.d.claims.count_by_access(a.d.scope, []) == []
         end
       end
     end

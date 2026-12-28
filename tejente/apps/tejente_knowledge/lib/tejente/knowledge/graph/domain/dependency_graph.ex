@@ -95,19 +95,6 @@ defmodule Tejente.Knowledge.Graph.Domain.DependencyGraph do
   """
   @callback walk(Tx.reader(), start :: String.t(), walk_opts()) :: [step()]
 
-  @doc """
-  Every node that depends on `node`, directly or not, through links of `types` (`nil`: any) up to
-  `depth` steps: the nodes of `walk/3` with `direction: :down`, in no order and without the links,
-  for a read that only counts them (MG12).
-  """
-  @callback reach(
-              Tx.reader(),
-              node :: String.t(),
-              types :: [atom()] | nil,
-              depth :: pos_integer()
-            ) ::
-              [String.t()]
-
   @doc "Whether a path of the given types leads from `from` to `to` (cycle detection)."
   @callback has_path?(Tx.reader(), from :: String.t(), to :: String.t(), types :: [atom()]) ::
               boolean()

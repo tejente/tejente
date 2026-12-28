@@ -44,23 +44,6 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   end
 
   @impl true
-  def count_by_access(_reader, []), do: []
-
-  def count_by_access(reader, ids) do
-    for [area, visibility, owner, count] <-
-          Sql.rows(
-            """
-            SELECT area, data->'f'->>'visibility', data->'f'->>'owner', count(*)
-            FROM knowledge.claims
-            WHERE network_id = $1 AND id = ANY($2)
-            GROUP BY 1, 2, 3
-            """,
-            [Sql.network(reader), ids]
-          ),
-        do: %{area: area, visibility: visibility, owner: owner, count: count}
-  end
-
-  @impl true
   def count_by_area(reader, states) do
     rows =
       Sql.rows(
