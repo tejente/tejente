@@ -224,6 +224,8 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
       d.disputes.find_open_involving(d.scope, claim.id)
       |> Enum.any?(&(&1.type != :duplicate))
 
+  # Events of a deleted claim keep their place in the log with no data (EN21): they say nothing here. No
+  # event, old or emptied, may stop an undo: what it may lack is read as absent.
   # The causes the cascade would have given the claim, had it not been archived: the events of the network
   # are walked again, keeping the links as they were at each one (all of them are written with
   # `LinkCreated`, and a merge moves them) and what each claim held, which is what a new link passes on.
@@ -261,11 +263,18 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
 
   defp lifted?(_d, %{root: id}, i, renewed), do: Map.get(renewed, id, -1) > i
 
-  defp happened(past, %{type: "LinkCreated", data: %{type: type} = edge}, i, of)
+  defp happened(past, %{data: %{purged: true}}, _i, _of), do: past
+
+  defp happened(
+         past,
+         %{type: "LinkCreated", data: %{from: from, to: to, type: type}},
+         i,
+         of
+       )
        when type in @cascade_links do
-    reached? = below?(past, edge.from, of)
-    past = update_in(past.links, &add(&1, edge.from, [edge.to]))
-    if reached?, do: got(past, passed(past, edge.to), i), else: past
+    reached? = past.since and below?(past, from, of)
+    past = update_in(past.links, &add(&1, from, [to]))
+    if reached?, do: got(past, passed(past, to), i), else: past
   end
 
   defp happened(past, %{type: "ClaimsMerged", stream: "claim:" <> id, data: %{into: into}}, _, _)
@@ -273,17 +282,20 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
        do: %{past | links: repoint(past.links, id, into)}
 
   defp happened(past, %{type: "ClaimMarkedSuspect", stream: "claim:" <> id, data: data}, i, of) do
-    causes = List.wrap(data[:cause]) ++ List.wrap(data[:causes])
-    reaching(update_in(past.holds, &add(&1, id, causes)), id, causes, i, of)
+    causes = causes_in(data)
+    past = update_in(past.holds, &add(&1, id, causes))
+    # what an undo gives the claim it brings back is never passed down
+    if data[:returned], do: past, else: reaching(past, id, causes, i, of)
   end
 
   defp happened(past, %{type: "SuspicionCleared", stream: "claim:" <> id, data: data}, _, _),
-    do: update_in(past.holds[id], &Enum.reject(&1 || [], fn c -> c in data.removed end))
+    do: update_in(past.holds[id], &(List.wrap(&1) -- List.wrap(data[:removed])))
 
   # a new version or a renewal clears what its own claim holds, not what it passed on
   defp happened(past, %{type: "VersionApproved", stream: "claim:" <> id, data: data}, i, of) do
-    past = update_in(past.holds, &Map.delete(&1, id))
-    reaching(past, id, [SuspicionCause.new(id, :change, "v#{data.version}")], i, of)
+    past = %{past | holds: Map.delete(past.holds, id), expired: MapSet.delete(past.expired, id)}
+    ref = data[:version] && "v#{data[:version]}"
+    reaching(past, id, [SuspicionCause.new(id, :change, ref)], i, of)
   end
 
   defp happened(past, %{type: "ClaimRenewed", stream: "claim:" <> id}, _, _),
@@ -298,24 +310,28 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
     do: reaching(past, id, [SuspicionCause.new(id, :archive)], i, of)
 
   defp happened(past, %{type: "DisputeOpened", stream: "dispute:" <> id, data: data}, i, of) do
-    if data.type == :duplicate do
-      past
-    else
-      Enum.reduce(Enum.reject([data.claim, data[:against]], &is_nil/1), past, fn root, past ->
-        cause = SuspicionCause.new(root, :dispute, id)
-        past = update_in(past.disputes, &[cause | &1])
-        reaching(past, root, [cause], i, of)
-      end)
-    end
+    roots =
+      if data[:type] == :duplicate,
+        do: [],
+        else: Enum.filter([data[:claim], data[:against]], &is_binary/1)
+
+    Enum.reduce(roots, past, fn root, past ->
+      cause = SuspicionCause.new(root, :dispute, id)
+      past = update_in(past.disputes, &[cause | &1])
+      reaching(past, root, [cause], i, of)
+    end)
   end
 
   defp happened(past, _event, _i, _of), do: past
 
-  # what happened to `id` reaches the claim when `id` was below it then
-  defp reaching(past, id, causes, i, of),
-    do: if(below?(past, id, of) and id != elem(of, 0), do: got(past, causes, i), else: past)
+  # what happened to `id` since the archive reaches the claim when `id` was below it then
+  defp reaching(past, id, causes, i, {claim, _} = of),
+    do:
+      if(past.since and id != claim and below?(past, id, of),
+        do: got(past, causes, i),
+        else: past
+      )
 
-  defp got(%{since: false} = past, _causes, _i), do: past
   defp got(past, causes, i), do: %{past | got: Enum.reduce(causes, past.got, &[{&1, i} | &2])}
 
   # what a link to `id` passes on (`Cascade.causes_of/3`)
@@ -325,13 +341,26 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
   end
 
   # whether `id` is the claim or something it depends on, as deep as a cascade goes
-  defp below?(past, id, {claim, depth}), do: reaches?(past.links, [claim], id, depth)
+  defp below?(past, id, {claim, depth}),
+    do: reaches?(past.links, [claim], MapSet.new([claim]), id, depth)
 
-  defp reaches?(links, level, id, depth) do
+  # level by level, each node once: many paths may lead to the same one
+  defp reaches?(links, level, seen, id, depth) do
     cond do
-      id in level -> true
-      depth == 0 or level == [] -> false
-      true -> reaches?(links, Enum.flat_map(level, &Map.get(links, &1, [])), id, depth - 1)
+      id in level ->
+        true
+
+      depth == 0 or level == [] ->
+        false
+
+      true ->
+        next =
+          level
+          |> Enum.flat_map(&Map.get(links, &1, []))
+          |> Enum.uniq()
+          |> Enum.reject(&(&1 in seen))
+
+        reaches?(links, next, Enum.into(next, seen), id, depth - 1)
     end
   end
 
@@ -350,13 +379,13 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
 
   # a claim marked suspect because `id` was archived: its owner was told of the archive
   defp of_archive?(%{type: "ClaimMarkedSuspect", data: data}, id) do
-    Enum.any?(
-      List.wrap(data[:cause]) ++ List.wrap(data[:causes]),
-      &(&1.root == id and &1.origin == :archive)
-    )
+    Enum.any?(causes_in(data), &(&1.root == id and &1.origin == :archive))
   end
 
   defp of_archive?(_event, _id), do: false
+
+  defp causes_in(data),
+    do: for(%SuspicionCause{} = c <- List.wrap(data[:cause]) ++ List.wrap(data[:causes]), do: c)
 
   # The owner hears that it came back suspect. Nothing of why is named: they may not see it.
   defp suspect(_ctx, _tx, _claim, []), do: :ok
@@ -364,7 +393,8 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
   defp suspect(ctx, tx, claim, causes) do
     ev =
       Context.emit(ctx, tx, "ClaimMarkedSuspect", "claim:#{claim.id}", claim.area, %{
-        causes: causes
+        causes: causes,
+        returned: true
       })
 
     Context.notify(
@@ -408,14 +438,15 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
       rectify(ctx, tx, restored, ev, {[event.id], notified}, summary)
 
       ["#{claim.id} proposed again" | gap_effects(d, ctx.actor, claim.id, gaps)] ++
-        base_effects(d, ctx.actor, restored, tx)
+        base_effects(d, ctx.actor, restored)
     end)
   end
 
   # A change that waits again may no longer fit its claim: it is said, and left to who decides.
-  defp base_effects(d, actor, %{kind: kind, about: about} = change, tx)
+  # Read with the scope: it only says something, and its area may not be locked.
+  defp base_effects(d, actor, %{kind: kind, about: about} = change)
        when kind in [:change, :move] do
-    base = d.claims.get(tx, about)
+    base = d.claims.get(d.scope, about)
 
     cond do
       is_nil(base) or not Context.can_see?(d, actor, base) ->
@@ -435,7 +466,7 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
     end
   end
 
-  defp base_effects(_d, _actor, _claim, _tx), do: []
+  defp base_effects(_d, _actor, _claim), do: []
 
   defp newer_version?(d, change, base) do
     case last(d, change, "ProposalCreated") do

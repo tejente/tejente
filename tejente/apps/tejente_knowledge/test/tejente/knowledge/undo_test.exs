@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.UndoTest do
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Subscriptions.Application.Subscribe
   alias Tejente.Knowledge.Test.DryRunWorld, as: World
-  alias Tejente.Knowledge.Test.InMemory.{Clock, Env, HashingEmbedder, OMap, TrayStore}
+  alias Tejente.Knowledge.Test.InMemory.{Clock, Env, HashingEmbedder, OMap, TrayStore, UnitOfWork}
 
   defmodule DownEmbedder do
     @moduledoc false
@@ -623,20 +623,10 @@ defmodule Tejente.Knowledge.UndoTest do
   end
 
   describe "a race" do
-    # runs `during` once, when the embedder is asked: after the first check and before the locks
-    defmodule HookEmbedder do
-      @moduledoc false
-      defdelegate model(scope), to: HashingEmbedder
-
-      def embed(scope, texts, input) do
-        if during = Process.delete(__MODULE__), do: during.()
-        HashingEmbedder.embed(scope, texts, input)
-      end
-    end
-
+    # `during` runs once, when the locks are asked for: after everything read before them
     defp undo_after(w, id, during) do
-      Process.put(HookEmbedder, during)
-      undo(%{w | d: %{w.d | embedder: HookEmbedder}}, id)
+      UnitOfWork.before_next_lock(w.env, during)
+      undo(w, id)
     end
 
     test "DE29 another undo between the check and the lock is seen: only one writes" do
@@ -664,6 +654,25 @@ defmodule Tejente.Knowledge.UndoTest do
       assert item.ok
       [_, second] = events(w, "ClaimArchived")
       assert List.last(events(w, "ClaimArchiveUndone")).data.undoes == second.id
+    end
+
+    test "DE29 another archive between the look and the lock is walked from its own past" do
+      w = setup()
+      id = roof(w)
+      base = claim_in(w, @area, "Membranes are certified yearly.")
+      archive!(w, id)
+
+      item =
+        undo_after(w, id, fn ->
+          undo!(w, id)
+          depend(w, id, base)
+          archive!(w, id)
+          change = propose(w, type: :change, about: base, text: "Certified twice a year.")
+          decide!(w, "ana", %{ids: [change], action: :approve})
+        end)
+
+      assert item.ok
+      assert [%{root: ^base, origin: :change}] = causes(w, id)
     end
 
     test "DE31 another archive between the look and the lock: who was told of that one hears" do

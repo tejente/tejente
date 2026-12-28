@@ -4696,7 +4696,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   by hand (propose again, relink): loses id and history. Restoring the stored copy of before: would overwrite what
   changed meanwhile.
 - **Consequences:** Undoing an archive costs one embedding and reading the link and cause events of the
-  network, both before the locks. The walk relies on every link being written with `LinkCreated`. A change of
+  network, both before the locks. The walk relies on every link being written with `LinkCreated`, reads nothing from the events a deletion
+  emptied (EN21), so what reached the claim only through a deleted claim is not seen, and does not pass down
+  what an earlier undo gave a claim on its return (`returned` in `ClaimMarkedSuspect`). A change of
   the claim's own source while it is archived is not seen by the undo: an import only checks claims that stand,
   and nothing records it. A change taken back from a rejection may no longer fit its claim: the answer says so
   and whoever decides judges. Merges, approvals,

@@ -115,4 +115,10 @@ defmodule Tejente.Knowledge.Postgres.UndoTest do
 
     assert [%{root: ^y, origin: :change}] = w.d.claims.get(w.d.scope, id).suspicion_causes
   end
+
+  test "DE23 the events a deletion left with no data do not stop an undo", %{w: w} do
+    id = Tejente.Knowledge.Test.UndoAfterPurge.build(w)
+    assert %{ok: true} = decide(w, "ana", %{ids: [id], action: :undo, reason: "Back."})
+    assert %{state: :active, suspicion_causes: []} = w.d.claims.get(w.d.scope, id)
+  end
 end

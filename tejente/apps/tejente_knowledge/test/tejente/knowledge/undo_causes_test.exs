@@ -234,6 +234,78 @@ defmodule Tejente.Knowledge.UndoCausesTest do
     end
   end
 
+  describe "what the history holds" do
+    test "DE23 the events of deleted claims, with no data, do not stop an undo" do
+      w = setup()
+      id = Tejente.Knowledge.Test.UndoAfterPurge.build(w)
+      undo(w, id)
+      assert claim(w, id).state == :active
+      assert claim(w, id).suspicion_causes == []
+    end
+
+    test "DE23 events with fields missing do not stop an undo" do
+      w = setup()
+      id = claim_in(w, "roof")
+      base = claim_in(w, "slab")
+      depend(w, id, base)
+      archive(w, id)
+
+      [event | _] = events = w.d.events.read(w.d.scope, %{}) |> Enum.to_list()
+
+      bare =
+        for {type, stream} <- [
+              {"LinkCreated", "claim:#{id}"},
+              {"ClaimsMerged", "claim:#{base}"},
+              {"ClaimMarkedSuspect", "claim:#{base}"},
+              {"SuspicionCleared", "claim:#{base}"},
+              {"VersionApproved", "claim:#{base}"},
+              {"ClaimRenewed", "claim:#{base}"},
+              {"DisputeOpened", "dispute:gone"}
+            ],
+            data <- [%{}, %{purged: true}, nil] do
+          %{
+            event
+            | id: "event_bare_#{System.unique_integer([:positive])}",
+              type: type,
+              stream: stream,
+              data: data
+          }
+        end
+
+      assert events != []
+      :ok = w.d.uow.in_area(w.d.scope, @area, &w.d.events.append(&1, bare))
+
+      undo(w, id)
+      assert Enum.all?(claim(w, id).suspicion_causes, &(&1.root == base))
+    end
+
+    test "DE23 an expiry that a new version took back is not passed on by a later link" do
+      p = pair()
+      x = claim_in(p.w, "beam")
+      expire(p.w, x)
+      archive(p.w, p.c)
+      new_version(p.w, x)
+      depend(p.w, p.a, x)
+      same_as_control(p, [])
+    end
+
+    test "DE23 what an undo gave a claim on its return was never passed down" do
+      w = setup()
+      [z, a, c, k] = for name <- ~w(slab roof wall gutter), do: claim_in(w, name)
+      depend(w, a, z)
+      depend(w, c, a)
+      depend(w, k, a)
+      archive(w, a)
+      new_version(w, z)
+      renew(w, c)
+      renew(w, k)
+      archive(w, c)
+      undo(w, a)
+      assert [%{root: ^z}] = claim(w, a).suspicion_causes
+      same_as_control(%{w: w, c: c, k: k}, [])
+    end
+  end
+
   describe "a merge while it was archived" do
     test "DE23 what changed in a claim that was not below it does not come with the merge" do
       p = pair()
