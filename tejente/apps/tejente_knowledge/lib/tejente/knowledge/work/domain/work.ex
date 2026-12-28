@@ -178,8 +178,9 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
   @doc "`assignment?/4` for the handoff that a phase for a role sends, to the role (WF15)."
   def role_assignment?(handoff, %__MODULE__{role: role, id: id}) when is_binary(role) do
-    match?(%{anchor: %{type: :work, id: ^id}, to: ^role}, handoff) and
-      (String.starts_with?(hd(handoff.messages).text, @assignment) or
+    # the notice that it is free goes to each of the others when one holder is left out (WK35)
+    match?(%{anchor: %{type: :work, id: ^id}}, handoff) and
+      ((handoff.to == role and String.starts_with?(hd(handoff.messages).text, @assignment)) or
          opens?(handoff, @system, @free))
   end
 

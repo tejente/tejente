@@ -31,7 +31,10 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
               removed_at: day(4),
               freed_by: "ana",
               stuck_told_at: day(5),
-              owes_free: true
+              owes_free: true,
+              added_reason: "waits for the text",
+              removed_reason: "no longer",
+              told_to: ["ana", "role:site-manager"]
             )
 
           save_deps(a, [told, dependency("w1", "w3"), dependency("w4", "w2")])
@@ -52,7 +55,16 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
         test "WK32 the dependents and the waiters of a work are those of the dependencies that stand" do
           a = adapters()
 
+          save_works(
+            a,
+            for(id <- ~w(w1 w2 w3 w4), do: {id, :open}) ++
+              [{"w0", :done}, {"w5", :in_progress}]
+          )
+
           save_deps(a, [
+            # a closed work is told nothing more
+            dependency("w0", "w9", owes_free: true),
+            dependency("w5", "w7", owes_free: true),
             dependency("w1", "w9"),
             dependency("w2", "w9", removed_at: day(3)),
             # taken off and still owing: somebody has to be told
@@ -60,10 +72,11 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
             dependency("w4", "w8")
           ])
 
-          assert a.d.dependencies.dependents(a.d.scope, "w9") |> Enum.map(& &1.work_id) == ["w1"]
+          assert a.d.dependencies.dependents(a.d.scope, "w9") |> Enum.map(& &1.work_id) == ["w0", "w1"]
           assert a.d.dependencies.waiters(a.d.scope, ["w9"], 10) == ["w1", "w3"]
           assert a.d.dependencies.waiters(a.d.scope, ["w9", "w8"], 10) == ["w1", "w3", "w4"]
           assert a.d.dependencies.waiters(a.d.scope, ["w9"], 1) == ["w1"]
+          assert a.d.dependencies.waiters(a.d.scope, ["w7"], 10) == ["w5"]
           assert a.d.dependencies.waiters(a.d.scope, [], 10) == []
         end
 
@@ -100,6 +113,8 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
             {"stuck-old", :open},
             {"stuck-started", :in_progress},
             {"told", :open},
+            {"off-told", :open},
+            {"unowed", :open},
             {"gone-dep", :open}
           ])
 
@@ -113,10 +128,18 @@ defmodule Tejente.Knowledge.Test.Contracts.DependencyStoreContract do
             dependency("stuck-old", "old", owes_free: true),
             dependency("stuck-started", "bad", owes_free: true),
             dependency("told", "bad", owes_free: true, stuck_told_at: day(3)),
+            # the stuck one that was told and then taken off leaves it free
+            dependency("off-told", "bad",
+              owes_free: true,
+              stuck_told_at: day(3),
+              removed_at: day(4)
+            ),
+            # resolved: its work was done, so it never gets stuck
+            dependency("unowed", "bad"),
             dependency("gone-dep", "nowhere", owes_free: true)
           ])
 
-          assert a.d.dependencies.due(a.d.scope, 10) == ~w(free gone-dep started stuck stuck-old)
+          assert a.d.dependencies.due(a.d.scope, 10) == ~w(free gone-dep off-told started stuck stuck-old)
           assert a.d.dependencies.due(a.d.scope, 2) == ~w(free gone-dep)
         end
 

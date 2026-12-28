@@ -81,7 +81,7 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
       |> Map.put(:depends_on, depends_on)
       |> Map.merge(dependents(d, actor, work))
 
-    {fields, history(work.history, seen)}
+    {fields, history(work.history, seen, own -- seen)}
   end
 
   defp dependents(d, actor, work) do
@@ -97,18 +97,35 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
 
   defp short(work), do: %{id: work.id, title: work.title, state: work.state}
 
-  # who added and took off what, among the entries of the work by their date
-  defp history(entries, []), do: entries
+  # who added and took off what, among the entries of the work by their date. The reason is free text that may
+  # name what the reader does not see: it is read only when it sees every work of that change (WK38).
+  defp history(entries, [], _unseen), do: entries
 
-  defp history(entries, rows) do
+  defp history(entries, rows, unseen) do
+    secret = MapSet.new(Enum.flat_map(unseen, &changes/1))
+    why = &if(MapSet.member?(secret, {&1, &2}), do: nil, else: &3)
+
     said =
       Enum.flat_map(rows, fn dep ->
-        added = entry(dep.added_at, dep.added_by, :dependency_added, dep.depends_on)
+        added =
+          entry(
+            dep.added_at,
+            dep.added_by,
+            :dependency_added,
+            dep.depends_on,
+            why.(dep.added_by, dep.added_at, dep.added_reason)
+          )
 
         if dep.removed_at,
           do: [
             added,
-            entry(dep.removed_at, dep.removed_by, :dependency_removed, dep.depends_on)
+            entry(
+              dep.removed_at,
+              dep.removed_by,
+              :dependency_removed,
+              dep.depends_on,
+              why.(dep.removed_by, dep.removed_at, dep.removed_reason)
+            )
           ],
           else: [added]
       end)
@@ -116,6 +133,10 @@ defmodule Tejente.Knowledge.Work.Application.Waiting do
     Enum.sort_by(entries ++ said, & &1.at, DateTime)
   end
 
-  defp entry(at, by, kind, id),
-    do: %{at: at, by: by, kind: kind, detail: %{id: id}, reason: nil}
+  # who made each call that changed this dependency, and when
+  defp changes(dep),
+    do: [{dep.added_by, dep.added_at}, {dep.removed_by, dep.removed_at}]
+
+  defp entry(at, by, kind, id, reason),
+    do: %{at: at, by: by, kind: kind, detail: %{id: id}, reason: reason}
 end

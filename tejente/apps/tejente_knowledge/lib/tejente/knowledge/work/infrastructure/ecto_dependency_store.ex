@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
   alias Tejente.Knowledge.Shared.Infrastructure.Sql
   alias Tejente.Knowledge.Work.Domain.Dependency
 
-  @columns "id, work_id, depends_on, added_by, added_at, removed_by, removed_at, freed_by, stuck_told_at, owes_free"
+  @columns "id, work_id, depends_on, added_by, added_at, removed_by, removed_at, freed_by, stuck_told_at, owes_free, added_reason, removed_reason, told_to"
   @select "SELECT #{@columns} FROM knowledge.work_dependencies"
 
   @impl true
@@ -13,9 +13,10 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
     Sql.run(
       """
       INSERT INTO knowledge.work_dependencies (network_id, #{@columns})
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
       ON CONFLICT (network_id, id)
-      DO UPDATE SET removed_by = $7, removed_at = $8, freed_by = $9, stuck_told_at = $10, owes_free = $11
+      DO UPDATE SET removed_by = $7, removed_at = $8, freed_by = $9, stuck_told_at = $10, owes_free = $11,
+        removed_reason = $13, told_to = $14
       """,
       [
         Sql.network(tx),
@@ -28,7 +29,10 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
         dep.removed_at,
         dep.freed_by,
         dep.stuck_told_at,
-        dep.owes_free
+        dep.owes_free,
+        dep.added_reason,
+        dep.removed_reason,
+        dep.told_to
       ]
     )
 
@@ -59,9 +63,11 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
 
   def waiters(reader, targets, limit) do
     """
-    SELECT DISTINCT work_id FROM knowledge.work_dependencies
-     WHERE network_id = $1 AND depends_on = ANY($2) AND (removed_at IS NULL OR owes_free)
-     ORDER BY work_id LIMIT $3
+    SELECT DISTINCT d.work_id FROM knowledge.work_dependencies d
+      JOIN knowledge.work_items w ON w.network_id = d.network_id AND w.id = d.work_id
+     WHERE d.network_id = $1 AND d.depends_on = ANY($2) AND (d.removed_at IS NULL OR d.owes_free)
+       AND w.state NOT IN ('done', 'rejected', 'obsolete')
+     ORDER BY d.work_id LIMIT $3
     """
     |> Sql.rows([Sql.network(reader), targets, limit])
     |> Enum.map(&hd/1)
@@ -89,10 +95,13 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
 
   @impl true
   def due(reader, limit) do
+    # both halves read only what `work_dependencies_to_tell_index` holds: what still owes and nobody was told
+    # is stuck, so what is resolved or already told is not gone through at each tick
     """
     SELECT d.work_id FROM knowledge.work_dependencies d
       JOIN knowledge.work_items w ON w.network_id = d.network_id AND w.id = d.work_id
      WHERE d.network_id = $1 AND d.owes_free
+       AND (d.stuck_told_at IS NULL OR d.removed_at IS NOT NULL)
        AND NOT EXISTS (
          SELECT 1 FROM knowledge.work_dependencies o
            JOIN knowledge.work_items t ON t.network_id = o.network_id AND t.id = o.depends_on
@@ -102,7 +111,7 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
     SELECT d.work_id FROM knowledge.work_dependencies d
       JOIN knowledge.work_items t ON t.network_id = d.network_id AND t.id = d.depends_on
       JOIN knowledge.work_items w ON w.network_id = d.network_id AND w.id = d.work_id
-     WHERE d.network_id = $1 AND d.removed_at IS NULL AND d.stuck_told_at IS NULL
+     WHERE d.network_id = $1 AND d.owes_free AND d.removed_at IS NULL AND d.stuck_told_at IS NULL
        AND t.state IN ('rejected', 'obsolete') AND w.state = 'open'
     ORDER BY 1 LIMIT $2
     """
@@ -111,7 +120,7 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
   end
 
   defp load(sql, params) do
-    for [id, work, on, by, at, removed_by, removed_at, freed_by, told_at, owes] <-
+    for [id, work, on, by, at, removed_by, removed_at, freed_by, told_at, owes, why, why_not, to] <-
           Sql.rows(sql, params) do
       %Dependency{
         id: id,
@@ -123,7 +132,10 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoDependencyStore do
         removed_at: removed_at,
         freed_by: freed_by,
         stuck_told_at: told_at,
-        owes_free: owes
+        owes_free: owes,
+        added_reason: why,
+        removed_reason: why_not,
+        told_to: to
       }
     end
   end

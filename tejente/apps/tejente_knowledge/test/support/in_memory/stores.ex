@@ -657,9 +657,13 @@ defmodule Tejente.Knowledge.Test.InMemory.DependencyStore do
 
   @impl true
   def waiters(r, target_ids, limit) do
+    works = Env.db(r).work
+    standing? = &match?(%{state: s} when s in [:open, :in_progress, :blocked], OMap.get(works, &1))
+
     for(
       dep <- all(r),
       dep.depends_on in target_ids,
+      standing?.(dep.work_id),
       is_nil(dep.removed_at) or dep.owes_free,
       uniq: true,
       do: dep.work_id
@@ -701,13 +705,14 @@ defmodule Tejente.Knowledge.Test.InMemory.DependencyStore do
     free =
       for dep <- rows,
           dep.owes_free,
+          is_nil(dep.stuck_told_at) or dep.removed_at != nil,
           state.(dep.work_id) != nil,
           not MapSet.member?(held, dep.work_id),
           do: dep.work_id
 
     stuck =
       for dep <- rows,
-          is_nil(dep.removed_at) and is_nil(dep.stuck_told_at),
+          dep.owes_free and is_nil(dep.removed_at) and is_nil(dep.stuck_told_at),
           state.(dep.depends_on) in [:rejected, :obsolete],
           state.(dep.work_id) == :open,
           do: dep.work_id

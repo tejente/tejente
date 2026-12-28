@@ -36,7 +36,9 @@ defmodule Tejente.Knowledge.WorkDependsTest do
       policy: Fixture.policy(level: :open, default_visibility: "role:partner")
     }
 
-    w = Fixture.setup(areas: Fixture.areas() ++ [secret], now: @at)
+    # a second holder of the site manager's role
+    actors = Fixture.actors() ++ [%{id: "beto", kind: :person, roles: ["role:site-manager"]}]
+    w = Fixture.setup(areas: Fixture.areas() ++ [secret], actors: actors, now: @at)
     %{w | d: %{w.d | trays: TrayStore}}
   end
 
@@ -585,7 +587,8 @@ defmodule Tejente.Knowledge.WorkDependsTest do
       close!(w, legal)
 
       assert [%{to: "role:employee"}] = free(w, "pedro", by_role)
-      assert [%{to: "ana"}] = free(w, "ana", nobody)
+      assert [%{to: "ana"} = notice] = inbox(w, "ana", nobody)
+      assert text(notice) =~ "Ya no espera a ningún otro trabajo"
     end
 
     test "WK35 taking off the last pending dependency frees it and does not tell who did it" do
@@ -623,6 +626,8 @@ defmodule Tejente.Knowledge.WorkDependsTest do
 
       closed = publish(w)
       close!(w, closed.id)
+      # a closed work owes no notice any more
+      refute Enum.any?(w.d.dependencies.of_works(w.d.scope, [closed.id]), & &1.owes_free)
       close!(w, closed.legal)
       close!(w, closed.photos)
       assert {:ok, %{told: []}} = sweep(w)
@@ -726,6 +731,233 @@ defmodule Tejente.Knowledge.WorkDependsTest do
 
       assert {:ok, _} = update(w, id, %{remove_depends_on: [legal]}, "pedro")
       assert [_] = free(w, "ana", id)
+    end
+  end
+
+  # a store that loses the write that records what was told, once, as a process that stops there
+  defmodule LosesMark do
+    @moduledoc false
+    alias Tejente.Knowledge.Test.InMemory.DependencyStore, as: Store
+
+    defdelegate of_works(r, ids), to: Store
+    defdelegate dependents(r, id), to: Store
+    defdelegate waiters(r, ids, limit), to: Store
+    defdelegate reachable(r, ids), to: Store
+    defdelegate due(r, limit), to: Store
+
+    def save(tx, dep) do
+      mark = Process.get(:lose_mark)
+
+      if mark && mark.(dep) do
+        Process.delete(:lose_mark)
+        raise "stopped before recording what was told"
+      end
+
+      Store.save(tx, dep)
+    end
+  end
+
+  # who reads outside a transaction has not seen yet what another just sent
+  defmodule ReadBefore do
+    @moduledoc false
+    alias Tejente.Knowledge.Shared.Domain.Scope
+    alias Tejente.Knowledge.Test.InMemory.Idempotency, as: Store
+
+    def get(%Scope{}, "handoff_send:work_free:" <> _), do: nil
+    def get(reader, key), do: Store.get(reader, key)
+    defdelegate save(tx, key, result), to: Store
+  end
+
+  describe "the notices, said and sent once (WK35, WK37)" do
+    test "WK35 the author of a work nobody has is told so, and acknowledging it starts nothing" do
+      w = world()
+      legal = work!(w, "Textos")
+      id = work!(w, "De nadie", %{depends_on: [legal]}, "ana")
+      close!(w, legal)
+
+      assert [notice] = inbox(w, "ana", id)
+      assert text(notice) =~ "No lo tiene nadie"
+      assert text(notice) =~ "work update"
+      assert text(notice) =~ "Confirmar este handoff no lo empieza"
+
+      assert {:ok, answer} = ack(w, "ana", notice)
+      assert Map.keys(answer) |> Enum.sort() == [:handoff_id, :status]
+      assert %{state: :open, claim: nil, assignees: []} = get!(w, id)
+    end
+
+    test "WK35 the notice to an assignee promises a start only while it may happen" do
+      w = world()
+      %{id: id, legal: legal, photos: photos} = publish(w)
+      close!(w, legal)
+      close!(w, photos)
+
+      assert [notice] = free(w, "ana", id)
+      assert text(notice) =~ "si para entonces"
+      {:ok, _} = update(w, id, %{unassign: ["ana"]})
+      assert {:ok, _} = ack(w, "ana", notice)
+      assert %{state: :open, claim: nil} = get!(w, id)
+    end
+
+    test "WK35 the notice to a role promises a start only while the role is held" do
+      w = world()
+      legal = work!(w, "Textos")
+      id = work!(w, "De rol", %{depends_on: [legal]})
+      make_role_work(w, id, "role:employee")
+      close!(w, legal)
+
+      assert [notice] = free(w, "pedro", id)
+      assert text(notice) =~ "si para entonces"
+      Env.update_net(w.d.scope, &put_in(&1.actors["pedro"].roles, []))
+      _ = ack(w, "pedro", notice)
+      assert %{state: :open, assignees: []} = get!(w, id)
+    end
+
+    test "WK35 the holder who took off the last is not told, the others are and may take it" do
+      w = world()
+      legal = work!(w, "Textos")
+      id = work!(w, "De rol", %{depends_on: [legal]}, "ana")
+      make_role_work(w, id, "role:site-manager")
+
+      assert {:ok, _} = update(w, id, %{remove_depends_on: [legal]}, "ana")
+      assert free(w, "ana", id) == []
+
+      assert [%{to: "beto"} = notice] = free(w, "beto", id)
+      assert works_pending(w, "beto") == [id]
+      assert {:ok, _} = ack(w, "beto", notice)
+
+      assert %{state: :in_progress, assignees: ["beto"]} = get!(w, id, "ana")
+    end
+
+    test "WK35 two that send the same notice at once send it once" do
+      w = world()
+      %{id: id, legal: legal, photos: photos} = publish(w)
+      close!(w, legal)
+      cut(w, photos)
+
+      w = %{w | d: %{w.d | dependencies: LosesMark, idempotency: ReadBefore}}
+      Process.put(:lose_mark, &(not &1.owes_free))
+      # the first sends and stops before recording it
+      assert {:ok, %{told: []}} = sweep(w)
+      assert [_] = free(w, "ana", id)
+
+      # the second read before the first had sent, and finds out under the lock
+      assert {:ok, %{told: [^id]}} = sweep(w)
+      assert [_] = free(w, "ana", id)
+    end
+
+    test "WK37 two hidden ones ended at once tell only once that something will not be done" do
+      w = world()
+      secrets = for n <- 1..2, do: work!(w, "Zanzibar #{n}", %{area: "secret"}, "marta")
+      id = work!(w, "Publicar", %{assignees: ["ana"]})
+      {:ok, _} = update(w, id, %{add_depends_on: secrets}, "marta")
+      [first, second] = secrets
+
+      w = %{w | d: %{w.d | dependencies: LosesMark}}
+      cut(w, first, :rejected)
+      Process.put(:lose_mark, & &1.stuck_told_at)
+      # sent, and the process stops before recording that the dependency was told
+      assert {:ok, %{told: []}} = sweep(w)
+      assert [_] = stuck(w, "ana", id)
+
+      cut(w, second, :rejected)
+      assert {:ok, _} = sweep(w)
+      assert {:ok, %{told: []}} = sweep(w)
+      assert [_] = stuck(w, "ana", id)
+      # who sees them is told of each
+      assert Enum.any?(stuck(w, "marta", id), &(text(&1) =~ "Zanzibar 2"))
+    end
+  end
+
+  describe "acknowledging a work that waits (WK34)" do
+    test "WK34 the answer says it did not start, also when the dependency came after the assignment" do
+      w = world()
+      secret = work!(w, "Zanzibar", %{area: "secret"}, "marta")
+      id = work!(w, "Publicar", %{assignees: ["ana"]})
+      [assignment] = inbox(w, "ana", id)
+      {:ok, _} = update(w, id, %{add_depends_on: [secret]}, "marta")
+
+      assert {:ok, %{waiting: true, hint: hint} = answer} = ack(w, "ana", assignment)
+      assert Map.keys(answer) |> Enum.sort() == [:handoff_id, :hint, :status, :waiting]
+      assert hint =~ "not started"
+      refute hint =~ "Zanzibar"
+      refute hint =~ secret
+      assert %{state: :open, claim: nil} = get!(w, id)
+    end
+
+    test "WK34 an assignment this key cannot take stays in pending while the work waits" do
+      w = world()
+      legal = work!(w, "Textos")
+
+      id =
+        work!(w, "Publicar", %{
+          assignees: ["ana"],
+          agent: %{id: "k-a", name: "agent-a"},
+          depends_on: [legal]
+        })
+
+      [assignment] = inbox(w, "ana", id)
+
+      # given to another agent: this one keeps the handoff it got, and cannot take the work
+      {:ok, _} =
+        update(w, id, %{assign: ["ana"], agent: %{id: "k-b", name: "agent-b"}}, "pedro")
+
+      assert Enum.any?(pending(w, "ana"), &(&1.id == assignment.handoff_id))
+    end
+  end
+
+  describe "why a dependency changed (WK30)" do
+    defp entries(w, id, actor),
+      do:
+        for(
+          %{kind: kind} = e <- get!(w, id, actor).history,
+          kind in [:dependency_added, :dependency_removed],
+          do: {kind, e.detail.id, e.reason}
+        )
+
+    test "WK30 the reason of a change of dependencies is kept in its history" do
+      w = world()
+      legal = work!(w, "Textos")
+      id = work!(w, "Publicar")
+
+      assert {:ok, _} = update(w, id, %{add_depends_on: [legal], reason: "Faltan textos"})
+      later(w, 1)
+      assert {:ok, _} = update(w, id, %{remove_depends_on: [legal], reason: "Ya no"})
+
+      assert entries(w, id, "pedro") == [
+               {:dependency_added, legal, "Faltan textos"},
+               {:dependency_removed, legal, "Ya no"}
+             ]
+    end
+
+    test "WK38 the reason is read only by who sees every work of that change" do
+      w = world()
+      legal = work!(w, "Textos")
+      secret = work!(w, "Zanzibar", %{area: "secret"}, "marta")
+      id = work!(w, "Publicar")
+
+      {:ok, _} =
+        update(w, id, %{add_depends_on: [legal, secret], reason: "Por lo de Zanzibar"}, "marta")
+
+      assert entries(w, id, "pedro") == [{:dependency_added, legal, nil}]
+      refute inspect(get!(w, id, "pedro")) =~ "Zanzibar"
+
+      assert entries(w, id, "marta") |> Enum.map(&elem(&1, 2)) ==
+               List.duplicate("Por lo de Zanzibar", 2)
+    end
+
+    test "WK30 a reason the area does not keep, or that no column takes, is refused" do
+      w = world()
+      legal = work!(w, "Textos")
+      id = work!(w, "Obra", %{area: "building-solutions"}, "ana")
+
+      for reason <- ["avisa a eva@example.com", "a\0b"] do
+        assert {:error, %{code: code}} =
+                 update(w, id, %{add_depends_on: [legal], reason: reason}, "ana")
+
+        assert code in [:forbidden_data, :invalid_input]
+      end
+
+      assert %{depends_on: []} = get!(w, id, "ana")
     end
   end
 

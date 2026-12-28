@@ -7,7 +7,9 @@ defmodule Tejente.Knowledge.Work.Domain.Dependency do
   * `removed_by`, `removed_at`: who took it off and when; a removed one holds nothing back.
   * `owes_free`: it made the work wait and nobody has been told yet that the work is free.
   * `freed_by`: who left the work with nothing to wait for by taking it off; they are not told.
-  * `stuck_told_at`: when it was told that the other work will not be done.
+  * `stuck_told_at`: when everybody had been told that the other work will not be done.
+  * `told_to`: who was told of it, written with each notice.
+  * `added_reason`, `removed_reason`: why, as who did it wrote it.
   """
   @enforce_keys [:id, :work_id, :depends_on, :added_by, :added_at]
   defstruct [
@@ -20,7 +22,10 @@ defmodule Tejente.Knowledge.Work.Domain.Dependency do
     :removed_at,
     :freed_by,
     :stuck_told_at,
-    owes_free: false
+    :added_reason,
+    :removed_reason,
+    owes_free: false,
+    told_to: []
   ]
 
   @type t :: %__MODULE__{}

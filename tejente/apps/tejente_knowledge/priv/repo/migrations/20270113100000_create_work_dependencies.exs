@@ -19,6 +19,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateWorkDepe
       add(:freed_by, :text)
       add(:stuck_told_at, :timestamptz)
       add(:owes_free, :boolean, null: false, default: false)
+      # why it was added and taken off, as who did it wrote it
+      add(:added_reason, :text)
+      add(:removed_reason, :text)
+      # who was already told that this one will not be done
+      add(:told_to, {:array, :text}, null: false, default: [])
     end
 
     # excellent_migrations:safety-assured-for-next-line index_not_concurrently
@@ -32,7 +37,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateWorkDepe
     create(
       index(:work_dependencies, [:network_id, :work_id],
         name: :work_dependencies_to_tell_index,
-        where: "owes_free OR (removed_at IS NULL AND stuck_told_at IS NULL)",
+        where: "owes_free AND (stuck_told_at IS NULL OR removed_at IS NOT NULL)",
         prefix: @prefix
       )
     )

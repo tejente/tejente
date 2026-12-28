@@ -21,7 +21,8 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
 
   @doc "After these works were closed: tells the works that waited for them. Never fails who closed them."
   def closed(%Deps{} = d, ids) do
-    works(d, d.dependencies.waiters(d.scope, ids, @inline))
+    # the closed ones too: they owe no notice any more
+    works(d, ids ++ d.dependencies.waiters(d.scope, ids, @inline))
   rescue
     error -> logged(d, "after closing #{Enum.join(ids, ", ")}", error)
   end
@@ -60,11 +61,15 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
     owing = Enum.filter(rows, & &1.owes_free)
 
     cond do
+      owing != [] and closed?(work) -> clear(d, work, owing)
       owing != [] and Dependencies.pending(rows, targets) == [] -> release(d, work, owing)
       match?(%Work{state: :open}, work) -> stuck(d, work, rows, targets)
       true -> false
     end
   end
+
+  defp closed?(%Work{} = work), do: not Work.open?(work)
+  defp closed?(nil), do: false
 
   defp release(d, %Work{state: :open} = work, owing), do: free(d, work, owing)
   defp release(d, work, owing), do: clear(d, work, owing)
@@ -79,8 +84,9 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
       work = d.work.get(tx, work.id)
       rows = d.dependencies.of_works(tx, [work.id])
 
-      if work.state != :open and Dependencies.pending(rows, Waiting.targets(d, rows)) == [],
-        do: forget(d, tx, still_owing(rows, owing))
+      if closed?(work) or
+           (work.state != :open and Dependencies.pending(rows, Waiting.targets(d, rows)) == []),
+         do: forget(d, tx, still_owing(rows, owing))
 
       false
     end)
@@ -90,11 +96,11 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
     episode = episode(owing)
 
     told =
-      for to <- free_recipients(d, work, Enum.map(owing, & &1.freed_by)) do
+      for {to, text} <- free_notices(d, work, Enum.map(owing, & &1.freed_by)) do
         request = "work_free:#{work.id}:#{episode}:#{to}"
         still = &(free_under(d, &1, work.id, owing) != nil)
 
-        notify(d, work, to, request, free_text(work), still)
+        notify(d, work, to, request, text, still)
       end
 
     Enum.all?(told, &(&1 == :ok or &1 in @final)) and mark_free(d, work, owing)
@@ -135,40 +141,67 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   defp forget(d, tx, rows),
     do: Enum.each(rows, &(:ok = d.dependencies.save(tx, %{&1 | owes_free: false})))
 
-  # the assignees; for a role work with nobody, the role; else the author. Not who took the last one off.
-  defp free_recipients(d, %Work{assignees: [], role: role} = work, freed_by)
-       when is_binary(role) do
-    if holders(d, role, work) -- freed_by == [], do: [], else: [role]
+  # `{to, text}`: the assignees; for a role work with nobody, the role; else the author. Not who took the last one
+  # off: when that is a holder of the role, each of the others instead of the role. A notice promises that
+  # acknowledging starts the work only to who may take it, and only while that lasts (WK34).
+  defp free_notices(d, %Work{assignees: [], role: role} = work, freed_by) when is_binary(role) do
+    holders = holders(d, role, work)
+
+    recipients =
+      case holders -- freed_by do
+        [] -> []
+        ^holders -> [role]
+        others -> others
+      end
+
+    text =
+      free_text(
+        Work.free_opening(),
+        work,
+        "Confirmar este handoff lo toma y lo empieza, si para entonces sigues teniendo el rol y nadie " <>
+          "lo ha cogido."
+      )
+
+    Enum.map(recipients, &{&1, text})
   end
 
-  defp free_recipients(_d, %Work{assignees: [], author: author}, freed_by),
-    do: [author] -- freed_by
+  defp free_notices(_d, %Work{assignees: [], author: author} = work, freed_by) do
+    # another opening: it is not an assignment, and acknowledging it starts nothing
+    text =
+      free_text(
+        "Ya no espera a ningún otro trabajo: ",
+        work,
+        "No lo tiene nadie: cógelo (work update, state in_progress) o asígnalo (work update, assign). " <>
+          "Confirmar este handoff no lo empieza."
+      )
 
-  defp free_recipients(_d, %Work{assignees: assignees}, freed_by),
-    do: Enum.map(assignees, & &1.id) -- freed_by
+    Enum.map([author] -- freed_by, &{&1, text})
+  end
 
-  defp free_text(work),
-    do:
-      "#{Work.free_opening()}#{work.title}\n\nYa no espera a ningún otro trabajo. Confirmar este " <>
-        "handoff lo empieza."
+  defp free_notices(_d, %Work{assignees: assignees} = work, freed_by) do
+    text =
+      free_text(
+        Work.free_opening(),
+        work,
+        "Confirmar este handoff lo empieza, si para entonces sigue asignado a ti y tu agente puede " <>
+          "tomarlo."
+      )
+
+    Enum.map(Enum.map(assignees, & &1.id) -- freed_by, &{&1, text})
+  end
+
+  defp free_text(opening, work, ending),
+    do: "#{opening}#{work.title}\n\nYa no espera a ningún otro trabajo. #{ending}"
 
   # ── stuck ───────────────────────────────────────────────────────────────────
 
   defp stuck(d, work, rows, targets) do
-    ended = Dependencies.stuck(rows, targets)
-
-    case Enum.filter(ended, &is_nil(&1.stuck_told_at)) do
+    case Enum.filter(Dependencies.stuck(rows, targets), &is_nil(&1.stuck_told_at)) do
       [] ->
         false
 
       new ->
-        episode = episode(new)
-        before = ended -- new
-
-        told =
-          for to <- stuck_recipients(d, work) do
-            tell_stuck(d, work, to, %{new: new, before: before, targets: targets, key: episode})
-          end
+        told = for to <- stuck_recipients(d, work), do: tell_stuck(d, work, to, ids(new), 2)
 
         Enum.all?(told, &(&1 == :ok or &1 in @final)) and mark_stuck(d, work, new)
     end
@@ -193,29 +226,64 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
     Enum.uniq(Enum.map(work.assignees, & &1.id) ++ [work.author] ++ owners)
   end
 
-  defp tell_stuck(d, work, to, %{new: new, targets: targets, before: before, key: key}) do
+  # What `to` still has to be told of these dependencies. Of what it cannot see it is told once while that
+  # stands, so that two ending at once tell no number: who was told is written with the notice, under the lock
+  # (`claim_notice`), and when another got there first it is worked out again.
+  defp tell_stuck(d, work, to, new, tries) do
     case Context.resolve(d, to) do
       nil ->
         :unknown_recipient
 
       actor ->
+        rows = Dependencies.live(d.dependencies.of_works(d.scope, [work.id]))
+        targets = Waiting.targets(d, rows)
         sees? = &Waiting.seen?(d, actor, targets[&1.depends_on])
-        {seen, unseen} = Enum.split_with(new, sees?)
+        fresh = Enum.filter(rows, &(&1.id in new and to not in &1.told_to))
+        told_hidden? = told_hidden?(rows, to, sees?)
+        {seen, unseen} = Enum.split_with(fresh, sees?)
+        hidden? = unseen != [] and not told_hidden?
 
-        # told of something hidden before: saying it again would count what is hidden
-        if seen == [] and Enum.any?(before, &(not sees?.(&1))) do
+        if seen == [] and not hidden? do
           :ok
         else
-          request = "work_stuck:#{work.id}:#{key}:#{to}"
-          text = stuck_text(work, Enum.map(seen, &targets[&1.depends_on]), unseen != [])
-          notify(d, work, to, request, text, &(stuck_under(d, &1, work.id, new) != []))
+          request = "work_stuck:#{work.id}:#{episode(fresh)}:#{to}"
+          text = stuck_text(work, Enum.map(seen, &targets[&1.depends_on]), hidden?)
+          claim = %{to: to, ids: ids(fresh), told_hidden?: told_hidden?, sees?: sees?}
+          still = &claim_notice(d, &1, work.id, claim)
+
+          case notify(d, work, to, request, text, still) do
+            :conflict when tries > 0 -> tell_stuck(d, work, to, new, tries - 1)
+            :conflict -> :stale
+            other -> other
+          end
         end
     end
   end
 
+  defp told_hidden?(rows, to, sees?),
+    do: Enum.any?(rows, &(to in &1.told_to and not sees?.(&1)))
+
+  # true, and written down, when what the text says is still what `to` has to be told
+  defp claim_notice(d, tx, id, %{to: to} = claim) do
+    rows = stuck_under(d, tx, id, claim.ids)
+    fresh = Enum.reject(rows, &(to in &1.told_to))
+    all = Dependencies.live(d.dependencies.of_works(tx, [id]))
+
+    if ids(fresh) == claim.ids and told_hidden?(all, to, claim.sees?) == claim.told_hidden? do
+      for dep <- fresh,
+          do: :ok = d.dependencies.save(tx, %{dep | told_to: dep.told_to ++ [to]})
+
+      true
+    else
+      false
+    end
+  end
+
+  defp ids(rows), do: Enum.map(rows, & &1.id)
+
   # the rows still to tell, while the work still waits
   defp stuck_under(d, tx, id, new) do
-    ids = MapSet.new(new, & &1.id)
+    ids = MapSet.new(new)
 
     if d.work.get(tx, id).state == :open do
       for dep <- Dependencies.live(d.dependencies.of_works(tx, [id])),
@@ -229,7 +297,7 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   defp mark_stuck(d, work, new) do
     d.uow.in_area(d.scope, work.area, fn tx ->
       now = Context.now(d)
-      rows = stuck_under(d, tx, work.id, new)
+      rows = stuck_under(d, tx, work.id, ids(new))
 
       for dep <- rows, do: :ok = d.dependencies.save(tx, %{dep | stuck_told_at: now})
       rows != []

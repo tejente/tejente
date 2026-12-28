@@ -106,7 +106,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     caller = Support.key(opts)
     available = Support.available(opts)
     add = Support.links!(d, actor, cmd[:add_links])
-    {wait_for, drop, locks} = dependencies(area, cmd)
+    {wait_for, drop, why, locks} = dependencies(d, area, cmd)
     ctx = Context.new(d, actor)
 
     apply_change = fn tx ->
@@ -116,7 +116,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       :ok = may_change!(d, actor, work, cmd, caller, available)
       before = work
-      depends = depend(d, actor, tx, before, {wait_for, drop, now})
+      depends = depend(d, actor, tx, before, {wait_for, drop, %{at: now, reason: why}})
       {work, changed} = Work.edit(work, changes, actor.id, now)
       {work, removed} = Work.unassign(work, List.wrap(cmd[:unassign]), actor.id, now)
       {work, added} = Work.assign(work, assign, actor.id, now, agent)
@@ -178,15 +178,27 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   defp named(changes), do: for({what, true} <- changes, do: what)
 
   # what to wait for and what to stop waiting for, and the locks that takes (WK31)
-  defp dependencies(area, cmd) do
+  defp dependencies(d, area, cmd) do
     add = Declare.ids!(cmd[:add_depends_on])
     remove = cmd[:remove_depends_on] |> List.wrap() |> Enum.filter(&is_binary/1)
-    {add, remove, if(add == [], do: [area.id], else: [area.id, Declare.lock()])}
+    why = if add ++ remove != [], do: why!(d, area, cmd[:reason])
+    {add, remove, why, if(add == [], do: [area.id], else: [area.id, Declare.lock()])}
   end
 
-  defp depend(_d, _actor, _tx, _work, {[], [], _now}), do: []
+  # the reason of a change of dependencies is kept with it, in a column of text
+  defp why!(d, area, value) do
+    reason = Support.reason!(value, false)
 
-  defp depend(d, actor, tx, work, {add, remove, now}) do
+    if reason && String.contains?(reason, <<0>>),
+      do: Context.fail!(:invalid_input, "reason has characters that cannot be stored")
+
+    :ok = Support.forbidden!(d, area, [reason])
+    reason
+  end
+
+  defp depend(_d, _actor, _tx, _work, {[], [], _said}), do: []
+
+  defp depend(d, actor, tx, work, {add, remove, said}) do
     if not Work.open?(work),
       do:
         Context.fail!(
@@ -194,7 +206,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
           "Work #{work.id} is #{work.state}: what a closed work waited for does not change"
         )
 
-    Declare.run(d, actor, tx, work, add, remove, now)
+    Declare.run(d, actor, tx, work, add, remove, said)
   end
 
   # Starting a work that waits, asked of what this call leaves (WK33). The person on the web starts it as before.

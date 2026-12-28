@@ -29,7 +29,7 @@ defmodule Tejente.Knowledge.Work.Application.Declare do
   did. The same answer for a hidden and a missing work to wait for; taking off what the caller does not see, or
   what is not there, does nothing.
   """
-  def run(%Deps{} = d, actor, tx, work, add, remove, now) do
+  def run(%Deps{} = d, actor, tx, work, add, remove, %{at: now, reason: reason}) do
     wanted = wanted!(d, actor, work, add)
     rows = d.dependencies.of_works(tx, [work.id])
     targets = Map.merge(Waiting.targets(d, rows), wanted)
@@ -49,7 +49,7 @@ defmodule Tejente.Knowledge.Work.Application.Declare do
     :ok = within_limit!(d, actor, kept, targets, new)
     :ok = no_circle!(d, actor, tx, work, new)
 
-    added = Enum.map(new, &added(d, actor, work, wanted[&1], now))
+    added = Enum.map(new, &added(d, actor, work, wanted[&1], {now, reason}))
 
     # who leaves it with nothing to wait for is not told that it is free
     freed? =
@@ -62,7 +62,8 @@ defmodule Tejente.Knowledge.Work.Application.Declare do
             dep
             | removed_by: actor.id,
               removed_at: now,
-              freed_by: (freed? && actor.id) || nil
+              freed_by: (freed? && actor.id) || nil,
+              removed_reason: reason
           }
 
     for dep <- removed ++ added, do: :ok = d.dependencies.save(tx, dep)
@@ -77,13 +78,14 @@ defmodule Tejente.Knowledge.Work.Application.Declare do
     Map.new(add, &{&1, Support.visible!(d, actor, &1, d.scope)})
   end
 
-  defp added(d, actor, work, on, now) do
+  defp added(d, actor, work, on, {now, reason}) do
     %Dependency{
       id: Context.next_id(d, "dependency"),
       work_id: work.id,
       depends_on: on.id,
       added_by: actor.id,
       added_at: now,
+      added_reason: reason,
       owes_free: on.state != :done
     }
   end

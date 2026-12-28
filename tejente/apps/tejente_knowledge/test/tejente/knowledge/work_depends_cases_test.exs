@@ -101,6 +101,55 @@ defmodule Tejente.Knowledge.WorkDependsCasesTest do
     assert %{dependents: []} = get!(w, next)
   end
 
+  test "WK39 only the blocked exit sends a case back, and it leaves who waited stuck" do
+    w =
+      world([
+        phase("Draft", next: "Ask"),
+        phase("Ask", blocked_exit: "Draft", next: "Send"),
+        phase("Send", [])
+      ])
+
+    {:ok, %{case: %{next_work_id: ask}}} = close(w, "pedro", w.work_id)
+    after_it = work!(w, "Anunciar", %{depends_on: [ask], assignees: ["ana"]})
+    {:ok, _} = update(w, "pedro", ask, %{state: :in_progress})
+    {:ok, _} = update(w, "pedro", ask, %{state: :blocked, reason: "No data."})
+
+    assert case!(w).phase == "Draft"
+    assert %{state: :obsolete} = get!(w, ask)
+    assert "ana" in said(w, after_it, "No se puede")
+    assert said(w, after_it, "Ya puedes empezar") == []
+
+    # no branch nor next goes back
+    assert {:error, %{code: code}} =
+             Propose.run(w.d, "pedro", %{
+               request_id: req(),
+               area: "regulations",
+               name: "Backwards",
+               phases: [phase("One", next: "Two"), phase("Two", next: "One")]
+             })
+
+    assert code in [:invalid_input, :invalid_workflow]
+  end
+
+  test "WK34 acknowledging the handoff of a waiting phase says it did not start" do
+    w = world([phase("Build", [])])
+    legal = work!(w, "Textos")
+    {:ok, _} = update(w, "pedro", w.work_id, %{add_depends_on: [legal]})
+    [assignment] = Enum.filter(w.d.handoffs.list(w.d.scope), &(&1.anchor.id == w.work_id))
+
+    cmd = %{request_id: req(), handoff_id: assignment.id}
+
+    assert {:ok, %{waiting: true, hint: _}} =
+             Tejente.Knowledge.Handoffs.Application.Acknowledge.run(
+               w.d,
+               "pedro",
+               cmd,
+               key("pedro")
+             )
+
+    assert %{state: :open} = get!(w, w.work_id)
+  end
+
   test "WK37 a phase sent to its blocked exit leaves who waited for it stuck" do
     w =
       world([
