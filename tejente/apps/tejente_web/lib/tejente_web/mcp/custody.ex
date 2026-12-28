@@ -26,9 +26,10 @@ defmodule TejenteWeb.Mcp.Custody do
   @keyword 50
 
   # CU37: said when nothing matches; never whether there are documents the reader cannot see.
-  @nothing_found "No document matched these words. Only what was written about the documents " <>
-                   "(title, file name, description, tags) was compared, not their content: try fewer " <>
-                   "words, or use search to look into what was ingested."
+  @nothing_found "No document matched these words with these filters. Only what was written " <>
+                   "about the documents (title, file name, description, tags) was compared, not " <>
+                   "their content: try fewer words or filters, or use search to look into what " <>
+                   "was ingested."
 
   @actions %{
     "deposit" => {Deposit, @write, true},
