@@ -1,7 +1,8 @@
 defmodule Tejente.Knowledge.CatchUpPropertiesTest do
   @moduledoc """
-  CH18 (SPRINT-146): an agent that follows `nextSince` and keeps what it is told ends believing what
-  stands, whatever happened and whenever it asked. Random histories through the real use cases.
+  CH18, CH19 (SPRINT-146): an agent that follows `nextSince` and keeps what it is told ends believing what
+  stands, whatever happened and whenever it asked. Random histories through the real use cases, where
+  the agent's key writes too, others take back, areas move and writes are committed late.
   """
   use ExUnit.Case, async: true
   use ExUnitProperties
@@ -17,9 +18,10 @@ defmodule Tejente.Knowledge.CatchUpPropertiesTest do
   alias Tejente.Knowledge.Test.Fixture
   alias Tejente.Knowledge.Test.InMemory.{Clock, Env, OMap}
 
-  # `pedro`, who asks, does not see `vault`
+  # `pedro`, who asks, does not see `vault`; what `@key` writes, he knows as it left it
   @areas ~w(building-solutions projects vault)
   @agent "pedro"
+  @key "k_agent"
 
   defp world do
     vault = %Area{
@@ -35,10 +37,8 @@ defmodule Tejente.Knowledge.CatchUpPropertiesTest do
 
   defp claim, do: integer(0..5)
 
-  defp op do
+  defp write do
     frequency([
-      {6, constant(:ask)},
-      {5, tuple({constant(:wait), member_of([1, 60, 200, 299, 300, 301, 4000, 86_400])})},
       {2, tuple({constant(:publish), member_of(@areas)})},
       {3, tuple({constant(:change), claim(), integer(1..2)})},
       {3, tuple({constant(:archive), claim()})},
@@ -50,6 +50,18 @@ defmodule Tejente.Knowledge.CatchUpPropertiesTest do
       {1, tuple({constant(:merge), claim(), claim()})},
       {2, tuple({constant(:lapse), claim()})},
       {1, tuple({constant(:renew), claim()})}
+    ])
+  end
+
+  # by somebody else or by the agent's key; in time, or committed after the agent asked
+  defp op do
+    frequency([
+      {6, constant(:ask)},
+      {5, tuple({constant(:wait), member_of([1, 60, 200, 299, 300, 301, 4000, 86_400])})},
+      {14, write()},
+      {8, tuple({constant(:own), write()})},
+      {2, tuple({constant(:late), write()})},
+      {1, tuple({constant(:late), tuple({constant(:own), write()})})}
     ])
   end
 
@@ -155,23 +167,58 @@ defmodule Tejente.Knowledge.CatchUpPropertiesTest do
     end)
   end
 
-  # renewed for a minute, and the sweep of the next hour finds it lapsed
+  # renewed for a minute; `run/3` lets the sweep of the next hour find it lapsed
   defp apply_op(w, {:lapse, n}) do
     with_claim(w, n, fn claim ->
       until = DateTime.add(Clock.now(w.d.scope), 60)
       decide(w, owner(claim.area), :renew, claim.id, %{valid_until: until})
-      apply_op(w, {:wait, 4000})
-      ExpireClaims.run(w.d)
     end)
   end
 
   defp apply_op(w, {:renew, n}),
     do: with_claim(w, n, &decide(w, owner(&1.area), :renew, &1.id))
 
+  defp run(w, agent, :ask), do: ask(w, agent)
+
+  # what the key writes it knows as it left it, the claims the cascade reached included (`effects`)
+  defp run(w, agent, {:own, op}) do
+    mine = put_in(w.d.scope.caller, %{actor: @agent, api_key_id: @key})
+    before = standing(w)
+    apply_op(mine, op)
+    left = for {id, claim} <- standing(w), before[id] != claim, into: %{}, do: {id, claim}
+    sweep(w, op)
+    %{agent | believes: Map.merge(agent.believes, left)}
+  end
+
+  # dated before the agent asked, and committed after: it saw nothing of it
+  defp run(w, agent, {:late, op}) do
+    apply_op(w, {:wait, 20})
+    asked = Clock.now(w.d.scope)
+    agent = ask(w, agent)
+    Clock.set(w.env, DateTime.add(asked, -10))
+    agent = run(w, agent, op)
+    if DateTime.before?(Clock.now(w.d.scope), asked), do: Clock.set(w.env, asked)
+    agent
+  end
+
+  defp run(w, agent, op) do
+    apply_op(w, op)
+    sweep(w, op)
+    agent
+  end
+
+  defp sweep(w, {:lapse, _}) do
+    apply_op(w, {:wait, 4000})
+    ExpireClaims.run(w.d)
+  end
+
+  defp sweep(_w, _op), do: :ok
+
   # ── what the agent keeps ───────────────────────────────────────────────────
 
   defp ask(w, agent) do
-    {:ok, result} = CatchUp.run(w.d, @agent, %{since: agent.since})
+    mine = put_in(w.d.scope.caller, %{actor: @agent, api_key_id: @key})
+    {:ok, result} = CatchUp.run(mine.d, @agent, %{since: agent.since})
     assert Map.get(result, :more, 0) == 0
 
     believes =
@@ -220,8 +267,8 @@ defmodule Tejente.Knowledge.CatchUpPropertiesTest do
   defp right?(%{state: :archived}, %{state: state}), do: state == :archived
   defp right?(claim, believed), do: claim == believed
 
-  property "CH18 who follows nextSince ends believing what stands" do
-    check all(ops <- list_of(op(), min_length: 5, max_length: 60), max_runs: 300) do
+  property "CH18 CH19 who follows nextSince ends believing what stands" do
+    check all(ops <- list_of(op(), min_length: 5, max_length: 60), max_runs: 1000) do
       w = world()
       for area <- ~w(building-solutions projects building-solutions), do: publish(w, area)
       apply_op(w, {:wait, 86_400})
@@ -232,9 +279,7 @@ defmodule Tejente.Knowledge.CatchUpPropertiesTest do
           # no two operations at the same instant
           apply_op(w, {:wait, 1})
 
-          if op == :ask,
-            do: ask(w, agent),
-            else: tap(agent, fn _ -> apply_op(w, op) end)
+          run(w, agent, op)
         end)
 
       apply_op(w, {:wait, 1})

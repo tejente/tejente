@@ -393,6 +393,194 @@ defmodule Tejente.Knowledge.CatchUpTest do
     end
   end
 
+  describe "a claim that was out of sight when the reader asked" do
+    test "CH18 what changed before it left is told when it comes back" do
+      w = world()
+      id = claim_in(w, "The margin is 20 %.", "projects", visibility: "internal")
+      later(w)
+      from = now(w)
+      Clock.set(w.env, DateTime.add(from, 600))
+      change(w, id, "The margin is 25 %.", "marta", "marta")
+      Clock.set(w.env, DateTime.add(now(w), 4000))
+      move(w, id, "vault")
+      asked = since(w, from, "pedro")
+      assert asked.no_changes
+      Clock.set(w.env, DateTime.add(now(w), 10))
+      move(w, id, "projects")
+
+      assert [%{id: ^id, change: :new, text: "The margin is 25 %."}] =
+               since(w, asked.next_since, "pedro").top
+    end
+  end
+
+  describe "what the calling key changed and somebody else took back" do
+    # `k1` asks, writes ten minutes later, a person takes it back an hour after, and `k1` asks again
+    defp own_taken_back(write, take_back, extra \\ []) do
+      w = world()
+      id = claim_in(w, "The discount is 10 %.", extra[:area] || @area, extra[:claim] || [])
+      later(w)
+      mine = key(w, "k1")
+      first = since(mine, now(w), "ana")
+      wait(w, 600)
+      write.(mine, id)
+      wait(w, 3600)
+      take_back.(w, id)
+      {w, id, since(mine, first.next_since, "ana")}
+    end
+
+    defp wait(w, seconds), do: Clock.set(w.env, DateTime.add(now(w), seconds))
+
+    test "CH19 its archive, undone by a person" do
+      {_w, id, second} =
+        own_taken_back(&archive/2, &decide(&1, "ana", :undo, &2, %{reason: "By mistake."}))
+
+      assert [%{id: ^id, change: :valid_again, reason: "By mistake."}] = second.top
+    end
+
+    test "CH19 its text, put back by a person, with the text it left as the one before" do
+      {_w, id, second} =
+        own_taken_back(
+          &change(&1, &2, "The discount is 15 %."),
+          &change(&1, &2, "The discount is 10 %.")
+        )
+
+      assert [%{id: ^id, change: :changed} = item] = second.top
+      assert item.text == "The discount is 10 %."
+      assert item.text_before == "The discount is 15 %."
+    end
+
+    test "CH19 what only it changed is still left out, also when it took it back itself" do
+      w = world()
+      id = claim_in(w, "The discount is 10 %.")
+      later(w)
+      mine = key(w, "k1")
+      from = now(w)
+      wait(w, 600)
+      archive(mine, id)
+      wait(w, 600)
+      decide(mine, "ana", :undo, id, %{reason: "Mine."})
+      wait(w, 600)
+      change(mine, id, "The discount is 15 %.")
+
+      assert %{no_changes: true} = since(mine, from, "ana")
+      assert ids(since(key(w, "k2"), from, "ana")) == [id]
+    end
+
+    test "CH19 another key and a person are not its own: nothing of what they left is compared" do
+      {_w, _id, second} =
+        own_taken_back(fn _mine, _id -> :nothing end, fn w, id ->
+          archive(key(w, "k2"), id)
+          decide(w, "ana", :undo, id, %{reason: "By mistake."})
+        end)
+
+      assert %{no_changes: true} = second
+    end
+
+    test "CH19 what it left in an area it no longer sees is not compared with" do
+      w = world()
+      id = claim_in(w, "The margin is 20 %.", "projects", visibility: "internal")
+      later(w)
+      mine = key(w, "k1")
+      from = now(w)
+      wait(w, 600)
+      move(mine, id, "vault")
+      change(mine, id, "The margin is 25 %.", "marta", "marta")
+      wait(w, 3600)
+      change(w, id, "The margin is 20 %.", "marta", "marta")
+      move(w, id, "projects")
+
+      assert %{no_changes: true} = since(mine, from, "pedro")
+    end
+
+    test "CH19 many writes of its own are one basis for each state they left" do
+      w = world()
+      id = claim_in(w, "The discount is 10 %.")
+      later(w)
+      mine = key(w, "k1")
+
+      for n <- 1..6 do
+        wait(w, 600)
+        change(mine, id, "The discount is #{if rem(n, 2) == 0, do: 10, else: 15} %.")
+      end
+
+      events = Env.db(w.d.scope).events
+      pairs = for %{data: %{via_id: "k1"}, stream: "claim:" <> of, at: at} <- events, do: {of, at}
+      # several events for each write, two states in all
+      assert length(pairs) >= 6
+      assert [_, _] = w.d.claims.states_at(w.d.scope, pairs, nil)[id]
+    end
+  end
+
+  describe "a claim born after the date" do
+    test "CH3 is new before it is changed, moved or valid again, unless it cannot be taken as good" do
+      w = world()
+      from = now(w)
+      Clock.set(w.env, DateTime.add(from, 60))
+      id = claim_in(w, "A rule of the margin.")
+      Clock.set(w.env, DateTime.add(now(w), 60))
+      change(w, id, "A rule of the margin, rewritten.")
+
+      assert %{top: [%{change: :new, also: [:changed]}], areas: [%{changes: %{"new" => 1}}]} =
+               since(w, from)
+
+      archive(w, id)
+      assert [%{change: :archived}] = since(w, from).top
+    end
+  end
+
+  describe "stored events that are old or purged" do
+    @types ~w(ClaimPublished VersionApproved ClaimMoved ClaimArchived ClaimsMerged DisputeOpened
+              ClaimMarkedSuspect DisputeResolved ClaimArchiveUndone SuspicionCleared ClaimExpired
+              ClaimRenewed)
+
+    test "CH11 events with no data, or part of it, are read and never raise" do
+      w = world()
+      arrived = claim_in(w, "The margin is 20 %.", "vault", visibility: "internal")
+      moved = claim_in(w, "Logbooks are kept.")
+      archived = claim_in(w, "A rule that goes.")
+      old = claim_in(w, "A rule older than its saves.")
+      later(w)
+
+      Env.update_db(w.d.scope, fn db ->
+        %{db | claim_states: Enum.reject(db.claim_states, &(&1.id == old))}
+      end)
+
+      from = now(w)
+      later(w)
+      move(w, arrived, "projects")
+      move(w, moved, "projects", "ana")
+      archive(w, archived)
+      decide(w, "ana", :renew, old)
+
+      broken =
+        for claim <- [arrived, moved, archived, old],
+            type <- @types,
+            data <- [
+              nil,
+              %{},
+              %{from: "vault"},
+              %{to: "projects"},
+              %{reason: 7, from: nil, to: nil}
+            ] do
+          %{
+            id: req(),
+            type: type,
+            at: now(w),
+            actor: "ana",
+            area: "projects",
+            stream: "claim:#{claim}",
+            data: data
+          }
+        end
+
+      for events <- [broken, Enum.map(broken, &%{&1 | area: nil})] do
+        Env.update_db(w.d.scope, fn db -> %{db | events: events} end)
+        assert %{top: [_ | _]} = since(w, from)
+        assert %{changes: [_ | _]} = catch_up(w, "pedro", %{since: from, area: "projects"})
+      end
+    end
+  end
+
   describe "a claim that was out of sight at the date" do
     test "CH18 back and archived since, it is told as archived, with nothing of where it was" do
       w = world()

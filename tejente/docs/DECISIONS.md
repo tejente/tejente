@@ -4848,6 +4848,18 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
     that differs in that. Telling only what differs from the latest one would lose an expiry followed by a
     move that nobody asked between. Within those 300 s what was put in doubt and cleared, or created and
     archived, is therefore told; away from them it is not.
+  - **Compared with what the calling key left.** A key knows the state after each of its own writes, and a
+    person may take one back long after `nextSince` covers it: compared only as above, `catch_up` answers "no
+    changes" and the agent goes on believing its archive stands. So each claim is also compared with the state
+    after each event of the key since `since`: one read more (`states_at`), one state of each different area,
+    visibility, state and text, those the reader may see. A claim whose changes are all the key's is left
+    out as before.
+  - A claim born since `since` is told and counted as `new` before `changed`, `moved` and `valid_again`, not
+    before the kinds that say it cannot be taken as good.
+  - Stored events may be old or purged: every field read from them is optional.
+  - One saved out of the reader's sight within those 300 s may have been so when they asked, and then
+    nothing of it was told while `nextSince` went past what had changed before: it is also compared with
+    nothing, and told as `new` when it is back.
   - One out of sight at `since` and archived now is told as archived: the reader may hold it from before it
     left, and nothing says whether it did.
   - A claim is left out only when the calling key has events that explain every one of its changes and no

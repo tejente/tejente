@@ -54,6 +54,16 @@ defmodule Tejente.Knowledge.History.Domain.Changes do
     if from == %{}, do: :same, else: {:differs, sort(Map.keys(from)), from}
   end
 
+  # what says a claim can no longer be taken as good
+  @doubted_kinds [:archived, :disputed, :in_doubt, :expired]
+
+  @doc "The kinds of one born since the date: it is new before anything but what takes it away (CH3)."
+  @spec born([kind()]) :: [kind()]
+  def born(kinds) do
+    {doubted, rest} = Enum.split_with(kinds, &(&1 in @doubted_kinds))
+    if :new in rest, do: doubted ++ [:new | List.delete(rest, :new)], else: kinds
+  end
+
   defp said(before, now),
     do:
       if(before.same_text?, do: [], else: [:changed]) ++

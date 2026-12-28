@@ -111,4 +111,4 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Server-rendered diagrams | DG1–17 | 090 | knowledge, web |
 | Contract suite coverage | CT1–6 | 095 | knowledge |
 | One-time secrets | OS1–33 | 103, 104 | knowledge, web |
-| What changed since a date: catch_up | CH1–18 | 138 | knowledge, web |
+| What changed since a date: catch_up | CH1–19 | 138 | knowledge, web |
