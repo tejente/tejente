@@ -12836,3 +12836,48 @@ msgstr "sin responder"
 msgctxt "gap state"
 msgid "with a proposal"
 msgstr "con propuesta"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add note"
+msgstr "Añadir nota"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "How it goes, for who takes it next"
+msgstr "Cómo va, para quien lo coja después"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "No notes."
+msgstr "No hay notas."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Notes"
+msgstr "Notas"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove this note? Its text is deleted for good."
+msgstr "¿Quitar esta nota? Su texto se borra para siempre."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Removed by %{name}"
+msgstr "Quitada por %{name}"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Show older"
+msgstr "Ver anteriores"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "This work has all the notes it keeps."
+msgstr "Este trabajo ya tiene todas las notas que admite."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write the note first."
+msgstr "Escribe la nota."

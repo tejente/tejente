@@ -117,9 +117,10 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
     assert body["results"] == []
   end
 
-  test "WK24 WK25 WK26 note, get and note-remove by MCP: the agent is the key, pages by cursor", %{
-    call: call
-  } do
+  test "WK24 WK25 WK26 note, get and note-remove by MCP: the agent is the key, pages by cursor",
+       %{
+         call: call
+       } do
     %{body: %{"workId" => id}} = create(call, "pedro", %{"assignees" => ["claude"]})
 
     note = fn who, text ->

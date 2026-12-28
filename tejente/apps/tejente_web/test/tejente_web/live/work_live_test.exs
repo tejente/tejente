@@ -5,7 +5,7 @@ defmodule TejenteWeb.WorkLiveTest do
   alias Tejente.Knowledge.Cases.Application.{Get, Start}
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Handoffs.Application.{Inbox, Reply, Send}
-  alias Tejente.Knowledge.Work.Application.{Create, Update}
+  alias Tejente.Knowledge.Work.Application.{AddNote, Create, Update}
   alias Tejente.Knowledge.Workflows.Application.Propose
   alias TejenteWeb.Test.WebHelpers
 
@@ -565,6 +565,159 @@ defmodule TejenteWeb.WorkLiveTest do
       send(view.pid, {:network_changed, "estudio"})
 
       assert render(view) =~ "Llegó después" or has_element?(view, ~s([data-work="#{other}"]))
+    end
+  end
+
+  describe "notes (WK29)" do
+    defp add_note(actor, id, text, opts \\ %{}) do
+      {:ok, %{note_id: note}} =
+        AddNote.run(
+          WebHelpers.deps("estudio"),
+          actor,
+          %{request_id: "n-#{System.unique_integer([:positive])}", id: id, note: text},
+          opts
+        )
+
+      note
+    end
+
+    test "WK29 the page writes a note and shows who wrote it", %{conn: conn} do
+      id = work("marta", %{assignees: ["ana"]})
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      assert has_element?(view, "#work-notes", "No hay notas")
+
+      view |> form("#work-note-form", note: %{text: "Voy por la mitad."}) |> render_submit()
+
+      assert has_element?(view, "#work-notes [data-note]", "Voy por la mitad.")
+      assert has_element?(view, "#work-notes [data-note]", "ana")
+      refute has_element?(view, "#work-note-text", "Voy por la mitad.")
+    end
+
+    test "WK29 a refused note is said beside the box and what was typed stays", %{conn: conn} do
+      id = work("marta", %{assignees: ["ana"]})
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+
+      view |> form("#work-note-form", note: %{text: "  "}) |> render_submit()
+      assert has_element?(view, "#work-note-text-error", "Escribe la nota")
+
+      view
+      |> form("#work-note-form", note: %{text: "Escribir a laura@example.com"})
+      |> render_submit()
+
+      assert has_element?(view, "#work-note-text-error", "datos que el área no admite")
+      assert has_element?(view, "#work-note-text", "Escribir a laura@example.com")
+      refute has_element?(view, "#work-notes [data-note]")
+    end
+
+    test "WK29 a new note of an agent is shown without reloading, and what was typed stays", %{
+      conn: conn
+    } do
+      id = work("marta", %{assignees: ["ana"]})
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      view |> form("#work-note-form", note: %{text: "A medias"}) |> render_change()
+
+      add_note("ana", id, "Desde el agente", %{key: "muse", key_id: "k-muse"})
+      send(view.pid, {:network_changed, "estudio"})
+
+      assert has_element?(view, "#work-notes [data-note]", "Desde el agente")
+      assert has_element?(view, "#work-notes [data-note]", "agente muse")
+      assert has_element?(view, "#work-note-text", "A medias")
+    end
+
+    test "WK29 shows older notes, and keeps them shown when one arrives", %{conn: conn} do
+      id = work("marta", %{assignees: ["ana"]})
+      for n <- 1..23, do: add_note("marta", id, "nota #{n}.")
+
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      shown = fn -> length(Regex.scan(~r/data-note=/, render(view))) end
+      assert shown.() == 10
+      assert has_element?(view, "#work-notes h2", "23")
+
+      view |> element("#work-notes-older") |> render_click()
+      assert shown.() == 20
+
+      add_note("marta", id, "nota 24.")
+      send(view.pid, {:network_changed, "estudio"})
+      assert shown.() == 21
+
+      view |> element("#work-notes-older") |> render_click()
+      assert shown.() == 24
+      refute has_element?(view, "#work-notes-older")
+    end
+
+    test "WK29 the author of a note and the owner of the area remove it; another assignee does not",
+         %{conn: conn, owner: owner} do
+      id = work("marta", %{assignees: ["ana"]})
+      of_marta = add_note("marta", id, "De marta")
+      of_ana = add_note("ana", id, "De ana")
+
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      refute has_element?(view, ~s([data-note="#{of_marta}"] button))
+      assert has_element?(view, ~s([data-note="#{of_ana}"] button[data-confirm]), "Quitar")
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      view |> element(~s([data-note="#{of_ana}"] button)) |> render_click()
+
+      assert has_element?(view, ~s([data-note="#{of_ana}"]), "Quitada por marta")
+      refute has_element?(view, ~s([data-note="#{of_ana}"]), "De ana")
+      refute has_element?(view, ~s([data-note="#{of_ana}"] button))
+    end
+
+    test "WK29 a closed work takes no note and its notes can still be removed", %{owner: owner} do
+      id = work("marta")
+      note = add_note("marta", id, "Antes de cerrar")
+
+      {:ok, _} =
+        Tejente.Knowledge.Work.Application.Close.run(WebHelpers.deps("estudio"), "marta", %{
+          request_id: "close-" <> id,
+          id: id,
+          outcome: :done,
+          reason: "Hecho"
+        })
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      refute has_element?(view, "#work-note-form")
+      assert has_element?(view, ~s([data-note="#{note}"] button))
+    end
+
+    test "WK29 who only sees the area reads the notes and has no box", %{conn: conn} do
+      id = work("marta")
+      add_note("marta", id, "Para quien mire")
+
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      assert has_element?(view, "#work-notes [data-note]", "Para quien mire")
+      refute has_element?(view, "#work-note-form")
+      refute has_element?(view, "#work-notes button")
+    end
+
+    test "WK29 a suspended network is read-only", %{owner: owner} do
+      id = work("marta")
+      add_note("marta", id, "Se lee")
+
+      {:ok, _} =
+        Tejente.Networks.Networks.Application.SuspendNetwork.run(%{
+          actor: Tejente.Shared.Actor.system(),
+          id: "estudio"
+        })
+
+      {:ok, view, _} = live(owner, "/n/estudio/work/#{id}")
+      assert has_element?(view, "#work-notes [data-note]", "Se lee")
+      refute has_element?(view, "#work-note-form")
+      refute has_element?(view, "#work-notes button")
+    end
+
+    test "WK29 the section is in English for who reads it", %{conn: conn} do
+      previous = Application.get_env(:tejente_web, :default_locale)
+      on_exit(fn -> Application.put_env(:tejente_web, :default_locale, previous) end)
+      id = work("marta", %{assignees: ["ana"]})
+      add_note("ana", id, "Note", %{key: "muse", key_id: "k-muse"})
+      Application.put_env(:tejente_web, :default_locale, "en")
+
+      {:ok, view, _} = live(conn, "/n/estudio/work/#{id}")
+      assert has_element?(view, "#work-notes h2", "Notes")
+      assert has_element?(view, "#work-notes [data-note]", "agent muse")
+      assert has_element?(view, "#work-notes button", "Remove")
+      assert has_element?(view, "#work-note-form button", "Add note")
     end
   end
 

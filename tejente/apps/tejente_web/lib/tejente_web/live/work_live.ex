@@ -9,11 +9,23 @@ defmodule TejenteWeb.WorkLive do
 
   alias Tejente.Knowledge.Handoffs.Application.Inbox
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
-  alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
+
+  alias Tejente.Knowledge.Work.Application.{
+    AddNote,
+    Close,
+    Create,
+    Get,
+    RemoveNote,
+    Search,
+    Update
+  }
+
+  alias Tejente.Knowledge.Work.Domain.WorkNote
   alias TejenteWeb.{Cajetin, Directory, Format, Net, WorkView}
 
   @filters ~w(q area estado quien prio vista)
   @page 20
+  @notes 10
 
   @impl true
   def mount(%{"network" => network}, _session, socket) do
@@ -27,6 +39,11 @@ defmodule TejenteWeb.WorkLive do
        info: nil,
        work: nil,
        handoffs: %{},
+       notes: [],
+       notes_total: 0,
+       notes_cursor: nil,
+       draft: "",
+       note_error: nil,
        works: [],
        total: 0,
        overdue: 0,
@@ -158,7 +175,9 @@ defmodule TejenteWeb.WorkLive do
   defp load_detail(socket, id) do
     case Net.run(socket, :work_read, &Get.run/3, %{id: id}) do
       {:ok, work} ->
-        assign(socket,
+        socket
+        |> load_notes(work)
+        |> assign(
           work: work,
           handoffs: handoffs(socket, id),
           now: DateTime.utc_now(),
@@ -169,6 +188,41 @@ defmodule TejenteWeb.WorkLive do
         socket
         |> assign(work: nil, error: Net.message(error))
         |> push_patch(to: socket.assigns.base)
+    end
+  end
+
+  # The newest notes; on a reload, as many as were shown plus those that arrived, and the draft stays.
+  defp load_notes(%{assigns: %{work: %{id: id}}} = socket, %{id: id} = work) do
+    %{notes: shown, notes_total: total} = socket.assigns
+    want = max(length(shown) + work.notes_total - total, @notes)
+    put_notes(socket, work, work.notes, work[:next_cursor], want)
+  end
+
+  defp load_notes(socket, work),
+    do:
+      socket
+      |> assign(draft: "", note_error: nil)
+      |> put_notes(work, work.notes, work[:next_cursor], @notes)
+
+  defp put_notes(socket, work, notes, cursor, want) do
+    {older, cursor} = older_notes(socket, work.id, cursor, want - length(notes))
+    assign(socket, notes: notes ++ older, notes_total: work.notes_total, notes_cursor: cursor)
+  end
+
+  # up to `missing` notes from the cursor on, and the cursor after them
+  defp older_notes(_socket, _id, cursor, missing) when is_nil(cursor) or missing <= 0,
+    do: {[], cursor}
+
+  defp older_notes(socket, id, cursor, missing) do
+    cmd = %{id: id, cursor: cursor, limit: min(missing, 100)}
+
+    case Net.run(socket, :work_read, &Get.run/3, cmd) do
+      {:ok, %{notes: notes} = work} ->
+        {rest, next} = older_notes(socket, id, work[:next_cursor], missing - length(notes))
+        {notes ++ rest, next}
+
+      {:error, _} ->
+        {[], cursor}
     end
   end
 
@@ -211,6 +265,45 @@ defmodule TejenteWeb.WorkLive do
   def handle_event("view", %{"vista" => vista}, socket) do
     query = Map.put(socket.assigns.filters, "vista", vista)
     {:noreply, push_patch(socket, to: socket.assigns.base <> query_string(query))}
+  end
+
+  def handle_event("note_typed", %{"note" => %{"text" => text}}, socket),
+    do: {:noreply, assign(socket, draft: text, note_error: nil)}
+
+  def handle_event("note_add", %{"note" => %{"text" => text}}, socket) do
+    socket = assign(socket, draft: text)
+
+    if String.trim(text) == "" do
+      {:noreply, assign(socket, note_error: gettext("Write the note first."))}
+    else
+      cmd = %{id: socket.assigns.work.id, note: text}
+
+      case Net.write(socket, :work_write, &AddNote.run/3, cmd) do
+        {:ok, _} ->
+          {:noreply, socket |> assign(draft: "", note_error: nil) |> load_detail(cmd.id)}
+
+        {:error, error} ->
+          {:noreply, assign(socket, note_error: Net.message(error))}
+      end
+    end
+  end
+
+  def handle_event("note_remove", %{"id" => note_id}, socket) do
+    cmd = %{id: socket.assigns.work.id, note_id: note_id}
+
+    case Net.write(socket, :work_write, &RemoveNote.run/3, cmd) do
+      {:ok, _} ->
+        {:noreply, socket |> assign(error: nil) |> load_detail(cmd.id)}
+
+      {:error, error} ->
+        {:noreply, assign(socket, error: Net.message(error))}
+    end
+  end
+
+  def handle_event("notes_older", _params, socket) do
+    %{work: work, notes: notes, notes_cursor: cursor} = socket.assigns
+    {older, next} = older_notes(socket, work.id, cursor, @notes)
+    {:noreply, assign(socket, notes: notes ++ older, notes_cursor: next)}
   end
 
   def handle_event("toggle", %{"id" => id}, socket),
@@ -758,6 +851,71 @@ defmodule TejenteWeb.WorkLive do
     """
   end
 
+  defp notes(assigns) do
+    assigns = assign(assigns, full: assigns.notes_total >= WorkNote.max_per_work())
+
+    ~H"""
+    <section class="cj-card" id="work-notes">
+      <h2 class="cj-w-sec">
+        {gettext("Notes")} <span class="cj-w-chip">{@notes_total}</span>
+      </h2>
+      <form
+        :if={@manager and not @full}
+        id="work-note-form"
+        class="cj-pad cj-w-form"
+        phx-submit="note_add"
+        phx-change="note_typed"
+      >
+        <Cajetin.field
+          id="work-note-text"
+          name="note[text]"
+          type="textarea"
+          label={gettext("How it goes, for who takes it next")}
+          value={@draft}
+          error={@note_error}
+          maxlength={WorkNote.max_text()}
+          rows="3"
+        />
+        <div class="cj-row">
+          <Cajetin.button type="submit">{gettext("Add note")}</Cajetin.button>
+        </div>
+      </form>
+      <div :if={@manager and @full} class="cj-pad">
+        {gettext("This work has all the notes it keeps.")}
+      </div>
+      <div :if={@notes == []} class="cj-pad">{gettext("No notes.")}</div>
+      <div :for={n <- @notes} class="cj-w-note" data-note={n.id}>
+        <div class="cj-w-sub">
+          <strong>{n.author}</strong>
+          <span :if={n[:agent]}>· {gettext("agent %{agent}", agent: n.agent)}</span>
+          · {WorkView.date(n.at, true)}
+        </div>
+        <%= if n[:removed_at] do %>
+          <div class="cj-w-sub">
+            {gettext("Removed by %{name}", name: n.removed_by)} · {WorkView.date(n.removed_at, true)}
+          </div>
+        <% else %>
+          <div class="cj-w-note-text" phx-no-format>{n.text}</div>
+          <Cajetin.button
+            :if={@writable and (n.author == @member.id or @owner)}
+            class="cj-w-line"
+            phx-click="note_remove"
+            phx-value-id={n.id}
+            data-confirm={gettext("Remove this note? Its text is deleted for good.")}
+          >
+            {gettext("Remove")}
+          </Cajetin.button>
+        <% end %>
+      </div>
+      <div :if={@notes_cursor} class="cj-w-note">
+        <Cajetin.button id="work-notes-older" class="cj-w-line" phx-click="notes_older">
+          {gettext("Show older")}
+        </Cajetin.button>
+      </div>
+    </section>
+    """
+  end
+
   defp assignees(%{assignees: []}), do: "—"
   defp assignees(%{assignees: ids}), do: Enum.join(ids, ", ")
 
@@ -774,7 +932,9 @@ defmodule TejenteWeb.WorkLive do
       assign(assigns,
         manager: manager?(socket, w) and w.state in WorkView.standing(),
         assigner: assigner?(socket, w) and w.state in WorkView.standing(),
-        standing: w.state in WorkView.standing()
+        standing: w.state in WorkView.standing(),
+        writable: writable?(socket),
+        owner: owner?(socket, w)
       )
 
     ~H"""
@@ -855,6 +1015,7 @@ defmodule TejenteWeb.WorkLive do
           <h2 class="cj-w-sec">{gettext("Acceptance criterion")}</h2>
           <div class="cj-pad">{@work.acceptance || gettext("No criterion.")}</div>
         </section>
+        {notes(assigns)}
         <section class="cj-card" id="work-links">
           <h2 class="cj-w-sec">{gettext("Links")}</h2>
           <div :if={@work.links == []} class="cj-pad">{gettext("No links.")}</div>

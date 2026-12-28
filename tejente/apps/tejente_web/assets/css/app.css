@@ -642,6 +642,8 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-w-sec:first-child { border-top: 0; }
 .cj-w-link, .cj-w-who { display: flex; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--cj-ink); flex-wrap: wrap; }
 .cj-w-sec + .cj-w-link, .cj-w-sec + .cj-w-who { border-top: 0; }
+.cj-w-note { display: grid; gap: 4px; justify-items: start; padding: 10px 16px; border-top: 1px solid var(--cj-ink); min-width: 0; overflow-wrap: anywhere; }
+.cj-w-note-text { white-space: pre-wrap; }
 .cj-w-tl { list-style: none; margin: 0; padding: 6px 16px 14px; }
 .cj-w-tl li { padding: 8px 0; border-top: 1px solid var(--cj-rule-soft); }
 .cj-w-tl li:first-child { border-top: 0; }

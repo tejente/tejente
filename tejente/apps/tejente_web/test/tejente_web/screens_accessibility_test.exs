@@ -9,7 +9,7 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
   alias Tejente.Knowledge.Documents.Application.Deposit
   alias Tejente.Knowledge.Ingest.Application.{Ingest, RunImports}
   alias Tejente.Knowledge.Shared.Infrastructure.{DiskVault, OpenRouter, OpenRouterLlm}
-  alias Tejente.Knowledge.Work.Application.Create
+  alias Tejente.Knowledge.Work.Application.{AddNote, Create}
   alias Tejente.Networks.Memberships.Application.CreateInvitation
   alias TejenteWeb.Composition
   alias TejenteWeb.Test.{McpHelpers, WebHelpers}
@@ -249,6 +249,13 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
         request_id: "w-#{System.unique_integer([:positive])}",
         area: "projects",
         title: "Review the facade detail"
+      })
+
+    {:ok, _} =
+      AddNote.run(deps, "ana", %{
+        request_id: "n-#{System.unique_integer([:positive])}",
+        id: work,
+        note: "Half checked."
       })
 
     {:ok, %{document_id: doc}} =
