@@ -7,6 +7,7 @@ defmodule Tejente.Knowledge.Cases.Domain do
       Tejente.Shared,
       Tejente.Knowledge.Shared.Domain,
       Tejente.Knowledge.Workflows.Domain,
+      Tejente.Knowledge.Work.Domain,
       Tejente.KnowledgeContracts
     ],
     exports: :all
