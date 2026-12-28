@@ -8,7 +8,17 @@ defmodule TejenteWeb.Mcp.Work do
   """
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
+
+  alias Tejente.Knowledge.Work.Application.{
+    AddNote,
+    Close,
+    Create,
+    Get,
+    RemoveNote,
+    Search,
+    Update
+  }
+
   alias TejenteWeb.Directory
   alias TejenteWeb.Mcp.{Handoff, ToolKit}
 
@@ -19,6 +29,8 @@ defmodule TejenteWeb.Mcp.Work do
     "create" => {Create, @write, true, ["requestId", "area", "title"]},
     "update" => {Update, @write, true, ["requestId", "id"]},
     "close" => {Close, @write, true, ["requestId", "id", "outcome", "reason"]},
+    "note" => {AddNote, @write, true, ["requestId", "id", "note"]},
+    "note-remove" => {RemoveNote, @write, true, ["requestId", "id", "noteId"]},
     "get" => {Get, @read, false, ["id"]},
     "search" => {Search, @read, false, []}
   }
@@ -34,7 +46,7 @@ defmodule TejenteWeb.Mcp.Work do
         ToolKit.failed(
           session,
           "invalid_input",
-          ~s(work has no action "#{action}": action is create, search, get, update or close.)
+          ~s(work has no action "#{action}": action is create, search, get, update, note, note-remove or close.)
         )
     end
   end

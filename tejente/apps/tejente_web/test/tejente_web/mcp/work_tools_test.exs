@@ -117,6 +117,104 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
     assert body["results"] == []
   end
 
+  test "WK24 WK25 WK26 note, get and note-remove by MCP: the agent is the key, pages by cursor", %{
+    call: call
+  } do
+    %{body: %{"workId" => id}} = create(call, "pedro", %{"assignees" => ["claude"]})
+
+    note = fn who, text ->
+      call.(who, %{"action" => "note", "requestId" => unique("r"), "id" => id, "note" => text})
+    end
+
+    assert %{error?: false, body: %{"workId" => ^id, "noteId" => first}} =
+             note.("claude", "Half done.")
+
+    assert %{error?: false} = note.("pedro", "Thanks.")
+
+    assert %{error?: false, body: page} =
+             call.("reader", %{"action" => "get", "id" => id, "limit" => 1})
+
+    assert %{"notesTotal" => 2, "nextCursor" => cursor, "notes" => [%{"text" => "Thanks."}]} =
+             page
+
+    assert %{body: %{"notes" => [older]}} =
+             call.("reader", %{"action" => "get", "id" => id, "cursor" => cursor})
+
+    assert %{"id" => ^first, "author" => "claude", "agent" => "test agent", "at" => _} = older
+
+    assert %{error?: false, body: %{"works" => [found]}} =
+             call.("pedro", %{"action" => "search"})
+
+    refute Map.has_key?(found, "notes")
+
+    remove = %{"action" => "note-remove", "requestId" => unique("r"), "id" => id}
+    assert %{error?: false} = call.("claude", Map.put(remove, "noteId", first))
+
+    assert %{body: %{"notes" => [_, gone]}} = call.("claude", %{"action" => "get", "id" => id})
+    assert %{"removedBy" => "claude", "removedAt" => _, "author" => "claude"} = gone
+    refute Map.has_key?(gone, "text")
+  end
+
+  test "WK24 WK26 WK16 a read key writes no note and removes none; missing fields are named", %{
+    call: call
+  } do
+    %{body: %{"workId" => id}} = create(call, "pedro", %{"assignees" => ["reader"]})
+    base = %{"requestId" => unique("r"), "id" => id}
+
+    for args <- [
+          Map.merge(base, %{"action" => "note", "note" => "No"}),
+          Map.merge(base, %{"action" => "note-remove", "noteId" => "note_no"})
+        ] do
+      assert %{error?: true, body: %{"error" => %{"code" => "forbidden", "message" => message}}} =
+               call.("reader", args)
+
+      assert message =~ "knowledge.work.write"
+    end
+
+    for {action, field} <- [{"note", "note"}, {"note-remove", "noteId"}] do
+      assert %{error?: true, body: %{"error" => %{"message" => message}}} =
+               call.("pedro", Map.put(base, "action", action))
+
+      assert message =~ field
+    end
+  end
+
+  test "WK28 WK-TOOL a reason alone is refused naming work note, and help explains the notes", %{
+    call: call,
+    tokens: tokens,
+    network: network,
+    port: port
+  } do
+    %{body: %{"workId" => id}} = create(call, "pedro", %{})
+
+    assert %{error?: true, body: %{"error" => %{"code" => "invalid_input", "message" => message}}} =
+             call.("pedro", %{
+               "action" => "update",
+               "requestId" => unique("r"),
+               "id" => id,
+               "reason" => "Going well"
+             })
+
+    assert message =~ "work note"
+
+    for action <- ["note", "note-remove"] do
+      assert %{error?: false, body: help} =
+               TejenteWeb.Test.McpHelpers.call(port, tokens["pedro"], network, "help", %{
+                 "tool" => "work",
+                 "action" => action
+               })
+
+      assert JSON.encode!(help) =~ "requestId"
+    end
+
+    assert %{body: help} =
+             TejenteWeb.Test.McpHelpers.call(port, tokens["pedro"], network, "help", %{
+               "tool" => "work"
+             })
+
+    assert JSON.encode!(help) =~ "text of a note is data"
+  end
+
   test "WK23 search takes phase, help explains it and create cannot write it", %{
     call: call,
     tokens: tokens,
@@ -463,7 +561,7 @@ defmodule TejenteWeb.Mcp.WorkToolsTest do
       assert %{error?: true, body: %{"error" => %{"message" => message}}} =
                call.("marta", %{"action" => "launch"})
 
-      assert message =~ "create, search, get, update or close"
+      assert message =~ "create, search, get, update, note, note-remove or close"
 
       assert %{error?: true, body: %{"error" => %{"message" => message}}} =
                call.("marta", %{

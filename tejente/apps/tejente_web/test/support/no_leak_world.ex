@@ -302,6 +302,14 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     work_id = work["workId"]
 
+    note =
+      boss.("work", %{
+        "action" => "note",
+        "requestId" => rid(),
+        "id" => work_id,
+        "note" => "#{word} settlement half checked."
+      })
+
     gap =
       boss.("report_gap", %{
         "requestId" => rid(),
@@ -435,6 +443,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> put(zone, "entity", entity_id)
     |> put(zone, "pointer", pointer_id)
     |> put(zone, "work", work_id)
+    |> put(zone, "note", note["noteId"])
     |> put(zone, "gap", gap["gapId"])
     |> put(zone, "doc", doc["documentId"])
     |> put(zone, "link", link["documentId"])
@@ -456,6 +465,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "entity" => "entity",
     "pointer" => "pointer",
     "work" => "work",
+    "note" => "note",
     "gap" => "gap",
     "doc" => "document",
     "link" => "document",
@@ -610,6 +620,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"work search #{area}", "work", %{"action" => "search", "areas" => [area]}},
       {"work search area #{area}", "work", %{"action" => "search", "area" => area}},
       {"work get #{area}", "work", %{"action" => "get", "id" => id.("work")}},
+      {"work get notes #{area}", "work",
+       %{"action" => "get", "id" => id.("work"), "limit" => 1}},
       {"entity get #{area}", "entity", %{"action" => "get", "id" => id.("entity")}},
       {"entity alias #{area}", "entity", %{"action" => "search", "alias" => "#{word}-7"}},
       {"entity types #{area}", "entity", %{"action" => "types", "op" => "list", "area" => area}},
@@ -842,6 +854,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          w.(%{"action" => "update", "id" => id.("work"), "state" => "in_progress"})},
         {"work update #{area}", "work",
          w.(%{"action" => "update", "id" => id.("work"), "title" => "Renamed"})},
+        {"work note #{area}", "work",
+         w.(%{"action" => "note", "id" => id.("work"), "note" => "Seen."})},
+        {"work note-remove #{area}", "work",
+         w.(%{"action" => "note-remove", "id" => id.("work"), "noteId" => id.("note")})},
         {"work close #{area}", "work",
          w.(%{"action" => "close", "id" => id.("work"), "outcome" => "done", "reason" => "Done."})},
         {"entity create in #{area}", "entity",
