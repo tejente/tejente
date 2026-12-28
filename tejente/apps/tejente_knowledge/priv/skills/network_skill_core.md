@@ -37,6 +37,8 @@ Your person governs their agent. This skill proposes how to work with the networ
    - little: a passing mention;
    - much, old or blocking others: a grouped summary and an offer to clear it in a batch.
 
+3. If you kept a date from last time, or your person asks what is new: `catch_up` with `since`, and keep the `nextSince` it answers for the next time. Not in every session.
+
 Do not interrupt the work your person brings.
 
 ## Before you answer
