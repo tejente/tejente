@@ -364,6 +364,30 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     boss.("decide", %{"requestId" => rid(), "ids" => [skill["versionId"]], "action" => "approve"})
 
+    # a second version, taken back: what `diff` says of a retired one (SK39)
+    second =
+      boss.("skill", %{
+        "action" => "publish",
+        "requestId" => rid(),
+        "area" => area,
+        "name" => "#{String.downcase(word)}-close",
+        "version" => "1.1.0",
+        "text" =>
+          "---\nname: #{String.downcase(word)}-close\ndescription: #{word}\n---\n#{word} step.",
+        "confirm" => true
+      })
+
+    boss.("decide", %{"requestId" => rid(), "ids" => [second["versionId"]], "action" => "approve"})
+
+    boss.("skill", %{
+      "action" => "retire",
+      "requestId" => rid(),
+      "area" => area,
+      "name" => "#{String.downcase(word)}-close",
+      "version" => "1.1.0",
+      "reason" => "#{word} was wrong."
+    })
+
     handoff =
       boss.("handoff", %{
         "action" => "send",
@@ -612,7 +636,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     [
       {"list_areas root #{area}", "list_areas", %{"root" => area}},
-      {"explore areas #{area}", "explore", %{"mode" => "popular", "areas" => [area]}},
+      # whole, not cut at five: which of two questions asked as often goes first depends on the
+      # millisecond each was asked, and every call of the battery moves its clock
+      {"explore areas #{area}", "explore",
+       %{"mode" => "popular", "areas" => [area], "limit" => 20}},
       {"search #{area}", "search", %{"question" => question(zone)}},
       {"search entity #{area}", "search", %{"question" => "Tell me about #{word} Ledger"}},
       {"search in #{area}", "search", %{"question" => question(zone), "areas" => [area]}},
@@ -662,6 +689,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
       {"skill install #{area}", "skill",
        %{"action" => "install", "area" => area, "name" => skill}},
+      {"skill diff #{area}", "skill",
+       %{"action" => "diff", "area" => area, "name" => skill, "from" => "1.0.0"}},
+      {"skill diff retired #{area}", "skill",
+       %{"action" => "diff", "id" => id.("skill"), "from" => "1.1.0", "to" => "1.0.0"}},
       {"access list #{area}", "access", %{"action" => "list", "area" => area}},
       {"access get #{area}", "access",
        %{"action" => "get", "id" => "areq_" <> Ecto.UUID.generate()}},
