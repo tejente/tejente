@@ -1872,13 +1872,26 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
 
   @impl true
   def list(r, filter) do
-    Env.db(r).cases
-    |> OMap.values()
-    |> Enum.filter(fn c ->
-      (is_nil(filter[:areas]) or c.area in filter[:areas]) and
-        (is_nil(filter[:states]) or c.state in filter[:states])
-    end)
+    found =
+      Env.db(r).cases
+      |> OMap.values()
+      |> Enum.filter(fn c ->
+        (is_nil(filter[:areas]) or c.area in filter[:areas]) and
+          (is_nil(filter[:states]) or c.state in filter[:states]) and
+          (is_nil(filter[:workflow_id]) or c.workflow_id == filter[:workflow_id]) and
+          (is_nil(filter[:version]) or c.version == filter[:version]) and
+          (is_nil(filter[:period]) or in_period?(c, filter.period))
+      end)
+
+    if filter[:limit], do: Enum.take(found, filter.limit), else: found
   end
+
+  defp in_period?(%{state: :open}, _period), do: true
+
+  defp in_period?(c, period),
+    do:
+      (is_nil(c.ended_at) or DateTime.compare(c.ended_at, period.since) != :lt) and
+        (is_nil(c.created_at) or DateTime.compare(c.created_at, period.until) != :gt)
 
   @impl true
   def save(tx, c), do: Env.update_db(tx, &%{&1 | cases: OMap.put(&1.cases, c.id, c)})

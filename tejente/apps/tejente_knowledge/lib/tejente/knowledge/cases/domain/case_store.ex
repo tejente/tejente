@@ -7,10 +7,19 @@ defmodule Tejente.Knowledge.Cases.Domain.CaseStore do
   @doc "The case, or nil."
   @callback get(Tx.reader(), id :: String.t()) :: stored_case() | nil
 
-  @doc "Cases of the given areas (`nil` = every area) and states (`nil` = every state), in creation order."
+  @doc """
+  Cases of the given areas (`nil` = every area) and states (`nil` = every state), in creation order.
+  `workflow_id` and `version` leave those of one workflow and of one of its versions. `period` leaves those
+  that may hold something of it: every open one, and the ended ones that did not end before `since` nor were
+  born after `until` (one with no instant stays). `limit` cuts the list after that many.
+  """
   @callback list(Tx.reader(), %{
               optional(:areas) => [String.t()] | nil,
-              optional(:states) => [atom()] | nil
+              optional(:states) => [atom()] | nil,
+              optional(:workflow_id) => String.t() | nil,
+              optional(:version) => pos_integer() | nil,
+              optional(:period) => %{since: DateTime.t(), until: DateTime.t()} | nil,
+              optional(:limit) => pos_integer() | nil
             }) :: [stored_case()]
 
   @doc "Stores or replaces the case."
