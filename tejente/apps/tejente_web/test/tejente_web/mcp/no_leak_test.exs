@@ -262,8 +262,30 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert inspect(inbox.(one)) =~ "algo que no puedes ver"
     refute inspect(inbox.(one)) =~ World.word(:fin)
     assert inbox.(one) == inbox.(two)
-    same!(World.run(one), World.run(two))
+    same_waiting!(one, two)
   end
+
+  # With more than one handoff, the cursor of a page of the inbox holds a random id, and the picture of
+  # `pending` changes with the ids it is drawn from: of these two, what the page says but its cursor and the
+  # words the picture draws are compared.
+  defp same_waiting!(one, two) do
+    unexpected =
+      World.run(one)
+      |> World.differences(World.run(two))
+      |> Enum.reject(fn
+        {"pending diagram", _, _} -> true
+        {"handoff inbox page", a, b} -> without_cursor(a) == without_cursor(b)
+        _ -> false
+      end)
+
+    assert unexpected == [], report(unexpected)
+    drawn = pending_words(one, %{})
+    assert drawn =~ "Publish the #{World.word(:pub)} page"
+    refute drawn =~ World.word(:fin)
+    assert drawn == pending_words(two, %{})
+  end
+
+  defp without_cursor(answer), do: update_in(answer["body"], &Map.delete(&1, "nextCursor"))
 
   test "NL1 with and without a claim in an invisible area the answers are identical", %{
     port: port

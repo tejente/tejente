@@ -1279,20 +1279,6 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   defp comparable(%{error?: false, body: body} = answer, "custody list page"),
     do: %{answer | body: Map.replace(body, "nextCursor", "<cursor>")}
 
-  # The inbox cursor holds a random id too, and the picture of `pending` changes with the ids it is drawn from:
-  # what it shows is compared as the answer of `pending`.
-  defp comparable(
-         %{error?: false, body: %{"nextCursor" => _} = body} = answer,
-         "handoff inbox page"
-       ),
-       do: %{answer | body: %{body | "nextCursor" => "<cursor>"}}
-
-  defp comparable(
-         %{error?: false, body: %{"imageSha256" => hashes} = body} = answer,
-         "pending diagram"
-       ),
-       do: %{answer | body: %{body | "imageSha256" => length(hashes)}}
-
   defp comparable(answer, _label), do: answer
 
   @doc "`answer` with its chance parts put in one form."
