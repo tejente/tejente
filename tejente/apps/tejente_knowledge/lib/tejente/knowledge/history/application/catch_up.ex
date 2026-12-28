@@ -53,14 +53,7 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
     now = Context.now(d)
     area = cmd[:area]
 
-    # an area that is not seen is one that does not exist (ADR-025)
-    if area && !Context.can_see_area?(d, actor, area),
-      do: Context.fail!(:area_not_found, "Area #{area} not found")
-
-    if !area && (cmd[:cursor] || cmd[:limit]),
-      do:
-        Context.fail!(:invalid_input, "limit and cursor page the changes of one area: send area")
-
+    check!(d, actor, cmd)
     limit = Page.limit!(cmd[:limit], @page, @max_page)
     cursor = cursor!(cmd[:cursor], area, now)
     # the pages of a detail keep the period of the first one
@@ -79,6 +72,18 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
         else: summary(reader, changes, DateTime.add(now, -@margin_s))
 
     Map.merge(period, result)
+  end
+
+  # an area that is not seen is one that does not exist (ADR-025)
+  defp check!(d, actor, %{area: area}) when is_binary(area) do
+    unless Context.can_see_area?(d, actor, area),
+      do: Context.fail!(:area_not_found, "Area #{area} not found")
+  end
+
+  defp check!(_d, _actor, cmd) do
+    if cmd[:cursor] || cmd[:limit],
+      do:
+        Context.fail!(:invalid_input, "limit and cursor page the changes of one area: send area")
   end
 
   # ── the period ─────────────────────────────────────────────────────────────
@@ -205,28 +210,10 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
     types = MapSet.new(events, & &1.type)
     any? = fn wanted -> Enum.any?(wanted, &(&1 in types)) end
 
-    was =
-      cond do
-        now.state == :archived and any?.(@explains.archived) ->
-          :active
-
-        now.state in @doubted and any?.(~w(DisputeOpened ClaimMarkedSuspect ClaimExpired)) ->
-          :active
-
-        now.state == :active and any?.(~w(ClaimArchiveUndone)) ->
-          :archived
-
-        now.state == :active and any?.(~w(SuspicionCleared DisputeResolved)) ->
-          :suspect
-
-        true ->
-          now.state
-      end
-
     moved_from = Enum.find_value(events, &(&1.type == "ClaimMoved" && data(&1)[:from]))
 
     before = %{
-      state: was,
+      state: state_before(now.state, any?),
       area: moved_from || now.area,
       same_text?: not any?.(~w(VersionApproved))
     }
@@ -235,6 +222,22 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
       do: %{row | hidden?: true, kinds: Changes.kinds(nil, now)},
       else: %{row | before: before, kinds: Changes.kinds(before, now)}
   end
+
+  defp state_before(:archived, any?),
+    do: if(any?.(@explains.archived), do: :active, else: :archived)
+
+  defp state_before(state, any?) when state in @doubted,
+    do: if(any?.(~w(DisputeOpened ClaimMarkedSuspect ClaimExpired)), do: :active, else: state)
+
+  defp state_before(:active, any?) do
+    cond do
+      any?.(~w(ClaimArchiveUndone)) -> :archived
+      any?.(~w(SuspicionCleared DisputeResolved)) -> :suspect
+      true -> :active
+    end
+  end
+
+  defp state_before(state, _any?), do: state
 
   # One read of the disputes and one of the events, however many claims changed.
   defp read_events(_r, []), do: {%{}, %{}}
@@ -423,13 +426,7 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
       end)
 
   defp item({%{kinds: [kind | also]} = change, claim, was}, readable) do
-    causes =
-      if :in_doubt in change.kinds do
-        for cause <- claim.suspicion_causes do
-          root = if MapSet.member?(readable, cause.root), do: cause.root
-          Context.compact(%{claim: root, origin: cause.origin})
-        end
-      end
+    causes = if :in_doubt in change.kinds, do: causes(claim, readable)
 
     Context.compact(%{
       id: change.id,
@@ -448,6 +445,13 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
       reason: scrub(reason(change), readable),
       causes: causes
     })
+  end
+
+  defp causes(claim, readable) do
+    for cause <- claim.suspicion_causes do
+      root = if MapSet.member?(readable, cause.root), do: cause.root
+      Context.compact(%{claim: root, origin: cause.origin})
+    end
   end
 
   # Why, from the most important of its kinds that says it. Nothing of one that came from where the reader
@@ -478,20 +482,13 @@ defmodule Tejente.Knowledge.History.Application.CatchUp do
   end
 
   # Long texts are cut in the summary, saying so; in code points, so that it bounds what is sent.
-  defp cut(item) do
-    Enum.reduce([:text, :text_before, :reason], item, fn key, item ->
-      case item do
-        %{^key => text} ->
-          points = String.codepoints(text)
+  defp cut(item), do: Enum.reduce([:text, :text_before, :reason], item, &cut/2)
 
-          if length(points) > @cut,
-            do:
-              Map.merge(item, %{key => Enum.join(Enum.take(points, @cut)) <> "…", :cut => true}),
-            else: item
+  defp cut(key, item) do
+    points = String.codepoints(item[key] || "")
 
-        _ ->
-          item
-      end
-    end)
+    if length(points) > @cut,
+      do: Map.merge(item, %{key => Enum.join(Enum.take(points, @cut)) <> "…", :cut => true}),
+      else: item
   end
 end

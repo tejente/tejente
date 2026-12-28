@@ -123,25 +123,27 @@ defmodule Tejente.Knowledge.Postgres.CatchUpTest do
       end
 
     d.uow.in_area(d.scope, "projects", fn tx ->
-      for c <- changed do
-        :ok = d.claims.save(tx, c)
-
-        :ok =
-          d.events.append(tx, [
-            event("event_#{c.id}",
-              type: "ClaimMarkedSuspect",
-              stream: "claim:#{c.id}",
-              area: "projects",
-              at: Clock.now(d.scope)
-            )
-          ])
-
-        if c.state == :disputed,
-          do: :ok = d.disputes.save(tx, dispute("dispute_#{c.id}", claim: c.id))
-      end
+      Enum.each(changed, &save_with_event(d, tx, &1))
     end)
 
     from
+  end
+
+  defp save_with_event(d, tx, claim) do
+    :ok = d.claims.save(tx, claim)
+
+    happened =
+      event("event_#{claim.id}",
+        type: "ClaimMarkedSuspect",
+        stream: "claim:#{claim.id}",
+        area: "projects",
+        at: Clock.now(d.scope)
+      )
+
+    :ok = d.events.append(tx, [happened])
+
+    if claim.state == :disputed,
+      do: :ok = d.disputes.save(tx, dispute("dispute_#{claim.id}", claim: claim.id))
   end
 
   test "CH16 the queries do not grow with the changes", %{w: w} do
