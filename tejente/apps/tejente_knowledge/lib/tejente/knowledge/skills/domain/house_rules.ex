@@ -32,6 +32,10 @@ defmodule Tejente.Knowledge.Skills.Domain.HouseRules do
   # variation selectors (all but U+FE0F, which ordinary emoji carry) and the tag block
   @invisible ~r/[\x{00AD}\x{034F}\x{061C}\x{115F}\x{1160}\x{180E}\x{200B}-\x{200F}\x{2028}-\x{202E}\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0E}\x{FEFF}\x{FFA0}\x{FFF9}-\x{FFFB}\x{1D173}-\x{1D17A}\x{E0000}-\x{E007F}\x{E0100}-\x{E01EF}]/u
 
+  @doc "The characters nobody sees that an agent reads."
+  @spec invisible() :: Regex.t()
+  def invisible, do: @invisible
+
   @spec max_length() :: pos_integer()
   def max_length, do: @max
 
