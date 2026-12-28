@@ -595,7 +595,8 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   end
 
   # How many links of `merged` move to the survivor, asked before they do: not the one between the two,
-  # which disappears, nor those whose other end the actor does not see.
+  # which disappears, nor one the survivor already has, which is dropped, nor those whose other end the
+  # actor does not see.
   defp moving_links(d, actor, merged, into) do
     ends =
       for direction <- [:up, :down],
@@ -603,6 +604,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
           step <-
             d.graph.walk(d.scope, merged, %{direction: direction, depth: 1, types: [type]}),
           step.node != into,
+          not d.graph.exists?(d.scope, repointed(step.via, merged, into)),
           do: step.node
 
     hidden =
@@ -613,6 +615,13 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
 
     Enum.count(ends, &(not MapSet.member?(hidden, &1)))
   end
+
+  # the edge `repoint` makes of a link of `merged`
+  defp repointed(%{from: merged, type: type, to: to}, merged, into),
+    do: %{from: into, to: to, type: type}
+
+  defp repointed(%{from: from, type: type}, _merged, into),
+    do: %{from: from, to: into, type: type}
 
   # Merging turns both claims into one node, so a `depends_on` path between them
   # through a third claim would become a cycle (invariant 8). A direct link just

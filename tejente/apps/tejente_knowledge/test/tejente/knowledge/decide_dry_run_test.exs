@@ -285,6 +285,25 @@ defmodule Tejente.Knowledge.DecideDryRunTest do
       assert "2 links moved" in item(run(w, "ana", cmd)).effects
     end
 
+    test "DE16 a link the survivor already has is dropped, not moved" do
+      for dry_run <- [true, false] do
+        {w, ids} = world()
+
+        # the survivor already has both: what `ids.frame` uses it for, and the client it applies to
+        link(w, ids.frame, ids.kept)
+        link(w, ids.kept, "client:ruzafa", :applies)
+        cmd = %{ids: [ids.merged], action: :merge, merge_into: ids.kept, dry_run: dry_run}
+
+        assert "0 links moved" in item(run(w, "ana", cmd)).effects
+      end
+
+      # the same other end by another type is a link of its own
+      {w, ids} = world()
+      link(w, ids.frame, ids.kept, :uses)
+      cmd = %{ids: [ids.merged], action: :merge, merge_into: ids.kept}
+      assert "2 links moved" in item(run(w, "ana", cmd)).effects
+    end
+
     test "DE17 counts the claims reached by area, and they add up to those named" do
       {w, ids} = world()
 
