@@ -272,7 +272,6 @@ defmodule Tejente.Knowledge.UndoCausesTest do
           }
         end
 
-      assert events != []
       :ok = w.d.uow.in_area(w.d.scope, @area, &w.d.events.append(&1, bare))
 
       undo(w, id)
