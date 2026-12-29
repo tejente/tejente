@@ -417,3 +417,7 @@ signed code (port `PhaseSigner`), starts the work when it is delivered and takes
 `work`, `cases` and `handoffs` with the system as who did it, never as a member or the system actor. The web
 takes them at `PUT /external/phase/{note,close,block}` (`ExternalPhasePlug`). `workflow case-resend` is
 `ExternalSystems.Application.Reissue`. No context subscribes to anything new and no contract changes.
+
+Reads at once (PF15–PF18). Port additions: `DisputeStore.find_open_involving_any/2`,
+`PointerStore.revisions_of/2` and the `destinations` filter of `PointerStore.list/2`. No context subscribes to
+anything new and no contract changes.

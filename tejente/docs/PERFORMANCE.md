@@ -2,7 +2,7 @@
 
 What each important operation asks PostgreSQL, and what a network where nothing happens costs. Measured on the
 product code of commit `7dc2882` (SPRINT-155, 2026-12-29); the idle round, the configuration of one request and
-the round of the trays again with SPRINT-158. No time is measured here: counts do not depend on
+the round of the trays again with SPRINT-158, and `search`, `get_claim` and `list_pending` with SPRINT-160. No time is measured here: counts do not depend on
 the machine. Times and query plans of a large network are at the end, in [Plans at volume](#plans-at-volume).
 
 ## How to read the numbers
@@ -42,16 +42,16 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 
 | Operation | Listed 2 / 12 | Reads 2 / 12 | Statements 2 / 12 | Grows, fixed by |
 |---|---|---|---|---|
-| `search` | 6 / 36 | 28 / 110 | 142 / 552 | SPRINT-160 |
-| `search` answered by documents only (evidence) | 2 / 5 | 39 / 134 | 198 / 673 | SPRINT-160 |
+| `search` | 6 / 36 | 16 / 16 | 82 / 82 | no |
+| `search` answered by documents only (evidence) | 2 / 5 | 23 / 23 | 118 / 118 | no |
 | `explore answerable` | 2 / 12 | 16 / 74 | 82 / 382 | SPRINT-161 |
 | `explore popular` | 6 / 20 | 4 / 14 | 20 / 70 | SPRINT-161 |
 | `explore likely_gaps` | 3 / 13 | 20 / 85 | 106 / 451 | SPRINT-161 |
 | `explore for_me` | 10 / 20 | 26 / 114 | 133 / 583 | SPRINT-161 |
 | `review_queue` (`explore to_review`) | 2 / 12 | 28 / 118 | 141 / 591 | SPRINT-161 |
-| `get_claim` | 2 / 12 | 20 / 52 | 100 / 260 | SPRINT-160 |
+| `get_claim` | 2 / 12 | 12 / 12 | 60 / 60 | no |
 | `list_claims` | 2 / 12 | 2 / 2 | 10 / 10 | no |
-| `list_pending` | 9 / 20 | 30 / 90 | 155 / 454 | SPRINT-161 |
+| `list_pending` | 9 / 20 | 27 / 86 | 140 / 434 | SPRINT-161 |
 | `list_pending` with `count_only` | 9 / 49 | 12 / 52 | 60 / 260 | SPRINT-161 |
 | `skill list` | 2 / 12 | 9 / 39 | 45 / 195 | SPRINT-161 |
 | `custody list` (documents) | 8 / 48 | 2 / 2 | 10 / 10 | no |
@@ -72,7 +72,6 @@ list and `entity search` load everything in one query and cut after (SPRINT-162,
 
 Read from the failures' list of repeated queries, for whoever takes each mark off.
 
-- `search`, `get_claim`: entities, claims, pointers, their revisions, disputes and documents, one by one.
 - `explore`: claims and gaps by area, a walk and a cached question by claim, a vector search by question
   tried (`answerable`, `likely_gaps`). SPRINT-161 names the areas, the walks and the usage vectors, not the
   searches by question.
@@ -85,6 +84,27 @@ Read from the failures' list of repeated queries, for whoever takes each mark of
 - `whoami`: one read for each handoff anchored on a claim (PF5 leaves the anchors other than works). No sprint
   of the queue has it; it is the same read that stays in `pending`.
 - One round of the trays: the claims of each area, to find the next one to expire.
+
+### Since SPRINT-160
+
+`search`, `get_claim` and the card of an entity read their notices, pointers, named entities and evidence with
+one query for each kind of thing (PF15–PF17):
+
+| Operation | Reads 2 / 12, before | after | Statements before | after |
+|---|---|---|---|---|
+| `search` | 28 / 110 | 16 / 16 | 142 / 552 | 82 / 82 |
+| `search` answered by documents only | 39 / 134 | 23 / 23 | 198 / 673 | 118 / 118 |
+| `get_claim` | 20 / 52 | 12 / 12 | 100 / 260 | 60 / 60 |
+
+In the large network of [Plans at volume](#plans-at-volume), before and after: `search` 97 to 15 reads,
+answered by documents only 53 to 20, `get_claim` 51 to 11. The reads by id enter the primary keys there.
+
+`list_pending` also sends fewer (30 / 90 to 27 / 86): reading claims by an empty list of ids sends no query.
+
+What still grows with its own data and no operation of the table measures: the named entities of a question
+are at most 3, each with one read of its links; `get_claim` reads the root of each cause of its `causes` one by
+one (the claim of the table has none); the card of an entity (`entity get`) reads one by one the targets of
+the link entries of its history; a chain of merged entities costs one read for each step.
 
 ## The idle round
 
