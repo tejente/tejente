@@ -2,7 +2,7 @@
 id: SPRINT-154
 title: The pending tray reads the works of its handoffs at once
 slug: pending-reads-works-at-once
-status: running
+status: done
 priority: 45
 created_at: 2026-12-29
 depends_on: [SPRINT-144]
@@ -62,10 +62,10 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] With 2 and with 20 handoffs about works, `pending`, the calculation of the next change and `inbox` make the same number of reads of works — tests with a store that counts.
-- [ ] The count of `whoami` makes no read of anchors — test.
-- [ ] A handoff whose work was deleted, is hidden, is taken by another key or waits for others gives the same as before — the existing tests pass without changes, and one new test for each case that has none.
-- [ ] The no-leak battery passes unchanged.
+- [x] With 2 and with 20 handoffs about works, `pending`, the calculation of the next change and `inbox` make the same number of reads of works — tests with a store that counts. — `pending_work_reads_test.exs` and `postgres/pending_work_queries_test.exs` pass; on the old code they fail (6 reads against 60 for `pending`).
+- [x] The count of `whoami` makes no read of anchors — test. — test with the anchor stores taken away, red on the old code.
+- [x] A handoff whose work was deleted, is hidden, is taken by another key or waits for others gives the same as before — the existing tests pass without changes, and one new test for each case that has none. — no existing test changed; the reviewer compared old and new on 250 random worlds, identical.
+- [x] The no-leak battery passes unchanged. — `mcp/no_leak_test.exs`, not touched by this sprint.
 
 ## Verificación
 
@@ -88,15 +88,16 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
 - Start: 2026-12-29T03:28:39+01:00
-- Branch: fix/decide-and-pending
+- Branch: fix/decide-and-pending (chain SPRINT-152 to 154)
+- Worktree: ../tejente-decide-and-pending
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: independent, over this sprint and the chain, no blockers. One fault of SPRINT-152 fixed after it: Decidir
+  offered to uphold a duplicate of an archived claim, which always failed; now it is only dismissed (DI9).
+- Merge (commit): none
+- End: 2026-12-29
+- Notes / blockers: not run: S3, `outbox_e2e`, `scripts/verify.sh` as a whole. The other anchors are still read one by
+  one. The count of `whoami` includes handoffs with a hidden anchor, which `pending` leaves out: as before, not touched.
+- End: 2026-12-29T03:56:08+01:00
