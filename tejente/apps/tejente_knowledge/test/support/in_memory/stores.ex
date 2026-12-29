@@ -274,6 +274,24 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   @impl true
   def ids(r, states), do: r |> list(%{states: states}) |> Enum.map(& &1.id)
 
+  # The place of a claim in the order of first saves is its `seq`.
+  @impl true
+  def list_by_expiry(r, areas, states, %DateTime{} = from, limit),
+    do: list_by_expiry(r, areas, states, {from, :last}, limit)
+
+  def list_by_expiry(r, areas, states, {from, seq}, limit) do
+    after_key = {DateTime.to_unix(from, :microsecond), seq}
+
+    for {c, n} <- r |> Env.db() |> Map.fetch!(:claims) |> OMap.values() |> Enum.with_index(),
+        c.area in areas and c.state in states and c.valid_until != nil,
+        # an atom sorts after every number: nothing of the instant given comes
+        {DateTime.to_unix(c.valid_until, :microsecond), n} > after_key do
+      {c, {c.valid_until, n}}
+    end
+    |> Enum.sort_by(fn {_, {until, n}} -> {DateTime.to_unix(until, :microsecond), n} end)
+    |> Enum.take(limit)
+  end
+
   @impl true
   def save(tx, claim) do
     now = Tejente.Knowledge.Test.InMemory.Clock.now(tx)

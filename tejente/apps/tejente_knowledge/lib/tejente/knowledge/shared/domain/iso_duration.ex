@@ -56,6 +56,11 @@ defmodule Tejente.Knowledge.Shared.Domain.IsoDuration do
     DateTime.new!(final, DateTime.to_time(from), "Etc/UTC")
   end
 
+  @doc "The most days `add/2` moves a date by, whatever the date."
+  @spec longest_days(t()) :: non_neg_integer()
+  def longest_days(%__MODULE__{} = d),
+    do: d.years * 366 + d.months * 31 + d.weeks * 7 + d.days
+
   # JavaScript Date semantics: day `day` of `month`, overflowing into the next months.
   defp overflow(year, month, day), do: Date.add(Date.new!(year, month, 1), day - 1)
 

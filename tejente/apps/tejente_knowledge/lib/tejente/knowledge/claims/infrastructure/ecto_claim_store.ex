@@ -179,6 +179,32 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
     )
   end
 
+  # Past every `seq`: after an instant, no claim that ends at it comes.
+  @last_seq 9_223_372_036_854_775_807
+
+  # `valid_until` and `state` are columns, so under row level security the range still enters `claims_expiry`.
+  @impl true
+  def list_by_expiry(_reader, [], _states, _from, _limit), do: []
+
+  def list_by_expiry(reader, areas, states, %DateTime{} = from, limit),
+    do: list_by_expiry(reader, areas, states, {from, @last_seq}, limit)
+
+  def list_by_expiry(reader, areas, states, {until, seq}, limit) do
+    rows =
+      Sql.rows(
+        """
+        SELECT data, valid_until, seq FROM knowledge.claims
+        WHERE network_id = $1 AND valid_until >= $4 AND (valid_until > $4 OR seq > $5)
+          AND area = ANY($2) AND state = ANY($3)
+        ORDER BY valid_until, seq
+        LIMIT $6
+        """,
+        [Sql.network(reader), areas, Enum.map(states, &Atom.to_string/1), until, seq, limit]
+      )
+
+    for [data, valid_until, seq] <- rows, do: {Codec.decode(data), {valid_until, seq}}
+  end
+
   @impl true
   def save(tx, claim) do
     data = Codec.encode(claim)

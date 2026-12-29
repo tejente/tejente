@@ -81,6 +81,22 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
   @doc "Claims in the order they were first saved, filtered."
   @callback list(Tx.reader(), filter()) :: [claim()]
 
+  @typedoc "Where a list by end goes on: what the last claim read was sorted by."
+  @type expiry_cursor :: {DateTime.t(), term()}
+
+  @doc """
+  The claims of `areas` in any of `states` that end after `from`, soonest end first and ties in the order
+  of their first save, at most `limit`, each with the cursor that goes on after it. `from` is an instant (a
+  claim ending exactly then is left out) or a cursor given before (PF24).
+  """
+  @callback list_by_expiry(
+              Tx.reader(),
+              areas :: [String.t()],
+              states :: [atom()],
+              from :: DateTime.t() | expiry_cursor(),
+              limit :: pos_integer()
+            ) :: [{claim(), expiry_cursor()}]
+
   @doc "Stores the claim and its snapshot."
   @callback save(Tx.t(), claim()) :: :ok
 
