@@ -4922,3 +4922,27 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - A question for a gap is recognised by its form (one question mark, three words): a topic written as a
     question passes.
 
+## ADR-140: A dispute is closed with its claims in the state they are in
+
+- **Date:** 2026-12-29
+- **Status:** Accepted (SPRINT-152)
+- **Context:** Archiving or merging a claim with an open dispute is allowed and leaves the dispute open, and then
+  neither answer could close it: both asked every side to be `disputed`.
+- **Decision:**
+  - Archiving keeps leaving the dispute open: undoing an archive relies on it (DE21) and somebody still has to
+    say who was right. Only closing changes: each side is read inside the locks and only one still `disputed`
+    goes back.
+  - Upholding against a claim already archived or merged archives nothing and gives no cause.
+  - What depends on a merged claim hangs from its survivor, so the causes are also cleared walking from
+    `merged_into`, merge after merge, under the locks of those areas, and from the survivor itself.
+  - An archive confirmed by an upheld dispute is not undone (DE27). No `ClaimArchived` says it, and the dispute
+    keeps no outcome: `undo` looks for a `DisputeResolved` with `upheld`, of a dispute about that claim, written
+    after its last archive. No new field and no new payload.
+- **Alternatives:** closing the dispute by itself on archive or merge: nobody would say who was right, and an
+  undone archive would come back without its dispute. Refusing to archive a claim in dispute: the owner loses the
+  quickest way to stop using it. A field in the dispute or in the event: it would not tell anything the order of
+  the events does not.
+- **Consequences:** Nothing stored changes: disputes already stuck are closed by deciding them. A dependent that
+  was itself merged away while the dispute was open keeps, archived, the cause it had: it hangs from nothing and
+  never comes back. When an entity deletion has emptied the resolution (EN21), it no longer stops the undo. An
+  earlier release, during a rolling deploy, still allows the undo of an archive confirmed this way.
