@@ -96,6 +96,59 @@ defmodule Tejente.Knowledge.Postgres.ExternalSystemsTest do
     assert moved.confirmed.secret == nil
   end
 
+  # as after a restart with another :event_secret_key, until `fun` returns
+  defp with_another_key(fun) do
+    key = Application.fetch_env!(:tejente_knowledge, :event_secret_key)
+    restore = fn -> Application.put_env(:tejente_knowledge, :event_secret_key, key) end
+    on_exit(restore)
+
+    Application.put_env(
+      :tejente_knowledge,
+      :event_secret_key,
+      Base.encode64(:crypto.strong_rand_bytes(32))
+    )
+
+    result = fun.()
+    restore.()
+    result
+  end
+
+  defp update(scope, id, fun) do
+    EctoUnitOfWork.in_area(scope, "_external_systems", fn tx ->
+      :ok = EctoSystemStore.update(tx, fun.(EctoSystemStore.get(tx, id)))
+    end)
+  end
+
+  test "XS11 an update keeps what it cannot read", %{d: d} do
+    keep(d.scope, "x1")
+    at = ~U[2026-12-10 10:05:00.000000Z]
+
+    with_another_key(fn ->
+      update(d.scope, "x1", fn system ->
+        assert system.confirmed.url == nil
+        %{system | name: "renamed", tests: [at], disabled: true}
+      end)
+    end)
+
+    read = EctoSystemStore.get(d.scope, "x1")
+    assert %{name: "renamed", tests: [^at], disabled: true} = read
+    assert %{url: @url, secret: @secret} = read.confirmed
+    assert read.draft.url == @url <> "2"
+    assert read.draft.secret == @secret
+  end
+
+  test "XS11 an update that replaces or drops what it cannot read does so", %{d: d} do
+    keep(d.scope, "x1")
+
+    with_another_key(fn ->
+      update(d.scope, "x1", fn system ->
+        %{system | draft: %Endpoint{url: @url, secret: @secret}, confirmed: nil}
+      end)
+
+      assert %{confirmed: nil, draft: %{url: @url}} = EctoSystemStore.get(d.scope, "x1")
+    end)
+  end
+
   test "XS12 a system of a network is invisible to another and is deleted with it", %{d: d} do
     other = %{d.scope | network_id: "other"}
     keep(d.scope, "x1")

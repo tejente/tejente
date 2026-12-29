@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Enable do
   PIN is still needed.
   """
   alias Tejente.Knowledge.ExternalSystems.Application.{RunTest, Support}
-  alias Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem
+  alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
   def run(%Deps{} = d, actor, cmd) do
@@ -25,6 +25,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Enable do
 
       if not system.disabled,
         do: Context.fail!(:invalid_transition, "That system is not disabled")
+
+      # enabling moves what was confirmed back to be tested, which needs it read
+      if Endpoint.unreadable?(ExternalSystem.current(system)),
+        do: Context.fail!(:unreadable, "The address cannot be read: write it again")
 
       enabled = ExternalSystem.enable(system, Context.now(d))
       :ok = d.external_systems.update(tx, enabled)

@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Change do
   no new secret or no PIN to send.
   """
   alias Tejente.Knowledge.ExternalSystems.Application.Support
-  alias Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem
+  alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
   def run(%Deps{} = d, actor, cmd) do
@@ -45,6 +45,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Change do
       end
 
     if name = changes[:name], do: :ok = Support.free_name!(d, tx, name, system.id)
+    :ok = replaceable!(before, changes)
 
     {changed, asks} = ExternalSystem.change(system, changes)
 
@@ -56,6 +57,16 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Change do
       :ok = Support.log(d, tx, changed, :changed, admin.actor_id)
       result(changed, asks.secret, delivery)
     end
+  end
+
+  # areas and the secret are sealed with the address: without reading it, only a new address writes them
+  defp replaceable!(before, changes) do
+    if Endpoint.unreadable?(before) and not Map.has_key?(changes, :url) and
+         (Map.has_key?(changes, :new_secret?) or
+            Map.get(changes, :areas, before.areas) != before.areas),
+       do: Context.fail!(:unreadable, "The address cannot be read: write it again")
+
+    :ok
   end
 
   # a PIN is good only for what it was sent for; a disabled system asks for it once it is enabled

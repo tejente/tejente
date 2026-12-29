@@ -27,17 +27,21 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
     :ok
   end
 
+  # what could not be opened (another :event_secret_key) is left as it is: only new values replace it
   @impl true
   def update(tx, %ExternalSystem{} = system) do
     Sql.run(
       """
       UPDATE knowledge.external_systems SET
-        name = $3, disabled = $4, confirmed_sealed = $5, confirmed_areas = $6, draft_sealed = $7,
+        name = $3, disabled = $4,
+        confirmed_sealed = CASE WHEN $16 THEN confirmed_sealed ELSE $5 END, confirmed_areas = $6,
+        draft_sealed = CASE WHEN $17 THEN draft_sealed ELSE $7 END,
         draft_areas = $8, draft_pin_at = $9, last_test_result = $10, last_test_status = $11,
         last_test_at = $12, tests = $13, created_by = $14, created_at = $15
       WHERE network_id = $1 AND id = $2
       """,
-      [Sql.network(tx) | values(Sql.network(tx), system)]
+      [Sql.network(tx) | values(Sql.network(tx), system)] ++
+        [Endpoint.unreadable?(system.confirmed), Endpoint.unreadable?(system.draft)]
     )
 
     :ok
@@ -67,6 +71,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
   defp context(network, id, slot), do: "#{network}|#{id}|#{slot}"
 
   defp sealed(_network, _id, _slot, nil), do: nil
+  defp sealed(_network, _id, _slot, %Endpoint{url: nil, secret: nil}), do: nil
 
   defp sealed(network, id, slot, endpoint),
     do: Sealed.seal(context(network, id, slot), endpoint)

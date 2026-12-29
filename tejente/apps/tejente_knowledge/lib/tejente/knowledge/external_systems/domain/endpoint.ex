@@ -38,4 +38,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Endpoint do
   end
 
   def host(_), do: nil
+
+  @doc "Whether the address and the secret it holds could not be opened."
+  @spec unreadable?(t() | nil) :: boolean()
+  def unreadable?(%__MODULE__{url: nil, secret: nil}), do: true
+  def unreadable?(_), do: false
 end

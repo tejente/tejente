@@ -526,6 +526,52 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
                RequestPin.run(d, marta, %{id: id, ip: nil, mail?: true})
     end
 
+    # as the store gives them after a restart with another :event_secret_key
+    defp unreadable(d, id) do
+      d.uow.in_area(d.scope, "_external_systems", fn tx ->
+        system = d.external_systems.get(tx, id)
+        gone = fn endpoint -> endpoint && %{endpoint | url: nil, secret: nil} end
+        lost = %{system | confirmed: gone.(system.confirmed), draft: gone.(system.draft)}
+        :ok = d.external_systems.update(tx, lost)
+        lost
+      end)
+    end
+
+    test "XS11 renaming one that cannot be read makes no new secret and leaves what waits",
+         %{d: d, marta: marta} do
+      %{system: %{id: id}} = registered(d, marta)
+      lost = unreadable(d, id)
+
+      assert {:ok, %{secret: nil, delivery: nil}} = change(d, marta, id, %{name: "other"})
+
+      assert %{name: "other", draft: draft, confirmed: nil} = system(d, marta, id)
+      assert draft == lost.draft
+    end
+
+    test "XS11 areas and a new secret of one that cannot be read ask for the address",
+         %{d: d, marta: marta} do
+      id = active(d, marta)
+      unreadable(d, id)
+
+      assert code(change(d, marta, id, %{areas: ["projects"]})) == :unreadable
+      assert code(change(d, marta, id, %{new_secret?: true})) == :unreadable
+
+      assert {:ok, %{secret: secret, delivery: %{pin: _}}} =
+               change(d, marta, id, %{url: @other, new_secret?: true})
+
+      assert is_function(secret, 0)
+    end
+
+    test "XS11 one that cannot be read is not enabled: there is nothing to test",
+         %{d: d, marta: marta} do
+      id = active(d, marta)
+      {:ok, _} = Disable.run(d, marta, %{id: id})
+      unreadable(d, id)
+
+      assert code(Enable.run(d, marta, %{id: id})) == :unreadable
+      assert state(d, marta, id) == :disabled
+    end
+
     test "XS10 the history holds no address, secret or PIN", %{d: d, marta: marta} do
       result = registered(d, marta)
       {:ok, _} = confirm(d, marta, result)

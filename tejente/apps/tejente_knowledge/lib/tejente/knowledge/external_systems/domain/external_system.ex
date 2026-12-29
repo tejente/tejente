@@ -84,6 +84,15 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem do
   """
   @spec change(t(), map()) :: {t(), %{secret: String.t() | nil, pin?: boolean()}}
   def change(%__MODULE__{} = system, changes) do
+    # what cannot be read is only replaced by an address written again: until then it is left as it is
+    if Endpoint.unreadable?(current(system)) and not Map.has_key?(changes, :url),
+      do: {rename(system, changes), %{secret: nil, pin?: false}},
+      else: rewrite(system, changes)
+  end
+
+  defp rename(system, changes), do: %{system | name: Map.get(changes, :name, system.name)}
+
+  defp rewrite(system, changes) do
     before = current(system)
     fresh = fresh_secret(before, changes)
     url = Map.get(changes, :url, before.url)
@@ -93,8 +102,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem do
     confirmed = narrow(system.confirmed, areas)
     draft = draft(confirmed, system.draft, wanted)
     pin? = draft != nil and draft.pin_at == nil and not covered?(before, wanted)
-    name = Map.get(changes, :name, system.name)
-    changed = %{system | name: name, confirmed: confirmed, draft: draft}
+    changed = %{rename(system, changes) | confirmed: confirmed, draft: draft}
 
     {%{changed | last_test: kept_test(system, draft)}, %{secret: fresh, pin?: pin?}}
   end
