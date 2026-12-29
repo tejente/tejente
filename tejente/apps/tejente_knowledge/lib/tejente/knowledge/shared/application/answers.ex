@@ -23,6 +23,33 @@ defmodule Tejente.Knowledge.Shared.Application.Answers do
   end
 
   @doc """
+  `answering_claim/4` of each of `vectors`, in their order, with a number of reads that does not grow with them.
+  """
+  def answering_claims(_d, _actor, []), do: []
+
+  def answering_claims(%Deps{} = d, actor, vectors) do
+    hits =
+      d
+      |> nearest_each(vectors, Context.readable_areas(d, actor, nil))
+      |> Enum.map(fn hits -> Enum.take_while(hits, &(&1.score >= d.config.answer_threshold)) end)
+
+    ids = hits |> Enum.flat_map(fn list -> Enum.map(list, & &1.id) end) |> Enum.uniq()
+
+    claims =
+      for c <- d.claims.get_many(d.scope, ids),
+          c.kind == :claim and c.state == :active and Context.can_see?(d, actor, c),
+          into: %{},
+          do: {c.id, c}
+
+    Enum.map(hits, fn list -> Enum.find_value(list, &claims[&1.id]) end)
+  end
+
+  defp nearest_each(_d, vectors, []), do: Enum.map(vectors, fn _ -> [] end)
+
+  defp nearest_each(d, vectors, areas),
+    do: d.vectors.nearest_each(d.scope, vectors, @candidates, filter(areas))
+
+  @doc """
   The first active claim the actor can see that the answer judge says answers `question`, with its
   verdict, or nil (GP7–GP10). Only the closest #{@judged} claims at or above `candidate_threshold`
   are judged. It fails closed: no judge, an error, a refusal or anything but a verdict is "no". But a judge that
@@ -42,14 +69,11 @@ defmodule Tejente.Knowledge.Shared.Application.Answers do
   # A claim answers through its own wording or through a phrasing it was indexed with (ADR-039).
   defp nearest(_d, _vector, []), do: []
 
-  defp nearest(d, vector, areas) do
-    filter =
-      if areas,
-        do: %{kinds: [:claim], areas: areas, origins: [:text, :alias]},
-        else: %{kinds: [:claim], origins: [:text, :alias]}
+  defp nearest(d, vector, areas),
+    do: d.vectors.nearest(d.scope, vector, @candidates, filter(areas))
 
-    d.vectors.nearest(d.scope, vector, @candidates, filter)
-  end
+  defp filter(nil), do: %{kinds: [:claim], origins: [:text, :alias]}
+  defp filter(areas), do: %{kinds: [:claim], areas: areas, origins: [:text, :alias]}
 
   defp candidates(d, actor, vector, areas) do
     d

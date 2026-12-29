@@ -16,7 +16,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Expiring do
   def events,
     do:
       ~w(ClaimPublished VersionApproved ClaimRenewed ClaimExpiryWarned ClaimExpired ClaimArchived
-         ClaimMarkedSuspect SuspicionCleared ClaimMoved ClaimsMerged DisputeOpened DisputeResolved EntityDeleted)
+         ClaimMarkedSuspect SuspicionCleared ClaimMoved ClaimsMerged DisputeOpened DisputeResolved EntityDeleted
+         ClaimArchiveUndone)
 
   @impl true
   def items(d, q, only) do

@@ -4,29 +4,56 @@ defmodule TejenteWeb.WorkLive do
   the areas the member sees, and the detail of one work with its actions. Everything goes through the
   `work` use cases, the same ones the MCP tool uses, so the rules (who changes, who assigns, forbidden data,
   suspended network) are those of the core; the buttons only follow them to be shown when they will work.
+
+  What a work waits for (SPRINT-145, WK40–WK47) is only what `Get` and `Search` answer. Starting a work that
+  waits is asked by the core, not by the button: every start goes with what the person was shown (`confirm`,
+  nil for none), so a screen left open or a forged event is asked too.
   """
   use TejenteWeb, :live_view
 
+  alias Phoenix.LiveView.JS
   alias Tejente.Knowledge.Handoffs.Application.Inbox
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
-  alias Tejente.Knowledge.Work.Application.{Close, Create, Get, Search, Update}
+
+  alias Tejente.Knowledge.Work.Application.{
+    AddNote,
+    Close,
+    Create,
+    Get,
+    RemoveNote,
+    Search,
+    Update
+  }
+
+  alias Tejente.Knowledge.Work.Domain.WorkNote
   alias TejenteWeb.{Cajetin, Directory, Format, Net, WorkView}
 
   @filters ~w(q area estado quien prio vista)
   @page 20
+  @notes 10
 
   @impl true
   def mount(%{"network" => network}, _session, socket) do
     {:ok,
      socket
+     |> attach_hook(:moved, :handle_event, &forget_moved/3)
      |> assign(
        page_title: gettext("Work"),
        base: "/n/#{network}/work",
        dialog: nil,
+       confirm: nil,
+       confirm_changed: false,
+       done: false,
+       moved: false,
        error: nil,
        info: nil,
        work: nil,
        handoffs: %{},
+       notes: [],
+       notes_total: 0,
+       notes_cursor: nil,
+       draft: "",
+       note_error: nil,
        works: [],
        total: 0,
        overdue: 0,
@@ -47,7 +74,11 @@ defmodule TejenteWeb.WorkLive do
 
   @impl true
   def handle_params(%{"id" => id}, _uri, socket),
-    do: {:noreply, socket |> assign(dialog: nil, error: nil, info: nil) |> load_detail(id)}
+    do:
+      {:noreply,
+       socket
+       |> assign(dialog: nil, confirm: nil, error: nil, info: nil, done: false, moved: false)
+       |> load_detail(id)}
 
   def handle_params(params, _uri, socket) do
     filters = params |> Map.take(@filters) |> Map.reject(fn {_, v} -> v in [nil, ""] end)
@@ -158,7 +189,9 @@ defmodule TejenteWeb.WorkLive do
   defp load_detail(socket, id) do
     case Net.run(socket, :work_read, &Get.run/3, %{id: id}) do
       {:ok, work} ->
-        assign(socket,
+        socket
+        |> load_notes(work)
+        |> assign(
           work: work,
           handoffs: handoffs(socket, id),
           now: DateTime.utc_now(),
@@ -169,6 +202,41 @@ defmodule TejenteWeb.WorkLive do
         socket
         |> assign(work: nil, error: Net.message(error))
         |> push_patch(to: socket.assigns.base)
+    end
+  end
+
+  # The newest notes; on a reload, as many as were shown plus those that arrived, and the draft stays.
+  defp load_notes(%{assigns: %{work: %{id: id}}} = socket, %{id: id} = work) do
+    %{notes: shown, notes_total: total} = socket.assigns
+    want = max(length(shown) + work.notes_total - total, @notes)
+    put_notes(socket, work, work.notes, work[:next_cursor], want)
+  end
+
+  defp load_notes(socket, work),
+    do:
+      socket
+      |> assign(draft: "", note_error: nil)
+      |> put_notes(work, work.notes, work[:next_cursor], @notes)
+
+  defp put_notes(socket, work, notes, cursor, want) do
+    {older, cursor} = older_notes(socket, work.id, cursor, want - length(notes))
+    assign(socket, notes: notes ++ older, notes_total: work.notes_total, notes_cursor: cursor)
+  end
+
+  # up to `missing` notes from the cursor on, and the cursor after them
+  defp older_notes(_socket, _id, cursor, missing) when is_nil(cursor) or missing <= 0,
+    do: {[], cursor}
+
+  defp older_notes(socket, id, cursor, missing) do
+    cmd = %{id: id, cursor: cursor, limit: min(missing, 100)}
+
+    case Net.run(socket, :work_read, &Get.run/3, cmd) do
+      {:ok, %{notes: notes} = work} ->
+        {rest, next} = older_notes(socket, id, work[:next_cursor], missing - length(notes))
+        {notes ++ rest, next}
+
+      {:error, _} ->
+        {[], cursor}
     end
   end
 
@@ -202,6 +270,9 @@ defmodule TejenteWeb.WorkLive do
 
   # ---------------------------------------------------------------- events
 
+  # whatever the person does next, the notice that the work had changed is over
+  defp forget_moved(_event, _params, socket), do: {:cont, assign(socket, moved: false)}
+
   @impl true
   def handle_event("filter", %{"f" => params}, socket) do
     query = params |> Map.take(@filters) |> Map.reject(fn {_, v} -> v in [nil, ""] end)
@@ -211,6 +282,45 @@ defmodule TejenteWeb.WorkLive do
   def handle_event("view", %{"vista" => vista}, socket) do
     query = Map.put(socket.assigns.filters, "vista", vista)
     {:noreply, push_patch(socket, to: socket.assigns.base <> query_string(query))}
+  end
+
+  def handle_event("note_typed", %{"note" => %{"text" => text}}, socket),
+    do: {:noreply, assign(socket, draft: text, note_error: nil)}
+
+  def handle_event("note_add", %{"note" => %{"text" => text}}, socket) do
+    socket = assign(socket, draft: text)
+
+    if String.trim(text) == "" do
+      {:noreply, assign(socket, note_error: gettext("Write the note first."))}
+    else
+      cmd = %{id: socket.assigns.work.id, note: text}
+
+      case Net.write(socket, :work_write, &AddNote.run/3, cmd) do
+        {:ok, _} ->
+          {:noreply, socket |> assign(draft: "", note_error: nil) |> load_detail(cmd.id)}
+
+        {:error, error} ->
+          {:noreply, assign(socket, note_error: Net.message(error))}
+      end
+    end
+  end
+
+  def handle_event("note_remove", %{"id" => note_id}, socket) do
+    cmd = %{id: socket.assigns.work.id, note_id: note_id}
+
+    case Net.write(socket, :work_write, &RemoveNote.run/3, cmd) do
+      {:ok, _} ->
+        {:noreply, socket |> assign(error: nil) |> load_detail(cmd.id)}
+
+      {:error, error} ->
+        {:noreply, assign(socket, error: Net.message(error))}
+    end
+  end
+
+  def handle_event("notes_older", _params, socket) do
+    %{work: work, notes: notes, notes_cursor: cursor} = socket.assigns
+    {older, next} = older_notes(socket, work.id, cursor, @notes)
+    {:noreply, assign(socket, notes: notes ++ older, notes_cursor: next)}
   end
 
   def handle_event("toggle", %{"id" => id}, socket),
@@ -236,14 +346,35 @@ defmodule TejenteWeb.WorkLive do
     end
   end
 
-  def handle_event("dialog", %{"d" => d}, socket),
-    do: {:noreply, assign(socket, dialog: String.to_existing_atom(d), error: nil)}
+  # the confirmation of a start is not one of these: only the core asks for it
+  def handle_event("dialog", %{"d" => d}, socket) when d in ~w(block assign close),
+    do: {:noreply, assign(socket, dialog: String.to_existing_atom(d), confirm: nil, error: nil)}
+
+  def handle_event("dialog", _params, socket), do: {:noreply, socket}
 
   def handle_event("dialog_close", _params, socket),
-    do: {:noreply, assign(socket, dialog: nil, error: nil)}
+    do: {:noreply, assign(socket, dialog: nil, confirm: nil, error: nil)}
 
-  def handle_event("move", %{"to" => to}, socket),
-    do: change(socket, %{state: String.to_existing_atom(to)}, gettext("Done."))
+  # "Resume" says so; anything else that asks for `in_progress`, also forged, is "Start"
+  def handle_event(
+        "move",
+        %{"to" => "in_progress", "as" => "resume"},
+        %{assigns: %{work: %{}}} = socket
+      ),
+      do: start(socket, nil)
+
+  def handle_event("move", %{"to" => "in_progress"}, %{assigns: %{work: %{}}} = socket),
+    do: start_open(socket, nil)
+
+  def handle_event("move", %{"to" => "open"}, %{assigns: %{work: %{}}} = socket),
+    do: change(socket, %{state: :open}, gettext("Done."))
+
+  def handle_event("move", _params, socket), do: {:noreply, socket}
+
+  def handle_event("start_confirm", _params, %{assigns: %{work: %{}}} = socket),
+    do: start_open(socket, socket.assigns.confirm)
+
+  def handle_event("start_confirm", _params, socket), do: {:noreply, socket}
 
   def handle_event("block", %{"block" => %{"reason" => reason}}, socket),
     do: change(socket, %{state: :blocked, reason: String.trim(reason)}, gettext("Blocked."))
@@ -290,21 +421,67 @@ defmodule TejenteWeb.WorkLive do
   defp claim(_form), do: nil
 
   defp change(socket, changes, info) do
-    cmd = Map.put(changes, :id, socket.assigns.work.id)
-    # leaving an approval phase by its blocked exit asks for `decide` (ADR-082)
-    opts = %{decide: Net.can?(socket, :claim_decide)}
-    update = &Update.run(&1, &2, &3, opts)
+    case write_change(socket, changes, %{}) do
+      {:ok, result} -> changed(assign(socket, done: false), result, info)
+      {:error, error} -> {:noreply, assign(socket, error: Net.message(error))}
+    end
+  end
 
-    case Net.write(socket, :work_write, update, cmd) do
-      {:ok, result} ->
+  # To start is for an open work: one that another started, blocked or closed meanwhile is left as it is
+  # (resuming it is another button).
+  defp start_open(%{assigns: %{work: %{id: id}}} = socket, seen) do
+    case Net.run(socket, :work_read, &Get.run/3, %{id: id}) do
+      {:ok, %{state: state}} when state != :open ->
         {:noreply,
          socket
-         |> assign(dialog: nil, error: nil, info: info <> failed_handoffs(result))
-         |> load_detail(cmd.id)}
+         |> assign(dialog: nil, confirm: nil, error: nil, info: nil, moved: true)
+         |> load_detail(id)}
+
+      _ ->
+        start(socket, seen)
+    end
+  end
+
+  # `seen` is what the person was shown of what the work waits for, nil when nothing was
+  defp start(socket, seen) do
+    case write_change(socket, %{state: :in_progress}, %{confirm_waiting: seen}) do
+      {:ok, result} ->
+        changed(assign(socket, done: seen != nil), result, gettext("Done."))
+
+      {:error, %{code: :work_waiting, details: %{waits_for: waits_for}}} ->
+        {:noreply,
+         socket
+         |> assign(
+           dialog: :start,
+           confirm: waits_for,
+           confirm_changed: seen != nil,
+           error: nil,
+           info: nil
+         )
+         |> load_detail(socket.assigns.work.id)}
 
       {:error, error} ->
         {:noreply, assign(socket, error: Net.message(error))}
     end
+  end
+
+  defp write_change(socket, changes, extra) do
+    cmd = Map.put(changes, :id, socket.assigns.work.id)
+    # leaving an approval phase by its blocked exit asks for `decide` (ADR-082)
+    opts = Map.put(extra, :decide, Net.can?(socket, :claim_decide))
+    Net.write(socket, :work_write, &Update.run(&1, &2, &3, opts), cmd)
+  end
+
+  defp changed(socket, result, info) do
+    {:noreply,
+     socket
+     |> assign(
+       dialog: nil,
+       confirm: nil,
+       error: nil,
+       info: info <> failed_handoffs(result)
+     )
+     |> load_detail(socket.assigns.work.id)}
   end
 
   # ---------------------------------------------------------------- creating on the page (FT3)
@@ -586,11 +763,12 @@ defmodule TejenteWeb.WorkLive do
             class="cj-w-tile"
             data-work={w.id}
           >
-            <span class="cj-w-id">{short(w.id)}</span>
+            <span class="cj-w-id">{WorkView.short_id(w.id)}</span>
             <strong>{w.title}</strong>
             <span class="cj-w-sub">
               {Enum.join(w.assignees, ", ")}
               <WorkView.state_mark :if={key == :closed} state={w.state} />
+              <WorkView.waiting_mark :if={w.waiting} />
             </span>
           </.link>
         </section>
@@ -620,14 +798,17 @@ defmodule TejenteWeb.WorkLive do
         <Cajetin.list_row :for={w <- @works} id={w.id} open={@open == w.id} data-work={w.id}>
           <:summary>
             <span class="cj-w-row">
-              <span class="cj-w-id">{short(w.id)}</span>
+              <span class="cj-w-id">{WorkView.short_id(w.id)}</span>
               <span>
                 <strong class="cj-w-title">{w.title}</strong>
                 <span class="cj-w-sub">
                   {w.area} · <WorkView.priority_mark priority={w.priority} />
                 </span>
               </span>
-              <span><WorkView.state_mark state={w.state} /></span>
+              <span>
+                <WorkView.state_mark state={w.state} />
+                <WorkView.waiting_mark :if={w.waiting} />
+              </span>
               <span>{assignees(w)}</span>
               <span><WorkView.due_mark work={w} now={@now} /></span>
             </span>
@@ -635,6 +816,7 @@ defmodule TejenteWeb.WorkLive do
           <div class="cj-strip">
             <Cajetin.strip_cell label={gettext("State")}>
               <WorkView.state_mark state={w.state} />
+              <WorkView.waiting_mark :if={w.waiting} />
             </Cajetin.strip_cell>
             <Cajetin.strip_cell label={gettext("Area")}>{w.area}</Cajetin.strip_cell>
             <Cajetin.strip_cell label={gettext("Assigned")} grow={2}>
@@ -758,13 +940,76 @@ defmodule TejenteWeb.WorkLive do
     """
   end
 
+  defp notes(assigns) do
+    assigns = assign(assigns, full: assigns.notes_total >= WorkNote.max_per_work())
+
+    ~H"""
+    <section class="cj-card" id="work-notes">
+      <h2 class="cj-w-sec">
+        {gettext("Notes")} <span class="cj-w-chip">{@notes_total}</span>
+      </h2>
+      <form
+        :if={@manager and not @full}
+        id="work-note-form"
+        class="cj-pad cj-w-form"
+        phx-submit="note_add"
+        phx-change="note_typed"
+      >
+        <Cajetin.field
+          id="work-note-text"
+          name="note[text]"
+          type="textarea"
+          label={gettext("How it goes, for who takes it next")}
+          value={@draft}
+          error={@note_error}
+          maxlength={WorkNote.max_text()}
+          rows="3"
+        />
+        <div class="cj-row">
+          <Cajetin.button type="submit">{gettext("Add note")}</Cajetin.button>
+        </div>
+      </form>
+      <div :if={@manager and @full} class="cj-pad">
+        {gettext("This work has all the notes it keeps.")}
+      </div>
+      <div :if={@notes == []} class="cj-pad">{gettext("No notes.")}</div>
+      <div :for={n <- @notes} class="cj-w-note" data-note={n.id}>
+        <div class="cj-w-sub">
+          <strong>{n.author}</strong>
+          <span :if={n[:agent]}>· {gettext("agent %{agent}", agent: n.agent)}</span>
+          · {WorkView.date(n.at, true)}
+        </div>
+        <%= if n[:removed_at] do %>
+          <div class="cj-w-sub">
+            {gettext("Removed by %{name}", name: n.removed_by)} · {WorkView.date(n.removed_at, true)}
+          </div>
+        <% else %>
+          <div class="cj-w-note-text" phx-no-format>{n.text}</div>
+          <Cajetin.button
+            :if={@writable and (n.author == @member.id or @owner)}
+            class="cj-w-line"
+            phx-click="note_remove"
+            phx-value-id={n.id}
+            data-confirm={gettext("Remove this note? Its text is deleted for good.")}
+          >
+            {gettext("Remove")}
+          </Cajetin.button>
+        <% end %>
+      </div>
+      <div :if={@notes_cursor} class="cj-w-note">
+        <Cajetin.button id="work-notes-older" class="cj-w-line" phx-click="notes_older">
+          {gettext("Show older")}
+        </Cajetin.button>
+      </div>
+    </section>
+    """
+  end
+
   defp assignees(%{assignees: []}), do: "—"
   defp assignees(%{assignees: ids}), do: Enum.join(ids, ", ")
 
   defp agent_name(work, actor_id),
     do: Enum.find_value(work.assignee_agents, &(&1.assignee == actor_id && &1.agent.name))
-
-  defp short(id), do: id |> String.replace_prefix("work_", "") |> String.slice(0, 8)
 
   defp detail(assigns) do
     w = assigns.work
@@ -774,21 +1019,36 @@ defmodule TejenteWeb.WorkLive do
       assign(assigns,
         manager: manager?(socket, w) and w.state in WorkView.standing(),
         assigner: assigner?(socket, w) and w.state in WorkView.standing(),
-        standing: w.state in WorkView.standing()
+        standing: w.state in WorkView.standing(),
+        writable: writable?(socket),
+        owner: owner?(socket, w),
+        titles: Map.new(w.depends_on, &{&1.id, &1.title})
       )
 
     ~H"""
     <div class="cj-row">
       <.link navigate={@base}>← {gettext("Work")}</.link>
-      <span class="cj-label">{short(@work.id)} · {@work.area}</span>
+      <span class="cj-label">{WorkView.short_id(@work.id)} · {@work.area}</span>
     </div>
-    <Cajetin.notice :if={@info} kind={:ok}>{@info}</Cajetin.notice>
+    <div :if={@info && !@done} id="work-info">
+      <Cajetin.notice kind={:ok}>{@info}</Cajetin.notice>
+    </div>
+    <%!-- after a confirmation the button that opened it is gone: the focus goes to what was done --%>
+    <div :if={@info && @done} id="work-done" tabindex="-1" phx-mounted={JS.focus()}>
+      <Cajetin.notice kind={:ok}>{@info}</Cajetin.notice>
+    </div>
+    <div :if={@moved} id="work-moved" tabindex="-1" phx-mounted={JS.focus()}>
+      <Cajetin.notice kind={:warn}>
+        {gettext("The work changed while you were looking: check how it is now.")}
+      </Cajetin.notice>
+    </div>
     <Cajetin.notice :if={@error && @dialog == nil} kind={:error}>{@error}</Cajetin.notice>
     <article class="cj-card" id="work-detail">
       <h1 class="cj-statement">{@work.title}</h1>
       <div class="cj-strip">
         <Cajetin.strip_cell label={gettext("State")}>
           <WorkView.state_mark state={@work.state} />
+          <WorkView.waiting_mark :if={@work.waiting} />
         </Cajetin.strip_cell>
         <Cajetin.strip_cell label={gettext("Responsible")}>
           {cond do
@@ -811,15 +1071,19 @@ defmodule TejenteWeb.WorkLive do
     <div class="cj-row" id="work-actions">
       <Cajetin.button
         :if={@manager and @work.state == :open}
+        id="work-start"
         phx-click="move"
         phx-value-to="in_progress"
+        phx-value-as="start"
       >
         ▶ {gettext("Start")}
       </Cajetin.button>
       <Cajetin.button
         :if={@manager and @work.state == :blocked}
+        id="work-resume"
         phx-click="move"
         phx-value-to="in_progress"
+        phx-value-as="resume"
       >
         ▶ {gettext("Resume")}
       </Cajetin.button>
@@ -849,12 +1113,14 @@ defmodule TejenteWeb.WorkLive do
     </div>
     <div class="cj-w-cols">
       <div class="cj-w-stack">
+        {waits(assigns)}
         <section class="cj-card">
           <h2 class="cj-w-sec">{gettext("Description")}</h2>
           <div class="cj-pad">{@work.description || gettext("No description.")}</div>
           <h2 class="cj-w-sec">{gettext("Acceptance criterion")}</h2>
           <div class="cj-pad">{@work.acceptance || gettext("No criterion.")}</div>
         </section>
+        {notes(assigns)}
         <section class="cj-card" id="work-links">
           <h2 class="cj-w-sec">{gettext("Links")}</h2>
           <div :if={@work.links == []} class="cj-pad">{gettext("No links.")}</div>
@@ -871,7 +1137,7 @@ defmodule TejenteWeb.WorkLive do
           <h2 class="cj-w-sec">{gettext("History")}</h2>
           <ul class="cj-w-tl">
             <li :for={h <- Enum.reverse(@work.history)}>
-              <strong>{WorkView.entry_text(h)}</strong>
+              <strong>{WorkView.entry_text(h, @titles)}</strong>
               {gettext("by %{name}", name: h.by)} · {WorkView.date(h.at, true)}
               <span :if={h.reason} class="cj-w-sub">{gettext("“%{text}”", text: h.reason)}</span>
             </li>
@@ -927,6 +1193,88 @@ defmodule TejenteWeb.WorkLive do
     """
   end
 
+  # What it waits for and what depends on it; a section with nothing to show does not appear.
+  defp waits(assigns) do
+    %{work: work, standing: standing} = assigns
+    ended = Enum.filter(work.depends_on, &(&1.state in [:rejected, :obsolete]))
+
+    assigns =
+      assign(assigns,
+        hidden: Map.get(work, :waiting_on_hidden, false),
+        ended: if(standing, do: ended, else: [])
+      )
+
+    ~H"""
+    <section :if={@work.depends_on != [] or @hidden} class="cj-card" id="work-waits">
+      <h2 class="cj-w-sec">{gettext("Waits for")}</h2>
+      <.dependency :for={d <- @work.depends_on} base={@base} dep={d} />
+      <div :if={@hidden} class="cj-w-link">{gettext("Something you cannot see")}</div>
+      <div :if={@ended != []} id="work-stuck" class="cj-pad">
+        <Cajetin.notice kind={:warn}>
+          ! {gettext("Works that will not be done: %{titles}. Somebody has to decide.",
+            titles: Enum.map_join(@ended, ", ", &gettext("“%{text}”", text: &1.title))
+          )}
+          {gettext("To take it off or change it, ask your agent.")}
+        </Cajetin.notice>
+      </div>
+    </section>
+    <section :if={@work.dependents != []} class="cj-card" id="work-dependents">
+      <h2 class="cj-w-sec">{gettext("Works that depend on it")}</h2>
+      <.dependency :for={d <- @work.dependents} base={@base} dep={d} />
+      <div :if={@work[:dependents_more]} class="cj-w-link">{gettext("There are more.")}</div>
+    </section>
+    """
+  end
+
+  attr :base, :string, required: true
+  attr :dep, :map, required: true
+
+  defp dependency(assigns) do
+    ~H"""
+    <div class="cj-w-link" data-dep={@dep.id}>
+      <WorkView.state_mark state={@dep.state} />
+      <.link class="cj-w-dep" navigate={"#{@base}/#{@dep.id}"}>{@dep.title}</.link>
+    </div>
+    """
+  end
+
+  # what the person is asked to confirm: as the core said it, not as the page is now
+  defp start_dialog(assigns) do
+    ~H"""
+    <.focus_wrap id="work-start-wrap" class="cj-pad cj-w-form">
+      <h2 id="dlg-title">{gettext("Start a work that waits?")}</h2>
+      <div :if={@confirm_changed} id="work-start-changed">
+        <Cajetin.notice kind={:warn}>
+          {gettext("What it waits for changed since you were asked. Look again.")}
+        </Cajetin.notice>
+      </div>
+      <Cajetin.notice :if={@error} kind={:error}>{@error}</Cajetin.notice>
+      <p>{gettext("It still waits for:")}</p>
+      <ul class="cj-plain cj-w-dialog-list">
+        <li :for={d <- @confirm.works} class="cj-w-link">
+          <WorkView.state_mark state={d.state} />
+          <span class="cj-w-dep">{d.title}</span>
+        </li>
+        <li :if={@confirm.hidden} class="cj-w-link">{gettext("Something you cannot see")}</li>
+      </ul>
+      <div class="cj-row">
+        <Cajetin.button type="button" id="work-start-confirm" phx-click="start_confirm">
+          ▶ {gettext("Start anyway")}
+        </Cajetin.button>
+        <Cajetin.button
+          type="button"
+          quiet
+          id="work-start-cancel"
+          phx-click="dialog_close"
+          phx-mounted={JS.focus()}
+        >
+          {gettext("Cancel")}
+        </Cajetin.button>
+      </div>
+    </.focus_wrap>
+    """
+  end
+
   defp dialogs(assigns) do
     ~H"""
     <div
@@ -935,9 +1283,12 @@ defmodule TejenteWeb.WorkLive do
       id="work-dialog"
       phx-window-keydown="dialog_close"
       phx-key="Escape"
+      phx-remove={@dialog == :start && JS.focus(to: "#work-start")}
     >
       <div class="cj-card cj-w-dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
         <%= case @dialog do %>
+          <% :start -> %>
+            {start_dialog(assigns)}
           <% :block -> %>
             <form phx-submit="block" class="cj-pad cj-w-form">
               <h2 id="dlg-title">{gettext("Block the work")}</h2>

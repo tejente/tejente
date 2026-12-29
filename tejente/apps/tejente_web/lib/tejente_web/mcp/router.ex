@@ -123,6 +123,13 @@ defmodule TejenteWeb.Mcp.Router do
     open_world: false
   )
 
+  tool(:who_knows, Tools,
+    description: Definitions.WhoKnows.description(),
+    input_schema: Definitions.WhoKnows.schema(),
+    read_only: true,
+    open_world: false
+  )
+
   tool(:search, Tools,
     description: Definitions.Search.description(),
     input_schema: Definitions.Search.schema(),
@@ -161,6 +168,13 @@ defmodule TejenteWeb.Mcp.Router do
   tool(:history, Tools,
     description: Definitions.History.description(),
     input_schema: Definitions.History.schema(),
+    read_only: true,
+    open_world: false
+  )
+
+  tool(:catch_up, Tools,
+    description: Definitions.CatchUp.description(),
+    input_schema: Definitions.CatchUp.schema(),
     read_only: true,
     open_world: false
   )

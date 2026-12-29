@@ -18,18 +18,31 @@ defmodule Tejente.Knowledge.Cases.Infrastructure.EctoCaseStore do
 
   @impl true
   def list(reader, filter) do
+    period = filter[:period] || %{since: nil, until: nil}
+
     Sql.objects(
       """
       SELECT data FROM knowledge.cases
       WHERE network_id = $1
         AND ($2::text[] IS NULL OR area = ANY($2))
         AND ($3::text[] IS NULL OR state = ANY($3))
+        AND ($4::text IS NULL OR workflow_id = $4)
+        AND ($5::bigint IS NULL OR (data->'f'->>'version')::bigint = $5)
+        AND ($6::timestamptz IS NULL OR state = 'open'
+          OR (COALESCE((data->'f'->'ended_at'->>'$dt')::timestamptz >= $6, true)
+            AND COALESCE((data->'f'->'created_at'->>'$dt')::timestamptz <= $7::timestamptz, true)))
       ORDER BY seq
+      LIMIT $8::bigint
       """ <> Sql.for_update(reader),
       [
         Sql.network(reader),
         filter[:areas],
-        filter[:states] && Enum.map(filter[:states], &Atom.to_string/1)
+        filter[:states] && Enum.map(filter[:states], &Atom.to_string/1),
+        filter[:workflow_id],
+        filter[:version],
+        period.since,
+        period.until,
+        filter[:limit]
       ]
     )
   end

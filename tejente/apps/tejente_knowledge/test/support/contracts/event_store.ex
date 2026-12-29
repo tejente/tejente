@@ -88,6 +88,35 @@ defmodule Tejente.Knowledge.Test.Contracts.EventStoreContract do
           assert [%{event: %{id: "event_1"}}] = a.d.events.recent(s, %{}, 10)
         end
 
+        test "GA11 gives the newest events of each stream that carry one of the keys, in one read" do
+          a = adapters()
+          s = a.d.scope
+          e = a.d.events
+          gap = &[type: "GapRepeated", stream: "gap:" <> &1, data: &2]
+
+          append(a, [
+            event("event_1", gap.("a", %{context: "one"})),
+            event("event_2", gap.("a", %{context: nil})),
+            event("event_3", gap.("a", %{may_know: ["ana"]})),
+            event("event_4", gap.("b", %{context: "two"})),
+            event("event_5", gap.("a", %{context: "three", may_know: []})),
+            event("event_6", gap.("c", %{context: "not asked for"})),
+            event("event_7", type: "GapClosed", stream: "gap:b", data: %{context: "other"}),
+            event("event_8", gap.("b", %{count: 2}))
+          ])
+
+          notes = fn streams, per ->
+            e.notes_of(s, streams, ["GapRepeated"], [:context, :may_know], per)
+            |> Enum.map(& &1.id)
+          end
+
+          assert notes.(["gap:a", "gap:b"], 10) == ~w(event_5 event_4 event_3 event_1)
+          assert notes.(["gap:a", "gap:b"], 2) == ~w(event_5 event_4 event_3)
+          assert notes.([], 10) == []
+          assert notes.(["gap:nowhere"], 10) == []
+          assert e.notes_of(other_scope(a), ["gap:a"], ["GapRepeated"], [:context], 10) == []
+        end
+
         test "CT6 keeps the positions of each network apart" do
           a = adapters()
           s = a.d.scope

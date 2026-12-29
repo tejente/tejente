@@ -48,6 +48,19 @@ defmodule Tejente.Knowledge.Entities.Application.Nodes do
   `linked` counts what hangs on each that the actor sees (claims, works, gaps).
   """
   def named_in(%Deps{} = d, actor, question) do
+    for e <- named(d, actor, question) do
+      %{
+        id: e.id,
+        name: e.name,
+        type: e.type,
+        area: e.area,
+        linked: Targets.counts(d, actor, e.id)
+      }
+    end
+  end
+
+  @doc "The entities of `named_in/3` themselves, with nothing counted on them (one query)."
+  def named(%Deps{} = d, actor, question) do
     phrases = phrases(question)
 
     case phrases do
@@ -60,15 +73,7 @@ defmodule Tejente.Knowledge.Entities.Application.Nodes do
         |> Enum.map(&{longest(&1, phrases), &1})
         |> Enum.sort_by(fn {len, e} -> {-len, Entity.fold(e.name), e.id} end)
         |> Enum.take(@shown)
-        |> Enum.map(fn {_len, e} ->
-          %{
-            id: e.id,
-            name: e.name,
-            type: e.type,
-            area: e.area,
-            linked: Targets.counts(d, actor, e.id)
-          }
-        end)
+        |> Enum.map(&elem(&1, 1))
     end
   end
 

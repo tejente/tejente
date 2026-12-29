@@ -19,16 +19,19 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.StorageLedgerContract
       use Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract
       use Tejente.Knowledge.Test.Contracts.OtherStoresContract
+      use Tejente.Knowledge.Test.Contracts.UndoStoresContract
       use Tejente.Knowledge.Test.Contracts.QuestionGraphVectorContract
       use Tejente.Knowledge.Test.Contracts.LexicalIndexContract
       use Tejente.Knowledge.Test.Contracts.ScenariosContract
       use Tejente.Knowledge.Test.Contracts.WebReadsContract
-      use Tejente.Knowledge.Test.Contracts.ImpactReadsContract
+      use Tejente.Knowledge.Test.Contracts.AreaCountsContract
       use Tejente.Knowledge.Test.Contracts.PathReadsContract
       use Tejente.Knowledge.Test.Contracts.AreaReadsContract
       use Tejente.Knowledge.Test.Contracts.WorkCountContract
       use Tejente.Knowledge.Test.Contracts.TrayStoreContract
       use Tejente.Knowledge.Test.Contracts.WorkStoreContract
+      use Tejente.Knowledge.Test.Contracts.WorkNoteStoreContract
+      use Tejente.Knowledge.Test.Contracts.DependencyStoreContract
       use Tejente.Knowledge.Test.Contracts.HandoffStoreContract
       use Tejente.Knowledge.Test.Contracts.SecretStoreContract
       use Tejente.Knowledge.Test.Contracts.SecretRequestStoreContract
@@ -52,6 +55,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.VectorIndexContract
       use Tejente.Knowledge.Test.Contracts.NetworkDataContract
       use Tejente.Knowledge.Test.Contracts.EntityPurgeContract
+      use Tejente.Knowledge.Test.Contracts.CatchUpContract
     end
   end
 end

@@ -6,7 +6,7 @@ defmodule TejenteWeb.Mcp.Workflow do
   see a version that is not approved and the rules of the phases stay in the use cases. Approving or rejecting
   a version is not here: it is `decide`, with the id of the version (`wfv_…`).
 
-  The `case-*` actions and `status` (ADR-081, ADR-087) run `Tejente.Knowledge.Cases`: they also show or create works, so
+  The `case-*` actions, `status` and `phase-times` (ADR-081, ADR-082, ADR-087) run `Tejente.Knowledge.Cases`: they also show or create works, so
   they need `knowledge.work.read` or `knowledge.work.write` besides `knowledge.workflow.read`.
 
   `subscribe`, `subscriptions`, `subscription` and `unsubscribe` (ADR-125) run `Tejente.Knowledge.Follows`,
@@ -20,6 +20,7 @@ defmodule TejenteWeb.Mcp.Workflow do
     Attach,
     Cancel,
     Detach,
+    PhaseTimes,
     Resume,
     Search,
     Start,
@@ -67,7 +68,8 @@ defmodule TejenteWeb.Mcp.Workflow do
     "case-upgrade" => {Upgrade, [@read, @work_write], true, ["requestId"]},
     "case-get" => {CaseGet, [@read, @work_read], false, ["id"]},
     "case-search" => {Search, [@read, @work_read], false, []},
-    "status" => {Status, [@read, @work_read], false, []}
+    "status" => {Status, [@read, @work_read], false, []},
+    "phase-times" => {PhaseTimes, [@read, @work_read], false, []}
   }
 
   # {use case, permission, write?, the fields the action needs}
@@ -104,7 +106,7 @@ defmodule TejenteWeb.Mcp.Workflow do
           "invalid_input",
           ~s(workflow has no action "#{action}": action is list, get, create, update, archive, ) <>
             "case-start, case-search, case-get, case-attach, case-detach, case-resume, case-upgrade, case-cancel, " <>
-            "status, " <>
+            "status, phase-times, " <>
             "diagram, case-diagram, subscribe, subscriptions, subscription or unsubscribe."
         )
     end

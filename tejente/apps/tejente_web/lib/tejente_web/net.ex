@@ -184,6 +184,13 @@ defmodule TejenteWeb.Net do
     )
   end
 
+  def message(%DomainError{code: :invalid_input, details: %{reason_without_change: true}}) do
+    dgettext(
+      "errors",
+      "Nothing changed, so the reason was not kept: somebody may have done it already. Leave it as a note."
+    )
+  end
+
   def message(%DomainError{code: code, message: message}), do: Map.get(messages(), code, message)
   def message(_other), do: dgettext("errors", "The action could not be completed.")
 
@@ -200,6 +207,11 @@ defmodule TejenteWeb.Net do
   defp messages do
     %{
       forbidden: dgettext("errors", "You are not allowed to do that."),
+      nothing_to_undo:
+        dgettext("errors", "There is nothing to undo: the claim has changed meanwhile."),
+      undo_expired:
+        dgettext("errors", "More than 7 days have passed: it can no longer be undone."),
+      undo_not_possible: dgettext("errors", "This decision cannot be undone."),
       not_found: dgettext("errors", "Not found."),
       network_suspended: dgettext("errors", "The network is suspended: it can only be read."),
       network_ai_key:

@@ -352,6 +352,41 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     )
   end
 
+  @doc "The note number `n` of a work."
+  def work_note(work_id, n, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Work.Domain.WorkNote,
+      Keyword.merge(
+        [
+          id: "note_#{work_id}_#{n}",
+          work_id: work_id,
+          n: n,
+          author: "ana",
+          text: "Note #{n}",
+          at: day(2)
+        ],
+        fields
+      )
+    )
+  end
+
+  @doc "`work_id` waits for `depends_on`."
+  def dependency(work_id, depends_on, fields \\ []) do
+    struct!(
+      Tejente.Knowledge.Work.Domain.Dependency,
+      Keyword.merge(
+        [
+          id: "dep_#{work_id}_#{depends_on}",
+          work_id: work_id,
+          depends_on: depends_on,
+          added_by: "ana",
+          added_at: day(2)
+        ],
+        fields
+      )
+    )
+  end
+
   @doc "A handoff."
   def handoff(id, fields \\ []) do
     struct!(

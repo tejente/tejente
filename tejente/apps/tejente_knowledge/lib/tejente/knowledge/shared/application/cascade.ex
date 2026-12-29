@@ -47,7 +47,11 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
     end
   end
 
-  defp locked_dependents(d, tx, root, locked) do
+  @doc """
+  The claims the cascade of `root` reaches, under the locks it needs: who asks before saving something of one
+  of them passes them on to `mark_suspect/5`, so that both speak of the same ones.
+  """
+  def dependents(d, tx, root, locked) do
     claims = dependent_claims(d, root, tx)
     if Enum.any?(claims, &(not MapSet.member?(locked, &1.area))), do: raise(ScopeChangedError)
     claims
@@ -57,9 +61,16 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
   def mark_dependents_suspect(ctx, tx, root, locked, origin, ref \\ nil),
     do: propagate_cause(ctx, tx, root.id, SuspicionCause.new(root.id, origin, ref), locked)
 
+  @doc "`mark_dependents_suspect/6` over the `claims` that `dependents/4` answered."
+  def mark_suspect(ctx, tx, root, claims, origin),
+    do: add_cause(ctx, tx, claims, SuspicionCause.new(root.id, origin, nil))
+
   @doc "Adds `cause` to every claim downstream of `start` (which may differ from the cause's root, e.g. on `link`)."
-  def propagate_cause(%Context{deps: d} = ctx, tx, start, cause, locked) do
-    for claim <- locked_dependents(d, tx, start, locked),
+  def propagate_cause(%Context{deps: d} = ctx, tx, start, cause, locked),
+    do: add_cause(ctx, tx, dependents(d, tx, start, locked), cause)
+
+  defp add_cause(%Context{deps: d} = ctx, tx, claims, cause) do
+    for claim <- claims,
         next = Claim.add_suspicion(claim, cause),
         next !== claim do
       :ok = d.claims.save(tx, next)
@@ -83,7 +94,7 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
 
   @doc "Removes the matching causes from every claim downstream of `root`."
   def clear_dependents(%Context{deps: d} = ctx, tx, root, locked, match) do
-    for claim <- locked_dependents(d, tx, root, locked),
+    for claim <- dependents(d, tx, root, locked),
         next = Claim.clear_suspicion(claim, match),
         next !== claim do
       :ok = d.claims.save(tx, next)
@@ -120,10 +131,14 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
   Passes the causes of `to` on to the claim `from_id`, notifies its owner and propagates them to
   what depends on it. `Link` and `Publish` (the links an ingest suggested, IN16) use it.
   """
-  def inherit(d, tx, ctx, from_id, to, locked) do
+  def inherit(d, tx, ctx, from_id, to, locked),
+    do: d |> inherit_reaching(tx, ctx, from_id, to, locked) |> elem(0)
+
+  @doc "`inherit/6`, answering also the ids of the claims that were marked: `{causes, ids}`."
+  def inherit_reaching(d, tx, ctx, from_id, to, locked) do
     case causes_of(d, to, tx) do
       [] ->
-        []
+        {[], []}
 
       causes ->
         before = Context.must_claim(d, from_id, tx)
@@ -149,12 +164,15 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
           )
         end
 
-        for cause <- causes, do: propagate_cause(ctx, tx, from_id, cause, locked)
+        below = Enum.flat_map(causes, &propagate_cause(ctx, tx, from_id, &1, locked))
 
-        Enum.filter(
-          after_.suspicion_causes,
-          fn c -> Enum.any?(causes, &SuspicionCause.same?(&1, c)) end
-        )
+        inherited =
+          Enum.filter(
+            after_.suspicion_causes,
+            fn c -> Enum.any?(causes, &SuspicionCause.same?(&1, c)) end
+          )
+
+        {inherited, if(after_ !== before, do: [from_id | below], else: below)}
     end
   end
 end

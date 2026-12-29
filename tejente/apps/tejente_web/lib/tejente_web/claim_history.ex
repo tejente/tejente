@@ -52,6 +52,8 @@ defmodule TejenteWeb.ClaimHistory do
 
   defp text("ClaimRenewed", _data), do: gettext("Renewed, no expiry")
   defp text("ClaimArchived", data), do: with_reason(gettext("Archived"), data)
+  defp text("ClaimArchiveUndone", data), do: with_reason(gettext("Archive undone"), data)
+  defp text("ClaimRejectionUndone", data), do: with_reason(gettext("Rejection undone"), data)
   defp text("ClaimsMerged", _data), do: gettext("Merged with another claim")
   defp text("ClaimExpiryWarned", _data), do: gettext("Warning: it is about to expire")
   defp text("ClaimExpired", _data), do: gettext("Expired")

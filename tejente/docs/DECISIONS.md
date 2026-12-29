@@ -2526,6 +2526,16 @@ phase it goes to, and with an exit it comes before `CaseAdvanced` or `CaseStalle
 do not change. Events stored before carry only `phase`, and the cases blocked before are not written again. The
 MCP event `knowledge.workflow` tells it, without the reason (MC37).
 
+**Note (SPRINT-143).** `workflow phase-times` (WF79–WF85) tells where the cases of a workflow lose their time from
+what is already stored: the steps of the case and the history of the work of each visit. Nothing computed is kept
+and nothing new is written. A visit is shared among waiting, in progress and blocked only when the changes of
+state of its work lead from `open` to the state it has; otherwise it is said to be unknown. Blocks and delays come
+from the work, and from the history of the case, by the name of the phase and the earlier ones, only when the work
+is gone or unreadable, so they are never counted twice. It shows no person, case or work: it measures the process.
+Percentiles are nearest rank, with 5 times for a median and 10 for a 90th percentile. The cases are filtered in the
+store over the existing index on network, area and state, with workflow, version and dates read from the columns
+and `data`: no migration. Beyond 2,000 cases it refuses, since figures over part of them would mislead.
+
 ## ADR-083: The network skill has no area, keeps its text in its versions and is governed by admins
 
 - **Date:** 2026-12-20
@@ -4611,4 +4621,304 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **Earlier releases** hide attachments of the new types but do not filter a `detached` history entry: during a
   rolling deploy or after a rollback a reader could get the type and id, never the name, of something they do not
   see. Take nothing off a case until every node has this release.
+
+
+## ADR-133: What is said about a work is a note, kept apart from it
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (2026-12-28), by the sprint SPRINT-138; extends ADR-079 and ADR-088
+- **Context:** The only way to add to a work was to rewrite its description, so two agents writing at once lost
+  text, and a `reason` sent with nothing to change was dropped without a word.
+
+### Decision
+
+- **Notes have their own table** (`knowledge.work_notes`), all in columns, never in the stored work nor in its
+  history: an earlier release loads the work, and writing one rewrites nothing.
+- **Who may change the work writes**; who sees it reads. A note changes nothing of the work, is taken while
+  another key holds it, and only renews the lease of the holder. A closed work takes none.
+- **Checked again under the lock of the area**: closing and a note are ordered by it.
+- **The place of a note in its work** (1 to 200) orders and pages them, so a cursor says nothing about other works
+  or networks.
+- **Notes are not edited.** Their author or the owner of the area removes one: the text is deleted, the rest stays.
+- **Nobody is told.** The events carry the id of the note and are routed nowhere; they only refresh the pages.
+- **A `work update` with a `reason` that changes nothing is refused**, naming `work note`, also when it names fields
+  or a state the work already has; decided under the lock, so it writes nothing.
+
+### Alternatives
+
+- Notes inside the work or its history: an earlier release could not load an unknown field (`struct!`), lists
+  would load every note, and removing a text would rewrite history.
+- A sequence of the database for the order: its value is shared by all networks and would show in the cursor.
+
+### Consequences
+
+- One migration, a new table (expand). A removed text may stay in backups until they expire.
+- A rolled-back release keeps the table and shows no notes; rolling the migration back drops them.
+
+## ADR-134: A decision is simulated by taking it and undoing it
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-140, work `work_0fd636f4-033b-4cc4-b395-275b22a1edee`)
+- **Context:** An agent has to tell its person what a decision would do before taking it. The preview of the web
+  computed it apart (`Impact`) and counted something else: every link type, depth 10, any state, and the claims
+  the reader cannot see. `decide` named in `effects` every claim it reached, also the hidden ones.
+- **Decision:**
+  - `decide` with `dryRun` runs the real decision, for claims, disputes and gaps. `Shared.Application.Simulation`
+    gives it a unit of work that raises at the end of the work, inside the transaction, so the adapter rolls it
+    back as after any exception. Checks, permissions, locks and errors are those of deciding.
+  - Each id is simulated alone. The `requestId` is neither read nor stored.
+  - Other targets (skill versions, pointers, workflow versions, access requests) are refused by the form of their
+    id: some of them act outside one transaction.
+  - What the decider does not see is neither named nor counted, simulating and deciding; a fixed notice is on
+    every item of an action that can reach other claims.
+  - The preview of the web uses the same call; `Impact`, `DependencyGraph.reach` and `ClaimStore.count_by_access`
+    are removed.
+- **Alternatives:** computing the effects without writing: a second copy of the rules that drifts, as `Impact`
+  did. Holding the transaction open until the person answers: locks held on a person.
+- **Consequences:** A simulation holds the locks of the areas it reaches while it runs, so the preview, a read
+  before, now takes them and is slower on a claim with very many dependents. A simulated approval costs one
+  embedding. Whatever a decision writes must go through its unit of work, or a simulation would leave it.
+  Something may change between simulating and deciding. The answer of a `requestId` stored before this change
+  is returned as it was, hidden ids included: over MCP it goes only to the actor who got it then.
+
+## ADR-135: An archive or a rejection can be undone for seven days
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-141)
+- **Context:** An archive or a rejection taken by mistake had no way back: proposing the text again made another
+  claim, with another id, without its links nor its history, and left the dependents suspect.
+- **Decision:**
+  - `decide` with `undo` takes back the last decision of a claim, checked again under the locks, when it is an
+    archive or a rejection at most 7 days old (from its event; not configurable). It takes the permission of that
+    same decision now.
+  - The state is not restored blindly: it is worked out from the causes. The events of the network are walked
+    again, with the links as they were at each one (also before a merge moved them) and what each claim held,
+    which is what a link made meanwhile passes on; a cause counts while it has not been lifted at its root
+    (renewed, dispute closed, archive taken back). Its dependents lose only the cause of that archive.
+  - It is recorded with new events; nothing is removed from the history. The previous state is carried by the
+    decision since this ADR, so what was decided before cannot be undone.
+  - A rejected proposal returns with the gaps that are still free; the example the rejection left in the guide of
+    the area is removed by the id it now carries.
+  - Who was told of the decision and still sees the claim gets a rectification. Followers get no generic notice,
+    and a rejection undone is not in the change feed: rejected proposals never were.
+  - An undo is not undone: the decision is taken again.
+- **Alternatives:** a soft state before the archive takes effect: every reader would have to know it. Compensating
+  by hand (propose again, relink): loses id and history. Restoring the stored copy of before: would overwrite what
+  changed meanwhile.
+- **Consequences:** Undoing an archive costs one embedding and reading the link and cause events of the
+  network, both before the locks. The walk relies on every link being written with `LinkCreated`, and does not
+  pass down what an earlier undo gave a claim on its return (`returned` in `ClaimMarkedSuspect`). It reads nothing
+  from the events a deletion emptied (EN21): what reached the claim only through a deleted claim is not seen, nor
+  what happened to the survivor of a merge when the claim merged into it was deleted later. A change of
+  the claim's own source while it is archived is not seen by the undo: an import only checks claims that stand,
+  and nothing records it. A change taken back from a rejection may no longer fit its claim: the answer says so
+  and whoever decides judges. Merges, approvals,
+  renewals, disputes, closed gaps, skills, pointers, workflows and access requests are not undone. An earlier
+  release skips the new events and ignores the new field.
+- **Risk, during a rolling deploy:** a node of an earlier release that applies the tray change of
+  `ClaimRejectionUndone` or `ClaimArchiveUndone` recomputes nothing and drops it, so the stored trays may lack
+  the returned proposal (when no gap came back with it) or its expiry line. Nothing rebuilds them for that: they
+  recover at the next change their source follows, when the key's access changes, or with «Rebuild» in the
+  event delivery page of the administration.
+
+## ADR-136: Packages are opened in memory to compare them, and a retired version shows its content to who had it
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-142, work `work_c7452bef-e660-49a9-aef5-cb2fd9efe63a`)
+- **Context:** An agent has to tell its person what really changes before updating a skill, and nothing in the
+  project opened a package: `publish` takes any file. The bytes are not trusted. `:zip.unzip` expands whatever
+  comes (194 KB to 200 MB, also declaring 10 bytes), rewrites paths, accepts repeated names and raises on
+  garbage; `:zip.list_dir` gives no real size. `List.myers_difference` has no bound (9.9 s for 6,000 different
+  lines a side). And a retired version is no longer delivered by `install`, while its sha256 is shown to everybody
+  who sees the skill.
+- **Decision:**
+  - **A reader of its own** (`Skills.Application.PackageReader`), zip and text only: the central directory is
+    parsed and each entry expanded with `:zlib.safeInflate`, counting every chunk against 50 MB and 2,000
+    files per package, constants. No size or count of a header is believed.
+  - **A zip is read only with one possible reading:** every byte belongs to one known part (a local header,
+    its data, the exact descriptor of that data, the central directory, the zip64 record of 56 bytes and its
+    locator, the end record, its comment, the zeros `tar` pads with), and every part says what the others say.
+    Only the last end record counts. Unreadable: entries that share bytes or leave any between them; a local
+    header, a zip64 extra or a Unicode path extra that says another thing than the directory; a size, a CRC, a
+    number of entries or a disk number that is not the real one; a signature of an end record in a comment or a
+    name; bytes after the end of a stream; a directory with data; stored data a reader could cut as the zip
+    arrives (a descriptor inside it whose CRC or size fits what came before); and names that `unzip` rewrites
+    (control characters, a trailing `;number`); an extra that `tar` makes a symlink from (0x6C78). What is listed is then what an unzip would write, whether it
+    goes by the directory or reads the zip as it arrives. Ordinary zips of `zip`, Python, `git archive` and
+    Finder are pinned by a test.
+  - **No two entries land on one file:** names equal after NFC and case folding, or once `..` is dropped or
+    resolved, and a file that is also a folder of another, are refused as a repeated path, or the order of
+    the entries would decide what is written without the diff showing it.
+  - **Limits known:** the `Icon\r` file macOS makes for a folder with its own icon makes the zip unreadable by
+    the rule of control characters; a change of only the execute permission is not reported; names that are
+    not UTF-8 show as `\xNN`.
+  - The `__MACOSX` forks of Finder follow the root folder and do not decide it. Lengths are counted in code
+    points: a grapheme has no bound.
+  - **Nothing is written, run or kept expanded.** The vault is read before the transaction that records
+    (ADR-009).
+  - **The line difference is our own** (Myers), with a bound on the differences and a budget of work for the
+    call, so time does not depend on what the package holds.
+  - **The content of a retired version** (lines, sizes, sha256 of files) is given to who received it with
+    `install` or `setup`, who published it and who governs the skill. A `report` is no proof, as anyone who sees
+    the skill can send it. Others get names and kinds of change.
+  - A pending version is compared as it is downloaded by `get`, with the same record; a rejected one is not.
+- **Alternatives:** `:zip` in a process with a memory limit: it still does not tell overlapping or hidden
+  entries. Trusting declared sizes: they lie. Refusing only the hiding tricks known: each
+  reader of zips differs, and the next one would pass. Opening packages at `publish`: what is already stored would still
+  have to be read with care. Showing retired versions to everybody who sees the skill: it would give back what
+  was taken away.
+- **Consequences:** A call may hold two expanded packages, up to 100 MB. Formats other than zip and text, and
+  zips with data before them or with unlisted bytes, only say that they changed. A retired version delivered with
+  no record (a suspended network keeps none) shows only names. A script with no known extension and no `#!` is
+  not marked, and a renamed file appears as removed and added.
+
+## ADR-137: A work waits for others, and says only that it waits on what is hidden
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (2026-12-28), by the sprint SPRINT-144; extends ADR-079 and ADR-081; one exception to ADR-071
+- **Context:** Order between works lived in descriptions: agents started what could not be done yet, and nobody
+  was told when it could.
+
+### Decision
+
+- **Dependencies have their own table** (`knowledge.work_dependencies`), never in the stored work nor in its
+  history: an earlier release loads the work and shows no id it should not. Rows are never deleted; they are the
+  history that `get` shows and the record of what was told.
+- **Waiting is computed on reading**, never a state. An agent is refused unless the person asks (`startAnyway`);
+  the person on the web is asked to confirm (SPRINT-145, WK43): the screen sends what the person was shown, and
+  the core compares it under the lock of the area, so a screen left open or a dependency added meanwhile asks
+  again. A caller that sends nothing to compare, other than a key, starts it as before.
+- **One lock of the network for dependencies**, taken with that of the area only by a call that adds one; circles
+  are checked under it.
+- **Notices are decided after the change is saved**, never inside its transaction: of two closings at once, the
+  later sees both. The request id of a notice comes from the dependencies it is about, the send is checked again
+  under the lock of the area, and the process `work_dependencies` does what was cut short.
+- **The exception to ADR-071:** a reader of a work that waits for something they cannot see gets `waiting: true`
+  and `waitingOnHidden: true`, and its people get a notice that it is free or, if that will never be done, that
+  «something you cannot see» will not. Nothing else: no title, area, id, number, date or history. One notice of
+  being stuck, however many hidden works end: who was told is written with the notice, under the lock. So that
+  the limit of 20 tells no number, it counts only what who declares them sees. The reason of a change of
+  dependencies is free text: it is read only by who sees every work of that change.
+- **A dependency whose work is gone holds nothing back.**
+
+### Alternatives
+
+- Saying nothing of hidden dependencies: the work would be refused with no reason anybody could act on.
+- A `waiting` state: every closing would have to change other works, in other areas.
+- Dependencies inside the work: an earlier release could not load an unknown field.
+
+### Consequences
+
+- One migration, a new table (expand). Rolling it back drops it.
+- While an earlier release runs beside this one it starts waiting works, sends no notice of a closing it makes
+  (the process of a new node does) and drops the two new events for its trays; a network it deletes keeps its
+  rows until the purge at boot of a new node.
+- A case only goes back by the blocked exit of a phase (WF3), which closes its work as `obsolete`: who waited
+  for that visit is stuck. A branch and `next` only go forward, to another work.
+- When the holder of a role who took off the last dependency is left out of the notice, each other holder gets
+  a handoff of their own, which stays for them after one takes the work.
+- The process `work_dependencies` reads at each tick the dependencies not yet resolved nor told: a mark written
+  by the closing would avoid it, but an earlier release would not write it.
+- A dependency that who manages the work cannot see cannot be taken off by them; `startAnyway` still starts it.
+
+## ADR-138: `catch_up` compares two states, and goes back five minutes
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-146)
+- **Context:** An agent that comes back has to know what changed in the criteria. `history` tells one claim or
+  one area event by event, `pending` only what waits for the caller, and the MCP events need a connection that
+  stays. Event positions (`seq`) move with what the caller cannot see, and a change is dated before its
+  transaction ends.
+- **Decision:**
+  - Each claim saved since `since` is compared with its last snapshot at that date. One read of `claim_states`
+    (new index on `(network_id, recorded_at, id)`), one of events and one of disputes; texts are loaded only
+    for what is shown.
+  - `nextSince` is the time of the answer less **300 s**. A write transaction holds its connection 15 s at most
+    (the default of the pool, not raised for claim writes); the rest covers clocks of nodes a little apart. It
+    is a constant: it depends neither on `seq` nor on whether something hidden is being saved.
+  - A claim with no snapshot at `since` is new only if its first one says it was proposed, or is version 1
+    valid from at most those 300 s before; otherwise it is older than its snapshots or was imported, and its
+    state before is taken from its events.
+  - **Compared with more than the state at `since`.** Since `nextSince` goes 300 s back, an answer may have
+    told a state saved after it: comparing only with the one at `since`, a change taken back after being
+    told would never be told (an archive undone, 10 % to 15 % and back, a claim published just before the
+    first call and archived later). So each claim is compared with the state at `since` and with each one
+    saved in the 300 s after it, one per instant, in the same read. Which of them was told is not kept: every
+    kind it differs in from any is told, the text before and the area it came from taken from the latest
+    that differs in that. Telling only what differs from the latest one would lose an expiry followed by a
+    move that nobody asked between. Within those 300 s what was put in doubt and cleared, or created and
+    archived, is therefore told; away from them it is not.
+  - **Compared with what the calling key left.** A key knows the state after each of its own writes, and a
+    person may take one back long after `nextSince` covers it: compared only as above, `catch_up` answers "no
+    changes" and the agent goes on believing its archive stands. So each claim is also compared with the state
+    after each event of the key since `since`: one read more (`states_at`), one state of each different area,
+    visibility, state and text, those the reader may see. A claim whose changes are all the key's is left
+    out as before.
+  - A claim born since `since` is told and counted as `new` before `changed`, `moved` and `valid_again`, not
+    before the kinds that say it cannot be taken as good.
+  - Stored events may be old or purged: every field read from them is optional.
+  - One saved out of the reader's sight within those 300 s may have been so when they asked, and then
+    nothing of it was told while `nextSince` went past what had changed before: it is also compared with
+    nothing, and told as `new` when it is back.
+  - One out of sight at `since` and archived now is told as archived: the reader may hold it from before it
+    left, and nothing says whether it did.
+  - A claim is left out only when the calling key has events that explain every one of its changes and no
+    other author has any. A change with no event is told. What the key's archive of a base, or its dispute,
+    puts in doubt in claims of others is a change of the key too: the events of the cascade carry its
+    `via_id`. So that key is not told by `catch_up` that they became `in_doubt` (`decide` names them in its
+    `effects`); another key is.
+  - A reason comes from the last event that could have made the change; a cause whose root is hidden is not
+    told, as in `history`.
+  - What the reader does not see today is not told, and a state before that they could not see counts as none:
+    the claim is new, with no text before nor reason.
+  - The pages of an area are computed up to the latest save shown in the first one, kept in the cursor with the
+    period. What is saved later comes with the next summary.
+  - Dates are ISO 8601 with offset. Only the summary gives `nextSince`.
+- **Consequences:**
+  - A change may be told twice within the five minutes.
+  - A key that changes a claim and puts it back itself may be told `changed` if somebody else also touched it
+    (a renewal, for instance).
+  - Dates depend on the clocks of the nodes: what a key left is found by dating its events against the saves.
+  - An `other` the archive cascade reaches ends `suspect` (or `expired` if it was before the dispute), never
+    active; the state the key left is read as `disputed`, so a later dispute of it is not told, and other
+    changes are.
+  - What the agent learns elsewhere (a detail asked later than the summary, `get_claim`, `search`) is not
+    tracked: a state seen only there and taken back before the next summary's `nextSince` window is not told.
+  - A transaction longer than 300 s (none today) or a node whose clock is that far behind could lose a change.
+  - The work grows with the claims saved since the date, at most 90 days; the queries do not.
+  - One migration, an index built concurrently (expand). Rolling it back drops it.
+  - Core 5 of the network skill, not important: agents get it as any new version of the skill.
+
+## ADR-139: `who_knows` says who wrote, and what was asked about a gap stays in its events
+
+- **Date:** 2026-12-28
+- **Status:** Accepted (SPRINT-147)
+- **Context:** An agent with no answer could leave a gap, but not say whom its person could ask, and the owner of
+  a gap saw the question without why it was asked nor who might know.
+- **Decision:**
+  - **Who wrote, not who knows most.** No profile, score or ranking: the responsibles of the entities named,
+    then who proposed the claims close to the question or a version of them, the latest first, then the owner
+    role. An import is nobody's writing, a move makes no author and approving is not knowing.
+  - **Only what both read.** A claim counts for a person when the caller reads it and the person reads it today,
+    so who is left out tells the caller nothing about what they cannot read. An area id is not looked up: an
+    unknown one answers as a hidden one.
+  - **It sends and writes nothing.** It prepares the arguments of `handoff` and `report_gap`, only those the key
+    could send, and registers no predicted gap: asking whom to ask is not asking the network.
+  - **`context` and `mayKnow` are read from the events** of the gap, not stored in it: no migration, the gap an
+    earlier release loads does not change, and what was written before is read too. Only who decides the gap
+    reads them, without who asked. A context with data its area does not keep is hidden on reading, not refused
+    on writing, so `report_gap` never fails for it.
+  - **`mayKnow` takes members only.** Whether one reads the area is not checked: the refusal would tell it.
+- **Consequences:**
+  - A person named who leaves before the gap is reported makes `report_gap` refuse, saying to leave the id out.
+  - Only the 50 closest claims are counted, and the answer says when there were more.
+  - They are looked for among 200 rows of the index. Hidden claims in a readable area take some of them, as they
+    already do in `search`: with about 200 closer than the visible ones, a person may not come out.
+  - With no area for a gap, none is ready while an area the caller sees is retiring: what `report_gap` would
+    infer is not told.
+  - A member whose name is the actor id of another leaves that other without a prepared handoff, since `handoff`
+    reads `to` as either.
+  - The hourly limit of handoffs is not foreseen: a prepared one may be refused for it.
+  - A question for a gap is recognised by its form (one question mark, three words): a topic written as a
+    question passes.
 

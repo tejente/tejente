@@ -7,6 +7,11 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
   alias Tejente.Knowledge.Shared.Application.{Cascade, Context, Routing}
   alias Tejente.Knowledge.Shared.Domain.TtlPolicy
 
+  @doc """
+  Publishes `candidate` and answers `{published, report}`: `report.suspect` holds the ids of the claims
+  it made suspect (but itself) and `report.gaps` the gaps it answered, each with its area and how many
+  people who asked are told. Neither is filtered by what anyone sees: the caller does.
+  """
   def publish_candidate(%Context{deps: d} = ctx, tx, candidate, area, locked, opts) do
     now = Context.now(d)
 
@@ -14,20 +19,21 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
       opts[:valid_until] || candidate.valid_until ||
         TtlPolicy.default_valid_until(area.policy, now, candidate.tags || [])
 
-    published =
+    {published, suspect} =
       case candidate.kind do
         :change ->
           publish_change(ctx, tx, candidate, area, locked, now, valid_until, opts[:vector])
 
         :move ->
-          publish_move(ctx, tx, candidate, area, opts[:reason])
+          {publish_move(ctx, tx, candidate, area, opts[:reason]), []}
 
         _ ->
           publish_claim(ctx, tx, candidate, area, locked, now, valid_until, opts[:vector])
       end
 
-    resolve_linked_gaps(ctx, tx, candidate.id, published.id)
-    published
+    gaps = resolve_linked_gaps(ctx, tx, candidate.id, published.id)
+    suspect = suspect |> Enum.uniq() |> List.delete(published.id)
+    {published, %{suspect: suspect, gaps: gaps}}
   end
 
   defp publish_change(
@@ -57,8 +63,17 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
       candidate: candidate.id
     })
 
-    Cascade.mark_dependents_suspect(ctx, tx, published, locked, :change, "v#{published.version}")
-    published
+    suspect =
+      Cascade.mark_dependents_suspect(
+        ctx,
+        tx,
+        published,
+        locked,
+        :change,
+        "v#{published.version}"
+      )
+
+    {published, suspect}
   end
 
   # The claim changes house (request 11): same id, text, source, links, subscriptions and state; the
@@ -120,12 +135,14 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
 
     Routing.route_to_query_subscribers(ctx, tx, ev, published, vector)
 
-    for link <- published.pending_links || [],
-        edge = pending_edge(published, link),
-        publishable_link?(ctx, tx, published, edge),
-        do: add_link(ctx, tx, area, locked, edge)
+    pending =
+      for link <- published.pending_links || [],
+          edge = pending_edge(published, link),
+          publishable_link?(ctx, tx, published, edge),
+          id <- add_link(ctx, tx, area, locked, edge),
+          do: id
 
-    import_links(ctx, tx, area, locked, published)
+    imported = import_links(ctx, tx, area, locked, published)
 
     if published.kind == :translation,
       do:
@@ -135,7 +152,7 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
           type: :translates
         })
 
-    published
+    {published, pending ++ imported}
   end
 
   # A pending link is a bare claim id (always `depends_on`, as `link_to` and the map store it) or a
@@ -192,23 +209,26 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
           edge = %{from: from.id, to: to.id, type: link.type},
           publishable_link?(ctx, tx, from, edge),
           not d.graph.exists?(tx, edge),
-          do: add_link(ctx, tx, area, locked, edge)
+          id <- add_link(ctx, tx, area, locked, edge),
+          do: id
+    else
+      _ -> []
     end
-
-    :ok
   end
 
-  defp import_links(_ctx, _tx, _area, _locked, _published), do: :ok
+  defp import_links(_ctx, _tx, _area, _locked, _published), do: []
 
   # A link to a claim that is not clean passes its doubt on to the new one, as `Link` does (IN16).
   defp add_link(%Context{deps: d} = ctx, tx, area, locked, edge) do
     :ok = d.graph.add(tx, edge)
     Context.emit(ctx, tx, "LinkCreated", "claim:#{edge.from}", area.id, edge)
 
-    if edge.type in [:depends_on, :uses],
-      do: Cascade.inherit(d, tx, ctx, edge.from, Context.must_claim(d, edge.to, tx), locked)
-
-    :ok
+    if edge.type in [:depends_on, :uses] do
+      to = Context.must_claim(d, edge.to, tx)
+      d |> Cascade.inherit_reaching(tx, ctx, edge.from, to, locked) |> elem(1)
+    else
+      []
+    end
   end
 
   defp resolve_linked_gaps(%Context{deps: d} = ctx, tx, candidate, answer) do
@@ -225,8 +245,8 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
               ev,
               "Your question \"#{gap.question}\" now has an answer: #{answer}"
             )
-    end
 
-    :ok
+      %{id: gap.id, area: gap.area, told: gap.requesters |> Enum.uniq() |> length()}
+    end
   end
 end

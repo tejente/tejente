@@ -4,25 +4,42 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
   `cmd`: `request_id`, `id` and any of `title`, `description`, `acceptance`, `priority`, `due_at` (or
   `clear_due: true`), `lease_minutes`, `assign` and `unassign` (members), `agent` (`%{id, name}`, with exactly one
-  in `assign`: a new one gets it, one already there changes to it), `add_links` and `remove_links`, `state` (`open`,
+  in `assign`: a new one gets it, one already there changes to it), `add_links` and `remove_links`,
+  `add_depends_on` and `remove_depends_on` (ids of works it waits for, while it is not closed; `Declare`), `state` (`open`,
   `in_progress` or `blocked`; closing is `close`) and `reason`.
 
   The author, an assignee and the owner of the area change a work and its state; only the author and the
   owner assign or unassign. Blocking needs a reason. Returns `{:ok, %{work_id, changed, added, removed}}`:
   `added` is who was assigned now, `reassigned` (when any) whose agent changed, and `handoffs` whether each got
-  their handoff (`Notify`).
+  their handoff (`Notify`). A `reason` with a call that changes nothing (no move, no field, assignee or link that
+  differs, no new holder) is refused and writes nothing (WK28): it would be lost, and belongs in `work note`.
 
   The calling key comes in `opts` (`key`, `key_id`, `available`): an agent key that asks for `state` while another
   holds the work is refused, also when the same call releases that claim; asking for `in_progress` takes it; any
   update of the holder renews the lease while it lasts (WK19, WK20). `offered` (the agents the assignees offer)
   lets a revoked agent stop restricting who is not assigned.
 
+  A key that asks for `in_progress` on a work that would still wait for another is refused (`work_waiting`),
+  unless it says `start_anyway`, which the history keeps (WK33). The person on the web is not refused, unless
+  the screen asks to be (WK43): with `confirm_waiting` in `opts` (what the person was shown, or nil) a start
+  of a work that waits is refused (`work_waiting`, with `waits_for` in its details) while that is not what it
+  waits for now, asked under the lock of its area.
+
   A holder of the role of a role work (ADR-081) who asks for `in_progress` takes it and becomes its assignee
   (WF15), while nobody has it or the lease of whoever took it lapsed.
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias Tejente.Knowledge.Work.Application.{Create, Notify, Support}
+
+  alias Tejente.Knowledge.Work.Application.{
+    Create,
+    Declare,
+    Notify,
+    Support,
+    Unblock,
+    Waiting
+  }
+
   alias Tejente.Knowledge.Work.Domain.Work
 
   @states [:open, :in_progress, :blocked]
@@ -45,8 +62,16 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     to_tell = result.added ++ Map.get(result, :reassigned, [])
     handoffs = Notify.run(d, actor_id, work, to_tell, cmd.request_id, opts)
 
-    routed(d, actor_id, Map.put(result, :handoffs, handoffs), cmd.request_id, opts)
+    answer = routed(d, actor_id, Map.put(result, :handoffs, handoffs), cmd.request_id, opts)
+    :ok = unblock(d, result)
+    answer
   end
+
+  # the route of a blocked phase closes its work; new dependencies may have ended meanwhile
+  defp unblock(d, %{case: _, work_id: id}), do: Unblock.closed(d, [id])
+
+  defp unblock(d, %{changed: changed, work_id: id}),
+    do: if(:depends_on in changed, do: Unblock.works(d, [id]), else: :ok)
 
   # The handoffs of the route of a blocked phase (ADR-082), after it is saved.
   defp routed(d, actor_id, %{case: advance} = result, request_id, opts) do
@@ -84,15 +109,17 @@ defmodule Tejente.Knowledge.Work.Application.Update do
     caller = Support.key(opts)
     available = Support.available(opts)
     add = Support.links!(d, actor, cmd[:add_links])
+    {wait_for, drop, why, locks} = dependencies(d, area, cmd)
     ctx = Context.new(d, actor)
 
-    d.uow.in_area(d.scope, area.id, fn tx ->
+    apply_change = fn tx ->
       work = Support.visible!(d, actor, seen.id, tx)
       now = Context.now(d)
       reason = Support.reason!(cmd[:reason], false)
 
       :ok = may_change!(d, actor, work, cmd, caller, available)
       before = work
+      depends = depend(d, actor, tx, before, {wait_for, drop, %{at: now, reason: why}})
       {work, changed} = Work.edit(work, changes, actor.id, now)
       {work, removed} = Work.unassign(work, List.wrap(cmd[:unassign]), actor.id, now)
       {work, added} = Work.assign(work, assign, actor.id, now, agent)
@@ -107,6 +134,13 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       take? = to_string(cmd[:state]) == "in_progress"
       ask = %{take?: take?, moved?: moved?, keys: available, offered: Support.offered(opts)}
       work = hold(work, actor.id, caller, now, ask)
+      work = waits!(d, actor, tx, work, {before.state, moved?}, {cmd, caller, opts})
+
+      :ok =
+        reason_kept!(reason, %{
+          flags: [moved?, relinked?, taken?, depends != [], new_claim?(held, work.claim, now)],
+          lists: [changed, added, removed, reassigned]
+        })
 
       blocking? = moved? and work.state == :blocked
       :ok = check_block!(d, work, blocking?, opts)
@@ -114,16 +148,20 @@ defmodule Tejente.Knowledge.Work.Application.Update do
       :ok = d.work.save(tx, work)
       :ok = tell_claim(d, tx, seen.claim, work.claim)
       events(ctx, tx, work, %{added: added, removed: removed, moved?: moved?, reason: reason})
+      :ok = depends_event(ctx, tx, work, depends)
 
       result = %{
         work_id: work.id,
         changed:
           changed ++
-            if(relinked?, do: [:links], else: []) ++
-            if(moved?, do: [:state], else: []) ++
-            if(taken?, do: [:assignees], else: []) ++
-            if(reassigned != [], do: [:agent], else: []) ++
-            if(not moved? and new_claim?(held, work.claim, now), do: [:claim], else: []),
+            named(
+              links: relinked?,
+              depends_on: depends != [],
+              state: moved?,
+              assignees: taken?,
+              agent: reassigned != [],
+              claim: not moved? and new_claim?(held, work.claim, now)
+            ),
         added: added,
         removed: removed
       }
@@ -134,7 +172,113 @@ defmodule Tejente.Knowledge.Work.Application.Update do
 
       :ok = d.idempotency.save(tx, key, result)
       result
-    end)
+    end
+
+    # asked again under the lock: a repeat that waited for the first one answers as it did
+    d.uow.in_areas(d.scope, locks, &once(d, &1, key, apply_change))
+  end
+
+  defp named(changes), do: for({what, true} <- changes, do: what)
+
+  # what to wait for and what to stop waiting for, and the locks that takes (WK31)
+  defp dependencies(d, area, cmd) do
+    add = Declare.ids!(cmd[:add_depends_on])
+    remove = cmd[:remove_depends_on] |> List.wrap() |> Enum.filter(&is_binary/1)
+    why = if add ++ remove != [], do: why!(d, area, cmd[:reason])
+    {add, remove, why, if(add == [], do: [area.id], else: [area.id, Declare.lock()])}
+  end
+
+  # the reason of a change of dependencies is kept with it, in a column of text
+  defp why!(d, area, value) do
+    reason = Support.reason!(value, false)
+
+    if reason && String.contains?(reason, <<0>>),
+      do: Context.fail!(:invalid_input, "reason has characters that cannot be stored")
+
+    :ok = Support.forbidden!(d, area, [reason])
+    reason
+  end
+
+  defp depend(_d, _actor, _tx, _work, {[], [], _said}), do: []
+
+  defp depend(d, actor, tx, work, {add, remove, said}) do
+    if not Work.open?(work),
+      do:
+        Context.fail!(
+          :invalid_transition,
+          "Work #{work.id} is #{work.state}: what a closed work waited for does not change"
+        )
+
+    Declare.run(d, actor, tx, work, add, remove, said)
+  end
+
+  # Starting a work that waits, asked of what this call leaves (WK33, WK43).
+  defp waits!(d, actor, tx, %Work{state: :in_progress} = work, {:open, true}, call) do
+    case Waiting.pending(d, work.id, tx) do
+      [] -> work
+      pending -> started_waiting!(d, actor, work, pending, call)
+    end
+  end
+
+  defp waits!(_d, _actor, _tx, work, _moved, _call), do: work
+
+  defp started_waiting!(d, actor, work, pending, {cmd, caller, opts}) do
+    cond do
+      cmd[:start_anyway] == true -> :ok
+      Work.web?(caller) -> confirmed!(d, actor, work, pending, opts)
+      true -> Context.fail!(:work_waiting, waiting_message(d, actor, work, pending))
+    end
+
+    Work.started_anyway(work)
+  end
+
+  # the screen that asks to confirm: only what the person was shown starts it
+  defp confirmed!(d, actor, work, pending, %{confirm_waiting: seen}) do
+    now = Waiting.shown(d, actor, pending)
+
+    if not Waiting.same?(seen, now),
+      do:
+        Context.fail!(:work_waiting, waiting_message(d, actor, work, pending), %{waits_for: now})
+  end
+
+  defp confirmed!(_d, _actor, _work, _pending, _opts), do: :ok
+
+  defp waiting_message(d, actor, work, pending) do
+    {seen, unseen} =
+      Enum.split_with(pending, fn {_dep, on} -> Waiting.seen?(d, actor, on) end)
+
+    named = Enum.map(seen, fn {_dep, on} -> Declare.named(on) end)
+    named = if unseen == [], do: named, else: named ++ ["a work you cannot see"]
+
+    "Work #{work.id} waits for #{Enum.join(named, ", ")}: it starts when that is done. " <>
+      "Send startAnyway: true only if the person asks to start it anyway."
+  end
+
+  # the ids stay in the event for who may read them: no feed gives them
+  defp depends_event(_ctx, _tx, _work, []), do: :ok
+
+  defp depends_event(ctx, tx, work, ids) do
+    Context.emit(ctx, tx, "WorkDependenciesChanged", "work:#{work.id}", work.area, %{
+      dependencies: ids
+    })
+
+    :ok
+  end
+
+  defp once(d, tx, key, apply_change), do: d.idempotency.get(tx, key) || apply_change.(tx)
+
+  # when nothing of what was asked differs, the reason would be lost
+  defp reason_kept!(nil, _altered), do: :ok
+
+  defp reason_kept!(_reason, %{flags: flags, lists: lists}) do
+    if Enum.any?(flags) or Enum.any?(lists, &(&1 != [])),
+      do: :ok,
+      else:
+        Context.fail!(
+          :invalid_input,
+          "Nothing changes, so the reason would be lost: leave it as a note (work note)",
+          %{reason_without_change: true}
+        )
   end
 
   # Blocking a phase work takes the route of its phase (ADR-082).
@@ -182,7 +326,7 @@ defmodule Tejente.Knowledge.Work.Application.Update do
   defp taker(%Work{assignees: assignees}), do: Enum.map_join(assignees, ", ", & &1.id)
 
   defp only_taking!(cmd) do
-    if Map.keys(Map.drop(cmd, [:request_id, :id, :state, :reason])) != [],
+    if Map.keys(Map.drop(cmd, [:request_id, :id, :state, :reason, :start_anyway])) != [],
       do: Context.fail!(:forbidden, "Take the work first: send only id and state"),
       else: :ok
   end

@@ -124,6 +124,29 @@ defmodule Tejente.Knowledge.ExploreScreensTest do
     assert [%{title: "Renew the yearly check"}] = related.works
   end
 
+  test "CU37 the related documents of a question are not matched by their description" do
+    w = setup()
+    claim!(w, "Scaffolds are inspected weekly.")
+
+    {:ok, _} =
+      Deposit.run(
+        w.d,
+        "marta",
+        %{
+          request_id: req(),
+          area: @area,
+          title: "Yard form",
+          description: "Scaffolds inspected weekly",
+          text: "# Form"
+        },
+        %{key: "muse"}
+      )
+
+    question = %{question: "Are scaffolds inspected weekly?"}
+    {:ok, %{related: related}} = Search.run(w.d, "marta", question, %{related: true})
+    assert related.documents == []
+  end
+
   test "VF2 documents can be found by the words of their title or tags" do
     w = setup()
 

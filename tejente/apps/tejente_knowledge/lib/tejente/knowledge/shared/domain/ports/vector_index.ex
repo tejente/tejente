@@ -47,6 +47,11 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.VectorIndex do
   """
   @callback nearest(Scope.t(), vector :: [float()], k :: pos_integer(), filter()) :: [hit()]
 
+  @doc "`nearest/4` of each of `vectors`, in their order and in one read. The filter takes no `ids`."
+  @callback nearest_each(Scope.t(), vectors :: [[float()]], k :: pos_integer(), filter()) :: [
+              [hit()]
+            ]
+
   @doc "Embedding models present in the index of the whole instance (startup check); the scope only selects the adapter instance."
   @callback models(Scope.t()) :: [String.t()]
 

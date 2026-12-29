@@ -79,9 +79,10 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   # DS2, DS4: only when nothing the actor can read answers, and only for a claim that would have been an
   # answer for them: the same retrieval, the same states and scope, the same cut at `limit`, `active` and
   # at `answer_threshold` by meaning.
-  defp doors(_d, _actor, _cmd, %{outcome: :answered}), do: []
+  @doc "The doors of a question, given what `assess/3` decided of it (DS2, DS4): none when it is answered."
+  def doors(_d, _actor, _cmd, %{outcome: :answered}), do: []
 
-  defp doors(d, actor, cmd, r) do
+  def doors(d, actor, cmd, r) do
     case Doors.areas(d, actor, cmd[:areas]) do
       [] ->
         []
@@ -151,10 +152,12 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       for e <- Evidence.answering(d, actor, r.vector, cmd[:areas], @related),
           do: %{id: e.document.id, title: e.document.title, area: e.document.area}
 
+    # by title, file name and tags only: a long description would push the title matches out
+    by_words = %{keywords: words, match: :any, without_description: true, limit: @related}
+
     named =
       with [_ | _] <- words,
-           {:ok, %{documents: docs}} <-
-             ListDocuments.run(d, actor.id, %{keywords: words, match: :any, limit: @related}) do
+           {:ok, %{documents: docs}} <- ListDocuments.run(d, actor.id, by_words) do
         Enum.map(docs, &%{id: &1.document_id, title: &1.title, area: &1.area})
       else
         _ -> []
@@ -306,15 +309,19 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   def guidance_for(:none) do
     "The network does not know this. Tell the user it is not answered; do not present these " <>
       "results as the answer. If the question matters, record it with report_gap so its owner " <>
-      "can cover it."
+      "can cover it." <> who_knows()
   end
 
   def guidance_for(:weak) do
     "The network found something close but it is not an answer. Say it is not confirmed " <>
-      "before using anything from here, and record the question with report_gap if it matters."
+      "before using anything from here, and record the question with report_gap if it matters." <>
+      who_knows()
   end
 
   def guidance_for(_outcome), do: nil
+
+  defp who_knows,
+    do: " who_knows says whom your user may ask, and prepares the gap with who may know."
 
   defp put_guidance(response, outcome, evidence, doors) do
     case guidance_for(outcome, doors) do
@@ -326,7 +333,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   # With doors the network does know something the actor cannot read: never say it does not know.
   defp guidance_for(outcome, []), do: guidance_for(outcome)
   defp guidance_for(:weak, [_ | _]), do: guidance_for(:weak) <> " " <> Door.guidance()
-  defp guidance_for(_outcome, [_ | _]), do: Door.guidance()
+  defp guidance_for(_outcome, [_ | _]), do: Door.guidance() <> who_knows()
 
   defp evidence_guidance([]), do: ""
 
@@ -342,6 +349,17 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   `answered`, `top_score` and `results`.
   """
   def retrieve(%Deps{} = d, actor, cmd) do
+    r = assess(d, actor, cmd)
+    results = Enum.map(r.ranked, fn {c, score} -> hit(d, actor, c, score, r.fused) end)
+    r |> Map.drop([:ranked, :fused]) |> Map.put(:results, results)
+  end
+
+  @doc """
+  What `retrieve/3` decides, before its results are dressed up: the ranked claims as `ranked`
+  (`{claim, score}`) with `fused`, and `outcome` and `answered_by`. It asks the stores nothing per claim
+  (`who_knows`).
+  """
+  def assess(%Deps{} = d, actor, cmd) do
     {question, limit} = validate(cmd)
 
     # 1. Two retrievals, 2. reciprocal rank fusion.
@@ -365,16 +383,15 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     # 3. Filter, 4. weight by state, sort and cut, 5. annotate.
     states = states(cmd)
 
-    results =
+    ranked =
       order
       |> Enum.reverse()
       |> Enum.map(&Map.fetch!(seen, &1))
       |> cut(fused, states, cmd, limit, fn _ -> true end)
-      |> Enum.map(fn {c, score} -> hit(d, actor, c, score, fused) end)
 
     # 6. Usage: answered when an active result is close enough in meaning.
     active =
-      for r <- results, r.state == :active, do: {r.id, Map.get(meaning_score, r.id, 0)}
+      for {c, _} <- ranked, c.state == :active, do: {c.id, Map.get(meaning_score, c.id, 0)}
 
     top_score = if active != [], do: active |> Enum.map(&elem(&1, 1)) |> Enum.max()
     answered_by = for {id, score} <- active, score >= d.config.answer_threshold, do: id
@@ -402,7 +419,8 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       top_score: top_score,
       best_candidate: best_candidate,
       candidates: by_meaning |> Enum.take(3) |> Enum.map(&%{id: &1.id, score: &1.score}),
-      results: results
+      ranked: ranked,
+      fused: fused
     }
   end
 

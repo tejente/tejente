@@ -125,6 +125,26 @@ defmodule TejenteWeb.DocumentsLiveTest do
       assert render(view) =~ "Ningún documento coincide"
     end
 
+    test "CU37 the search box finds a document by its description and says so in Spanish and English",
+         %{luis: luis} do
+      deposit(%{title: "Factura", text: "f", description: "Canalones de cinc"})
+      deposit(%{title: "Plano", text: "p"})
+
+      for {locale, placeholder} <- [
+            {"es", "Busca por título, archivo, descripción o etiqueta"},
+            {"en", "Search by title, file, description or tag"}
+          ] do
+        conn = Plug.Conn.put_req_header(luis, "accept-language", locale)
+        {:ok, view, html} = live(conn, "/n/estudio/documents?q=cinc+canalon")
+        assert titles(html) == ["Factura"]
+        assert has_element?(view, ~s(#f-q[placeholder="#{placeholder}"]))
+      end
+
+      # a box of signs filters nothing
+      {:ok, _view, html} = live(luis, "/n/estudio/documents?q=%21%21")
+      assert Enum.sort(titles(html)) == ["Factura", "Plano"]
+    end
+
     test "FD2 the area is a select of the member's areas", %{luis: luis} do
       {:ok, view, _} = live(luis, "/n/estudio/documents")
       assert has_element?(view, ~s(#f-area option[value="projects"]))

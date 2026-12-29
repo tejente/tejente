@@ -14,7 +14,7 @@
 #   see Finanzas nor claims restricted to it), both with the password below.
 
 alias Tejente.Knowledge.Claims.Domain.Claim
-alias Tejente.Knowledge.Graph.Application.{AreaLinks, FindPaths, Impact, Neighbourhood}
+alias Tejente.Knowledge.Graph.Application.{AreaLinks, FindPaths, Neighbourhood}
 alias Tejente.Knowledge.History.Application.Trace
 alias Tejente.Knowledge.Search.Application.{AreaOverview, TopClaims}
 alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Repo}
@@ -373,16 +373,7 @@ over_budget =
         median >= budget,
         do: label
 
-# the preview of a change (MG7), on the map and on the claim's page: counts over the whole walk of
-# the two biggest hubs
-for member <- ["ana", "pedro"], id <- ~w(bench-000001 bench-000002) do
-  {:ok, found} =
-    time.("Impact of #{id} as #{member}", fn -> Impact.run(deps, member, %{id: id}) end)
-
-  IO.puts("  #{found.claims} claims in #{found.areas} areas, #{found.hidden} hidden")
-end
-
-# the same walk listed claim by claim, as `trace` does
+# the walk down from the biggest hub, listed claim by claim, as `trace` does
 {:ok, trace} =
   time.("Trace of bench-000001 to depth 10 as ana", fn ->
     Trace.run(deps, "ana", %{id: "bench-000001", direction: :down, depth: 10})

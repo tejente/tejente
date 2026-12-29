@@ -12,10 +12,15 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
     @key {__MODULE__, :now}
 
+    # each reading is a microsecond later than the one before, so that what is created is ordered by
+    # creation in both worlds, never by its random id
     @impl true
-    def now(_scope), do: :persistent_term.get(@key)
+    def now(_scope) do
+      {now, ticks} = :persistent_term.get(@key)
+      DateTime.add(now, :atomics.add_get(ticks, 1, 1), :microsecond)
+    end
 
-    def set(now), do: :persistent_term.put(@key, now)
+    def set(now), do: :persistent_term.put(@key, {now, :atomics.new(1, [])})
   end
 
   @now ~U[2026-12-18 10:00:00Z]
@@ -103,6 +108,136 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     end
   end
 
+  # without it the two catch_up of the battery could both say "no changes" and compare nothing
+  test "CH9 the catch_up of the battery does tell changes, and none of a hidden area",
+       %{port: port} do
+    w = World.build(port, areas: @all, visibility: @hidden, content: %{pub: :full, fin: :full})
+
+    assert %{"top" => [_ | _] = told} = World.ok(World.as(w, "asker", "catch_up", %{}))
+    assert w.ids["pub_claim"] in Enum.map(told, & &1["id"])
+    refute w.ids["fin_claim"] in Enum.map(told, & &1["id"])
+  end
+
+  # What was there before the period: saved long ago, so that what happens now has a state to be compared
+  # with, and the answer carries texts before, reasons and causes.
+  defp age(w) do
+    Tejente.Knowledge.Shared.Infrastructure.Repo.query!(
+      "UPDATE knowledge.claim_states SET recorded_at = $2 WHERE network_id = $1",
+      [w.network, DateTime.add(@now, -30 * 86_400)]
+    )
+
+    w
+  end
+
+  defp boss!(w, tool, args),
+    do: World.ok(World.as(w, "boss", tool, Map.put(args, "requestId", unique("n"))))
+
+  defp decide!(w, id, action, reason),
+    do:
+      boss!(w, "decide", %{"ids" => [id], "action" => action, "reason" => reason})
+      |> tap(&assert %{"results" => [%{"ok" => true}]} = &1)
+
+  defp move!(w, id, area),
+    do:
+      boss!(w, "move_claim", %{"id" => id, "area" => area, "reason" => "It belongs in #{area}."})
+
+  defp rewrite!(w, area, id, text) do
+    source = %{"location" => "drive://#{area}", "excerpt" => text}
+
+    args = %{
+      "type" => "change",
+      "about" => id,
+      "area" => area,
+      "text" => text,
+      "source" => source
+    }
+
+    assert %{"claimId" => _} = boss!(w, "propose", args)
+  end
+
+  # claims of `publica`, older than the period, and what happens to each of them
+  defp aged_world(port, hidden?) do
+    content = if hidden?, do: %{pub: :claim, fin: :claim}, else: %{pub: :claim}
+    visibility = Map.put(@hidden, "comercial", "discoverable")
+    w = World.build(port, areas: @all, visibility: visibility, content: content)
+
+    [changed, archived, base, dependent, moved, disputed, merged] =
+      for text <- ~w(Changed Archived Base Dependent Moved Disputed Merged),
+          do: World.publish(w, "publica", "#{text} rule of the public area.")
+
+    link = %{"from" => dependent, "to" => base, "type" => "depends_on"}
+    boss!(w, "link", link)
+
+    # hidden ones that depend on a public one: the cascade reaches them, unseen
+    secret =
+      if hidden? do
+        secret = World.publish(w, "finanzas", "A money rule that relies on the public base.")
+        boss!(w, "link", %{"from" => secret, "to" => base, "type" => "depends_on"})
+        secret
+      end
+
+    # a public one merges into one `asker` does not see, there in both worlds
+    target = World.publish(w, "finanzas", "The money rule the public one is merged into.")
+
+    # hidden ones a public one depends on, or is told to be replaced by
+    unseen =
+      if hidden? do
+        unseen = World.publish(w, "finanzas", "A money base the public dependent relies on.")
+        boss!(w, "link", %{"from" => dependent, "to" => unseen, "type" => "depends_on"})
+        unseen
+      end
+
+    # `asker` reads `comercial` too, where one of them goes
+    World.grant(w, "comercial")
+    age(w)
+    rewrite!(w, "publica", changed, "Changed rule of the public area, now stricter.")
+    # one that names no claim at all is told as one that names a hidden claim
+    decide!(w, archived, "archive", "Replaced by #{unseen || "claim_nowhere"}.")
+    # the hidden cause first: the last save of the dependent is the same in both worlds
+    if unseen, do: decide!(w, unseen, "archive", "Closed.")
+    decide!(w, base, "archive", "Replaced.")
+
+    boss!(w, "decide", %{
+      "ids" => [merged],
+      "action" => "merge",
+      "mergeInto" => target
+    })
+    |> tap(&assert %{"results" => [%{"ok" => true}]} = &1)
+
+    move!(w, moved, "comercial")
+    boss!(w, "dispute", %{"id" => disputed, "type" => "doubtful", "reason" => "Says who?"})
+
+    if secret do
+      rewrite!(w, "finanzas", w.ids["fin_claim"], "The money rule, rewritten.")
+      move!(w, secret, "nominas")
+      decide!(w, w.ids["fin_claim"], "archive", "Closed.")
+    end
+
+    {w, Enum.reject([target, unseen, secret], &is_nil/1)}
+  end
+
+  test "CH9 NL1 what changed in older claims is the same with and without what is hidden", %{
+    port: port
+  } do
+    [{with_hidden, unseen}, {without, _}] = Enum.map([true, false], &aged_world(port, &1))
+    looks = &String.starts_with?(&1, "catch_up")
+
+    # there is something to compare: each kind, with its text before, reason and causes
+    told = World.ok(World.as(with_hidden, "asker", "catch_up", %{}))["top"]
+
+    assert told |> Enum.map(& &1["change"]) |> Enum.uniq() |> Enum.sort() ==
+             ~w(archived changed disputed in_doubt moved)
+
+    assert Enum.any?(told, & &1["textBefore"])
+    assert Enum.any?(told, & &1["causes"])
+    assert Enum.count(told, & &1["reason"]) >= 3
+    # a cause, a merge and a reason that point at what is hidden are there to be told wrong
+    assert length(unseen) == 3
+    for id <- unseen, do: refute(Jason.encode!(told) =~ ~r/#{id}(?![0-9A-Za-z_-])/)
+
+    same!(World.run(with_hidden, looks), World.run(without, looks))
+  end
+
   test "NL1 what hangs hidden from a case the actor reads is not there, and is not found", %{
     port: port
   } do
@@ -135,6 +270,152 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
 
     assert length(hung.("boss")) == 12
   end
+
+  test "DE19 NL1 who decides without seeing gets the same answer with and without what is hidden",
+       %{
+         port: port
+       } do
+    delegations = [%{"to" => "asker", "actions" => ["approve", "renew", "archive"]}]
+
+    world = fn content ->
+      World.build(port,
+        areas: @all,
+        visibility: @hidden,
+        delegations: delegations,
+        content: content,
+        links: [{:fin, :pub}, {:res, :pub}]
+      )
+    end
+
+    with_hidden = world.(%{pub: :full, fin: :full, res: :claim})
+    without = world.(%{pub: :full})
+
+    # what the owner of the hidden areas, who sees them, reads on them
+    causes = fn w ->
+      for zone <- ~w(fin res) do
+        get = %{"id" => w.ids["#{zone}_claim"]}
+        %{"causes" => causes} = World.ok(World.as(w, "boss", "get_claim", get))
+        Enum.map(causes, & &1["origin"])
+      end
+    end
+
+    answers = fn w ->
+      for {action, dry_run} <- [
+            {"renew", true},
+            {"archive", true},
+            {"archive", false},
+            {"undo", true},
+            {"undo", false}
+          ] do
+        args = %{
+          "requestId" => unique("n"),
+          "ids" => [w.ids["pub_claim"]],
+          "action" => action,
+          "dryRun" => dry_run
+        }
+
+        args = if action == "renew", do: args, else: Map.put(args, "reason", "Obsolete.")
+        body = World.ok(World.as(w, "asker", "decide", args))
+        assert [%{"ok" => true, "notice" => _, "byArea" => by_area} = item] = body["results"]
+
+        # the archive did reach them, though nobody said so
+        if w.ids == with_hidden.ids and action == "archive" and not dry_run,
+          do: assert(causes.(w) == [["archive"], ["archive"]])
+
+        {action, dry_run, by_area, tl(item["effects"])}
+      end
+    end
+
+    # nothing but the hidden claims depends on it: with them or without, the same
+    assert answers.(with_hidden) == answers.(without)
+
+    # and the undo reached them too: they are clean again
+    assert causes.(with_hidden) == [[], []]
+  end
+
+  test "NL1 WK38 what a work waits for unseen tells only waitingOnHidden, however much it is", %{
+    port: port
+  } do
+    opts = [areas: @all, visibility: @hidden, content: %{pub: :full, fin: :full, nom: :full}]
+
+    # one hidden work, or two of two areas
+    one = World.build(port, [waits: [:fin]] ++ opts)
+    two = World.build(port, [waits: [:fin, :nom]] ++ opts)
+    none = World.build(port, [waits: []] ++ opts)
+
+    reject = fn w, zone ->
+      World.ok(
+        World.as(w, "boss", "work", %{
+          "action" => "close",
+          "requestId" => unique("n"),
+          "id" => w.ids["#{zone}_work"],
+          "outcome" => "rejected",
+          "reason" => "Not this year."
+        })
+      )
+    end
+
+    get = fn w, who ->
+      World.ok(World.as(w, who, "work", %{"action" => "get", "id" => w.ids["pub_wait"]}))
+    end
+
+    # who sees the areas reads them; `asker` only that there is something
+    assert [_] = get.(one, "boss")["dependsOn"]
+    assert [_, _] = get.(two, "boss")["dependsOn"]
+    assert %{"waiting" => true, "waitingOnHidden" => true, "dependsOn" => []} = get.(two, "asker")
+
+    # the one exception to ADR-071: these two fields, and nothing else
+    assert %{"waiting" => false} = plain = get.(none, "asker")
+    refute Map.has_key?(plain, "waitingOnHidden")
+
+    comparable = fn w, body ->
+      body
+      |> Map.drop(["waiting", "waitingOnHidden"])
+      |> World.normalize(w, %{w.ids["pub_wait"] => "<wait>"})
+      |> Map.update!("history", &length/1)
+    end
+
+    assert comparable.(one, get.(one, "asker")) == comparable.(none, plain)
+    # the reads about it, before anything starts it
+    looks = &(&1 in ["work get waiting", "work search", "work search waiting", "pending"])
+    same!(World.run(one, looks), World.run(two, looks))
+
+    # both are rejected in one, the only one in the other: told once, with the same words
+    for w <- [one, two], do: reject.(w, :fin)
+    reject.(two, :nom)
+
+    inbox = fn w ->
+      World.as(w, "asker", "handoff", %{"action" => "inbox"})
+      |> World.normalize(w, %{w.ids["pub_wait"] => "<wait>"})
+    end
+
+    assert inspect(inbox.(one)) =~ "algo que no puedes ver"
+    refute inspect(inbox.(one)) =~ World.word(:fin)
+    assert inbox.(one) == inbox.(two)
+    same_waiting!(one, two)
+  end
+
+  # With more than one handoff, the cursor of a page of the inbox holds a random id, and the picture of
+  # `pending` changes with the ids it is drawn from: of these two, what the page says but its cursor and the
+  # words the picture draws are compared.
+  defp same_waiting!(one, two) do
+    unexpected =
+      World.run(one)
+      |> World.differences(World.run(two))
+      |> Enum.reject(fn
+        {"pending diagram", _, _} -> true
+        {"handoff inbox page", a, b} -> without_cursor(a) == without_cursor(b)
+        _ -> false
+      end)
+
+    assert unexpected == [], report(unexpected)
+    drawn = pending_words(one, %{})
+    assert drawn =~ "Publish the #{World.word(:pub)} page"
+    refute drawn =~ World.word(:fin)
+    assert drawn == pending_words(two, %{})
+  end
+
+  defp without_cursor(answer), do: update_in(answer["body"], &Map.delete(&1, "nextCursor"))
 
   test "NL1 with and without a claim in an invisible area the answers are identical", %{
     port: port
@@ -243,12 +524,36 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     "access request direccion"
   ]
 
+  # who_knows shows the door a search would, and sends the gap to its owner: the people, the claims that
+  # answer and the owner of the closest claims do not change (WN6)
+  defp only_a_door?(label, %{"body" => a} = x, %{"body" => b} = y) when is_map_key(a, "people"),
+    do:
+      label =~ "who_knows" and x["error?"] == y["error?"] and
+        Map.drop(a, ["doors", "gap"]) == Map.drop(b, ["doors", "gap"]) and
+        Enum.all?(a["doors"] || [], &(&1["area"] in ~w(comercial direccion))) and
+        gap_to_door?(a, b)
+
   # a search may show a door where it would not without one; its results and outcome do not change
   defp only_a_door?(label, %{"body" => a} = x, %{"body" => b} = y),
     do:
       label =~ "search" and is_list(a["results"]) and x["error?"] == y["error?"] and
         Map.drop(a, ["doors", "guidance"]) == Map.drop(b, ["doors", "guidance"]) and
         Enum.all?(a["doors"] || [], &(&1["area"] in ~w(comercial direccion)))
+
+  defp gap_to_door?(%{"gap" => same}, %{"gap" => same}), do: true
+
+  defp gap_to_door?(%{"gap" => %{} = a, "doors" => [%{"area" => door} | _]}, %{"gap" => %{} = b}),
+    do: a["area"] == door and without_area(a) == without_area(b)
+
+  defp gap_to_door?(a, b), do: a["gap"] == b["gap"]
+
+  defp without_area(gap) do
+    gap = Map.drop(gap, ["area", "assignedTo"])
+
+    if report = gap["reportGap"],
+      do: Map.put(gap, "reportGap", Map.delete(report, "suggestedArea")),
+      else: gap
+  end
 
   test "NL3 a discoverable area shows its door and nothing else", %{port: port} do
     content = %{pub: :full, com: :full, dir: :claim}

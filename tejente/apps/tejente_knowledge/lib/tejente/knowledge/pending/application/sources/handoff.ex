@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
   alias Tejente.Knowledge.Pending.Application.PendingSource
   alias Tejente.Knowledge.Pending.Domain.Item
-  alias Tejente.Knowledge.Work.Application.Notify
+  alias Tejente.Knowledge.Work.Application.{Notify, Waiting}
   alias Tejente.Knowledge.Work.Domain.Work
 
   @permission "knowledge.handoff.read"
@@ -30,11 +30,12 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   @anchors [
     claim: ~w(ClaimPublished VersionApproved ClaimRejected ClaimMoved ClaimArchived ClaimsMerged
               ClaimRenewed ClaimExpired ClaimMarkedSuspect SuspicionCleared DisputeOpened
-              DisputeResolved),
+              DisputeResolved ClaimArchiveUndone ClaimRejectionUndone),
     document: ~w(DocumentDeposited DocumentShared DocumentRetired),
     gap: ~w(GapRegistered GapRepeated GapPredicted GapPromoted GapAssigned GapProposed GapResolved
             GapClosed GapReopened),
-    work: ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed),
+    work: ~w(WorkCreated WorkAssigned WorkUnassigned WorkStateChanged WorkClosed WorkClaimed
+             WorkDependenciesChanged WorkUnblocked),
     skill: ~w(SkillVersionPublished SkillVersionApproved SkillVersionRejected SkillVersionRetired
               SkillArchived SkillReactivated),
     area: ~w(AreaCreated AreaPolicyChanged AreaRetired),
@@ -47,10 +48,16 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
 
   @doc "`{handoff, area of its anchor}` of those of `handoffs` that wait for this key."
   def waiting(d, q, handoffs) do
-    for h <- handoffs,
-        not Handoff.expired?(h, q.now),
-        Handoff.pending?(h, q.actor, q.key, q.available),
-        not withheld?(d, q, h),
+    mine =
+      Enum.filter(
+        handoffs,
+        &(not Handoff.expired?(&1, q.now) and Handoff.pending?(&1, q.actor, q.key, q.available))
+      )
+
+    withheld = withheld(d, q, mine)
+
+    for h <- mine,
+        not MapSet.member?(withheld, h.id),
         area = Support.anchor_area(d, q.actor, h.anchor),
         do: {h, area}
   end
@@ -65,11 +72,19 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
 
   defp assigned_work(_d, _q, _handoff), do: nil
 
-  defp withheld?(d, q, h) do
-    work = assigned_work(d, q, h)
+  # The ids of the assignments this key cannot take. That of a work that waits stays, as a notice (WK34):
+  # which of them wait is read for all at once.
+  defp withheld(d, q, handoffs) do
+    held =
+      for h <- handoffs,
+          work = assigned_work(d, q, h),
+          work != nil and Work.open?(work),
+          not Work.may_take?(work, q.actor.id, q.key, q.now, q.available),
+          do: {h.id, work}
 
-    work != nil and Work.open?(work) and
-      not Work.may_take?(work, q.actor.id, q.key, q.now, q.available)
+    waits = Waiting.waiting_ids(d, held |> Enum.map(&elem(&1, 1)) |> Enum.uniq_by(& &1.id))
+
+    for {id, work} <- held, not MapSet.member?(waits, work.id), into: MapSet.new(), do: id
   end
 
   # When a lease that withholds a handoff lapses.

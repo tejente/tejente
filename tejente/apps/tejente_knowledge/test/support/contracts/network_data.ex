@@ -60,6 +60,8 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkDataContract do
             :ok = d.fragments.save_all(tx, [fragment("doc1", 1, 0)])
             :ok = d.fragments.link(tx, "c1", "doc1:v1:0")
             :ok = d.work.save(tx, work("w1"))
+            :ok = d.work_notes.add(tx, work_note("w1", 1))
+            :ok = d.dependencies.save(tx, dependency("w1", "w2"))
             :ok = d.skills.save(tx, skill("s1"))
             :ok = d.skills.save_version(tx, skill_version("sv1"))
             :ok = d.skills.save_install(tx, skill_install("in1"))
@@ -114,6 +116,8 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkDataContract do
             fragments: d.fragments.list_document(s, "doc1"),
             claim_fragments: d.fragments.linked(s, "c1"),
             work: d.work.get(s, "w1"),
+            work_notes: d.work_notes.page(s, "w1", nil, 10),
+            dependencies: d.dependencies.of_works(s, ["w1"]),
             skills: d.skills.get(s, "s1"),
             skill_versions: d.skills.get_version(s, "sv1"),
             skill_installs: d.skills.installs(s, "s1"),

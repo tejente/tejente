@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Work.Application.Support do
   # what a person writes, the links, and the shape a work is shown in.
   alias Tejente.Knowledge.Documents.Application.Source
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Work.Domain.Work
+  alias Tejente.Knowledge.Work.Domain.{Work, WorkNote}
 
   @max_title 200
   @max_text 4000
@@ -17,7 +17,8 @@ defmodule Tejente.Knowledge.Work.Application.Support do
 
   @doc "The work, if the actor sees its area; `not_found` for a missing one and a hidden one alike (WK5)."
   def visible!(%Deps{} = d, actor, id, reader) do
-    with %Work{} = work <- id && d.work.get(reader, id),
+    # no id holds a NUL, and Postgres raises when asked for one
+    with %Work{} = work <- id && not String.contains?(id, <<0>>) && d.work.get(reader, id),
          true <- Context.can_see_area?(d, actor, work.area) do
       work
     else
@@ -66,6 +67,11 @@ defmodule Tejente.Knowledge.Work.Application.Support do
   def description!(value), do: text!(value, "description", @max_text, false)
   def acceptance!(value), do: text!(value, "acceptance", @max_criterion, false)
 
+  # a column, not `jsonb`: Postgres takes no NUL there
+  def note!(value),
+    do:
+      text!(String.replace(to_string(value || ""), <<0>>, ""), "note", WorkNote.max_text(), true)
+
   def reason!(value, required?) do
     if required? and String.trim(to_string(value || "")) == "",
       do: Context.fail!(:reason_required, "A reason is required"),
@@ -81,7 +87,7 @@ defmodule Tejente.Knowledge.Work.Application.Support do
   end
 
   @doc "Refuses a text that carries what the area does not keep (WK12), saying which kind."
-  def forbidden!(%Deps{} = d, area, texts) do
+  def forbidden!(%Deps{} = d, area, texts, what \\ "work") do
     found =
       d.forbidden.detect(
         texts |> Enum.reject(&is_nil/1) |> Enum.join("\n"),
@@ -93,7 +99,7 @@ defmodule Tejente.Knowledge.Work.Application.Support do
 
       Context.fail!(
         :forbidden_data,
-        ~s|Forbidden data (#{f.rule}): "#{f.match}". Area #{area.id} does not keep it: take it out of the work|
+        ~s|Forbidden data (#{f.rule}): "#{f.match}". Area #{area.id} does not keep it: take it out of the #{what}|
       )
     end
 

@@ -31,6 +31,29 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.EventStore do
   @callback read(Scope.t(), filter()) :: Enumerable.t()
 
   @doc """
+  The events of `types` of any of `streams` from `from` on, in the order they were appended and in one read,
+  without the text a new version replaced (`previous_text`).
+  """
+  @callback changes_of(
+              Scope.t(),
+              streams :: [String.t()],
+              types :: [String.t()],
+              from :: DateTime.t()
+            ) :: [map()]
+
+  @doc """
+  The newest events of `types` of each of `streams` whose data has a value under any of `keys`, at most
+  `per_stream` of each, newest first and in one read (GA11).
+  """
+  @callback notes_of(
+              Scope.t(),
+              streams :: [String.t()],
+              types :: [String.t()],
+              keys :: [atom()],
+              per_stream :: pos_integer()
+            ) :: [event()]
+
+  @doc """
   The first event of each of `streams` (of one of `types` when given), by stream; a stream without
   one is absent.
   """

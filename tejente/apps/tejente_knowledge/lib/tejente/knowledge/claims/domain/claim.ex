@@ -94,6 +94,32 @@ defmodule Tejente.Knowledge.Claims.Domain.Claim do
         &%{&1 | state: :archived, merged_into: merged_into}
       )
 
+  @doc """
+  An archive is undone (DE21): the state is recomputed. Disputed while a dispute of it is still open, expired
+  if it was expired, else what its causes say. A merged claim and an absorbed change never come back.
+  """
+  @spec unarchive(t(), state(), boolean()) :: {:ok, t()} | {:error, DomainError.t()}
+  def unarchive(%__MODULE__{merged_into: nil} = c, previous, disputed?) do
+    transition(c, "undo archive", [:archived], fn c ->
+      state =
+        cond do
+          disputed? -> :disputed
+          previous == :expired -> :expired
+          true -> settle(c.suspicion_causes)
+        end
+
+      %{c | state: state}
+    end)
+  end
+
+  def unarchive(c, _previous, _disputed?),
+    do: {:error, DomainError.new(:invalid_transition, "Claim #{c.id} was merged")}
+
+  @doc "A rejection is undone (DE25): the proposal waits for its owner again."
+  @spec unreject(t()) :: {:ok, t()} | {:error, DomainError.t()}
+  def unreject(c),
+    do: transition(c, "undo rejection", [:rejected], &%{&1 | state: :proposed})
+
   @spec expire(t()) :: {:ok, t()} | {:error, DomainError.t()}
   def expire(c), do: transition(c, "expire", [:active, :suspect], &%{&1 | state: :expired})
 

@@ -85,6 +85,7 @@ defmodule Tejente.Knowledge.Skills.Application.Rollout do
         "a new version of the skill #{skill.name} in #{skill.area} is approved: #{version.version}#{channel}. " <>
         "Your agent #{install.key_name} carries #{install.version}. " <>
         "This is a request to weigh, not an order: your person decides whether to update. " <>
+        "To see what changes before updating: skill diff, area #{skill.area}, name #{skill.name}. " <>
         "To get it: skill install, area #{skill.area}, name #{skill.name}; then skill report with the hash.",
       0,
       2000

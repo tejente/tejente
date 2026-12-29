@@ -5,7 +5,13 @@ defmodule Tejente.Knowledge.ListDocumentsTest do
 
   import Tejente.Knowledge.Test.Fixture
 
-  alias Tejente.Knowledge.Documents.Application.{Deposit, GetDocument, ListDocuments}
+  alias Tejente.Knowledge.Documents.Application.{
+    Deposit,
+    GetDocument,
+    ListDocuments,
+    RetireDocument
+  }
+
   alias Tejente.Knowledge.Test.InMemory.Clock
 
   defp deposit(w, actor, fields, opts \\ %{key: "web"}) do
@@ -184,5 +190,117 @@ defmodule Tejente.Knowledge.ListDocumentsTest do
 
     assert {:error, %{code: :invalid_input}} =
              ListDocuments.run(w.d, "marta", %{sort: :whenever}, %{key: "web"})
+  end
+
+  defp found(w, keywords), do: titles(list(w, "marta", %{keywords: keywords}))
+
+  test "CU37 a word of the title, file name, description or tags finds a document, whatever its case and accents" do
+    w = setup()
+
+    deposit(w, "pedro",
+      title: "Cubierta Árbol",
+      file: file("planos-nave.pdf", "application/pdf", "a"),
+      description: "Presupuesto de reparación",
+      tags: ["Logística"]
+    )
+
+    for word <- ["arbol", "PLANOS", "nave", "reparacion", "Presupuesto", "logistica", "cubier"] do
+      assert found(w, [word]) == ["Cubierta Árbol"], word
+    end
+  end
+
+  test "CU37 every word must appear, in any order, spread over title, name, description and tags" do
+    w = setup()
+
+    deposit(w, "pedro",
+      title: "Tarifas 2026",
+      file: file("precios.pdf", "application/pdf", "a"),
+      description: "Para los distribuidores",
+      tags: ["ventas"]
+    )
+
+    assert found(w, ["2026 tarifas"]) == ["Tarifas 2026"]
+    assert found(w, ["ventas", "distribuidores-precios", "tarifa"]) == ["Tarifas 2026"]
+    assert found(w, ["ventas tarifas obra"]) == []
+    assert found(w, ["ventas", "obra"]) == []
+  end
+
+  test "CU37 keywords with only signs filter nothing and are not found inside the others" do
+    w = setup()
+    deposit(w, "pedro", title: "Plan")
+
+    assert found(w, ["!!"]) == ["Plan"]
+    assert found(w, ["Plan", "¿?"]) == ["Plan"]
+    assert found(w, ["ausente", "!!"]) == []
+  end
+
+  test "CU37 neither a retired document nor the name of an earlier version is found" do
+    w = setup()
+    id = deposit(w, "pedro", title: "Acta", file: file("borrador.pdf", "application/pdf", "a"))
+    deposit(w, "pedro", document_id: id, file: file("firmada.pdf", "application/pdf", "b"))
+    gone = deposit(w, "pedro", title: "Retirada", text: "x")
+    {:ok, _} = RetireDocument.run(w.d, "pedro", %{request_id: req(), document_id: gone})
+
+    assert found(w, ["borrador"]) == []
+    assert found(w, ["firmada"]) == ["Acta"]
+    assert found(w, ["retirada"]) == []
+  end
+
+  test "CU37 a document the actor cannot see changes neither the matches nor the total" do
+    w = setup()
+    deposit(w, "pedro", title: "Plan visible", text: "1")
+    deposit(w, "pedro", title: "Plan secreto", text: "2", share_with: ["ana"])
+
+    result = list(w, "luis", %{keywords: ["plan"], with_total: true})
+    assert titles(result) == ["Plan visible"]
+    assert result.total == 1
+    assert list(w, "luis", %{keywords: ["secreto"], with_total: true}).total == 0
+  end
+
+  test "FD5 the cursor of :recent goes on when the last document shown is retired" do
+    w = setup()
+    three(w)
+
+    first = list(w, "marta", %{sort: :recent, limit: 1})
+    [%{document_id: shown}] = first.documents
+    {:ok, _} = RetireDocument.run(w.d, "pedro", %{request_id: req(), document_id: shown})
+
+    assert titles(list(w, "marta", %{sort: :recent, cursor: first.next_cursor})) ==
+             ["Zeta", "Árbol"]
+  end
+
+  test "FD3 a forged cursor, of another list or with a key of another shape, is refused and never raises" do
+    w = setup()
+    three(w)
+
+    forged = fn tag, key ->
+      Base.url_encode64(:erlang.term_to_binary({tag, key}), padding: false)
+    end
+
+    huge = Integer.pow(10, 40)
+    old_id = "document_" <> String.duplicate("a", 30)
+
+    bad =
+      for sort <- [:recent, :title, :retention],
+          cursor <- [
+            old_id,
+            forged.(sort, "x"),
+            forged.(sort, {1, "x"}),
+            forged.(:recent, {1, "x"}),
+            forged.(:documents_recent, "x"),
+            forged.(:documents_recent, {huge, "x"}),
+            forged.(:documents_recent, {1, 2}),
+            forged.(:documents_retention, {-huge, "x"}),
+            forged.(:documents_title, {1, "x"}),
+            forged.(:documents_title, {"x", "y", "z"}),
+            42
+          ],
+          do: {sort, cursor}
+
+    for {sort, cursor} <- bad do
+      assert {:error, %{code: :invalid_cursor}} =
+               ListDocuments.run(w.d, "marta", %{sort: sort, cursor: cursor}, %{key: "web"}),
+             inspect({sort, cursor})
+    end
   end
 end

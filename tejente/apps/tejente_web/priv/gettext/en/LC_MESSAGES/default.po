@@ -1698,11 +1698,6 @@ msgstr ""
 msgid "%{who}: “%{reasons}”"
 msgstr ""
 
-#: lib/tejente_web/live/claim_live.ex
-#, elixir-autogen, elixir-format
-msgid "(and %{hidden} more that you cannot see)"
-msgstr ""
-
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "+ New work"
@@ -3907,11 +3902,6 @@ msgstr ""
 msgid "Search a question, claim or agent"
 msgstr ""
 
-#: lib/tejente_web/live/documents_live.ex
-#, elixir-autogen, elixir-format
-msgid "Search by title, file or tag"
-msgstr ""
-
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "Search by words: the text, who brings it, the reason"
@@ -5381,6 +5371,7 @@ msgstr ""
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/work_live.ex
+#: lib/tejente_web/work_view.ex
 #, elixir-autogen, elixir-format
 msgid "“%{text}”"
 msgstr ""
@@ -12835,4 +12826,179 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgctxt "gap state"
 msgid "with a proposal"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add note"
+msgstr "Add note"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "How it goes, for who takes it next"
+msgstr "How it goes, for who takes it next"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "No notes."
+msgstr "No notes."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Notes"
+msgstr "Notes"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove this note? Its text is deleted for good."
+msgstr "Remove this note? Its text is deleted for good."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Removed by %{name}"
+msgstr "Removed by %{name}"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Show older"
+msgstr "Show older"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "This work has all the notes it keeps."
+msgstr "This work has all the notes it keeps."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write the note first."
+msgstr "Write the note first."
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgid "Search by title, file, description or tag"
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "There may be other claims affected that you cannot see."
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} archived it on %{date}. It can be undone until %{until}."
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} rejected it on %{date}. It can be undone until %{until}."
+msgstr ""
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Archive undone"
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Decision undone."
+msgstr ""
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Rejection undone"
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Undo"
+msgstr ""
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Why you undo it"
+msgstr ""
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "undid the archive of"
+msgstr ""
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "undid the rejection of"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "From “%{from}” to “%{to}”, though it still waited"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "It still waits for:"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "No longer waits for %{work}"
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Now waits for %{work}"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Something you cannot see"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start a work that waits?"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start anyway"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "There are more."
+msgstr ""
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "What it waits for changed since you were asked. Look again."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works that depend on it"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "The work changed while you were looking: check how it is now."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "To take it off or change it, ask your agent."
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waits for"
+msgstr ""
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works that will not be done: %{titles}. Somebody has to decide."
 msgstr ""

@@ -18,12 +18,12 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Knowledge context (group) |  |  |  |
 | Claim lifecycle | CL1–6 | 005 | accounts, knowledge, web |
 | propose | PR1–12 | 005, 025, 052 | knowledge |
-| decide | DE1–9 | 005, 006, 017 | knowledge |
+| decide | DE1–33 | 005, 006, 017, 134, 135 | knowledge, web |
 | merge | ME1–2 | 018 | knowledge |
 | dispute | DI1–8 | 006 | knowledge |
 | link | LI1–4 | 008, 017 | knowledge |
 | search and retrieve | SE1–9 | 007, 022, 039, 040, 041 | knowledge, web |
-| report_gap and gaps | GA1–9 | 008, 029, 038, 039 | knowledge |
+| report_gap and gaps | GA1–12 | 008, 029, 038, 039, 139 | knowledge, web |
 | Transactions and notices | TX1–4 | 004, 009 | knowledge |
 | Background processes | BG1–5 | 010, 026 | knowledge |
 | trace and history | TH1–6 | 011, 071 | knowledge |
@@ -47,10 +47,10 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Knowledge authorization and API keys | AU1–8 | 034 | web |
 | Inbox administration through MCP | IB1–3 | 037 | web |
 | Network audit and administration tools | LC1–3, LS1, DU1 | 042 | knowledge, web |
-| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16, WB20–23 | 117 | knowledge, networks, web |
+| Web (Part D) — LiveView in the style of the cajetín mock-ups | WB1–16, WB20–24 | 117, 135 | knowledge, networks, web |
 | Area and member administration | AR1–7, MB1–4, ML1–10, IV1–4, WB17–19, AD1–2 | 035, 036, 115, 116, 118 | knowledge, knowledge_contracts, networks, web |
 | Network administration through MCP | MAN1–13 | 031, 035, 042, 076 | web |
-| Custody | CU1–36 | 043, 091, 092, 094, 105, 111 | knowledge, web |
+| Custody | CU1–37 | 043, 091, 092, 094, 105, 111 | knowledge, web |
 | Member directory | MB5–9 | 044 | web |
 | API key editing | AU9–13 | 045 | accounts, web |
 | Handoff | HO1–16 | 046, 070 | knowledge, web |
@@ -69,8 +69,8 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Gaps as the cold-start instrument | GP1–12 | 048 | knowledge, web |
 | Moving a claim | MV1–5 |  | knowledge, web |
 | OAuth with Boruta and e-mail + PIN | OA1–10 | 127 | accounts, web |
-| Work | WK1–23 | 088 | knowledge, web |
-| Skill library | SK1–22, SK25–32 |  | knowledge, web |
+| Work | WK1–47 | 088, 133, 137 | knowledge, web |
+| Skill library | SK1–22, SK25–42 | 058, 136 | knowledge, web |
 | Network skill (SPRINT-065, ADR-083, work `work_7ff6d460-…`) | SS1–24 | 083, 084, 085, 086, 088 | knowledge, web |
 | Web redesign | UX1–5, DQ1–4, VF1–3, FD1–5, FT1–6, AC1–7, RO1–8, AK1, CN1–6, PWR1–7, CL1–8, NS1–7, AH1–8 | 076 | accounts, knowledge, networks, web |
 | F7d — Agentes tab (AG) | AG1–8 |  | accounts, web |
@@ -103,6 +103,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Resuming a stuck case | WF33–36 | 087 | knowledge, web |
 | Moving a case to the approved version | WF55–68 | 131 | knowledge, web |
 | Works, gaps and entities hanging from a case | WF69–78 | 132 | knowledge, web |
+| Phase times of the cases of a workflow | WF79–85 | 082 | knowledge, web |
 | Following workflows and cases | WF37–38 | 082 | knowledge, web |
 | Following a workflow by e-mail | WF39–54 | 125 | knowledge, web |
 | Lists up to 100 per page | PG1–6 | 089 | knowledge, networks, web |
@@ -110,3 +111,5 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Server-rendered diagrams | DG1–17 | 090 | knowledge, web |
 | Contract suite coverage | CT1–6 | 095 | knowledge |
 | One-time secrets | OS1–33 | 103, 104 | knowledge, web |
+| What changed since a date: catch_up | CH1–19 | 138 | knowledge, web |
+| Whom to ask: who_knows | WN1–15 | 139 | knowledge, web |

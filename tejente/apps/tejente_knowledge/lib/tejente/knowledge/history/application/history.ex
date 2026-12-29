@@ -321,6 +321,8 @@ defmodule Tejente.Knowledge.History.Application.History do
   defp describe("ClaimRejected", x), do: "rejected: #{x[:reason]}"
   defp describe("ClaimRenewed", x), do: "renewed until #{day(x[:valid_until])}"
   defp describe("ClaimArchived", x), do: "archived: #{x[:reason]}"
+  defp describe("ClaimArchiveUndone", x), do: "archive undone: #{x[:reason]}"
+  defp describe("ClaimRejectionUndone", x), do: "rejection undone: #{x[:reason]}"
   defp describe("ClaimsMerged", %{into: nil}), do: "merged into another claim"
   defp describe("ClaimsMerged", x), do: "merged into #{x[:into]}"
   defp describe("ClaimExpiryWarned", x), do: "owner warned: expires on #{day(x[:valid_until])}"

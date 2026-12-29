@@ -1,6 +1,6 @@
 defmodule TejenteWeb.Mcp.Skill do
   @moduledoc """
-  The `skill` tool (ADR-058): each action is one use case of `Tejente.Knowledge.Skills`. Reading (`list`, `get`,
+  The `skill` tool (ADR-058): each action is one use case of `Tejente.Knowledge.Skills`. Reading (`list`, `get`, `diff`,
   `install`, `setup`) needs `knowledge.skill.read`; `setup-update` needs `knowledge.skill.govern`, which only an
   administrator holds (SS14); publishing, `report`, `retire`, `archive` and `reactivate` need `knowledge.skill.write` (a
   report has no permission of its own); the visibility of the area and the rules of who reviews a version, who
@@ -12,6 +12,7 @@ defmodule TejenteWeb.Mcp.Skill do
 
   alias Tejente.Knowledge.Skills.Application.{
     Archive,
+    Diff,
     Get,
     Install,
     List,
@@ -34,6 +35,7 @@ defmodule TejenteWeb.Mcp.Skill do
     "publish" => {Publish, @write, true, ["requestId", "area", "name", "version"]},
     "list" => {List, @read, false, []},
     "get" => {Get, @read, false, []},
+    "diff" => {Diff, @read, false, []},
     "install" => {Install, @read, false, []},
     "report" => {Report, @write, false, ["version"]},
     "retire" => {Retire, @write, true, ["requestId", "version", "reason"]},
@@ -54,7 +56,7 @@ defmodule TejenteWeb.Mcp.Skill do
         ToolKit.failed(
           session,
           "invalid_input",
-          ~s(skill has no action "#{action}": action is setup, setup-update, publish, list, get, install, report, retire, archive or reactivate.)
+          ~s(skill has no action "#{action}": action is setup, setup-update, publish, list, get, diff, install, report, retire, archive or reactivate.)
         )
     end
   end

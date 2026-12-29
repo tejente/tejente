@@ -161,7 +161,7 @@ defmodule Tejente.Knowledge.S3VaultPartsTest do
     for altered <- [
           binary_part(good, 0, byte_size(good) - 100),
           good <> "more",
-          binary_part(good, 0, 100) <> "?" <> binary_part(good, 101, byte_size(good) - 101)
+          flip(good, 100)
         ] do
       :ok = S3.put(ctx.stub.config, key, altered)
 
@@ -380,6 +380,12 @@ defmodule Tejente.Knowledge.S3VaultPartsTest do
     assert count("vault_uploads") == 0
     assert count("vault_deletions") == 0
     assert S3Stub.objects(ctx.stub) == []
+  end
+
+  # one byte changed, always: writing a fixed one over it leaves it as it was one time in 256
+  defp flip(raw, at) do
+    <<head::binary-size(^at), byte, rest::binary>> = raw
+    head <> <<Bitwise.bxor(byte, 1)>> <> rest
   end
 
   defp first_part(ctx) do

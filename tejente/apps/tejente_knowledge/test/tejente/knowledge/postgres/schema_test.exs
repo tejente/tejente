@@ -100,6 +100,9 @@ defmodule Tejente.Knowledge.Postgres.SchemaTest do
 
     assert index_def("claim_states", "claim_states_area") =~
              "(network_id, area, id, recorded_at DESC, seq DESC)"
+
+    # CH5: the claims saved since a date are found without reading the older snapshots
+    assert index_def("claim_states", "claim_states_recorded") =~ "(network_id, recorded_at, id)"
   end
 
   test "gaps, disputes and subscriptions are keyed by network and filter on partial indexes" do

@@ -28,14 +28,6 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
   @callback get_many(Tx.reader(), ids :: [String.t()]) :: [claim()]
 
   @doc """
-  How many of `ids` there are by area, visibility and owner, so a read can count what a member
-  sees without loading the claims (MG12). Ids that are not claims are left out.
-  """
-  @callback count_by_access(Tx.reader(), ids :: [String.t()]) :: [
-              %{area: String.t(), visibility: String.t(), owner: String.t(), count: pos_integer()}
-            ]
-
-  @doc """
   How many claims each area holds in each of `states`, sorted by area and state, so a read can
   count an area without loading what is in it (MG12). Areas of their own: sub-areas are not added up.
   """
@@ -95,4 +87,66 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
 
   @doc "Every claim of `area` as it was at `at`."
   @callback list_at(Scope.t(), area :: String.t(), at :: DateTime.t()) :: [claim()]
+
+  @typedoc """
+  A claim saved after a date: where it is today, when it was last saved, and how it was then (`before`,
+  nil when nothing of that date is kept) and is (`now`). Without `before`, `first` says how its first
+  save was. No text of it: `same_text?` says whether what it states is the same.
+  """
+  @type change :: %{
+          :id => String.t(),
+          :area => String.t(),
+          :visibility => String.t(),
+          :at => DateTime.t(),
+          :now => %{area: String.t(), visibility: String.t(), state: atom(), type: atom()},
+          :before =>
+            %{area: String.t(), visibility: String.t(), state: atom(), same_text?: boolean()}
+            | nil,
+          :margin => [
+            %{
+              at: DateTime.t(),
+              area: String.t(),
+              visibility: String.t(),
+              state: atom(),
+              same_text?: boolean()
+            }
+          ],
+          optional(:first) => %{
+            state: atom(),
+            version: pos_integer(),
+            valid_from: DateTime.t() | nil
+          }
+        }
+
+  @doc """
+  The claims, not the proposals of a change or a move, saved after `since` and, with `until`, no later than
+  it: as they were at `since` against how they were at `until` (CH5). `margin` are the states saved after
+  `since` and no later than `settled`, oldest first, one per instant: the last save of it (CH18).
+  """
+  @callback changes(
+              Scope.t(),
+              since :: DateTime.t(),
+              until :: DateTime.t() | nil,
+              settled :: DateTime.t()
+            ) :: [change()]
+
+  @doc """
+  The states the claims of `wanted` had at their dates (CH19), with no text: of each claim one of each
+  different state, dated as its latest, and `same_text?` against how it was at `until` (nil: as last saved).
+  """
+  @callback states_at(
+              Scope.t(),
+              wanted :: [{String.t(), DateTime.t()}],
+              until :: DateTime.t() | nil
+            ) :: %{String.t() => [map()]}
+
+  @doc "Each claim of `wanted` as it was at its date, those with no save by then left out (CH18)."
+  @callback snapshots_of(Scope.t(), wanted :: [{String.t(), DateTime.t()}]) :: %{
+              String.t() => claim()
+            }
+
+  @doc "Each of `ids` as it was at `at` (nil: as last saved), those with no save by then left out."
+  @callback snapshots_at(Scope.t(), ids :: [String.t()], at :: DateTime.t() | nil) :: %{
+              String.t() => claim()
+            }
 end

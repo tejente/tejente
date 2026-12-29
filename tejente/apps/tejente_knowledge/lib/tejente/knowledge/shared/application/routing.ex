@@ -15,6 +15,8 @@ defmodule Tejente.Knowledge.Shared.Application.Routing do
     # only reaches area and query subscriptions
     "ClaimPublished" => :change,
     "ClaimArchived" => :change,
+    # no subscription is matched: who was told of the archive is told by the undo itself (DE31)
+    "ClaimArchiveUndone" => :change,
     "ClaimsMerged" => :change,
     # reaches the subscribers of the new area and of the claim; the old area's through `route_to_area/5`
     "ClaimMoved" => :change,
@@ -37,6 +39,8 @@ defmodule Tejente.Knowledge.Shared.Application.Routing do
     "WorkStateChanged" => :work,
     "WorkClosed" => :work,
     "WorkOverdue" => :work,
+    "WorkDependenciesChanged" => :work,
+    "WorkUnblocked" => :work,
     "HandoffSent" => :handoff,
     "HandoffReplied" => :handoff,
     "HandoffSuperseded" => :handoff,
@@ -54,6 +58,8 @@ defmodule Tejente.Knowledge.Shared.Application.Routing do
   def category(type), do: Map.get(@category, type)
 
   def short(t), do: if(String.length(t) > 80, do: String.slice(t, 0, 77) <> "...", else: t)
+
+  def route_to_subscribers(_ctx, _tx, %{type: "ClaimArchiveUndone"}), do: :ok
 
   def route_to_subscribers(%Context{deps: d} = ctx, tx, event) do
     with category when category != nil <- category(event.type),

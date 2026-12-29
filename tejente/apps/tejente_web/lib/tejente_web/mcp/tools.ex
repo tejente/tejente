@@ -11,7 +11,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias Tejente.Knowledge.Gaps.Application.{ExpectQuestions, ReportGap, UpdateGap}
   alias Tejente.Knowledge.Graph.Application.{FindPaths, Link, Neighbourhood}
   alias Tejente.Knowledge.Handoffs.Application.PendingHandoffs
-  alias Tejente.Knowledge.History.Application.{History, Trace}
+  alias Tejente.Knowledge.History.Application.{CatchUp, History, Trace}
   alias Tejente.Knowledge.Ingest.Application.{DropLink, Ingest, ListImports}
   alias Tejente.Knowledge.Onboarding.Application.Discover, as: DiscoverOnboarding
   alias Tejente.Knowledge.Search.Application.{Explore, GetClaim, ListClaims, Search}
@@ -38,6 +38,7 @@ defmodule TejenteWeb.Mcp.Tools do
   alias TejenteWeb.Mcp.Secret
   alias TejenteWeb.Mcp.Skill
   alias TejenteWeb.Mcp.ToolKit
+  alias TejenteWeb.Mcp.WhoKnows
   alias TejenteWeb.Mcp.Work
   alias TejenteWeb.Mcp.Workflow
 
@@ -193,6 +194,7 @@ defmodule TejenteWeb.Mcp.Tools do
   def pointer(args, session), do: Pointer.call(args, session)
   def workflow(args, session), do: Workflow.call(args, session)
   def handoff(args, session), do: Handoff.call(args, session)
+  def who_knows(args, session), do: WhoKnows.call(args, session)
   def role(args, session), do: Role.call(args, session)
 
   defp pending_handoffs(who, %{assigns: a} = session) do
@@ -428,6 +430,14 @@ defmodule TejenteWeb.Mcp.Tools do
     )
   end
 
+  def catch_up(args, session),
+    do:
+      ToolKit.call(session, args, &CatchUp.run/3,
+        permission: @p_read,
+        dates: [:since],
+        tool: :catch_up
+      )
+
   # The content of a stored file is only there for text (EV14); the vectors of the query log stay inside.
   defp history_result(result) do
     result
@@ -558,7 +568,16 @@ defmodule TejenteWeb.Mcp.Tools do
     )
   end
 
-  # `dropLinks` removes the suggested links the reviewer does not want, then approves (IN16).
+  # `dropLinks` removes the suggested links the reviewer does not want, then approves (IN16). Dropping them
+  # writes, so a simulation takes none (DE20).
+  defp decide_for(_d, _actor, %{dry_run: true, drop_links: [_ | _]}) do
+    {:error,
+     DomainError.new(
+       :invalid_input,
+       "dryRun does not take dropLinks: it would drop the links for good. Decide with them, or simulate without"
+     )}
+  end
+
   defp decide_for(d, actor, cmd) do
     {drops, cmd} = Map.pop(cmd, :drop_links, [])
 

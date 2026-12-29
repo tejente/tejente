@@ -11,6 +11,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     Access,
     AdminLog,
     AgentKey,
+    CatchUp,
     Custody,
     Decide,
     Dispute,
@@ -46,6 +47,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     Trace,
     UpdateGap,
     Whoami,
+    WhoKnows,
     Work,
     Workflow
   }
@@ -57,6 +59,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     onboarding: Onboarding,
     list_areas: ListAreas,
     search: Search,
+    who_knows: WhoKnows,
     get_claim: GetClaim,
     list_claims: ListClaims,
     explore: Explore,
@@ -64,6 +67,7 @@ defmodule TejenteWeb.Mcp.Definitions do
     neighbours: Neighbours,
     paths: Paths,
     history: History,
+    catch_up: CatchUp,
     list_imports: ListImports,
     list_subscriptions: ListSubscriptions,
     # writing

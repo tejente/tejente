@@ -122,7 +122,8 @@ defmodule Tejente.Knowledge.History.Application.ListEvents do
     with :work <- Routing.category(e.type),
          %Work{} = work <- d.work.get(d.scope, id),
          true <- Context.can_see_area?(d, actor, work.area),
-         true <- worked?(target, actor, work) do
+         true <- worked?(target, actor, work),
+         true <- told_dependencies?(d, actor, e) do
       %{
         seq: seq,
         event_id: e.id,
@@ -202,6 +203,15 @@ defmodule Tejente.Knowledge.History.Application.ListEvents do
 
   defp worked?(%{area: area}, _actor, work), do: work.area == area
   defp worked?(_target, _actor, _work), do: false
+
+  # A change of what a work waits for is not told to who sees nothing of what changed (WK38).
+  defp told_dependencies?(d, actor, %{type: "WorkDependenciesChanged"} = e) do
+    d.scope
+    |> d.work.get_many(e.data[:dependencies] || [])
+    |> Enum.any?(&Context.can_see_area?(d, actor, &1.area))
+  end
+
+  defp told_dependencies?(_d, _actor, _event), do: true
 
   defp of_workflow(seq, e, ids),
     do:

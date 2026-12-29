@@ -63,11 +63,16 @@ defmodule TejenteWeb.Test.NoLeakWorld do
   * `asked`: zones the owner asks about, twice, whether or not they hold anything. Two worlds that are
     compared take the same ones: the log of what was asked is the same, only what exists differs;
   * `links`: `[{from, to}]` zones whose claims are linked (`from` depends on `to`), when both exist.
+  * `delegations`: `[%{"to" => actor, "actions" => [action]}]` of `publica`: who may decide there without
+    reading the rest.
+  * `waits`: a list of zones (SPRINT-144): a work of `publica` for `asker`, `pub_wait`, is made to wait for the
+    work of each of them.
   """
   def build(port, opts) do
     areas = Keyword.fetch!(opts, :areas)
     content = Keyword.get(opts, :content, %{})
-    network = create_network(unique("noleak"), Enum.map(areas, &area/1))
+    delegations = Keyword.get(opts, :delegations, [])
+    network = create_network(unique("noleak"), Enum.map(areas, &delegated(area(&1), delegations)))
     seed_roles(network, ["role:director"])
     boss = member_permissions(true) ++ @networks
     asker = member_permissions() ++ @networks
@@ -79,12 +84,17 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     w = %{network: network, port: port, tokens: tokens, ids: %{}}
 
+    # `pub`, which the asker reads, goes first: what is hidden is newer, so it would head a page it leaked
+    # into
     w =
-      Enum.reduce(content, w, fn {zone, what}, w ->
+      content
+      |> Enum.sort_by(fn {zone, _} -> {zone != :pub, zone} end)
+      |> Enum.reduce(w, fn {zone, what}, w ->
         if @zones[zone].area in areas, do: fill(w, zone, what), else: w
       end)
 
     w = hang_on_public_case(w, Map.keys(content))
+    w = make_wait(w, Keyword.get(opts, :waits))
 
     for zone <- Keyword.get(opts, :asked, []), _ <- 1..2 do
       ok(as(w, "boss", "search", %{"question" => question(zone)}))
@@ -114,6 +124,35 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     end
 
     w
+  end
+
+  # a work `asker` reads and has to do, waiting for works of areas it may not see
+  defp make_wait(w, nil), do: w
+
+  defp make_wait(w, zones) do
+    %{"workId" => id} =
+      ok(
+        as(w, "boss", "work", %{
+          "action" => "create",
+          "requestId" => rid(),
+          "area" => "publica",
+          "title" => "Publish the #{word(:pub)} page",
+          "assignees" => ["asker"]
+        })
+      )
+
+    if zones != [] do
+      ok(
+        as(w, "boss", "work", %{
+          "action" => "update",
+          "requestId" => rid(),
+          "id" => id,
+          "addDependsOn" => Enum.map(zones, &w.ids["#{&1}_work"])
+        })
+      )
+    end
+
+    put(w, :pub, "wait", id)
   end
 
   # what `calls/1` names of a zone and may hang from a case (ADR-132)
@@ -166,6 +205,11 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       :ok = d.fragments.link(tx, claim, fragment.id, text)
     end)
   end
+
+  defp delegated(%{"id" => "publica"} = spec, [_ | _] = delegations),
+    do: put_in(spec, ["policy", "delegations"], delegations)
+
+  defp delegated(spec, _delegations), do: spec
 
   defp area("publica"), do: spec("publica", "public")
   defp area("comercial"), do: spec("comercial", "internal", "Clients and offers.")
@@ -257,7 +301,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         "area" => area,
         "type" => "#{word}type",
         "name" => "#{word} Ledger",
-        "externalId" => "#{word}-7"
+        "externalId" => "#{word}-7",
+        # WN3: somebody answers for it, so that who_knows has a person it could tell of a hidden area
+        "responsible" => "boss"
       })
 
     entity_id = entity["entityId"]
@@ -302,6 +348,14 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     work_id = work["workId"]
 
+    note =
+      boss.("work", %{
+        "action" => "note",
+        "requestId" => rid(),
+        "id" => work_id,
+        "note" => "#{word} settlement half checked."
+      })
+
     gap =
       boss.("report_gap", %{
         "requestId" => rid(),
@@ -343,6 +397,45 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       })
 
     boss.("decide", %{"requestId" => rid(), "ids" => [skill["versionId"]], "action" => "approve"})
+
+    # a second version, taken back: what `diff` says of a retired one (SK39)
+    second =
+      boss.("skill", %{
+        "action" => "publish",
+        "requestId" => rid(),
+        "area" => area,
+        "name" => "#{String.downcase(word)}-close",
+        "version" => "1.1.0",
+        "text" =>
+          "---\nname: #{String.downcase(word)}-close\ndescription: #{word}\n---\n#{word} step.",
+        "confirm" => true
+      })
+
+    boss.("decide", %{"requestId" => rid(), "ids" => [second["versionId"]], "action" => "approve"})
+
+    boss.("skill", %{
+      "action" => "retire",
+      "requestId" => rid(),
+      "area" => area,
+      "name" => "#{String.downcase(word)}-close",
+      "version" => "1.1.0",
+      "reason" => "#{word} was wrong."
+    })
+
+    # and the one offered now, so that `diff` compares two approved versions with their lines
+    third =
+      boss.("skill", %{
+        "action" => "publish",
+        "requestId" => rid(),
+        "area" => area,
+        "name" => "#{String.downcase(word)}-close",
+        "version" => "1.2.0",
+        "text" =>
+          "---\nname: #{String.downcase(word)}-close\ndescription: #{word}\n---\n#{word} steps.",
+        "confirm" => true
+      })
+
+    boss.("decide", %{"requestId" => rid(), "ids" => [third["versionId"]], "action" => "approve"})
 
     handoff =
       boss.("handoff", %{
@@ -435,6 +528,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> put(zone, "entity", entity_id)
     |> put(zone, "pointer", pointer_id)
     |> put(zone, "work", work_id)
+    |> put(zone, "note", note["noteId"])
     |> put(zone, "gap", gap["gapId"])
     |> put(zone, "doc", doc["documentId"])
     |> put(zone, "link", link["documentId"])
@@ -456,6 +550,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "entity" => "entity",
     "pointer" => "pointer",
     "work" => "work",
+    "note" => "note",
     "gap" => "gap",
     "doc" => "document",
     "link" => "document",
@@ -518,8 +613,18 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"neighbours publica", "neighbours", %{"id" => r["pub_claim"]}},
       {"trace publica", "trace", %{"id" => r["pub_claim"], "direction" => "both"}},
       {"history publica", "history", %{"area" => "publica"}},
+      {"catch_up", "catch_up", %{}},
+      {"catch_up publica", "catch_up", %{"area" => "publica"}},
+      {"catch_up page", "catch_up", %{"area" => "publica", "limit" => 1}},
       {"custody list", "custody", %{"action" => "list"}},
       {"work search", "work", %{"action" => "search"}},
+      {"work search waiting", "work", %{"action" => "search", "waiting" => true}},
+      {"work search not waiting", "work", %{"action" => "search", "waiting" => false}},
+      {"work get waiting", "work", %{"action" => "get", "id" => r["pub_wait"]}},
+      {"work get public", "work", %{"action" => "get", "id" => r["pub_work"]}},
+      {"pending", "pending", %{}},
+      {"events work publica", "events/poll",
+       %{"name" => "knowledge.work", "arguments" => %{"area" => "publica"}, "cursor" => "0"}},
       {"entity search", "entity", %{"action" => "search"}},
       {"entity search text", "entity", %{"action" => "search", "text" => "Ledger"}},
       {"entity types", "entity", %{"action" => "types", "op" => "list"}},
@@ -530,6 +635,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       # their totals count only what the actor sees, whatever the page (PG6)
       {"handoff inbox page", "handoff", %{"action" => "inbox", "limit" => 1}},
       {"custody list page", "custody", %{"action" => "list", "limit" => 1}},
+      {"custody list keywords", "custody", %{"action" => "list", "keywords" => ["minutes"]}},
       {"list_imports page", "list_imports", %{"limit" => 1}},
       {"skill list", "skill", %{"action" => "list"}},
       {"skill setup", "skill", %{"action" => "setup"}},
@@ -566,6 +672,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"list_areas diagram", "list_areas", %{"action" => "diagram", "depth" => 10}},
       {"pending diagram", "pending", %{"action" => "diagram"}},
       {"secret list", "secret", %{"action" => "list"}},
+      {"who_knows publica", "who_knows", %{"question" => question(:pub)}},
+      {"who_knows topic", "who_knows", %{"question" => "wholesale settlement terms"}},
+      {"who_knows unrelated", "who_knows", %{"question" => "Zeppelins fly above bakery?"}},
       follow("events workflow publica", %{"area" => "publica"}),
       follow("events workflow case publica", %{"case" => r["pub_case"]})
     ]
@@ -589,11 +698,19 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     [
       {"list_areas root #{area}", "list_areas", %{"root" => area}},
-      {"explore areas #{area}", "explore", %{"mode" => "popular", "areas" => [area]}},
+      # whole, not cut at five: which of two questions asked as often goes first depends on the
+      # millisecond each was asked, and every call of the battery moves its clock
+      {"explore areas #{area}", "explore",
+       %{"mode" => "popular", "areas" => [area], "limit" => 20}},
       {"search #{area}", "search", %{"question" => question(zone)}},
       {"search entity #{area}", "search", %{"question" => "Tell me about #{word} Ledger"}},
       {"search in #{area}", "search", %{"question" => question(zone), "areas" => [area]}},
       {"search gap #{area}", "search", %{"question" => gap_question(zone)}},
+      {"who_knows #{area}", "who_knows", %{"question" => question(zone)}},
+      {"who_knows in #{area}", "who_knows", %{"question" => question(zone), "areas" => [area]}},
+      {"who_knows gap #{area}", "who_knows", %{"question" => gap_question(zone)}},
+      {"who_knows entity #{area}", "who_knows",
+       %{"question" => "Who answers for #{word} Ledger?"}},
       {"list_claims area #{area}", "list_claims", %{"area" => area}},
       {"list_claims cursor #{area}", "list_claims", %{"cursor" => id.("claim")}},
       {"get_claim #{area}", "get_claim", %{"id" => id.("claim"), "includeEvidence" => true}},
@@ -604,12 +721,15 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"history gap #{area}", "history", %{"id" => id.("gap")}},
       {"history handoff #{area}", "history", %{"id" => id.("handoff")}},
       {"history area #{area}", "history", %{"area" => area}},
+      {"catch_up area #{area}", "catch_up", %{"area" => area}},
       {"custody list #{area}", "custody", %{"action" => "list", "area" => area}},
+      {"custody list words #{area}", "custody", %{"action" => "list", "keywords" => [word]}},
       {"custody get #{area}", "custody", %{"action" => "get", "documentId" => id.("doc")}},
       {"custody get link #{area}", "custody", %{"action" => "get", "documentId" => id.("link")}},
       {"work search #{area}", "work", %{"action" => "search", "areas" => [area]}},
       {"work search area #{area}", "work", %{"action" => "search", "area" => area}},
       {"work get #{area}", "work", %{"action" => "get", "id" => id.("work")}},
+      {"work get notes #{area}", "work", %{"action" => "get", "id" => id.("work"), "limit" => 1}},
       {"entity get #{area}", "entity", %{"action" => "get", "id" => id.("entity")}},
       {"entity alias #{area}", "entity", %{"action" => "search", "alias" => "#{word}-7"}},
       {"entity types #{area}", "entity", %{"action" => "types", "op" => "list", "area" => area}},
@@ -629,6 +749,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow case-search of #{area}", "workflow",
        %{"action" => "case-search", "id" => id.("workflow")}},
       {"workflow status #{area}", "workflow", %{"action" => "status", "area" => area}},
+      {"workflow phase-times #{area}", "workflow",
+       %{"action" => "phase-times", "id" => id.("workflow")}},
+      {"workflow phase-times area #{area}", "workflow",
+       %{"action" => "phase-times", "area" => area}},
+      {"workflow phase-times version #{area}", "workflow",
+       %{"action" => "phase-times", "id" => id.("workflow"), "version" => 1}},
       {"workflow subscriptions #{area}", "workflow", %{"action" => "subscriptions"}},
       {"workflow subscription #{area}", "workflow",
        %{"action" => "subscription", "id" => id.("follow")}},
@@ -637,6 +763,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
       {"skill install #{area}", "skill",
        %{"action" => "install", "area" => area, "name" => skill}},
+      {"skill diff #{area}", "skill",
+       %{"action" => "diff", "area" => area, "name" => skill, "from" => "1.0.0"}},
+      {"skill diff retired #{area}", "skill",
+       %{"action" => "diff", "id" => id.("skill"), "from" => "1.1.0", "to" => "1.0.0"}},
       {"access list #{area}", "access", %{"action" => "list", "area" => area}},
       {"access get #{area}", "access",
        %{"action" => "get", "id" => "areq_" <> Ecto.UUID.generate()}},
@@ -668,6 +798,10 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"skill setup-update", "skill",
        w.(%{"action" => "setup-update", "houseRules" => "Ask first.", "confirm" => true})},
       {"report_gap plain", "report_gap", w.(%{"question" => "Which tide opens the harbour?"})},
+      {"report_gap may know", "report_gap",
+       w.(%{"question" => "Which tide opens the old gate?", "mayKnow" => ["boss"]})},
+      {"report_gap may know nobody", "report_gap",
+       w.(%{"question" => "Which tide opens the new gate?", "mayKnow" => ["nobody"]})},
       {"link external", "link",
        w.(%{
          "from" => "#{word(:fin)}type:#{word(:fin)}-7",
@@ -687,7 +821,23 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     per_zone = for zone <- [:fin, :nom, :com, :dir, :res], call <- zone_writes(r, zone), do: call
 
-    general ++ per_zone
+    general ++ per_zone ++ waiting_writes(r)
+  end
+
+  # about the work of `publica` that waits: starting it, and taking off what `asker` does not see
+  defp waiting_writes(r) do
+    update = &Map.merge(%{"requestId" => rid(), "action" => "update", "id" => r["pub_wait"]}, &1)
+
+    [
+      {"work take waiting", "work", update.(%{"state" => "in_progress"})},
+      {"work waiting add missing", "work", update.(%{"addDependsOn" => ["work_nowhere"]})},
+      {"work waiting remove hidden", "work",
+       update.(%{"removeDependsOn" => [r["fin_work"], r["nom_work"]]})},
+      {"work waiting add hidden", "work", update.(%{"addDependsOn" => [r["fin_work"]]})},
+      {"work waiting get after", "work", %{"action" => "get", "id" => r["pub_wait"]}},
+      {"work waiting start anyway", "work",
+       update.(%{"state" => "in_progress", "startAnyway" => true})}
+    ]
   end
 
   # case-attach and case-detach of each kind of thing of the zone, on the public case and on its own (NL: hidden
@@ -722,6 +872,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       [
         {"secret cancel #{area}", "secret", %{"action" => "cancel", "secretId" => id.("secret")}},
         {"report_gap same as claim #{area}", "report_gap", w.(%{"question" => question(zone)})},
+        {"report_gap may know #{area}", "report_gap",
+         w.(%{"question" => "Which tide closes #{word}?", "mayKnow" => ["boss"]})},
         {"report_gap same as gap #{area}", "report_gap", w.(%{"question" => gap_question(zone)})},
         {"report_gap suggested #{area}", "report_gap",
          w.(%{"question" => "Which tide opens #{word}?", "suggestedArea" => area})},
@@ -782,6 +934,29 @@ defmodule TejenteWeb.Test.NoLeakWorld do
         {"move_claim into #{area}", "move_claim",
          w.(%{"id" => r["pub_claim"], "area" => area, "reason" => "Wrong area."})},
         {"decide claim #{area}", "decide", w.(%{"ids" => [id.("claim")], "action" => "renew"})},
+        {"decide dryRun claim #{area}", "decide",
+         w.(%{"ids" => [id.("claim")], "action" => "archive", "dryRun" => true})},
+        {"decide dryRun gap #{area}", "decide",
+         w.(%{
+           "ids" => [id.("gap")],
+           "action" => "close_gap",
+           "closeReason" => "not_applicable",
+           "dryRun" => true
+         })},
+        {"decide dryRun dispute #{area}", "decide",
+         w.(%{"ids" => [id.("dispute")], "action" => "approve", "dryRun" => true})},
+        {"decide dryRun skill #{area}", "decide",
+         w.(%{"ids" => [id.("skillv")], "action" => "approve", "dryRun" => true})},
+        {"decide undo claim #{area}", "decide",
+         w.(%{"ids" => [id.("claim")], "action" => "undo", "reason" => "Wrong one."})},
+        {"decide dryRun undo claim #{area}", "decide",
+         w.(%{"ids" => [id.("claim")], "action" => "undo", "dryRun" => true})},
+        {"decide undo gap #{area}", "decide",
+         w.(%{"ids" => [id.("gap")], "action" => "undo", "reason" => "Wrong one."})},
+        {"decide undo dispute #{area}", "decide",
+         w.(%{"ids" => [id.("dispute")], "action" => "undo", "reason" => "Wrong one."})},
+        {"decide undo skill #{area}", "decide",
+         w.(%{"ids" => [id.("skillv")], "action" => "undo", "reason" => "Wrong one."})},
         {"decide gap #{area}", "decide",
          w.(%{"ids" => [id.("gap")], "action" => "close_gap", "closeReason" => "live_data"})},
         {"decide pointer #{area}", "decide",
@@ -842,6 +1017,28 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          w.(%{"action" => "update", "id" => id.("work"), "state" => "in_progress"})},
         {"work update #{area}", "work",
          w.(%{"action" => "update", "id" => id.("work"), "title" => "Renamed"})},
+        {"work create dependsOn #{area}", "work",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "title" => "A task",
+           "dependsOn" => [id.("work")]
+         })},
+        {"work add dependsOn #{area}", "work",
+         w.(%{"action" => "update", "id" => r["pub_work"], "addDependsOn" => [id.("work")]})},
+        {"work remove dependsOn #{area}", "work",
+         w.(%{"action" => "update", "id" => r["pub_work"], "removeDependsOn" => [id.("work")]})},
+        {"work take anyway #{area}", "work",
+         w.(%{
+           "action" => "update",
+           "id" => id.("work"),
+           "state" => "in_progress",
+           "startAnyway" => true
+         })},
+        {"work note #{area}", "work",
+         w.(%{"action" => "note", "id" => id.("work"), "note" => "Seen."})},
+        {"work note-remove #{area}", "work",
+         w.(%{"action" => "note-remove", "id" => id.("work"), "noteId" => id.("note")})},
         {"work close #{area}", "work",
          w.(%{"action" => "close", "id" => id.("work"), "outcome" => "done", "reason" => "Done."})},
         {"entity create in #{area}", "entity",
@@ -1091,12 +1288,37 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     answers =
       for {label, tool, args} <- calls(refs), keep.(label) do
-        {label, as(w, "asker", tool, args)}
+        {label, w |> as("asker", tool, args) |> comparable(label)}
       end
 
     names = Map.new(refs, fn {name, id} -> {id, "<#{name}>"} end)
     Enum.map(answers, fn {label, answer} -> {label, normalize(answer, w, names)} end)
   end
+
+  # The cursor holds the random id of the last document shown: only whether there is one is compared.
+  defp comparable(%{error?: false, body: body} = answer, "custody list page"),
+    do: %{answer | body: Map.replace(body, "nextCursor", "<cursor>")}
+
+  defp comparable(%{error?: false, body: %{"nextCursor" => _} = body}, "catch_up page" = label),
+    do:
+      comparable(
+        %{error?: false, body: Map.delete(body, "nextCursor")},
+        label <> " without cursor"
+      )
+
+  # `nextSince` is compared for real (CH14): the clock is the same in both worlds, but for the microsecond
+  # each reading takes, so it is kept to the second, out of reach of what turns dates into `<time>`
+  defp comparable(%{error?: false, body: body} = answer, "catch_up" <> _) do
+    seconds =
+      for key <- ~w(since nextSince), date = body[key], into: %{} do
+        {:ok, at, 0} = DateTime.from_iso8601(date)
+        {key <> "Second", DateTime.to_unix(at)}
+      end
+
+    %{answer | body: Map.merge(body, seconds)}
+  end
+
+  defp comparable(answer, _label), do: answer
 
   @doc "`answer` with its chance parts put in one form."
   def normalize(answer, w, names \\ %{}) do

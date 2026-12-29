@@ -15,7 +15,8 @@ defmodule Tejente.Knowledge.Work.Application do
       Tejente.Knowledge.Handoffs.Application,
       Tejente.Knowledge.Handoffs.Domain,
       Tejente.Knowledge.Work.Domain,
-      Tejente.KnowledgeContracts
+      Tejente.KnowledgeContracts,
+      Logger
     ],
     exports: :all
 end

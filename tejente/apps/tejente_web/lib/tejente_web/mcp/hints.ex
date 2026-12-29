@@ -31,7 +31,7 @@ defmodule TejenteWeb.Mcp.Hints do
         "claimIds is not a field of decide: ids is a list of claim ids, e.g. [\"claim_…\"]",
       "id" => "id is not a field of decide: ids is a list of claim ids, e.g. [\"claim_…\"]",
       "state" =>
-        "state is not a field of decide: action is what to do: approve, reject, renew, archive, merge or close_gap"
+        "state is not a field of decide: action is what to do: approve, reject, renew, archive, merge, close_gap or undo"
     },
     update_gap: %{
       "claimId" =>
@@ -179,6 +179,11 @@ defmodule TejenteWeb.Mcp.Hints do
     history: %{
       "ids" => "ids is not a field of history: history takes exactly one of id or area"
     },
+    catch_up: %{
+      "from" => "from is not a field of catch_up: the date goes in since",
+      "until" => "until is not a field of catch_up: it tells what changed from since up to now",
+      "areas" => "areas is not a field of catch_up: one area goes in area"
+    },
     propose: %{
       "claimId" =>
         "claimId is not a field of propose: a change goes in about, about: \"claim_…\"",
@@ -227,7 +232,7 @@ defmodule TejenteWeb.Mcp.Hints do
     neighbours: %{"id" => "the claim in the centre, \"claim_…\" (search or list_claims give it)"},
     decide: %{
       "ids" => "send ids: [\"claim_…\"], a list; for one claim, a list of one",
-      "action" => "say what to do: approve, reject, renew, archive, merge or close_gap"
+      "action" => "say what to do: approve, reject, renew, archive, merge, close_gap or undo"
     },
     move_claim: %{
       "id" => "id is the claim to move, \"claim_…\"",
@@ -259,8 +264,13 @@ defmodule TejenteWeb.Mcp.Hints do
       "reason" => "why, in a sentence",
       "type" => "type is contradiction, doubtful or duplicate"
     },
+    who_knows: %{
+      "question" => "the topic or question you need somebody for"
+    },
     report_gap: %{
       "question" => "the question the network cannot answer",
+      "mayKnow" =>
+        "mayKnow is up to 3 actorId of members who may know the answer (member list; who_knows prepares it)",
       "suggestedArea" =>
         "suggestedArea is the area the gap belongs to (list_areas, or an area of `doors` in the answer of a search)"
     },

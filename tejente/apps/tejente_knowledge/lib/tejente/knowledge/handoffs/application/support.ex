@@ -59,6 +59,14 @@ defmodule Tejente.Knowledge.Handoffs.Application.Support do
           "Take it with an acknowledgement; if you still need the access, ask again with the access tool."
       )
 
+  def answerable!(%Handoff{sender: @system, anchor: %{type: :work}}),
+    do:
+      Context.fail!(
+        :not_answerable,
+        "This handoff was sent by the network, not by a person: it cannot be answered. " <>
+          "Take it with an acknowledgement; to say something, leave a note on the work (work note)."
+      )
+
   def answerable!(%Handoff{sender: @system}),
     do:
       Context.fail!(

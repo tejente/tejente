@@ -522,3 +522,23 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "The monthly AI limit of the instance has been reached, so the AI of this network is stopped. Its administrators can add their own OpenRouter key in Settings, AI."
 msgstr ""
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing changed, so the reason was not kept: somebody may have done it already. Leave it as a note."
+msgstr "Nothing changed, so the reason was not kept: somebody may have done it already. Leave it as a note."
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "More than 7 days have passed: it can no longer be undone."
+msgstr ""
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "There is nothing to undo: the claim has changed meanwhile."
+msgstr ""
+
+#: lib/tejente_web/net.ex
+#, elixir-autogen, elixir-format
+msgid "This decision cannot be undone."
+msgstr ""

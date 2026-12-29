@@ -15,6 +15,7 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
   """
   alias Tejente.Knowledge.Handoffs.Application.Send
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Work.Application.Waiting
   alias Tejente.Knowledge.Work.Domain.Work
 
   @max_text 2000
@@ -59,7 +60,7 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
       to: to,
       agent: Work.agent_of(work, to),
       work_id: work.id,
-      text: text(work)
+      text: text(work, Waiting.waiting?(d, work, d.scope))
     }
 
     case Send.run(d, actor_id, cmd, opts) do
@@ -68,8 +69,17 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
     end
   end
 
-  defp text(work) do
+  defp text(work, waiting?) do
     criterion = if work.acceptance, do: "\n\nCriterio de aceptación: #{work.acceptance}", else: ""
-    String.slice("#{Work.assignment_opening()}#{work.title}#{criterion}", 0, @max_text)
+
+    # before the criterion, which may be cut (WK34); what it waits for is not named: the reader may not see it
+    waits =
+      if waiting?,
+        do:
+          "\n\nEste trabajo espera a otros trabajos: todavía no se puede empezar. Confirmar este " <>
+            "handoff solo dice que lo sabes.",
+        else: ""
+
+    String.slice("#{Work.assignment_opening()}#{work.title}#{waits}#{criterion}", 0, @max_text)
   end
 end

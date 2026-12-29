@@ -140,6 +140,45 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
   end
 
   @impl true
+  def nearest_each(_scope, [], _k, _filter), do: []
+
+  def nearest_each(scope, vectors, k, filter) do
+    rows =
+      """
+      SELECT q.n, h.claim_id, h.score
+      FROM unnest($2::text[]) WITH ORDINALITY AS q(v, n)
+      CROSS JOIN LATERAL (
+        SELECT claim_id, max(score) AS score, min(seq) AS first FROM (
+          SELECT COALESCE(claim_id, id) AS claim_id, seq, 1 - (embedding <=> q.v::vector) AS score
+          FROM knowledge.vector_index
+          WHERE network_id = $1
+            AND ($3::text[] IS NULL OR area = ANY($3))
+            AND ($4::text[] IS NULL OR kind = ANY($4))
+            AND COALESCE(origin, 'text') = ANY($5::text[])
+          ORDER BY embedding <=> q.v::vector
+          LIMIT $6
+        ) hits
+        GROUP BY claim_id
+        ORDER BY score DESC, first
+        LIMIT $7
+      ) h
+      ORDER BY q.n, h.score DESC, h.first
+      """
+      |> Sql.nearest_rows([
+        Sql.network(scope),
+        Enum.map(vectors, &Sql.vector/1),
+        filter[:areas],
+        filter[:kinds] && Enum.map(filter.kinds, &Atom.to_string/1),
+        origins(filter),
+        k * @overfetch,
+        k
+      ])
+      |> Enum.group_by(fn [n | _] -> n end, fn [_, id, score] -> %{id: id, score: score} end)
+
+    for n <- 1..length(vectors), do: Map.get(rows, n, [])
+  end
+
+  @impl true
   def models(_scope) do
     "SELECT DISTINCT model FROM knowledge.vector_index ORDER BY model"
     |> Sql.instance_rows([])

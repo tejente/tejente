@@ -20,7 +20,8 @@ defmodule Tejente.Knowledge.Test.InMemory.UnitOfWork do
     Enum.each(keys, &Locks.acquire(locks, {scope.network_id, &1}))
 
     try do
-      snapshot = Env.db(scope)
+      # the cached phrasings are a table of the same transaction, though the double keeps them apart
+      %{db: snapshot, questions: questions} = Env.net(scope)
 
       try do
         work.(Tx.new(scope, keys))
@@ -28,6 +29,7 @@ defmodule Tejente.Knowledge.Test.InMemory.UnitOfWork do
         e ->
           undo = Enum.drop(Env.db(scope).undo, -length(snapshot.undo))
           Env.update_db(scope, fn _ -> snapshot end)
+          Env.update_net(scope, &%{&1 | questions: questions})
           Enum.each(undo, &Env.update_net(scope, &1))
           reraise e, __STACKTRACE__
       end
@@ -89,6 +91,38 @@ defmodule Tejente.Knowledge.Test.InMemory.EventStore do
     |> Enum.filter(&(&1.stream in wanted and (is_nil(types) or &1.type in types)))
     |> Enum.reverse()
     |> Map.new(&{&1.stream, &1})
+  end
+
+  @impl true
+  def notes_of(scope, streams, types, keys, per_stream) do
+    wanted = MapSet.new(streams)
+
+    scope
+    |> Env.db()
+    |> Map.fetch!(:events)
+    |> Enum.filter(fn e ->
+      e.stream in wanted and e.type in types and
+        Enum.any?(keys, &(Map.get(e.data || %{}, &1) != nil))
+    end)
+    |> Enum.reverse()
+    |> Enum.reduce({[], %{}}, fn e, {kept, counts} ->
+      n = Map.get(counts, e.stream, 0)
+
+      if n < per_stream,
+        do: {[e | kept], Map.put(counts, e.stream, n + 1)},
+        else: {kept, counts}
+    end)
+    |> elem(0)
+    |> Enum.reverse()
+  end
+
+  @impl true
+  def changes_of(scope, streams, types, from) do
+    wanted = MapSet.new(streams)
+
+    for e <- read(scope, %{types: types, from: from}), e.stream in wanted do
+      %{e | data: Map.delete(e.data || %{}, :previous_text)}
+    end
   end
 
   @impl true
@@ -203,16 +237,6 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   def groups(_claim, :area), do: [nil]
 
   @impl true
-  def count_by_access(r, ids) do
-    r
-    |> get_many(ids)
-    |> Enum.frequencies_by(&{&1.area, &1.visibility, &1.owner})
-    |> Enum.map(fn {{area, visibility, owner}, count} ->
-      %{area: area, visibility: visibility, owner: owner, count: count}
-    end)
-  end
-
-  @impl true
   def facets(r, ids) do
     for claim <- get_many(r, ids),
         do: %{id: claim.id, area: claim.area, visibility: claim.visibility}
@@ -267,6 +291,123 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
       nil -> nil
       row -> row.snapshot
     end
+  end
+
+  @impl true
+  def changes(scope, since, until, settled) do
+    db = Env.db(scope)
+    saves = Enum.sort_by(db.claim_states, & &1.recorded_at, DateTime)
+
+    for {id, mine} <- Enum.group_by(saves, & &1.id),
+        claim = OMap.get(db.claims, id),
+        claim != nil and claim.kind not in [:change, :move],
+        upto = by(mine, until),
+        upto != [],
+        last = List.last(upto),
+        DateTime.after?(last.recorded_at, since) do
+      claim
+      |> change(mine, by(mine, since), last)
+      |> Map.put(:margin, margin(upto, since, settled, last.snapshot))
+    end
+  end
+
+  defp margin(saves, since, settled, now) do
+    saves
+    |> by(settled)
+    |> Enum.filter(&DateTime.after?(&1.recorded_at, since))
+    # of the saves of one instant, the last
+    |> Enum.reverse()
+    |> Enum.uniq_by(& &1.recorded_at)
+    |> Enum.reverse()
+    |> Enum.map(fn %{snapshot: was, recorded_at: at} ->
+      was
+      |> Map.take([:area, :visibility, :state])
+      |> Map.merge(%{at: at, same_text?: stated(was) == stated(now)})
+    end)
+  end
+
+  @impl true
+  def states_at(scope, wanted, until) do
+    saves =
+      scope
+      |> Env.db()
+      |> Map.fetch!(:claim_states)
+      |> by(until)
+      |> Enum.sort_by(& &1.recorded_at, DateTime)
+      |> Enum.group_by(& &1.id)
+
+    for {id, at} <- wanted,
+        mine = Map.get(saves, id, []),
+        then = List.last(by(mine, at)),
+        then != nil,
+        reduce: %{} do
+      found ->
+        state =
+          then.snapshot
+          |> Map.take([:area, :visibility, :state])
+          |> Map.put(:same_text?, stated(then.snapshot) == stated(List.last(mine).snapshot))
+
+        Map.update(found, id, [{state, then.recorded_at}], &[{state, then.recorded_at} | &1])
+    end
+    |> Map.new(fn {id, states} ->
+      distinct =
+        states
+        |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+        |> Enum.map(fn {state, ats} -> Map.put(state, :at, Enum.max(ats, DateTime)) end)
+
+      {id, distinct}
+    end)
+  end
+
+  @impl true
+  def snapshots_of(scope, wanted) do
+    for {id, at} <- wanted,
+        {^id, claim} <- snapshots_at(scope, [id], at),
+        into: %{},
+        do: {id, claim}
+  end
+
+  defp by(saves, nil), do: saves
+  defp by(saves, at), do: Enum.reject(saves, &DateTime.after?(&1.recorded_at, at))
+
+  defp change(claim, mine, then, %{snapshot: now, recorded_at: at}) do
+    row = %{
+      id: claim.id,
+      area: claim.area,
+      visibility: claim.visibility,
+      at: at,
+      now: Map.take(now, [:area, :visibility, :state, :type])
+    }
+
+    case List.last(then) do
+      nil ->
+        first = Map.take(hd(mine).snapshot, [:state, :version, :valid_from])
+        Map.merge(row, %{before: nil, first: first})
+
+      %{snapshot: was} ->
+        same? = stated(was) == stated(now)
+
+        Map.put(
+          row,
+          :before,
+          was |> Map.take([:area, :visibility, :state]) |> Map.put(:same_text?, same?)
+        )
+    end
+  end
+
+  defp stated(claim), do: Map.take(claim, [:text, :type, :scope, :pointer, :context])
+
+  @impl true
+  def snapshots_at(scope, ids, at) do
+    wanted = MapSet.new(ids)
+
+    scope
+    |> Env.db()
+    |> Map.fetch!(:claim_states)
+    |> by(at)
+    |> Enum.sort_by(& &1.recorded_at, DateTime)
+    |> Enum.filter(&(&1.id in wanted))
+    |> Map.new(&{&1.id, &1.snapshot})
   end
 
   @impl true
@@ -332,6 +473,10 @@ defmodule Tejente.Knowledge.Test.InMemory.DisputeStore do
   @impl true
   def find_open_involving(r, claim),
     do: r |> all() |> Enum.filter(&(&1.open and (&1.claim == claim or &1.against == claim)))
+
+  @impl true
+  def involving(r, claims),
+    do: r |> all() |> Enum.filter(&(&1.claim in claims or &1.against in claims))
 
   @impl true
   def list_due(r, now),
@@ -601,6 +746,138 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkStore do
   def save(tx, work), do: Env.update_db(tx, &%{&1 | work: OMap.put(&1.work, work.id, work)})
 end
 
+defmodule Tejente.Knowledge.Test.InMemory.WorkNoteStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Work.Domain.WorkNoteStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def add(tx, note),
+    do: Env.update_db(tx, &%{&1 | work_notes: OMap.put(&1.work_notes, note.id, note)})
+
+  @impl true
+  def get(r, work_id, id) do
+    case OMap.get(Env.db(r).work_notes, id) do
+      %{work_id: ^work_id} = note -> note
+      _ -> nil
+    end
+  end
+
+  @impl true
+  def count(r, work_id), do: length(of(r, work_id))
+
+  @impl true
+  def page(r, work_id, before, limit) do
+    of(r, work_id)
+    |> Enum.filter(&(is_nil(before) or &1.n < before))
+    |> Enum.sort_by(& &1.n, :desc)
+    |> Enum.take(limit)
+  end
+
+  @impl true
+  def remove(tx, id, by, at) do
+    Env.update_db(tx, fn db ->
+      case OMap.get(db.work_notes, id) do
+        nil ->
+          db
+
+        note ->
+          gone = %{note | text: nil, removed_by: by, removed_at: at}
+          %{db | work_notes: OMap.put(db.work_notes, id, gone)}
+      end
+    end)
+  end
+
+  defp of(r, work_id),
+    do: Env.db(r).work_notes |> OMap.values() |> Enum.filter(&(&1.work_id == work_id))
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.DependencyStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Work.Domain.DependencyStore
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def save(tx, dep),
+    do: Env.update_db(tx, &%{&1 | dependencies: OMap.put(&1.dependencies, dep.id, dep)})
+
+  @impl true
+  def of_works(r, work_ids), do: Enum.filter(all(r), &(&1.work_id in work_ids))
+
+  @impl true
+  def dependents(r, work_id),
+    do: Enum.filter(all(r), &(&1.depends_on == work_id and is_nil(&1.removed_at)))
+
+  @impl true
+  def waiters(r, target_ids, limit) do
+    works = Env.db(r).work
+
+    standing? =
+      &match?(%{state: s} when s in [:open, :in_progress, :blocked], OMap.get(works, &1))
+
+    for(
+      dep <- all(r),
+      dep.depends_on in target_ids,
+      standing?.(dep.work_id),
+      is_nil(dep.removed_at) or dep.owes_free,
+      uniq: true,
+      do: dep.work_id
+    )
+    |> Enum.sort()
+    |> Enum.take(limit)
+  end
+
+  @impl true
+  def reachable(r, ids) do
+    live = Enum.filter(all(r), &is_nil(&1.removed_at))
+    walk(live, ids, MapSet.new(ids), [])
+  end
+
+  defp walk(_live, [], _visited, edges), do: edges
+
+  defp walk(live, ids, visited, edges) do
+    found = for dep <- live, dep.work_id in ids, do: {dep.work_id, dep.depends_on}
+
+    onward =
+      for {_, to} <- found, not MapSet.member?(visited, to), uniq: true, do: to
+
+    walk(live, onward, Enum.into(onward, visited), edges ++ found)
+  end
+
+  @impl true
+  def due(r, limit) do
+    works = Env.db(r).work
+    state = fn id -> with %{state: state} <- OMap.get(works, id), do: state end
+    rows = all(r)
+
+    held =
+      for dep <- rows,
+          is_nil(dep.removed_at),
+          state.(dep.depends_on) not in [nil, :done],
+          into: MapSet.new(),
+          do: dep.work_id
+
+    free =
+      for dep <- rows,
+          dep.owes_free,
+          is_nil(dep.stuck_told_at) or dep.removed_at != nil,
+          state.(dep.work_id) != nil,
+          not MapSet.member?(held, dep.work_id),
+          do: dep.work_id
+
+    stuck =
+      for dep <- rows,
+          dep.owes_free and is_nil(dep.removed_at) and is_nil(dep.stuck_told_at),
+          state.(dep.depends_on) in [:rejected, :obsolete],
+          state.(dep.work_id) == :open,
+          do: dep.work_id
+
+    (free ++ stuck) |> Enum.uniq() |> Enum.sort() |> Enum.take(limit)
+  end
+
+  defp all(r), do: OMap.values(Env.db(r).dependencies)
+end
+
 defmodule Tejente.Knowledge.Test.InMemory.HandoffStore do
   @moduledoc false
   @behaviour Tejente.Knowledge.Handoffs.Domain.HandoffStore
@@ -761,10 +1038,6 @@ defmodule Tejente.Knowledge.Test.InMemory.Graph do
   end
 
   @impl true
-  def reach(r, node, types, depth),
-    do: r |> walk(node, %{direction: :down, depth: depth, types: types}) |> Enum.map(& &1.node)
-
-  @impl true
   def walk(r, start, o) do
     db = Env.db(r)
     out = Map.get(o, :except_areas, [])
@@ -894,6 +1167,9 @@ defmodule Tejente.Knowledge.Test.InMemory.VectorIndex do
     |> Enum.map(fn {id, e} -> %{id: e.meta[:claim_id] || id, score: dot(e.vector, vector)} end)
     |> best_per_claim(k)
   end
+
+  @impl true
+  def nearest_each(scope, vectors, k, f), do: Enum.map(vectors, &nearest(scope, &1, k, f))
 
   @doc """
   One hit per claim with its best score, the best first and at most `k`. Equal scores keep the order the rows
@@ -1077,6 +1353,13 @@ defmodule Tejente.Knowledge.Test.InMemory.Guides do
     do: Env.update_db(tx, &%{&1 | guides: &1.guides ++ [%{area: area, example: example}]})
 
   @impl true
+  def remove_examples(tx, area, claim),
+    do:
+      Env.update_db(tx, fn db ->
+        %{db | guides: Enum.reject(db.guides, &(&1.area == area and &1.example[:claim] == claim))}
+      end)
+
+  @impl true
   def similar(scope, area, _text, k),
     do:
       Env.db(scope).guides
@@ -1097,6 +1380,10 @@ defmodule Tejente.Knowledge.Test.InMemory.Outbox do
   @impl true
   def pending(scope, limit),
     do: Env.db(scope).outbox |> Enum.reject(& &1.delivered) |> Enum.take(limit)
+
+  @impl true
+  def of_events(scope, events),
+    do: Enum.filter(Env.db(scope).outbox, &(&1.event.id in events))
 
   @impl true
   def mark_delivered(scope, ids) do
@@ -1827,13 +2114,27 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
 
   @impl true
   def list(r, filter) do
-    Env.db(r).cases
-    |> OMap.values()
-    |> Enum.filter(fn c ->
-      (is_nil(filter[:areas]) or c.area in filter[:areas]) and
-        (is_nil(filter[:states]) or c.state in filter[:states])
-    end)
+    found = Env.db(r).cases |> OMap.values() |> Enum.filter(&listed?(&1, filter))
+
+    if filter[:limit], do: Enum.take(found, filter.limit), else: found
   end
+
+  defp listed?(c, filter),
+    do:
+      any_of?(filter[:areas], c.area) and any_of?(filter[:states], c.state) and
+        same?(filter[:workflow_id], c.workflow_id) and same?(filter[:version], c.version) and
+        in_period?(c, filter[:period])
+
+  defp any_of?(wanted, value), do: is_nil(wanted) or value in wanted
+  defp same?(wanted, value), do: is_nil(wanted) or value == wanted
+
+  defp in_period?(_case, nil), do: true
+  defp in_period?(%{state: :open}, _period), do: true
+
+  defp in_period?(c, period),
+    do:
+      (is_nil(c.ended_at) or DateTime.compare(c.ended_at, period.since) != :lt) and
+        (is_nil(c.created_at) or DateTime.compare(c.created_at, period.until) != :gt)
 
   @impl true
   def save(tx, c), do: Env.update_db(tx, &%{&1 | cases: OMap.put(&1.cases, c.id, c)})

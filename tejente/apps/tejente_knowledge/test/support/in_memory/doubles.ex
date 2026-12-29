@@ -148,12 +148,27 @@ defmodule Tejente.Knowledge.Test.InMemory.AccessControl do
 end
 
 defmodule Tejente.Knowledge.Test.InMemory.Clock do
-  @moduledoc "Fixed clock of the world."
+  @moduledoc """
+  Clock of the world: fixed, unless `tick/1` makes every reading a millisecond later than the one before,
+  so that no two writes share an instant. What the stores date reads it too.
+  """
   @behaviour Tejente.Knowledge.Shared.Domain.Ports.Clock
   alias Tejente.Knowledge.Test.InMemory.Env
 
   @impl true
-  def now(scope), do: Env.get(scope.handle, & &1.clock)
+  def now(scope) do
+    Env.get_and_update(scope.handle, fn
+      # a clock that does not move answers what was set, to the digit
+      %{tick: true} = env ->
+        at = DateTime.add(env.clock, 1, :millisecond)
+        {at, %{env | clock: at}}
+
+      env ->
+        {env.clock, env}
+    end)
+  end
+
+  def tick(env), do: Env.update(env, &Map.put(&1, :tick, true))
 
   def advance_days(env, days),
     do: Env.update(env, &%{&1 | clock: DateTime.add(&1.clock, days * 86_400_000, :millisecond)})

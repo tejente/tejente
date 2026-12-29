@@ -1,17 +1,19 @@
 defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
   @moduledoc """
   CU2, CU11: the documents the actor may see, newest first. `cmd`: `area`, `shared_with_me`,
-  `since` (latest version on or after), `tag`, `keywords` (over the title, the tags and the file name,
-  ignoring case and accents; all of them, or any with `match: :any`), `limit` (1–100, default 20) and
-  `cursor`.
+  `since` (latest version on or after), `tag`, `keywords` (CU37: split into words, looked for in the
+  title, the file name of the latest version, the description and the tags, ignoring case and accents;
+  all of them, or any with `match: :any`; without a letter or a number they filter nothing;
+  `without_description: true` leaves the description out, as the related documents of a question do),
+  `limit` (1–100, default 20) and `cursor`.
 
   The web adds (FD1–FD3), all optional; without them the answer is the one agents have always had
   (newest first, the id of the last document as cursor):
   - `media_type` (the media type of the latest version), `unread` (addressed to the actor and not yet
     downloaded with this key) and `by_my_agents` (the actor deposited a version through an agent key).
   - `sort`: `:recent`, `:title` or `:retention` (soonest end of custody first, those without a date last).
-    Its cursor holds the sort key of the last document shown, so documents deposited between two pages
-    neither repeat nor hide any, and a cursor of another order is refused.
+    Its cursor holds the sort key of the last document shown, so documents deposited or retired between
+    two pages neither repeat nor hide any, and a cursor of another order or list is refused.
   - `with_total` adds `total` (every match, not only this page) and `with_types` adds `media_types`:
     `[%{media_type, count}]` of what matches every other filter, so a select of types can be built.
   """
@@ -23,6 +25,10 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
   @default 20
   @max 100
   @sorts [:recent, :title, :retention]
+  # A list of its own in the cursor: `list_claims` also sorts by `:recent`.
+  @tags %{recent: :documents_recent, title: :documents_title, retention: :documents_retention}
+  # No instant of ours is this far from 1970, in microseconds.
+  @furthest 1_000_000_000_000_000_000
   # Sorts after any real instant: what has no date goes last.
   @never 9_999_999_999_999_999
 
@@ -53,7 +59,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
 
   defp wanted?(document, viewer, cmd, key) do
     Document.visible?(document, viewer) and addressed?(document, viewer, cmd, key) and
-      described?(document, cmd) and mentions?(document, cmd[:keywords] || [], cmd[:match])
+      described?(document, cmd) and mentions?(document, words(cmd[:keywords]), cmd)
   end
 
   # Who the document is for and who put it there.
@@ -81,16 +87,16 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
     |> Enum.sort_by(&{-&1.count, &1.media_type})
   end
 
-  defp mentions?(_document, [], _match), do: true
+  defp words(keywords), do: Enum.flat_map(keywords || [], &Words.split/1)
 
-  defp mentions?(document, keywords, match) do
-    haystack =
-      Words.normalize(
-        Enum.join([document.title, Document.latest(document).name | document.tags], " ")
-      )
+  defp mentions?(_document, [], _cmd), do: true
 
-    found? = &String.contains?(haystack, Words.normalize(&1))
-    if match == :any, do: Enum.any?(keywords, found?), else: Enum.all?(keywords, found?)
+  defp mentions?(document, words, cmd) do
+    description = if !cmd[:without_description], do: document.description
+    written = [document.title, Document.latest(document).name, description | document.tags]
+    haystack = Words.normalize(Enum.join(written, " "))
+    found? = &String.contains?(haystack, &1)
+    if cmd[:match] == :any, do: Enum.any?(words, found?), else: Enum.all?(words, found?)
   end
 
   # Without `sort`: newest first, the id of the last document shown as cursor.
@@ -103,7 +109,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
   end
 
   defp page(found, sort, cursor, limit) do
-    from = cursor && Page.cursor!(sort, cursor)
+    from = Page.cursor!(@tags[sort], cursor, &position?(sort, &1))
 
     keyed =
       found
@@ -112,7 +118,7 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
       |> Enum.filter(fn {key, _} -> is_nil(from) or key > from end)
 
     {shown, rest} = Enum.split(keyed, limit)
-    next = if rest != [], do: Page.encode(sort, shown |> List.last() |> elem(0))
+    next = if rest != [], do: Page.encode(@tags[sort], shown |> List.last() |> elem(0))
     {Enum.map(shown, &elem(&1, 1)), next}
   end
 
@@ -125,6 +131,13 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
     until = document.retain_until && DateTime.to_unix(document.retain_until, :microsecond)
     {until || @never, document.id}
   end
+
+  defp position?(:title, {title, id}), do: is_binary(title) and is_binary(id)
+
+  defp position?(_by_instant, {at, id}),
+    do: is_integer(at) and abs(at) <= @furthest and is_binary(id)
+
+  defp position?(_sort, _key), do: false
 
   defp sort!(nil), do: nil
   defp sort!(sort) when sort in @sorts, do: sort

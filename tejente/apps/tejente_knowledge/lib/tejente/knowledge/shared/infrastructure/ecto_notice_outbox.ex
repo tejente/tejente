@@ -28,6 +28,18 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoNoticeOutbox do
     )
   end
 
+  # asked only when a decision is undone: a read of the notices of the network is enough
+  @impl true
+  def of_events(scope, events) do
+    Sql.objects(
+      """
+      SELECT data FROM knowledge.notice_outbox
+      WHERE network_id = $1 AND data #>> '{$am,event,$am,id}' = ANY($2) ORDER BY seq
+      """,
+      [Sql.network(scope), events]
+    )
+  end
+
   @impl true
   def mark_delivered(scope, ids) do
     Sql.run(

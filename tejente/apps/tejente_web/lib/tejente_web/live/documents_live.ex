@@ -382,7 +382,7 @@ defmodule TejenteWeb.DocumentsLive do
         name="f[q]"
         label={gettext("Search documents by words")}
         value={@filters["q"]}
-        placeholder={gettext("Search by title, file or tag")}
+        placeholder={gettext("Search by title, file, description or tag")}
       />
       <Cajetin.filter_bar>
         <div class="cj-field">

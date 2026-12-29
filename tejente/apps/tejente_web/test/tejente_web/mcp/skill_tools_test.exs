@@ -620,7 +620,7 @@ defmodule TejenteWeb.Mcp.SkillToolsTest do
     assert %{error?: true, body: %{"error" => %{"message" => message}}} =
              skill.("pedro", %{"action" => "delete"})
 
-    assert message =~ "publish, list, get, install, report, retire, archive or reactivate"
+    assert message =~ "publish, list, get, diff, install, report, retire, archive or reactivate"
 
     assert %{error?: true, body: %{"error" => %{"message" => message}}} =
              skill.("pedro", %{"action" => "publish", "requestId" => unique("r")})

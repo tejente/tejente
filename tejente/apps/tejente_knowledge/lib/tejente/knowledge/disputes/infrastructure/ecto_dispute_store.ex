@@ -28,6 +28,19 @@ defmodule Tejente.Knowledge.Disputes.Infrastructure.EctoDisputeStore do
   end
 
   @impl true
+  def involving(_reader, []), do: []
+
+  def involving(reader, claims) do
+    Sql.objects(
+      """
+      SELECT data FROM knowledge.disputes
+      WHERE network_id = $1 AND (claim = ANY($2) OR against = ANY($2)) ORDER BY seq
+      """,
+      [Sql.network(reader), claims]
+    )
+  end
+
+  @impl true
   def list_due(reader, now) do
     Sql.objects(
       """

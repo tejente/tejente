@@ -1698,11 +1698,6 @@ msgstr "%{type} · responde %{owner} · por %{author}"
 msgid "%{who}: “%{reasons}”"
 msgstr "%{who}: «%{reasons}»"
 
-#: lib/tejente_web/live/claim_live.ex
-#, elixir-autogen, elixir-format
-msgid "(and %{hidden} more that you cannot see)"
-msgstr "(y %{hidden} más que no puedes ver)"
-
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "+ New work"
@@ -3907,11 +3902,6 @@ msgstr "Buscar"
 msgid "Search a question, claim or agent"
 msgstr "Busca una pregunta, ficha o agente"
 
-#: lib/tejente_web/live/documents_live.ex
-#, elixir-autogen, elixir-format
-msgid "Search by title, file or tag"
-msgstr "Busca por título, archivo o etiqueta"
-
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "Search by words: the text, who brings it, the reason"
@@ -5381,6 +5371,7 @@ msgstr "«%{question}»"
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/work_live.ex
+#: lib/tejente_web/work_view.ex
 #, elixir-autogen, elixir-format
 msgid "“%{text}”"
 msgstr "«%{text}»"
@@ -12836,3 +12827,178 @@ msgstr "sin responder"
 msgctxt "gap state"
 msgid "with a proposal"
 msgstr "con propuesta"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Add note"
+msgstr "Añadir nota"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "How it goes, for who takes it next"
+msgstr "Cómo va, para quien lo coja después"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "No notes."
+msgstr "No hay notas."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Notes"
+msgstr "Notas"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Remove this note? Its text is deleted for good."
+msgstr "¿Quitar esta nota? Su texto se borra para siempre."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Removed by %{name}"
+msgstr "Quitada por %{name}"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Show older"
+msgstr "Ver anteriores"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "This work has all the notes it keeps."
+msgstr "Este trabajo ya tiene todas las notas que admite."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write the note first."
+msgstr "Escribe la nota."
+
+#: lib/tejente_web/live/documents_live.ex
+#, elixir-autogen, elixir-format
+msgid "Search by title, file, description or tag"
+msgstr "Busca por título, archivo, descripción o etiqueta"
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "There may be other claims affected that you cannot see."
+msgstr "Puede haber otras fichas afectadas que no puedes ver."
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} archived it on %{date}. It can be undone until %{until}."
+msgstr "%{name} la archivó el %{date}. Se puede deshacer hasta el %{until}."
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{name} rejected it on %{date}. It can be undone until %{until}."
+msgstr "%{name} la rechazó el %{date}. Se puede deshacer hasta el %{until}."
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Archive undone"
+msgstr "Archivado deshecho"
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Decision undone."
+msgstr "Decisión deshecha."
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Rejection undone"
+msgstr "Rechazo deshecho"
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Undo"
+msgstr "Deshacer"
+
+#: lib/tejente_web/live/claim_live.ex
+#, elixir-autogen, elixir-format
+msgid "Why you undo it"
+msgstr "Por qué lo deshaces"
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "undid the archive of"
+msgstr "deshizo el archivado de"
+
+#: lib/tejente_web/live/activity_live.ex
+#, elixir-autogen, elixir-format
+msgid "undid the rejection of"
+msgstr "deshizo el rechazo de"
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "From “%{from}” to “%{to}”, though it still waited"
+msgstr "De «%{from}» a «%{to}», aunque seguía en espera"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "It still waits for:"
+msgstr "Todavía espera a:"
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "No longer waits for %{work}"
+msgstr "Ya no espera a %{work}"
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Now waits for %{work}"
+msgstr "Ahora espera a %{work}"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Something you cannot see"
+msgstr "Algo que no puedes ver"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start a work that waits?"
+msgstr "¿Empezar un trabajo en espera?"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Start anyway"
+msgstr "Empezar igualmente"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "There are more."
+msgstr "Hay más."
+
+#: lib/tejente_web/work_view.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting"
+msgstr "En espera"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "What it waits for changed since you were asked. Look again."
+msgstr "Aquello a lo que espera ha cambiado desde que te preguntamos. Revísalo otra vez."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works that depend on it"
+msgstr "Trabajos que dependen de este"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "The work changed while you were looking: check how it is now."
+msgstr "El trabajo ha cambiado mientras lo mirabas: comprueba cómo está ahora."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "To take it off or change it, ask your agent."
+msgstr "Para quitar o cambiar lo que espera, pídeselo a tu agente."
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waits for"
+msgstr "Espera a"
+
+#: lib/tejente_web/live/work_live.ex
+#, elixir-autogen, elixir-format
+msgid "Works that will not be done: %{titles}. Somebody has to decide."
+msgstr "Trabajos que no se van a hacer: %{titles}. Alguien tiene que decidir."

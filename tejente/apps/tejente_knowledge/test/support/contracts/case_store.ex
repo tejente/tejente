@@ -68,6 +68,59 @@ defmodule Tejente.Knowledge.Test.Contracts.CaseStoreContract do
           assert a.d.cases.list(s, %{}) |> ids() == ~w(c1)
         end
 
+        test "WF85 lists the cases of one workflow, of one version of it, and no more than the limit" do
+          a = adapters()
+
+          write(a, fn tx ->
+            :ok = a.d.cases.save(tx, stored_case("c1"))
+            :ok = a.d.cases.save(tx, stored_case("c2", workflow_id: "f2"))
+            :ok = a.d.cases.save(tx, stored_case("c3", version: 2, version_id: "v2"))
+            :ok = a.d.cases.save(tx, stored_case("c4", area: "building"))
+          end)
+
+          list = &(a.d.cases.list(a.d.scope, &1) |> ids())
+          assert list.(%{workflow_id: "f1"}) == ~w(c1 c3 c4)
+          assert list.(%{workflow_id: "f1", version: 2}) == ~w(c3)
+          assert list.(%{workflow_id: "f1", version: 1, areas: ["regulations"]}) == ~w(c1)
+          assert list.(%{workflow_id: "f1", version: nil, limit: nil}) == ~w(c1 c3 c4)
+          assert list.(%{workflow_id: "f1", limit: 2}) == ~w(c1 c3)
+          assert list.(%{workflow_id: "none"}) == []
+        end
+
+        test "WF85 lists the cases that may hold something of a period, comparing instants and not texts" do
+          a = adapters()
+          since = day(10)
+          until = day(20)
+          instant = &DateTime.add(&1, &2, :microsecond)
+
+          ended = fn id, created, at ->
+            stored_case(id, state: :done, created_at: created, ended_at: at)
+          end
+
+          write(a, fn tx ->
+            for c <- [
+                  ended.("before", day(1), instant.(since, -1)),
+                  ended.("on_since", day(1), since),
+                  # "10:00:00.500000Z" sorts before "10:00:00Z" as text
+                  ended.("just_after", day(1), instant.(since, 500_000)),
+                  ended.("after_until", day(1), day(25)),
+                  ended.("born_on_until", until, day(25)),
+                  ended.("born_later", instant.(until, 1), day(25)),
+                  stored_case("cancelled_before",
+                    state: :cancelled,
+                    ended_at: day(2)
+                  ),
+                  stored_case("open_old"),
+                  stored_case("open_later", created_at: day(28)),
+                  stored_case("unknown_end", state: :done, ended_at: nil)
+                ],
+                do: :ok = a.d.cases.save(tx, c)
+          end)
+
+          assert a.d.cases.list(a.d.scope, %{period: %{since: since, until: until}}) |> ids() ==
+                   ~w(on_since just_after after_until born_on_until open_old open_later unknown_end)
+        end
+
         test "CT5 keeps the cases of each network apart" do
           a = adapters()
           other = other_scope(a)

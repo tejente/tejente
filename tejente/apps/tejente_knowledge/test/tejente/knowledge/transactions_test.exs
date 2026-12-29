@@ -147,6 +147,18 @@ defmodule Tejente.Knowledge.TransactionsTest do
       {:ok, _} =
         ReportGap.run(d, "pedro", %{request_id: req(), question: "Which supplier in Castellón?"})
 
+      # a simulated approval embeds before it locks too (DE10)
+      {:ok, %{claim_id: proposal}} =
+        Propose.run(d, "pedro", cmd(area: "building-solutions", text: "Sills are sloped."))
+
+      {:ok, %{results: [%{ok: true}]}} =
+        Decide.run(d, "ana", %{
+          request_id: req(),
+          ids: [proposal],
+          action: :approve,
+          dry_run: true
+        })
+
       {:ok, _} = DeliverNotices.run(d)
 
       assert Guard.violations() == []

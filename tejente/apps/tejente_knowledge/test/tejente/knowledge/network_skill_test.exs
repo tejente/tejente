@@ -255,10 +255,24 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
 
     assert {:ok, %{published: true, version: "1.2.0"}} = ensure(w)
     %{package: package} = offered(w)
-    assert package.core == 4
+    assert package.core >= 4
     refute NetworkSkill.important?(4)
     assert package.house_rules == rules
     assert package.text =~ "offer `workflow subscribe`"
+  end
+
+  test "CH17 the new core recommends catch_up with a kept date, keeps the house rules and is not important" do
+    w = world()
+    seed(w, 4, "Answer in Spanish.")
+    ensure(w)
+
+    package = offered(w).package
+    assert package.core == 5
+    assert package.text =~ "`catch_up`"
+    assert package.text =~ "nextSince"
+    assert package.text =~ "Not in every session"
+    assert package.text =~ "Answer in Spanish."
+    refute NetworkSkill.important?(5)
   end
 
   test "CU10 the skill says to use the upload link for anything that is not small text" do

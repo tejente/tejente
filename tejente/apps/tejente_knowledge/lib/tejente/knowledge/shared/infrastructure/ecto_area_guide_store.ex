@@ -14,6 +14,19 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoAreaGuideStore do
     :ok
   end
 
+  @impl true
+  def remove_examples(tx, area, claim) do
+    Sql.run(
+      """
+      DELETE FROM knowledge.guide_examples
+      WHERE network_id = $1 AND area = $2 AND data->'$am'->>'claim' = $3
+      """,
+      [Sql.network(tx), area, claim]
+    )
+
+    :ok
+  end
+
   @doc "The `k` most recent examples of the area, oldest first."
   @impl true
   def similar(scope, area, _text, k) do

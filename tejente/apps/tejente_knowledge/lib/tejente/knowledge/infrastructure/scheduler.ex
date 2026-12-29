@@ -49,7 +49,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoNetworkStatus, Repo}
   alias Tejente.Knowledge.Skills.Application.Follow, as: SkillFollow
   alias Tejente.Knowledge.Subscriptions.Application.{DeliverNotices, PurgeSubscriptions}
-  alias Tejente.Knowledge.Work.Application.NotifyOverdue
+  alias Tejente.Knowledge.Work.Application.{NotifyDependencies, NotifyOverdue}
 
   @processes %{
     deliver_notices: DeliverNotices,
@@ -61,6 +61,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
     expire_documents: ExpireDocuments,
     expire_handoffs: ExpireHandoffs,
     work_overdue: NotifyOverdue,
+    work_dependencies: NotifyDependencies,
     case_overdue: SweepLate,
     skill_follow: SkillFollow,
     pointer_health: PointerHealth,

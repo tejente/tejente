@@ -194,6 +194,8 @@ defmodule TejenteWeb.ActivityLive do
   defp verb(%{verb: :disputed}), do: gettext("disputed")
   defp verb(%{verb: :approved}), do: gettext("approved")
   defp verb(%{verb: :rejected}), do: gettext("rejected")
+  defp verb(%{verb: :archive_undone}), do: gettext("undid the archive of")
+  defp verb(%{verb: :rejection_undone}), do: gettext("undid the rejection of")
   defp verb(%{verb: :resolved}), do: gettext("resolved the dispute over")
   defp verb(%{verb: :deposited}), do: gettext("deposited the document")
   defp verb(%{verb: :imported}), do: gettext("imported")
@@ -260,11 +262,12 @@ defmodule TejenteWeb.ActivityLive do
 
   defp detail(_me, %{verb: :disputed}), do: gettext("The dispute is already resolved.")
 
-  defp detail(_me, %{verb: verb, info: info}) when verb in [:rejected, :resolved],
-    do:
-      [gettext("Decided with permission to decide in this area."), reason(info)]
-      |> Enum.reject(&(&1 == ""))
-      |> Enum.join(" ")
+  defp detail(_me, %{verb: verb, info: info})
+       when verb in [:rejected, :resolved, :archive_undone, :rejection_undone],
+       do:
+         [gettext("Decided with permission to decide in this area."), reason(info)]
+         |> Enum.reject(&(&1 == ""))
+         |> Enum.join(" ")
 
   defp detail(_me, %{verb: :approved}),
     do: gettext("Decided with permission to decide in this area.")
