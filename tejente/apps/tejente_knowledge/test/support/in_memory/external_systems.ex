@@ -75,8 +75,7 @@ defmodule Tejente.Knowledge.Test.InMemory.SystemStore do
       live =
         Enum.find(
           OMap.values(db.external_system_pins),
-          &(&1.system_id == system_id and &1.requester == requester and &1.used_at == nil and
-              &1.attempts < max and DateTime.compare(&1.expires_at, now) == :gt)
+          &live?(&1, system_id, requester, now, max)
         )
 
       if live do
@@ -89,6 +88,15 @@ defmodule Tejente.Knowledge.Test.InMemory.SystemStore do
       end
     end)
   end
+
+  @impl true
+  def live_pin?(r, system_id, requester, now, max),
+    do: Enum.any?(pins(r), &live?(&1, system_id, requester, now, max))
+
+  defp live?(pin, system_id, requester, now, max),
+    do:
+      pin.system_id == system_id and pin.requester == requester and pin.used_at == nil and
+        pin.attempts < max and DateTime.compare(pin.expires_at, now) == :gt
 
   @impl true
   def use_pin(tx, id, now) do

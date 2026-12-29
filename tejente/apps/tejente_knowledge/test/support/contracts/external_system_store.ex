@@ -124,6 +124,32 @@ defmodule Tejente.Knowledge.Test.Contracts.ExternalSystemStoreContract do
           assert claim.() == :error
         end
 
+        test "XS4 says whether a PIN of who asked for it can still be used" do
+          a = adapters()
+
+          live? = fn requester, now ->
+            a.d.external_systems.live_pin?(a.d.scope, "x1", requester, now, 1)
+          end
+
+          refute live?.("marta", ext_at(1))
+          write(a, &(:ok = a.d.external_systems.add_pin(&1, ext_pin("p1"))))
+
+          assert live?.("marta", ext_at(1))
+          refute live?.("ana", ext_at(1))
+          refute live?.("marta", ext_at(600))
+
+          write(
+            a,
+            &({:ok, _} = a.d.external_systems.claim_attempt(&1, "x1", "marta", ext_at(1), 1))
+          )
+
+          refute live?.("marta", ext_at(2))
+
+          write(a, &(:ok = a.d.external_systems.add_pin(&1, ext_pin("p2"))))
+          write(a, &(:ok = a.d.external_systems.retire_pins(&1, "x1", ext_at(1))))
+          refute live?.("marta", ext_at(2))
+        end
+
         test "XS4 counts PINs by system, address and IP, and forgets the old ones" do
           a = adapters()
 

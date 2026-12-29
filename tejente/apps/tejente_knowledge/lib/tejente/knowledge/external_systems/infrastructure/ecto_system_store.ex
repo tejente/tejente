@@ -215,6 +215,15 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore do
   end
 
   @impl true
+  def live_pin?(reader, system_id, requester, now, max) do
+    Sql.rows(
+      "SELECT 1 FROM knowledge.external_system_pins WHERE network_id = $1 AND system_id = $2 " <>
+        "AND requester = $3 AND used_at IS NULL AND expires_at > $4 AND attempts < $5 LIMIT 1",
+      [Sql.network(reader), system_id, requester, now, max]
+    ) != []
+  end
+
+  @impl true
   def use_pin(tx, id, now) do
     Sql.run(
       "UPDATE knowledge.external_system_pins SET used_at = $3 WHERE network_id = $1 AND id = $2",

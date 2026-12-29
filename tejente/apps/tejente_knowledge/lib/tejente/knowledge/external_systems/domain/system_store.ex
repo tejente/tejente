@@ -39,6 +39,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.SystemStore do
   @doc "Takes one attempt of the live PIN that `requester` asked for."
   @callback claim_attempt(Tx.t(), String.t(), String.t(), DateTime.t(), pos_integer()) ::
               {:ok, %{id: String.t(), salt: binary(), pin_hash: binary()}} | :error
+  @doc "Whether `claim_attempt` would find a PIN."
+  @callback live_pin?(Tx.reader(), String.t(), String.t(), DateTime.t(), pos_integer()) ::
+              boolean()
   @callback use_pin(Tx.t(), String.t(), DateTime.t()) :: :ok
 
   @callback log(Tx.t(), entry()) :: :ok

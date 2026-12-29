@@ -572,6 +572,17 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
       assert state(d, marta, id) == :disabled
     end
 
+    test "XS4 says whether a PIN is waiting for who looks", %{d: d, marta: marta, env: env} do
+      %{system: %{id: id}} = registered(d, marta)
+      waiting = fn actor -> elem(Get.run(d, actor, %{id: id}), 1).pin_waiting? end
+
+      assert waiting.(marta)
+      refute waiting.(Actor.user("u-ana", []))
+
+      advance(env, 601)
+      refute waiting.(marta)
+    end
+
     test "XS10 the history holds no address, secret or PIN", %{d: d, marta: marta} do
       result = registered(d, marta)
       {:ok, _} = confirm(d, marta, result)
