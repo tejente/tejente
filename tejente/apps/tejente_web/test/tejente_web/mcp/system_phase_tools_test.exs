@@ -103,4 +103,54 @@ defmodule TejenteWeb.Mcp.SystemPhaseToolsTest do
     found = call.("workflow", %{"action" => "case-get", "id" => started["caseId"]})
     assert found["waitsFor"] == %{"system" => system}
   end
+
+  test "XP12 case-resend is a workflow action, explained, that says nothing of the code", %{
+    call: call,
+    area: area
+  } do
+    phase = %{
+      "name" => "Build",
+      "responsible" => %{"system" => "extsys_a"},
+      "closes" => "Built",
+      "workTitle" => "Build {case}"
+    }
+
+    created =
+      call.("workflow", %{
+        "action" => "create",
+        "requestId" => Ecto.UUID.generate(),
+        "area" => area,
+        "name" => "Delivery",
+        "phases" => [phase]
+      })
+
+    call.("decide", %{
+      "requestId" => Ecto.UUID.generate(),
+      "ids" => [created["versionId"]],
+      "action" => "approve"
+    })
+
+    started =
+      call.("workflow", %{
+        "action" => "case-start",
+        "requestId" => Ecto.UUID.generate(),
+        "area" => area,
+        "name" => "Acme"
+      })
+
+    sent =
+      call.("workflow", %{
+        "action" => "case-resend",
+        "requestId" => Ecto.UUID.generate(),
+        "id" => started["caseId"]
+      })
+
+    assert sent == %{
+             "caseId" => started["caseId"],
+             "workId" => started["workId"],
+             "phase" => "Build"
+           }
+
+    assert JSON.encode!(call.("help", %{"tool" => "workflow"})) =~ "case-resend"
+  end
 end

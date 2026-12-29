@@ -76,7 +76,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
         action:
           enum(
             ~w(create get list update archive systems case-start case-get case-search status case-attach case-detach
-               case-resume case-upgrade case-cancel phase-times diagram case-diagram subscribe subscriptions subscription unsubscribe)
+               case-resume case-resend case-upgrade case-cancel phase-times diagram case-diagram subscribe subscriptions subscription unsubscribe)
           ),
         requestId: request_id(),
         id:
@@ -190,7 +190,8 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       "(requestId, id, target: a claim, document, pointer, work, gap or entity), case-detach (the same: " <>
       "takes it off; who hung it or who decides in the area), case-resume (requestId, id: a stalled case, or one whose phase work " <>
       "was closed rejected or obsolete, goes back to work on a new visit of the phase; only who decides in the " <>
-      "area), case-upgrade (requestId and id, or workflowId for all its open cases, phase, dryRun: who " <>
+      "area), case-resend (requestId, id: asks the external system of the current phase again, with a " <>
+      "new code that ends the one before; only who decides in the area), case-upgrade (requestId and id, or workflowId for all its open cases, phase, dryRun: who " <>
       "decides in the area moves open cases to the approved version) and case-cancel (requestId, id, " <>
       "reason). diagram (id or area, language) draws the " <>
       "approved version and case-diagram (id, language) a case as it stands: a PNG with a url that draws " <>
@@ -352,6 +353,13 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           %{"action" => "case-resume", "requestId" => rid(), "id" => "case_<id>"}
         ),
         act(
+          "case-resend",
+          "Who decides in the area asks the external system of the current phase of a case again: its notice goes with a new code and the earlier one ends. For a phase a system did not answer.",
+          ~w(action requestId id),
+          [],
+          %{"action" => "case-resend", "requestId" => rid(), "id" => "case_<id>"}
+        ),
+        act(
           "case-upgrade",
           "Who decides in the area moves an open case (id), or every open case of a workflow (workflowId), to the approved version, keeping its phase, work and history. phase (only with id) names the equivalent of a phase that is gone; dryRun answers without writing.",
           ~w(action requestId),
@@ -460,9 +468,10 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "phase-times measures the process: it is not for judging anybody, more so when one person answers for a whole phase. It shows no person, role, key, case or work, and has no filter by them.",
           "phase-times figures: visits are the times a phase ended done or by its blocked exit (again: a second visit or later), with blocked and late ones; open, rejected, obsolete and cancelled stay apart. Times are seconds of calendar time, nights and weekends included. median (from 5) and p90 (from 10) are nearest rank: of n times in order, the one at position ceil(p x n / 100), so for an even count the median is the lower of the two middle times; the open ones have no minimum, one is enough for their median and oldest. waiting, inProgress and blocked medians are over the visits whose work was taken (untaken: closed without; unknown: the work or its history does not tell); each is its own median, so they need not add up to the total. Phases go by name across versions, gone ones last. Beyond 2000 cases it is refused, every open case counting whatever the period: ask for a shorter period or one version.",
           "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, approve a version that names another and move the case with case-upgrade.",
+          "A phase with responsible {system} is done by that external system: the notice gives it links to add a note, close the work or say it is blocked, with a code worth 7 days from the first delivery. The work has nobody assigned; the owner of the area can always close, block or give it, is sent a handoff when the notice is not delivered in 48 hours or the code ends with the work open, and asks again with case-resend.",
           "case-upgrade moves a case to the approved version, also of an archived workflow, never back. The work under way keeps its title, description, acceptance and expected time, so it may carry a text of the earlier version and is closed with the rules of the new one: the answer names it (workId). Only a work still open, that nobody took or reassigned by hand, goes to the new responsible, with its handoff (handedTo); if nobody can do the phase the case is refused (responsible_unavailable).",
           "A phase gone from the new version refuses the case (phase_gone): give phase with its equivalent. For a workflow, each case answers upgraded, already_current or refused with its error; one refused stops no other; at most 100 a call, oldest first, and left says how many remain. A done or cancelled case cannot be upgraded.",
-          "case-start, case-attach, case-detach, case-resume, case-upgrade and case-cancel need knowledge.work.write; case-get, case-search, status and phase-times need knowledge.work.read.",
+          "case-start, case-attach, case-detach, case-resume, case-resend, case-upgrade and case-cancel need knowledge.work.write; case-get, case-search, status and phase-times need knowledge.work.read.",
           "case-get titles by type need: claim knowledge.claim.read, document knowledge.document.read, pointer knowledge.pointer.read, work knowledge.work.read, gap knowledge.claim.explore, entity knowledge.entity.read. Without it the attachment keeps type and id.",
           "Hidden and missing targets answer the same link_not_found. At most 100 things hang from a case."
         ] ++ follow_rules() ++ event_rules(),

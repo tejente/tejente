@@ -1179,6 +1179,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          })},
         {"workflow case-resume #{area}", "workflow",
          w.(%{"action" => "case-resume", "id" => id.("case")})},
+        {"workflow case-resend #{area}", "workflow",
+         w.(%{"action" => "case-resend", "id" => id.("case")})},
         {"workflow case-upgrade #{area}", "workflow",
          w.(%{"action" => "case-upgrade", "id" => id.("case")})},
         {"workflow case-upgrade phase #{area}", "workflow",

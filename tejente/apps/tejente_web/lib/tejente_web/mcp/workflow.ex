@@ -31,6 +31,7 @@ defmodule TejenteWeb.Mcp.Workflow do
   }
 
   alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
+  alias Tejente.Knowledge.ExternalSystems.Application.Reissue
   alias Tejente.Knowledge.Follows.Application.{GetFollow, ListFollows, Subscribe, Unsubscribe}
   alias Tejente.Knowledge.Shared.Application.Permissions
 
@@ -68,6 +69,7 @@ defmodule TejenteWeb.Mcp.Workflow do
     "case-detach" => {Detach, [@read, @work_write], true, ["requestId", "id", "target"]},
     "case-cancel" => {Cancel, [@read, @work_write], true, ["requestId", "id", "reason"]},
     "case-resume" => {Resume, [@read, @work_write], true, ["requestId", "id"]},
+    "case-resend" => {Reissue, [@read, @work_write], true, ["requestId", "id"]},
     "case-upgrade" => {Upgrade, [@read, @work_write], true, ["requestId"]},
     "case-get" => {CaseGet, [@read, @work_read], false, ["id"]},
     "case-search" => {Search, [@read, @work_read], false, []},
@@ -109,7 +111,7 @@ defmodule TejenteWeb.Mcp.Workflow do
           session,
           "invalid_input",
           ~s(workflow has no action "#{action}": action is list, get, create, update, archive, systems, ) <>
-            "case-start, case-search, case-get, case-attach, case-detach, case-resume, case-upgrade, case-cancel, " <>
+            "case-start, case-search, case-get, case-attach, case-detach, case-resume, case-resend, case-upgrade, case-cancel, " <>
             "status, phase-times, " <>
             "diagram, case-diagram, subscribe, subscriptions, subscription or unsubscribe."
         )
