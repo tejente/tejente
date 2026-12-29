@@ -13457,3 +13457,28 @@ msgstr "En espera de otro intento: %{why}"
 msgctxt "external system delivery"
 msgid "Waiting"
 msgstr "En espera"
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Case data leaves the network: %{systems}"
+msgstr "Los datos del caso salen de la red: %{systems}"
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Case data stops going out: %{systems}"
+msgstr "Los datos del caso dejan de salir: %{systems}"
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "new: %{system}"
+msgstr "nuevo: %{system}"
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "no longer %{name}"
+msgstr "ya no a %{name}"
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "other events: %{system}"
+msgstr "con otros eventos: %{system}"

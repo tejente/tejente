@@ -41,6 +41,27 @@ defmodule TejenteWeb.Diagrams.Words do
 
   def cut_notice, do: gettext("Long texts are cut to fit the picture")
 
+  @doc "XN3: where case data would go, and stop going, with a waiting version of a workflow."
+  def systems(systems) do
+    list = Enum.map_join(systems, "; ", &system/1)
+
+    if Enum.all?(systems, &(&1.change == :removed)),
+      do: gettext("Case data stops going out: %{systems}", systems: list),
+      else: gettext("Case data leaves the network: %{systems}", systems: list)
+  end
+
+  defp system(%{change: :removed, name: name}), do: gettext("no longer %{name}", name: name)
+
+  defp system(%{change: change, name: name, events: events}) do
+    text = "#{name} (#{Enum.join(events, ", ")})"
+
+    case change do
+      :added -> gettext("new: %{system}", system: text)
+      :changed -> gettext("other events: %{system}", system: text)
+      :told -> text
+    end
+  end
+
   @doc "The lines of a picture, with the words they carry."
   def edges(phases),
     do:

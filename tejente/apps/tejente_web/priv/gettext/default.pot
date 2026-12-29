@@ -13457,3 +13457,28 @@ msgstr ""
 msgctxt "external system delivery"
 msgid "Waiting"
 msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Case data leaves the network: %{systems}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Case data stops going out: %{systems}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "new: %{system}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "no longer %{name}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "other events: %{system}"
+msgstr ""

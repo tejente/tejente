@@ -4,6 +4,7 @@ defmodule Tejente.Knowledge.WorkflowNotifiesTest do
 
   import Tejente.Knowledge.Test.NoticesWorld
 
+  alias Tejente.Knowledge.Pending.Application.{Pending, Sources}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Test.Fixture
   alias Tejente.Knowledge.Workflows.Application.{Get, Systems}
@@ -17,6 +18,80 @@ defmodule Tejente.Knowledge.WorkflowNotifiesTest do
   defp get!(w, id, who \\ "pedro") do
     {:ok, view} = Get.run(w.d, who, %{id: id})
     view
+  end
+
+  # what marta, who approves the area, is told waits
+  defp waiting(w) do
+    opts =
+      Map.merge(key("marta"), %{
+        permissions: Enum.map(Sources.all(), & &1.permission()),
+        views: true
+      })
+
+    {:ok, %{groups: groups}} = Pending.run(w.d, "marta", %{types: [:workflow]}, opts)
+    [item] = Enum.flat_map(groups, & &1.items)
+    item
+  end
+
+  test "XN3 what waits names the systems the version tells, adds and stops telling", w do
+    system!(w, "extsys_b")
+    system!(w, "extsys_c")
+
+    {:ok, first} =
+      propose(w, %{
+        notifies: [asks("extsys_a", ["case.started", {"case.advanced", ["Analisis"]}])]
+      })
+
+    item = waiting(w)
+
+    assert item.summary =~
+             "Data leaves the network: adds System extsys_a (case.started, case.advanced [analisis])"
+
+    assert item.view.systems == [
+             %{
+               name: "System extsys_a",
+               change: :added,
+               events: ["case.started", "case.advanced [analisis]"]
+             }
+           ]
+
+    refute inspect(item) =~ "example.com"
+    approve!(w, first.version_id)
+
+    {:ok, second} =
+      revise(w, first.workflow_id, %{
+        notifies: [asks("extsys_a", ["case.finished"]), asks("extsys_b", ["case.started"])]
+      })
+
+    assert Enum.map(waiting(w).view.systems, &{&1.name, &1.change}) == [
+             {"System extsys_a", :changed},
+             {"System extsys_b", :added}
+           ]
+
+    approve!(w, second.version_id)
+
+    # as a version revised by the release before arrives: without them
+    {:ok, third} = revise(w, first.workflow_id, %{notifies: []})
+    item = waiting(w)
+    assert item.summary =~ "No longer tells: System extsys_a, System extsys_b"
+    refute item.summary =~ "Data leaves"
+    assert Enum.map(item.view.systems, & &1.change) == [:removed, :removed]
+    approve!(w, third.version_id)
+
+    {:ok, _} = revise(w, first.workflow_id, %{name: "Delivery 2"})
+    item = waiting(w)
+    refute Map.has_key?(item.view, :systems)
+    refute item.summary =~ "network"
+  end
+
+  test "XN3 every system is named when there is no room for their events", w do
+    ids = for n <- 1..4, do: system!(w, "extsys_long#{n}", name: "A rather long name #{n}")
+    events = ["case.started", "case.advanced", "case.blocked", "case.finished"]
+    {:ok, _} = propose(w, %{notifies: Enum.map(ids, &asks(&1, events))})
+
+    summary = waiting(w).summary
+    for n <- 1..4, do: assert(summary =~ "A rather long name #{n}")
+    refute summary =~ "case.blocked"
   end
 
   defp message({:error, %DomainError{code: code, message: message}}), do: {code, message}
