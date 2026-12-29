@@ -1,8 +1,8 @@
 ---
 id: SPRINT-149
-title: "A workflow tells external systems what happens to its cases"
+title: A workflow tells external systems what happens to its cases
 slug: workflow-tells-external-systems
-status: queue
+status: running
 priority: 37
 created_at: 2026-12-28
 depends_on: [SPRINT-148]
@@ -123,3 +123,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T11:25:16+01:00
+- Branch: feat/external-systems
