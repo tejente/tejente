@@ -350,8 +350,8 @@ The work counts as started when you accept the notice with a `2xx`.
 - Send it as `Authorization: Bearer <code>`. Never put it in an address, and keep it as you keep a password:
   whoever has it can answer for your system.
 - It answers one work and that visit of the phase, for 7 days from the first delivery. It ends before when
-  the work is closed or leaves your system, when the system is disabled or loses the area, and when the phase
-  is asked again (then the new notice carries the new one).
+  the system is disabled or loses the area, and when the phase is asked again (then the new notice carries the
+  new one). Once the work is closed or somebody else has it, the answer is `409 ended`.
 - A notice sent again by the retries carries the same code.
 
 ### The three answers

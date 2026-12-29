@@ -8,6 +8,7 @@ defmodule TejenteWeb.CasesLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Knowledge.Cases.Application.{Get, Search}
+  alias Tejente.Knowledge.ExternalSystems.Application.Names
   alias TejenteWeb.{Cajetin, CaseDiagram, Directory, Format, Layouts, Net, WorkView}
   alias TejenteWeb.Diagrams.CaseSheet
 
@@ -89,8 +90,19 @@ defmodule TejenteWeb.CasesLive do
     }
 
     case read(socket, &Get.run/3, cmd) do
-      {:ok, found} -> assign(socket, found: found, page_title: found.name, error: nil)
-      {:error, error} -> assign(socket, found: nil, error: Net.message(error))
+      {:ok, found} ->
+        {:ok, %{names: systems}} =
+          read(socket, &Names.run/3, %{ids: Enum.map(found.history, & &1.by)})
+
+        assign(socket,
+          found: found,
+          names: Map.merge(socket.assigns.names, systems),
+          page_title: found.name,
+          error: nil
+        )
+
+      {:error, error} ->
+        assign(socket, found: nil, error: Net.message(error))
     end
   end
 

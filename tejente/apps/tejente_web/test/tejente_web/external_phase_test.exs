@@ -118,6 +118,23 @@ defmodule TejenteWeb.ExternalPhaseTest do
     assert [_, %{closed_by: "extsys_a"}, %{assignees: ["marta"]}] = found.steps
   end
 
+  test "XP2 the pages name the system that answered, not its id", %{conn: conn} = ctx do
+    {conn, user} = AuthHelpers.log_in(conn)
+    McpHelpers.add_member(ctx.network, user, "leo", ["role:partner"])
+    %{code: code, case_id: case_id, work_id: work_id} = at_system!(ctx.network)
+    assert {200, _, _} = put(ctx, "note", code, %{text: "Started."})
+    assert {200, _, _} = put(ctx, "close", code, %{reason: "Built."})
+
+    {:ok, found} = Get.run(deps(ctx.network), "marta", %{id: case_id})
+    next = List.last(found.steps).work_id
+
+    for path <- ["work/#{work_id}", "work/#{next}", "cases/#{case_id}"] do
+      {:ok, _, html} = live(conn, "/n/#{ctx.network}/#{path}")
+      assert html =~ "Builder", path
+      refute html =~ "extsys_a", path
+    end
+  end
+
   test "XP9 every wrong code gets the same 401, whatever it sends", ctx do
     %{code: code} = at_system!(ctx.network)
     [_, delivery, mac] = String.split(code, ".")

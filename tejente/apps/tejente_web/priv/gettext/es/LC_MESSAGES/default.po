@@ -13461,7 +13461,7 @@ msgstr "Ese aviso se está enviando ahora mismo. Vuelve a intentarlo en un minut
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "An administrator of the network sets the connection of a system in Settings > External systems."
-msgstr "La conexión de un sistema la configura quien administra la red en Ajustes > Sistemas externos."
+msgstr "La conexión de un sistema la configura quien administra la red en Configuraciones > Sistemas externos."
 
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format

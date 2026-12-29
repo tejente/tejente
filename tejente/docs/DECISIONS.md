@@ -5131,6 +5131,6 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 ### Consequences
 
 - A client that still sends `webhookUrl` or `trusted` gets a refusal.
-- **Limit:** a system with a stored address that moves to a type that is not `system` keeps the address. The
+- **Limit:** a system with a stored address or trust that moves to a type that is not `system` keeps both. The
   release before refuses to edit such an entity (`webhook_url does not apply`), except to give it a system type
   again: it matters only in a rolling deploy or a rollback.

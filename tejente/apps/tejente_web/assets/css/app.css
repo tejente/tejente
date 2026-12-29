@@ -179,6 +179,7 @@ a.cj-btn:hover, .cj a.cj-btn:hover { color: #fff; }
 .cj-btn-quiet { background: transparent; color: var(--cj-action); text-decoration: underline; padding: 0; height: 44px; }
 .cj-btn-quiet:hover { background: transparent; color: var(--cj-action-hover); }
 .cj-btn-danger { background: #7f1d1d; }
+.cj-btn-quiet.cj-btn-danger, .cj-btn-quiet.cj-btn-danger:hover { background: transparent; color: var(--cj-danger); }
 .cj-field { display: flex; flex-direction: column; gap: 6px; }
 .cj-field label { font-weight: 700; }
 .cj-field input, .cj-field textarea, .cj-field select { font: inherit; padding: 10px 12px; border: 1px solid var(--cj-ink); background: #fff; min-height: 48px; }
@@ -417,6 +418,7 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 .cj-checks .cj-mark { flex: none; }
 .cj-check-body { min-width: 0; overflow-wrap: anywhere; }
 .cj-check-body > strong, .cj-check-body > span { display: block; }
+@media (max-width: 560px) { #systems li, #deliveries li { flex-direction: column; gap: 8px; } }
 .cj-check-command { display: block; margin-top: 8px; padding: 8px 10px; background: var(--cj-page); font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
 .cj-check-way { margin-top: 14px; }
 .cj-check-way > strong { display: block; font-size: 13px; }

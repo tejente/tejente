@@ -347,12 +347,12 @@ defmodule TejenteWeb.EntitiesLiveTest do
     test "EN30 the card and the form say where the connection is set, with no link for a member",
          %{ana: conn, system: id} do
       {:ok, card, _} = live(conn, "/n/estudio/entities/#{id}")
-      assert has_element?(card, "#entity-connection", "Ajustes > Sistemas externos")
+      assert has_element?(card, "#entity-connection", "Configuraciones > Sistemas externos")
       refute has_element?(card, "#entity-connection a")
       shows_no_connection(card)
 
       {:ok, form, _} = live(conn, "/n/estudio/entities/#{id}/edit")
-      assert has_element?(form, "#kind-system", "Ajustes > Sistemas externos")
+      assert has_element?(form, "#kind-system", "Configuraciones > Sistemas externos")
       refute has_element?(form, "#kind-system a")
       shows_no_connection(form)
     end
