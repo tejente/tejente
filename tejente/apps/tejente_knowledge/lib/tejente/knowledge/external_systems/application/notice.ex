@@ -25,9 +25,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
       %Case{} = c ->
         view = %{d: d, areas: endpoint.areas, names: d.notice_edge.names(d.scope)}
 
-        if area(view, c.area),
-          do: {:ok, NoticeBody.encode(notice(view, delivery, c))},
-          else: :dropped
+        if area(view, c.area), do: {:ok, body(view, delivery, c)}, else: :dropped
 
       nil ->
         :dropped
@@ -40,9 +38,25 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   defp area(%{d: d, areas: areas}, id),
     do: if(Endpoint.within?([id], areas), do: d.areas.get(d.scope, id))
 
-  defp notice(view, delivery, c) do
-    d = view.d
+  defp body(view, delivery, c) do
     case_works = works(view, c)
+    {notes, cut?} = latest_notes(view, case_works)
+    NoticeBody.encode(notice(Map.put(view, :notes, notes), delivery, c, case_works), cut?)
+  end
+
+  # work id => its latest notes, and whether any work has more than a notice carries
+  defp latest_notes(view, works) do
+    pages =
+      Map.new(works.all, fn {id, _} ->
+        {id, view.d.work_notes.page(view.d.scope, id, nil, @max_notes + 1)}
+      end)
+
+    {Map.new(pages, fn {id, page} -> {id, Enum.take(page, @max_notes)} end),
+     Enum.any?(pages, fn {_, page} -> length(page) > @max_notes end)}
+  end
+
+  defp notice(view, delivery, c, case_works) do
+    d = view.d
 
     %{
       version: @version,
@@ -112,7 +126,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
       workflow: %{name: version && version.name, version: c.version},
       reason: c.reason,
       stalled:
-        c.stalled && %{phase: c.stalled.phase, reason: c.stalled.reason, at: time(c.stalled.at)},
+        c.stalled &&
+          %{phase: c.stalled.phase, reason: named(view, c.stalled.reason), at: time(c.stalled.at)},
       history: history(view, c, works, shown),
       phases: Enum.map(c.steps, &step(view, &1, works, shown)),
       entities: shown.entities,
@@ -271,7 +286,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
 
   defp history(view, c, works, shown) do
     Enum.flat_map(c.history, fn %{at: at, by: by, kind: kind, detail: detail} ->
-      case told(kind, detail, works, shown) do
+      case told(kind, members(view, kind, detail), works, shown) do
         nil ->
           []
 
@@ -280,6 +295,14 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
       end
     end)
   end
+
+  # who a blocked phase went to and why a case stalled, with the names of members
+  defp members(view, :blocked, %{to: to} = detail), do: %{detail | to: name(view, to)}
+
+  defp members(view, :stalled, %{reason: reason} = detail),
+    do: %{detail | reason: named(view, reason)}
+
+  defp members(_view, _kind, detail), do: detail
 
   # an entry about a thing goes only with the thing
   defp told(kind, %{type: type, id: id}, _works, shown) when kind in [:attached, :detached] do
@@ -342,10 +365,22 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   defp result(%{result: result}), do: result
 
   defp notes(view, work) do
-    view.d.work_notes.page(view.d.scope, work.id, nil, @max_notes)
+    view.notes[work.id]
     |> Enum.reverse()
     |> Enum.reject(& &1.removed_at)
     |> Enum.map(&%{by: name(view, &1.author), at: time(&1.at), text: &1.text})
+  end
+
+  # a reason a case stalled for starts with the id of who could not take the phase
+  defp named(_view, nil), do: nil
+
+  defp named(view, reason) do
+    with [id, rest] <- String.split(reason, " ", parts: 2),
+         %{^id => name} <- view.names do
+      name <> " " <> rest
+    else
+      _ -> reason
+    end
   end
 
   defp name(_view, nil), do: nil

@@ -4,9 +4,12 @@ defmodule Tejente.Knowledge.WorkflowNotifiesTest do
 
   import Tejente.Knowledge.Test.NoticesWorld
 
+  alias Tejente.Knowledge.ExternalSystems.Application.Disable
   alias Tejente.Knowledge.Pending.Application.{Pending, Sources}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Test.Fixture
+  alias Tejente.Knowledge.Test.InMemory.Administrators
+  alias Tejente.Shared.Actor
   alias Tejente.Knowledge.Workflows.Application.{Get, Systems}
 
   setup do
@@ -92,6 +95,33 @@ defmodule Tejente.Knowledge.WorkflowNotifiesTest do
     summary = waiting(w).summary
     for n <- 1..4, do: assert(summary =~ "A rather long name #{n}")
     refute summary =~ "case.blocked"
+  end
+
+  test "XN2 an update that keeps a system no longer available says which and to send notifies again",
+       w do
+    system!(w, "extsys_b")
+
+    created =
+      workflow!(w, %{
+        notifies: [asks("extsys_a", ["case.started"]), asks("extsys_b", ["case.started"])]
+      })
+
+    Administrators.add(w.env, "user-1", "marta", "marta@acme.example")
+    {:ok, _} = Disable.run(w.d, %Actor{id: "user-1", kind: :user}, %{id: "extsys_b"})
+
+    assert {:invalid_input, message} =
+             message(revise(w, created.workflow_id, %{name: "Delivery 2"}))
+
+    assert message =~ "keeps the notifies of version 1"
+    assert message =~ "extsys_b (System extsys_b)"
+    assert message =~ "Send notifies again"
+    assert message =~ "Available: extsys_a (System extsys_a)"
+    refute message =~ "example.com"
+
+    # one that is sent is refused as before
+    given = %{notifies: [asks("extsys_b", ["case.started"])]}
+    assert {:invalid_input, sent} = message(revise(w, created.workflow_id, given))
+    refute sent =~ "keeps the notifies"
   end
 
   defp message({:error, %DomainError{code: code, message: message}}), do: {code, message}

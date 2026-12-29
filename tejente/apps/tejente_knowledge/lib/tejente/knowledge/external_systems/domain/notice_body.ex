@@ -44,12 +44,15 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.NoticeBody do
              "(?:" <>
              @at <> "(?:\\[[^\\]\\s]{1,100}+\\]|#{@label}(?:#{@dot}#{@label})*+))++"
 
-  @doc "The bytes of the notice: `notice` has atom keys and `case` with `history`, `phases` and `works`."
-  @spec encode(map()) :: binary()
-  def encode(notice) do
+  @doc """
+  The bytes of the notice: `notice` has atom keys and `case` with `history`, `phases` and `works`. `cut?`
+  says that something was already left out when it was composed.
+  """
+  @spec encode(map(), boolean()) :: binary()
+  def encode(notice, cut? \\ false) do
     how = Enum.map([@address, @at, @dot], &Regex.compile!(&1, "iu"))
     notice = clean(notice, how)
-    fit(notice, JSON.encode!(Map.put(notice, :truncated, false)), @cuts)
+    fit(notice, JSON.encode!(Map.put(notice, :truncated, cut?)), @cuts)
   end
 
   defp clean(%{} = map, how), do: Map.new(map, fn {k, v} -> {k, clean(v, how)} end)

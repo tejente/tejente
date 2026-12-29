@@ -115,6 +115,31 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
     entries
   end
 
+  @doc """
+  The `notifies` a new version keeps from `live` without naming it, checked again: one whose system is not
+  available any more is refused saying which, since nothing of what was sent names it.
+  """
+  def kept_notifies!(%Deps{} = d, area, live, phases) do
+    available = available_systems(d, area)
+    ids = MapSet.new(available, & &1.id)
+
+    case Enum.reject(live.notifies, &MapSet.member?(ids, &1.system)) do
+      [] ->
+        notifies!(d, area, live.notifies, phases)
+
+      gone ->
+        names = Map.new(d.external_systems.list(d.scope), &{&1.id, &1.name})
+        which = Enum.map_join(gone, ", ", &"#{&1.system} (#{names[&1.system]})")
+
+        Context.fail!(
+          :invalid_input,
+          "This update keeps the notifies of version #{live.number}, and #{which} is not available " <>
+            "in area #{area} any more. Send notifies again, the whole list without it ([] tells " <>
+            "nobody). Available: #{listed(available)}"
+        )
+    end
+  end
+
   defp notify!(%{} = given, ids, available, area, names) do
     id = given[:system]
 
@@ -133,18 +158,16 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
     end
   end
 
-  defp unavailable!(area, available) do
-    there =
-      case available do
-        [] -> "none"
-        _ -> Enum.map_join(available, ", ", &"#{&1.id} (#{&1.name})")
-      end
+  defp unavailable!(area, available),
+    do:
+      Context.fail!(
+        :invalid_input,
+        "notifies can only name an external system available in area #{area}. " <>
+          "Available: #{listed(available)}"
+      )
 
-    Context.fail!(
-      :invalid_input,
-      "notifies can only name an external system available in area #{area}. Available: #{there}"
-    )
-  end
+  defp listed([]), do: "none"
+  defp listed(systems), do: Enum.map_join(systems, ", ", &"#{&1.id} (#{&1.name})")
 
   defp notified!(%{} = given, names) do
     name = given[:event]

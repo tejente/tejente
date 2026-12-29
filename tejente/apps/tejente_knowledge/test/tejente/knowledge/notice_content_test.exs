@@ -5,6 +5,7 @@ defmodule Tejente.Knowledge.NoticeContentTest do
   import Tejente.Knowledge.Test.NoticesWorld
   import Tejente.Knowledge.Test.NoticeItems
 
+  alias Tejente.Knowledge.Cases.Domain.Case
   alias Tejente.Knowledge.ExternalSystems.Application.Notice
   alias Tejente.Knowledge.ExternalSystems.Domain.Endpoint
   alias Tejente.Knowledge.Test.Fixture
@@ -313,6 +314,27 @@ defmodule Tejente.Knowledge.NoticeContentTest do
     assert body =~ "then call."
   end
 
+  test "XN7 the history and the stall name members, never their ids", w do
+    write(w.d, fn tx ->
+      c = w.d.cases.get(tx, w.case_id)
+      at = ~U[2026-12-10 10:00:00.000000Z]
+      c = Case.block(c, "pedro", "No permit yet.", "marta", at)
+      c = Case.block(c, "planificacion", "Back to the plan.", "marta", at)
+      c = Case.stall(c, "planificacion", "ana cannot see area projects", "marta", at)
+      w.d.cases.save(tx, c)
+    end)
+
+    c = case_of(w)
+
+    assert Enum.map(Enum.filter(c["history"], &(&1["kind"] == "blocked")), & &1["to"]) ==
+             ["Pedro Gil", "planificacion"]
+
+    assert c["stalled"]["reason"] == "Ana cannot see area projects"
+
+    assert %{"reason" => "Ana cannot see area projects"} =
+             Enum.find(c["history"], &(&1["kind"] == "stalled"))
+  end
+
   test "XN7 a case of an area that is not allowed is not composed at all", w do
     assert :dropped =
              Notice.compose(w.d, hd(deliveries(w)), %Endpoint{areas: ["regulations"]})
@@ -340,6 +362,17 @@ defmodule Tejente.Knowledge.NoticeContentTest do
     assert hd(notice["case"]["works"])["title"] == "Big 1"
     # the latest of the history stays
     assert List.last(notice["case"]["history"])["kind"] == "attached"
+  end
+
+  test "XN8 a work with more than 200 notes says that the notice is cut", w do
+    for n <- 1..200, do: note!(w, w.analyse, n, "Note #{n}.")
+    assert %{"truncated" => false, "case" => %{"phases" => [%{"work" => work}]}} = notice(w, 0)
+    assert length(work["notes"]) == 200
+
+    note!(w, w.analyse, 201, "Note 201.")
+    assert %{"truncated" => true, "case" => %{"phases" => [%{"work" => work}]}} = notice(w, 0)
+    assert length(work["notes"]) == 200
+    assert List.last(work["notes"])["text"] == "Note 201."
   end
 
   test "XN8 what is hidden does not make a notice truncated", w do

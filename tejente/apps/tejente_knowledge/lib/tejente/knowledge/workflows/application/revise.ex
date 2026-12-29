@@ -102,7 +102,11 @@ defmodule Tejente.Knowledge.Workflows.Application.Revise do
         Map.get(cmd, :phases) || Enum.map(live.phases, &Map.from_struct/1)
       )
 
-    notifies = Map.get(cmd, :notifies, live.notifies)
+    notifies =
+      case cmd do
+        %{notifies: sent} -> Support.notifies!(d, workflow.area, sent, phases)
+        _ -> Support.kept_notifies!(d, workflow.area, live, phases)
+      end
 
     Context.ok!(
       WorkflowVersion.propose(%{
@@ -113,7 +117,7 @@ defmodule Tejente.Knowledge.Workflows.Application.Revise do
         name: Map.get(cmd, :name, live.name),
         description: Map.get(cmd, :description, live.description),
         phases: phases,
-        notifies: Support.notifies!(d, workflow.area, notifies, phases),
+        notifies: notifies,
         by: actor.id,
         at: Context.now(d)
       })
