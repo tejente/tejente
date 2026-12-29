@@ -99,7 +99,7 @@ scripts/verify.sh
 - Branch: `fix/decide-and-pending` (local chain)
 - Worktree: `../tejente-decide-and-pending`
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-152 to 154, `fix/decide-and-pending` to `dev`
 - CI: not run
 - Review: independent review: one blocker (a hidden dispute given as survivor was told apart from a missing one), corrected by the orchestrator in round 1 of 2 with its test seen red
 - Merge (commit):

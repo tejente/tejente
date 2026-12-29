@@ -106,7 +106,7 @@ scripts/verify.sh
 - Branch: `fix/decide-and-pending` (local chain)
 - Worktree: `../tejente-decide-and-pending`
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-152 to 154, `fix/decide-and-pending` to `dev`
 - CI: not run
 - Review: independent review: one blocker (the page said that an archived claim stands), corrected in round 1 of 2 with the tests of the locks, the expired claim that came back active and the reads of `undo`; that round was read by the orchestrator
 - Merge (commit):

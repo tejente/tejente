@@ -92,7 +92,7 @@ scripts/verify.sh
 - Branch: fix/decide-and-pending (chain SPRINT-152 to 154)
 - Worktree: ../tejente-decide-and-pending
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-152 to 154, `fix/decide-and-pending` to `dev`
 - CI: not run
 - Review: independent, over this sprint and the chain, no blockers. One fault of SPRINT-152 fixed after it: Decidir
   offered to uphold a duplicate of an archived claim, which always failed; now it is only dismissed (DI9).
