@@ -116,6 +116,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
     d = view.d
     version = d.workflows.get_version(d.scope, c.version_id)
     shown = shown(view, c, works)
+    view = Map.put(view, :phases, (version && version.phases) || [])
 
     Context.compact(%{
       id: c.id,
@@ -297,12 +298,24 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   end
 
   # who a blocked phase went to and why a case stalled, with the names of members
-  defp members(view, :blocked, %{to: to} = detail), do: %{detail | to: name(view, to)}
+  defp members(view, :blocked, %{to: to} = detail) do
+    if exit?(view.phases, detail[:phase], to),
+      do: detail,
+      else: %{detail | to: name(view, to)}
+  end
 
   defp members(view, :stalled, %{reason: reason} = detail),
     do: %{detail | reason: named(view, reason)}
 
   defp members(_view, _kind, detail), do: detail
+
+  # whether `to` is the phase the blocked one leaves by, which may be called as a member is
+  defp exit?(phases, blocked, to) do
+    case Enum.find(phases, &(&1.name == blocked)) do
+      nil -> Enum.any?(phases, &(&1.name == to))
+      phase -> phase.blocked_exit == to and to != nil
+    end
+  end
 
   # an entry about a thing goes only with the thing
   defp told(kind, %{type: type, id: id}, _works, shown) when kind in [:attached, :detached] do

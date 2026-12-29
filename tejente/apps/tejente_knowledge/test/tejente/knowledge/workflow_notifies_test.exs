@@ -87,14 +87,67 @@ defmodule Tejente.Knowledge.WorkflowNotifiesTest do
     refute item.summary =~ "network"
   end
 
-  test "XN3 every system is named when there is no room for their events", w do
-    ids = for n <- 1..4, do: system!(w, "extsys_long#{n}", name: "A rather long name #{n}")
+  test "XN3 the summary stays one short line and says how many more systems there are", w do
+    ids = for n <- 1..12, do: system!(w, "extsys_long#{n}", name: "A rather long name #{n}")
     events = ["case.started", "case.advanced", "case.blocked", "case.finished"]
-    {:ok, _} = propose(w, %{notifies: Enum.map(ids, &asks(&1, events))})
+
+    {:ok, _} =
+      propose(w, %{
+        name: String.duplicate("A very long name of a workflow ", 5),
+        notifies: Enum.map(ids, &asks(&1, events))
+      })
+
+    item = waiting(w)
+    assert String.length(item.summary) <= 160
+    assert item.summary =~ "New workflow in projects"
+    assert item.summary =~ "Data leaves the network: adds A rather long name 1"
+    assert [_, more] = Regex.run(~r/; and (\d+) more$/, item.summary)
+    named = Regex.scan(~r/A rather long name \d+/, item.summary)
+    assert length(named) + String.to_integer(more) == 12
+    assert length(item.view.systems) == 12
+  end
+
+  test "XN3 a system whose name does not fit is still said to be told", w do
+    system!(w, "extsys_huge", name: String.duplicate("huge name ", 20))
+    {:ok, _} = propose(w, %{notifies: [asks("extsys_huge", ["case.started"])]})
 
     summary = waiting(w).summary
-    for n <- 1..4, do: assert(summary =~ "A rather long name #{n}")
-    refute summary =~ "case.blocked"
+    assert String.length(summary) <= 160
+    assert summary =~ "Data leaves the network: 1 system"
+  end
+
+  defmodule Counting do
+    @moduledoc false
+    alias Tejente.Knowledge.Test.InMemory.WorkflowStore
+
+    def get_version(reader, id), do: WorkflowStore.get_version(reader, id)
+
+    def versions(reader, id) do
+      send(self(), :versions)
+      WorkflowStore.versions(reader, id)
+    end
+
+    def list_versions(reader, filter) do
+      send(self(), {:list_versions, filter[:states]})
+      WorkflowStore.list_versions(reader, filter)
+    end
+  end
+
+  test "XN3 pending reads the versions in force at once, and only for a change", w do
+    {:ok, first} = propose(w, %{notifies: [asks("extsys_a", ["case.started"])]})
+    counting = put_in(w.d.workflows, Counting)
+
+    waiting(counting)
+    refute_received :versions
+    refute_received {:list_versions, [:approved]}
+
+    approve!(w, first.version_id)
+    {:ok, _} = revise(w, first.workflow_id, %{notifies: []})
+
+    assert [%{change: :removed}] = waiting(counting).view.systems
+    refute_received :versions
+    assert_received {:list_versions, [:approved]}
+    refute_received {:list_versions, [:approved]}
   end
 
   test "XN2 an update that keeps a system no longer available says which and to send notifies again",

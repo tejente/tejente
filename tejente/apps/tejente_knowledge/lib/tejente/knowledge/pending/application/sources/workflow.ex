@@ -2,7 +2,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Workflow do
   @moduledoc """
   WF8: the versions of workflow templates (`wfv_…`) that wait in the areas the actor approves. XN3: each one
   says which external systems would get case data, and which would stop getting it, against the version in
-  force; by name, never by address. The events go in the summary only while it stays one short line.
+  force; by name, never by address. The summary stays one short line: it gives up the events first, then
+  says how many more systems there are, and never that data leaves. The view holds them all.
   """
   @behaviour Tejente.Knowledge.Pending.Application.PendingSource
 
@@ -11,8 +12,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Workflow do
   alias Tejente.Knowledge.Shared.Application.Context
   alias Tejente.Knowledge.Workflows.Domain.WorkflowVersion
 
-  # with more characters than this, the summary names the systems without their events
-  @room 320
+  # what a long name of a workflow keeps of the summary when systems have to be said
+  @line_kept 60
 
   @impl true
   def type, do: :workflow
@@ -53,7 +54,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Workflow do
 
   @impl true
   def present(d, _q, items) do
-    names = names(d, items)
+    lives = lives(d, items)
+    names = names(d, Enum.map(items, & &1.raw) ++ Map.values(lives))
 
     for %{raw: v} = item <- items do
       {label, line} =
@@ -62,7 +64,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Workflow do
           else: {:workflow_change, "Change of workflow in #{v.area}: #{v.name}"}
 
       line = PendingSource.line("#{line} (version #{v.number}, #{length(v.phases)} phases)")
-      systems = systems(d, v, names)
+      systems = systems(v, lives[v.workflow_id], names)
       view = %{label: label, text: v.name, open: {:decide, nil}}
 
       %{
@@ -77,12 +79,28 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Workflow do
     end
   end
 
-  defp names(_d, []), do: %{}
-  defp names(d, _items), do: Map.new(d.external_systems.list(d.scope), &{&1.id, &1.name})
+  # workflow id => its version in force, read once, and only when a change waits
+  defp lives(d, items) do
+    case for(%{raw: v} <- items, v.number > 1, do: v.area) do
+      [] ->
+        %{}
+
+      areas ->
+        d.scope
+        |> d.workflows.list_versions(%{areas: Enum.uniq(areas), states: [:approved]})
+        |> Enum.group_by(& &1.workflow_id)
+        |> Map.new(fn {id, versions} -> {id, WorkflowVersion.live(versions)} end)
+    end
+  end
+
+  defp names(d, versions) do
+    if Enum.all?(versions, &(&1.notifies == [])),
+      do: %{},
+      else: Map.new(d.external_systems.list(d.scope), &{&1.id, &1.name})
+  end
 
   # what the version tells and what the one in force told and it no longer does, by name
-  defp systems(d, v, names) do
-    live = WorkflowVersion.live(d.workflows.versions(d.scope, v.workflow_id))
+  defp systems(v, live, names) do
     before = if live, do: Map.new(live.notifies, &{&1.system, &1.events}), else: %{}
     now = MapSet.new(v.notifies, & &1.system)
 
@@ -116,28 +134,48 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Workflow do
   defp summary(line, []), do: line
 
   defp summary(line, systems) do
-    full = "#{line}. #{said(systems, true)}"
-    if String.length(full) <= @room, do: full, else: "#{line}. #{said(systems, false)}"
+    limit = PendingSource.summary_length()
+    part = said(systems, limit - 2 - min(String.length(line), @line_kept))
+    "#{cut(line, limit - 2 - String.length(part))}. #{part}"
   end
 
-  @verbs %{
-    added: "adds",
-    told: "tells",
-    changed: "changes the events of",
-    removed: "no longer tells"
-  }
+  defp cut(line, room) do
+    if String.length(line) > room, do: String.slice(line, 0, room - 1) <> "…", else: line
+  end
 
-  defp said(systems, events?) do
-    parts =
-      Enum.map_join(systems, "; ", fn %{name: name, change: change} = system ->
-        detail =
-          if events? and change != :removed, do: " (#{Enum.join(system.events, ", ")})", else: ""
+  @verbs %{added: "adds", told: "tells", changed: "changes the events of"}
 
-        "#{@verbs[change]} #{String.replace(name, ~r/\s+/u, " ")}#{detail}"
-      end)
+  # the fullest way of saying them that fits in `room`
+  defp said(systems, room) do
+    leaves? = Enum.any?(systems, &(&1.change != :removed))
+    head = if leaves?, do: "Data leaves the network: ", else: "No longer tells: "
+    count = length(systems)
 
-    if Enum.all?(systems, &(&1.change == :removed)),
-      do: "No longer tells: " <> Enum.map_join(systems, ", ", & &1.name),
-      else: "Data leaves the network: " <> parts
+    full = fn -> head <> list(systems, leaves?, true) end
+    named = fn -> head <> list(systems, leaves?, false) end
+
+    some =
+      for n <- (count - 1)..1//-1,
+          do: fn ->
+            head <> list(Enum.take(systems, n), leaves?, false) <> "; and #{count - n} more"
+          end
+
+    Enum.find_value([full, named] ++ some, fn way ->
+      text = way.()
+      if String.length(text) <= room, do: text
+    end) || head <> if(count == 1, do: "1 system", else: "#{count} systems")
+  end
+
+  defp list(systems, leaves?, events?) do
+    Enum.map_join(systems, if(leaves?, do: "; ", else: ", "), fn %{change: change} = system ->
+      name = String.replace(system.name, ~r/\s+/u, " ")
+
+      cond do
+        not leaves? -> name
+        change == :removed -> "no longer tells #{name}"
+        events? -> "#{@verbs[change]} #{name} (#{Enum.join(system.events, ", ")})"
+        true -> "#{@verbs[change]} #{name}"
+      end
+    end)
   end
 end

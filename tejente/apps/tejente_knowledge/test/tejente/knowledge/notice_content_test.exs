@@ -335,6 +335,29 @@ defmodule Tejente.Knowledge.NoticeContentTest do
              Enum.find(c["history"], &(&1["kind"] == "stalled"))
   end
 
+  test "XN7 a blocked exit keeps the name of its phase, though a member is called the same", w do
+    defmodule Homonym do
+      @moduledoc false
+      def network(scope), do: Tejente.Knowledge.Test.NoticeEdge.network(scope)
+      def names(_scope), do: %{"planificacion" => "A member", "pedro" => "Pedro Gil"}
+      def case_link(scope, id), do: Tejente.Knowledge.Test.NoticeEdge.case_link(scope, id)
+    end
+
+    w = put_in(w.d.notice_edge, Homonym)
+
+    write(w.d, fn tx ->
+      c = w.d.cases.get(tx, w.case_id)
+      at = ~U[2026-12-10 10:00:00.000000Z]
+      # as its blocked exit leaves it, and as a handoff to a member does
+      c = Case.block(%{c | phase: "implementacion"}, "planificacion", "Back.", "marta", at)
+      c = Case.block(%{c | phase: "analisis"}, "planificacion", "Asked.", "marta", at)
+      w.d.cases.save(tx, c)
+    end)
+
+    assert Enum.map(Enum.filter(case_of(w)["history"], &(&1["kind"] == "blocked")), & &1["to"]) ==
+             ["planificacion", "A member"]
+  end
+
   test "XN7 a case of an area that is not allowed is not composed at all", w do
     assert :dropped =
              Notice.compose(w.d, hd(deliveries(w)), %Endpoint{areas: ["regulations"]})
