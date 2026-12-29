@@ -2,7 +2,7 @@
 id: SPRINT-159
 title: A change recomputes only what it touches in the trays
 slug: tray-next-change
-status: running
+status: done
 priority: 34
 created_at: 2026-12-29
 depends_on: [SPRINT-154, SPRINT-155, SPRINT-158]
@@ -67,11 +67,11 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] The next instant is the same as that of a full rebuild after each type of event of the sources — test over all the types.
-- [ ] `next_expiring` gives the same date with warnings of different length by claim, claims the actor does not see and claims already in warning — contract tests.
-- [ ] With 12 and with 200 claims that expire later, applying a change reads the same number of claims — count test.
-- [ ] A tray without instants by source gives the right date and is filled — test.
-- [ ] `pending_verify` finds no difference after a mix of changes — test.
+- [x] The next instant is the same as that of a full rebuild after each type of event of the sources — test over all the types. **Evidence:** `pending_next_change_test`, PF23: the types come from `Sources.all()`, with synthetic changes; PF26 adds a mix of real operations. The review read every write path against the declared events.
+- [x] `next_expiring` gives the same date with warnings of different length by claim, claims the actor does not see and claims already in warning — contract tests. **Evidence:** contract `claim_expiry` in memory and in Postgres, and `next_expiring_test` with random sets; the review compared 40 000 more: 0 differences.
+- [x] With 12 and with 200 claims that expire later, applying a change reads the same number of claims — count test. **Evidence:** PF25: 5 and 5 claims read; before, 12 and 200.
+- [x] A tray without instants by source gives the right date and is filled — test. **Evidence:** PF26, also after the literal write of the previous release in Postgres.
+- [x] `pending_verify` finds no difference after a mix of changes — test. **Evidence:** PF26: `checked: 1, repaired: 0`.
 
 ## Verificación
 
@@ -94,15 +94,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-sql-reads`
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer: one blocker (with a warning in months, pages of 5 that never grew), fixed in round 1 of 2 with an exact cut by the calendar; reviewed again: no blockers, one wording of PF25 corrected
+- Merge (commit): none
+- Notes / blockers: For the person who reviews it: ADR-148. A trigger empties the instants when a release that does not know them writes the tray. The hourly check compares items and does not recompute the instants (it was out of the sprint). The row of a round after a change stays at 19/29: what grows is `ReviewQueue.open_proposals`, so its mark is now SPRINT-161. Found, from before: with a warning in months the instant can be in the past and the poll ignores it until a change or the hourly check. `--stale`: knowledge 3749, web 2641 passed. Not run: S3, CI
 - Start: 2026-12-29T21:09:25+01:00
 - Branch: perf/sql-reads
+- End: 2026-12-29T21:55:49+01:00
