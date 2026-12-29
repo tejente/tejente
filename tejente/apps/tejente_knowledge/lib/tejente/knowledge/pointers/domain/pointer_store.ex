@@ -23,6 +23,12 @@ defmodule Tejente.Knowledge.Pointers.Domain.PointerStore do
               optional(:destinations) => [String.t()] | nil
             }) :: [pointer()]
 
+  @doc "A light row of each pointer of the given areas and states (`nil` = no filter), in no promised order (PF34)."
+  @callback list_rows(Tx.reader(), %{
+              optional(:areas) => [String.t()] | nil,
+              optional(:states) => [atom()] | nil
+            }) :: [Tejente.Knowledge.Pointers.Domain.PointerRow.t()]
+
   @doc "Stores or replaces the pointer."
   @callback save(Tx.t(), pointer()) :: :ok
 

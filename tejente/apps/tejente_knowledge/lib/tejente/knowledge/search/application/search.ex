@@ -170,7 +170,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   defp related_works(d, actor, results, words) do
     claims = MapSet.new(results, & &1.id)
 
-    d.work.list(d.scope, %{states: Work.standing()})
+    d.work.list_rows(d.scope, %{states: Work.standing(), words?: words != []})
     |> Enum.filter(&Context.can_see_area?(d, actor, &1.area))
     |> Enum.map(&{relevance(&1, claims, words), &1})
     |> Enum.filter(fn {score, _} -> score > 0 end)
@@ -180,7 +180,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   end
 
   defp relevance(work, claims, words) do
-    haystack = Words.normalize("#{work.title} #{work.description}")
+    haystack = if words != [], do: Words.normalize("#{work.title} #{work.description}"), else: ""
     linked = Enum.count(work.links, &(&1.type == :claim and &1.id in claims))
     linked * 10 + Enum.count(words, &String.contains?(haystack, &1))
   end

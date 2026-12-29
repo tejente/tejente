@@ -8,7 +8,7 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
   @behaviour Tejente.Knowledge.Work.Domain.WorkStore
 
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
-  alias Tejente.Knowledge.Work.Domain.Work
+  alias Tejente.Knowledge.Work.Domain.{Work, WorkRow}
 
   @select "SELECT data, case_id, phase, visit, role, expected_time, expected_at, late_at, system FROM knowledge.work_items"
 
@@ -58,6 +58,63 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
         f[:claims],
         f[:claims] && Enum.map(f[:claims], &linked_to/1)
       ]
+    )
+  end
+
+  # `phase` and `system` are columns; the rest of the row comes from one expansion of `data`.
+  @impl true
+  def list_rows(_reader, %{areas: []}), do: []
+  def list_rows(_reader, %{ids: []}), do: []
+
+  def list_rows(reader, f) do
+    words? = f[:words?] == true
+
+    rows =
+      Sql.rows(
+        """
+        SELECT w.id, w.area, w.state, x.priority->>'$a', x.due_at, x.author, x.created_at, x.assignees,
+               x.links, w.phase, w.system,
+               CASE WHEN $5 THEN x.title END, CASE WHEN $5 THEN x.description END
+        FROM knowledge.work_items w
+        CROSS JOIN LATERAL jsonb_to_record(w.data->'f') AS x(
+          priority jsonb, due_at jsonb, author text, created_at jsonb, assignees jsonb, links jsonb,
+          title text, description text)
+        WHERE w.network_id = $1
+          AND ($2::text[] IS NULL OR w.area = ANY($2))
+          AND ($3::text[] IS NULL OR w.state = ANY($3))
+          AND ($4::text[] IS NULL OR w.id = ANY($4))
+        """,
+        [
+          Sql.network(reader),
+          f[:areas],
+          f[:states] && Enum.map(f[:states], &Atom.to_string/1),
+          f[:ids],
+          words?
+        ]
+      )
+
+    Enum.map(rows, &row(&1, words?))
+  end
+
+  defp row([id, area, state, priority, due, author, created, assignees, links | rest], words?) do
+    [phase, system, title, description] = rest
+    words = if words?, do: %{title: title, description: description}, else: %{}
+
+    struct!(
+      WorkRow,
+      Map.merge(words, %{
+        id: id,
+        area: area,
+        state: String.to_existing_atom(state),
+        priority: if(priority, do: String.to_existing_atom(priority), else: :normal),
+        due_at: Codec.decode(due),
+        author: author,
+        created_at: Codec.decode(created),
+        assignees: Codec.decode(assignees) || [],
+        links: Codec.decode(links) || [],
+        phase: phase,
+        system: system
+      })
     )
   end
 

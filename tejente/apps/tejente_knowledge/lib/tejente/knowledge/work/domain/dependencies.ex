@@ -19,11 +19,11 @@ defmodule Tejente.Knowledge.Work.Domain.Dependencies do
     do:
       rows
       |> live()
-      |> Enum.filter(&match?(%Work{state: s} when s != :done, targets[&1.depends_on]))
+      |> Enum.filter(&match?(%{state: s} when s != :done, targets[&1.depends_on]))
 
   @doc "Whether the work waits: `open` with some dependency not done. It is never a state."
-  def waiting?(%Work{state: :open}, rows, targets), do: pending(rows, targets) != []
-  def waiting?(%Work{}, _rows, _targets), do: false
+  def waiting?(%{state: :open}, rows, targets), do: pending(rows, targets) != []
+  def waiting?(%{state: _}, _rows, _targets), do: false
 
   @doc "The dependencies whose work ended without being done."
   def stuck(rows, targets),

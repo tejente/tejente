@@ -16,6 +16,9 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
     two pages neither repeat nor hide any, and a cursor of another order or list is refused.
   - `with_total` adds `total` (every match, not only this page) and `with_types` adds `media_types`:
     `[%{media_type, count}]` of what matches every other filter, so a select of types can be built.
+
+  The documents are read as light rows (`DocumentRow`), and only those of the page are loaded whole
+  (PF34, PF36). Who sees each one is decided by `Document` over the rows.
   """
   alias Tejente.Knowledge.Documents.Application.Access
   alias Tejente.Knowledge.Documents.Domain.Document
@@ -41,8 +44,14 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
     limit = Page.limit!(cmd[:limit], @default, @max)
     actor = Context.resolve!(d, actor_id)
 
+    asked = %{
+      area: cmd[:area],
+      description: words(cmd[:keywords]) != [] and !cmd[:without_description],
+      downloads: !!cmd[:unread]
+    }
+
     in_context =
-      d.documents.list(d.scope, %{area: cmd[:area]})
+      d.documents.list_rows(d.scope, asked)
       |> Enum.map(&{&1, Access.viewer(d, actor, &1.area)})
       |> Enum.filter(fn {document, viewer} -> wanted?(document, viewer, cmd, key) end)
 
@@ -50,11 +59,29 @@ defmodule Tejente.Knowledge.Documents.Application.ListDocuments do
     {page, next} = page(found, sort, cmd[:cursor], limit)
 
     Context.compact(%{
-      documents: Enum.map(page, fn {doc, viewer} -> Access.present(doc, viewer, key) end),
+      documents: load(d, actor, page, cmd, key),
       next_cursor: next,
       total: if(cmd[:with_total], do: length(found)),
       media_types: if(cmd[:with_types], do: types(in_context))
     })
+  end
+
+  # Only the documents of the page are loaded whole. One that changed since its row was read is shown only if
+  # it still matches, so nobody is shown what it became and may not see; the page is then shorter.
+  defp load(d, actor, page, cmd, key) do
+    ids = Enum.map(page, fn {row, _} -> row.id end)
+    whole = Map.new(d.documents.get_many(d.scope, ids), &{&1.id, &1})
+
+    Enum.flat_map(page, fn {row, _} ->
+      with %{} = document <- whole[row.id],
+           true <- cmd[:area] in [nil, document.area],
+           viewer = Access.viewer(d, actor, document.area),
+           true <- wanted?(document, viewer, cmd, key) and of_type?(document, cmd[:media_type]) do
+        [Access.present(document, viewer, key)]
+      else
+        _ -> []
+      end
+    end)
   end
 
   defp wanted?(document, viewer, cmd, key) do

@@ -1,18 +1,13 @@
-defmodule Tejente.Knowledge.Claims.Domain.ClaimRow.NotLoaded do
-  @moduledoc "What was not asked of the store in a `ClaimRow`: reading it as a value raises."
-  defstruct []
-end
-
 defmodule Tejente.Knowledge.Claims.Domain.ClaimRow do
   @moduledoc """
   A claim as a list reads it to decide who sees it, whether it passes the filters and where it goes in the
   order, without loading it (PF31). It is not a `Claim`: a field it does not hold raises instead of
-  reading `nil`, and `text` and `source` are `%ClaimRow.NotLoaded{}` unless asked for, which no string
+  reading `nil`, and `text` and `source` are `%NotLoaded{}` unless asked for, which no string
   function takes. Every field is that of the claim: `area`, `visibility` and `context` are what
   `AccessControl.can_see?/3` reads of an item.
   """
 
-  alias Tejente.Knowledge.Claims.Domain.ClaimRow.NotLoaded
+  alias Tejente.Knowledge.Shared.Domain.NotLoaded
 
   @fields [
     :id,

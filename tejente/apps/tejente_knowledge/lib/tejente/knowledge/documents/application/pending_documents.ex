@@ -14,10 +14,11 @@ defmodule Tejente.Knowledge.Documents.Application.PendingDocuments do
     %{pending: length(waiting(d, actor, key))}
   end
 
-  @doc "The documents addressed to `actor` that `key` (`%{id, name}`) has not downloaded."
-  def waiting(%Deps{} = d, actor, key), do: of(d, actor, key, d.documents.list(d.scope, %{}))
+  @doc "The documents addressed to `actor` that `key` (`%{id, name}`) has not downloaded, as light rows (PF35)."
+  def waiting(%Deps{} = d, actor, key),
+    do: of(d, actor, key, d.documents.list_rows(d.scope, %{downloads: true}))
 
-  @doc "Those of `documents` that are addressed to `actor` and `key` has not downloaded."
+  @doc "Those of `documents` (whole or rows with their downloads) that are addressed to `actor` and `key` has not downloaded."
   def of(%Deps{} = d, actor, key, documents),
     do: Enum.filter(documents, &Document.pending?(&1, Access.viewer(d, actor, &1.area), key))
 end

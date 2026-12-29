@@ -22,6 +22,15 @@ defmodule Tejente.Knowledge.Cases.Domain.CaseStore do
               optional(:limit) => pos_integer() | nil
             }) :: [stored_case()]
 
+  @doc "The cases among `ids` that exist, in no particular order (one read, for lists)."
+  @callback get_many(Tx.reader(), ids :: [String.t()]) :: [stored_case()]
+
+  @doc "A light row of each case of the given areas and states (`nil` = no filter), in no promised order (PF34)."
+  @callback list_rows(Tx.reader(), %{
+              optional(:areas) => [String.t()] | nil,
+              optional(:states) => [atom()] | nil
+            }) :: [Tejente.Knowledge.Cases.Domain.CaseRow.t()]
+
   @doc "Stores or replaces the case."
   @callback save(Tx.t(), stored_case()) :: :ok
 end

@@ -560,6 +560,13 @@ defmodule Tejente.Knowledge.Test.InMemory.DisputeStore do
     do: r |> all() |> Enum.filter(&(&1.open and DateTime.compare(&1.escalates_at, now) != :gt))
 
   @impl true
+  def count_open_in(r, area) do
+    claims = Tejente.Knowledge.Test.InMemory.ClaimStore.list(r, %{area: area})
+    ids = MapSet.new(claims, & &1.id)
+    Enum.count(all(r), &(&1.open and &1.claim in ids))
+  end
+
+  @impl true
   def save(tx, dispute),
     do: Env.update_db(tx, &%{&1 | disputes: OMap.put(&1.disputes, dispute.id, dispute)})
 
@@ -692,6 +699,16 @@ defmodule Tejente.Knowledge.Test.InMemory.DocumentStore do
     do: status == :active and until != nil and DateTime.compare(until, at) != :gt
 
   @impl true
+  def list_rows(r, f) do
+    for document <- list(r, %{area: f[:area]}),
+        document.status != :retired,
+        do: Tejente.Knowledge.Documents.Domain.DocumentRow.of(document, f)
+  end
+
+  @impl true
+  def count_active(r, area), do: Enum.count(list(r, %{area: area}), &(&1.status == :active))
+
+  @impl true
   def save(tx, document),
     do: Env.update_db(tx, &%{&1 | documents: OMap.put(&1.documents, document.id, document)})
 end
@@ -817,6 +834,15 @@ defmodule Tejente.Knowledge.Test.InMemory.WorkStore do
   @impl true
   def count_by_area(r, areas, states) do
     list(r, %{areas: areas, states: states}) |> Enum.frequencies_by(& &1.area)
+  end
+
+  @impl true
+  def list_rows(_r, %{areas: []}), do: []
+
+  def list_rows(r, f) do
+    for work <- list(r, Map.take(f, [:areas, :states])),
+        f[:ids] == nil or work.id in f[:ids],
+        do: Tejente.Knowledge.Work.Domain.WorkRow.of(work, f[:words?] == true)
   end
 
   @impl true
@@ -1661,6 +1687,12 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   end
 
   @impl true
+  def list_rows(_r, %{areas: []}), do: []
+
+  def list_rows(r, f),
+    do: Enum.map(list(r, f), &Tejente.Knowledge.Pointers.Domain.PointerRow.of/1)
+
+  @impl true
   def save(tx, pointer),
     do: Env.update_db(tx, &%{&1 | pointers: OMap.put(&1.pointers, pointer.id, pointer)})
 
@@ -1765,6 +1797,9 @@ defmodule Tejente.Knowledge.Test.InMemory.EntityStore do
   @impl true
   def count_of_type(r, area, type),
     do: Enum.count(OMap.values(Env.db(r).entities), &(&1.area == area and &1.type == type))
+
+  @impl true
+  def areas_of(r, ids), do: Map.new(get_many(r, ids), &{&1.id, &1.area})
 
   @impl true
   def save(tx, entity) do
@@ -2240,6 +2275,16 @@ defmodule Tejente.Knowledge.Test.InMemory.CaseStore do
     do:
       (is_nil(c.ended_at) or DateTime.compare(c.ended_at, period.since) != :lt) and
         (is_nil(c.created_at) or DateTime.compare(c.created_at, period.until) != :gt)
+
+  @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).cases, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
+  def list_rows(_r, %{areas: []}), do: []
+
+  def list_rows(r, f),
+    do: Enum.map(list(r, f), &Tejente.Knowledge.Cases.Domain.CaseRow.of/1)
 
   @impl true
   def save(tx, c), do: Env.update_db(tx, &%{&1 | cases: OMap.put(&1.cases, c.id, c)})

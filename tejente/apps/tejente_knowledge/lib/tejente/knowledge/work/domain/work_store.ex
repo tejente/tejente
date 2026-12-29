@@ -21,6 +21,17 @@ defmodule Tejente.Knowledge.Work.Domain.WorkStore do
             }) :: [work()]
 
   @doc """
+  A light row of each work of the given areas, states and ids (`nil` = no filter), in no promised order
+  (PF34). Its title and description are read only with `words?`.
+  """
+  @callback list_rows(Tx.reader(), %{
+              optional(:areas) => [String.t()] | nil,
+              optional(:states) => [atom()] | nil,
+              optional(:ids) => [String.t()] | nil,
+              optional(:words?) => boolean()
+            }) :: [Tejente.Knowledge.Work.Domain.WorkRow.t()]
+
+  @doc """
   How many works of each of the given areas are in one of `states`, in one read (DG15). An area with none
   has no entry.
   """

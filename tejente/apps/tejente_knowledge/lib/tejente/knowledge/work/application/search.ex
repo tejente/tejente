@@ -16,6 +16,9 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   `sort` (`:created`, newest first, the default; or `:due`, the earliest due date first, those without
   one last, ties by creation, with a cursor of its own), `with_overdue` (adds `overdue`: how many of
   everything that matches are standing and past their due date) and `unassigned` (only works nobody has).
+
+  The works are read as light rows (`WorkRow`), only those of the page are loaded whole and what they name
+  is read once for all of them (PF34, PF36).
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps, Page}
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -41,8 +44,10 @@ defmodule Tejente.Knowledge.Work.Application.Search do
     filters = filters(cmd, actor)
     key = &key(&1, sort)
 
+    states = states!(cmd[:states])
+
     matching =
-      d.work.list(d.scope, %{areas: areas, states: states!(cmd[:states])})
+      d.work.list_rows(d.scope, %{areas: areas, states: states, words?: filters.words != []})
       |> Enum.filter(&matches?(&1, filters))
       |> only_waiting(d, waiting!(cmd[:waiting]))
       |> Enum.sort_by(key)
@@ -50,13 +55,18 @@ defmodule Tejente.Knowledge.Work.Application.Search do
     page = Enum.filter(matching, &(is_nil(from) or key.(&1) > from))
     {shown, more} = Enum.split(page, limit)
 
-    loaded = Waiting.load(d, Enum.map(shown, & &1.id))
+    works = load(d, shown, areas, states, filters)
+    loaded = Waiting.load_states(d, Enum.map(works, & &1.id))
+    named = Support.named_by(d, works)
 
     result = %{
       works:
         Enum.map(
-          shown,
-          &Map.merge(Support.view(d, actor, &1), Waiting.fields(d, actor, &1, loaded))
+          works,
+          &Map.merge(
+            Support.view(d, actor, &1, named: named),
+            Waiting.fields(d, actor, &1, loaded)
+          )
         ),
       total: length(matching),
       next_cursor: if(more != [], do: Page.encode(tag(sort), key.(List.last(shown))))
@@ -65,6 +75,19 @@ defmodule Tejente.Knowledge.Work.Application.Search do
     if cmd[:with_overdue],
       do: Map.put(result, :overdue, Enum.count(matching, &overdue?(&1, Context.now(d)))),
       else: result
+  end
+
+  # Only the works of the page are loaded whole. One that changed since its row was read is shown only if it
+  # still matches, so nobody is shown what it became and may not see; the page is then shorter.
+  defp load(d, shown, areas, states, filters) do
+    ids = Enum.map(shown, & &1.id)
+    whole = Map.new(d.work.get_many(d.scope, ids), &{&1.id, &1})
+
+    for id <- ids,
+        work = whole[id],
+        work && work.area in areas and (is_nil(states) or work.state in states),
+        matches?(work, filters),
+        do: work
   end
 
   defp waiting!(value) when value in [nil, true, false], do: value
@@ -83,7 +106,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   defp sort!(_sort),
     do: Context.fail!(:invalid_input, "sort is #{Enum.join(@sorts, ", ")}")
 
-  defp overdue?(%Work{state: state, due_at: %DateTime{} = due}, now),
+  defp overdue?(%{state: state, due_at: %DateTime{} = due}, now),
     do: state in Work.standing() and DateTime.compare(due, now) == :lt
 
   defp overdue?(_work, _now), do: false
@@ -155,8 +178,8 @@ defmodule Tejente.Knowledge.Work.Application.Search do
       (is_nil(f.phase) or Work.same_phase?(work.phase, f.phase))
   end
 
-  defp due_before?(%Work{due_at: nil}, _at), do: false
-  defp due_before?(%Work{due_at: due}, at), do: DateTime.compare(due, at) == :lt
+  defp due_before?(%{due_at: nil}, _at), do: false
+  defp due_before?(%{due_at: due}, at), do: DateTime.compare(due, at) == :lt
 
   defp words_in?(_work, []), do: true
 
@@ -169,9 +192,9 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   # the same split for the texts and the query
   defp words(text), do: text |> Work.normalize_text() |> String.split(" ", trim: true)
 
-  defp key(%Work{created_at: at, id: id}, :created), do: {-DateTime.to_unix(at, :microsecond), id}
+  defp key(%{created_at: at, id: id}, :created), do: {-DateTime.to_unix(at, :microsecond), id}
 
-  defp key(%Work{created_at: at, due_at: due, id: id}, :due),
+  defp key(%{created_at: at, due_at: due, id: id}, :due),
     do:
       {(due && DateTime.to_unix(due, :microsecond)) || @never, DateTime.to_unix(at, :microsecond),
        id}

@@ -76,6 +76,21 @@ defmodule Tejente.Knowledge.Disputes.Infrastructure.EctoDisputeStore do
   end
 
   @impl true
+  def count_open_in(reader, area) do
+    [[count]] =
+      Sql.rows(
+        """
+        SELECT count(*) FROM knowledge.disputes d
+        JOIN knowledge.claims c ON c.network_id = d.network_id AND c.id = d.claim
+        WHERE d.network_id = $1 AND d.open AND c.area = $2
+        """,
+        [Sql.network(reader), area]
+      )
+
+    count
+  end
+
+  @impl true
   def save(tx, d) do
     Sql.run(
       """

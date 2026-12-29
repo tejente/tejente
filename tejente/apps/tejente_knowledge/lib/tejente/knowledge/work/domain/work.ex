@@ -424,7 +424,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   def open?(%__MODULE__{state: state}), do: state in @standing
 
   @spec assignee?(t(), String.t()) :: boolean()
-  def assignee?(%__MODULE__{assignees: assignees}, id), do: Enum.any?(assignees, &(&1.id == id))
+  def assignee?(%{assignees: assignees}, id), do: Enum.any?(assignees, &(&1.id == id))
 
   @doc "Moves to another standing state (`start`, `block`, back to `open`). Closing is `close/5`."
   @spec move(t(), atom(), String.t(), DateTime.t(), String.t() | nil) ::
