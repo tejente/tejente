@@ -138,6 +138,21 @@ defmodule Tejente.Knowledge.NoticeContentTest do
     assert c["documents"] == [%{"id" => "doc_offer", "title" => "Signed offer"}]
   end
 
+  test "XN6 a system of the case carries no address and no trust it had stored", w do
+    entity!(w, "ent_crm", "projects", "CRM",
+      kind: :system,
+      webhook_url: "https://crm.example.com/secret-path",
+      trusted: true
+    )
+
+    attach!(w, w.case_id, [{:entity, "ent_crm"}])
+    link!(w, "ent_crm", w.analyse)
+
+    assert [entity] = case_of(w)["entities"]
+    assert Map.keys(entity) |> Enum.sort() == ~w(aliases id name type)
+    refute body(w) =~ "secret-path"
+  end
+
   test "XN6 a client that hangs from the case itself goes too", w do
     entity!(w, "ent_client", "projects", "Acme S.L.")
     attach!(w, w.case_id, [{:entity, "ent_client"}])

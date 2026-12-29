@@ -5,14 +5,13 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
   external identifier and, by the kind of its type, a few fields more. It keeps the minimum to identify the
   thing and never personal or changing data. Pure.
 
-  Kinds (of the type): `generic` has nothing more; `system` has `webhook_url` and `trusted` (false by
-  default); `person` has `person_kind` (`member` with `member_id`, or `external`) and no contact data;
+  Kinds (of the type): `generic` and `system` have nothing more (the connection of a system is in Settings >
+  External systems, ADR-144); `person` has `person_kind` (`member` with `member_id`, or `external`) and no contact data;
   `document` has `document_kind` (`custody` with `document_id`, or `external`).
 
-  `trusted` and `webhook_url` change only when the caller may (`trust: true`, the permission
-  `knowledge.entity.trust`). A new `type`, a new `webhook_url` or a kind that is not `system` turn `trusted`
-  back to `false` until it is declared again (EN6). Without the permission neither a new type nor a merge makes
-  a system lose its address (EN34). `history` entries are `%{at, by, kind, detail, reason}`.
+  `webhook_url` and `trusted` are of earlier releases (ADR-144): nothing reads or changes them, and no edit,
+  merge or type change erases them, so that the release before reads the same rows.
+  `history` entries are `%{at, by, kind, detail, reason}`.
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -44,23 +43,19 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
 
   @max_text 200
   @max_aliases 10
-  @max_url 2000
   @max_reason 1000
   @min_stem 3
   @min_similar 4
   @person_kinds [:member, :external]
   @document_kinds [:custody, :external]
-  @class_fields [:webhook_url, :trusted, :person_kind, :member_id, :document_kind, :document_id]
+  @class_fields [:person_kind, :member_id, :document_kind, :document_id]
   @by_kind %{
     generic: [],
-    system: [:webhook_url, :trusted],
+    system: [],
     person: [:person_kind, :member_id],
     document: [:document_kind, :document_id]
   }
   @plain_fields [:name, :aliases, :external_id, :responsible]
-  @trust_message "trusted and webhook_url need the permission knowledge.entity.trust: an agent cannot change them, an administrator of the network does it on the web"
-  @retype_message "that type is not a system and would lose the webhook_url, which needs the permission knowledge.entity.trust: an agent cannot do it; ask an administrator of the network to empty the address on the web, and change the type then"
-  @merge_message "merging would lose the webhook_url of the absorbed system, which needs the permission knowledge.entity.trust: an agent cannot do it; ask an administrator of the network to give both the same address, or to empty the one that is lost, on the web, and merge then"
 
   def max_text, do: @max_text
   def max_aliases, do: @max_aliases
@@ -150,14 +145,12 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
 
   @doc """
   A new entity. `attrs`: `id`, `area`, `type` (its name), `kind` (of the type), `name`, `aliases`,
-  `external_id`, `responsible`, the fields of its kind, `author`, `at`, `reason` and `trust` (whether the caller
-  may set `trusted` and `webhook_url`).
+  `external_id`, `responsible`, the fields of its kind, `author`, `at` and `reason`.
   """
   @spec create(map()) :: {:ok, t()} | {:error, DomainError.t()}
   def create(attrs) do
     with {:ok, plain} <- plain(attrs),
          {:ok, class} <- class(attrs.kind, class_values(attrs)),
-         :ok <- trust_for_create(attrs[:trust] == true, class),
          {:ok, reason} <- reason(attrs[:reason]) do
       at = attrs.at
 
@@ -185,36 +178,31 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
 
   @doc """
   Changes an entity. `changes` may carry `name`, `aliases`, `external_id`, `responsible`, `type` (with
-  `kind`, the kind of the new type), `webhook_url`, `trusted`, `person_kind`, `member_id`, `document_kind` and
-  `document_id`; `ctx`: `by`, `at`, `reason`, `trust`. Returns the entity and what changed (nothing changed,
+  `kind`, the kind of the new type), `person_kind`, `member_id`, `document_kind` and
+  `document_id`; `ctx`: `by`, `at`, `reason`. Returns the entity and what changed (nothing changed,
   nothing written), with one history entry that says what, by whom and why.
   """
   @spec edit(t(), map(), map()) :: {:ok, {t(), [atom()]}} | {:error, DomainError.t()}
   def edit(%__MODULE__{} = entity, changes, %{by: _by, at: _at} = ctx) do
     kind = Map.get(changes, :kind, entity.kind)
     type = Map.get(changes, :type, entity.type)
-    retyped? = type != entity.type
 
     with {:ok, plain} <- plain(Map.merge(Map.take(entity, @plain_fields), changes)),
          {:ok, class} <- class(kind, merged_class(entity, changes, kind)),
-         class = settle_trust(entity, changes, class, kind, retyped?),
-         :ok <- trust_for_edit(ctx[:trust] == true, entity, changes, class, retyped?),
          {:ok, reason} <- reason(ctx[:reason]) do
       updated = struct!(%{clear(entity) | type: type, kind: kind}, Map.merge(plain, class))
-      {:ok, written(entity, updated, changes, ctx, reason)}
+      {:ok, written(entity, updated, ctx, reason)}
     end
   end
 
   # Nothing changed, nothing written; otherwise one history entry says what, by whom and why.
-  defp written(entity, updated, changes, %{by: by, at: at}, reason) do
+  defp written(entity, updated, %{by: by, at: at}, reason) do
     case changed(entity, updated) do
       [] ->
         {entity, []}
 
       changed ->
         detail = %{fields: changed, changes: diff(entity, updated, changed)}
-        revoked? = entity.trusted and not updated.trusted and not Map.has_key?(changes, :trusted)
-        detail = if revoked?, do: Map.put(detail, :trust_revoked, true), else: detail
         history = entity.history ++ [entry(at, by, :edited, detail, reason)]
         {%{updated | updated_at: at, history: history}, changed}
     end
@@ -224,9 +212,7 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
   defp clear(entity),
     do: %{
       entity
-      | webhook_url: nil,
-        trusted: false,
-        person_kind: nil,
+      | person_kind: nil,
         member_id: nil,
         document_kind: nil,
         document_id: nil
@@ -250,68 +236,13 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
       else: base
   end
 
-  # EN6: a new type, a new address or a kind that is not `system` switch `trusted` off, unless the caller says it.
-  defp settle_trust(_entity, _changes, class, kind, _retyped?) when kind != :system,
-    do: Map.put(class, :trusted, false)
-
-  defp settle_trust(entity, changes, class, :system, retyped?) do
-    url_changed? = Map.get(class, :webhook_url) != entity.webhook_url
-
-    trusted =
-      cond do
-        Map.has_key?(changes, :trusted) -> Map.get(class, :trusted, false)
-        retyped? or url_changed? -> false
-        true -> Map.get(class, :trusted, entity.trusted)
-      end
-
-    Map.put(class, :trusted, trusted)
-  end
-
-  defp trust_for_create(true, _class), do: :ok
-
-  defp trust_for_create(false, class) do
-    if Map.get(class, :webhook_url) != nil or Map.get(class, :trusted, false),
-      do: forbidden(@trust_message),
-      else: :ok
-  end
-
-  # Switching `trusted` off because the type changed needs no permission; another address, or none, always does,
-  # also when a kind that is not `system` drops it without the caller saying so (EN34).
-  defp trust_for_edit(true, _entity, _changes, _class, _retyped?), do: :ok
-
-  defp trust_for_edit(false, entity, changes, class, retyped?) do
-    url_changed? = Map.get(class, :webhook_url) != entity.webhook_url
-
-    cond do
-      url_changed? and not Map.has_key?(changes, :webhook_url) -> forbidden(@retype_message)
-      url_changed? or asked_trust?(entity, changes, class, retyped?) -> forbidden(@trust_message)
-      true -> :ok
-    end
-  end
-
-  # Keeping `trusted: true` through a new type is declaring it again: only the administrator.
-  defp asked_trust?(entity, changes, class, retyped?) do
-    trusted = Map.get(class, :trusted)
-
-    Map.has_key?(changes, :trusted) and
-      (trusted != entity.trusted or (trusted == true and retyped?))
-  end
-
-  defp forbidden(message), do: {:error, DomainError.new(:forbidden, message)}
-
   defp changed(old, new) do
     fields = [:type, :name, :aliases, :external_id, :responsible] ++ @class_fields
     for f <- fields, Map.get(old, f) != Map.get(new, f), do: f
   end
 
-  # What changed, for the history. The address of a system may carry a secret: it is said to have changed, never shown.
-  defp diff(old, new, fields) do
-    for f <- fields, into: %{} do
-      if f == :webhook_url,
-        do: {f, %{changed: true}},
-        else: {f, %{from: Map.get(old, f), to: Map.get(new, f)}}
-    end
-  end
+  defp diff(old, new, fields),
+    do: Map.new(fields, &{&1, %{from: Map.get(old, &1), to: Map.get(new, &1)}})
 
   @doc """
   The entity with one more history entry that says what happened (`kind`, e.g. `:linked`), by whom, when and
@@ -332,8 +263,7 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
   Merges `from` into `into` (SPRINT-022): the survivor wins the aliases of the absorbed one and its name, keeps
   its own external identifier or takes the absorbed one's when it has none, and its history cites the merge
   after the history of both; the absorbed one stays as a redirection (`merged_into`) with no identifier.
-  Both must be of the same area and type, and neither merged already. `ctx`: `by`, `at`, `reason` (required)
-  and `trust`: without it a merge that would lose the address of the absorbed one is refused (EN34).
+  Both must be of the same area and type, and neither merged already. `ctx`: `by`, `at` and `reason` (required).
   The history says nothing of the links that moved: what a reader may not see leaves no count behind. Returns `{into, from}`.
   """
   @spec merge(t(), t(), map()) :: {:ok, {t(), t()}} | {:error, DomainError.t()}
@@ -341,7 +271,6 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
     with {:ok, reason} <- reason(ctx[:reason]),
          :ok <- merge_reason(reason),
          :ok <- mergeable(into, from),
-         :ok <- trust_for_merge(ctx[:trust] == true, into, from),
          {:ok, aliases} <- merged_aliases(into, from) do
       external_id = into.external_id || from.external_id
       added = aliases -- into.aliases
@@ -392,13 +321,6 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
       true -> same_identifier(into, from)
     end
   end
-
-  # The survivor keeps its own address, so the one of the absorbed is lost unless it is the same.
-  defp trust_for_merge(true, _into, _from), do: :ok
-  defp trust_for_merge(false, _into, %{webhook_url: nil}), do: :ok
-  defp trust_for_merge(false, %{webhook_url: url}, %{webhook_url: url}), do: :ok
-
-  defp trust_for_merge(false, _into, _from), do: forbidden(@merge_message)
 
   defp merged_again,
     do:
@@ -467,14 +389,7 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
   defp present?(false), do: false
   defp present?(_other), do: true
 
-  defp class_of(:generic, _values), do: {:ok, %{}}
-
-  defp class_of(:system, values) do
-    with {:ok, url} <- url(values[:webhook_url]),
-         {:ok, trusted} <- flag(values[:trusted]) do
-      {:ok, %{webhook_url: url, trusted: trusted}}
-    end
-  end
+  defp class_of(kind, _values) when kind in [:generic, :system], do: {:ok, %{}}
 
   defp class_of(:person, values) do
     with {:ok, person_kind} <- one_of(values[:person_kind], @person_kinds, "person_kind"),
@@ -511,31 +426,6 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
 
       true ->
         {:ok, nil}
-    end
-  end
-
-  defp flag(nil), do: {:ok, false}
-  defp flag(value) when is_boolean(value), do: {:ok, value}
-  defp flag(_value), do: invalid("trusted is true or false")
-
-  defp url(nil), do: {:ok, nil}
-
-  defp url(value) do
-    text = String.trim(to_string(value))
-
-    case URI.parse(text) do
-      _ when text == "" ->
-        {:ok, nil}
-
-      _ when byte_size(text) > @max_url ->
-        invalid("webhook_url has at most #{@max_url} characters")
-
-      %URI{scheme: scheme, host: host}
-      when scheme in ["http", "https"] and host not in [nil, ""] ->
-        {:ok, text}
-
-      _ ->
-        invalid("webhook_url is an http or https address")
     end
   end
 

@@ -6,7 +6,21 @@ defmodule Tejente.Knowledge.Entities.Application.Support do
   alias Tejente.Knowledge.Entities.Domain.{Entity, EntityTombstone, EntityType}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
-  @type_fields ~w(webhook_url trusted person_kind member_id document_kind document_id)a
+  @type_fields ~w(person_kind member_id document_kind document_id)a
+  # of earlier releases (ADR-144): stored, and neither taken nor shown
+  @connection [:webhook_url, :trusted]
+
+  @doc "EN6: a call that carries an address or a trust, whatever its value, is refused: nothing is read for it."
+  def no_connection!(cmd) do
+    if Enum.any?(@connection, &Map.has_key?(cmd, &1)),
+      do:
+        Context.fail!(
+          :invalid_input,
+          "webhookUrl and trusted are not fields of an entity: an administrator of the network sets the connection of a system in Settings > External systems"
+        )
+
+    :ok
+  end
 
   @doc "Whether the actor sees an entity that was already read."
   def sees?(%Deps{} = d, actor, %Entity{area: area}), do: Context.can_see_area?(d, actor, area)
@@ -189,11 +203,24 @@ defmodule Tejente.Knowledge.Entities.Application.Support do
       }
       |> put_kind(entity)
 
-    if opts[:history], do: Map.put(base, :history, entity.history), else: base
+    if opts[:history],
+      do: Map.put(base, :history, Enum.map(entity.history, &without_connection/1)),
+      else: base
   end
 
-  defp put_kind(base, %Entity{kind: :system} = e),
-    do: Map.merge(base, %{webhook_url: e.webhook_url, trusted: e.trusted})
+  # An entry of an earlier release says who, when and why, and nothing of the address or the trust.
+  defp without_connection(%{detail: detail} = entry) do
+    detail =
+      detail
+      |> Map.delete(:trust_revoked)
+      |> replace(:fields, &(&1 -- @connection))
+      |> replace(:changes, &Map.drop(&1, @connection))
+
+    %{entry | detail: detail}
+  end
+
+  defp replace(map, key, fun) when is_map_key(map, key), do: Map.update!(map, key, fun)
+  defp replace(map, _key, _fun), do: map
 
   defp put_kind(base, %Entity{kind: :person} = e),
     do: Map.merge(base, %{person_kind: e.person_kind, member_id: e.member_id})

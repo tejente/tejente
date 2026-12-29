@@ -316,107 +316,113 @@ defmodule Tejente.Knowledge.EntitiesTest do
     end
   end
 
-  describe "trust" do
+  describe "the connection of a system" do
+    @address "https://crm.example.com/secret-path"
+
     defp world_with_system do
       w = world_with_type()
       {:ok, _} = declare(w, "marta", %{name: "sistema", kind: :system})
       w
     end
 
-    defp system!(w, extra \\ %{}, opts \\ %{trust: true}),
-      do: create!(w, "marta", Map.merge(%{type: "sistema", name: "CRM"}, extra), opts)
+    defp system!(w), do: create!(w, "marta", %{type: "sistema", name: "CRM"})
 
-    test "EN6 an editor without the permission cannot set trusted or the address, the administrator can" do
+    # what the release before stored on a system, history included
+    defp connect!(w, id) do
+      stored = w.d.entities.get(w.d.scope, id)
+      at = stored.created_at
+
+      edited = %{
+        at: at,
+        by: "marta",
+        kind: :edited,
+        reason: "conectado",
+        detail: %{
+          fields: [:webhook_url, :trusted],
+          changes: %{webhook_url: %{changed: true}, trusted: %{from: false, to: true}}
+        }
+      }
+
+      revoked = %{
+        edited
+        | detail: %{
+            fields: [:type, :trusted],
+            trust_revoked: true,
+            changes: %{
+              type: %{from: "a", to: "sistema"},
+              trusted: %{from: true, to: false}
+            }
+          }
+      }
+
+      entity = %{
+        stored
+        | webhook_url: @address,
+          trusted: true,
+          history: stored.history ++ [edited, revoked]
+      }
+
+      w.d.uow.in_area(w.d.scope, entity.area, fn tx -> :ok = w.d.entities.save(tx, entity) end)
+    end
+
+    defp kept(w, id) do
+      entity = w.d.entities.get(w.d.scope, id)
+      {entity.webhook_url, entity.trusted}
+    end
+
+    test "EN6 create and update with either field, whatever its value, are refused and write nothing" do
       w = world_with_system()
-
-      assert {:error, %{code: :forbidden, message: m}} =
-               create(w, "pedro", %{
-                 type: "sistema",
-                 name: "CRM",
-                 webhook_url: "https://crm.example.com/hook"
-               })
-
-      assert m =~ "knowledge.entity.trust"
-
       id = system!(w)
-      assert {:ok, %{trusted: false, webhook_url: nil}} = get(w, "pedro", id)
-
-      assert {:error, %{code: :forbidden}} = update(w, "pedro", id, %{trusted: true})
-
-      assert {:error, %{code: :forbidden}} =
-               update(w, "pedro", id, %{webhook_url: "https://crm.example.com/hook"})
-
-      assert {:ok, %{changed: [:webhook_url, :trusted]}} =
-               update(
-                 w,
-                 "marta",
-                 id,
-                 %{webhook_url: "https://crm.example.com/hook", trusted: true},
-                 %{trust: true}
-               )
-
-      assert {:ok, %{trusted: true, webhook_url: "https://crm.example.com/hook"}} =
-               get(w, "pedro", id)
-
-      # the plain fields stay free for the editor
-      assert {:ok, %{changed: [:name]}} = update(w, "pedro", id, %{name: "CRM nuevo"})
-      assert {:ok, %{trusted: true}} = get(w, "pedro", id)
-    end
-
-    test "EN6 changing the address or the type turns trusted off, and the history says so" do
-      w = world_with_system()
-      {:ok, _} = declare(w, "marta", %{name: "erp", kind: :system})
-      id = system!(w, %{webhook_url: "https://crm.example.com/a", trusted: true})
-      assert {:ok, %{trusted: true}} = get(w, "pedro", id)
-
-      assert {:ok, %{changed: changed}} =
-               update(w, "marta", id, %{webhook_url: "https://crm.example.com/b"}, %{trust: true})
-
-      assert :trusted in changed
-      assert {:ok, %{trusted: false}} = get(w, "pedro", id)
-
-      assert {:ok, _} = update(w, "marta", id, %{trusted: true}, %{trust: true})
-
-      # an editor changing the type is not refused: it only loses the trust
-      assert {:ok, %{changed: changed}} = update(w, "pedro", id, %{type: "erp"})
-      assert :trusted in changed and :type in changed
-
-      assert {:ok, %{type: "erp", trusted: false, history: history}} = get(w, "pedro", id)
-      assert %{detail: %{trust_revoked: true}} = List.last(history)
-
-      # and to a type that is not a system the address goes too
-      assert {:ok, _} = update(w, "marta", id, %{trusted: true}, %{trust: true})
-      assert {:ok, _} = update(w, "marta", id, %{type: "cliente"}, %{trust: true})
-      assert {:ok, %{kind: :generic} = entity} = get(w, "pedro", id)
-      refute Map.has_key?(entity, :trusted)
-    end
-
-    test "EN34 an editor cannot erase the address by changing the type, and nothing is written" do
-      w = world_with_system()
-      address = "https://crm.example.com/a"
-      id = system!(w, %{webhook_url: address, trusted: true})
+      connect!(w, id)
       {:ok, before} = get(w, "pedro", id)
+      events = event_types(w)
 
-      assert {:error, %{code: :forbidden, message: message}} =
-               update(w, "pedro", id, %{type: "cliente", name: "Otro"})
+      for field <- [:webhook_url, :trusted], value <- [@address, "", true, false, nil] do
+        sent = %{field => value}
 
-      assert message =~ "knowledge.entity.trust"
+        for answer <- [
+              create(w, "pedro", Map.merge(%{type: "sistema", name: "ERP"}, sent)),
+              create(w, "pedro", Map.merge(%{type: "sistema", name: "ERP", dry_run: true}, sent)),
+              update(w, "marta", id, Map.put(sent, :name, "Otro")),
+              update(w, "marta", "entity_missing", sent)
+            ] do
+          assert {:error, %{code: :invalid_input, message: message}} = answer
+          assert message =~ "Settings > External systems"
+          assert message =~ "administrator"
+        end
+      end
+
       assert {:ok, ^before} = get(w, "pedro", id)
-      assert %{type: "sistema", webhook_url: ^address, trusted: true} = before
-
-      assert {:ok, _} = update(w, "marta", id, %{type: "cliente"}, %{trust: true})
-      assert {:ok, %{kind: :generic}} = get(w, "pedro", id)
+      assert event_types(w) == events
+      assert %{total: 1} = search(w, "pedro", %{type: "sistema"})
     end
 
-    test "EN6 no webhook is launched: nothing is queued for anybody" do
+    test "EN6 get, search and the history show no address and no trust of a system that had them" do
       w = world_with_system()
-      id = system!(w, %{webhook_url: "https://crm.example.com/a", trusted: true})
-      assert {:ok, _} = update(w, "pedro", id, %{name: "CRM 2"})
+      id = system!(w)
+      connect!(w, id)
 
-      assert Enum.all?(
-               event_types(w),
-               &(&1 in ~w(EntityTypeDeclared EntityCreated EntityUpdated))
-             )
+      assert {:ok, %{history: history} = entity} = get(w, "pedro", id)
+      shown = inspect({entity, search(w, "pedro")}, limit: :infinity, printable_limit: :infinity)
+
+      refute shown =~ "secret-path"
+      refute shown =~ "webhook"
+      refute shown =~ "trust"
+      # who, when and why stay
+      assert Enum.map(history, & &1.reason) == [nil, "conectado", "conectado"]
+    end
+
+    test "EN34 a system with a stored address changes type like any other and keeps it stored" do
+      w = world_with_system()
+      id = system!(w)
+      connect!(w, id)
+
+      assert {:ok, %{changed: [:name]}} = update(w, "pedro", id, %{name: "CRM nuevo"})
+      assert kept(w, id) == {@address, true}
+
+      assert {:ok, %{changed: [:type]}} = update(w, "pedro", id, %{type: "cliente"})
+      assert kept(w, id) == {@address, true}
+      assert {:ok, %{kind: :generic}} = get(w, "pedro", id)
     end
   end
 
