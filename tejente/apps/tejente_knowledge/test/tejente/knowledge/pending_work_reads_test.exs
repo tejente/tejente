@@ -236,20 +236,31 @@ defmodule Tejente.Knowledge.PendingWorkReadsTest do
   end
 
   test "HO8 the count is of the handoffs pending tells of, as an item or inside another one" do
-    w = every_anchor()
+    # `world/1`: the assignment of a work ana can take is told by the item of the work
+    assert {["handoff_2", "handoff_4"], []} = {told_inside(world(4)), told_alone(world(4))}
+
+    for w <- [every_anchor(), world(4)] do
+      told = Enum.uniq(told_alone(w) ++ told_inside(w))
+      assert {:ok, %{pending: pending}} = PendingHandoffs.run(w.d, "ana", %{}, @opts)
+      assert pending == length(told)
+    end
+
+    assert Enum.sort(told_alone(every_anchor())) ==
+             ~w(handoff_claim_1 handoff_document_1 handoff_gap_1 handoff_projects handoff_work_seen
+                handoff_work_waiting)
+  end
+
+  defp told_alone(w) do
     opts = Map.put(@opts, :permissions, @all)
     {:ok, %{groups: groups}} = Pending.run(w.d, "ana", %{limit: 100}, opts)
-    own = for %{type: :handoff, items: items} <- groups, %{id: id} <- items, do: id
+    for %{type: :handoff, items: items} <- groups, %{id: id} <- items, do: id
+  end
 
-    covered =
-      for source <- Sources.all(),
-          item <- source.items(w.d, query(w, "ana"), :all),
-          {:handoff, id} <- item.covers,
-          do: id
-
-    told = Enum.uniq(own ++ covered)
-    assert length(told) == 6
-    assert {:ok, %{pending: 6}} = PendingHandoffs.run(w.d, "ana", %{}, @opts)
+  defp told_inside(w) do
+    for source <- Sources.all(),
+        item <- source.items(w.d, query(w, "ana"), :all),
+        {:handoff, id} <- item.covers,
+        do: id
   end
 
   test "PF5 HO8 the count reads the works once, with 2 handoffs as with 20" do
