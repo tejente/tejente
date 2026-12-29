@@ -1,7 +1,9 @@
 defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
   @moduledoc """
   Work: the object in `data`, the area and the state beside it to filter. What links it to a case and its
-  timing (`Work.detached_fields/0`) is only in columns (ADR-081, ADR-082).
+  timing (`Work.detached_fields/0`) is only in columns (ADR-081, ADR-082). The claims it links to are also in
+  `work_claims`, kept by triggers; a work not linked yet (`claims_linked` NULL) is read from `data` (PF19,
+  ADR-146).
   """
   @behaviour Tejente.Knowledge.Work.Domain.WorkStore
 
@@ -39,13 +41,18 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
          WHERE network_id = $1
           AND ($2::text[] IS NULL OR area = ANY($2))
           AND ($3::text[] IS NULL OR state = ANY($3))
-          AND ($4::jsonb[] IS NULL OR data @> ANY($4))
+          AND ($4::text[] IS NULL OR id = ANY(ARRAY(
+                SELECT work_id FROM knowledge.work_claims WHERE network_id = $1 AND claim_id = ANY($4)
+                UNION ALL
+                SELECT id FROM knowledge.work_items
+                 WHERE network_id = $1 AND claims_linked IS NULL AND data @> ANY($5::jsonb[]))))
         ORDER BY seq
         """ <> Sql.for_update(reader),
       [
         Sql.network(reader),
         f[:areas],
         f[:states] && Enum.map(f[:states], &Atom.to_string/1),
+        f[:claims],
         f[:claims] && Enum.map(f[:claims], &linked_to/1)
       ]
     )
@@ -100,7 +107,7 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
     :ok
   end
 
-  # What `data` contains when the work links to the claim.
+  # What `data` contains when the work links to the claim: for the works not linked yet.
   defp linked_to(claim), do: %{"f" => %{"links" => Codec.encode([%{type: :claim, id: claim}])}}
 
   defp load(sql, params) do

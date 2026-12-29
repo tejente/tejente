@@ -509,7 +509,7 @@ defmodule TejenteWeb.Test.BenchReport do
     ).rows
     |> Enum.map(fn
       [index, nil] -> "DROP INDEX knowledge.#{index}"
-      [_, constraint] -> "ALTER TABLE knowledge.#{table} DROP CONSTRAINT #{constraint}"
+      [_, constraint] -> "ALTER TABLE knowledge.#{table} DROP CONSTRAINT #{constraint} CASCADE"
     end)
   end
 
