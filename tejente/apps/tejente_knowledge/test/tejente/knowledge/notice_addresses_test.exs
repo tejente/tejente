@@ -179,26 +179,44 @@ defmodule Tejente.Knowledge.NoticeAddressesTest do
     end
   end
 
-  test "XN7 takes them out of 200,000 characters without spaces in well under a second" do
-    size = 200_000
+  test "XN7 takes them out of 200,000 characters with work that grows with the length, no faster" do
+    for {{name, short}, {name, long}} <- Enum.zip(hostile(50_000), hostile(200_000)) do
+      {few, _} = work(short)
+      {many, out} = work(long)
 
-    for {name, text} <- [
-          local: String.duplicate("a", size) <> "@acme.com",
-          domain: "ana@" <> String.duplicate("a.", div(size, 2)) <> "com",
-          ats: String.duplicate("a@", div(size, 2)),
-          dots: "a@" <> String.duplicate(".", size),
-          percents: String.duplicate("%25", div(size, 3)),
-          quotes: String.duplicate("\"a", div(size, 2)),
-          quoted_ats: String.duplicate("\"@acme.com", div(size, 10)),
-          addresses: String.duplicate("ana@acme.com/", div(size, 13)),
-          invisible: String.duplicate("a\u200B", div(size, 2)) <> "@acme.com",
-          amps: String.duplicate("&#", div(size, 2)),
-          plain: String.duplicate("a", size)
-        ] do
-      {time, out} = :timer.tc(fn -> said(text) end)
-      assert {name, time < 800_000} == {name, true}
+      # four times the text: 4 times the work, or 16 if it grew with the square. Work and not time, so that a
+      # busy machine changes nothing
+      assert {name, many / few < 6} == {name, true}
 
       if name in [:local, :domain], do: assert({name, out} == {name, "[e-mail removed]"})
     end
+  end
+
+  defp hostile(size) do
+    [
+      local: String.duplicate("a", size) <> "@acme.com",
+      domain: "ana@" <> String.duplicate("a.", div(size, 2)) <> "com",
+      ats: String.duplicate("a@", div(size, 2)),
+      dots: "a@" <> String.duplicate(".", size),
+      percents: String.duplicate("%25", div(size, 3)),
+      quotes: String.duplicate("\"a", div(size, 2)),
+      quoted_ats: String.duplicate("\"@acme.com", div(size, 10)),
+      addresses: String.duplicate("ana@acme.com/", div(size, 13)),
+      invisible: String.duplicate("a\u200B", div(size, 2)) <> "@acme.com",
+      amps: String.duplicate("&#", div(size, 2)),
+      plain: String.duplicate("a", size)
+    ]
+  end
+
+  # the reductions of a process of its own, regular expressions included
+  defp work(text) do
+    fn ->
+      {:reductions, before} = Process.info(self(), :reductions)
+      out = said(text)
+      {:reductions, later} = Process.info(self(), :reductions)
+      {later - before, out}
+    end
+    |> Task.async()
+    |> Task.await(60_000)
   end
 end

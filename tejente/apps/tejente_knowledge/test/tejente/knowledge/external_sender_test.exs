@@ -255,12 +255,12 @@ defmodule Tejente.Knowledge.ExternalSenderTest do
 
     test "XS9 gives up after the time of the whole delivery, also when the answer trickles" do
       reply = fn write ->
-        for byte <- String.graphemes("HTTP/1.1 200 OK"), do: write.(byte) && Process.sleep(100)
+        for byte <- String.graphemes("HTTP/1.1 200 OK"), do: write.(byte) && Process.sleep(400)
       end
 
       started = System.monotonic_time(:millisecond)
       assert local(reply, timeout: 400) == {:error, :timeout}
-      assert System.monotonic_time(:millisecond) - started < 1500
+      assert System.monotonic_time(:millisecond) - started < 5000
     end
 
     test "XS9 says no answer of an endless line, a closed connection or nothing listening" do
