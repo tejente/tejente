@@ -113,3 +113,4 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | One-time secrets | OS1–33 | 103, 104 | knowledge, web |
 | What changed since a date: catch_up | CH1–19 | 138 | knowledge, web |
 | Whom to ask: who_knows | WN1–15 | 139 | knowledge, web |
+| External systems | XS1–13 | 141 | knowledge, shared, web |

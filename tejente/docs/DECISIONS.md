@@ -4958,3 +4958,40 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - When an entity deletion emptied the resolution (EN21), it no longer stops the undo.
   - The resolution is looked for from the date of the archive: clocks of two nodes that differ can hide it.
   - An earlier release, during a rolling deploy, still allows the undo of a confirmed archive.
+
+## ADR-141: An external system is confirmed by a PIN and a test, and only checked public addresses are called
+
+- **Date:** 2026-12-29
+- **Status:** Accepted (SPRINT-148)
+- **Context:** A workflow will be able to tell a system outside Tejente about a case and ask it for a phase
+  (SPRINT-149 and 150). Who may name such a system, and what stops an address from reaching the inside of the
+  installation, has to be settled before anything of a case leaves.
+- **Decision:**
+  - A module `ExternalSystems` of `knowledge`, with its own tables and no events: its history is one of them.
+  - Administrators by membership only, asked to the port `Administrators` on each use case, not taken from
+    the actor built when the page opened. An agent key is refused before anything is read.
+  - A system holds the values in use (`confirmed`) and those that wait (`draft`). Both together is a change not
+    yet confirmed: the state says pending, and whoever sends reads `in_use/1`. Fewer areas cut `confirmed` at
+    once. Enabling moves `confirmed` back to `draft`, so nothing is sent until a test.
+  - The PIN goes before the test, so no request leaves for an address nobody vouched for. The test asks for
+    exactly 200. The limits are those of the one-time secrets, save that per system they count by day, since a
+    system lives on.
+  - The address is sealed like the secret, as it may carry a key: AES-256-GCM under `:event_secret_key`,
+    bound to network and system.
+  - The test is made with no transaction open, and what was tested is compared again before `active`.
+  - The sender writes the request itself over `ssl`: resolve once, check every address with
+    `Tejente.Shared.PublicAddress` (moved from the mail of networks, which now uses it too), connect to that
+    address with SNI and certificate checked for the name, read only the status line.
+- **Alternatives:** an HTTP client library: it resolves again when it connects, follows its own rules on
+  redirects and reads the body. Keeping only one set of values and stopping the system while a change waits: a
+  change of address would cut what works.
+- **Consequences:** SPRINT-149 sends with the same `Sender` and `Signature`, only to `in_use/1`. The pages of
+  the socket now read the peer address and `x-forwarded-for`, to limit PINs by IP as the other pages do.
+- **Limits:**
+  - A system cannot be deleted, and a change that waits can be completed or written over, not discarded. A new
+    secret that waits cannot be taken back.
+  - The 20 systems count the disabled ones.
+  - With `TEJENTE_WEBHOOK_ALLOW_PRIVATE=true` neither the address nor `https` is checked, for every network
+    of the installation.
+  - As with the rest of what is sealed, another `:event_secret_key` leaves addresses and secrets unreadable:
+    a new secret and the address again.
