@@ -2,7 +2,8 @@
 
 What each important operation asks PostgreSQL, and what a network where nothing happens costs. Measured on the
 product code of commit `7dc2882` (SPRINT-155, 2026-12-29); the idle round, the configuration of one request and
-the round of the trays again with SPRINT-158, and `search`, `get_claim` and `list_pending` with SPRINT-160. No time is measured here: counts do not depend on
+the round of the trays again with SPRINT-158, `search` and `get_claim` with SPRINT-160, and the review,
+`list_pending`, `skill list`, `explore` and `pending` with SPRINT-161. No time is measured here: counts do not depend on
 the machine. Times and query plans of a large network are at the end, in [Plans at volume](#plans-at-volume).
 
 ## How to read the numbers
@@ -44,16 +45,16 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 |---|---|---|---|---|
 | `search` | 6 / 36 | 16 / 16 | 82 / 82 | no |
 | `search` answered by documents only (evidence) | 2 / 5 | 23 / 23 | 118 / 118 | no |
-| `explore answerable` | 2 / 12 | 16 / 74 | 82 / 382 | SPRINT-161 |
-| `explore popular` | 6 / 20 | 4 / 14 | 20 / 70 | SPRINT-161 |
-| `explore likely_gaps` | 3 / 13 | 20 / 85 | 106 / 451 | SPRINT-161 |
-| `explore for_me` | 10 / 20 | 26 / 114 | 133 / 583 | SPRINT-161 |
-| `review_queue` (`explore to_review`) | 2 / 12 | 28 / 118 | 141 / 591 | SPRINT-161 |
+| `explore answerable` | 2 / 12 | 8 / 8 | 41 / 41 | no |
+| `explore popular` | 6 / 20 | 3 / 3 | 15 / 15 | no |
+| `explore likely_gaps` | 3 / 13 | 12 / 12 | 63 / 63 | no |
+| `explore for_me` | 10 / 20 | 15 / 15 | 77 / 77 | no |
+| `review_queue` (`explore to_review`) | 2 / 12 | 19 / 19 | 96 / 96 | no |
 | `get_claim` | 2 / 12 | 12 / 12 | 60 / 60 | no |
 | `list_claims` | 2 / 12 | 2 / 2 | 10 / 10 | no |
-| `list_pending` | 9 / 20 | 27 / 86 | 140 / 434 | SPRINT-161 |
-| `list_pending` with `count_only` | 9 / 49 | 12 / 52 | 60 / 260 | SPRINT-161 |
-| `skill list` | 2 / 12 | 9 / 39 | 45 / 195 | SPRINT-161 |
+| `list_pending` | 9 / 20 | 14 / 13 | 71 / 66 | no |
+| `list_pending` with `count_only` | 9 / 49 | 7 / 7 | 35 / 35 | no |
+| `skill list` | 2 / 12 | 6 / 6 | 30 / 30 | no |
 | `custody list` (documents) | 8 / 48 | 2 / 2 | 10 / 10 | no |
 | `work search` | 4 / 24 | 6 / 16 | 26 / 76 | SPRINT-163 |
 | `workflow case-search` | 2 / 12 | 5 / 15 | 25 / 75 | SPRINT-163 |
@@ -61,9 +62,9 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 | `entity search` | 3 / 13 | 2 / 2 | 10 / 10 | no |
 | `whoami` | 17 / 97 pending | 23 / 33 | 103 / 153 | no sprint yet |
 | configuration of one request | | 7 / 7 | 11 / 11 | no |
-| `pending` without a tray | 17 / 97 | 35 / 105 | 173 / 523 | SPRINT-161 |
-| `pending` from its tray | 17 / 97 | 36 / 156 | 176 / 776 | SPRINT-161 |
-| one round of the trays after a change | | 19 / 29 | 48 / 58 | SPRINT-161 |
+| `pending` without a tray | 17 / 97 | 29 / 49 | 143 / 243 | no sprint yet |
+| `pending` from its tray | 17 / 97 | 20 / 30 | 96 / 146 | no sprint yet |
+| one round of the trays after a change | | 18 / 18 | 47 / 47 | no |
 
 "No" means the number of queries does not grow, not that the operation is cheap: `list_claims`, the document
 list and `entity search` load everything in one query and cut after (SPRINT-162, SPRINT-163).
@@ -72,18 +73,14 @@ list and `entity search` load everything in one query and cut after (SPRINT-162,
 
 Read from the failures' list of repeated queries, for whoever takes each mark off.
 
-- `explore`: claims and gaps by area, a walk and a cached question by claim, a vector search by question
-  tried (`answerable`, `likely_gaps`). SPRINT-161 names the areas, the walks and the usage vectors, not the
-  searches by question.
-- `review_queue`, `list_pending`: claims and gaps by area, walks, claims, pointers and skills one by one.
-- `skill list`: versions and **installs** of each skill (SPRINT-161 names the versions).
 - `work search`, `case-search`, `pointer search`: what is read to show each item of the page (linked claims,
   the work of a case, the destination of a pointer). SPRINT-163 plans light rows for the list, which alone
   does not remove these.
-- `pending`: items read one by one, among them the claims that handoffs are anchored on.
+- `pending`: the claims that handoffs are anchored on, one by one, and nothing else.
 - `whoami`: one read for each handoff anchored on a claim (PF5 leaves the anchors other than works). No sprint
   of the queue has it; it is the same read that stays in `pending`.
-- One round of the trays: the claims of each area, to find the next one to expire.
+
+`list_pending` sends fewer with 12 than with 2: a page of 20 among many holds fewer kinds of item.
 
 ### Since SPRINT-160
 
@@ -106,11 +103,58 @@ are at most 3, each with one read of its links; `get_claim` reads the root of ea
 one (the claim of the table has none); the card of an entity (`entity get`) reads one by one the targets of
 the link entries of its history; a chain of merged entities costs one read for each step.
 
+### Since SPRINT-161
+
+The review, `list_pending`, the skills, `explore` and the pointer, gap and decision items of `pending` read
+each kind of thing once for all they show (PF27–PF29). In the network of 12 areas of the table:
+
+| Operation | Reads 2 / 12, before | after | Statements before | after |
+|---|---|---|---|---|
+| `explore answerable` | 16 / 74 | 8 / 8 | 82 / 382 | 41 / 41 |
+| `explore popular` | 4 / 14 | 3 / 3 | 20 / 70 | 15 / 15 |
+| `explore likely_gaps` | 20 / 85 | 12 / 12 | 106 / 451 | 63 / 63 |
+| `explore for_me` | 26 / 114 | 15 / 15 | 133 / 583 | 77 / 77 |
+| `review_queue` | 28 / 118 | 19 / 19 | 141 / 591 | 96 / 96 |
+| `list_pending` | 27 / 86 | 14 / 13 | 140 / 434 | 71 / 66 |
+| `list_pending` with `count_only` | 12 / 52 | 7 / 7 | 60 / 260 | 35 / 35 |
+| `skill list` | 9 / 39 | 6 / 6 | 45 / 195 | 30 / 30 |
+| `pending` without a tray | 35 / 105 | 29 / 49 | 173 / 523 | 143 / 243 |
+| `pending` from its tray | 36 / 156 | 20 / 30 | 176 / 776 | 96 / 146 |
+
+In the large network of [Plans at volume](#plans-at-volume), one run of each, `7dc2882` with SPRINT-160 and
+after. Times are those of one machine.
+
+| Operation | Before: ms, reads | After: ms, reads |
+|---|---|---|
+| `explore answerable` | over 60 000, over 83 000 | 8 800, 11 |
+| `explore for_me` | over 60 000, over 84 000 | 12 000, 18 |
+| `explore likely_gaps` | 1 900, 100 | 2 600, 34 |
+| `explore popular` | 2 000, 14 | 1 500, 3 |
+| `review_queue` | failed (`tcp recv: closed`) | 5 500, 22 |
+| `list_pending` | 6 800, 7 098 | 1 700, 12 |
+| `list_pending` with `count_only` | 1 500, 2 052 | 140, 7 |
+| `skill list` | 430, 639 | 20, 6 |
+| `pending` without a tray | 840, 567 | 690, 450 |
+| `pending` from its tray | 250, 307 | 35, 10 |
+
+`review_queue` did not fail by a search for every proposal: it searches, for the gaps of the page only, the
+claim that may answer each (200 vectors), and each was read again for every row it was compared with. The
+vectors are now read once and searched in statements of at most 40 (PF29).
+
+`explore answerable` and `for_me` still spend most of their time searching by words, about 0.5 s for each
+question tried: it reads every row of the index ([Row level security and the indexes](#row-level-security-and-the-indexes)).
+The questions are asked at most 12 in a statement, about 6 s of the 15 s a connection may be held in this
+network; a network with a much larger index would pass that limit. `likely_gaps` is slower than before at
+this size although it reads less; the cause was not isolated.
+
+Left one by one: what each import of the review's page and each of its suggested links needs
+(`imports.get`, the claims of its source, the causes of a doubt), the claims that handoffs are anchored on,
+and the writes of `likely_gaps` when a prediction is new.
+
 ## The round after a change
 
-The row of the table is a proposal, a change no source that waits for the clock follows. It still grows because
-`decision` lists the proposals area by area, so its mark moved to SPRINT-161. The loop is
-`ReviewQueue.open_proposals`: one `claims.list` for each area the member may approve in.
+The row of the table is a proposal, a change no source that waits for the clock follows. Since SPRINT-161
+`decision` lists the proposals of all its areas in one read, so the round does not grow with them.
 
 What SPRINT-159 changed is a change one of those sources follows (PF23–PF26, ADR-148). Each tray keeps the next
 instant of each source and asks again only those of the sources the change touched; before, one touched source
@@ -127,7 +171,7 @@ Measured by hand on 2026-12-29, one tray, a `ClaimPublished`:
 | reads of the round, network of `Operations` with 2 / 12 | 45 / 125 | 43 / 113 |
 | statements of the round, 2 / 12 | 74 / 154 | 72 / 142 |
 
-What is left growing in that round is the items of the sources (SPRINT-161). A claim the member does not see
+A claim the member does not see
 that ends before the first one seen is still read, in pages that double up to 500 (PF25).
 
 ## The idle round
@@ -205,14 +249,14 @@ seed takes 42 s.
 
 | Operation | What happens |
 |---|---|
-| `explore answerable`, `explore for_me` | more than 60 s and 420 000 statements: a walk of the graph for each claim (84 812 reads of `edges`) |
-| `review_queue` | `internal_error`: one vector search for all the proposals waiting takes 46 s, over the 15 s a connection may be held |
+| `explore answerable`, `explore for_me` | more than 60 s and 420 000 statements: a walk of the graph for each claim (84 812 reads of `edges`). Ends since SPRINT-161 |
+| `review_queue` | `internal_error`: one vector search for the gaps of the page took 46 s, over the 15 s a connection may be held. Ends since SPRINT-161 |
 
 ### Slowest queries
 
 | # | ms | rows read / returned | What the plan does | Asked by |
 |---|---|---|---|---|
-| 1 | 45 809 | 2 118 600 / 4 000 | `Seq Scan` of `vector_index` once for each of the proposals (`nearest_each`) | `review_queue` |
+| 1 | 45 809 | 2 118 600 / 4 000 | `Seq Scan` of `vector_index` once for each gap of the page (`nearest_each`) | `review_queue` |
 | 2 | 887 | 107 908 / 250 | `Seq Scan` of `lexical_index` | `search` |
 | 3 | 114 | 105 048 / 100 048 | `Seq Scan` of `claims`: every claim, to show a page | `list_claims` |
 | 4 | 58 | 520 010 / 1 | `events_pkey` walked backwards past the rows of other networks | `head`, small network |
