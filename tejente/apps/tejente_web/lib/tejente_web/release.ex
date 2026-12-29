@@ -20,10 +20,17 @@ defmodule TejenteWeb.Release do
   `copy_vault_to_s3/0` and `remove_local_vault/1` move a disk vault to S3 (AD10-AD13, `docs/FILE_UPLOADS.md`).
   They are run with `eval`, which starts no web server: they open the database themselves. A run that leaves
   something undone ends the command with status 1.
+
+      bin/tejente rpc 'TejenteWeb.Release.fill_query_columns()'
+
+  `fill_query_columns/0` fills, after the migrations of SPRINT-157, what the handoff list and the claim links of
+  the works are read from, for the rows written before them (ADR-146). Nothing answers wrong without it; it
+  works in batches and may be run again. Also with `eval`.
   """
   alias Tejente.Accounts.Users.Application.GrantRoleByEmail
   alias Tejente.EventBus.Release, as: Database
   alias Tejente.Knowledge.Claims.Application.MigrateLegacyPointers
+  alias Tejente.Knowledge.Infrastructure.QueryColumnsFill
   alias Tejente.Knowledge.Infrastructure.VaultMigration
   alias Tejente.Knowledge.Shared.Infrastructure.Repo, as: KnowledgeRepo
   alias Tejente.Networks.Networks.Application.ListNetworks
@@ -65,6 +72,15 @@ defmodule TejenteWeb.Release do
       {:error, %{message: message}} -> {:error, message}
       {:error, reason} -> {:error, "Network #{network_id} cannot be served: #{inspect(reason)}"}
     end
+  end
+
+  @doc "Fills the query columns and links of the rows written before them (PF21)."
+  @spec fill_query_columns() :: :ok
+  def fill_query_columns do
+    %{handoffs: handoffs, work_items: works, left: left} =
+      with_networks(&QueryColumnsFill.run(Map.keys(&1)))
+
+    IO.puts("Filled: #{handoffs} handoffs, #{works} works. Still unfilled: #{left}.")
   end
 
   @doc "Copies the files of the disk vault to S3 (AD10-AD12). It may be run again and again."
