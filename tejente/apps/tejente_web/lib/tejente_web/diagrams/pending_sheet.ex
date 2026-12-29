@@ -77,6 +77,10 @@ defmodule TejenteWeb.Diagrams.PendingSheet do
     title = title(item.view, names)
     said = if item.view.label != :skill_update, do: item.view[:text]
 
+    # said even when the texts are cut to one line each
+    sends =
+      item.view[:systems] && %{text: Words.systems(item.view.systems), style: :body}
+
     words =
       if compact? do
         [%{text: Enum.join(Enum.filter([title, said], & &1), ": "), style: :name}]
@@ -99,7 +103,7 @@ defmodule TejenteWeb.Diagrams.PendingSheet do
       parent: group_key(group),
       depth: 1,
       mark: :item,
-      blocks: Enum.filter(words ++ [facts(item), closes], & &1)
+      blocks: Enum.filter(words ++ [sends, facts(item), closes], & &1)
     }
   end
 

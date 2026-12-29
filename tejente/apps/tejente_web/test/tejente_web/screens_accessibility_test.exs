@@ -741,10 +741,46 @@ defmodule TejenteWeb.ScreensAccessibilityTest do
             "/n/estudio/settings/network",
             "/n/estudio/settings/email",
             "/n/estudio/settings/ai",
+            "/n/estudio/settings/systems",
+            "/n/estudio/settings/systems/new",
             "/n/estudio/members/new-account",
             "/n/estudio/members/ana/reset"
           ],
           do: assert_accessible(conn, path)
+    end
+
+    test "AX2 XS13 an external system: waiting for its PIN, with a failed test and active", %{
+      ana: conn
+    } do
+      TejenteWeb.Test.NetworkMailHelpers.restore_mail()
+      TejenteWeb.Test.NetworkMailHelpers.instance_mail()
+      TejenteWeb.Test.RecordingSender.use_in_test()
+
+      {:ok, form, _} = live(conn, "/n/estudio/settings/systems/new")
+
+      params = %{name: "n8n", address: "https://hooks.example.com/in", scope: "list"}
+      form |> form("#system-form", system: %{scope: "list"}) |> render_change()
+
+      form
+      |> form("#system-form", system: Map.put(params, :areas, ["projects"]))
+      |> render_submit()
+
+      path = assert_patch(form)
+      assert_accessible(conn, path)
+
+      assert_receive {:instance_mail, %{"text" => text}}, 2000
+      [_, pin] = Regex.run(~r/^(\d{6})$/m, text)
+      TejenteWeb.Test.RecordingSender.answer({:ok, 500})
+      form |> form("#pin-form", pin: pin) |> render_submit()
+      render_async(form, 5000)
+      assert has_element?(form, "#last-test")
+      assert_accessible(conn, path)
+
+      TejenteWeb.Test.RecordingSender.answer({:ok, 200})
+      form |> element("#run-test") |> render_click()
+      render_async(form, 5000)
+      assert_accessible(conn, path)
+      assert_accessible(conn, "/n/estudio/settings/systems")
     end
 
     test "AX2 OR19 OR20 OR21 the AI credit: the page, the notice and the networks of the instance",

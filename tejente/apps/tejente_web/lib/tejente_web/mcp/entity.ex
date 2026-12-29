@@ -11,8 +11,10 @@ defmodule TejenteWeb.Mcp.Entity do
   the network: the edge tells the use case whether the caller administers (`admin: true`), which never decides
   it. `create` takes `dryRun`.
 
-  `trusted` and `webhookUrl` need `knowledge.entity.trust` on top, and the caller to be an administrator of
-  the network: the edge tells the use case (`trust: true`), which never decides it. An entity's `type` is
+  A system has no fields of its own: its connection is set in Settings > External systems (ADR-144), and
+  `webhookUrl` or `trusted`, which the tool no longer takes, are refused before anything is read.
+
+  An entity's `type` is
   free text (the name of a declared type), so it travels as `type_name` through the closed input of
   `ToolKit`, which turns every `type` into one of its own words.
   """
@@ -35,7 +37,6 @@ defmodule TejenteWeb.Mcp.Entity do
 
   @read Permissions.fetch!("knowledge.entity.read")
   @write Permissions.fetch!("knowledge.entity.write")
-  @trust Permissions.fetch!("knowledge.entity.trust")
 
   # {use case, permission, write?, the fields the action needs}
   @actions %{
@@ -117,7 +118,7 @@ defmodule TejenteWeb.Mcp.Entity do
   end
 
   defp run(session, use_case) do
-    opts = %{trust: trust?(session), admin: session.assigns[:member_admin] == true}
+    opts = %{admin: session.assigns[:member_admin] == true}
 
     fn d, actor, cmd ->
       {name, cmd} = Map.pop(cmd, :type_name)
@@ -144,8 +145,4 @@ defmodule TejenteWeb.Mcp.Entity do
     [first | rest] = field |> to_string() |> String.split("_")
     first <> Enum.map_join(rest, &String.capitalize/1)
   end
-
-  # The permission is the ceiling and the membership flag is the rule: only an administrator of the network.
-  defp trust?(session),
-    do: ToolKit.allowed?(session, @trust) and session.assigns[:member_admin] == true
 end

@@ -35,6 +35,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   offers to leave a gap for that owner or to ask for access. A door is never in `results`, changes neither
   `answered` nor `outcome` and is not a gap; it carries nothing of the knowledge it points at.
   """
+  alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.Documents.Application.{Evidence, ListDocuments}
   alias Tejente.Knowledge.Entities.Application.Nodes
   alias Tejente.Knowledge.Pointers.Application.Answers
@@ -44,7 +45,6 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   alias Tejente.Knowledge.Shared.Domain.{DomainError, Notices, Words}
   alias Tejente.Knowledge.Work.Domain.Work
 
-  @default_states [:active, :suspect, :disputed, :expired]
   @state_weight %{active: 1, suspect: 0.8, disputed: 0.8, expired: 0.3, historical: 0.5}
   @overfetch 5
   @evidence_limit 5
@@ -437,7 +437,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
 
   defp states(cmd) do
     historical = if cmd[:include_historical], do: [:historical], else: []
-    MapSet.new((cmd[:states] || @default_states) ++ historical)
+    MapSet.new((cmd[:states] || Claim.answer_states()) ++ historical)
   end
 
   # The two retrievals, over `areas` (nil = every area, [] = none). Aliases are the claim's own phrasings
@@ -579,16 +579,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     end
   end
 
-  defp state_notice(_d, %{state: :expired} = c),
-    do: ["expired on #{day(c.valid_until, "unknown date")}; the owner has not renewed it"]
-
-  defp state_notice(_d, %{state: :historical} = c),
-    do: ["historical: true as of #{day(c.effective_date, "its effective date")}, not current"]
-
-  defp state_notice(_d, _c), do: []
-
-  defp day(nil, fallback), do: fallback
-  defp day(at, _fallback), do: at |> DateTime.to_date() |> Date.to_iso8601()
+  defp state_notice(_d, c), do: List.wrap(Claim.state_mark(c))
 
   # Only explain causes whose root the actor can see.
   defp cause_notice(d, actor, cause) do
@@ -596,6 +587,6 @@ defmodule Tejente.Knowledge.Search.Application.Search do
 
     if root && Context.can_see?(d, actor, root),
       do: Notices.describe_cause(cause),
-      else: "depends on a claim that changed"
+      else: Claim.hidden_cause_mark()
   end
 end

@@ -2,9 +2,8 @@ defmodule Tejente.Knowledge.Entities.Application.Create do
   @moduledoc """
   entity create (EN2, EN3, EN5, EN7): a new entity of a type the area declared, in an area the actor sees and
   writes in; no approval. `cmd`: `request_id`, `area`, `type`, `name`, `aliases`, `external_id`, `responsible`,
-  the fields of the kind of the type (`webhook_url` and `trusted`; `person_kind` and `member_id`;
-  `document_kind` and `document_id`) and `reason`. `opts`: `trust`, whether the caller holds
-  `knowledge.entity.trust` (needed to set `trusted` or `webhook_url`).
+  the fields of the kind of the type (`person_kind` and `member_id`; `document_kind` and `document_id`) and
+  `reason`. `webhook_url` or `trusted`, whatever their value, are refused before anything is read (EN6, ADR-144).
 
   `name`, `aliases`, `external_id` and the reason go through the forbidden data of the area. The external
   identifier is unique in its area and type. Returns `{:ok, %{entity_id, area, type, name}}`; repeating the
@@ -21,19 +20,20 @@ defmodule Tejente.Knowledge.Entities.Application.Create do
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
-  def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
-    do: Context.run(fn -> create(d, actor_id, cmd, opts) end)
+  def run(%Deps{} = d, actor_id, cmd, _opts \\ %{}),
+    do: Context.run(fn -> create(d, actor_id, cmd) end)
 
-  defp create(d, actor_id, cmd, opts) do
+  defp create(d, actor_id, cmd) do
+    :ok = Support.no_connection!(cmd)
     key = Context.idempotency_key("entity_create", cmd.request_id)
 
     case d.idempotency.get(d.scope, key) do
-      nil -> create_new(d, actor_id, cmd, key, opts)
+      nil -> create_new(d, actor_id, cmd, key)
       previous -> previous
     end
   end
 
-  defp create_new(d, actor_id, cmd, key, opts) do
+  defp create_new(d, actor_id, cmd, key) do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     area = Support.area!(d, actor, cmd[:area])
@@ -51,27 +51,27 @@ defmodule Tejente.Knowledge.Entities.Application.Create do
     similar = Support.similar(d, area.id, declared.name, [cmd[:name] | List.wrap(cmd[:aliases])])
 
     if cmd[:dry_run] == true,
-      do: dry_run(d, actor, area, cmd, fields, similar, opts),
-      else: write(d, actor, area, cmd, {fields, similar}, opts, {key, ctx})
+      do: dry_run(d, actor, area, cmd, fields, similar),
+      else: write(d, actor, area, cmd, {fields, similar}, {key, ctx})
   end
 
   # Everything a real call checks, nothing written: the entity is built and its identifier looked up.
-  defp dry_run(d, actor, area, cmd, fields, similar, opts) do
+  defp dry_run(d, actor, area, cmd, fields, similar) do
     type = Support.type!(d, area.id, cmd[:type], d.scope)
 
-    entity = Context.ok!(Entity.create(attrs(d, actor, area, type, cmd, fields, opts)))
+    entity = Context.ok!(Entity.create(attrs(d, actor, area, type, cmd, fields)))
     :ok = Support.unique!(d, d.scope, area.id, type.name, entity.external_id, entity.id)
 
     %{status: :dry_run_ok, area: area.id, type: type.name, name: entity.name}
     |> put_similar(similar)
   end
 
-  defp write(d, actor, area, cmd, {fields, similar}, opts, {key, ctx}) do
+  defp write(d, actor, area, cmd, {fields, similar}, {key, ctx}) do
     d.uow.in_area(d.scope, area.id, fn tx ->
       # the owner may have retired the type while we checked: read it again under the lock
       type = Support.type!(d, area.id, cmd[:type], tx)
 
-      entity = Context.ok!(Entity.create(attrs(d, actor, area, type, cmd, fields, opts)))
+      entity = Context.ok!(Entity.create(attrs(d, actor, area, type, cmd, fields)))
 
       :ok = Support.unique!(d, tx, area.id, type.name, entity.external_id, entity.id)
       :ok = d.entities.save(tx, entity)
@@ -92,7 +92,7 @@ defmodule Tejente.Knowledge.Entities.Application.Create do
     end)
   end
 
-  defp attrs(d, actor, area, type, cmd, fields, opts) do
+  defp attrs(d, actor, area, type, cmd, fields) do
     Map.merge(fields, %{
       id: Context.next_id(d, "entity"),
       area: area.id,
@@ -104,8 +104,7 @@ defmodule Tejente.Knowledge.Entities.Application.Create do
       responsible: cmd[:responsible],
       author: actor.id,
       at: Context.now(d),
-      reason: cmd[:reason],
-      trust: opts[:trust] == true
+      reason: cmd[:reason]
     })
   end
 

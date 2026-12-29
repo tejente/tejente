@@ -3,7 +3,9 @@ defmodule TejenteWeb.TodayLiveTest do
   use TejenteWeb.Test.ConnCase, async: false
 
   alias Tejente.Accounts.ApiKeys.Application.CreateApiKey
+  alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
   alias Tejente.Knowledge.Handoffs.Application.{Acknowledge, Send}
+  alias Tejente.Knowledge.Workflows.Application.Propose, as: ProposeWorkflow
   alias TejenteWeb.ApiKeyProfiles
   alias TejenteWeb.Test.WebHelpers
 
@@ -110,6 +112,53 @@ defmodule TejenteWeb.TodayLiveTest do
 
     {:ok, view, _} = live(outsider, "/n/hoy/today")
     refute main(view) =~ "Zurbaran"
+  end
+
+  test "XN3 a waiting workflow says which external systems get case data", %{conn: _conn} do
+    register_system("extsys_today", "Acme ERP")
+    marta = Process.get({WebHelpers, :users, "hoy"})["marta"]
+    agent_key(marta, "marta-agent")
+
+    {:ok, _} =
+      ProposeWorkflow.run(WebHelpers.deps("hoy"), "marta", %{
+        request_id: "today-workflow",
+        area: "projects",
+        name: "Delivery",
+        phases: [
+          %{
+            name: "Draft",
+            responsible: %{person: "marta"},
+            closes: "A draft",
+            work_title: "Draft {case}"
+          }
+        ],
+        notifies: [%{system: "extsys_today", events: [%{event: "case.started"}]}]
+      })
+
+    {:ok, view, _} = live(WebHelpers.owner_conn("hoy", "marta"), "/n/hoy/today")
+
+    assert view |> element("#today-workflow [data-systems]") |> render() =~
+             "Los datos del caso salen de la red"
+
+    assert main(view) =~ "Acme ERP (case.started)"
+    refute main(view) =~ "never-shown"
+  end
+
+  defp register_system(id, name) do
+    system = %ExternalSystem{
+      id: id,
+      name: name,
+      created_by: "marta",
+      created_at: DateTime.utc_now(),
+      confirmed: %Endpoint{
+        url: "https://hidden.example.com/?key=never-shown",
+        secret: "whsec_" <> Base.encode64("secret"),
+        areas: :all
+      }
+    }
+
+    deps = WebHelpers.deps("hoy")
+    deps.uow.in_areas(deps.scope, [], &deps.external_systems.insert(&1, system))
   end
 
   test "PN22 without an agent it says so and leads to Connect; Decide leads to Today", %{

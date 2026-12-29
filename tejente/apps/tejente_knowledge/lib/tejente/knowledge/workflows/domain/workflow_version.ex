@@ -3,6 +3,10 @@ defmodule Tejente.Knowledge.Workflows.Domain.WorkflowVersion do
   One version of a workflow template (WF1, WF2): name, description and phases, `pending` until the
   owner of the area approves or rejects it. The approved version with the highest number is the one
   that rules; the others are kept. Pure.
+
+  `notifies` are the external systems it tells and of which events (XN1, ADR-142):
+  `%{system: id, events: [%{event: name, phases: [name] | nil}]}`. A store keeps it beside the version
+  (`detached_fields/0`), so that a release that does not know it still loads the version.
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
@@ -20,6 +24,7 @@ defmodule Tejente.Knowledge.Workflows.Domain.WorkflowVersion do
     :decided_by,
     :decided_at,
     :reason,
+    notifies: [],
     state: :pending
   ]
 
@@ -28,6 +33,9 @@ defmodule Tejente.Knowledge.Workflows.Domain.WorkflowVersion do
   @max_name 200
   @max_description 1000
   @max_reason 1000
+
+  @doc "What a store keeps beside the version."
+  def detached_fields, do: [:notifies]
 
   @doc "A new version, `pending`. `attrs` carries the fields of the struct, `by` and `at`."
   @spec propose(map()) :: {:ok, t()} | {:error, DomainError.t()}
@@ -55,6 +63,7 @@ defmodule Tejente.Knowledge.Workflows.Domain.WorkflowVersion do
            name: name,
            description: if(description != "", do: description),
            phases: attrs.phases,
+           notifies: attrs[:notifies] || [],
            author: attrs.by,
            created_at: attrs.at
          }}

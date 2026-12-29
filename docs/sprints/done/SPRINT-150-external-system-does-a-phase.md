@@ -1,8 +1,8 @@
 ---
 id: SPRINT-150
-title: "An external system does a phase and answers by link"
+title: An external system does a phase and answers by link
 slug: external-system-does-a-phase
-status: queue
+status: done
 priority: 36
 created_at: 2026-12-28
 depends_on: [SPRINT-138, SPRINT-149]
@@ -83,17 +83,17 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A case with a phase of a system goes from start to end with only its answers: note, close and next phase opened with its handoff — HTTP test.
-- [ ] A notice of a phase of somebody else carries no link or code — test over the bytes.
-- [ ] Two equal `close` at once, or one repeated later, open one next phase and answer the same — test with two connections.
-- [ ] The code of a work does nothing on another work, another visit, another network, after 7 days, after a resend, or with the system disabled: same 401 — tests.
-- [ ] With a branch, `close` without it is refused saying what is missing, and with it goes the right way — test.
-- [ ] With `requiresApproval` the system cannot close or leave by the blocked exit — tests.
-- [ ] `block` takes `blockedExit` or `blockedHandoff` as when a person does it — tests.
-- [ ] Not delivered in 48 hours, or ended without an answer, tells the owner once; the resend works and the old code does not — tests with a fake clock.
-- [ ] The code is in no log, table, event, page or MCP answer — tests.
-- [ ] `case-upgrade` to and from a phase of a system moves or keeps the work by the rules of WF57 and WF58 — tests.
-- [ ] The release before reads works, cases and versions with a system without failing — test over the stored data.
+- [x] A case with a phase of a system goes from start to end with only its answers: note, close and next phase opened with its handoff — HTTP test. **Evidence:** XP5 XP6 in `external_phase_test.exs`, over HTTP.
+- [x] A notice of a phase of somebody else carries no link or code — test over the bytes. **Evidence:** XP3, XP9 in `system_phase_notice_test.exs`.
+- [x] Two equal `close` at once, or one repeated later, open one next phase and answer the same — test with two connections. **Evidence:** XP10 in `postgres/system_phase_test.exs`, two connections.
+- [x] The code of a work does nothing on another work, another visit, another network, after 7 days, after a resend, or with the system disabled: same 401 — tests. **Evidence:** XP9 in `system_phase_answer_test.exs`, `system_phase_notice_test.exs` and over HTTP.
+- [x] With a branch, `close` without it is refused saying what is missing, and with it goes the right way — test. **Evidence:** XP6.
+- [x] With `requiresApproval` the system cannot close or leave by the blocked exit — tests. **Evidence:** XP8.
+- [x] `block` takes `blockedExit` or `blockedHandoff` as when a person does it — tests. **Evidence:** XP7.
+- [x] Not delivered in 48 hours, or ended without an answer, tells the owner once; the resend works and the old code does not — tests with a fake clock. **Evidence:** XP11, XP12 in `system_phase_owner_test.exs` and `system_phase_review_test.exs`.
+- [x] The code is in no log, table, event, page or MCP answer — tests. **Evidence:** XP13; no test reads a rendered page for the code, which is never stored.
+- [x] `case-upgrade` to and from a phase of a system moves or keeps the work by the rules of WF57 and WF58 — tests. **Evidence:** XP14 in `system_phase_test.exs`.
+- [x] The release before reads works, cases and versions with a system without failing — test over the stored data. **Evidence:** XP15 in the store contracts, over the stored fields; the release before was not run.
 
 ## Verificación
 
@@ -117,13 +117,16 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Start: 2026-12-29
+- Branch: `feat/external-systems`, one for SPRINT-148 to 151
+- Worktree: `../tejente-external-systems`
+- Executor agent: sprint-executor (sonnet)
+- PR: https://github.com/tejente/tejente/pull/71
+- CI: not run
+- Review: sprint-reviewer, two passes: 4 blockers, then none. Four minor points of the second pass were fixed afterwards (640aa6b), read by the orchestrator and not reviewed again
+- Merge (commit): none
+- End: 2026-12-29
+- Notes / blockers: local checks passed; `mix test --stale` in knowledge and web in two parts. Not run: S3, `outbox_e2e`, `:timing`, `scripts/verify.sh` as a whole. During a rolling deploy the release before does not understand a phase of a system: do not create them until every node is updated (ADR-143)
+- Start: 2026-12-29
+- Branch: `feat/external-systems`, one for SPRINT-148 to 151
+- End: 2026-12-29T14:29:54+01:00

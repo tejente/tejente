@@ -740,6 +740,7 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow get #{area}", "workflow", %{"action" => "get", "id" => id.("workflow")}},
       {"workflow get area #{area}", "workflow", %{"action" => "get", "area" => area}},
       {"workflow list #{area}", "workflow", %{"action" => "list", "area" => area}},
+      {"workflow systems #{area}", "workflow", %{"action" => "systems", "area" => area}},
       {"workflow case-get #{area}", "workflow", %{"action" => "case-get", "id" => id.("case")}},
       {"workflow diagram #{area}", "workflow", %{"action" => "diagram", "id" => id.("workflow")}},
       {"workflow diagram area #{area}", "workflow", %{"action" => "diagram", "area" => area}},
@@ -1130,6 +1131,14 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          })},
         {"workflow update #{area}", "workflow",
          w.(%{"action" => "update", "id" => id.("workflow"), "name" => "Renamed"})},
+        {"workflow update notifies #{area}", "workflow",
+         w.(%{
+           "action" => "update",
+           "id" => id.("workflow"),
+           "notifies" => [
+             %{"system" => "extsys_none", "events" => [%{"event" => "case.started"}]}
+           ]
+         })},
         {"workflow archive #{area}", "workflow",
          w.(%{"action" => "archive", "id" => id.("workflow"), "reason" => "Gone."})},
         {"decide workflow #{area}", "decide",
@@ -1170,6 +1179,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          })},
         {"workflow case-resume #{area}", "workflow",
          w.(%{"action" => "case-resume", "id" => id.("case")})},
+        {"workflow case-resend #{area}", "workflow",
+         w.(%{"action" => "case-resend", "id" => id.("case")})},
         {"workflow case-upgrade #{area}", "workflow",
          w.(%{"action" => "case-upgrade", "id" => id.("case")})},
         {"workflow case-upgrade phase #{area}", "workflow",

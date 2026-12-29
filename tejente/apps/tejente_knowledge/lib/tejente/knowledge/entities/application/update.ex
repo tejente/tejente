@@ -4,10 +4,9 @@ defmodule Tejente.Knowledge.Entities.Application.Update do
   Whoever sees the area and writes in it changes an entity, without approval.
 
   `cmd`: `request_id`, `id` and any of `name`, `aliases` (the whole list), `external_id`, `responsible` (an
-  empty text clears them), `type` (another type of the area), `webhook_url`, `trusted`, `person_kind`,
-  `member_id`, `document_kind`, `document_id` and `reason`. `opts`: `trust`, whether the caller holds
-  `knowledge.entity.trust`: without it `trusted` and `webhook_url` are refused, and so is a type that would
-  drop the address (EN34). A new type, a new address or a kind that is not `system` switch `trusted` off.
+  empty text clears them), `type` (another type of the area), `person_kind`, `member_id`, `document_kind`,
+  `document_id` and `reason`. `webhook_url` or `trusted`, whatever their value, are refused before anything is
+  read (EN6, ADR-144).
 
   Returns `{:ok, %{entity_id, changed}}`; repeating the `request_id` answers the same and changes nothing.
   """
@@ -16,22 +15,23 @@ defmodule Tejente.Knowledge.Entities.Application.Update do
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.DomainError
 
-  @fields ~w(name aliases external_id responsible webhook_url trusted person_kind member_id document_kind document_id)a
+  @fields ~w(name aliases external_id responsible person_kind member_id document_kind document_id)a
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
-  def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
-    do: Context.run(fn -> update(d, actor_id, cmd, opts) end)
+  def run(%Deps{} = d, actor_id, cmd, _opts \\ %{}),
+    do: Context.run(fn -> update(d, actor_id, cmd) end)
 
-  defp update(d, actor_id, cmd, opts) do
+  defp update(d, actor_id, cmd) do
+    :ok = Support.no_connection!(cmd)
     key = Context.idempotency_key("entity_update", cmd.request_id)
 
     case d.idempotency.get(d.scope, key) do
-      nil -> update_new(d, actor_id, cmd, key, opts)
+      nil -> update_new(d, actor_id, cmd, key)
       previous -> previous
     end
   end
 
-  defp update_new(d, actor_id, cmd, key, opts) do
+  defp update_new(d, actor_id, cmd, key) do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
     seen = Support.live!(Support.visible!(d, actor, cmd[:id], d.scope))
@@ -61,8 +61,7 @@ defmodule Tejente.Knowledge.Entities.Application.Update do
           Entity.edit(entity, changes, %{
             by: actor.id,
             at: Context.now(d),
-            reason: cmd[:reason],
-            trust: opts[:trust] == true
+            reason: cmd[:reason]
           })
         )
 

@@ -4,9 +4,6 @@ defmodule TejenteWeb.Mcp.EntityLinksToolsTest do
 
   import TejenteWeb.Test.McpHelpers
 
-  alias Tejente.Knowledge.Entities.Application.Update
-  alias TejenteWeb.Test.WebHelpers
-
   @areas [
     %{"id" => "clients", "owner" => "role:partner", "policy" => %{"level" => "open"}},
     %{
@@ -269,11 +266,10 @@ defmodule TejenteWeb.Mcp.EntityLinksToolsTest do
       assert %{error?: false, body: %{"absorbed" => ^from}} = act(call, "boss", "merge", args)
     end
 
-    test "EN34 the owner cannot lose the address of a system in a merge; settled first, it merges",
-         %{
-           call: call,
-           network: network
-         } do
+    test "EN34 two systems with different stored addresses merge like any other entities", %{
+      call: call,
+      network: network
+    } do
       %{error?: false} =
         act(call, "marta", "types", %{
           "op" => "declare",
@@ -284,32 +280,21 @@ defmodule TejenteWeb.Mcp.EntityLinksToolsTest do
 
       into = entity!(call, "pedro", %{"type" => "sistema", "name" => "CRM"})
       from = entity!(call, "pedro", %{"type" => "sistema", "name" => "CRM viejo"})
+      d = TejenteWeb.Test.WebHelpers.deps(network)
 
-      # what the administrator does on the web
-      address = fn id, url ->
-        {:ok, _} =
-          Update.run(
-            WebHelpers.deps(network),
-            "boss",
-            %{request_id: unique("u"), id: id, webhook_url: url},
-            %{trust: true}
-          )
+      # what the release before stored
+      for {id, path} <- [{into, "kept"}, {from, "absorbed"}] do
+        entity = %{d.entities.get(d.scope, id) | webhook_url: "https://crm.example.com/#{path}"}
+        d.uow.in_area(d.scope, entity.area, fn tx -> :ok = d.entities.save(tx, entity) end)
       end
 
-      address.(from, "https://crm.example.com/secret-path")
       args = %{"from" => from, "into" => into, "reason" => "Same system"}
-
-      assert %{error?: true, body: %{"error" => %{"code" => "forbidden", "message" => message}}} =
-               act(call, "marta", "merge", args)
-
-      assert message =~ "knowledge.entity.trust" and message =~ "on the web"
-      refute message =~ "secret-path"
-
-      assert %{body: %{"id" => ^from, "webhookUrl" => "https://crm.example.com/secret-path"}} =
-               call.("pedro", "entity", %{"action" => "get", "id" => from})
-
-      address.(into, "https://crm.example.com/secret-path")
       assert %{error?: false, body: %{"absorbed" => ^from}} = act(call, "marta", "merge", args)
+
+      assert %{body: survivor} = call.("pedro", "entity", %{"action" => "get", "id" => from})
+      refute inspect(survivor) =~ "crm.example.com"
+      assert d.entities.get(d.scope, from).webhook_url == "https://crm.example.com/absorbed"
+      assert d.entities.get(d.scope, into).webhook_url == "https://crm.example.com/kept"
     end
 
     test "EN16 the reason and both ids are needed", %{call: call} do

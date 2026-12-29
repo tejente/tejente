@@ -267,6 +267,8 @@ defmodule Tejente.Knowledge.CatchUpPropertiesTest do
   defp right?(%{state: :archived}, %{state: state}), do: state == :archived
   defp right?(claim, believed), do: claim == believed
 
+  # 18 s alone; next to the other suites, on the four cores of the CI, it went over the 60 s of a test
+  @tag timeout: 240_000
   property "CH18 CH19 who follows nextSince ends believing what stands" do
     check all(ops <- list_of(op(), min_length: 5, max_length: 60), max_runs: 1000) do
       w = world()

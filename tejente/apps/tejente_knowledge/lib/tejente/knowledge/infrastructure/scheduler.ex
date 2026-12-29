@@ -38,6 +38,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   alias Tejente.Knowledge.Claims.Application.ExpireClaims
   alias Tejente.Knowledge.Disputes.Application.EscalateDisputes
   alias Tejente.Knowledge.Documents.Application.ExpireDocuments
+  alias Tejente.Knowledge.ExternalSystems.Application.Deliver, as: ExternalNotices
   alias Tejente.Knowledge.Follows.Application.SendMails, as: WorkflowMails
   alias Tejente.Knowledge.Handoffs.Application.ExpireHandoffs
   alias Tejente.Knowledge.Ingest.Application.RunImports
@@ -68,7 +69,8 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
     access_expiry: ExpireAccess,
     pending_verify: VerifyTrays,
     expire_secrets: ExpireSecrets,
-    workflow_mails: WorkflowMails
+    workflow_mails: WorkflowMails,
+    external_notices: ExternalNotices
   }
   @tasks Tejente.Knowledge.Infrastructure.Scheduler.Tasks
   @timeout 120_000

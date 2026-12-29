@@ -79,6 +79,7 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
           end
         end
       end,
+      # credo:disable-for-next-line Credo.Check.Refactor.LongQuoteBlocks
       quote location: :keep do
         import Tejente.Knowledge.Test.Contracts.Helpers
 
@@ -113,6 +114,48 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
                      same_instants(rich)
 
             assert a.d.workflows.get_version(a.d.scope, "nope") == nil
+          end
+
+          test "XN1 keeps the notifies of a version, by every read, and replaces them" do
+            a = adapters()
+            s = a.d.scope
+
+            notifies = [
+              %{system: "extsys_a", events: [%{event: "case.started", phases: nil}]},
+              %{system: "extsys_b", events: [%{event: "work.closed", phases: ["draft"]}]}
+            ]
+
+            write(a, fn tx ->
+              :ok =
+                a.d.workflows.save_version(tx, workflow_version("v1", notifies: notifies))
+
+              :ok =
+                a.d.workflows.save_version(tx, workflow_version("v2", workflow_id: "f2"))
+            end)
+
+            assert a.d.workflows.get_version(s, "v1").notifies == notifies
+            assert [%{notifies: ^notifies}] = a.d.workflows.versions(s, "f1")
+            assert [%{notifies: ^notifies}, %{notifies: []}] = a.d.workflows.list_versions(s, %{})
+
+            write(a, &(:ok = a.d.workflows.save_version(&1, workflow_version("v1"))))
+            assert a.d.workflows.get_version(s, "v1").notifies == []
+          end
+
+          test "XP15 keeps which phases are done by a system, by every read, and saves them again" do
+            a = adapters()
+            s = a.d.scope
+
+            phases = [
+              phase("draft", responsible: %{person: "ana"}),
+              phase("build", responsible: %{system: "extsys_a"})
+            ]
+
+            version = workflow_version("v1", phases: phases)
+            write(a, &(:ok = a.d.workflows.save_version(&1, version)))
+
+            assert a.d.workflows.get_version(s, "v1").phases == phases
+            assert [%{phases: ^phases}] = a.d.workflows.versions(s, "f1")
+            assert [%{phases: ^phases}] = a.d.workflows.list_versions(s, %{})
           end
 
           test "CT5 gives the versions of a workflow by number and lists them in creation order" do

@@ -161,6 +161,7 @@ msgstr "Está en invitaciones abiertas de %{names}."
 msgid "It would create a cycle of dependencies."
 msgstr "Crearía un ciclo de dependencias."
 
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/member_errors.ex
 #: lib/tejente_web/net.ex
 #, elixir-autogen, elixir-format
@@ -371,6 +372,7 @@ msgstr "«%{id}» perteneció a alguien que se fue de la red y no se puede reuti
 msgid "“%{id}” is already in use in this network. Choose another name."
 msgstr "«%{id}» ya está en uso en esta red. Elige otro nombre."
 
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/net_scope.ex

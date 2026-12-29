@@ -10,6 +10,9 @@ defmodule TejenteWeb.Diagrams.Words do
 
   def name(names, id), do: Map.get(names, id, id)
 
+  # an external system, by the name the answer gives it (ADR-143)
+  def who(%{system: %{name: name}}, _names), do: name
+  def who(%{system: id} = system, _names), do: Map.get(system, :name, id)
   def who(%{role: role}, _names), do: Layouts.role_label([role])
   def who(%{agent_of: id}, names), do: gettext("agent of %{name}", name: name(names, id))
   def who(%{person: id}, names), do: name(names, id)
@@ -40,6 +43,27 @@ defmodule TejenteWeb.Diagrams.Words do
   def generated(date), do: gettext("Generated on %{date}", date: date(date))
 
   def cut_notice, do: gettext("Long texts are cut to fit the picture")
+
+  @doc "XN3: where case data would go, and stop going, with a waiting version of a workflow."
+  def systems(systems) do
+    list = Enum.map_join(systems, "; ", &system/1)
+
+    if Enum.all?(systems, &(&1.change == :removed)),
+      do: gettext("Case data stops going out: %{systems}", systems: list),
+      else: gettext("Case data leaves the network: %{systems}", systems: list)
+  end
+
+  defp system(%{change: :removed, name: name}), do: gettext("no longer %{name}", name: name)
+
+  defp system(%{change: change, name: name, events: events}) do
+    text = "#{name} (#{Enum.join(events, ", ")})"
+
+    case change do
+      :added -> gettext("new: %{system}", system: text)
+      :changed -> gettext("other events: %{system}", system: text)
+      :told -> text
+    end
+  end
 
   @doc "The lines of a picture, with the words they carry."
   def edges(phases),

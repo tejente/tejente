@@ -17,7 +17,7 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
   """
   alias Tejente.Knowledge.Cases.Application.Support
   alias Tejente.Knowledge.Cases.Domain.{Case, Flow}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, NoticeQueue}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Work.Application.Notify
   alias Tejente.Knowledge.Work.Domain.Work
@@ -278,6 +278,7 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
   end
 
   defp target(%{role: role}), do: {:role, role}
+  defp target(%{system: id}), do: {:system, id}
   defp target(responsible), do: {:person, responsible[:person] || responsible[:agent_of]}
 
   defp answer(%{already: c}),
@@ -308,22 +309,33 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
 
   defp commit(d, ctx, tx, %{from: before, case: c, work: work, to: to, by: by} = change) do
     :ok = d.cases.save(tx, c)
-    :ok = save_work(d, ctx, tx, c, work, to, by)
+    moved = save_work(d, ctx, tx, c, work, to, by)
 
-    Support.emit(ctx, tx, "CaseUpgraded", c, %{
-      from: before.version,
-      version: c.version,
-      phase: Case.current_phase(c)
-    })
+    upgraded =
+      Support.emit(ctx, tx, "CaseUpgraded", c, %{
+        from: before.version,
+        version: c.version,
+        phase: Case.current_phase(c)
+      })
+
+    # a system it went to is told now, with the links (ADR-143)
+    if to && moved, do: :ok = NoticeQueue.phase(d, tx, upgraded, c, moved)
 
     case to do
       nil -> answer(change)
+      # a system is sent no handoff
+      {:system, _} -> answer(change)
       {_kind, who} -> Map.put(answer(change), :notify, who)
     end
   end
 
-  defp save_work(_d, _ctx, _tx, _c, nil, _to, _by), do: :ok
-  defp save_work(d, _ctx, tx, _c, work, nil, _by), do: d.work.save(tx, work)
+  # the work as handed to somebody else, or nil when it stayed
+  defp save_work(_d, _ctx, _tx, _c, nil, _to, _by), do: nil
+
+  defp save_work(d, _ctx, tx, _c, work, nil, _by) do
+    :ok = d.work.save(tx, work)
+    nil
+  end
 
   defp save_work(d, ctx, tx, c, work, to, by) do
     moved = Work.hand_over(work, to, by, Context.now(d))
@@ -340,7 +352,10 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
       Context.emit(ctx, tx, type, "work:#{work.id}", work.area, data, about)
     end
 
-    :ok
+    # what the system before had ends with the hand over
+    if work.system, do: :ok = d.deliveries.end_codes(tx, {:work, work.id}, Context.now(d))
+
+    moved
   end
 
   # ── after the transaction ───────────────────────────────────────────────────

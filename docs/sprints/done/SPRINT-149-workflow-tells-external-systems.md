@@ -1,8 +1,8 @@
 ---
 id: SPRINT-149
-title: "A workflow tells external systems what happens to its cases"
+title: A workflow tells external systems what happens to its cases
 slug: workflow-tells-external-systems
-status: queue
+status: done
 priority: 37
 created_at: 2026-12-28
 depends_on: [SPRINT-148]
@@ -80,16 +80,16 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A case sends exactly the events and phases chosen, to each system, once each while it answers 2xx — tests from `case-start` to the end.
-- [ ] The notice carries the case, its works and the client entity that hangs from the case or from one of its works — test against the documented example.
-- [ ] With an attachment of an area that is not allowed, the bytes sent are the same as without it; the same with a document shared with one person — tests in the style of `no leak`.
-- [ ] A system down for a while gets each notice when it is back, with the same `id`; after 48 hours it is dropped and the log says so — tests with a fake clock.
-- [ ] A failing system delays no other, and the case moves although the queue fails — tests.
-- [ ] Disabling the system, or taking its area away, stops what was waiting — test.
-- [ ] A version that names a system that is pending, disabled, of another network or not available for the area is refused, alike — tests, `no leak`.
-- [ ] A version with `notifies` is read by the release before without failing — test over the stored data.
-- [ ] The queue and the log have no text of the case; no secret in any log — tests.
-- [ ] With two servers each notice is sent by one — `outbox_e2e` or two repositories.
+- [x] A case sends exactly the events and phases chosen, to each system, once each while it answers 2xx — tests from `case-start` to the end. **Evidence:** XN4 in `notice_queue_test.exs`, XN9 in `notice_delivery_test.exs`.
+- [x] The notice carries the case, its works and the client entity that hangs from the case or from one of its works — test against the documented example. **Evidence:** XN6 in `notice_content_test.exs`, with the documented example.
+- [x] With an attachment of an area that is not allowed, the bytes sent are the same as without it; the same with a document shared with one person — tests in the style of `no leak`. **Evidence:** XN7, XN8 in `notice_content_test.exs`; the reviewer removed each filter and a test failed.
+- [x] A system down for a while gets each notice when it is back, with the same `id`; after 48 hours it is dropped and the log says so — tests with a fake clock. **Evidence:** XN9, with a fake clock.
+- [x] A failing system delays no other, and the case moves although the queue fails — tests. **Evidence:** XN11 (failing and hanging), XN5 also on Postgres.
+- [x] Disabling the system, or taking its area away, stops what was waiting — test. **Evidence:** XN10.
+- [x] A version that names a system that is pending, disabled, of another network or not available for the area is refused, alike — tests, `no leak`. **Evidence:** XN2 in `workflow_notifies_test.exs` and `no_leak_test.exs`.
+- [x] A version with `notifies` is read by the release before without failing — test over the stored data. **Evidence:** XN1 in `postgres/notices_test.exs`, over the stored fields; the release before was not run.
+- [x] The queue and the log have no text of the case; no secret in any log — tests. **Evidence:** XN4, XN5, XN13.
+- [x] With two servers each notice is sent by one — `outbox_e2e` or two repositories. **Evidence:** XN11 in `postgres/notices_test.exs`: two runs at once on real connections, in one VM.
 
 ## Verificación
 
@@ -113,13 +113,16 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Start: 2026-12-29
+- Branch: `feat/external-systems`, one for SPRINT-148 to 151
+- Worktree: `../tejente-external-systems`
+- Executor agent: sprint-executor (sonnet)
+- PR: https://github.com/tejente/tejente/pull/71
+- CI: not run
+- Review: sprint-reviewer, three passes: 3 blockers, then 2, then none. What it found last (addresses escaped as Markdown) was fixed by the orchestrator and not reviewed again
+- Merge (commit): none
+- End: 2026-12-29
+- Notes / blockers: doubt settled by the orchestrator: a notice carries claims only in the states `search` answers with, works in every state (ADR-142). Local checks passed; knowledge `--stale` and web in two complete parts. Not run: S3, `outbox_e2e`, `:timing`, `scripts/verify.sh` as a whole. Known limit: an outage answered with 4xx is not brought forward
+- Start: 2026-12-29
+- Branch: `feat/external-systems`, one for SPRINT-148 to 151
+- End: 2026-12-29T13:02:40+01:00

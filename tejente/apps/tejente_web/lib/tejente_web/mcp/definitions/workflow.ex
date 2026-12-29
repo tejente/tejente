@@ -75,8 +75,8 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       %{
         action:
           enum(
-            ~w(create get list update archive case-start case-get case-search status case-attach case-detach
-               case-resume case-upgrade case-cancel phase-times diagram case-diagram subscribe subscriptions subscription unsubscribe)
+            ~w(create get list update archive systems case-start case-get case-search status case-attach case-detach
+               case-resume case-resend case-upgrade case-cancel phase-times diagram case-diagram subscribe subscriptions subscription unsubscribe)
           ),
         requestId: request_id(),
         id:
@@ -89,7 +89,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           Map.put(
             id(),
             :description,
-            "create: the area of the workflow. get, case-start, diagram, subscribe: instead of id. phase-times: the area whose workflow, instead of id. list, case-search, status: only this area."
+            "create, systems: the area of the workflow. get, case-start, diagram, subscribe: instead of id. phase-times: the area whose workflow, instead of id. list, case-search, status: only this area."
           ),
         name:
           Map.put(text(200), :description, "create, update: the workflow. case-start: the case."),
@@ -99,6 +99,12 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           |> Map.put(
             :description,
             "create, update: every phase of the workflow, in order; a case starts at the first one. update replaces the whole list."
+          ),
+        notifies:
+          list(notify_entry(), 20)
+          |> Map.put(
+            :description,
+            "create, update: the external systems told of the cases, and of what. update replaces the whole list; [] tells nobody."
           ),
         reason: Map.put(text(1000), :description, "archive, case-cancel: why."),
         workflowId:
@@ -166,11 +172,11 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
     "The workflow of an area: its phases, who answers each one and what each asks to close. An area has " <>
       "one; two ways of working are two subareas. Actions: list (area, archived), get (id or area: the " <>
       "approved version with its phases; the version that waits only if you wrote it or can approve), " <>
-      "create (requestId, area, name, phases), update (requestId, id and name, description or the whole " <>
-      "list of phases) and archive (requestId, id, reason: only the owner of the area). create and update " <>
+      "create (requestId, area, name, phases, notifies), update (requestId, id and name, description, " <>
+      "notifies or the whole list of phases), systems (area: the external systems notifies may name) and archive (requestId, id, reason: only the owner of the area). create and update " <>
       "leave a pending version (wfv_ id) that serves nobody until the owner of the area approves it with " <>
       "decide; the approved one rules meanwhile. Each phase: name, responsible (exactly one of person, " <>
-      "agentOf or role), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
+      "agentOf, role or system, an external system of systems), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
       "no), expectedTime (P2D, from when the work is taken), onOverdue (notify, or reopen for a role " <>
       "phase), blockedExit (the only way back to an earlier phase) or blockedHandoff (person or role) and " <>
       "requiresApproval. Blocking a phase work with work update takes that route. " <>
@@ -184,7 +190,8 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       "(requestId, id, target: a claim, document, pointer, work, gap or entity), case-detach (the same: " <>
       "takes it off; who hung it or who decides in the area), case-resume (requestId, id: a stalled case, or one whose phase work " <>
       "was closed rejected or obsolete, goes back to work on a new visit of the phase; only who decides in the " <>
-      "area), case-upgrade (requestId and id, or workflowId for all its open cases, phase, dryRun: who " <>
+      "area), case-resend (requestId, id: asks the external system of the current phase again, with a " <>
+      "new code that ends the one before; only who decides in the area), case-upgrade (requestId and id, or workflowId for all its open cases, phase, dryRun: who " <>
       "decides in the area moves open cases to the approved version) and case-cancel (requestId, id, " <>
       "reason). diagram (id or area, language) draws the " <>
       "approved version and case-diagram (id, language) a case as it stands: a PNG with a url that draws " <>
@@ -229,7 +236,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "create",
           "Propose the workflow of an area that has none. It is pending until the owner approves its version with decide (id wfv_…).",
           ~w(action requestId area name phases),
-          ~w(description),
+          ~w(description notifies),
           %{
             "action" => "create",
             "requestId" => rid(),
@@ -256,7 +263,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "update",
           "Propose a new version: send what changes. phases replaces the whole list. The approved one rules until the owner approves.",
           ~w(action requestId id),
-          ~w(name description phases),
+          ~w(name description phases notifies),
           %{
             "action" => "update",
             "requestId" => rid(),
@@ -275,6 +282,15 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
             "id" => "workflow_<id>",
             "reason" => "We work differently now."
           }
+        ),
+        act(
+          "systems",
+          "The external systems a workflow of this area may tell, by id and name. notifies of create and update names them " <>
+            "([{system, events: [{event, phases}]}], the case.* and work.* events): when one happens in a case, the system " <>
+            "gets the case as its areas let it be read. The administrators register the systems.",
+          ~w(action area),
+          [],
+          %{"action" => "systems", "area" => "sales"}
         ),
         act(
           "case-start",
@@ -335,6 +351,13 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           ~w(action requestId id),
           [],
           %{"action" => "case-resume", "requestId" => rid(), "id" => "case_<id>"}
+        ),
+        act(
+          "case-resend",
+          "Who decides in the area asks the external system of the current phase of a case again: its notice goes with a new code and the earlier one ends. For a phase a system did not answer.",
+          ~w(action requestId id),
+          [],
+          %{"action" => "case-resend", "requestId" => rid(), "id" => "case_<id>"}
         ),
         act(
           "case-upgrade",
@@ -432,7 +455,8 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "The first phase is where a case starts; every phase is reached from it.",
           "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
           "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
-          "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
+          "responsible is exactly one of person, agentOf (both a person of the network), role (a role of the network) or system (an external system available in the area, as systems lists them).",
+          "A phase of a system is not assigned to anybody: the system is told when the case reaches it, with temporary links to add a note, close the work or say it is blocked. Its work starts when that notice is delivered. blockedHandoff is never a system.",
           "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
           "Only one version waits at a time.",
           "A workflow of an area you do not see does not exist for you.",
@@ -444,9 +468,10 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "phase-times measures the process: it is not for judging anybody, more so when one person answers for a whole phase. It shows no person, role, key, case or work, and has no filter by them.",
           "phase-times figures: visits are the times a phase ended done or by its blocked exit (again: a second visit or later), with blocked and late ones; open, rejected, obsolete and cancelled stay apart. Times are seconds of calendar time, nights and weekends included. median (from 5) and p90 (from 10) are nearest rank: of n times in order, the one at position ceil(p x n / 100), so for an even count the median is the lower of the two middle times; the open ones have no minimum, one is enough for their median and oldest. waiting, inProgress and blocked medians are over the visits whose work was taken (untaken: closed without; unknown: the work or its history does not tell); each is its own median, so they need not add up to the total. Phases go by name across versions, gone ones last. Beyond 2000 cases it is refused, every open case counting whatever the period: ask for a shorter period or one version.",
           "A stuck case is resumed with case-resume or cancelled; pending lists it (type case) to who decides in the area. case-resume checks the responsible again (responsible_unavailable while there is nobody) and answers alreadyResumed when another resume opened the work. It keeps the version and the responsible of the case: if that person left for good, approve a version that names another and move the case with case-upgrade.",
+          "A phase with responsible {system} is done by that external system: the notice gives it links to add a note, close the work or say it is blocked, with a code worth 7 days from the first delivery. The work has nobody assigned; the owner of the area can always close, block or give it, is sent a handoff when the notice is not delivered in 48 hours or the code ends with the work open, and asks again with case-resend.",
           "case-upgrade moves a case to the approved version, also of an archived workflow, never back. The work under way keeps its title, description, acceptance and expected time, so it may carry a text of the earlier version and is closed with the rules of the new one: the answer names it (workId). Only a work still open, that nobody took or reassigned by hand, goes to the new responsible, with its handoff (handedTo); if nobody can do the phase the case is refused (responsible_unavailable).",
           "A phase gone from the new version refuses the case (phase_gone): give phase with its equivalent. For a workflow, each case answers upgraded, already_current or refused with its error; one refused stops no other; at most 100 a call, oldest first, and left says how many remain. A done or cancelled case cannot be upgraded.",
-          "case-start, case-attach, case-detach, case-resume, case-upgrade and case-cancel need knowledge.work.write; case-get, case-search, status and phase-times need knowledge.work.read.",
+          "case-start, case-attach, case-detach, case-resume, case-resend, case-upgrade and case-cancel need knowledge.work.write; case-get, case-search, status and phase-times need knowledge.work.read.",
           "case-get titles by type need: claim knowledge.claim.read, document knowledge.document.read, pointer knowledge.pointer.read, work knowledge.work.read, gap knowledge.claim.explore, entity knowledge.entity.read. Without it the attachment keeps type and id.",
           "Hidden and missing targets answer the same link_not_found. At most 100 things hang from a case."
         ] ++ follow_rules() ++ event_rules(),
@@ -488,6 +513,19 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
   end
 
   defp braces(field), do: "{{#{field}}}"
+
+  # an external system and what it is told (ADR-142): events of cases and works, each of every phase or some
+  defp notify_entry do
+    obj(
+      %{
+        system: Map.put(id(), :description, "An id of systems, extsys_…."),
+        events:
+          list(obj(%{event: str(%{maxLength: 40}), phases: list(text(100), 30)}, ["event"]), 20)
+          |> Map.put(:description, "The case.* and work.* events of help.")
+      },
+      ["system", "events"]
+    )
+  end
 
   defp follow_entry do
     obj(
@@ -532,10 +570,12 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
     obj(%{
       name: Map.put(text(100), :description, "Unique in the workflow: others point at it."),
       responsible:
-        obj(%{person: id(), agentOf: id(), role: id()})
+        obj(%{person: id(), agentOf: id(), role: id(), system: id(), name: text(200)})
         |> Map.put(
           :description,
-          "Exactly one: person (actor id), agentOf (an agent of that person) or role (role:<slug>)."
+          "Exactly one: person (actor id), agentOf (an agent of that person), role (role:<slug>) or " <>
+            "system (an id of systems, extsys_…: an external system does the phase). name is what get " <>
+            "answers beside system, and is not read."
         ),
       closes: Map.put(text(2000), :description, "What the phase asks to close."),
       workTitle: Map.put(text(200), :description, "Template of the title of the work."),

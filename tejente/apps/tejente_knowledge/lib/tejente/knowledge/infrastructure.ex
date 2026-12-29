@@ -12,6 +12,7 @@ defmodule Tejente.Knowledge.Infrastructure do
       Tejente.Knowledge.Follows.Infrastructure,
       Tejente.Knowledge.Secrets.Application,
       Tejente.Knowledge.Secrets.Infrastructure,
+      Tejente.Knowledge.ExternalSystems.Infrastructure,
       Tejente.Knowledge.Pending.Application,
       Tejente.Knowledge.Pending.Infrastructure,
       Tejente.Knowledge.AccessRequests.Infrastructure,

@@ -35,6 +35,16 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkStoreContract do
           assert a.d.work.get(a.d.scope, "nope") == nil
         end
 
+        test "XP15 keeps the system that has a work, and takes it off" do
+          a = adapters()
+          theirs = work("w1", system: "extsys_a", case_id: "case_1", phase: "build", visit: 1)
+          write(a, &(:ok = a.d.work.save(&1, theirs)))
+          assert a.d.work.get(a.d.scope, "w1").system == "extsys_a"
+
+          write(a, &(:ok = a.d.work.save(&1, %{theirs | system: nil})))
+          assert a.d.work.get(a.d.scope, "w1").system == nil
+        end
+
         test "CT2 replaces the work on save, keeping its place in the list" do
           a = adapters()
           write(a, fn tx -> for id <- ~w(w1 w2 w3), do: :ok = a.d.work.save(tx, work(id)) end)

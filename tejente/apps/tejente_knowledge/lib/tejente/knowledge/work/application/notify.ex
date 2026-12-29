@@ -25,7 +25,8 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
 
   @spec run(Deps.t(), String.t(), map(), [String.t()], String.t(), map()) :: [map()]
   def run(%Deps{} = d, actor_id, work, assignees, request_id, opts \\ %{}) do
-    for to <- assignees do
+    # no handoff for who is nobody: the phase of an external system (ADR-143)
+    for to <- assignees, to != nil do
       %{to: to, status: send_one(d, actor_id, work, to, request_id, opts)}
     end
   end
@@ -63,11 +64,15 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
       text: text(work, Waiting.waiting?(d, work, d.scope))
     }
 
-    case Send.run(d, actor_id, cmd, opts) do
+    case send_handoff(d, actor_id, cmd, opts) do
       {:ok, _sent} -> :sent
       {:error, %{code: code}} -> {:failed, code}
     end
   end
+
+  # `:network` for what an external system closed (ADR-143): it is no member who could send
+  defp send_handoff(d, :network, cmd, opts), do: Send.run_as_system(d, cmd, opts)
+  defp send_handoff(d, actor_id, cmd, opts), do: Send.run(d, actor_id, cmd, opts)
 
   defp text(work, waiting?) do
     criterion = if work.acceptance, do: "\n\nCriterio de aceptación: #{work.acceptance}", else: ""

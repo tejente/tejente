@@ -158,34 +158,20 @@ defmodule Tejente.Knowledge.EntityLinksDomainTest do
       assert message =~ "reason"
     end
 
-    test "EN34 who cannot trust does not lose the address of the absorbed system" do
-      system = &new(&1, &2, Map.merge(%{type: "sistema", kind: :system, trust: true}, &3))
-      from = system.("entity_2", "CRM", %{webhook_url: "https://crm.example.com/secret-path"})
+    test "EN34 systems with stored addresses merge like any others and each keeps its own" do
+      system = fn id, name, url ->
+        %{new(id, name, %{type: "sistema", kind: :system}) | webhook_url: url, trusted: true}
+      end
+
+      from = system.("entity_2", "CRM", "https://crm.example.com/absorbed")
 
       for into <- [
-            system.("entity_1", "CRM uno", %{}),
-            system.("entity_1", "CRM uno", %{webhook_url: "https://crm.example.com/other"})
+            system.("entity_1", "CRM uno", nil),
+            system.("entity_1", "CRM uno", "https://crm.example.com/survivor")
           ] do
-        assert {:error, %{code: :forbidden, message: message}} = merge(into, from)
-        assert message =~ "knowledge.entity.trust" and message =~ "on the web"
-        refute message =~ "crm.example.com"
-
-        # the administrator may, and the survivor keeps its own
-        assert {:ok, {survivor, _}} = merge(into, from, %{trust: true})
-        assert survivor.webhook_url == into.webhook_url
-      end
-    end
-
-    test "EN34 a merge that loses no address asks for no permission" do
-      system = &new(&1, &2, Map.merge(%{type: "sistema", kind: :system, trust: true}, &3))
-      address = "https://crm.example.com/a"
-      into = system.("entity_1", "CRM uno", %{webhook_url: address})
-
-      for from <- [
-            system.("entity_2", "CRM", %{}),
-            system.("entity_2", "CRM", %{webhook_url: address})
-          ] do
-        assert {:ok, {%{webhook_url: ^address}, _}} = merge(into, from)
+        assert {:ok, {survivor, absorbed}} = merge(into, from)
+        assert {survivor.webhook_url, survivor.trusted} == {into.webhook_url, true}
+        assert {absorbed.webhook_url, absorbed.trusted} == {from.webhook_url, true}
       end
     end
 

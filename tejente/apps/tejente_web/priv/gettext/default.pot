@@ -1839,6 +1839,7 @@ msgstr ""
 #: lib/tejente_web/live/activity_live.ex
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "All areas"
@@ -2834,6 +2835,7 @@ msgstr ""
 #: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/claim_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/legal_texts_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/work_live.ex
@@ -3205,6 +3207,7 @@ msgstr ""
 #: lib/tejente_web/live/admin_networks_live.ex
 #: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #: lib/tejente_web/live/role_live.ex
 #, elixir-autogen, elixir-format
@@ -3388,6 +3391,7 @@ msgstr ""
 msgid "Nothing pending."
 msgstr ""
 
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/registration_live.ex
@@ -3877,6 +3881,7 @@ msgstr ""
 #: lib/tejente_web/live/admin_ai_costs_live.ex
 #: lib/tejente_web/live/admin_hub/members_tab.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/work_form_live.ex
 #, elixir-autogen, elixir-format
 msgid "Save"
@@ -5883,6 +5888,7 @@ msgid "Claims expire after"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/agents_tab.ex
+#: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connection"
 msgstr ""
@@ -6411,6 +6417,7 @@ msgstr ""
 msgid "Roles of the network"
 msgstr ""
 
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
 #, elixir-autogen, elixir-format
 msgid "Saved."
@@ -6601,6 +6608,7 @@ msgid "The network has no areas yet."
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/roles_tab.ex
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
@@ -7133,14 +7141,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/tejente_web/components/onboarding.ex
-#: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
 msgid "Address"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Address of the system"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
@@ -7157,11 +7160,6 @@ msgstr ""
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "By area and type"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Changing the type or the address turns it off until you declare it again."
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
@@ -7344,11 +7342,6 @@ msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
-msgid "Only the administrator of the network declares a system trusted."
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
 msgid "Other names (separated by commas)"
 msgstr ""
 
@@ -7399,11 +7392,6 @@ msgstr ""
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "This entity was deleted"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Trusted system"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
@@ -7470,16 +7458,6 @@ msgstr ""
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "member of the network"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "not trusted"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "trusted"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
@@ -9102,6 +9080,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/secret_paste_controller.ex
 #: lib/tejente_web/controllers/secret_pickup_controller.ex
+#: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
 msgid "The PIN is not valid. It may have expired: ask for another one."
 msgstr ""
@@ -9198,6 +9177,7 @@ msgstr ""
 
 #: lib/tejente_web/controllers/secret_paste_controller.ex
 #: lib/tejente_web/controllers/secret_pickup_controller.ex
+#: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
 msgid "Too many PINs have been asked for. Wait a while and try again."
 msgstr ""
@@ -10733,6 +10713,7 @@ msgstr ""
 msgid "Cannot connect. Check that the server can reach api.resend.com."
 msgstr ""
 
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/instance_mail_live.ex
 #, elixir-autogen, elixir-format
 msgid "Change it"
@@ -11352,6 +11333,7 @@ msgstr ""
 msgid "Write the password: it is asked again when the server, the port or the user changes."
 msgstr ""
 
+#: lib/tejente_web/live/external_systems_live.ex
 #: lib/tejente_web/live/legal_texts_live.ex
 #: lib/tejente_web/live/network_ai_key_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
@@ -13031,4 +13013,457 @@ msgstr ""
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "The other claim is archived: there is nothing to merge."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "A network can have at most 20 external systems."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Another address, a new secret and more areas ask for a PIN and a test. The name and fewer areas apply at once."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Another system of this network has that name."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Areas it is allowed"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Cannot connect to the server."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Choose at least one area, or all of them."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Confirm and send the test"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Disable"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Disabled: nothing is sent to it."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enable and send the test"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "External systems"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It answered %{status}; only 200 confirms it."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It answered 200."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It did not answer in time."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Keep it in your system now: it is not shown again."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Last test, %{when}:"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Neither this network nor the installation can send mail, so no system can be confirmed."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "New secret"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "No area"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "No external system yet."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Only the areas chosen here"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Register a system"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Register and send the PIN"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send another PIN"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send the test again"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Sending the test…"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Set up the e-mail"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Signing secret"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Systems outside Tejente that may receive the cases of this network."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The PIN we sent to your e-mail"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The address has to start with https://."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The address is not on the public internet, so it cannot be used."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The address is not valid: write it whole, with no user or password in it."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The certificate of the server is not valid for its name."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The name of the server has no address."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The server gave no answer that could be read."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Too many tests: at most 10 an hour for a system. Wait a while."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "We have sent a PIN to %{email}."
+msgstr ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "Where the cases of the network may be sent"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "While the change is confirmed, what was confirmed before goes on: %{host}, areas: %{areas}."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Without mail there is no PIN, so nothing can be confirmed."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Write a name of at most 80 characters."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "You get a PIN by e-mail; then Tejente sends a test to the address, which has to answer 200."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "← External systems"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system"
+msgid "Active"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system"
+msgid "Disabled"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system"
+msgid "Pending"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system history"
+msgid "Changed"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system history"
+msgid "Confirmed"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system history"
+msgid "Disabled"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system history"
+msgid "Enabled"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system history"
+msgid "Registered"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enabled. No test was sent: a PIN has to be confirmed first."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enabling it sends no test: it stays pending until a PIN is confirmed."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "No test is sent until a PIN is confirmed, and none is waiting for you: a PIN lasts 10 minutes and ends at the fifth wrong attempt."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send me a PIN"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The stored address cannot be read any more: write the address again and save. A new signing secret comes with it."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The system changed while the test was out, so its answer does not count. Look at it as it is now and test it again."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system"
+msgid "Enable"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} attempt"
+msgid_plural "%{count} attempts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "A system is failing"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delivered: it answered %{status}."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Deliveries"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped after 48 hours of trying."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped: its area is not allowed."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped: the system was disabled."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Failing"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It answered %{status} to the test."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It answered %{status}."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is failing: its last delivery was not received. See the deliveries below."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing sent to it yet."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Queued again: it is sent in a moment."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a test"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send again"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente could not send it."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The stored address cannot be read."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The system may not be told of the area of that case now."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The test arrived: it answered %{status}."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting to be tried again: %{why}"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system delivery"
+msgid "Waiting"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Case data leaves the network: %{systems}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "Case data stops going out: %{systems}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "new: %{system}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "no longer %{name}"
+msgstr ""
+
+#: lib/tejente_web/diagrams/words.ex
+#, elixir-autogen, elixir-format
+msgid "other events: %{system}"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "That notice is being sent right now. Try again in a minute."
+msgstr ""
+
+#: lib/tejente_web/live/entities_live.ex
+#, elixir-autogen, elixir-format
+msgid "An administrator of the network sets the connection of a system in Settings > External systems."
+msgstr ""
+
+#: lib/tejente_web/live/entities_live.ex
+#, elixir-autogen, elixir-format
+msgid "Go to External systems"
 msgstr ""

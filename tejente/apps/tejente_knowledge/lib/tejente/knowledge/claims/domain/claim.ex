@@ -56,6 +56,29 @@ defmodule Tejente.Knowledge.Claims.Domain.Claim do
   @spec states() :: [state()]
   def states, do: @states
 
+  # what a question is answered with when nobody asks for other states
+  @answer_states [:active, :suspect, :disputed, :expired]
+  @doc "The states `search` answers with by default, and the ones a claim may leave the network in (XN7)."
+  @spec answer_states() :: [atom()]
+  def answer_states, do: @answer_states
+
+  @doc "Why a claim of that state is not plainly active, with no word anyone wrote; `nil` when it needs none."
+  def state_mark(%{state: :disputed}), do: "disputed"
+
+  def state_mark(%{state: :expired} = c),
+    do: "expired on #{day(c.valid_until, "unknown date")}; the owner has not renewed it"
+
+  def state_mark(%{state: :historical} = c),
+    do: "historical: true as of #{day(c.effective_date, "its effective date")}, not current"
+
+  def state_mark(_c), do: nil
+
+  @doc "The mark of a cause of suspicion whose root the reader does not see."
+  def hidden_cause_mark, do: "depends on a claim that changed"
+
+  defp day(nil, fallback), do: fallback
+  defp day(at, _fallback), do: at |> DateTime.to_date() |> Date.to_iso8601()
+
   @spec types() :: [claim_type()]
   def types, do: @types
 

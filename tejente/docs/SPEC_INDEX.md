@@ -83,7 +83,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Network onboarding: name the agent, listen and see it connected | ON28–36 | 032 | web, accounts |
 | Network onboarding: the first area and the agent first | ON41–42 | 129 | networks, web |
 | Onboarding: the agent leads to the first useful answer | OG1–10 | 130 | knowledge, networks, web |
-| Entities | EN1–34 | 060 | knowledge, web |
+| Entities | EN1–34 | 060, 144 | knowledge, web |
 | Pointers | PT1–16 | 049, 061 | knowledge, web |
 | Cut 2 of 4 (SPRINT-025, ADR-062): links, answers, retiring and the old pointer claims | PT17–35 | 062 | knowledge, web |
 | Cut 4 of 4 (SPRINT-027, ADR-064): suggestions, deletion of the destination and acceptance of the work | PT36–43 | 064 | knowledge, networks |
@@ -113,3 +113,6 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | One-time secrets | OS1–33 | 103, 104 | knowledge, web |
 | What changed since a date: catch_up | CH1–19 | 138 | knowledge, web |
 | Whom to ask: who_knows | WN1–15 | 139 | knowledge, web |
+| External systems | XS1–13 | 141 | knowledge, shared, web |
+| Notices to external systems | XN1–13 | 142 | knowledge, web |
+| A phase done by an external system | XP1–16 | 143 | knowledge, web |

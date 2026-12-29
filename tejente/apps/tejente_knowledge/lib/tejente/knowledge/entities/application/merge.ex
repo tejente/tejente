@@ -2,8 +2,7 @@ defmodule Tejente.Knowledge.Entities.Application.Merge do
   @moduledoc """
   entity merge (SPRINT-022): two entities that are the same thing become one. `cmd`: `request_id`, `from` (the
   one that is absorbed), `into` (the one that survives) and `reason` (required). `opts`: `admin`, whether the
-  caller administers the network, and `trust`, whether it holds `knowledge.entity.trust` (the edge tells both;
-  this never decides them). Without `trust` a merge that would lose the address of a system is refused (EN34).
+  caller administers the network (the edge tells it; this never decides it).
 
   Only the owner of the area or an administrator of the network merges: an id stops existing as an entity.
   Both must be of the same area and type; their external identifiers must not differ (if only one has it, it
@@ -55,8 +54,7 @@ defmodule Tejente.Knowledge.Entities.Application.Merge do
           Entity.merge(into, from, %{
             by: actor.id,
             at: Context.now(d),
-            reason: cmd[:reason],
-            trust: opts[:trust] == true
+            reason: cmd[:reason]
           })
         )
 

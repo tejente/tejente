@@ -27,6 +27,9 @@ defmodule Tejente.Knowledge.Pending.Application.PendingSource do
 
   @summary 160
 
+  @doc "The most a summary is long, in characters."
+  def summary_length, do: @summary
+
   @doc "A text as one line of at most #{@summary} characters."
   def line(text) do
     text = text |> to_string() |> String.replace(~r/\s+/u, " ") |> String.trim()

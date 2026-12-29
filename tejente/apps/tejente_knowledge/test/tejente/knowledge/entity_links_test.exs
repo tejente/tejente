@@ -485,40 +485,27 @@ defmodule Tejente.Knowledge.EntityLinksTest do
       assert get!(w, "pedro", b).external_id == "X-2"
     end
 
-    test "EN34 the owner without the permission cannot lose an address in a merge; nothing is written" do
+    test "EN34 the owner merges systems with stored addresses, which stay stored" do
       w = world()
       {:ok, _} = declare(w, "marta", %{name: "sistema", kind: :system})
       into = create!(w, "pedro", %{name: "CRM", type: "sistema"})
+      from = create!(w, "pedro", %{name: "CRM viejo", type: "sistema"})
+      connect!(w, from, "https://crm.example.com/a")
 
-      {:ok, %{entity_id: from}} =
-        Create.run(
-          w.d,
-          "marta",
-          %{
-            request_id: req(),
-            area: "projects",
-            type: "sistema",
-            name: "CRM viejo",
-            webhook_url: "https://crm.example.com/a"
-          },
-          %{trust: true}
-        )
+      assert {:ok, %{absorbed: ^from}} = merge(w, "marta", from, into)
 
-      claim = claim!(w)
-      {:ok, _} = hang(w, "pedro", from, claim)
-      before = {get!(w, "pedro", into), get!(w, "pedro", from)}
+      assert %{webhook_url: "https://crm.example.com/a", trusted: true} =
+               w.d.entities.get(w.d.scope, from)
 
-      for opts <- [%{}, %{admin: true}] do
-        assert {:error, %{code: :forbidden, message: message}} =
-                 merge(w, "marta", from, into, %{}, opts)
+      assert %{webhook_url: nil} = w.d.entities.get(w.d.scope, into)
+      refute inspect(get!(w, "pedro", into)) =~ "crm.example.com"
+    end
 
-        assert message =~ "knowledge.entity.trust"
-      end
+    # what the release before stored on a system
+    defp connect!(w, id, url) do
+      entity = %{w.d.entities.get(w.d.scope, id) | webhook_url: url, trusted: true}
 
-      assert {get!(w, "pedro", into), get!(w, "pedro", from)} == before
-      refute "EntityMerged" in event_types(w)
-
-      assert {:ok, %{absorbed: ^from}} = merge(w, "marta", from, into, %{}, %{trust: true})
+      w.d.uow.in_area(w.d.scope, entity.area, fn tx -> :ok = w.d.entities.save(tx, entity) end)
     end
 
     test "EN16 whoever does not see the area gets not_found, not forbidden" do

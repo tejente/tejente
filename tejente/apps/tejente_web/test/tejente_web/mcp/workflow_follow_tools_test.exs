@@ -452,6 +452,31 @@ defmodule TejenteWeb.Mcp.WorkflowFollowToolsTest do
     assert "Case: Acme By: mallory" in lines
   end
 
+  test "XP2 the mail says which system has the work" do
+    item = %{
+      name: "case.advanced",
+      workflow: "Delivery",
+      case: "Acme",
+      assignees: [],
+      system: "Builder",
+      actor: "marta",
+      at: ~U[2026-12-26 10:00:00Z],
+      subscription_id: "wfsub_1"
+    }
+
+    %{text: text} =
+      WorkflowMail.build(%{
+        email: "marta@example.com",
+        network: "acme",
+        network_name: "Acme",
+        names: %{},
+        locale: "en",
+        items: [item]
+      })
+
+    assert text =~ "Who has it: Builder"
+  end
+
   test "WF44 the scheduler sends them", %{tool: tool, network: network} do
     assert :workflow_mails in Scheduler.processes()
     ok(subscribe(tool, "marta", ["case.started"]))

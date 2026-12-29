@@ -213,7 +213,7 @@ defmodule Tejente.Knowledge.EntitiesAcceptanceTest do
                question: "What do we know about Residencial Benimaclet?"
              })
 
-    # 8. only the administrator trusts a system: the edge says so (`trust`), and an editor without it is refused
+    # 8. a system has no address nor trust of its own: its connection is set in Settings (EN6)
     {:ok, _} =
       DeclareType.run(w.d, @direction, %{
         request_id: req(),
@@ -224,13 +224,8 @@ defmodule Tejente.Knowledge.EntitiesAcceptanceTest do
 
     system = create!(w, @architect, type: "crm", name: "CRM")
 
-    assert {:error, %{code: :forbidden}} =
-             Update.run(w.d, @architect, %{request_id: req(), id: system, trusted: true})
-
-    assert {:ok, _} =
-             Update.run(w.d, @direction, %{request_id: req(), id: system, trusted: true}, %{
-               trust: true
-             })
+    assert {:error, %{code: :invalid_input}} =
+             Update.run(w.d, @direction, %{request_id: req(), id: system, trusted: true})
 
     # 9. deleting: not for the architect, who writes but owns nothing here; for the owner, with a reason
     assert {:error, %{code: :forbidden}} =

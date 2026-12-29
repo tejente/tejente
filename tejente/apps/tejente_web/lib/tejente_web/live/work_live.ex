@@ -12,6 +12,7 @@ defmodule TejenteWeb.WorkLive do
   use TejenteWeb, :live_view
 
   alias Phoenix.LiveView.JS
+  alias Tejente.Knowledge.ExternalSystems.Application.Names
   alias Tejente.Knowledge.Handoffs.Application.Inbox
   alias Tejente.Knowledge.Subscriptions.Application.ListAreas
 
@@ -52,6 +53,7 @@ defmodule TejenteWeb.WorkLive do
        notes: [],
        notes_total: 0,
        notes_cursor: nil,
+       systems: %{},
        draft: "",
        note_error: nil,
        works: [],
@@ -191,6 +193,7 @@ defmodule TejenteWeb.WorkLive do
       {:ok, work} ->
         socket
         |> load_notes(work)
+        |> name_systems(work)
         |> assign(
           work: work,
           handoffs: handoffs(socket, id),
@@ -203,6 +206,16 @@ defmodule TejenteWeb.WorkLive do
         |> assign(work: nil, error: Net.message(error))
         |> push_patch(to: socket.assigns.base)
     end
+  end
+
+  # the systems that wrote in the work, by id: its page names them (XP2)
+  defp name_systems(socket, work) do
+    ids =
+      [work.author | Enum.map(work.history, & &1.by)] ++
+        Enum.map(socket.assigns.notes, & &1.author)
+
+    {:ok, %{names: names}} = Names.run(socket.assigns.deps, socket.assigns.member.id, %{ids: ids})
+    assign(socket, systems: names)
   end
 
   # The newest notes; on a reload, as many as were shown plus those that arrived, and the draft stays.
@@ -320,7 +333,7 @@ defmodule TejenteWeb.WorkLive do
   def handle_event("notes_older", _params, socket) do
     %{work: work, notes: notes, notes_cursor: cursor} = socket.assigns
     {older, next} = older_notes(socket, work.id, cursor, @notes)
-    {:noreply, assign(socket, notes: notes ++ older, notes_cursor: next)}
+    {:noreply, socket |> assign(notes: notes ++ older, notes_cursor: next) |> name_systems(work)}
   end
 
   def handle_event("toggle", %{"id" => id}, socket),
@@ -766,7 +779,7 @@ defmodule TejenteWeb.WorkLive do
             <span class="cj-w-id">{WorkView.short_id(w.id)}</span>
             <strong>{w.title}</strong>
             <span class="cj-w-sub">
-              {Enum.join(w.assignees, ", ")}
+              {Enum.join(w.assignees, ", ")}{w[:system] && w.system.name}
               <WorkView.state_mark :if={key == :closed} state={w.state} />
               <WorkView.waiting_mark :if={w.waiting} />
             </span>
@@ -975,7 +988,7 @@ defmodule TejenteWeb.WorkLive do
       <div :if={@notes == []} class="cj-pad">{gettext("No notes.")}</div>
       <div :for={n <- @notes} class="cj-w-note" data-note={n.id}>
         <div class="cj-w-sub">
-          <strong>{n.author}</strong>
+          <strong>{Map.get(@systems, n.author, n.author)}</strong>
           <span :if={n[:agent]}>· {gettext("agent %{agent}", agent: n.agent)}</span>
           · {WorkView.date(n.at, true)}
         </div>
@@ -1005,6 +1018,8 @@ defmodule TejenteWeb.WorkLive do
     """
   end
 
+  # the phase an external system does (ADR-143)
+  defp assignees(%{assignees: [], system: system}), do: system.name
   defp assignees(%{assignees: []}), do: "—"
   defp assignees(%{assignees: ids}), do: Enum.join(ids, ", ")
 
@@ -1054,6 +1069,7 @@ defmodule TejenteWeb.WorkLive do
           {cond do
             @work.assignees != [] -> Enum.join(@work.assignees, ", ")
             @work[:role] -> gettext("for %{role}", role: @work.role)
+            @work[:system] -> @work.system.name
             true -> gettext("unassigned")
           end}
         </Cajetin.strip_cell>
@@ -1064,7 +1080,7 @@ defmodule TejenteWeb.WorkLive do
           <WorkView.due_mark work={@work} now={@now} />
         </Cajetin.strip_cell>
         <Cajetin.strip_cell label={gettext("Author and area")}>
-          {@work.author} · {@work.area}
+          {Map.get(@systems, @work.author, @work.author)} · {@work.area}
         </Cajetin.strip_cell>
       </div>
     </article>
@@ -1138,7 +1154,10 @@ defmodule TejenteWeb.WorkLive do
           <ul class="cj-w-tl">
             <li :for={h <- Enum.reverse(@work.history)}>
               <strong>{WorkView.entry_text(h, @titles)}</strong>
-              {gettext("by %{name}", name: h.by)} · {WorkView.date(h.at, true)}
+              {gettext("by %{name}", name: Map.get(@systems, h.by, h.by))} · {WorkView.date(
+                h.at,
+                true
+              )}
               <span :if={h.reason} class="cj-w-sub">{gettext("“%{text}”", text: h.reason)}</span>
             </li>
           </ul>
@@ -1147,7 +1166,10 @@ defmodule TejenteWeb.WorkLive do
       <div class="cj-w-stack">
         <section class="cj-card" id="work-assignees">
           <h2 class="cj-w-sec">{gettext("Assignees")}</h2>
-          <div :if={@work.assignees == []} class="cj-pad">{gettext("Nobody yet.")}</div>
+          <div :if={@work.assignees == [] and !@work[:system]} class="cj-pad">
+            {gettext("Nobody yet.")}
+          </div>
+          <div :if={@work[:system]} class="cj-pad" data-system>{@work.system.name}</div>
           <div :if={@work.claim} id="work-claim" class="cj-pad">
             {gettext("Held by agent %{agent} (%{name}) until %{until}",
               agent: @work.claim.agent,

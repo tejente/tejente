@@ -3,7 +3,8 @@ defmodule Tejente.Knowledge.Workflows.Application.Propose do
   workflow create (WF1, WF4): the template of an area that has none, with its first version
   `pending`. It serves nobody until the owner approves that version with `decide`.
 
-  `cmd`: `request_id`, `area`, `name`, `description`, `phases` (see `Workflows.Domain.Phase`).
+  `cmd`: `request_id`, `area`, `name`, `description`, `phases` (see `Workflows.Domain.Phase`) and `notifies`
+  (see `Workflows.Domain.WorkflowVersion`).
   Returns `{:ok, %{workflow_id, version_id, version, state, area, name}}`; repeating the
   `request_id` answers the same and creates nothing.
   """
@@ -41,6 +42,8 @@ defmodule Tejente.Knowledge.Workflows.Application.Propose do
         at: at
       })
 
+    phases = Support.phases!(d, area.id, cmd[:phases])
+
     version =
       Context.ok!(
         WorkflowVersion.propose(%{
@@ -50,7 +53,8 @@ defmodule Tejente.Knowledge.Workflows.Application.Propose do
           number: 1,
           name: cmd[:name],
           description: cmd[:description],
-          phases: Support.phases!(d, cmd[:phases]),
+          phases: phases,
+          notifies: Support.notifies!(d, area.id, cmd[:notifies], phases),
           by: actor.id,
           at: at
         })

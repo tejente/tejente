@@ -8,6 +8,7 @@ defmodule TejenteWeb.TodayLive do
 
   alias Tejente.Knowledge.Pending.Application.Today
   alias TejenteWeb.{Cajetin, Directory, Format, TodayAgents}
+  alias TejenteWeb.Diagrams.Words
 
   @impl true
   def mount(_params, _session, socket) do
@@ -83,6 +84,9 @@ defmodule TejenteWeb.TodayLive do
               <.link navigate={where(@network, item.view.open)}>{title(item.view, @names)}</.link>
             </p>
             <p :if={item.view.label != :skill_update} class="cj-today-text">{item.view.text}</p>
+            <p :if={item.view[:systems]} class="cj-today-text" data-systems>
+              {Words.systems(item.view.systems)}
+            </p>
             <p class="cj-small">
               <span class="cj-today-via">
                 {gettext("Agent: %{names}", names: Enum.join(via, ", "))}

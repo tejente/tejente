@@ -269,6 +269,10 @@ if config_env() == :prod do
   config :tejente_web, TejenteWeb.Mail.NetworkMail,
     allow_private: env.("TEJENTE_MAIL_ALLOW_PRIVATE") == "true"
 
+  # XS9: external systems are reached over https at public addresses only, unless this lifts both
+  config :tejente_knowledge, Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender,
+    allow_private: env.("TEJENTE_WEBHOOK_ALLOW_PRIVATE") == "true"
+
   config :tejente_web,
     thresholds: settings.thresholds,
     check_embedding_model: true
@@ -292,7 +296,7 @@ if config_env() == :prod do
     processes:
       for(
         process <-
-          ~w(deliver_notices expire_claims escalate_disputes purge_subscriptions run_imports index_claim_aliases expire_documents expire_handoffs work_overdue work_dependencies case_overdue skill_follow pointer_health access_expiry pending_verify expire_secrets workflow_mails)a,
+          ~w(deliver_notices expire_claims escalate_disputes purge_subscriptions run_imports index_claim_aliases expire_documents expire_handoffs work_overdue work_dependencies case_overdue skill_follow pointer_health access_expiry pending_verify expire_secrets workflow_mails external_notices)a,
         do: {process, [interval: interval]}
       )
 

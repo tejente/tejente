@@ -2,7 +2,7 @@ defmodule TejenteWeb.ConnectLiveTest do
   # CN1-CN6 (F6b): the screen Conectar: client, method, install, the key and the connected agents.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias Tejente.Accounts.ApiKeys.Application.ListApiKeys
+  alias Tejente.Accounts.ApiKeys.Application.{CreateApiKey, ListApiKeys}
   alias Tejente.Accounts.OAuth.RecordConnection
   alias Tejente.Networks.Memberships.Application.ResolveMember
   alias TejenteWeb.Connect.Clients
@@ -99,6 +99,37 @@ defmodule TejenteWeb.ConnectLiveTest do
       })
 
       assert keys(user) == []
+    end
+  end
+
+  describe "a key with the old trust permission" do
+    @trust "knowledge.entity.trust"
+
+    test "EN10 it is not offered, and a stored key that has it is saved again", %{
+      conn: conn,
+      user: user
+    } do
+      {:ok, _} =
+        CreateApiKey.run(%{
+          id: Ecto.UUID.generate(),
+          actor: Tejente.Shared.Actor.user(user.id, [@trust, "knowledge.entity.read"]),
+          network: "estudio",
+          name: "old",
+          permissions: [@trust, "knowledge.entity.read"]
+        })
+
+      assert [%{id: id}] = keys(user)
+      {:ok, view, _html} = live(conn, "/n/estudio/connect")
+
+      view |> form("#key-form", key: %{"profile" => "custom"}) |> render_change()
+      refute has_element?(view, ~s(#key-form input[value="#{@trust}"]))
+
+      view |> element(~s(button[phx-click="edit"][phx-value-id="#{id}"])) |> render_click()
+      refute has_element?(view, ~s(#edit-form input[value="#{@trust}"]))
+
+      view |> form("#edit-form", edit: %{"name" => "old renamed"}) |> render_submit()
+
+      assert [%{name: "old renamed", permissions: ["knowledge.entity.read"]}] = keys(user)
     end
   end
 

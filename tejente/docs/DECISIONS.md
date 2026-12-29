@@ -1722,7 +1722,7 @@ the command sends still wins, including an empty `scope`.
 - **The owner of the area declares the types** (`generic`, `system`, `person`, `document` are the kinds with a
   meaning); whoever writes in the area creates and edits entities without approval, with a history. Types are per
   area and are not inherited by sub-areas in this version; a type with entities is not retired.
-- **Trust is a separate permission.** `knowledge.entity.trust` is in no preset and no implicit capability: only the
+- **Trust is a separate permission.** *(Superseded by ADR-144: entities have no address and no trust.)* `knowledge.entity.trust` is in no preset and no implicit capability: only the
   network administrator holds it. Changing the type or the webhook address, or moving to a kind that is not `system`,
   switches `trusted` off until the administrator declares it again. No webhook is launched by this decision.
   Today that is done on the web, by the administrator in person: no key of theirs gets the permission, and the
@@ -4958,3 +4958,179 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - When an entity deletion emptied the resolution (EN21), it no longer stops the undo.
   - The resolution is looked for from the date of the archive: clocks of two nodes that differ can hide it.
   - An earlier release, during a rolling deploy, still allows the undo of a confirmed archive.
+
+## ADR-141: An external system is confirmed by a PIN and a test, and only checked public addresses are called
+
+- **Date:** 2026-12-29
+- **Status:** Accepted (SPRINT-148)
+- **Context:** A workflow will be able to tell a system outside Tejente about a case and ask it for a phase
+  (SPRINT-149 and 150). Who may name such a system, and what stops an address from reaching the inside of the
+  installation, has to be settled before anything of a case leaves.
+- **Decision:**
+  - A module `ExternalSystems` of `knowledge`, with its own tables and no events: its history is one of them.
+  - Administrators by membership only, asked to the port `Administrators` on each use case, not taken from
+    the actor built when the page opened. An agent key is refused before anything is read.
+  - A system holds the values in use (`confirmed`) and those that wait (`draft`). Both together is a change not
+    yet confirmed: the state says pending, and whoever sends reads `in_use/1`. Fewer areas cut `confirmed` at
+    once. Enabling moves `confirmed` back to `draft`, so nothing is sent until a test.
+  - The PIN goes before the test, so no request leaves for an address nobody vouched for. The test asks for
+    exactly 200. The limits are those of the one-time secrets, save that per system they count by day, since a
+    system lives on.
+  - The address is sealed like the secret, as it may carry a key: AES-256-GCM under `:event_secret_key`,
+    bound to network and system.
+  - The test is made with no transaction open, and what was tested is compared again before `active`.
+  - The sender writes the request itself over `ssl`: resolve once, check every address with
+    `Tejente.Shared.PublicAddress` (moved from the mail of networks, which now uses it too), connect to that
+    address with SNI and certificate checked for the name, read only the status line.
+- **Alternatives:** an HTTP client library: it resolves again when it connects, follows its own rules on
+  redirects and reads the body. Keeping only one set of values and stopping the system while a change waits: a
+  change of address would cut what works.
+- **Consequences:** SPRINT-149 sends with the same `Sender` and `Signature`, only to `in_use/1`. The pages of
+  the socket now read the peer address and `x-forwarded-for`, to limit PINs by IP as the other pages do.
+- **Limits:**
+  - A system cannot be deleted, and a change that waits can be completed or written over, not discarded. A new
+    secret that waits cannot be taken back.
+  - The 20 systems count the disabled ones.
+  - With `TEJENTE_WEBHOOK_ALLOW_PRIVATE=true` neither the address nor `https` is checked, for every network
+    of the installation.
+  - As with the rest of what is sealed, another `:event_secret_key` leaves addresses and secrets unreadable.
+    They are kept as they are, and read again with the old key; otherwise the address is written again and a
+    new secret comes with it.
+  - The sender tries one checked address, an IPv4 one first: another that would answer is not tried.
+  - The limits of PINs and tests are counted inside each network: an e-mail address or an IP that administers
+    several has them in each one.
+
+## ADR-142: A notice is queued with the event as ids, and the case is composed for the system when it is sent
+
+- **Date:** 2026-12-29
+- **Status:** Accepted (SPRINT-149)
+- **Context:** A workflow tells external systems what happens in its cases (SPRINT-149). What leaves cannot be
+  called back, the path of every event must not get heavier nor break, and SPRINT-150 will add to a notice
+  links that are only of that delivery.
+- **Decision:**
+  - `notifies` belongs to the version and is kept in its own column, `workflow_versions.notifies`, not in
+    `data`: the release before loads the version.
+  - `Context.emit` queues through `NoticeQueue`, as the mail subscriptions do, in a savepoint: the event, the
+    case, the system and a number by case. Events that are not of a case or work cost nothing; the others one
+    read of what the version tells.
+  - The case is composed when sent, from the areas the system is allowed. No actor is asked: each thing is
+    taken only when its own area is one of them; a claim also when its visibility is `public`, `internal` or
+    the default of its area, and a document when it was never restricted. What is left out leaves no trace,
+    so the bytes are the same as without it. E-mail addresses are removed from every text at the end.
+  - A claim goes only in the states `search` answers with by default (`Claim.answer_states/0`, shared with
+    it), with the same marks but no text of a dispute or of a cause, which may be of another area. A gap goes
+    while open, proposed or resolved; a pointer and a document while active; a work with its state.
+  - Addresses are found by `Domain.Addresses`, not by one expression for a whole address: a match that
+    starts at a local part misses one that follows another at sign. The text is cut once into tokens; at every
+    at sign the domain is read forwards and, when it is one of an address, the local part backwards up to a
+    separator or to what was already taken. Invisible characters are read over. A name of one word after the
+    at sign stays unless it is `localhost`, or `react@18` and `pkg@latest` would go. A property test mixes
+    addresses, things to keep and joiners.
+  - `pending` says, from the version in force and the waiting one, which systems get case data and which
+    stop: who approves decides that data leaves the network.
+  - The queue is a table and also the log. A row is claimed with `FOR UPDATE SKIP LOCKED` and a lease of 60 s,
+    and the call is made with no transaction open. Delivery is at least once.
+  - A run sends each system on its own (at most 10 calls at once, 20 notices each, none begun after 30 s)
+    and stops a system at the first notice that finds it down or cannot be sent; one it refuses with a status
+    that is not 5xx, 429 or 408 lets the next one go on. A never tried notice is claimed before a tried one. Only the calls run apart: the run does all the reading and
+    writing, so it takes the one connection by network that `Scheduler.limits` counts. Waits of 1, 2, 5, 15, 30, 60, 120 and then 240 minutes, the last try just
+    before 48 hours; any success brings forward what failed because the system was down.
+  - Disabling and enabling drop what waits; fewer areas drop what waits outside them. The sender also reads
+    the system and the area again before each one.
+- **Alternatives:** storing the composed notice in the queue: it would keep texts of cases for days and send
+  what has been taken away since. Composing with the view of a network member or of the system actor: it
+  would tell what the system's areas do not hold. A subscriber of the event bus: the workflow events of the
+  cases are not contracts, and the mail subscriptions already solve it in `emit`.
+- **Consequences:** SPRINT-150 composes the body of each delivery, where its links fit, and can queue a phase
+  for its system whether or not `notifies` names it. A process `external_notices` joins the scheduler, so a
+  notice leaves within `TEJENTE_JOBS_INTERVAL` of its event, and with `0` none leaves from that node.
+- **Limits:**
+  - What was sent cannot be called back; a server that dies between sending and marking sends it again.
+  - Order is not promised: the notice says when it happened and a number that grows within the case, with
+    gaps.
+  - During a deploy, an event handled by a node of the previous release queues nothing.
+  - A version revised by the release before loses its `notifies`.
+  - A text is left as written but for e-mail addresses: a name or a fact of another area that somebody wrote
+    into a note or a title of an allowed area goes with it.
+  - A run is bounded by its slowest system, so another one waits for it at most about 40 s.
+  - A delivery being sent cannot be sent again until its 60 s lease ends.
+  - A reason a case stalled for names a member; one who is no longer a member stays as an id.
+
+
+## ADR-143: A phase of a system is answered with a code that reaches its work only
+
+- **Date:** 2026-12-29
+- **Status:** Accepted (SPRINT-150)
+- **Context:** A phase may be done by a system outside Tejente, which has no account and no MCP. It must add
+  information, close its work so the case goes on, or say it is blocked, and nothing more.
+- **Decision:**
+  - The notice of the phase carries three addresses and one code, sent in `Authorization`. The code is the
+    HMAC of network, system, work, visit, delivery and generation, with a key derived from the webhook key for
+    this use only. It is not stored: it is computed when the notice is sent and when an answer is checked, so a
+    retry carries the same one. It names its network, which is checked against the signature, and every read
+    runs under row level security for it.
+  - The answer is not an actor: no role, permission or member, and never the system actor. It is named in the
+    history by the system's id, with a kind of its own, and the use case reaches the work of the delivery only.
+    Close and block go through the same checks as a person's; a phase that needs approval is for a person.
+  - Code and work are checked again under the lock of the area. A close and a block are remembered by delivery
+    and generation; a note by the id its sender gives, and the same id with another text is refused.
+  - `notifies` asking for the event that enters the phase gives one notice, the one with the links: two would
+    carry the phase twice or once without them.
+  - Who decides in the area is told when no answer will come. The notice is marked in the transaction of the
+    handoff, so two servers tell once. A phase the system said is blocked is not told again.
+  - For the release before: the version keeps a system's phase as the responsible of a person with the id of
+    the system, and which phases are a system's in `workflow_versions.systems`; a work keeps it in
+    `work_items.system`. The new columns of the deliveries are nullable.
+  - The limits (60 by code, 20 wrong by address, a minute) are kept in the memory of each server. A code is
+    counted by its delivery and generation once verified, and only its canonical encoding is one; an address
+    is kept as a hash. A wrong code is counted and judged in one step.
+  - The endpoint has its own closed list of refusals: no message of a use case reaches it.
+  - The log keeps the notice of a phase by `expires_at`, which asking again renews, and until XP11 looked at
+    it. A handoff that cannot be sent is postponed (`tell_after`) so that it holds back no other.
+  - A work of a system that waited for others is started by the network when it stops waiting, only while
+    its code lives: with the system disabled or past the 7 days it stays open, and the owner has been told
+    or will be.
+  - "Send again" locks as who holds a work does: the area of the case, the work, then the notice.
+- **Alternatives:** an API key or account for the system: it would give it what a key reaches. A token stored
+  by delivery: a secret to keep and to erase. The code in the address: it would be in every log on the way.
+- **Consequences:** The sender of notices also finds the unanswered ones. Changing the webhook key ends the
+  codes that are out, and `case-resend` gives new ones.
+- **Limits:**
+  - Whoever has the code can answer until it ends.
+  - During a rolling deploy, a node of the previous release reads the phase as one of a person who is not a
+    member: a case that reaches it there is left stalled, naming the id. A work of a system shows there as
+    unassigned, and somebody may take it; then it is not the system's any more, but the column stays, so if
+    that node later leaves it unassigned the system holds it again. It sends a phase notice without links and
+    this release sends it again with them. A version it revises loses that its phases are a system's.
+  - The limits count by server, and the address of a request is the one `x-forwarded-for` says, which only a
+    proxy that overwrites it makes true.
+  - The list of deliveries is purged after 30 days; `case-resend` still works.
+  - Invisible characters other than NUL are kept and checked as in what a person writes.
+
+## ADR-144: The address and the trust of a system leave the entities
+
+- **Date:** 2026-12-29
+- **Status:** Accepted, by the sprint SPRINT-151
+- **Context:** The address of an external system is in Settings > External systems, confirmed by a PIN and a test
+  (ADR-141). An entity of kind `system` also asked for an address and a trust that nothing ever used.
+
+### Decision
+
+- The entity tool, the page and the use cases neither take nor show `webhook_url` and `trusted`. A call that
+  carries either, whatever its value, is refused before anything is read and says where it is done. The history
+  of earlier releases is shown without them.
+- The kind `system` stays, with no fields of its own. Changing its type or merging it asks for nothing more
+  (EN34).
+- The fields stay in the struct, and what is stored stays: no update, merge or type change erases it, so that
+  the release before reads the same rows. Deleting the values and the fields is a contract step of a later
+  release.
+- Nothing is copied to Settings: an address nobody confirmed must not become active.
+- `knowledge.entity.trust` stays declared, so that no stored key fails, gives nothing and is offered in no group
+  of the key screen. A stored key that has it loses it when its permissions are saved on the web.
+
+### Consequences
+
+- A client that still sends `webhookUrl` or `trusted` gets a refusal.
+- **Limit:** a system with a stored address or trust that moves to a type that is not `system` keeps both. The
+  release before refuses to edit such an entity (`webhook_url does not apply`), except to give it a system type
+  again: it matters only in a rolling deploy or a rollback.
