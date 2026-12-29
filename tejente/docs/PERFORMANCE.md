@@ -1,7 +1,8 @@
 # Performance: queries per operation
 
 What each important operation asks PostgreSQL, and what a network where nothing happens costs. Measured on the
-product code of commit `7dc2882` (SPRINT-155, 2026-12-29). No time is measured here: counts do not depend on
+product code of commit `7dc2882` (SPRINT-155, 2026-12-29); the idle round, the configuration of one request and
+the round of the trays again with SPRINT-158. No time is measured here: counts do not depend on
 the machine. Times and query plans of a large network are at the end, in [Plans at volume](#plans-at-volume).
 
 ## How to read the numbers
@@ -59,10 +60,10 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 | `pointer search` | 2 / 12 | 4 / 14 | 20 / 70 | SPRINT-163 |
 | `entity search` | 3 / 13 | 2 / 2 | 10 / 10 | no |
 | `whoami` | 17 / 97 pending | 23 / 33 | 103 / 153 | no sprint yet |
-| configuration of one request | | 8 / 8 | 12 / 12 | no |
+| configuration of one request | | 7 / 7 | 11 / 11 | no |
 | `pending` without a tray | 17 / 97 | 35 / 105 | 173 / 523 | SPRINT-161 |
 | `pending` from its tray | 17 / 97 | 36 / 156 | 176 / 776 | SPRINT-161 |
-| one round of the trays after a change | | 20 / 30 | 49 / 59 | SPRINT-159 |
+| one round of the trays after a change | | 19 / 29 | 48 / 58 | SPRINT-159 |
 
 "No" means the number of queries does not grow, not that the operation is cheap: `list_claims`, the document
 list and `entity search` load everything in one query and cut after (SPRINT-162, SPRINT-163).
@@ -87,27 +88,39 @@ Read from the failures' list of repeated queries, for whoever takes each mark of
 
 ## The idle round
 
-A network where nothing happened since the last round, with its content (2 / 12).
+A network where nothing happened since the last round, with its content (2 / 12). Since SPRINT-158 a poll asks
+first whether there is something to do and loads nothing when there is not (PF12), and the ticks of one round
+share the configuration of the network (PF13, ADR-145), so it is counted apart from them.
 
 | Round | Reads 2 / 12 | Statements 2 / 12 | Grows, fixed by |
 |---|---|---|---|
 | poll of the listener (once for all the networks) | 1 / 1 | 5 / 5 | no |
-| round of the trays of one network | 11 / 11 | 27 / 27 | no |
-| tick `access_expiry`, `case_overdue`, `escalate_disputes`, `expire_claims`, `expire_documents`, `expire_handoffs`, `pending_verify`, `run_imports`, `skill_follow`, `work_dependencies`, `work_overdue`, each | 10 / 10 | 24 / 24 | no |
-| tick `deliver_notices` | 10 / 10 | 24 / 24 | no |
-| tick `purge_subscriptions` | 10 / 10 | 25 / 25 | no |
-| tick `expire_secrets` | 12 / 12 | 28 / 28 | no |
-| tick `external_notices` | 12 / 12 | 37 / 37 | no |
-| tick `workflow_mails` | 13 / 13 | 41 / 41 | no |
-| tick `index_claim_aliases` | 14 / 34 | 44 / 144 | no sprint yet |
-| tick `pointer_health` | 21 / 71 | 73 / 293 | no sprint yet |
+| poll of the trays of one network | 1 / 1 | 5 / 5 | no |
+| configuration of the ticks of one round | 7 / 7 | 11 / 11 | no |
+| tick `access_expiry`, `case_overdue`, `deliver_notices`, `escalate_disputes`, `expire_claims`, `expire_documents`, `expire_handoffs`, `pending_verify`, `run_imports`, `skill_follow`, `work_dependencies`, `work_overdue`, each | 2 / 2 | 12 / 12 | no |
+| tick `purge_subscriptions` | 2 / 2 | 13 / 13 | no |
+| tick `expire_secrets` | 4 / 4 | 16 / 16 | no |
+| tick `external_notices` | 4 / 4 | 25 / 25 | no |
+| tick `workflow_mails` | 5 / 5 | 29 / 29 | no |
+| tick `index_claim_aliases` | 6 / 26 | 32 / 132 | no sprint yet |
+| tick `pointer_health` | 13 / 63 | 61 / 281 | no sprint yet |
 
-There are 18 processes. In a minute, one idle network costs a node 12 rounds of its trays (a poll every 5 s)
-and one tick of each process (every 60 s): **334 reads and 860 statements** with 2 areas, **404 and 1180** with
-12. The poll adds 12 reads and 60 statements a minute to the node, whatever the number of networks. Each tick of
-one network includes the load of its configuration (8 reads), and so does each round of its trays (SPRINT-158).
-Each tick also includes what the node pays once whatever the number of networks (its lock and the list of active
-networks), so do not multiply these figures by the number of networks.
+There are 18 processes. In a minute, one idle network costs a node 12 polls of its trays (one every 5 s), one
+load of its configuration and one tick of each process (every 60 s):
+
+| A minute of one idle network | Reads 2 / 12 | Statements 2 / 12 |
+|---|---|---|
+| before (`7dc2882`) | 334 / 404 | 860 / 1180 |
+| after SPRINT-158 | 77 / 147 | 391 / 711 |
+
+The poll of the listener adds 12 reads and 60 statements a minute to the node, whatever the number of networks.
+Each tick includes what the node pays once whatever the number of networks (its lock and the list of active
+networks: 1 read and 7 statements), 18 reads and 126 statements of the figures of a minute, so do not multiply
+them by the number of networks. What still grows with 12 areas is `index_claim_aliases` and `pointer_health`.
+
+The configuration is loaded once by round because the ticks of the same interval fall on the same instants. A
+round longer than 30 s, from a slow network, loads it again (PF13); a process that finds something to decide for
+good loads it again too (notices, imports, workflow subscriptions and dependencies of works).
 
 ## Plans at volume
 

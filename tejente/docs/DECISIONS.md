@@ -5134,3 +5134,41 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - **Limit:** a system with a stored address or trust that moves to a type that is not `system` keeps both. The
   release before refuses to edit such an entity (`webhook_url does not apply`), except to give it a system type
   again: it matters only in a rolling deploy or a rollback.
+
+## ADR-145: An idle network loads no configuration, and the ticks of a round share it
+
+- **Date:** 2026-12-29
+- **Status:** Accepted by the sprint SPRINT-158; it touches who receives notices, so a person reviews it. Amends
+  ADR-073 (the poll) and ADR-127 (when the processes tick)
+- **Context:** A network where nothing happened loaded its whole configuration at every poll of its trays (every
+  5 s on every node) and at the tick of each of the 18 scheduled processes: about 30 loads a minute.
+
+### Decision
+
+- **The poll asks before loading** (PF12): changes waiting, a tray not ready, or an instant of a tray that has
+  passed since it was computed. One read, as the tenant role like any other.
+- **A tray whose instant has passed is computed at the next poll.** Until now the poll computed it only if a
+  change waited too: otherwise `pending` read the tables and asked for it, or `pending_verify` found it within
+  the hour. An instant that was already past when the tray was computed does not count, or it would be computed
+  at every poll.
+- **One round of ticks, one configuration** (PF13): `Scheduler.Round` keeps the deps of each network while ticks
+  are under way or waiting their turn, at most 30 s from before their load. Who asks while it loads waits for
+  that load. It is dropped when the last tick ends or dies, when the run of a network does not end well and after
+  `access_expiry` closes a grant, the only scheduled process that writes what the configuration carries.
+- **The ticks of one interval fall on the same instants of the node**, or their rounds would drift apart and
+  each would load on its own. The interval does not change; a tick waits from half of it to one and a half after
+  the one before, and the first one after a start too.
+- **Never for a request** (ADR-126): only `Scheduler.tick/2` reaches the round. `ConfigCache`, the trays
+  processes, the mail of each workflow subscription and the screens load their own, as before.
+- **What cannot be taken back is decided with the configuration of now:** a configuration from before a new
+  member, role or area would drop their notices, end their workflow subscriptions, spend an attempt of their
+  import or leave them untold of a work that waits (`Deps.current/1`).
+
+### Consequences
+
+- Access taken away up to 30 s before a tick may still count in a notice it queues (an escalation, a work
+  overdue); it is looked at again when the notice is delivered. An area created in those seconds can make the run
+  of a network fail once; the next tick loads it.
+- A configuration that is not valid is told at each poll only when the trays have something to do; the scheduled
+  processes keep telling it at every tick.
+- The round is of one node. No migration. To go back, revert.
