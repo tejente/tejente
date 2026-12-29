@@ -40,6 +40,12 @@ defmodule Tejente.Knowledge.Pending.Domain.TrayStore do
 
   @callback drop_changes(Scope.t(), [pos_integer()]) :: :ok
 
+  @doc """
+  Whether the process of the network has something to do (PF12): a change waiting, a tray not ready, or one
+  whose instant has come (`Tray.came_due?/2`). One read, with no configuration.
+  """
+  @callback waiting?(Scope.t(), now :: DateTime.t()) :: boolean()
+
   @doc "Seconds the oldest change not yet applied has been waiting; 0 with none."
   @callback lag(Scope.t()) :: non_neg_integer()
 

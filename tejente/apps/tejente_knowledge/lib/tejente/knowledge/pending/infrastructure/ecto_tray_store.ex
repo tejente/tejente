@@ -158,6 +158,25 @@ defmodule Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore do
     :ok
   end
 
+  # `Tray.came_due?/2` as the database reads it
+  @impl true
+  def waiting?(scope, now) do
+    [[waiting?]] =
+      Sql.rows(
+        """
+        SELECT EXISTS (SELECT 1 FROM knowledge.pending_changes WHERE network_id = $1)
+          OR EXISTS (
+            SELECT 1 FROM knowledge.pending_trays
+            WHERE network_id = $1
+              AND (NOT ready OR (due_at <= $2 AND (verified_at IS NULL OR due_at > verified_at)))
+          )
+        """,
+        [Sql.network(scope), now]
+      )
+
+    waiting?
+  end
+
   @impl true
   def lag(scope) do
     [[seconds]] =

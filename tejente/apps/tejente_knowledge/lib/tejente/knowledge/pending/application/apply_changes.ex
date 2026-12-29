@@ -8,7 +8,9 @@ defmodule Tejente.Knowledge.Pending.Application.ApplyChanges do
   stop the others.
   """
   alias Tejente.Knowledge.Pending.Application.{Rebuild, Sources, Trays}
-  alias Tejente.Knowledge.Shared.Application.Deps
+  alias Tejente.Knowledge.Pending.Domain.Tray
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Domain.Scope
 
   @batch 500
 
@@ -18,6 +20,15 @@ defmodule Tejente.Knowledge.Pending.Application.ApplyChanges do
           failed: [{String.t(), String.t()}]
         }
 
+  @doc """
+  PF12: a poll of the network. It asks the trays first and only with something to do loads the deps (`load`),
+  and with them the configuration, and runs; else `:idle`.
+  """
+  @spec poll(Scope.t(), module(), DateTime.t(), (-> Deps.t())) :: {:ok, result()} | :idle
+  def poll(%Scope{} = scope, trays, now, load) do
+    if trays.waiting?(scope, now), do: run(load.()), else: :idle
+  end
+
   @spec run(Deps.t()) :: {:ok, result()}
   def run(%Deps{} = d), do: {:ok, apply_batch(d, %{changes: 0, written: 0, failed: []})}
 
@@ -25,11 +36,12 @@ defmodule Tejente.Knowledge.Pending.Application.ApplyChanges do
     lag = d.trays.lag(d.scope)
     changes = d.trays.changes(d.scope, @batch)
     types = changes |> Enum.map(& &1.type) |> MapSet.new()
+    now = Context.now(d)
 
     results =
       d.scope
       |> d.trays.list()
-      |> Enum.filter(&(changes != [] or not &1.ready))
+      |> Enum.filter(&(changes != [] or not &1.ready or Tray.came_due?(&1, now)))
       |> Enum.map(&update(d, &1, types))
 
     :ok = d.trays.drop_changes(d.scope, Enum.map(changes, & &1.seq))

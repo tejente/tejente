@@ -244,6 +244,38 @@ defmodule Tejente.Knowledge.Test.Contracts.TrayStoreContract do
                      String.split(first_out) |> List.first()
           end
 
+          test "CT2 PF12 says whether there is something for the process of the network to do" do
+            a = adapters()
+            s = a.d.scope
+            waiting? = fn now -> a.d.trays.waiting?(s, now) end
+            put = &(:ok = a.d.trays.put(s, tray("k-1", [ready: true] ++ &1), [], []))
+            refute waiting?.(day(1))
+
+            put.([])
+            refute waiting?.(day(28))
+
+            put.(due_at: day(5), verified_at: day(2))
+            refute waiting?.(day(4))
+            assert waiting?.(day(5))
+            assert waiting?.(day(6))
+
+            # past already when it was computed: nothing came due since
+            put.(due_at: day(1), verified_at: day(2))
+            refute waiting?.(day(6))
+
+            put.(due_at: day(1))
+            assert waiting?.(day(6))
+
+            put.([])
+            :ok = a.d.trays.mark_stale(s, "k-1")
+            assert waiting?.(day(1))
+
+            put.([])
+            write(a, &a.d.trays.note(&1, "AccessRequested"))
+            assert waiting?.(day(1))
+            refute a.d.trays.waiting?(other_scope(a), day(1))
+          end
+
           test "CT2 keeps the trays and their queue of each network apart" do
             a = adapters()
             s = a.d.scope

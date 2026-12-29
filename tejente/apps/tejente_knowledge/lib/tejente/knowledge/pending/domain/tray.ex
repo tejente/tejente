@@ -23,4 +23,15 @@ defmodule Tejente.Knowledge.Pending.Domain.Tray do
   ]
 
   @type t :: %__MODULE__{}
+
+  @doc """
+  Whether `due_at` has come since the tray was computed (PF12). An instant already past then does not count:
+  computing the tray again would give the same one at every poll.
+  """
+  def came_due?(%__MODULE__{due_at: nil}, _now), do: false
+
+  def came_due?(%__MODULE__{due_at: due, verified_at: built}, now),
+    do:
+      DateTime.compare(due, now) != :gt and
+        (is_nil(built) or DateTime.compare(due, built) == :gt)
 end

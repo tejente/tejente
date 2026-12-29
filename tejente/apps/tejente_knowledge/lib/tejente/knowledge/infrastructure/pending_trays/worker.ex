@@ -5,7 +5,6 @@ defmodule Tejente.Knowledge.Infrastructure.PendingTrays.Worker do
   require Logger
 
   alias Tejente.Knowledge.Infrastructure.PendingTrays
-  alias Tejente.Knowledge.Pending.Application.ApplyChanges
 
   def start_link({network, deps}),
     do: GenServer.start_link(__MODULE__, {network, deps}, name: PendingTrays.name(network))
@@ -18,10 +17,14 @@ defmodule Tejente.Knowledge.Infrastructure.PendingTrays.Worker do
     drop_wakes()
 
     try do
-      {:ok, result} = ApplyChanges.run(state.deps.(state.network))
+      case PendingTrays.poll(state.network, state.deps) do
+        :idle ->
+          :ok
 
-      for {key, why} <- result.failed,
-          do: Logger.error("pending tray of #{key} in #{state.network}: #{why}")
+        {:ok, result} ->
+          for {key, why} <- result.failed,
+              do: Logger.error("pending tray of #{key} in #{state.network}: #{why}")
+      end
     rescue
       error ->
         Logger.error(
