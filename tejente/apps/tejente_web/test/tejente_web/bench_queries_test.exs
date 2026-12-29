@@ -65,7 +65,9 @@ defmodule TejenteWeb.BenchQueriesTest do
     assert rare.owner_contrast.forced.indexes == ["lexical_index_tsv"]
     assert rare.product.forced.indexes == []
     assert lexical.product.forced.role == "tejente_app"
-    assert works.owner_contrast.forced.indexes == ["bench_work_items_data"]
+
+    # the works not linked yet are what `data @>` still asks (PF19); the others come from `work_claims`
+    assert "bench_work_items_data" in works.owner_contrast.forced.indexes
     refute "bench_work_items_data" in works.product.forced.indexes
 
     text = BenchReport.text(report)
