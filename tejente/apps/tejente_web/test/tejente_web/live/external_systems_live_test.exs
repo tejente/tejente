@@ -5,6 +5,8 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
   import ExUnit.CaptureLog
   import TejenteWeb.Test.NetworkMailHelpers
 
+  alias Tejente.Knowledge.ExternalSystems.Domain.Delivery
+  alias Tejente.Knowledge.Infrastructure.Stores
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Networks.Memberships.Application.SetNetworkAdmin
   alias Tejente.Shared.Actor
@@ -73,6 +75,104 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
   end
 
   defp wrong(pin), do: if(pin == "000000", do: "000001", else: "000000")
+
+  # a notice of a case, as the queue leaves it, with what became of its last try
+  defp delivery!(network, system, fields) do
+    now = DateTime.utc_now()
+    scope = TejenteWeb.Composition.scheduled_deps(network).scope
+    store = Stores.postgres().deliveries
+
+    delivery =
+      Delivery.new(%{
+        id: "msg_" <> McpHelpers.unique("d"),
+        system_id: system,
+        case_id: "case_1",
+        area: "regulations",
+        event_id: McpHelpers.unique("ev"),
+        event: "case.advanced",
+        stream: "case:case_1",
+        number: 1,
+        at: now
+      })
+
+    Stores.postgres().uow.in_areas(scope, [], fn tx ->
+      :ok = store.enqueue(tx, delivery)
+      store.save(tx, struct!(delivery, fields))
+    end)
+
+    delivery
+  end
+
+  defp active(conn, network) do
+    view = register(conn, network)
+    confirm(view, pin())
+    assert_received {:external_message, _}
+    {view, system_id(view)}
+  end
+
+  test "XN12 the page shows the last deliveries and sends one again with its id", %{
+    conn: conn,
+    network: network
+  } do
+    {_view, id} = active(conn, network)
+
+    failed =
+      delivery!(network, id,
+        state: :dropped,
+        result: :expired,
+        status: 500,
+        attempts: 16,
+        tried_at: DateTime.utc_now()
+      )
+
+    {:ok, view, _} = live(conn, systems(network, "/" <> id))
+    assert has_element?(view, "#deliveries", "case.advanced")
+    assert has_element?(view, "#deliveries", "16")
+    assert has_element?(view, "#deliveries", "48 horas")
+    assert has_element?(view, ~s(#deliveries a[href="/n/#{network}/cases/case_1"]))
+    assert has_element?(view, "#failing")
+
+    view |> element(~s(button[phx-value-delivery="#{failed.id}"])) |> render_click()
+    assert has_element?(view, "#system-info")
+    assert has_element?(view, "#deliveries", "En espera")
+    refute has_element?(view, "#failing")
+  end
+
+  test "XN12 a failing system is marked in the list and on the tile of Settings", %{
+    conn: conn,
+    network: network
+  } do
+    {_view, id} = active(conn, network)
+    {:ok, list, _} = live(conn, systems(network))
+    refute has_element?(list, "#system-#{id}", "Está fallando")
+
+    delivery!(network, id,
+      result: :unreachable,
+      attempts: 1,
+      tried_at: DateTime.utc_now()
+    )
+
+    {:ok, list, _} = live(conn, systems(network))
+    assert has_element?(list, "#system-#{id}", "Está fallando")
+    {:ok, grid, _} = live(conn, "/n/#{network}/settings")
+    assert has_element?(grid, "a#tile-systems", "Un sistema está fallando")
+  end
+
+  test "XN12 send a test calls an active system and says what it answered", %{
+    conn: conn,
+    network: network
+  } do
+    {view, _id} = active(conn, network)
+    RecordingSender.answer({:ok, 503})
+
+    view |> element("#send-test") |> render_click()
+    render_async(view, 5000)
+
+    assert_received {:external_message, message}
+    assert message.body =~ ~s("type":"test")
+    assert has_element?(view, "#system-error", "503")
+    assert has_element?(view, "#system-state", "Activo")
+  end
 
   test "XS13 the grid of Settings has a tile that leads to the systems", %{
     conn: conn,

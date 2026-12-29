@@ -2,7 +2,8 @@ defmodule TejenteWeb.ExternalSystemsLive do
   @moduledoc """
   Settings > External systems (XS1-XS13, ADR-141), for the administrators of a network: the list, the form of
   a new one and the page of each. Every event goes through a use case, which checks the administrator again.
-  The signing secret is shown once, kept in a function so that nothing prints it.
+  The page of a system also shows its last deliveries of notices (XN12, ADR-142), sends one again or a test,
+  and warns when it is failing. The signing secret is shown once, kept in a function so that nothing prints it.
   """
   use TejenteWeb, :live_view
 
@@ -11,12 +12,16 @@ defmodule TejenteWeb.ExternalSystemsLive do
   alias Tejente.Knowledge.ExternalSystems.Application.{
     Change,
     ConfirmPin,
+    Deliveries,
     Disable,
     Enable,
+    Failing,
     Get,
     Register,
     RequestPin,
-    RunTest
+    Resend,
+    RunTest,
+    SendTest
   }
 
   alias Tejente.Knowledge.ExternalSystems.Application.List, as: ListSystems
@@ -40,6 +45,8 @@ defmodule TejenteWeb.ExternalSystemsLive do
        system: nil,
        systems: [],
        history: [],
+       deliveries: [],
+       failing: MapSet.new(),
        pin_waiting?: false,
        names: %{},
        areas: area_ids(socket.assigns.deps),
@@ -57,7 +64,7 @@ defmodule TejenteWeb.ExternalSystemsLive do
 
   defp show(socket, :index, _params) do
     case ListSystems.run(socket.assigns.deps, socket.assigns.current_actor) do
-      {:ok, systems} -> assign(socket, systems: systems, secret: nil)
+      {:ok, systems} -> assign(socket, systems: systems, secret: nil, failing: failing(socket))
       {:error, error} -> refused(socket, error)
     end
   end
@@ -93,11 +100,28 @@ defmodule TejenteWeb.ExternalSystemsLive do
           system: system,
           history: history,
           pin_waiting?: waiting?,
-          names: names(socket)
+          names: names(socket),
+          deliveries: deliveries(socket, id),
+          failing: failing(socket)
         )
 
       {:error, error} ->
         refused(socket, error)
+    end
+  end
+
+  # who is no longer an administrator was refused by the read before these
+  defp deliveries(socket, id) do
+    case Deliveries.run(socket.assigns.deps, socket.assigns.current_actor, %{id: id}) do
+      {:ok, %{deliveries: deliveries}} -> deliveries
+      _ -> []
+    end
+  end
+
+  defp failing(socket) do
+    case Failing.run(socket.assigns.deps, socket.assigns.current_actor, %{}) do
+      {:ok, %{failing: failing}} -> failing
+      _ -> MapSet.new()
     end
   end
 
@@ -197,6 +221,22 @@ defmodule TejenteWeb.ExternalSystemsLive do
   def handle_event("test", _params, socket), do: {:noreply, outside(socket, RunTest, %{})}
 
   def handle_event("enable", _params, socket), do: {:noreply, outside(socket, Enable, %{})}
+
+  def handle_event("send_test", _params, socket),
+    do: {:noreply, outside(socket, SendTest, %{})}
+
+  def handle_event("send_again", %{"delivery" => delivery}, socket) do
+    %{deps: deps, current_actor: actor, system: system} = socket.assigns
+
+    case Resend.run(deps, actor, %{id: system.id, delivery: delivery}) do
+      {:ok, _} ->
+        socket = socket |> assign(error: nil) |> load(system.id)
+        {:noreply, assign(socket, info: gettext("Queued again: it is sent in a moment."))}
+
+      {:error, error} ->
+        {:noreply, refused(socket, error)}
+    end
+  end
 
   def handle_event("disable", _params, socket) do
     %{deps: deps, current_actor: actor, system: system} = socket.assigns
@@ -301,7 +341,11 @@ defmodule TejenteWeb.ExternalSystemsLive do
   def handle_async(:outside, {:exit, _}, socket),
     do: {:noreply, assign(settled(socket), error: describe(:failed))}
 
-  # what the page would not show by itself: that no test left, or that its answer does not count
+  # what the page would not show by itself: that no test left, that its answer does not count, or what a
+  # test of an active system was answered, which is not kept
+  defp say(socket, %{outcome: outcome} = result) when not is_map_key(result, :system),
+    do: said_test(socket, outcome)
+
   defp say(socket, %{outcome: nil}),
     do:
       assign(socket,
@@ -318,6 +362,14 @@ defmodule TejenteWeb.ExternalSystemsLive do
       )
 
   defp say(socket, _result), do: socket
+
+  defp said_test(socket, %{result: :ok, status: status}),
+    do: assign(socket, info: gettext("The test arrived: it answered %{status}.", status: status))
+
+  defp said_test(socket, %{result: :status, status: status}),
+    do: assign(socket, error: gettext("It answered %{status} to the test.", status: status))
+
+  defp said_test(socket, outcome), do: assign(socket, error: test_text(outcome))
 
   # what the system is now: the PIN may have been taken and the test refused, or the reverse
   defp settled(%{assigns: %{system: nil}} = socket), do: assign(socket, busy: false)
@@ -358,6 +410,9 @@ defmodule TejenteWeb.ExternalSystemsLive do
 
   defp describe(%DomainError{code: :limit_reached}),
     do: gettext("A network can have at most 20 external systems.")
+
+  defp describe(%DomainError{code: :invalid_transition, message: "That system is not told" <> _}),
+    do: gettext("The system may not be told of the area of that case now.")
 
   defp describe(%DomainError{code: :unreadable}), do: unreadable_text()
 
@@ -427,6 +482,27 @@ defmodule TejenteWeb.ExternalSystemsLive do
   defp action_text(:disabled), do: pgettext("external system history", "Disabled")
   defp action_text(:enabled), do: pgettext("external system history", "Enabled")
 
+  defp delivery_text(%{state: :waiting, result: nil}),
+    do: pgettext("external system delivery", "Waiting")
+
+  defp delivery_text(%{state: :waiting} = d),
+    do: gettext("Waiting to be tried again: %{why}", why: result_text(d))
+
+  defp delivery_text(delivery), do: result_text(delivery)
+
+  defp result_text(%{result: :delivered, status: status}),
+    do: gettext("Delivered: it answered %{status}.", status: status)
+
+  defp result_text(%{result: :http, status: status}),
+    do: gettext("It answered %{status}.", status: status)
+
+  defp result_text(%{result: :unreachable}), do: gettext("Cannot connect to the server.")
+  defp result_text(%{result: :unreadable}), do: gettext("The stored address cannot be read.")
+  defp result_text(%{result: :error}), do: gettext("Tejente could not send it.")
+  defp result_text(%{result: :expired}), do: gettext("Dropped after 48 hours of trying.")
+  defp result_text(%{result: :disabled}), do: gettext("Dropped: the system was disabled.")
+  defp result_text(%{result: :area}), do: gettext("Dropped: its area is not allowed.")
+
   # ------------------------------------------------------------------ render
 
   @impl true
@@ -468,6 +544,9 @@ defmodule TejenteWeb.ExternalSystemsLive do
               )}
             </span>
           </div>
+          <span :if={MapSet.member?(@failing, system.id)} class="cj-mark cj-warn px-2 py-0.5 text-xs">
+            ! {gettext("Failing")}
+          </span>
           <.state_mark state={ExternalSystem.state(system)} />
         </li>
       </ul>
@@ -551,6 +630,10 @@ defmodule TejenteWeb.ExternalSystemsLive do
       <Cajetin.notice :if={@error} id="system-error" kind={:error}>! {@error}</Cajetin.notice>
       <.no_mail :if={!@mail?} network={@network} />
 
+      <Cajetin.notice :if={MapSet.member?(@failing, @system.id)} id="failing" kind={:warn}>
+        ! {gettext("It is failing: its last delivery was not received. See the deliveries below.")}
+      </Cajetin.notice>
+
       <section
         :if={@secret}
         id="secret"
@@ -626,6 +709,18 @@ defmodule TejenteWeb.ExternalSystemsLive do
             {gettext("Send the test again")}
           </Cajetin.button>
         </div>
+
+        <div :if={@in_use} class="cj-actions">
+          <Cajetin.button
+            id="send-test"
+            type="button"
+            quiet
+            phx-click="send_test"
+            disabled={@busy or @read_only}
+          >
+            {gettext("Send a test")}
+          </Cajetin.button>
+        </div>
       </section>
 
       <.form
@@ -686,6 +781,40 @@ defmodule TejenteWeb.ExternalSystemsLive do
           {gettext("Enabling it sends no test: it stays pending until a PIN is confirmed.")}
         </p>
       </.form>
+
+      <section class="cj-card cj-pad cj-stack" aria-labelledby="deliveries-title">
+        <h2 id="deliveries-title" class="font-bold">{gettext("Deliveries")}</h2>
+        <p :if={@deliveries == []} id="no-deliveries" class="cj-small">
+          {gettext("Nothing sent to it yet.")}
+        </p>
+        <ul :if={@deliveries != []} id="deliveries" class="cj-checks">
+          <li :for={delivery <- @deliveries}>
+            <div class="cj-check-body">
+              <strong style="overflow-wrap: anywhere">{delivery.event}</strong>
+              <span class="cj-small">
+                <.link navigate={~p"/n/#{@network}/cases/#{delivery.case_id}"}>
+                  {delivery.case_id}
+                </.link>
+                · {Format.datetime(delivery.tried_at || delivery.queued_at)} · {ngettext(
+                  "%{count} attempt",
+                  "%{count} attempts",
+                  delivery.attempts
+                )}
+              </span>
+              <span class="cj-small">{delivery_text(delivery)}</span>
+            </div>
+            <Cajetin.button
+              type="button"
+              quiet
+              phx-click="send_again"
+              phx-value-delivery={delivery.id}
+              disabled={@busy or @read_only}
+            >
+              {gettext("Send again")}
+            </Cajetin.button>
+          </li>
+        </ul>
+      </section>
 
       <section class="cj-card cj-pad cj-stack" aria-labelledby="history-title">
         <h2 id="history-title" class="font-bold">{gettext("History")}</h2>

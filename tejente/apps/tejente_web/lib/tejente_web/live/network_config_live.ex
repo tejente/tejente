@@ -4,9 +4,19 @@ defmodule TejenteWeb.NetworkConfigLive do
 
   import TejenteWeb.MenuTiles
 
+  alias Tejente.Knowledge.ExternalSystems.Application.Failing
+
   @impl true
-  def mount(_params, _session, socket),
-    do: {:ok, assign(socket, page_title: pgettext("network menu", "Settings"))}
+  def mount(_params, _session, socket) do
+    failing? =
+      case Failing.run(socket.assigns.deps, socket.assigns.current_actor, %{}) do
+        {:ok, %{failing: failing}} -> MapSet.size(failing) > 0
+        _ -> false
+      end
+
+    {:ok,
+     assign(socket, page_title: pgettext("network menu", "Settings"), failing?: failing?)}
+  end
 
   @impl true
   def handle_info(_message, socket), do: {:noreply, socket}
@@ -43,6 +53,7 @@ defmodule TejenteWeb.NetworkConfigLive do
           path={~p"/n/#{@network}/settings/systems"}
           label={gettext("External systems")}
           text={gettext("Where the cases of the network may be sent")}
+          note={if @failing?, do: {:bad, gettext("A system is failing")}}
         />
       </div>
     </Layouts.net>

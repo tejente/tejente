@@ -9600,7 +9600,7 @@ msgstr "Leer"
 #, elixir-autogen, elixir-format
 msgctxt "secret request"
 msgid "Waiting"
-msgstr "Esperando"
+msgstr "En espera"
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -13349,3 +13349,111 @@ msgstr "El sistema cambió mientras la prueba estaba en camino, así que su resp
 msgctxt "external system"
 msgid "Enable"
 msgstr "Activar"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} attempt"
+msgid_plural "%{count} attempts"
+msgstr[0] "%{count} intento"
+msgstr[1] "%{count} intentos"
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "A system is failing"
+msgstr "Un sistema está fallando"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delivered: it answered %{status}."
+msgstr "Entregado: respondió %{status}."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Deliveries"
+msgstr "Envíos"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped after 48 hours of trying."
+msgstr "Descartado tras 48 horas de intentos."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped: its area is not allowed."
+msgstr "Descartado: su área no está permitida."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped: the system was disabled."
+msgstr "Descartado: el sistema se desactivó."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Failing"
+msgstr "Está fallando"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It answered %{status} to the test."
+msgstr "Respondió %{status} a la prueba."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It answered %{status}."
+msgstr "Respondió %{status}."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is failing: its last delivery was not received. See the deliveries below."
+msgstr "Está fallando: su último envío no se recibió. Mira los envíos abajo."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing sent to it yet."
+msgstr "Aún no se le ha enviado nada."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Queued again: it is sent in a moment."
+msgstr "En cola de nuevo: se envía en un momento."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a test"
+msgstr "Enviar una prueba"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send again"
+msgstr "Volver a enviar"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente could not send it."
+msgstr "Tejente no pudo enviarlo."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The stored address cannot be read."
+msgstr "No se puede leer la dirección guardada."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The system may not be told of the area of that case now."
+msgstr "Ahora no se puede avisar al sistema del área de ese caso."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The test arrived: it answered %{status}."
+msgstr "La prueba llegó: respondió %{status}."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting to be tried again: %{why}"
+msgstr "En espera de otro intento: %{why}"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system delivery"
+msgid "Waiting"
+msgstr "En espera"

@@ -9600,7 +9600,7 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgctxt "secret request"
 msgid "Waiting"
-msgstr ""
+msgstr "Waiting"
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format
@@ -12983,7 +12983,7 @@ msgstr ""
 #: lib/tejente_web/work_view.ex
 #, elixir-autogen, elixir-format
 msgid "Waiting"
-msgstr ""
+msgstr "Waiting"
 
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
@@ -13349,3 +13349,111 @@ msgstr ""
 msgctxt "external system"
 msgid "Enable"
 msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} attempt"
+msgid_plural "%{count} attempts"
+msgstr[0] "%{count} attempt"
+msgstr[1] "%{count} attempts"
+
+#: lib/tejente_web/live/network_config_live.ex
+#, elixir-autogen, elixir-format
+msgid "A system is failing"
+msgstr "A system is failing"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delivered: it answered %{status}."
+msgstr "Delivered: it answered %{status}."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Deliveries"
+msgstr "Deliveries"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped after 48 hours of trying."
+msgstr "Dropped after 48 hours of trying."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped: its area is not allowed."
+msgstr "Dropped: its area is not allowed."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dropped: the system was disabled."
+msgstr "Dropped: the system was disabled."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Failing"
+msgstr "Failing"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It answered %{status} to the test."
+msgstr "It answered %{status} to the test."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It answered %{status}."
+msgstr "It answered %{status}."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is failing: its last delivery was not received. See the deliveries below."
+msgstr "It is failing: its last delivery was not received. See the deliveries below."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing sent to it yet."
+msgstr "Nothing sent to it yet."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Queued again: it is sent in a moment."
+msgstr "Queued again: it is sent in a moment."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send a test"
+msgstr "Send a test"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send again"
+msgstr "Send again"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tejente could not send it."
+msgstr "Tejente could not send it."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The stored address cannot be read."
+msgstr "The stored address cannot be read."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The system may not be told of the area of that case now."
+msgstr "The system may not be told of the area of that case now."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The test arrived: it answered %{status}."
+msgstr "The test arrived: it answered %{status}."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Waiting to be tried again: %{why}"
+msgstr "Waiting to be tried again: %{why}"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system delivery"
+msgid "Waiting"
+msgstr "Waiting"
