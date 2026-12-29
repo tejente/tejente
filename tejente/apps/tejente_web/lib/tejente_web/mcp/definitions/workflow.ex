@@ -75,7 +75,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       %{
         action:
           enum(
-            ~w(create get list update archive case-start case-get case-search status case-attach case-detach
+            ~w(create get list update archive systems case-start case-get case-search status case-attach case-detach
                case-resume case-upgrade case-cancel phase-times diagram case-diagram subscribe subscriptions subscription unsubscribe)
           ),
         requestId: request_id(),
@@ -89,7 +89,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           Map.put(
             id(),
             :description,
-            "create: the area of the workflow. get, case-start, diagram, subscribe: instead of id. phase-times: the area whose workflow, instead of id. list, case-search, status: only this area."
+            "create, systems: the area of the workflow. get, case-start, diagram, subscribe: instead of id. phase-times: the area whose workflow, instead of id. list, case-search, status: only this area."
           ),
         name:
           Map.put(text(200), :description, "create, update: the workflow. case-start: the case."),
@@ -99,6 +99,12 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           |> Map.put(
             :description,
             "create, update: every phase of the workflow, in order; a case starts at the first one. update replaces the whole list."
+          ),
+        notifies:
+          list(notify_entry(), 20)
+          |> Map.put(
+            :description,
+            "create, update: the external systems told of the cases, and of what. update replaces the whole list; [] tells nobody."
           ),
         reason: Map.put(text(1000), :description, "archive, case-cancel: why."),
         workflowId:
@@ -166,8 +172,8 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
     "The workflow of an area: its phases, who answers each one and what each asks to close. An area has " <>
       "one; two ways of working are two subareas. Actions: list (area, archived), get (id or area: the " <>
       "approved version with its phases; the version that waits only if you wrote it or can approve), " <>
-      "create (requestId, area, name, phases), update (requestId, id and name, description or the whole " <>
-      "list of phases) and archive (requestId, id, reason: only the owner of the area). create and update " <>
+      "create (requestId, area, name, phases, notifies), update (requestId, id and name, description, " <>
+      "notifies or the whole list of phases), systems (area: the external systems notifies may name) and archive (requestId, id, reason: only the owner of the area). create and update " <>
       "leave a pending version (wfv_ id) that serves nobody until the owner of the area approves it with " <>
       "decide; the approved one rules meanwhile. Each phase: name, responsible (exactly one of person, " <>
       "agentOf or role), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
@@ -229,7 +235,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "create",
           "Propose the workflow of an area that has none. It is pending until the owner approves its version with decide (id wfv_…).",
           ~w(action requestId area name phases),
-          ~w(description),
+          ~w(description notifies),
           %{
             "action" => "create",
             "requestId" => rid(),
@@ -256,13 +262,22 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "update",
           "Propose a new version: send what changes. phases replaces the whole list. The approved one rules until the owner approves.",
           ~w(action requestId id),
-          ~w(name description phases),
+          ~w(name description phases notifies),
           %{
             "action" => "update",
             "requestId" => rid(),
             "id" => "workflow_<id>",
             "phases" => phases
           }
+        ),
+        act(
+          "systems",
+          "The external systems a workflow of this area may tell, by id and name. notifies of create and update names them " <>
+            "([{system, events: [{event, phases}]}], the case.* and work.* events): when one happens in a case, the system " <>
+            "gets the case as its areas let it be read. The administrators register the systems.",
+          ~w(action area),
+          [],
+          %{"action" => "systems", "area" => "sales"}
         ),
         act(
           "archive",
@@ -488,6 +503,19 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
   end
 
   defp braces(field), do: "{{#{field}}}"
+
+  # an external system and what it is told (ADR-142): events of cases and works, each of every phase or some
+  defp notify_entry do
+    obj(
+      %{
+        system: Map.put(id(), :description, "An id of systems, extsys_…."),
+        events:
+          list(obj(%{event: str(%{maxLength: 40}), phases: list(text(100), 30)}, ["event"]), 20)
+          |> Map.put(:description, "The case.* and work.* events of help.")
+      },
+      ["system", "events"]
+    )
+  end
 
   defp follow_entry do
     obj(

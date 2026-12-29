@@ -2,7 +2,9 @@ defmodule TejenteWeb.Mcp.Workflow do
   @moduledoc """
   The `workflow` tool (ADR-080): the template of phases of an area, one action per use case of
   `Tejente.Knowledge.Workflows`. `get` and `list` need `knowledge.workflow.read`; `create`, `update` and
-  `archive` (only the owner of the area) need `knowledge.workflow.write`. The visibility of the area, who may
+  `archive` (only the owner of the area) need `knowledge.workflow.write`. `systems` lists, with
+  `knowledge.workflow.read`, the external systems a workflow of an area may tell, by id and name only
+  (ADR-142). The visibility of the area, who may
   see a version that is not approved and the rules of the phases stay in the use cases. Approving or rejecting
   a version is not here: it is `decide`, with the id of the version (`wfv_…`).
 
@@ -37,7 +39,8 @@ defmodule TejenteWeb.Mcp.Workflow do
     Get,
     ListWorkflows,
     Propose,
-    Revise
+    Revise,
+    Systems
   }
 
   alias TejenteWeb.Diagrams
@@ -78,7 +81,8 @@ defmodule TejenteWeb.Mcp.Workflow do
     "update" => {Revise, @write, true, ["requestId", "id"]},
     "archive" => {Archive, @write, true, ["requestId", "id", "reason"]},
     "get" => {Get, @read, false, []},
-    "list" => {ListWorkflows, @read, false, []}
+    "list" => {ListWorkflows, @read, false, []},
+    "systems" => {Systems, @read, false, ["area"]}
   }
 
   # {kind of picture, the fields the action needs} (DG1, DG2)
@@ -104,7 +108,7 @@ defmodule TejenteWeb.Mcp.Workflow do
         ToolKit.failed(
           session,
           "invalid_input",
-          ~s(workflow has no action "#{action}": action is list, get, create, update, archive, ) <>
+          ~s(workflow has no action "#{action}": action is list, get, create, update, archive, systems, ) <>
             "case-start, case-search, case-get, case-attach, case-detach, case-resume, case-upgrade, case-cancel, " <>
             "status, phase-times, " <>
             "diagram, case-diagram, subscribe, subscriptions, subscription or unsubscribe."
