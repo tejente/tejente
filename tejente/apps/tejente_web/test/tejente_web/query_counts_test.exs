@@ -35,35 +35,37 @@ defmodule TejenteWeb.QueryCountsTest do
     {"pointer search", {4, 14}, {20, 70}, {2, 12}, "SPRINT-163"},
     {"entity search", {2, 2}, {10, 10}, {3, 13}, nil},
     {"whoami", {23, 33}, {103, 153}, {17, 97}, @no_sprint},
-    {"configuration of one request", {8, 8}, {12, 12}, nil, nil},
+    {"configuration of one request", {7, 7}, {11, 11}, nil, nil},
     {"pending without a tray", {35, 105}, {173, 523}, {17, 97}, "SPRINT-161"},
     {"pending from its tray", {36, 156}, {176, 776}, {17, 97}, "SPRINT-161"},
-    {"tray round after a change", {20, 30}, {49, 59}, nil, "SPRINT-159"},
+    {"tray round after a change", {19, 29}, {48, 58}, nil, "SPRINT-159"},
     {"idle poll of the listener", {1, 1}, {5, 5}, nil, nil},
-    {"idle round of the trays", {11, 11}, {27, 27}, nil, nil},
-    {"idle tick access_expiry", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick case_overdue", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick deliver_notices", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick escalate_disputes", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick expire_claims", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick expire_documents", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick expire_handoffs", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick expire_secrets", {12, 12}, {28, 28}, nil, nil},
-    {"idle tick external_notices", {12, 12}, {37, 37}, nil, nil},
-    {"idle tick index_claim_aliases", {14, 34}, {44, 144}, nil, @no_sprint},
-    {"idle tick pending_verify", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick pointer_health", {21, 71}, {73, 293}, nil, @no_sprint},
-    {"idle tick purge_subscriptions", {10, 10}, {25, 25}, nil, nil},
-    {"idle tick run_imports", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick skill_follow", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick work_dependencies", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick work_overdue", {10, 10}, {24, 24}, nil, nil},
-    {"idle tick workflow_mails", {13, 13}, {41, 41}, nil, nil}
+    {"idle poll of the trays", {1, 1}, {5, 5}, nil, nil},
+    {"idle configuration of the ticks", {7, 7}, {11, 11}, nil, nil},
+    {"idle tick access_expiry", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick case_overdue", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick deliver_notices", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick escalate_disputes", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick expire_claims", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick expire_documents", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick expire_handoffs", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick expire_secrets", {4, 4}, {16, 16}, nil, nil},
+    {"idle tick external_notices", {4, 4}, {25, 25}, nil, nil},
+    {"idle tick index_claim_aliases", {6, 26}, {32, 132}, nil, @no_sprint},
+    {"idle tick pending_verify", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick pointer_health", {13, 63}, {61, 281}, nil, @no_sprint},
+    {"idle tick purge_subscriptions", {2, 2}, {13, 13}, nil, nil},
+    {"idle tick run_imports", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick skill_follow", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick work_dependencies", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick work_overdue", {2, 2}, {12, 12}, nil, nil},
+    {"idle tick workflow_mails", {5, 5}, {29, 29}, nil, nil}
   ]
 
-  # What one network where nothing happens costs a node in a minute: 12 rounds of its trays (a poll every
-  # 5 s) and one tick of each process (every 60 s). The poll itself is one for all the networks.
-  @idle_minute %{reads: {334, 404}, statements: {860, 1180}}
+  # What one network where nothing happens costs a node in a minute: 12 polls of its trays (one every 5 s)
+  # and one round of the processes (a tick of each every 60 s, with one configuration for all). The poll of
+  # the listener is one for all the networks.
+  @idle_minute %{reads: {77, 147}, statements: {391, 711}}
 
   @moduletag capture_log: true
 
@@ -102,10 +104,10 @@ defmodule TejenteWeb.QueryCountsTest do
   test "PF8 a minute of an idle network is what its rounds add up to" do
     rounds =
       for {"idle " <> what, reads, statements, _, _} <- @table, what != "poll of the listener" do
-        {if(what == "round of the trays", do: 12, else: 1), reads, statements}
+        {if(what == "poll of the trays", do: 12, else: 1), reads, statements}
       end
 
-    assert length(rounds) == 1 + length(Operations.processes())
+    assert length(rounds) == 2 + length(Operations.processes())
 
     assert %{reads: minute(rounds, 1), statements: minute(rounds, 2)} == @idle_minute
   end

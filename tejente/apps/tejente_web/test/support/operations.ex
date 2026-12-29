@@ -8,7 +8,8 @@ defmodule TejenteWeb.Test.Operations do
   and `claim_id` the claim to read. Every operation runs in the calling process, so its queries are told
   apart from any other's.
   """
-  alias Tejente.Knowledge.Infrastructure.Scheduler
+  alias Tejente.Knowledge.Infrastructure.{PendingTrays, Scheduler}
+  alias Tejente.Knowledge.Infrastructure.Scheduler.Round
   alias Tejente.Knowledge.Pending.Application.ApplyChanges
   alias Tejente.Knowledge.Search.Application.ListPending
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoNetworkStatus, Repo}
@@ -132,11 +133,18 @@ defmodule TejenteWeb.Test.Operations do
     ]
   end
 
-  # a network where nothing happens: what the listener of the trays and one tick of each process cost
+  # a network where nothing happens: what the listener of the trays, a poll of the network and one round of
+  # the scheduled processes cost. The ticks of the round share the configuration, so it is apart from them.
   defp idle_round do
     [
       row("idle poll of the listener", fn _ -> poll() end, nil, &settle/1),
-      row("idle round of the trays", &tray_round/1)
+      row("idle poll of the trays", &poll_trays/1),
+      row(
+        "idle configuration of the ticks",
+        &shared_deps/1,
+        nil,
+        &open_round/1
+      )
     ] ++
       for process <- processes(), do: row("idle tick #{process}", &tick(&1, process))
   end
@@ -158,6 +166,34 @@ defmodule TejenteWeb.Test.Operations do
     result
   end
 
+  @doc "What the process of the network does on every poll: with nothing waiting, it asks and goes."
+  def poll_trays(context),
+    do: :idle = PendingTrays.poll(network(context), &Composition.scheduled_deps/1)
+
+  @doc """
+  Opens a round of the scheduler that the ticks of the calling process over the network of the context share
+  from now on, until the process ends. Its clock stands still, so that a slow machine loads nothing again.
+  """
+  def open_round(context) do
+    {:ok, round} = Round.start_link(name: nil, clock: fn -> 0 end)
+    caller = self()
+
+    spawn_link(fn ->
+      Round.during(round, fn ->
+        send(caller, :round_open)
+        Process.sleep(:infinity)
+      end)
+    end)
+
+    receive do: (:round_open -> :ok)
+    Process.put({Round, network(context)}, round)
+  end
+
+  defp shared_deps(context),
+    do: Round.deps(round_of(context), network(context), &Composition.scheduled_deps/1)
+
+  defp round_of(context), do: Process.get({Round, network(context)})
+
   @doc "What the listener asks on every poll: the active networks (once for the instance, not per network)."
   def poll,
     do: EctoNetworkStatus.active_networks(Tejente.Knowledge.Shared.Domain.Scope.new("_instance"))
@@ -165,7 +201,10 @@ defmodule TejenteWeb.Test.Operations do
   @doc "The names of the scheduled processes."
   def processes, do: Enum.sort(Scheduler.processes())
 
-  @doc "One tick of the scheduled process `process` over the network of the context only."
+  @doc """
+  One tick of the scheduled process `process` over the network of the context only, in the round of
+  `open_round/1` when there is one.
+  """
   def tick(context, process) do
     network = network(context)
     Process.put(OnlyNetwork, network)
@@ -174,7 +213,8 @@ defmodule TejenteWeb.Test.Operations do
     %{status: :ran, networks: %{^network => {:ok, result}}} =
       Scheduler.tick(process,
         deps: &Composition.scheduled_deps/1,
-        network_status: OnlyNetwork
+        network_status: OnlyNetwork,
+        round: round_of(context)
       )
 
     result

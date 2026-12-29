@@ -254,6 +254,31 @@ defmodule Tejente.Networks.RoleMatrixTest do
     assert levels(deps, id) == %{"legal" => "read", "contracts" => "read"}
   end
 
+  # the roles of the world, telling each time their list is read
+  defmodule CountedRoles do
+    def use(roles), do: Process.put(__MODULE__, roles)
+
+    def list(network) do
+      send(self(), :roles_read)
+      Process.get(__MODULE__).list(network)
+    end
+
+    def cells(network), do: Process.get(__MODULE__).cells(network)
+    def visibility(network), do: Process.get(__MODULE__).visibility(network)
+  end
+
+  test "PF14 the configuration reads the roles of the network once" do
+    deps = world()
+    CountedRoles.use(deps.roles)
+
+    {:ok, %{roles: roles, matrix: %{"cells" => cells}}} =
+      LoadNetworkConfig.run("estudio", %{deps | roles: CountedRoles})
+
+    assert roles != [] and cells != []
+    assert_received :roles_read
+    refute_received :roles_read
+  end
+
   test "RP6 the configuration carries the cells and the visibility set, not what the areas say" do
     deps = world()
 
