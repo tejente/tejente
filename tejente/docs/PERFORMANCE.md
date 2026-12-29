@@ -264,7 +264,7 @@ One result for each candidate (PF22, ADR-146). The same run, size full, before (
 | `handoffs` of some sides | **columns** `sender`, `recipient`, `expires_at` and their indexes | `Seq Scan`, 21 012 / 212, 2 103, 3.3 | `BitmapOr` of the three, 212 / 212, 212, 0.2 |
 | `handoffs` that ended | same | `Seq Scan`, 21 012 / 0, 2 103, 5.1 | `handoffs_expiry`, 0 / 0, 4, 0.02 |
 | `handoffs` somebody wrote in | **left out**, for another sprint: `@>` on the list of messages needs a side table of its own; asked when somebody sends or replies | `Seq Scan`, 21 012 / 100, 3.5 | the same, 4.4 |
-| works of some claims | **side table** `work_claims` | `work_items_area_state`, `data @>` as a filter, 4 024 / 13, 3 375, 45 | `work_claims_pkey`, `work_items_unlinked`, `work_items_pkey`, 86 / 13, 226, 0.4 |
+| works of some claims | **side table** `work_claims` | `work_items_area_state`, `data @>` as a filter, 4 024 / 13, 3 375, 45 | `work_claims_pkey`, `work_items_unlinked`, `work_items_pkey`, 86 / 13, 233, 0.4 |
 | `document_fragments` by vector | **index** `document_fragments_vector` (network, vector) | `Seq Scan`, 21 012 / 12, 752, 2.8 | `Index Scan`, 12 / 12, 8, 0.1 |
 | `usage_log` by claim | **left out**: `$2 = ANY(areas)` and `$3 = ANY(result_ids)` are arrays, no btree; the purge and the screens of one claim ask, not a search | `Seq Scan`, 21 026 / 0, 8 | the same |
 | `documents` by `vault_ref`, content, end of custody | **left out**: `@>` and `->>`; columns or a side table, for another sprint | `Seq Scan`, 5 298 rows, under 2 | the same |
