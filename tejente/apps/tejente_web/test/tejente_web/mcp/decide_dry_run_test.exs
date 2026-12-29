@@ -296,9 +296,10 @@ defmodule TejenteWeb.Mcp.DecideDryRunTest do
     assert state(call, anchors["id"]) == "proposed"
   end
 
-  test "ME3 merging into a claim the decider cannot see answers as into one that does not exist", %{
-    port: port
-  } do
+  test "ME3 merging into a claim the decider cannot see answers as into one that does not exist",
+       %{
+         port: port
+       } do
     # pedro may merge here, and reads nothing of `margins`
     floor = %{
       "id" => "floor",
