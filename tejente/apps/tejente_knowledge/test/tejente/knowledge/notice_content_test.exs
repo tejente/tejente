@@ -204,6 +204,99 @@ defmodule Tejente.Knowledge.NoticeContentTest do
     refute body(w, 1, :all) =~ "HIDDEN shared"
   end
 
+  # what the body of the case says of each thing, hung from it in every state it can be in
+  defp hung(w, things) do
+    attach!(w, w.case_id, things)
+    body(w)
+  end
+
+  test "XN7 a claim goes only in the states search answers with, with its marks and no other words",
+       w do
+    states =
+      ~w(proposed active disputed suspect expired archived rejected historical)a
+
+    for state <- states do
+      claim!(w, "claim_#{state}", "projects", "Text of the #{state} one.",
+        state: state,
+        valid_until: (state == :expired && ~U[2026-12-01 00:00:00Z]) || nil,
+        suspicion_causes:
+          if(state == :suspect, do: [%{root: "claim_x", kind: :changed}], else: [])
+      )
+    end
+
+    bytes = hung(w, Enum.map(states, &{:claim, "claim_#{&1}"}))
+    claims = Map.new(JSON.decode!(bytes)["case"]["claims"], &{&1["id"], &1})
+
+    assert Enum.sort(Map.keys(claims)) ==
+             ~w(claim_active claim_disputed claim_expired claim_suspect)
+
+    for state <- [:proposed, :archived, :rejected, :historical] do
+      assert {state, bytes =~ "claim_#{state}"} == {state, false}
+      assert {state, bytes =~ "Text of the #{state} one."} == {state, false}
+    end
+
+    refute Map.has_key?(claims["claim_active"], "notice")
+    assert claims["claim_disputed"]["notice"] == "disputed"
+
+    assert claims["claim_expired"]["notice"] ==
+             "expired on 2026-12-01; the owner has not renewed it"
+
+    assert claims["claim_expired"]["valid_until"] == "2026-12-01"
+    assert claims["claim_suspect"]["notice"] == "depends on a claim that changed"
+    refute bytes =~ "claim_x"
+  end
+
+  test "XN7 what search would not answer changes no byte, as if it had never hung", w do
+    claim!(w, "claim_ok", "projects", "The fee is 8 percent.")
+    plain = hung(w, [{:claim, "claim_ok"}])
+
+    claim!(w, "claim_no", "projects", "Not approved by anyone.", state: :proposed)
+    pointer!(w, "pointer_no", "projects", "A retired pointer", "ent_none", state: :retired)
+    gap!(w, "gap_no", "projects", "Was dismissed?")
+    write(w.d, &w.d.gaps.save(&1, %{w.d.gaps.get(&1, "gap_no") | state: :closed}))
+    document!(w, "doc_no", "projects", "Withdrawn offer", status: :retired)
+
+    attach!(w, w.case_id, [
+      {:claim, "claim_no"},
+      {:pointer, "pointer_no"},
+      {:gap, "gap_no"},
+      {:document, "doc_no"}
+    ])
+
+    assert body(w) == plain
+  end
+
+  test "XN7 a gap goes while open, proposed or resolved, a pointer and a document while active",
+       w do
+    entity!(w, "ent_site", "projects", "Site")
+
+    for state <- [:predicted, :open, :proposed, :resolved, :closed] do
+      gap!(w, "gap_#{state}", "projects", "Question of the #{state} one?")
+      id = "gap_#{state}"
+      write(w.d, &w.d.gaps.save(&1, %{w.d.gaps.get(&1, id) | state: state}))
+    end
+
+    for state <- [:proposed, :active, :retired, :rejected],
+        do:
+          pointer!(w, "pointer_#{state}", "projects", "The #{state} pointer", "ent_site",
+            state: state
+          )
+
+    for status <- [:active, :retired],
+        do: document!(w, "doc_#{status}", "projects", "The #{status} paper", status: status)
+
+    refs =
+      Enum.map(~w(predicted open proposed resolved closed), &{:gap, "gap_" <> &1}) ++
+        Enum.map(~w(proposed active retired rejected), &{:pointer, "pointer_" <> &1}) ++
+        Enum.map(~w(active retired), &{:document, "doc_" <> &1})
+
+    c = JSON.decode!(hung(w, refs))["case"]
+
+    assert Enum.map(c["gaps"], & &1["id"]) == ~w(gap_open gap_proposed gap_resolved)
+    assert Enum.map(c["pointers"], & &1["id"]) == ["pointer_active"]
+    assert Enum.map(c["documents"], & &1["id"]) == ["doc_active"]
+  end
+
   test "XN7 an e-mail address written anywhere is taken out", w do
     entity!(w, "ent_client", "projects", "Acme (ceo@acme.example)",
       aliases: ["billing+acme@acme.example"],

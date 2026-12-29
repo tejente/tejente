@@ -9,11 +9,14 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   handoffs and e-mail addresses never go.
   """
   alias Tejente.Knowledge.Cases.Domain.Case
+  alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, Endpoint, NoticeBody}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
   @version 1
   @max_notes 200
+  # not a gap the network only predicted, nor one somebody dismissed
+  @gap_states [:open, :proposed, :resolved]
 
   @doc "`{:ok, body}`, or `:dropped` when the case is gone or its area is not allowed any more."
   @spec compose(Deps.t(), Delivery.t(), Endpoint.t()) :: {:ok, binary()} | :dropped
@@ -181,8 +184,21 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
       pointer.state == :active and area(view, pointer.area) != nil and
         is_map_key(entities, pointer.destination)
 
-  defp claim(claim),
-    do: Context.compact(%{id: claim.id, text: claim.text, type: claim.type, state: claim.state})
+  # with the marks a search result gives, without what anyone wrote about the dispute or the cause
+  defp claim(claim) do
+    causes = if claim.suspicion_causes != [], do: Claim.hidden_cause_mark()
+    marks = Enum.filter([Claim.state_mark(claim), causes], & &1)
+
+    Context.compact(%{
+      id: claim.id,
+      text: claim.text,
+      type: claim.type,
+      state: claim.state,
+      valid_until:
+        claim.valid_until && claim.valid_until |> DateTime.to_date() |> Date.to_iso8601(),
+      notice: if(marks != [], do: Enum.join(marks, "; "))
+    })
+  end
 
   defp pointer(p),
     do: Context.compact(%{id: p.id, name: p.name, description: p.description, state: p.state})
@@ -202,7 +218,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
     |> Map.filter(fn {_, claim} ->
       found = area(view, claim.area)
 
-      found != nil and
+      found != nil and claim.state in Claim.answer_states() and
         claim.visibility in ["public", "internal", found.policy.default_visibility]
     end)
   end
@@ -220,7 +236,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
     ids
     |> get_many(view.d, view.d.gaps)
     |> Map.filter(fn {_, gap} ->
-      if gap.area, do: area(view, gap.area), else: view.areas == :all
+      gap.state in @gap_states and
+        if(gap.area, do: area(view, gap.area) != nil, else: view.areas == :all)
     end)
   end
 
