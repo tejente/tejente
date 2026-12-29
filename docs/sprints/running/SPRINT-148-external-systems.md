@@ -1,8 +1,8 @@
 ---
 id: SPRINT-148
-title: "External systems of a network, confirmed by PIN and test"
+title: External systems of a network, confirmed by PIN and test
 slug: external-systems
-status: queue
+status: running
 priority: 38
 created_at: 2026-12-28
 depends_on: []
@@ -122,3 +122,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T10:34:30+01:00
+- Branch: feat/external-systems
