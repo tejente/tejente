@@ -31,7 +31,7 @@ defmodule Tejente.Knowledge.NoticeContentTest do
     body
   end
 
-  defp notice(w, n \\ 0), do: w |> body(n) |> JSON.decode!()
+  defp notice(w, n), do: w |> body(n) |> JSON.decode!()
 
   defp case_of(w, n \\ 0), do: notice(w, n)["case"]
 

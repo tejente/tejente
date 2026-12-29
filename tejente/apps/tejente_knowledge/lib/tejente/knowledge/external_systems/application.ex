@@ -11,7 +11,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application do
       Tejente.Knowledge.Shared.Domain,
       Tejente.Knowledge.Shared.Application,
       Tejente.Knowledge.ExternalSystems.Domain,
-      Tejente.Knowledge.Cases.Domain
+      Tejente.Knowledge.Cases.Domain,
+      Logger
     ],
     exports: :all
 end

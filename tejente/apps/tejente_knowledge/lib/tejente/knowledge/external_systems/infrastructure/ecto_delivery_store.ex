@@ -18,6 +18,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
   # the atoms of the stored names, which the domain holds
   @states [:waiting, :delivered, :dropped]
 
+  # the columns that change once queued, in the order `values/1` gives them
+  @set "state = $3, attempts = $4, result = $5, status = $6, expires_at = $7, " <>
+         "next_attempt_at = $8, lease_until = $9, tried_at = $10, finished_at = $11"
+
   @impl true
   def notifying(tx, {:version, version_id, case_id, area}) do
     one(
@@ -133,6 +137,172 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
   end
 
   @impl true
+  def get(reader, id) do
+    case load(
+           "SELECT #{@select} FROM knowledge.external_deliveries " <>
+             "WHERE network_id = $1 AND id = $2" <> Sql.for_update(reader),
+           [Sql.network(reader), id]
+         ) do
+      [found] -> found
+      [] -> nil
+    end
+  end
+
+  @impl true
+  def due(reader, now) do
+    for [system_id] <-
+          Sql.rows(
+            """
+            SELECT system_id FROM knowledge.external_deliveries
+            WHERE network_id = $1 AND state = 'waiting' AND next_attempt_at <= $2
+              AND (lease_until IS NULL OR lease_until <= $2)
+            GROUP BY system_id ORDER BY min(next_attempt_at), system_id
+            """,
+            [Sql.network(reader), now]
+          ),
+        do: system_id
+  end
+
+  @impl true
+  def claim(tx, system_id, now, lease_until) do
+    case load(
+           """
+           UPDATE knowledge.external_deliveries
+           SET lease_until = $4, attempts = attempts + 1, tried_at = $3
+           WHERE network_id = $1 AND id = (
+             SELECT id FROM knowledge.external_deliveries
+             WHERE network_id = $1 AND system_id = $2 AND state = 'waiting'
+               AND next_attempt_at <= $3 AND (lease_until IS NULL OR lease_until <= $3)
+             ORDER BY next_attempt_at, seq LIMIT 1
+             FOR UPDATE SKIP LOCKED)
+           RETURNING #{@select}
+           """,
+           [Sql.network(tx), system_id, now, lease_until]
+         ) do
+      [claimed] -> claimed
+      [] -> nil
+    end
+  end
+
+  @impl true
+  def finish(tx, %Delivery{state: :delivered} = delivery), do: save(tx, delivery)
+
+  def finish(tx, %Delivery{} = delivery) do
+    Sql.run(
+      "UPDATE knowledge.external_deliveries SET #{@set} " <>
+        "WHERE network_id = $1 AND id = $2 AND state = 'waiting' AND attempts = $4",
+      values(tx, delivery)
+    )
+
+    :ok
+  end
+
+  @impl true
+  def save(tx, %Delivery{} = delivery) do
+    Sql.run(
+      "UPDATE knowledge.external_deliveries SET #{@set} WHERE network_id = $1 AND id = $2",
+      values(tx, delivery)
+    )
+
+    :ok
+  end
+
+  defp values(tx, d),
+    do: [
+      Sql.network(tx),
+      d.id,
+      Atom.to_string(d.state),
+      d.attempts,
+      d.result && Atom.to_string(d.result),
+      d.status,
+      d.expires_at,
+      d.next_attempt_at,
+      d.lease_until,
+      d.tried_at,
+      d.finished_at
+    ]
+
+  @impl true
+  def hurry(tx, system_id, now) do
+    Sql.run(
+      """
+      UPDATE knowledge.external_deliveries SET next_attempt_at = $3
+      WHERE network_id = $1 AND system_id = $2 AND state = 'waiting' AND attempts > 0
+        AND next_attempt_at > $3
+      """,
+      [Sql.network(tx), system_id, now]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def drop_waiting(tx, system_id, keep_areas, result, now) do
+    Sql.run(
+      """
+      UPDATE knowledge.external_deliveries
+      SET state = 'dropped', result = $3, finished_at = $4, lease_until = NULL
+      WHERE network_id = $1 AND system_id = $2 AND state = 'waiting' AND area <> ALL($5::text[])
+      """,
+      [
+        Sql.network(tx),
+        system_id,
+        Atom.to_string(result),
+        now,
+        if(keep_areas == :none, do: [], else: keep_areas)
+      ]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def expire(tx, now) do
+    Sql.run(
+      """
+      UPDATE knowledge.external_deliveries
+      SET state = 'dropped', result = 'expired', finished_at = $2, lease_until = NULL
+      WHERE network_id = $1 AND state = 'waiting' AND expires_at <= $2
+        AND (lease_until IS NULL OR lease_until <= $2)
+      """,
+      [Sql.network(tx), now]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def purge(tx, before) do
+    Sql.run(
+      "DELETE FROM knowledge.external_deliveries " <>
+        "WHERE network_id = $1 AND state <> 'waiting' AND queued_at < $2",
+      [Sql.network(tx), before]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def failing(reader) do
+    failures = Enum.map(Delivery.failures(), &Atom.to_string/1)
+
+    for [system_id] <-
+          Sql.rows(
+            """
+            SELECT system_id FROM (
+              SELECT DISTINCT ON (system_id) system_id, result
+              FROM knowledge.external_deliveries
+              WHERE network_id = $1 AND tried_at IS NOT NULL AND result IS NOT NULL
+              ORDER BY system_id, tried_at DESC, seq DESC
+            ) latest
+            WHERE result = ANY($2::text[])
+            """,
+            [Sql.network(reader), failures]
+          ),
+        do: system_id
+  end
+
+  @impl true
   def recent(reader, system_id, limit) do
     load(
       "SELECT #{@select} FROM knowledge.external_deliveries " <>
@@ -149,7 +319,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
     struct!(Delivery, %{
       fields
       | state: known(@states, fields.state),
-        result: fields.result && String.to_existing_atom(fields.result)
+        result: fields.result && known(Delivery.results(), fields.result)
     })
   end
 

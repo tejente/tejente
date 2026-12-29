@@ -32,6 +32,31 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
   # the hours a notice is tried for
   @tried_hours 48
 
+  # the seconds waited after the first, second... failed attempt; then the last one for good
+  @waits [60, 120, 300, 900, 1800, 3600, 7200, 14_400]
+
+  # the last attempt is made this long before the end
+  @last_before_end 60
+
+  @type result ::
+          :delivered
+          | :http
+          | :unreachable
+          | :unreadable
+          | :error
+          | :expired
+          | :disabled
+          | :area
+
+  # the results that say the system did not take what was sent
+  @failures [:http, :unreachable, :unreadable, :error, :expired]
+
+  @doc "The results a delivery can have."
+  def results, do: [:delivered, :disabled, :area | @failures]
+
+  @doc "The results after which the system is shown as failing."
+  def failures, do: @failures
+
   @doc "A notice that waits, queued `at` the time of its event."
   @spec new(map()) :: t()
   def new(fields) do
@@ -44,6 +69,65 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
       |> Map.merge(%{queued_at: at, next_attempt_at: at, expires_at: expires_at(at)})
     )
   end
+
+  @doc "The system answered 2xx."
+  @spec delivered(t(), pos_integer(), DateTime.t()) :: t()
+  def delivered(%__MODULE__{} = delivery, status, at),
+    do: finish(delivery, :delivered, :delivered, status, at)
+
+  @doc "Given up without being sent: `:disabled` or `:area`."
+  @spec dropped(t(), :disabled | :area, DateTime.t()) :: t()
+  def dropped(%__MODULE__{} = delivery, result, at),
+    do: finish(delivery, :dropped, result, delivery.status, at)
+
+  @doc """
+  The attempt failed: tried again after a wait that grows, the last time just before the end, when it is
+  dropped.
+  """
+  @spec failed(t(), result(), pos_integer() | nil, DateTime.t()) :: t()
+  def failed(%__MODULE__{} = delivery, result, status, at) do
+    wait = Enum.at(@waits, delivery.attempts - 1) || List.last(@waits)
+    last = DateTime.add(delivery.expires_at, -@last_before_end, :second)
+
+    next =
+      cond do
+        DateTime.compare(DateTime.add(at, wait, :second), last) != :gt ->
+          DateTime.add(at, wait, :second)
+
+        DateTime.compare(at, last) == :lt ->
+          last
+
+        true ->
+          delivery.expires_at
+      end
+
+    %{delivery | result: result, status: status, next_attempt_at: next, lease_until: nil}
+  end
+
+  defp finish(delivery, state, result, status, at),
+    do: %{
+      delivery
+      | state: state,
+        result: result,
+        status: status,
+        finished_at: at,
+        lease_until: nil
+    }
+
+  @doc "Queued once more, under the same id, to be tried from now for as long as a new one."
+  @spec again(t(), DateTime.t()) :: t()
+  def again(%__MODULE__{} = delivery, at),
+    do: %{
+      delivery
+      | state: :waiting,
+        attempts: 0,
+        result: nil,
+        status: nil,
+        finished_at: nil,
+        lease_until: nil,
+        next_attempt_at: at,
+        expires_at: expires_at(at)
+    }
 
   @doc "Until when what is queued, or sent again, `at` a time is tried."
   @spec expires_at(DateTime.t()) :: DateTime.t()

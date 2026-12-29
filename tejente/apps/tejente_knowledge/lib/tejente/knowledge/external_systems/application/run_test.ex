@@ -13,6 +13,17 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.RunTest do
 
   @tests_per_hour 10
 
+  @doc "The tests a system may be sent in an hour, whichever use case sends them."
+  def tests_per_hour, do: @tests_per_hour
+
+  @doc "The signed test for `endpoint`: it carries no data of the network."
+  def message(%Deps{} = d, endpoint) do
+    id = "msg_" <> Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
+    at = Context.now(d)
+    body = JSON.encode!(%{type: "test", id: id, timestamp: DateTime.to_iso8601(at)})
+    %Message{url: endpoint.url, secret: endpoint.secret, id: id, at: at, body: body}
+  end
+
   def run(%Deps{} = d, actor, cmd) do
     Context.run(fn ->
       _ = Support.admin!(d, actor)
@@ -47,12 +58,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.RunTest do
     do: %{result: :unreadable, status: nil}
 
   defp send_test(d, tested) do
-    id = "msg_" <> Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
-    at = Context.now(d)
-    body = JSON.encode!(%{type: "test", id: id, timestamp: DateTime.to_iso8601(at)})
-    message = %Message{url: tested.url, secret: tested.secret, id: id, at: at, body: body}
-
-    case d.webhooks.deliver(d.scope, message) do
+    case d.webhooks.deliver(d.scope, message(d, tested)) do
       {:ok, 200} -> %{result: :ok, status: 200}
       {:ok, status} -> %{result: :status, status: status}
       {:error, reason} -> %{result: reason, status: nil}

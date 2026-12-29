@@ -4,6 +4,8 @@ defmodule Tejente.Knowledge.Postgres.NoticesTest do
 
   import Tejente.Knowledge.Test.NoticesWorld
 
+  alias Tejente.Knowledge.ExternalSystems.Application.Deliver
+  alias Tejente.Knowledge.ExternalSystems.Domain.Delivery
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Test.Postgres
 
@@ -126,6 +128,83 @@ defmodule Tejente.Knowledge.Postgres.NoticesTest do
              Repo.query!("SELECT count(*) FROM knowledge.events WHERE type = 'CaseAdvanced'")
 
     assert n == 1
+  end
+
+  defmodule Slow do
+    @moduledoc false
+    def deliver(_scope, message) do
+      send(:xn11_servers, {:sent, self(), message.id})
+      Process.sleep(20)
+      {:ok, 200}
+    end
+  end
+
+  test "XN11 with two servers at once each notice is sent by one of them", w do
+    Process.register(self(), :xn11_servers)
+    system!(w, "extsys_b")
+
+    workflow!(w, %{
+      notifies: [
+        asks("extsys_a", ["case.started", "case.advanced"]),
+        asks("extsys_b", ["case.started", "case.advanced"])
+      ]
+    })
+
+    for n <- 1..6, do: close!(w, start!(w, "Case #{n}").work_id)
+    d = %{w.d | webhooks: Slow}
+
+    results =
+      [fn -> Deliver.run(d) end, fn -> Deliver.run(d) end]
+      |> Enum.map(&Task.async/1)
+      |> Task.await_many(30_000)
+
+    sent = drain_sent()
+    assert length(sent) == 24
+    assert length(Enum.uniq(sent)) == 24
+    assert results |> Enum.map(fn {:ok, r} -> r.sent end) |> Enum.sum() == 24
+
+    for system <- ["extsys_a", "extsys_b"] do
+      assert Enum.all?(recent(w, system), &(&1.state == :delivered and &1.attempts == 1))
+    end
+  end
+
+  test "XN12 XN13 the store drops, expires, purges and tells which system fails", w do
+    workflow!(w, %{notifies: [asks("extsys_a", ["case.started"])]})
+    start!(w)
+    now = w.d.clock.now(w.d.scope)
+    [row] = recent(w, "extsys_a")
+
+    write(w.d, fn tx ->
+      claimed = w.d.deliveries.claim(tx, "extsys_a", now, DateTime.add(now, 60, :second))
+      assert claimed.id == row.id
+      assert w.d.deliveries.claim(tx, "extsys_a", now, now) == nil
+      w.d.deliveries.finish(tx, Delivery.failed(claimed, :http, 500, now))
+    end)
+
+    assert w.d.deliveries.failing(w.d.scope) == ["extsys_a"]
+    assert w.d.deliveries.due(w.d.scope, now) == []
+    write(w.d, &w.d.deliveries.hurry(&1, "extsys_a", now))
+    assert w.d.deliveries.due(w.d.scope, now) == ["extsys_a"]
+
+    write(w.d, &w.d.deliveries.drop_waiting(&1, "extsys_a", ["projects"], :area, now))
+    assert [%{state: :waiting}] = recent(w, "extsys_a")
+    write(w.d, &w.d.deliveries.expire(&1, DateTime.add(now, 49, :hour)))
+    assert [%{state: :dropped, result: :expired}] = recent(w, "extsys_a")
+
+    write(w.d, &w.d.deliveries.save(&1, Delivery.again(hd(recent(w, "extsys_a")), now)))
+    write(w.d, &w.d.deliveries.drop_waiting(&1, "extsys_a", :none, :disabled, now))
+    assert [%{state: :dropped, result: :disabled}] = recent(w, "extsys_a")
+
+    write(w.d, &w.d.deliveries.purge(&1, DateTime.add(now, 1, :second)))
+    assert recent(w, "extsys_a") == []
+  end
+
+  defp drain_sent do
+    receive do
+      {:sent, _, id} -> [id | drain_sent()]
+    after
+      0 -> []
+    end
   end
 
   test "XN1 a version that tells nobody stores no notifies", w do

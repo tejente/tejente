@@ -41,6 +41,51 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore do
   """
   @callback enqueue(Tx.t(), Delivery.t()) :: :ok
 
+  @doc "The notice of that id, locked for writing when `reader` is a transaction; else nil."
+  @callback get(Tx.reader(), id :: String.t()) :: Delivery.t() | nil
+
+  @doc "The systems with a notice to try at `now`, the one that waits longest first."
+  @callback due(Tx.reader(), now :: DateTime.t()) :: [String.t()]
+
+  @doc """
+  Takes the next notice of a system that is to be tried at `now` and that nobody holds: it is held until
+  `lease_until` and counts one more attempt. Two servers never take the same one.
+  """
+  @callback claim(Tx.t(), system_id :: String.t(), now :: DateTime.t(), lease_until :: DateTime.t()) ::
+              Delivery.t() | nil
+
+  @doc """
+  Writes what became of a claimed notice. A delivered one is written whatever happened to the row meanwhile;
+  any other only while the row is still waiting with the same count of attempts.
+  """
+  @callback finish(Tx.t(), Delivery.t()) :: :ok
+
+  @doc "Writes a notice as it is."
+  @callback save(Tx.t(), Delivery.t()) :: :ok
+
+  @doc "Tries at `now` what of a system waits for a later time and was already tried."
+  @callback hurry(Tx.t(), system_id :: String.t(), now :: DateTime.t()) :: :ok
+
+  @doc """
+  Drops what waits for a system, as `result`; with a list of areas, only what is of a case of no one of them.
+  """
+  @callback drop_waiting(
+              Tx.t(),
+              system_id :: String.t(),
+              keep_areas :: [String.t()] | :none,
+              result :: :disabled | :area,
+              now :: DateTime.t()
+            ) :: :ok
+
+  @doc "Drops as `:expired` what waits, is past its end and nobody holds."
+  @callback expire(Tx.t(), now :: DateTime.t()) :: :ok
+
+  @doc "Removes the notices that no longer wait and were queued before `before`."
+  @callback purge(Tx.t(), before :: DateTime.t()) :: :ok
+
+  @doc "The systems, of all, whose last answered attempt failed."
+  @callback failing(Tx.reader()) :: [String.t()]
+
   @doc "The last `limit` notices of a system, the latest first."
   @callback recent(Tx.reader(), system_id :: String.t(), limit :: pos_integer()) :: [Delivery.t()]
 end

@@ -53,11 +53,23 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Change do
       result(system, nil, nil)
     else
       :ok = d.external_systems.update(tx, changed)
+      :ok = drop_narrowed(d, tx, changed)
       delivery = pin(d, tx, system, changed, admin, asks, cmd, pin)
       :ok = Support.log(d, tx, changed, :changed, admin.actor_id)
       result(changed, asks.secret, delivery)
     end
   end
+
+  # XN10: an area taken away leaves at once, and with it what waited of it. What cannot be read is left
+  # to the sender.
+  defp drop_narrowed(d, tx, %{confirmed: %{url: url, areas: areas}} = system) when url != nil do
+    case areas do
+      :all -> :ok
+      areas -> d.deliveries.drop_waiting(tx, system.id, areas, :area, Context.now(d))
+    end
+  end
+
+  defp drop_narrowed(_d, _tx, _system), do: :ok
 
   # areas and the secret are sealed with the address: without reading it, only a new address writes them
   defp replaceable!(before, changes) do
