@@ -126,6 +126,10 @@ jobs:
         run: deploy/check_image.sh "$REF"
 
       - name: Install it from scratch with the compose (smoke)
+        # some runners hold 443 with a proxy of their own; what the production file publishes is checked all the same
+        env:
+          SMOKE_HTTP_PORT: 8080
+          SMOKE_HTTPS_PORT: 8443
         working-directory: tejente
         run: SMOKE_IMAGE="$REF" deploy/smoke.sh
 
@@ -148,6 +152,10 @@ jobs:
           echo "- ${message}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upgrade from the previous release
+        # some runners hold 443 with a proxy of their own; what the production file publishes is checked all the same
+        env:
+          SMOKE_HTTP_PORT: 8080
+          SMOKE_HTTPS_PORT: 8443
         if: steps.previous.outputs.tag != ''
         working-directory: tejente
         run: SMOKE_IMAGE="$REF" SMOKE_FROM_DIR="$RUNNER_TEMP/previous" deploy/smoke.sh
