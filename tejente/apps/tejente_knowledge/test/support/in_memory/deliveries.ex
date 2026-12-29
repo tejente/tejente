@@ -72,6 +72,52 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
   end
 
   @impl true
+  def attach(tx, system_id, event_id, work_id, visit) do
+    Env.get_and_update_db(tx, fn db ->
+      case Enum.find(
+             OMap.values(db.external_deliveries),
+             &(&1.system_id == system_id and &1.event_id == event_id)
+           ) do
+        nil -> {false, db}
+        found -> {true, put(db, %{found | work_id: work_id, visit: visit})}
+      end
+    end)
+  end
+
+  @impl true
+  def end_codes(tx, which, now) do
+    change(
+      tx,
+      &(&1.work_id != nil and &1.code_ended_at == nil and ended?(&1, which)),
+      &%{&1 | code_ended_at: now}
+    )
+  end
+
+  defp ended?(d, {:work, id}), do: d.work_id == id
+
+  defp ended?(d, {:system, id, keep}),
+    do: d.system_id == id and (keep == :none or d.area not in keep)
+
+  @impl true
+  def requeue_unlinked(tx, now) do
+    change(
+      tx,
+      &(&1.state == :delivered and &1.work_id != nil and &1.first_delivered_at == nil),
+      &%{
+        &1
+        | state: :waiting,
+          attempts: 0,
+          result: nil,
+          status: nil,
+          finished_at: nil,
+          lease_until: nil,
+          next_attempt_at: now,
+          expires_at: Delivery.expires_at(now)
+      }
+    )
+  end
+
+  @impl true
   def get(reader, id), do: OMap.get(Env.db(reader).external_deliveries, id)
 
   @impl true
@@ -120,7 +166,23 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
   defp put(db, d), do: %{db | external_deliveries: OMap.put(db.external_deliveries, d.id, d)}
 
   @impl true
-  def finish(tx, %Delivery{state: :delivered} = delivery), do: save(tx, delivery)
+  def finish(tx, %Delivery{state: :delivered} = delivery) do
+    Env.update_db(tx, fn db ->
+      case OMap.get(db.external_deliveries, delivery.id) do
+        nil ->
+          db
+
+        found ->
+          put(db, %{
+            delivery
+            | generation: found.generation,
+              first_delivered_at: found.first_delivered_at || delivery.first_delivered_at,
+              code_ended_at: found.code_ended_at,
+              handed_off_at: found.handed_off_at
+          })
+      end
+    end)
+  end
 
   def finish(tx, delivery) do
     Env.update_db(tx, fn db ->

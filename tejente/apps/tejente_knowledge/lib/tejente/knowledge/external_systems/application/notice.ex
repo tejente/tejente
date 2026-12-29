@@ -8,9 +8,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   read by whoever reads its area; a document must never have been shared with certain people. Secrets,
   handoffs and e-mail addresses never go.
   """
-  alias Tejente.Knowledge.Cases.Domain.Case
+  alias Tejente.Knowledge.Cases.Domain.{Case, Flow}
   alias Tejente.Knowledge.Claims.Domain.Claim
-  alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, Endpoint, NoticeBody}
+  alias Tejente.Knowledge.ExternalSystems.Application.PhaseWork
+  alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, Endpoint, NoticeBody, PhaseCode}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
   @version 1
@@ -41,7 +42,54 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   defp body(view, delivery, c) do
     case_works = works(view, c)
     {notes, cut?} = latest_notes(view, case_works)
-    NoticeBody.encode(notice(Map.put(view, :notes, notes), delivery, c, case_works), cut?)
+
+    NoticeBody.encode(
+      notice(Map.put(view, :notes, notes), delivery, c, case_works),
+      cut?,
+      actions(view.d, delivery, c)
+    )
+  end
+
+  # ── the links of a phase (ADR-143) ──────────────────────────────────────────
+
+  # only the notice of a phase, and only while the work is still that system's
+  defp actions(d, delivery, c) do
+    with true <- Delivery.phase?(delivery) and is_nil(delivery.code_ended_at),
+         work = d.work.get(d.scope, delivery.work_id),
+         true <- PhaseWork.held?(delivery, work, c) do
+      %{actions: links(d, delivery, c, work)}
+    else
+      _ -> %{}
+    end
+  end
+
+  defp links(d, delivery, c, work) do
+    version = d.workflows.get_version(d.scope, c.version_id)
+    phase = Flow.find(version.phases, work.phase)
+    base = d.notice_edge.base_url(d.scope)
+    link = &%{method: "PUT", url: base <> "/external/phase/" <> &1}
+    mac = d.phase_signer.mac(PhaseCode.material(d.scope.network_id, delivery))
+
+    answers =
+      case Flow.answers(phase) do
+        [] -> %{}
+        branches -> %{branches: branches}
+      end
+
+    close =
+      if phase.requires_approval, do: %{}, else: %{close: Map.merge(link.("close"), answers)}
+
+    Map.merge(
+      %{
+        work_id: work.id,
+        code: PhaseCode.encode(d.scope.network_id, delivery.id, mac),
+        expires_at: time(PhaseCode.expires_at(delivery, Context.now(d))),
+        approval_required: phase.requires_approval,
+        note: link.("note"),
+        block: link.("block")
+      },
+      close
+    )
   end
 
   # work id => its latest notes, and whether any work has more than a notice carries

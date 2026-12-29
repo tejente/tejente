@@ -3,6 +3,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
   One notice to one system (ADR-142), with the facts of the event and never the case: it is composed when it
   is sent. `id` is the `webhook-id` of every attempt. `number` grows within its case, so a receiver can tell
   an older notice from a newer one.
+
+  The notice of a phase an external system does (ADR-143) also names the `work_id` and `visit` its links are
+  for. Its code is of a `generation`, counts from `first_delivered_at` and may be ended (`code_ended_at`).
   """
 
   defstruct [
@@ -22,6 +25,12 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
     :finished_at,
     :result,
     :status,
+    :work_id,
+    :visit,
+    :first_delivered_at,
+    :code_ended_at,
+    :handed_off_at,
+    generation: 0,
     state: :waiting,
     attempts: 0
   ]
@@ -85,10 +94,15 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
     )
   end
 
-  @doc "The system answered 2xx."
-  @spec delivered(t(), pos_integer(), DateTime.t()) :: t()
-  def delivered(%__MODULE__{} = delivery, status, at),
-    do: finish(delivery, :delivered, :delivered, status, at)
+  @doc "Whether it carries the links of a phase."
+  def phase?(%__MODULE__{work_id: work_id}), do: is_binary(work_id)
+
+  @doc "The system answered 2xx to what was composed at `sent_at`."
+  @spec delivered(t(), pos_integer(), DateTime.t(), DateTime.t() | nil) :: t()
+  def delivered(%__MODULE__{} = delivery, status, at, sent_at \\ nil) do
+    first = delivery.first_delivered_at || sent_at || at
+    finish(%{delivery | first_delivered_at: first}, :delivered, :delivered, status, at)
+  end
 
   @doc "Given up without being sent: `:disabled` or `:area`."
   @spec dropped(t(), :disabled | :area, DateTime.t()) :: t()
@@ -133,7 +147,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
   @spec again(t(), DateTime.t()) :: t()
   def again(%__MODULE__{} = delivery, at),
     do: %{
-      delivery
+      renewed(delivery)
       | state: :waiting,
         attempts: 0,
         result: nil,
@@ -142,6 +156,18 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
         lease_until: nil,
         next_attempt_at: at,
         expires_at: expires_at(at)
+    }
+
+  # a phase asked again gets a new code, which ends the one before (ADR-143)
+  defp renewed(%{work_id: nil} = delivery), do: delivery
+
+  defp renewed(delivery),
+    do: %{
+      delivery
+      | generation: delivery.generation + 1,
+        first_delivered_at: nil,
+        code_ended_at: nil,
+        handed_off_at: nil
     }
 
   @doc "Until when what is queued, or sent again, `at` a time is tried."

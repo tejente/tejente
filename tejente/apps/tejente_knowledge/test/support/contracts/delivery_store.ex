@@ -271,6 +271,70 @@ defmodule Tejente.Knowledge.Test.Contracts.DeliveryStoreContract do
         end
 
         # queues one notice, then another that a failure inside `isolated` takes back
+        test "XP9 keeps the phase of a notice; finish does not undo the end of its code" do
+          a = adapters()
+          dl_system(a, "x1")
+          queue(a, delivery("d1", event_id: "e1"))
+          queue(a, delivery("d2", work_id: "work_1", visit: 1, at: dl_at(1)))
+
+          assert write(a, &a.d.deliveries.attach(&1, "x1", "e1", "work_2", 2))
+          refute write(a, &a.d.deliveries.attach(&1, "x1", "nope", "work_2", 2))
+          assert %{work_id: "work_2", visit: 2, generation: 0} = held(a, "d1")
+
+          claimed = dl_claim(a, 10)
+          write(a, &(:ok = a.d.deliveries.end_codes(&1, {:work, claimed.work_id}, dl_at(11))))
+
+          done = %{claimed | state: :delivered, first_delivered_at: dl_at(12)}
+          write(a, &(:ok = a.d.deliveries.finish(&1, done)))
+          found = held(a, claimed.id)
+          assert seconds(found.first_delivered_at) == 12
+          assert seconds(found.code_ended_at) == 11
+
+          again = %{found | generation: 1, first_delivered_at: nil, code_ended_at: nil}
+          write(a, &(:ok = a.d.deliveries.save(&1, again)))
+
+          assert %{generation: 1, first_delivered_at: nil, code_ended_at: nil} =
+                   held(a, claimed.id)
+        end
+
+        test "XP9 ends the codes of a system, only outside the areas kept" do
+          a = adapters()
+          dl_system(a, "x1")
+          queue(a, delivery("d1", work_id: "work_1", visit: 1))
+          queue(a, delivery("d2", area: "regulations", work_id: "work_2", visit: 1))
+          queue(a, delivery("d3"))
+
+          write(
+            a,
+            &(:ok =
+                a.d.deliveries.end_codes(&1, {:system, "x1", ["regulations"]}, dl_at(5)))
+          )
+
+          assert held(a, "d1").code_ended_at
+          refute held(a, "d2").code_ended_at
+          refute held(a, "d3").code_ended_at
+        end
+
+        test "XP3 queues again the phase notices delivered with no time of first delivery" do
+          a = adapters()
+          dl_system(a, "x1")
+          queue(a, delivery("d1", work_id: "work_1", visit: 1))
+          queue(a, delivery("d2", work_id: "work_2", visit: 1))
+          queue(a, delivery("d3"))
+
+          for {id, first} <- [{"d1", nil}, {"d2", dl_at(1)}, {"d3", nil}] do
+            row = %{held(a, id) | state: :delivered, attempts: 1, first_delivered_at: first}
+            write(a, &(:ok = a.d.deliveries.save(&1, row)))
+          end
+
+          write(a, &(:ok = a.d.deliveries.requeue_unlinked(&1, dl_at(100))))
+
+          assert %{state: :waiting, attempts: 0} = found = held(a, "d1")
+          assert seconds(found.next_attempt_at) == 100
+          assert held(a, "d2").state == :delivered
+          assert held(a, "d3").state == :delivered
+        end
+
         defp dl_half_queued(a, tx) do
           :ok = a.d.deliveries.enqueue(tx, delivery("d1"))
 

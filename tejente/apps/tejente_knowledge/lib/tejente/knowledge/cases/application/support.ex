@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   alias Tejente.Knowledge.Cases.Application.Hanging
   alias Tejente.Knowledge.Cases.Domain.{Case, Flow}
   alias Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, NoticeQueue}
   alias Tejente.Knowledge.Work.Domain.Work
   alias Tejente.Knowledge.Workflows.Application.Support, as: WorkflowSupport
 
@@ -124,15 +124,18 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
     about = %{case: c, work: work}
 
-    Context.emit(
-      ctx,
-      tx,
-      "WorkCreated",
-      "work:#{work.id}",
-      c.area,
-      %{title: work.title, priority: work.priority},
-      about
-    )
+    created =
+      Context.emit(
+        ctx,
+        tx,
+        "WorkCreated",
+        "work:#{work.id}",
+        c.area,
+        %{title: work.title, priority: work.priority},
+        about
+      )
+
+    :ok = NoticeQueue.phase(d, tx, created, c, work)
 
     if assignees != [],
       do:

@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
   Before each one the system and the area of the case are read again, the case is composed as it is then and
   the call is made with no transaction open. What the logger is given is the kind of an error and ids.
   """
-  alias Tejente.Knowledge.ExternalSystems.Application.Notice
+  alias Tejente.Knowledge.ExternalSystems.Application.{Notice, PhaseStart}
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, ExternalSystem, Message}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
@@ -34,6 +34,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
 
     write(d, fn tx ->
       :ok = d.deliveries.expire(tx, now)
+      :ok = d.deliveries.requeue_unlinked(tx, now)
       d.deliveries.purge(tx, DateTime.add(now, -@keep_days, :day))
     end)
 
@@ -126,7 +127,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
 
   defp post(d, delivery, message) do
     case d.webhooks.deliver(d.scope, message) do
-      {:ok, status} when status in 200..299 -> {:delivered, status}
+      {:ok, status} when status in 200..299 -> {:delivered, status, message.at}
       {:ok, status} -> {:fail, :http, status}
       {:error, _reason} -> {:fail, :unreachable, nil}
     end
@@ -145,11 +146,14 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
   end
 
   # {what goes back to wait its turn, the counts}
-  defp settle(d, delivery, {:delivered, status}, sent, result) do
+  defp settle(d, delivery, {:delivered, status, sent_at}, sent, result) do
     now = Context.now(d)
+    # the work of a phase starts with its delivery, under the lock of its area (ADR-143)
+    areas = if Delivery.phase?(delivery), do: [delivery.area], else: []
 
-    write(d, fn tx ->
-      :ok = d.deliveries.finish(tx, Delivery.delivered(delivery, status, now))
+    d.uow.in_areas(d.scope, areas, fn tx ->
+      :ok = d.deliveries.finish(tx, Delivery.delivered(delivery, status, now, sent_at))
+      :ok = PhaseStart.run(d, tx, delivery, now)
       # it answers: what waits for it need not wait longer
       d.deliveries.hurry(tx, delivery.system_id, now)
     end)

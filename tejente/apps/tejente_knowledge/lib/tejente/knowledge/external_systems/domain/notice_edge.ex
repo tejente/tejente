@@ -11,5 +11,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.NoticeEdge do
   @doc "Actor id to the name shown, for who has one."
   @callback names(Scope.t()) :: %{String.t() => String.t()}
 
+  @doc "Where the server answers, without a trailing slash: the links of a phase start here."
+  @callback base_url(Scope.t()) :: String.t()
+
   @callback case_link(Scope.t(), case_id :: String.t()) :: String.t()
 end

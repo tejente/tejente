@@ -131,6 +131,9 @@ defmodule Tejente.Knowledge.Test.NoticeEdge do
   def names(_scope), do: @names
 
   @impl true
+  def base_url(_scope), do: "https://tejente.example.com"
+
+  @impl true
   def case_link(scope, case_id),
     do: "https://tejente.example.com/n/#{scope.network_id}/cases/#{case_id}"
 end

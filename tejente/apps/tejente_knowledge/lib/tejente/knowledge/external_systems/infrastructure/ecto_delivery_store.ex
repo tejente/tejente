@@ -12,7 +12,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
   require Logger
 
   @columns ~w(id system_id case_id area event_id event stream number state attempts result status
-              queued_at expires_at next_attempt_at lease_until tried_at finished_at)a
+              queued_at expires_at next_attempt_at lease_until tried_at finished_at work_id visit generation
+              first_delivered_at code_ended_at handed_off_at)a
   @select Enum.join(@columns, ", ")
 
   # the atoms of the stored names, which the domain holds
@@ -110,8 +111,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
       """
       INSERT INTO knowledge.external_deliveries
         (network_id, id, system_id, case_id, area, event_id, event, stream, number,
-         queued_at, expires_at, next_attempt_at)
-      SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+         queued_at, expires_at, next_attempt_at, work_id, visit)
+      SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
       WHERE EXISTS (SELECT 1 FROM knowledge.external_systems
                     WHERE network_id = $1 AND id = $3 AND NOT disabled
                       AND confirmed_sealed IS NOT NULL)
@@ -129,8 +130,59 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
         delivery.number,
         delivery.queued_at,
         delivery.expires_at,
-        delivery.next_attempt_at
+        delivery.next_attempt_at,
+        delivery.work_id,
+        delivery.visit
       ]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def attach(tx, system_id, event_id, work_id, visit) do
+    Sql.rows(
+      """
+      UPDATE knowledge.external_deliveries SET work_id = $4, visit = $5
+      WHERE network_id = $1 AND system_id = $2 AND event_id = $3
+      RETURNING id
+      """,
+      [Sql.network(tx), system_id, event_id, work_id, visit]
+    ) != []
+  end
+
+  @impl true
+  def end_codes(tx, {:work, work_id}, now) do
+    Sql.run(
+      "UPDATE knowledge.external_deliveries SET code_ended_at = $3 " <>
+        "WHERE network_id = $1 AND work_id = $2 AND code_ended_at IS NULL",
+      [Sql.network(tx), work_id, now]
+    )
+
+    :ok
+  end
+
+  def end_codes(tx, {:system, system_id, keep_areas}, now) do
+    Sql.run(
+      "UPDATE knowledge.external_deliveries SET code_ended_at = $3 " <>
+        "WHERE network_id = $1 AND system_id = $2 AND work_id IS NOT NULL AND code_ended_at IS NULL " <>
+        "AND area <> ALL($4::text[])",
+      [Sql.network(tx), system_id, now, if(keep_areas == :none, do: [], else: keep_areas)]
+    )
+
+    :ok
+  end
+
+  @impl true
+  def requeue_unlinked(tx, now) do
+    Sql.run(
+      """
+      UPDATE knowledge.external_deliveries
+      SET state = 'waiting', attempts = 0, result = NULL, status = NULL, finished_at = NULL,
+        lease_until = NULL, next_attempt_at = $2, expires_at = $3
+      WHERE network_id = $1 AND state = 'delivered' AND work_id IS NOT NULL AND first_delivered_at IS NULL
+      """,
+      [Sql.network(tx), now, Delivery.expires_at(now)]
     )
 
     :ok
@@ -185,7 +237,17 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
   end
 
   @impl true
-  def finish(tx, %Delivery{state: :delivered} = delivery), do: save(tx, delivery)
+  # the end of a code and the telling of the owner are written by others meanwhile: not from here
+  def finish(tx, %Delivery{state: :delivered} = delivery) do
+    Sql.run(
+      "UPDATE knowledge.external_deliveries " <>
+        "SET #{@set}, first_delivered_at = COALESCE(first_delivered_at, $12) " <>
+        "WHERE network_id = $1 AND id = $2",
+      values(tx, delivery) ++ [delivery.first_delivered_at]
+    )
+
+    :ok
+  end
 
   def finish(tx, %Delivery{} = delivery) do
     Sql.run(
@@ -200,8 +262,15 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
   @impl true
   def save(tx, %Delivery{} = delivery) do
     Sql.run(
-      "UPDATE knowledge.external_deliveries SET #{@set} WHERE network_id = $1 AND id = $2",
-      values(tx, delivery)
+      "UPDATE knowledge.external_deliveries SET #{@set}, generation = $12, first_delivered_at = $13, " <>
+        "code_ended_at = $14, handed_off_at = $15 WHERE network_id = $1 AND id = $2",
+      values(tx, delivery) ++
+        [
+          delivery.generation,
+          delivery.first_delivered_at,
+          delivery.code_ended_at,
+          delivery.handed_off_at
+        ]
     )
 
     :ok
@@ -319,7 +388,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
     struct!(Delivery, %{
       fields
       | state: known(@states, fields.state),
-        result: fields.result && known(Delivery.results(), fields.result)
+        result: fields.result && known(Delivery.results(), fields.result),
+        generation: fields.generation || 0
     })
   end
 

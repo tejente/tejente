@@ -13,6 +13,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application do
       Tejente.Knowledge.ExternalSystems.Domain,
       Tejente.Knowledge.Cases.Domain,
       Tejente.Knowledge.Claims.Domain,
+      Tejente.Knowledge.Work.Domain,
+      Tejente.Knowledge.Work.Application,
       Logger
     ],
     exports: :all

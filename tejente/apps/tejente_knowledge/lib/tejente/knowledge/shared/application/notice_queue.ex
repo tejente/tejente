@@ -13,6 +13,43 @@ defmodule Tejente.Knowledge.Shared.Application.NoticeQueue do
   alias Tejente.Knowledge.Shared.Domain.Tx
   alias Tejente.Knowledge.Work.Domain.Work
 
+  @doc """
+  The notice of a phase an external system does, whatever `notifies` says (ADR-143), in the transaction of
+  the event and failing with it. The one `notifies` queued for this same event, if any, is the one that
+  carries the links: the system gets the phase once. Any code of an earlier notice of the work ends.
+  """
+  @spec phase(Deps.t(), Tx.t(), map(), map(), Work.t()) :: :ok
+  def phase(%Deps{} = d, tx, event, c, %Work{system: system} = work) when is_binary(system) do
+    :ok = d.deliveries.end_codes(tx, {:work, work.id}, event.at)
+
+    if not d.deliveries.attach(tx, system, event.id, work.id, work.visit) do
+      d.deliveries.enqueue(
+        tx,
+        Delivery.new(%{
+          id: d.ids.next(d.scope, "msg"),
+          system_id: system,
+          case_id: c.id,
+          area: c.area,
+          event_id: event.id,
+          event: phase_event(event.type),
+          stream: event.stream,
+          number: d.deliveries.next_number(tx, c.id),
+          work_id: work.id,
+          visit: work.visit,
+          at: event.at
+        })
+      )
+    end
+
+    :ok
+  end
+
+  def phase(_d, _tx, _event, _case, _work), do: :ok
+
+  # a case that changed version handed its work to the system: that work is assigned to it
+  defp phase_event("WorkCreated"), do: "work.created"
+  defp phase_event("CaseUpgraded"), do: "work.assigned"
+
   @spec enqueue(Deps.t(), Tx.t(), map(), map()) :: :ok
   def enqueue(%Deps{} = d, tx, event, about) do
     with %{phases?: true} = spec <- Events.by_type(event.type),

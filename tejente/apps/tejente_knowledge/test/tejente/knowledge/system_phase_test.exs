@@ -148,7 +148,9 @@ defmodule Tejente.Knowledge.SystemPhaseTest do
     end
 
     defp at_build(w, second) do
-      workflow = delivery!(w, %{phases: phases() |> List.update_at(1, &%{&1 | responsible: second})})
+      workflow =
+        delivery!(w, %{phases: phases() |> List.update_at(1, &%{&1 | responsible: second})})
+
       started = start!(w)
       {workflow, started, to_system!(w, started)}
     end

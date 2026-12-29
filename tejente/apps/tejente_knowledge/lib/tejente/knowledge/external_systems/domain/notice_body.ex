@@ -31,25 +31,29 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.NoticeBody do
 
   @doc """
   The bytes of the notice: `notice` has atom keys and `case` with `history`, `phases` and `works`. `cut?`
-  says that something was already left out when it was composed.
+  says that something was already left out when it was composed. `whole` is added as it is: the links of a
+  phase and their code, which nobody wrote and nothing may cut.
   """
-  @spec encode(map(), boolean()) :: binary()
-  def encode(notice, cut? \\ false) do
+  @spec encode(map(), boolean(), map()) :: binary()
+  def encode(notice, cut? \\ false, whole \\ %{}) do
     notice = clean(notice)
-    fit(notice, JSON.encode!(Map.put(notice, :truncated, cut?)), @cuts)
+    fit(notice, whole, encoded(notice, whole, cut?), @cuts)
   end
+
+  defp encoded(notice, whole, cut?),
+    do: notice |> Map.merge(whole) |> Map.put(:truncated, cut?) |> JSON.encode!()
 
   defp clean(%{} = map), do: Map.new(map, fn {k, v} -> {k, clean(v)} end)
   defp clean(list) when is_list(list), do: Enum.map(list, &clean/1)
   defp clean(text) when is_binary(text), do: Addresses.remove(text)
   defp clean(other), do: other
 
-  defp fit(_notice, body, _cuts) when byte_size(body) <= @max_bytes, do: body
-  defp fit(_notice, body, []), do: body
+  defp fit(_notice, _whole, body, _cuts) when byte_size(body) <= @max_bytes, do: body
+  defp fit(_notice, _whole, body, []), do: body
 
-  defp fit(notice, _body, [cut | cuts]) do
+  defp fit(notice, whole, _body, [cut | cuts]) do
     notice = cut(notice, cut)
-    fit(notice, JSON.encode!(Map.put(notice, :truncated, true)), cuts)
+    fit(notice, whole, encoded(notice, whole, true), cuts)
   end
 
   defp cut(notice, {:history, keep}),

@@ -41,6 +41,34 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore do
   """
   @callback enqueue(Tx.t(), Delivery.t()) :: :ok
 
+  @doc """
+  Makes the notice already queued for that system and event carry the links of a work; false when there is
+  none (ADR-143).
+  """
+  @callback attach(
+              Tx.t(),
+              system_id :: String.t(),
+              event_id :: String.t(),
+              work_id :: String.t(),
+              visit :: pos_integer()
+            ) :: boolean()
+
+  @doc """
+  Ends the codes of the phase notices of a work, or of a system; with a list of areas, only those of a case of
+  no one of them.
+  """
+  @callback end_codes(
+              Tx.t(),
+              {:work, String.t()} | {:system, String.t(), [String.t()] | :none},
+              now :: DateTime.t()
+            ) :: :ok
+
+  @doc """
+  Queues again, as from `now`, the phase notices marked delivered with no time of first delivery: a release
+  that does not know the links sent them without (ADR-143).
+  """
+  @callback requeue_unlinked(Tx.t(), now :: DateTime.t()) :: :ok
+
   @doc "The notice of that id, locked for writing when `reader` is a transaction; else nil."
   @callback get(Tx.reader(), id :: String.t()) :: Delivery.t() | nil
 

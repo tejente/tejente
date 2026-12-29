@@ -64,8 +64,12 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Change do
   # to the sender.
   defp drop_narrowed(d, tx, %{confirmed: %{url: url, areas: areas}} = system) when url != nil do
     case areas do
-      :all -> :ok
-      areas -> d.deliveries.drop_waiting(tx, system.id, areas, :area, Context.now(d))
+      :all ->
+        :ok
+
+      areas ->
+        :ok = d.deliveries.end_codes(tx, {:system, system.id, areas}, Context.now(d))
+        d.deliveries.drop_waiting(tx, system.id, areas, :area, Context.now(d))
     end
   end
 

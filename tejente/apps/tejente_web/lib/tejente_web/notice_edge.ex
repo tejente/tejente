@@ -23,6 +23,9 @@ defmodule TejenteWeb.NoticeEdge do
   def names(%Scope{network_id: id}), do: Directory.names(Actor.system(), id)
 
   @impl true
+  def base_url(_scope), do: SignedLinks.base()
+
+  @impl true
   def case_link(%Scope{network_id: id}, case_id),
     do: SignedLinks.base() <> "/n/#{id}/cases/#{case_id}"
 end

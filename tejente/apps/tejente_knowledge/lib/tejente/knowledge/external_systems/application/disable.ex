@@ -24,6 +24,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Disable do
     :ok = d.external_systems.retire_pins(tx, system.id, Context.now(d))
     # XN10: what waited is not sent, also when it is enabled again before the sender runs
     :ok = d.deliveries.drop_waiting(tx, system.id, :none, :disabled, Context.now(d))
+    # ADR-143: the links it got end with it, also if it is enabled again
+    :ok = d.deliveries.end_codes(tx, {:system, system.id, :none}, Context.now(d))
     :ok = Support.log(d, tx, disabled, :disabled, admin.actor_id)
     %{system: ExternalSystem.redact(disabled)}
   end

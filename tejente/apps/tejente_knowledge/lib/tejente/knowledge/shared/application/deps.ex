@@ -169,6 +169,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :external_systems,
     :deliveries,
     :notice_edge,
+    :phase_signer,
     :webhooks,
     :administrators,
     :network_status,
