@@ -1,5 +1,5 @@
 defmodule Tejente.Knowledge.PendingWorkReadsTest do
-  # PF5: the works the handoffs are about are read at once, and the count reads nothing they are about.
+  # PF5: the works the handoffs are about are read at once, and the count is of what `pending` tells.
   use ExUnit.Case, async: true
 
   import Tejente.Knowledge.Test.Contracts.Helpers,
@@ -7,15 +7,12 @@ defmodule Tejente.Knowledge.PendingWorkReadsTest do
 
   import Tejente.Knowledge.Test.Fixture, except: [claim: 2]
 
-  alias Tejente.Knowledge.Handoffs.Application.{Inbox, PendingHandoffs}
-  alias Tejente.Knowledge.Pending.Application.{Pending, Query, Sources}
+  alias Tejente.Knowledge.Handoffs.Application.Inbox
+  alias Tejente.Knowledge.Pending.Application.{Pending, PendingHandoffs, Query, Sources}
   alias Tejente.Knowledge.Pending.Application.Sources.Handoff
   alias Tejente.Knowledge.Shared.Application.Context
   alias Tejente.Knowledge.Test.CountingWorkStore
   alias Tejente.Knowledge.Work.Domain.Work
-
-  defmodule NoAnchors do
-  end
 
   @opts %{key: "claude", key_id: "k-other"}
   @all Enum.map(Sources.all(), & &1.permission())
@@ -235,23 +232,35 @@ defmodule Tejente.Knowledge.PendingWorkReadsTest do
              {"handoff_projects", true}
            ]
 
-    assert {:ok, %{pending: 9}} = PendingHandoffs.run(w.d, "ana", %{}, @opts)
+    assert {:ok, %{pending: 6}} = PendingHandoffs.run(w.d, "ana", %{}, @opts)
   end
 
-  test "PF5 HO8 the count of what waits reads nothing the handoffs are about" do
+  test "HO8 the count is of the handoffs pending tells of, as an item or inside another one" do
     w = every_anchor()
+    opts = Map.put(@opts, :permissions, @all)
+    {:ok, %{groups: groups}} = Pending.run(w.d, "ana", %{limit: 100}, opts)
+    own = for %{type: :handoff, items: items} <- groups, %{id: id} <- items, do: id
 
-    blind = %{
-      w.d
-      | areas: NoAnchors,
-        claims: NoAnchors,
-        documents: NoAnchors,
-        gaps: NoAnchors,
-        work: NoAnchors,
-        skills: NoAnchors,
-        access_requests: NoAnchors
-    }
+    covered =
+      for source <- Sources.all(),
+          item <- source.items(w.d, query(w, "ana"), :all),
+          {:handoff, id} <- item.covers,
+          do: id
 
-    assert {:ok, %{pending: 9}} = PendingHandoffs.run(blind, "ana", %{}, @opts)
+    told = Enum.uniq(own ++ covered)
+    assert length(told) == 6
+    assert {:ok, %{pending: 6}} = PendingHandoffs.run(w.d, "ana", %{}, @opts)
+  end
+
+  test "PF5 HO8 the count reads the works once, with 2 handoffs as with 20" do
+    for n <- [2, 20] do
+      w = world(n)
+
+      {{:ok, %{pending: pending}}, count} =
+        reads(fn -> PendingHandoffs.run(w.d, "ana", %{}, @opts) end)
+
+      assert pending == div(n, 2)
+      assert count == 1
+    end
   end
 end

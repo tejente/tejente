@@ -4,7 +4,8 @@ defmodule Tejente.Knowledge.HandoffPagesTest do
 
   import Tejente.Knowledge.Test.Fixture
 
-  alias Tejente.Knowledge.Handoffs.Application.{Inbox, PendingHandoffs, Reply, Send}
+  alias Tejente.Knowledge.Handoffs.Application.{Inbox, Reply, Send}
+  alias Tejente.Knowledge.Pending.Application.PendingHandoffs
   alias Tejente.Knowledge.Test.InMemory.Clock
 
   @muse %{key: "muse", key_id: "k-muse"}

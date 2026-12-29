@@ -8,8 +8,8 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
   `next_cursor` is there while there is more. The cursor holds the sort key of the last handoff shown, so
   one that gets a message between two pages moves to the top and is not repeated further down.
 
-  Only the handoffs shown are presented: their anchors are read, the works at once (PF5). `count/3` answers
-  how many wait for the key and reads no anchor.
+  Only the handoffs shown are presented: their anchors are read, the works at once (PF5). How many
+  wait for the key is `Pending.Application.PendingHandoffs`.
   """
   alias Tejente.Knowledge.Handoffs.Application.Support
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
@@ -22,15 +22,6 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}),
     do: Context.run(fn -> inbox(d, actor_id, cmd, opts) end)
-
-  @doc "HO8: how many handoffs wait for this key, `{:ok, %{total}}`. `opts` as in `run/4`."
-  @spec count(Deps.t(), String.t(), map()) :: {:ok, map()} | {:error, DomainError.t()}
-  def count(%Deps{} = d, actor_id, opts \\ %{}) do
-    Context.run(fn ->
-      actor = Context.resolve!(d, actor_id)
-      %{total: length(matching(d, actor, %{pending_only: true}, opts))}
-    end)
-  end
 
   defp inbox(d, actor_id, cmd, opts) do
     actor = Context.resolve!(d, actor_id)

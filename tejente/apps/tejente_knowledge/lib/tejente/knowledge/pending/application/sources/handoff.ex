@@ -1,6 +1,6 @@
 defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   @moduledoc """
-  The handoffs that wait for this key (HO4, as `inbox` and `whoami` count them): those received and the
+  The handoffs that wait for this key (HO4; `whoami` counts these, HO8): those received and the
   replies to those sent, not acknowledged. One whose anchor the actor does not see is not here. A handoff
   near its end stays one item, with its date. The handoff of an assignment is not here for a key that cannot
   take the work (WK21).
