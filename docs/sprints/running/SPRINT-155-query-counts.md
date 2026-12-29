@@ -1,8 +1,8 @@
 ---
 id: SPRINT-155
-title: "Count the queries of each operation"
+title: Count the queries of each operation
 slug: query-counts
-status: queue
+status: running
 priority: 50
 created_at: 2026-12-29
 depends_on: []
@@ -103,3 +103,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T16:53:25+01:00
+- Branch: perf/sql-reads
