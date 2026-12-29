@@ -4942,7 +4942,16 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   undone archive would come back without its dispute. Refusing to archive a claim in dispute: the owner loses the
   quickest way to stop using it. A field in the dispute or in the event: it would not tell anything the order of
   the events does not.
-- **Consequences:** Nothing stored changes: disputes already stuck are closed by deciding them. A dependent that
-  was itself merged away while the dispute was open keeps, archived, the cause it had: it hangs from nothing and
-  never comes back. When an entity deletion has emptied the resolution (EN21), it no longer stops the undo. An
-  earlier release, during a rolling deploy, still allows the undo of an archive confirmed this way.
+- **Consequences:** Nothing stored changes: disputes already stuck are closed by deciding them. `undo` reads only
+  the streams of the claim's closed disputes, after its other checks, so an expired window answers
+  `undo_expired` also for a confirmed archive. An archived claim that was disputed returns with what the record of
+  that dispute says it was before, so an expired one comes back expired (DE21). The history page tells whether a
+  dismissed claim stood from the order of its own events.
+- **Limits:**
+  - A dependent merged away while the dispute was open keeps the cause on its archived record: it never comes back.
+  - A dispute upheld about a merged claim does not touch the survivor.
+  - When the disputed claim is archived by upholding, the effects do not name what is freed only of the other side's cause.
+  - A survivor deleted with an entity leaves the dispute unclosable: deleted claims are out of scope.
+  - When an entity deletion emptied the resolution (EN21), it no longer stops the undo.
+  - The resolution is looked for from the date of the archive: clocks of two nodes that differ can hide it.
+  - An earlier release, during a rolling deploy, still allows the undo of a confirmed archive.
