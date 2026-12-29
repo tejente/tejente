@@ -1,8 +1,8 @@
 ---
 id: SPRINT-150
-title: "An external system does a phase and answers by link"
+title: An external system does a phase and answers by link
 slug: external-system-does-a-phase
-status: queue
+status: running
 priority: 36
 created_at: 2026-12-28
 depends_on: [SPRINT-138, SPRINT-149]
@@ -127,3 +127,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T13:02:41+01:00
+- Branch: feat/external-systems
