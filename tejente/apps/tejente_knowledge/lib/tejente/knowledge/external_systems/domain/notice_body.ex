@@ -6,6 +6,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.NoticeBody do
   """
 
   @max_bytes 1_000_000
+  @removed "[e-mail removed]"
 
   # applied one after another until the notice fits
   @cuts [
@@ -27,22 +28,56 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.NoticeBody do
     {:lists, 0}
   ]
 
-  @address ~r/[\p{L}\p{M}\p{N}._%+'\-]+@[\p{L}\p{M}\p{N}\-]+(?:\.[\p{L}\p{M}\p{N}\-]+)+/u
+  # An address is what stands before an at sign, the at sign and a domain. The at sign may be written
+  # encoded (also more than once), as an entity or as its wide forms. Every repetition is possessive and a
+  # match starts only where a local part may start, so the time grows with the length of the text.
+  @at "(?:@|＠|﹫|%(?:25)*+(?:40|EF%(?:25)*+(?:BC%(?:25)*+A0|B9%(?:25)*+AB))" <>
+        "|&#0*+(?:64|65312|65131);|&#x0*+(?:40|FF20|FE6B);|&commat;|\\\\u0040)"
+  # what cannot be part of a local part; `%`, `&` and `\\` may, when they do not begin an at sign
+  @apart "\\s\\x00-\\x1f<>()\\[\\]:;,\"\u3001\u3002\uff0c\uff1a\uff1b\uff08\uff09\u201c\u201d\u00ab\u00bb\u300c\u300d\u3010\u3011\u300a\u300b"
+  @local "(?:(?<![^#{@apart}@＠﹫])(?:[^#{@apart}@＠﹫%&\\\\]++|(?!#{@at})[%&\\\\])++" <>
+           "|\"(?:[^\"\\\\\\r\\n]|\\\\.){0,256}+\")"
+  @dot "(?:\\.|\uff0e|\u3002|\uff61|%(?:25)*+2E)"
+  @label "[\\p{L}\\p{M}\\p{N}_\\-]++"
+  # every at sign that follows is taken in the same match, so `a@b@acme.com` cannot keep a part
+  @address @local <>
+             "(?:" <>
+             @at <> "(?:\\[[^\\]\\s]{1,100}+\\]|#{@label}(?:#{@dot}#{@label})*+))++"
 
   @doc "The bytes of the notice: `notice` has atom keys and `case` with `history`, `phases` and `works`."
   @spec encode(map()) :: binary()
   def encode(notice) do
-    notice = clean(notice)
+    how = Enum.map([@address, @at, @dot], &Regex.compile!(&1, "iu"))
+    notice = clean(notice, how)
     fit(notice, JSON.encode!(Map.put(notice, :truncated, false)), @cuts)
   end
 
-  defp clean(%{} = map), do: Map.new(map, fn {k, v} -> {k, clean(v)} end)
-  defp clean(list) when is_list(list), do: Enum.map(list, &clean/1)
+  defp clean(%{} = map, how), do: Map.new(map, fn {k, v} -> {k, clean(v, how)} end)
+  defp clean(list, how) when is_list(list), do: Enum.map(list, &clean(&1, how))
 
-  defp clean(text) when is_binary(text),
-    do: Regex.replace(@address, text, "[e-mail removed]")
+  defp clean(text, [address, at, dot]) when is_binary(text),
+    do: Regex.replace(address, text, &without(&1, at, dot))
 
-  defp clean(other), do: other
+  defp clean(other, _how), do: other
+
+  # removed when what follows any of its at signs is a domain literal, a domain with a top level name, an IP
+  # or `localhost`; `react@18.2.0` and a name of one word such as `pkg@latest` stay
+  defp without(found, at, dot) do
+    [_local | domains] = Regex.split(at, found)
+
+    if Enum.any?(domains, &address_domain?(&1, dot)), do: @removed, else: found
+  end
+
+  defp address_domain?("[" <> _, _dot), do: true
+
+  defp address_domain?(domain, dot) do
+    case Regex.split(dot, domain) do
+      [name] -> String.downcase(name) == "localhost"
+      labels -> String.match?(List.last(labels), ~r/^\p{L}/u) or ip?(labels)
+    end
+  end
+
+  defp ip?(labels), do: length(labels) == 4 and Enum.all?(labels, &String.match?(&1, ~r/^\d+$/))
 
   defp fit(_notice, body, _cuts) when byte_size(body) <= @max_bytes, do: body
   defp fit(_notice, body, []), do: body
