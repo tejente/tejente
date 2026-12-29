@@ -85,7 +85,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
 
     for id <- ids,
         work = whole[id],
-        work && work.area in areas and (is_nil(states) or work.state in states),
+        (work && work.area in areas) and (is_nil(states) or work.state in states),
         matches?(work, filters),
         do: work
   end

@@ -234,7 +234,8 @@ defmodule Tejente.Knowledge.Pointers.Domain.Pointer do
 
   @doc "When the freshness of the pointer is counted from: the last verification, or else its approval."
   @spec fresh_since(t()) :: DateTime.t()
-  def fresh_since(%{last_verified_at: _} = p), do: p.last_verified_at || p.decided_at || p.created_at
+  def fresh_since(%{last_verified_at: _} = p),
+    do: p.last_verified_at || p.decided_at || p.created_at
 
   @doc """
   Someone checked that the pointer resolves (PT29): it is `ok` from now, not broken any more, and whatever was

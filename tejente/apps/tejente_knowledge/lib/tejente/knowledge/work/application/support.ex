@@ -273,6 +273,7 @@ defmodule Tejente.Knowledge.Work.Application.Support do
   """
   def view(%Deps{} = d, actor, %Work{} = work, opts \\ []) do
     named = opts[:named]
+
     base = %{
       id: work.id,
       area: work.area,

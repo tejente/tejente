@@ -68,7 +68,7 @@ defmodule Tejente.Knowledge.Pointers.Application.Search do
 
     for id <- ids,
         pointer = whole[id],
-        pointer && pointer.area in areas and (is_nil(state) or pointer.state == state),
+        (pointer && pointer.area in areas) and (is_nil(state) or pointer.state == state),
         wanted?.(pointer),
         do: pointer
   end

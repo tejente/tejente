@@ -56,7 +56,7 @@ defmodule Tejente.Knowledge.Cases.Application.Search do
 
     for id <- ids,
         c = whole[id],
-        c && c.area in areas and (is_nil(states) or c.state in states),
+        (c && c.area in areas) and (is_nil(states) or c.state in states),
         wanted?.(c),
         do: c
   end

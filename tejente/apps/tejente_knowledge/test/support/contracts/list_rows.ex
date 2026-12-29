@@ -1,61 +1,23 @@
 defmodule Tejente.Knowledge.Test.Contracts.ListRowsContract do
   @moduledoc false
 
-  defmacro __using__(_opts) do
+  defmacro __using__(_opts), do: [documents_and_works(), cases_pointers_and_counts()]
+
+  defp documents_and_works do
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.Helpers
 
-      alias Tejente.Knowledge.Cases.Domain.{Case, CaseRow}
       alias Tejente.Knowledge.Documents.Domain.DocumentRow
-      alias Tejente.Knowledge.Pointers.Domain.{Pointer, PointerRow}
       alias Tejente.Knowledge.Shared.Domain.NotLoaded
       alias Tejente.Knowledge.Work.Domain.WorkRow
 
-      describe "rows of the other lists" do
+      describe "rows of documents and works" do
         defp row_version(n, fields \\ %{}),
           do:
             Map.merge(
               %{number: n, sha256: "s#{n}", name: "a.pdf", by: "marta", key: "web", at: day(n)},
               fields
             )
-
-        defp row_case(id, fields \\ []) do
-          struct!(
-            Case,
-            Keyword.merge(
-              [
-                id: id,
-                area: "regulations",
-                workflow_id: "workflow_1",
-                version_id: "version_1",
-                version: 1,
-                name: "Case Ñ " <> id,
-                author: "marta",
-                created_at: day(1),
-                updated_at: day(1)
-              ],
-              fields
-            )
-          )
-        end
-
-        defp row_pointer(id, fields \\ []) do
-          struct!(
-            Pointer,
-            Keyword.merge(
-              [
-                id: id,
-                area: "regulations",
-                name: "Año " <> id,
-                description: "Where",
-                destination: "entity_1",
-                proposer: "marta",
-                created_at: day(1)
-              ],
-              fields
-            )
-          )
-        end
 
         defp by_id(rows), do: Enum.sort_by(rows, & &1.id)
 
@@ -125,6 +87,53 @@ defmodule Tejente.Knowledge.Test.Contracts.ListRowsContract do
           assert rows.(%{areas: []}) == []
           assert rows.(%{ids: []}) == []
           assert a.d.work.list_rows(other_scope(a), %{}) == []
+        end
+      end
+    end
+  end
+
+  defp cases_pointers_and_counts do
+    quote location: :keep do
+      alias Tejente.Knowledge.Cases.Domain.{Case, CaseRow}
+      alias Tejente.Knowledge.Pointers.Domain.{Pointer, PointerRow}
+
+      describe "rows of cases and pointers" do
+        defp row_case(id, fields \\ []) do
+          struct!(
+            Case,
+            Keyword.merge(
+              [
+                id: id,
+                area: "regulations",
+                workflow_id: "workflow_1",
+                version_id: "version_1",
+                version: 1,
+                name: "Case Ñ " <> id,
+                author: "marta",
+                created_at: day(1),
+                updated_at: day(1)
+              ],
+              fields
+            )
+          )
+        end
+
+        defp row_pointer(id, fields \\ []) do
+          struct!(
+            Pointer,
+            Keyword.merge(
+              [
+                id: id,
+                area: "regulations",
+                name: "Año " <> id,
+                description: "Where",
+                destination: "entity_1",
+                proposer: "marta",
+                created_at: day(1)
+              ],
+              fields
+            )
+          )
         end
 
         test "PF34 rows of cases by area and state, and the cases of a page by id" do

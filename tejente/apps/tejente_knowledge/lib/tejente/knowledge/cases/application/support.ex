@@ -208,8 +208,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     %{
       works: works,
       versions: Map.new(versions, &{&1, d.workflows.get_version(d.scope, &1)}),
-      systems:
-        if(system?, do: Map.new(d.external_systems.list(d.scope), &{&1.id, &1}), else: %{})
+      systems: if(system?, do: Map.new(d.external_systems.list(d.scope), &{&1.id, &1}), else: %{})
     }
   end
 
@@ -257,7 +256,8 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   defp holders_of(_d, %{assignees: [], system: id}, named) when is_binary(id),
     do: %{system: system_named(id, named.systems[id])}
 
-  defp holders_of(_d, %{assignees: assignees}, _named), do: %{people: Enum.map(assignees, & &1.id)}
+  defp holders_of(_d, %{assignees: assignees}, _named),
+    do: %{people: Enum.map(assignees, & &1.id)}
 
   # XP2: an external system is named to whoever sees the workflow, as in its `notifies`
   defp system_ref(_d, nil), do: nil
