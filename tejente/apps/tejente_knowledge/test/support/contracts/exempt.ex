@@ -23,11 +23,6 @@ defmodule Tejente.Knowledge.Test.Contracts.Exempt do
         :destinations,
         ~w(areas purge)a,
         "destination purging is domain logic shared by both adapter sets, not a data store (the same module in both)"
-      ),
-      entry(
-        :phase_signer,
-        ~w(mac)a,
-        "signing the code of a phase holds no data: one module in both adapter sets (PhaseSigner)"
       )
     ]
   end

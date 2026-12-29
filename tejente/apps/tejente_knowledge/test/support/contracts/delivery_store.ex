@@ -352,6 +352,15 @@ defmodule Tejente.Knowledge.Test.Contracts.DeliveryStoreContract do
           assert a.d.deliveries.unanswered(a.d.scope, dl_at(3 + week)) == []
         end
 
+        test "XP9 the code of a phase is signed the same way for the same material only" do
+          a = adapters()
+          mac = a.d.phase_signer.mac("acme\0extsys_1")
+
+          assert mac == a.d.phase_signer.mac("acme\0extsys_1")
+          assert mac != a.d.phase_signer.mac("acme\0extsys_2")
+          assert byte_size(mac) == 32
+        end
+
         test "XP3 queues again the phase notices delivered with no time of first delivery" do
           a = adapters()
           dl_system(a, "x1")
