@@ -10,7 +10,7 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
 
   alias Tejente.Knowledge.Handoffs.Application.{Send, Support}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
-  alias Tejente.Knowledge.Work.Application.{Declare, Waiting}
+  alias Tejente.Knowledge.Work.Application.{Declare, SystemStart, Waiting}
   alias Tejente.Knowledge.Work.Domain.{Dependencies, Work}
 
   # of the works a closing frees, how many are told at once: the periodic process does the rest
@@ -71,8 +71,26 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   defp closed?(%Work{} = work), do: not Work.open?(work)
   defp closed?(nil), do: false
 
+  # a work of an external system is nobody's to tell: it goes on (XP4)
+  defp release(d, %Work{state: :open, system: system, assignees: []} = work, owing)
+       when is_binary(system),
+       do: go_on(d, work, owing)
+
   defp release(d, %Work{state: :open} = work, owing), do: free(d, work, owing)
   defp release(d, work, owing), do: clear(d, work, owing)
+
+  defp go_on(d, work, owing) do
+    d.uow.in_area(d.scope, work.area, fn tx ->
+      with {current, due} <- free_under(d, tx, work.id, owing) do
+        forget(d, tx, due)
+        ctx = Context.new(d, Support.system_actor())
+        Context.emit(ctx, tx, "WorkUnblocked", "work:#{current.id}", current.area, %{})
+        SystemStart.start_delivered(d, tx, current)
+      end
+
+      false
+    end)
+  end
 
   # ── free ────────────────────────────────────────────────────────────────────
 

@@ -13,9 +13,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Answer do
   `:close` or a `:block` that was done answers the same and does nothing; on a work somebody else ended, or no
   longer the system's, it is `work_ended`.
   """
-  alias Tejente.Knowledge.ExternalSystems.Application.{PhaseActor, PhaseWork}
+  alias Tejente.Knowledge.ExternalSystems.Application.PhaseWork
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, ExternalSystem, PhaseCode}
-  alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Shared.Application.{Context, Deps, PhaseActor}
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Work.Application.{Notify, Unblock, Waiting}
   alias Tejente.Knowledge.Work.Application.Support, as: WorkSupport
@@ -34,13 +34,27 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Answer do
     Context.run(fn -> answer(d, action, code, cmd) end)
   end
 
+  @doc """
+  The notice and generation a code is of, when it is worth: what requests are counted by, however they write
+  it. It reads and changes nothing.
+  """
+  @spec identify(Deps.t(), term()) ::
+          {:ok, {String.t(), non_neg_integer()}} | {:error, DomainError.t()}
+  def identify(%Deps{} = d, code) do
+    Context.run(fn ->
+      delivery = authenticate!(d, d.scope, code, Context.now(d))
+      {delivery.id, delivery.generation}
+    end)
+  end
+
   defp answer(d, action, code, cmd) do
     now = Context.now(d)
     seen = authenticate!(d, d.scope, code, now)
     :ok = Context.writable!(d)
     area = Context.must_area(d, seen.area)
     :ok = Context.writable_area!(d, area)
-    input = input!(d, area, action, cmd)
+    # cleaned once, before any check: what is looked at is what is kept
+    input = input!(d, area, action, Map.new(cmd, fn {field, value} -> {field, clean(value)} end))
 
     done =
       d.uow.in_area(d.scope, area.id, fn tx ->
@@ -114,8 +128,12 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Answer do
   defp reason!(d, area, cmd) do
     reason = WorkSupport.reason!(string!(cmd[:reason], "reason"), true)
     :ok = WorkSupport.forbidden!(d, area, [reason])
-    String.replace(reason, <<0>>, "")
+    reason
   end
+
+  # the NULs, which are not kept
+  defp clean(value) when is_binary(value), do: String.replace(value, <<0>>, "")
+  defp clean(value), do: value
 
   defp optional_note!(_d, _area, note) when note in [nil, ""], do: nil
 
@@ -130,9 +148,13 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Answer do
 
   defp note_id!(nil), do: nil
 
-  defp note_id!(id) when is_binary(id) and byte_size(id) <= @max_note_id and id != "", do: id
+  defp note_id!(id) when is_binary(id) and id != "" do
+    if String.length(id) <= @max_note_id, do: id, else: bad_note_id!()
+  end
 
-  defp note_id!(_id),
+  defp note_id!(_id), do: bad_note_id!()
+
+  defp bad_note_id!,
     do: Context.fail!(:invalid_input, "id is a text of #{@max_note_id} characters at most")
 
   defp branch!(branch) when branch in [nil, "yes", "no"], do: branch

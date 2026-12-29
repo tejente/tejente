@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Resend do
   system and `delivery`. Refused when the system may not be told of the area of the case now, and while the
   delivery is being sent.
   """
-  alias Tejente.Knowledge.ExternalSystems.Application.Support
+  alias Tejente.Knowledge.ExternalSystems.Application.{PhaseWork, Support}
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, ExternalSystem}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
@@ -33,11 +33,20 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Resend do
       do: Context.fail!(:invalid_transition, "That notice is being sent now: try in a minute")
 
     again = Delivery.again(delivery, now)
-    # the new code is the only one of that work (XP12)
-    if Delivery.phase?(delivery),
+
+    # the new code is the only one of that work (XP12); an old notice the case left behind ends nothing
+    if Delivery.phase?(delivery) and still_held?(d, tx, delivery),
       do: :ok = d.deliveries.end_codes(tx, {:work, delivery.work_id}, now)
 
     :ok = d.deliveries.save(tx, again)
     %{delivery: again}
   end
+
+  defp still_held?(d, tx, delivery),
+    do:
+      PhaseWork.held?(
+        delivery,
+        d.work.get(tx, delivery.work_id),
+        d.cases.get(tx, delivery.case_id)
+      )
 end

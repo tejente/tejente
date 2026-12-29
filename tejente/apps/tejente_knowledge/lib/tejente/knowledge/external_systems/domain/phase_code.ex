@@ -28,8 +28,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.PhaseCode do
   @spec parse(term()) :: {:ok, String.t(), String.t(), binary()} | :error
   def parse(code) when is_binary(code) and byte_size(code) <= @max_length do
     with [network, delivery, mac] <- String.split(code, "."),
-         {:ok, network} <- decoded(network),
-         {:ok, mac} <- decoded(mac),
+         {:ok, network} <- canonical(network),
+         {:ok, mac} <- canonical(mac),
          true <- plain?(network) and plain?(delivery) do
       {:ok, network, delivery, mac}
     else
@@ -52,5 +52,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.PhaseCode do
   defp plain?(text), do: text != "" and String.printable?(text)
 
   defp encoded(text), do: Base.url_encode64(text, padding: false)
-  defp decoded(text), do: Base.url_decode64(text, padding: false)
+  # one way of writing each: the bits of the last character that say nothing are zero
+  defp canonical(text) do
+    with {:ok, bytes} <- Base.url_decode64(text, padding: false),
+         true <- encoded(bytes) == text,
+         do: {:ok, bytes}
+  end
 end

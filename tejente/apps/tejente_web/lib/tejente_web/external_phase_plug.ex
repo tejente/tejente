@@ -23,8 +23,9 @@ defmodule TejenteWeb.ExternalPhasePlug do
   @by_code 60
   @wrong_by_ip 20
 
-  # by error of the use case: the status and what is said
-  @said %{
+  # every refusal there is, by the code of the use case: the words are of here, never of the use case
+  @refusals %{
+    invalid_code: {401, "invalid_code", "This code is not valid."},
     work_ended: {409, "ended", "This work has ended: there is nothing left to do on it."},
     approval_required:
       {409, "approval_required",
@@ -38,8 +39,17 @@ defmodule TejenteWeb.ExternalPhasePlug do
     branch_required:
       {422, "branch_required", "This phase asks a question: send branch yes or no."},
     reason_required: {422, "reason_required", "A reason is required."},
-    forbidden_data: {422, "forbidden_data", "The text holds data that is not kept here."}
+    forbidden_data: {422, "forbidden_data", "The text holds data that is not kept here."},
+    invalid_input:
+      {422, "invalid_input",
+       "A field is not valid: text and note take 2000 characters, reason 1000 and id 100; branch is " <>
+         "yes or no, and goes only where the notice says."}
   }
+  @other {409, "refused", "This cannot be done."}
+
+  @doc "What the endpoint says for an error of the use case: status, error and message."
+  @spec refusal(atom()) :: {pos_integer(), String.t(), String.t()}
+  def refusal(code), do: Map.get(@refusals, code, @other)
 
   @impl true
   def init(opts), do: opts
@@ -52,18 +62,19 @@ defmodule TejenteWeb.ExternalPhasePlug do
   def call(conn, _opts), do: conn
 
   defp handle(conn, action) do
-    ip = {:external_wrong, ClientIp.of(conn)}
-    code = code(conn)
+    # the address as a fixed size: a header says whatever a client writes in it
+    address = {:external_wrong, :crypto.hash(:sha256, ClientIp.of(conn))}
 
-    cond do
-      RateWindow.read(ip) >= @wrong_by_ip ->
-        too_many(conn)
+    if RateWindow.read(address) >= @wrong_by_ip do
+      too_many(conn)
+    else
+      {body, conn} = body(conn)
+      code = code(conn)
 
-      code && RateWindow.count({:external_code, :crypto.hash(:sha256, code)}) > @by_code ->
-        too_many(conn)
-
-      true ->
-        answer_to(conn, action, code, ip)
+      case verified(code) do
+        {:ok, deps, key} -> counted(conn, deps, key, action, code, body, address)
+        :error -> wrong(conn, address)
+      end
     end
   end
 
@@ -74,43 +85,45 @@ defmodule TejenteWeb.ExternalPhasePlug do
     end
   end
 
-  defp answer_to(conn, action, code, ip) do
-    {body, conn} = body(conn)
-
-    # a body that cannot be read asks nothing: the code is still checked, so a bad one learns nothing
-
-    cmd =
-      case body do
-        {:ok, sent} -> sent
-        {:error, _} -> %{}
-      end
-
-    case {run(action, code, cmd), body} do
-      {{:error, %{code: :invalid_code}}, _} ->
-        RateWindow.count(ip)
-        refuse(conn, 401, "invalid_code", "This code is not valid.")
-
-      {_, {:error, :too_large}} ->
-        refuse(conn, 413, "too_large", "The body is larger than #{@max_body} bytes.")
-
-      {_, {:error, :invalid_json}} ->
-        refuse(conn, 400, "invalid_json", "The body is a JSON object.")
-
-      {{:ok, result}, _} ->
-        send_json(conn, 200, %{work: result.work, case: result.case})
-
-      {{:error, error}, _} ->
-        refused(conn, error)
+  # the deps of the network the code names, and what its requests are counted by
+  defp verified(code) do
+    with {:ok, network, _delivery, _mac} <- PhaseCode.parse(code),
+         {:ok, config, _status} <- Composition.load_config(network),
+         deps = Composition.deps(network, config, caller: %{actor: "system"}),
+         {:ok, {delivery, generation}} <- Answer.identify(deps, code) do
+      {:ok, deps, {:external_code, network, delivery, generation}}
+    else
+      _ -> :error
     end
   end
 
-  defp run(action, code, cmd) do
-    with {:ok, network, _delivery, _mac} <- PhaseCode.parse(code),
-         {:ok, config, _status} <- Composition.load_config(network) do
-      deps = Composition.deps(network, config, caller: %{actor: "system"})
-      Answer.run(deps, action, code, cmd)
-    else
-      _ -> {:error, %{code: :invalid_code}}
+  # counted and checked in one step, so that those sent at once are counted one by one
+  defp wrong(conn, address) do
+    if RateWindow.count(address) > @wrong_by_ip,
+      do: too_many(conn),
+      else: refuse(conn, :invalid_code)
+  end
+
+  defp counted(conn, deps, key, action, code, body, address) do
+    cond do
+      RateWindow.count(key) > @by_code ->
+        too_many(conn)
+
+      body == {:error, :too_large} ->
+        refuse(conn, 413, "too_large", "The body is larger than #{@max_body} bytes.")
+
+      body == {:error, :invalid_json} ->
+        refuse(conn, 400, "invalid_json", "The body is a JSON object.")
+
+      true ->
+        {:ok, cmd} = body
+
+        case Answer.run(deps, action, code, cmd) do
+          {:ok, result} -> send_json(conn, 200, %{work: result.work, case: result.case})
+          # ended since it was looked at
+          {:error, %{code: :invalid_code}} -> wrong(conn, address)
+          {:error, %{code: error}} -> refuse(conn, error)
+        end
     end
   end
 
@@ -142,22 +155,16 @@ defmodule TejenteWeb.ExternalPhasePlug do
     end
   end
 
-  defp refused(conn, %{code: :invalid_input, message: message}),
-    # its messages are about what was sent: a field and its limit
-    do: refuse(conn, 422, "invalid_input", message)
-
-  defp refused(conn, %{code: code}) do
-    {status, error, message} =
-      Map.get(@said, code, {409, "conflict", "The work is not in a state that allows this."})
-
-    refuse(conn, status, error, message)
-  end
-
   defp too_many(conn),
     do:
       conn
       |> put_resp_header("retry-after", "60")
       |> refuse(429, "too_many_requests", "Try again in a minute.")
+
+  defp refuse(conn, code) do
+    {status, error, message} = refusal(code)
+    refuse(conn, status, error, message)
+  end
 
   defp refuse(conn, status, error, message),
     do: send_json(conn, status, %{error: error, message: message})

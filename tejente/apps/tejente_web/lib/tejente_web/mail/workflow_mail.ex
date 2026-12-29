@@ -192,6 +192,7 @@ defmodule TejenteWeb.Mail.WorkflowMail do
   defp holders(%{assignees: [_ | _] = ids}, names),
     do: Enum.map_join(ids, ", ", &name(&1, names))
 
+  defp holders(%{system: name}, _names), do: name
   defp holders(%{role: role}, _names), do: role
   defp holders(_item, _names), do: nil
 

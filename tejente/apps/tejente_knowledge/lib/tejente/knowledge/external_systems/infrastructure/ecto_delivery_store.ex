@@ -13,7 +13,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
 
   @columns ~w(id system_id case_id area event_id event stream number state attempts result status
               queued_at expires_at next_attempt_at lease_until tried_at finished_at work_id visit generation
-              first_delivered_at code_ended_at handed_off_at)a
+              first_delivered_at code_ended_at handed_off_at tell_after)a
   @select Enum.join(@columns, ", ")
 
   # the atoms of the stored names, which the domain holds
@@ -209,9 +209,21 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
       "SELECT #{@select} FROM knowledge.external_deliveries " <>
         "WHERE network_id = $1 AND work_id IS NOT NULL AND handed_off_at IS NULL " <>
         "AND (state = 'dropped' OR code_ended_at IS NOT NULL OR first_delivered_at <= $2) " <>
-        "ORDER BY queued_at, id LIMIT 100",
-      [Sql.network(reader), PhaseCode.delivered_before(now)]
+        "AND (tell_after IS NULL OR tell_after <= $3) " <>
+        "ORDER BY tell_after NULLS FIRST, queued_at, id LIMIT 100",
+      [Sql.network(reader), PhaseCode.delivered_before(now), now]
     )
+  end
+
+  @impl true
+  def postpone(tx, delivery, until) do
+    Sql.run(
+      "UPDATE knowledge.external_deliveries SET tell_after = $3 " <>
+        "WHERE network_id = $1 AND id = $2",
+      [Sql.network(tx), delivery.id, until]
+    )
+
+    :ok
   end
 
   @impl true
@@ -299,13 +311,15 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
   def save(tx, %Delivery{} = delivery) do
     Sql.run(
       "UPDATE knowledge.external_deliveries SET #{@set}, generation = $12, first_delivered_at = $13, " <>
-        "code_ended_at = $14, handed_off_at = $15 WHERE network_id = $1 AND id = $2",
+        "code_ended_at = $14, handed_off_at = $15, tell_after = $16 " <>
+        "WHERE network_id = $1 AND id = $2",
       values(tx, delivery) ++
         [
           delivery.generation,
           delivery.first_delivered_at,
           delivery.code_ended_at,
-          delivery.handed_off_at
+          delivery.handed_off_at,
+          delivery.tell_after
         ]
     )
 
@@ -379,8 +393,11 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
   @impl true
   def purge(tx, before) do
     Sql.run(
+      # a phase notice goes by what asking again renews, and never before its owner was told or it was
+      # found to need nothing, which is after its code ended
       "DELETE FROM knowledge.external_deliveries " <>
-        "WHERE network_id = $1 AND state <> 'waiting' AND queued_at < $2",
+        "WHERE network_id = $1 AND state <> 'waiting' AND CASE WHEN work_id IS NULL " <>
+        "THEN queued_at < $2 ELSE handed_off_at IS NOT NULL AND expires_at < $2 END",
       [Sql.network(tx), before]
     )
 

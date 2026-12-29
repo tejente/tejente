@@ -163,6 +163,94 @@ defmodule TejenteWeb.ExternalPhaseTest do
              put(ctx, "note", code, %{text: String.duplicate("a", 2001)})
   end
 
+  test "XP16 a refusal names nothing of the case, whatever the use case said", ctx do
+    %{code: code} = at_system!(ctx.network)
+
+    assert {422, %{"error" => "invalid_input", "message" => message}, _} =
+             put(ctx, "close", code, %{reason: "r", branch: "yes"})
+
+    refute message =~ "build"
+  end
+
+  test "XP16 has its own words for every refusal, and one for anything else" do
+    said =
+      for code <- ~w(invalid_code work_ended note_id_used invalid_input forbidden_data notes_limit
+                     reason_required branch_required approval_required work_waiting
+                     invalid_transition network_suspended area_retiring)a,
+          into: %{},
+          do: {code, TejenteWeb.ExternalPhasePlug.refusal(code)}
+
+    generic = TejenteWeb.ExternalPhasePlug.refusal(:something_new)
+    assert {409, "refused", "This cannot be done."} = generic
+    refute generic in Map.values(said)
+
+    for code <- [:not_found, :area_not_found, :conflict, :unknown_recipient],
+        do: assert(TejenteWeb.ExternalPhasePlug.refusal(code) == generic)
+
+    for {_, {status, error, message}} <- said do
+      assert status in [401, 409, 422]
+      assert error =~ ~r/^[a-z_]+$/
+      refute message =~ "#{"#"}{"
+    end
+  end
+
+  test "XP9 a code written another way is not the code", ctx do
+    %{code: code} = at_system!(ctx.network)
+    {head, last} = String.split_at(code, -1)
+    alphabet = ~c"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+    [_, _, mac] = String.split(code, ".")
+
+    # the last character of 32 bytes in base64 has two bits that say nothing
+    twin =
+      Enum.find_value(alphabet, fn c ->
+        other = binary_part(mac, 0, byte_size(mac) - 1) <> <<c>>
+
+        if <<c>> != last and
+             Base.url_decode64(other, padding: false) == Base.url_decode64(mac, padding: false),
+           do: head <> <<c>>
+      end)
+
+    assert twin
+    assert {401, _, _} = put(ctx, "note", twin, %{text: "t"})
+  end
+
+  test "XP16 counts a code by its delivery, and keeps no address as it came", ctx do
+    %{code: code, actions: actions} = at_system!(ctx.network)
+    [_, delivery, _] = String.split(code, ".")
+    address = "203.0.113.7-" <> String.duplicate("x", 500)
+
+    {200, _, _} = put(ctx, "note", code, %{text: "t"})
+    {401, _, _} = put(ctx, "note", "bad", %{}, ip: address)
+
+    kept = :sys.get_state(TejenteWeb.RateWindow)
+    assert Map.has_key?(kept, {:external_code, ctx.network, delivery, 0})
+    assert actions["work_id"]
+    refute inspect(Map.keys(kept), limit: :infinity, printable_limit: :infinity) =~ "203.0.113.7"
+  end
+
+  test "XP16 wrong codes sent at once are counted one by one", ctx do
+    # well formed and of this network: each is checked against what is stored, so they overlap
+    encode = &Base.url_encode64(&1, padding: false)
+    bad = "#{encode.(ctx.network)}.msg_none.#{encode.(:binary.copy("a", 32))}"
+
+    answers =
+      1..60
+      |> Task.async_stream(
+        fn _ ->
+          Plug.Test.conn(:put, "/external/phase/note", "{}")
+          |> Plug.Conn.put_req_header("authorization", "Bearer " <> bad)
+          |> Plug.Conn.put_req_header("x-forwarded-for", ctx.ip)
+          |> TejenteWeb.ExternalPhasePlug.call([])
+          |> Map.fetch!(:status)
+        end,
+        max_concurrency: 60
+      )
+      |> Enum.map(fn {:ok, status} -> status end)
+
+    assert Enum.count(answers, &(&1 == 401)) == 20
+    assert Enum.count(answers, &(&1 == 429)) == 40
+  end
+
   test "XP16 takes 60 requests of a code in a minute", ctx do
     %{code: code} = at_system!(ctx.network)
 

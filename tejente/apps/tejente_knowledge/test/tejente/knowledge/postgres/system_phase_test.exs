@@ -136,6 +136,64 @@ defmodule Tejente.Knowledge.Postgres.SystemPhaseTest do
     end
   end
 
+  describe "asked again late" do
+    alias Tejente.Knowledge.ExternalSystems.Application.Reissue
+
+    defp at(w, day),
+      do: Clock.set(w.env, DateTime.add(~U[2026-12-10 10:00:00.000Z], day, :day))
+
+    defp run!(w), do: {:ok, _} = Deliver.run(w.d)
+
+    defp handoffs do
+      [[n]] = Repo.query!("SELECT count(*) FROM knowledge.handoffs").rows
+      n
+    end
+
+    defp late(w) do
+      at(w, 0)
+      delivery!(w)
+      Sender.answer(w.env, {:ok, 204})
+      started = start!(w)
+      to_system!(w, started)
+      run!(w)
+      started.case_id
+    end
+
+    defp resend!(w, case_id) do
+      {:ok, _} = Reissue.run(w.d, "marta", %{request_id: "again", id: case_id})
+    end
+
+    test "XP12 a code asked again on day 27 lasts its 7 days", %{w: w} do
+      case_id = late(w)
+      at(w, 27)
+      run!(w)
+      resend!(w, case_id)
+      code = code!(w)
+
+      at(w, 31)
+      run!(w)
+      assert {:ok, _} = Answer.run(w.d, :note, code, %{text: "a"})
+      before = handoffs()
+
+      at(w, 35)
+      run!(w)
+      assert handoffs() == before + 1
+    end
+
+    test "XP12 asked again on day 29 with the system down, the owner is told", %{w: w} do
+      case_id = late(w)
+      at(w, 29)
+      run!(w)
+      before = handoffs()
+      Sender.answer(w.env, {:ok, 500})
+      resend!(w, case_id)
+
+      at(w, 32)
+      run!(w)
+      assert handoffs() == before + 1
+    end
+  end
+
   describe "two servers" do
     test "XP11 tell the owner once", %{w: w} do
       Clock.set(w.env, ~U[2026-12-10 10:00:00.000Z])

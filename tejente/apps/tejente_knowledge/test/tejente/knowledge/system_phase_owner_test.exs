@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.SystemPhaseOwnerTest do
   }
 
   alias Tejente.Knowledge.Test.Fixture
-  alias Tejente.Knowledge.Test.InMemory.{Administrators, Clock, Env, OMap, Sender}
+  alias Tejente.Knowledge.Test.InMemory.{Administrators, Clock, Env, NetworkStatus, OMap, Sender}
   alias Tejente.Shared.Actor
 
   @at ~U[2026-12-10 10:00:00.000Z]
@@ -104,6 +104,22 @@ defmodule Tejente.Knowledge.SystemPhaseOwnerTest do
     end
   end
 
+  describe "a handoff that cannot be sent" do
+    test "XP11 waits its turn again, and is sent later", %{w: w, id: id} do
+      run(w)
+      later(w, 8 * @day)
+      NetworkStatus.record(w.d.scope, :suspended)
+      run(w)
+      assert told(w, id) == []
+      assert w.d.deliveries.unanswered(w.d.scope, w.d.clock.now(w.d.scope)) == []
+
+      NetworkStatus.record(w.d.scope, :active)
+      later(w, @hour)
+      run(w)
+      assert [_] = told(w, id)
+    end
+  end
+
   describe "asking the system again (case-resend)" do
     test "XP12 sends a new code and ends the one before", %{w: w, id: id, case_id: case_id} do
       old = code!(w)
@@ -133,12 +149,48 @@ defmodule Tejente.Knowledge.SystemPhaseOwnerTest do
     } do
       run(w)
       later(w, 40 * @day)
+      # one run tells the owner, the next forgets the notice
+      run(w)
       run(w)
       assert w.d.deliveries.recent(w.d.scope, "extsys_a", 10) == []
 
       assert {:ok, _} = resend_case(w, "marta", case_id)
       code = code!(w)
       assert {:ok, %{work: :in_progress}} = Answer.run(w.d, :note, code, %{text: "a"})
+    end
+
+    test "XP12 a code asked again on day 27 lasts its 7 days", %{w: w, id: id, case_id: case_id} do
+      run(w)
+      later(w, 27 * @day)
+      run(w)
+      {:ok, _} = resend_case(w, "marta", case_id)
+      code = code!(w)
+
+      later(w, 4 * @day)
+      run(w)
+      assert {:ok, _} = Answer.run(w.d, :note, code, %{text: "a"})
+      before = length(told(w, id))
+
+      later(w, 4 * @day)
+      run(w)
+      assert length(told(w, id)) == before + 1
+    end
+
+    test "XP12 asked again on day 29 with the system down, the owner is told", %{
+      w: w,
+      id: id,
+      case_id: case_id
+    } do
+      run(w)
+      later(w, 29 * @day)
+      run(w)
+      before = length(told(w, id))
+      Sender.answer(w.env, {:ok, 500})
+      {:ok, _} = resend_case(w, "marta", case_id)
+
+      later(w, 2 * @day + @hour)
+      run(w)
+      assert length(told(w, id)) == before + 1
     end
 
     test "XP12 is only of who decides in the area, and of a case its system holds", %{

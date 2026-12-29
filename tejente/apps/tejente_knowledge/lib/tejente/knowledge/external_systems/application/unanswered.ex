@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Unanswered do
   without the area) while the work is still that system's and it did not say it is blocked.
 
   Run by the sender of notices. The notice is marked in the transaction of the handoff, so it is sent once by
-  notice however many servers run; one that cannot be sent now is tried in the next run.
+  notice however many servers run; one that cannot be sent is tried again an hour later.
   """
   alias Tejente.Knowledge.ExternalSystems.Application.PhaseWork
   alias Tejente.Knowledge.Handoffs.Application.Send
@@ -13,6 +13,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Unanswered do
   alias Tejente.Knowledge.Work.Application.Notify
 
   require Logger
+
+  @retry_seconds 3600
 
   @spec run(Deps.t()) :: :ok
   def run(%Deps{} = d) do
@@ -59,6 +61,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Unanswered do
 
       {:error, %{code: code}} ->
         Logger.warning("external phase handoff not sent: #{code} #{delivery.id}")
+        # it waits its turn again, so the ones behind it are told meanwhile
+        later = DateTime.add(now, @retry_seconds, :second)
+        d.uow.in_areas(d.scope, [], &d.deliveries.postpone(&1, delivery, later))
     end
   end
 end

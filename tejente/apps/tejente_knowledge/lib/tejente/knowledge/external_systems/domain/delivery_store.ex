@@ -74,9 +74,13 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore do
 
   @doc """
   The phase notices that will bring no answer and were not told yet (XP11): dropped, with the code ended, or
-  delivered 7 days ago or more. Oldest first, at most 100.
+  delivered 7 days ago or more. The ones never tried first, then the oldest, at most 100; not those postponed
+  to after `now`.
   """
   @callback unanswered(Tx.reader(), now :: DateTime.t()) :: [Delivery.t()]
+
+  @doc "What could not be told now is not listed again before `until`."
+  @callback postpone(Tx.t(), Delivery.t(), until :: DateTime.t()) :: :ok
 
   @doc "Marks a notice of that generation as told. False when it was already, or is of another generation."
   @callback handed_off(Tx.t(), Delivery.t(), now :: DateTime.t()) :: boolean()

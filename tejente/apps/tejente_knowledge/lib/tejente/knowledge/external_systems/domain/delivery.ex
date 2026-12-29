@@ -30,6 +30,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
     :first_delivered_at,
     :code_ended_at,
     :handed_off_at,
+    :tell_after,
     generation: 0,
     state: :waiting,
     attempts: 0
@@ -167,7 +168,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
       | generation: delivery.generation + 1,
         first_delivered_at: nil,
         code_ended_at: nil,
-        handed_off_at: nil
+        handed_off_at: nil,
+        tell_after: nil
     }
 
   @doc "Until when what is queued, or sent again, `at` a time is tried."

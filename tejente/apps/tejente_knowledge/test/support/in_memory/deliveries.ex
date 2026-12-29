@@ -137,13 +137,20 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
 
     OMap.values(Env.db(reader).external_deliveries)
     |> Enum.filter(fn d ->
-      d.work_id != nil and d.handed_off_at == nil and
+      d.work_id != nil and d.handed_off_at == nil and listed?(d, now) and
         (d.state == :dropped or d.code_ended_at != nil or
            (d.first_delivered_at != nil and not DateTime.after?(d.first_delivered_at, ended)))
     end)
-    |> Enum.sort_by(&{DateTime.to_unix(&1.queued_at, :microsecond), &1.id})
+    |> Enum.sort_by(&{turn(&1), DateTime.to_unix(&1.queued_at, :microsecond), &1.id})
     |> Enum.take(100)
   end
+
+  defp listed?(%{tell_after: nil}, _now), do: true
+  defp listed?(%{tell_after: at}, now), do: not DateTime.after?(at, now)
+
+  # never tried first
+  defp turn(%{tell_after: nil}), do: 0
+  defp turn(%{tell_after: at}), do: DateTime.to_unix(at, :microsecond)
 
   @impl true
   def handed_off(tx, delivery, now) do
@@ -290,11 +297,21 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
       kept =
         db.external_deliveries
         |> OMap.values()
-        |> Enum.filter(&(&1.state != :waiting and DateTime.compare(&1.queued_at, before) == :lt))
+        |> Enum.filter(&(&1.state != :waiting and purgeable?(&1, before)))
         |> Enum.reduce(db.external_deliveries, &OMap.delete(&2, &1.id))
 
       %{db | external_deliveries: kept}
     end)
+  end
+
+  defp purgeable?(%{work_id: nil, queued_at: at}, before), do: DateTime.compare(at, before) == :lt
+
+  defp purgeable?(%{handed_off_at: nil}, _before), do: false
+  defp purgeable?(%{expires_at: at}, before), do: DateTime.compare(at, before) == :lt
+
+  @impl true
+  def postpone(tx, delivery, until) do
+    change(tx, &(&1.id == delivery.id), &%{&1 | tell_after: until})
   end
 
   @impl true

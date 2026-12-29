@@ -88,7 +88,7 @@ defmodule Tejente.Knowledge.Shared.Application.FollowQueue do
   defp source(_d, _tx, _event, _about), do: nil
 
   defp case_facts(d, tx, c, e) do
-    Map.merge(holders(current_work(d, tx, c, e.type)), %{
+    Map.merge(holders(d, tx, current_work(d, tx, c, e.type)), %{
       workflow: version_name(d, tx, c),
       case_id: c.id,
       case: c.name,
@@ -100,7 +100,7 @@ defmodule Tejente.Knowledge.Shared.Application.FollowQueue do
   end
 
   defp work_facts(d, tx, c, work, e) do
-    Map.merge(holders(work), %{
+    Map.merge(holders(d, tx, work), %{
       workflow: version_name(d, tx, c),
       case_id: c.id,
       case: c.name,
@@ -128,8 +128,16 @@ defmodule Tejente.Knowledge.Shared.Application.FollowQueue do
 
   defp current_work(_d, _tx, _c, _type), do: nil
 
-  defp holders(nil), do: %{assignees: []}
-  defp holders(work), do: %{assignees: Enum.map(work.assignees, & &1.id), role: work.role}
+  defp holders(_d, _tx, nil), do: %{assignees: []}
+
+  # the external system that has it, by name, as the pages of the work say (XP2)
+  defp holders(d, tx, %{system: id, assignees: []}) when is_binary(id) do
+    system = d.external_systems.get(tx, id)
+    %{assignees: [], system: (system && system.name) || id}
+  end
+
+  defp holders(_d, _tx, work),
+    do: %{assignees: Enum.map(work.assignees, & &1.id), role: work.role}
 
   # the phase it comes from: the one before the step just opened, or the one that could not go on
   defp previous(c, "CaseAdvanced") do

@@ -361,6 +361,52 @@ defmodule Tejente.Knowledge.Test.Contracts.DeliveryStoreContract do
           assert byte_size(mac) == 32
         end
 
+        test "XP13 XN13 keeps a phase notice while its code may live or its owner was not told" do
+          a = adapters()
+          dl_system(a, "x1")
+          queue(a, delivery("d1", work_id: "work_1", visit: 1))
+          queue(a, delivery("d2", work_id: "work_2", visit: 1))
+
+          day = 86_400
+          later = dl_at(31 * day)
+          delivered = %{held(a, "d1") | state: :delivered, first_delivered_at: dl_at(1)}
+          write(a, &(:ok = a.d.deliveries.save(&1, delivered)))
+
+          write(a, &(:ok = a.d.deliveries.purge(&1, later)))
+          assert held(a, "d1"), "nobody was told of it yet"
+
+          assert write(a, &a.d.deliveries.handed_off(&1, held(a, "d1"), dl_at(8 * day)))
+
+          # asked again on day 29: what the resend renews counts, not when it was first queued
+          again = Delivery.again(held(a, "d1"), dl_at(29 * day))
+          dropped = %{again | state: :dropped, result: :expired}
+          write(a, &(:ok = a.d.deliveries.save(&1, dropped)))
+          write(a, &(:ok = a.d.deliveries.purge(&1, dl_at(1 * day))))
+          assert held(a, "d1"), "the resend has not been told of"
+
+          assert write(a, &a.d.deliveries.handed_off(&1, held(a, "d1"), dl_at(31 * day)))
+          write(a, &(:ok = a.d.deliveries.purge(&1, dl_at(1 * day))))
+          assert held(a, "d1"), "its new 48 hours are not 30 days old"
+
+          write(a, &(:ok = a.d.deliveries.purge(&1, dl_at(32 * day))))
+          assert held(a, "d1") == nil
+          assert held(a, "d2"), "it still waits"
+        end
+
+        test "XP11 what could not be told waits and lets the others pass" do
+          a = adapters()
+          dl_system(a, "x1")
+          queue(a, delivery("d1", work_id: "work_1", visit: 1))
+          queue(a, delivery("d2", work_id: "work_2", visit: 1, at: dl_at(1)))
+          write(a, &(:ok = a.d.deliveries.drop_waiting(&1, "x1", :none, :disabled, dl_at(2))))
+
+          write(a, &(:ok = a.d.deliveries.postpone(&1, held(a, "d1"), dl_at(100))))
+          assert [%{id: "d2"}] = a.d.deliveries.unanswered(a.d.scope, dl_at(10))
+
+          # the ones never tried go first, and it comes back
+          assert [%{id: "d2"}, %{id: "d1"}] = a.d.deliveries.unanswered(a.d.scope, dl_at(100))
+        end
+
         test "XP3 queues again the phase notices delivered with no time of first delivery" do
           a = adapters()
           dl_system(a, "x1")
