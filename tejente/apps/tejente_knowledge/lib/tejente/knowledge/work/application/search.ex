@@ -96,7 +96,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   defp only_waiting(works, _d, nil), do: works
 
   defp only_waiting(works, d, wanted) do
-    waiting = Waiting.waiting_ids(d, works)
+    waiting = Waiting.waiting_ids(d, works, &Waiting.load_states/2)
     Enum.filter(works, &(MapSet.member?(waiting, &1.id) == wanted))
   end
 
