@@ -4935,6 +4935,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - Upholding against a claim already archived or merged archives nothing and gives no cause.
   - What depends on a merged claim hangs from its survivor, so the causes are also cleared walking from
     `merged_into`, merge after merge, under the locks of those areas, and from the survivor itself.
+  - A survivor deleted with an entity (EN22) takes its links with it, so no walk reaches what hung from it. Only
+    then the claims that keep a cause of the dispute are looked for among all those of the network.
   - An archive confirmed by an upheld dispute is not undone (DE27). No `ClaimArchived` says it, and the dispute
     keeps no outcome: `undo` looks for a `DisputeResolved` with `upheld`, of a dispute about that claim, written
     after its last archive. No new field and no new payload.
@@ -4951,7 +4953,7 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - A dependent merged away while the dispute was open keeps the cause on its archived record: it never comes back.
   - A dispute upheld about a merged claim does not touch the survivor.
   - When the disputed claim is archived by upholding, the effects do not name what is freed only of the other side's cause.
-  - A survivor deleted with an entity leaves the dispute unclosable: deleted claims are out of scope.
+  - With a deleted survivor, closing reads every claim of the network, without locking them.
   - When an entity deletion emptied the resolution (EN21), it no longer stops the undo.
   - The resolution is looked for from the date of the archive: clocks of two nodes that differ can hide it.
   - An earlier release, during a rolling deploy, still allows the undo of a confirmed archive.
