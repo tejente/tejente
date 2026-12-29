@@ -177,16 +177,14 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler.Round do
 
   # Kept only for a round under way, and only what may still be shared.
   defp finish(state, network, load, deps) do
-    cond do
-      load.forgotten? or old?(state, load.asked) ->
-        hand_over(state, network, load.waiting)
+    if load.forgotten? or old?(state, load.asked) do
+      hand_over(state, network, load.waiting)
+    else
+      Enum.each(load.waiting, &GenServer.reply(&1, {:shared, deps}))
 
-      true ->
-        Enum.each(load.waiting, &GenServer.reply(&1, {:shared, deps}))
-
-        if MapSet.size(state.members) == 0,
-          do: state,
-          else: schedule(put_in(state.kept[network], {load.asked, deps}))
+      if MapSet.size(state.members) == 0,
+        do: state,
+        else: schedule(put_in(state.kept[network], {load.asked, deps}))
     end
   end
 
