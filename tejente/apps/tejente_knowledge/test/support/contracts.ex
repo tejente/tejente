@@ -32,6 +32,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.TrayStoreContract
       use Tejente.Knowledge.Test.Contracts.ClaimExpiryContract
       use Tejente.Knowledge.Test.Contracts.ClaimRowsContract
+      use Tejente.Knowledge.Test.Contracts.ListRowsContract
       use Tejente.Knowledge.Test.Contracts.WorkStoreContract
       use Tejente.Knowledge.Test.Contracts.WorkNoteStoreContract
       use Tejente.Knowledge.Test.Contracts.DependencyStoreContract
