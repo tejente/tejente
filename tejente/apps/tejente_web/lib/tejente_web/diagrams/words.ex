@@ -10,6 +10,9 @@ defmodule TejenteWeb.Diagrams.Words do
 
   def name(names, id), do: Map.get(names, id, id)
 
+  # an external system, by the name the answer gives it (ADR-143)
+  def who(%{system: %{name: name}}, _names), do: name
+  def who(%{system: id} = system, _names), do: Map.get(system, :name, id)
   def who(%{role: role}, _names), do: Layouts.role_label([role])
   def who(%{agent_of: id}, names), do: gettext("agent of %{name}", name: name(names, id))
   def who(%{person: id}, names), do: name(names, id)

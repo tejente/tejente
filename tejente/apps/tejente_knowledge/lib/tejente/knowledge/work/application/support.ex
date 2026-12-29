@@ -271,9 +271,18 @@ defmodule Tejente.Knowledge.Work.Application.Support do
 
     base =
       Map.merge(base, Context.compact(Map.take(work, Work.detached_fields())))
+      |> named_system(d)
 
     if opts[:history], do: Map.put(base, :history, work.history), else: base
   end
+
+  # XP2: the system that has the work, by its name
+  defp named_system(%{system: id} = view, d) do
+    system = d.external_systems.get(d.scope, id)
+    %{view | system: %{id: id, name: (system && system.name) || id}}
+  end
+
+  defp named_system(view, _d), do: view
 
   defp assignee_agents(work) do
     for %{id: id, agent: agent} <- work.assignees, do: %{assignee: id, agent: agent}

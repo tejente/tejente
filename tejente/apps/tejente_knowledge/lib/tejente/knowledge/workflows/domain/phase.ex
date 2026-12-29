@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Workflows.Domain.Phase do
   @moduledoc """
   One phase of a workflow template (ADR-080). `responsible` is exactly one of `%{person: id}`,
-  `%{agent_of: id}` (an agent of that person) or `%{role: id}`; `closes` what it asks to close;
+  `%{agent_of: id}` (an agent of that person), `%{role: id}` or `%{system: id}` (an external system, ADR-143); `closes` what it asks to close;
   `work_title` and `work_description` the template of the work of the phase; `next` the phase that
   follows, or `branches` a yes/no question (`%{answer: "yes" | "no", to: name}`, without `to` the
   workflow ends there); neither, the workflow ends after it. `expected_time` is an ISO 8601 date
@@ -28,7 +28,8 @@ defmodule Tejente.Knowledge.Workflows.Domain.Phase do
   @type responsible :: %{
           optional(:person) => String.t(),
           optional(:agent_of) => String.t(),
-          optional(:role) => String.t()
+          optional(:role) => String.t(),
+          optional(:system) => String.t()
         }
   @type t :: %__MODULE__{}
 

@@ -312,6 +312,7 @@ defmodule TejenteWeb.CasesLive do
   defp state_label(:gap, :closed), do: pgettext("gap state", "closed")
 
   defp who(%{role: role}, _names), do: Layouts.role_label([role])
+  defp who(%{system: system}, _names), do: system.name
   defp who(%{people: []}, _names), do: gettext("nobody yet")
   defp who(%{people: people}, names), do: Enum.map_join(people, ", ", &name(names, &1))
 
@@ -319,6 +320,7 @@ defmodule TejenteWeb.CasesLive do
     cond do
       step[:assignees] not in [nil, []] -> who(%{people: step.assignees}, names)
       step[:role] -> who(%{role: step.role}, names)
+      step[:system] -> who(%{system: step.system}, names)
       step[:closed_by] -> name(names, step.closed_by)
       true -> "—"
     end

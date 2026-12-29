@@ -176,7 +176,7 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
       "notifies or the whole list of phases), systems (area: the external systems notifies may name) and archive (requestId, id, reason: only the owner of the area). create and update " <>
       "leave a pending version (wfv_ id) that serves nobody until the owner of the area approves it with " <>
       "decide; the approved one rules meanwhile. Each phase: name, responsible (exactly one of person, " <>
-      "agentOf or role), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
+      "agentOf, role or system, an external system of systems), closes, workTitle, and optionally workDescription, next or branches (a yes and a " <>
       "no), expectedTime (P2D, from when the work is taken), onOverdue (notify, or reopen for a role " <>
       "phase), blockedExit (the only way back to an earlier phase) or blockedHandoff (person or role) and " <>
       "requiresApproval. Blocking a phase work with work update takes that route. " <>
@@ -447,7 +447,8 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           "The first phase is where a case starts; every phase is reached from it.",
           "No loops: next and branches only go on. Only a blockedExit may go back to an earlier phase.",
           "A phase has next or branches, not both; neither ends the workflow. branches is one yes and one no.",
-          "responsible is exactly one of person, agentOf (both a person of the network) or role (a role of the network).",
+          "responsible is exactly one of person, agentOf (both a person of the network), role (a role of the network) or system (an external system available in the area, as systems lists them).",
+          "A phase of a system is not assigned to anybody: the system is told when the case reaches it, with temporary links to add a note, close the work or say it is blocked. Its work starts when that notice is delivered. blockedHandoff is never a system.",
           "The owner approves or rejects a version with decide, ids [\"wfv_<id>\"], one by one; reject needs a reason.",
           "Only one version waits at a time.",
           "A workflow of an area you do not see does not exist for you.",
@@ -560,10 +561,12 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
     obj(%{
       name: Map.put(text(100), :description, "Unique in the workflow: others point at it."),
       responsible:
-        obj(%{person: id(), agentOf: id(), role: id()})
+        obj(%{person: id(), agentOf: id(), role: id(), system: id(), name: text(200)})
         |> Map.put(
           :description,
-          "Exactly one: person (actor id), agentOf (an agent of that person) or role (role:<slug>)."
+          "Exactly one: person (actor id), agentOf (an agent of that person), role (role:<slug>) or " <>
+            "system (an id of systems, extsys_…: an external system does the phase). name is what get " <>
+            "answers beside system, and is not read."
         ),
       closes: Map.put(text(2000), :description, "What the phase asks to close."),
       workTitle: Map.put(text(200), :description, "Template of the title of the work."),

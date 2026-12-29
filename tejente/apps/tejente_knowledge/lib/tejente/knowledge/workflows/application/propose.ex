@@ -42,7 +42,7 @@ defmodule Tejente.Knowledge.Workflows.Application.Propose do
         at: at
       })
 
-    phases = Support.phases!(d, cmd[:phases])
+    phases = Support.phases!(d, area.id, cmd[:phases])
 
     version =
       Context.ok!(

@@ -25,7 +25,8 @@ defmodule Tejente.Knowledge.Work.Application.Notify do
 
   @spec run(Deps.t(), String.t(), map(), [String.t()], String.t(), map()) :: [map()]
   def run(%Deps{} = d, actor_id, work, assignees, request_id, opts \\ %{}) do
-    for to <- assignees do
+    # no handoff for who is nobody: the phase of an external system (ADR-143)
+    for to <- assignees, to != nil do
       %{to: to, status: send_one(d, actor_id, work, to, request_id, opts)}
     end
   end

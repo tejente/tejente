@@ -4,8 +4,10 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   # hangs from it and the shape shown.
   alias Tejente.Knowledge.Cases.Application.Hanging
   alias Tejente.Knowledge.Cases.Domain.{Case, Flow}
+  alias Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Work.Domain.Work
+  alias Tejente.Knowledge.Workflows.Application.Support, as: WorkflowSupport
 
   @max_title 200
   @max_description 4000
@@ -44,8 +46,16 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
 
   @doc """
   Who the work of a phase is for, checked now: a template approved long ago may name somebody who left or who
-  does not see the area. `{:ok, {:assignee, id} | {:role, role}}` or `{:error, why}`.
+  does not see the area. `{:ok, {:assignee, id} | {:role, role} | {:system, id}}` or `{:error, why}`.
   """
+  def responsible(%Deps{} = d, area, %{system: id}) do
+    system = d.external_systems.get(d.scope, id)
+
+    if system && ExternalSystem.allows?(system, area),
+      do: {:ok, {:system, id}},
+      else: {:error, "external system #{id} is not available in area #{area}"}
+  end
+
   def responsible(%Deps{} = d, area, %{role: role}) do
     holds? = fn actor -> role in actor.roles and Context.can_see_area?(d, actor, area) end
 
@@ -83,10 +93,12 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
   def open_phase(%Deps{} = d, ctx, tx, %Case{} = c, phase, to, by) do
     now = Context.now(d)
 
-    {assignees, role, notify} =
+    # a system is sent no handoff: it gets the notice of the phase (ADR-143)
+    {assignees, role, system, notify} =
       case to do
-        {:assignee, id} -> {[id], nil, id}
-        {:role, role} -> {[], role, role}
+        {:assignee, id} -> {[id], nil, nil, id}
+        {:role, role} -> {[], role, nil, role}
+        {:system, id} -> {[], nil, id, nil}
       end
 
     work =
@@ -103,6 +115,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
         phase: phase.name,
         visit: Case.next_visit(c, phase.name),
         role: role,
+        system: system,
         expected_time: phase.expected_time,
         at: now
       })
@@ -194,10 +207,22 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     end
   end
 
-  defp waits_for(_d, _c, work), do: holders_of(work)
+  defp waits_for(d, _c, work), do: holders_of(d, work)
 
-  defp holders_of(%{assignees: [], role: role}) when is_binary(role), do: %{role: role}
-  defp holders_of(%{assignees: assignees}), do: %{people: Enum.map(assignees, & &1.id)}
+  defp holders_of(_d, %{assignees: [], role: role}) when is_binary(role), do: %{role: role}
+
+  defp holders_of(d, %{assignees: [], system: id}) when is_binary(id),
+    do: %{system: system_ref(d, id)}
+
+  defp holders_of(_d, %{assignees: assignees}), do: %{people: Enum.map(assignees, & &1.id)}
+
+  # XP2: an external system is named to whoever sees the workflow, as in its `notifies`
+  defp system_ref(_d, nil), do: nil
+
+  defp system_ref(d, id) do
+    system = d.external_systems.get(d.scope, id)
+    %{id: id, name: (system && system.name) || id}
+  end
 
   defp holder("role:" <> _ = role), do: %{role: role}
   defp holder(id), do: %{people: [id]}
@@ -280,7 +305,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
     %{
       name: version.name,
       phases:
-        Enum.map(version.phases, fn phase ->
+        Enum.map(WorkflowSupport.named(d, version.phases), fn phase ->
           phase
           |> Map.take([
             :name,
@@ -319,6 +344,7 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
       state: work.state,
       assignees: Enum.map(work.assignees, & &1.id),
       role: work.role,
+      system: system_ref(d, work.system),
       claim_id: seen_claim(d, actor, work.result, loaded)
     }
 

@@ -99,6 +99,7 @@ defmodule Tejente.Knowledge.Workflows.Application.Revise do
     phases =
       Support.phases!(
         d,
+        workflow.area,
         Map.get(cmd, :phases) || Enum.map(live.phases, &Map.from_struct/1)
       )
 

@@ -238,6 +238,7 @@ defmodule TejenteWeb.Diagrams.CaseSheet do
 
   defp holder(%{assignees: [_ | _] = people}, names), do: Words.who(%{people: people}, names)
   defp holder(%{role: role}, names), do: Words.who(%{role: role}, names)
+  defp holder(%{system: system}, names), do: Words.who(%{system: system}, names)
   defp holder(_step, names), do: Words.who(%{people: []}, names)
 
   defp capitalise(text) do

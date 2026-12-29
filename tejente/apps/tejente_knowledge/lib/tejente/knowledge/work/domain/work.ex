@@ -18,6 +18,9 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   A phase work with an `expected_time` (ISO 8601, ADR-082) is due that long after it is taken (`expected_at`,
   cleared by going back to `open`); `late_at` is the due instant already told, and stays.
 
+  The work of a phase an external system does (ADR-143) names the `system` and nobody else: while it has no
+  assignee the system has it; giving it to somebody takes it from the system for good.
+
   The case and timing fields are kept beside the stored work, not inside it (`detached_fields/0`).
 
   `links` are `%{type, id}` with type `:claim`, `:document`, `:gap` or `:work`. `history` entries are
@@ -47,6 +50,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
     :expected_time,
     :expected_at,
     :late_at,
+    :system,
     lease_minutes: 60,
     priority: :normal,
     state: :open,
@@ -70,7 +74,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   # who sends the notices of the network (SK32)
   @system "system"
 
-  @detached [:case_id, :phase, :visit, :role, :expected_time, :expected_at, :late_at]
+  @detached [:case_id, :phase, :visit, :role, :expected_time, :expected_at, :late_at, :system]
 
   @doc "What a store keeps beside the work, so that a release that does not know it still loads the work."
   def detached_fields, do: @detached
@@ -132,6 +136,7 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
       visit: attrs[:visit],
       role: attrs[:role],
       expected_time: attrs[:expected_time],
+      system: attrs[:system],
       history:
         [entry(now, by, :created, %{priority: attrs[:priority] || :normal}, nil)] ++
           assigned_entry(attrs[:assignees] || [], attrs[:agent], by, now)
@@ -239,7 +244,10 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
   def untouched?(%__MODULE__{}, _responsible), do: false
 
-  defp held_by?(%{role: role, assignees: []}, %{role: role}), do: true
+  defp held_by?(%{role: nil, assignees: [], system: id}, %{system: id}) when is_binary(id),
+    do: true
+
+  defp held_by?(%{role: role, assignees: []}, %{role: role}) when is_binary(role), do: true
 
   defp held_by?(%{role: nil, assignees: [%{id: id} = assignment]}, responsible),
     do:
@@ -269,20 +277,24 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
 
   @doc """
   The work of an open phase goes to another person or role, as the new version of its case names: its texts and
-  times stay. `to` is `{:assignee, id}` or `{:role, role}`.
+  times stay. `to` is `{:assignee, id}`, `{:role, role}` or `{:system, id}`.
   """
-  @spec hand_over(t(), {:assignee | :role, String.t()}, String.t(), DateTime.t()) :: t()
+  @spec hand_over(t(), {:assignee | :role | :system, String.t()}, String.t(), DateTime.t()) :: t()
   def hand_over(%__MODULE__{} = work, to, by, at) do
-    from = if work.assignees == [], do: [work.role], else: Enum.map(work.assignees, & &1.id)
+    from =
+      if work.assignees == [],
+        do: [work.role || work.system],
+        else: Enum.map(work.assignees, & &1.id)
 
-    {assignees, role, named} =
+    {assignees, role, system, named} =
       case to do
-        {:assignee, id} -> {[assignment(id, nil, by, at)], nil, id}
-        {:role, role} -> {[], role, role}
+        {:assignee, id} -> {[assignment(id, nil, by, at)], nil, nil, id}
+        {:role, role} -> {[], role, nil, role}
+        {:system, id} -> {[], nil, id, id}
       end
 
     touch(
-      %{work | assignees: assignees, role: role},
+      %{work | assignees: assignees, role: role, system: system},
       at,
       entry(at, by, :handed_over, %{from: from, to: [named]}, nil)
     )
@@ -360,7 +372,8 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   @spec claim(t(), String.t(), map(), DateTime.t(), [String.t()], boolean()) :: t()
   def claim(%__MODULE__{} = work, actor_id, key, now, available, moved? \\ false) do
     cond do
-      web?(key) ->
+      # a system holds no lease (ADR-143): a key that starts its work takes nothing
+      web?(key) or is_binary(work.system) ->
         work
 
       holds?(work, key, now) ->
@@ -528,7 +541,8 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
       new = Enum.map(added, &assignment(&1, agent, by, at))
 
       {touch(
-         %{work | assignees: work.assignees ++ new},
+         # given by hand it is the system's no more, also if it is left without assignee again
+         %{work | assignees: work.assignees ++ new, system: nil},
          at,
          entry(at, by, :assigned, assigned_detail(added, agent), nil)
        ), added}

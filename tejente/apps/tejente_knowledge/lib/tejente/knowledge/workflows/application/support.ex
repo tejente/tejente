@@ -72,16 +72,28 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
   def visible!(%Deps{} = d, actor, id, reader),
     do: seen(d, actor, id, reader) || Context.fail!(:not_found, "Workflow #{id} not found")
 
-  @doc "WF3: the phases, checked; raises naming the phase at fault."
-  def phases!(%Deps{} = d, raw), do: Context.ok!(Phases.validate(raw, &responsible(d, &1)))
+  @doc "WF3: the phases of a workflow of `area`, checked; raises naming the phase at fault."
+  def phases!(%Deps{} = d, area, raw),
+    do: Context.ok!(Phases.validate(raw, &responsible(d, area, &1)))
 
-  defp responsible(d, %{role: role}) do
+  # XP1: a system is a responsible by the rules it is told by (XN2)
+  defp responsible(d, area, %{system: id}) do
+    available = available_systems(d, area)
+
+    if Enum.any?(available, &(&1.id == id)),
+      do: :ok,
+      else:
+        {:error,
+         "#{id} is not an external system available in area #{area}. Available: #{listed(available)}"}
+  end
+
+  defp responsible(d, _area, %{role: role}) do
     if d.access.role?(d.scope, role),
       do: :ok,
       else: {:error, "#{role} does not exist in this network"}
   end
 
-  defp responsible(d, responsible) do
+  defp responsible(d, _area, responsible) do
     id = responsible[:person] || responsible[:agent_of]
 
     case Context.resolve(d, id) do
@@ -281,7 +293,7 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
       version_id: live.id,
       approved_by: live.decided_by,
       approved_at: live.decided_at,
-      phases: Enum.map(live.phases, &phase/1)
+      phases: phases_view(d, live.phases)
     }
 
   # who approves reads which systems a version tells, by name, and of what (XN3)
@@ -306,10 +318,24 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
         description: v.description,
         author: v.author,
         created_at: v.created_at,
-        phases: Enum.map(v.phases, &phase/1)
+        phases: phases_view(d, v.phases)
       })
 
-  defp phase(phase), do: phase |> Map.from_struct() |> Context.compact()
+  # XP2: a phase of an external system names it
+  defp phases_view(d, phases),
+    do: Enum.map(named(d, phases), &(&1 |> Map.from_struct() |> Context.compact()))
+
+  @doc "The phases with each system that is responsible of one by its name too."
+  def named(%Deps{} = d, phases) do
+    Enum.map(phases, fn
+      %{responsible: %{system: id}} = phase ->
+        system = d.external_systems.get(d.scope, id)
+        %{phase | responsible: %{system: id, name: (system && system.name) || id}}
+
+      phase ->
+        phase
+    end)
+  end
 
   @doc "A workflow in a list: no phases, only how many."
   def summary(%Deps{} = d, actor, %Workflow{} = w, versions) do

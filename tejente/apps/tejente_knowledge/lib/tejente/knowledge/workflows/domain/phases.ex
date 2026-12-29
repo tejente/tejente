@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.Workflows.Domain.Phases do
   @max_closes 2000
   @max_title 200
   @max_description 4000
-  @responsibles [:person, :agent_of, :role]
+  @responsibles [:person, :agent_of, :role, :system]
 
   @typedoc "Says whether a responsible exists, or why not."
   @type check :: (Phase.responsible() -> :ok | {:error, String.t()})
@@ -147,7 +147,7 @@ defmodule Tejente.Knowledge.Workflows.Domain.Phases do
   defp responsible!(name, _other, _check), do: one_responsible!(name)
 
   defp one_responsible!(name),
-    do: refuse!(name, "responsible is exactly one of person, agentOf or role")
+    do: refuse!(name, "responsible is exactly one of person, agentOf, role or system")
 
   defp branches!(_name, nil, _next), do: nil
   defp branches!(_name, [], _next), do: nil

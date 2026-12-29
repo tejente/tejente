@@ -278,6 +278,7 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
   end
 
   defp target(%{role: role}), do: {:role, role}
+  defp target(%{system: id}), do: {:system, id}
   defp target(responsible), do: {:person, responsible[:person] || responsible[:agent_of]}
 
   defp answer(%{already: c}),
@@ -318,6 +319,8 @@ defmodule Tejente.Knowledge.Cases.Application.Upgrade do
 
     case to do
       nil -> answer(change)
+      # a system is sent no handoff
+      {:system, _} -> answer(change)
       {_kind, who} -> Map.put(answer(change), :notify, who)
     end
   end

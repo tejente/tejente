@@ -145,7 +145,7 @@ defmodule Tejente.Knowledge.Work.Application.Search do
   defp people?(work, f) do
     (is_nil(f.assignee) or Work.assignee?(work, f.assignee)) and
       (is_nil(f.author) or work.author == f.author) and
-      (not f.unassigned or work.assignees == [])
+      (not f.unassigned or (work.assignees == [] and is_nil(work.system)))
   end
 
   defp what?(work, f) do

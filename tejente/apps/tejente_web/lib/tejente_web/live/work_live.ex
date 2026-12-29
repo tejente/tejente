@@ -766,7 +766,7 @@ defmodule TejenteWeb.WorkLive do
             <span class="cj-w-id">{WorkView.short_id(w.id)}</span>
             <strong>{w.title}</strong>
             <span class="cj-w-sub">
-              {Enum.join(w.assignees, ", ")}
+              {Enum.join(w.assignees, ", ")}{w[:system] && w.system.name}
               <WorkView.state_mark :if={key == :closed} state={w.state} />
               <WorkView.waiting_mark :if={w.waiting} />
             </span>
@@ -1005,6 +1005,8 @@ defmodule TejenteWeb.WorkLive do
     """
   end
 
+  # the phase an external system does (ADR-143)
+  defp assignees(%{assignees: [], system: system}), do: system.name
   defp assignees(%{assignees: []}), do: "—"
   defp assignees(%{assignees: ids}), do: Enum.join(ids, ", ")
 
@@ -1054,6 +1056,7 @@ defmodule TejenteWeb.WorkLive do
           {cond do
             @work.assignees != [] -> Enum.join(@work.assignees, ", ")
             @work[:role] -> gettext("for %{role}", role: @work.role)
+            @work[:system] -> @work.system.name
             true -> gettext("unassigned")
           end}
         </Cajetin.strip_cell>
@@ -1147,7 +1150,10 @@ defmodule TejenteWeb.WorkLive do
       <div class="cj-w-stack">
         <section class="cj-card" id="work-assignees">
           <h2 class="cj-w-sec">{gettext("Assignees")}</h2>
-          <div :if={@work.assignees == []} class="cj-pad">{gettext("Nobody yet.")}</div>
+          <div :if={@work.assignees == [] and !@work[:system]} class="cj-pad">
+            {gettext("Nobody yet.")}
+          </div>
+          <div :if={@work[:system]} class="cj-pad" data-system>{@work.system.name}</div>
           <div :if={@work.claim} id="work-claim" class="cj-pad">
             {gettext("Held by agent %{agent} (%{name}) until %{until}",
               agent: @work.claim.agent,

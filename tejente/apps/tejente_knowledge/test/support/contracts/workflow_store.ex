@@ -140,6 +140,23 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
             assert a.d.workflows.get_version(s, "v1").notifies == []
           end
 
+          test "XP15 keeps which phases are done by a system, by every read, and saves them again" do
+            a = adapters()
+            s = a.d.scope
+
+            phases = [
+              phase("draft", responsible: %{person: "ana"}),
+              phase("build", responsible: %{system: "extsys_a"})
+            ]
+
+            version = workflow_version("v1", phases: phases)
+            write(a, &(:ok = a.d.workflows.save_version(&1, version)))
+
+            assert a.d.workflows.get_version(s, "v1").phases == phases
+            assert [%{phases: ^phases}] = a.d.workflows.versions(s, "f1")
+            assert [%{phases: ^phases}] = a.d.workflows.list_versions(s, %{})
+          end
+
           test "CT5 gives the versions of a workflow by number and lists them in creation order" do
             a = adapters()
             s = a.d.scope

@@ -11,6 +11,7 @@ defmodule Tejente.Knowledge.Cases.Application do
       Tejente.Knowledge.Shared.Domain,
       Tejente.Knowledge.Shared.Application,
       Tejente.Knowledge.Cases.Domain,
+      Tejente.Knowledge.ExternalSystems.Domain,
       Tejente.Knowledge.Workflows.Domain,
       Tejente.Knowledge.Workflows.Application,
       Tejente.Knowledge.Work.Domain,
