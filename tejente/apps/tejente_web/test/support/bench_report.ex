@@ -468,7 +468,10 @@ defmodule TejenteWeb.Test.BenchReport do
   # whether it can be used at all. The owner's plan is only the contrast. What is made or dropped for it is
   # rolled back.
   defp experiments(repo, network, queries, sizes) do
-    lexical = Enum.find(queries, &String.contains?(&1.sql, "l.tsv @@"))
+    # the search of one question: `search_each` takes a list of them where this one takes a text
+    lexical =
+      Enum.find(queries, &(&1.sql =~ "l.tsv @@" and is_binary(Enum.at(&1.raw_params, 1))))
+
     # the one asked for some claims: with no claims there is no `@>` to see
     works =
       Enum.find(queries, fn q ->
