@@ -71,14 +71,21 @@ defmodule Tejente.Knowledge.Test.QueryCount do
   @spec numbers([statement()]) :: {non_neg_integer(), non_neg_integer()}
   def numbers(statements), do: {length(reads(statements)), length(statements)}
 
-  @doc "`[{sql, times in small, times in large}]` of the queries sent more often in `large`, most first."
+  @doc "`[{sql, times in small, times in large}]` of the queries sent more often in `large`, the telling ones first."
   @spec grown([statement()], [statement()]) :: [{String.t(), non_neg_integer(), pos_integer()}]
   def grown(small, large) do
     before = frequencies(small)
 
-    for({sql, n} <- frequencies(large), n > Map.get(before, sql, 0), do: {sql, before[sql] || 0, n})
-    |> Enum.sort_by(fn {sql, a, b} -> {a - b, sql} end)
+    for(
+      {sql, n} <- frequencies(large),
+      n > Map.get(before, sql, 0),
+      do: {sql, before[sql] || 0, n}
+    )
+    |> Enum.sort_by(fn {sql, a, b} -> {around?(sql), a - b, sql} end)
   end
+
+  # what every read of its own sends around its query: named last
+  defp around?(sql), do: sql in ["begin", "commit"] or sql =~ "set_config"
 
   defp frequencies(statements),
     do: Enum.frequencies_by(statements, &(&1.sql |> String.split() |> Enum.join(" ")))
