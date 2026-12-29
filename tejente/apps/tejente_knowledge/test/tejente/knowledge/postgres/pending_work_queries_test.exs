@@ -46,57 +46,49 @@ defmodule Tejente.Knowledge.Postgres.PendingWorkQueriesTest do
   # `n` handoffs that assign ana a work, every other one held by another key
   defp world(n) do
     w = Postgres.world()
+    :ok = w.d.uow.in_area(w.d.scope, "projects", &assign(w, &1, n))
+    w
+  end
+
+  defp assign(w, tx, n), do: Enum.each(1..n, &assign_one(w, tx, &1))
+
+  defp assign_one(w, tx, i) do
     now = Context.now(w.d)
     at = DateTime.add(now, -3600)
+    held = if rem(i, 2) == 1, do: held(at, DateTime.add(now, 3600))
+    assignee = %{id: "ana", at: at, by: "marta"}
+    item = work("work_#{i}", area: "projects", assignees: [assignee], claim: held)
+    :ok = w.d.work.save(tx, item)
+    :ok = w.d.handoffs.save(tx, told(i, at, DateTime.add(now, 864_000)))
+  end
 
-    held = %{
+  defp held(at, expires_at),
+    do: %{
       actor_id: "ana",
       key: "other",
       key_id: "k-held",
       offered: false,
       at: at,
-      expires_at: DateTime.add(now, 3600)
+      expires_at: expires_at
     }
 
-    :ok =
-      w.d.uow.in_area(w.d.scope, "projects", fn tx ->
-        Enum.each(1..n, fn i ->
-          claim = if rem(i, 2) == 1, do: held
+  defp told(i, at, expires_at) do
+    message = %{
+      by: "marta",
+      key: "muse",
+      key_id: "k-muse",
+      text: Work.assignment_opening() <> "work_#{i}",
+      from_sender?: true,
+      at: at
+    }
 
-          :ok =
-            w.d.work.save(
-              tx,
-              work("work_#{i}",
-                area: "projects",
-                assignees: [%{id: "ana", at: at, by: "marta"}],
-                claim: claim
-              )
-            )
-
-          message = %{
-            by: "marta",
-            key: "muse",
-            key_id: "k-muse",
-            text: Work.assignment_opening() <> "work_#{i}",
-            from_sender?: true,
-            at: at
-          }
-
-          :ok =
-            w.d.handoffs.save(
-              tx,
-              handoff("handoff_#{i}",
-                anchor: %{type: :work, id: "work_#{i}"},
-                area: "projects",
-                created_at: at,
-                expires_at: DateTime.add(now, 864_000),
-                messages: [message]
-              )
-            )
-        end)
-      end)
-
-    w
+    handoff("handoff_#{i}",
+      anchor: %{type: :work, id: "work_#{i}"},
+      area: "projects",
+      created_at: at,
+      expires_at: expires_at,
+      messages: [message]
+    )
   end
 
   defp query(w) do
