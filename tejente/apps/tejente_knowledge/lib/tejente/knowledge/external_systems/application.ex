@@ -1,0 +1,16 @@
+defmodule Tejente.Knowledge.ExternalSystems.Application do
+  @moduledoc """
+  Use cases of external systems (ADR-141). Every one is for an administrator of the network by membership,
+  asked for again on each call, never an agent key.
+  """
+  use Boundary,
+    top_level?: true,
+    type: :strict,
+    deps: [
+      Tejente.Shared,
+      Tejente.Knowledge.Shared.Domain,
+      Tejente.Knowledge.Shared.Application,
+      Tejente.Knowledge.ExternalSystems.Domain
+    ],
+    exports: :all
+end
