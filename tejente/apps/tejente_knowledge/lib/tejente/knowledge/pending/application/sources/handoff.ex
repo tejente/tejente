@@ -48,36 +48,43 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
 
   @doc "`{handoff, area of its anchor}` of those of `handoffs` that wait for this key."
   def waiting(d, q, handoffs) do
-    mine =
+    mine = mine(q, handoffs)
+    seen(d, q, mine, Support.works(d, mine))
+  end
+
+  defp mine(q, handoffs),
+    do:
       Enum.filter(
         handoffs,
         &(not Handoff.expired?(&1, q.now) and Handoff.pending?(&1, q.actor, q.key, q.available))
       )
 
-    withheld = withheld(d, q, mine)
+  # `works` are those the handoffs are about, read once by the caller (PF5).
+  defp seen(d, q, mine, works) do
+    withheld = withheld(d, q, mine, works)
 
     for h <- mine,
         not MapSet.member?(withheld, h.id),
-        area = Support.anchor_area(d, q.actor, h.anchor),
+        area = Support.anchor_area(d, q.actor, h.anchor, works),
         do: {h, area}
   end
 
   # The work of an assignment this key cannot take: nil for anything else.
-  defp assigned_work(d, q, %{anchor: %{type: :work, id: id}} = h) do
-    with %Work{} = work <- d.work.get(d.scope, id),
+  defp assigned_work(works, q, %{anchor: %{type: :work, id: id}} = h) do
+    with %Work{} = work <- works[id],
          true <- Notify.assignment?(h, id, q.actor.id, %{by: h.sender, at: h.created_at}),
          do: work,
          else: (_ -> nil)
   end
 
-  defp assigned_work(_d, _q, _handoff), do: nil
+  defp assigned_work(_works, _q, _handoff), do: nil
 
   # The ids of the assignments this key cannot take. That of a work that waits stays, as a notice (WK34):
   # which of them wait is read for all at once.
-  defp withheld(d, q, handoffs) do
+  defp withheld(d, q, handoffs, works) do
     held =
       for h <- handoffs,
-          work = assigned_work(d, q, h),
+          work = assigned_work(works, q, h),
           work != nil and Work.open?(work),
           not Work.may_take?(work, q.actor.id, q.key, q.now, q.available),
           do: {h.id, work}
@@ -88,8 +95,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   end
 
   # When a lease that withholds a handoff lapses.
-  defp lease_end(d, q, h) do
-    with %Work{} = work <- assigned_work(d, q, h),
+  defp lease_end(works, q, h) do
+    with %Work{} = work <- assigned_work(works, q, h),
          %{expires_at: at} <- Work.live_claim(work, q.now, q.actor.id, q.available),
          do: [at],
          else: (_ -> [])
@@ -129,11 +136,12 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Handoff do
   @impl true
   def next_change(d, q) do
     all = all(d, q)
+    works = Support.works(d, all)
 
     d
-    |> waiting(q, all)
+    |> seen(q, mine(q, all), works)
     |> Enum.flat_map(fn {h, _} -> [h.expires_at | share_end(d, q, h.anchor)] end)
-    |> Enum.concat(Enum.flat_map(all, &lease_end(d, q, &1)))
+    |> Enum.concat(Enum.flat_map(all, &lease_end(works, q, &1)))
     |> Enum.reject(&is_nil/1)
     |> Enum.min(DateTime, fn -> nil end)
   end
