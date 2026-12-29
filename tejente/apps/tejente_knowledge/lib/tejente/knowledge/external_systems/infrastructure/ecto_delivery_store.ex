@@ -173,7 +173,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
              SELECT id FROM knowledge.external_deliveries
              WHERE network_id = $1 AND system_id = $2 AND state = 'waiting'
                AND next_attempt_at <= $3 AND (lease_until IS NULL OR lease_until <= $3)
-             ORDER BY next_attempt_at, seq LIMIT 1
+             ORDER BY attempts > 0, next_attempt_at, seq LIMIT 1
              FOR UPDATE SKIP LOCKED)
            RETURNING #{@select}
            """,
@@ -227,10 +227,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
     Sql.run(
       """
       UPDATE knowledge.external_deliveries SET next_attempt_at = $3
-      WHERE network_id = $1 AND system_id = $2 AND state = 'waiting' AND attempts > 0
-        AND next_attempt_at > $3
+      WHERE network_id = $1 AND system_id = $2 AND state = 'waiting' AND next_attempt_at > $3
+        AND (result = 'unreachable' OR (result = 'http' AND (status >= 500 OR status = ANY($4::int[]))))
       """,
-      [Sql.network(tx), system_id, now]
+      [Sql.network(tx), system_id, now, Delivery.not_now()]
     )
 
     :ok

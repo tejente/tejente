@@ -48,7 +48,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore do
   @callback due(Tx.reader(), now :: DateTime.t()) :: [String.t()]
 
   @doc """
-  Takes the next notice of a system that is to be tried at `now` and that nobody holds: it is held until
+  Takes the next notice of a system that is to be tried at `now` and that nobody holds, one never tried
+  before any that was: it is held until
   `lease_until` and counts one more attempt. Two servers never take the same one.
   """
   @callback claim(
@@ -68,7 +69,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore do
   @doc "Writes a notice as it is."
   @callback save(Tx.t(), Delivery.t()) :: :ok
 
-  @doc "Tries at `now` what of a system waits for a later time and was already tried."
+  @doc "Tries at `now` what of a system waits for a later time after it failed because the system was down."
   @callback hurry(Tx.t(), system_id :: String.t(), now :: DateTime.t()) :: :ok
 
   @doc """

@@ -51,6 +51,21 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Delivery do
   # the results that say the system did not take what was sent
   @failures [:http, :unreachable, :unreadable, :error, :expired]
 
+  # besides 5xx, the statuses that say "not now" and nothing of what was sent
+  @not_now [408, 429]
+
+  @doc """
+  Whether that failure says the system was down (no connection, a timeout, 5xx, 429 or 408) and not that it
+  answered this notice with a refusal.
+  """
+  @spec down?(result(), pos_integer() | nil) :: boolean()
+  def down?(:unreachable, _status), do: true
+  def down?(:http, status), do: status >= 500 or status in @not_now
+  def down?(_result, _status), do: false
+
+  @doc "The statuses below 500 that say a system is down."
+  def not_now, do: @not_now
+
   @doc "The results a delivery can have."
   def results, do: [:delivered, :disabled, :area | @failures]
 

@@ -97,7 +97,7 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
         db.external_deliveries
         |> OMap.values()
         |> Enum.filter(&(&1.system_id == system_id and due?(&1, now)))
-        |> Enum.sort_by(& &1.next_attempt_at, DateTime)
+        |> Enum.sort_by(&{&1.attempts > 0, DateTime.to_unix(&1.next_attempt_at, :microsecond)})
         |> List.first()
 
       case next do
@@ -145,7 +145,8 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
   def hurry(tx, system_id, now) do
     change(
       tx,
-      &(&1.system_id == system_id and &1.state == :waiting and &1.attempts > 0 and
+      &(&1.system_id == system_id and &1.state == :waiting and
+          Delivery.down?(&1.result, &1.status) and
           DateTime.compare(&1.next_attempt_at, now) == :gt),
       &%{&1 | next_attempt_at: now}
     )

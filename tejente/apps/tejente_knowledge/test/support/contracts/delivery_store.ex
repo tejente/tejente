@@ -151,6 +151,52 @@ defmodule Tejente.Knowledge.Test.Contracts.DeliveryStoreContract do
           assert seconds(held(a, "d2").next_attempt_at) == 500
         end
 
+        test "XN9 hurries only what failed because the system was down" do
+          a = adapters()
+          dl_system(a, "x1")
+
+          answers = [
+            unreachable: nil,
+            http: 500,
+            http: 503,
+            http: 429,
+            http: 408,
+            http: 400,
+            http: 302,
+            unreadable: nil,
+            error: nil
+          ]
+
+          for {{result, status}, n} <- Enum.with_index(answers) do
+            queue(a, delivery("d#{n}"))
+            claimed = dl_claim(a, 0)
+            failed = Delivery.failed(claimed, result, status, dl_at(0))
+            write(a, &(:ok = a.d.deliveries.finish(&1, failed)))
+          end
+
+          write(a, &(:ok = a.d.deliveries.hurry(&1, "x1", dl_at(1))))
+
+          hurried =
+            for {answer, n} <- Enum.with_index(answers),
+                seconds(held(a, "d#{n}").next_attempt_at) == 1,
+                do: answer
+
+          assert hurried == Enum.take(answers, 5)
+        end
+
+        test "XN11 what was never tried is claimed before what was, however long that one waited" do
+          a = adapters()
+          dl_system(a, "x1")
+          queue(a, delivery("d1"))
+          claimed = dl_claim(a, 0)
+          failed = Delivery.failed(claimed, :http, 400, dl_at(0))
+          write(a, &(:ok = a.d.deliveries.finish(&1, failed)))
+          queue(a, delivery("d2", at: dl_at(500)))
+
+          assert %{id: "d2"} = dl_claim(a, 600)
+          assert %{id: "d1"} = dl_claim(a, 600)
+        end
+
         test "XN10 drops what waits: all of a system, or what is outside the areas kept" do
           a = adapters()
           dl_system(a, "x1")

@@ -3,8 +3,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
   XN9-XN11: the process that sends the notices, once per network and run. It drops what is past its 48 hours,
   forgets the log older than 30 days and sends each system what waits for it.
 
-  Each system is sent on its own, so one that answers slowly or not at all delays no other; after its first
-  failure the rest of its notices wait for the next run. Only the calls run apart, at most ten at once: the
+  Each system is sent on its own, so one that answers slowly or not at all delays no other. A notice it
+  refuses (an answer that is not 2xx, 5xx, 429 or 408) does not stop the next one; one that finds it down, or
+  cannot be sent at all, leaves the rest of its notices for the next run. A success brings forward what found
+  it down, and what was never tried goes before what was. Only the calls run apart, at most ten at once: the
   run itself does all the reading and writing, so it takes one connection of the pool however many systems
   there are (TN14). A notice is held while it is out, so two servers
   never send the same one, and whoever dies frees it when the hold ends: it may then arrive twice.
@@ -160,8 +162,15 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
     {[{delivery.system_id, sent}], result}
   end
 
-  defp settle(d, delivery, {:fail, why, status}, _sent, result) do
+  defp settle(d, delivery, {:fail, why, status}, sent, result) do
     write(d, &d.deliveries.finish(&1, Delivery.failed(delivery, why, status, Context.now(d))))
-    {[], Map.update!(result, :failed, &(&1 + 1))}
+
+    # it answered and refused this one: the next goes on, and counts for the limit of the run
+    again =
+      if why == :http and not Delivery.down?(why, status),
+        do: [{delivery.system_id, sent + 1}],
+        else: []
+
+    {again, Map.update!(result, :failed, &(&1 + 1))}
   end
 end

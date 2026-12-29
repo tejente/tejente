@@ -286,6 +286,55 @@ defmodule Tejente.Knowledge.NoticeDeliveryTest do
     assert Enum.all?(rows(w), &(&1.state == :delivered))
   end
 
+  defmodule Picky do
+    @moduledoc false
+    # 400 for the cases named "Rejected…", 200 for the rest
+    def deliver(_scope, message) do
+      name = JSON.decode!(message.body)["case"]["name"]
+      {:ok, if(String.starts_with?(name, "Rejected"), do: 400, else: 200)}
+    end
+  end
+
+  defp subscribed(w), do: workflow!(w, %{notifies: [asks("extsys_a", ["case.started"])]})
+
+  test "XN11 what is rejected holds back nothing new and keeps its own waits", w do
+    subscribed(w)
+    w = put_in(w.d.webhooks, Picky)
+    rejected = for n <- 1..5, do: start!(w, "Rejected #{n}").case_id
+    assert %{sent: 0, failed: 5} = run(w)
+
+    for minute <- 1..60 do
+      later(w, 60)
+      %{case_id: case_id} = start!(w, "New #{minute}")
+      assert %{sent: 1} = run(w)
+      assert [%{state: :delivered, attempts: 1}] = Enum.filter(rows(w), &(&1.case_id == case_id))
+    end
+
+    # XN9: tried at minutes 0, 1, 3, 8, 23 and 53, the next one an hour later
+    for row <- rows(w), row.case_id in rejected do
+      assert %{state: :waiting, attempts: 6, status: 400} = row
+      assert DateTime.diff(row.next_attempt_at, row.tried_at) == 3600
+    end
+  end
+
+  test "XN9 after hours down, everything that waits goes in the run after it is back", w do
+    subscribed(w)
+    Sender.answer(w.env, {:error, :unreachable})
+
+    for minute <- 0..180 do
+      if rem(minute, 30) == 0, do: start!(w, "Case #{minute}")
+      run(w)
+      later(w, 60)
+    end
+
+    assert Enum.all?(rows(w), &(&1.state == :waiting and &1.attempts > 0))
+
+    Sender.answer(w.env, {:ok, 200})
+    start!(w, "After")
+    assert %{sent: 8, failed: 0} = run(w)
+    assert Enum.all?(rows(w), &(&1.state == :delivered))
+  end
+
   test "XN12 one that is being sent cannot be sent again until its lease ends", w do
     started(w, ["case.started"])
     now = w.d.clock.now(w.d.scope)
