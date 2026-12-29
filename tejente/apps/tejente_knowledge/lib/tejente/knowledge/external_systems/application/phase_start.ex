@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.PhaseStart do
   starts to count (ADR-143). One that waits for other works, that somebody else has or that already moved is
   left as it is.
   """
-  alias Tejente.Knowledge.ExternalSystems.Application.PhaseWork
+  alias Tejente.Knowledge.ExternalSystems.Application.{PhaseActor, PhaseWork}
   alias Tejente.Knowledge.ExternalSystems.Domain.Delivery
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
   alias Tejente.Knowledge.Shared.Domain.Tx
@@ -20,7 +20,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.PhaseStart do
          false <- Waiting.waiting?(d, work, tx),
          {:ok, moved} <- Work.move(work, :in_progress, delivery.system_id, at, nil) do
       :ok = d.work.save(tx, moved)
-      ctx = Context.new(d, %{id: delivery.system_id, kind: :system, roles: []})
+      ctx = Context.new(d, PhaseActor.of(delivery.system_id))
 
       Context.emit(
         ctx,

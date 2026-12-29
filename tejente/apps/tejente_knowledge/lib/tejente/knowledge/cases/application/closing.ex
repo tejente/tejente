@@ -264,7 +264,7 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
     }
 
     # a handoff that cannot be sent does not undo the closing: the case says it is stalled
-    _ = Send.run(d, actor_id, cmd, Map.put(opts, :members, Notify.holders(d, owner, work)))
+    _ = send_handoff(d, actor_id, cmd, Map.put(opts, :members, Notify.holders(d, owner, work)))
     []
   end
 
@@ -291,7 +291,7 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
         else: opts
 
     status =
-      case Send.run(d, actor_id, cmd, opts) do
+      case send_handoff(d, actor_id, cmd, opts) do
         {:ok, _} -> :sent
         {:error, %{code: code}} -> {:failed, code}
       end
@@ -300,4 +300,8 @@ defmodule Tejente.Knowledge.Cases.Application.Closing do
   end
 
   def after_close(_d, _actor_id, _result, _request_id, _opts), do: []
+
+  # `:network` for what an external system closed or blocked (ADR-143): it is no member who could send
+  defp send_handoff(d, :network, cmd, opts), do: Send.run_as_system(d, cmd, opts)
+  defp send_handoff(d, actor_id, cmd, opts), do: Send.run(d, actor_id, cmd, opts)
 end

@@ -5,8 +5,11 @@ defmodule Tejente.Knowledge.Postgres.SystemPhaseTest do
   import Tejente.Knowledge.Test.NoticesWorld, only: [start!: 1]
   import Tejente.Knowledge.Test.SystemPhaseWorld
 
+  alias Tejente.Knowledge.ExternalSystems.Application.{Answer, Disable, Resend}
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Repo}
+  alias Tejente.Knowledge.Test.InMemory.{Administrators, Sender}
   alias Tejente.Knowledge.Test.Postgres
+  alias Tejente.Shared.Actor
 
   @moduletag :postgres
 
@@ -48,5 +51,88 @@ defmodule Tejente.Knowledge.Postgres.SystemPhaseTest do
 
     [kase] = stored("SELECT data FROM knowledge.cases WHERE id = $1", started.case_id)
     refute inspect(kase) =~ "system"
+  end
+
+  describe "answers at once, each on its own connection" do
+    defp at_system(w) do
+      if !Process.get(:workflow), do: Process.put(:workflow, delivery!(w))
+      Sender.answer(w.env, {:ok, 204})
+      started = start!(w)
+      id = to_system!(w, started)
+      %{started: started, id: id, code: code!(w)}
+    end
+
+    defp at_once(funs), do: funs |> Enum.map(&Task.async/1) |> Task.await_many(30_000)
+
+    defp answer(w, action, code),
+      do: fn -> Answer.run(w.d, action, code, %{reason: "Because."}) end
+
+    # the works of the phase that follows the one of the system
+    defp followers(w, case_id),
+      do: Enum.filter(case!(w, case_id).steps, &(&1.phase == "review"))
+
+    test "XP10 two closes open one next phase and answer the same", %{w: w} do
+      for _ <- 1..5 do
+        %{code: code, started: s} = at_system(w)
+
+        assert [{:ok, first}, {:ok, second}] =
+                 at_once([answer(w, :close, code), answer(w, :close, code)])
+
+        assert first == second
+        assert [_] = followers(w, s.case_id)
+      end
+    end
+
+    test "XP10 a close and a block at once: one wins, the case moves once", %{w: w} do
+      for _ <- 1..5 do
+        %{code: code, id: id, started: s} = at_system(w)
+        results = at_once([answer(w, :close, code), answer(w, :block, code)])
+        assert Enum.any?(results, &match?({:ok, _}, &1))
+
+        for {:error, error} <- results,
+            do: assert(error.code in [:work_ended, :invalid_transition])
+
+        assert work!(w, id).state in [:done, :blocked]
+        assert length(followers(w, s.case_id)) <= 1
+      end
+    end
+
+    test "XP10 a close against a person closing it: one of the two, never a deadlock", %{w: w} do
+      for _ <- 1..5 do
+        %{code: code, id: id, started: s} = at_system(w)
+        results = at_once([answer(w, :close, code), fn -> close(w, "marta", id) end])
+
+        assert [_] = Enum.filter(results, &match?({:ok, _}, &1))
+        assert [_] = followers(w, s.case_id)
+      end
+    end
+
+    test "XP10 a close against a disable or a resend: whole or refused", %{w: w} do
+      Administrators.add(w.env, "user-1", "marta", "marta@acme.example")
+      admin = %Actor{id: "user-1", kind: :user}
+
+      for _ <- 1..3 do
+        %{code: code, id: id} = at_system(w)
+        [%{id: delivery} | _] = w.d.deliveries.recent(w.d.scope, "extsys_a", 1)
+        resend = fn -> Resend.run(w.d, admin, %{id: "extsys_a", delivery: delivery}) end
+        results = at_once([answer(w, :close, code), resend])
+
+        case hd(results) do
+          {:ok, _} -> assert work!(w, id).state == :done
+          {:error, error} -> assert error.code == :invalid_code
+        end
+      end
+
+      %{code: code, id: id} = at_system(w)
+
+      [closed, {:ok, _}] =
+        at_once([
+          answer(w, :close, code),
+          fn -> Disable.run(w.d, admin, %{id: "extsys_a"}) end
+        ])
+
+      state = work!(w, id).state
+      assert match?({:ok, _}, closed) == (state == :done)
+    end
   end
 end

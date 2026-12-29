@@ -175,8 +175,12 @@ defmodule Tejente.Knowledge.Work.Domain.Work do
   def assignment?(handoff, work_id, to, %{by: by, at: at}) do
     match?(%{anchor: %{type: :work, id: ^work_id}, to: ^to}, handoff) and
       DateTime.compare(handoff.created_at, at) != :lt and
-      (opens?(handoff, by, @assignment) or opens?(handoff, @system, @free))
+      (opens?(handoff, assigner(by), @assignment) or opens?(handoff, @system, @free))
   end
+
+  # what an external system's answer assigned, the network sent (ADR-143)
+  defp assigner("extsys_" <> _), do: @system
+  defp assigner(by), do: by
 
   defp opens?(handoff, sender, opening),
     do: handoff.sender == sender and String.starts_with?(hd(handoff.messages).text, opening)

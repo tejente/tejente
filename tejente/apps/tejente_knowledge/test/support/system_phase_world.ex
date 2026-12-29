@@ -61,4 +61,16 @@ defmodule Tejente.Knowledge.Test.SystemPhaseWorld do
     {:ok, %{case: %{next_work_id: next}}} = close(w, "pedro", id)
     next
   end
+
+  @doc "Sends what waits; the code of the last notice with links."
+  def code!(%{d: d, env: env}) do
+    {:ok, _} = Tejente.Knowledge.ExternalSystems.Application.Deliver.run(d)
+
+    env
+    |> Tejente.Knowledge.Test.InMemory.Sender.sent()
+    |> Enum.map(&JSON.decode!(&1.body))
+    |> Enum.filter(& &1["actions"])
+    |> List.last()
+    |> get_in(["actions", "code"])
+  end
 end
