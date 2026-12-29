@@ -1,8 +1,8 @@
 ---
 id: SPRINT-154
-title: "The pending tray reads the works of its handoffs at once"
+title: The pending tray reads the works of its handoffs at once
 slug: pending-reads-works-at-once
-status: queue
+status: running
 priority: 45
 created_at: 2026-12-29
 depends_on: [SPRINT-144]
@@ -98,3 +98,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T03:28:39+01:00
+- Branch: fix/decide-and-pending
