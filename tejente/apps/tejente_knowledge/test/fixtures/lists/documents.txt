@@ -1,0 +1,658 @@
+marta {%{}, %{key: "web"}}
+  [next_cursor: "doc_53"] [f36143825a e5e48ef74a fc19e6d47f f9b73b2bfd 4dbccee034 29b69aeb01 8c6bcfe458 7a965fae98 5452a71807]
+  [next_cursor: "doc_48"] [7d7190c3bc ed0052d84d 19b45ac8b3 b54aec346e 6c550edd61 6e7c01f5e9 ea17b8a42a 0ebfe8a1cf df7c2e9631]
+  [next_cursor: "doc_27"] [efea0acaf7 cb9f91ef7c e1a88acbda a57eae9ba4 f0af1b5671 4e8bbad605 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [next_cursor: "doc_52"] [148506a20a 1266e4df1d d26024ffd0 3c59016e95 f7a1073b5d 331036fe5b dce527d823 d1e330850a 110eb65e0c]
+  [] [f02650f511 ba6283fd6c d62afc5b02 033c103e5e 9a669f0021 3062cec304 45a1af136b 1f285d26a1 067f31d4b1]
+marta {%{area: "open"}, %{key: "web"}}
+  [next_cursor: "doc_14"] [f36143825a fc19e6d47f 8c6bcfe458 19b45ac8b3 6c550edd61 6e7c01f5e9 ea17b8a42a df7c2e9631 e1a88acbda]
+  [next_cursor: "doc_55"] [f0af1b5671 4e8bbad605 62d0c1fb44 b7adc2fd19 148506a20a 331036fe5b dce527d823 f02650f511 ba6283fd6c]
+  [] [d62afc5b02 033c103e5e 9a669f0021 45a1af136b 1f285d26a1]
+marta {%{area: "tech"}, %{key: "web"}}
+  [] []
+marta {%{area: "nope"}, %{key: "web"}}
+  [] []
+marta {%{shared_with_me: true}, %{key: "web"}}
+  [] [7d7190c3bc ea17b8a42a e1a88acbda 148506a20a 110eb65e0c ba6283fd6c]
+marta {%{since: ~U[2026-11-30 10:00:00.000000Z]}, %{key: "web"}}
+  [next_cursor: "doc_53"] [f36143825a e5e48ef74a fc19e6d47f f9b73b2bfd 4dbccee034 29b69aeb01 8c6bcfe458 7a965fae98 5452a71807]
+  [next_cursor: "doc_48"] [7d7190c3bc ed0052d84d 19b45ac8b3 b54aec346e 6c550edd61 6e7c01f5e9 ea17b8a42a 0ebfe8a1cf df7c2e9631]
+  [next_cursor: "doc_27"] [efea0acaf7 cb9f91ef7c e1a88acbda a57eae9ba4 f0af1b5671 4e8bbad605 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [next_cursor: "doc_52"] [148506a20a 1266e4df1d d26024ffd0 3c59016e95 f7a1073b5d 331036fe5b dce527d823 d1e330850a 110eb65e0c]
+  [] [f02650f511 ba6283fd6c d62afc5b02]
+marta {%{tag: "obra"}, %{key: "web"}}
+  [next_cursor: "doc_20"] [e5e48ef74a 4dbccee034 29b69aeb01 6c550edd61 6e7c01f5e9 df7c2e9631 cb9f91ef7c e1a88acbda 4e8bbad605]
+  [next_cursor: "doc_21"] [62d0c1fb44 b7adc2fd19 4be4f2a068 148506a20a 1266e4df1d dce527d823 ba6283fd6c d62afc5b02 033c103e5e]
+  [] [3062cec304 45a1af136b]
+marta {%{tag: "Petición"}, %{key: "web"}}
+  [next_cursor: "doc_37"] [f36143825a fc19e6d47f 8c6bcfe458 7a965fae98 19b45ac8b3 b54aec346e efea0acaf7 f0af1b5671 d26024ffd0]
+  [] [3c59016e95 d1e330850a 067f31d4b1]
+marta {%{keywords: ["peticion"]}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a fc19e6d47f f9b73b2bfd 29b69aeb01 8c6bcfe458 7a965fae98 7d7190c3bc 19b45ac8b3 b54aec346e]
+  [next_cursor: "doc_23"] [6c550edd61 0ebfe8a1cf df7c2e9631 efea0acaf7 cb9f91ef7c a57eae9ba4 f0af1b5671 4e8bbad605 62d0c1fb44]
+  [next_cursor: "doc_55"] [4be4f2a068 148506a20a 1266e4df1d d26024ffd0 3c59016e95 f7a1073b5d 331036fe5b d1e330850a ba6283fd6c]
+  [] [45a1af136b 067f31d4b1]
+marta {%{keywords: ["ACTA", "obra"]}, %{key: "web"}}
+  [next_cursor: "doc_19"] [f36143825a e5e48ef74a 7a965fae98 b54aec346e 6c550edd61 6e7c01f5e9 cb9f91ef7c a57eae9ba4 f0af1b5671]
+  [] [4e8bbad605 b7adc2fd19 148506a20a 110eb65e0c d62afc5b02 033c103e5e 3062cec304 1f285d26a1]
+marta {%{keywords: ["ano"]}, %{key: "web"}}
+  [next_cursor: "doc_24"] [f9b73b2bfd 4dbccee034 29b69aeb01 19b45ac8b3 ea17b8a42a df7c2e9631 e1a88acbda 62d0c1fb44 b7adc2fd19]
+  [next_cursor: "doc_21"] [4be4f2a068 1266e4df1d d26024ffd0 3c59016e95 dce527d823 d1e330850a f02650f511 ba6283fd6c 033c103e5e]
+  [] [3062cec304]
+marta {%{keywords: ["año"]}, %{key: "web"}}
+  [next_cursor: "doc_24"] [f9b73b2bfd 4dbccee034 29b69aeb01 19b45ac8b3 ea17b8a42a df7c2e9631 e1a88acbda 62d0c1fb44 b7adc2fd19]
+  [next_cursor: "doc_21"] [4be4f2a068 1266e4df1d d26024ffd0 3c59016e95 dce527d823 d1e330850a f02650f511 ba6283fd6c 033c103e5e]
+  [] [3062cec304]
+marta {%{keywords: ["roca"]}, %{key: "web"}}
+  [next_cursor: "doc_58"] [e5e48ef74a 4dbccee034 5452a71807 0ebfe8a1cf d26024ffd0 331036fe5b d1e330850a 45a1af136b 1f285d26a1]
+  [] [067f31d4b1]
+marta {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
+  [] []
+marta {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
+  [next_cursor: "doc_47"] [f36143825a 8c6bcfe458 7a965fae98 5452a71807 ed0052d84d 19b45ac8b3 b54aec346e ea17b8a42a 0ebfe8a1cf]
+  [next_cursor: "doc_55"] [df7c2e9631 e1a88acbda 4e8bbad605 62d0c1fb44 1266e4df1d d26024ffd0 d1e330850a 110eb65e0c ba6283fd6c]
+  [] [d62afc5b02 033c103e5e 3062cec304 067f31d4b1]
+marta {%{keywords: ["..."]}, %{key: "web"}}
+  [next_cursor: "doc_53"] [f36143825a e5e48ef74a fc19e6d47f f9b73b2bfd 4dbccee034 29b69aeb01 8c6bcfe458 7a965fae98 5452a71807]
+  [next_cursor: "doc_48"] [7d7190c3bc ed0052d84d 19b45ac8b3 b54aec346e 6c550edd61 6e7c01f5e9 ea17b8a42a 0ebfe8a1cf df7c2e9631]
+  [next_cursor: "doc_27"] [efea0acaf7 cb9f91ef7c e1a88acbda a57eae9ba4 f0af1b5671 4e8bbad605 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [next_cursor: "doc_52"] [148506a20a 1266e4df1d d26024ffd0 3c59016e95 f7a1073b5d 331036fe5b dce527d823 d1e330850a 110eb65e0c]
+  [] [f02650f511 ba6283fd6c d62afc5b02 033c103e5e 9a669f0021 3062cec304 45a1af136b 1f285d26a1 067f31d4b1]
+marta {%{unread: true}, %{key: "web"}}
+  [] [7d7190c3bc ea17b8a42a e1a88acbda 148506a20a 110eb65e0c ba6283fd6c]
+marta {%{unread: true}, %{key: "laptop", key_id: "k1"}}
+  [] [7d7190c3bc ea17b8a42a e1a88acbda 148506a20a 110eb65e0c ba6283fd6c]
+marta {%{by_my_agents: true}, %{key: "web"}}
+  [] [6c550edd61 0ebfe8a1cf 331036fe5b]
+marta {%{media_type: "application/pdf"}, %{key: "web"}}
+  [next_cursor: "doc_15"] [fc19e6d47f 4dbccee034 29b69aeb01 8c6bcfe458 7d7190c3bc 0ebfe8a1cf df7c2e9631 e1a88acbda a57eae9ba4]
+  [] [62d0c1fb44 1266e4df1d 3c59016e95 f7a1073b5d d1e330850a 9a669f0021 45a1af136b 067f31d4b1]
+marta {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "web"}}
+  [] [e1a88acbda 148506a20a ba6283fd6c]
+marta {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "laptop", key_id: "k1"}}
+  [] [e1a88acbda 148506a20a ba6283fd6c]
+marta {%{sort: :recent, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEHiMdnHGIGbQAAAAZkb2NfNTM", total: 45] [f36143825a e5e48ef74a fc19e6d47f f9b73b2bfd 4dbccee034 29b69aeb01 8c6bcfe458 7a965fae98 5452a71807]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiMdnHGIGbQAAAAZkb2NfNDg", total: 45] [7d7190c3bc ed0052d84d 19b45ac8b3 b54aec346e 6c550edd61 6e7c01f5e9 ea17b8a42a 0ebfe8a1cf df7c2e9631]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfMjc", total: 45] [efea0acaf7 cb9f91ef7c e1a88acbda a57eae9ba4 f0af1b5671 4e8bbad605 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfNTI", total: 45] [148506a20a 1266e4df1d d26024ffd0 3c59016e95 f7a1073b5d 331036fe5b dce527d823 d1e330850a 110eb65e0c]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], total: 45] [f02650f511 ba6283fd6c d62afc5b02 033c103e5e 9a669f0021 3062cec304 45a1af136b 1f285d26a1 067f31d4b1]
+marta {%{sort: :recent, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiMdnHGIGbQAAAAZkb2NfMjI", total: 33] [f36143825a e5e48ef74a 4dbccee034 29b69aeb01 7a965fae98 5452a71807 19b45ac8b3 b54aec346e 6c550edd61]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfMjM", total: 33] [6e7c01f5e9 0ebfe8a1cf df7c2e9631 cb9f91ef7c e1a88acbda a57eae9ba4 f0af1b5671 4e8bbad605 62d0c1fb44]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfNTU", total: 33] [b7adc2fd19 4be4f2a068 148506a20a 1266e4df1d d26024ffd0 dce527d823 d1e330850a 110eb65e0c ba6283fd6c]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], total: 33] [d62afc5b02 033c103e5e 3062cec304 45a1af136b 1f285d26a1 067f31d4b1]
+marta {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 3, media_type: "image/png"], [count: 2, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 6] [7d7190c3bc ea17b8a42a e1a88acbda 148506a20a 110eb65e0c ba6283fd6c]
+marta {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 3, media_type: "image/png"], [count: 2, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 6] [7d7190c3bc ea17b8a42a e1a88acbda 148506a20a 110eb65e0c ba6283fd6c]
+marta {%{sort: :title, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAMYWN0YSBkZSBvYnJhbQAAAAZkb2NfMjg", total: 45] [f36143825a cb9f91ef7c e5e48ef74a a57eae9ba4 b54aec346e f0af1b5671 4e8bbad605 6c550edd61 148506a20a]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAADYW5vbQAAAAZkb2NfMzA", total: 45] [7a965fae98 110eb65e0c 1f285d26a1 d62afc5b02 f9b73b2bfd e1a88acbda 62d0c1fb44 b7adc2fd19 1266e4df1d]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAKYW5vIGZpc2NhbG0AAAAGZG9jXzI3", total: 45] [3062cec304 ea17b8a42a df7c2e9631 d1e330850a ba6283fd6c 19b45ac8b3 033c103e5e 4dbccee034 4be4f2a068]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAIY29udHJhY3RtAAAABmRvY181Mw", total: 45] [29b69aeb01 d26024ffd0 3c59016e95 dce527d823 f02650f511 ed0052d84d 9a669f0021 6e7c01f5e9 5452a71807]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], total: 45] [7d7190c3bc 067f31d4b1 fc19e6d47f 45a1af136b 8c6bcfe458 f7a1073b5d 331036fe5b 0ebfe8a1cf efea0acaf7]
+marta {%{sort: :title, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAMYWN0YSBkZSBvYnJhbQAAAAZkb2NfMjg", total: 33] [f36143825a cb9f91ef7c e5e48ef74a a57eae9ba4 b54aec346e f0af1b5671 4e8bbad605 6c550edd61 148506a20a]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAADYW5vbQAAAAZkb2NfMzI", total: 33] [7a965fae98 110eb65e0c 1f285d26a1 d62afc5b02 e1a88acbda 62d0c1fb44 b7adc2fd19 1266e4df1d 3062cec304]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAKYW5vIGZpc2NhbG0AAAAGZG9jXzM3", total: 33] [df7c2e9631 d1e330850a ba6283fd6c 19b45ac8b3 033c103e5e 4dbccee034 4be4f2a068 29b69aeb01 d26024ffd0]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], total: 33] [dce527d823 6e7c01f5e9 5452a71807 067f31d4b1 45a1af136b 0ebfe8a1cf]
+marta {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 3, media_type: "image/png"], [count: 2, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 6] [148506a20a 110eb65e0c e1a88acbda ea17b8a42a ba6283fd6c 7d7190c3bc]
+marta {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 3, media_type: "image/png"], [count: 2, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 6] [148506a20a 110eb65e0c e1a88acbda ea17b8a42a ba6283fd6c 7d7190c3bc]
+marta {%{sort: :retention, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAKPBJCGIGbQAAAAZkb2NfNjA", total: 45] [e1a88acbda b54aec346e 62d0c1fb44 45a1af136b 8c6bcfe458 3c59016e95 5452a71807 7d7190c3bc 067f31d4b1]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjc", total: 45] [ed0052d84d f9b73b2bfd a57eae9ba4 4e8bbad605 033c103e5e b7adc2fd19 4dbccee034 9a669f0021 4be4f2a068]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfNDg", total: 45] [148506a20a 29b69aeb01 1266e4df1d 3062cec304 d26024ffd0 f7a1073b5d 331036fe5b 0ebfe8a1cf df7c2e9631]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfNDk", total: 45] [d1e330850a 1f285d26a1 d62afc5b02 f36143825a cb9f91ef7c f0af1b5671 6e7c01f5e9 7a965fae98 dce527d823]
+  [media_types: [[count: 17, media_type: "application/pdf"], [count: 16, media_type: "image/png"], [count: 12, media_type: "text/plain"]], total: 45] [f02650f511 ba6283fd6c efea0acaf7 e5e48ef74a fc19e6d47f 19b45ac8b3 6c550edd61 ea17b8a42a 110eb65e0c]
+marta {%{sort: :retention, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjE", total: 33] [e1a88acbda b54aec346e 62d0c1fb44 45a1af136b 5452a71807 067f31d4b1 a57eae9ba4 4e8bbad605 033c103e5e]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfNDc", total: 33] [b7adc2fd19 4dbccee034 4be4f2a068 148506a20a 29b69aeb01 1266e4df1d 3062cec304 d26024ffd0 0ebfe8a1cf]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfNDA", total: 33] [df7c2e9631 d1e330850a 1f285d26a1 d62afc5b02 f36143825a cb9f91ef7c f0af1b5671 6e7c01f5e9 7a965fae98]
+  [media_types: [[count: 11, media_type: "application/pdf"], [count: 11, media_type: "image/png"], [count: 11, media_type: "text/plain"]], total: 33] [dce527d823 ba6283fd6c e5e48ef74a 19b45ac8b3 6c550edd61 110eb65e0c]
+marta {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 3, media_type: "image/png"], [count: 2, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 6] [e1a88acbda 7d7190c3bc 148506a20a ba6283fd6c ea17b8a42a 110eb65e0c]
+marta {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 3, media_type: "image/png"], [count: 2, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 6] [e1a88acbda 7d7190c3bc 148506a20a ba6283fd6c ea17b8a42a 110eb65e0c]
+pedro {%{}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd 4dbccee034 7a965fae98 ab246c70ef ca77919b88 19b45ac8b3 fd0ff38bae]
+  [next_cursor: "doc_27"] [6e7c01f5e9 0ebfe8a1cf efea0acaf7 cb9f91ef7c ec3b7ccef3 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [next_cursor: "doc_26"] [02d6a6b615 8a21a04237 252fa66159 f7a1073b5d 331036fe5b dce527d823 9ec27032b8 033c103e5e 9a669f0021]
+  [] [d8c13ba51f]
+pedro {%{area: "open"}, %{key: "web"}}
+  [next_cursor: "doc_46"] [f36143825a 19b45ac8b3 6e7c01f5e9 ec3b7ccef3 bcbb3a85cf 62d0c1fb44 b7adc2fd19 02d6a6b615 331036fe5b]
+  [] [dce527d823 9ec27032b8 033c103e5e 9a669f0021]
+pedro {%{area: "tech"}, %{key: "web"}}
+  [] []
+pedro {%{area: "nope"}, %{key: "web"}}
+  [] []
+pedro {%{shared_with_me: true}, %{key: "web"}}
+  [] [ab246c70ef fd0ff38bae bcbb3a85cf 8a21a04237 252fa66159 d8c13ba51f]
+pedro {%{since: ~U[2026-11-30 10:00:00.000000Z]}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd 4dbccee034 7a965fae98 ab246c70ef ca77919b88 19b45ac8b3 fd0ff38bae]
+  [next_cursor: "doc_27"] [6e7c01f5e9 0ebfe8a1cf efea0acaf7 cb9f91ef7c ec3b7ccef3 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [] [02d6a6b615 8a21a04237 252fa66159 f7a1073b5d 331036fe5b dce527d823 9ec27032b8]
+pedro {%{tag: "obra"}, %{key: "web"}}
+  [next_cursor: "doc_27"] [e5e48ef74a 4dbccee034 6e7c01f5e9 cb9f91ef7c ec3b7ccef3 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [] [02d6a6b615 dce527d823 9ec27032b8 033c103e5e]
+pedro {%{tag: "Petición"}, %{key: "web"}}
+  [] [f36143825a 7a965fae98 19b45ac8b3 fd0ff38bae efea0acaf7 8a21a04237 252fa66159 d8c13ba51f]
+pedro {%{keywords: ["peticion"]}, %{key: "web"}}
+  [next_cursor: "doc_04"] [f36143825a f9b73b2bfd 7a965fae98 ca77919b88 19b45ac8b3 fd0ff38bae 0ebfe8a1cf efea0acaf7 cb9f91ef7c]
+  [next_cursor: "doc_55"] [bcbb3a85cf 62d0c1fb44 4be4f2a068 02d6a6b615 8a21a04237 252fa66159 f7a1073b5d 331036fe5b 9ec27032b8]
+  [] [d8c13ba51f]
+pedro {%{keywords: ["ACTA", "obra"]}, %{key: "web"}}
+  [next_cursor: "doc_28"] [f36143825a e5e48ef74a 7a965fae98 fd0ff38bae 6e7c01f5e9 cb9f91ef7c bcbb3a85cf b7adc2fd19 02d6a6b615]
+  [] [033c103e5e]
+pedro {%{keywords: ["ano"]}, %{key: "web"}}
+  [next_cursor: "doc_43"] [f9b73b2bfd 4dbccee034 19b45ac8b3 ec3b7ccef3 62d0c1fb44 b7adc2fd19 4be4f2a068 8a21a04237 252fa66159]
+  [] [dce527d823 9ec27032b8 033c103e5e]
+pedro {%{keywords: ["año"]}, %{key: "web"}}
+  [next_cursor: "doc_43"] [f9b73b2bfd 4dbccee034 19b45ac8b3 ec3b7ccef3 62d0c1fb44 b7adc2fd19 4be4f2a068 8a21a04237 252fa66159]
+  [] [dce527d823 9ec27032b8 033c103e5e]
+pedro {%{keywords: ["roca"]}, %{key: "web"}}
+  [] [e5e48ef74a 4dbccee034 ab246c70ef 0ebfe8a1cf 331036fe5b d8c13ba51f]
+pedro {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
+  [] []
+pedro {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
+  [next_cursor: "doc_23"] [f36143825a 7a965fae98 ab246c70ef 19b45ac8b3 fd0ff38bae 0ebfe8a1cf ec3b7ccef3 bcbb3a85cf 62d0c1fb44]
+  [] [9ec27032b8 033c103e5e d8c13ba51f]
+pedro {%{keywords: ["..."]}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd 4dbccee034 7a965fae98 ab246c70ef ca77919b88 19b45ac8b3 fd0ff38bae]
+  [next_cursor: "doc_27"] [6e7c01f5e9 0ebfe8a1cf efea0acaf7 cb9f91ef7c ec3b7ccef3 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [next_cursor: "doc_26"] [02d6a6b615 8a21a04237 252fa66159 f7a1073b5d 331036fe5b dce527d823 9ec27032b8 033c103e5e 9a669f0021]
+  [] [d8c13ba51f]
+pedro {%{unread: true}, %{key: "web"}}
+  [] [ab246c70ef fd0ff38bae bcbb3a85cf 8a21a04237 252fa66159 d8c13ba51f]
+pedro {%{unread: true}, %{key: "laptop", key_id: "k1"}}
+  [] [fd0ff38bae d8c13ba51f]
+pedro {%{by_my_agents: true}, %{key: "web"}}
+  [next_cursor: "doc_49"] [ab246c70ef ca77919b88 cb9f91ef7c ec3b7ccef3 bcbb3a85cf 02d6a6b615 8a21a04237 252fa66159 dce527d823]
+  [] [9a669f0021]
+pedro {%{media_type: "application/pdf"}, %{key: "web"}}
+  [next_cursor: "doc_26"] [4dbccee034 ca77919b88 0ebfe8a1cf ec3b7ccef3 62d0c1fb44 8a21a04237 252fa66159 f7a1073b5d 9a669f0021]
+  [] [d8c13ba51f]
+pedro {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "web"}}
+  [] [bcbb3a85cf]
+pedro {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "laptop", key_id: "k1"}}
+  [] []
+pedro {%{sort: :recent, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiMdnHGIGbQAAAAZkb2NfMTc", total: 28] [f36143825a e5e48ef74a f9b73b2bfd 4dbccee034 7a965fae98 ab246c70ef ca77919b88 19b45ac8b3 fd0ff38bae]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfMjc", total: 28] [6e7c01f5e9 0ebfe8a1cf efea0acaf7 cb9f91ef7c ec3b7ccef3 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEACDkk6V8GbQAAAAZkb2NfMjY", total: 28] [02d6a6b615 8a21a04237 252fa66159 f7a1073b5d 331036fe5b dce527d823 9ec27032b8 033c103e5e 9a669f0021]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], total: 28] [d8c13ba51f]
+pedro {%{sort: :recent, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiMdnHGIGbQAAAAZkb2NfNDc", total: 20] [f36143825a e5e48ef74a 4dbccee034 7a965fae98 ab246c70ef 19b45ac8b3 fd0ff38bae 6e7c01f5e9 0ebfe8a1cf]
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfNTU", total: 20] [cb9f91ef7c ec3b7ccef3 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 dce527d823 9ec27032b8]
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], total: 20] [033c103e5e d8c13ba51f]
+pedro {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 3, media_type: "application/pdf"], [count: 2, media_type: "text/plain"], [count: 1, media_type: "image/png"]], total: 6] [ab246c70ef fd0ff38bae bcbb3a85cf 8a21a04237 252fa66159 d8c13ba51f]
+pedro {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 2] [fd0ff38bae d8c13ba51f]
+pedro {%{sort: :title, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAADYW5vbQAAAAZkb2NfMTQ", total: 28] [f36143825a cb9f91ef7c e5e48ef74a fd0ff38bae bcbb3a85cf 02d6a6b615 7a965fae98 f9b73b2bfd ec3b7ccef3]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAKYW5vIGZpc2NhbG0AAAAGZG9jXzQz", total: 28] [62d0c1fb44 b7adc2fd19 9ec27032b8 19b45ac8b3 033c103e5e 4dbccee034 4be4f2a068 8a21a04237 252fa66159]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAIcGV0aWNpb25tAAAABmRvY180Nw", total: 28] [dce527d823 9a669f0021 6e7c01f5e9 ab246c70ef ca77919b88 d8c13ba51f f7a1073b5d 331036fe5b 0ebfe8a1cf]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], total: 28] [efea0acaf7]
+pedro {%{sort: :title, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAADYW5vbQAAAAZkb2NfMjM", total: 20] [f36143825a cb9f91ef7c e5e48ef74a fd0ff38bae bcbb3a85cf 02d6a6b615 7a965fae98 ec3b7ccef3 62d0c1fb44]
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAIY29udHJhY3RtAAAABmRvY181Mw", total: 20] [b7adc2fd19 9ec27032b8 19b45ac8b3 033c103e5e 4dbccee034 4be4f2a068 dce527d823 6e7c01f5e9 ab246c70ef]
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], total: 20] [d8c13ba51f 0ebfe8a1cf]
+pedro {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 3, media_type: "application/pdf"], [count: 2, media_type: "text/plain"], [count: 1, media_type: "image/png"]], total: 6] [fd0ff38bae bcbb3a85cf 8a21a04237 252fa66159 ab246c70ef d8c13ba51f]
+pedro {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 2] [fd0ff38bae d8c13ba51f]
+pedro {%{sort: :retention, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjA", total: 28] [ec3b7ccef3 fd0ff38bae 62d0c1fb44 252fa66159 ab246c70ef ca77919b88 d8c13ba51f f9b73b2bfd bcbb3a85cf]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfNDY", total: 28] [033c103e5e b7adc2fd19 4dbccee034 9a669f0021 4be4f2a068 02d6a6b615 8a21a04237 f7a1073b5d 331036fe5b]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwD__8Bv8oYjbQAAAAZkb2NfMDY", total: 28] [0ebfe8a1cf f36143825a cb9f91ef7c 6e7c01f5e9 7a965fae98 dce527d823 9ec27032b8 efea0acaf7 e5e48ef74a]
+  [media_types: [[count: 12, media_type: "image/png"], [count: 10, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], total: 28] [19b45ac8b3]
+pedro {%{sort: :retention, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjU", total: 20] [ec3b7ccef3 fd0ff38bae 62d0c1fb44 ab246c70ef d8c13ba51f bcbb3a85cf 033c103e5e b7adc2fd19 4dbccee034]
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfNTU", total: 20] [4be4f2a068 02d6a6b615 0ebfe8a1cf f36143825a cb9f91ef7c 6e7c01f5e9 7a965fae98 dce527d823 9ec27032b8]
+  [media_types: [[count: 9, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], total: 20] [e5e48ef74a 19b45ac8b3]
+pedro {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 3, media_type: "application/pdf"], [count: 2, media_type: "text/plain"], [count: 1, media_type: "image/png"]], total: 6] [fd0ff38bae 252fa66159 ab246c70ef d8c13ba51f bcbb3a85cf 8a21a04237]
+pedro {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 2] [fd0ff38bae d8c13ba51f]
+ana {%{}, %{key: "web"}}
+  [next_cursor: "doc_57"] [95fe53e6d9 e5e48ef74a e81e344fd8 f9b73b2bfd fee144d949 8c6bcfe458 7a965fae98 5452a71807 ca77919b88]
+  [next_cursor: "doc_14"] [ed0052d84d b54aec346e 86d19bcbe7 7cd64dc6b1 f0f9abb450 df7c2e9631 f85fca9e28 cb9f91ef7c e1a88acbda]
+  [next_cursor: "doc_46"] [f0af1b5671 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 a6435b1e7b 3c59016e95 cb81c83f8e]
+  [] [c29ff350f2 235fd4d49d 5e8bdab4b3 180beb2e7c 067f31d4b1]
+ana {%{area: "open"}, %{key: "web"}}
+  [next_cursor: "doc_23"] [95fe53e6d9 e81e344fd8 8c6bcfe458 7cd64dc6b1 df7c2e9631 e1a88acbda f0af1b5671 bcbb3a85cf 62d0c1fb44]
+  [] [b7adc2fd19 02d6a6b615 cb81c83f8e c29ff350f2 5e8bdab4b3]
+ana {%{area: "tech"}, %{key: "web"}}
+  [] [86d19bcbe7]
+ana {%{area: "nope"}, %{key: "web"}}
+  [] []
+ana {%{shared_with_me: true}, %{key: "web"}}
+  [next_cursor: "doc_49"] [95fe53e6d9 e81e344fd8 fee144d949 86d19bcbe7 f0f9abb450 e1a88acbda bcbb3a85cf cb81c83f8e c29ff350f2]
+  [] [235fd4d49d 5e8bdab4b3 180beb2e7c]
+ana {%{since: ~U[2026-11-30 10:00:00.000000Z]}, %{key: "web"}}
+  [next_cursor: "doc_57"] [95fe53e6d9 e5e48ef74a e81e344fd8 f9b73b2bfd fee144d949 8c6bcfe458 7a965fae98 5452a71807 ca77919b88]
+  [next_cursor: "doc_14"] [ed0052d84d b54aec346e 86d19bcbe7 7cd64dc6b1 f0f9abb450 df7c2e9631 f85fca9e28 cb9f91ef7c e1a88acbda]
+  [next_cursor: "doc_46"] [f0af1b5671 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 a6435b1e7b 3c59016e95 cb81c83f8e]
+  [] [c29ff350f2 235fd4d49d]
+ana {%{tag: "obra"}, %{key: "web"}}
+  [next_cursor: "doc_27"] [e5e48ef74a fee144d949 df7c2e9631 cb9f91ef7c e1a88acbda bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [] [02d6a6b615 c29ff350f2 5e8bdab4b3 180beb2e7c]
+ana {%{tag: "Petición"}, %{key: "web"}}
+  [next_cursor: "doc_43"] [95fe53e6d9 e81e344fd8 8c6bcfe458 7a965fae98 b54aec346e 86d19bcbe7 f0af1b5671 a6435b1e7b 3c59016e95]
+  [] [235fd4d49d 067f31d4b1]
+ana {%{keywords: ["peticion"]}, %{key: "web"}}
+  [next_cursor: "doc_47"] [95fe53e6d9 e81e344fd8 f9b73b2bfd 8c6bcfe458 7a965fae98 ca77919b88 b54aec346e 86d19bcbe7 f0f9abb450]
+  [next_cursor: "doc_31"] [df7c2e9631 f85fca9e28 cb9f91ef7c f0af1b5671 bcbb3a85cf 62d0c1fb44 4be4f2a068 02d6a6b615 a6435b1e7b]
+  [] [3c59016e95 cb81c83f8e 235fd4d49d 067f31d4b1]
+ana {%{keywords: ["ACTA", "obra"]}, %{key: "web"}}
+  [next_cursor: "doc_24"] [95fe53e6d9 e5e48ef74a 7a965fae98 b54aec346e 86d19bcbe7 cb9f91ef7c f0af1b5671 bcbb3a85cf b7adc2fd19]
+  [] [02d6a6b615 5e8bdab4b3 180beb2e7c]
+ana {%{keywords: ["ano"]}, %{key: "web"}}
+  [next_cursor: "doc_31"] [f9b73b2bfd fee144d949 7cd64dc6b1 df7c2e9631 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068 a6435b1e7b]
+  [] [3c59016e95 c29ff350f2 235fd4d49d 5e8bdab4b3 180beb2e7c]
+ana {%{keywords: ["año"]}, %{key: "web"}}
+  [next_cursor: "doc_31"] [f9b73b2bfd fee144d949 7cd64dc6b1 df7c2e9631 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068 a6435b1e7b]
+  [] [3c59016e95 c29ff350f2 235fd4d49d 5e8bdab4b3 180beb2e7c]
+ana {%{keywords: ["roca"]}, %{key: "web"}}
+  [] [e5e48ef74a fee144d949 5452a71807 f0f9abb450 cb81c83f8e 235fd4d49d 067f31d4b1]
+ana {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
+  [] []
+ana {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
+  [next_cursor: "doc_47"] [95fe53e6d9 8c6bcfe458 7a965fae98 5452a71807 ed0052d84d b54aec346e 86d19bcbe7 7cd64dc6b1 f0f9abb450]
+  [] [df7c2e9631 e1a88acbda bcbb3a85cf 62d0c1fb44 235fd4d49d 5e8bdab4b3 180beb2e7c 067f31d4b1]
+ana {%{keywords: ["..."]}, %{key: "web"}}
+  [next_cursor: "doc_57"] [95fe53e6d9 e5e48ef74a e81e344fd8 f9b73b2bfd fee144d949 8c6bcfe458 7a965fae98 5452a71807 ca77919b88]
+  [next_cursor: "doc_14"] [ed0052d84d b54aec346e 86d19bcbe7 7cd64dc6b1 f0f9abb450 df7c2e9631 f85fca9e28 cb9f91ef7c e1a88acbda]
+  [next_cursor: "doc_46"] [f0af1b5671 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 a6435b1e7b 3c59016e95 cb81c83f8e]
+  [] [c29ff350f2 235fd4d49d 5e8bdab4b3 180beb2e7c 067f31d4b1]
+ana {%{unread: true}, %{key: "web"}}
+  [next_cursor: "doc_49"] [95fe53e6d9 e81e344fd8 fee144d949 86d19bcbe7 f0f9abb450 e1a88acbda bcbb3a85cf cb81c83f8e c29ff350f2]
+  [] [235fd4d49d 5e8bdab4b3 180beb2e7c]
+ana {%{unread: true}, %{key: "laptop", key_id: "k1"}}
+  [next_cursor: "doc_51"] [95fe53e6d9 fee144d949 86d19bcbe7 f0f9abb450 e1a88acbda bcbb3a85cf cb81c83f8e c29ff350f2 235fd4d49d]
+  [] [180beb2e7c]
+ana {%{by_my_agents: true}, %{key: "web"}}
+  [] [95fe53e6d9 e81e344fd8 b54aec346e 7cd64dc6b1 f0af1b5671 62d0c1fb44 b7adc2fd19 4be4f2a068 5e8bdab4b3]
+ana {%{media_type: "application/pdf"}, %{key: "web"}}
+  [next_cursor: "doc_31"] [e81e344fd8 fee144d949 8c6bcfe458 ca77919b88 f0f9abb450 df7c2e9631 e1a88acbda 62d0c1fb44 a6435b1e7b]
+  [] [3c59016e95 235fd4d49d 067f31d4b1]
+ana {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "web"}}
+  [] [95fe53e6d9 e1a88acbda bcbb3a85cf c29ff350f2 5e8bdab4b3]
+ana {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "laptop", key_id: "k1"}}
+  [] [95fe53e6d9 e1a88acbda bcbb3a85cf c29ff350f2]
+ana {%{sort: :recent, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEHiMdnHGIGbQAAAAZkb2NfNTc", total: 32] [95fe53e6d9 e5e48ef74a e81e344fd8 f9b73b2bfd fee144d949 8c6bcfe458 7a965fae98 5452a71807 ca77919b88]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfMTQ", total: 32] [ed0052d84d b54aec346e 86d19bcbe7 7cd64dc6b1 f0f9abb450 df7c2e9631 f85fca9e28 cb9f91ef7c e1a88acbda]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfNDY", total: 32] [f0af1b5671 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 a6435b1e7b 3c59016e95 cb81c83f8e]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], total: 32] [c29ff350f2 235fd4d49d 5e8bdab4b3 180beb2e7c 067f31d4b1]
+ana {%{sort: :recent, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiMdnHGIGbQAAAAZkb2NfNDg", total: 22] [95fe53e6d9 e5e48ef74a fee144d949 7a965fae98 5452a71807 b54aec346e 86d19bcbe7 f0f9abb450 df7c2e9631]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfNDk", total: 22] [cb9f91ef7c e1a88acbda f0af1b5671 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 c29ff350f2]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], total: 22] [235fd4d49d 5e8bdab4b3 180beb2e7c 067f31d4b1]
+ana {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 5, media_type: "application/pdf"], [count: 4, media_type: "text/plain"], [count: 3, media_type: "image/png"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfNDk", total: 12] [95fe53e6d9 e81e344fd8 fee144d949 86d19bcbe7 f0f9abb450 e1a88acbda bcbb3a85cf cb81c83f8e c29ff350f2]
+  [media_types: [[count: 5, media_type: "application/pdf"], [count: 4, media_type: "text/plain"], [count: 3, media_type: "image/png"]], total: 12] [235fd4d49d 5e8bdab4b3 180beb2e7c]
+ana {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 4, media_type: "application/pdf"], [count: 3, media_type: "image/png"], [count: 3, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfNTE", total: 10] [95fe53e6d9 fee144d949 86d19bcbe7 f0f9abb450 e1a88acbda bcbb3a85cf cb81c83f8e c29ff350f2 235fd4d49d]
+  [media_types: [[count: 4, media_type: "application/pdf"], [count: 3, media_type: "image/png"], [count: 3, media_type: "text/plain"]], total: 10] [180beb2e7c]
+ana {%{sort: :title, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAMYWN0YSBkZSBvYnJhbQAAAAZkb2NfNDA", total: 32] [95fe53e6d9 cb9f91ef7c e5e48ef74a b54aec346e 86d19bcbe7 f0af1b5671 bcbb3a85cf 02d6a6b615 7a965fae98]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAKYW5vIGZpc2NhbG0AAAAGZG9jXzIx", total: 32] [f9b73b2bfd e1a88acbda 62d0c1fb44 b7adc2fd19 180beb2e7c 7cd64dc6b1 df7c2e9631 235fd4d49d 5e8bdab4b3]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAIY29udHJhY3RtAAAABmRvY181Nw", total: 32] [fee144d949 4be4f2a068 a6435b1e7b 3c59016e95 c29ff350f2 f85fca9e28 ed0052d84d 5452a71807 ca77919b88]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], total: 32] [067f31d4b1 e81e344fd8 8c6bcfe458 cb81c83f8e f0f9abb450]
+ana {%{sort: :title, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAMYWN0YSBkZSBvYnJhbQAAAAZkb2NfNDA", total: 22] [95fe53e6d9 cb9f91ef7c e5e48ef74a b54aec346e 86d19bcbe7 f0af1b5671 bcbb3a85cf 02d6a6b615 7a965fae98]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAKYW5vIGZpc2NhbG0AAAAGZG9jXzI3", total: 22] [e1a88acbda 62d0c1fb44 b7adc2fd19 180beb2e7c df7c2e9631 235fd4d49d 5e8bdab4b3 fee144d949 4be4f2a068]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], total: 22] [c29ff350f2 5452a71807 067f31d4b1 f0f9abb450]
+ana {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 5, media_type: "application/pdf"], [count: 4, media_type: "text/plain"], [count: 3, media_type: "image/png"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAKYW5vIGZpc2NhbG0AAAAGZG9jXzQ5", total: 12] [95fe53e6d9 86d19bcbe7 bcbb3a85cf e1a88acbda 180beb2e7c 235fd4d49d 5e8bdab4b3 fee144d949 c29ff350f2]
+  [media_types: [[count: 5, media_type: "application/pdf"], [count: 4, media_type: "text/plain"], [count: 3, media_type: "image/png"]], total: 12] [e81e344fd8 cb81c83f8e f0f9abb450]
+ana {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 4, media_type: "application/pdf"], [count: 3, media_type: "image/png"], [count: 3, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAIcGV0aWNpb25tAAAABmRvY180Ng", total: 10] [95fe53e6d9 86d19bcbe7 bcbb3a85cf e1a88acbda 180beb2e7c 235fd4d49d fee144d949 c29ff350f2 cb81c83f8e]
+  [media_types: [[count: 4, media_type: "application/pdf"], [count: 3, media_type: "image/png"], [count: 3, media_type: "text/plain"]], total: 10] [f0f9abb450]
+ana {%{sort: :retention, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMDM", total: 32] [e1a88acbda b54aec346e 62d0c1fb44 8c6bcfe458 3c59016e95 5452a71807 ca77919b88 067f31d4b1 f85fca9e28]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjg", total: 32] [ed0052d84d f9b73b2bfd 86d19bcbe7 bcbb3a85cf 5e8bdab4b3 b7adc2fd19 fee144d949 4be4f2a068 02d6a6b615]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfMTk", total: 32] [a6435b1e7b 180beb2e7c cb81c83f8e f0f9abb450 df7c2e9631 235fd4d49d 95fe53e6d9 cb9f91ef7c f0af1b5671]
+  [media_types: [[count: 12, media_type: "application/pdf"], [count: 12, media_type: "image/png"], [count: 8, media_type: "text/plain"]], total: 32] [7a965fae98 c29ff350f2 e5e48ef74a e81e344fd8 7cd64dc6b1]
+ana {%{sort: :retention, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjQ", total: 22] [e1a88acbda b54aec346e 62d0c1fb44 5452a71807 067f31d4b1 86d19bcbe7 bcbb3a85cf 5e8bdab4b3 b7adc2fd19]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfMDQ", total: 22] [fee144d949 4be4f2a068 02d6a6b615 180beb2e7c f0f9abb450 df7c2e9631 235fd4d49d 95fe53e6d9 cb9f91ef7c]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 7, media_type: "application/pdf"], [count: 7, media_type: "text/plain"]], total: 22] [f0af1b5671 7a965fae98 c29ff350f2 e5e48ef74a]
+ana {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 5, media_type: "application/pdf"], [count: 4, media_type: "text/plain"], [count: 3, media_type: "image/png"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfNTE", total: 12] [e1a88acbda 86d19bcbe7 bcbb3a85cf 5e8bdab4b3 fee144d949 180beb2e7c cb81c83f8e f0f9abb450 235fd4d49d]
+  [media_types: [[count: 5, media_type: "application/pdf"], [count: 4, media_type: "text/plain"], [count: 3, media_type: "image/png"]], total: 12] [95fe53e6d9 c29ff350f2 e81e344fd8]
+ana {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 4, media_type: "application/pdf"], [count: 3, media_type: "image/png"], [count: 3, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfMDI", total: 10] [e1a88acbda 86d19bcbe7 bcbb3a85cf fee144d949 180beb2e7c cb81c83f8e f0f9abb450 235fd4d49d 95fe53e6d9]
+  [media_types: [[count: 4, media_type: "application/pdf"], [count: 3, media_type: "image/png"], [count: 3, media_type: "text/plain"]], total: 10] [c29ff350f2]
+luis {%{}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd 4dbccee034 7a965fae98 34510f22a4 5452a71807 ca77919b88 b54aec346e]
+  [next_cursor: "doc_27"] [35593b9ccd 0ebfe8a1cf 7320268d1f cb9f91ef7c e27f7b9c08 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [] [02d6a6b615 3c59016e95 10963ede63 331036fe5b c29ff350f2 e7ca75d021 067f31d4b1]
+luis {%{area: "open"}, %{key: "web"}}
+  [] [f36143825a e1a88acbda 62d0c1fb44 b7adc2fd19 02d6a6b615 331036fe5b c29ff350f2 e7ca75d021]
+luis {%{area: "tech"}, %{key: "web"}}
+  [] [34510f22a4 35593b9ccd e27f7b9c08 10963ede63]
+luis {%{area: "nope"}, %{key: "web"}}
+  [] []
+luis {%{shared_with_me: true}, %{key: "web"}}
+  [] [7320268d1f e1a88acbda c29ff350f2 e7ca75d021]
+luis {%{since: ~U[2026-11-30 10:00:00.000000Z]}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd 4dbccee034 7a965fae98 34510f22a4 5452a71807 ca77919b88 b54aec346e]
+  [next_cursor: "doc_27"] [35593b9ccd 0ebfe8a1cf 7320268d1f cb9f91ef7c e27f7b9c08 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [] [02d6a6b615 3c59016e95 10963ede63 331036fe5b c29ff350f2]
+luis {%{tag: "obra"}, %{key: "web"}}
+  [] [e5e48ef74a 4dbccee034 cb9f91ef7c e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 c29ff350f2]
+luis {%{tag: "Petición"}, %{key: "web"}}
+  [] [f36143825a 7a965fae98 b54aec346e 35593b9ccd 7320268d1f 3c59016e95 067f31d4b1]
+luis {%{keywords: ["peticion"]}, %{key: "web"}}
+  [next_cursor: "doc_56"] [f36143825a f9b73b2bfd 7a965fae98 34510f22a4 ca77919b88 b54aec346e 35593b9ccd 0ebfe8a1cf 7320268d1f]
+  [] [cb9f91ef7c 62d0c1fb44 4be4f2a068 02d6a6b615 3c59016e95 331036fe5b 067f31d4b1]
+luis {%{keywords: ["ACTA", "obra"]}, %{key: "web"}}
+  [next_cursor: "doc_28"] [f36143825a e5e48ef74a 7a965fae98 34510f22a4 b54aec346e 35593b9ccd cb9f91ef7c b7adc2fd19 02d6a6b615]
+  [] [10963ede63 e7ca75d021]
+luis {%{keywords: ["ano"]}, %{key: "web"}}
+  [] [f9b73b2bfd 4dbccee034 e27f7b9c08 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068 3c59016e95 c29ff350f2]
+luis {%{keywords: ["año"]}, %{key: "web"}}
+  [] [f9b73b2bfd 4dbccee034 e27f7b9c08 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068 3c59016e95 c29ff350f2]
+luis {%{keywords: ["roca"]}, %{key: "web"}}
+  [] [e5e48ef74a 4dbccee034 5452a71807 0ebfe8a1cf 10963ede63 331036fe5b e7ca75d021 067f31d4b1]
+luis {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
+  [] []
+luis {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
+  [next_cursor: "doc_23"] [f36143825a 7a965fae98 34510f22a4 5452a71807 b54aec346e 35593b9ccd 0ebfe8a1cf e1a88acbda 62d0c1fb44]
+  [] [10963ede63 067f31d4b1]
+luis {%{keywords: ["..."]}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd 4dbccee034 7a965fae98 34510f22a4 5452a71807 ca77919b88 b54aec346e]
+  [next_cursor: "doc_27"] [35593b9ccd 0ebfe8a1cf 7320268d1f cb9f91ef7c e27f7b9c08 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [] [02d6a6b615 3c59016e95 10963ede63 331036fe5b c29ff350f2 e7ca75d021 067f31d4b1]
+luis {%{unread: true}, %{key: "web"}}
+  [] [7320268d1f e1a88acbda c29ff350f2 e7ca75d021]
+luis {%{unread: true}, %{key: "laptop", key_id: "k1"}}
+  [] [7320268d1f e1a88acbda c29ff350f2 e7ca75d021]
+luis {%{by_my_agents: true}, %{key: "web"}}
+  [] [ca77919b88 35593b9ccd 067f31d4b1]
+luis {%{media_type: "application/pdf"}, %{key: "web"}}
+  [] [4dbccee034 ca77919b88 0ebfe8a1cf e27f7b9c08 e1a88acbda 62d0c1fb44 3c59016e95 067f31d4b1]
+luis {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "web"}}
+  [] [e1a88acbda c29ff350f2 e7ca75d021]
+luis {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "laptop", key_id: "k1"}}
+  [] [e1a88acbda c29ff350f2 e7ca75d021]
+luis {%{sort: :recent, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiMdnHGIGbQAAAAZkb2NfMTc", total: 25] [f36143825a e5e48ef74a f9b73b2bfd 4dbccee034 7a965fae98 34510f22a4 5452a71807 ca77919b88 b54aec346e]
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfMjc", total: 25] [35593b9ccd 0ebfe8a1cf 7320268d1f cb9f91ef7c e27f7b9c08 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068]
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], total: 25] [02d6a6b615 3c59016e95 10963ede63 331036fe5b c29ff350f2 e7ca75d021 067f31d4b1]
+luis {%{sort: :recent, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiMdnHGIGbQAAAAZkb2NfNDc", total: 19] [f36143825a e5e48ef74a 4dbccee034 7a965fae98 34510f22a4 5452a71807 b54aec346e 35593b9ccd 0ebfe8a1cf]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEACDkk6V8GbQAAAAZkb2NfNTg", total: 19] [cb9f91ef7c e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 10963ede63 c29ff350f2 e7ca75d021]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], total: 19] [067f31d4b1]
+luis {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 2, media_type: "image/png"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 4] [7320268d1f e1a88acbda c29ff350f2 e7ca75d021]
+luis {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 2, media_type: "image/png"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 4] [7320268d1f e1a88acbda c29ff350f2 e7ca75d021]
+luis {%{sort: :title, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAMYWN0YSBkZSBvYnJhbQAAAAZkb2NfNDQ", total: 25] [f36143825a cb9f91ef7c e5e48ef74a b54aec346e 35593b9ccd 02d6a6b615 7a965fae98 34510f22a4 10963ede63]
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAKYW5vIGZpc2NhbG0AAAAGZG9jXzQz", total: 25] [e7ca75d021 e27f7b9c08 f9b73b2bfd e1a88acbda 62d0c1fb44 b7adc2fd19 4dbccee034 4be4f2a068 3c59016e95]
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], total: 25] [c29ff350f2 5452a71807 ca77919b88 067f31d4b1 331036fe5b 0ebfe8a1cf 7320268d1f]
+luis {%{sort: :title, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAMYWN0YSBkZSBvYnJhbQAAAAZkb2NfNDQ", total: 19] [f36143825a cb9f91ef7c e5e48ef74a b54aec346e 35593b9ccd 02d6a6b615 7a965fae98 34510f22a4 10963ede63]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAIY29udHJhY3RtAAAABmRvY182MA", total: 19] [e7ca75d021 e1a88acbda 62d0c1fb44 b7adc2fd19 4dbccee034 4be4f2a068 c29ff350f2 5452a71807 067f31d4b1]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], total: 19] [0ebfe8a1cf]
+luis {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 2, media_type: "image/png"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 4] [e7ca75d021 e1a88acbda c29ff350f2 7320268d1f]
+luis {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 2, media_type: "image/png"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 4] [e7ca75d021 e1a88acbda c29ff350f2 7320268d1f]
+luis {%{sort: :retention, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMTg", total: 25] [e1a88acbda b54aec346e 62d0c1fb44 3c59016e95 5452a71807 ca77919b88 067f31d4b1 f9b73b2bfd 35593b9ccd]
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfMDQ", total: 25] [b7adc2fd19 4dbccee034 4be4f2a068 02d6a6b615 331036fe5b 0ebfe8a1cf e7ca75d021 f36143825a cb9f91ef7c]
+  [media_types: [[count: 11, media_type: "image/png"], [count: 8, media_type: "application/pdf"], [count: 6, media_type: "text/plain"]], total: 25] [7a965fae98 10963ede63 c29ff350f2 7320268d1f e5e48ef74a e27f7b9c08 34510f22a4]
+luis {%{sort: :retention, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjc", total: 19] [e1a88acbda b54aec346e 62d0c1fb44 5452a71807 067f31d4b1 35593b9ccd b7adc2fd19 4dbccee034 4be4f2a068]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwD__8Bv8oYjbQAAAAZkb2NfMDY", total: 19] [02d6a6b615 0ebfe8a1cf e7ca75d021 f36143825a cb9f91ef7c 7a965fae98 10963ede63 c29ff350f2 e5e48ef74a]
+  [media_types: [[count: 8, media_type: "image/png"], [count: 6, media_type: "text/plain"], [count: 5, media_type: "application/pdf"]], total: 19] [34510f22a4]
+luis {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 2, media_type: "image/png"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 4] [e1a88acbda e7ca75d021 c29ff350f2 7320268d1f]
+luis {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 2, media_type: "image/png"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "text/plain"]], total: 4] [e1a88acbda e7ca75d021 c29ff350f2 7320268d1f]
+agent:prices {%{}, %{key: "web"}}
+  [next_cursor: "doc_24"] [e5e48ef74a 7a965fae98 5452a71807 7d7190c3bc b54aec346e 0ebfe8a1cf f85fca9e28 cb9f91ef7c 267d6badbe]
+  [] [085abc1880 067f31d4b1]
+agent:prices {%{area: "open"}, %{key: "web"}}
+  [] [267d6badbe]
+agent:prices {%{area: "tech"}, %{key: "web"}}
+  [] [085abc1880]
+agent:prices {%{area: "nope"}, %{key: "web"}}
+  [] []
+agent:prices {%{shared_with_me: true}, %{key: "web"}}
+  [] [7d7190c3bc 267d6badbe 085abc1880]
+agent:prices {%{since: ~U[2026-11-30 10:00:00.000000Z]}, %{key: "web"}}
+  [next_cursor: "doc_24"] [e5e48ef74a 7a965fae98 5452a71807 7d7190c3bc b54aec346e 0ebfe8a1cf f85fca9e28 cb9f91ef7c 267d6badbe]
+  [] [085abc1880]
+agent:prices {%{tag: "obra"}, %{key: "web"}}
+  [] [e5e48ef74a cb9f91ef7c 267d6badbe]
+agent:prices {%{tag: "Petición"}, %{key: "web"}}
+  [] [7a965fae98 b54aec346e 067f31d4b1]
+agent:prices {%{keywords: ["peticion"]}, %{key: "web"}}
+  [] [7a965fae98 7d7190c3bc b54aec346e 0ebfe8a1cf f85fca9e28 cb9f91ef7c 067f31d4b1]
+agent:prices {%{keywords: ["ACTA", "obra"]}, %{key: "web"}}
+  [] [e5e48ef74a 7a965fae98 b54aec346e cb9f91ef7c 267d6badbe 085abc1880]
+agent:prices {%{keywords: ["ano"]}, %{key: "web"}}
+  [] [267d6badbe]
+agent:prices {%{keywords: ["año"]}, %{key: "web"}}
+  [] [267d6badbe]
+agent:prices {%{keywords: ["roca"]}, %{key: "web"}}
+  [] [e5e48ef74a 5452a71807 0ebfe8a1cf 085abc1880 067f31d4b1]
+agent:prices {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
+  [] []
+agent:prices {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
+  [] [7a965fae98 5452a71807 b54aec346e 0ebfe8a1cf 085abc1880 067f31d4b1]
+agent:prices {%{keywords: ["..."]}, %{key: "web"}}
+  [next_cursor: "doc_24"] [e5e48ef74a 7a965fae98 5452a71807 7d7190c3bc b54aec346e 0ebfe8a1cf f85fca9e28 cb9f91ef7c 267d6badbe]
+  [] [085abc1880 067f31d4b1]
+agent:prices {%{unread: true}, %{key: "web"}}
+  [] [7d7190c3bc 267d6badbe 085abc1880]
+agent:prices {%{unread: true}, %{key: "laptop", key_id: "k1"}}
+  [] [7d7190c3bc 267d6badbe 085abc1880]
+agent:prices {%{by_my_agents: true}, %{key: "web"}}
+  [] [7a965fae98]
+agent:prices {%{media_type: "application/pdf"}, %{key: "web"}}
+  [] [7d7190c3bc 0ebfe8a1cf 067f31d4b1]
+agent:prices {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "web"}}
+  [] [267d6badbe]
+agent:prices {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "laptop", key_id: "k1"}}
+  [] [267d6badbe]
+agent:prices {%{sort: :recent, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 5, media_type: "image/png"], [count: 3, media_type: "application/pdf"], [count: 3, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfMjQ", total: 11] [e5e48ef74a 7a965fae98 5452a71807 7d7190c3bc b54aec346e 0ebfe8a1cf f85fca9e28 cb9f91ef7c 267d6badbe]
+  [media_types: [[count: 5, media_type: "image/png"], [count: 3, media_type: "application/pdf"], [count: 3, media_type: "text/plain"]], total: 11] [085abc1880 067f31d4b1]
+agent:prices {%{sort: :recent, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 4, media_type: "image/png"], [count: 3, media_type: "text/plain"], [count: 2, media_type: "application/pdf"]], total: 9] [e5e48ef74a 7a965fae98 5452a71807 b54aec346e 0ebfe8a1cf cb9f91ef7c 267d6badbe 085abc1880 067f31d4b1]
+agent:prices {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"], [count: 1, media_type: "text/plain"]], total: 3] [7d7190c3bc 267d6badbe 085abc1880]
+agent:prices {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"], [count: 1, media_type: "text/plain"]], total: 3] [7d7190c3bc 267d6badbe 085abc1880]
+agent:prices {%{sort: :title, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 5, media_type: "image/png"], [count: 3, media_type: "application/pdf"], [count: 3, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAIY29udHJhY3RtAAAABmRvY181Nw", total: 11] [cb9f91ef7c e5e48ef74a b54aec346e 7a965fae98 085abc1880 267d6badbe f85fca9e28 5452a71807 7d7190c3bc]
+  [media_types: [[count: 5, media_type: "image/png"], [count: 3, media_type: "application/pdf"], [count: 3, media_type: "text/plain"]], total: 11] [067f31d4b1 0ebfe8a1cf]
+agent:prices {%{sort: :title, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 4, media_type: "image/png"], [count: 3, media_type: "text/plain"], [count: 2, media_type: "application/pdf"]], total: 9] [cb9f91ef7c e5e48ef74a b54aec346e 7a965fae98 085abc1880 267d6badbe 5452a71807 067f31d4b1 0ebfe8a1cf]
+agent:prices {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"], [count: 1, media_type: "text/plain"]], total: 3] [085abc1880 267d6badbe 7d7190c3bc]
+agent:prices {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"], [count: 1, media_type: "text/plain"]], total: 3] [085abc1880 267d6badbe 7d7190c3bc]
+agent:prices {%{sort: :retention, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 5, media_type: "image/png"], [count: 3, media_type: "application/pdf"], [count: 3, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfNDA", total: 11] [b54aec346e 5452a71807 7d7190c3bc 067f31d4b1 f85fca9e28 267d6badbe 0ebfe8a1cf cb9f91ef7c 7a965fae98]
+  [media_types: [[count: 5, media_type: "image/png"], [count: 3, media_type: "application/pdf"], [count: 3, media_type: "text/plain"]], total: 11] [085abc1880 e5e48ef74a]
+agent:prices {%{sort: :retention, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 4, media_type: "image/png"], [count: 3, media_type: "text/plain"], [count: 2, media_type: "application/pdf"]], total: 9] [b54aec346e 5452a71807 067f31d4b1 267d6badbe 0ebfe8a1cf cb9f91ef7c 7a965fae98 085abc1880 e5e48ef74a]
+agent:prices {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"], [count: 1, media_type: "text/plain"]], total: 3] [7d7190c3bc 267d6badbe 085abc1880]
+agent:prices {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"], [count: 1, media_type: "text/plain"]], total: 3] [7d7190c3bc 267d6badbe 085abc1880]
+eva {%{}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd fee144d949 7a965fae98 5452a71807 ca77919b88 e5251fcae3 b54aec346e]
+  [next_cursor: "doc_46"] [0ebfe8a1cf cb9f91ef7c ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 148506a20a 3c59016e95 331036fe5b]
+  [] [d1e330850a 067f31d4b1]
+eva {%{area: "open"}, %{key: "web"}}
+  [] [f36143825a e5251fcae3 ec3b7ccef3 62d0c1fb44 b7adc2fd19 148506a20a 331036fe5b]
+eva {%{area: "tech"}, %{key: "web"}}
+  [] []
+eva {%{area: "nope"}, %{key: "web"}}
+  [] []
+eva {%{shared_with_me: true}, %{key: "web"}}
+  [] [fee144d949 e5251fcae3 fbb674fe80 148506a20a d1e330850a]
+eva {%{since: ~U[2026-11-30 10:00:00.000000Z]}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd fee144d949 7a965fae98 5452a71807 ca77919b88 e5251fcae3 b54aec346e]
+  [next_cursor: "doc_46"] [0ebfe8a1cf cb9f91ef7c ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 148506a20a 3c59016e95 331036fe5b]
+  [] [d1e330850a]
+eva {%{tag: "obra"}, %{key: "web"}}
+  [] [e5e48ef74a fee144d949 cb9f91ef7c ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 148506a20a]
+eva {%{tag: "Petición"}, %{key: "web"}}
+  [] [f36143825a 7a965fae98 e5251fcae3 b54aec346e 3c59016e95 d1e330850a 067f31d4b1]
+eva {%{keywords: ["peticion"]}, %{key: "web"}}
+  [next_cursor: "doc_23"] [f36143825a f9b73b2bfd 7a965fae98 ca77919b88 e5251fcae3 b54aec346e 0ebfe8a1cf cb9f91ef7c 62d0c1fb44]
+  [] [fbb674fe80 148506a20a 3c59016e95 331036fe5b d1e330850a 067f31d4b1]
+eva {%{keywords: ["ACTA", "obra"]}, %{key: "web"}}
+  [] [f36143825a e5e48ef74a 7a965fae98 b54aec346e cb9f91ef7c b7adc2fd19 148506a20a]
+eva {%{keywords: ["ano"]}, %{key: "web"}}
+  [] [f9b73b2bfd fee144d949 e5251fcae3 ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 3c59016e95 d1e330850a]
+eva {%{keywords: ["año"]}, %{key: "web"}}
+  [] [f9b73b2bfd fee144d949 e5251fcae3 ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 3c59016e95 d1e330850a]
+eva {%{keywords: ["roca"]}, %{key: "web"}}
+  [] [e5e48ef74a fee144d949 5452a71807 0ebfe8a1cf 331036fe5b d1e330850a 067f31d4b1]
+eva {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
+  [] []
+eva {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
+  [next_cursor: "doc_51"] [f36143825a 7a965fae98 5452a71807 e5251fcae3 b54aec346e 0ebfe8a1cf ec3b7ccef3 62d0c1fb44 d1e330850a]
+  [] [067f31d4b1]
+eva {%{keywords: ["..."]}, %{key: "web"}}
+  [next_cursor: "doc_17"] [f36143825a e5e48ef74a f9b73b2bfd fee144d949 7a965fae98 5452a71807 ca77919b88 e5251fcae3 b54aec346e]
+  [next_cursor: "doc_46"] [0ebfe8a1cf cb9f91ef7c ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 148506a20a 3c59016e95 331036fe5b]
+  [] [d1e330850a 067f31d4b1]
+eva {%{unread: true}, %{key: "web"}}
+  [] [fee144d949 e5251fcae3 fbb674fe80 148506a20a]
+eva {%{unread: true}, %{key: "laptop", key_id: "k1"}}
+  [] [fee144d949 e5251fcae3 fbb674fe80 148506a20a]
+eva {%{by_my_agents: true}, %{key: "web"}}
+  [] []
+eva {%{media_type: "application/pdf"}, %{key: "web"}}
+  [] [fee144d949 ca77919b88 0ebfe8a1cf ec3b7ccef3 62d0c1fb44 3c59016e95 d1e330850a 067f31d4b1]
+eva {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "web"}}
+  [] [e5251fcae3 148506a20a]
+eva {%{keywords: ["obra"], unread: true, area: "open"}, %{key: "laptop", key_id: "k1"}}
+  [] [e5251fcae3 148506a20a]
+eva {%{sort: :recent, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiMdnHGIGbQAAAAZkb2NfMTc", total: 20] [f36143825a e5e48ef74a f9b73b2bfd fee144d949 7a965fae98 5452a71807 ca77919b88 e5251fcae3 b54aec346e]
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfNDY", total: 20] [0ebfe8a1cf cb9f91ef7c ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 148506a20a 3c59016e95 331036fe5b]
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], total: 20] [d1e330850a 067f31d4b1]
+eva {%{sort: :recent, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 6, media_type: "application/pdf"], [count: 6, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdxBkb2N1bWVudHNfcmVjZW50aAJuBwEAiAx5e2EGbQAAAAZkb2NfMDQ", total: 16] [f36143825a e5e48ef74a fee144d949 7a965fae98 5452a71807 e5251fcae3 b54aec346e 0ebfe8a1cf cb9f91ef7c]
+  [media_types: [[count: 6, media_type: "application/pdf"], [count: 6, media_type: "image/png"], [count: 4, media_type: "text/plain"]], total: 16] [ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 148506a20a d1e330850a 067f31d4b1]
+eva {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 2, media_type: "text/plain"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"]], total: 4] [fee144d949 e5251fcae3 fbb674fe80 148506a20a]
+eva {%{sort: :recent, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 2, media_type: "text/plain"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"]], total: 4] [fee144d949 e5251fcae3 fbb674fe80 148506a20a]
+eva {%{sort: :title, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAADYW5vbQAAAAZkb2NfMjM", total: 20] [f36143825a cb9f91ef7c e5e48ef74a b54aec346e 148506a20a 7a965fae98 f9b73b2bfd ec3b7ccef3 62d0c1fb44]
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAAIY29udHJhY3RtAAAABmRvY182MA", total: 20] [b7adc2fd19 d1e330850a e5251fcae3 fee144d949 fbb674fe80 3c59016e95 5452a71807 ca77919b88 067f31d4b1]
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], total: 20] [331036fe5b 0ebfe8a1cf]
+eva {%{sort: :title, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 6, media_type: "application/pdf"], [count: 6, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdw9kb2N1bWVudHNfdGl0bGVoAm0AAAADYW5vbQAAAAZkb2NfMjQ", total: 16] [f36143825a cb9f91ef7c e5e48ef74a b54aec346e 148506a20a 7a965fae98 ec3b7ccef3 62d0c1fb44 b7adc2fd19]
+  [media_types: [[count: 6, media_type: "application/pdf"], [count: 6, media_type: "image/png"], [count: 4, media_type: "text/plain"]], total: 16] [d1e330850a e5251fcae3 fee144d949 fbb674fe80 5452a71807 067f31d4b1 0ebfe8a1cf]
+eva {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 2, media_type: "text/plain"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"]], total: 4] [148506a20a e5251fcae3 fee144d949 fbb674fe80]
+eva {%{sort: :title, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 2, media_type: "text/plain"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"]], total: 4] [148506a20a e5251fcae3 fee144d949 fbb674fe80]
+eva {%{sort: :retention, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjQ", total: 20] [ec3b7ccef3 b54aec346e 62d0c1fb44 3c59016e95 5452a71807 ca77919b88 067f31d4b1 f9b73b2bfd b7adc2fd19]
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAASPxDs4EGbQAAAAZkb2NfNDA", total: 20] [fee144d949 fbb674fe80 148506a20a 331036fe5b 0ebfe8a1cf d1e330850a f36143825a cb9f91ef7c 7a965fae98]
+  [media_types: [[count: 8, media_type: "application/pdf"], [count: 8, media_type: "image/png"], [count: 4, media_type: "text/plain"]], total: 20] [e5e48ef74a e5251fcae3]
+eva {%{sort: :retention, keywords: ["obra"], with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 6, media_type: "application/pdf"], [count: 6, media_type: "image/png"], [count: 4, media_type: "text/plain"]], next_cursor: "g2gCdxNkb2N1bWVudHNfcmV0ZW50aW9uaAJuBwAAyEn41mMGbQAAAAZkb2NfMjg", total: 16] [ec3b7ccef3 b54aec346e 62d0c1fb44 5452a71807 067f31d4b1 b7adc2fd19 fee144d949 fbb674fe80 148506a20a]
+  [media_types: [[count: 6, media_type: "application/pdf"], [count: 6, media_type: "image/png"], [count: 4, media_type: "text/plain"]], total: 16] [0ebfe8a1cf d1e330850a f36143825a cb9f91ef7c 7a965fae98 e5e48ef74a e5251fcae3]
+eva {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "web"}}
+  [media_types: [[count: 2, media_type: "text/plain"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"]], total: 4] [fee144d949 fbb674fe80 148506a20a e5251fcae3]
+eva {%{sort: :retention, unread: true, with_total: true, with_types: true}, %{key: "laptop", key_id: "k1"}}
+  [media_types: [[count: 2, media_type: "text/plain"], [count: 1, media_type: "application/pdf"], [count: 1, media_type: "image/png"]], total: 4] [fee144d949 fbb674fe80 148506a20a e5251fcae3]
+
+items
+02d6a6b615 [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "pedro", description: "petición", document_id: "doc_28", key: "laptop", media_type: "image/png", name: "acta.pdf", restricted: false, retain_until: 1798624800000000, sha256: "sha28-2", share_with: [[to: "agent:prices"], [to: "role:partner", until: 1796896800000001], [to: "eva"]], size: 28, status: :active, tags: ["prueba", "obra"], title: "Acta de obra", unread: false, version: 2]
+033c103e5e [area: "open", deposited_at: 1794304800000000, deposited_by: "ana", depositor: "pedro", description: "About the façade", document_id: "doc_21", key: "laptop", media_type: "text/plain", name: "acta.pdf", restricted: true, retain_until: 1798624800000000, sha256: "sha21-1", share_with: [[to: "ana", until: 1797328800000000]], size: 21, status: :active, tags: ["obra"], title: "Año fiscal", unread: false, version: 1]
+067f31d4b1 [area: "pub", deposited_at: 1794304800000000, deposited_by: "luis", depositor: "agent:prices", description: "Lana de roca", document_id: "doc_60", key: "laptop", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1796637600000000, sha256: "sha60-1", share_with: [[to: "eva", until: 1796896799999999], [to: "pedro"], [to: "ana", until: 1796896800000000]], size: 60, status: :active, tags: ["Petición"], title: "Contract", unread: false, version: 1]
+085abc1880 [area: "tech", deposited_at: 1796032800000000, deposited_by: "luis", depositor: "pedro", description: "Lana de roca", document_id: "doc_44", key: "web", media_type: "text/plain", name: "plan-obra.png", restricted: false, retain_until: 1831456800000000, sha256: "sha44-2", share_with: [[to: "agent:prices", until: 1796896799999999], [to: "pedro", until: 1796896799999999], [to: "agent:prices"]], size: 44, status: :active, tags: [], title: "Acta de obra", unread: true, version: 2]
+0ebfe8a1cf [area: "pub", deposited_at: 1796724000000000, deposited_by: "marta", depositor: "marta", description: "Lana de roca", document_id: "doc_47", key: "laptop", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1798624800000000, sha256: "sha47-1", share_with: [[to: "ana"]], size: 47, status: :active, tags: [], title: "Petición", unread: false, version: 1]
+10963ede63 [area: "tech", deposited_at: 1796032800000000, deposited_by: "luis", depositor: "pedro", description: "Lana de roca", document_id: "doc_44", key: "web", media_type: "text/plain", name: "plan-obra.png", restricted: false, retain_until: 1831456800000000, sha256: "sha44-2", share_with: [[to: "agent:prices", until: 1796896799999999], [to: "pedro", until: 1796896799999999], [to: "agent:prices"]], size: 44, status: :active, tags: [], title: "Acta de obra", unread: false, version: 2]
+110eb65e0c [area: "restricted", deposited_at: 1796032800000000, deposited_by: "ana", depositor: "ana", description: "About the façade", document_id: "doc_52", key: "web", media_type: "text/plain", name: "notes", restricted: true, sha256: "sha52-2", share_with: [[to: "role:partner"], [to: "role:partner", until: 1796810400000000], [to: "eva", until: 1797328800000000]], size: 52, status: :active, tags: [], title: "Acta de obra", unread: true, version: 2]
+1266e4df1d [area: "restricted", deposited_at: 1796032800000000, deposited_by: "agent:prices", depositor: "agent:prices", description: "About the façade", document_id: "doc_30", key: "web", media_type: "application/pdf", name: "petición.txt", restricted: false, retain_until: 1798624800000000, sha256: "sha30-2", share_with: [[to: "pedro", until: 1797328800000000]], size: 30, status: :active, tags: ["prueba", "obra"], title: "ano", unread: false, version: 2]
+148506a20a [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "pedro", description: "petición", document_id: "doc_28", key: "laptop", media_type: "image/png", name: "acta.pdf", restricted: false, retain_until: 1798624800000000, sha256: "sha28-2", share_with: [[to: "agent:prices"], [to: "role:partner", until: 1796896800000001], [to: "eva"]], size: 28, status: :active, tags: ["prueba", "obra"], title: "Acta de obra", unread: true, version: 2]
+180beb2e7c [area: "restricted", deposited_at: 1794304800000000, deposited_by: "agent:prices", depositor: "agent:prices", description: "About the façade", document_id: "doc_32", key: "web", media_type: "text/plain", name: "acta.pdf", restricted: false, retain_until: 1798624800000000, sha256: "sha32-1", share_with: [[to: "role:partner", until: 1796896800000000], [to: "ana"]], size: 32, status: :active, tags: ["obra"], title: "ano", unread: true, version: 1]
+19b45ac8b3 [area: "open", deposited_at: 1796724000000000, deposited_by: "ana", depositor: "pedro", document_id: "doc_13", key: "web", media_type: "text/plain", name: "plan-obra.png", restricted: true, sha256: "sha13-1", share_with: [[to: "eva"]], size: 13, status: :active, tags: ["Petición"], title: "Año fiscal", unread: false, version: 1]
+1f285d26a1 [area: "open", deposited_at: 1794304800000000, deposited_by: "pedro", depositor: "marta", description: "Lana de roca", document_id: "doc_58", key: "laptop", media_type: "text/plain", name: "notes", restricted: true, retain_until: 1798624800000000, sha256: "sha58-2", share_with: [[to: "role:partner", until: 1796810400000000], [to: "luis", until: 1796896800000001]], size: 58, status: :active, tags: [], title: "Acta de obra", unread: false, version: 2]
+235fd4d49d [area: "restricted", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "agent:prices", description: "Lana de roca", document_id: "doc_51", key: "web", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1798624800000000, sha256: "sha51-2", share_with: [[to: "ana"], [to: "eva", until: 1796896800000001]], size: 51, status: :active, tags: ["Petición"], title: "ano", unread: true, version: 2]
+252fa66159 [area: "sub", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "pedro", document_id: "doc_43", key: "laptop", media_type: "application/pdf", name: "petición.txt", restricted: false, retain_until: 1796637600000000, sha256: "sha43-2", share_with: [[to: "pedro", until: 1796896800000001]], size: 43, status: :active, tags: ["Petición"], title: "Año fiscal", unread: true, version: 2]
+267d6badbe [area: "open", deposited_at: 1796032800000000, deposited_by: "ana", depositor: "agent:prices", document_id: "doc_24", key: "laptop", media_type: "image/png", name: "acta.pdf", restricted: false, retain_until: 1798624800000000, sha256: "sha24-2", share_with: [[to: "agent:prices"], [to: "agent:prices"]], size: 24, status: :active, tags: ["obra"], title: "ano", unread: true, version: 2]
+29b69aeb01 [area: "restricted", deposited_at: 1796724000000007, deposited_by: "luis", depositor: "agent:prices", description: "petición", document_id: "doc_29", key: "web", media_type: "application/pdf", name: "petición.txt", restricted: false, retain_until: 1798624800000000, sha256: "sha29-2", share_with: [[to: "role:partner", until: 1796896799999999]], size: 29, status: :active, tags: ["obra"], title: "Año fiscal", unread: false, version: 2]
+3062cec304 [area: "restricted", deposited_at: 1794304800000000, deposited_by: "agent:prices", depositor: "agent:prices", description: "About the façade", document_id: "doc_32", key: "web", media_type: "text/plain", name: "acta.pdf", restricted: false, retain_until: 1798624800000000, sha256: "sha32-1", share_with: [[to: "role:partner", until: 1796896800000000], [to: "ana"]], size: 32, status: :active, tags: ["obra"], title: "ano", unread: false, version: 1]
+331036fe5b [area: "open", deposited_at: 1796032800000000, deposited_by: "marta", depositor: "marta", description: "Lana de roca", document_id: "doc_46", key: "laptop", media_type: "image/png", name: "notes", restricted: false, retain_until: 1798624800000000, sha256: "sha46-2", share_with: [[to: "role:site-manager", until: 1796896800000001]], size: 46, status: :active, tags: [], title: "Petición", unread: false, version: 2]
+34510f22a4 [area: "tech", deposited_at: 1796724000000007, deposited_by: "ana", depositor: "ana", description: "About the façade", document_id: "doc_41", key: "laptop", media_type: "image/png", name: "petición.txt", restricted: false, sha256: "sha41-1", share_with: [[to: "role:site-manager"]], size: 41, status: :active, tags: [], title: "Acta de obra", unread: false, version: 1]
+35593b9ccd [area: "tech", deposited_at: 1796724000000000, deposited_by: "luis", depositor: "pedro", description: "About the façade", document_id: "doc_18", key: "laptop", media_type: "text/plain", name: "plan-obra.png", restricted: true, retain_until: 1798624800000000, sha256: "sha18-1", share_with: [[to: "role:site-manager", until: 1797328800000000]], size: 18, status: :active, tags: ["Petición"], title: "Acta de obra", unread: false, version: 1]
+3c59016e95 [area: "sub", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "pedro", document_id: "doc_43", key: "laptop", media_type: "application/pdf", name: "petición.txt", restricted: false, retain_until: 1796637600000000, sha256: "sha43-2", share_with: [[to: "pedro", until: 1796896800000001]], size: 43, status: :active, tags: ["Petición"], title: "Año fiscal", unread: false, version: 2]
+45a1af136b [area: "open", deposited_at: 1794304800000000, deposited_by: "pedro", depositor: "marta", description: "Lana de roca", document_id: "doc_36", key: "web", media_type: "application/pdf", name: "petición.txt", restricted: true, retain_until: 1796637600000000, sha256: "sha36-2", share_with: [[to: "role:partner", until: 1796810400000000]], size: 36, status: :active, tags: ["obra"], title: "Petición", unread: false, version: 2]
+4be4f2a068 [area: "sub", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "ana", description: "petición", document_id: "doc_27", key: "web", media_type: "text/plain", name: "notes", restricted: false, retain_until: 1798624800000000, sha256: "sha27-2", share_with: [[to: "eva"]], size: 27, status: :active, tags: ["prueba", "obra"], title: "Año fiscal", unread: false, version: 2]
+4dbccee034 [area: "sub", deposited_at: 1796724000000007, deposited_by: "luis", depositor: "ana", description: "Lana de roca", document_id: "doc_25", key: "web", media_type: "application/pdf", name: "notes", restricted: false, retain_until: 1798624800000000, sha256: "sha25-2", share_with: [[to: "role:site-manager", until: 1796896800000001], [to: "role:site-manager", until: 1796896799999999], [to: "eva"]], size: 25, status: :active, tags: ["prueba", "obra"], title: "Año fiscal", unread: false, version: 2]
+4e8bbad605 [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "agent:prices", description: "petición", document_id: "doc_20", key: "laptop", media_type: "text/plain", name: "plan-obra.png", restricted: true, retain_until: 1798624800000000, sha256: "sha20-2", share_with: [[to: "role:site-manager", until: 1796896800000001], [to: "pedro"]], size: 20, status: :active, tags: ["prueba", "obra"], title: "Acta de obra", unread: false, version: 2]
+5452a71807 [area: "pub", deposited_at: 1796724000000007, deposited_by: "pedro", depositor: "pedro", description: "Lana de roca", document_id: "doc_53", key: "laptop", media_type: "image/png", name: "plan-obra.png", restricted: false, retain_until: 1796637600000000, sha256: "sha53-1", share_with: [[to: "pedro"]], size: 53, status: :active, tags: [], title: "Contract", unread: false, version: 1]
+5e8bdab4b3 [area: "open", deposited_at: 1794304800000000, deposited_by: "ana", depositor: "pedro", description: "About the façade", document_id: "doc_21", key: "laptop", media_type: "text/plain", name: "acta.pdf", restricted: true, retain_until: 1798624800000000, sha256: "sha21-1", share_with: [[to: "ana", until: 1797328800000000]], size: 21, status: :active, tags: ["obra"], title: "Año fiscal", unread: true, version: 1]
+62d0c1fb44 [area: "open", deposited_at: 1796032800000000, deposited_by: "ana", depositor: "ana", description: "petición", document_id: "doc_23", key: "laptop", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1796637600000000, sha256: "sha23-1", share_with: [[to: "agent:prices", until: 1796896800000000]], size: 23, status: :active, tags: ["prueba", "obra"], title: "ano", unread: false, version: 1]
+6c550edd61 [area: "open", deposited_at: 1796724000000000, deposited_by: "marta", depositor: "marta", description: "petición", document_id: "doc_22", key: "laptop", media_type: "text/plain", name: "notes", restricted: true, sha256: "sha22-1", share_with: [[to: "agent:prices", until: 1796810400000000]], size: 22, status: :active, tags: ["prueba", "obra"], title: "Acta de obra", unread: false, version: 1]
+6e7c01f5e9 [area: "open", deposited_at: 1796724000000000, deposited_by: "pedro", depositor: "pedro", document_id: "doc_33", key: "web", media_type: "image/png", name: "acta.pdf", restricted: true, retain_until: 1831456800000000, sha256: "sha33-1", share_with: [[to: "role:partner", until: 1796896800000000]], size: 33, status: :active, tags: ["prueba", "obra"], title: "Contract", unread: false, version: 1]
+7320268d1f [area: "sub", deposited_at: 1796724000000000, deposited_by: "pedro", depositor: "pedro", description: "petición", document_id: "doc_56", key: "web", media_type: "image/png", name: "acta.pdf", restricted: true, retain_until: 1831456800000000, sha256: "sha56-2", share_with: [[to: "luis", until: 1796896800000001], [to: "pedro", until: 1796896799999999]], size: 56, status: :active, tags: ["Petición"], title: "Petición", unread: true, version: 2]
+7a965fae98 [area: "pub", deposited_at: 1796724000000007, deposited_by: "agent:prices", depositor: "agent:prices", document_id: "doc_40", key: "laptop", media_type: "image/png", name: "plan-obra.png", restricted: false, retain_until: 1831456800000000, sha256: "sha40-1", share_with: [[to: "eva", until: 1796896800000000]], size: 40, status: :active, tags: ["Petición"], title: "Acta de obra", unread: false, version: 1]
+7cd64dc6b1 [area: "open", deposited_at: 1796724000000000, deposited_by: "ana", depositor: "ana", description: "About the façade", document_id: "doc_34", key: "laptop", media_type: "image/png", name: "notes", restricted: true, sha256: "sha34-2", share_with: [[to: "role:partner"]], size: 34, status: :active, tags: [], title: "ano", unread: false, version: 2]
+7d7190c3bc [area: "pub", deposited_at: 1796724000000007, deposited_by: "pedro", depositor: "marta", document_id: "doc_57", key: "laptop", media_type: "application/pdf", name: "petición.txt", restricted: false, retain_until: 1796637600000000, sha256: "sha57-2", share_with: [[to: "agent:prices"], [to: "role:partner", until: 1797328800000000], [to: "luis", until: 1796810400000000]], size: 57, status: :active, tags: [], title: "Contract", unread: true, version: 2]
+86d19bcbe7 [area: "tech", deposited_at: 1796724000000000, deposited_by: "luis", depositor: "pedro", description: "About the façade", document_id: "doc_18", key: "laptop", media_type: "text/plain", name: "plan-obra.png", restricted: true, retain_until: 1798624800000000, sha256: "sha18-1", share_with: [[to: "role:site-manager", until: 1797328800000000]], size: 18, status: :active, tags: ["Petición"], title: "Acta de obra", unread: true, version: 1]
+8a21a04237 [area: "pub", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "pedro", document_id: "doc_31", key: "laptop", media_type: "application/pdf", name: "petición.txt", restricted: true, retain_until: 1798624800000000, sha256: "sha31-2", share_with: [[to: "pedro"], [to: "pedro", until: 1796896800000001]], size: 31, status: :active, tags: ["Petición"], title: "Año fiscal", unread: true, version: 2]
+8c6bcfe458 [area: "open", deposited_at: 1796724000000007, deposited_by: "pedro", depositor: "ana", description: "About the façade", document_id: "doc_38", key: "laptop", media_type: "application/pdf", name: "acta.pdf", restricted: true, retain_until: 1796637600000000, sha256: "sha38-1", share_with: [[to: "role:partner", until: 1796896799999999]], size: 38, status: :active, tags: ["Petición"], title: "Petición", unread: false, version: 1]
+95fe53e6d9 [area: "open", deposited_at: 1796724000000007, deposited_by: "luis", depositor: "pedro", description: "petición", document_id: "doc_02", key: "web", media_type: "image/png", name: "plan-obra.png", restricted: false, retain_until: 1831456800000000, sha256: "sha2-2", share_with: [[to: "role:site-manager", until: 1797328800000000], [to: "agent:prices"], [to: "eva", until: 1796810400000000]], size: 2, status: :active, tags: ["Petición"], title: "Acta de obra", unread: true, version: 2]
+9a669f0021 [area: "open", deposited_at: 1794304800000000, deposited_by: "pedro", depositor: "pedro", document_id: "doc_26", key: "laptop", media_type: "application/pdf", name: "notes", restricted: true, retain_until: 1798624800000000, sha256: "sha26-1", share_with: [[to: "ana", until: 1796896799999999]], size: 26, status: :active, tags: [], title: "Contract", unread: false, version: 1]
+9ec27032b8 [area: "open", deposited_at: 1796032800000000, deposited_by: "luis", depositor: "pedro", description: "About the façade", document_id: "doc_55", key: "web", media_type: "image/png", name: "petición.txt", restricted: true, retain_until: 1831456800000000, sha256: "sha55-2", share_with: [[to: "role:partner", until: 1796896800000001]], size: 55, status: :active, tags: ["obra"], title: "ano", unread: false, version: 2]
+a57eae9ba4 [area: "restricted", deposited_at: 1796032800000000, deposited_by: "luis", depositor: "agent:prices", document_id: "doc_15", key: "laptop", media_type: "application/pdf", name: "petición.txt", restricted: true, retain_until: 1798624800000000, sha256: "sha15-1", share_with: [[to: "pedro", until: 1796896800000000]], size: 15, status: :active, tags: [], title: "Acta de obra", unread: false, version: 1]
+a6435b1e7b [area: "pub", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "pedro", document_id: "doc_31", key: "laptop", media_type: "application/pdf", name: "petición.txt", restricted: true, retain_until: 1798624800000000, sha256: "sha31-2", share_with: [[to: "pedro"], [to: "pedro", until: 1796896800000001]], size: 31, status: :active, tags: ["Petición"], title: "Año fiscal", unread: false, version: 2]
+ab246c70ef [area: "pub", deposited_at: 1796724000000007, deposited_by: "pedro", depositor: "pedro", description: "Lana de roca", document_id: "doc_53", key: "laptop", media_type: "image/png", name: "plan-obra.png", restricted: false, retain_until: 1796637600000000, sha256: "sha53-1", share_with: [[to: "pedro"]], size: 53, status: :active, tags: [], title: "Contract", unread: true, version: 1]
+b54aec346e [area: "pub", deposited_at: 1796724000000000, deposited_by: "ana", depositor: "ana", description: "About the façade", document_id: "doc_17", key: "laptop", media_type: "text/plain", name: "notes", restricted: false, retain_until: 1796637600000000, sha256: "sha17-1", share_with: [[to: "eva", until: 1796896799999999], [to: "pedro", until: 1796896800000001]], size: 17, status: :active, tags: ["Petición"], title: "Acta de obra", unread: false, version: 1]
+b7adc2fd19 [area: "open", deposited_at: 1796032800000000, deposited_by: "ana", depositor: "agent:prices", document_id: "doc_24", key: "laptop", media_type: "image/png", name: "acta.pdf", restricted: false, retain_until: 1798624800000000, sha256: "sha24-2", share_with: [[to: "agent:prices"], [to: "agent:prices"]], size: 24, status: :active, tags: ["obra"], title: "ano", unread: false, version: 2]
+ba6283fd6c [area: "open", deposited_at: 1796032800000000, deposited_by: "luis", depositor: "pedro", description: "About the façade", document_id: "doc_55", key: "web", media_type: "image/png", name: "petición.txt", restricted: true, retain_until: 1831456800000000, sha256: "sha55-2", share_with: [[to: "role:partner", until: 1796896800000001]], size: 55, status: :active, tags: ["obra"], title: "ano", unread: true, version: 2]
+bcbb3a85cf [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "agent:prices", description: "petición", document_id: "doc_20", key: "laptop", media_type: "text/plain", name: "plan-obra.png", restricted: true, retain_until: 1798624800000000, sha256: "sha20-2", share_with: [[to: "role:site-manager", until: 1796896800000001], [to: "pedro"]], size: 20, status: :active, tags: ["prueba", "obra"], title: "Acta de obra", unread: true, version: 2]
+c29ff350f2 [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "pedro", document_id: "doc_49", key: "laptop", media_type: "image/png", name: "notes", restricted: true, retain_until: 1831456800000000, sha256: "sha49-1", share_with: [[to: "luis", until: 1796896800000001], [to: "ana"]], size: 49, status: :active, tags: ["prueba", "obra"], title: "Año fiscal", unread: true, version: 1]
+ca77919b88 [area: "pub", deposited_at: 1796724000000007, deposited_by: "pedro", depositor: "marta", document_id: "doc_57", key: "laptop", media_type: "application/pdf", name: "petición.txt", restricted: false, retain_until: 1796637600000000, sha256: "sha57-2", share_with: [[to: "agent:prices"], [to: "role:partner", until: 1797328800000000], [to: "luis", until: 1796810400000000]], size: 57, status: :active, tags: [], title: "Contract", unread: false, version: 2]
+cb81c83f8e [area: "open", deposited_at: 1796032800000000, deposited_by: "marta", depositor: "marta", description: "Lana de roca", document_id: "doc_46", key: "laptop", media_type: "image/png", name: "notes", restricted: false, retain_until: 1798624800000000, sha256: "sha46-2", share_with: [[to: "role:site-manager", until: 1796896800000001]], size: 46, status: :active, tags: [], title: "Petición", unread: true, version: 2]
+cb9f91ef7c [area: "pub", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "ana", document_id: "doc_04", key: "laptop", media_type: "text/plain", name: "petición.txt", restricted: false, retain_until: 1831456800000000, sha256: "sha4-1", share_with: [[to: "luis", until: 1796810400000000]], size: 4, status: :active, tags: ["prueba", "obra"], title: "Acta de obra", unread: false, version: 1]
+d1e330850a [area: "restricted", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "agent:prices", description: "Lana de roca", document_id: "doc_51", key: "web", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1798624800000000, sha256: "sha51-2", share_with: [[to: "ana"], [to: "eva", until: 1796896800000001]], size: 51, status: :active, tags: ["Petición"], title: "ano", unread: false, version: 2]
+d26024ffd0 [area: "restricted", deposited_at: 1796032800000000, deposited_by: "luis", depositor: "marta", description: "Lana de roca", document_id: "doc_37", key: "laptop", media_type: "text/plain", name: "plan-obra.png", restricted: false, retain_until: 1798624800000000, sha256: "sha37-2", share_with: [[to: "agent:prices", until: 1796896799999999]], size: 37, status: :active, tags: ["Petición"], title: "Año fiscal", unread: false, version: 2]
+d62afc5b02 [area: "open", deposited_at: 1796032800000000, deposited_by: "ana", depositor: "agent:prices", description: "About the façade", document_id: "doc_59", key: "web", media_type: "image/png", name: "plan-obra.png", restricted: true, retain_until: 1798624800000000, sha256: "sha59-1", share_with: [[to: "luis", until: 1796896799999999]], size: 59, status: :active, tags: ["obra"], title: "Acta de obra", unread: false, version: 1]
+d8c13ba51f [area: "pub", deposited_at: 1794304800000000, deposited_by: "luis", depositor: "agent:prices", description: "Lana de roca", document_id: "doc_60", key: "laptop", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1796637600000000, sha256: "sha60-1", share_with: [[to: "eva", until: 1796896799999999], [to: "pedro"], [to: "ana", until: 1796896800000000]], size: 60, status: :active, tags: ["Petición"], title: "Contract", unread: true, version: 1]
+dce527d823 [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "pedro", document_id: "doc_49", key: "laptop", media_type: "image/png", name: "notes", restricted: true, retain_until: 1831456800000000, sha256: "sha49-1", share_with: [[to: "luis", until: 1796896800000001], [to: "ana"]], size: 49, status: :active, tags: ["prueba", "obra"], title: "Año fiscal", unread: false, version: 1]
+df7c2e9631 [area: "open", deposited_at: 1796724000000000, deposited_by: "ana", depositor: "ana", description: "petición", document_id: "doc_48", key: "web", media_type: "application/pdf", name: "plan-obra.png", restricted: true, retain_until: 1798624800000000, sha256: "sha48-1", share_with: [[to: "eva", until: 1796896800000000]], size: 48, status: :active, tags: ["obra"], title: "ano", unread: false, version: 1]
+e1a88acbda [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "agent:prices", description: "About the façade", document_id: "doc_14", key: "laptop", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1796637600000000, sha256: "sha14-1", share_with: [[to: "luis"], [to: "role:site-manager"], [to: "role:partner"]], size: 14, status: :active, tags: ["obra"], title: "ano", unread: true, version: 1]
+e27f7b9c08 [area: "tech", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "ana", document_id: "doc_07", key: "laptop", media_type: "application/pdf", name: "acta.pdf", restricted: true, sha256: "sha7-1", share_with: [[to: "agent:prices"]], size: 7, status: :active, tags: [], title: "ano", unread: false, version: 1]
+e5251fcae3 [area: "open", deposited_at: 1796724000000000, deposited_by: "ana", depositor: "pedro", document_id: "doc_13", key: "web", media_type: "text/plain", name: "plan-obra.png", restricted: true, sha256: "sha13-1", share_with: [[to: "eva"]], size: 13, status: :active, tags: ["Petición"], title: "Año fiscal", unread: true, version: 1]
+e5e48ef74a [area: "pub", deposited_at: 1796724000000007, deposited_by: "ana", depositor: "agent:prices", description: "Lana de roca", document_id: "doc_06", key: "web", media_type: "image/png", name: "acta.pdf", restricted: false, sha256: "sha6-1", share_with: [[to: "luis", until: 1796810400000000]], size: 6, status: :active, tags: ["obra"], title: "Acta de obra", unread: false, version: 1]
+e7ca75d021 [area: "open", deposited_at: 1794304800000000, deposited_by: "pedro", depositor: "marta", description: "Lana de roca", document_id: "doc_58", key: "laptop", media_type: "text/plain", name: "notes", restricted: true, retain_until: 1798624800000000, sha256: "sha58-2", share_with: [[to: "role:partner", until: 1796810400000000], [to: "luis", until: 1796896800000001]], size: 58, status: :active, tags: [], title: "Acta de obra", unread: true, version: 2]
+e81e344fd8 [area: "open", deposited_at: 1796724000000007, deposited_by: "ana", depositor: "marta", description: "petición", document_id: "doc_11", key: "laptop", media_type: "application/pdf", name: "acta.pdf", restricted: true, sha256: "sha11-2", share_with: [[to: "pedro", until: 1796896800000000], [to: "role:site-manager", until: 1796896800000001]], size: 11, status: :active, tags: ["Petición"], title: "Petición", unread: true, version: 2]
+ea17b8a42a [area: "open", deposited_at: 1796724000000000, deposited_by: "ana", depositor: "ana", description: "About the façade", document_id: "doc_34", key: "laptop", media_type: "image/png", name: "notes", restricted: true, sha256: "sha34-2", share_with: [[to: "role:partner"]], size: 34, status: :active, tags: [], title: "ano", unread: true, version: 2]
+ec3b7ccef3 [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "agent:prices", description: "About the façade", document_id: "doc_14", key: "laptop", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1796637600000000, sha256: "sha14-1", share_with: [[to: "luis"], [to: "role:site-manager"], [to: "role:partner"]], size: 14, status: :active, tags: ["obra"], title: "ano", unread: false, version: 1]
+ed0052d84d [area: "pub", deposited_at: 1796724000000000, deposited_by: "ana", depositor: "marta", description: "About the façade", document_id: "doc_08", key: "web", media_type: "text/plain", name: "acta.pdf", restricted: true, retain_until: 1798624800000000, sha256: "sha8-2", share_with: [[to: "eva", until: 1796810400000000]], size: 8, status: :active, tags: [], title: "Contract", unread: false, version: 2]
+efea0acaf7 [area: "sub", deposited_at: 1796724000000000, deposited_by: "pedro", depositor: "pedro", description: "petición", document_id: "doc_56", key: "web", media_type: "image/png", name: "acta.pdf", restricted: true, retain_until: 1831456800000000, sha256: "sha56-2", share_with: [[to: "luis", until: 1796896800000001], [to: "pedro", until: 1796896799999999]], size: 56, status: :active, tags: ["Petición"], title: "Petición", unread: false, version: 2]
+f02650f511 [area: "open", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "marta", document_id: "doc_54", key: "laptop", media_type: "image/png", name: "notes", restricted: true, retain_until: 1831456800000000, sha256: "sha54-1", share_with: [[to: "ana", until: 1796810400000000], [to: "role:partner", until: 1796896799999999]], size: 54, status: :active, tags: [], title: "Año fiscal", unread: false, version: 1]
+f0af1b5671 [area: "open", deposited_at: 1796032800000000, deposited_by: "ana", depositor: "ana", document_id: "doc_19", key: "laptop", media_type: "image/png", name: "acta.pdf", restricted: true, retain_until: 1831456800000000, sha256: "sha19-1", share_with: [[to: "role:site-manager", until: 1796810400000000]], size: 19, status: :active, tags: ["Petición"], title: "Acta de obra", unread: false, version: 1]
+f0f9abb450 [area: "pub", deposited_at: 1796724000000000, deposited_by: "marta", depositor: "marta", description: "Lana de roca", document_id: "doc_47", key: "laptop", media_type: "application/pdf", name: "plan-obra.png", restricted: false, retain_until: 1798624800000000, sha256: "sha47-1", share_with: [[to: "ana"]], size: 47, status: :active, tags: [], title: "Petición", unread: true, version: 1]
+f36143825a [area: "open", deposited_at: 1796724000000007, deposited_by: "luis", depositor: "pedro", description: "petición", document_id: "doc_02", key: "web", media_type: "image/png", name: "plan-obra.png", restricted: false, retain_until: 1831456800000000, sha256: "sha2-2", share_with: [[to: "role:site-manager", until: 1797328800000000], [to: "agent:prices"], [to: "eva", until: 1796810400000000]], size: 2, status: :active, tags: ["Petición"], title: "Acta de obra", unread: false, version: 2]
+f7a1073b5d [area: "sub", deposited_at: 1796032800000000, deposited_by: "luis", depositor: "pedro", description: "petición", document_id: "doc_45", key: "laptop", media_type: "application/pdf", name: "notes", restricted: true, retain_until: 1798624800000000, sha256: "sha45-1", share_with: [[to: "ana", until: 1796896800000000], [to: "role:partner", until: 1796896799999999]], size: 45, status: :active, tags: [], title: "Petición", unread: false, version: 1]
+f85fca9e28 [area: "pub", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "agent:prices", description: "petición", document_id: "doc_03", key: "laptop", media_type: "image/png", name: "petición.txt", restricted: true, retain_until: 1798624800000000, sha256: "sha3-1", share_with: [[to: "pedro", until: 1796896800000000]], size: 3, status: :active, tags: [], title: "Contract", unread: false, version: 1]
+f9b73b2bfd [area: "sub", deposited_at: 1796724000000007, deposited_by: "agent:prices", depositor: "agent:prices", description: "petición", document_id: "doc_12", key: "laptop", media_type: "image/png", name: "petición.txt", restricted: false, retain_until: 1798624800000000, sha256: "sha12-1", share_with: [[to: "role:site-manager", until: 1796896800000000]], size: 12, status: :active, tags: [], title: "ano", unread: false, version: 1]
+fbb674fe80 [area: "sub", deposited_at: 1796032800000000, deposited_by: "pedro", depositor: "ana", description: "petición", document_id: "doc_27", key: "web", media_type: "text/plain", name: "notes", restricted: false, retain_until: 1798624800000000, sha256: "sha27-2", share_with: [[to: "eva"]], size: 27, status: :active, tags: ["prueba", "obra"], title: "Año fiscal", unread: true, version: 2]
+fc19e6d47f [area: "open", deposited_at: 1796724000000007, deposited_by: "ana", depositor: "marta", description: "petición", document_id: "doc_11", key: "laptop", media_type: "application/pdf", name: "acta.pdf", restricted: true, sha256: "sha11-2", share_with: [[to: "pedro", until: 1796896800000000], [to: "role:site-manager", until: 1796896800000001]], size: 11, status: :active, tags: ["Petición"], title: "Petición", unread: false, version: 2]
+fd0ff38bae [area: "pub", deposited_at: 1796724000000000, deposited_by: "ana", depositor: "ana", description: "About the façade", document_id: "doc_17", key: "laptop", media_type: "text/plain", name: "notes", restricted: false, retain_until: 1796637600000000, sha256: "sha17-1", share_with: [[to: "eva", until: 1796896799999999], [to: "pedro", until: 1796896800000001]], size: 17, status: :active, tags: ["Petición"], title: "Acta de obra", unread: true, version: 1]
+fee144d949 [area: "sub", deposited_at: 1796724000000007, deposited_by: "luis", depositor: "ana", description: "Lana de roca", document_id: "doc_25", key: "web", media_type: "application/pdf", name: "notes", restricted: false, retain_until: 1798624800000000, sha256: "sha25-2", share_with: [[to: "role:site-manager", until: 1796896800000001], [to: "role:site-manager", until: 1796896799999999], [to: "eva"]], size: 25, status: :active, tags: ["prueba", "obra"], title: "Año fiscal", unread: true, version: 2]
