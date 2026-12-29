@@ -31,7 +31,8 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   connection while it holds the one of the lock, so they do not all work at
   once; TN14, ADR-127). Options: `:handle` (opaque scope handle),
   `:deps` (`network_id -> Deps`), `:network_status` (default the Ecto
-  projection), `:networks_at_once` (default 2).
+  projection), `:networks_at_once` (default 2) and `:round`, the `Round` whose ticks share the deps of each
+  network (PF13); without it each run builds its own.
   """
   alias Tejente.Knowledge.AccessRequests.Application.ExpireGrants, as: ExpireAccess
   alias Tejente.Knowledge.Cases.Application.SweepLate
@@ -41,6 +42,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   alias Tejente.Knowledge.ExternalSystems.Application.Deliver, as: ExternalNotices
   alias Tejente.Knowledge.Follows.Application.SendMails, as: WorkflowMails
   alias Tejente.Knowledge.Handoffs.Application.ExpireHandoffs
+  alias Tejente.Knowledge.Infrastructure.Scheduler.Round
   alias Tejente.Knowledge.Ingest.Application.RunImports
   alias Tejente.Knowledge.Pending.Application.Verify, as: VerifyTrays
   alias Tejente.Knowledge.Pointers.Application.Health, as: PointerHealth
@@ -133,8 +135,11 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
     status = Keyword.get(opts, :network_status, EctoNetworkStatus)
     networks = status.active_networks(Scope.new("_instance", opts[:handle]))
 
+    round = opts[:round]
+    deps = shared(round, opts[:deps])
+
     @tasks
-    |> Task.Supervisor.async_stream_nolink(networks, &run_one(process, &1, opts[:deps]),
+    |> Task.Supervisor.async_stream_nolink(networks, &run_one(process, &1, deps),
       max_concurrency: Keyword.get(opts, :networks_at_once, 2),
       timeout: @timeout,
       on_timeout: :kill_task,
@@ -145,7 +150,25 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
       {{:ok, result}, network} -> {network, result}
       {{:exit, reason}, network} -> {network, {:error, {:crashed, reason}}}
     end)
+    |> tap(&forget_changed(round, process, &1))
   end
+
+  defp shared(nil, load), do: load
+  defp shared(round, load), do: &Round.deps(round, &1, load)
+
+  # What the round keeps of a network is dropped when the process may have changed its configuration
+  # (`access_expiry` closes grants, which the configuration carries) and when its run did not end well.
+  defp forget_changed(nil, _process, _results), do: :ok
+
+  defp forget_changed(round, process, results) do
+    for {network, result} <- results, changed?(process, result), do: Round.forget(round, network)
+    :ok
+  end
+
+  defp changed?(:access_expiry, {:ok, %{expired: []}}), do: false
+  defp changed?(:access_expiry, _result), do: true
+  defp changed?(_process, {:error, _}), do: true
+  defp changed?(_process, _result), do: false
 
   defp run_one(process, network, deps) do
     :telemetry.span([:knowledge, :scheduler, :run], %{process: process, network: network}, fn ->

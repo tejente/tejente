@@ -14,7 +14,10 @@ defmodule Tejente.Knowledge.Work.Application.NotifyDependencies do
   @spec run(Deps.t(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, _opts \\ %{}) do
     Context.run(fn ->
-      %{told: d.scope |> d.dependencies.due(@batch) |> Enum.filter(&Unblock.safely(d, &1))}
+      due = d.dependencies.due(d.scope, @batch)
+      # who is told is written as told: decided with the configuration of now (PF13)
+      d = if due == [], do: d, else: Deps.current(d)
+      %{told: Enum.filter(due, &Unblock.safely(d, &1))}
     end)
   end
 end

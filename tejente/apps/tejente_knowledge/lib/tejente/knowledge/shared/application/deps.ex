@@ -175,10 +175,20 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :network_status,
     :network_data,
     :trays,
+    # set only on deps a round of the scheduler shared (PF13): loads them again
+    :current,
     config: @default_config
   ]
 
   @type t :: %__MODULE__{scope: Scope.t()}
+
+  @doc """
+  The deps with the configuration as it is now (PF13): `d` itself unless a round of the scheduler shared it.
+  Asked before deciding, from the configuration, what cannot be taken back.
+  """
+  @spec current(t()) :: t()
+  def current(%__MODULE__{current: nil} = d), do: d
+  def current(%__MODULE__{current: load}), do: load.()
 
   @doc """
   Starting values; tune them with real use. The runtime may override

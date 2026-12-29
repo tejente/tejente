@@ -43,8 +43,7 @@ defmodule Tejente.Knowledge.IdlePollTest do
   end
 
   defp stored(w),
-    do:
-      w.d.scope |> TrayStore.items("k-claude") |> Enum.map(&{&1.type, &1.id}) |> Enum.sort()
+    do: w.d.scope |> TrayStore.items("k-claude") |> Enum.map(&{&1.type, &1.id}) |> Enum.sort()
 
   defp handoff(w) do
     cmd = %{request_id: req(), to: "ana", area: @area, text: "Please look at zone B."}
