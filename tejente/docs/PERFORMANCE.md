@@ -3,7 +3,8 @@
 What each important operation asks PostgreSQL, and what a network where nothing happens costs. Measured on the
 product code of commit `7dc2882` (SPRINT-155, 2026-12-29); the idle round, the configuration of one request and
 the round of the trays again with SPRINT-158, `search` and `get_claim` with SPRINT-160, the review,
-`list_pending`, `skill list`, `explore` and `pending` with SPRINT-161, and `list_claims` with SPRINT-162. No time is measured here: counts do not depend on
+`list_pending`, `skill list`, `explore` and `pending` with SPRINT-161, `list_claims` with SPRINT-162, and the
+lists of documents, works, cases and pointers with SPRINT-163. No time is measured here: counts do not depend on
 the machine. Times and query plans of a large network are at the end, in [Plans at volume](#plans-at-volume).
 
 ## How to read the numbers
@@ -55,10 +56,10 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 | `list_pending` | 9 / 20 | 14 / 13 | 71 / 66 | no |
 | `list_pending` with `count_only` | 9 / 49 | 7 / 7 | 35 / 35 | no |
 | `skill list` | 2 / 12 | 6 / 6 | 30 / 30 | no |
-| `custody list` (documents) | 8 / 48 | 2 / 2 | 10 / 10 | no |
-| `work search` | 4 / 24 | 6 / 16 | 26 / 76 | SPRINT-163 |
-| `workflow case-search` | 2 / 12 | 5 / 15 | 25 / 75 | SPRINT-163 |
-| `pointer search` | 2 / 12 | 4 / 14 | 20 / 70 | SPRINT-163 |
+| `custody list` (documents) | 8 / 48 | 3 / 3 | 15 / 15 | no |
+| `work search` | 4 / 24 | 6 / 6 | 26 / 26 | no |
+| `workflow case-search` | 2 / 12 | 5 / 5 | 25 / 25 | no |
+| `pointer search` | 2 / 12 | 4 / 4 | 20 / 20 | no |
 | `entity search` | 3 / 13 | 2 / 2 | 10 / 10 | no |
 | `whoami` | 17 / 97 pending | 23 / 33 | 103 / 153 | no sprint yet |
 | configuration of one request | | 7 / 7 | 11 / 11 | no |
@@ -66,17 +67,15 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 | `pending` from its tray | 17 / 97 | 20 / 30 | 96 / 146 | no sprint yet |
 | one round of the trays after a change | | 18 / 18 | 47 / 47 | no |
 
-"No" means the number of queries does not grow, not that the operation is cheap: the document list and
-`entity search` load everything in one query and cut after (SPRINT-163), and `list_claims` reads a light row
-of every claim that passes its filters ([Since SPRINT-162](#since-sprint-162)).
+"No" means the number of queries does not grow, not that the operation is cheap: `entity search` loads every
+entity of the areas in one query and cuts after (left so, [Since SPRINT-163](#since-sprint-163)), and the other
+lists read a light row of every item that passes their filters ([Since SPRINT-162](#since-sprint-162),
+[Since SPRINT-163](#since-sprint-163)).
 
 ### What repeats, and what a mark does not cover
 
 Read from the failures' list of repeated queries, for whoever takes each mark off.
 
-- `work search`, `case-search`, `pointer search`: what is read to show each item of the page (linked claims,
-  the work of a case, the destination of a pointer). SPRINT-163 plans light rows for the list, which alone
-  does not remove these.
 - `pending`: the claims that handoffs are anchored on, one by one, and nothing else.
 - `whoami`: one read for each handoff anchored on a claim (PF5 leaves the anchors other than works). No sprint
   of the queue has it; it is the same read that stays in `pending`.
@@ -191,6 +190,62 @@ and 284 ms in all, against 81 and 241 without it (the texts of the bench are sho
 `get_claim` asks for the proposals about its claim (`claims_area_state`, 169 buffers, 167 proposals of the
 area read for 1), and the end of an import for its own (`claims_area_state`, 2 108 buffers, every proposal of
 the network): the claim and the import are in `data`, so neither enters an index.
+
+### Since SPRINT-163
+
+The lists of documents, works, cases and pointers read a light row of each item that passes what the database
+can filter, and load whole only the items of their page; what the page names is read at once (PF33–PF37). The
+counter of documents waiting (`whoami`, the badge of the screens, the tray) reads rows and loads no document.
+
+In the network of 12 areas of the table:
+
+| Operation | Reads 2 / 12, before | after | Statements before | after |
+|---|---|---|---|---|
+| `custody list` | 2 / 2 | 3 / 3 | 10 / 10 | 15 / 15 |
+| `work search` | 6 / 16 | 6 / 6 | 26 / 76 | 26 / 26 |
+| `workflow case-search` | 5 / 15 | 5 / 5 | 25 / 75 | 25 / 25 |
+| `pointer search` | 4 / 14 | 4 / 4 | 20 / 70 | 20 / 20 |
+
+The one more of `custody list` is the read of the documents of its page.
+
+In the large network of [Plans at volume](#plans-at-volume) (5 048 documents, 20 024 works, 2 012 cases, 2 012
+pointers, 5 013 entities; pages of 100), one run of each, before (`076b0ef`) and after. Times are those of one
+machine.
+
+| Operation | Before: ms, reads | After: ms, reads |
+|---|---|---|
+| `work search` | 484, 103 | 185, 6 |
+| `workflow case-search` | 115, 103 | 14, 5 |
+| `pointer search` | 1 358, 2 014 | 25, 4 |
+| `custody list` | 50, 2 | 40, 3 |
+| `entity search` (not changed) | 110, 2 | 125, 2 |
+| `whoami` (with its documents from rows) | 953, 678 | 901, 678 |
+
+The query that reads the items, before (whole) and after (rows), shared buffers and temporary blocks
+read / written:
+
+| Query | Shared buffers | Temporary blocks before | after |
+|---|---|---|---|
+| works (20 024) | 3 505 | 2 927 / 2 932 | 0 / 0 |
+| documents (5 048) | 590 | 0 / 0 | 0 / 0 |
+| cases (2 012) | 423 | 0 / 0 | 0 / 0 |
+| pointers (2 012) | 530 | 0 / 0 | 0 / 0 |
+
+As with claims, the shared buffers do not go down: every item that passes the filters is still visited. What
+goes is the sort of the works on disk, the decoding of the whole objects and, in `pointer search`, one read of
+the destination for each pointer (now one read of the areas of all of them, 755 buffers). The page of 100 adds
+its own reads by id (works 137 buffers, cases 125).
+
+Left as they are:
+
+- `entity search`: 125 ms and two reads with 5 013 entities, the last of the order of the sprint. It loads
+  every entity of the areas (755 shared buffers, 640 temporary blocks) and would be the next to take rows.
+- `whoami` and `pending` still load the standing works and the cases whole for their sources; the work items
+  query of 589 temporary blocks there is theirs.
+- The usage of an area (AR4) counts claims, gaps, disputes and documents in the database; the import jobs that
+  are running are still read and counted. The bench does not run it (it answers the retirement of an area).
+- The related works of a search read a row of every standing work, with its title and description: which
+  of them carry a word of the question is decided in Elixir, as accents are not compared in SQL.
 
 ## The round after a change
 
