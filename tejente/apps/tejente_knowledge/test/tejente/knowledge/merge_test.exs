@@ -5,6 +5,7 @@ defmodule Tejente.Knowledge.MergeTest do
   import Tejente.Knowledge.Test.Fixture
 
   alias Tejente.Knowledge.Claims.Application.Decide
+  alias Tejente.Knowledge.Disputes.Application.Dispute
 
   defp three(w, hidden \\ false) do
     a = active_claim(w, area: "building-solutions", text: "Alpha facades use mineral wool.")
@@ -73,6 +74,24 @@ defmodule Tejente.Knowledge.MergeTest do
       end
 
       assert claim(w, a).state == :active
+    end
+
+    test "ME3 a hidden dispute given as survivor is answered as a claim that does not exist" do
+      w = setup()
+      %{a: a, c: hidden} = three(w, true)
+
+      {:ok, %{dispute_id: dispute}} =
+        Dispute.run(w.d, "marta", %{
+          request_id: req(),
+          id: hidden,
+          type: :doubtful,
+          reason: "Old."
+        })
+
+      for id <- [dispute, "dispute_none", "gap_none", "skillv_none"], dry_run <- [true, false] do
+        assert %{error: %{code: :not_found, message: message}} = into(w, a, id, dry_run)
+        assert message == "Claim #{id} not found"
+      end
     end
 
     test "ME3 a hidden survivor that could not take a merge says nothing of its state" do

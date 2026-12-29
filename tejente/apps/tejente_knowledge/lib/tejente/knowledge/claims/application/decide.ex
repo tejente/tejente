@@ -549,8 +549,9 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     if !into or into == claim.id,
       do: Context.fail!(:merge_target_required, "merge needs a different mergeInto claim")
 
-    # one the decider does not see is answered as one that does not exist, before anything is said of it
-    refuse_hidden!(d, ctx.actor, :merge, into)
+    # one the decider does not see is answered as a claim that does not exist, before anything is said of
+    # it: whatever the kind of the id, since only a claim can be the survivor
+    if hidden?(d, ctx.actor, into, :merge), do: not_found!(:claim, into)
     survivor = Context.must_claim(d, into)
     authorize(d, ctx, survivor.area, :merge)
 
