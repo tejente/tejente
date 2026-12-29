@@ -1,8 +1,8 @@
 ---
 id: SPRINT-160
-title: "A search reads its notices and links at once"
+title: A search reads its notices and links at once
 slug: search-reads-at-once
-status: queue
+status: running
 priority: 43
 created_at: 2026-12-29
 depends_on: [SPRINT-155]
@@ -103,3 +103,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T19:35:35+01:00
+- Branch: perf/sql-reads
