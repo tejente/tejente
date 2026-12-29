@@ -32,6 +32,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Enable do
 
       enabled = ExternalSystem.enable(system, Context.now(d))
       :ok = d.external_systems.update(tx, enabled)
+
       # an event that crossed with the disabling may have queued one: nothing old is sent from here on
       :ok = d.deliveries.drop_waiting(tx, enabled.id, :none, :disabled, Context.now(d))
       :ok = Support.log(d, tx, enabled, :enabled, admin.actor_id)

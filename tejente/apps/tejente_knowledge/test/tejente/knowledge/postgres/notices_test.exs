@@ -47,7 +47,8 @@ defmodule Tejente.Knowledge.Postgres.NoticesTest do
     w
   end
 
-  test "XN1 the stored version keeps notifies beside data, which the release before reads whole", w do
+  test "XN1 the stored version keeps notifies beside data, which the release before reads whole",
+       w do
     {:ok, created} = propose(w, %{notifies: [asks("extsys_a", ["case.started"])]})
     approve!(w, created.version_id)
 
@@ -66,7 +67,8 @@ defmodule Tejente.Knowledge.Postgres.NoticesTest do
     assert w.d.workflows.get_version(w.d.scope, created.version_id).notifies != []
   end
 
-  test "XN4 queues with the event, one row by system and event, each case with its own number", w do
+  test "XN4 queues with the event, one row by system and event, each case with its own number",
+       w do
     workflow!(w, %{notifies: [asks("extsys_a", ["case.started", "case.advanced"])]})
     %{work_id: analyse, case_id: case_id} = start!(w)
     close!(w, analyse)
@@ -79,7 +81,8 @@ defmodule Tejente.Knowledge.Postgres.NoticesTest do
            ] = w |> recent("extsys_a") |> Enum.sort_by(&{&1.case_id != case_id, &1.number})
   end
 
-  test "XN5 with no system named, a case or work event costs three statements and any other none", w do
+  test "XN5 with no system named, a case or work event costs three statements and any other none",
+       w do
     workflow!(w)
     %{work_id: analyse} = start!(w)
 

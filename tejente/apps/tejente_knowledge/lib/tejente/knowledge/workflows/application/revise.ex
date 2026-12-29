@@ -95,6 +95,7 @@ defmodule Tejente.Knowledge.Workflows.Application.Revise do
     end
 
     live = WorkflowVersion.live(versions)
+
     phases =
       Support.phases!(
         d,

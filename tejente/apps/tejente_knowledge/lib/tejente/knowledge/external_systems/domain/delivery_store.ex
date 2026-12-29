@@ -51,7 +51,12 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore do
   Takes the next notice of a system that is to be tried at `now` and that nobody holds: it is held until
   `lease_until` and counts one more attempt. Two servers never take the same one.
   """
-  @callback claim(Tx.t(), system_id :: String.t(), now :: DateTime.t(), lease_until :: DateTime.t()) ::
+  @callback claim(
+              Tx.t(),
+              system_id :: String.t(),
+              now :: DateTime.t(),
+              lease_until :: DateTime.t()
+            ) ::
               Delivery.t() | nil
 
   @doc """

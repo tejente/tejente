@@ -104,7 +104,7 @@ defmodule Tejente.Knowledge.Workflows.Infrastructure.EctoWorkflowStore do
         version.area,
         Atom.to_string(version.state),
         encode_version(version),
-        version.notifies != [] && Codec.encode(version.notifies) || nil
+        (version.notifies != [] && Codec.encode(version.notifies)) || nil
       ]
     )
 

@@ -125,7 +125,9 @@ defmodule Tejente.Knowledge.NoticeContentTest do
              }
            ] = c["entities"]
 
-    assert [%{"text" => "The fee of an extension is 8 percent.", "state" => "active"}] = c["claims"]
+    assert [%{"text" => "The fee of an extension is 8 percent.", "state" => "active"}] =
+             c["claims"]
+
     assert [%{"question" => "Which permit does the extension need?"}] = c["gaps"]
 
     assert [%{"name" => "Plans of the house", "description" => "Where Plans of the house lives."}] =
@@ -226,8 +228,15 @@ defmodule Tejente.Knowledge.NoticeContentTest do
   test "XN8 above 1 MB the oldest history and the longest texts are cut, and truncated says so",
        w do
     for n <- 1..200, do: note!(w, w.analyse, n, "#{n} " <> String.duplicate("a", 1990))
-    works = for n <- 1..90, do: work!(w, "work_big#{n}", "projects", "Big #{n}",
-                  description: String.duplicate("d", 9000), acceptance: String.duplicate("c", 2000))
+
+    works =
+      for n <- 1..90,
+          do:
+            work!(w, "work_big#{n}", "projects", "Big #{n}",
+              description: String.duplicate("d", 9000),
+              acceptance: String.duplicate("c", 2000)
+            )
+
     attach!(w, w.case_id, Enum.map(works, &{:work, &1}))
 
     body = body(w)
@@ -245,7 +254,8 @@ defmodule Tejente.Knowledge.NoticeContentTest do
 
     hidden =
       for n <- 1..100,
-          do: work!(w, "work_h#{n}", "regulations", "H", description: String.duplicate("z", 20_000))
+          do:
+            work!(w, "work_h#{n}", "regulations", "H", description: String.duplicate("z", 20_000))
 
     attach!(w, w.case_id, Enum.map(hidden, &{:work, &1}))
     assert body(w) == before

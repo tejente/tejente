@@ -40,8 +40,13 @@ defmodule Tejente.Knowledge.NoticeDeliveryTest do
   defp sent(w), do: Sender.sent(w.env)
   # without the tests that confirming an address sends
   defp notices(w), do: Enum.filter(sent(w), &(JSON.decode!(&1.body)["type"] == "notice"))
-  defp later(w, seconds), do: Clock.set(w.env, DateTime.add(w.d.clock.now(w.d.scope), seconds, :second))
-  defp rows(w, system \\ "extsys_a"), do: w.d.deliveries.recent(w.d.scope, system, 100) |> Enum.reverse()
+
+  defp later(w, seconds),
+    do: Clock.set(w.env, DateTime.add(w.d.clock.now(w.d.scope), seconds, :second))
+
+  defp rows(w, system \\ "extsys_a"),
+    do: w.d.deliveries.recent(w.d.scope, system, 100) |> Enum.reverse()
+
   defp names(messages), do: Enum.map(messages, &JSON.decode!(&1.body)["event"]["name"])
 
   defp started(w, events \\ ["case.started", "case.advanced"]) do
@@ -125,7 +130,8 @@ defmodule Tejente.Knowledge.NoticeDeliveryTest do
     assert DateTime.diff(List.last(sent(w)).at, @at) >= 48 * 3600 - 3600
   end
 
-  test "XN10 disabling stops what waited, also when it is enabled again before the sender runs", w do
+  test "XN10 disabling stops what waited, also when it is enabled again before the sender runs",
+       w do
     started(w)
     {:ok, _} = Disable.run(w.d, @admin, %{id: "extsys_a"})
     assert [%{state: :dropped, result: :disabled}] = rows(w)
@@ -250,7 +256,9 @@ defmodule Tejente.Knowledge.NoticeDeliveryTest do
 
     assert {:ok, %{deliveries: [row]}} = Deliveries.run(w.d, @admin, %{id: "extsys_a"})
 
-    assert %{event: "case.started", result: :http, status: 500, attempts: 1, state: :waiting} = row
+    assert %{event: "case.started", result: :http, status: 500, attempts: 1, state: :waiting} =
+             row
+
     assert {:ok, %{failing: failing}} = Failing.run(w.d, @admin, %{})
     assert MapSet.to_list(failing) == ["extsys_a"]
 
@@ -263,7 +271,8 @@ defmodule Tejente.Knowledge.NoticeDeliveryTest do
     assert MapSet.size(none) == 0
   end
 
-  test "XN12 sending again is refused for who is not allowed, disabled or not an administrator", w do
+  test "XN12 sending again is refused for who is not allowed, disabled or not an administrator",
+       w do
     started(w, ["case.started"])
     run(w)
     [row] = rows(w)
@@ -289,7 +298,8 @@ defmodule Tejente.Knowledge.NoticeDeliveryTest do
              Resend.run(w.d, @admin, %{id: "extsys_a", delivery: row.id})
   end
 
-  test "XN12 send a test reaches an active system, changes nothing of it and counts to the 10", w do
+  test "XN12 send a test reaches an active system, changes nothing of it and counts to the 10",
+       w do
     before = w.d.external_systems.get(w.d.scope, "extsys_a")
     Sender.answer(w.env, {:ok, 500})
 
@@ -312,7 +322,8 @@ defmodule Tejente.Knowledge.NoticeDeliveryTest do
              SendTest.run(w.d, @admin, %{id: "extsys_c"})
   end
 
-  test "XN13 the log is purged after 30 days and no line of it or of the logger holds a case", w do
+  test "XN13 the log is purged after 30 days and no line of it or of the logger holds a case",
+       w do
     %{work_id: analyse} = started(w)
     close!(w, analyse, "Secret reason")
 

@@ -6,15 +6,15 @@ defmodule Tejente.Knowledge.Test.NoticesWorld do
   alias Tejente.Knowledge.Cases.Application.Start
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
+  alias Tejente.Knowledge.Test.Fixture
   alias Tejente.Knowledge.Work.Application, as: Works
   alias Tejente.Knowledge.Workflows.Application.{Propose, Revise}
-  alias Tejente.Knowledge.Test.Fixture
 
   @secret "whsec_" <> Base.encode64(String.duplicate("k", 32))
 
   def secret, do: @secret
 
-  @doc "Writes a system as a PIN and a test leave it; `opts`: `:areas`, `:url`, `:disabled`, `:draft`."
+  @doc "Writes a system as a PIN and a test leave it; `opts`: `:areas`, `:url`, `:disabled`, `:pending`, `:name`."
   def system!(%{d: d}, id, opts \\ []) do
     endpoint = %Endpoint{
       url: Keyword.get(opts, :url, "https://#{id}.example.com/hook"),
@@ -196,7 +196,14 @@ defmodule Tejente.Knowledge.Test.NoticeItems do
   def work!(w, id, area, title, extra \\ []) do
     work =
       struct!(
-        %Work{id: id, area: area, title: title, author: "marta", created_at: @at, updated_at: @at},
+        %Work{
+          id: id,
+          area: area,
+          title: title,
+          author: "marta",
+          created_at: @at,
+          updated_at: @at
+        },
         extra
       )
 
@@ -205,7 +212,15 @@ defmodule Tejente.Knowledge.Test.NoticeItems do
   end
 
   def note!(w, work_id, n, text, author \\ "pedro") do
-    note = %WorkNote{id: "note_#{work_id}_#{n}", work_id: work_id, n: n, author: author, text: text, at: @at}
+    note = %WorkNote{
+      id: "note_#{work_id}_#{n}",
+      work_id: work_id,
+      n: n,
+      author: author,
+      text: text,
+      at: @at
+    }
+
     write(w, &w.d.work_notes.add(&1, note))
   end
 

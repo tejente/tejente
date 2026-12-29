@@ -14,8 +14,7 @@ defmodule TejenteWeb.NetworkConfigLive do
         _ -> false
       end
 
-    {:ok,
-     assign(socket, page_title: pgettext("network menu", "Settings"), failing?: failing?)}
+    {:ok, assign(socket, page_title: pgettext("network menu", "Settings"), failing?: failing?)}
   end
 
   @impl true

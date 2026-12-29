@@ -16,10 +16,12 @@ defmodule TejenteWeb.Mcp.WorkflowNotifiesToolsTest do
   test "XN3 systems lists id and name, create takes notifies and get names them", ctx do
     register(ctx.network, "extsys_a", "n8n")
     token = H.member(ctx.network, "boss", :person, [], nil, true)
+
     call = fn args ->
       %{error?: false, body: body} = H.call(ctx.port, token, ctx.network, "workflow", args)
       body
     end
+
     area = H.areas() |> hd() |> Map.fetch!("id")
 
     assert %{"systems" => [%{"id" => "extsys_a", "name" => "n8n"}]} =

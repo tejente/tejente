@@ -55,31 +55,32 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   defp event(view, delivery, c, works) do
     event =
       view.d.events.read(view.d.scope, %{stream: delivery.stream})
-      |> Enum.find(&(&1.id == delivery.event_id))
+      |> Enum.find(&(&1.id == delivery.event_id)) ||
+        %{at: delivery.queued_at, actor: nil, data: %{}}
 
-    data = (event && event.data) || %{}
-
-    # what an event of a work says goes only with the work
-    {phase, reason} =
-      case delivery.stream do
-        "work:" <> id ->
-          case works.all[id] do
-            nil -> {nil, nil}
-            work -> {work.phase, data[:reason]}
-          end
-
-        _ ->
-          {data[:phase], data[:reason] || (delivery.event == "case.cancelled" && c.reason) || nil}
-      end
+    {phase, reason} = said(delivery, event.data, c, works)
 
     Context.compact(%{
       name: delivery.event,
-      time: time((event && event.at) || delivery.queued_at),
-      by: event && name(view, event.actor),
+      time: time(event.at),
+      by: name(view, event.actor),
       phase: phase,
       reason: reason
     })
   end
+
+  # the phase and the reason: what an event of a work says goes only with the work
+  defp said(%{stream: "work:" <> id}, data, _c, works) do
+    case works.all[id] do
+      nil -> {nil, nil}
+      work -> {work.phase, data[:reason]}
+    end
+  end
+
+  defp said(%{event: "case.cancelled"}, data, c, _works),
+    do: {data[:phase], data[:reason] || c.reason}
+
+  defp said(_delivery, data, _c, _works), do: {data[:phase], data[:reason]}
 
   # the works of the phases and those hanging from the case, of the allowed areas only
   defp works(view, c) do
@@ -107,7 +108,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
       link: d.notice_edge.case_link(d.scope, c.id),
       workflow: %{name: version && version.name, version: c.version},
       reason: c.reason,
-      stalled: c.stalled && %{phase: c.stalled.phase, reason: c.stalled.reason, at: time(c.stalled.at)},
+      stalled:
+        c.stalled && %{phase: c.stalled.phase, reason: c.stalled.reason, at: time(c.stalled.at)},
       history: history(view, c, works, shown),
       phases: Enum.map(c.steps, &step(view, &1, works, shown)),
       entities: shown.entities,
@@ -121,74 +123,73 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
 
   # what hangs from the case and from its works, and what of it the system may be told
   defp shown(view, c, works) do
-    d = view.d
-    # attachments and, for the history, what hung once
-    refs =
-      Enum.map(c.attachments, &{&1.type, &1.id}) ++
-        for(%{detail: %{type: type, id: id}} <- c.history, do: {type, id})
-
-    ids = Enum.group_by(Enum.uniq(refs), &elem(&1, 0), &elem(&1, 1))
     attached = Enum.group_by(c.attachments, & &1.type, & &1.id)
+    listed = Enum.filter(Enum.uniq(works.steps ++ works.hanging), &is_map_key(works.all, &1))
+    result_claims = result_claims(works, listed)
+    linked = Enum.flat_map(listed, &view.d.entities.entities_of(view.d.scope, :work, &1))
+    visible = visible(view, c, works, result_claims, linked)
 
-    listed = Enum.uniq(works.steps ++ works.hanging) |> Enum.filter(&is_map_key(works.all, &1))
-
-    result_claims =
-      for id <- listed, claim_id = result(works.all[id])[:claim_id], is_binary(claim_id),
-          do: claim_id
-
-    claims = claims(view, (ids[:claim] || []) ++ result_claims)
-    documents = documents(view, ids[:document] || [])
-    gaps = gaps(view, ids[:gap] || [])
-
-    linked = Enum.flat_map(listed, &d.entities.entities_of(d.scope, :work, &1))
-    pointers = get_many(ids[:pointer] || [], d, d.pointers)
-    destinations = for {_, %{destination: id}} <- pointers, is_binary(id), do: id
-
-    entities =
-      entities(view, Enum.uniq((ids[:entity] || []) ++ linked ++ destinations))
-
-    pointers =
-      Map.filter(pointers, fn {_, p} ->
-        p.state == :active and area(view, p.area) != nil and is_map_key(entities, p.destination)
-      end)
-
-    visible = %{
-      claim: claims,
-      document: documents,
-      gap: gaps,
-      pointer: pointers,
-      work: works.all,
-      entity: entities
-    }
-
-    pick = fn type, list, shape ->
-      list |> Enum.uniq() |> Enum.flat_map(&List.wrap(visible[type][&1])) |> Enum.map(shape)
+    pick = fn type, ids, shape ->
+      ids |> Enum.uniq() |> Enum.flat_map(&List.wrap(visible[type][&1])) |> Enum.map(shape)
     end
 
     %{
       visible: visible,
       entities:
         ((attached[:entity] || []) ++ linked)
-        |> Enum.flat_map(&List.wrap(entities[&1]))
+        |> Enum.flat_map(&List.wrap(visible.entity[&1]))
         |> Enum.uniq_by(& &1.id)
         |> Enum.map(&entity/1),
-      claims:
-        pick.(:claim, (attached[:claim] || []) ++ result_claims, fn claim ->
-          %{id: claim.id, text: claim.text, type: claim.type, state: claim.state}
-          |> Context.compact()
-        end),
-      pointers:
-        pick.(:pointer, attached[:pointer] || [], fn p ->
-          Context.compact(%{id: p.id, name: p.name, description: p.description, state: p.state})
-        end),
-      gaps:
-        pick.(:gap, attached[:gap] || [], fn gap ->
-          %{id: gap.id, question: gap.question, state: gap.state}
-        end),
-      documents:
-        pick.(:document, attached[:document] || [], fn doc -> %{id: doc.id, title: doc.title} end)
+      claims: pick.(:claim, (attached[:claim] || []) ++ result_claims, &claim/1),
+      pointers: pick.(:pointer, attached[:pointer] || [], &pointer/1),
+      gaps: pick.(:gap, attached[:gap] || [], &gap/1),
+      documents: pick.(:document, attached[:document] || [], &document/1)
     }
   end
+
+  defp result_claims(works, listed) do
+    for id <- listed,
+        claim_id = result(works.all[id])[:claim_id],
+        is_binary(claim_id),
+        do: claim_id
+  end
+
+  # by type, id => the thing the system may be told: of what hangs, what hung once (for the history), the
+  # claims the works closed with and the entities of the works
+  defp visible(view, c, works, result_claims, linked) do
+    refs =
+      Enum.map(c.attachments, &{&1.type, &1.id}) ++
+        for(%{detail: %{type: type, id: id}} <- c.history, do: {type, id})
+
+    ids = Enum.group_by(Enum.uniq(refs), &elem(&1, 0), &elem(&1, 1))
+    pointers = get_many(ids[:pointer] || [], view.d, view.d.pointers)
+    destinations = for {_, %{destination: id}} <- pointers, is_binary(id), do: id
+    entities = entities(view, Enum.uniq((ids[:entity] || []) ++ linked ++ destinations))
+
+    %{
+      claim: claims(view, (ids[:claim] || []) ++ result_claims),
+      document: documents(view, ids[:document] || []),
+      gap: gaps(view, ids[:gap] || []),
+      pointer: Map.filter(pointers, fn {_, p} -> pointer?(view, p, entities) end),
+      work: works.all,
+      entity: entities
+    }
+  end
+
+  defp pointer?(view, pointer, entities),
+    do:
+      pointer.state == :active and area(view, pointer.area) != nil and
+        is_map_key(entities, pointer.destination)
+
+  defp claim(claim),
+    do: Context.compact(%{id: claim.id, text: claim.text, type: claim.type, state: claim.state})
+
+  defp pointer(p),
+    do: Context.compact(%{id: p.id, name: p.name, description: p.description, state: p.state})
+
+  defp gap(gap), do: %{id: gap.id, question: gap.question, state: gap.state}
+
+  defp document(doc), do: %{id: doc.id, title: doc.title}
 
   defp get_many([], _d, _store), do: %{}
 

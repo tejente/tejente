@@ -1135,7 +1135,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          w.(%{
            "action" => "update",
            "id" => id.("workflow"),
-           "notifies" => [%{"system" => "extsys_none", "events" => [%{"event" => "case.started"}]}]
+           "notifies" => [
+             %{"system" => "extsys_none", "events" => [%{"event" => "case.started"}]}
+           ]
          })},
         {"workflow archive #{area}", "workflow",
          w.(%{"action" => "archive", "id" => id.("workflow"), "reason" => "Gone."})},

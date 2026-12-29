@@ -58,7 +58,9 @@ defmodule Tejente.Knowledge.NoticeQueueTest do
     assert Enum.all?(rows, &String.starts_with?(&1.id, "msg_"))
 
     text = inspect(rows, limit: :infinity)
-    for part <- ["Secret client", "reason nobody", "analisis", "Analyse"], do: refute(text =~ part)
+
+    for part <- ["Secret client", "reason nobody", "analisis", "Analyse"],
+        do: refute(text =~ part)
   end
 
   test "XN4 a blocked phase and a cancelled case are told", w do

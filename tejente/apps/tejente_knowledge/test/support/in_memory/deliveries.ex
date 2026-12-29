@@ -85,8 +85,7 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
       |> Enum.uniq()
 
   defp due?(d, now),
-    do:
-      d.state == :waiting and DateTime.compare(d.next_attempt_at, now) != :gt and free?(d, now)
+    do: d.state == :waiting and DateTime.compare(d.next_attempt_at, now) != :gt and free?(d, now)
 
   defp free?(%{lease_until: nil}, _now), do: true
   defp free?(%{lease_until: until}, now), do: DateTime.compare(until, now) != :gt
@@ -187,9 +186,7 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
       kept =
         db.external_deliveries
         |> OMap.values()
-        |> Enum.filter(
-          &(&1.state != :waiting and DateTime.compare(&1.queued_at, before) == :lt)
-        )
+        |> Enum.filter(&(&1.state != :waiting and DateTime.compare(&1.queued_at, before) == :lt))
         |> Enum.reduce(db.external_deliveries, &OMap.delete(&2, &1.id))
 
       %{db | external_deliveries: kept}
