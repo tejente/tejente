@@ -198,7 +198,7 @@ defmodule TejenteWeb.InboxLiveTest do
   end
 
   test "WB9 DI7 a duplicate is kept here, and upheld by merging from the agent", %{owner: owner} do
-    {_copy, duplicate} = duplicate()
+    {_copy, _other, duplicate} = duplicate()
 
     for {locale, text} <- [
           {"en", "If they are right, merge the claims from your agent, with decide."},
@@ -221,7 +221,7 @@ defmodule TejenteWeb.InboxLiveTest do
        %{
          owner: owner
        } do
-    {copy, duplicate} = duplicate()
+    {copy, _other, duplicate} = duplicate()
     as_marta(copy, :archive)
 
     {:ok, view, _} = live(owner, "/n/estudio/decide")
@@ -230,6 +230,29 @@ defmodule TejenteWeb.InboxLiveTest do
     refute has_element?(view, "#merge-#{duplicate}")
 
     view |> element("#keep-#{duplicate}") |> render_click()
+    refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
+  end
+
+  test "DI7 a duplicate whose other claim is archived says that there is nothing to merge", %{
+    owner: owner
+  } do
+    {_copy, other, duplicate} = duplicate()
+    as_marta(other, :archive)
+
+    for {locale, text} <- [
+          {"en", "The other claim is archived: there is nothing to merge."},
+          {"es", "La otra ficha está archivada: no hay nada que fusionar."}
+        ] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
+      open(view, duplicate)
+      refute has_element?(view, "#uphold-#{duplicate}")
+      refute has_element?(view, "#merge-#{duplicate}", "decide")
+      assert has_element?(view, "#merge-#{duplicate}", text)
+    end
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    view |> open(duplicate) |> element("#keep-#{duplicate}") |> render_click()
     refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
   end
 
@@ -247,7 +270,7 @@ defmodule TejenteWeb.InboxLiveTest do
         reason: "They say the same."
       })
 
-    {copy, duplicate}
+    {copy, other, duplicate}
   end
 
   test "DI9 the history of a claim archived when its dispute was dismissed never says it stands",

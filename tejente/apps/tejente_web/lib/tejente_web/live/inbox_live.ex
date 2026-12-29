@@ -786,7 +786,9 @@ defmodule TejenteWeb.InboxLive do
       {gettext("The claim stands")}
     </Cajetin.button>
     <p id={"merge-#{@item.id}"} class="cj-small">
-      {gettext("If they are right, merge the claims from your agent, with decide.")}
+      {if @item.against_archived?,
+        do: gettext("The other claim is archived: there is nothing to merge."),
+        else: gettext("If they are right, merge the claims from your agent, with decide.")}
     </p>
     """
   end

@@ -13027,3 +13027,8 @@ msgstr "Por qué tiene razón"
 #, elixir-autogen, elixir-format
 msgid "If they are right, merge the claims from your agent, with decide."
 msgstr "Si tiene razón, fusiona las fichas desde tu agente, con decide."
+
+#: lib/tejente_web/live/inbox_live.ex
+#, elixir-autogen, elixir-format
+msgid "The other claim is archived: there is nothing to merge."
+msgstr "La otra ficha está archivada: no hay nada que fusionar."
