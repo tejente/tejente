@@ -4,6 +4,8 @@ defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
   import ExUnit.Assertions
   import Tejente.Knowledge.Test.Contracts.Helpers
 
+  alias Tejente.Knowledge.Shared.Domain.SuspicionCause
+
   @doc "TH4: `claim_1` goes from one area to another and comes back; `claim_2` stays."
   def assert_moved_claim(a) do
     save_claims(a, [claim("claim_1"), claim("claim_2")])
@@ -65,10 +67,66 @@ defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
     assert [%{vector: [1, 0]}] = a.d.gaps.list(a.d.scope, %{area: "projects"})
   end
 
+  @doc "ST1 DI10: `list` with `dispute`, the claims that hold a cause of it."
+  def assert_doubted_claims(a) do
+    cause = &SuspicionCause.new(&1, &2, &3)
+
+    save_claims(a, [
+      claim("claim_1", suspicion_causes: [cause.("claim_0", :dispute, "disp_1")]),
+      claim("claim_2", suspicion_causes: [cause.("claim_0", :dispute, "disp_2")]),
+      claim("claim_3", suspicion_causes: [cause.("claim_0", :change, "disp_1")]),
+      claim("claim_4"),
+      # origin and reference of the same cause, not one of each
+      claim("claim_5",
+        suspicion_causes: [
+          cause.("claim_0", :dispute, "disp_2"),
+          cause.("claim_0", :change, "disp_1")
+        ]
+      ),
+      claim("claim_6",
+        state: :archived,
+        suspicion_causes: [
+          cause.("claim_8", :change, "v2"),
+          cause.("claim_0", :dispute, "disp_1")
+        ]
+      )
+    ])
+
+    list = &ids(a.d.claims.list(a.d.scope, &1))
+    assert list.(%{dispute: "disp_1"}) == ["claim_1", "claim_6"]
+    assert list.(%{dispute: "disp_1", states: [:archived]}) == ["claim_6"]
+    assert list.(%{dispute: "disp"}) == []
+  end
+
+  @doc "ST1: a claim as it was at each moment, and the claims of an area."
+  def assert_kept(a) do
+    save_claims(a, [claim("claim_1"), claim("claim_2", area: "projects")])
+    a.advance_days.(2)
+    save_claims(a, [claim("claim_1", version: 2)])
+
+    assert a.d.claims.get_at(a.d.scope, "claim_1", day(11)).version == 1
+    assert a.d.claims.get_at(a.d.scope, "claim_1", day(12)).version == 2
+    assert a.d.claims.get_at(a.d.scope, "claim_1", day(9)) == nil
+
+    assert Enum.map(
+             a.d.claims.list_at(a.d.scope, "regulations", day(11)),
+             &{&1.id, &1.version}
+           ) ==
+             [{"claim_1", 1}]
+
+    assert Enum.map(a.d.claims.list_at(a.d.scope, "regulations", day(13)), & &1.version) ==
+             [2]
+  end
+
   defmacro __using__(_opts) do
     quote location: :keep do
       import Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract,
-        only: [assert_light_reads: 1, assert_moved_claim: 1]
+        only: [
+          assert_doubted_claims: 1,
+          assert_kept: 1,
+          assert_light_reads: 1,
+          assert_moved_claim: 1
+        ]
 
       import Tejente.Knowledge.Test.Contracts.Helpers
 
@@ -140,25 +198,10 @@ defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
           assert list.(%{source_location: "drive://b.pdf"}) == ["claim_3"]
         end
 
-        test "ST1 keeps how every claim was at each moment" do
-          a = adapters()
-          save_claims(a, [claim("claim_1"), claim("claim_2", area: "projects")])
-          a.advance_days.(2)
-          save_claims(a, [claim("claim_1", version: 2)])
+        test "ST1 DI10 lists the claims that hold a cause of one dispute",
+          do: assert_doubted_claims(adapters())
 
-          assert a.d.claims.get_at(a.d.scope, "claim_1", day(11)).version == 1
-          assert a.d.claims.get_at(a.d.scope, "claim_1", day(12)).version == 2
-          assert a.d.claims.get_at(a.d.scope, "claim_1", day(9)) == nil
-
-          assert Enum.map(
-                   a.d.claims.list_at(a.d.scope, "regulations", day(11)),
-                   &{&1.id, &1.version}
-                 ) ==
-                   [{"claim_1", 1}]
-
-          assert Enum.map(a.d.claims.list_at(a.d.scope, "regulations", day(13)), & &1.version) ==
-                   [2]
-        end
+        test "ST1 keeps how every claim was at each moment", do: assert_kept(adapters())
 
         test "TH4 a claim that moved is, at each moment, only in the area it was in",
           do: assert_moved_claim(adapters())

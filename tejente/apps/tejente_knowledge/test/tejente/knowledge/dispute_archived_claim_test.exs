@@ -168,6 +168,51 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
       assert claim(w, ids.below_target).suspicion_causes == [other]
     end
 
+    test "DI10 a claim that depended only through one deleted, or merged into one deleted, stands again" do
+      for action <- [:approve, :archive], gone <- [:deleted, :merged_into_deleted] do
+        {w, ids} = world()
+        last = active_claim(w, area: "projects", text: "The Ruzafa budget counts 8 cm.")
+        World.depend(w, last, ids.below_target)
+        assert last in of_dispute(w, ids)
+
+        if gone == :merged_into_deleted do
+          World.merge!(w, ids.below_target, ids.survivor)
+          World.delete!(w, ids.survivor)
+        else
+          World.delete!(w, ids.below_target)
+        end
+
+        assert last in of_dispute(w, ids)
+        simulated = World.decide(w, ids.dispute, action, %{dry_run: true})
+        assert last in of_dispute(w, ids)
+        assert %{ok: true, effects: effects} = decided = close(w, ids, action)
+
+        assert simulated == decided, "#{action} #{gone}"
+        assert of_dispute(w, ids) == [], "#{action} #{gone}"
+        assert stood(w, last) == :active, "#{action} #{gone}"
+        assert claim(w, last).suspicion_causes == []
+        if action == :approve, do: assert("#{last} cause removed" in effects)
+      end
+    end
+
+    test "DI10 the causes of another open dispute stay" do
+      {w, ids} = world()
+      World.delete!(w, ids.below_other)
+
+      {:ok, %{dispute_id: second}} =
+        Dispute.run(w.d, "pedro", %{
+          request_id: req(),
+          id: ids.survivor,
+          type: :doubtful,
+          reason: "It may be old."
+        })
+
+      World.depend(w, ids.below_target, ids.survivor)
+      assert %{ok: true} = close(w, ids, :approve)
+      assert [%{origin: :dispute, ref: ^second}] = claim(w, ids.below_target).suspicion_causes
+      assert stood(w, ids.below_target) == :suspect
+    end
+
     test "DI10 a live survivor loses the cause and stands again" do
       {w, ids} = world()
       World.depend(w, ids.survivor, ids.target)
@@ -325,6 +370,8 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
         {w, ids} = far()
 
         UnitOfWork.before_next_lock(w.env, fn ->
+          # it takes the doubt into an area that the first look did not see
+          World.depend(w, ids.far_survivor, ids.target)
           World.merge!(w, ids.target, ids.far_survivor)
           # from here on, only what closing the dispute locks
           UnitOfWork.record_locks(w.env)

@@ -15,7 +15,9 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
           optional(:ended_by) => DateTime.t(),
           optional(:source_location) => String.t(),
           # its source keeps this content of the vault
-          optional(:vault_ref) => String.t()
+          optional(:vault_ref) => String.t(),
+          # it holds a suspicion cause of this dispute
+          optional(:dispute) => String.t()
         }
 
   @doc "The claim, or nil."

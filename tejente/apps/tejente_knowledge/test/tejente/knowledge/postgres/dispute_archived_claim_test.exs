@@ -78,6 +78,23 @@ defmodule Tejente.Knowledge.Postgres.DisputeArchivedClaimTest do
     end
   end
 
+  test "DI10 what hung only through a deleted claim stands again, in an area no side is in" do
+    for action <- [:approve, :archive] do
+      w = Postgres.world(actors: World.actors(), areas: World.areas())
+      ids = World.build_far(w)
+      last = Fixture.active_claim(w, area: "survivors", text: "The budget counts 8 cm.")
+      World.depend(w, last, ids.below_target)
+      World.delete!(w, ids.below_target)
+      assert holds?(w, last, ids.dispute)
+
+      assert %{ok: true} = World.decide(w, ids.dispute, action)
+
+      refute open?(w, ids)
+      assert claim(w, last).suspicion_causes == [], "#{action}"
+      assert claim(w, last).state == :active, "#{action}"
+    end
+  end
+
   test "DI9 dryRun says what deciding does, in each case, and writes nothing" do
     for {action, side} <- World.cases() do
       {w, ids} = world()

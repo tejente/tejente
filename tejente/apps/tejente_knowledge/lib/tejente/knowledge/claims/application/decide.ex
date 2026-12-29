@@ -746,62 +746,27 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       match: SuspicionCause.dispute_of(dispute.id)
     }
 
-    with_survivors(d, w, cmd, 0)
+    under_locks(d, w, cmd)
   end
 
-  # What depends on a merged side hangs from its survivor now, so the cascade walks from there too. A merge
-  # between this look and the locks may leave one of those areas unlocked: then it starts again.
-  defp with_survivors(d, w, cmd, attempt) do
-    {survivors, stranded} = heirs(d, d.scope, w)
-    sides = [w.dispute.claim, w.dispute.against] |> Enum.reject(&is_nil/1)
+  # Also the areas of what keeps a cause of the dispute, looked for again on each try.
+  defp under_locks(d, w, cmd) do
+    sides = Enum.reject([w.dispute.claim, w.dispute.against], &is_nil/1)
 
-    Cascade.with_lock(
+    Cascade.with_lock_reading(
       d,
       w.area.id,
-      w.roots ++ Enum.map(survivors, & &1.id),
-      fn tx, locked -> resolve(cmd.action, d, tx, locked, w, cmd) end,
-      Enum.map(Enum.map(sides, &Context.must_claim(d, &1)) ++ survivors ++ stranded, & &1.area)
+      fn ->
+        reached = Enum.map(sides, &Context.must_claim(d, &1)) ++ holders(d, d.scope, w)
+        {w.roots, Enum.map(reached, & &1.area)}
+      end,
+      fn tx, locked -> resolve(cmd.action, d, tx, locked, w, cmd) end
     )
-  rescue
-    error in Cascade.ScopeChangedError ->
-      if attempt < d.config.max_lock_retries,
-        do: with_survivors(d, w, cmd, attempt + 1),
-        else: reraise(error, __STACKTRACE__)
   end
 
-  # `{survivors, stranded}`: the claims the merged sides are part of now, following one merge after another,
-  # and, when one of them was deleted with its entity (EN22), the claims that keep a cause of the dispute:
-  # the links went with it, so no walk reaches what hung from it.
-  defp heirs(d, reader, w) do
-    {survivors, deleted?} = survivors(d, reader, d.claims.get_many(reader, w.roots), w.roots)
-    {survivors, if(deleted?, do: holders(d, reader, w.match), else: [])}
-  end
-
-  defp survivors(d, reader, claims, seen) do
-    into =
-      for %{state: :archived, merged_into: into} <- claims,
-          is_binary(into) and into not in seen,
-          uniq: true,
-          do: into
-
-    if into == [] do
-      {[], false}
-    else
-      found = d.claims.get_many(reader, into)
-      {further, deleted?} = survivors(d, reader, found, into ++ seen)
-      {found ++ further, deleted? or length(found) < length(into)}
-    end
-  end
-
-  # Looked for without locking every claim of the network; only those found are read again with `reader`.
-  defp holders(d, reader, match) do
-    ids =
-      for claim <- d.claims.list(d.scope, %{}),
-          Enum.any?(claim.suspicion_causes, match),
-          do: claim.id
-
-    d.claims.get_many(reader, ids)
-  end
+  # The claims that keep a cause of the dispute, looked for by the cause and not by the links: a merge moves
+  # those to its survivor, and a claim deleted with its entity (EN22) takes them with it.
+  defp holders(d, reader, w), do: d.claims.list(reader, %{dispute: w.dispute.id})
 
   defp resolve(:approve, d, tx, locked, w, cmd) do
     current = still_open(d, tx, w.dispute)
@@ -878,28 +843,14 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     }
   end
 
-  # The causes of the dispute leave what hangs from each side and from its survivor, and also the survivors,
-  # the archived sides themselves and what a deleted survivor left without links. A side still disputed loses
-  # its own when it is restored.
+  # The causes of the dispute leave every claim that keeps one, whatever became of what it hung from.
   defp clear_all(d, tx, locked, w) do
-    {survivors, stranded} = heirs(d, tx, w)
-    survivors = Enum.map(survivors, & &1.id)
+    holders = holders(d, tx, w)
 
-    below =
-      Enum.flat_map(
-        w.roots ++ survivors,
-        &Cascade.clear_dependents(w.ctx, tx, &1, locked, w.match)
-      )
-
-    sides = Enum.filter(w.roots, &(Context.must_claim(d, &1, tx).state == :archived))
-    # read again: the walk may have saved some of them
-    own =
-      d.claims.get_many(tx, Enum.uniq(sides ++ survivors ++ Enum.map(stranded, & &1.id)))
-
-    if Enum.any?(own, &(not MapSet.member?(locked, &1.area))),
+    if Enum.any?(holders, &(not MapSet.member?(locked, &1.area))),
       do: raise(Cascade.ScopeChangedError)
 
-    Enum.uniq(below ++ Cascade.clear_claims(w.ctx, tx, own, w.match))
+    Cascade.clear_claims(w.ctx, tx, holders, w.match)
   end
 
   defp restore_other(d, tx, w),
