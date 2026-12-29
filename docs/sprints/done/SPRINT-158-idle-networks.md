@@ -2,7 +2,7 @@
 id: SPRINT-158
 title: An idle network costs almost nothing
 slug: idle-networks
-status: running
+status: done
 priority: 44
 created_at: 2026-12-29
 depends_on: [SPRINT-155]
@@ -67,12 +67,12 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] The poll of a network with nothing to do makes one read of tables and loads no configuration — count test.
-- [ ] With a change, a tray not ready or an instant that has passed, the tray is computed at the same poll as today — one test for each.
-- [ ] One tick of all the processes loads the configuration of a network once — count test.
-- [ ] A configuration older than 30 s is loaded again, and one that failed to load is not shared — tests with a fake clock.
-- [ ] A request made during a tick reads its own configuration — test.
-- [ ] The idle numbers of `docs/PERFORMANCE.md` are updated, before and after — reading it.
+- [x] The poll of a network with nothing to do makes one read of tables and loads no configuration — count test. **Evidence:** `query_counts_test`, row `idle poll of the trays`: 1 read, 5 statements; `idle_poll_test`: `load` is never called.
+- [x] With a change, a tray not ready or an instant that has passed, the tray is computed at the same poll as today — one test for each. **Evidence:** `idle_poll_test`, one test for each, and one for a failed tray tried again; `TrayStore` contract in memory and in Postgres.
+- [x] One tick of all the processes loads the configuration of a network once — count test. **Evidence:** `scheduler_shared_config_test` (18 real tickers, one load for each network) and `idle_network_test` in Postgres.
+- [x] A configuration older than 30 s is loaded again, and one that failed to load is not shared — tests with a fake clock. **Evidence:** `scheduler_round_test`, fake clock: shared at 30 000 ms, loaded at 30 001; a load that raises or is killed is not shared.
+- [x] A request made during a tick reads its own configuration — test. **Evidence:** `idle_network_test`: a member added in the middle of the round is in the configuration of the request.
+- [x] The idle numbers of `docs/PERFORMANCE.md` are updated, before and after — reading it. **Evidence:** from 334 / 404 reads to 77 / 147, and from 860 / 1180 statements to 391 / 711 (2 / 12 areas).
 
 ## Verificación
 
@@ -94,15 +94,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-sql-reads`
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer: four blockers (a configuration up to 30 s old decided things never tried again: external notices, subscribers, owners told once; and a false sentence in ADR-145), fixed in round 1 of 2 as one rule, `Deps.deciding`; reviewed again: no blockers
+- Merge (commit): none
+- Notes / blockers: For the person who reviews it: ADR-145 has the table of the 18 processes and which configuration each one decides with. The poll now computes a tray whose instant has passed, which before waited for a read or the hourly check. The tickers fall on the same instants, with the same interval; a tick that ends more than half an interval late skips to the one after. `--stale`: knowledge 3710, web 1519 and 1128 passed. Not run: S3, CI. The timing in a long-lived node was not measured
 - Start: 2026-12-29T18:44:06+01:00
 - Branch: perf/sql-reads
+- End: 2026-12-29T19:35:34+01:00
