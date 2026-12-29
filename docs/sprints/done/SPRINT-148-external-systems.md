@@ -2,7 +2,7 @@
 id: SPRINT-148
 title: External systems of a network, confirmed by PIN and test
 slug: external-systems
-status: running
+status: done
 priority: 38
 created_at: 2026-12-28
 depends_on: []
@@ -80,15 +80,15 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A system is `active` only after the right PIN and a 200; a wrong, expired, used or fifth-failed PIN, and an answer 204, 302, 500 or none, leave it `pending` with its reason — use case and LiveView tests.
-- [ ] No request leaves before the PIN is right — test with a sender that records.
-- [ ] Changing the address asks for PIN and test again, and the previous one stays until then; a new secret and wider areas ask for a PIN — use case tests.
-- [ ] A member who is not an administrator, one who stopped being it with the page open, and any agent key can do nothing — tests.
-- [ ] `http`, private, loopback, link-local and mixed answers of the name are refused, and the connection goes to the address that was checked; with the variable they pass — tests with a fake lookup.
-- [ ] The signature of the documented example verifies with the documented steps — test.
-- [ ] Secret and PIN are in no log, history, event or later page, and the secret is encrypted in its table — tests.
-- [ ] A system of a network is invisible to another, and is deleted with it — store and `rls` tests.
-- [ ] In `en` and `es`, usable at 390 px and by keyboard — tests, with AX2 passing.
+- [x] A system is `active` only after the right PIN and a 200; a wrong, expired, used or fifth-failed PIN, and an answer 204, 302, 500 or none, leave it `pending` with its reason — use case and LiveView tests. **Evidence:** XS4, XS5 in `external_systems_test.exs` and `external_systems_live_test.exs`.
+- [x] No request leaves before the PIN is right — test with a sender that records. **Evidence:** XS4, with a sender that records.
+- [x] Changing the address asks for PIN and test again, and the previous one stays until then; a new secret and wider areas ask for a PIN — use case tests. **Evidence:** XS7.
+- [x] A member who is not an administrator, one who stopped being it with the page open, and any agent key can do nothing — tests. **Evidence:** XS2, XS6.
+- [x] `http`, private, loopback, link-local and mixed answers of the name are refused, and the connection goes to the address that was checked; with the variable they pass — tests with a fake lookup. **Evidence:** XS9 in `external_sender_test.exs`.
+- [x] The signature of the documented example verifies with the documented steps — test. **Evidence:** XS8 in `external_sender_test.exs`.
+- [x] Secret and PIN are in no log, history, event or later page, and the secret is encrypted in its table — tests. **Evidence:** XS10, XS11, also on Postgres.
+- [x] A system of a network is invisible to another, and is deleted with it — store and `rls` tests. **Evidence:** XS12 on Postgres: store, purge and `rls`.
+- [x] In `en` and `es`, usable at 390 px and by keyboard — tests, with AX2 passing. **Evidence:** XS13 and `AX2 XS13`; the captures are looked at when the chain closes.
 
 ## Verificación
 
@@ -112,15 +112,16 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
-- Start: 2026-12-29T10:34:30+01:00
-- Branch: feat/external-systems
+- Start: 2026-12-29
+- Branch: `feat/external-systems`, one for SPRINT-148 to 151
+- Worktree: `../tejente-external-systems`
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, no blockers; ten suggestions, seven fixed (six commits, read by the orchestrator, not reviewed again), the rest are limits in ADR-141
+- Merge (commit): none
+- End: 2026-12-29
+- Notes / blockers: local checks passed, `mix test --stale` in knowledge (3471) and web in two parts (1097 + 1515). Not run: S3, `outbox_e2e`, `scripts/verify.sh` as a whole. `deploy/tejente_test.sh` does not run with the bash 3.2 of macOS, with or without this change: CI runs it
+- Start: 2026-12-29
+- Branch: `feat/external-systems`, one for SPRINT-148 to 151
+- End: 2026-12-29T11:25:15+01:00
