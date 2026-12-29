@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Change do
   @moduledoc """
   XS7: changes a system. `cmd`: `id`, any of `name`, `url`, `areas` and `new_secret?`, plus `ip` and `mail?`.
   Another address, a new secret and wider areas wait for a PIN and a test, while the previous values go on; a
-  name and narrower areas apply at once. Returns `%{system, secret, delivery}`, the last two nil when there is
+  name and narrower areas apply at once. A disabled system is sent no PIN. Returns `%{system, secret, delivery}`, the last two nil when there is
   no new secret or no PIN to send.
   """
   alias Tejente.Knowledge.ExternalSystems.Application.Support
@@ -58,7 +58,12 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Change do
     end
   end
 
-  # a PIN is good only for what it was sent for
+  # a PIN is good only for what it was sent for; a disabled system asks for it once it is enabled
+  defp pin(d, tx, %{disabled: true} = system, _changed, _admin, _asks, _cmd, _pin) do
+    :ok = d.external_systems.retire_pins(tx, system.id, Context.now(d))
+    nil
+  end
+
   defp pin(d, tx, _system, changed, admin, %{pin?: true}, cmd, pin) do
     :ok = Support.mail!(cmd[:mail?])
     Support.issue!(d, tx, changed, admin, pin)

@@ -1,5 +1,5 @@
 defmodule Tejente.Knowledge.ExternalSystemsTest do
-  # External systems of a network (XS1-XS14, ADR-141): the rules of the use cases, on the in-memory adapters.
+  # External systems of a network (XS1-XS12, ADR-141): the rules of the use cases, on the in-memory adapters.
   use ExUnit.Case, async: true
 
   alias Tejente.Knowledge.ExternalSystems.Application.{
@@ -511,6 +511,19 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
       assert {:ok, %{outcome: nil, system: system}} = Enable.run(d, marta, %{id: system.id})
       assert ExternalSystem.state(system) == :pending
       assert Sender.sent(env) == []
+    end
+
+    test "XS7 changing a disabled one mails no PIN; enabled, it still asks for one",
+         %{d: d, marta: marta} do
+      id = active(d, marta)
+      {:ok, _} = Disable.run(d, marta, %{id: id})
+
+      assert {:ok, %{delivery: nil}} = change(d, marta, id, %{url: @other})
+
+      assert {:ok, %{outcome: nil}} = Enable.run(d, marta, %{id: id})
+
+      assert {:ok, %{delivery: %{pin: _}}} =
+               RequestPin.run(d, marta, %{id: id, ip: nil, mail?: true})
     end
 
     test "XS10 the history holds no address, secret or PIN", %{d: d, marta: marta} do

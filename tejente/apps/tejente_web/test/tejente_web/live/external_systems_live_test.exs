@@ -338,7 +338,7 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
     refute log =~ ~s("pin" => "#{pin}")
   end
 
-  test "XS6 the PINs count against the address the person comes from, behind a proxy too", %{
+  test "XS4 the PINs count against the address the person comes from, behind a proxy too", %{
     conn: conn,
     network: network
   } do
