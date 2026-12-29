@@ -5265,3 +5265,36 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 
 Measure option 2 in a sprint of its own before choosing; not option 4 without a review of security.
 
+## ADR-148: A tray keeps the next instant of each of its sources
+
+- **Date:** 2026-12-29
+- **Status:** Accepted by the sprint SPRINT-159; a wrong instant would hide something pending until the hourly
+  check, so a person reviews it. Amends ADR-073 (applying a change)
+- **Context:** A change computed again the sources that follow it and then asked every source that waits for the
+  clock for its next instant, to keep the earliest. For expiring claims that read every active and suspect claim
+  of the areas, for each tray, and nearly any event reaches one of those sources.
+
+### Decision
+
+- **One instant for each source** (PF23), in `pending_trays.next_by_source`; `due_at` stays the earliest, so
+  the poll (ADR-145), `pending` and `pending_verify` read what they read. A change asks again only the sources
+  that follow its type. A source that waits for the clock therefore declares in `events/0` every type after
+  which its next instant may come earlier, not only those that change its items.
+- **The claims by end** (PF24). The warning is one for the network, but in months it is as long as the months it
+  spans: the first claim to end is not always the first to warn. So the pages go on while a claim could still
+  warn earlier with the longest warning there is. The range is on the columns `valid_until` and `state`, so under
+  row level security it still enters `claims_expiry`.
+- **A column that cannot go stale** (PF26). The release before this one writes the tray without knowing the
+  column, and it may write it with the same `verified_at`, fingerprint and `due_at` while another instant
+  changed, so no comparison with the rest of the row would tell. Each write of this release changes the column
+  (it carries a new id) and a trigger empties it on any update that leaves it as it was. A tray without it asks
+  every source once, at its next change.
+
+### Consequences
+
+- Migration expand only: one nullable column and one trigger on `pending_trays`. To roll back the release,
+  nothing to do: the one before ignores the column and the trigger empties it when it writes.
+- A change that no event tells and that moves an instant earlier is found by the next rebuild or the hourly
+  check, as for the items.
+- A claim the member does not see that ends before the first one seen is still read.
+

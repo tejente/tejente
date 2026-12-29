@@ -63,7 +63,7 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 | configuration of one request | | 7 / 7 | 11 / 11 | no |
 | `pending` without a tray | 17 / 97 | 35 / 105 | 173 / 523 | SPRINT-161 |
 | `pending` from its tray | 17 / 97 | 36 / 156 | 176 / 776 | SPRINT-161 |
-| one round of the trays after a change | | 19 / 29 | 48 / 58 | SPRINT-159 |
+| one round of the trays after a change | | 19 / 29 | 48 / 58 | SPRINT-161 |
 
 "No" means the number of queries does not grow, not that the operation is cheap: `list_claims`, the document
 list and `entity search` load everything in one query and cut after (SPRINT-162, SPRINT-163).
@@ -105,6 +105,28 @@ What still grows with its own data and no operation of the table measures: the n
 are at most 3, each with one read of its links; `get_claim` reads the root of each cause of its `causes` one by
 one (the claim of the table has none); the card of an entity (`entity get`) reads one by one the targets of
 the link entries of its history; a chain of merged entities costs one read for each step.
+
+## The round after a change
+
+The row of the table is a proposal, a change no source that waits for the clock follows. It still grows because
+`decision` lists the proposals area by area (SPRINT-161), so its mark moved there.
+
+What SPRINT-159 changed is a change one of those sources follows (PF23–PF26, ADR-148). Each tray keeps the next
+instant of each source and asks again only those of the sources the change touched; before, one touched source
+asked every source. The next claim to warn is read by end in pages of 5 through `claims_expiry` (PF24); before,
+every active and suspect claim of every area the tray decides was read, for each tray.
+
+Measured by hand on 2026-12-29, one tray, a `ClaimPublished`:
+
+| | Before | After |
+|---|---|---|
+| claims read with 12 claims that end later | 12 | 5 |
+| claims read with 200 claims that end later | 200 | 5 |
+| reads of the round, network of `Operations` with 2 / 12 | 45 / 125 | 43 / 113 |
+| statements of the round, 2 / 12 | 74 / 154 | 72 / 142 |
+
+What is left growing in that round is the items of the sources (SPRINT-161). A claim the member does not see
+that ends before the first one seen is still read, page after page.
 
 ## The idle round
 

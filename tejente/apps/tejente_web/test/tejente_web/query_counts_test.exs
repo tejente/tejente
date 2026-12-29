@@ -38,7 +38,7 @@ defmodule TejenteWeb.QueryCountsTest do
     {"configuration of one request", {7, 7}, {11, 11}, nil, nil},
     {"pending without a tray", {35, 105}, {173, 523}, {17, 97}, "SPRINT-161"},
     {"pending from its tray", {36, 156}, {176, 776}, {17, 97}, "SPRINT-161"},
-    {"tray round after a change", {19, 29}, {48, 58}, nil, "SPRINT-159"},
+    {"tray round after a change", {19, 29}, {48, 58}, nil, "SPRINT-161"},
     {"idle poll of the listener", {1, 1}, {5, 5}, nil, nil},
     {"idle poll of the trays", {1, 1}, {5, 5}, nil, nil},
     {"idle configuration of the ticks", {7, 7}, {11, 11}, nil, nil},
