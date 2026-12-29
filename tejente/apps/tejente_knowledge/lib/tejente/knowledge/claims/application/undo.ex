@@ -82,15 +82,11 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
 
   defp must_decision!(d, %Claim{state: :archived, merged_into: nil} = claim) do
     event = last(d, claim, "ClaimArchived")
-
-    if event && (event.data[:dispute] || upheld_since?(d, claim, event)),
-      do:
-        not_possible!(
-          claim,
-          "it was archived by upholding a dispute, which stays as it was decided"
-        )
-
-    recent!(d, claim, :archive, event)
+    if event && event.data[:dispute], do: upheld!(claim)
+    decision = recent!(d, claim, :archive, event)
+    # asked last: it reads the streams of the claim's disputes
+    if upheld_since?(d, claim, event), do: upheld!(claim)
+    decision
   end
 
   defp must_decision!(d, %Claim{state: :archived} = claim) do
@@ -106,20 +102,28 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
         "The last decision on #{claim.id} is not an archive or a rejection: it is #{claim.state}"
       )
 
+  defp upheld!(claim),
+    do:
+      not_possible!(
+        claim,
+        "it was archived by upholding a dispute, which stays as it was decided"
+      )
+
   # A dispute upheld when the claim was already archived confirms that archive: it writes no `ClaimArchived`,
   # so it is found by its resolution, written after the archive (DE27).
-  defp upheld_since?(d, claim, archive) do
-    closed =
-      for %{open: false, claim: id} = dispute <- d.disputes.involving(d.scope, [claim.id]),
-          id == claim.id,
-          into: MapSet.new(),
-          do: "dispute:#{dispute.id}"
+  defp upheld_since?(d, claim, archive),
+    do:
+      Enum.any?(resolved_since(d, claim, archive), fn {dispute, resolution} ->
+        dispute.claim == claim.id and resolution.data[:outcome] == :upheld
+      end)
 
-    MapSet.size(closed) > 0 and
-      Enum.any?(
-        since(d, archive, ["DisputeResolved"]),
-        &(&1.stream in closed and &1.data[:outcome] == :upheld)
-      )
+  # The closed disputes of the claim resolved after `event`, oldest first, each with its resolution. Only
+  # their streams are read.
+  defp resolved_since(d, claim, event) do
+    for %{open: false} = dispute <- d.disputes.involving(d.scope, [claim.id]),
+        filter = %{stream: "dispute:#{dispute.id}", types: ["DisputeResolved"], from: event.at},
+        resolution <- d.events.read(d.scope, filter),
+        do: {dispute, resolution}
   end
 
   defp recent!(d, claim, kind, event) do
@@ -187,7 +191,7 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
 
         restored =
           fresh
-          |> Claim.unarchive(event.data.previous, disputed?(d, fresh))
+          |> Claim.unarchive(state_before(d, fresh, event), disputed?(d, fresh))
           |> Context.ok!()
           |> then(
             &Enum.reduce(meanwhile(d, fresh, event, past ++ [event | after_]), &1, fn c, acc ->
@@ -234,6 +238,23 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
       [Context.graph_lock()]
     )
   end
+
+  # `ClaimArchived` says `disputed` of one archived while disputed. Once that dispute is closed, what it had
+  # before it is in the record of the dispute: an expired one comes back expired (DE21).
+  defp state_before(d, claim, %{data: %{previous: :disputed}} = archive) do
+    closed =
+      for {%{type: type} = dispute, _} <- resolved_since(d, claim, archive),
+          type != :duplicate,
+          do: dispute
+
+    case List.last(closed) do
+      nil -> :disputed
+      %{claim: id} = dispute when id == claim.id -> dispute.previous_state
+      dispute -> dispute.against_previous_state
+    end
+  end
+
+  defp state_before(_d, _claim, %{data: %{previous: previous}}), do: previous
 
   defp disputed?(d, claim),
     do:

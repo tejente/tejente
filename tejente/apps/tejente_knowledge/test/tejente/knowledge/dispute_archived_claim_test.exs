@@ -5,11 +5,23 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
   import Tejente.Knowledge.Test.Fixture
 
   alias Tejente.Knowledge.Claims.Application.{Decide, Undo}
+  alias Tejente.Knowledge.Disputes.Application.Dispute
   alias Tejente.Knowledge.History.Application.{CatchUp, History, ListActivity}
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Test.ClosingWorld, as: World
   alias Tejente.Knowledge.Test.Fixture
-  alias Tejente.Knowledge.Test.InMemory.{Clock, OMap}
+  alias Tejente.Knowledge.Test.InMemory.{Clock, EventStore, OMap}
+
+  # the in-memory event store, keeping what each read asked for
+  defmodule ReadSpy do
+    @moduledoc false
+    def read(scope, filter) do
+      Process.put(__MODULE__, [filter | reads()])
+      EventStore.read(scope, filter)
+    end
+
+    def reads, do: Process.get(__MODULE__, [])
+  end
 
   defp world(opts \\ []) do
     w = Fixture.setup(Keyword.merge([actors: World.actors()], opts))
@@ -17,7 +29,8 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
   end
 
   defp stood(w, id), do: claim(w, id).state
-  defp open?(w, ids), do: OMap.get(db(w).disputes, ids.dispute).open
+  defp open?(w, ids), do: dispute_of(w, ids).open
+  defp dispute_of(w, ids), do: OMap.get(db(w).disputes, ids.dispute)
 
   defp of_dispute(w, ids) do
     for %{id: id} = c <- OMap.values(db(w).claims),
@@ -277,6 +290,61 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
       assert message =~ "upholding a dispute"
       assert available(w, ids.target) == nil
       assert stood(w, ids.target) == :archived
+    end
+
+    test "DE27 the resolution is looked for in the streams of the claim's disputes alone" do
+      {w, ids} = world()
+      World.archive!(w, ids.target)
+      assert %{ok: true} = close(w, ids, :approve)
+      spied = put_in(w.d.events, ReadSpy)
+
+      assert %{kind: :archive} = available(spied, ids.target)
+
+      assert ReadSpy.reads() != []
+      assert Enum.all?(ReadSpy.reads(), &is_binary(&1[:stream])), inspect(ReadSpy.reads())
+    end
+
+    test "DE27 after seven days it answers that the time ran out, without looking further" do
+      {w, ids} = world()
+      World.archive!(w, ids.target)
+      assert %{ok: true} = close(w, ids, :archive)
+      Clock.advance_days(w.env, 8)
+
+      assert %{ok: false, error: %{code: :undo_expired}} = undo(w, ids.target)
+    end
+
+    test "DE21 an expired claim disputed, archived and dismissed comes back expired" do
+      for {type, side} <- [doubtful: :target, contradiction: :target, contradiction: :other] do
+        w = Fixture.setup(actors: World.actors())
+
+        [target, other] =
+          for text <- ["Gutters are yearly.", "Gutters are monthly."] do
+            id = active_claim(w, area: "building-solutions", text: text)
+            :ok = w.d.claims.save(tx(w.d), %{claim(w, id) | state: :expired})
+            id
+          end
+
+        cmd = %{request_id: req(), id: target, type: type, reason: "Unsure."}
+        cmd = if type == :contradiction, do: Map.put(cmd, :against, other), else: cmd
+        {:ok, %{dispute_id: dispute}} = Dispute.run(w.d, "pedro", cmd)
+        id = if side == :target, do: target, else: other
+
+        World.archive!(w, id)
+        assert %{ok: true} = World.decide(w, dispute, :approve)
+        assert %{ok: true} = undo(w, id)
+
+        assert stood(w, id) == :expired, "#{type} #{side}"
+      end
+    end
+
+    test "DE21 the claim against an upheld dispute, archived, comes back expired" do
+      {w, ids} = world()
+      :ok = w.d.disputes.save(tx(w.d), %{dispute_of(w, ids) | against_previous_state: :expired})
+      World.archive!(w, ids.other)
+      assert %{ok: true} = close(w, ids, :archive)
+
+      assert %{ok: true} = undo(w, ids.other)
+      assert stood(w, ids.other) == :expired
     end
 
     test "DE27 the archive of the claim on the other side stays undoable" do
