@@ -1,8 +1,8 @@
 ---
 id: SPRINT-151
-title: "The address and the trust of a system leave the entities"
+title: The address and the trust of a system leave the entities
 slug: entities-without-address
-status: queue
+status: running
 priority: 35
 created_at: 2026-12-28
 depends_on: [SPRINT-148]
@@ -103,3 +103,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T14:29:55+01:00
+- Branch: feat/external-systems
