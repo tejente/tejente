@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
   import Tejente.Knowledge.Test.Fixture
 
   alias Tejente.Knowledge.Claims.Application.{Decide, Undo}
-  alias Tejente.Knowledge.History.Application.CatchUp
+  alias Tejente.Knowledge.History.Application.{CatchUp, History, ListActivity}
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Test.ClosingWorld, as: World
   alias Tejente.Knowledge.Test.Fixture
@@ -236,6 +236,23 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
 
       assert %{change: :valid_again, reason: "Looked at."} = Enum.find(top, &(&1.id == other))
       refute Enum.any?(top, &(&1.id == ids.target))
+    end
+  end
+
+  describe "what is told of it" do
+    test "DI9 the history of the claim and Actividad show the resolution" do
+      for {action, outcome} <- [approve: :dismissed, archive: :upheld] do
+        {w, ids} = world()
+        World.archive!(w, ids.target)
+        assert %{ok: true} = close(w, ids, action)
+
+        {:ok, %{entries: entries}} = History.run(w.d, "boss", %{id: ids.target})
+        assert Enum.any?(entries, &(&1.summary == "dispute #{outcome}: Looked at."))
+
+        {:ok, %{items: items}} = ListActivity.run(w.d, "boss", %{scope: :network})
+        assert Enum.any?(items, &(&1.verb == :resolved and &1.info[:outcome] == outcome))
+        refute Enum.any?(items, &(&1.verb == :disputed and &1.result == :pending))
+      end
     end
   end
 
