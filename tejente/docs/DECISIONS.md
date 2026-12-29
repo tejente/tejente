@@ -4993,5 +4993,9 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - The 20 systems count the disabled ones.
   - With `TEJENTE_WEBHOOK_ALLOW_PRIVATE=true` neither the address nor `https` is checked, for every network
     of the installation.
-  - As with the rest of what is sealed, another `:event_secret_key` leaves addresses and secrets unreadable:
-    a new secret and the address again.
+  - As with the rest of what is sealed, another `:event_secret_key` leaves addresses and secrets unreadable.
+    They are kept as they are, and read again with the old key; otherwise the address is written again and a
+    new secret comes with it.
+  - The sender tries one checked address, an IPv4 one first: another that would answer is not tried.
+  - The limits of PINs and tests are counted inside each network: an e-mail address or an IP that administers
+    several has them in each one.
