@@ -45,7 +45,10 @@ defmodule Tejente.Knowledge.Work.Infrastructure.EctoWorkStore do
                 SELECT work_id FROM knowledge.work_claims WHERE network_id = $1 AND claim_id = ANY($4)
                 UNION ALL
                 SELECT id FROM knowledge.work_items
-                 WHERE network_id = $1 AND claims_linked IS NULL AND data @> ANY($5::jsonb[]))))
+                 WHERE network_id = $1 AND claims_linked IS NULL
+                   AND ($2::text[] IS NULL OR area = ANY($2))
+                   AND ($3::text[] IS NULL OR state = ANY($3))
+                   AND data @> ANY($5::jsonb[]))))
         ORDER BY seq
         """ <> Sql.for_update(reader),
       [
