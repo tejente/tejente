@@ -4922,3 +4922,39 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - A question for a gap is recognised by its form (one question mark, three words): a topic written as a
     question passes.
 
+## ADR-140: A dispute is closed with its claims in the state they are in
+
+- **Date:** 2026-12-29
+- **Status:** Accepted (SPRINT-152)
+- **Context:** Archiving or merging a claim with an open dispute is allowed and leaves the dispute open, and then
+  neither answer could close it: both asked every side to be `disputed`.
+- **Decision:**
+  - Archiving keeps leaving the dispute open: undoing an archive relies on it (DE21) and somebody still has to
+    say who was right. Only closing changes: each side is read inside the locks and only one still `disputed`
+    goes back.
+  - Upholding against a claim already archived or merged archives nothing and gives no cause.
+  - The causes are cleared from the claims that hold one, looked for by the dispute and not by the links: a merge
+    moves the links to the survivor, and a claim deleted with an entity (EN22) takes them with it, wherever it
+    was between the dispute and what depended on it. They are read again under the locks of their areas.
+  - An archive confirmed by an upheld dispute is not undone (DE27). No `ClaimArchived` says it, and the dispute
+    keeps no outcome: `undo` looks for a `DisputeResolved` with `upheld`, of a dispute about that claim, written
+    after its last archive. No new field and no new payload.
+- **Alternatives:** closing the dispute by itself on archive or merge: nobody would say who was right, and an
+  undone archive would come back without its dispute. Refusing to archive a claim in dispute: the owner loses the
+  quickest way to stop using it. A field in the dispute or in the event: it would not tell anything the order of
+  the events does not.
+- **Consequences:** Nothing stored changes: disputes already stuck are closed by deciding them. `undo` reads only
+  the streams of the claim's closed disputes, after its other checks, so an expired window answers
+  `undo_expired` also for a confirmed archive. An archived claim that was disputed returns with what the record of
+  that dispute says it was before, so an expired one comes back expired (DE21). The history page tells whether a
+  dismissed claim stood from the order of its own events.
+- **Limits:**
+  - A dispute upheld about a merged claim does not touch the survivor.
+  - When the disputed claim is archived by upholding, the effects do not name what is freed only of the other side's cause.
+  - No index holds the causes: closing goes through the claims of the network inside the database, and only those
+    that hold one are loaded and locked.
+  - Of a duplicate whose other claim was archived, Decidir says that there is nothing to merge only to who sees
+    that claim. To the others it keeps saying to merge, so as not to tell them.
+  - When an entity deletion emptied the resolution (EN21), it no longer stops the undo.
+  - The resolution is looked for from the date of the archive: clocks of two nodes that differ can hide it.
+  - An earlier release, during a rolling deploy, still allows the undo of a confirmed archive.

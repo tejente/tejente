@@ -175,6 +175,7 @@ end
 defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   @moduledoc false
   @behaviour Tejente.Knowledge.Claims.Domain.ClaimStore
+  alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
   @impl true
@@ -252,6 +253,7 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
       asked?(f[:area], c.area) and
         asked?(f[:source_location], c.source[:location]) and
         asked?(f[:vault_ref], c.source[:vault_ref]) and
+        doubted?(c, f[:dispute]) and
         (!f[:states] or c.state in f[:states]) and
         ends?(c, f[:expiring_before], [:lt]) and
         (c.state == :expired or ends?(c, f[:ended_by], [:lt, :eq]))
@@ -259,6 +261,11 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   end
 
   defp asked?(wanted, value), do: is_nil(wanted) or wanted == value
+
+  defp doubted?(_claim, nil), do: true
+
+  defp doubted?(claim, dispute),
+    do: Enum.any?(claim.suspicion_causes, SuspicionCause.dispute_of(dispute))
 
   defp ends?(_claim, nil, _orders), do: true
   defp ends?(%{valid_until: nil}, _at, _orders), do: false

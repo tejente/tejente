@@ -161,6 +161,7 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         AND ($5::text IS NULL OR source_location = $5)
         AND ($6::timestamptz IS NULL OR state = 'expired' OR valid_until <= $6)
         AND ($7::text IS NULL OR data->'f'->'source'->'$am'->>'vault_ref' = $7)
+        AND ($8::jsonb IS NULL OR data->'f'->'suspicion_causes' @> $8)
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
@@ -170,7 +171,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         f[:expiring_before],
         f[:source_location],
         f[:ended_by],
-        f[:vault_ref]
+        f[:vault_ref],
+        f[:dispute] && [%{"f" => Codec.encode(%{origin: :dispute, ref: f.dispute})["$am"]}]
       ]
     )
   end

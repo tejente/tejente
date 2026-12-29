@@ -121,15 +121,14 @@ defmodule Tejente.Knowledge.Claims.Application.Propose do
 
     roots = if p.publish_now and cmd.type == :change, do: cmd.about
 
-    Cascade.with_lock(
-      d,
-      area.id,
-      roots,
-      fn tx, locked ->
-        record_kept(ctx, tx, Map.put(w, :locked, locked), candidate, source, p)
-      end,
-      Enum.reject([gap_area, lock], &is_nil/1)
-    )
+    read = fn ->
+      {linked, areas} = if p.publish_now, do: Publish.link_scope(d, candidate), else: {[], []}
+      {List.wrap(roots) ++ linked, Enum.reject([gap_area, lock], &is_nil/1) ++ areas}
+    end
+
+    Cascade.with_lock_reading(d, area.id, read, fn tx, locked ->
+      record_kept(ctx, tx, Map.put(w, :locked, locked), candidate, source, p)
+    end)
   end
 
   # Inside the transaction: the gap is looked at again, and the content asked for, before anything is written.

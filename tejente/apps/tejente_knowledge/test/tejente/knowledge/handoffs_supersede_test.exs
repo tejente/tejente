@@ -4,9 +4,10 @@ defmodule Tejente.Knowledge.HandoffsSupersedeTest do
 
   import Tejente.Knowledge.Test.Fixture
 
-  alias Tejente.Knowledge.Handoffs.Application.{Acknowledge, Inbox, PendingHandoffs, Reply, Send}
+  alias Tejente.Knowledge.Handoffs.Application.{Acknowledge, Inbox, Reply, Send}
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
   alias Tejente.Knowledge.History.Application.{History, ListActivity}
+  alias Tejente.Knowledge.Pending.Application.PendingHandoffs
   alias Tejente.Knowledge.Shared.Infrastructure.Codec
 
   @muse %{key: "muse", key_id: "k-muse"}

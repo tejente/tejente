@@ -18,9 +18,9 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Knowledge context (group) |  |  |  |
 | Claim lifecycle | CL1–6 | 005 | accounts, knowledge, web |
 | propose | PR1–12 | 005, 025, 052 | knowledge |
-| decide | DE1–33 | 005, 006, 017, 134, 135 | knowledge, web |
-| merge | ME1–2 | 018 | knowledge |
-| dispute | DI1–8 | 006 | knowledge |
+| decide | DE1–34 | 005, 006, 017, 134, 135, 140 | knowledge, web |
+| merge | ME1–3 | 018 | knowledge |
+| dispute | DI1–10 | 006, 140 | knowledge |
 | link | LI1–4 | 008, 017 | knowledge |
 | search and retrieve | SE1–9 | 007, 022, 039, 040, 041 | knowledge, web |
 | report_gap and gaps | GA1–12 | 008, 029, 038, 039, 139 | knowledge, web |
@@ -107,7 +107,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Following workflows and cases | WF37–38 | 082 | knowledge, web |
 | Following a workflow by e-mail | WF39–54 | 125 | knowledge, web |
 | Lists up to 100 per page | PG1–6 | 089 | knowledge, networks, web |
-| Counters without loading | PF1–4 | — | knowledge, web |
+| Counters without loading | PF1–5 | — | knowledge, web |
 | Server-rendered diagrams | DG1–17 | 090 | knowledge, web |
 | Contract suite coverage | CT1–6 | 095 | knowledge |
 | One-time secrets | OS1–33 | 103, 104 | knowledge, web |

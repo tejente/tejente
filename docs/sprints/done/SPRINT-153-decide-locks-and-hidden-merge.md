@@ -1,8 +1,8 @@
 ---
 id: SPRINT-153
-title: "Approving takes every lock it needs, and a merge says nothing of a hidden area"
+title: Approving takes every lock it needs, and a merge says nothing of a hidden area
 slug: decide-locks-and-hidden-merge
-status: queue
+status: done
 priority: 58
 created_at: 2026-12-29
 depends_on: [SPRINT-140]
@@ -67,12 +67,12 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] The approval described above is `ok` at the first try, and `r1` and its dependent end suspect with the cause — use case and Postgres tests.
-- [ ] The same with `r1` moved to another area, whose lock is held when it is saved — test.
-- [ ] Two approvals of the same import at once, one for each end, both end `ok` with the link created once — Postgres test.
-- [ ] Merging into a hidden claim and into one that does not exist give answers that differ only in the id sent, deciding and simulating — tool test.
-- [ ] Who sees the survivor and may not merge there gets `forbidden` — test.
-- [ ] The no-leak battery passes with the new call.
+- [x] The approval described above is `ok` at the first try, and `r1` and its dependent end suspect with the cause — use case and Postgres tests. **Evidence:** `DE34` tests in memory (one lock request) and on Postgres.
+- [x] The same with `r1` moved to another area, whose lock is held when it is saved — test. **Evidence:** `DE34` tests with `r1` moved before the look and between the look and the locks, memory and Postgres.
+- [x] Two approvals of the same import at once, one for each end, both end `ok` with the link created once — Postgres test. **Evidence:** Postgres tests: each end first, and both at once; one edge and one `LinkCreated`.
+- [x] Merging into a hidden claim and into one that does not exist give answers that differ only in the id sent, deciding and simulating — tool test. **Evidence:** `ME3` tests of the use case and of the MCP tool, also with the id of a hidden dispute.
+- [x] Who sees the survivor and may not merge there gets `forbidden` — test. **Evidence:** `ME3 who sees the survivor, or is named by its area`.
+- [x] The no-leak battery passes with the new call. **Evidence:** `no_leak_test` passes with `decide merge`, and one case where the actor may merge.
 
 ## Verificación
 
@@ -95,13 +95,16 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Start: 2026-12-29
+- Branch: `fix/decide-and-pending` (local chain)
+- Worktree: `../tejente-decide-and-pending`
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-152 to 154, `fix/decide-and-pending` to `dev`
+- CI: not run
+- Review: independent review: one blocker (a hidden dispute given as survivor was told apart from a missing one), corrected by the orchestrator in round 1 of 2 with its test seen red
 - Merge (commit):
-- End:
-- Notes / blockers:
+- End: 2026-12-29
+- Notes / blockers: local tests with --stale (knowledge 3356, web 1600 + 965 passed before the last fix, then its 22 affected tests); not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole. Limits: an approval of an imported claim reads its job once more on each try; the area of the target of a pending link is still not locked; `Link` may save a claim moved after its first read without holding its new area (older, read and not reproduced).
+- Start: 2026-12-29
+- Branch: `fix/decide-and-pending` (local chain)
+- End: 2026-12-29T03:28:39+01:00

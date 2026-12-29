@@ -333,6 +333,33 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     assert causes.(with_hidden) == [[], []]
   end
 
+  # the battery's `asker` may not merge anywhere, so it is refused before the survivor is looked at
+  test "ME3 NL1 who may merge is answered the same about a hidden survivor and none", %{
+    port: port
+  } do
+    world = fn content ->
+      World.build(port,
+        areas: @all,
+        visibility: @hidden,
+        delegations: [%{"to" => "asker", "actions" => ["merge"]}],
+        content: content
+      )
+    end
+
+    with_hidden = world.(%{pub: :full, fin: :claim, nom: :claim})
+    without = world.(%{pub: :full})
+    merges = &(&1 =~ ~r/^decide (dryRun )?merge into claim (finanzas|nominas)$/)
+
+    answers = World.run(with_hidden, merges)
+    assert length(answers) == 4
+
+    for {label, answer} <- answers do
+      assert %{"body" => %{"results" => [%{"error" => %{"code" => "not_found"}}]}} = answer, label
+    end
+
+    same!(answers, World.run(without, merges))
+  end
+
   test "NL1 WK38 what a work waits for unseen tells only waitingOnHidden, however much it is", %{
     port: port
   } do

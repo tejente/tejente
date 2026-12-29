@@ -7,6 +7,9 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
   Returns `{:ok, %{handoffs, total, next_cursor}}` (PG2, PG3): `total` counts everything that matches and
   `next_cursor` is there while there is more. The cursor holds the sort key of the last handoff shown, so
   one that gets a message between two pages moves to the top and is not repeated further down.
+
+  Only the handoffs shown are presented: their anchors are read, the works at once (PF5). How many
+  wait for the key is `Pending.Application.PendingHandoffs`.
   """
   alias Tejente.Knowledge.Handoffs.Application.Support
   alias Tejente.Knowledge.Handoffs.Domain.Handoff
@@ -28,10 +31,11 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
 
     {shown, more} =
       matching
-      |> Enum.filter(fn {key, _view} -> is_nil(from) or key > from end)
+      |> Enum.filter(fn {key, _handoff} -> is_nil(from) or key > from end)
       |> Enum.split(limit)
 
-    result = %{handoffs: Enum.map(shown, &elem(&1, 1)), total: length(matching)}
+    views = views(d, actor, Enum.map(shown, &elem(&1, 1)), opts)
+    result = %{handoffs: views, total: length(matching)}
 
     if more == [],
       do: result,
@@ -43,7 +47,13 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
         )
   end
 
-  # `{sort key, handoff as the actor sees it}` of everything listed, newest last message first.
+  defp views(d, actor, handoffs, opts) do
+    key = Support.key(opts)
+    works = Support.works(d, handoffs)
+    Enum.map(handoffs, &Support.present(d, &1, actor, key, opts[:available] || [], works))
+  end
+
+  # `{sort key, handoff}` of everything listed, newest last message first.
   defp matching(d, actor, cmd, opts) do
     now = Context.now(d)
     key = Support.key(opts)
@@ -52,10 +62,10 @@ defmodule Tejente.Knowledge.Handoffs.Application.Inbox do
     |> Enum.filter(
       &(Handoff.participant?(&1, actor) and not Handoff.expired?(&1, now) and
           (!cmd[:handoff_id] or &1.id == cmd.handoff_id) and
-          listed?(&1, actor, cmd[:handoff_id]))
+          listed?(&1, actor, cmd[:handoff_id]) and
+          (!cmd[:pending_only] or Handoff.pending?(&1, actor, key, opts[:available] || [])))
     )
-    |> Enum.map(&{sort_key(&1), Support.present(d, &1, actor, key, opts[:available] || [])})
-    |> Enum.filter(fn {_key, view} -> !cmd[:pending_only] or view.pending end)
+    |> Enum.map(&{sort_key(&1), &1})
     |> Enum.sort_by(&elem(&1, 0))
   end
 

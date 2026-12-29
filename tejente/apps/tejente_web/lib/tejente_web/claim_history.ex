@@ -11,8 +11,7 @@ defmodule TejenteWeb.ClaimHistory do
 
   @doc "Newest first: `%{at, who, text}`."
   def lines(entries, mine, names) do
-    events =
-      for e <- entries, do: %{at: e.at, who: who(e, names), text: text(e.type, e[:data] || %{})}
+    {events, _archived?} = Enum.map_reduce(entries, false, &line(&1, &2, names))
 
     asked =
       for q <- mine,
@@ -24,6 +23,25 @@ defmodule TejenteWeb.ClaimHistory do
 
     Enum.sort_by(events ++ asked, & &1.at, {:desc, DateTime})
   end
+
+  # Oldest first, as `History` answers: whether the claim was archived when a dispute was dismissed is what
+  # its own events had said by then (DI9).
+  defp line(e, archived?, names) do
+    text =
+      case {e.type, e[:data] || %{}} do
+        {"DisputeResolved", %{outcome: :dismissed}} when archived? ->
+          gettext("Dispute dismissed")
+
+        {type, data} ->
+          text(type, data)
+      end
+
+    {%{at: e.at, who: who(e, names), text: text}, archived_after(e.type, archived?)}
+  end
+
+  defp archived_after(type, _archived?) when type in ["ClaimArchived", "ClaimsMerged"], do: true
+  defp archived_after("ClaimArchiveUndone", _archived?), do: false
+  defp archived_after(_type, archived?), do: archived?
 
   defp who(%{actor: "system"}, _names), do: gettext("The network")
 

@@ -103,6 +103,26 @@ defmodule Tejente.Knowledge.Handoffs.Application.Support do
     :ok
   end
 
+  @doc "The works the `handoffs` are about that exist, by id, in one read (PF5)."
+  def works(%Deps{} = d, handoffs) do
+    ids = for %{anchor: %{type: :work, id: id}} <- handoffs, uniq: true, do: id
+    d.scope |> d.work.get_many(ids) |> Map.new(&{&1.id, &1})
+  end
+
+  @doc """
+  `anchor_area/3` for many handoffs: a work is taken from `works` (`works/2`), where one that is not there
+  does not exist. The other anchors are read here.
+  """
+  # A work lives in its area: whoever sees the area sees it (request 17, WK7).
+  def anchor_area(%Deps{} = d, actor, %{type: :work, id: id}, works) do
+    case works[id] do
+      nil -> nil
+      work -> if Context.can_see_area?(d, actor, work.area), do: work.area
+    end
+  end
+
+  def anchor_area(%Deps{} = d, actor, anchor, _works), do: anchor_area(d, actor, anchor)
+
   @doc "The area of the anchor, if the actor can see it; nil otherwise."
   def anchor_area(%Deps{} = d, actor, %{type: :area, id: id}),
     do: if(Context.can_see_area?(d, actor, id), do: id)
@@ -129,13 +149,8 @@ defmodule Tejente.Knowledge.Handoffs.Application.Support do
     end
   end
 
-  # A work lives in its area: whoever sees the area sees it (request 17, WK7).
-  def anchor_area(%Deps{} = d, actor, %{type: :work, id: id}) do
-    case d.work.get(d.scope, id) do
-      nil -> nil
-      work -> if Context.can_see_area?(d, actor, work.area), do: work.area
-    end
-  end
+  def anchor_area(%Deps{} = d, actor, %{type: :work, id: id} = anchor),
+    do: anchor_area(d, actor, anchor, %{id => d.work.get(d.scope, id)})
 
   # An access request is between who asked and who decides in its area (ADR-069).
   def anchor_area(%Deps{} = d, actor, %{type: :access_request, id: id}) do
@@ -159,7 +174,8 @@ defmodule Tejente.Knowledge.Handoffs.Application.Support do
     end
   end
 
-  def present(%Deps{} = d, handoff, actor, key, available) do
+  @doc "The handoff as `actor` sees it; `works` as in `anchor_area/4`."
+  def present(%Deps{} = d, handoff, actor, key, available, works) do
     Context.compact(%{
       handoff_id: handoff.id,
       from: handoff.sender,
@@ -167,7 +183,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.Support do
       to: handoff.to,
       agent: handoff.agent && handoff.agent.name,
       anchor: handoff.anchor,
-      anchor_visible: anchor_area(d, actor, handoff.anchor) != nil,
+      anchor_visible: anchor_area(d, actor, handoff.anchor, works) != nil,
       status: handoff.status,
       supersedes: handoff.supersedes,
       superseded_by: handoff.superseded_by,

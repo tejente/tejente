@@ -3,6 +3,7 @@ defmodule TejenteWeb.InboxLiveTest do
   use TejenteWeb.Test.ConnCase, async: false
 
   alias Tejente.Knowledge.AccessRequests.Domain.AccessRequest
+  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Disputes.Application.Dispute
   alias TejenteWeb.Test.WebHelpers
 
@@ -156,6 +157,157 @@ defmodule TejenteWeb.InboxLiveTest do
 
     {:ok, view, _} = live(owner, "/n/estudio/claims/#{live}")
     assert render(view) =~ "activa"
+  end
+
+  defp as_marta(id, action) do
+    cmd = %{
+      request_id: "dec-#{System.unique_integer([:positive])}-aaaa",
+      ids: [id],
+      action: action,
+      reason: "Looked at."
+    }
+
+    {:ok, %{results: [%{ok: true}]}} = Decide.run(WebHelpers.deps("estudio"), "marta", cmd)
+  end
+
+  test "DI9 the answers to a dispute of an archived claim say that it stays archived", %{
+    owner: owner,
+    dispute: dispute,
+    live: live
+  } do
+    as_marta(live, :archive)
+
+    for {locale, keep, uphold, hint} <- [
+          {"en", "Dismiss the dispute: it stays archived",
+           "They are right: close, it stays archived", "Why they are right"},
+          {"es", "Descartar la disputa: sigue archivada", "Tiene razón: cerrar, sigue archivada",
+           "Por qué tiene razón"}
+        ] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
+      open(view, dispute)
+
+      assert has_element?(view, "#keep-#{dispute}", keep), render(view)
+      assert has_element?(view, "#uphold-#{dispute} button", uphold)
+      assert has_element?(view, ~s(#uphold-#{dispute} input[placeholder="#{hint}"]))
+    end
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    view |> open(dispute) |> element("#keep-#{dispute}") |> render_click()
+    refute has_element?(view, "[data-dispute]")
+  end
+
+  test "WB9 DI7 a duplicate is kept here, and upheld by merging from the agent", %{owner: owner} do
+    {_copy, _other, duplicate} = duplicate()
+
+    for {locale, text} <- [
+          {"en", "If they are right, merge the claims from your agent, with decide."},
+          {"es", "Si tiene razón, fusiona las fichas desde tu agente, con decide."}
+        ] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
+      open(view, duplicate)
+
+      refute has_element?(view, "#uphold-#{duplicate}")
+      assert has_element?(view, "#merge-#{duplicate}", text)
+    end
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    view |> open(duplicate) |> element("#keep-#{duplicate}") |> render_click()
+    refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
+  end
+
+  test "DI9 a duplicate of an archived claim is only dismissed: there is nothing left to merge",
+       %{
+         owner: owner
+       } do
+    {copy, _other, duplicate} = duplicate()
+    as_marta(copy, :archive)
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    open(view, duplicate)
+    refute has_element?(view, "#uphold-#{duplicate}")
+    refute has_element?(view, "#merge-#{duplicate}")
+
+    view |> element("#keep-#{duplicate}") |> render_click()
+    refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
+  end
+
+  test "DI7 a duplicate whose other claim is archived says that there is nothing to merge", %{
+    owner: owner
+  } do
+    {_copy, other, duplicate} = duplicate()
+    as_marta(other, :archive)
+
+    for {locale, text} <- [
+          {"en", "The other claim is archived: there is nothing to merge."},
+          {"es", "La otra ficha está archivada: no hay nada que fusionar."}
+        ] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
+      open(view, duplicate)
+      refute has_element?(view, "#uphold-#{duplicate}")
+      refute has_element?(view, "#merge-#{duplicate}", "decide")
+      assert has_element?(view, "#merge-#{duplicate}", text)
+    end
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    view |> open(duplicate) |> element("#keep-#{duplicate}") |> render_click()
+    refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
+  end
+
+  defp duplicate do
+    [copy, other] =
+      for text <- ["Cranes stop at 70 km/h.", "Cranes stop with wind over 70 km/h."],
+          do: WebHelpers.propose("estudio", "marta", "projects", text).claim_id
+
+    {:ok, %{dispute_id: duplicate}} =
+      Dispute.run(WebHelpers.deps("estudio"), "ana", %{
+        request_id: "disp-2-aaaa",
+        id: copy,
+        type: :duplicate,
+        against: other,
+        reason: "They say the same."
+      })
+
+    {copy, other, duplicate}
+  end
+
+  test "DI9 the history of a claim archived when its dispute was dismissed never says it stands",
+       %{owner: owner, dispute: dispute, live: live} do
+    as_marta(live, :archive)
+    as_marta(dispute, :approve)
+
+    for undone <- [false, true], {locale, neutral, stands} <- dismissals() do
+      if undone and locale == "en", do: as_marta(live, :undo)
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/claims/#{live}")
+
+      assert has_element?(view, "#history", neutral), render(view)
+      refute has_element?(view, "#history", stands)
+    end
+  end
+
+  test "DI9 the history of a claim that stood keeps saying so, also if archived later", %{
+    owner: owner,
+    dispute: dispute,
+    live: live
+  } do
+    as_marta(dispute, :approve)
+    as_marta(live, :archive)
+
+    for {locale, _neutral, stands} <- dismissals() do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/claims/#{live}")
+      assert has_element?(view, "#history", stands), render(view)
+    end
+  end
+
+  defp dismissals do
+    [
+      {"en", "Dispute dismissed", "Dispute dismissed: the claim stands"},
+      {"es", "Disputa descartada", "Disputa descartada: se mantiene"}
+    ]
   end
 
   test "WB9 a member who decides nowhere sees no buttons and the empty state", %{

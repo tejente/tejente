@@ -10,10 +10,10 @@ defmodule TejenteWeb.Mcp.Tools do
   alias Tejente.Knowledge.Entities.Application.Catalog
   alias Tejente.Knowledge.Gaps.Application.{ExpectQuestions, ReportGap, UpdateGap}
   alias Tejente.Knowledge.Graph.Application.{FindPaths, Link, Neighbourhood}
-  alias Tejente.Knowledge.Handoffs.Application.PendingHandoffs
   alias Tejente.Knowledge.History.Application.{CatchUp, History, Trace}
   alias Tejente.Knowledge.Ingest.Application.{DropLink, Ingest, ListImports}
   alias Tejente.Knowledge.Onboarding.Application.Discover, as: DiscoverOnboarding
+  alias Tejente.Knowledge.Pending.Application.PendingHandoffs
   alias Tejente.Knowledge.Search.Application.{Explore, GetClaim, ListClaims, Search}
   alias Tejente.Knowledge.Shared.Application.{AiCosts, Permissions}
   alias Tejente.Knowledge.Shared.Domain.DomainError

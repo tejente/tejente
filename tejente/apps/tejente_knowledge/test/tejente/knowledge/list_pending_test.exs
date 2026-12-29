@@ -232,4 +232,32 @@ defmodule Tejente.Knowledge.ListPendingTest do
     assert items[dispute].escalates_at
     assert items[dispute].at
   end
+
+  test "DI7 a duplicate says that its other claim is archived, only to whoever sees that claim" do
+    for {visibility, told} <- [{"internal", true}, {"role:auditor", false}] do
+      w = setup()
+      copy = active_claim(w, area: @area, text: "Cranes stop at 70 km/h.")
+      # in an area of another owner, who sees everything in it
+      other = active_claim(w, area: "regulations", text: "Cranes stop with wind over 70 km/h.")
+
+      {:ok, %{dispute_id: duplicate}} =
+        Dispute.run(w.d, "pedro", %{
+          request_id: req(),
+          id: copy,
+          type: :duplicate,
+          against: other,
+          reason: "They say the same."
+        })
+
+      gone? = fn ->
+        [item] = Enum.filter(list(w).items, &(&1.id == duplicate))
+        item.against_archived?
+      end
+
+      :ok = w.d.claims.save(tx(w.d), %{claim(w, other) | visibility: visibility})
+      refute gone?.()
+      :ok = w.d.claims.save(tx(w.d), %{claim(w, other) | state: :archived})
+      assert gone?.() == told, visibility
+    end
+  end
 end

@@ -136,7 +136,13 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
         who: List.first(x.reporters),
         source: claim.source.location
       })
-      |> Map.merge(%{reasons: x.reasons, escalates_at: x.escalates_at})
+      # the answers say other things of one archived or merged meanwhile (DI9)
+      |> Map.merge(%{
+        reasons: x.reasons,
+        escalates_at: x.escalates_at,
+        state: claim.state,
+        dispute_type: x.type
+      })
     end
   end
 
@@ -322,9 +328,19 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
       item
       |> Map.put(:view, view(d, actor, item, proposals))
       |> Map.put(:bulk?, item.type == :new and item.dependents == 0)
+      |> Map.put(:against_archived?, against_archived?(d, actor, item))
       |> Map.delete(:raw)
     end)
   end
+
+  # A duplicate is upheld by merging, which an archived claim refuses (DI7). Of one the actor does not see,
+  # nothing is said.
+  defp against_archived?(d, actor, %{type: :dispute, raw: %{dispute: %{type: :duplicate} = x}}) do
+    against = x.against && ReviewQueue.visible(d, actor, x.against)
+    against != nil and against.state == :archived
+  end
+
+  defp against_archived?(_d, _actor, _item), do: false
 
   defp view(_d, _actor, %{type: :access, raw: %{request: r}}, _proposals),
     do: ReviewQueue.access_view(r)
