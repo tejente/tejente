@@ -1,8 +1,8 @@
 ---
 id: SPRINT-162
-title: "The list of claims reads only its page"
+title: The list of claims reads only its page
 slug: claims-list-in-database
-status: queue
+status: running
 priority: 32
 created_at: 2026-12-29
 depends_on: [SPRINT-155, SPRINT-156]
@@ -105,3 +105,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T23:28:27+01:00
+- Branch: perf/sql-reads
