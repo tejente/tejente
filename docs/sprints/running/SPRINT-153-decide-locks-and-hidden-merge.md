@@ -1,8 +1,8 @@
 ---
 id: SPRINT-153
-title: "Approving takes every lock it needs, and a merge says nothing of a hidden area"
+title: Approving takes every lock it needs, and a merge says nothing of a hidden area
 slug: decide-locks-and-hidden-merge
-status: queue
+status: running
 priority: 58
 created_at: 2026-12-29
 depends_on: [SPRINT-140]
@@ -105,3 +105,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T02:39:31+01:00
+- Branch: fix/decide-and-pending
