@@ -64,6 +64,7 @@ defmodule Tejente.Knowledge.Test.ReviewReadsWorld do
     |> proposals()
     |> questions()
     |> around()
+    |> asked_lately()
   end
 
   defp run!(use_case, w, actor, cmd, opts \\ %{}) do
@@ -448,6 +449,41 @@ defmodule Tejente.Knowledge.Test.ReviewReadsWorld do
 
     w
   end
+
+  # the searches of the last days, the only ones `explore` reads: those of `questions/1` are older than its
+  # window once the clock has moved. Each reader repeats what found nothing (with and without asking for areas)
+  # and what came close, and asks what a claim answers; only some see the claims of `secret`.
+  defp asked_lately(w) do
+    for actor <- @readers, {question, areas} <- lately(actor), _twice <- 1..2 do
+      cmd = %{question: question}
+      cmd = if areas, do: Map.put(cmd, :areas, areas), else: cmd
+      {:ok, _} = Search.run(w.d, actor, cmd)
+    end
+
+    # asked by two different members, once each
+    for actor <- ["marta", "pedro"] do
+      {:ok, _} = Search.run(w.d, actor, %{question: "Do seagulls nest on the gutter?"})
+    end
+
+    w
+  end
+
+  defp lately(actor) do
+    [
+      {"Do penguins migrate through the lobby of #{actor}?", nil},
+      {"Which violin concerto plays in the basement of #{actor}?", ["projects"]},
+      {"crane wall paint colour chosen by #{actor}", nil},
+      {"mortar wall supplier invoice kept by #{actor}", ["building-solutions"]},
+      {"crane wall paint colour shade picked today by #{actor}", nil},
+      {"The lintel wall of regulations is 6 metres high.", nil},
+      {"The plinth wall of building-solutions is 7 metres high.", ["building-solutions"]}
+    ] ++ secret_questions(actor)
+  end
+
+  defp secret_questions(actor) when actor in ["marta", "luis"],
+    do: [{"The scaffold wall of secret is 3 metres high.", nil}]
+
+  defp secret_questions(_actor), do: []
 
   # ── what is answered ───────────────────────────────────────────────────────────────────────
 

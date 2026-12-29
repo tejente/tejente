@@ -14,7 +14,31 @@ defmodule Tejente.Knowledge.ReviewReadsAnswers do
 
     if System.get_env("SAVE_ANSWERS"), do: File.write!(path, answers)
 
-    assert answers == File.read!(path)
+    saved = File.read!(path)
+    assert answers == saved
+    covered(saved)
+  end
+
+  # what is compared has to be there: with no search in the window of `explore` these lists are empty, and
+  # nothing of how they are read would be checked
+  defp covered(saved) do
+    sections =
+      for section <- String.split(saved, ~r/^## /m, trim: true), into: %{} do
+        [name, answer] = String.split(section, "\n", parts: 2)
+        {name, answer}
+      end
+
+    for actor <- ~w(marta pedro ana luis),
+        {name, shown} <- [
+          {"explore weak", "weak: true"},
+          {"explore likely_gaps", "without an active answer"},
+          {"explore likely_gaps", "weak_questions: [\n"},
+          {"explore popular", ~r/asked \d+ time\(s\)/},
+          {"explore for_me", "question: "},
+          {"explore answerable", "question: "}
+        ] do
+      assert sections["#{actor} #{name}"] =~ shown, "#{actor} #{name} has no #{inspect(shown)}"
+    end
   end
 end
 
