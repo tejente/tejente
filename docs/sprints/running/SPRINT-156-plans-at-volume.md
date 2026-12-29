@@ -1,8 +1,8 @@
 ---
 id: SPRINT-156
-title: "See the query plans with a large network"
+title: See the query plans with a large network
 slug: plans-at-volume
-status: queue
+status: running
 priority: 49
 created_at: 2026-12-29
 depends_on: [SPRINT-155]
@@ -113,3 +113,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T17:19:42+01:00
+- Branch: perf/sql-reads
