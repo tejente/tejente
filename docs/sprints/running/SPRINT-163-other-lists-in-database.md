@@ -1,8 +1,8 @@
 ---
 id: SPRINT-163
-title: "The other lists read only their page"
+title: The other lists read only their page
 slug: other-lists-in-database
-status: queue
+status: running
 priority: 31
 created_at: 2026-12-29
 depends_on: [SPRINT-161, SPRINT-162]
@@ -103,3 +103,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T00:03:31+01:00
+- Branch: perf/sql-reads
