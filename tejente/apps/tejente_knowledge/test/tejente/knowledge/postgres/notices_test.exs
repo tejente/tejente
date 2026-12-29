@@ -5,7 +5,6 @@ defmodule Tejente.Knowledge.Postgres.NoticesTest do
   import Tejente.Knowledge.Test.NoticesWorld
 
   alias Tejente.Knowledge.ExternalSystems.Application.Deliver
-  alias Tejente.Knowledge.ExternalSystems.Domain.Delivery
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Test.Postgres
 
@@ -169,37 +168,6 @@ defmodule Tejente.Knowledge.Postgres.NoticesTest do
     for system <- ["extsys_a", "extsys_b"] do
       assert Enum.all?(recent(w, system), &(&1.state == :delivered and &1.attempts == 1))
     end
-  end
-
-  test "XN12 XN13 the store drops, expires, purges and tells which system fails", w do
-    workflow!(w, %{notifies: [asks("extsys_a", ["case.started"])]})
-    start!(w)
-    now = w.d.clock.now(w.d.scope)
-    [row] = recent(w, "extsys_a")
-
-    write(w.d, fn tx ->
-      claimed = w.d.deliveries.claim(tx, "extsys_a", now, DateTime.add(now, 60, :second))
-      assert claimed.id == row.id
-      assert w.d.deliveries.claim(tx, "extsys_a", now, now) == nil
-      w.d.deliveries.finish(tx, Delivery.failed(claimed, :http, 500, now))
-    end)
-
-    assert w.d.deliveries.failing(w.d.scope) == ["extsys_a"]
-    assert w.d.deliveries.due(w.d.scope, now) == []
-    write(w.d, &w.d.deliveries.hurry(&1, "extsys_a", now))
-    assert w.d.deliveries.due(w.d.scope, now) == ["extsys_a"]
-
-    write(w.d, &w.d.deliveries.drop_waiting(&1, "extsys_a", ["projects"], :area, now))
-    assert [%{state: :waiting}] = recent(w, "extsys_a")
-    write(w.d, &w.d.deliveries.expire(&1, DateTime.add(now, 49, :hour)))
-    assert [%{state: :dropped, result: :expired}] = recent(w, "extsys_a")
-
-    write(w.d, &w.d.deliveries.save(&1, Delivery.again(hd(recent(w, "extsys_a")), now)))
-    write(w.d, &w.d.deliveries.drop_waiting(&1, "extsys_a", :none, :disabled, now))
-    assert [%{state: :dropped, result: :disabled}] = recent(w, "extsys_a")
-
-    write(w.d, &w.d.deliveries.purge(&1, DateTime.add(now, 1, :second)))
-    assert recent(w, "extsys_a") == []
   end
 
   defp drain_sent do

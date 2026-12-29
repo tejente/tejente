@@ -36,6 +36,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
       use Tejente.Knowledge.Test.Contracts.SecretStoreContract
       use Tejente.Knowledge.Test.Contracts.SecretRequestStoreContract
       use Tejente.Knowledge.Test.Contracts.ExternalSystemStoreContract
+      use Tejente.Knowledge.Test.Contracts.DeliveryStoreContract
       use Tejente.Knowledge.Test.Contracts.AccessStoreContract
       use Tejente.Knowledge.Test.Contracts.DocumentStoreContract
       use Tejente.Knowledge.Test.Contracts.AccessControlContract
