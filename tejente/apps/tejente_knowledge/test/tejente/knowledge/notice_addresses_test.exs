@@ -37,7 +37,13 @@ defmodule Tejente.Knowledge.NoticeAddressesTest do
     "ana@LOCALHOST",
     "ana@[10.0.0.1]",
     "ana@[IPv6:2001:db8::1]",
-    "ana@10.0.0.1"
+    "ana@10.0.0.1",
+    # escaped as Markdown does
+    "ana\\_garcia@acme.com",
+    "ana\\.garcia\\-ruiz\\+x@acme.com",
+    "ana\\@acme.com",
+    "ana@acme\\.com",
+    "ana\\_garcia@acme\\-corp\\.com"
   ]
 
   test "XN7 takes out an e-mail address however it is written" do

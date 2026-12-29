@@ -98,6 +98,7 @@ dealt with. Order is not promised: `event.time` says when it happened and `seque
 has gaps: a notice that was dropped, or an event your system is not told of, leaves a number you never get,
 so do not wait for it. While Tejente is being upgraded, an event handled by a server still on the previous
 release queues no notice.
+So while your system is switched off, answer `503` and not `404`.
 
 The case is the one there is **when the notice is sent**, not when the event happened.
 

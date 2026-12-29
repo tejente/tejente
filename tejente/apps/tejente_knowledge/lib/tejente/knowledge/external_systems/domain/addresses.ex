@@ -20,8 +20,13 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.Addresses do
   # what ends a local part, besides quotes, brackets and backslashes
   @apart "\\s\\x00-\\x1f<>():;,、，：；（）“”«»「」【】《》"
 
+  # Markdown may write a backslash before a sign: it goes with the sign
+  @escape "\\\\?"
+  @escaped "\\\\[!#$%&'*+/=?^`{|}~]"
+
   # one group for each kind: the number of captures says which it was
-  @token "(#{@at})|(#{@dot})|(#{@label})|([#{@apart}]++)|(.)"
+  @token "(#{@escape}(?:#{@at}))|(#{@escape}(?:#{@dot}))|((?:\\\\(?=[_\\-])|#{@label})++)" <>
+           "|([#{@apart}]++)|(#{@escaped}|.)"
 
   # as long as a local part or a domain literal may be, in bytes
   @quoted 256
