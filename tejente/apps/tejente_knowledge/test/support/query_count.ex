@@ -137,7 +137,8 @@ defmodule Tejente.Knowledge.Test.QueryCount do
 
   # the mark and the written numbers have to say the same
   defp disagreement({{reads, more_reads}, {sent, more_sent}}, mark) do
-    flat? = reads == more_reads and sent == more_sent
+    # fewer with more data is not growth: a page of many items may hold fewer kinds than one of few
+    flat? = more_reads <= reads and more_sent <= sent
 
     cond do
       is_nil(mark) and not flat? ->
