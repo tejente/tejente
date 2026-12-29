@@ -9,7 +9,9 @@ defmodule Tejente.Knowledge.Test.QueryCount do
   `count/2` keeps the queries of the calling process and of the tasks it starts, told apart by their
   `$callers`, so another test or a process of the application adds nothing. `of: pid` keeps those of that
   process instead (a LiveView), `of: :any` those of every process (a request served by another process: only
-  in a test that runs alone). `repos:` limits the repos (default: all three).
+  in a test that runs alone). `repos:` limits the repos (default: all three). `annotate:` is a function of
+  the telemetry metadata, run in the process that sent the query while its connection is still the same (in a
+  transaction); the map it returns is merged into the statement.
   """
 
   @events %{
@@ -18,7 +20,12 @@ defmodule Tejente.Knowledge.Test.QueryCount do
     accounts: [:tejente, :accounts, :shared, :infrastructure, :repo, :query]
   }
 
-  @type statement :: %{repo: atom(), sql: String.t(), params: list()}
+  @type statement :: %{
+          required(:repo) => atom(),
+          required(:sql) => String.t(),
+          required(:params) => list(),
+          optional(atom()) => term()
+        }
 
   @doc "Runs `fun` and returns `{result, statements}`, in the order they were sent."
   @spec count((-> result), keyword()) :: {result, [statement()]} when result: term()
@@ -26,7 +33,14 @@ defmodule Tejente.Knowledge.Test.QueryCount do
     ref = make_ref()
     repos = Keyword.get(opts, :repos, Map.keys(@events))
     events = Map.new(repos, &{Map.fetch!(@events, &1), &1})
-    config = %{ref: ref, to: self(), of: Keyword.get(opts, :of, :caller), events: events}
+
+    config = %{
+      ref: ref,
+      to: self(),
+      of: Keyword.get(opts, :of, :caller),
+      events: events,
+      annotate: Keyword.get(opts, :annotate, fn _ -> %{} end)
+    }
 
     :ok = :telemetry.attach_many(ref, Map.keys(events), &__MODULE__.handle/4, config)
 
@@ -44,7 +58,7 @@ defmodule Tejente.Knowledge.Test.QueryCount do
   def handle(event, _measurements, meta, config) do
     if counted?(config) do
       statement = %{repo: config.events[event], sql: meta.query, params: meta[:params] || []}
-      send(config.to, {config.ref, statement})
+      send(config.to, {config.ref, Map.merge(statement, config.annotate.(meta))})
     end
   end
 
