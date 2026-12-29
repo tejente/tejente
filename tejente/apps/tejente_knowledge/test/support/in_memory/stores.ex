@@ -482,6 +482,10 @@ defmodule Tejente.Knowledge.Test.InMemory.DisputeStore do
     do: r |> all() |> Enum.filter(&(&1.open and (&1.claim == claim or &1.against == claim)))
 
   @impl true
+  def find_open_involving_any(r, claims),
+    do: r |> all() |> Enum.filter(&(&1.open and (&1.claim in claims or &1.against in claims)))
+
+  @impl true
   def involving(r, claims),
     do: r |> all() |> Enum.filter(&(&1.claim in claims or &1.against in claims))
 
@@ -1567,7 +1571,8 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
     Env.db(r).pointers
     |> OMap.values()
     |> Enum.filter(
-      &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states))
+      &((f[:areas] == nil or &1.area in f.areas) and (f[:states] == nil or &1.state in f.states) and
+          (f[:destinations] == nil or &1.destination in f.destinations))
     )
   end
 
@@ -1582,6 +1587,11 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   def revisions(r, pointer_id),
     do:
       Env.db(r).pointer_revisions |> OMap.values() |> Enum.filter(&(&1.pointer_id == pointer_id))
+
+  @impl true
+  def revisions_of(r, pointer_ids),
+    do:
+      Env.db(r).pointer_revisions |> OMap.values() |> Enum.filter(&(&1.pointer_id in pointer_ids))
 
   @impl true
   def list_revisions(r, f) do

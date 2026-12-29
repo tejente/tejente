@@ -35,6 +35,8 @@ defmodule Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore do
   end
 
   @impl true
+  def list(_reader, %{destinations: []}), do: []
+
   def list(reader, f) do
     pointers(
       """
@@ -42,9 +44,10 @@ defmodule Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore do
       WHERE network_id = $1
         AND ($2::text[] IS NULL OR area = ANY($2))
         AND ($3::text[] IS NULL OR state = ANY($3))
+        AND ($4::text[] IS NULL OR destination = ANY($4))
       ORDER BY seq
       """ <> Sql.for_update(reader),
-      [Sql.network(reader), f[:areas], states(f[:states])]
+      [Sql.network(reader), f[:areas], states(f[:states]), f[:destinations]]
     )
   end
 
@@ -118,6 +121,17 @@ defmodule Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore do
       "SELECT data FROM knowledge.pointer_revisions WHERE network_id = $1 AND pointer_id = $2 ORDER BY seq" <>
         Sql.for_update(reader),
       [Sql.network(reader), pointer_id]
+    )
+  end
+
+  @impl true
+  def revisions_of(_reader, []), do: []
+
+  def revisions_of(reader, pointer_ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.pointer_revisions WHERE network_id = $1 AND pointer_id = ANY($2) ORDER BY seq" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), pointer_ids]
     )
   end
 

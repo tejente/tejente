@@ -240,6 +240,28 @@ defmodule Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract do
       end
 
       describe "DisputeStore" do
+        test "PF15 finds the open disputes of several claims at once, in creation order" do
+          a = adapters()
+
+          write(a, fn tx ->
+            :ok = a.d.disputes.save(tx, dispute("dispute_3", claim: "claim_5"))
+            :ok = a.d.disputes.save(tx, dispute("dispute_1", against: "claim_2"))
+            :ok = a.d.disputes.save(tx, dispute("dispute_2", claim: "claim_3"))
+            :ok = a.d.disputes.save(tx, dispute("dispute_4", claim: "claim_2", open: false))
+
+            assert ids(a.d.disputes.find_open_involving_any(tx, ["claim_2"])) == ["dispute_1"]
+          end)
+
+          many = &ids(a.d.disputes.find_open_involving_any(a.d.scope, &1))
+
+          assert many.(["claim_3", "claim_2", "claim_5", "nope"]) ==
+                   ~w(dispute_3 dispute_1 dispute_2)
+
+          assert many.(["claim_1", "claim_2"]) == ["dispute_1"]
+          assert many.([]) == []
+          assert a.d.disputes.find_open_involving_any(other_scope(a), ["claim_2"]) == []
+        end
+
         test "ST1 finds open disputes by either claim and those past their deadline" do
           a = adapters()
           dispute_2 = dispute("dispute_2", claim: "claim_3", escalates_at: day(12))
