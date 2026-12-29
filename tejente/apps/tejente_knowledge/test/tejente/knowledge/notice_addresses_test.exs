@@ -1,6 +1,7 @@
 defmodule Tejente.Knowledge.NoticeAddressesTest do
   # XN7 (SPRINT-149, ADR-142): no e-mail address leaves in a notice, however it is written.
   use ExUnit.Case, async: true
+  use ExUnitProperties
 
   alias Tejente.Knowledge.ExternalSystems.Domain.NoticeBody
 
@@ -27,6 +28,7 @@ defmodule Tejente.Knowledge.NoticeAddressesTest do
     "ａｎａ＠ａｃｍｅ．ｃｏｍ",
     "\"ana b\"@acme.com",
     "\"ana@b\"@acme.com",
+    "\"ana\\\"b\"@acme.com",
     "josé.núñez@compañía.es",
     "用户@例子。公司",
     "ana/ventas@acme.com",
@@ -73,6 +75,104 @@ defmodule Tejente.Knowledge.NoticeAddressesTest do
     end
   end
 
+  test "XN7 takes out an address that follows another at sign" do
+    for text <- [
+          "ana@acme.com/bob@acme.com",
+          "ana@acme.com=bob@acme.com",
+          "https://unpkg.com/react@18/?contact=ana@acme.com",
+          "pkg@latest/ana@acme.com",
+          "react@18.2.0|ana@acme.com",
+          "git@host?to=ana@acme.com",
+          "https://x.test/?u=%40ana&mail=ana@acme.com",
+          "%40ana@acme.com",
+          "ana@@acme.com",
+          "@marta.ana@acme.com",
+          "ana@acme.com.1"
+        ] do
+      out = said(text)
+      assert {text, out =~ "ana@", out =~ "acme", out =~ "bob"} == {text, false, false, false}
+    end
+  end
+
+  test "XN7 reads an address with invisible characters in it, and leaves other text as written" do
+    for invisible <- ["\u200B", "\u00AD", "\u2060", "\uFEFF", "\u200D"],
+        text <- [
+          "ana#{invisible}@acme.com",
+          "ana@ac#{invisible}me.com",
+          "ana@acme#{invisible}.com"
+        ] do
+      assert {text, said("to #{text} now")} == {text, "to [e-mail removed] now"}
+    end
+
+    family = "\u{1F468}\u200D\u{1F469} at react@18\u00AD"
+    assert said(family) == family
+  end
+
+  @kept ["react@18", "react@18.2.0", "pkg@latest", "@marta", "hello", "git@host"]
+  # these end what an address takes before it
+  @apart [" ", ":", ";", ",", "(", ")", "<", ">", "\n"]
+  # these stick what stands on both sides together
+  @stuck ["/", "=", "|", "?", "&", ".", "'", "", "%2F", "%3D", "%3F", "%26", "%2C", "%7C"]
+
+  # none holds a letter of the local part or of the domain of another piece
+  @addresses [
+    "qxz@qxq.com",
+    "qxz%40qxq.com",
+    "qxz%2540qxq%2Ecom",
+    "qxz＠qxq．com",
+    "qxz&#64;qxq.com",
+    "qxz@@qxq.com",
+    "qxz\u200B@qx\u00ADq.com",
+    "\"qxz j\"@qxq.com",
+    "qxz@[10.0.0.1]"
+  ]
+
+  defp piece,
+    do:
+      one_of([
+        tuple({constant(:kept), member_of(@kept)}),
+        tuple({constant(:address), member_of(@addresses)})
+      ])
+
+  # [{joiner before, piece}], split at the joiners that end what an address takes
+  defp groups(pieces) do
+    Enum.chunk_while(
+      pieces,
+      [],
+      fn {joiner, piece}, group ->
+        if joiner in @apart and group != [],
+          do: {:cont, Enum.reverse(group), [{joiner, piece}]},
+          else: {:cont, [{joiner, piece} | group]}
+      end,
+      fn group -> {:cont, Enum.reverse(group), []} end
+    )
+  end
+
+  property "XN7 no mix of kept text, joiners and addresses leaves an address or a part of it" do
+    check all(
+            pieces <- list_of(tuple({member_of(@apart ++ @stuck), piece()}), max_length: 8),
+            max_runs: 2000
+          ) do
+      text = Enum.map_join(pieces, fn {joiner, {_, piece}} -> joiner <> piece end)
+      notice = %{said: text, case: %{history: [], phases: [], works: []}}
+      body = NoticeBody.encode(notice)
+      assert String.valid?(body)
+      out = JSON.decode!(body)["said"]
+
+      for part <- ["qxz", "qxq", "10.0.0.1"], do: assert({text, out =~ part} == {text, false})
+
+      for group <- groups(pieces) do
+        kinds = Enum.map(group, fn {_, {kind, _}} -> kind end)
+        # `react@18.hello` is shaped like an address
+        dotted? = Enum.any?(group, fn {joiner, _} -> joiner == "." end)
+
+        if :address not in kinds and not dotted? do
+          for {_, {:kept, kept}} <- group, do: assert({text, out =~ kept} == {text, true})
+        end
+      end
+    end
+  end
+
   test "XN7 takes them out of 200,000 characters without spaces in well under a second" do
     size = 200_000
 
@@ -83,6 +183,9 @@ defmodule Tejente.Knowledge.NoticeAddressesTest do
           dots: "a@" <> String.duplicate(".", size),
           percents: String.duplicate("%25", div(size, 3)),
           quotes: String.duplicate("\"a", div(size, 2)),
+          quoted_ats: String.duplicate("\"@acme.com", div(size, 10)),
+          addresses: String.duplicate("ana@acme.com/", div(size, 13)),
+          invisible: String.duplicate("a\u200B", div(size, 2)) <> "@acme.com",
           amps: String.duplicate("&#", div(size, 2)),
           plain: String.duplicate("a", size)
         ] do
