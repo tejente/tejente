@@ -1,5 +1,8 @@
 defmodule Tejente.Knowledge.Handoffs.Infrastructure.EctoHandoffStore do
-  @moduledoc "Handoffs: the object in `data`."
+  @moduledoc """
+  Handoffs: the object in `data`. The sides and the end are also in columns a trigger keeps, which the list
+  reads through their indexes; a row not filled yet (`expires_at` NULL) is read from `data` (PF19, ADR-146).
+  """
   @behaviour Tejente.Knowledge.Handoffs.Domain.HandoffStore
 
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
@@ -39,9 +42,11 @@ defmodule Tejente.Knowledge.Handoffs.Infrastructure.EctoHandoffStore do
       """
       SELECT data FROM knowledge.handoffs
       WHERE network_id = $1
-        AND ($2::text[] IS NULL OR data->'f'->>'sender' = ANY($2) OR data->'f'->>'to' = ANY($2))
+        AND ($2::text[] IS NULL OR sender = ANY($2) OR recipient = ANY($2)
+             OR expires_at IS NULL AND (data->'f'->>'sender' = ANY($2) OR data->'f'->>'to' = ANY($2)))
         AND ($3::jsonb IS NULL OR data->'f'->'messages' @> $3)
-        AND ($4::timestamptz IS NULL OR (data->'f'->'expires_at'->>'$dt')::timestamptz <= $4)
+        AND ($4::timestamptz IS NULL OR expires_at <= $4
+             OR expires_at IS NULL AND (data->'f'->'expires_at'->>'$dt')::timestamptz <= $4)
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
