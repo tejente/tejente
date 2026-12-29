@@ -85,11 +85,17 @@ A workflow says which systems it tells and of which events (`notifies`, in `work
 works: `case.started`, `case.advanced`, `case.finished`, `case.stalled`, `case.blocked`, `case.resumed`,
 `case.cancelled`, `work.created`, `work.assigned`, `work.state_changed`, `work.closed` and `work.overdue`, each
 of every phase or of those named. An open case follows the version it started with until `case-upgrade`.
+An `update` that does not send `notifies` keeps it; if a system in it is not available for the area any more,
+the update is refused naming it, and `notifies` has to be sent again without it. What waits for approval
+(`pending`, and Today in the web) says which systems a version would tell and stop telling.
 
 A notice has the three headers and the signature above. Answer any `2xx` within 10 seconds. With anything else
 it is sent again, with the same `webhook-id` and growing waits (1, 2, 5, 15 and 30 minutes, then 1, 2 and 4
 hours), during 48 hours; after that it is dropped. A notice may arrive twice, so keep the `webhook-id` you have
-dealt with. Order is not promised: `event.time` says when it happened and `sequence` grows within a case.
+dealt with. Order is not promised: `event.time` says when it happened and `sequence` grows within a case. It
+has gaps: a notice that was dropped, or an event your system is not told of, leaves a number you never get,
+so do not wait for it. While Tejente is being upgraded, an event handled by a server still on the previous
+release queues no notice.
 
 The case is the one there is **when the notice is sent**, not when the event happened.
 
@@ -102,19 +108,27 @@ The case is the one there is **when the notice is sent**, not when the event hap
 | `event` | `name`, `time`, `by`, and `phase` and `reason` when it has them |
 | `network` | `id` and `name` |
 | `case` | `id`, `name`, `state`, `phase`, `link`, `workflow`, `history`, `phases`, `entities`, `claims`, `pointers`, `gaps`, `works` and `documents`; `reason` and `stalled` when it has them |
-| `truncated` | `true` when the notice was above 1 MB: the oldest history and notes and the longest texts were cut |
+| `truncated` | `true` when something was cut: a notice above 1 MB loses the oldest history and notes and the longest texts, and a work carries its latest 200 notes |
 
 - `phases` are those the case reached, each with its `work`: title, description, acceptance, state, assignees by
   name, result and notes. `works` are the other works hanging from the case, in the same shape.
 - `entities` are those hanging from the case or from its works, such as the client, with your own reference in
   `external_id` when the network has it.
 - `documents` are their id and title, never the file.
+- `claims` are those a search of the network answers with: `active`, `suspect`, `disputed` and `expired`,
+  each with `valid_until` when it has one and `notice` when it is not plainly active, which you should show
+  with its text. Gaps go while `open`, `proposed` or `resolved`, and pointers and documents while active.
+  Works go in every state, with their `state`.
+- Members are written by name. In `history`, the `to` of a `blocked` entry is a member's name, the name of a
+  phase or a role; a `reason` may still hold the id of somebody who is not a member any more.
 - A field with no value is left out.
 
 What a notice carries is what the **areas your system is allowed** hold. Nothing of another area goes, nor a
 claim its area does not read, nor a document ever shared with certain people, nor a secret, and e-mail
-addresses written in a text are replaced. What is left out is not counted nor mentioned. What was sent cannot be
-called back: when an administrator takes an area away or disables your system, only what is waiting stops.
+addresses written in a text are replaced by `[e-mail removed]`, also when the at sign is encoded. A name of
+one word after the at sign (`react@18`, `pkg@latest`, `ana@intranet`) is left, except `localhost`. What is
+left out is not counted nor mentioned. What was sent cannot be called back: when an administrator takes an
+area away or disables your system, only what is waiting stops.
 
 ### Example
 

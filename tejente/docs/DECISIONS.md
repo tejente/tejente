@@ -5017,11 +5017,20 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
     taken only when its own area is one of them; a claim also when its visibility is `public`, `internal` or
     the default of its area, and a document when it was never restricted. What is left out leaves no trace,
     so the bytes are the same as without it. E-mail addresses are removed from every text at the end.
+  - A claim goes only in the states `search` answers with by default (`Claim.answer_states/0`, shared with
+    it), with the same marks but no text of a dispute or of a cause, which may be of another area. A gap goes
+    while open, proposed or resolved; a pointer and a document while active; a work with its state.
+  - Addresses are matched with possessive repetitions and only from where a local part may start, so the
+    time grows with the text. A name of one word after the at sign stays unless it is `localhost`, or
+    `react@18` and `pkg@latest` would go.
+  - `pending` says, from the version in force and the waiting one, which systems get case data and which
+    stop: who approves decides that data leaves the network.
   - The queue is a table and also the log. A row is claimed with `FOR UPDATE SKIP LOCKED` and a lease of 60 s,
     and the call is made with no transaction open. Delivery is at least once.
-  - A run sends each system on its own (at most 10 at once, 20 notices each, none begun after 30 s) and stops
-    a system at its first failure. Waits of 1, 2, 5, 15, 30, 60, 120 and then 240 minutes, the last try just
-    before 48 hours; a success after failures brings forward what was waiting.
+  - A run sends each system on its own (at most 10 calls at once, 20 notices each, none begun after 30 s)
+    and stops a system at its first failure. Only the calls run apart: the run does all the reading and
+    writing, so it takes the one connection by network that `Scheduler.limits` counts. Waits of 1, 2, 5, 15, 30, 60, 120 and then 240 minutes, the last try just
+    before 48 hours; any success brings forward what was waiting.
   - Disabling and enabling drop what waits; fewer areas drop what waits outside them. The sender also reads
     the system and the area again before each one.
 - **Alternatives:** storing the composed notice in the queue: it would keep texts of cases for days and send
@@ -5033,9 +5042,13 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   notice leaves within `TEJENTE_JOBS_INTERVAL` of its event, and with `0` none leaves from that node.
 - **Limits:**
   - What was sent cannot be called back; a server that dies between sending and marking sends it again.
-  - Order is not promised: the notice says when it happened and a number that grows within the case.
+  - Order is not promised: the notice says when it happened and a number that grows within the case, with
+    gaps.
+  - During a deploy, an event handled by a node of the previous release queues nothing.
   - A version revised by the release before loses its `notifies`.
   - A text is left as written but for e-mail addresses: a name or a fact of another area that somebody wrote
     into a note or a title of an allowed area goes with it.
   - A run is bounded by its slowest system, so another one waits for it at most about 40 s.
+  - A delivery being sent cannot be sent again until its 60 s lease ends.
+  - A reason a case stalled for names a member; one who is no longer a member stays as an id.
 
