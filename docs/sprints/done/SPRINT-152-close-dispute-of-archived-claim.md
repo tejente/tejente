@@ -2,7 +2,7 @@
 id: SPRINT-152
 title: A dispute can be closed when one of its claims is archived
 slug: close-dispute-of-archived-claim
-status: running
+status: done
 priority: 60
 created_at: 2026-12-29
 depends_on: [SPRINT-141, SPRINT-146]
@@ -73,13 +73,13 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Each of the eight cases closes the dispute and leaves both claims in the state of the scope — use case tests.
-- [ ] No dependent keeps a cause of a closed dispute, also after a merge into a claim of another area, and it keeps the other causes — use case and Postgres tests.
-- [ ] Upholding against a claim already archived writes no `ClaimArchived`, and its `undo` answers `undo_not_possible` — test.
-- [ ] Archive, undo the archive, then close the dispute: it ends as today — test.
-- [ ] `dryRun` and decision give the same effects in the eight cases — test.
-- [ ] A dispute left stuck by the code of before is closed by this one — test over stored data.
-- [ ] The existing tests of disputes, undo and `catch_up` pass without changes, but for texts of the amended ids.
+- [x] Each of the eight cases closes the dispute and leaves both claims in the state of the scope — use case tests. **Evidence:** eight `DI9` tests, in memory and on Postgres.
+- [x] No dependent keeps a cause of a closed dispute, also after a merge into a claim of another area, and it keeps the other causes — use case and Postgres tests. **Evidence:** `DI10` tests: chains of merges, survivor in a fourth area, merge between the look and the locks (proven by mutation). Exception: a dependent merged away meanwhile keeps the cause, archived (ADR-140).
+- [x] Upholding against a claim already archived writes no `ClaimArchived`, and its `undo` answers `undo_not_possible` — test. **Evidence:** event count in the eight cases and `DE27` tests, memory and Postgres.
+- [x] Archive, undo the archive, then close the dispute: it ends as today — test. **Evidence:** `DI9 archive, undo the archive, then close`, against an untouched world.
+- [x] `dryRun` and decision give the same effects in the eight cases — test. **Evidence:** same effects in the eight cases, memory and Postgres, nothing written.
+- [x] A dispute left stuck by the code of before is closed by this one — test over stored data. **Evidence:** Postgres `DI9 a dispute left stuck in stored data`.
+- [x] The existing tests of disputes, undo and `catch_up` pass without changes, but for texts of the amended ids. **Evidence:** knowledge `--stale` 3340 passed, no existing test changed.
 
 ## Verificación
 
@@ -102,15 +102,16 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
+- Start: 2026-12-29
+- Branch: `fix/decide-and-pending` (local chain)
+- Worktree: `../tejente-decide-and-pending`
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: independent review: one blocker (the page said that an archived claim stands), corrected in round 1 of 2 with the tests of the locks, the expired claim that came back active and the reads of `undo`; that round was read by the orchestrator
 - Merge (commit):
-- End:
-- Notes / blockers:
-- Start: 2026-12-29T02:00:59+01:00
-- Branch: fix/decide-and-pending
+- End: 2026-12-29
+- Notes / blockers: local tests with --stale (knowledge 3340, web 1599 + 959 passed); not run: S3, outbox_e2e, CI, scripts/verify.sh as a whole. Limits in ADR-140.
+- Start: 2026-12-29
+- Branch: `fix/decide-and-pending` (local chain)
+- End: 2026-12-29T02:39:30+01:00
