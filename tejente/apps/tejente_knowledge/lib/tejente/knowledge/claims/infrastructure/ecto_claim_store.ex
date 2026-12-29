@@ -7,6 +7,7 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   """
   @behaviour Tejente.Knowledge.Claims.Domain.ClaimStore
 
+  alias Tejente.Knowledge.Claims.Domain.ClaimRow
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
   @impl true
@@ -167,6 +168,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         AND ($7::text IS NULL OR data->'f'->'source'->'$am'->>'vault_ref' = $7)
         AND ($8::jsonb IS NULL OR data->'f'->'suspicion_causes' @> $8)
         AND ($9::text[] IS NULL OR area = ANY($9))
+        AND ($10::text IS NULL OR data->'f'->>'about' = $10)
+        AND ($11::text IS NULL OR data->'f'->'import'->'$am'->>'job' = $11)
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
@@ -178,9 +181,105 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         f[:ended_by],
         f[:vault_ref],
         f[:dispute] && [%{"f" => Codec.encode(%{origin: :dispute, ref: f.dispute})["$am"]}],
-        f[:areas]
+        f[:areas],
+        f[:about],
+        f[:import]
       ]
     )
+  end
+
+  @impl true
+  def list_rows(_reader, %{areas: []}), do: []
+
+  # One expansion of `data` for all the fields read of it, the dates as the claim holds them. No ORDER BY: every row is read either way, and
+  # sorting them here keeps the database from sorting them on disk.
+  def list_rows(reader, f) do
+    words? = f[:words?] == true
+    {ends, at, to} = ends(f[:ends])
+    # asked only for keywords and the order by text: the text is most of what a row weighs
+    {selected, expanded} =
+      if words?, do: {~s(, x."text", c.source_location), ~s(, "text" text)}, else: {"", ""}
+
+    rows =
+      Sql.rows(
+        """
+        SELECT c.seq, c.id, c.area, c.state, x.valid_until, x.visibility, x.context,
+               x.kind->>'$a', x.type->>'$a', x.author, x.tags, x.valid_from
+               #{selected}
+        FROM knowledge.claims c
+        CROSS JOIN LATERAL jsonb_to_record(c.data->'f') AS x(
+          visibility text, context jsonb, kind jsonb, type jsonb, author text, tags jsonb,
+          valid_from jsonb, valid_until jsonb#{expanded})
+        WHERE c.network_id = $1
+          AND ($2::text[] IS NULL OR c.area = ANY($2))
+          AND (c.id = $3 OR (
+            ($4::text[] IS NULL OR c.state = ANY($4))
+            AND ($5::text IS NULL OR coalesce(x.type->>'$a', 'fact') = $5)
+            AND ($6::text IS NULL OR x.author = $6)
+            AND ($7::text IS NULL OR x.tags ? $7)
+            AND CASE $8::text
+                  WHEN 'never' THEN c.valid_until IS NULL
+                  WHEN 'ended' THEN c.state = 'expired' OR c.valid_until < $9
+                  WHEN 'within' THEN c.valid_until >= $9 AND c.valid_until <= $10
+                  ELSE true
+                END
+            AND ($11::timestamptz IS NULL OR (x.valid_from->>'$dt')::timestamptz >= $11)
+            AND ($12::timestamptz IS NULL OR (x.valid_from->>'$dt')::timestamptz <= $12)
+          ))
+        """,
+        [
+          Sql.network(reader),
+          f[:areas],
+          param(f[:keep]),
+          f[:states] && Enum.map(f.states, &Atom.to_string/1),
+          f[:claim_type] && to_string(f.claim_type),
+          param(f[:author]),
+          param(f[:tag]),
+          ends,
+          at,
+          to,
+          f[:from],
+          f[:until]
+        ]
+      )
+
+    rows |> Enum.sort_by(&hd/1) |> Enum.map(&row(&1, words?))
+  end
+
+  defp ends(nil), do: {nil, nil, nil}
+  defp ends(:never), do: {"never", nil, nil}
+  defp ends({:ended, at}), do: {"ended", at, nil}
+  defp ends({:within, from, to}), do: {"within", from, to}
+
+  # Postgres takes no NUL, and none is stored: what has one matches nothing anyway. What is not text is not
+  # sent: the caller compares it.
+  defp param(text) do
+    if is_binary(text) and String.valid?(text), do: String.replace(text, <<0>>, "")
+  end
+
+  defp row([_seq, id, area, state, valid_until, visibility, context, kind, type | rest], words?) do
+    [author, tags, valid_from | words] = rest
+
+    row = %ClaimRow{
+      id: id,
+      area: area,
+      state: String.to_existing_atom(state),
+      valid_until: Codec.decode(valid_until),
+      visibility: visibility,
+      context: context || [],
+      kind: atom(kind || "claim"),
+      type: atom(type || "fact"),
+      author: author,
+      tags: tags,
+      valid_from: Codec.decode(valid_from)
+    }
+
+    if words? do
+      [text, location] = words
+      %{row | text: text || "", source: %{location: location}}
+    else
+      row
+    end
   end
 
   # Past every `seq`: after an instant, no claim that ends at it comes.

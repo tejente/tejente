@@ -10,6 +10,13 @@ defmodule Tejente.Knowledge.Test.SpyClaimStore do
   def get(r, id), do: note([id], fn -> ClaimStore.get(r, id) end)
   def get_many(r, ids), do: note(ids, fn -> ClaimStore.get_many(r, ids) end)
   defdelegate facets(r, ids), to: ClaimStore
+  defdelegate list_rows(r, filter), to: ClaimStore
+
+  def list(r, filter) do
+    found = ClaimStore.list(r, filter)
+    note(Enum.map(found, & &1.id), fn -> found end)
+  end
+
   defdelegate count_by_area(r, states), to: ClaimStore
   defdelegate count_by_group(r, areas, by), to: ClaimStore
   defdelegate members(r, areas, tag, states), to: ClaimStore

@@ -175,6 +175,7 @@ end
 defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
   @moduledoc false
   @behaviour Tejente.Knowledge.Claims.Domain.ClaimStore
+  alias Tejente.Knowledge.Claims.Domain.ClaimRow
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
@@ -253,12 +254,49 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
       placed?(c, f) and
         asked?(f[:source_location], c.source[:location]) and
         asked?(f[:vault_ref], c.source[:vault_ref]) and
-        doubted?(c, f[:dispute]) and
+        doubted?(c, f[:dispute]) and proposed?(c, f) and
         (!f[:states] or c.state in f[:states]) and
         ends?(c, f[:expiring_before], [:lt]) and
         (c.state == :expired or ends?(c, f[:ended_by], [:lt, :eq]))
     end)
   end
+
+  defp proposed?(c, f),
+    do: asked?(f[:about], c.about) and asked?(f[:import], c.import && c.import[:job])
+
+  @impl true
+  def list_rows(_r, %{areas: []}), do: []
+
+  def list_rows(r, f) do
+    for c <- r |> Env.db() |> Map.fetch!(:claims) |> OMap.values(),
+        one_of?(f[:areas], c.area),
+        c.id == f[:keep] or picked?(c, f),
+        do: ClaimRow.of(c, f[:words?] == true)
+  end
+
+  defp picked?(c, f),
+    do: (!f[:states] or c.state in f[:states]) and described?(c, f) and dated?(c, f)
+
+  defp described?(c, f),
+    do:
+      asked?(f[:claim_type], c.type) and asked?(f[:author], c.author) and
+        (!f[:tag] or f[:tag] in (c.tags || []))
+
+  defp dated?(c, f),
+    do:
+      ends_as?(c, f[:ends]) and since?(c.valid_from, f[:from], [:gt, :eq]) and
+        since?(c.valid_from, f[:until], [:lt, :eq])
+
+  defp ends_as?(_c, nil), do: true
+  defp ends_as?(c, :never), do: c.valid_until == nil
+  defp ends_as?(c, {:ended, at}), do: c.state == :expired or ends?(c, at, [:lt])
+
+  defp ends_as?(c, {:within, from, to}),
+    do: ends?(c, from, [:gt, :eq]) and ends?(c, to, [:lt, :eq])
+
+  defp since?(_at, nil, _orders), do: true
+  defp since?(nil, _bound, _orders), do: false
+  defp since?(at, bound, orders), do: DateTime.compare(at, bound) in orders
 
   defp placed?(c, f), do: asked?(f[:area], c.area) and one_of?(f[:areas], c.area)
   defp one_of?(wanted, value), do: is_nil(wanted) or value in wanted

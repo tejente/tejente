@@ -422,8 +422,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
     done = %{job | status: :done, finished_at: Context.now(d), error: nil}
 
     areas =
-      d.claims.list(d.scope, %{states: [:proposed]})
-      |> Enum.filter(&(&1.import && &1.import.job == job.id))
+      d.claims.list(d.scope, %{states: [:proposed], import: job.id})
       |> Enum.map(& &1.area)
       |> then(&Enum.uniq([job.area | &1]))
 

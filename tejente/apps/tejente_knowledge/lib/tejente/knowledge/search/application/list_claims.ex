@@ -11,6 +11,10 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
   literal: every one must appear in the text or in a tag, whatever its case or
   accents, even as part of a word (the `ñ` stays a letter of its own).
 
+  The claims are read as light rows (`ClaimRow`), filtered in the database only by what gives the same
+  result there, and only those of the page are loaded whole (PF30–PF32). Who sees each one is decided by
+  `Context.can_see?` over the rows, and the keywords are compared here.
+
   The web adds (VF3), all optional: `author`, `expiry` (`:in_30d`, `:in_90d`, `:expired`, `:none`),
   `search_source` (the keywords also reach the source), `sort` (`:recent`, `:expiry`, `:used`,
   `:text`; its `cursor` is its own) and `with_usage` (each claim says how many questions it answered
@@ -40,23 +44,63 @@ defmodule Tejente.Knowledge.Search.Application.ListClaims do
     states = states!(cmd)
     if cmd[:area] && !Context.can_see_area?(d, actor, cmd.area), do: unknown_area!(cmd.area)
 
-    # Every claim of the area, in order of first save: the cursor keeps its place even when
-    # its claim has left the filter since the previous page.
-    all = d.claims.list(d.scope, if(cmd[:area], do: %{area: cmd.area}, else: %{}))
-    visible? = &(&1.kind == :claim and Context.can_see?(d, actor, &1))
     words = words(cmd[:keywords])
     now = Context.now(d)
 
+    # A light row of each claim the database cannot leave out, in order of first save: the cursor keeps its
+    # place even when its claim has left the filter since the previous page. Who sees each one and the
+    # keywords are decided here, on the rows (PF30, PF31).
+    rows = d.claims.list_rows(d.scope, row_filter(d, actor, states, words, cmd, now))
+    visible? = &(&1.kind == :claim and Context.can_see?(d, actor, &1))
     matches? = &(visible?.(&1) and wanted?(&1, states, words, cmd, now))
     counts = counts(d, cmd, now)
-    {shown, next} = page(all, cmd, {visible?, matches?, counts}, limit)
+    {shown, next} = page(rows, cmd, {visible?, matches?, counts}, limit)
 
     %{
-      claims: Enum.map(shown, &with_usage(item(&1), counts, cmd[:with_usage])),
-      total: Enum.count(all, matches?),
+      claims:
+        Enum.map(load(d, shown, cmd, matches?), &with_usage(item(&1), counts, cmd[:with_usage])),
+      total: Enum.count(rows, matches?),
       next_cursor: next
     }
   end
+
+  # Only the claims of the page are loaded whole. One that changed since its row was read is shown only if it
+  # still matches, so nobody is shown what it became and may not see; the page is then shorter.
+  defp load(d, shown, cmd, matches?) do
+    d.claims.get_many(d.scope, Enum.map(shown, & &1.id))
+    |> Enum.filter(&(cmd[:area] in [nil, &1.area] and matches?.(&1)))
+  end
+
+  # What the database leaves out: never a claim `matches?` would keep.
+  defp row_filter(d, actor, states, words, cmd, now) do
+    %{
+      areas: Context.readable_areas(d, actor, cmd[:area] && [cmd.area]),
+      states: MapSet.to_list(states),
+      claim_type: cmd[:claim_type],
+      author: cmd[:author],
+      tag: cmd[:tag],
+      ends: ends(cmd[:expiry], now),
+      from: cmd[:from],
+      until: cmd[:until],
+      keep: if(cmd[:sort] == nil, do: cursor_id(cmd[:cursor])),
+      words?: words != [] or cmd[:sort] == :text
+    }
+    |> Context.compact()
+  end
+
+  defp cursor_id(cursor) do
+    if is_binary(cursor) and String.valid?(cursor), do: cursor
+  end
+
+  defp ends(nil, _now), do: nil
+  defp ends(:none, _now), do: :never
+  defp ends(:expired, now), do: {:ended, now}
+  defp ends(:in_30d, now), do: ending(now, 30)
+  defp ends(:in_90d, now), do: ending(now, 90)
+
+  # a second wider on each side: `within?/3` counts whole seconds
+  defp ending(now, days),
+    do: {:within, DateTime.add(now, -1, :second), DateTime.add(now, days * 86_400 + 1, :second)}
 
   defp wanted?(c, states, words, cmd, now) do
     matches?(c, states, cmd) and mentions?(c, words, cmd) and expiring?(c, cmd[:expiry], now)

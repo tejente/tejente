@@ -49,8 +49,10 @@ defmodule Tejente.Knowledge.Search.Application.GetClaim do
 
   # A change or a move waiting for the owner, so the page can say so (VF1).
   defp pending(d, actor, claim) do
-    for c <- d.claims.list(d.scope, %{area: claim.area, states: [:proposed]}),
-        c.about == claim.id and Context.can_see?(d, actor, c),
+    filter = %{area: claim.area, states: [:proposed], about: claim.id}
+
+    for c <- d.claims.list(d.scope, filter),
+        Context.can_see?(d, actor, c),
         do: %{id: c.id, kind: c.kind, text: c.text, author: c.author}
   end
 
