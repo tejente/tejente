@@ -13228,11 +13228,6 @@ msgstr "El servidor no dio una respuesta que se pueda leer."
 
 #: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
-msgid "The stored address or secret cannot be read any more: make a new secret."
-msgstr "La dirección o el secreto guardados ya no se pueden leer: genera un secreto nuevo."
-
-#: lib/tejente_web/live/external_systems_live.ex
-#, elixir-autogen, elixir-format
 msgid "Too many tests: at most 10 an hour for a system. Wait a while."
 msgstr "Demasiadas pruebas: como mucho 10 por hora para un sistema. Espera un rato."
 
@@ -13318,3 +13313,39 @@ msgstr "Activado de nuevo"
 msgctxt "external system history"
 msgid "Registered"
 msgstr "Registrado"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enabled. No test was sent: a PIN has to be confirmed first."
+msgstr "Activado. Todavía no se ha enviado ninguna prueba: antes hay que confirmar un PIN."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enabling it sends no test: it stays pending until a PIN is confirmed."
+msgstr "Al activarlo no se envía ninguna prueba: queda pendiente hasta que confirmes un PIN."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "No test is sent until a PIN is confirmed, and none is waiting for you: a PIN lasts 10 minutes and ends at the fifth wrong attempt."
+msgstr "No se envía ninguna prueba hasta confirmar un PIN, y ahora no tienes ninguno pendiente: un PIN dura 10 minutos y se anula al quinto intento fallido."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send me a PIN"
+msgstr "Enviarme un PIN"
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The stored address cannot be read any more: write the address again and save. A new signing secret comes with it."
+msgstr "La dirección guardada ya no se puede leer: escribe de nuevo la dirección y guarda. Con ella viene un secreto de firma nuevo."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The system changed while the test was out, so its answer does not count. Look at it as it is now and test it again."
+msgstr "El sistema cambió mientras la prueba estaba en camino, así que su respuesta no cuenta. Mira cómo está ahora y vuelve a probarlo."
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system"
+msgid "Enable"
+msgstr "Activar"

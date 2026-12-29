@@ -13228,11 +13228,6 @@ msgstr ""
 
 #: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
-msgid "The stored address or secret cannot be read any more: make a new secret."
-msgstr ""
-
-#: lib/tejente_web/live/external_systems_live.ex
-#, elixir-autogen, elixir-format
 msgid "Too many tests: at most 10 an hour for a system. Wait a while."
 msgstr ""
 
@@ -13317,4 +13312,40 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgctxt "external system history"
 msgid "Registered"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enabled. No test was sent: a PIN has to be confirmed first."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Enabling it sends no test: it stays pending until a PIN is confirmed."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "No test is sent until a PIN is confirmed, and none is waiting for you: a PIN lasts 10 minutes and ends at the fifth wrong attempt."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send me a PIN"
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The stored address cannot be read any more: write the address again and save. A new signing secret comes with it."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "The system changed while the test was out, so its answer does not count. Look at it as it is now and test it again."
+msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "external system"
+msgid "Enable"
 msgstr ""

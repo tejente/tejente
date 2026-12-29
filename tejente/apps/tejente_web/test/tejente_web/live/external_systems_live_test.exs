@@ -170,10 +170,11 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
     pin = pin()
 
     for _ <- 1..5, do: confirm(view, wrong(pin))
-    confirm(view, pin)
 
     assert has_element?(view, "#system-state", "Pendiente")
     assert has_element?(view, "#system-error", "PIN")
+    refute has_element?(view, "#pin-form")
+    assert has_element?(view, "#no-pin")
     refute_received {:external_message, _}
   end
 
@@ -189,8 +190,14 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
       [network]
     )
 
+    {:ok, again, html} = live(conn, systems(network, "/" <> system_id(view)))
+    refute has_element?(again, "#pin-form")
+    assert has_element?(again, "#no-pin")
+    refute html =~ "El PIN que enviamos"
+
     confirm(view, pin)
     assert has_element?(view, "#system-state", "Pendiente")
+    refute has_element?(view, "#pin-form")
     refute_received {:external_message, _}
 
     view |> element("#resend-pin") |> render_click()
@@ -336,6 +343,131 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
     refute log =~ secret
     refute log =~ "plain-in-url"
     refute log =~ ~s("pin" => "#{pin}")
+  end
+
+  test "XS7 enabling one never confirmed says that no test is sent, and speaks of no sent PIN", %{
+    conn: conn,
+    network: network
+  } do
+    view = register(conn, network)
+    view |> element("#disable") |> render_click()
+
+    assert has_element?(view, "#enable", "Activar")
+    refute has_element?(view, "#enable", "prueba")
+    assert has_element?(view, "#enable-note", "PIN")
+
+    html = view |> element("#enable") |> render_click()
+    html = html <> render_async(view, 5000)
+
+    assert has_element?(view, "#system-info", "no se ha enviado ninguna prueba")
+    assert has_element?(view, "#no-pin")
+    refute has_element?(view, "#pin-form")
+    refute html =~ "El PIN que enviamos"
+    refute_received {:external_message, _}
+  end
+
+  test "XS7 enabling one changed while disabled says that no test is sent", %{
+    conn: conn,
+    network: network
+  } do
+    view = register(conn, network)
+    confirm(view, pin())
+    view |> element("#disable") |> render_click()
+
+    assert has_element?(view, "#enable", "Activar y enviar la prueba")
+    refute has_element?(view, "#enable-note")
+
+    view
+    |> form("#system-form", system: %{address: "https://other.example.com/in"})
+    |> render_submit()
+
+    refute has_element?(view, "#enable", "prueba")
+    assert has_element?(view, "#enable-note")
+  end
+
+  test "XS6 a test whose system changed meanwhile says that its answer does not count", %{
+    conn: conn,
+    network: network
+  } do
+    view = register(conn, network)
+
+    RecordingSender.answer(fn ->
+      Repo.query!(
+        "UPDATE knowledge.external_systems SET disabled = true WHERE network_id = $1",
+        [network]
+      )
+
+      {:ok, 200}
+    end)
+
+    confirm(view, pin())
+
+    assert has_element?(view, "#system-error", "cambió")
+    assert has_element?(view, "#system-state", "Desactivado")
+  end
+
+  test "XS11 one that cannot be read asks for the address to be written again", %{
+    conn: conn,
+    network: network
+  } do
+    view = register(conn, network)
+    confirm(view, pin())
+    path = systems(network, "/" <> system_id(view))
+
+    key = Application.fetch_env!(:tejente_knowledge, :event_secret_key)
+    on_exit(fn -> Application.put_env(:tejente_knowledge, :event_secret_key, key) end)
+    other = Base.encode64(:crypto.strong_rand_bytes(32))
+    Application.put_env(:tejente_knowledge, :event_secret_key, other)
+
+    {:ok, again, _} = live(conn, path)
+    again |> element("#new-secret") |> render_click()
+
+    assert has_element?(again, "#system-error", "escribe de nuevo la dirección")
+  end
+
+  for {event, form_params} <- [
+        {"register", quote(do: %{name: "n8n", address: @url, scope: "all"})},
+        {"save", quote(do: %{name: "renamed"})}
+      ] do
+    test "XS11 a crash on #{event} leaves no address in the log", %{conn: conn, network: network} do
+      path =
+        if unquote(event) == "register" do
+          systems(network, "/new")
+        else
+          view = register(conn, network)
+          confirm(view, pin())
+          systems(network, "/" <> system_id(view))
+        end
+
+      # before the page mounts: it takes its adapters then
+      crash_on_write()
+      {:ok, view, _} = live(conn, path)
+      Process.flag(:trap_exit, true)
+
+      log =
+        capture_log(fn ->
+          try do
+            view |> form("#system-form", system: unquote(form_params)) |> render_submit()
+          catch
+            :exit, _ -> :crashed
+          end
+
+          Process.sleep(200)
+        end)
+
+      refute log =~ "plain-in-url"
+      assert has_element?(view, "#system-error")
+    end
+  end
+
+  defp crash_on_write do
+    adapters = Application.get_env(:tejente_web, TejenteWeb.Composition)
+
+    Application.put_env(
+      :tejente_web,
+      TejenteWeb.Composition,
+      Keyword.put(adapters, :external_systems, TejenteWeb.Test.CrashingSystemStore)
+    )
   end
 
   test "XS4 the PINs count against the address the person comes from, behind a proxy too", %{

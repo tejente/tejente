@@ -6,6 +6,8 @@ defmodule TejenteWeb.ExternalSystemsLive do
   """
   use TejenteWeb, :live_view
 
+  require Logger
+
   alias Tejente.Knowledge.ExternalSystems.Application.{
     Change,
     ConfirmPin,
@@ -38,6 +40,7 @@ defmodule TejenteWeb.ExternalSystemsLive do
        system: nil,
        systems: [],
        history: [],
+       pin_waiting?: false,
        names: %{},
        areas: area_ids(socket.assigns.deps),
        fields: %ExternalSystemFields{}
@@ -85,8 +88,13 @@ defmodule TejenteWeb.ExternalSystemsLive do
 
   defp load(socket, id) do
     case Get.run(socket.assigns.deps, socket.assigns.current_actor, %{id: id}) do
-      {:ok, %{system: system, history: history}} ->
-        assign(socket, system: system, history: history, names: names(socket))
+      {:ok, %{system: system, history: history, pin_waiting?: waiting?}} ->
+        assign(socket,
+          system: system,
+          history: history,
+          pin_waiting?: waiting?,
+          names: names(socket)
+        )
 
       {:error, error} ->
         refused(socket, error)
@@ -143,18 +151,7 @@ defmodule TejenteWeb.ExternalSystemsLive do
       mail?: socket.assigns.mail?
     }
 
-    case Register.run(socket.assigns.deps, socket.assigns.current_actor, cmd) do
-      {:ok, %{system: system, secret: secret, delivery: delivery}} ->
-        send_pin(socket, delivery)
-
-        {:noreply,
-         socket
-         |> assign(secret: {system.id, secret})
-         |> push_patch(to: ~p"/n/#{socket.assigns.network}/settings/systems/#{system.id}")}
-
-      {:error, error} ->
-        {:noreply, refused(socket, error)}
-    end
+    guarded(socket, fn -> register(socket, cmd) end)
   end
 
   # what follows is of the page of a system: the list and the form of a new one have none
@@ -181,6 +178,7 @@ defmodule TejenteWeb.ExternalSystemsLive do
     case RequestPin.run(socket.assigns.deps, socket.assigns.current_actor, cmd) do
       {:ok, %{delivery: delivery}} ->
         send_pin(socket, delivery)
+        socket = load(socket, socket.assigns.system.id)
 
         {:noreply,
          assign(socket,
@@ -215,7 +213,39 @@ defmodule TejenteWeb.ExternalSystemsLive do
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
-  defp change(socket, changes) do
+  defp register(socket, cmd) do
+    case Register.run(socket.assigns.deps, socket.assigns.current_actor, cmd) do
+      {:ok, %{system: system, secret: secret, delivery: delivery}} ->
+        send_pin(socket, delivery)
+
+        {:noreply,
+         socket
+         |> assign(secret: {system.id, secret})
+         |> push_patch(to: ~p"/n/#{socket.assigns.network}/settings/systems/#{system.id}")}
+
+      {:error, error} ->
+        {:noreply, refused(socket, error)}
+    end
+  end
+
+  # XS11: a crash here would report the event, with the address as it was typed
+  defp guarded(socket, fun) do
+    fun.()
+  rescue
+    exception -> failed(socket, exception.__struct__)
+  catch
+    kind, _ -> failed(socket, kind)
+  end
+
+  # nothing of what was raised is logged: it may hold what was typed
+  defp failed(socket, what) do
+    Logger.error("A change of an external system crashed: #{inspect(what)}")
+    {:noreply, assign(socket, error: describe(:failed), info: nil)}
+  end
+
+  defp change(socket, changes), do: guarded(socket, fn -> write(socket, changes) end)
+
+  defp write(socket, changes) do
     %{deps: deps, current_actor: actor, system: system} = socket.assigns
     cmd = Map.merge(changes, %{id: system.id, ip: socket.assigns.ip, mail?: socket.assigns.mail?})
 
@@ -257,8 +287,8 @@ defmodule TejenteWeb.ExternalSystemsLive do
   end
 
   @impl true
-  def handle_async(:outside, {:ok, {:ok, _}}, socket),
-    do: {:noreply, settled(socket)}
+  def handle_async(:outside, {:ok, {:ok, result}}, socket),
+    do: {:noreply, socket |> settled() |> say(result)}
 
   def handle_async(:outside, {:ok, {:error, error}}, socket) do
     socket = settled(socket)
@@ -270,6 +300,24 @@ defmodule TejenteWeb.ExternalSystemsLive do
 
   def handle_async(:outside, {:exit, _}, socket),
     do: {:noreply, assign(settled(socket), error: describe(:failed))}
+
+  # what the page would not show by itself: that no test left, or that its answer does not count
+  defp say(socket, %{outcome: nil}),
+    do:
+      assign(socket,
+        info: gettext("Enabled. No test was sent: a PIN has to be confirmed first.")
+      )
+
+  defp say(socket, %{outcome: %{result: :changed}}),
+    do:
+      assign(socket,
+        error:
+          gettext(
+            "The system changed while the test was out, so its answer does not count. Look at it as it is now and test it again."
+          )
+      )
+
+  defp say(socket, _result), do: socket
 
   # what the system is now: the PIN may have been taken and the test refused, or the reverse
   defp settled(%{assigns: %{system: nil}} = socket), do: assign(socket, busy: false)
@@ -310,6 +358,8 @@ defmodule TejenteWeb.ExternalSystemsLive do
 
   defp describe(%DomainError{code: :limit_reached}),
     do: gettext("A network can have at most 20 external systems.")
+
+  defp describe(%DomainError{code: :unreadable}), do: unreadable_text()
 
   defp describe(%DomainError{code: :insecure_address}),
     do: gettext("The address has to start with https://.")
@@ -361,10 +411,15 @@ defmodule TejenteWeb.ExternalSystemsLive do
   defp test_text(%{result: :unresolved}), do: gettext("The name of the server has no address.")
   defp test_text(%{result: :unreachable}), do: gettext("Cannot connect to the server.")
 
-  defp test_text(%{result: :unreadable}),
-    do: gettext("The stored address or secret cannot be read any more: make a new secret.")
+  defp test_text(%{result: :unreadable}), do: unreadable_text()
 
   defp test_text(_), do: gettext("The server gave no answer that could be read.")
+
+  defp unreadable_text,
+    do:
+      gettext(
+        "The stored address cannot be read any more: write the address again and save. A new signing secret comes with it."
+      )
 
   defp action_text(:registered), do: pgettext("external system history", "Registered")
   defp action_text(:confirmed), do: pgettext("external system history", "Confirmed")
@@ -479,7 +534,8 @@ defmodule TejenteWeb.ExternalSystemsLive do
         current: ExternalSystem.current(system),
         in_use: ExternalSystem.in_use(system),
         needs_pin?: not system.disabled and ExternalSystem.needs_pin?(system),
-        waits_test?: not system.disabled and system.draft != nil and system.draft.pin_at != nil
+        waits_test?: not system.disabled and system.draft != nil and system.draft.pin_at != nil,
+        enable_tests?: system.draft == nil or system.draft.pin_at != nil
       )
 
     ~H"""
@@ -527,7 +583,7 @@ defmodule TejenteWeb.ExternalSystemsLive do
         <p :if={@busy} id="testing" role="status">{gettext("Sending the test…")}</p>
 
         <form
-          :if={@needs_pin?}
+          :if={@needs_pin? and @pin_waiting?}
           id="pin-form"
           phx-submit="confirm"
           class="cj-stack"
@@ -546,17 +602,24 @@ defmodule TejenteWeb.ExternalSystemsLive do
             <Cajetin.button id="confirm" type="submit" disabled={@busy or @read_only}>
               {gettext("Confirm and send the test")}
             </Cajetin.button>
-            <Cajetin.button
-              id="resend-pin"
-              type="button"
-              quiet
-              phx-click="pin"
-              disabled={@busy or @read_only or !@mail?}
-            >
+            <.send_pin_button disabled={@busy or @read_only or !@mail?}>
               {gettext("Send another PIN")}
-            </Cajetin.button>
+            </.send_pin_button>
           </div>
         </form>
+
+        <div :if={@needs_pin? and !@pin_waiting?} id="no-pin" class="cj-stack">
+          <p>
+            {gettext(
+              "No test is sent until a PIN is confirmed, and none is waiting for you: a PIN lasts 10 minutes and ends at the fifth wrong attempt."
+            )}
+          </p>
+          <div class="cj-actions">
+            <.send_pin_button disabled={@busy or @read_only or !@mail?}>
+              {gettext("Send me a PIN")}
+            </.send_pin_button>
+          </div>
+        </div>
 
         <div :if={@waits_test?} class="cj-actions">
           <Cajetin.button id="run-test" type="button" phx-click="test" disabled={@busy or @read_only}>
@@ -613,10 +676,15 @@ defmodule TejenteWeb.ExternalSystemsLive do
             phx-click="enable"
             disabled={@busy or @read_only}
           >
-            {gettext("Enable and send the test")}
+            {if @enable_tests?,
+              do: gettext("Enable and send the test"),
+              else: pgettext("external system", "Enable")}
           </Cajetin.button>
           <.read_only :if={@read_only} />
         </div>
+        <p :if={@system.disabled and !@enable_tests?} id="enable-note" class="cj-small">
+          {gettext("Enabling it sends no test: it stays pending until a PIN is confirmed.")}
+        </p>
       </.form>
 
       <section class="cj-card cj-pad cj-stack" aria-labelledby="history-title">
@@ -633,6 +701,17 @@ defmodule TejenteWeb.ExternalSystemsLive do
         </ul>
       </section>
     </Layouts.net>
+    """
+  end
+
+  attr :disabled, :boolean, required: true
+  slot :inner_block, required: true
+
+  defp send_pin_button(assigns) do
+    ~H"""
+    <Cajetin.button id="resend-pin" type="button" quiet phx-click="pin" disabled={@disabled}>
+      {render_slot(@inner_block)}
+    </Cajetin.button>
     """
   end
 

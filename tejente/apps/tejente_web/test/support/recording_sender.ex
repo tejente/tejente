@@ -28,6 +28,7 @@ defmodule TejenteWeb.Test.RecordingSender do
     Application.put_env(:tejente_web, __MODULE__, %{test: self(), answer: {:ok, 200}})
   end
 
+  @doc "What it answers; a function is called while the message is out, and its result is the answer."
   def answer(answer) do
     state = Application.fetch_env!(:tejente_web, __MODULE__)
     Application.put_env(:tejente_web, __MODULE__, %{state | answer: answer})
@@ -40,6 +41,6 @@ defmodule TejenteWeb.Test.RecordingSender do
   def deliver(_scope, message) do
     %{test: test, answer: answer} = Application.fetch_env!(:tejente_web, __MODULE__)
     send(test, {:external_message, message})
-    answer
+    if is_function(answer), do: answer.(), else: answer
   end
 end
