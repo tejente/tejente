@@ -9600,7 +9600,7 @@ msgstr "Leer"
 #, elixir-autogen, elixir-format
 msgctxt "secret request"
 msgid "Waiting"
-msgstr "En espera"
+msgstr "Esperando"
 
 #: lib/tejente_web/live/secrets_live.ex
 #, elixir-autogen, elixir-format

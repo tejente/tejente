@@ -271,15 +271,6 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
           }
         ),
         act(
-          "systems",
-          "The external systems a workflow of this area may tell, by id and name. notifies of create and update names them " <>
-            "([{system, events: [{event, phases}]}], the case.* and work.* events): when one happens in a case, the system " <>
-            "gets the case as its areas let it be read. The administrators register the systems.",
-          ~w(action area),
-          [],
-          %{"action" => "systems", "area" => "sales"}
-        ),
-        act(
           "archive",
           "The owner of the area puts the workflow away, with a reason. The area is free for another one.",
           ~w(action requestId id reason),
@@ -290,6 +281,15 @@ defmodule TejenteWeb.Mcp.Definitions.Workflow do
             "id" => "workflow_<id>",
             "reason" => "We work differently now."
           }
+        ),
+        act(
+          "systems",
+          "The external systems a workflow of this area may tell, by id and name. notifies of create and update names them " <>
+            "([{system, events: [{event, phases}]}], the case.* and work.* events): when one happens in a case, the system " <>
+            "gets the case as its areas let it be read. The administrators register the systems.",
+          ~w(action area),
+          [],
+          %{"action" => "systems", "area" => "sales"}
         ),
         act(
           "case-start",
