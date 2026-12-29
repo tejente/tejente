@@ -284,6 +284,7 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
       for action <- [:approve, :archive] do
         # nothing of the survivor is locked through what depends on a side
         {w, ids} = far()
+
         UnitOfWork.before_next_lock(w.env, fn ->
           World.merge!(w, ids.target, ids.far_survivor)
           # from here on, only what closing the dispute locks
