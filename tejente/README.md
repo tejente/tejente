@@ -458,6 +458,9 @@ The image is built from the `Dockerfile` of this directory; `bin/start` migrates
   `TEJENTE_VAULT_DIR=/data/vault` and `TEJENTE_PUBLIC_URL` (set `PUBLIC_URL=…`). `TEJENTE_EMBEDDING_DIMENSIONS`
   is fixed by the first migration. After the first start, remove both `TEJENTE_ADMIN_EMAIL` and
   `TEJENTE_ADMIN_PASSWORD`, or neither.
+- **After the deploy that brings SPRINT-157**, once: `bin/tejente rpc 'TejenteWeb.Release.fill_query_columns()'`
+  fills what the lists of handoffs and works read through their indexes (ADR-146). Nothing answers wrong
+  without it, and it may be run again.
 - **Behind Cloudflare**: SSL mode *Full*. With *Flexible* the HTTPS redirect loops.
 
 ### Build metadata

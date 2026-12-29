@@ -107,7 +107,7 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Following workflows and cases | WF37–38 | 082 | knowledge, web |
 | Following a workflow by e-mail | WF39–54 | 125 | knowledge, web |
 | Lists up to 100 per page | PG1–6 | 089 | knowledge, networks, web |
-| Counters without loading | PF1–18 | — | knowledge, web |
+| Counters without loading | PF1–22 | — | knowledge, web |
 | Server-rendered diagrams | DG1–17 | 090 | knowledge, web |
 | Contract suite coverage | CT1–6 | 095 | knowledge |
 | One-time secrets | OS1–33 | 103, 104 | knowledge, web |

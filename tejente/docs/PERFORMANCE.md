@@ -248,3 +248,35 @@ and prices the `Seq Scan` too low: cost 688, 26.9 ms and about 36 000 buffers, a
 about 8 600 buffers through the index with `enable_seqscan` off. Found in the review of SPRINT-156, measured
 apart with 10 600 random vectors and no filter by area or kind.
 
+### Since SPRINT-157
+
+One result for each candidate (PF22, ADR-146). The same run, size full, before (`bench` of `7dc2882`) and after;
+"small" is a network with a hundredth of the rows. Times are those of one machine.
+
+| Candidate | Result | Before: plan, rows read / returned, buffers, ms | After |
+|---|---|---|---|
+| `events` head, small | **index** `events_network_seq` (network, seq) | `events_pkey` backwards, 520 010 / 1, 44 688, 80 | `Index Only Scan events_network_seq`, 1 / 1, 4, 0.02 |
+| `events` head, large | same index | `events_pkey`, 1 / 1 | `events_network_seq`, 1 / 1, 5, 0.02 |
+| `events` `read_after`, large | no change | `events_pkey`, 50 / 50 | `events_pkey`, 50 / 50, 7, 0.02 (a small network enters `events_network_seq`, checked apart: 50 / 50) |
+| `events` recent by type, small | same index | `events_pkey`, 520 278 / 20, 44 706, 36 | `events_network_seq`, 269 / 20, 28, 0.04 |
+| `events` recent by type, large | no change | `events_pkey`, 238 / 20 | the same |
+| `events` (network, type, seq) | **left out**: no plan of the large network used it | | |
+| `handoffs` of some sides | **columns** `sender`, `recipient`, `expires_at` and their indexes | `Seq Scan`, 21 012 / 212, 2 103, 3.3 | `BitmapOr` of the three, 212 / 212, 212, 0.2 |
+| `handoffs` that ended | same | `Seq Scan`, 21 012 / 0, 2 103, 5.1 | `handoffs_expiry`, 0 / 0, 4, 0.02 |
+| `handoffs` somebody wrote in | **left out**, for another sprint: `@>` on the list of messages needs a side table of its own; asked when somebody sends or replies | `Seq Scan`, 21 012 / 100, 3.5 | the same, 4.4 |
+| works of some claims | **side table** `work_claims` | `work_items_area_state`, `data @>` as a filter, 4 024 / 13, 3 375, 45 | `work_claims_pkey`, `work_items_unlinked`, `work_items_pkey`, 86 / 13, 226, 0.4 |
+| `document_fragments` by vector | **index** `document_fragments_vector` (network, vector) | `Seq Scan`, 21 012 / 12, 752, 2.8 | `Index Scan`, 12 / 12, 8, 0.1 |
+| `usage_log` by claim | **left out**: `$2 = ANY(areas)` and `$3 = ANY(result_ids)` are arrays, no btree; the purge and the screens of one claim ask, not a search | `Seq Scan`, 21 026 / 0, 8 | the same |
+| `documents` by `vault_ref`, content, end of custody | **left out**: `@>` and `->>`; columns or a side table, for another sprint | `Seq Scan`, 5 298 rows, under 2 | the same |
+| `claims` by `vault_ref` | **left out**: `->>`; for another sprint | `Seq Scan`, 105 048 / 0, 21 | the same |
+| `lexical_index` | **left out**: proposed ADR-147. A btree by network already exists | `Seq Scan`, 107 908 / 250 | the same |
+| `vector_index` | out of scope (settings of the index) | | |
+
+The sides of a handoff and the claims of a work are read from their new place only when the row has been filled;
+the others still from `data` (the partial index of the works, the NULLs of `handoffs_expiry`), so the plans
+above, on rows all filled, are those after `TejenteWeb.Release.fill_query_columns/0`.
+
+**What writes pay.** Indexes of each table, before and after: `events` 4 to 5, `handoffs` 1 to 4, `work_items` 3
+to 4 (the new one is empty once filled), `work_claims` new with 2 (`work_claims_work` serves the delete the
+trigger and the cascade make), `document_fragments` 2 to 3. A write of a handoff or a work also fires a trigger.
+

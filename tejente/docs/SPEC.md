@@ -1352,6 +1352,13 @@ The **paged lists** are `work search`, `pending`, `entity search`, `pointer sear
 - **PF17** *(implemented, SPRINT-160)* What hangs on the entities a question names, and on the card of an entity, shall be read with one query for the links of each entity and one for each kind of target; the documents of the fragments shown as evidence in one query. — `query counts › PF7 …`, `batched reads answers › PF16 PF17 …`
 - **PF18** *(implemented, SPRINT-160)* Reading at once shall change no answer: the whole answers of `search`, `who_knows`, `get_claim` and the card of an entity, for members who see different things, are those saved from the code that read one by one, in memory and in Postgres; a read of an empty list sends no query. — `batched reads answers › PF18 …`, `contract › DisputeStore, PointerStore › PF15, PF16 …`
 
+Indexes (SPRINT-157, ADR-146):
+
+- **PF19** *(implemented, SPRINT-157)* The handoffs of some sides and the ended ones shall be listed by columns of their own, and the works of some claims by a table of their links, under row level security through an index; a row written before them is read from `data`, so the lists answer the same with none, part or all of the old rows filled. — `contract › HandoffStore PF3, WorkStore PF2 …`, `query columns › PF19 …`
+- **PF20** *(implemented, SPRINT-157)* Triggers shall keep the columns and the links whatever release writes the row, also the one before; the links follow the work when it is saved again, unlinked or deleted, and are tenant rows under row level security. — `query columns › PF20 …`
+- **PF21** *(implemented, SPRINT-157)* A command of the operator shall fill the old rows in batches, each a transaction of its own as the app role of its network; it may be stopped and run again, ends also when a row cannot be filled, and says how many are left. — `query columns › PF21 …`, `query columns release › PF21 …`
+- **PF22** *(implemented, SPRINT-157)* An index shall be kept only when the plan of its query, run as `tejente_app` in the large network, uses it; the log after a sequence number, its head and the fragments by vector shall read no more than ten times the rows they return. — `scripts/bench_queries.sh`, `docs/PERFORMANCE.md`
+
 ## Server-rendered diagrams (SPRINT-071, ADR-090, work `work_de6820a4-0bf1-456e-a47d-52f68d183ebb`)
 
 A **diagram** is a PNG of a workflow or of a case, drawn by the server from the live data with what the caller may

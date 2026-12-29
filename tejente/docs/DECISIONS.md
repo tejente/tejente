@@ -5198,3 +5198,70 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
 - A configuration that is not valid is told at each poll only when the trays have something to do; the scheduled
   processes keep telling it at every tick.
 - The round is of one node. No migration. To go back, revert.
+
+## ADR-146: What a list filters by is also kept by triggers where an index can be entered
+
+- **Date:** 2026-12-29
+- **Status:** Accepted by the sprint SPRINT-157; it changes tables of production, so a person reviews it
+- **Context:** Under row level security only leakproof conditions enter an index. `->>` and `@>` are not, so the
+  list of handoffs and the open works of the claims a search found read every row of the network, with or without
+  an index on the expression (`docs/PERFORMANCE.md`, "Plans at volume").
+
+### Decision
+
+- **Columns for the handoffs** (`sender`, `recipient`, `expires_at`) and **a side table for the claims of a
+  work** (`work_claims`), beside `data`, which stays the object.
+- **Triggers write them, not the application.** The release before knows nothing of them and keeps writing during
+  and after a deploy or a rollback; with triggers no row it writes is missed, and no flag has to say when the
+  fill is complete on several nodes.
+- **An unfilled row says so** (`expires_at` NULL, `claims_linked` NULL) and the query also reads it from `data`,
+  through an index of its own. Right with none, part or all of the rows filled; fast once filled.
+- **The fill is a command** (`TejenteWeb.Release.fill_query_columns/0`), not a step of the migration: it works
+  network by network as the app role, in batches, and depends on no privilege of the role that migrates (the
+  tables force row level security on their owner).
+
+### Rejected
+
+- **Generated columns** (`GENERATED ALWAYS AS … STORED`): no trigger and no fill, but adding one rewrites the
+  table under an `ACCESS EXCLUSIVE` lock, against zero-downtime migrations; the end of a handoff cannot be one
+  anyway (reading a timestamp from text is not immutable).
+- **Written by the application**, read only when full: rows of the release before would be left behind.
+- **Marking the operators leakproof** or loosening row level security: a decision of security.
+
+### Consequences
+
+- Every write of a handoff or a work fires a trigger; a save that does not change the links of a work writes
+  nothing in `work_claims`. The triggers read the shape `Codec` gives `data`: a change of that shape changes them.
+- The handoffs somebody wrote in (`writer`, the limit by hour) still read every handoff of the network:
+  containment in a list of messages would need a second side table. Left for another sprint.
+- To go back, run the release before: it ignores the columns, the table and the triggers may stay.
+
+## ADR-147: The search by words cannot enter its GIN index under row level security
+
+- **Date:** 2026-12-29
+- **Status:** **Proposed**. Nothing is changed by it
+- **Context:** The GIN index of `lexical_index.tsv` is not used by the role of the application: `@@`
+  (`ts_match_vq`) is not leakproof, so it cannot enter an index under row level security, also when every other
+  index is dropped. The owner, with no policy, uses it (a rare word: 0.45 ms against 42 ms). The plan is a
+  `Seq Scan` of the rows of every network: in the large network of the measurement 107 908 rows and about
+  0.9 s for a search. A btree led by `network_id` already exists (`lexical_index_area`,
+  `lexical_index_claim`); the planner takes it when a network is a small part of the table and not here, where
+  one network is most of it, so no other btree by `network_id` alone would help.
+
+### Options
+
+1. **Leave it.** The cost grows with the words of all the networks only while the planner prefers the scan.
+2. **A table of words** (`network_id`, word, row id) with a btree, written with `lexical_index`: equality of text
+   is leakproof, so it enters under row level security; no security change. It costs rows and writes (one per
+   distinct word of each text), a backfill, and the ranking has to be written again over it.
+3. **Partition `lexical_index` by network** (hash): the scan reads one partition. It rewrites the table.
+4. **A `SECURITY DEFINER` function** that filters by the network of the setting and then uses the GIN, or
+   marking `ts_match_vq` leakproof. Both are decisions of security: the first moves a barrier into one function,
+   the second needs a superuser and lets an error message or a timing of that function see rows of others.
+
+`btree_gin` with (`network_id`, `tsv`) only narrows to the network, as the btree does: `@@` still does not enter.
+
+### Proposal
+
+Measure option 2 in a sprint of its own before choosing; not option 4 without a review of security.
+
