@@ -1,8 +1,8 @@
 ---
 id: SPRINT-157
-title: "Indexes that the large network proves useful"
+title: Indexes that the large network proves useful
 slug: proven-indexes
-status: queue
+status: running
 priority: 42
 created_at: 2026-12-29
 depends_on: [SPRINT-156]
@@ -110,3 +110,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T20:10:46+01:00
+- Branch: perf/sql-reads
