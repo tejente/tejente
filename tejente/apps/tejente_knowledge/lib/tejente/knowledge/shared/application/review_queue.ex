@@ -165,8 +165,9 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   end
 
   @expiring_states [:active, :suspect, :expired]
-  # claims read at once while looking for the next one to warn
+  # claims read at once while looking for the next one to warn: the first page, doubled up to the most
   @expiry_page 5
+  @expiry_most 500
 
   @doc "The claims of `areas` that expired, or expire within the network's warning, that the actor sees."
   def expiring_claims(d, actor, areas, now) do
@@ -185,46 +186,72 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   end
 
   @doc """
-  The next instant at which a claim of `areas` that the actor sees enters the warning, or nil (PF23).
+  The next instant at which a claim of `areas` that the actor sees enters the warning, or nil (PF24).
 
-  The claims not yet warned are read by end, in small pages, until none left can warn before the best found.
-  The first to end is not always the first to warn: a warning in months is as long as the months it spans, so
-  the search goes on while a claim could still warn earlier with the longest warning there is.
+  The claims not yet warned are read by end. The first to end is not always the first to warn: a warning in
+  months is as long as the months it spans. So once one is found, the search goes on only through the ends that
+  could still warn earlier, worked out from the calendar, and jumps over the rest, however many end there.
+  Claims the actor does not see that end before the first one seen are all read, in pages that double.
   """
   def next_expiring(d, actor, areas, now),
-    do: next_to_warn(d, actor, areas, horizon(d, now), longest_span(d), nil)
+    do: next_to_warn(d, actor, areas, horizon(d, now), @expiry_page, nil)
 
-  defp next_to_warn(d, actor, areas, from, longest, best) do
-    page = d.claims.list_by_expiry(d.scope, areas, [:active, :suspect], from, @expiry_page)
+  defp next_to_warn(d, actor, areas, from, size, best) do
+    page = d.claims.list_by_expiry(d.scope, areas, [:active, :suspect], from, size)
+    larger = min(size * 2, @expiry_most)
 
     found =
-      Enum.reduce_while(page, {:more, best}, fn {c, _cursor}, {_, best} ->
-        if best &&
-             DateTime.compare(DateTime.add(c.valid_until, -longest, :microsecond), best) != :lt,
-           do: {:halt, {:done, best}},
-           else: {:cont, {:more, earlier(best, warned_at(d, actor, c))}}
+      Enum.reduce_while(page, {:all, best}, fn {c, _cursor}, {_, best} ->
+        if can_warn_before?(d, c.valid_until, best),
+          do: {:cont, {:all, earlier(best, warned_at(d, actor, c))}},
+          else: {:halt, {{:past, c.valid_until}, best}}
       end)
 
     case found do
-      {:more, best} when length(page) == @expiry_page ->
-        next_to_warn(d, actor, areas, elem(List.last(page), 1), longest, best)
+      {:all, best} when length(page) == size ->
+        next_to_warn(d, actor, areas, elem(List.last(page), 1), larger, best)
 
-      {_, best} ->
+      {:all, best} ->
         best
+
+      {{:past, until}, best} ->
+        case next_end_to_read(d, until, best) do
+          nil -> best
+          from -> next_to_warn(d, actor, areas, from, size, best)
+        end
     end
   end
 
-  defp warned_at(d, actor, c) do
-    if c.kind == :claim and Context.can_see?(d, actor, c),
-      do: DateTime.add(c.valid_until, -warning_span(d, c.valid_until), :microsecond)
+  defp can_warn_before?(_d, _until, nil), do: true
+
+  defp can_warn_before?(d, until, best),
+    do: DateTime.compare(warns_at(d, until), best) == :lt
+
+  # Just before the first later day with an end that warns before `best`, or nil. The warning depends on the
+  # date of the end and keeps its time, so if any end of a day does, its first instant does. An end further
+  # than the longest warning from `best` cannot.
+  defp next_end_to_read(d, past, best) do
+    longest = IsoDuration.longest_days(IsoDuration.new!(d.config.expiry_warning))
+    first = past |> DateTime.to_date() |> Date.add(1)
+    last = best |> DateTime.to_date() |> Date.add(longest + 1)
+
+    first
+    |> Date.range(last, 1)
+    |> Stream.map(&DateTime.new!(&1, ~T[00:00:00.000000], "Etc/UTC"))
+    |> Enum.find(&can_warn_before?(d, &1, best))
+    |> then(&(&1 && DateTime.add(&1, -1, :microsecond)))
   end
+
+  defp warned_at(d, actor, c) do
+    if c.kind == :claim and Context.can_see?(d, actor, c), do: warns_at(d, c.valid_until)
+  end
+
+  defp warns_at(d, until),
+    do: DateTime.add(until, -warning_span(d, until), :microsecond)
 
   defp earlier(nil, at), do: at
   defp earlier(best, nil), do: best
   defp earlier(best, at), do: Enum.min([best, at], DateTime)
-
-  defp longest_span(d),
-    do: IsoDuration.longest_days(IsoDuration.new!(d.config.expiry_warning)) * 86_400_000_000
 
   defp listed(d, areas, states, filter) do
     filter = Map.put(filter, :states, states)
