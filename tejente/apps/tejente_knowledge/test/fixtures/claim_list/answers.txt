@@ -1,0 +1,1016 @@
+marta []
+  20 [08 20 23 25 33 34 37] claim_37
+  20 [38 40 53 56 59 60 66] claim_66
+  20 [77 78 79 82 86 87] 
+marta [states: [:suspect]]
+  7 [09 13 29 32 43 55 67] 
+marta [states: [:disputed]]
+  3 [16 24 48] 
+marta [states: [:expired]]
+  4 [36 51 70 72] 
+marta [states: [:historical]]
+  5 [01 02 11 58 61] 
+marta [states: [:archived]]
+  7 [04 12 31 49 50 62 88] 
+marta [states: [:active, :suspect, :disputed, :expired, :historical, :archived]]
+  46 [01 02 04 08 09 11 12] claim_12
+  46 [13 16 20 23 24 25 29] claim_29
+  46 [31 32 33 34 36 37 38] claim_38
+  46 [40 43 48 49 50 51 53] claim_53
+  46 [55 56 58 59 60 61 62] claim_62
+  46 [66 67 70 72 77 78 79] claim_79
+  46 [82 86 87 88] 
+marta [claim_type: :fact]
+  8 [08 23 37 59 60 66 79] claim_79
+  8 [86] 
+marta [claim_type: :rule]
+  5 [20 33 38 40 78] 
+marta [claim_type: :decision]
+  7 [25 34 53 56 77 82 87] 
+marta [tag: "obra"]
+  7 [08 23 37 40 79 82 87] 
+marta [tag: "Petición"]
+  3 [25 33 66] 
+marta [tag: "peticion"]
+  0 [] 
+marta [keywords: ["peticion"]]
+  4 [20 25 33 66] 
+marta [keywords: ["PRUEBA", "obra"]]
+  3 [37 40 79] 
+marta [keywords: ["ano"]]
+  2 [66 77] 
+marta [keywords: ["año"]]
+  2 [08 59] 
+marta [keywords: ["acustica", " "]]
+  2 [25 34] 
+marta [keywords: ["acta-obra"]]
+  0 [] 
+marta [keywords: ["acta-obra"], search_source: true]
+  6 [37 38 53 59 79 87] 
+marta [author: "pedro"]
+  6 [20 23 37 59 78 87] 
+marta [author: "nobody"]
+  0 [] 
+marta [expiry: :none]
+  0 [] 
+marta [expiry: :expired, states: [:active, :expired]]
+  6 [25 36 51 53 70 72] 
+marta [expiry: :in_30d]
+  10 [23 33 34 59 60 66 77] claim_77
+  10 [78 79 82] 
+marta [expiry: :in_90d]
+  16 [23 33 34 37 38 40 56] claim_56
+  16 [59 60 66 77 78 79 82] claim_82
+  16 [86 87] 
+marta [from: ~U[2026-10-31 10:00:00.000000Z]]
+  15 [08 20 23 25 33 34 38] claim_38
+  15 [40 53 59 66 77 82 86] claim_86
+  15 [87] 
+marta [until: ~U[2026-10-31 10:00:00.000000Z]]
+  11 [20 33 34 37 40 56 60] claim_60
+  11 [66 77 82 86] 
+marta [from: ~U[2026-10-31 10:00:00.000000Z], until: ~U[2026-12-09 10:00:00.000000Z]]
+  11 [20 25 33 34 40 59 66] claim_66
+  11 [77 82 86 87] 
+marta [from: ~U[2026-11-01 08:30:00.123456Z], until: ~U[2026-11-01 08:30:00.123456Z]]
+  3 [25 59 87] 
+marta [area: "open"]
+  9 [20 23 33 34 38 59 66] claim_66
+  9 [78 79] 
+marta [area: "pub"]
+  6 [08 40 53 60 86 87] 
+marta [area: "restricted"]
+  2 [37 77] 
+marta [area: "tech"]
+  error not_found
+marta [area: "sub"]
+  3 [25 56 82] 
+marta [area: "nope"]
+  error not_found
+marta [area: "open", author: "marta", claim_type: :rule, tag: "obra"]
+  0 [] 
+marta [area: "pub", expiry: :in_90d, keywords: ["obra"], states: [:active, :suspect]]
+  4 [40 60 86 87] 
+marta [sort: :recent]
+  20 [08 23 38 53 25 59 87] g2gCdwZyZWNlbnRoAm4HAUAUy9UyXwZtAAAACGNsYWltXzg3
+  20 [20 33 34 40 66 77 82] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzgy
+  20 [86 37 56 60 78 79] 
+marta [sort: :recent, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  34 [08 23 38 53 48 55 16] g2gCdwZyZWNlbnRoAm4HAUAUy9UyXwZtAAAACGNsYWltXzE2 used=3,0,1,0,6,2,3
+  34 [24 25 29 59 87 20 32] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzMy used=6,1,0,0,1,4,3
+  34 [33 34 40 43 51 66 70] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzcw used=2,1,5,0,1,4,4
+  34 [77 82 86 13 36 37 56] g2gCdwZyZWNlbnRoAm4HAQBI8ALWQgZtAAAACGNsYWltXzU2 used=2,1,1,1,6,0,4
+  34 [60 67 09 72 78 79]  used=7,0,2,7,4,0
+marta [area: "open", claim_type: :fact, sort: :recent]
+  4 [23 59 66 79] 
+marta [sort: :recent, tag: "obra"]
+  7 [08 23 87 40 82 37 79] 
+marta [keywords: ["obra"], search_source: true, sort: :recent]
+  15 [08 23 38 53 59 87 33] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzMz
+  15 [40 82 86 37 56 60 78] g2gCdwZyZWNlbnRoAmEAbQAAAAhjbGFpbV83OA
+  15 [79] 
+marta [author: "pedro", expiry: :in_90d, sort: :recent]
+  5 [23 59 87 37 78] 
+marta [from: ~U[2025-11-05 10:00:00.000000Z], sort: :recent, until: ~U[2026-12-09 10:00:00.000000Z]]
+  14 [25 59 87 20 33 34 40] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzQw
+  14 [66 77 82 86 37 56 60] 
+marta [sort: :expiry]
+  20 [25 53 34 66 78 79 23] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzIz
+  20 [33 60 77 82 59 38 40] g2gCdwZleHBpcnloAm4HAIAM0iKgZAZtAAAACGNsYWltXzQw
+  20 [87 56 86 37 08 20] 
+marta [sort: :expiry, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  34 [51 16 25 32 53 24 34] g2gCdwZleHBpcnloAm4HAABIdqNEYgZtAAAACGNsYWltXzM0 used=1,3,1,3,0,6,1
+  34 [66 13 55 72 78 79 23] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzIz used=4,1,2,7,4,0,0
+  34 [33 60 77 82 36 59 38] g2gCdwZleHBpcnloAm4HAIAM0iKgZAZtAAAACGNsYWltXzM4 used=2,7,2,1,6,0,1
+  34 [40 87 56 86 37 08 20] g2gCdwZleHBpcnloAm4HAABIufP7cQZtAAAACGNsYWltXzIw used=5,1,4,1,0,3,4
+  34 [29 43 09 48 67 70]  used=0,0,2,6,0,4
+marta [area: "open", claim_type: :fact, sort: :expiry]
+  4 [66 79 23 59] 
+marta [sort: :expiry, tag: "obra"]
+  7 [79 23 82 40 87 37 08] 
+marta [keywords: ["obra"], search_source: true, sort: :expiry]
+  15 [53 78 79 23 33 60 82] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzgy
+  15 [59 38 40 87 56 86 37] g2gCdwZleHBpcnloAm4HAAAILiFXaQZtAAAACGNsYWltXzM3
+  15 [08] 
+marta [author: "pedro", expiry: :in_90d, sort: :expiry]
+  5 [78 23 59 87 37] 
+marta [from: ~U[2025-11-05 10:00:00.000000Z], sort: :expiry, until: ~U[2026-12-09 10:00:00.000000Z]]
+  14 [25 34 66 33 60 77 82] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzgy
+  14 [59 40 87 56 86 37 20] 
+marta [sort: :used]
+  20 [60 40 20 56 66 78 08] g2gCdwR1c2VkaAJi_____W0AAAAIY2xhaW1fMDg
+  20 [33 77 25 34 38 82 86] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fODY
+  20 [87 23 37 53 59 79] 
+marta [sort: :used, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  34 [60 72 24 36 48 40 20] g2gCdwR1c2VkaAJi_____G0AAAAIY2xhaW1fMjA used=7,7,6,6,6,5,4
+  34 [56 66 70 78 08 16 32] g2gCdwR1c2VkaAJi_____W0AAAAIY2xhaW1fMzI used=4,4,4,4,3,3,3
+  34 [09 33 55 77 13 25 34] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fMzQ used=2,2,2,2,1,1,1
+  34 [38 51 82 86 87 23 29] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fMjk used=1,1,1,1,1,0,0
+  34 [37 43 53 59 67 79]  used=0,0,0,0,0,0
+marta [area: "open", claim_type: :fact, sort: :used]
+  4 [66 23 59 79] 
+marta [sort: :used, tag: "obra"]
+  7 [40 08 82 87 23 37 79] 
+marta [keywords: ["obra"], search_source: true, sort: :used]
+  15 [60 40 56 78 08 33 38] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fMzg
+  15 [82 86 87 23 37 53 59] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fNTk
+  15 [79] 
+marta [author: "pedro", expiry: :in_90d, sort: :used]
+  5 [78 87 23 37 59] 
+marta [from: ~U[2025-11-05 10:00:00.000000Z], sort: :used, until: ~U[2026-12-09 10:00:00.000000Z]]
+  14 [60 40 20 56 66 33 77] g2gCdwR1c2VkaAJi_____m0AAAAIY2xhaW1fNzc
+  14 [25 34 82 86 87 37 59] 
+marta [sort: :text]
+  20 [25 34 77 66 59 08 20] g2gCdwR0ZXh0aAJtAAAAGGxhIHBldGljaW9uIGRlIHBydWViYSAyMG0AAAAIY2xhaW1fMjA
+  20 [60 78 79 82 23 56 86] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyNm0AAAAIY2xhaW1fODY
+  20 [33 40 53 87 37 38] 
+marta [sort: :text, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  34 [13 25 34 36 16 77 24] g2gCdwR0ZXh0aAJtAAAACWVsIGFubyAyNG0AAAAIY2xhaW1fMjQ used=1,1,1,6,3,2,6
+  34 [66 59 08 72 20 09 60] g2gCdwR0ZXh0aAJtAAAAFG5vdGEgc29icmUgbGEgb2JyYSAwbQAAAAhjbGFpbV82MA used=4,0,3,7,4,2,7
+  34 [78 79 51 82 23 56 86] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyNm0AAAAIY2xhaW1fODY used=4,0,1,1,0,4,1
+  34 [33 40 70 43 48 32 53] g2gCdwR0ZXh0aAJtAAAAFXpvbmUgYiBmYWNhZGUgd29vbCAyM20AAAAIY2xhaW1fNTM used=2,5,4,0,6,3,0
+  34 [55 87 29 37 67 38]  used=2,1,0,0,0,1
+marta [area: "open", claim_type: :fact, sort: :text]
+  4 [66 59 79 23] 
+marta [sort: :text, tag: "obra"]
+  7 [08 79 82 23 40 87 37] 
+marta [keywords: ["obra"], search_source: true, sort: :text]
+  15 [59 08 60 78 79 82 23] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyM20AAAAIY2xhaW1fMjM
+  15 [56 86 33 40 53 87 37] g2gCdwR0ZXh0aAJtAAAAFHpvbmUgYiBmYWNhZGUgd29vbCA3bQAAAAhjbGFpbV8zNw
+  15 [38] 
+marta [author: "pedro", expiry: :in_90d, sort: :text]
+  5 [59 78 23 87 37] 
+marta [from: ~U[2025-11-05 10:00:00.000000Z], sort: :text, until: ~U[2026-12-09 10:00:00.000000Z]]
+  14 [25 34 77 66 59 20 60] g2gCdwR0ZXh0aAJtAAAAFG5vdGEgc29icmUgbGEgb2JyYSAwbQAAAAhjbGFpbV82MA
+  14 [82 56 86 33 40 87 37] 
+pedro []
+  11 [08 20 23 25 33 53 56] claim_56
+  11 [78 79 82 86] 
+pedro [states: [:suspect]]
+  4 [09 13 55 67] 
+pedro [states: [:disputed]]
+  0 [] 
+pedro [states: [:expired]]
+  1 [70] 
+pedro [states: [:historical]]
+  3 [02 58 61] 
+pedro [states: [:archived]]
+  6 [04 12 31 50 62 88] 
+pedro [states: [:active, :suspect, :disputed, :expired, :historical, :archived]]
+  25 [02 04 08 09 12 13 20] claim_20
+  25 [23 25 31 33 50 53 55] claim_55
+  25 [56 58 61 62 67 70 78] claim_78
+  25 [79 82 86 88] 
+pedro [claim_type: :fact]
+  4 [08 23 79 86] 
+pedro [claim_type: :rule]
+  3 [20 33 78] 
+pedro [claim_type: :decision]
+  4 [25 53 56 82] 
+pedro [tag: "obra"]
+  4 [08 23 79 82] 
+pedro [tag: "Petición"]
+  2 [25 33] 
+pedro [tag: "peticion"]
+  0 [] 
+pedro [keywords: ["peticion"]]
+  3 [20 25 33] 
+pedro [keywords: ["PRUEBA", "obra"]]
+  1 [79] 
+pedro [keywords: ["ano"]]
+  0 [] 
+pedro [keywords: ["año"]]
+  1 [08] 
+pedro [keywords: ["acustica", " "]]
+  1 [25] 
+pedro [keywords: ["acta-obra"]]
+  0 [] 
+pedro [keywords: ["acta-obra"], search_source: true]
+  2 [53 79] 
+pedro [author: "pedro"]
+  3 [20 23 78] 
+pedro [author: "nobody"]
+  0 [] 
+pedro [expiry: :none]
+  0 [] 
+pedro [expiry: :expired, states: [:active, :expired]]
+  3 [25 53 70] 
+pedro [expiry: :in_30d]
+  5 [23 33 78 79 82] 
+pedro [expiry: :in_90d]
+  7 [23 33 56 78 79 82 86] 
+pedro [from: ~U[2026-10-31 10:00:00.000000Z]]
+  8 [08 20 23 25 33 53 82] claim_82
+  8 [86] 
+pedro [until: ~U[2026-10-31 10:00:00.000000Z]]
+  5 [20 33 56 82 86] 
+pedro [from: ~U[2026-10-31 10:00:00.000000Z], until: ~U[2026-12-09 10:00:00.000000Z]]
+  5 [20 25 33 82 86] 
+pedro [from: ~U[2026-11-01 08:30:00.123456Z], until: ~U[2026-11-01 08:30:00.123456Z]]
+  1 [25] 
+pedro [area: "open"]
+  5 [20 23 33 78 79] 
+pedro [area: "pub"]
+  3 [08 53 86] 
+pedro [area: "restricted"]
+  error not_found
+pedro [area: "tech"]
+  error not_found
+pedro [area: "sub"]
+  3 [25 56 82] 
+pedro [area: "nope"]
+  error not_found
+pedro [area: "open", author: "marta", claim_type: :rule, tag: "obra"]
+  0 [] 
+pedro [area: "pub", expiry: :in_90d, keywords: ["obra"], states: [:active, :suspect]]
+  1 [86] 
+pedro [sort: :recent]
+  11 [08 23 53 25 20 33 82] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzgy
+  11 [86 56 78 79] 
+pedro [sort: :recent, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  16 [08 23 53 55 25 20 33] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzMz used=3,0,0,2,1,4,2
+  16 [70 82 86 13 56 67 09] g2gCdwZyZWNlbnRoAmEAbQAAAAhjbGFpbV8wOQ used=4,1,1,1,4,0,2
+  16 [78 79]  used=4,0
+pedro [area: "open", claim_type: :fact, sort: :recent]
+  2 [23 79] 
+pedro [sort: :recent, tag: "obra"]
+  4 [08 23 82 79] 
+pedro [keywords: ["obra"], search_source: true, sort: :recent]
+  9 [08 23 53 33 82 86 56] g2gCdwZyZWNlbnRoAm4HAQBI8ALWQgZtAAAACGNsYWltXzU2
+  9 [78 79] 
+pedro [author: "pedro", expiry: :in_90d, sort: :recent]
+  2 [23 78] 
+pedro [from: ~U[2025-11-05 10:00:00.000000Z], sort: :recent, until: ~U[2026-12-09 10:00:00.000000Z]]
+  6 [25 20 33 82 86 56] 
+pedro [sort: :expiry]
+  11 [25 53 78 79 23 33 82] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzgy
+  11 [56 86 08 20] 
+pedro [sort: :expiry, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  16 [25 53 13 55 78 79 23] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzIz used=1,0,1,2,4,0,0
+  16 [33 82 56 86 08 20 09] g2gCdwZleHBpcnloAm4HAP__wG_yhiNtAAAACGNsYWltXzA5 used=2,1,4,1,3,4,2
+  16 [67 70]  used=0,4
+pedro [area: "open", claim_type: :fact, sort: :expiry]
+  2 [79 23] 
+pedro [sort: :expiry, tag: "obra"]
+  4 [79 23 82 08] 
+pedro [keywords: ["obra"], search_source: true, sort: :expiry]
+  9 [53 78 79 23 33 82 56] g2gCdwZleHBpcnloAm4HAADI8KH7ZgZtAAAACGNsYWltXzU2
+  9 [86 08] 
+pedro [author: "pedro", expiry: :in_90d, sort: :expiry]
+  2 [78 23] 
+pedro [from: ~U[2025-11-05 10:00:00.000000Z], sort: :expiry, until: ~U[2026-12-09 10:00:00.000000Z]]
+  6 [25 33 82 56 86 20] 
+pedro [sort: :used]
+  11 [20 56 78 08 33 25 82] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fODI
+  11 [86 23 53 79] 
+pedro [sort: :used, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  16 [20 56 70 78 08 09 33] g2gCdwR1c2VkaAJi_____m0AAAAIY2xhaW1fMzM used=4,4,4,4,3,2,2
+  16 [55 13 25 82 86 23 53] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fNTM used=2,1,1,1,1,0,0
+  16 [67 79]  used=0,0
+pedro [area: "open", claim_type: :fact, sort: :used]
+  2 [23 79] 
+pedro [sort: :used, tag: "obra"]
+  4 [08 82 23 79] 
+pedro [keywords: ["obra"], search_source: true, sort: :used]
+  9 [56 78 08 33 82 86 23] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fMjM
+  9 [53 79] 
+pedro [author: "pedro", expiry: :in_90d, sort: :used]
+  2 [78 23] 
+pedro [from: ~U[2025-11-05 10:00:00.000000Z], sort: :used, until: ~U[2026-12-09 10:00:00.000000Z]]
+  6 [20 56 33 25 82 86] 
+pedro [sort: :text]
+  11 [25 08 20 78 79 82 23] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyM20AAAAIY2xhaW1fMjM
+  11 [56 86 33 53] 
+pedro [sort: :text, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  16 [13 25 08 20 09 78 79] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAxOW0AAAAIY2xhaW1fNzk used=1,1,3,4,2,4,0
+  16 [82 23 56 86 33 70 53] g2gCdwR0ZXh0aAJtAAAAFXpvbmUgYiBmYWNhZGUgd29vbCAyM20AAAAIY2xhaW1fNTM used=1,0,4,1,2,4,0
+  16 [55 67]  used=2,0
+pedro [area: "open", claim_type: :fact, sort: :text]
+  2 [79 23] 
+pedro [sort: :text, tag: "obra"]
+  4 [08 79 82 23] 
+pedro [keywords: ["obra"], search_source: true, sort: :text]
+  9 [08 78 79 82 23 56 86] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyNm0AAAAIY2xhaW1fODY
+  9 [33 53] 
+pedro [author: "pedro", expiry: :in_90d, sort: :text]
+  2 [78 23] 
+pedro [from: ~U[2025-11-05 10:00:00.000000Z], sort: :text, until: ~U[2026-12-09 10:00:00.000000Z]]
+  6 [25 20 82 56 86 33] 
+ana []
+  17 [08 20 23 25 33 34 38] claim_38
+  17 [40 53 56 59 60 78 79] claim_79
+  17 [82 86 87] 
+ana [states: [:suspect]]
+  5 [09 13 43 55 67] 
+ana [states: [:disputed]]
+  2 [24 48] 
+ana [states: [:expired]]
+  4 [36 47 70 72] 
+ana [states: [:historical]]
+  3 [02 58 61] 
+ana [states: [:archived]]
+  8 [04 06 12 31 49 50 62] claim_62
+  8 [88] 
+ana [states: [:active, :suspect, :disputed, :expired, :historical, :archived]]
+  39 [02 04 06 08 09 12 13] claim_13
+  39 [20 23 24 25 31 33 34] claim_34
+  39 [36 38 40 43 47 48 49] claim_49
+  39 [50 53 55 56 58 59 60] claim_60
+  39 [61 62 67 70 72 78 79] claim_79
+  39 [82 86 87 88] 
+ana [claim_type: :fact]
+  6 [08 23 59 60 79 86] 
+ana [claim_type: :rule]
+  5 [20 33 38 40 78] 
+ana [claim_type: :decision]
+  6 [25 34 53 56 82 87] 
+ana [tag: "obra"]
+  6 [08 23 40 79 82 87] 
+ana [tag: "Petición"]
+  2 [25 33] 
+ana [tag: "peticion"]
+  0 [] 
+ana [keywords: ["peticion"]]
+  3 [20 25 33] 
+ana [keywords: ["PRUEBA", "obra"]]
+  2 [40 79] 
+ana [keywords: ["ano"]]
+  0 [] 
+ana [keywords: ["año"]]
+  2 [08 59] 
+ana [keywords: ["acustica", " "]]
+  2 [25 34] 
+ana [keywords: ["acta-obra"]]
+  0 [] 
+ana [keywords: ["acta-obra"], search_source: true]
+  5 [38 53 59 79 87] 
+ana [author: "pedro"]
+  5 [20 23 59 78 87] 
+ana [author: "nobody"]
+  0 [] 
+ana [expiry: :none]
+  0 [] 
+ana [expiry: :expired, states: [:active, :expired]]
+  6 [25 36 47 53 70 72] 
+ana [expiry: :in_30d]
+  8 [23 33 34 59 60 78 79] claim_79
+  8 [82] 
+ana [expiry: :in_90d]
+  13 [23 33 34 38 40 56 59] claim_59
+  13 [60 78 79 82 86 87] 
+ana [from: ~U[2026-10-31 10:00:00.000000Z]]
+  13 [08 20 23 25 33 34 38] claim_38
+  13 [40 53 59 82 86 87] 
+ana [until: ~U[2026-10-31 10:00:00.000000Z]]
+  8 [20 33 34 40 56 60 82] claim_82
+  8 [86] 
+ana [from: ~U[2026-10-31 10:00:00.000000Z], until: ~U[2026-12-09 10:00:00.000000Z]]
+  9 [20 25 33 34 40 59 82] claim_82
+  9 [86 87] 
+ana [from: ~U[2026-11-01 08:30:00.123456Z], until: ~U[2026-11-01 08:30:00.123456Z]]
+  3 [25 59 87] 
+ana [area: "open"]
+  8 [20 23 33 34 38 59 78] claim_78
+  8 [79] 
+ana [area: "pub"]
+  6 [08 40 53 60 86 87] 
+ana [area: "restricted"]
+  error not_found
+ana [area: "tech"]
+  error not_found
+ana [area: "sub"]
+  3 [25 56 82] 
+ana [area: "nope"]
+  error not_found
+ana [area: "open", author: "marta", claim_type: :rule, tag: "obra"]
+  0 [] 
+ana [area: "pub", expiry: :in_90d, keywords: ["obra"], states: [:active, :suspect]]
+  4 [40 60 86 87] 
+ana [sort: :recent]
+  17 [08 23 38 53 25 59 87] g2gCdwZyZWNlbnRoAm4HAUAUy9UyXwZtAAAACGNsYWltXzg3
+  17 [20 33 34 40 82 86 56] g2gCdwZyZWNlbnRoAm4HAQBI8ALWQgZtAAAACGNsYWltXzU2
+  17 [60 78 79] 
+ana [sort: :recent, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  28 [08 23 38 53 48 55 24] g2gCdwZyZWNlbnRoAm4HAUAUy9UyXwZtAAAACGNsYWltXzI0 used=3,0,1,0,6,2,6
+  28 [25 59 87 20 33 34 40] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzQw used=1,0,1,4,2,1,5
+  28 [43 47 70 82 86 13 36] g2gCdwZyZWNlbnRoAm4HAQBI8ALWQgZtAAAACGNsYWltXzM2 used=0,0,4,1,1,1,6
+  28 [56 60 67 09 72 78 79]  used=4,7,0,2,7,4,0
+ana [area: "open", claim_type: :fact, sort: :recent]
+  3 [23 59 79] 
+ana [sort: :recent, tag: "obra"]
+  6 [08 23 87 40 82 79] 
+ana [keywords: ["obra"], search_source: true, sort: :recent]
+  14 [08 23 38 53 59 87 33] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzMz
+  14 [40 82 86 56 60 78 79] 
+ana [author: "pedro", expiry: :in_90d, sort: :recent]
+  4 [23 59 87 78] 
+ana [from: ~U[2025-11-05 10:00:00.000000Z], sort: :recent, until: ~U[2026-12-09 10:00:00.000000Z]]
+  11 [25 59 87 20 33 34 40] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzQw
+  11 [82 86 56 60] 
+ana [sort: :expiry]
+  17 [25 53 34 78 79 23 33] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzMz
+  17 [60 82 59 38 40 87 56] g2gCdwZleHBpcnloAm4HAADI8KH7ZgZtAAAACGNsYWltXzU2
+  17 [86 08 20] 
+ana [sort: :expiry, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  28 [47 25 53 24 34 13 55] g2gCdwZleHBpcnloAm4HAAAI4M0NYwZtAAAACGNsYWltXzU1 used=0,1,0,6,1,1,2
+  28 [72 78 79 23 33 60 82] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzgy used=7,4,0,0,2,7,1
+  28 [36 59 38 40 87 56 86] g2gCdwZleHBpcnloAm4HAADI8KH7ZgZtAAAACGNsYWltXzg2 used=6,0,1,5,1,4,1
+  28 [08 20 43 09 48 67 70]  used=3,4,0,2,6,0,4
+ana [area: "open", claim_type: :fact, sort: :expiry]
+  3 [79 23 59] 
+ana [sort: :expiry, tag: "obra"]
+  6 [79 23 82 40 87 08] 
+ana [keywords: ["obra"], search_source: true, sort: :expiry]
+  14 [53 78 79 23 33 60 82] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzgy
+  14 [59 38 40 87 56 86 08] 
+ana [author: "pedro", expiry: :in_90d, sort: :expiry]
+  4 [78 23 59 87] 
+ana [from: ~U[2025-11-05 10:00:00.000000Z], sort: :expiry, until: ~U[2026-12-09 10:00:00.000000Z]]
+  11 [25 34 33 60 82 59 40] g2gCdwZleHBpcnloAm4HAIAM0iKgZAZtAAAACGNsYWltXzQw
+  11 [87 56 86 20] 
+ana [sort: :used]
+  17 [60 40 20 56 78 08 33] g2gCdwR1c2VkaAJi_____m0AAAAIY2xhaW1fMzM
+  17 [25 34 38 82 86 87 23] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fMjM
+  17 [53 59 79] 
+ana [sort: :used, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  28 [60 72 24 36 48 40 20] g2gCdwR1c2VkaAJi_____G0AAAAIY2xhaW1fMjA used=7,7,6,6,6,5,4
+  28 [56 70 78 08 09 33 55] g2gCdwR1c2VkaAJi_____m0AAAAIY2xhaW1fNTU used=4,4,4,3,2,2,2
+  28 [13 25 34 38 82 86 87] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fODc used=1,1,1,1,1,1,1
+  28 [23 43 47 53 59 67 79]  used=0,0,0,0,0,0,0
+ana [area: "open", claim_type: :fact, sort: :used]
+  3 [23 59 79] 
+ana [sort: :used, tag: "obra"]
+  6 [40 08 82 87 23 79] 
+ana [keywords: ["obra"], search_source: true, sort: :used]
+  14 [60 40 56 78 08 33 38] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fMzg
+  14 [82 86 87 23 53 59 79] 
+ana [author: "pedro", expiry: :in_90d, sort: :used]
+  4 [78 87 23 59] 
+ana [from: ~U[2025-11-05 10:00:00.000000Z], sort: :used, until: ~U[2026-12-09 10:00:00.000000Z]]
+  11 [60 40 20 56 33 25 34] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fMzQ
+  11 [82 86 87 59] 
+ana [sort: :text]
+  17 [25 34 59 08 20 60 78] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAxOG0AAAAIY2xhaW1fNzg
+  17 [79 82 23 56 86 33 40] g2gCdwR0ZXh0aAJtAAAAFXpvbmUgYiBmYWNhZGUgd29vbCAxMG0AAAAIY2xhaW1fNDA
+  17 [53 87 38] 
+ana [sort: :text, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  28 [13 25 34 36 47 24 59] g2gCdwR0ZXh0aAJtAAAAEmVsIGFuzINvIGZpc2NhbCAyOW0AAAAIY2xhaW1fNTk used=1,1,1,6,0,6,0
+  28 [08 72 20 09 60 78 79] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAxOW0AAAAIY2xhaW1fNzk used=3,7,4,2,7,4,0
+  28 [82 23 56 86 33 40 70] g2gCdwR0ZXh0aAJtAAAAFXpvbmUgYiBmYWNhZGUgd29vbCAxMG0AAAAIY2xhaW1fNzA used=1,0,4,1,2,5,4
+  28 [43 48 53 55 87 67 38]  used=0,6,0,2,1,0,1
+ana [area: "open", claim_type: :fact, sort: :text]
+  3 [59 79 23] 
+ana [sort: :text, tag: "obra"]
+  6 [08 79 82 23 40 87] 
+ana [keywords: ["obra"], search_source: true, sort: :text]
+  14 [59 08 60 78 79 82 23] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyM20AAAAIY2xhaW1fMjM
+  14 [56 86 33 40 53 87 38] 
+ana [author: "pedro", expiry: :in_90d, sort: :text]
+  4 [59 78 23 87] 
+ana [from: ~U[2025-11-05 10:00:00.000000Z], sort: :text, until: ~U[2026-12-09 10:00:00.000000Z]]
+  11 [25 34 59 20 60 82 56] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyNm0AAAAIY2xhaW1fNTY
+  11 [86 33 40 87] 
+luis []
+  17 [05 08 20 23 25 33 53] claim_53
+  17 [56 63 69 71 73 78 79] claim_79
+  17 [82 84 86] 
+luis [states: [:suspect]]
+  4 [09 13 55 67] 
+luis [states: [:disputed]]
+  0 [] 
+luis [states: [:expired]]
+  1 [70] 
+luis [states: [:historical]]
+  4 [02 07 58 61] 
+luis [states: [:archived]]
+  9 [04 12 31 39 50 62 80] claim_80
+  9 [81 88] 
+luis [states: [:active, :suspect, :disputed, :expired, :historical, :archived]]
+  35 [02 04 05 07 08 09 12] claim_12
+  35 [13 20 23 25 31 33 39] claim_39
+  35 [50 53 55 56 58 61 62] claim_62
+  35 [63 67 69 70 71 73 78] claim_78
+  35 [79 80 81 82 84 86 88] 
+luis [claim_type: :fact]
+  7 [05 08 23 63 73 79 86] 
+luis [claim_type: :rule]
+  5 [20 33 71 78 84] 
+luis [claim_type: :decision]
+  5 [25 53 56 69 82] 
+luis [tag: "obra"]
+  7 [08 23 71 73 79 82 84] 
+luis [tag: "Petición"]
+  2 [25 33] 
+luis [tag: "peticion"]
+  0 [] 
+luis [keywords: ["peticion"]]
+  3 [20 25 33] 
+luis [keywords: ["PRUEBA", "obra"]]
+  3 [71 73 79] 
+luis [keywords: ["ano"]]
+  1 [05] 
+luis [keywords: ["año"]]
+  1 [08] 
+luis [keywords: ["acustica", " "]]
+  4 [25 69 73 84] 
+luis [keywords: ["acta-obra"]]
+  0 [] 
+luis [keywords: ["acta-obra"], search_source: true]
+  4 [53 69 71 79] 
+luis [author: "pedro"]
+  6 [20 23 63 71 78 84] 
+luis [author: "nobody"]
+  0 [] 
+luis [expiry: :none]
+  1 [69] 
+luis [expiry: :expired, states: [:active, :expired]]
+  4 [25 53 63 70] 
+luis [expiry: :in_30d]
+  6 [23 33 73 78 79 82] 
+luis [expiry: :in_90d]
+  10 [05 23 33 56 71 73 78] claim_78
+  10 [79 82 86] 
+luis [from: ~U[2026-10-31 10:00:00.000000Z]]
+  12 [05 08 20 23 25 33 53] claim_53
+  12 [71 73 82 84 86] 
+luis [until: ~U[2026-10-31 10:00:00.000000Z]]
+  9 [20 33 56 63 69 71 73] claim_73
+  9 [82 86] 
+luis [from: ~U[2026-10-31 10:00:00.000000Z], until: ~U[2026-12-09 10:00:00.000000Z]]
+  9 [05 20 25 33 71 73 82] claim_82
+  9 [84 86] 
+luis [from: ~U[2026-11-01 08:30:00.123456Z], until: ~U[2026-11-01 08:30:00.123456Z]]
+  3 [05 25 84] 
+luis [area: "open"]
+  5 [20 23 33 78 79] 
+luis [area: "pub"]
+  3 [08 53 86] 
+luis [area: "restricted"]
+  error not_found
+luis [area: "tech"]
+  6 [05 63 69 71 73 84] 
+luis [area: "sub"]
+  3 [25 56 82] 
+luis [area: "nope"]
+  error not_found
+luis [area: "open", author: "marta", claim_type: :rule, tag: "obra"]
+  0 [] 
+luis [area: "pub", expiry: :in_90d, keywords: ["obra"], states: [:active, :suspect]]
+  1 [86] 
+luis [sort: :recent]
+  17 [08 23 53 05 25 84 20] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzIw
+  17 [33 71 73 82 86 56 63] g2gCdwZyZWNlbnRoAm4HAQBI8ALWQgZtAAAACGNsYWltXzYz
+  17 [69 78 79] 
+luis [sort: :recent, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  22 [08 23 53 55 05 25 84] g2gCdwZyZWNlbnRoAm4HAUAUy9UyXwZtAAAACGNsYWltXzg0 used=3,0,0,2,1,1,6
+  22 [20 33 70 71 73 82 86] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzg2 used=4,2,4,0,0,1,1
+  22 [13 56 63 67 69 09 78] g2gCdwZyZWNlbnRoAmEAbQAAAAhjbGFpbV83OA used=1,4,3,0,1,2,4
+  22 [79]  used=0
+luis [area: "open", claim_type: :fact, sort: :recent]
+  2 [23 79] 
+luis [sort: :recent, tag: "obra"]
+  7 [08 23 84 71 73 82 79] 
+luis [keywords: ["obra"], search_source: true, sort: :recent]
+  14 [08 23 53 84 33 71 73] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzcz
+  14 [82 86 56 63 69 78 79] 
+luis [author: "pedro", expiry: :in_90d, sort: :recent]
+  3 [23 71 78] 
+luis [from: ~U[2025-11-05 10:00:00.000000Z], sort: :recent, until: ~U[2026-12-09 10:00:00.000000Z]]
+  12 [05 25 84 20 33 71 73] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzcz
+  12 [82 86 56 63 69] 
+luis [sort: :expiry]
+  17 [63 25 53 78 79 23 33] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzMz
+  17 [73 82 05 56 86 71 08] g2gCdwZleHBpcnloAm4HAABIufP7cQZtAAAACGNsYWltXzA4
+  17 [20 84 69] 
+luis [sort: :expiry, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  22 [63 25 53 13 55 78 79] g2gCdwZleHBpcnloAm4HAAAI4M0NYwZtAAAACGNsYWltXzc5 used=3,1,0,1,2,4,0
+  22 [23 33 73 82 05 56 86] g2gCdwZleHBpcnloAm4HAADI8KH7ZgZtAAAACGNsYWltXzg2 used=0,2,0,1,1,4,1
+  22 [71 08 20 84 09 67 69] g2gCdwZleHBpcnloAm4HAP__wG_yhiNtAAAACGNsYWltXzY5 used=0,3,4,6,2,0,1
+  22 [70]  used=4
+luis [area: "open", claim_type: :fact, sort: :expiry]
+  2 [79 23] 
+luis [sort: :expiry, tag: "obra"]
+  7 [79 23 73 82 71 08 84] 
+luis [keywords: ["obra"], search_source: true, sort: :expiry]
+  14 [63 53 78 79 23 33 73] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzcz
+  14 [82 56 86 71 08 84 69] 
+luis [author: "pedro", expiry: :in_90d, sort: :expiry]
+  3 [78 23 71] 
+luis [from: ~U[2025-11-05 10:00:00.000000Z], sort: :expiry, until: ~U[2026-12-09 10:00:00.000000Z]]
+  12 [63 25 33 73 82 05 56] g2gCdwZleHBpcnloAm4HAADI8KH7ZgZtAAAACGNsYWltXzU2
+  12 [86 71 20 84 69] 
+luis [sort: :used]
+  17 [84 20 56 78 08 63 33] g2gCdwR1c2VkaAJi_____m0AAAAIY2xhaW1fMzM
+  17 [05 25 69 82 86 23 53] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fNTM
+  17 [71 73 79] 
+luis [sort: :used, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  22 [84 20 56 70 78 08 63] g2gCdwR1c2VkaAJi_____W0AAAAIY2xhaW1fNjM used=6,4,4,4,4,3,3
+  22 [09 33 55 05 13 25 69] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fNjk used=2,2,2,1,1,1,1
+  22 [82 86 23 53 67 71 73] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fNzM used=1,1,0,0,0,0,0
+  22 [79]  used=0
+luis [area: "open", claim_type: :fact, sort: :used]
+  2 [23 79] 
+luis [sort: :used, tag: "obra"]
+  7 [84 08 82 23 71 73 79] 
+luis [keywords: ["obra"], search_source: true, sort: :used]
+  14 [84 56 78 08 63 33 69] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fNjk
+  14 [82 86 23 53 71 73 79] 
+luis [author: "pedro", expiry: :in_90d, sort: :used]
+  3 [78 23 71] 
+luis [from: ~U[2025-11-05 10:00:00.000000Z], sort: :used, until: ~U[2026-12-09 10:00:00.000000Z]]
+  12 [84 20 56 63 33 05 25] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fMjU
+  12 [69 82 86 71 73] 
+luis [sort: :text]
+  17 [73 84 25 69 05 08 20] g2gCdwR0ZXh0aAJtAAAAGGxhIHBldGljaW9uIGRlIHBydWViYSAyMG0AAAAIY2xhaW1fMjA
+  17 [71 78 79 82 23 56 86] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyNm0AAAAIY2xhaW1fODY
+  17 [33 63 53] 
+luis [sort: :text, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  22 [13 73 84 25 69 05 08] g2gCdwR0ZXh0aAJtAAAAEWVsIGFuzINvIGZpc2NhbCA4bQAAAAhjbGFpbV8wOA used=1,0,6,1,1,1,3
+  22 [20 09 71 78 79 82 23] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyM20AAAAIY2xhaW1fMjM used=4,2,0,4,0,1,0
+  22 [56 86 33 63 70 53 55] g2gCdwR0ZXh0aAJtAAAAFXpvbmUgYiBmYWNhZGUgd29vbCAyNW0AAAAIY2xhaW1fNTU used=4,1,2,3,4,0,2
+  22 [67]  used=0
+luis [area: "open", claim_type: :fact, sort: :text]
+  2 [79 23] 
+luis [sort: :text, tag: "obra"]
+  7 [73 84 08 71 79 82 23] 
+luis [keywords: ["obra"], search_source: true, sort: :text]
+  14 [73 84 69 08 71 78 79] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAxOW0AAAAIY2xhaW1fNzk
+  14 [82 23 56 86 33 63 53] 
+luis [author: "pedro", expiry: :in_90d, sort: :text]
+  3 [71 78 23] 
+luis [from: ~U[2025-11-05 10:00:00.000000Z], sort: :text, until: ~U[2026-12-09 10:00:00.000000Z]]
+  12 [73 84 25 69 05 20 71] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAxMW0AAAAIY2xhaW1fNzE
+  12 [82 56 86 33 63] 
+agent:prices []
+  2 [08 53] 
+agent:prices [states: [:suspect]]
+  1 [09] 
+agent:prices [states: [:disputed]]
+  0 [] 
+agent:prices [states: [:expired]]
+  0 [] 
+agent:prices [states: [:historical]]
+  1 [61] 
+agent:prices [states: [:archived]]
+  2 [04 31] 
+agent:prices [states: [:active, :suspect, :disputed, :expired, :historical, :archived]]
+  6 [04 08 09 31 53 61] 
+agent:prices [claim_type: :fact]
+  1 [08] 
+agent:prices [claim_type: :rule]
+  0 [] 
+agent:prices [claim_type: :decision]
+  1 [53] 
+agent:prices [tag: "obra"]
+  1 [08] 
+agent:prices [tag: "Petición"]
+  0 [] 
+agent:prices [tag: "peticion"]
+  0 [] 
+agent:prices [keywords: ["peticion"]]
+  0 [] 
+agent:prices [keywords: ["PRUEBA", "obra"]]
+  0 [] 
+agent:prices [keywords: ["ano"]]
+  0 [] 
+agent:prices [keywords: ["año"]]
+  1 [08] 
+agent:prices [keywords: ["acustica", " "]]
+  0 [] 
+agent:prices [keywords: ["acta-obra"]]
+  0 [] 
+agent:prices [keywords: ["acta-obra"], search_source: true]
+  1 [53] 
+agent:prices [author: "pedro"]
+  0 [] 
+agent:prices [author: "nobody"]
+  0 [] 
+agent:prices [expiry: :none]
+  0 [] 
+agent:prices [expiry: :expired, states: [:active, :expired]]
+  1 [53] 
+agent:prices [expiry: :in_30d]
+  0 [] 
+agent:prices [expiry: :in_90d]
+  0 [] 
+agent:prices [from: ~U[2026-10-31 10:00:00.000000Z]]
+  2 [08 53] 
+agent:prices [until: ~U[2026-10-31 10:00:00.000000Z]]
+  0 [] 
+agent:prices [from: ~U[2026-10-31 10:00:00.000000Z], until: ~U[2026-12-09 10:00:00.000000Z]]
+  0 [] 
+agent:prices [from: ~U[2026-11-01 08:30:00.123456Z], until: ~U[2026-11-01 08:30:00.123456Z]]
+  0 [] 
+agent:prices [area: "open"]
+  error not_found
+agent:prices [area: "pub"]
+  2 [08 53] 
+agent:prices [area: "restricted"]
+  error not_found
+agent:prices [area: "tech"]
+  error not_found
+agent:prices [area: "sub"]
+  error not_found
+agent:prices [area: "nope"]
+  error not_found
+agent:prices [area: "open", author: "marta", claim_type: :rule, tag: "obra"]
+  error not_found
+agent:prices [area: "pub", expiry: :in_90d, keywords: ["obra"], states: [:active, :suspect]]
+  0 [] 
+agent:prices [sort: :recent]
+  2 [08 53] 
+agent:prices [sort: :recent, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  3 [08 53 09]  used=3,0,2
+agent:prices [area: "open", claim_type: :fact, sort: :recent]
+  error not_found
+agent:prices [sort: :recent, tag: "obra"]
+  1 [08] 
+agent:prices [keywords: ["obra"], search_source: true, sort: :recent]
+  2 [08 53] 
+agent:prices [author: "pedro", expiry: :in_90d, sort: :recent]
+  0 [] 
+agent:prices [from: ~U[2025-11-05 10:00:00.000000Z], sort: :recent, until: ~U[2026-12-09 10:00:00.000000Z]]
+  0 [] 
+agent:prices [sort: :expiry]
+  2 [53 08] 
+agent:prices [sort: :expiry, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  3 [53 08 09]  used=0,3,2
+agent:prices [area: "open", claim_type: :fact, sort: :expiry]
+  error not_found
+agent:prices [sort: :expiry, tag: "obra"]
+  1 [08] 
+agent:prices [keywords: ["obra"], search_source: true, sort: :expiry]
+  2 [53 08] 
+agent:prices [author: "pedro", expiry: :in_90d, sort: :expiry]
+  0 [] 
+agent:prices [from: ~U[2025-11-05 10:00:00.000000Z], sort: :expiry, until: ~U[2026-12-09 10:00:00.000000Z]]
+  0 [] 
+agent:prices [sort: :used]
+  2 [08 53] 
+agent:prices [sort: :used, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  3 [08 09 53]  used=3,2,0
+agent:prices [area: "open", claim_type: :fact, sort: :used]
+  error not_found
+agent:prices [sort: :used, tag: "obra"]
+  1 [08] 
+agent:prices [keywords: ["obra"], search_source: true, sort: :used]
+  2 [08 53] 
+agent:prices [author: "pedro", expiry: :in_90d, sort: :used]
+  0 [] 
+agent:prices [from: ~U[2025-11-05 10:00:00.000000Z], sort: :used, until: ~U[2026-12-09 10:00:00.000000Z]]
+  0 [] 
+agent:prices [sort: :text]
+  2 [08 53] 
+agent:prices [sort: :text, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  3 [08 09 53]  used=3,2,0
+agent:prices [area: "open", claim_type: :fact, sort: :text]
+  error not_found
+agent:prices [sort: :text, tag: "obra"]
+  1 [08] 
+agent:prices [keywords: ["obra"], search_source: true, sort: :text]
+  2 [08 53] 
+agent:prices [author: "pedro", expiry: :in_90d, sort: :text]
+  0 [] 
+agent:prices [from: ~U[2025-11-05 10:00:00.000000Z], sort: :text, until: ~U[2026-12-09 10:00:00.000000Z]]
+  0 [] 
+eva []
+  11 [08 20 23 25 33 53 56] claim_56
+  11 [78 79 82 86] 
+eva [states: [:suspect]]
+  4 [09 13 55 67] 
+eva [states: [:disputed]]
+  0 [] 
+eva [states: [:expired]]
+  1 [70] 
+eva [states: [:historical]]
+  3 [02 58 61] 
+eva [states: [:archived]]
+  6 [04 12 31 50 62 88] 
+eva [states: [:active, :suspect, :disputed, :expired, :historical, :archived]]
+  25 [02 04 08 09 12 13 20] claim_20
+  25 [23 25 31 33 50 53 55] claim_55
+  25 [56 58 61 62 67 70 78] claim_78
+  25 [79 82 86 88] 
+eva [claim_type: :fact]
+  4 [08 23 79 86] 
+eva [claim_type: :rule]
+  3 [20 33 78] 
+eva [claim_type: :decision]
+  4 [25 53 56 82] 
+eva [tag: "obra"]
+  4 [08 23 79 82] 
+eva [tag: "Petición"]
+  2 [25 33] 
+eva [tag: "peticion"]
+  0 [] 
+eva [keywords: ["peticion"]]
+  3 [20 25 33] 
+eva [keywords: ["PRUEBA", "obra"]]
+  1 [79] 
+eva [keywords: ["ano"]]
+  0 [] 
+eva [keywords: ["año"]]
+  1 [08] 
+eva [keywords: ["acustica", " "]]
+  1 [25] 
+eva [keywords: ["acta-obra"]]
+  0 [] 
+eva [keywords: ["acta-obra"], search_source: true]
+  2 [53 79] 
+eva [author: "pedro"]
+  3 [20 23 78] 
+eva [author: "nobody"]
+  0 [] 
+eva [expiry: :none]
+  0 [] 
+eva [expiry: :expired, states: [:active, :expired]]
+  3 [25 53 70] 
+eva [expiry: :in_30d]
+  5 [23 33 78 79 82] 
+eva [expiry: :in_90d]
+  7 [23 33 56 78 79 82 86] 
+eva [from: ~U[2026-10-31 10:00:00.000000Z]]
+  8 [08 20 23 25 33 53 82] claim_82
+  8 [86] 
+eva [until: ~U[2026-10-31 10:00:00.000000Z]]
+  5 [20 33 56 82 86] 
+eva [from: ~U[2026-10-31 10:00:00.000000Z], until: ~U[2026-12-09 10:00:00.000000Z]]
+  5 [20 25 33 82 86] 
+eva [from: ~U[2026-11-01 08:30:00.123456Z], until: ~U[2026-11-01 08:30:00.123456Z]]
+  1 [25] 
+eva [area: "open"]
+  5 [20 23 33 78 79] 
+eva [area: "pub"]
+  3 [08 53 86] 
+eva [area: "restricted"]
+  error not_found
+eva [area: "tech"]
+  error not_found
+eva [area: "sub"]
+  3 [25 56 82] 
+eva [area: "nope"]
+  error not_found
+eva [area: "open", author: "marta", claim_type: :rule, tag: "obra"]
+  0 [] 
+eva [area: "pub", expiry: :in_90d, keywords: ["obra"], states: [:active, :suspect]]
+  1 [86] 
+eva [sort: :recent]
+  11 [08 23 53 25 20 33 82] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzgy
+  11 [86 56 78 79] 
+eva [sort: :recent, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  16 [08 23 53 55 25 20 33] g2gCdwZyZWNlbnRoAm4HAQBIz_kfXwZtAAAACGNsYWltXzMz used=3,0,0,2,1,4,2
+  16 [70 82 86 13 56 67 09] g2gCdwZyZWNlbnRoAmEAbQAAAAhjbGFpbV8wOQ used=4,1,1,1,4,0,2
+  16 [78 79]  used=4,0
+eva [area: "open", claim_type: :fact, sort: :recent]
+  2 [23 79] 
+eva [sort: :recent, tag: "obra"]
+  4 [08 23 82 79] 
+eva [keywords: ["obra"], search_source: true, sort: :recent]
+  9 [08 23 53 33 82 86 56] g2gCdwZyZWNlbnRoAm4HAQBI8ALWQgZtAAAACGNsYWltXzU2
+  9 [78 79] 
+eva [author: "pedro", expiry: :in_90d, sort: :recent]
+  2 [23 78] 
+eva [from: ~U[2025-11-05 10:00:00.000000Z], sort: :recent, until: ~U[2026-12-09 10:00:00.000000Z]]
+  6 [25 20 33 82 86 56] 
+eva [sort: :expiry]
+  11 [25 53 78 79 23 33 82] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzgy
+  11 [56 86 08 20] 
+eva [sort: :expiry, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  16 [25 53 13 55 78 79 23] g2gCdwZleHBpcnloAm4HAACIsyKgZAZtAAAACGNsYWltXzIz used=1,0,1,2,4,0,0
+  16 [33 82 56 86 08 20 09] g2gCdwZleHBpcnloAm4HAP__wG_yhiNtAAAACGNsYWltXzA5 used=2,1,4,1,3,4,2
+  16 [67 70]  used=0,4
+eva [area: "open", claim_type: :fact, sort: :expiry]
+  2 [79 23] 
+eva [sort: :expiry, tag: "obra"]
+  4 [79 23 82 08] 
+eva [keywords: ["obra"], search_source: true, sort: :expiry]
+  9 [53 78 79 23 33 82 56] g2gCdwZleHBpcnloAm4HAADI8KH7ZgZtAAAACGNsYWltXzU2
+  9 [86 08] 
+eva [author: "pedro", expiry: :in_90d, sort: :expiry]
+  2 [78 23] 
+eva [from: ~U[2025-11-05 10:00:00.000000Z], sort: :expiry, until: ~U[2026-12-09 10:00:00.000000Z]]
+  6 [25 33 82 56 86 20] 
+eva [sort: :used]
+  11 [20 56 78 08 33 25 82] g2gCdwR1c2VkaAJi_____20AAAAIY2xhaW1fODI
+  11 [86 23 53 79] 
+eva [sort: :used, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  16 [20 56 70 78 08 09 33] g2gCdwR1c2VkaAJi_____m0AAAAIY2xhaW1fMzM used=4,4,4,4,3,2,2
+  16 [55 13 25 82 86 23 53] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fNTM used=2,1,1,1,1,0,0
+  16 [67 79]  used=0,0
+eva [area: "open", claim_type: :fact, sort: :used]
+  2 [23 79] 
+eva [sort: :used, tag: "obra"]
+  4 [08 82 23 79] 
+eva [keywords: ["obra"], search_source: true, sort: :used]
+  9 [56 78 08 33 82 86 23] g2gCdwR1c2VkaAJhAG0AAAAIY2xhaW1fMjM
+  9 [53 79] 
+eva [author: "pedro", expiry: :in_90d, sort: :used]
+  2 [78 23] 
+eva [from: ~U[2025-11-05 10:00:00.000000Z], sort: :used, until: ~U[2026-12-09 10:00:00.000000Z]]
+  6 [20 56 33 25 82 86] 
+eva [sort: :text]
+  11 [25 08 20 78 79 82 23] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyM20AAAAIY2xhaW1fMjM
+  11 [56 86 33 53] 
+eva [sort: :text, states: [:active, :suspect, :disputed, :expired], with_usage: true]
+  16 [13 25 08 20 09 78 79] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAxOW0AAAAIY2xhaW1fNzk used=1,1,3,4,2,4,0
+  16 [82 23 56 86 33 70 53] g2gCdwR0ZXh0aAJtAAAAFXpvbmUgYiBmYWNhZGUgd29vbCAyM20AAAAIY2xhaW1fNTM used=1,0,4,1,2,4,0
+  16 [55 67]  used=2,0
+eva [area: "open", claim_type: :fact, sort: :text]
+  2 [79 23] 
+eva [sort: :text, tag: "obra"]
+  4 [08 79 82 23] 
+eva [keywords: ["obra"], search_source: true, sort: :text]
+  9 [08 78 79 82 23 56 86] g2gCdwR0ZXh0aAJtAAAAFW5vdGEgc29icmUgbGEgb2JyYSAyNm0AAAAIY2xhaW1fODY
+  9 [33 53] 
+eva [author: "pedro", expiry: :in_90d, sort: :text]
+  2 [78 23] 
+eva [from: ~U[2025-11-05 10:00:00.000000Z], sort: :text, until: ~U[2026-12-09 10:00:00.000000Z]]
+  6 [25 20 82 56 86 33] 
+
+items
+[area: "restricted", author: nil, id: "claim_01", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :historical, tags: ["prueba", "obra"], text: "ACÚSTICA de la zona B 1", type: :decision, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2027-02-08 10:00:00.000000Z], version: 1]
+[area: "open", author: "pedro", id: "claim_02", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :historical, tags: ["zona b"], text: "La petición de prueba 2", type: :decision, valid_from: nil, valid_until: ~U[2027-01-09 10:00:02.000000Z], version: 1]
+[area: "pub", author: "ana", id: "claim_04", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :archived, tags: ["Petición"], text: "La petición de prueba 4", type: :rule, valid_from: ~U[2026-12-09 10:00:00.000000Z], valid_until: ~U[2026-11-30 10:00:00.000000Z], version: 1]
+[area: "pub", author: "marta", id: "claim_08", owner: "role:technical-architect", source: "erp://clientes", state: :active, tags: ["obra"], text: "El año fiscal 8", type: :fact, valid_from: ~U[2026-12-10 10:00:00.000000Z], valid_until: ~U[2027-06-28 10:00:00.000000Z], version: 1]
+[area: "pub", author: "pedro", id: "claim_09", owner: "role:technical-architect", source: "erp://clientes", state: :suspect, tags: ["obra"], text: "La petición de prueba 9", type: :decision, valid_from: nil, valid_until: nil, version: 1]
+[area: "open", author: nil, id: "claim_11", owner: "role:technical-architect", source: "erp://clientes", state: :historical, tags: ["prueba", "obra"], text: "ACÚSTICA de la zona B 11", type: :fact, valid_from: ~U[2026-11-01 08:30:00.123456Z], valid_until: nil, version: 1]
+[area: "sub", author: nil, id: "claim_12", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :archived, tags: [], text: "ACÚSTICA de la zona B 12", type: :fact, valid_from: ~U[2026-12-10 10:00:00.000000Z], valid_until: ~U[2026-11-30 10:00:00.000000Z], version: 1]
+[area: "open", author: "marta", id: "claim_13", owner: "role:technical-architect", source: "erp://clientes", state: :suspect, tags: [], text: "ACÚSTICA de la zona B 13", type: :rule, valid_from: ~U[2025-11-05 10:00:00.000000Z], valid_until: ~U[2026-12-20 10:00:00.000000Z], version: 1]
+[area: "restricted", author: "ana", id: "claim_16", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :disputed, tags: [], text: "El ano 16", type: :rule, valid_from: ~U[2026-11-01 08:30:00.123456Z], valid_until: ~U[2026-12-10 09:59:59.500000Z], version: 1]
+[area: "open", author: "pedro", id: "claim_20", owner: "role:technical-architect", source: "erp://clientes", state: :active, tags: [], text: "La petición de prueba 20", type: :rule, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2027-06-28 10:00:00.000000Z], version: 1]
+[area: "open", author: "pedro", id: "claim_23", owner: "role:technical-architect", source: "erp://clientes", state: :active, tags: ["obra"], text: "Nota sobre la obra 23", type: :fact, valid_from: ~U[2026-12-10 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:00.000000Z], version: 1]
+[area: "open", author: "marta", id: "claim_24", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :disputed, tags: [], text: "El ano 24", type: :decision, valid_from: ~U[2026-11-01 08:30:00.123456Z], valid_until: ~U[2026-12-10 10:00:00.000000Z], version: 1]
+[area: "sub", author: "ana", id: "claim_25", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :active, tags: ["Petición"], text: "ACÚSTICA de la zona B 25", type: :decision, valid_from: ~U[2026-11-01 08:30:00.123456Z], valid_until: ~U[2026-12-10 09:59:59.500000Z], version: 1]
+[area: "restricted", author: nil, id: "claim_29", owner: "role:technical-architect", source: "erp://clientes", state: :suspect, tags: [], text: "zone B facade wool 29", type: :fact, valid_from: ~U[2026-11-01 08:30:00.123456Z], valid_until: ~U[2027-06-28 10:00:00.000000Z], version: 1]
+[area: "pub", author: "ana", id: "claim_31", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :archived, tags: ["zona b"], text: "Nota sobre la obra 1", type: :fact, valid_from: ~U[2026-12-10 10:00:00.000000Z], valid_until: ~U[2026-12-10 10:00:00.000000Z], version: 1]
+[area: "restricted", author: "ana", id: "claim_32", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :suspect, tags: ["zona b"], text: "zone B facade wool 2", type: :fact, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2026-12-10 09:59:59.500000Z], version: 1]
+[area: "open", author: "ana", id: "claim_33", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :active, tags: ["Petición"], text: "Nota sobre la obra 3", type: :rule, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:00.000000Z], version: 1]
+[area: "open", author: "ana", id: "claim_34", owner: "role:technical-architect", source: "erp://clientes", state: :active, tags: [], text: "ACÚSTICA de la zona B 4", type: :decision, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2026-12-10 10:00:00.000000Z], version: 2]
+[area: "open", author: "pedro", id: "claim_36", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :expired, tags: [], text: "ACÚSTICA de la zona B 6", type: :fact, valid_from: ~U[2025-11-05 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:00.500000Z], version: 1]
+[area: "restricted", author: "pedro", id: "claim_37", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :active, tags: ["prueba", "obra"], text: "zone B facade wool 7", type: :fact, valid_from: ~U[2025-11-05 10:00:00.000000Z], valid_until: ~U[2027-03-10 10:00:00.000000Z], version: 1]
+[area: "open", author: "marta", id: "claim_38", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :active, tags: [], text: "zone B facade wool 8", type: :rule, valid_from: ~U[2026-12-10 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:02.000000Z], version: 1]
+[area: "pub", author: nil, id: "claim_40", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :active, tags: ["prueba", "obra"], text: "zone B facade wool 10", type: :rule, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:02.000000Z], version: 1]
+[area: "sub", author: "ana", id: "claim_43", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :suspect, tags: ["prueba", "obra"], text: "zone B facade wool 13", type: :fact, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2027-06-28 10:00:00.000000Z], version: 1]
+[area: "open", author: nil, id: "claim_48", owner: "role:technical-architect", source: "erp://clientes", state: :disputed, tags: ["prueba", "obra"], text: "zone B facade wool 18", type: :rule, valid_from: ~U[2026-12-09 10:00:00.000000Z], valid_until: nil, version: 1]
+[area: "open", author: "pedro", id: "claim_49", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :archived, tags: ["Petición"], text: "ACÚSTICA de la zona B 19", type: :rule, valid_from: nil, valid_until: nil, version: 1]
+[area: "sub", author: "marta", id: "claim_50", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :archived, tags: ["Petición"], text: "Nota sobre la obra 20", type: :fact, valid_from: ~U[2025-11-05 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:00.000000Z], version: 1]
+[area: "restricted", author: "ana", id: "claim_51", owner: "role:technical-architect", source: "erp://clientes", state: :expired, tags: ["prueba", "obra"], text: "Nota sobre la obra 21", type: :rule, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2026-11-30 10:00:00.000000Z], version: 2]
+[area: "pub", author: "ana", id: "claim_53", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :active, tags: [], text: "zone B facade wool 23", type: :decision, valid_from: ~U[2026-12-10 10:00:00.000000Z], valid_until: ~U[2026-12-10 09:59:59.500000Z], version: 1]
+[area: "open", author: nil, id: "claim_55", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :suspect, tags: ["prueba", "obra"], text: "zone B facade wool 25", type: :rule, valid_from: ~U[2026-12-09 10:00:00.000000Z], valid_until: ~U[2026-12-20 10:00:00.000000Z], version: 1]
+[area: "sub", author: "ana", id: "claim_56", owner: "role:technical-architect", source: "erp://clientes", state: :active, tags: ["zona b"], text: "Nota sobre la obra 26", type: :decision, valid_from: ~U[2025-11-05 10:00:00.000000Z], valid_until: ~U[2027-02-08 10:00:00.000000Z], version: 1]
+[area: "open", author: "ana", id: "claim_58", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :historical, tags: ["obra"], text: "zone B facade wool 28", type: :decision, valid_from: ~U[2026-12-10 10:00:00.000000Z], valid_until: ~U[2026-12-20 10:00:00.000000Z], version: 1]
+[area: "open", author: "pedro", id: "claim_59", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :active, tags: ["zona b"], text: "El año fiscal 29", type: :fact, valid_from: ~U[2026-11-01 08:30:00.123456Z], valid_until: ~U[2027-01-09 10:00:00.500000Z], version: 1]
+[area: "pub", author: "marta", id: "claim_60", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :active, tags: ["zona b"], text: "Nota sobre la obra 0", type: :fact, valid_from: ~U[2025-11-05 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:00.000000Z], version: 1]
+[area: "pub", author: "ana", id: "claim_61", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :historical, tags: [], text: "ACÚSTICA de la zona B 1", type: :rule, valid_from: ~U[2025-11-05 10:00:00.000000Z], valid_until: nil, version: 1]
+[area: "open", author: "ana", id: "claim_62", owner: "role:technical-architect", source: "erp://clientes", state: :archived, tags: ["prueba", "obra"], text: "Nota sobre la obra 2", type: :decision, valid_from: nil, valid_until: ~U[2027-06-28 10:00:00.000000Z], version: 1]
+[area: "open", author: nil, id: "claim_66", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :active, tags: ["Petición"], text: "El ano 6", type: :fact, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2026-12-10 10:00:00.000000Z], version: 1]
+[area: "open", author: "ana", id: "claim_67", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :suspect, tags: ["obra"], text: "zone B facade wool 7", type: :fact, valid_from: ~U[2025-11-05 10:00:00.000000Z], valid_until: nil, version: 1]
+[area: "open", author: "pedro", id: "claim_70", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :expired, tags: ["zona b"], text: "zone B facade wool 10", type: :fact, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: nil, version: 1]
+[area: "sub", author: "marta", id: "claim_72", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :expired, tags: [], text: "La petición de prueba 12", type: :decision, valid_from: nil, valid_until: ~U[2026-12-20 10:00:00.000000Z], version: 1]
+[area: "restricted", author: "marta", id: "claim_77", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :active, tags: [], text: "El ano 17", type: :decision, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:00.000000Z], version: 1]
+[area: "open", author: "pedro", id: "claim_78", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :active, tags: [], text: "Nota sobre la obra 18", type: :rule, valid_from: nil, valid_until: ~U[2026-12-20 10:00:00.000000Z], version: 1]
+[area: "open", author: "ana", id: "claim_79", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :active, tags: ["prueba", "obra"], text: "Nota sobre la obra 19", type: :fact, valid_from: nil, valid_until: ~U[2026-12-20 10:00:00.000000Z], version: 1]
+[area: "sub", author: "marta", id: "claim_82", owner: "role:technical-architect", source: "erp://clientes", state: :active, tags: ["obra"], text: "Nota sobre la obra 22", type: :decision, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2027-01-09 10:00:00.000000Z], version: 1]
+[area: "pub", author: "marta", id: "claim_86", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :active, tags: ["zona b"], text: "Nota sobre la obra 26", type: :fact, valid_from: ~U[2026-10-31 10:00:00.000000Z], valid_until: ~U[2027-02-08 10:00:00.000000Z], version: 1]
+[area: "pub", author: "pedro", id: "claim_87", owner: "role:technical-architect", source: "drive://acta-obra.pdf", state: :active, tags: ["obra"], text: "zone B facade wool 27", type: :decision, valid_from: ~U[2026-11-01 08:30:00.123456Z], valid_until: ~U[2027-01-09 10:00:02.000000Z], version: 1]
+[area: "sub", author: "ana", id: "claim_88", owner: "role:technical-architect", source: "drive://minutes/a.pdf", state: :archived, tags: ["Petición"], text: "El año fiscal 28", type: :decision, valid_from: ~U[2026-12-10 10:00:00.000000Z], valid_until: ~U[2026-12-20 10:00:00.000000Z], version: 1]
