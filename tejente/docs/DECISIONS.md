@@ -5160,15 +5160,41 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   the one before, and the first one after a start too.
 - **Never for a request** (ADR-126): only `Scheduler.tick/2` reaches the round. `ConfigCache`, the trays
   processes, the mail of each workflow subscription and the screens load their own, as before.
-- **What cannot be taken back is decided with the configuration of now:** a configuration from before a new
-  member, role or area would drop their notices, end their workflow subscriptions, spend an attempt of their
-  import or leave them untold of a work that waits (`Deps.current/1`).
+- **One rule for every process** (`Deps.deciding/3`): a shared configuration may say whether there is something
+  to do, and nothing is written, told or dropped with it. A process looks with it and, when it finds something,
+  loads the configuration of now, with no transaction open and no lock held, and looks again with that one. Most of
+  what these processes do is not tried again (a notice dropped, a delivery dropped, an owner told once, a claim
+  marked as warned, the subscribers of an event), so the rule does not ask which of them could be.
+
+| Process | What it does with a configuration |
+|---|---|
+| `deliver_notices` | current: it drops the notices of what is not seen any more |
+| `expire_claims` | current: who hears of the event is filtered, and `expiry_warning` sets the horizon; a claim already warned is nothing to do |
+| `escalate_disputes` | current: steward, owner, deadline of the area and subscribers |
+| `purge_subscriptions` | shared: it deletes by date, no configuration decides |
+| `run_imports` | current: an actor or an area it does not know would spend an attempt |
+| `index_claim_aliases` | current once a claim lacks its aliases: whether they are on, and what calls the model |
+| `expire_documents` | current: the event and the notices of the retirement |
+| `expire_handoffs` | current: the event of the removal |
+| `work_overdue`, `case_overdue` | current: the owner of the area is told once |
+| `work_dependencies` | current: who is told is written as told |
+| `skill_follow` | current: audience, who sees the area and its owner; only a skill with something to tell counts |
+| `pointer_health` | current when a pointer may age, be told or get its gap, or lacks its vector; if none, the pass writes nothing with the shared one |
+| `access_expiry` | current: the event and the handoff to who had the grant |
+| `pending_verify` | current: a tray rebuilt with who was there before would hold what they cannot read |
+| `expire_secrets` | shared: it destroys by date and writes the audit, no configuration decides; it works inside one transaction |
+| `workflow_mails` | current to end a subscription; each mail reads the configuration again, as before (ADR-125) |
+| `external_notices` | current: the area of the case (or the delivery is dropped for good) and the owner told of an unanswered phase; expiring, requeueing and purging go by date |
 
 ### Consequences
 
-- Access taken away up to 30 s before a tick may still count in a notice it queues (an escalation, a work
-  overdue); it is looked at again when the notice is delivered. An area created in those seconds can make the run
-  of a network fail once; the next tick loads it.
+- What a shared configuration cannot see yet, up to 30 s (a new area, owner, audience or a longer
+  `expiry_warning`), is found by the next tick: nothing was written for it.
+- A process with something that stays to be done loads at each of its ticks: an import that waits for the AI, a
+  claim that cannot be indexed, a pointer past its days whose owner answered and did not verify it.
+- A change made while a process runs, after it loaded, counts in its next run, as when each run loaded its own.
+- A tick that ends more than half an interval after its instant skips to the one after: with 60 s, one that ends
+  35 s late runs again at 120 s.
 - A configuration that is not valid is told at each poll only when the trays have something to do; the scheduled
   processes keep telling it at every tick.
 - The round is of one node. No migration. To go back, revert.

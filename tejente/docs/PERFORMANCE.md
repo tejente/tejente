@@ -119,8 +119,9 @@ networks: 1 read and 7 statements), 18 reads and 126 statements of the figures o
 them by the number of networks. What still grows with 12 areas is `index_claim_aliases` and `pointer_health`.
 
 The configuration is loaded once by round because the ticks of the same interval fall on the same instants. A
-round longer than 30 s, from a slow network, loads it again (PF13); a process that finds something to decide for
-good loads it again too (notices, imports, workflow subscriptions and dependencies of works).
+round longer than 30 s, from a slow network, loads it again, and so does every process that finds something to
+do: the shared one only says whether there is something (PF13, ADR-145). The idle figures above do not count
+those, as an idle network has nothing to do.
 
 ## Plans at volume
 
