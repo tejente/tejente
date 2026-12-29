@@ -78,7 +78,12 @@ defmodule TejenteWeb.ExternalPhasePlug do
     {body, conn} = body(conn)
 
     # a body that cannot be read asks nothing: the code is still checked, so a bad one learns nothing
-    cmd = with {:error, _} <- body, do: %{}, else: ({:ok, cmd} -> cmd)
+
+    cmd =
+      case body do
+        {:ok, sent} -> sent
+        {:error, _} -> %{}
+      end
 
     case {run(action, code, cmd), body} do
       {{:error, %{code: :invalid_code}}, _} ->

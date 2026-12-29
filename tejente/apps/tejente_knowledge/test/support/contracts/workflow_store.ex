@@ -79,6 +79,7 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
           end
         end
       end,
+      # credo:disable-for-next-line Credo.Check.Refactor.LongQuoteBlocks
       quote location: :keep do
         import Tejente.Knowledge.Test.Contracts.Helpers
 

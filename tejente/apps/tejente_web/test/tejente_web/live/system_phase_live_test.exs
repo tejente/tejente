@@ -7,8 +7,8 @@ defmodule TejenteWeb.SystemPhaseLiveTest do
   alias Tejente.Knowledge.ExternalSystems.Domain.{Endpoint, ExternalSystem}
   alias Tejente.Knowledge.Infrastructure.Stores
   alias Tejente.Knowledge.Work.Application.Close
-  alias Tejente.Knowledge.Workflows.Application.Propose
   alias Tejente.Knowledge.Workflows.Application.Get, as: GetWorkflow
+  alias Tejente.Knowledge.Workflows.Application.Propose
   alias TejenteWeb.Diagrams.{CaseSheet, WorkflowSheet}
   alias TejenteWeb.Test.{AuthHelpers, McpHelpers, WebHelpers}
 

@@ -32,13 +32,14 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Unanswered do
   defp tell(d, delivery, work, c, now) do
     owner = Context.must_area(d, c.area).owner
     system = d.external_systems.get(d.scope, delivery.system_id)
+    name = (system && system.name) || delivery.system_id
 
     cmd = %{
       request_id: "external:#{delivery.id}:#{delivery.generation}:unanswered",
       to: owner,
       work_id: work.id,
       text:
-        "El sistema «#{system.name}» no ha respondido a la fase «#{work.phase}» del caso " <>
+        "El sistema «#{name}» no ha respondido a la fase «#{work.phase}» del caso " <>
           "«#{c.name}» (#{c.id}) y su aviso ya no sirve. Puedes cerrar, bloquear o asignar el " <>
           "trabajo, o pedírselo otra vez (workflow case-resend)."
     }

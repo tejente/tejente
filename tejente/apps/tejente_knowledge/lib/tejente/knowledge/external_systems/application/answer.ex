@@ -56,11 +56,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Answer do
   # ── the code ────────────────────────────────────────────────────────────────
 
   defp authenticate!(d, reader, code, now) do
-    {network, id, mac} =
-      case PhaseCode.parse(code) do
-        {:ok, network, id, mac} -> {network, id, mac}
-        :error -> {"", "", ""}
-      end
+    {network, id, mac} = parsed(code)
 
     found = d.deliveries.get(reader, id)
     delivery = if found && Delivery.phase?(found), do: found, else: @nobody
@@ -73,6 +69,13 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Answer do
     if signed? and delivery != @nobody and worth?(d, delivery, now),
       do: delivery,
       else: invalid!()
+  end
+
+  defp parsed(code) do
+    case PhaseCode.parse(code) do
+      {:ok, network, id, mac} -> {network, id, mac}
+      :error -> {"", "", ""}
+    end
   end
 
   # no detail: which of these failed is not for who holds a bad code
