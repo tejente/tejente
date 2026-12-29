@@ -2,7 +2,7 @@
 
 What each important operation asks PostgreSQL, and what a network where nothing happens costs. Measured on the
 product code of commit `7dc2882` (SPRINT-155, 2026-12-29). No time is measured here: counts do not depend on
-the machine. Times and query plans are SPRINT-156.
+the machine. Times and query plans of a large network are at the end, in [Plans at volume](#plans-at-volume).
 
 ## How to read the numbers
 
@@ -108,3 +108,103 @@ and one tick of each process (every 60 s): **334 reads and 860 statements** with
 one network includes the load of its configuration (8 reads), and so does each round of its trays (SPRINT-158).
 Each tick also includes what the node pays once whatever the number of networks (its lock and the list of active
 networks), so do not multiply these figures by the number of networks.
+
+## Plans at volume
+
+How PostgreSQL runs the product's queries in a large network (SPRINT-156, PF9–PF11; product code of
+`7dc2882`, 2026-12-29). What is compared between two runs is the plan, the rows and the buffers; the times are
+those of one machine, only a guide.
+
+Run it from the umbrella root, with a Docker engine already running:
+
+    scripts/bench_queries.sh                # about 5 minutes; --size small takes about 15 s
+
+It starts a Postgres of its own (`pgvector/pgvector:pg17`, a free port on `127.0.0.1`), fills it, explains
+what the read operations send and removes the container and its data, also when it fails or is interrupted.
+The limits are at the top of the script. It writes to `_build/bench/<UTC time>/` (`--out DIR` for another
+folder): `report.txt`, the summary, and `report.json`, every distinct query with its parameters (cut), who
+sent it and its whole plan. To compare before and after a change, run it on both commits and compare the two
+folders, query by query by its text (the order, by time, and the ids of the template network change).
+
+**What is measured.** A large network (100 048 claims, 500 455 events, 20 012 handoffs, 20 024 works,
+5 048 documents with 20 012 fragments, 10 084 vectors of 1536 dimensions, 20 024 usage entries, about 2 000
+proposals waiting) and five small ones with a hundredth of it each. The rows are those the product wrote in a
+template network of 12 areas, multiplied in SQL with a fixed seed
+(`apps/tejente_web/test/support/bench/seed.sql`). Each distinct SELECT of the read operations of
+`Operations` is explained with the role and network setting read from the session that sent it (`tejente_app`
+for the knowledge tables), with its own parameters, in a read-only transaction that is rolled back; what locks
+rows or has effects would be planned and not run (no read operation sends one). Some adapter queries that no
+read operation sends are run too (`probe: …`). The scheduled ticks and the tray round are not measured: they
+write. The plan is the one of those parameters; a long-lived connection may reuse a generic one.
+
+**The first run.** 266 s of 900 s. Highest memory of the container 734 MiB of 2 GB (no swap), of the Elixir
+side 2.6 GB (outside the container); data of the container 2.4 GB; 63 GB of disk free after it, 65 before.
+`docker inspect`: `NanoCpus=2000000000 Memory=2147483648 MemorySwap=2147483648`, `shared_buffers=512MB`,
+`maintenance_work_mem=256MB`, `max_connections=10`, no parallel workers, the port on `127.0.0.1` only. The
+seed takes 42 s.
+
+### Operations that do not end
+
+| Operation | What happens |
+|---|---|
+| `explore answerable`, `explore for_me` | more than 60 s and 420 000 statements: a walk of the graph for each claim (84 812 reads of `edges`) |
+| `review_queue` | `internal_error`: one vector search for all the proposals waiting takes 46 s, over the 15 s a connection may be held |
+
+### Slowest queries
+
+| # | ms | rows read / returned | What the plan does | Asked by |
+|---|---|---|---|---|
+| 1 | 45 809 | 2 118 600 / 4 000 | `Seq Scan` of `vector_index` once for each of the proposals (`nearest_each`) | `review_queue` |
+| 2 | 887 | 107 908 / 250 | `Seq Scan` of `lexical_index` | `search` |
+| 3 | 114 | 105 048 / 100 048 | `Seq Scan` of `claims`: every claim, to show a page | `list_claims` |
+| 4 | 58 | 520 010 / 1 | `events_pkey` walked backwards past the rows of other networks | `head`, small network |
+| 5 | 48 | 10 593 / 250 | `Seq Scan` of `vector_index` | every search by meaning |
+| 6 | 43 | 520 278 / 20 | `events_pkey`, the same walk | recent by type, small network |
+| 7 | 31 | 7 417 / 2 032 | `events_stream` | `list_pending` |
+| 8 | 30 | 4 024 / 13 | `work_items_area_state`, then `data @>` as a filter | open works of the claims found |
+| 9 | 29 | 105 048 / 0 | `Seq Scan` of `claims` | claims by `vault_ref` |
+| 10 | 28 | 7 417 / 5 525 | `events_stream` | `whoami`, `pending` |
+
+### Row level security and the indexes
+
+As `tejente_app` a condition whose function is not leakproof is not used to enter an index. From `pg_proc`
+(PostgreSQL 17.12), of the operators the queries use: leakproof are `texteq`, `int4eq`, `int8gt` and the
+comparisons of `timestamptz`; not leakproof are `@>` of `jsonb` and of arrays, `@@` (`ts_match_vq`), `->>`,
+`->`, `?`, `#>` and `<=>`.
+
+**The search by words does not use its GIN index** (`lexical_index_tsv`). The owner plan below is only the
+contrast (the owner has no policy); "only the GIN" drops the other indexes and turns the sequential scan off,
+in a transaction that is rolled back.
+
+| Query | As `tejente_app` | Owner |
+|---|---|---|
+| words of a question, as planned | `Seq Scan`, 747 ms | `Seq Scan`, 772 ms (common words) |
+| the same, only the GIN | `Seq Scan` still, 995 ms | `Bitmap Index Scan lexical_index_tsv`, 528 ms |
+| one rare word, as planned | `Seq Scan`, 42 ms | `lexical_index_tsv`, 0.45 ms |
+| the same, only the GIN | `Seq Scan` still, 171 ms | `lexical_index_tsv`, 0.35 ms |
+
+    Limit > Sort > Aggregate > Sort > Subquery Scan > Aggregate > Sort > Result > Nested Loop >
+      [Aggregate > Function Scan | Seq Scan on lexical_index]
+
+**`jsonb @>` cannot use a GIN index either.** With `gin (data jsonb_path_ops)` made for the test on
+`work_items` (and rolled back), the query of the open works of some claims:
+
+| Plan | As `tejente_app` | Owner |
+|---|---|---|
+| as planned | `work_items_area_state`, 35 ms, 3 375 buffers | `work_items_area_state`, 31 ms |
+| only the GIN | `Seq Scan on work_items`, 61 ms | `Bitmap Index Scan` on the GIN, 0.59 ms, 397 buffers |
+
+### Candidates of SPRINT-157
+
+| Candidate | What the plan says (large network unless said) |
+|---|---|
+| `events` by (network, seq) and type | all through `events_pkey`: here `head` reads 1 row for 1, `read_after` of the last 50 reads 50 for 50 and recent by type 238 for 20; for a small network `head` reads 520 010 for 1 and recent by type 520 278 for 20 |
+| `handoffs` | `Seq Scan`, 21 012 rows for 0, 100 or 212: every condition is on `data` |
+| `work_items` `data @>` | 4 024 rows of the area and state for 13; a GIN would not be used |
+| `document_fragments.vector_id` | `Seq Scan`, 21 012 rows for 12 |
+| `usage_log` by claim | `Seq Scan`, 21 026 rows for 0; by area and date it enters `usage_log_at` (355 for 55) |
+| `documents` by `vault_ref`, content or end of custody | `Seq Scan`, 5 298 rows for 1, 1 or 0: the conditions are `@>` or `->>` |
+| `claims` by `vault_ref` | `Seq Scan`, 105 048 rows for 0: `->>` |
+| `lexical_index` | above: an index would not be used; the sequential scan reads every network |
+| `vector_index` | no plan of the run uses its HNSW index; why was not tested |
+
