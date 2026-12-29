@@ -206,5 +206,11 @@ in a transaction that is rolled back.
 | `documents` by `vault_ref`, content or end of custody | `Seq Scan`, 5 298 rows for 1, 1 or 0: the conditions are `@>` or `->>` |
 | `claims` by `vault_ref` | `Seq Scan`, 105 048 rows for 0: `->>` |
 | `lexical_index` | above: an index would not be used; the sequential scan reads every network |
-| `vector_index` | no plan of the run uses its HNSW index; why was not tested |
+| `vector_index` | no plan of the run uses its HNSW index: planner cost, neither row level security nor the operator class (below) |
+
+**The HNSW index is usable under row level security** by a session that is not the owner; the planner does not
+choose it. Vectors of 1536 dimensions are kept in TOAST, so the planner sees 78 pages of heap (10 584 of TOAST)
+and prices the `Seq Scan` too low: cost 688, 26.9 ms and about 36 000 buffers, against cost 1143, 5.5 ms and
+about 8 600 buffers through the index with `enable_seqscan` off. Found in the review of SPRINT-156, measured
+apart with 10 600 random vectors and no filter by area or kind.
 
