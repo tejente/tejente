@@ -250,8 +250,7 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
     |> Map.fetch!(:claims)
     |> OMap.values()
     |> Enum.filter(fn c ->
-      asked?(f[:area], c.area) and
-        (!f[:areas] or c.area in f.areas) and
+      placed?(c, f) and
         asked?(f[:source_location], c.source[:location]) and
         asked?(f[:vault_ref], c.source[:vault_ref]) and
         doubted?(c, f[:dispute]) and
@@ -260,6 +259,9 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
         (c.state == :expired or ends?(c, f[:ended_by], [:lt, :eq]))
     end)
   end
+
+  defp placed?(c, f), do: asked?(f[:area], c.area) and one_of?(f[:areas], c.area)
+  defp one_of?(wanted, value), do: is_nil(wanted) or value in wanted
 
   defp asked?(wanted, value), do: is_nil(wanted) or wanted == value
 

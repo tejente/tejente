@@ -17,8 +17,8 @@ defmodule Tejente.Knowledge.Test.ReviewReadsWorld do
   alias Tejente.Knowledge.Handoffs.Application.Send
   alias Tejente.Knowledge.Ingest.Domain.ImportJob
   alias Tejente.Knowledge.Pending.Application.{ApplyChanges, Pending, Sources}
-  alias Tejente.Knowledge.Pointers.Application.{Revise, Verify}
   alias Tejente.Knowledge.Pointers.Application.Propose, as: ProposePointer
+  alias Tejente.Knowledge.Pointers.Application.{Revise, Verify}
   alias Tejente.Knowledge.Search.Application.{Explore, ListPending, Search}
   alias Tejente.Knowledge.Shared.Domain.{Area, TargetKind}
 
@@ -360,21 +360,22 @@ defmodule Tejente.Knowledge.Test.ReviewReadsWorld do
       :ok = w.d.uow.in_area(w.d.scope, "building-solutions", &w.d.imports.save(&1, record))
 
       for {ref, batch} <- [{"c1", 1}, {"c2", 2}] do
-        fields = [
-          area: "building-solutions",
-          text: imported(job, ref),
-          source: %{location: location, excerpt: "Part #{ref}."}
-        ]
-
         import = %{job: job, ref: ref, risk: risk, batch: batch, questions: ["What is #{ref}?"]}
-        import = if ref == "c1", do: Map.put(import, :gap, gap.gap_id), else: import
-
-        propose!(w, "pedro", fields, %{
-          import: import,
-          pending_links: if(ref == "c2", do: [%{to: about, type: :uses}], else: [])
-        })
+        propose_imported!(w, location, import, gap.gap_id, about)
       end
     end
+  end
+
+  defp propose_imported!(w, location, %{ref: ref} = import, gap_id, about) do
+    fields = [
+      area: "building-solutions",
+      text: imported(import.job, ref),
+      source: %{location: location, excerpt: "Part #{ref}."}
+    ]
+
+    import = if ref == "c1", do: Map.put(import, :gap, gap_id), else: import
+    links = if ref == "c2", do: [%{to: about, type: :uses}], else: []
+    propose!(w, "pedro", fields, %{import: import, pending_links: links})
   end
 
   defp imported("import_a", "c1"), do: "Galvanised brackets hold every balcony rail."
@@ -383,19 +384,18 @@ defmodule Tejente.Knowledge.Test.ReviewReadsWorld do
   defp imported("import_b", "c2"), do: "Copper flashing seals chimneys against driving rain."
 
   # searches that answer and that fail, so that there is usage, and the phrasings `explore answerable` tries
+  # one in three has no phrasing: the language model is asked. And one in four a phrasing that does not find
+  # its claim
+  defp phrase!(_w, _area, _id, i) when rem(i, 3) == 2, do: :ok
+
+  defp phrase!(w, area, id, i) do
+    claim = w.d.claims.get(w.d.scope, id)
+    question = if rem(i, 4) == 3, do: "Zeppelins above #{area}?", else: claim.text
+    :ok = w.d.questions.save(w.d.scope, id, claim.version, [question])
+  end
+
   defp questions(w) do
-    for {area, ids} <- w.c, {id, i} <- Enum.with_index(ids) do
-      claim = w.d.claims.get(w.d.scope, id)
-
-      # one in three has no phrasing: the language model is asked
-      if rem(i, 3) != 2 do
-        # and one in four a phrasing that does not find its claim
-        question =
-          if rem(i, 4) == 3, do: "Zeppelins above #{area}?", else: claim.text
-
-        :ok = w.d.questions.save(w.d.scope, id, claim.version, [question])
-      end
-    end
+    for {area, ids} <- w.c, {id, i} <- Enum.with_index(ids), do: phrase!(w, area, id, i)
 
     for actor <- ["marta", "pedro", "ana"], question <- searched(actor) do
       {:ok, _} = Search.run(w.d, actor, %{question: question})

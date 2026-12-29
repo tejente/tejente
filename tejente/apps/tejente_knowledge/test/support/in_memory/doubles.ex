@@ -440,8 +440,11 @@ defmodule Tejente.Knowledge.Test.InMemory.UsageLog do
         (!f[:from] or DateTime.compare(e.at, f[:from]) != :lt) and
         (!f[:until] or DateTime.compare(e.at, f[:until]) != :gt)
     end)
-    |> Enum.map(&if(f[:vector] == false, do: Map.delete(&1, :vector), else: &1))
+    |> Enum.map(&without_vector(&1, f[:vector]))
   end
+
+  defp without_vector(entry, false), do: Map.delete(entry, :vector)
+  defp without_vector(entry, _), do: entry
 
   @impl true
   def activity(scope, %{from: from, limit: limit} = f) do
