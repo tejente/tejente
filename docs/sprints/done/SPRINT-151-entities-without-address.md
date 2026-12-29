@@ -97,7 +97,7 @@ scripts/verify.sh
 - Branch: `feat/external-systems`, one for SPRINT-148 to 151
 - Worktree: `../tejente-external-systems`
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: https://github.com/tejente/tejente/pull/71
 - CI: not run
 - Review: sprint-reviewer, one pass over the sprint and the joints of the chain: no blockers, four minor points, three fixed in the docs
 - Merge (commit): none
