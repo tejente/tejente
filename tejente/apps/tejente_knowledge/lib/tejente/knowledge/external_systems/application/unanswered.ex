@@ -19,7 +19,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Unanswered do
   @spec run(Deps.t()) :: :ok
   def run(%Deps{} = d) do
     now = Context.now(d)
-    Enum.each(d.deliveries.unanswered(d.scope, now), &settle(d, &1, now))
+    {d, unanswered} = Deps.deciding(d, & &1.deliveries.unanswered(&1.scope, now))
+    Enum.each(unanswered, &settle(d, &1, now))
   end
 
   defp settle(d, delivery, now) do

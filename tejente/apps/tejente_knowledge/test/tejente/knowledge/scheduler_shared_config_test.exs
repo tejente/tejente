@@ -22,7 +22,7 @@ defmodule Tejente.Knowledge.SchedulerSharedConfigTest do
     w = Tejente.Knowledge.Test.Fixture.setup()
     Env.add_network(w.env, "globex", %{areas: areas(), actors: actors()})
 
-    round = start_supervised!({Round, name: nil})
+    round = start_supervised!({Round, name: nil, clock: fn -> 0 end})
     loads = start_supervised!(%{id: :loads, start: {Agent, :start_link, [fn -> [] end]}})
 
     load = fn network ->
@@ -68,9 +68,11 @@ defmodule Tejente.Knowledge.SchedulerSharedConfigTest do
       assert loaded(c) == %{"acme" => 1, "globex" => 1}
 
       grant(c.w)
+      # it has a grant to close: it loads for itself, and the next one loads again
       Scheduler.tick(:access_expiry, c.opts)
-      Scheduler.tick(:work_overdue, c.opts)
       assert loaded(c) == %{"acme" => 2, "globex" => 1}
+      Scheduler.tick(:work_overdue, c.opts)
+      assert loaded(c) == %{"acme" => 3, "globex" => 1}
     end)
   end
 

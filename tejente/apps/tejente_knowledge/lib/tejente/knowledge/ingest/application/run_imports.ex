@@ -39,10 +39,7 @@ defmodule Tejente.Knowledge.Ingest.Application.RunImports do
   @spec run(Deps.t(), map()) ::
           {:ok, %{finished: [String.t()], failed: [String.t()], pending: [String.t()]}}
   def run(%Deps{} = d, _opts \\ %{}) do
-    jobs = d.imports.runnable(d.scope)
-
-    # an actor or an area newer than a shared configuration would spend an attempt of the job (PF13)
-    d = if jobs == [], do: d, else: Deps.current(d)
+    {d, jobs} = Deps.deciding(d, & &1.imports.runnable(&1.scope))
 
     result =
       Enum.reduce(jobs, %{finished: [], failed: [], pending: []}, fn job, acc ->

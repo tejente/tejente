@@ -7,10 +7,8 @@ defmodule Tejente.Knowledge.Subscriptions.Application.DeliverNotices do
 
   @spec run(Deps.t(), map()) :: {:ok, %{delivered: non_neg_integer(), failed: non_neg_integer()}}
   def run(%Deps{} = d, opts \\ %{}) do
-    pending = d.outbox.pending(d.scope, opts[:batch] || 500)
+    {d, pending} = Deps.deciding(d, & &1.outbox.pending(&1.scope, opts[:batch] || 500))
     recipients = pending |> Enum.map(& &1.recipient) |> Enum.uniq()
-    # a notice dropped for not being seen is gone: decided with the configuration of now (PF13)
-    d = if pending == [], do: d, else: Deps.current(d)
 
     result =
       Enum.reduce(recipients, %{delivered: 0, failed: 0}, fn recipient, acc ->

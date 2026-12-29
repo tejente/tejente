@@ -20,12 +20,39 @@ defmodule Tejente.Knowledge.Pointers.Application.Health do
   def run(%Deps{} = d, _opts \\ %{}), do: Context.run(fn -> sweep(d) end)
 
   defp sweep(d) do
-    active = d.pointers.list(d.scope, %{states: [:active]}) |> Enum.filter(&checked?(d, &1))
-    # the pointers with no vector yet, so that claims can suggest them (ADR-064)
-    :ok = Indexing.backfill(d, active)
+    {d, {active, missing}} =
+      Deps.deciding(d, &look/1, fn {active, missing} ->
+        missing != [] or Enum.any?(active, &to_do?(d, &1))
+      end)
 
-    active
-    |> Enum.reduce(%{stale: [], notified: [], failed: [], gaps: []}, &check(d, &1, &2))
+    # the pointers with no vector yet, so that claims can suggest them (ADR-064)
+    Enum.each(missing, &Indexing.refresh(d, &1))
+
+    Enum.reduce(active, %{stale: [], notified: [], failed: [], gaps: []}, &check(d, &1, &2))
+  end
+
+  defp look(d) do
+    active = d.pointers.list(d.scope, %{states: [:active]}) |> Enum.filter(&checked?(d, &1))
+    {active, Indexing.missing(d, active)}
+  end
+
+  # whether this pass may write or tell something about it, by what the list says
+  defp to_do?(d, %Pointer{episode: episode} = pointer) do
+    ages? =
+      case Pointer.health_at(pointer, Context.now(d), d.config.pointer_freshness_days) do
+        :stale -> not match?(%{kind: :stale}, episode)
+        :ok -> pointer.health == :stale
+        _ -> false
+      end
+
+    ages? or
+      (episode != nil and
+         (episode.notified_at == nil or (episode.gap_id == nil and unanswered_due?(d, episode))))
+  end
+
+  defp unanswered_due?(d, episode) do
+    since = episode.notified_at || episode.since
+    DateTime.diff(Context.now(d), since) >= d.config.pointer_unanswered_days * 86_400
   end
 
   defp checked?(d, pointer) do
@@ -70,6 +97,10 @@ defmodule Tejente.Knowledge.Pointers.Application.Health do
     end)
   end
 
+  # Shared deps got here because the pass found nothing to do: what changed since is left to the next one
+  # (PF13), as nothing is loaded under the lock.
+  defp age(%Deps{current: load}, _ctx, _tx, _pointer) when load != nil, do: :unchanged
+
   defp age(d, ctx, tx, pointer) do
     case Pointer.health_at(pointer, Context.now(d), d.config.pointer_freshness_days) do
       :stale -> go_stale(d, ctx, tx, pointer)
@@ -94,10 +125,10 @@ defmodule Tejente.Knowledge.Pointers.Application.Health do
   end
 
   defp unanswered(d, %Pointer{state: :active, episode: %{gap_id: nil} = episode} = pointer) do
-    since = episode.notified_at || episode.since
-    due? = DateTime.diff(Context.now(d), since) >= d.config.pointer_unanswered_days * 86_400
-
-    if due? and not Notices.answered?(d, pointer), do: Notices.open_gap(d, pointer)
+    if unanswered_due?(d, episode) do
+      d = Deps.current(d)
+      if not Notices.answered?(d, pointer), do: Notices.open_gap(d, pointer)
+    end
   end
 
   defp unanswered(_d, _pointer), do: nil

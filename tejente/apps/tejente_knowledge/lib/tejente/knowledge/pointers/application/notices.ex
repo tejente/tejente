@@ -21,6 +21,8 @@ defmodule Tejente.Knowledge.Pointers.Application.Notices do
   def tell_owner(%Deps{} = d, pointer_id) do
     with %Pointer{state: :active, episode: %{notified_at: nil} = episode} = pointer <-
            d.pointers.get(d.scope, pointer_id),
+         # who is told is the owner the area has now (PF13)
+         d = Deps.current(d),
          {:ok, _} <- send_handoff(d, pointer, episode) do
       d.uow.in_area(d.scope, pointer.area, fn tx ->
         record_told(d, tx, pointer_id, episode.since)

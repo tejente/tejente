@@ -28,29 +28,41 @@ defmodule Tejente.Knowledge.Skills.Application.Follow do
   def run(%Deps{} = d, _opts \\ %{}), do: Context.run(fn -> sweep(d) end)
 
   defp sweep(d) do
-    skills =
-      for s <- d.skills.list(d.scope, %{areas: nil}),
-          # the skill of the network has no level: nobody is told about it (SS5)
-          not Skill.system?(s),
-          s.level != :optional,
-          not Skill.archived?(s),
-          do: s
-
+    {d, skills} = Deps.deciding(d, &with_news/1)
     %{notified: Enum.flat_map(skills, &follow(d, &1))}
   end
 
+  defp with_news(d) do
+    for s <- d.skills.list(d.scope, %{areas: nil}),
+        # the skill of the network has no level: nobody is told about it (SS5)
+        not Skill.system?(s),
+        s.level != :optional,
+        not Skill.archived?(s),
+        d.uow.in_area(d.scope, s.area, &news(d, &1, s)) != nil,
+        do: s
+  end
+
+  # looked for again under the lock of its area: what another pass told meanwhile is not told twice
   defp follow(d, skill) do
     ctx = Context.new(d, Context.scheduler())
 
     d.uow.in_area(d.scope, skill.area, fn tx ->
-      current = d.skills.get(tx, skill.id)
-      versions = d.skills.versions(tx, skill.id)
-
-      case current && not Skill.archived?(current) && offered(versions) do
-        version when is_struct(version) -> tell(d, ctx, tx, current, version, versions)
-        _nothing_to_install -> []
+      case news(d, tx, skill) do
+        nil -> []
+        news -> tell(d, ctx, tx, news)
       end
     end)
+  end
+
+  # what there is to tell about a skill, or nil
+  defp news(d, tx, skill) do
+    current = d.skills.get(tx, skill.id)
+    versions = d.skills.versions(tx, skill.id)
+
+    case current && not Skill.archived?(current) && offered(versions) do
+      version when is_struct(version) -> news(d, tx, current, version, versions)
+      _nothing_to_install -> nil
+    end
   end
 
   # what there is to install: the stable offer, or the beta one when that is all there is
@@ -59,21 +71,38 @@ defmodule Tejente.Knowledge.Skills.Application.Follow do
       SkillVersion.latest_approved(versions, :stable) ||
         SkillVersion.latest_approved(versions, :beta)
 
-  defp tell(d, ctx, tx, skill, version, versions) do
+  defp news(d, tx, skill, version, versions) do
     actors = for a <- d.access.actors(d.scope), Context.can_see_area?(d, a, skill.area), do: a
     report = Tracking.report(skill, versions, d.skills.installs(tx, skill.id), actors)
     people = Enum.reject(report.missing, &told?(d, tx, person_key(skill, version, &1)))
     {owner?, due?} = owner_news(d, tx, skill, version, report)
 
-    if people == [] and not owner? and not due? do
-      []
-    else
-      ev = emit(ctx, tx, skill, version, report, people)
-      Enum.each(people, &tell_person(d, ctx, tx, skill, version, ev, &1))
-      if owner?, do: tell_owner(d, ctx, tx, skill, version, ev, report)
-      if due?, do: tell_overdue(d, ctx, tx, skill, version, ev, report)
-      [%{skill: skill.id, version: version.version, people: people, owner: owner? or due?}]
-    end
+    if people != [] or owner? or due?,
+      do: %{
+        skill: skill,
+        version: version,
+        report: report,
+        people: people,
+        owner?: owner?,
+        due?: due?
+      }
+  end
+
+  defp tell(d, ctx, tx, news) do
+    %{skill: skill, version: version, report: report, people: people} = news
+    ev = emit(ctx, tx, skill, version, report, people)
+    Enum.each(people, &tell_person(d, ctx, tx, skill, version, ev, &1))
+    if news.owner?, do: tell_owner(d, ctx, tx, skill, version, ev, report)
+    if news.due?, do: tell_overdue(d, ctx, tx, skill, version, ev, report)
+
+    [
+      %{
+        skill: skill.id,
+        version: version.version,
+        people: people,
+        owner: news.owner? or news.due?
+      }
+    ]
   end
 
   # What the owner of a required skill is told: the notice of the version (once) and, when its deadline has

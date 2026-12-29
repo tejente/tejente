@@ -33,7 +33,7 @@ defmodule TejenteWeb.IdleNetworkTest do
     :ok = EctoNetworkStatus.record(Scope.new(network), :active)
     member(network, "marta", :person, ["role:partner"])
 
-    round = start_supervised!({Round, name: nil})
+    round = start_supervised!({Round, name: nil, clock: fn -> 0 end})
     test = self()
 
     load = fn id ->

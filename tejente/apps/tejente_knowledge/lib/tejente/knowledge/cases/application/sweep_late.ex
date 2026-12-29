@@ -19,15 +19,18 @@ defmodule Tejente.Knowledge.Cases.Application.SweepLate do
   defp sweep(d) do
     now = Context.now(d)
 
-    told =
-      d.work.list(d.scope, %{states: [:in_progress, :blocked]})
-      |> Enum.filter(&(&1.case_id && Work.to_tell_late?(&1, now)))
-      |> Enum.flat_map(&tell(d, &1, now))
+    {d, late} = Deps.deciding(d, &late_works(&1, now))
+    told = Enum.flat_map(late, &tell(d, &1, now))
 
     %{
       late: Enum.map(told, &elem(&1, 0)),
       reopened: for({id, true} <- told, do: id)
     }
+  end
+
+  defp late_works(d, now) do
+    d.work.list(d.scope, %{states: [:in_progress, :blocked]})
+    |> Enum.filter(&(&1.case_id && Work.to_tell_late?(&1, now)))
   end
 
   defp tell(d, candidate, now) do

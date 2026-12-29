@@ -16,11 +16,13 @@ defmodule Tejente.Knowledge.Work.Application.NotifyOverdue do
   defp sweep(d) do
     now = Context.now(d)
 
-    due =
-      d.work.list(d.scope, %{states: Work.standing()})
-      |> Enum.filter(&Work.overdue?(&1, now))
-
+    {d, due} = Deps.deciding(d, &overdue(&1, now))
     %{notified: Enum.flat_map(due, &notify(d, &1, now))}
+  end
+
+  defp overdue(d, now) do
+    d.work.list(d.scope, %{states: Work.standing()})
+    |> Enum.filter(&Work.overdue?(&1, now))
   end
 
   defp notify(d, candidate, now) do

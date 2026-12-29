@@ -7,7 +7,7 @@ defmodule Tejente.Knowledge.Handoffs.Application.ExpireHandoffs do
   def run(%Deps{} = d, _opts \\ %{}) do
     Context.run(fn ->
       now = Context.now(d)
-      due = d.handoffs.list(d.scope, %{ended_by: now})
+      {d, due} = Deps.deciding(d, & &1.handoffs.list(&1.scope, %{ended_by: now}))
       %{expired: Enum.map(due, &remove(d, &1))}
     end)
   end
