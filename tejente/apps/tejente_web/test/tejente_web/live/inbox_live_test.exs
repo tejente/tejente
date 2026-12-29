@@ -180,8 +180,8 @@ defmodule TejenteWeb.InboxLiveTest do
     for {locale, keep, uphold, hint} <- [
           {"en", "Dismiss the dispute: it stays archived",
            "They are right: close, it stays archived", "Why they are right"},
-          {"es", "Descartar la disputa: sigue archivada", "Tienen razón: cerrar, sigue archivada",
-           "Por qué tienen razón"}
+          {"es", "Descartar la disputa: sigue archivada", "Tiene razón: cerrar, sigue archivada",
+           "Por qué tiene razón"}
         ] do
       owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
       {:ok, view, _} = live(owner, "/n/estudio/decide")
@@ -195,6 +195,33 @@ defmodule TejenteWeb.InboxLiveTest do
     {:ok, view, _} = live(owner, "/n/estudio/decide")
     view |> open(dispute) |> element("#keep-#{dispute}") |> render_click()
     refute has_element?(view, "[data-dispute]")
+  end
+
+  test "DI9 a duplicate of an archived claim is only dismissed: there is nothing left to merge",
+       %{
+         owner: owner
+       } do
+    [copy, other] =
+      for text <- ["Cranes stop at 70 km/h.", "Cranes stop with wind over 70 km/h."],
+          do: WebHelpers.propose("estudio", "marta", "projects", text).claim_id
+
+    {:ok, %{dispute_id: duplicate}} =
+      Dispute.run(WebHelpers.deps("estudio"), "ana", %{
+        request_id: "disp-2-aaaa",
+        id: copy,
+        type: :duplicate,
+        against: other,
+        reason: "They say the same."
+      })
+
+    as_marta(copy, :archive)
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    open(view, duplicate)
+    refute has_element?(view, "#uphold-#{duplicate}")
+
+    view |> element("#keep-#{duplicate}") |> render_click()
+    refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
   end
 
   test "DI9 the history of a claim archived when its dispute was dismissed never says it stands",

@@ -763,12 +763,14 @@ defmodule TejenteWeb.InboxLive do
   end
 
   # Archived or merged while disputed: neither answer changes the claim, so each says what it does (DI9).
+  # A duplicate is upheld by merging, and an archived claim cannot be merged: it is only dismissed.
   defp actions(%{item: %{type: :dispute, state: :archived}} = assigns) do
     ~H"""
     <Cajetin.button id={"keep-#{@item.id}"} phx-click="keep" phx-value-id={@item.id}>
       {gettext("Dismiss the dispute: it stays archived")}
     </Cajetin.button>
     <.reason_form
+      :if={@item.dispute_type != :duplicate}
       id={@item.id}
       action="uphold"
       hint={gettext("Why they are right")}

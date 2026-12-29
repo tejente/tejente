@@ -137,7 +137,12 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
         source: claim.source.location
       })
       # the answers say other things of one archived or merged meanwhile (DI9)
-      |> Map.merge(%{reasons: x.reasons, escalates_at: x.escalates_at, state: claim.state})
+      |> Map.merge(%{
+        reasons: x.reasons,
+        escalates_at: x.escalates_at,
+        state: claim.state,
+        dispute_type: x.type
+      })
     end
   end
 

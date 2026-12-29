@@ -13016,9 +13016,9 @@ msgstr "Disputa descartada"
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "They are right: close, it stays archived"
-msgstr "Tienen razón: cerrar, sigue archivada"
+msgstr "Tiene razón: cerrar, sigue archivada"
 
 #: lib/tejente_web/live/inbox_live.ex
 #, elixir-autogen, elixir-format
 msgid "Why they are right"
-msgstr "Por qué tienen razón"
+msgstr "Por qué tiene razón"
