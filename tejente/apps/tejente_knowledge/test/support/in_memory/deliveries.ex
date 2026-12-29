@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
   @moduledoc "The notices to external systems in memory."
   @behaviour Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore
 
-  alias Tejente.Knowledge.ExternalSystems.Domain.Delivery
+  alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, PhaseCode}
   alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
 
   require Logger
@@ -85,6 +85,14 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
   end
 
   @impl true
+  def end_codes(tx, {:work, id}, now) do
+    change(
+      tx,
+      &(&1.work_id == id),
+      &%{&1 | code_ended_at: &1.code_ended_at || now, handed_off_at: &1.handed_off_at || now}
+    )
+  end
+
   def end_codes(tx, which, now) do
     change(
       tx,
@@ -92,8 +100,6 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
       &%{&1 | code_ended_at: now}
     )
   end
-
-  defp ended?(d, {:work, id}), do: d.work_id == id
 
   defp ended?(d, {:system, id, keep}),
     do: d.system_id == id and (keep == :none or d.area not in keep)
@@ -115,6 +121,41 @@ defmodule Tejente.Knowledge.Test.InMemory.DeliveryStore do
           expires_at: Delivery.expires_at(now)
       }
     )
+  end
+
+  @impl true
+  def of_work(reader, work_id) do
+    OMap.values(Env.db(reader).external_deliveries)
+    |> Enum.filter(&(&1.work_id == work_id))
+    |> Enum.sort_by(&{DateTime.to_unix(&1.queued_at, :microsecond), &1.id}, :desc)
+    |> List.first()
+  end
+
+  @impl true
+  def unanswered(reader, now) do
+    ended = PhaseCode.delivered_before(now)
+
+    OMap.values(Env.db(reader).external_deliveries)
+    |> Enum.filter(fn d ->
+      d.work_id != nil and d.handed_off_at == nil and
+        (d.state == :dropped or d.code_ended_at != nil or
+           (d.first_delivered_at != nil and not DateTime.after?(d.first_delivered_at, ended)))
+    end)
+    |> Enum.sort_by(&{DateTime.to_unix(&1.queued_at, :microsecond), &1.id})
+    |> Enum.take(100)
+  end
+
+  @impl true
+  def handed_off(tx, delivery, now) do
+    Env.get_and_update_db(tx, fn db ->
+      case OMap.get(db.external_deliveries, delivery.id) do
+        %{handed_off_at: nil, generation: g} = found when g == delivery.generation ->
+          {true, put(db, %{found | handed_off_at: now})}
+
+        _ ->
+          {false, db}
+      end
+    end)
   end
 
   @impl true

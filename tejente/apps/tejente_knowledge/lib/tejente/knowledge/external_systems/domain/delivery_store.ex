@@ -69,6 +69,18 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore do
   """
   @callback requeue_unlinked(Tx.t(), now :: DateTime.t()) :: :ok
 
+  @doc "The latest phase notice of the work, or `nil`."
+  @callback of_work(Tx.reader(), work_id :: String.t()) :: Delivery.t() | nil
+
+  @doc """
+  The phase notices that will bring no answer and were not told yet (XP11): dropped, with the code ended, or
+  delivered 7 days ago or more. Oldest first, at most 100.
+  """
+  @callback unanswered(Tx.reader(), now :: DateTime.t()) :: [Delivery.t()]
+
+  @doc "Marks a notice of that generation as told. False when it was already, or is of another generation."
+  @callback handed_off(Tx.t(), Delivery.t(), now :: DateTime.t()) :: boolean()
+
   @doc "The notice of that id, locked for writing when `reader` is a transaction; else nil."
   @callback get(Tx.reader(), id :: String.t()) :: Delivery.t() | nil
 

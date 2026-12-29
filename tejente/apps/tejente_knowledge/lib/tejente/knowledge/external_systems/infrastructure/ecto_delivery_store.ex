@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
   """
   @behaviour Tejente.Knowledge.ExternalSystems.Domain.DeliveryStore
 
-  alias Tejente.Knowledge.ExternalSystems.Domain.Delivery
+  alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, PhaseCode}
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Repo, Sql}
 
   require Logger
@@ -153,9 +153,11 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
 
   @impl true
   def end_codes(tx, {:work, work_id}, now) do
+    # ended because the work left or its notice was replaced: nothing of it is told
     Sql.run(
-      "UPDATE knowledge.external_deliveries SET code_ended_at = $3 " <>
-        "WHERE network_id = $1 AND work_id = $2 AND code_ended_at IS NULL",
+      "UPDATE knowledge.external_deliveries " <>
+        "SET code_ended_at = COALESCE(code_ended_at, $3), handed_off_at = COALESCE(handed_off_at, $3) " <>
+        "WHERE network_id = $1 AND work_id = $2",
       [Sql.network(tx), work_id, now]
     )
 
@@ -186,6 +188,40 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.EctoDeliveryStore do
     )
 
     :ok
+  end
+
+  @impl true
+  def of_work(reader, work_id) do
+    case load(
+           "SELECT #{@select} FROM knowledge.external_deliveries " <>
+             "WHERE network_id = $1 AND work_id = $2 ORDER BY queued_at DESC, id DESC LIMIT 1" <>
+             Sql.for_update(reader),
+           [Sql.network(reader), work_id]
+         ) do
+      [delivery] -> delivery
+      [] -> nil
+    end
+  end
+
+  @impl true
+  def unanswered(reader, now) do
+    load(
+      "SELECT #{@select} FROM knowledge.external_deliveries " <>
+        "WHERE network_id = $1 AND work_id IS NOT NULL AND handed_off_at IS NULL " <>
+        "AND (state = 'dropped' OR code_ended_at IS NOT NULL OR first_delivered_at <= $2) " <>
+        "ORDER BY queued_at, id LIMIT 100",
+      [Sql.network(reader), PhaseCode.delivered_before(now)]
+    )
+  end
+
+  @impl true
+  def handed_off(tx, delivery, now) do
+    Sql.run(
+      # a row queued and never sent again has no generation yet
+      "UPDATE knowledge.external_deliveries SET handed_off_at = $4 " <>
+        "WHERE network_id = $1 AND id = $2 AND COALESCE(generation, 0) = $3 AND handed_off_at IS NULL",
+      [Sql.network(tx), delivery.id, delivery.generation, now]
+    ) == 1
   end
 
   @impl true

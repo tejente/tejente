@@ -14,7 +14,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
   Before each one the system and the area of the case are read again, the case is composed as it is then and
   the call is made with no transaction open. What the logger is given is the kind of an error and ids.
   """
-  alias Tejente.Knowledge.ExternalSystems.Application.{Notice, PhaseStart}
+  alias Tejente.Knowledge.ExternalSystems.Application.{Notice, PhaseStart, Unanswered}
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, ExternalSystem, Message}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
@@ -42,7 +42,11 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
     # {system, how many of it were sent in this run}
     waiting = d.scope |> d.deliveries.due(now) |> Enum.map(&{&1, 0})
 
-    {:ok, pump(run, waiting, %{}, %{sent: 0, failed: 0})}
+    result = pump(run, waiting, %{}, %{sent: 0, failed: 0})
+    # after the calls, so what was just dropped is told in this run
+    :ok = Unanswered.run(d)
+
+    {:ok, result}
   end
 
   # starts calls while there is room, then settles whichever answers first

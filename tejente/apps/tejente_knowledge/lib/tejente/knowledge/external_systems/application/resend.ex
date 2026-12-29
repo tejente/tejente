@@ -33,6 +33,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Resend do
       do: Context.fail!(:invalid_transition, "That notice is being sent now: try in a minute")
 
     again = Delivery.again(delivery, now)
+    # the new code is the only one of that work (XP12)
+    if Delivery.phase?(delivery),
+      do: :ok = d.deliveries.end_codes(tx, {:work, delivery.work_id}, now)
+
     :ok = d.deliveries.save(tx, again)
     %{delivery: again}
   end

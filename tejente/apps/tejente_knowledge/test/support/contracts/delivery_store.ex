@@ -315,6 +315,43 @@ defmodule Tejente.Knowledge.Test.Contracts.DeliveryStoreContract do
           refute held(a, "d3").code_ended_at
         end
 
+        test "XP11 lists what will bring no answer and marks it once by generation" do
+          a = adapters()
+          dl_system(a, "x1")
+          queue(a, delivery("d1", work_id: "work_1", visit: 1))
+          queue(a, delivery("d2", work_id: "work_2", visit: 1, at: dl_at(1)))
+          queue(a, delivery("d3", at: dl_at(2)))
+
+          delivered = %{
+            held(a, "d1")
+            | state: :delivered,
+              attempts: 1,
+              first_delivered_at: dl_at(3)
+          }
+
+          write(a, &(:ok = a.d.deliveries.save(&1, delivered)))
+          assert a.d.deliveries.unanswered(a.d.scope, dl_at(100)) == []
+          assert a.d.deliveries.of_work(a.d.scope, "work_2").id == "d2"
+          assert a.d.deliveries.of_work(a.d.scope, "work_9") == nil
+
+          week = 7 * 86_400
+          assert [%{id: "d1"}] = a.d.deliveries.unanswered(a.d.scope, dl_at(3 + week))
+
+          row = held(a, "d1")
+          refute write(a, &a.d.deliveries.handed_off(&1, %{row | generation: 9}, dl_at(4)))
+          assert write(a, &a.d.deliveries.handed_off(&1, row, dl_at(4)))
+          refute write(a, &a.d.deliveries.handed_off(&1, row, dl_at(5)))
+
+          write(a, &(:ok = a.d.deliveries.drop_waiting(&1, "x1", :none, :disabled, dl_at(6))))
+          assert [%{id: "d2"}] = a.d.deliveries.unanswered(a.d.scope, dl_at(3 + week))
+          # never sent again: its row has no generation of its own
+          assert write(a, &a.d.deliveries.handed_off(&1, held(a, "d2"), dl_at(6)))
+
+          queue(a, delivery("d4", work_id: "work_4", visit: 1, at: dl_at(6)))
+          write(a, &(:ok = a.d.deliveries.end_codes(&1, {:work, "work_4"}, dl_at(7))))
+          assert a.d.deliveries.unanswered(a.d.scope, dl_at(3 + week)) == []
+        end
+
         test "XP3 queues again the phase notices delivered with no time of first delivery" do
           a = adapters()
           dl_system(a, "x1")

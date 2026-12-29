@@ -5,9 +5,9 @@ defmodule Tejente.Knowledge.Postgres.SystemPhaseTest do
   import Tejente.Knowledge.Test.NoticesWorld, only: [start!: 1]
   import Tejente.Knowledge.Test.SystemPhaseWorld
 
-  alias Tejente.Knowledge.ExternalSystems.Application.{Answer, Disable, Resend}
+  alias Tejente.Knowledge.ExternalSystems.Application.{Answer, Deliver, Disable, Resend}
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Repo}
-  alias Tejente.Knowledge.Test.InMemory.{Administrators, Sender}
+  alias Tejente.Knowledge.Test.InMemory.{Administrators, Clock, Sender}
   alias Tejente.Knowledge.Test.Postgres
   alias Tejente.Shared.Actor
 
@@ -133,6 +133,31 @@ defmodule Tejente.Knowledge.Postgres.SystemPhaseTest do
 
       state = work!(w, id).state
       assert match?({:ok, _}, closed) == (state == :done)
+    end
+  end
+
+  describe "two servers" do
+    test "XP11 tell the owner once", %{w: w} do
+      Clock.set(w.env, ~U[2026-12-10 10:00:00.000Z])
+      delivery!(w)
+      Sender.answer(w.env, {:ok, 204})
+      id = to_system!(w, start!(w))
+      {:ok, _} = Deliver.run(w.d)
+      Clock.set(w.env, ~U[2026-12-18 10:00:00.000Z])
+
+      count = fn ->
+        [[n]] = Repo.query!("SELECT count(*) FROM knowledge.handoffs").rows
+        n
+      end
+
+      before = count.()
+
+      1..4
+      |> Enum.map(fn _ -> Task.async(fn -> Deliver.run(w.d) end) end)
+      |> Task.await_many(30_000)
+
+      assert count.() == before + 1
+      assert %{id: "extsys_a"} = work!(w, id).system
     end
   end
 end

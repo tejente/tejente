@@ -39,6 +39,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.PhaseCode do
 
   def parse(_code), do: :error
 
+  @doc "A first delivery at this time or before is of a code that has ended at `now`."
+  @spec delivered_before(DateTime.t()) :: DateTime.t()
+  def delivered_before(now), do: DateTime.add(now, -@days, :day)
+
   @doc "Until when the code of a delivery is worth; before its first delivery, counting from `now`."
   @spec expires_at(Delivery.t(), DateTime.t()) :: DateTime.t()
   def expires_at(%Delivery{first_delivered_at: first}, now),
