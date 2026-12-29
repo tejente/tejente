@@ -707,6 +707,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   # approve = the claim stands (dispute dismissed); archive = the dispute is upheld
   # and the disputed claim is archived. A contradiction's `against` claim is restored
   # in both cases. A duplicate is upheld with `merge` on the claim, which closes it.
+  # A side archived or merged meanwhile stays as it is: only the causes of the dispute leave it.
 
   defp on_dispute(d, ctx, cmd, dispute) do
     require_open(dispute)
@@ -726,7 +727,6 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
 
     other = if dispute.type == :contradiction, do: dispute.against
     roots = if dispute.type == :duplicate, do: [], else: Enum.reject([claim.id, other], &is_nil/1)
-    extra = if dispute.against, do: [Context.must_claim(d, dispute.against).area], else: []
 
     w = %{
       ctx: ctx,
@@ -738,17 +738,63 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       match: SuspicionCause.dispute_of(dispute.id)
     }
 
+    with_survivors(d, w, cmd, 0)
+  end
+
+  # What depends on a merged side hangs from its survivor now, so the cascade walks from there too. A merge
+  # between this look and the locks may leave one of those areas unlocked: then it starts again.
+  defp with_survivors(d, w, cmd, attempt) do
+    survivors = survivors(d, d.scope, w.roots)
+    sides = [w.dispute.claim, w.dispute.against] |> Enum.reject(&is_nil/1)
+
     Cascade.with_lock(
       d,
-      area.id,
-      roots,
+      w.area.id,
+      w.roots ++ survivors,
       fn tx, locked -> resolve(cmd.action, d, tx, locked, w, cmd) end,
-      extra
+      Enum.map(sides ++ survivors, &Context.must_claim(d, &1).area)
     )
+  rescue
+    error in Cascade.ScopeChangedError ->
+      if attempt < d.config.max_lock_retries,
+        do: with_survivors(d, w, cmd, attempt + 1),
+        else: reraise(error, __STACKTRACE__)
+  end
+
+  # the claims the merged ones of `ids` are part of now, following one merge after another
+  defp survivors(d, reader, ids), do: survivors(d, reader, ids, MapSet.new(ids))
+
+  defp survivors(d, reader, ids, seen) do
+    next =
+      for id <- ids,
+          %{state: :archived, merged_into: into} <- [d.claims.get(reader, id)],
+          is_binary(into) and into not in seen,
+          uniq: true,
+          do: into
+
+    if next == [],
+      do: [],
+      else: next ++ survivors(d, reader, next, Enum.into(next, seen))
   end
 
   defp resolve(:approve, d, tx, locked, w, cmd) do
     current = still_open(d, tx, w.dispute)
+    stand_down(d, tx, locked, w, current, :dismissed, cmd[:reason])
+  end
+
+  defp resolve(:archive, d, tx, locked, w, cmd) do
+    reason = require_reason(cmd)
+    current = still_open(d, tx, w.dispute)
+    fresh = Context.must_claim(d, w.claim.id, tx)
+
+    # archived or merged meanwhile: there is nothing to archive and no new cause
+    if fresh.state == :archived,
+      do: stand_down(d, tx, locked, w, current, :upheld, reason),
+      else: uphold(d, tx, locked, w, current, fresh, reason)
+  end
+
+  # Closing without archiving: the causes of the dispute leave, and each side still disputed goes back.
+  defp stand_down(d, tx, locked, w, current, outcome, reason) do
     # Clear dependents first: a disputed claim may itself depend on the other one.
     cleared = clear_all(d, tx, locked, w)
 
@@ -756,27 +802,20 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       if(w.dispute.type != :duplicate,
         do: [restore(d, tx, w, w.claim.id, w.dispute.previous_state)],
         else: []
-      ) ++
-        if(w.other,
-          do: [restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)],
-          else: []
-        )
+      ) ++ if(w.other, do: [restore_other(d, tx, w)], else: [])
 
-    close(d, tx, w, current, :dismissed, cmd[:reason])
+    close(d, tx, w, current, outcome, reason)
     cleared = seen_claims(d, w.ctx.actor, cleared)
 
     %{
       effects:
-        ["#{w.dispute.id} dismissed"] ++
+        ["#{w.dispute.id} #{outcome}"] ++
           Enum.reject(restored, &is_nil/1) ++ Enum.map(cleared, &"#{&1.id} cause removed"),
       reached: cleared
     }
   end
 
-  defp resolve(:archive, d, tx, locked, w, cmd) do
-    reason = require_reason(cmd)
-    current = still_open(d, tx, w.dispute)
-    fresh = Context.must_claim(d, w.claim.id, tx)
+  defp uphold(d, tx, locked, w, current, fresh, reason) do
     archived = Context.ok!(Claim.archive(fresh))
     :ok = d.claims.save(tx, archived)
     Context.unindex_claim(d, tx, w.claim.id)
@@ -813,21 +852,45 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     }
   end
 
-  defp clear_all(_d, tx, locked, w),
-    do: Enum.flat_map(w.roots, &Cascade.clear_dependents(w.ctx, tx, &1, locked, w.match))
+  # The causes of the dispute leave what hangs from each side and from its survivor, and also the survivors
+  # and the archived sides themselves. A side still disputed loses its own when it is restored.
+  defp clear_all(d, tx, locked, w) do
+    survivors = survivors(d, tx, w.roots)
+
+    below =
+      Enum.flat_map(
+        w.roots ++ survivors,
+        &Cascade.clear_dependents(w.ctx, tx, &1, locked, w.match)
+      )
+
+    sides = Enum.filter(w.roots, &(Context.must_claim(d, &1, tx).state == :archived))
+    own = Enum.map(sides ++ survivors, &Context.must_claim(d, &1, tx))
+
+    if Enum.any?(own, &(not MapSet.member?(locked, &1.area))),
+      do: raise(Cascade.ScopeChangedError)
+
+    Enum.uniq(below ++ Cascade.clear_claims(w.ctx, tx, own, w.match))
+  end
 
   defp restore_other(d, tx, w),
     do: restore(d, tx, w, w.other, w.dispute.against_previous_state || :active)
 
+  # Taken in the state it is in now: only one still disputed changes.
   defp restore(d, tx, w, id, previous) do
-    restored =
-      Context.must_claim(d, id, tx)
-      |> Claim.clear_suspicion(w.match)
-      |> Claim.resolve_dispute(previous)
-      |> Context.ok!()
+    case Context.must_claim(d, id, tx) do
+      %{state: :disputed} = claim ->
+        restored =
+          claim
+          |> Claim.clear_suspicion(w.match)
+          |> Claim.resolve_dispute(previous)
+          |> Context.ok!()
 
-    :ok = d.claims.save(tx, restored)
-    if Context.can_see?(d, w.ctx.actor, restored), do: "#{id} #{restored.state}"
+        :ok = d.claims.save(tx, restored)
+        if Context.can_see?(d, w.ctx.actor, restored), do: "#{id} #{restored.state}"
+
+      _archived_or_merged ->
+        nil
+    end
   end
 
   # Read again inside the lock: it may have been resolved, or got more evidence (ADR-017).

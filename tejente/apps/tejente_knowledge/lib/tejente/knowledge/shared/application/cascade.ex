@@ -93,8 +93,12 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
   end
 
   @doc "Removes the matching causes from every claim downstream of `root`."
-  def clear_dependents(%Context{deps: d} = ctx, tx, root, locked, match) do
-    for claim <- dependents(d, tx, root, locked),
+  def clear_dependents(%Context{deps: d} = ctx, tx, root, locked, match),
+    do: clear_claims(ctx, tx, dependents(d, tx, root, locked), match)
+
+  @doc "`clear_dependents/5` over `claims` read in `tx`, of areas already locked. Answers who changed."
+  def clear_claims(%Context{deps: d} = ctx, tx, claims, match) do
+    for claim <- claims,
         next = Claim.clear_suspicion(claim, match),
         next !== claim do
       :ok = d.claims.save(tx, next)

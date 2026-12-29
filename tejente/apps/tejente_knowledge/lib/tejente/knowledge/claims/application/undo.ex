@@ -83,7 +83,7 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
   defp must_decision!(d, %Claim{state: :archived, merged_into: nil} = claim) do
     event = last(d, claim, "ClaimArchived")
 
-    if event && event.data[:dispute],
+    if event && (event.data[:dispute] || upheld_since?(d, claim, event)),
       do:
         not_possible!(
           claim,
@@ -105,6 +105,22 @@ defmodule Tejente.Knowledge.Claims.Application.Undo do
         :nothing_to_undo,
         "The last decision on #{claim.id} is not an archive or a rejection: it is #{claim.state}"
       )
+
+  # A dispute upheld when the claim was already archived confirms that archive: it writes no `ClaimArchived`,
+  # so it is found by its resolution, written after the archive (DE27).
+  defp upheld_since?(d, claim, archive) do
+    closed =
+      for %{open: false, claim: id} = dispute <- d.disputes.involving(d.scope, [claim.id]),
+          id == claim.id,
+          into: MapSet.new(),
+          do: "dispute:#{dispute.id}"
+
+    MapSet.size(closed) > 0 and
+      Enum.any?(
+        since(d, archive, ["DisputeResolved"]),
+        &(&1.stream in closed and &1.data[:outcome] == :upheld)
+      )
+  end
 
   defp recent!(d, claim, kind, event) do
     if is_nil(event) or is_nil(event.data[:previous]),
