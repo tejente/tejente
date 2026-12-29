@@ -3,6 +3,7 @@ defmodule TejenteWeb.InboxLiveTest do
   use TejenteWeb.Test.ConnCase, async: false
 
   alias Tejente.Knowledge.AccessRequests.Domain.AccessRequest
+  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Disputes.Application.Dispute
   alias TejenteWeb.Test.WebHelpers
 
@@ -156,6 +157,81 @@ defmodule TejenteWeb.InboxLiveTest do
 
     {:ok, view, _} = live(owner, "/n/estudio/claims/#{live}")
     assert render(view) =~ "activa"
+  end
+
+  defp as_marta(id, action) do
+    cmd = %{
+      request_id: "dec-#{System.unique_integer([:positive])}-aaaa",
+      ids: [id],
+      action: action,
+      reason: "Looked at."
+    }
+
+    {:ok, %{results: [%{ok: true}]}} = Decide.run(WebHelpers.deps("estudio"), "marta", cmd)
+  end
+
+  test "DI9 the answers to a dispute of an archived claim say that it stays archived", %{
+    owner: owner,
+    dispute: dispute,
+    live: live
+  } do
+    as_marta(live, :archive)
+
+    for {locale, keep, uphold, hint} <- [
+          {"en", "Dismiss the dispute: it stays archived",
+           "They are right: close, it stays archived", "Why they are right"},
+          {"es", "Descartar la disputa: sigue archivada", "Tienen razón: cerrar, sigue archivada",
+           "Por qué tienen razón"}
+        ] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
+      open(view, dispute)
+
+      assert has_element?(view, "#keep-#{dispute}", keep), render(view)
+      assert has_element?(view, "#uphold-#{dispute} button", uphold)
+      assert has_element?(view, ~s(#uphold-#{dispute} input[placeholder="#{hint}"]))
+    end
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    view |> open(dispute) |> element("#keep-#{dispute}") |> render_click()
+    refute has_element?(view, "[data-dispute]")
+  end
+
+  test "DI9 the history of a claim archived when its dispute was dismissed never says it stands",
+       %{owner: owner, dispute: dispute, live: live} do
+    as_marta(live, :archive)
+    as_marta(dispute, :approve)
+
+    for undone <- [false, true], {locale, neutral, stands} <- dismissals() do
+      if undone and locale == "en", do: as_marta(live, :undo)
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/claims/#{live}")
+
+      assert has_element?(view, "#history", neutral), render(view)
+      refute has_element?(view, "#history", stands)
+    end
+  end
+
+  test "DI9 the history of a claim that stood keeps saying so, also if archived later", %{
+    owner: owner,
+    dispute: dispute,
+    live: live
+  } do
+    as_marta(dispute, :approve)
+    as_marta(live, :archive)
+
+    for {locale, _neutral, stands} <- dismissals() do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/claims/#{live}")
+      assert has_element?(view, "#history", stands), render(view)
+    end
+  end
+
+  defp dismissals do
+    [
+      {"en", "Dispute dismissed", "Dispute dismissed: the claim stands"},
+      {"es", "Disputa descartada", "Disputa descartada: se mantiene"}
+    ]
   end
 
   test "WB9 a member who decides nowhere sees no buttons and the empty state", %{

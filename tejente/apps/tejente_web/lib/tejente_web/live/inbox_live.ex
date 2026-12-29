@@ -762,6 +762,21 @@ defmodule TejenteWeb.InboxLive do
     """
   end
 
+  # Archived or merged while disputed: neither answer changes the claim, so each says what it does (DI9).
+  defp actions(%{item: %{type: :dispute, state: :archived}} = assigns) do
+    ~H"""
+    <Cajetin.button id={"keep-#{@item.id}"} phx-click="keep" phx-value-id={@item.id}>
+      {gettext("Dismiss the dispute: it stays archived")}
+    </Cajetin.button>
+    <.reason_form
+      id={@item.id}
+      action="uphold"
+      hint={gettext("Why they are right")}
+      button={gettext("They are right: close, it stays archived")}
+    />
+    """
+  end
+
   defp actions(%{item: %{type: :dispute}} = assigns) do
     ~H"""
     <Cajetin.button id={"keep-#{@item.id}"} phx-click="keep" phx-value-id={@item.id}>

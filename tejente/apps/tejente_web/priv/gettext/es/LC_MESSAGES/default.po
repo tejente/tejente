@@ -13002,3 +13002,23 @@ msgstr "Espera a"
 #, elixir-autogen, elixir-format
 msgid "Works that will not be done: %{titles}. Somebody has to decide."
 msgstr "Trabajos que no se van a hacer: %{titles}. Alguien tiene que decidir."
+
+#: lib/tejente_web/live/inbox_live.ex
+#, elixir-autogen, elixir-format
+msgid "Dismiss the dispute: it stays archived"
+msgstr "Descartar la disputa: sigue archivada"
+
+#: lib/tejente_web/claim_history.ex
+#, elixir-autogen, elixir-format
+msgid "Dispute dismissed"
+msgstr "Disputa descartada"
+
+#: lib/tejente_web/live/inbox_live.ex
+#, elixir-autogen, elixir-format
+msgid "They are right: close, it stays archived"
+msgstr "Tienen razón: cerrar, sigue archivada"
+
+#: lib/tejente_web/live/inbox_live.ex
+#, elixir-autogen, elixir-format
+msgid "Why they are right"
+msgstr "Por qué tienen razón"

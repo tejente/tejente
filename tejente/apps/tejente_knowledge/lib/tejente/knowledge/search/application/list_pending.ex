@@ -136,7 +136,8 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
         who: List.first(x.reporters),
         source: claim.source.location
       })
-      |> Map.merge(%{reasons: x.reasons, escalates_at: x.escalates_at})
+      # the answers say other things of one archived or merged meanwhile (DI9)
+      |> Map.merge(%{reasons: x.reasons, escalates_at: x.escalates_at, state: claim.state})
     end
   end
 
