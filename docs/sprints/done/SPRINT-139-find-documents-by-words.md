@@ -110,7 +110,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-138 to 147, `feat/work-notes-to-who-knows` to `dev`
 - CI: not run
 - Review: sprint-reviewer, no blockers; four lesser findings fixed in 6899cf7, 87047ae, d2347c8 and a5e9916
 - Merge (commit): none

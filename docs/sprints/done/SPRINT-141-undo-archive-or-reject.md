@@ -132,7 +132,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-138 to 147, `feat/work-notes-to-who-knows` to `dev`
 - CI: not run
 - Review: sprint-reviewer in three passes: two blockers (a claim that came back clean when it should be suspect; an undo that crashed after an entity deletion), fixed in 1e35051 and 1490948 and checked again by the reviewer against a claim never archived
 - Merge (commit): none

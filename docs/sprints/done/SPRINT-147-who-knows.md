@@ -146,7 +146,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-138 to 147, `feat/work-notes-to-who-knows` to `dev`
 - CI: not run
 - Review: No blocker. Lesser findings fixed in f6259fb and ab83be3. The reviewer also looked at the ten sprints together and found nothing between them. All tests run with --stale
 - Merge (commit): none

@@ -143,7 +143,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-138 to 147, `feat/work-notes-to-who-knows` to `dev`
 - CI: not run
 - Review: Five passes, the last two approved by the user beyond max_fix_rounds. Blockers fixed: a change taken back was never told (08a42f0), one the calling key made and somebody else took back (cafed4f), the other claim of an upheld contradiction saved after its event (d78a6c2, bf7753d). Last verdict: no blocker. All tests run with --stale
 - Merge (commit): none

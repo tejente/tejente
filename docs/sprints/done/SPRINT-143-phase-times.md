@@ -138,7 +138,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-138 to 147, `feat/work-notes-to-who-knows` to `dev`
 - CI: not run
 - Review: sprint-reviewer in two passes: one blocker (visits left out of the split when the clock changed second between closing the work and the step), fixed in ea5f602 and checked again through the real use cases with a moving clock, in memory and Postgres; lesser findings in 4bc5a34 and e6f3009
 - Merge (commit): none

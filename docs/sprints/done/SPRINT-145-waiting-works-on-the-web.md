@@ -97,7 +97,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-138 to 147, `feat/work-notes-to-who-knows` to `dev`
 - CI: not run
 - Review: sprint-reviewer: no blocker; lesser findings (texts, an old Start button that resumed a blocked work, focus, long titles, missing tests) closed in b67d5c0 and 65794f7
 - Merge (commit): none

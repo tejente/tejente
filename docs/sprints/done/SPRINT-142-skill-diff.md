@@ -141,7 +141,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-138 to 147, `feat/work-notes-to-who-knows` to `dev`
 - CI: not run
 - Review: sprint-reviewer in three passes: seven blockers (size of the answer, root folder of Finder zips, memory of a symlink target, and files a crafted zip hid from the list), fixed in 31bbf5e, c50af03 and 06f9e75 and checked again against unzip, tar, ditto and Python; lesser findings closed in 57e4685
 - Merge (commit): none

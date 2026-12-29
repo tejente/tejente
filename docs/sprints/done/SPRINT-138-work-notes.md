@@ -122,7 +122,7 @@ scripts/verify.sh
 
 - Worktree: ../tejente-work-notes-to-who-knows
 - Executor agent: sprint-executor (sonnet)
-- PR: none, not pushed
+- PR: one for SPRINT-138 to 147, `feat/work-notes-to-who-knows` to `dev`
 - CI: not run
 - Review: sprint-reviewer, one blocker (a reason with an unchanged state was still lost), fixed in ca9dae3 and read by the orchestrator
 - Merge (commit): none
