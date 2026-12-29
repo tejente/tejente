@@ -239,6 +239,20 @@ defmodule Tejente.Knowledge.ExternalSenderTest do
       assert local(reply) == {:ok, 204}
     end
 
+    test "XS9 takes a status of three digits only, with or without a reason" do
+      assert local(fn write -> write.("HTTP/1.1 2000 OK\r\n\r\n") end) == {:error, :failed}
+      assert local(fn write -> write.("HTTP/1.1 200\r\n\r\n") end) == {:ok, 200}
+    end
+
+    test "XS9 verifies a name written with a trailing dot as the name without it" do
+      {tls, cacerts} = certificate("receiver.test")
+      port = server(answer(200), tls)
+      opts = [allow_private: true, lookup: lookup([{127, 0, 0, 1}]), cacerts: cacerts]
+
+      assert send_to("https://receiver.test.:#{port}", opts) == {:ok, 200}
+      assert_received {:sni, ~c"receiver.test"}
+    end
+
     test "XS9 gives up after the time of the whole delivery, also when the answer trickles" do
       reply = fn write ->
         for byte <- String.graphemes("HTTP/1.1 200 OK"), do: write.(byte) && Process.sleep(100)

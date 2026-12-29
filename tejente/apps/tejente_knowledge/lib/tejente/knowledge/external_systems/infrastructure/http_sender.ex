@@ -106,7 +106,10 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender do
           open(scheme, address, port, name, timeout, opts)
         end
 
-    case connect.(scheme, address, port, host, left(deadline)) do
+    # a name written with its root dot is the same name: certificates are for it without
+    name = String.trim_trailing(host, ".")
+
+    case connect.(scheme, address, port, name, left(deadline)) do
       {:ok, connection} -> {:ok, connection}
       {:error, reason} -> {:error, failure(reason, :unreachable)}
     end
@@ -171,7 +174,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender do
 
   # only the status line; an interim answer (1xx) is skipped with its headers
   defp status(transport, socket, buffer, deadline) do
-    case Regex.run(~r/\AHTTP\/1\.[01] (\d{3})[^\n]*\r\n/, buffer) do
+    case Regex.run(~r/\AHTTP\/1\.[01] (\d{3})(?=[ \r])[^\n]*\r\n/, buffer) do
       [_, "1" <> _ = code] when code != "101" ->
         case :binary.split(buffer, "\r\n\r\n") do
           [_interim, rest] -> status(transport, socket, rest, deadline)
