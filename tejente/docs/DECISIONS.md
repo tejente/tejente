@@ -5081,7 +5081,13 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - For the release before: the version keeps a system's phase as the responsible of a person with the id of
     the system, and which phases are a system's in `workflow_versions.systems`; a work keeps it in
     `work_items.system`. The new columns of the deliveries are nullable.
-  - The limits (60 by code, 20 wrong by address, a minute) are kept in the memory of each server.
+  - The limits (60 by code, 20 wrong by address, a minute) are kept in the memory of each server. A code is
+    counted by its delivery and generation once verified, and only its canonical encoding is one; an address
+    is kept as a hash. A wrong code is counted and judged in one step.
+  - The endpoint has its own closed list of refusals: no message of a use case reaches it.
+  - The log keeps the notice of a phase by `expires_at`, which asking again renews, and until XP11 looked at
+    it. A handoff that cannot be sent is postponed (`tell_after`) so that it holds back no other.
+  - A work of a system that waited for others is started by the network when it stops waiting.
 - **Alternatives:** an API key or account for the system: it would give it what a key reaches. A token stored
   by delivery: a secret to keep and to erase. The code in the address: it would be in every log on the way.
 - **Consequences:** The sender of notices also finds the unanswered ones. Changing the webhook key ends the
@@ -5096,3 +5102,4 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - The limits count by server, and the address of a request is the one `x-forwarded-for` says, which only a
     proxy that overwrites it makes true.
   - The list of deliveries is purged after 30 days; `case-resend` still works.
+  - Invisible characters other than NUL are kept and checked as in what a person writes.

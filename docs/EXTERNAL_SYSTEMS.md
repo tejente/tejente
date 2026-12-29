@@ -360,9 +360,9 @@ Each is a `PUT` with a JSON object of 64 KB at most.
 
 | Address | Body |
 |---|---|
-| `/external/phase/note` | `text`, up to 2000 characters; `id`, optional, up to 100: what you repeat safely by |
+| `/external/phase/note` | `text`, up to 2000 characters; `id`, optional, up to 100 characters: what you repeat safely by |
 | `/external/phase/close` | `reason`; `note`, optional; `branch`, `yes` or `no`, when `close.branches` is in the notice |
-| `/external/phase/block` | `reason` |
+| `/external/phase/block` | `reason`, up to 1000 characters, as in `close` |
 
 ```bash
 curl -X PUT https://tejente.example.com/external/phase/close \
@@ -370,7 +370,7 @@ curl -X PUT https://tejente.example.com/external/phase/close \
   -d '{"reason": "Built and checked."}'
 ```
 
-Do not send personal or secret data the area does not keep: it is refused. A system leaves 20 notes on a work
+NUL characters are taken out of every field. Do not send personal or secret data the area does not keep: it is refused. A system leaves 20 notes on a work
 at most. With `approval_required`, there is no `close` and `block` may be refused: add a note and a person
 closes or moves the work.
 
@@ -416,8 +416,9 @@ text. Anything else is an error with `error` and `message`:
 | 422 | `branch_required` | The phase asks a question: send `branch` |
 | 422 | `reason_required` | There is no `reason` |
 | 422 | `forbidden_data` | The text holds data the area does not keep |
-| 422 | `invalid_input` | A field is wrong; `message` says which |
-| 429 | `too_many_requests` | Over 60 requests a minute of one code, or 20 wrong codes of one address |
+| 409 | `refused` | Anything else that keeps it from being done |
+| 422 | `invalid_input` | A field is wrong; `message` gives the limits of each |
+| 429 | `too_many_requests` | Over 60 requests a minute with one code, or 20 wrong codes a minute from one address |
 
 ```json
 {"error": "approval_required", "message": "This phase needs approval: leave a note and a person closes or moves it."}
@@ -428,3 +429,6 @@ text. Anything else is an error with `error` and `message`:
 If the notice is not delivered in 48 hours, or the code ends with the work open and you did not say it is
 blocked, whoever decides in the area is told. They can close, block or give the work by hand, or ask you again
 (`workflow case-resend`, or "Send again" in the page of the system), which sends a new code.
+
+A work of a phase that waits for other works is not started by the notice. It starts when it stops waiting,
+with no new notice: the code you have is still the one to use.
