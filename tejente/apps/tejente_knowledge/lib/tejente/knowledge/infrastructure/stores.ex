@@ -39,6 +39,7 @@ defmodule Tejente.Knowledge.Infrastructure.Stores do
       access_requests: Tejente.Knowledge.AccessRequests.Infrastructure.EctoAccessStore,
       secrets: Tejente.Knowledge.Secrets.Infrastructure.EctoSecretStore,
       secret_requests: Tejente.Knowledge.Secrets.Infrastructure.EctoSecretRequestStore,
+      external_systems: Tejente.Knowledge.ExternalSystems.Infrastructure.EctoSystemStore,
       trays: Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore,
       guides: Tejente.Knowledge.Shared.Infrastructure.EctoAreaGuideStore,
       usage: Tejente.Knowledge.Shared.Infrastructure.EctoUsageLog,
