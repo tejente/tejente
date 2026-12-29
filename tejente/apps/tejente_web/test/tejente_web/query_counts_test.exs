@@ -63,7 +63,7 @@ defmodule TejenteWeb.QueryCountsTest do
 
   # What one network where nothing happens costs a node in a minute: 12 rounds of its trays (a poll every
   # 5 s) and one tick of each process (every 60 s). The poll itself is one for all the networks.
-  @idle_minute %{reads: 334, statements: 860}
+  @idle_minute %{reads: {334, 404}, statements: {860, 1180}}
 
   @moduletag capture_log: true
 
@@ -100,17 +100,23 @@ defmodule TejenteWeb.QueryCountsTest do
   end
 
   test "PF8 a minute of an idle network is what its rounds add up to" do
-    idle =
-      for {"idle " <> what, {reads, _}, {statements, _}, _, _} <- @table,
-          what != "poll of the listener",
-          do: {if(what == "round of the trays", do: 12, else: 1), reads, statements}
+    rounds =
+      for {"idle " <> what, reads, statements, _, _} <- @table, what != "poll of the listener" do
+        {if(what == "round of the trays", do: 12, else: 1), reads, statements}
+      end
 
-    assert length(idle) == 1 + length(Operations.processes())
+    assert length(rounds) == 1 + length(Operations.processes())
 
-    assert %{
-             reads: Enum.sum(for {times, reads, _} <- idle, do: times * reads),
-             statements: Enum.sum(for {times, _, statements} <- idle, do: times * statements)
-           } == @idle_minute
+    assert %{reads: minute(rounds, 1), statements: minute(rounds, 2)} == @idle_minute
+  end
+
+  # `{with 2, with 12}` of the column `at` of `rounds`, each as often as it runs in a minute
+  defp minute(rounds, at) do
+    sum = fn side ->
+      Enum.sum(for round <- rounds, do: elem(round, 0) * elem(elem(round, at), side))
+    end
+
+    {sum.(0), sum.(1)}
   end
 
   defp measure(operation, context) do

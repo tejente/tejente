@@ -98,42 +98,53 @@ defmodule Tejente.Knowledge.Test.QueryCount do
   """
   @spec check(String.t(), [statement()], [statement()], map()) :: :ok | {:error, String.t()}
   def check(name, small, large, %{reads: {r1, r2}, statements: {s1, s2}, grows: mark}) do
+    written = {{r1, r2}, {s1, s2}}
     {read1, sent1} = numbers(small)
     {read2, sent2} = numbers(large)
-    grows? = read2 > read1 or sent2 > sent1
+    measured = {{read1, read2}, {sent1, sent2}}
 
     cond do
-      is_nil(mark) and (r1 != r2 or s1 != s2) ->
-        {:error, "#{name}: its written numbers grow, so it needs the mark of who fixes it"}
+      disagreement = disagreement(written, mark) ->
+        {:error, "#{name}: #{disagreement}"}
 
-      not is_nil(mark) and r1 == r2 and s1 == s2 ->
-        {:error, "#{name}: its written numbers do not grow, so the mark #{mark} has to go"}
-
-      {read1, read2, sent1, sent2} == {r1, r2, s1, s2} ->
+      measured == written ->
         :ok
 
       true ->
-        head =
-          cond do
-            is_nil(mark) and grows? ->
-              "#{name} grows with the data"
-
-            not is_nil(mark) and not grows? ->
-              "#{name} no longer grows: take off the mark #{mark} and write the new numbers"
-
-            true ->
-              "#{name} changed its numbers"
-          end
-
         {:error,
          """
-         #{head}.
-           written:  reads #{r1} -> #{r2}, statements #{s1} -> #{s2}
-           measured: reads #{read1} -> #{read2}, statements #{sent1} -> #{sent2}
+         #{name} #{headline(mark, read2 > read1 or sent2 > sent1)}.
+           written:  #{shown(written)}
+           measured: #{shown(measured)}
          #{repeated(small, large)}\
          """}
     end
   end
+
+  # the mark and the written numbers have to say the same
+  defp disagreement({{reads, more_reads}, {sent, more_sent}}, mark) do
+    flat? = reads == more_reads and sent == more_sent
+
+    cond do
+      is_nil(mark) and not flat? ->
+        "its written numbers grow, so it needs the mark of who fixes it"
+
+      mark && flat? ->
+        "its written numbers do not grow, so the mark #{mark} has to go"
+
+      true ->
+        nil
+    end
+  end
+
+  defp headline(nil, true), do: "grows with the data"
+
+  defp headline(mark, false) when mark != nil,
+    do: "no longer grows: take off the mark #{mark} and write the new numbers"
+
+  defp headline(_mark, _grows?), do: "changed its numbers"
+
+  defp shown({{r1, r2}, {s1, s2}}), do: "reads #{r1} -> #{r2}, statements #{s1} -> #{s2}"
 
   defp repeated(small, large) do
     case grown(small, large) do
