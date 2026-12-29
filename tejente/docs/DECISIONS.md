@@ -5020,17 +5020,21 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - A claim goes only in the states `search` answers with by default (`Claim.answer_states/0`, shared with
     it), with the same marks but no text of a dispute or of a cause, which may be of another area. A gap goes
     while open, proposed or resolved; a pointer and a document while active; a work with its state.
-  - Addresses are matched with possessive repetitions and only from where a local part may start, so the
-    time grows with the text. A name of one word after the at sign stays unless it is `localhost`, or
-    `react@18` and `pkg@latest` would go.
+  - Addresses are found by `Domain.Addresses`, not by one expression for a whole address: a match that
+    starts at a local part misses one that follows another at sign. The text is cut once into tokens; at every
+    at sign the domain is read forwards and, when it is one of an address, the local part backwards up to a
+    separator or to what was already taken. Invisible characters are read over. A name of one word after the
+    at sign stays unless it is `localhost`, or `react@18` and `pkg@latest` would go. A property test mixes
+    addresses, things to keep and joiners.
   - `pending` says, from the version in force and the waiting one, which systems get case data and which
     stop: who approves decides that data leaves the network.
   - The queue is a table and also the log. A row is claimed with `FOR UPDATE SKIP LOCKED` and a lease of 60 s,
     and the call is made with no transaction open. Delivery is at least once.
   - A run sends each system on its own (at most 10 calls at once, 20 notices each, none begun after 30 s)
-    and stops a system at its first failure. Only the calls run apart: the run does all the reading and
+    and stops a system at the first notice that finds it down or cannot be sent; one it refuses with a status
+    that is not 5xx, 429 or 408 lets the next one go on. A never tried notice is claimed before a tried one. Only the calls run apart: the run does all the reading and
     writing, so it takes the one connection by network that `Scheduler.limits` counts. Waits of 1, 2, 5, 15, 30, 60, 120 and then 240 minutes, the last try just
-    before 48 hours; any success brings forward what was waiting.
+    before 48 hours; any success brings forward what failed because the system was down.
   - Disabling and enabling drop what waits; fewer areas drop what waits outside them. The sender also reads
     the system and the area again before each one.
 - **Alternatives:** storing the composed notice in the queue: it would keep texts of cases for days and send

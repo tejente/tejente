@@ -91,7 +91,9 @@ the update is refused naming it, and `notifies` has to be sent again without it.
 
 A notice has the three headers and the signature above. Answer any `2xx` within 10 seconds. With anything else
 it is sent again, with the same `webhook-id` and growing waits (1, 2, 5, 15 and 30 minutes, then 1, 2 and 4
-hours), during 48 hours; after that it is dropped. A notice may arrive twice, so keep the `webhook-id` you have
+hours), during 48 hours; after that it is dropped. When your system answers again, what failed because it
+was down (no connection, a timeout, `5xx`, `429` or `408`) is sent sooner; what you answered with another
+status keeps its own waits, and does not hold back the notices that follow. A notice may arrive twice, so keep the `webhook-id` you have
 dealt with. Order is not promised: `event.time` says when it happened and `sequence` grows within a case. It
 has gaps: a notice that was dropped, or an event your system is not told of, leaves a number you never get,
 so do not wait for it. While Tejente is being upgraded, an event handled by a server still on the previous
@@ -125,8 +127,10 @@ The case is the one there is **when the notice is sent**, not when the event hap
 
 What a notice carries is what the **areas your system is allowed** hold. Nothing of another area goes, nor a
 claim its area does not read, nor a document ever shared with certain people, nor a secret, and e-mail
-addresses written in a text are replaced by `[e-mail removed]`, also when the at sign is encoded. A name of
-one word after the at sign (`react@18`, `pkg@latest`, `ana@intranet`) is left, except `localhost`. What is
+addresses written in a text are replaced by `[e-mail removed]`, also when the at sign is encoded or
+invisible characters are mixed in. What is stuck to an address with no space or separator, such as the rest of
+a link, goes with it. A name of one word after the at sign (`react@18`, `pkg@latest`, `ana@intranet`) is left,
+except `localhost`. What is
 left out is not counted nor mentioned. What was sent cannot be called back: when an administrator takes an
 area away or disables your system, only what is waiting stops.
 
