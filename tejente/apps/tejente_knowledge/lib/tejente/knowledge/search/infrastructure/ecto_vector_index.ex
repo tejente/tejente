@@ -149,20 +149,21 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
   def nearest_each(scope, vectors, k, filter),
     do: vectors |> Enum.chunk_every(@at_once) |> Enum.flat_map(&search_each(scope, &1, k, filter))
 
+  # the texts become vectors once, in the list: cast where they are compared, each would be read for every row
   defp search_each(scope, vectors, k, filter) do
     rows =
       """
       SELECT q.n, h.claim_id, h.score
-      FROM unnest($2::text[]) WITH ORDINALITY AS q(v, n)
+      FROM unnest($2::text[]::vector[]) WITH ORDINALITY AS q(v, n)
       CROSS JOIN LATERAL (
         SELECT claim_id, max(score) AS score, min(seq) AS first FROM (
-          SELECT COALESCE(claim_id, id) AS claim_id, seq, 1 - (embedding <=> q.v::vector) AS score
+          SELECT COALESCE(claim_id, id) AS claim_id, seq, 1 - (embedding <=> q.v) AS score
           FROM knowledge.vector_index
           WHERE network_id = $1
             AND ($3::text[] IS NULL OR area = ANY($3))
             AND ($4::text[] IS NULL OR kind = ANY($4))
             AND COALESCE(origin, 'text') = ANY($5::text[])
-          ORDER BY embedding <=> q.v::vector
+          ORDER BY embedding <=> q.v
           LIMIT $6
         ) hits
         GROUP BY claim_id
