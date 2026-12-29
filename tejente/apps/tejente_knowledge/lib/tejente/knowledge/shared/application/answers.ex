@@ -25,12 +25,13 @@ defmodule Tejente.Knowledge.Shared.Application.Answers do
   @doc """
   `answering_claim/4` of each of `vectors`, in their order, with a number of reads that does not grow with them.
   """
-  def answering_claims(_d, _actor, []), do: []
+  def answering_claims(d, actor, vectors, areas \\ nil)
+  def answering_claims(_d, _actor, [], _areas), do: []
 
-  def answering_claims(%Deps{} = d, actor, vectors) do
+  def answering_claims(%Deps{} = d, actor, vectors, areas) do
     hits =
       d
-      |> nearest_each(vectors, Context.readable_areas(d, actor, nil))
+      |> nearest_each(vectors, Context.readable_areas(d, actor, areas))
       |> Enum.map(fn hits -> Enum.take_while(hits, &(&1.score >= d.config.answer_threshold)) end)
 
     ids = hits |> Enum.flat_map(fn list -> Enum.map(list, & &1.id) end) |> Enum.uniq()

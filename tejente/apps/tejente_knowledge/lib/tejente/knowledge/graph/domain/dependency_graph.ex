@@ -95,6 +95,14 @@ defmodule Tejente.Knowledge.Graph.Domain.DependencyGraph do
   """
   @callback walk(Tx.reader(), start :: String.t(), walk_opts()) :: [step()]
 
+  @doc """
+  `walk/3` from each of `starts`, by start: the same steps, each start on its own (a node reached from two of
+  them is a step of both), with one read for each level and not one for each start. Empty without a read.
+  """
+  @callback walk_each(Tx.reader(), starts :: [String.t()], walk_opts()) :: %{
+              String.t() => [step()]
+            }
+
   @doc "Whether a path of the given types leads from `from` to `to` (cycle detection)."
   @callback has_path?(Tx.reader(), from :: String.t(), to :: String.t(), types :: [atom()]) ::
               boolean()

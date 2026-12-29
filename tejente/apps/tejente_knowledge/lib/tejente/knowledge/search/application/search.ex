@@ -379,19 +379,8 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       |> Enum.filter(&Context.can_see?(d, actor, &1))
       |> Map.new(&{&1.id, &1})
 
-    by_meaning = Enum.filter(by_meaning, &Map.has_key?(seen, &1.id))
-    by_terms = Enum.filter(by_terms, &Map.has_key?(seen, &1.id))
-    {fused, order} = fused(d, by_meaning, by_terms)
+    {by_meaning, fused, ranked} = rank(d, {by_meaning, by_terms}, seen, cmd, limit)
     meaning_score = Map.new(by_meaning, &{&1.id, &1.score})
-
-    # 3. Filter, 4. weight by state, sort and cut, 5. annotate.
-    states = states(cmd)
-
-    ranked =
-      order
-      |> Enum.reverse()
-      |> Enum.map(&Map.fetch!(seen, &1))
-      |> cut(fused, states, cmd, limit, fn _ -> true end)
 
     # 6. Usage: answered when an active result is close enough in meaning.
     active =
@@ -428,6 +417,49 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     }
   end
 
+  # 3. Fuse what is seen of both retrievals, 4. filter and weight by state, sort and cut.
+  defp rank(d, {by_meaning, by_terms}, seen, cmd, limit) do
+    by_meaning = Enum.filter(by_meaning, &Map.has_key?(seen, &1.id))
+    by_terms = Enum.filter(by_terms, &Map.has_key?(seen, &1.id))
+    {fused, order} = fused(d, by_meaning, by_terms)
+
+    ranked =
+      order
+      |> Enum.reverse()
+      |> Enum.map(&Map.fetch!(seen, &1))
+      |> cut(fused, states(cmd), cmd, limit, fn _ -> true end)
+
+    {by_meaning, fused, ranked}
+  end
+
+  @doc """
+  The ids `retrieve/3` would answer to each of `questions` with `limit`, in their order, with the same number
+  of reads for one question as for many (`explore answerable`). Nothing is recorded.
+  """
+  def ranked_ids(%Deps{} = _d, _actor, [], _limit), do: []
+
+  def ranked_ids(%Deps{} = d, actor, questions, limit) do
+    cmds = Enum.map(questions, &%{question: &1, limit: limit})
+    questions = Enum.map(cmds, &elem(validate(&1), 0))
+    vectors = Context.embed!(d, questions, :query)
+    areas = Context.readable_areas(d, actor, nil)
+    found = retrievals_each(d, vectors, questions, areas, limit)
+
+    ids =
+      Enum.uniq(for {meaning, terms} <- found, hit <- meaning ++ terms, do: hit.id)
+
+    seen =
+      for c <- d.claims.get_many(d.scope, ids),
+          Context.can_see?(d, actor, c),
+          into: %{},
+          do: {c.id, c}
+
+    for retrieved <- found do
+      {_, _, ranked} = rank(d, retrieved, seen, %{}, limit)
+      Enum.map(ranked, fn {c, _score} -> c.id end)
+    end
+  end
+
   defp validate(cmd) do
     question = String.trim(cmd[:question] || "")
     if question == "", do: Context.fail!(:question_required, "A question is required")
@@ -450,16 +482,31 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   defp retrievals(_d, _vector, _question, [], _limit), do: {[], []}
 
   defp retrievals(d, vector, question, areas, limit) do
-    filter =
-      if areas,
-        do: %{kinds: [:claim], areas: areas, origins: [:text, :alias]},
-        else: %{kinds: [:claim], origins: [:text, :alias]}
-
+    filter = retrieval_filter(areas)
     k = limit * @overfetch
 
     {d.vectors.nearest(d.scope, vector, k, filter),
      d.lexical.search(d.scope, question, k, filter)}
   end
+
+  # `retrievals/5` of each question and its vector, in their order.
+  defp retrievals_each(_d, vectors, _questions, [], _limit),
+    do: Enum.map(vectors, fn _ -> {[], []} end)
+
+  defp retrievals_each(d, vectors, questions, areas, limit) do
+    filter = retrieval_filter(areas)
+    k = limit * @overfetch
+
+    Enum.zip(
+      d.vectors.nearest_each(d.scope, vectors, k, filter),
+      d.lexical.search_each(d.scope, questions, k, filter)
+    )
+  end
+
+  defp retrieval_filter(nil), do: %{kinds: [:claim], origins: [:text, :alias]}
+
+  defp retrieval_filter(areas),
+    do: %{kinds: [:claim], areas: areas, origins: [:text, :alias]}
 
   defp fused(d, by_meaning, by_terms),
     do: d |> fuse({%{}, []}, by_meaning, :meaning) |> then(&fuse(d, &1, by_terms, :terms))

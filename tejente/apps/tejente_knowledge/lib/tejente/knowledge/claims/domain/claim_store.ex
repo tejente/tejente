@@ -9,6 +9,8 @@ defmodule Tejente.Knowledge.Claims.Domain.ClaimStore do
   @type claim :: Tejente.Knowledge.Claims.Domain.Claim.t()
   @type filter :: %{
           optional(:area) => String.t(),
+          # several areas at once; `[]` matches nothing, without a read
+          optional(:areas) => [String.t()],
           optional(:states) => [atom()],
           optional(:expiring_before) => DateTime.t(),
           # expired, or with an end at or before this instant

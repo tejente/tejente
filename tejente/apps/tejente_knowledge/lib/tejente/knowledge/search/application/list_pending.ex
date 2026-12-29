@@ -53,7 +53,9 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     decides = decides(d, actor, areas)
     now = Context.now(d)
     # the vector of a gap finds its possible answer when it is shown; the counter shows none
-    pending = pending(d, actor, decides, now, %{vector: !cmd[:count_only]})
+    count_only? = !!cmd[:count_only]
+    opts = %{vector: !count_only?, count_only: count_only?}
+    pending = pending(d, actor, decides, now, opts)
 
     base = %{
       counts: counts(pending),
@@ -90,8 +92,10 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
 
   # ───────────────────────── what is pending ─────────────────────────
 
-  defp pending(d, actor, decides, now, gap_opts) do
-    proposals(d, actor, decides["approve"]) ++
+  defp pending(d, actor, decides, now, %{count_only: count_only?} = opts) do
+    gap_opts = %{vector: opts.vector}
+
+    proposals(d, actor, decides["approve"], !count_only?) ++
       disputes(d, actor, decides["approve"]) ++
       gaps(d, decides["close_gap"], gap_opts) ++
       expiring(d, actor, decides["renew"], now) ++
@@ -106,14 +110,19 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     end
   end
 
-  defp proposals(d, actor, areas) do
-    for c <- ReviewQueue.open_proposals(d, actor, areas) do
+  # the counter shows no text: what the changes are about is read only for the list
+  defp proposals(d, actor, areas, texts?) do
+    claims = ReviewQueue.open_proposals(d, actor, areas)
+    about = if texts?, do: Enum.map(claims, & &1.about), else: []
+    current = ReviewQueue.visible_all(d, actor, about)
+
+    for c <- claims do
       item(type(c.kind), c.id, c.area, c.text, %{
         claim: c,
         who: c.author,
         source: c.source.location
       })
-      |> Map.put(:current_text, current_text(d, actor, c))
+      |> Map.put(:current_text, current_text(current, c))
     end
   end
 
@@ -121,12 +130,7 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
   defp type(:move), do: :move
   defp type(_new), do: :new
 
-  defp current_text(d, actor, %{about: about}) when is_binary(about) do
-    claim = ReviewQueue.visible(d, actor, about)
-    claim && claim.text
-  end
-
-  defp current_text(_d, _actor, _claim), do: nil
+  defp current_text(current, %{about: about}), do: current[about] && current[about].text
 
   defp disputes(d, actor, areas) do
     for {x, claim} <- ReviewQueue.open_disputes(d, actor, areas) do
@@ -193,7 +197,11 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     queued = d.events.first_of(d.scope, Enum.map(pending, &stream/1), nil)
     opened = d.events.first_of(d.scope, Enum.map(pending, &stream/1), opening_types())
     imports = d.events.first_of(d.scope, import_streams(pending), ["ImportStarted"])
-    Enum.map(pending, &described(&1, d, queued, opened, imports))
+    dependents = dependents(d, pending)
+
+    pending
+    |> Enum.map(&described(&1, d, queued, opened, imports))
+    |> Enum.map(&%{&1 | dependents: Map.get(dependents, {&1.type, &1.id}, 0)})
   end
 
   defp opening_types, do: ~w(ProposalCreated DisputeOpened)
@@ -209,7 +217,7 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
 
   # a request says itself who asked, through which key and when
   defp described(%{type: :access} = item, _d, _queued, _opened, _imports),
-    do: %{item | dependents: 0} |> Map.put(:origin, if(item.via, do: :agent, else: :person))
+    do: Map.put(item, :origin, if(item.via, do: :agent, else: :person))
 
   defp described(item, d, queued, opened, imports) do
     stream = stream(item)
@@ -219,7 +227,6 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
     item
     |> Map.merge(%{via: via, origin: origin(item, d, via)})
     |> Map.put(:at, at(item, event, d))
-    |> Map.put(:dependents, dependents(d, item))
   end
 
   defp via(%{type: type, raw: %{claim: claim}}, event, imports)
@@ -249,14 +256,19 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
   defp at(_item, nil, _d), do: nil
   defp at(_item, event, _d), do: event.at
 
-  # Nothing can depend on a claim that is still proposed (`link` refuses it): no query for a new one,
-  # which is most of a long queue.
-  defp dependents(_d, %{type: type}) when type in [:new, :gap, :predicted], do: 0
+  # `%{{type, id} => dependents}`, from one walk for all. Nothing can depend on a claim that is still proposed
+  # (`link` refuses it): a new one, which is most of a long queue, is not walked from. An access request and a
+  # gap have no claim.
+  defp dependents(d, pending) do
+    targets =
+      for %{type: type, raw: %{claim: claim}} = item <- pending, type != :new, into: %{} do
+        target = if claim.state == :proposed, do: claim.about || claim.id, else: claim.id
+        {{item.type, item.id}, target}
+      end
 
-  defp dependents(d, %{raw: %{claim: claim}}) do
-    target = if claim.state == :proposed, do: claim.about || claim.id, else: claim.id
     walk = %{direction: :down, depth: 1, types: [:depends_on, :uses]}
-    length(d.graph.walk(d.scope, target, walk))
+    walks = d.graph.walk_each(d.scope, targets |> Map.values() |> Enum.uniq(), walk)
+    Map.new(targets, fn {key, target} -> {key, length(walks[target])} end)
   end
 
   # ───────────────────────── filters and order ─────────────────────────
@@ -321,38 +333,44 @@ defmodule Tejente.Knowledge.Search.Application.ListPending do
   # ───────────────────────── what is shown ─────────────────────────
 
   defp present(d, actor, items) do
-    claims = for %{type: t, raw: %{claim: c}} <- items, t in [:new, :change, :move], do: c
-    proposals = Map.new(ReviewQueue.proposal_views(d, actor, claims), &{&1.id, &1})
+    views = views(d, actor, items)
+    duplicated = for %{raw: %{dispute: %{type: :duplicate} = x}} <- items, do: x.against
+    against = ReviewQueue.visible_all(d, actor, duplicated)
 
     Enum.map(items, fn item ->
       item
-      |> Map.put(:view, view(d, actor, item, proposals))
+      |> Map.put(:view, Map.get(views, {item.type, item.id}, %{}))
       |> Map.put(:bulk?, item.type == :new and item.dependents == 0)
-      |> Map.put(:against_archived?, against_archived?(d, actor, item))
+      |> Map.put(:against_archived?, against_archived?(against, item))
       |> Map.delete(:raw)
     end)
   end
 
-  # A duplicate is upheld by merging, which an archived claim refuses (DI7). Of one the actor does not see,
-  # nothing is said.
-  defp against_archived?(d, actor, %{type: :dispute, raw: %{dispute: %{type: :duplicate} = x}}) do
-    against = x.against && ReviewQueue.visible(d, actor, x.against)
-    against != nil and against.state == :archived
+  # `%{{type, id} => view}` of the items of the page, each kind read all together.
+  defp views(d, actor, items) do
+    claims = for %{type: t, raw: %{claim: c}} <- items, t in [:new, :change, :move], do: c
+    disputed = for %{type: :dispute, raw: %{dispute: x, claim: c}} <- items, do: {x, c}
+    gaps = for %{type: t, raw: %{gap: g}} <- items, t in [:gap, :predicted], do: g
+    requests = for %{type: :access, raw: %{request: r}} <- items, do: r
+
+    by_id =
+      Map.new(
+        ReviewQueue.proposal_views(d, actor, claims) ++
+          ReviewQueue.dispute_views(d, actor, disputed) ++
+          ReviewQueue.gap_views(d, actor, gaps) ++
+          Enum.map(requests, &ReviewQueue.access_view/1),
+        &{&1.id, &1}
+      )
+
+    Map.new(for(%{id: id, type: t} <- items, view = by_id[id], do: {{t, id}, view}))
   end
 
-  defp against_archived?(_d, _actor, _item), do: false
+  # A duplicate is upheld by merging, which an archived claim refuses (DI7). Of one the actor does not see,
+  # nothing is said.
+  defp against_archived?(seen, %{raw: %{dispute: %{type: :duplicate} = x}}),
+    do: match?(%{state: :archived}, seen[x.against])
 
-  defp view(_d, _actor, %{type: :access, raw: %{request: r}}, _proposals),
-    do: ReviewQueue.access_view(r)
-
-  defp view(d, actor, %{type: :dispute, raw: %{dispute: x, claim: claim}}, _proposals),
-    do: ReviewQueue.dispute_view(d, actor, x, claim)
-
-  defp view(d, actor, %{type: type, raw: %{gap: gap}}, _proposals)
-       when type in [:gap, :predicted],
-       do: ReviewQueue.gap_view(d, actor, gap)
-
-  defp view(_d, _actor, %{id: id}, proposals), do: proposals[id] || %{}
+  defp against_archived?(_seen, _item), do: false
 
   # ───────────────────────── paging ─────────────────────────
 end

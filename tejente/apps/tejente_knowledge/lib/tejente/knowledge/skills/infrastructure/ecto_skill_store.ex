@@ -19,6 +19,17 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
   end
 
   @impl true
+  def get_many(_reader, []), do: []
+
+  def get_many(reader, ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.skills WHERE network_id = $1 AND id = ANY($2)" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), ids]
+    )
+  end
+
+  @impl true
   def find(reader, area, name) do
     case Sql.objects(
            "SELECT data FROM knowledge.skills WHERE network_id = $1 AND area = $2 AND name = $3" <>
@@ -117,6 +128,17 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
   end
 
   @impl true
+  def versions_of(_reader, []), do: []
+
+  def versions_of(reader, skill_ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.skill_versions WHERE network_id = $1 AND skill_id = ANY($2) ORDER BY seq" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), skill_ids]
+    )
+  end
+
+  @impl true
   def list_versions(reader, f) do
     Sql.objects(
       """
@@ -180,6 +202,17 @@ defmodule Tejente.Knowledge.Skills.Infrastructure.EctoSkillStore do
       "SELECT data FROM knowledge.skill_installs WHERE network_id = $1 AND skill_id = $2 ORDER BY seq" <>
         Sql.for_update(reader),
       [Sql.network(reader), skill_id]
+    )
+  end
+
+  @impl true
+  def installs_for(_reader, []), do: []
+
+  def installs_for(reader, skill_ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.skill_installs WHERE network_id = $1 AND skill_id = ANY($2) ORDER BY seq" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), skill_ids]
     )
   end
 

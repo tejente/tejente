@@ -9,6 +9,9 @@ defmodule Tejente.Knowledge.Disputes.Domain.DisputeStore do
   @doc "The dispute, or nil."
   @callback get(Tx.reader(), id :: String.t()) :: dispute() | nil
 
+  @doc "The disputes of `ids`, unknown ids skipped, in no order (one read, for lists)."
+  @callback get_many(Tx.reader(), ids :: [String.t()]) :: [dispute()]
+
   @doc "Open disputes where the claim is the target or the `against` claim."
   @callback find_open_involving(Tx.reader(), claim_id :: String.t()) :: [dispute()]
 

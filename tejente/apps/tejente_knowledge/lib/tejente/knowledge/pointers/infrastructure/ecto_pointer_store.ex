@@ -116,6 +116,17 @@ defmodule Tejente.Knowledge.Pointers.Infrastructure.EctoPointerStore do
   end
 
   @impl true
+  def get_revisions(_reader, []), do: []
+
+  def get_revisions(reader, ids) do
+    Sql.objects(
+      "SELECT data FROM knowledge.pointer_revisions WHERE network_id = $1 AND id = ANY($2)" <>
+        Sql.for_update(reader),
+      [Sql.network(reader), ids]
+    )
+  end
+
+  @impl true
   def revisions(reader, pointer_id) do
     Sql.objects(
       "SELECT data FROM knowledge.pointer_revisions WHERE network_id = $1 AND pointer_id = $2 ORDER BY seq" <>

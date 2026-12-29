@@ -108,6 +108,25 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
     end
   end
 
+  @doc "`profile!/6` of each of `skills`, by skill id, reading what the agent declared at once."
+  def profiles!(%Deps{} = d, reader, skills, actor, agent, nil) do
+    installs =
+      if skills == [],
+        do: %{},
+        else: d.skills.installs_of(reader, actor.id, agent.id) |> Map.new(&{&1.skill_id, &1})
+
+    Map.new(skills, fn skill ->
+      case installs[skill.id] do
+        nil -> {skill.id, %AgentProfile{}}
+        install -> {skill.id, SkillInstall.profile_of(install)}
+      end
+    end)
+  end
+
+  def profiles!(%Deps{}, _reader, skills, _actor, _agent, declared) do
+    Map.new(skills, &{&1.id, Context.ok!(AgentProfile.parse(declared))})
+  end
+
   defp find(d, %{id: id}, reader) when is_binary(id), do: d.skills.get(reader, id)
 
   defp find(d, %{area: area, name: name}, reader) when is_binary(area) and is_binary(name),
@@ -314,16 +333,15 @@ defmodule Tejente.Knowledge.Skills.Application.Support do
 
   @doc "How many agents carry each version (SK22): only for who can approve in the area, nothing for anyone else."
   def with_installs(%Deps{} = d, actor, skill, view) do
-    if governs?(d, actor, skill) do
-      counts =
-        d.skills.installs(d.scope, skill.id)
-        |> Enum.filter(& &1.version)
-        |> Enum.frequencies_by(& &1.version)
+    if governs?(d, actor, skill),
+      do: put_installs(view, d.skills.installs(d.scope, skill.id)),
+      else: view
+  end
 
-      Map.put(view, :installs, counts)
-    else
-      view
-    end
+  @doc "The view with how many of `installs` carry each version."
+  def put_installs(view, installs) do
+    counts = installs |> Enum.filter(& &1.version) |> Enum.frequencies_by(& &1.version)
+    Map.put(view, :installs, counts)
   end
 
   def audience(%Skill{} = skill), do: Map.put(skill.audience, :all, Skill.audience_all?(skill))

@@ -68,7 +68,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoUsageLog do
   def list(scope, f) do
     Sql.objects(
       """
-      SELECT data FROM knowledge.usage_log
+      SELECT #{if f[:vector] == false, do: "data #- '{$am,vector}'", else: "data"} FROM knowledge.usage_log
       WHERE network_id = $1
         AND ($2::text IS NULL OR $2 = ANY(areas))
         AND ($3::text IS NULL OR $3 = ANY(result_ids))

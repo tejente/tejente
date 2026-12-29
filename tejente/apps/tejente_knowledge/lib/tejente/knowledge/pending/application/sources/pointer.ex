@@ -51,44 +51,58 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Pointer do
     proposed = d.pointers.list(d.scope, %{areas: areas, states: [:proposed]})
     active = d.pointers.list(d.scope, %{areas: areas, states: [:active]})
     unhealthy = Enum.filter(active, &unhealthy?(d, &1))
-
-    waiting =
-      for p <- proposed ++ unhealthy, Support.visible?(d, q.actor, p, d.scope), do: {:pointer, p}
+    pending = d.pointers.list_revisions(d.scope, %{areas: areas, states: [:pending]})
 
     by_id = Map.new(active, &{&1.id, &1})
+    revised = for r <- pending, pointer = by_id[r.pointer_id], do: {r, pointer}
+    seen? = seen(d, q, proposed ++ unhealthy ++ Enum.map(revised, &elem(&1, 1)))
 
-    revisions =
-      for r <- d.pointers.list_revisions(d.scope, %{areas: areas, states: [:pending]}),
-          pointer = by_id[r.pointer_id],
-          pointer != nil,
-          Support.visible?(d, q.actor, pointer, d.scope),
-          do: {:revision, r, pointer}
+    waiting = for p <- proposed ++ unhealthy, seen?.(p), do: {:pointer, p}
+    revisions = for {r, pointer} <- revised, seen?.(pointer), do: {:revision, r, pointer}
 
     waiting ++ revisions
   end
 
-  defp pointers(d, q, areas, items), do: Enum.flat_map(items, &one(d, q, areas, &1.id))
+  # the items of a tray, their objects read at once and answered in their order
+  defp pointers(d, q, areas, items) do
+    {ids, revision_ids} =
+      items |> Enum.map(& &1.id) |> Enum.split_with(&String.starts_with?(&1, "pointer_"))
 
-  defp one(d, q, areas, "pointer_" <> _ = id) do
-    with %{} = p <- d.pointers.get(d.scope, id),
-         true <- p.area in areas,
-         true <- p.state == :proposed or unhealthy?(d, p),
-         true <- Support.visible?(d, q.actor, p, d.scope) do
-      [{:pointer, p}]
-    else
-      _ -> []
-    end
+    revisions = by_id(d.pointers.get_revisions(d.scope, revision_ids))
+    wanted = ids ++ Enum.map(Map.values(revisions), & &1.pointer_id)
+    pointers = by_id(d.pointers.get_many(d.scope, Enum.uniq(wanted)))
+    seen? = seen(d, q, Map.values(pointers))
+
+    Enum.flat_map(items, fn %{id: id} ->
+      found =
+        case revisions[id] do
+          nil -> waiting(d, pointers[id])
+          r -> revision(r, pointers[r.pointer_id])
+        end
+
+      for entry <- found,
+          p = elem(entry, tuple_size(entry) - 1),
+          p.area in areas,
+          seen?.(p),
+          do: entry
+    end)
   end
 
-  defp one(d, q, areas, id) do
-    with %{state: :pending} = r <- d.pointers.get_revision(d.scope, id),
-         %{state: :active} = p <- d.pointers.get(d.scope, r.pointer_id),
-         true <- p.area in areas,
-         true <- Support.visible?(d, q.actor, p, d.scope) do
-      [{:revision, r, p}]
-    else
-      _ -> []
-    end
+  defp by_id(items), do: Map.new(items, &{&1.id, &1})
+
+  defp waiting(_d, nil), do: []
+
+  defp waiting(d, p),
+    do: if(p.state == :proposed or unhealthy?(d, p), do: [{:pointer, p}], else: [])
+
+  defp revision(%{state: :pending} = r, %{state: :active} = p), do: [{:revision, r, p}]
+  defp revision(_revision, _pointer), do: []
+
+  # `Support.visible?/4` of each of `pointers`, with their destinations read at once.
+  defp seen(d, q, pointers) do
+    ids = pointers |> Enum.map(& &1.destination) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+    destinations = by_id(d.entities.get_many(d.scope, ids))
+    &Support.visible_to?(d, q.actor, &1, destinations[&1.destination])
   end
 
   defp unhealthy?(d, p), do: Support.health(d, p) in [:broken, :stale]
@@ -170,11 +184,14 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Pointer do
   def next_change(d, q) do
     areas = Query.deciding(d, q, "approve")
 
-    for p <- d.pointers.list(d.scope, %{areas: areas, states: [:active]}),
-        Support.health(d, p) == :ok,
-        Support.visible?(d, q.actor, p, d.scope) do
-      stale_at(d, p)
-    end
+    healthy =
+      for p <- d.pointers.list(d.scope, %{areas: areas, states: [:active]}),
+          Support.health(d, p) == :ok,
+          do: p
+
+    seen? = seen(d, q, healthy)
+
+    for(p <- healthy, seen?.(p), do: stale_at(d, p))
     |> Enum.min(DateTime, fn -> nil end)
   end
 

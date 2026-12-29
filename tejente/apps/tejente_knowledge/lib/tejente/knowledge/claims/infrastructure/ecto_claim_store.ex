@@ -152,6 +152,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   end
 
   @impl true
+  def list(_reader, %{areas: []}), do: []
+
   def list(reader, f) do
     Sql.objects(
       """
@@ -164,6 +166,7 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         AND ($6::timestamptz IS NULL OR state = 'expired' OR valid_until <= $6)
         AND ($7::text IS NULL OR data->'f'->'source'->'$am'->>'vault_ref' = $7)
         AND ($8::jsonb IS NULL OR data->'f'->'suspicion_causes' @> $8)
+        AND ($9::text[] IS NULL OR area = ANY($9))
       ORDER BY seq
       """ <> Sql.for_update(reader),
       [
@@ -174,7 +177,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
         f[:source_location],
         f[:ended_by],
         f[:vault_ref],
-        f[:dispute] && [%{"f" => Codec.encode(%{origin: :dispute, ref: f.dispute})["$am"]}]
+        f[:dispute] && [%{"f" => Codec.encode(%{origin: :dispute, ref: f.dispute})["$am"]}],
+        f[:areas]
       ]
     )
   end

@@ -10,6 +10,35 @@ defmodule Tejente.Knowledge.Shared.Application.PredictGap do
   alias Tejente.Knowledge.Gaps.Domain.Gap
   alias Tejente.Knowledge.Shared.Application.{Context, SimilarGaps}
 
+  @doc """
+  `save_one/4` of each item, in their order. What each joins is looked for at once: while nothing has to be
+  written that is all that is read; from the first item that writes, one by one, as what it writes may be what
+  the next one joins.
+  """
+  def save_all(d, ctx, items, opts \\ []) do
+    found =
+      SimilarGaps.find_similar_gaps(d, Enum.map(items, &{&1.question, &1.vector}), opts[:for])
+
+    {settled, rest} = Enum.zip(items, found) |> Enum.split_while(&settled?/1)
+
+    Enum.map(settled, fn {item, gap} -> joined(item, gap) end) ++
+      Enum.map(rest, fn {item, _} -> save_one(d, ctx, item, opts) end)
+  end
+
+  # joining it writes nothing
+  defp settled?({_item, nil}), do: false
+
+  defp settled?({item, gap}),
+    do: !item[:requester] and not (is_nil(gap.area) and !!item[:area])
+
+  defp joined(item, existing),
+    do:
+      Map.merge(item, %{
+        gap_id: existing.id,
+        gap_kind: existing.kind,
+        area: existing.area || item[:area]
+      })
+
   # `opts[:for]` is the actor the item is answered to: they never meet a gap of an area that is not there
   # for them.
   def save_one(d, ctx, item, opts \\ []) do
@@ -20,7 +49,7 @@ defmodule Tejente.Knowledge.Shared.Application.PredictGap do
       # An area someone assigned by hand beats the one the searches suggest (ADR-038).
       existing ->
         area = existing.area || item[:area]
-        item = Map.merge(item, %{gap_id: existing.id, gap_kind: existing.kind, area: area})
+        item = joined(item, existing)
 
         cond do
           item[:requester] -> join(d, ctx, existing, area, item)

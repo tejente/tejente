@@ -29,6 +29,9 @@ defmodule Tejente.Knowledge.Pointers.Domain.PointerStore do
   @doc "The revision, or nil."
   @callback get_revision(Tx.reader(), id :: String.t()) :: revision() | nil
 
+  @doc "The revisions of `ids`, unknown ids skipped, in no order (one read, for lists)."
+  @callback get_revisions(Tx.reader(), ids :: [String.t()]) :: [revision()]
+
   @doc "Every revision of the pointer, in creation order."
   @callback revisions(Tx.reader(), pointer_id :: String.t()) :: [revision()]
 

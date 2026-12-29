@@ -13,6 +13,8 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
   # A claim owns its text row plus up to three phrasings and the excerpt: 4 rows per claim.
+  # the most vectors searched by one statement: in a large network each takes a quarter of a second
+  @at_once 40
   @overfetch 4
 
   @impl true
@@ -142,7 +144,12 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoVectorIndex do
   @impl true
   def nearest_each(_scope, [], _k, _filter), do: []
 
-  def nearest_each(scope, vectors, k, filter) do
+  # Each vector is searched on its own inside the statement: in several statements the answer is the same and
+  # none holds its connection past what it may (PF29).
+  def nearest_each(scope, vectors, k, filter),
+    do: vectors |> Enum.chunk_every(@at_once) |> Enum.flat_map(&search_each(scope, &1, k, filter))
+
+  defp search_each(scope, vectors, k, filter) do
     rows =
       """
       SELECT q.n, h.claim_id, h.score

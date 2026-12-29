@@ -42,13 +42,19 @@ defmodule Tejente.Knowledge.Skills.Application.List do
     archived? = cmd[:archived] == true
     agent = Support.agent(opts)
 
-    shown =
+    skills =
       for skill <- candidates(d, areas, cmd[:area]),
           Skill.archived?(skill) == archived?,
           not archived? or Support.governs?(d, actor, skill),
-          versions = d.skills.versions(d.scope, skill.id),
-          profile = Support.profile!(d, d.scope, skill, actor, agent, cmd[:agent]),
-          view = view(d, actor, skill, versions, profile),
+          do: skill
+
+    versions = versions(d, skills)
+    profiles = Support.profiles!(d, d.scope, skills, actor, agent, cmd[:agent])
+
+    shown =
+      for skill <- skills,
+          view =
+            view(d, actor, skill, Map.get(versions, skill.id, []), Map.fetch!(profiles, skill.id)),
           do: {{skill.area, skill.name}, view}
 
     sorted =
@@ -56,7 +62,10 @@ defmodule Tejente.Knowledge.Skills.Application.List do
 
     {page, rest} = Enum.split(sorted, limit)
 
-    result = %{skills: Enum.map(page, &elem(&1, 1)), total: length(shown)}
+    result = %{
+      skills: with_installs(d, actor, skills, Enum.map(page, &elem(&1, 1))),
+      total: length(shown)
+    }
 
     if rest == [],
       do: result,
@@ -80,8 +89,27 @@ defmodule Tejente.Knowledge.Skills.Application.List do
 
       skill
       |> then(&Support.skill_view(d, &1, versions, profile))
-      |> then(&Support.with_installs(d, actor, skill, &1))
       |> then(&if awaiting == [], do: &1, else: Map.put(&1, :awaiting, awaiting))
+    end
+  end
+
+  defp versions(d, skills),
+    do: d.skills.versions_of(d.scope, Enum.map(skills, & &1.id)) |> Enum.group_by(& &1.skill_id)
+
+  # who governs a skill sees how many agents carry each of its versions: read at once for the page
+  defp with_installs(d, actor, skills, views) do
+    by_id = Map.new(skills, &{&1.id, &1})
+
+    governed =
+      for v <- views, Support.governs?(d, actor, by_id[v.id]), into: MapSet.new(), do: v.id
+
+    installs =
+      d.skills.installs_for(d.scope, MapSet.to_list(governed)) |> Enum.group_by(& &1.skill_id)
+
+    for view <- views do
+      if MapSet.member?(governed, view.id),
+        do: Support.put_installs(view, Map.get(installs, view.id, [])),
+        else: view
     end
   end
 

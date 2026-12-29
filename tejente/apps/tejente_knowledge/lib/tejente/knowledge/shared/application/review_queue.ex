@@ -61,13 +61,9 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
     {list, from} = resume!(opts[:list], opts[:cursor])
     approves = may(d, actor, areas, "approve")
     closes = may(d, actor, areas, "close_gap")
-    visible = &visible(d, actor, &1)
 
     pending = open_proposals(d, actor, approves)
-
-    open =
-      for {x, claim} <- open_disputes(d, actor, approves), do: dispute(x, claim, visible)
-
+    open = open_disputes(d, actor, approves)
     asked = open_gaps(d, closes, [:open])
 
     # What the use predicted for these areas: a suggestion the owner decides on with the
@@ -85,7 +81,15 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
 
     pages = [
       proposals: page(:proposals, pending, &{-risk(&1), batch(&1), &1.id}, list, from, limit),
-      disputes: page(:disputes, open, &{iso(&1.escalates_at), &1.id}, list, from, limit),
+      disputes:
+        page(
+          :disputes,
+          open,
+          fn {x, _claim} -> {iso(x.escalates_at), x.id} end,
+          list,
+          from,
+          limit
+        ),
       gaps: page(:gaps, asked, &gap_key/1, list, from, limit),
       predicted: page(:predicted, predicted, &gap_key/1, list, from, limit),
       skill_versions:
@@ -111,16 +115,19 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
     notes = notes(d, asked_page ++ predicted_page)
     answers = answers(d, actor, asked_page ++ predicted_page)
     gap_views = fn gaps -> Enum.map(gaps, &noted(d, gap(d, &1, answers[&1.id]), notes[&1.id])) end
+    versions = shown(pages[:skill_versions])
+    skills = by_id(d.skills.get_many(d.scope, ids_of(versions, & &1.skill_id)))
+    pointer_page = shown(pages[:pointers])
+    first_revisions = revisions_by_pointer(d, Enum.map(pointer_page, & &1.id))
 
     result = %{
-      proposals: pages[:proposals] |> shown() |> proposals(d, visible),
-      disputes: shown(pages[:disputes]),
+      proposals: pages[:proposals] |> shown() |> proposals(d, actor),
+      disputes: dispute_views(d, actor, shown(pages[:disputes])),
       gaps: gap_views.(asked_page),
       predicted: gap_views.(predicted_page),
-      skill_versions: pages[:skill_versions] |> shown() |> Enum.map(&skill_version(d, &1)),
-      pointers: pages[:pointers] |> shown() |> Enum.map(&pointer(d, &1)),
-      pointer_revisions:
-        pages[:pointer_revisions] |> shown() |> Enum.map(&pointer_revision(d, &1)),
+      skill_versions: Enum.map(versions, &skill_version(&1, skills[&1.skill_id])),
+      pointers: Enum.map(pointer_page, &pointer(&1, Map.get(first_revisions, &1.id, []))),
+      pointer_revisions: pointer_revision_views(d, shown(pages[:pointer_revisions])),
       totals: %{
         proposals: length(pending),
         disputes: length(open),
@@ -138,11 +145,19 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   end
 
   @doc "The proposals waiting in `areas` that the actor sees, area by area."
-  def open_proposals(d, actor, areas) do
-    for area <- areas,
-        c <- d.claims.list(d.scope, %{area: area, states: [:proposed]}),
-        Context.can_see?(d, actor, c),
-        do: c
+  def open_proposals(d, actor, areas),
+    do: for(c <- claims_of(d, areas, [:proposed]), Context.can_see?(d, actor, c), do: c)
+
+  @doc "The claims of `areas` in any of `states`, area by area, with one read."
+  def claims_of(d, areas, states, filter \\ %{}) do
+    filter = Map.merge(filter, %{areas: areas, states: states})
+    d.claims.list(d.scope, filter) |> area_by_area(areas)
+  end
+
+  # in the order of `areas`, and within each in the order they came
+  defp area_by_area(items, areas) do
+    grouped = Enum.group_by(items, & &1.area)
+    Enum.flat_map(areas, &Map.get(grouped, &1, []))
   end
 
   @doc "`{dispute, claim}` of the open disputes about claims of `areas` that the actor sees."
@@ -160,8 +175,8 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
 
   @doc "The gaps of `areas` in any of `states`, area by area; without their vectors when `opts` says so."
   def open_gaps(d, areas, states, opts \\ %{}) do
-    filter = opts |> Map.take([:vector]) |> Map.put(:states, states)
-    Enum.flat_map(areas, &d.gaps.list(d.scope, Map.put(filter, :area, &1)))
+    filter = opts |> Map.take([:vector]) |> Map.merge(%{states: states, areas: areas})
+    d.gaps.list(d.scope, filter) |> area_by_area(areas)
   end
 
   @expiring_states [:active, :suspect, :expired]
@@ -171,7 +186,7 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
 
   @doc "The claims of `areas` that expired, or expire within the network's warning, that the actor sees."
   def expiring_claims(d, actor, areas, now) do
-    ended = listed(d, areas, @expiring_states, %{ended_by: horizon(d, now)})
+    ended = claims_of(d, areas, @expiring_states, %{ended_by: horizon(d, now)})
     expiring_of(d, actor, areas, now, ended)
   end
 
@@ -252,11 +267,6 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   defp earlier(nil, at), do: at
   defp earlier(best, nil), do: best
   defp earlier(best, at), do: Enum.min([best, at], DateTime)
-
-  defp listed(d, areas, states, filter) do
-    filter = Map.put(filter, :states, states)
-    Enum.flat_map(areas, &d.claims.list(d.scope, Map.put(filter, :area, &1)))
-  end
 
   defp horizon(d, now), do: IsoDuration.add(now, IsoDuration.new!(d.config.expiry_warning))
 
@@ -364,50 +374,69 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
     if c && Context.can_see?(d, actor, c), do: c
   end
 
+  @doc "`visible/3` of each of `ids` (nils skipped), by id, with one read."
+  def visible_all(d, actor, ids) do
+    ids = ids |> Enum.reject(&is_nil/1) |> Enum.uniq()
+
+    for c <- d.claims.get_many(d.scope, ids),
+        Context.can_see?(d, actor, c),
+        into: %{},
+        do: {c.id, c}
+  end
+
   @doc "The suggested links of one proposal, as the review queue shows them (IN16)."
   def links_of(%Deps{} = d, actor, %{state: :proposed} = c) do
-    visible = &visible(d, actor, &1)
     key = {c.import && c.import[:job], c.import && c.import[:ref]}
-    from_import = d |> import_links_for(c, visible) |> Map.get(key, [])
-    from_import ++ network_links(d, c, visible)
+    links = import_links([c.import && c.import[:job]], d, actor)
+    Map.get(links, key, []) ++ network_links(d, c, &visible(d, actor, &1))
   end
 
   def links_of(_d, _actor, _claim), do: []
 
-  defp import_links_for(d, c, visible), do: import_links([c.import && c.import[:job]], d, visible)
-
   @doc "Proposals as the review shows them: current text, suggested links, the gap they close."
-  def proposal_views(d, actor, claims), do: proposals(claims, d, &visible(d, actor, &1))
+  def proposal_views(d, actor, claims), do: proposals(claims, d, actor)
 
-  @doc "A dispute of `claim` as the review shows it."
-  def dispute_view(d, actor, x, claim), do: dispute(x, claim, &visible(d, actor, &1))
+  @doc "`{dispute, claim}` pairs as the review shows them."
+  def dispute_views(d, actor, pairs) do
+    seen = visible_all(d, actor, Enum.map(pairs, fn {x, _claim} -> x.against end))
+    for {x, claim} <- pairs, do: dispute(x, claim, &seen[&1])
+  end
 
-  @doc "A gap as the review shows it, with the claim that may answer it."
-  def gap_view(d, actor, g), do: gap(d, g, answers(d, actor, [g])[g.id])
+  @doc "Gaps as the review shows them, each with the claim that may answer it."
+  def gap_views(d, actor, gaps) do
+    answers = answers(d, actor, gaps)
+    Enum.map(gaps, &gap(d, &1, answers[&1.id]))
+  end
 
-  # Each import is read once for all its proposals on the page.
-  defp proposals(claims, d, visible) do
+  # Each import is read once for all its proposals on the page, and what they point at all together.
+  defp proposals(claims, d, actor) do
     links =
       claims
       |> Enum.map(&(&1.import && &1.import[:job]))
       |> Enum.uniq()
-      |> import_links(d, visible)
+      |> import_links(d, actor)
 
-    Enum.map(claims, &proposal(d, &1, visible, links))
+    pointed =
+      for c <- claims, l <- c.pending_links || [], do: Claim.pending_link(l).to
+
+    seen = visible_all(d, actor, Enum.map(claims, & &1.about) ++ pointed)
+    gaps = by_id(d.gaps.get_many(d.scope, ids_of(claims, &(&1.import && &1.import[:gap]))))
+
+    Enum.map(claims, &proposal(d, &1, seen, links, gaps))
   end
 
   # A map `{job, ref}` → the links that leave that proposal: the other end, why, and whether
   # approving would pass a doubt on (IN16). A link to a claim nobody can see, or one that was
   # rejected, is not shown.
-  defp import_links(job_ids, d, visible) do
+  defp import_links(job_ids, d, actor) do
     job_ids
     |> Enum.filter(&is_binary/1)
     |> Enum.map(&d.imports.get(d.scope, &1))
     |> Enum.filter(&(&1 && (&1.links || []) != []))
-    |> Enum.reduce(%{}, &Map.merge(&2, job_links(d, &1, visible)))
+    |> Enum.reduce(%{}, &Map.merge(&2, job_links(d, &1, actor)))
   end
 
-  defp job_links(d, job, visible) do
+  defp job_links(d, job, actor) do
     ends =
       d.claims.list(d.scope, %{
         source_location: job.location,
@@ -419,7 +448,9 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
     job.links
     |> Enum.group_by(& &1.from)
     |> Map.new(fn {from, mine} ->
-      shown = for l <- mine, to = ends[l.to], to = visible.(to.id), do: link_view(d, l, to)
+      shown =
+        for l <- mine, to = ends[l.to], Context.can_see?(d, actor, to), do: link_view(d, l, to)
+
       {{job.id, from}, shown}
     end)
   end
@@ -444,10 +475,10 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
     }
   end
 
-  defp proposal(d, c, visible, links) do
-    current = c.about && visible.(c.about)
+  defp proposal(d, c, seen, links, gaps) do
+    current = c.about && seen[c.about]
     import = c.import || %{}
-    gap = import[:gap] && d.gaps.get(d.scope, import[:gap])
+    gap = gaps[import[:gap]]
 
     %{
       id: c.id,
@@ -463,7 +494,7 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
       moves_from: moves_from(c, current),
       source_excerpt: c.source[:excerpt],
       questions: import[:questions] || [],
-      links: Map.get(links, {import[:job], import[:ref]}, []) ++ network_links(d, c, visible),
+      links: Map.get(links, {import[:job], import[:ref]}, []) ++ network_links(d, c, &seen[&1]),
       gap: gap && %{id: gap.id, question: gap.question},
       import: c.import
     }
@@ -474,9 +505,7 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   defp moves_from(_proposal, _current), do: nil
 
   # A skill version waiting for its owner: what the review needs to decide, and the id `decide` takes.
-  defp skill_version(d, v) do
-    skill = d.skills.get(d.scope, v.skill_id)
-
+  defp skill_version(v, skill) do
     %{
       id: v.id,
       skill_id: v.skill_id,
@@ -494,30 +523,44 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
 
   # Proposed pointers of the areas the actor approves in, whose destination they also see (PT9).
   defp waiting_pointers(d, actor, areas) do
-    for p <- d.pointers.list(d.scope, %{areas: areas, states: [:proposed]}),
-        destination_visible?(d, actor, p),
-        do: p
+    proposed = d.pointers.list(d.scope, %{areas: areas, states: [:proposed]})
+    destinations = destinations(d, proposed)
+
+    for p <- proposed, destination_visible?(d, actor, p, destinations), do: p
   end
 
   # Pending changes of the instructions of an active pointer (the first revision travels with its pointer).
   defp waiting_revisions(d, actor, areas) do
-    for r <- d.pointers.list_revisions(d.scope, %{areas: areas, states: [:pending]}),
-        p = d.pointers.get(d.scope, r.pointer_id),
+    pending = d.pointers.list_revisions(d.scope, %{areas: areas, states: [:pending]})
+    pointers = by_id(d.pointers.get_many(d.scope, ids_of(pending, & &1.pointer_id)))
+    destinations = destinations(d, Map.values(pointers))
+
+    for r <- pending,
+        p = Map.fetch!(pointers, r.pointer_id),
         p.state == :active,
-        destination_visible?(d, actor, p),
+        destination_visible?(d, actor, p, destinations),
         do: r
   end
 
-  defp destination_visible?(d, actor, pointer) do
-    case d.entities.get(d.scope, pointer.destination) do
+  defp destinations(d, pointers),
+    do: by_id(d.entities.get_many(d.scope, ids_of(pointers, & &1.destination)))
+
+  defp destination_visible?(d, actor, pointer, destinations) do
+    case destinations[pointer.destination] do
       nil -> false
       entity -> Context.can_see_area?(d, actor, entity.area)
     end
   end
 
+  defp ids_of(items, id), do: items |> Enum.map(id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+  defp by_id(items), do: Map.new(items, &{&1.id, &1})
+
+  defp revisions_by_pointer(d, ids),
+    do: d.pointers.revisions_of(d.scope, ids) |> Enum.group_by(& &1.pointer_id)
+
   # A proposed pointer waiting for its owner: what it is and the instructions it brings.
-  defp pointer(d, p) do
-    first = p.id |> then(&d.pointers.revisions(d.scope, &1)) |> PointerRevision.pending()
+  defp pointer(p, revisions) do
+    first = PointerRevision.pending(revisions)
 
     Context.compact(%{
       id: p.id,
@@ -532,9 +575,22 @@ defmodule Tejente.Knowledge.Shared.Application.ReviewQueue do
   end
 
   # A change of instructions waiting for its owner: the proposal, and what rules now to compare.
-  defp pointer_revision(d, r) do
-    p = d.pointers.get(d.scope, r.pointer_id)
-    current = d.pointers.revisions(d.scope, p.id) |> PointerRevision.current()
+  defp pointer_revision_views(d, pending) do
+    ids = ids_of(pending, & &1.pointer_id)
+    pointers = by_id(d.pointers.get_many(d.scope, ids))
+    revisions = revisions_by_pointer(d, ids)
+
+    Enum.map(pending, fn r ->
+      pointer_revision(
+        r,
+        Map.fetch!(pointers, r.pointer_id),
+        Map.get(revisions, r.pointer_id, [])
+      )
+    end)
+  end
+
+  defp pointer_revision(r, p, revisions) do
+    current = PointerRevision.current(revisions)
 
     Context.compact(%{
       id: r.id,

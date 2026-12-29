@@ -32,10 +32,22 @@ defmodule Tejente.Knowledge.Skills.Application.Panel do
 
     system = d.skills.system(d.scope)
 
+    skills = d.skills.list(d.scope, %{areas: areas}) ++ Enum.reject([system], &is_nil/1)
+    governed = for s <- skills, Support.governs?(d, actor, s), do: s.id
+    ids = Enum.map(skills, & &1.id)
+    versions = d.scope |> d.skills.versions_of(ids) |> Enum.group_by(& &1.skill_id)
+    installs = d.scope |> d.skills.installs_for(governed) |> Enum.group_by(& &1.skill_id)
+
     rows =
-      for skill <- d.skills.list(d.scope, %{areas: areas}) ++ Enum.reject([system], &is_nil/1),
-          versions = d.skills.versions(d.scope, skill.id),
-          row = row(d, skill, versions, Support.governs?(d, actor, skill), today),
+      for skill <- skills,
+          row =
+            row(
+              d,
+              skill,
+              Map.get(versions, skill.id, []),
+              carried(installs, governed, skill.id),
+              today
+            ),
           do: row
 
     %{
@@ -52,12 +64,16 @@ defmodule Tejente.Knowledge.Skills.Application.Panel do
 
   # A skill is in the catalog once somebody may install a version of it; one that still has versions waiting
   # only shows to who decides in its area. Archived ones are only for who decides.
-  defp row(d, skill, versions, true, today), do: detail(d, skill, versions, today)
+  defp carried(installs, governed, id), do: id in governed && Map.get(installs, id, [])
 
+  # `installs`: what agents carry of it, or false for who does not govern it
   defp row(d, skill, versions, false, _today) do
     if not Skill.archived?(skill) and Enum.any?(versions, &Support.public?/1),
       do: catalog(d, skill, versions)
   end
+
+  defp row(d, skill, versions, installs, today),
+    do: detail(d, skill, versions, installs, today)
 
   defp catalog(d, skill, versions) do
     skill
@@ -66,9 +82,8 @@ defmodule Tejente.Knowledge.Skills.Application.Panel do
     |> with_defaults()
   end
 
-  defp detail(d, skill, versions, today) do
+  defp detail(d, skill, versions, installs, today) do
     actors = Support.holders(d, skill)
-    installs = d.skills.installs(d.scope, skill.id)
     archived? = Skill.archived?(skill)
     report = Tracking.report(skill, versions, installs, actors)
 

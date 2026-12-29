@@ -38,6 +38,9 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
   @half_life_days 14
   @round_trip_top 3
   @day_ms 86_400_000
+  # round trips asked at once: searching by words reads every row of a large network, so more in one statement
+  # would hold its connection too long
+  @round_trips_at_once 12
 
   def window_days, do: @window_days
 
@@ -117,30 +120,25 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
 
   defp answerable(d, actor, areas, limit) do
     claims =
-      for a <- areas,
-          c <- d.claims.list(d.scope, %{area: a.id, states: [:active]}),
+      for c <- ReviewQueue.claims_of(d, Enum.map(areas, & &1.id), [:active]),
           c.kind == :claim and Context.can_see?(d, actor, c),
           do: c
 
     # Rank by recent use (with decay) and by how many claims depend on each one.
-    usage = signals(d, actor)
-    now = Context.now(d)
-    unread = Context.unread_areas(d, actor)
+    usage = usage_scores(signals(d, actor, %{vector: false}), Context.now(d))
+    dependents = dependents(d, claims, Context.unread_areas(d, actor))
 
     candidates =
       claims
-      |> Enum.map(&{&1, usage_score(&1, usage, now) + 0.5 * dependents(d, &1, unread)})
+      |> Enum.map(&{&1, Map.get(usage, &1.id, 0) + 0.5 * dependents[&1.id]})
       |> Enum.sort_by(&elem(&1, 1), :desc)
       |> Enum.take(limit * 3)
 
     {questions, degraded} = questions_for(d, Enum.map(candidates, &elem(&1, 0)))
+    asked = Enum.filter(candidates, fn {c, _} -> questions[c.id] end)
 
-    # Round trip: keep a question only if search returns its claim in the top results.
     items =
-      candidates
-      |> Stream.filter(fn {c, _} -> questions[c.id] end)
-      |> Stream.filter(fn {c, _} -> round_trip?(d, actor, questions[c.id], c.id) end)
-      |> Stream.map(fn {c, score} ->
+      for {c, score} <- answered_back(d, actor, asked, questions, limit) do
         %{
           question: questions[c.id],
           answerable: true,
@@ -149,28 +147,37 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
           reason: "the network answers this",
           weight: score
         }
-      end)
-      |> Enum.take(limit)
+      end
 
     %{items: items, degraded: degraded}
   end
 
-  defp usage_score(c, usage, now),
-    do:
-      usage |> Enum.filter(&(c.id in &1.result_ids)) |> Enum.map(&decay(&1.at, now)) |> Enum.sum()
+  # `%{claim_id => the decayed weight of the searches that returned it}`, each search once for a claim.
+  defp usage_scores(usage, now) do
+    usage
+    |> Enum.flat_map(fn entry ->
+      weight = decay(entry.at, now)
+      entry.result_ids |> Enum.uniq() |> Enum.map(&{&1, weight})
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Map.new(fn {id, weights} -> {id, Enum.sum(weights)} end)
+  end
 
-  defp dependents(d, c, unread) do
+  # `%{claim_id => how many claims depend on it directly}`, from one walk for all.
+  defp dependents(d, claims, unread) do
     walk = %{direction: :down, depth: 1, types: [:depends_on, :uses], except_areas: unread}
-    length(d.graph.walk(d.scope, c.id, walk))
+    walks = d.graph.walk_each(d.scope, Enum.map(claims, & &1.id), walk)
+    Map.new(walks, fn {id, steps} -> {id, length(steps)} end)
   end
 
   # Questions: from the cache, else one batched LLM call.
   defp questions_for(d, claims) do
+    cache = d.questions.get_many(d.scope, Enum.map(claims, &{&1.id, &1.version}))
+
     {cached, missing} =
       Enum.reduce(claims, {%{}, []}, fn c, {cached, missing} ->
-        case d.questions.get(d.scope, c.id, c.version) do
+        case cache[{c.id, c.version}] do
           nil -> {cached, missing ++ [c]}
-          [] -> {cached, missing ++ [c]}
           # The first phrasing is the one this screen shows (ADR-039 keeps up to three).
           [question | _] -> {Map.put(cached, c.id, question), missing}
         end
@@ -202,9 +209,17 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
     end
   end
 
-  defp round_trip?(d, actor, question, claim_id) do
-    r = Search.retrieve(d, actor, %{question: question, limit: @round_trip_top})
-    Enum.any?(r.results, &(&1.id == claim_id))
+  # Round trip: keep a question only if search returns its claim in the top results, until `limit` are kept.
+  # Each turn asks at once no more than are still missing, so no search is made that one by one would not.
+  defp answered_back(_d, _actor, [], _questions, _missing), do: []
+  defp answered_back(_d, _actor, _candidates, _questions, 0), do: []
+
+  defp answered_back(d, actor, candidates, questions, missing) do
+    {asked, rest} = Enum.split(candidates, min(missing, @round_trips_at_once))
+    texts = Enum.map(asked, fn {c, _} -> questions[c.id] end)
+    found = Search.ranked_ids(d, actor, texts, @round_trip_top)
+    kept = for {{c, _} = candidate, ids} <- Enum.zip(asked, found), c.id in ids, do: candidate
+    kept ++ answered_back(d, actor, rest, questions, missing - length(kept))
   end
 
   # ───────────────────────── likely_gaps ─────────────────────────
@@ -217,11 +232,13 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
       failed_searches(d, actor, ids, now) ++ obsolete(d, actor, areas)
 
     # Signal 3: low density. Areas with fewer than half the median of active claims.
-    counts =
-      Map.new(areas, fn a ->
-        claims = d.claims.list(d.scope, %{area: a.id, states: [:active]})
-        {a.id, Enum.count(claims, &Context.can_see?(d, actor, &1))}
-      end)
+    active =
+      d
+      |> ReviewQueue.claims_of(Enum.map(areas, & &1.id), [:active])
+      |> Enum.filter(&Context.can_see?(d, actor, &1))
+      |> Enum.frequencies_by(& &1.area)
+
+    counts = Map.new(areas, &{&1.id, Map.get(active, &1.id, 0)})
 
     sorted = counts |> Map.values() |> Enum.sort()
     median = if sorted == [], do: 0, else: Enum.at(sorted, div(length(sorted), 2))
@@ -243,16 +260,23 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
     failed =
       d |> signals(actor) |> Enum.filter(&(outcome(&1) == :none and in_areas?(&1, ids)))
 
-    for group <- cluster(failed, d.config.gap_similarity, d.config.same_question_similarity),
-        repeated?(group, d.config.gap_min_repeats),
-        not answered_since?(d, actor, group) do
-      group_areas = group |> Enum.flat_map(&(&1[:areas] || [])) |> Enum.uniq()
+    repeated =
+      failed
+      |> cluster(d.config.gap_similarity, d.config.same_question_similarity)
+      |> Enum.filter(&repeated?(&1, d.config.gap_min_repeats))
 
+    groups =
+      for group <- unanswered(d, actor, repeated),
+          do: {group, group |> Enum.flat_map(&(&1[:areas] || [])) |> Enum.uniq()}
+
+    closest = closest_claims(d, for({group, []} <- groups, do: group))
+
+    for {group, group_areas} <- groups do
       %{
         question: representative(group),
         answerable: false,
         vector: hd(group).vector,
-        area: suggested_area(d, group, group_areas),
+        area: suggested_area(group, group_areas, closest),
         reason:
           "#{length(group)} search(es) without an active answer in the last #{@window_days} days",
         weight: group |> Enum.map(&decay(&1.at, now)) |> Enum.sum()
@@ -264,42 +288,59 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
   # area the searches asked for, else the area of the closest claim they found.
   # That owner is who weighs covering the question against dismissing it; leaving
   # it unassigned makes `decide close_gap` answer `gap_unassigned` first.
-  defp suggested_area(d, group, requested) do
+  defp suggested_area(group, requested, closest) do
     case Enum.uniq(requested) do
       [area] -> area
-      [] -> area_of_closest_claim(d, group)
+      [] -> closest[closest_id(group)] && closest[closest_id(group)].area
       _ -> nil
     end
   end
 
   # The latest search of the group, its best result: the claim that came closest
   # without being an answer.
-  defp area_of_closest_claim(d, group) do
-    with [id | _] <- latest(group)[:result_ids] || [],
-         %{area: area} when is_binary(area) <- d.claims.get(d.scope, id) do
-      area
-    else
-      _ -> nil
-    end
+  defp closest_id(group), do: List.first(latest(group)[:result_ids] || [])
+
+  defp closest_claims(d, groups) do
+    ids = groups |> Enum.map(&closest_id/1) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+    Map.new(d.claims.get_many(d.scope, ids), &{&1.id, &1})
   end
 
   # Answered since: a claim published after the search settles it. Restricted
   # searches stay in their areas.
-  defp answered_since?(d, actor, group) do
-    group_areas = group |> Enum.flat_map(&(&1[:areas] || [])) |> Enum.uniq()
-    searched = if Enum.all?(group, &(&1[:areas] not in [nil, []])), do: group_areas
-    Answers.answering_claim(d, actor, hd(group).vector, searched) != nil
+  defp unanswered(d, actor, groups) do
+    asked =
+      for group <- groups do
+        group_areas = group |> Enum.flat_map(&(&1[:areas] || [])) |> Enum.uniq()
+        searched = if Enum.all?(group, &(&1[:areas] not in [nil, []])), do: group_areas
+        {hd(group).vector, searched}
+      end
+
+    for {group, false} <- Enum.zip(groups, answered(d, actor, asked)), do: group
+  end
+
+  # Whether a claim the actor sees answers each `{vector, areas}`: one search for those of the same areas.
+  defp answered(d, actor, asked) do
+    found =
+      asked
+      |> Enum.with_index()
+      |> Enum.group_by(fn {{_vector, areas}, _i} -> areas end)
+      |> Enum.flat_map(fn {areas, same} ->
+        vectors = Enum.map(same, fn {{vector, _}, _} -> vector end)
+        claims = Answers.answering_claims(d, actor, vectors, areas)
+        Enum.zip_with(same, claims, fn {_, i}, claim -> {i, claim != nil} end)
+      end)
+
+    found |> Enum.sort() |> Enum.map(&elem(&1, 1))
   end
 
   # Signal 2: obsolescence. Expired and suspect claims the actor can see.
   defp obsolete(d, actor, areas) do
-    for a <- areas,
-        c <- d.claims.list(d.scope, %{area: a.id, states: [:expired, :suspect]}),
+    for c <- ReviewQueue.claims_of(d, Enum.map(areas, & &1.id), [:expired, :suspect]),
         c.kind == :claim and Context.can_see?(d, actor, c) do
       %{
         question: ~s(Is this still valid: "#{c.text}"?),
         answerable: false,
-        area: a.id,
+        area: c.area,
         claim_id: c.id,
         weight: 0.5,
         reason:
@@ -324,8 +365,8 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
     items = Enum.map(items, &Map.put(&1, :vector, &1[:vector] || embedded[&1.question]))
     ctx = Context.new(d, actor)
 
-    items
-    |> Enum.map(&PredictGap.save_one(d, ctx, &1, for: actor))
+    d
+    |> PredictGap.save_all(ctx, items, for: actor)
     |> Enum.reject(& &1[:suppressed])
   end
 
@@ -340,11 +381,18 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
       |> signals(actor)
       |> Enum.filter(&(outcome(&1) == :weak and in_areas?(&1, ids)))
 
-    for group <- cluster(entries, d.config.gap_similarity, d.config.same_question_similarity),
-        # A claim may answer it now, with these words or with a phrasing it was indexed with.
-        not answered_since?(d, actor, group) do
+    groups = cluster(entries, d.config.gap_similarity, d.config.same_question_similarity)
+    # A claim may answer it now, with these words or with a phrasing it was indexed with.
+    groups = unanswered(d, actor, groups)
+
+    candidates =
+      groups
+      |> Enum.flat_map(&candidate_ids(latest(&1)))
+      |> then(&ReviewQueue.visible_all(d, actor, &1))
+
+    for group <- groups do
       latest = latest(group)
-      candidate = candidate(d, actor, latest)
+      candidate = candidate(candidates, latest)
 
       %{
         question: representative(group),
@@ -363,17 +411,19 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
   end
 
   # The closest candidate a weak search already returned, when the actor can see it.
-  defp candidate(d, actor, entry) do
-    (entry[:candidates] || [])
-    |> Enum.find_value(fn c ->
-      id = c[:id] || c["id"]
-      claim = id && d.claims.get(d.scope, id)
-
-      if claim && claim.kind == :claim && claim.state == :active &&
-           Context.can_see?(d, actor, claim),
-         do: %{id: claim.id, text: claim.text}
+  defp candidate(seen, entry) do
+    entry
+    |> candidate_ids()
+    |> Enum.find_value(fn id ->
+      case seen[id] do
+        %{kind: :claim, state: :active} = claim -> %{id: claim.id, text: claim.text}
+        _ -> nil
+      end
     end) || %{}
   end
+
+  defp candidate_ids(entry),
+    do: for(c <- entry[:candidates] || [], id = c[:id] || c["id"], do: id)
 
   defp popular(d, actor, areas, limit) do
     ids = MapSet.new(areas, & &1.id)
@@ -381,10 +431,9 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
     model = d.embedder.model(d.scope)
 
     real =
-      for a <- areas,
-          g <- d.gaps.list(d.scope, %{area: a.id, states: [:open, :proposed]}),
-          g.kind == :real,
-          do: g
+      d
+      |> ReviewQueue.open_gaps(Enum.map(areas, & &1.id), [:open, :proposed])
+      |> Enum.filter(&(&1.kind == :real))
 
     gaps =
       Enum.map(real, fn g ->
@@ -496,19 +545,19 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
   end
 
   # Vectors of another embedding model are dropped: they cannot be compared (ADR-019).
-  defp recent_usage(d) do
+  defp recent_usage(d, opts \\ %{}) do
     from = DateTime.add(Context.now(d), -@window_days * @day_ms, :millisecond)
     model = d.embedder.model(d.scope)
 
-    d.usage.list(d.scope, %{from: from})
+    d.usage.list(d.scope, Map.put(opts, :from, from))
     |> Enum.filter(&((&1[:kind] || :search) == :search))
     |> Enum.map(&if(&1[:vector_model] == model, do: &1, else: Map.put(&1, :vector, nil)))
   end
 
   # What the stored searches of others say (their outcome, what they found) was decided with what their
   # authors read. Who does not read every area takes such signals from their own searches only (ADR-071).
-  defp signals(d, actor) do
-    entries = recent_usage(d)
+  defp signals(d, actor, opts \\ %{}) do
+    entries = recent_usage(d, opts)
 
     if partial?(d, actor),
       do: Enum.filter(entries, &(&1[:actor] == actor.id)),
@@ -522,25 +571,34 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
   # and nothing else, once per group, heaviest first and for at most #{@checked_groups} groups, so its cost
   # does not grow with the log. Of the rest, only their own searches stay.
   defp shown_groups(d, actor, groups, now) do
-    groups
-    |> Enum.sort_by(&{-weight(&1, now), representative(&1)})
-    |> Enum.map_reduce(@checked_groups, fn group, left ->
-      {own, others} = Enum.split_with(group, &(&1[:actor] == actor.id))
+    split =
+      groups
+      |> Enum.sort_by(&{-weight(&1, now), representative(&1)})
+      |> Enum.map(fn group ->
+        {own, others} = Enum.split_with(group, &(&1[:actor] == actor.id))
+        {group, own, others != []}
+      end)
 
-      cond do
-        others == [] -> {{own, nil}, left}
-        left == 0 -> {{own, nil}, 0}
-        answers?(d, actor, group) -> {{group, true}, left - 1}
-        true -> {{own, nil}, left - 1}
+    checked =
+      split
+      |> Enum.filter(fn {_, _, others?} -> others? end)
+      |> Enum.take(@checked_groups)
+      |> Enum.map(fn {group, _, _} -> group end)
+
+    asked =
+      for group <- checked do
+        entry = latest(group)
+        {entry.vector, entry[:areas]}
       end
-    end)
-    |> elem(0)
-    |> Enum.reject(fn {group, _} -> group == [] end)
-  end
 
-  defp answers?(d, actor, group) do
-    entry = latest(group)
-    Answers.answering_claim(d, actor, entry.vector, entry[:areas]) != nil
+    shown =
+      MapSet.new(for {group, true} <- Enum.zip(checked, answered(d, actor, asked)), do: group)
+
+    split
+    |> Enum.map(fn {group, own, _} ->
+      if MapSet.member?(shown, group), do: {group, true}, else: {own, nil}
+    end)
+    |> Enum.reject(fn {group, _} -> group == [] end)
   end
 
   defp weight(group, now), do: group |> Enum.map(&decay(&1.at, now)) |> Enum.sum()

@@ -440,6 +440,7 @@ defmodule Tejente.Knowledge.Test.InMemory.UsageLog do
         (!f[:from] or DateTime.compare(e.at, f[:from]) != :lt) and
         (!f[:until] or DateTime.compare(e.at, f[:until]) != :gt)
     end)
+    |> Enum.map(&if(f[:vector] == false, do: Map.delete(&1, :vector), else: &1))
   end
 
   @impl true
@@ -588,6 +589,15 @@ defmodule Tejente.Knowledge.Test.InMemory.QuestionCache do
 
   @impl true
   def get(scope, claim, version), do: Map.get(Env.net(scope).questions, "#{claim}@#{version}")
+
+  @impl true
+  def get_many(scope, wanted) do
+    for {claim, version} <- wanted,
+        cached = get(scope, claim, version),
+        cached not in [nil, []],
+        into: %{},
+        do: {{claim, version}, cached}
+  end
 
   @impl true
   def save(scope, claim, version, questions),

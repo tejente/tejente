@@ -42,9 +42,8 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Gap do
   defp gaps(d, areas, :all), do: ReviewQueue.open_gaps(d, areas, @states, %{vector: false})
 
   defp gaps(d, areas, items) do
-    for %{id: id} <- items,
-        gap = d.gaps.get(d.scope, id),
-        gap && gap.state in @states && gap.area in areas,
+    for gap <- d.gaps.get_many(d.scope, Enum.map(items, & &1.id)),
+        gap.state in @states && gap.area in areas,
         do: gap
   end
 

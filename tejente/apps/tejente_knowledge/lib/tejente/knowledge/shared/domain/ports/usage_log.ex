@@ -10,13 +10,17 @@ defmodule Tejente.Knowledge.Shared.Domain.Ports.UsageLog do
           optional(:area) => String.t(),
           optional(:claim) => String.t(),
           optional(:from) => DateTime.t(),
-          optional(:until) => DateTime.t()
+          optional(:until) => DateTime.t(),
+          optional(:vector) => boolean()
         }
 
   @doc "Records an entry."
   @callback record(Scope.t(), entry()) :: :ok
 
-  @doc "Entries whose areas include `area` or whose results include `claim`."
+  @doc """
+  Entries whose areas include `area` or whose results include `claim`. `vector: false` leaves the question
+  vector out of each: it is most of what an entry weighs, and only who compares meanings needs it.
+  """
   @callback list(Scope.t(), filter()) :: [entry()]
 
   @doc """

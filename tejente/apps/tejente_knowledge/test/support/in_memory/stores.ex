@@ -251,6 +251,7 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
     |> OMap.values()
     |> Enum.filter(fn c ->
       asked?(f[:area], c.area) and
+        (!f[:areas] or c.area in f.areas) and
         asked?(f[:source_location], c.source[:location]) and
         asked?(f[:vault_ref], c.source[:vault_ref]) and
         doubted?(c, f[:dispute]) and
@@ -464,7 +465,8 @@ defmodule Tejente.Knowledge.Test.InMemory.GapStore do
     Env.db(r).gaps
     |> OMap.values()
     |> Enum.filter(fn g ->
-      (!f[:area] or g.area == f[:area]) and (!f[:states] or g.state in f[:states]) and
+      (!f[:area] or g.area == f[:area]) and (!f[:areas] or g.area in f.areas) and
+        (!f[:states] or g.state in f[:states]) and
         (!f[:proposal] or g.proposal == f[:proposal])
     end)
     |> Enum.map(&if(f[:vector] == false, do: %{&1 | vector: nil}, else: &1))
@@ -494,6 +496,10 @@ defmodule Tejente.Knowledge.Test.InMemory.DisputeStore do
 
   @impl true
   def get(r, id), do: OMap.get(Env.db(r).disputes, id)
+
+  @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).disputes, &1)) |> Enum.reject(&is_nil/1)
 
   @impl true
   def find_open_involving(r, claim),
@@ -1067,6 +1073,9 @@ defmodule Tejente.Knowledge.Test.InMemory.Graph do
   end
 
   @impl true
+  def walk_each(r, starts, o), do: Map.new(starts, &{&1, walk(r, &1, o)})
+
+  @impl true
   def walk(r, start, o) do
     db = Env.db(r)
     out = Map.get(o, :except_areas, [])
@@ -1303,6 +1312,9 @@ defmodule Tejente.Knowledge.Test.InMemory.LexicalIndex do
     end)
   end
 
+  @impl true
+  def search_each(scope, queries, k, f), do: Enum.map(queries, &search(scope, &1, k, f))
+
   @doc "Any word of the query, ignoring case and accents; score = how many of them the text has."
   @impl true
   def search(scope, query, k, f) do
@@ -1436,6 +1448,10 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   def get(r, id), do: OMap.get(Env.db(r).skills, id)
 
   @impl true
+  def get_many(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).skills, &1)) |> Enum.reject(&is_nil/1)
+
+  @impl true
   def find(r, area, name),
     do: Env.db(r).skills |> OMap.values() |> Enum.find(&(&1.area == area and &1.name == name))
 
@@ -1479,6 +1495,10 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
     do: Env.db(r).skill_versions |> OMap.values() |> Enum.filter(&(&1.skill_id == skill_id))
 
   @impl true
+  def versions_of(r, skill_ids),
+    do: Env.db(r).skill_versions |> OMap.values() |> Enum.filter(&(&1.skill_id in skill_ids))
+
+  @impl true
   def list_versions(r, f) do
     Env.db(r).skill_versions
     |> OMap.values()
@@ -1512,6 +1532,10 @@ defmodule Tejente.Knowledge.Test.InMemory.SkillStore do
   @impl true
   def installs(r, skill_id),
     do: Env.db(r).skill_installs |> OMap.values() |> Enum.filter(&(&1.skill_id == skill_id))
+
+  @impl true
+  def installs_for(r, skill_ids),
+    do: Env.db(r).skill_installs |> OMap.values() |> Enum.filter(&(&1.skill_id in skill_ids))
 
   @impl true
   def save_install(tx, install) do
@@ -1605,6 +1629,10 @@ defmodule Tejente.Knowledge.Test.InMemory.PointerStore do
   def revisions(r, pointer_id),
     do:
       Env.db(r).pointer_revisions |> OMap.values() |> Enum.filter(&(&1.pointer_id == pointer_id))
+
+  @impl true
+  def get_revisions(r, ids),
+    do: ids |> Enum.map(&OMap.get(Env.db(r).pointer_revisions, &1)) |> Enum.reject(&is_nil/1)
 
   @impl true
   def revisions_of(r, pointer_ids),
