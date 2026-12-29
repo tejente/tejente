@@ -4999,3 +4999,43 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - The sender tries one checked address, an IPv4 one first: another that would answer is not tried.
   - The limits of PINs and tests are counted inside each network: an e-mail address or an IP that administers
     several has them in each one.
+
+## ADR-142: A notice is queued with the event as ids, and the case is composed for the system when it is sent
+
+- **Date:** 2026-12-29
+- **Status:** Accepted (SPRINT-149)
+- **Context:** A workflow tells external systems what happens in its cases (SPRINT-149). What leaves cannot be
+  called back, the path of every event must not get heavier nor break, and SPRINT-150 will add to a notice
+  links that are only of that delivery.
+- **Decision:**
+  - `notifies` belongs to the version and is kept in its own column, `workflow_versions.notifies`, not in
+    `data`: the release before loads the version.
+  - `Context.emit` queues through `NoticeQueue`, as the mail subscriptions do, in a savepoint: the event, the
+    case, the system and a number by case. Events that are not of a case or work cost nothing; the others one
+    read of what the version tells.
+  - The case is composed when sent, from the areas the system is allowed. No actor is asked: each thing is
+    taken only when its own area is one of them; a claim also when its visibility is `public`, `internal` or
+    the default of its area, and a document when it was never restricted. What is left out leaves no trace,
+    so the bytes are the same as without it. E-mail addresses are removed from every text at the end.
+  - The queue is a table and also the log. A row is claimed with `FOR UPDATE SKIP LOCKED` and a lease of 60 s,
+    and the call is made with no transaction open. Delivery is at least once.
+  - A run sends each system on its own (at most 10 at once, 20 notices each, none begun after 30 s) and stops
+    a system at its first failure. Waits of 1, 2, 5, 15, 30, 60, 120 and then 240 minutes, the last try just
+    before 48 hours; a success after failures brings forward what was waiting.
+  - Disabling and enabling drop what waits; fewer areas drop what waits outside them. The sender also reads
+    the system and the area again before each one.
+- **Alternatives:** storing the composed notice in the queue: it would keep texts of cases for days and send
+  what has been taken away since. Composing with the view of a network member or of the system actor: it
+  would tell what the system's areas do not hold. A subscriber of the event bus: the workflow events of the
+  cases are not contracts, and the mail subscriptions already solve it in `emit`.
+- **Consequences:** SPRINT-150 composes the body of each delivery, where its links fit, and can queue a phase
+  for its system whether or not `notifies` names it. A process `external_notices` joins the scheduler, so a
+  notice leaves within `TEJENTE_JOBS_INTERVAL` of its event, and with `0` none leaves from that node.
+- **Limits:**
+  - What was sent cannot be called back; a server that dies between sending and marking sends it again.
+  - Order is not promised: the notice says when it happened and a number that grows within the case.
+  - A version revised by the release before loses its `notifies`.
+  - A text is left as written but for e-mail addresses: a name or a fact of another area that somebody wrote
+    into a note or a title of an allowed area goes with it.
+  - A run is bounded by its slowest system, so another one waits for it at most about 40 s.
+
