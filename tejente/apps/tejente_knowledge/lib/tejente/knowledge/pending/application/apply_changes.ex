@@ -3,7 +3,7 @@ defmodule Tejente.Knowledge.Pending.Application.ApplyChanges do
   PN13: brings the trays of a network up to date with what changed, and builds those that were asked for.
 
   Each change is one domain event of the network. A tray computes again the sources that declare one of the
-  types that changed, so applying a change twice leaves the same (at-least-once: a change is dropped only
+  types that changed, and of those the next instant at which the clock changes their items (PF23), so applying a change twice leaves the same (at-least-once: a change is dropped only
   after every tray was written). A tray that fails is left to be rebuilt, is told in `failed` and does not
   stop the others.
   """
@@ -112,17 +112,24 @@ defmodule Tejente.Knowledge.Pending.Application.ApplyChanges do
       |> Enum.filter(fn source -> Enum.any?(source.events(), &MapSet.member?(types, &1)) end)
 
   defp replace(d, q, tray, affected) do
-    due =
-      if Enum.any?(affected, &Trays.timed?/1),
-        do: Trays.due_at(d, q, Trays.held(q, Sources.all())),
-        else: tray.due_at
+    next = next_changes(d, q, tray, affected)
 
     d.trays.put(
       d.scope,
-      %{tray | due_at: due},
+      %{tray | next_by_source: next, due_at: Trays.earliest(next)},
       Trays.compute(d, q, affected),
       Enum.map(affected, & &1.type())
     )
+  end
+
+  # The instants kept, with those of the sources touched asked again. A tray that lacks one (written by the
+  # release before, PF26) asks every source once.
+  defp next_changes(d, q, tray, affected) do
+    timed = q |> Trays.held(Sources.all()) |> Enum.filter(&Trays.timed?/1)
+    kept = Map.take(tray.next_by_source || %{}, Enum.map(timed, & &1.type()))
+    asked = if map_size(kept) == length(timed), do: affected, else: timed
+
+    Map.merge(kept, Trays.next_changes(d, q, asked))
   end
 
   defp written(:built), do: :written

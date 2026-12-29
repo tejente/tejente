@@ -8,6 +8,11 @@ defmodule Tejente.Knowledge.Test.Contracts.TrayStoreContract do
 
         alias Tejente.Knowledge.Pending.Domain.Tray
 
+        defp saved_instants(a, key) do
+          next = a.d.trays.get(a.d.scope, key).next_by_source
+          next && Map.new(next, fn {source, at} -> {source, at && same_instants(at)} end)
+        end
+
         describe "TrayStore" do
           test "CT2 keeps a requested tray waiting, lists the trays by key and replaces a request" do
             a = adapters()
@@ -68,6 +73,37 @@ defmodule Tejente.Knowledge.Test.Contracts.TrayStoreContract do
 
             assert {DateTime.compare(due, day(5)), DateTime.compare(verified, day(2))} ==
                      {:eq, :eq}
+          end
+
+          test "PF26 keeps the instants by source, and any other write of the tray forgets them" do
+            a = adapters()
+            s = a.d.scope
+            kept = %{expiring: day(5), work: nil}
+
+            put = fn ->
+              a.d.trays.put(s, tray("k-1", ready: true, next_by_source: kept), [], [])
+            end
+
+            instants = fn -> saved_instants(a, "k-1") end
+
+            written = %{expiring: same_instants(day(5)), work: nil}
+
+            :ok = put.()
+            assert instants.() == written
+
+            # written again with the same instants, as the hourly check does
+            :ok = put.()
+            assert instants.() == written
+
+            :ok = a.d.trays.request(s, tray("k-1"))
+            assert instants.() == nil
+
+            :ok = put.()
+            :ok = a.d.trays.mark_stale(s, "k-1")
+            assert instants.() == nil
+
+            :ok = a.d.trays.put(s, tray("k-1", ready: true), [], [])
+            assert instants.() == nil
           end
 
           test "CT2 marks a tray to be built again, and leaves alone one that does not exist" do

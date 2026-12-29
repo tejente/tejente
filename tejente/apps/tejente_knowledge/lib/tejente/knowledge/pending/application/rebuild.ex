@@ -34,6 +34,7 @@ defmodule Tejente.Knowledge.Pending.Application.Rebuild do
       {d, q} ->
         sources = Trays.held(q, Sources.all())
         items = Trays.compute(d, q, sources)
+        next = Trays.next_changes(d, q, sources)
 
         :ok =
           d.trays.put(
@@ -42,7 +43,8 @@ defmodule Tejente.Knowledge.Pending.Application.Rebuild do
               tray
               | ready: true,
                 fingerprint: Trays.fingerprint(d, q),
-                due_at: Trays.due_at(d, q, sources),
+                next_by_source: next,
+                due_at: Trays.earliest(next),
                 verified_at: q.now
             },
             items,

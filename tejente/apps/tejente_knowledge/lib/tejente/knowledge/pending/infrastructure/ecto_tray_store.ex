@@ -2,6 +2,10 @@ defmodule Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore do
   @moduledoc """
   The trays in `knowledge.pending_trays` and `pending_items`, and their queue `pending_changes`, which a
   trigger on `knowledge.events` fills in the transaction of each event.
+
+  `next_by_source` holds `{"write": id, "at": instants}`. The `id` is new at each write, so every `put`
+  changes the column, and a trigger empties it on any update that leaves it as it was: a write of a release
+  that does not know the column can never leave instants behind that it did not compute (PF26).
   """
   @behaviour Tejente.Knowledge.Pending.Domain.TrayStore
 
@@ -16,7 +20,7 @@ defmodule Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore do
   # checkout lasts by default. The same limit as a run of the scheduler.
   @timeout 120_000
 
-  @tray "key_id, actor_id, ready, data, due_at, verified_at"
+  @tray "key_id, actor_id, ready, data, due_at, verified_at, next_by_source"
 
   @impl true
   def note(tx, type) do
@@ -88,10 +92,13 @@ defmodule Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore do
       Sql.run(
         """
         INSERT INTO knowledge.pending_trays
-          (network_id, key_id, actor_id, ready, data, due_at, verified_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+          (network_id, key_id, actor_id, ready, data, due_at, verified_at, next_by_source)
+        VALUES ($1, $2, $3, $4, $5, $6, $7,
+          CASE WHEN $8::jsonb IS NOT NULL
+            THEN jsonb_build_object('write', gen_random_uuid(), 'at', $8::jsonb) END)
         ON CONFLICT (network_id, key_id)
-        DO UPDATE SET actor_id = $3, ready = $4, data = $5, due_at = $6, verified_at = $7
+        DO UPDATE SET actor_id = $3, ready = $4, data = $5, due_at = $6, verified_at = $7,
+          next_by_source = EXCLUDED.next_by_source
         """,
         [
           network,
@@ -100,7 +107,8 @@ defmodule Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore do
           tray.ready,
           profile(tray),
           tray.due_at,
-          tray.verified_at
+          tray.verified_at,
+          tray.next_by_source && Codec.encode(tray.next_by_source)
         ]
       )
 
@@ -261,7 +269,7 @@ defmodule Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore do
     do:
       Codec.encode(Map.take(tray, [:key_name, :available, :permissions, :ceiling, :fingerprint]))
 
-  defp tray([key_id, actor_id, ready, data, due_at, verified_at]) do
+  defp tray([key_id, actor_id, ready, data, due_at, verified_at, next]) do
     fields =
       data
       |> Codec.decode()
@@ -270,7 +278,8 @@ defmodule Tejente.Knowledge.Pending.Infrastructure.EctoTrayStore do
         actor_id: actor_id,
         ready: ready,
         due_at: due_at,
-        verified_at: verified_at
+        verified_at: verified_at,
+        next_by_source: next && Codec.decode(next["at"])
       })
 
     struct!(Tray, fields)

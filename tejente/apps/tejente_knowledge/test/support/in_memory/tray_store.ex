@@ -40,7 +40,7 @@ defmodule Tejente.Knowledge.Test.InMemory.TrayStore do
   def mark_stale(scope, key_id) do
     Env.update_net(scope, fn net ->
       if Map.has_key?(net.trays, key_id),
-        do: put_in(net.trays[key_id].ready, false),
+        do: update_in(net.trays[key_id], &%{&1 | ready: false, next_by_source: nil}),
         else: net
     end)
   end

@@ -7,6 +7,9 @@ defmodule Tejente.Knowledge.Pending.Domain.TrayStore do
   it (PN20).
 
   Items are stored without text: type, object id, area, dates, urgency and what they cover.
+
+  `next_by_source` is kept only as `put/4` wrote it: any other write of the tray (`request/2`, `mark_stale/2`
+  or one of a release that does not know it) forgets it (PF26).
   """
   alias Tejente.Knowledge.Pending.Domain.{Item, Tray}
   alias Tejente.Knowledge.Shared.Domain.{Scope, Tx}

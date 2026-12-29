@@ -106,14 +106,14 @@ defmodule Tejente.Knowledge.Pending.Application.Trays do
     |> Enum.map(&%{placed(&1, q) | raw: nil})
   end
 
-  @doc "The next instant at which the items of `sources` change by time alone, or nil."
-  def due_at(%Deps{} = d, %Query{} = q, sources) do
-    sources
-    |> Enum.filter(&timed?/1)
-    |> Enum.map(& &1.next_change(d, q))
-    |> Enum.reject(&is_nil/1)
-    |> Enum.min(DateTime, fn -> nil end)
-  end
+  @doc "The next instant at which the items of each of `sources` that waits for the clock change, by type."
+  def next_changes(%Deps{} = d, %Query{} = q, sources),
+    do: for(s <- sources, timed?(s), into: %{}, do: {s.type(), s.next_change(d, q)})
+
+  @doc "The earliest of those instants, or nil: the `due_at` of a tray."
+  def earliest(next_changes),
+    do:
+      next_changes |> Map.values() |> Enum.reject(&is_nil/1) |> Enum.min(DateTime, fn -> nil end)
 
   def timed?(source),
     do: Code.ensure_loaded?(source) and function_exported?(source, :next_change, 2)
