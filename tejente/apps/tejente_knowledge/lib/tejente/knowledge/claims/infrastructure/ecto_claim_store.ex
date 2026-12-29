@@ -191,8 +191,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   @impl true
   def list_rows(_reader, %{areas: []}), do: []
 
-  # One expansion of `data` for all the fields read of it, the dates as the claim holds them. No ORDER BY: every row is read either way, and
-  # sorting them here keeps the database from sorting them on disk.
+  # One expansion of `data` for all the fields read of it, the dates as the claim holds them. No ORDER BY:
+  # every row is read either way, and sorting them here keeps the database from sorting them on disk.
   def list_rows(reader, f) do
     words? = f[:words?] == true
     {ends, at, to} = ends(f[:ends])

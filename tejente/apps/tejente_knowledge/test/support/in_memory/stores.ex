@@ -251,15 +251,17 @@ defmodule Tejente.Knowledge.Test.InMemory.ClaimStore do
     |> Map.fetch!(:claims)
     |> OMap.values()
     |> Enum.filter(fn c ->
-      placed?(c, f) and
-        asked?(f[:source_location], c.source[:location]) and
-        asked?(f[:vault_ref], c.source[:vault_ref]) and
-        doubted?(c, f[:dispute]) and proposed?(c, f) and
+      placed?(c, f) and sourced?(c, f) and doubted?(c, f[:dispute]) and proposed?(c, f) and
         (!f[:states] or c.state in f[:states]) and
         ends?(c, f[:expiring_before], [:lt]) and
         (c.state == :expired or ends?(c, f[:ended_by], [:lt, :eq]))
     end)
   end
+
+  defp sourced?(c, f),
+    do:
+      asked?(f[:source_location], c.source[:location]) and
+        asked?(f[:vault_ref], c.source[:vault_ref])
 
   defp proposed?(c, f),
     do: asked?(f[:about], c.about) and asked?(f[:import], c.import && c.import[:job])
