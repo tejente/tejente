@@ -11,7 +11,8 @@ the machine. Times and query plans are SPRINT-156.
   role, the query, their reset and `commit`; `shared/infrastructure/sql.ex`).
 - **2 / 12**: the same operation in a network with 2 and with 12 areas, with one of each thing it lists in
   every area (three claims: one active, one disputed, one suspect).
-- **Listed**: how many of what it lists came back, so that a row that stays flat did list more.
+- **Listed**: how many of what it lists came back, so that a row that stays flat did list more. Some stop at a
+  limit of the operation (20 in `explore` and `list_pending`, 5 pieces of evidence), so they are not six times more.
 - The counts are exact. The table is `@table` in
   `apps/tejente_web/test/tejente_web/query_counts_test.exs`: it fails when a number changes, up or down, and
   says which query repeats. An operation that grows carries the sprint that fixes it; whoever fixes it writes
@@ -33,6 +34,8 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 - No language model, judge or vault of production: the test adapters. `explore answerable` reads the question
   of each claim from the cache, written by the test.
 - Writes of the product (`propose`, `decide`, …) are not measured.
+- The pollers of the outbox and the tickers of the networks context (`ExpiryTicker`, `NetworkExpiryTicker`) are
+  not in the idle minute.
 
 ## Operations
 
@@ -103,3 +106,5 @@ There are 18 processes. In a minute, one idle network costs a node 12 rounds of 
 and one tick of each process (every 60 s): **334 reads and 860 statements** with 2 areas, **404 and 1180** with
 12. The poll adds 12 reads and 60 statements a minute to the node, whatever the number of networks. Each tick of
 one network includes the load of its configuration (8 reads), and so does each round of its trays (SPRINT-158).
+Each tick also includes what the node pays once whatever the number of networks (its lock and the list of active
+networks), so do not multiply these figures by the number of networks.
