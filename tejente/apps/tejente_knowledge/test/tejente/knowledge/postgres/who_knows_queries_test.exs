@@ -6,8 +6,7 @@ defmodule Tejente.Knowledge.Postgres.WhoKnowsQueriesTest do
   alias Tejente.Knowledge.Entities.Application.{Create, DeclareType}
   alias Tejente.Knowledge.Gaps.Application.ReportGap
   alias Tejente.Knowledge.Search.Application.{Explore, WhoKnows}
-  alias Tejente.Knowledge.Shared.Infrastructure.Repo
-  alias Tejente.Knowledge.Test.Postgres
+  alias Tejente.Knowledge.Test.{Postgres, QueryCount}
 
   import Tejente.Knowledge.Test.Fixture, only: [req: 0, cmd: 1]
 
@@ -19,27 +18,8 @@ defmodule Tejente.Knowledge.Postgres.WhoKnowsQueriesTest do
 
   # the queries one call makes, and what it answers
   defp queries(fun) do
-    test = self()
-    handler = "queries-#{System.unique_integer([:positive])}"
-
-    :telemetry.attach(
-      handler,
-      Repo.config()[:telemetry_prefix] ++ [:query],
-      fn _, _, %{query: query}, _ -> send(test, {handler, query}) end,
-      nil
-    )
-
-    {:ok, result} = fun.()
-    :telemetry.detach(handler)
-    {result, drain(handler, [])}
-  end
-
-  defp drain(handler, acc) do
-    receive do
-      {^handler, query} -> drain(handler, [query | acc])
-    after
-      0 -> acc
-    end
+    {{:ok, result}, statements} = QueryCount.count(fun, repos: [:knowledge])
+    {result, Enum.map(statements, & &1.sql)}
   end
 
   defp report(w, n) do

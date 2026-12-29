@@ -12,6 +12,7 @@ defmodule TejenteWeb.Mcp.PendingTrayToolsTest do
   alias Tejente.Knowledge.Pending.Application.ApplyChanges
   alias Tejente.Knowledge.Shared.Domain.Scope
   alias Tejente.Knowledge.Shared.Infrastructure.{EctoNetworkStatus, Repo}
+  alias Tejente.Knowledge.Test.QueryCount
   alias TejenteWeb.{Composition, PendingTrays}
   alias TejenteWeb.Test.NoLeakWorld, as: World
 
@@ -359,20 +360,10 @@ defmodule TejenteWeb.Mcp.PendingTrayToolsTest do
     assert result.failed == []
   end
 
+  # of any process: the call is served by the one of the request
   defp counting(fun) do
-    handler = "queries-#{inspect(self())}"
-    table = :ets.new(:queries, [:public, :duplicate_bag])
-
-    :telemetry.attach(
-      handler,
-      [:tejente, :knowledge, :shared, :infrastructure, :repo, :query],
-      fn _, _, meta, _ -> :ets.insert(table, {:sql, meta.query}) end,
-      nil
-    )
-
-    result = fun.()
-    :telemetry.detach(handler)
-    {result, for({:sql, sql} <- :ets.tab2list(table), do: sql)}
+    {result, statements} = QueryCount.count(fun, of: :any, repos: [:knowledge])
+    {result, Enum.map(statements, & &1.sql)}
   end
 
   defp source_reads(queries) do
