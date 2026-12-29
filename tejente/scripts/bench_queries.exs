@@ -1,5 +1,6 @@
 # The Elixir side of `scripts/bench_queries.sh`, which is how it is run (it starts the Postgres this talks to,
-# on TEJENTE_BENCH_PORT):
+# on TEJENTE_BENCH_PORT, with its files in
+# TEJENTE_BENCH_VAULT):
 #
 #     MIX_ENV=test mix run --no-start scripts/bench_queries.exs --size full --database tejente_bench --out DIR
 #
@@ -40,7 +41,8 @@ end
 if size == :full,
   do: Application.put_env(:tejente_knowledge, :embedding_dimensions, 1536, persistent: true)
 
-vault = Path.join(System.tmp_dir!(), "tejente-bench-vault-#{System.pid()}")
+# in the folder the script removes when it ends, whatever ends it
+vault = System.fetch_env!("TEJENTE_BENCH_VAULT")
 
 Application.put_env(:tejente_knowledge, DiskVault,
   dir: vault,

@@ -97,7 +97,8 @@ defmodule TejenteWeb.BenchQueriesTest do
       )
 
     assert status != 0
-    assert output =~ "no Docker engine answers"
+    # a machine without the docker CLI says that instead, which is as clear
+    assert output =~ "no Docker engine answers" or output =~ "docker is not installed"
     assert output =~ "nothing was started"
   end
 
@@ -107,6 +108,68 @@ defmodule TejenteWeb.BenchQueriesTest do
 
     assert status != 0
     assert output =~ "ends in _bench"
+  end
+
+  @tag :tmp_dir
+  test "PF11 interrupted while the container is being created, the script removes it", %{
+    tmp_dir: dir
+  } do
+    for {signal, expected, writes_cid?} <- [{"INT", 130, true}, {"TERM", 143, false}] do
+      {status, calls} = interrupt_create(Path.join(dir, signal), signal, writes_cid?)
+
+      assert status == expected
+      assert calls =~ "rm -f -v fakeid"
+      # by the id when `docker create` wrote it, else by this run's own name and label
+      assert calls =~ "ps -aq" != writes_cid?
+    end
+  end
+
+  # The script with a `docker` and a `mix` of the test: `create` takes a second to answer, as when the engine
+  # already has the container and the client has not said which.
+  defp interrupt_create(dir, signal, writes_cid?) do
+    File.mkdir_p!(dir)
+    calls = Path.join(dir, "calls")
+    write = if writes_cid?, do: ~s(echo fakeid >"$3"), else: "exit 1"
+
+    fake(dir, "mix", "exit 0")
+
+    fake(dir, "docker", """
+    echo "$*" >>"#{calls}"
+    case "$1" in
+      create) sleep 1; #{write} ;;
+      ps) echo fakeid ;;
+    esac
+    """)
+
+    port =
+      Port.open({:spawn_executable, System.find_executable("bash")}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: [@script, "--size", "small", "--out", Path.join(dir, "out")],
+        env: [{~c"PATH", String.to_charlist("#{dir}:#{System.get_env("PATH")}")}]
+      ])
+
+    {:os_pid, pid} = Port.info(port, :os_pid)
+    wait_for(fn -> File.read(calls) |> elem(1) |> to_string() =~ "create " end, 200)
+    System.cmd("kill", ["-#{signal}", "#{pid}"])
+
+    assert_receive {^port, {:exit_status, status}}, 15_000
+    {status, File.read!(calls)}
+  end
+
+  defp fake(dir, name, body) do
+    path = Path.join(dir, name)
+    File.write!(path, "#!/bin/sh\n" <> body <> "\n")
+    File.chmod!(path, 0o755)
+  end
+
+  defp wait_for(done?, tries) do
+    cond do
+      done?.() -> :ok
+      tries == 0 -> flunk("the script did not get to `docker create`")
+      true -> Process.sleep(50) && wait_for(done?, tries - 1)
+    end
   end
 
   # the start check of the embedding model reads across networks

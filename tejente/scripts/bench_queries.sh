@@ -67,32 +67,75 @@ NAME="tejente-bench-$$-$RANDOM"
 say() { echo "bench: $*" | tee -a "$LOG"; }
 
 # --- cleaning: whatever ends the script ----------------------------------------
-# every long command runs in a process group of its own, so that a signal is handled at once and ends it all
-set -m
+# Every command that may take time runs in a process group of its own and is waited for, so that a signal (Ctrl-C
+# or the time limit) is handled at once, also when the command hangs. Job control is on only to start them:
+# left on, bash 3.2 gives the terminal to each foreground command and Ctrl-C never reaches the script.
 CHILD=
 SAMPLER=
 WATCHDOG=
+# set once `docker create` was sent, and while it runs: the engine may have the container without us its id
+CREATE_SENT=
+CREATING=
 
-end_group() { [ -z "$1" ] || kill -TERM -- "-$1" 2>/dev/null || true; }
+# ends the process group $1 and waits until none of it is left
+end_group() {
+  [ -n "$1" ] || return 0
+  kill -TERM -- "-$1" 2>/dev/null || return 0
+  for _ in $(seq 100); do kill -0 -- "-$1" 2>/dev/null || return 0; sleep 0.1; done
+  kill -KILL -- "-$1" 2>/dev/null || true
+}
+
+# within SECONDS COMMAND...: for the cleanup, where signals are ignored; one that hangs is killed
+within() {
+  local limit="$1" pid guard status=0
+  shift
+  "$@" &
+  pid=$!
+  set -m
+  (sleep "$limit" && kill -KILL "$pid") >/dev/null 2>&1 &
+  guard=$!
+  set +m
+  wait "$pid" || status=$?
+  kill -KILL -- "-$guard" 2>/dev/null
+  wait "$guard" 2>/dev/null
+  return "$status"
+}
+
+remove_container() {
+  [ -n "$CREATE_SENT" ] || return 0
+  local id
+  id="$(cat "$WORK/cid" 2>/dev/null)"
+  if [ -z "$id" ]; then
+    # no id was written: look for this run's own name and label, and nothing else
+    within 30 docker ps -aq --no-trunc --filter "name=^/${NAME}\$" --filter label=tejente.bench=1 >"$WORK/found" || {
+      say "COULD NOT ASK the engine for the container $NAME: if it exists, docker rm -f -v $NAME"
+      return 1
+    }
+    id="$(cat "$WORK/found")"
+    [ -n "$id" ] || return 0
+  fi
+  # -v takes the anonymous volume of its data with it
+  within 60 docker rm -f -v "$id" >/dev/null 2>&1 || {
+    say "COULD NOT REMOVE the container $id: docker rm -f -v it by hand"
+    return 1
+  }
+  say "removed the container $NAME and its data"
+}
 
 cleanup() {
   status=$?
   trap - EXIT
   trap '' INT TERM HUP
   set +e
+  # `docker create` is not signalled: it is left to write the id of what it made
+  if [ -n "$CREATING" ] && [ -n "$CHILD" ]; then
+    for _ in $(seq 60); do kill -0 "$CHILD" 2>/dev/null || break; sleep 0.5; done
+  fi
   end_group "$CHILD"
   end_group "$SAMPLER"
   end_group "$WATCHDOG"
   wait 2>/dev/null
-  if [ -s "$WORK/cid" ]; then
-    # the id `docker create` gave, and no other; -v takes the anonymous volume of its data with it
-    if docker rm -f -v "$(cat "$WORK/cid")" >/dev/null 2>&1; then
-      say "removed the container $NAME and its data"
-    else
-      say "COULD NOT REMOVE the container $(cat "$WORK/cid"): docker rm -f -v it by hand"
-      status=1
-    fi
-  fi
+  remove_container || status=1
   rm -rf "$WORK"
   exit "$status"
 }
@@ -100,15 +143,27 @@ trap cleanup EXIT
 trap 'say "interrupted"; exit 130' INT
 trap '[ -e "$WORK/over" ] && say "the limit of $TIME_LIMIT s is over"; say "terminated"; exit 143' TERM HUP
 
+set -m
 (sleep "$TIME_LIMIT" && touch "$WORK/over" && kill -TERM $$) >/dev/null 2>&1 &
 WATCHDOG=$!
+set +m
 
-run() {
-  "$@" >>"$LOG" 2>&1 &
+# ask COMMAND...: runs it, waited for, with what it prints in $WORK/out
+ask() {
+  set -m
+  "$@" >"$WORK/out" 2>>"$LOG" &
   CHILD=$!
+  set +m
   local status=0
   wait "$CHILD" || status=$?
   CHILD=
+  return "$status"
+}
+# run COMMAND...: the same, and what it prints goes to the log
+run() {
+  local status=0
+  ask "$@" || status=$?
+  cat "$WORK/out" >>"$LOG"
   return "$status"
 }
 
@@ -121,14 +176,17 @@ say "compiling (output in $LOG)"
 run nice -n "$NICE" mix compile || die "the project does not compile: see $LOG"
 
 # --- the container ----------------------------------------------------------------
-docker image inspect "$IMAGE" >/dev/null 2>&1 || { say "pulling $IMAGE"; run docker pull "$IMAGE"; }
+ask docker image inspect "$IMAGE" || { say "pulling $IMAGE"; run docker pull "$IMAGE"; }
 
+CREATE_SENT=1
+CREATING=1
 run docker create --cidfile "$WORK/cid" --name "$NAME" --label tejente.bench=1 \
   --cpus="$CPUS" --memory="$MEMORY" --memory-swap="$MEMORY_SWAP" \
   -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 "$IMAGE" postgres \
   -c shared_buffers="$SHARED_BUFFERS" -c maintenance_work_mem="$MAINTENANCE_WORK_MEM" \
   -c max_parallel_workers=0 -c max_parallel_workers_per_gather=0 -c max_parallel_maintenance_workers=0 \
   -c max_connections="$MAX_CONNECTIONS" || die "the container was not created: see $LOG"
+CREATING=
 CID="$(cat "$WORK/cid")"
 run docker start "$CID" || die "the container did not start: see $LOG"
 say "container $NAME (${CID:0:12})"
@@ -136,18 +194,22 @@ say "container $NAME (${CID:0:12})"
 # the first start runs a server on the socket only: over TCP it is ready when the last one is
 ready=
 for _ in $(seq 120); do
-  if docker exec "$CID" pg_isready -q -h 127.0.0.1 -U postgres 2>/dev/null; then ready=1; break; fi
+  if ask docker exec "$CID" pg_isready -q -h 127.0.0.1 -U postgres; then ready=1; break; fi
   sleep 0.5
 done
 [ -n "$ready" ] || die "Postgres did not answer in the container"
-PORT="$(docker port "$CID" 5432/tcp | head -1 | sed 's/.*://')"
+ask docker port "$CID" 5432/tcp || die "the port of the container is not known: see $LOG"
+PORT="$(head -1 "$WORK/out" | sed 's/.*://')"
 
-INSPECT="$(docker inspect -f 'NanoCpus={{.HostConfig.NanoCpus}} Memory={{.HostConfig.Memory}} MemorySwap={{.HostConfig.MemorySwap}}
+ask docker inspect -f 'NanoCpus={{.HostConfig.NanoCpus}} Memory={{.HostConfig.Memory}} MemorySwap={{.HostConfig.MemorySwap}}
   Cmd={{join .Config.Cmd " "}}
   Ports={{json .NetworkSettings.Ports}}
-  Mounts={{range .Mounts}}{{.Type}} {{.Destination}} {{end}}' "$CID")"
+  Mounts={{range .Mounts}}{{.Type}} {{.Destination}} {{end}}' "$CID" ||
+  die "the container could not be inspected: see $LOG"
+INSPECT="$(cat "$WORK/out")"
 say "docker inspect: $INSPECT"
 
+set -m
 (
   while :; do
     docker stats --no-stream --format '{{.MemUsage}}' "$CID" 2>/dev/null | awk '{print "mem", $1}'
@@ -156,13 +218,14 @@ say "docker inspect: $INSPECT"
   done
 ) >"$WORK/samples" 2>/dev/null &
 SAMPLER=$!
+set +m
 
 # --- measuring ------------------------------------------------------------------
 say "seeding and measuring (size $SIZE) on 127.0.0.1:$PORT"
 timer=()
 if /usr/bin/time -l true >/dev/null 2>&1; then timer=(/usr/bin/time -l); fi
 status=0
-TEJENTE_BENCH_PORT="$PORT" run ${timer[@]+"${timer[@]}"} nice -n "$NICE" mix run --no-start scripts/bench_queries.exs \
+TEJENTE_BENCH_PORT="$PORT" TEJENTE_BENCH_VAULT="$WORK/vault" run ${timer[@]+"${timer[@]}"} nice -n "$NICE" mix run --no-start scripts/bench_queries.exs \
   --size "$SIZE" --database "$DATABASE" --out "$OUT" || status=$?
 grep '^bench ' "$LOG" || true
 [ "$status" -eq 0 ] || { tail -30 "$LOG" >&2; die "the measurement failed (status $status): see $LOG"; }

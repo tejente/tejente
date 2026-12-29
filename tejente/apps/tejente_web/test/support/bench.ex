@@ -89,6 +89,16 @@ defmodule TejenteWeb.Test.Bench do
     {:ok, _} = Application.ensure_all_started(:postgrex)
     admin!("CREATE DATABASE #{name}")
 
+    try do
+      migrate!(name)
+    rescue
+      error ->
+        drop!(name)
+        reraise error, __STACKTRACE__
+    end
+  end
+
+  defp migrate!(name) do
     # each context has a schema of its own, so the order between them does not matter
     for {app, repo} <- Enum.zip(@apps, @repos) do
       previous = repo.get_dynamic_repo()
@@ -316,12 +326,13 @@ defmodule TejenteWeb.Test.Bench do
   end
 
   # What the session that sent a read had set, asked on the same connection, once for each text, set of filters
-  # given and process. A network of this size sends some queries hundreds of thousands of times, so only the
-  # first keeps its parameters; the rest keep which of them were null. A query that failed keeps them and says
-  # why: its connection may be gone, and it is not asked anything.
+  # given, first parameter (the network, in the knowledge tables) and process. A network of this size sends
+  # some queries hundreds of thousands of times, so only the first keeps its parameters; the rest keep which
+  # of them were null. A query that failed keeps them and says why: its connection may be gone, and it is not
+  # asked anything.
   defp session(%{repo: repo, query: sql} = meta) do
     params = meta[:params] || []
-    key = {__MODULE__, sql, Enum.map(params, &is_nil/1)}
+    key = {__MODULE__, repo, sql, Enum.map(params, &is_nil/1), List.first(params)}
 
     cond do
       not Regex.match?(~r/\A\s*(SELECT|WITH)\b.*\bFROM\b/is, sql) ->

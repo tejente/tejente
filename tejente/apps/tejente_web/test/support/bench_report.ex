@@ -283,6 +283,7 @@ defmodule TejenteWeb.Test.BenchReport do
         lender =
           Enum.find(queries, fn other ->
             other.session && other.repo == query.repo &&
+              other.session.network == List.first(query.params) &&
               (not vector? or other.session.scan != nil)
           end)
 
