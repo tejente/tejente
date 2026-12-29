@@ -45,6 +45,20 @@ defmodule Tejente.Knowledge.Postgres.DisputeArchivedClaimTest do
     end
   end
 
+  test "DI10 the area of a survivor that no side and no dependent is in is locked" do
+    w = Postgres.world(actors: World.actors(), areas: World.areas())
+    ids = World.build_far(w)
+    World.depend(w, ids.far_survivor, ids.target)
+    World.merge!(w, ids.target, ids.far_survivor)
+
+    assert %{ok: true} = World.decide(w, ids.dispute, :approve)
+
+    for key <- [:far_survivor, :far_below, :below_target] do
+      refute holds?(w, ids[key], ids.dispute), "#{key}"
+      assert claim(w, ids[key]).state == :active, "#{key}"
+    end
+  end
+
   test "DI9 dryRun says what deciding does, in each case, and writes nothing" do
     for {action, side} <- World.cases() do
       {w, ids} = world()

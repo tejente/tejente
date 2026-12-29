@@ -10,6 +10,7 @@ defmodule Tejente.Knowledge.Test.ClosingWorld do
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Disputes.Application.Dispute
   alias Tejente.Knowledge.Graph.Application.Link
+  alias Tejente.Knowledge.Shared.Domain.Area
 
   @sides [:disputed_archived, :other_archived, :both_archived, :disputed_merged]
 
@@ -23,6 +24,27 @@ defmodule Tejente.Knowledge.Test.ClosingWorld do
     }
 
     Tejente.Knowledge.Test.Fixture.actors() ++ [boss]
+  end
+
+  @doc "The areas of the fixture and two that no side of the dispute is in."
+  def areas do
+    far =
+      for id <- ["notes", "survivors"],
+          do: %Area{id: id, owner: "role:partner", policy: policy(level: :open)}
+
+    Tejente.Knowledge.Test.Fixture.areas() ++ far
+  end
+
+  @doc """
+  `build/1` over `areas/0`, with `far_survivor` in an area where nothing depends on anything and
+  `far_below`, a dependent of the disputed claim, in another.
+  """
+  def build_far(w) do
+    ids = build(w)
+    far_survivor = active_claim(w, area: "survivors", text: "Every facade is filled with wool.")
+    far_below = active_claim(w, area: "notes", text: "The notes repeat the 8 cm figure.")
+    depend(w, far_below, ids.target)
+    Map.merge(ids, %{far_survivor: far_survivor, far_below: far_below})
   end
 
   def build(w) do

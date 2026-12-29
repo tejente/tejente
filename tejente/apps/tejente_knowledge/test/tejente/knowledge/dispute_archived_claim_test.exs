@@ -10,7 +10,7 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
   alias Tejente.Knowledge.Shared.Domain.SuspicionCause
   alias Tejente.Knowledge.Test.ClosingWorld, as: World
   alias Tejente.Knowledge.Test.Fixture
-  alias Tejente.Knowledge.Test.InMemory.{Clock, EventStore, OMap}
+  alias Tejente.Knowledge.Test.InMemory.{Clock, EventStore, OMap, UnitOfWork}
 
   # the in-memory event store, keeping what each read asked for
   defmodule ReadSpy do
@@ -249,6 +249,53 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
 
       assert %{change: :valid_again, reason: "Looked at."} = Enum.find(top, &(&1.id == other))
       refute Enum.any?(top, &(&1.id == ids.target))
+    end
+  end
+
+  describe "the locks of the areas of the survivors" do
+    defp far do
+      w = Fixture.setup(actors: World.actors(), areas: World.areas())
+      {w, World.build_far(w)}
+    end
+
+    defp freed?(w, ids) do
+      assert of_dispute(w, ids) == []
+
+      for key <- [:below_target, :far_below],
+          do: assert(stood(w, ids[key]) == :active, "#{key}")
+
+      assert stood(w, ids.far_survivor) == :active
+    end
+
+    test "DI10 the area of a survivor that no side and no dependent is in is locked" do
+      {w, ids} = far()
+      World.depend(w, ids.far_survivor, ids.target)
+      World.merge!(w, ids.target, ids.far_survivor)
+      assert stood(w, ids.far_survivor) == :suspect
+      UnitOfWork.record_locks(w.env)
+
+      assert %{ok: true} = close(w, ids, :approve)
+
+      assert "survivors" in List.last(UnitOfWork.locks(w.env))
+      freed?(w, ids)
+    end
+
+    test "DI10 a merge between the look and the locks starts again with the survivor's area" do
+      for action <- [:approve, :archive] do
+        # nothing of the survivor is locked through what depends on a side
+        {w, ids} = far()
+        UnitOfWork.before_next_lock(w.env, fn ->
+          World.merge!(w, ids.target, ids.far_survivor)
+          # from here on, only what closing the dispute locks
+          UnitOfWork.record_locks(w.env)
+        end)
+
+        assert %{ok: true} = close(w, ids, action)
+
+        assert claim(w, ids.target).merged_into == ids.far_survivor
+        assert Enum.any?(UnitOfWork.locks(w.env), &("survivors" in &1)), "#{action}"
+        freed?(w, ids)
+      end
     end
   end
 
