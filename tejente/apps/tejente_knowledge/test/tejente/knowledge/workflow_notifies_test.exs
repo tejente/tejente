@@ -9,8 +9,8 @@ defmodule Tejente.Knowledge.WorkflowNotifiesTest do
   alias Tejente.Knowledge.Shared.Domain.DomainError
   alias Tejente.Knowledge.Test.Fixture
   alias Tejente.Knowledge.Test.InMemory.Administrators
-  alias Tejente.Shared.Actor
   alias Tejente.Knowledge.Workflows.Application.{Get, Systems}
+  alias Tejente.Shared.Actor
 
   setup do
     w = Fixture.setup()
