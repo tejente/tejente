@@ -194,6 +194,66 @@ defmodule Tejente.Knowledge.Postgres.SystemPhaseTest do
     end
   end
 
+  describe "locks" do
+    # how many backends of this database wait for a lock
+    defp waiting do
+      [[n]] =
+        Repo.query!(
+          "SELECT count(*) FROM pg_stat_activity " <>
+            "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+        ).rows
+
+      n
+    end
+
+    defp until_one_waits(tries \\ 200)
+    defp until_one_waits(0), do: flunk("nothing waited")
+
+    defp until_one_waits(tries) do
+      if waiting() == 0 do
+        Process.sleep(10)
+        until_one_waits(tries - 1)
+      end
+    end
+
+    test "XP10 Send again takes its locks in the order of who holds the work", %{w: w} do
+      Administrators.add(w.env, "user-1", "marta", "marta@acme.example")
+      delivery!(w)
+      Sender.answer(w.env, {:ok, 204})
+      id = to_system!(w, start!(w))
+      {:ok, _} = Deliver.run(w.d)
+      [%{id: delivery} | _] = w.d.deliveries.recent(w.d.scope, "extsys_a", 1)
+      test = self()
+
+      # as case-resend and case-upgrade do: the area of the case, the work, then the delivery
+      holder =
+        Task.async(fn ->
+          w.d.uow.in_area(w.d.scope, "projects", fn tx ->
+            w.d.work.get(tx, id)
+            send(test, :holds)
+            receive do: (:go -> :ok)
+            w.d.deliveries.get(tx, delivery)
+          end)
+        end)
+
+      assert_receive :holds, 5_000
+
+      resend =
+        Task.async(fn ->
+          Resend.run(w.d, %Actor{id: "user-1", kind: :user}, %{
+            id: "extsys_a",
+            delivery: delivery
+          })
+        end)
+
+      until_one_waits()
+      send(holder.pid, :go)
+
+      assert %{id: ^delivery} = Task.await(holder, 15_000)
+      assert {:ok, _} = Task.await(resend, 15_000)
+    end
+  end
+
   describe "two servers" do
     test "XP11 tell the owner once", %{w: w} do
       Clock.set(w.env, ~U[2026-12-10 10:00:00.000Z])

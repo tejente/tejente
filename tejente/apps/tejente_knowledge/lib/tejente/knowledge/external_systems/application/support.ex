@@ -34,6 +34,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Support do
 
   def transaction(%Deps{} = d, fun), do: d.uow.in_area(d.scope, @lock, fun)
 
+  @doc "`transaction/2` with the lock of an area too, for what also reads the works of its cases."
+  def transaction(%Deps{} = d, area, fun), do: d.uow.in_areas(d.scope, [@lock, area], fun)
+
   @spec must(Deps.t(), Tx.reader(), term()) :: ExternalSystem.t()
   def must(%Deps{} = d, reader, id) do
     (is_binary(id) && d.external_systems.get(reader, id)) ||

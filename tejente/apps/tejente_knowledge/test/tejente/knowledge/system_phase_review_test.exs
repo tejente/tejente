@@ -8,7 +8,7 @@ defmodule Tejente.Knowledge.SystemPhaseReviewTest do
   import Tejente.Knowledge.Test.SystemPhaseWorld
 
   alias Tejente.Knowledge.Cases.Application.Upgrade
-  alias Tejente.Knowledge.ExternalSystems.Application.{Answer, Deliver, Resend}
+  alias Tejente.Knowledge.ExternalSystems.Application.{Answer, Deliver, Disable, Resend}
   alias Tejente.Knowledge.Follows.Application.Subscribe
   alias Tejente.Knowledge.Shared.Application.PhaseActor
   alias Tejente.Knowledge.Test.Fixture
@@ -114,6 +114,46 @@ defmodule Tejente.Knowledge.SystemPhaseReviewTest do
 
       refute w.d.access.can_decide?(w.d.scope, PhaseActor.of("extsys_a"), "projects", "approve")
     end
+
+    # records who `Answer` says is closing or blocking, and does what the real one does
+    defmodule Recorded do
+      alias Tejente.Knowledge.Cases.Application.Closing
+
+      defdelegate check!(d, work, outcome, cmd, opts), to: Closing
+      defdelegate check_block!(d, work, opts), to: Closing
+      defdelegate record(d, work, outcome, actor_id, at), to: Closing
+      defdelegate after_close(d, actor_id, result, request_id, opts), to: Closing
+      defdelegate asks(d, work), to: Closing
+
+      def advance(d, ctx, tx, work, cmd) do
+        send(self(), {:acts_as, ctx.actor})
+        Closing.advance(d, ctx, tx, work, cmd)
+      end
+
+      def blocked(d, ctx, tx, work, reason) do
+        send(self(), {:acts_as, ctx.actor})
+        Closing.blocked(d, ctx, tx, work, reason)
+      end
+    end
+
+    test "XP8 it is no actor: what Answer closes and blocks, it does as that and nothing more" do
+      for {action, outcome} <- [close: :done, block: :blocked] do
+        w = setup_world()
+        %{id: id} = at_system(w)
+        code = code!(w)
+        d = %{w.d | closing: Recorded}
+
+        {:ok, _} = Answer.run(d, action, code, %{reason: "r"})
+
+        assert_received {:acts_as, actor}
+        assert actor == PhaseActor.of("extsys_a")
+
+        said = Enum.filter(Fixture.db(w).events, &(&1.stream == "work:" <> id))
+        assert List.last(said).actor == "extsys_a"
+        assert %{by: "extsys_a"} = List.last(work!(w, id).history)
+        assert work!(w, id).state in [outcome, :obsolete]
+      end
+    end
   end
 
   describe "Send again of a notice the case left behind" do
@@ -173,6 +213,64 @@ defmodule Tejente.Knowledge.SystemPhaseReviewTest do
       assert work!(w, id).state == :in_progress
       assert handoffs(w, id) == []
       assert {:ok, %{work: :done}} = Answer.run(w.d, :close, code, %{reason: "Built."})
+    end
+
+    test "XP4 does not go on when its system was disabled meanwhile" do
+      w = setup_world()
+      %{id: id} = at_system(w)
+      other = waiting!(w, id)
+      code!(w)
+      {:ok, _} = Disable.run(w.d, @admin, %{id: "extsys_a"})
+
+      {:ok, _} = close(w, "pedro", other)
+
+      assert work!(w, id).state == :open
+    end
+
+    test "XP4 does not go on when its code has ended" do
+      w = setup_world()
+      %{id: id} = at_system(w)
+      other = waiting!(w, id)
+      code!(w)
+      Clock.set(w.env, DateTime.add(@at, 7, :day))
+
+      {:ok, _} = close(w, "pedro", other)
+
+      assert work!(w, id).state == :open
+    end
+
+    # assigns the system's work just before the first lock taken once the other work is done
+    defmodule Raced do
+      def in_area(scope, area, fun) do
+        with {race, now?} <- Process.get(:race), true <- now?.() do
+          Process.delete(:race)
+          race.()
+        end
+
+        Tejente.Knowledge.Test.InMemory.UnitOfWork.in_area(scope, area, fun)
+      end
+
+      defdelegate in_areas(scope, areas, fun), to: Tejente.Knowledge.Test.InMemory.UnitOfWork
+    end
+
+    test "XP4 somebody given it just before it is freed is told it is free" do
+      w = setup_world()
+      %{id: id} = at_system(w)
+      other = waiting!(w, id)
+
+      assign = fn ->
+        cmd = %{request_id: Fixture.req(), id: id, assign: ["pedro"]}
+        {:ok, _} = Works.Update.run(w.d, "marta", cmd, key("marta"))
+      end
+
+      Process.put(:race, {assign, fn -> work!(w, other).state == :done end})
+      {:ok, _} = close(%{w | d: %{w.d | uow: Raced}}, "pedro", other)
+
+      assert work!(w, id).assignees == ["pedro"]
+
+      assert Enum.any?(handoffs(w, id), fn h ->
+               h.to == "pedro" and hd(h.messages).text =~ "Ya no espera"
+             end)
     end
 
     test "XP4 freed before its notice is delivered it starts with the delivery, told to nobody" do

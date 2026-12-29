@@ -80,16 +80,26 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   defp release(d, work, owing), do: clear(d, work, owing)
 
   defp go_on(d, work, owing) do
-    d.uow.in_area(d.scope, work.area, fn tx ->
-      with {current, due} <- free_under(d, tx, work.id, owing) do
-        forget(d, tx, due)
-        ctx = Context.new(d, Support.system_actor())
-        Context.emit(ctx, tx, "WorkUnblocked", "work:#{current.id}", current.area, %{})
-        SystemStart.start_delivered(d, tx, current)
-      end
+    given =
+      d.uow.in_area(d.scope, work.area, fn tx ->
+        case free_under(d, tx, work.id, owing) do
+          # given to somebody since it was looked at: they are told, as of any other work
+          {%Work{assignees: [_ | _]} = current, _} ->
+            current
 
-      false
-    end)
+          {current, due} ->
+            forget(d, tx, due)
+            ctx = Context.new(d, Support.system_actor())
+            Context.emit(ctx, tx, "WorkUnblocked", "work:#{current.id}", current.area, %{})
+            SystemStart.start_delivered(d, tx, current)
+            nil
+
+          nil ->
+            nil
+        end
+      end)
+
+    if given, do: free(d, given, owing), else: false
   end
 
   # ── free ────────────────────────────────────────────────────────────────────

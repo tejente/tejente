@@ -12,6 +12,7 @@ defmodule Tejente.Knowledge.Work.Application do
       Tejente.Knowledge.Gaps.Domain,
       Tejente.Knowledge.Documents.Domain,
       Tejente.Knowledge.Documents.Application,
+      Tejente.Knowledge.ExternalSystems.Domain,
       Tejente.Knowledge.Handoffs.Application,
       Tejente.Knowledge.Handoffs.Domain,
       Tejente.Knowledge.Work.Domain,
