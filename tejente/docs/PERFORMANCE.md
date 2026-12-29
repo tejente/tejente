@@ -169,7 +169,7 @@ by the areas the member reads, state, type, author, tag and dates; visibility an
 over the rows.
 
 In the large network of [Plans at volume](#plans-at-volume) (100 048 claims, 93 012 active; a page of 100 with
-no filter), one run of each, `ed9c40c` minus its change and with it:
+no filter), one run of each, before (`ed9c40c`) and after this change:
 
 | `list_claims` | Before | After |
 |---|---|---|
