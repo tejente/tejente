@@ -59,6 +59,25 @@ defmodule Tejente.Knowledge.Postgres.DisputeArchivedClaimTest do
     end
   end
 
+  test "DI9 DI10 it closes when the survivor was deleted, also what hangs in an area of its own" do
+    for action <- [:approve, :archive] do
+      w = Postgres.world(actors: World.actors(), areas: World.areas())
+      ids = World.build_far(w)
+      World.merge!(w, ids.target, ids.far_survivor)
+      World.delete!(w, ids.far_survivor)
+      assert holds?(w, ids.far_below, ids.dispute)
+
+      assert %{ok: true} = World.decide(w, ids.dispute, action)
+
+      refute open?(w, ids)
+
+      for key <- [:far_below, :below_target, :below_other] do
+        refute holds?(w, ids[key], ids.dispute), "#{action} #{key}"
+        assert claim(w, ids[key]).state == :active, "#{action} #{key}"
+      end
+    end
+  end
+
   test "DI9 dryRun says what deciding does, in each case, and writes nothing" do
     for {action, side} <- World.cases() do
       {w, ids} = world()

@@ -752,15 +752,15 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
   # What depends on a merged side hangs from its survivor now, so the cascade walks from there too. A merge
   # between this look and the locks may leave one of those areas unlocked: then it starts again.
   defp with_survivors(d, w, cmd, attempt) do
-    survivors = survivors(d, d.scope, w.roots)
+    {survivors, stranded} = heirs(d, d.scope, w)
     sides = [w.dispute.claim, w.dispute.against] |> Enum.reject(&is_nil/1)
 
     Cascade.with_lock(
       d,
       w.area.id,
-      w.roots ++ survivors,
+      w.roots ++ Enum.map(survivors, & &1.id),
       fn tx, locked -> resolve(cmd.action, d, tx, locked, w, cmd) end,
-      Enum.map(sides ++ survivors, &Context.must_claim(d, &1).area)
+      Enum.map(Enum.map(sides, &Context.must_claim(d, &1)) ++ survivors ++ stranded, & &1.area)
     )
   rescue
     error in Cascade.ScopeChangedError ->
@@ -769,20 +769,38 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
         else: reraise(error, __STACKTRACE__)
   end
 
-  # the claims the merged ones of `ids` are part of now, following one merge after another
-  defp survivors(d, reader, ids), do: survivors(d, reader, ids, MapSet.new(ids))
+  # `{survivors, stranded}`: the claims the merged sides are part of now, following one merge after another,
+  # and, when one of them was deleted with its entity (EN22), the claims that keep a cause of the dispute:
+  # the links went with it, so no walk reaches what hung from it.
+  defp heirs(d, reader, w) do
+    {survivors, deleted?} = survivors(d, reader, d.claims.get_many(reader, w.roots), w.roots)
+    {survivors, if(deleted?, do: holders(d, reader, w.match), else: [])}
+  end
 
-  defp survivors(d, reader, ids, seen) do
-    next =
-      for id <- ids,
-          %{state: :archived, merged_into: into} <- [d.claims.get(reader, id)],
+  defp survivors(d, reader, claims, seen) do
+    into =
+      for %{state: :archived, merged_into: into} <- claims,
           is_binary(into) and into not in seen,
           uniq: true,
           do: into
 
-    if next == [],
-      do: [],
-      else: next ++ survivors(d, reader, next, Enum.into(next, seen))
+    if into == [] do
+      {[], false}
+    else
+      found = d.claims.get_many(reader, into)
+      {further, deleted?} = survivors(d, reader, found, into ++ seen)
+      {found ++ further, deleted? or length(found) < length(into)}
+    end
+  end
+
+  # Looked for without locking every claim of the network; only those found are read again with `reader`.
+  defp holders(d, reader, match) do
+    ids =
+      for claim <- d.claims.list(d.scope, %{}),
+          Enum.any?(claim.suspicion_causes, match),
+          do: claim.id
+
+    d.claims.get_many(reader, ids)
   end
 
   defp resolve(:approve, d, tx, locked, w, cmd) do
@@ -860,10 +878,12 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     }
   end
 
-  # The causes of the dispute leave what hangs from each side and from its survivor, and also the survivors
-  # and the archived sides themselves. A side still disputed loses its own when it is restored.
+  # The causes of the dispute leave what hangs from each side and from its survivor, and also the survivors,
+  # the archived sides themselves and what a deleted survivor left without links. A side still disputed loses
+  # its own when it is restored.
   defp clear_all(d, tx, locked, w) do
-    survivors = survivors(d, tx, w.roots)
+    {survivors, stranded} = heirs(d, tx, w)
+    survivors = Enum.map(survivors, & &1.id)
 
     below =
       Enum.flat_map(
@@ -872,7 +892,9 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
       )
 
     sides = Enum.filter(w.roots, &(Context.must_claim(d, &1, tx).state == :archived))
-    own = Enum.map(sides ++ survivors, &Context.must_claim(d, &1, tx))
+    # read again: the walk may have saved some of them
+    own =
+      d.claims.get_many(tx, Enum.uniq(sides ++ survivors ++ Enum.map(stranded, & &1.id)))
 
     if Enum.any?(own, &(not MapSet.member?(locked, &1.area))),
       do: raise(Cascade.ScopeChangedError)

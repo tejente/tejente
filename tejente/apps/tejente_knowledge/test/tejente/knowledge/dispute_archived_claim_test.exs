@@ -129,6 +129,45 @@ defmodule Tejente.Knowledge.DisputeArchivedClaimTest do
       assert "#{ids.below_target} cause removed" in effects
     end
 
+    test "DI9 DI10 it closes when the survivor was deleted with its entity, and leaves no doubt behind" do
+      for action <- [:approve, :archive], side <- [:target, :other] do
+        {w, ids} = world()
+        below = if side == :target, do: ids.below_target, else: ids.below_other
+        World.merge!(w, ids[side], ids.survivor)
+        World.delete!(w, ids.survivor)
+        assert below in of_dispute(w, ids)
+
+        simulated = World.decide(w, ids.dispute, action, %{dry_run: true})
+        assert open?(w, ids)
+        assert %{ok: true, effects: effects} = decided = close(w, ids, action)
+
+        assert simulated == decided, "#{action} #{side}"
+        refute open?(w, ids)
+        assert of_dispute(w, ids) == [], "#{action} #{side}"
+        assert stood(w, below) == :active, "#{action} #{side}"
+        # upholding against a live claim does not name what is freed of the other side (ADR-140)
+        if {action, side} != {:archive, :other}, do: assert("#{below} cause removed" in effects)
+        assert claim(w, ids[side]).state == :archived
+      end
+    end
+
+    test "DI10 a deleted claim in the middle of a chain of merges does not keep the doubt after it" do
+      {w, ids} = world()
+      last = active_claim(w, area: "projects", text: "Facades are insulated.")
+      World.merge!(w, ids.target, ids.survivor)
+      World.merge!(w, ids.survivor, last)
+      World.delete!(w, ids.survivor)
+
+      other = SuspicionCause.new("claim_gone", :change, "v2")
+      stored = claim(w, ids.below_target)
+      causes = stored.suspicion_causes ++ [other]
+      :ok = w.d.claims.save(tx(w.d), %{stored | suspicion_causes: causes})
+
+      assert %{ok: true} = close(w, ids, :approve)
+      assert of_dispute(w, ids) == []
+      assert claim(w, ids.below_target).suspicion_causes == [other]
+    end
+
     test "DI10 a live survivor loses the cause and stands again" do
       {w, ids} = world()
       World.depend(w, ids.survivor, ids.target)

@@ -9,6 +9,8 @@ defmodule Tejente.Knowledge.Test.ClosingWorld do
 
   alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Knowledge.Disputes.Application.Dispute
+  alias Tejente.Knowledge.Entities.Application.{Create, DeclareType, Delete}
+  alias Tejente.Knowledge.Entities.Application.Link, as: Hang
   alias Tejente.Knowledge.Graph.Application.Link
   alias Tejente.Knowledge.Shared.Domain.Area
 
@@ -100,6 +102,30 @@ defmodule Tejente.Knowledge.Test.ClosingWorld do
 
   def decide!(w, id, action, extra \\ %{}) do
     %{ok: true} = decide(w, id, action, extra)
+  end
+
+  @doc "Deletes the claim `id` with an entity that only it hangs on (EN22)."
+  def delete!(w, id) do
+    {:ok, _} =
+      DeclareType.run(w.d, "boss", %{
+        request_id: req(),
+        area: "projects",
+        name: "cliente",
+        kind: :generic
+      })
+
+    {:ok, %{entity_id: entity}} =
+      Create.run(w.d, "boss", %{
+        request_id: req(),
+        area: "projects",
+        type: "cliente",
+        name: "Residencial Benimaclet"
+      })
+
+    {:ok, _} = Hang.run(w.d, "boss", %{request_id: req(), id: entity, target: id})
+
+    {:ok, %{deleted: %{claims: [^id]}}} =
+      Delete.run(w.d, "boss", %{request_id: req(), id: entity, reason: "They asked for it."})
   end
 
   def archive!(w, id), do: decide!(w, id, :archive)
