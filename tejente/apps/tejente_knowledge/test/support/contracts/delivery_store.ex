@@ -224,21 +224,23 @@ defmodule Tejente.Knowledge.Test.Contracts.DeliveryStoreContract do
           assert a.d.deliveries.failing(a.d.scope) == []
         end
 
+        # queues one notice, then another that a failure inside `isolated` takes back
+        defp dl_half_queued(a, tx) do
+          :ok = a.d.deliveries.enqueue(tx, delivery("d1"))
+
+          a.d.deliveries.isolated(tx, "ref_1", fn ->
+            :ok = a.d.deliveries.enqueue(tx, delivery("d2"))
+            raise "Secret client"
+          end)
+        end
+
         test "XN5 a failure inside isolated undoes only what it wrote" do
           a = adapters()
           dl_system(a, "x1")
 
           log =
             ExUnit.CaptureLog.capture_log(fn ->
-              write(a, fn tx ->
-                :ok = a.d.deliveries.enqueue(tx, delivery("d1"))
-
-                :ok =
-                  a.d.deliveries.isolated(tx, "ref_1", fn ->
-                    :ok = a.d.deliveries.enqueue(tx, delivery("d2"))
-                    raise "Secret client"
-                  end)
-              end)
+              write(a, &(:ok = dl_half_queued(a, &1)))
             end)
 
           assert held(a, "d1") != nil
