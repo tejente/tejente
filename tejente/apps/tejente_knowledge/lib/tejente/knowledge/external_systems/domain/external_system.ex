@@ -67,6 +67,18 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem do
   def in_use(%__MODULE__{disabled: true}), do: nil
   def in_use(%__MODULE__{confirmed: confirmed}), do: confirmed
 
+  @doc """
+  Whether the system may be told of what is in `area` now: it has values in use whose areas name it, each by
+  itself. The state does not say it: with a change waiting it is `:pending` and the confirmed values go on.
+  """
+  @spec allows?(t(), String.t()) :: boolean()
+  def allows?(%__MODULE__{} = system, area) do
+    case in_use(system) do
+      nil -> false
+      %Endpoint{areas: areas} -> Endpoint.within?([area], areas)
+    end
+  end
+
   @doc "The values as the administrator last wrote them."
   @spec current(t()) :: Endpoint.t()
   def current(%__MODULE__{draft: nil, confirmed: confirmed}), do: confirmed

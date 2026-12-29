@@ -39,6 +39,9 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
        "external systems: the name its administrator typed, areas and dates, the address and secret sealed; no entity data"},
     "external_system_pins" => {:none, "hashes of the PINs that confirm a system: no text"},
     "external_system_history" => {:none, "who did what to which system and when: no text"},
+    "external_deliveries" =>
+      {:none, "the notices to external systems and their log: ids, names of events and results"},
+    "external_delivery_numbers" => {:none, "the last number of the notices of each case"},
     "vault_shredded" => {:none, "refs of files shredded on S3: a hash, no text"},
     "vault_deletions" => {:none, "names of objects to be removed from S3: no text"},
     "vault_uploads" => {:none, "uploads with parts being sent: ids and a time, no text"},

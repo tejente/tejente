@@ -3,7 +3,8 @@ defmodule Tejente.Knowledge.Workflows.Application.Revise do
   workflow update (WF2): a new version, `pending`; the approved one keeps ruling until the owner
   approves it with `decide`. Only one waits at a time.
 
-  `cmd`: `request_id`, `id` and what changes of `name`, `description` and `phases` (the whole list).
+  `cmd`: `request_id`, `id` and what changes of `name`, `description`, `phases` (the whole list) and
+  `notifies` (the whole list; `[]` tells nobody).
   Returns `{:ok, %{workflow_id, version_id, version, state, area, name}}`.
   """
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
@@ -32,8 +33,8 @@ defmodule Tejente.Knowledge.Workflows.Application.Revise do
     :ok = Context.writable_area!(d, area)
     :ok = Context.require_level!(d, actor, area.id, :propose)
 
-    if not Enum.any?([:name, :description, :phases], &Map.has_key?(cmd, &1)),
-      do: Context.fail!(:invalid_input, "update needs name, description or phases")
+    if not Enum.any?([:name, :description, :phases, :notifies], &Map.has_key?(cmd, &1)),
+      do: Context.fail!(:invalid_input, "update needs name, description, phases or notifies")
 
     ctx = Context.new(d, actor)
 
@@ -94,7 +95,13 @@ defmodule Tejente.Knowledge.Workflows.Application.Revise do
     end
 
     live = WorkflowVersion.live(versions)
-    phases = Map.get(cmd, :phases) || Enum.map(live.phases, &Map.from_struct/1)
+    phases =
+      Support.phases!(
+        d,
+        Map.get(cmd, :phases) || Enum.map(live.phases, &Map.from_struct/1)
+      )
+
+    notifies = Map.get(cmd, :notifies, live.notifies)
 
     Context.ok!(
       WorkflowVersion.propose(%{
@@ -104,7 +111,8 @@ defmodule Tejente.Knowledge.Workflows.Application.Revise do
         number: WorkflowVersion.next_number(versions),
         name: Map.get(cmd, :name, live.name),
         description: Map.get(cmd, :description, live.description),
-        phases: Support.phases!(d, phases),
+        phases: phases,
+        notifies: Support.notifies!(d, workflow.area, notifies, phases),
         by: actor.id,
         at: Context.now(d)
       })

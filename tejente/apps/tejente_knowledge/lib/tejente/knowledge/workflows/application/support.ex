@@ -2,7 +2,10 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
   @moduledoc false
   # What the use cases of workflows share (ADR-080): who sees one (its area and, until a version was
   # approved, being who wrote it or who approves), the check of the phases and the shape shown.
+  alias Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem
+  alias Tejente.Knowledge.Follows.Domain.Events
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
+  alias Tejente.Knowledge.Work.Domain.Work
   alias Tejente.Knowledge.Workflows.Domain.{Phases, Workflow, WorkflowVersion}
 
   @doc "The area when the actor sees it; the same `area_not_found` for a missing area and a hidden one."
@@ -88,6 +91,99 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
     end
   end
 
+  @doc "The external systems that may be told of what is in `area` now (XN2), in the order registered."
+  def available_systems(%Deps{} = d, area),
+    do: Enum.filter(d.external_systems.list(d.scope), &ExternalSystem.allows?(&1, area))
+
+  @doc """
+  XN1, XN2: `notifies` checked against the systems available in the area, the events of cases and works and
+  the phases of the version itself. A system that is pending, disabled, unknown or not allowed the area is
+  refused alike, with those there are.
+  """
+  def notifies!(_d, _area, raw, _phases) when raw in [nil, []], do: []
+
+  def notifies!(%Deps{} = d, area, raw, phases) do
+    available = available_systems(d, area)
+    ids = MapSet.new(available, & &1.id)
+    names = Enum.map(phases, & &1.name)
+
+    entries = Enum.map(raw, &notify!(&1, ids, available, area, names))
+
+    if length(Enum.uniq_by(entries, & &1.system)) < length(entries),
+      do: Context.fail!(:invalid_input, "notifies names each system once")
+
+    entries
+  end
+
+  defp notify!(%{} = given, ids, available, area, names) do
+    id = given[:system]
+
+    if not MapSet.member?(ids, id), do: unavailable!(area, available)
+
+    events = given[:events]
+
+    if events in [nil, []],
+      do: Context.fail!(:invalid_input, "notifies: events needs at least one {event, phases}")
+
+    events = Enum.map(events, &notified!(&1, names))
+
+    case events -- Enum.uniq_by(events, & &1.event) do
+      [] -> %{system: id, events: events}
+      [twice | _] -> Context.fail!(:invalid_input, "notifies: #{twice.event} appears once")
+    end
+  end
+
+  defp unavailable!(area, available) do
+    there =
+      case available do
+        [] -> "none"
+        _ -> Enum.map_join(available, ", ", &"#{&1.id} (#{&1.name})")
+      end
+
+    Context.fail!(
+      :invalid_input,
+      "notifies can only name an external system available in area #{area}. Available: #{there}"
+    )
+  end
+
+  defp notified!(%{} = given, names) do
+    name = given[:event]
+    spec = Events.fetch(name)
+
+    if is_nil(spec) or not spec.phases? do
+      told = for %{phases?: true, name: known} <- Events.all(), do: known
+
+      Context.fail!(
+        :invalid_input,
+        "notifies: unknown event #{name}. The events are: #{Enum.join(told, ", ")}"
+      )
+    end
+
+    %{event: name, phases: notified_phases!(name, given[:phases], names)}
+  end
+
+  defp notified_phases!(_event, nil, _names), do: nil
+
+  defp notified_phases!(event, [], _names),
+    do:
+      Context.fail!(
+        :invalid_input,
+        "notifies: #{event}: phases is empty; leave it out for every phase"
+      )
+
+  defp notified_phases!(event, wanted, names) do
+    wanted
+    |> Enum.map(fn phase ->
+      Enum.find(names, &Work.same_phase?(&1, phase)) ||
+        Context.fail!(
+          :invalid_input,
+          "notifies: #{event}: the version has no phase #{phase}. Its phases: " <>
+            Enum.join(names, ", ")
+        )
+    end)
+    |> Enum.uniq()
+  end
+
   @doc "Refuses a text that carries what the area does not keep (WF9), saying which kind."
   def forbidden!(%Deps{} = d, area, %WorkflowVersion{} = version) do
     text = version |> WorkflowVersion.texts() |> Enum.reject(&is_nil/1) |> Enum.join("\n")
@@ -131,9 +227,9 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
       created_at: w.created_at,
       updated_at: w.updated_at,
       reason: reason(w, last),
-      pending: pending && pending_view(pending)
+      pending: pending && pending_view(d, pending)
     }
-    |> Map.merge(live_view(live))
+    |> Map.merge(live_view(d, live))
     |> Context.compact()
   end
 
@@ -152,10 +248,11 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
   defp reason(%Workflow{state: :rejected}, last), do: last.reason
   defp reason(%Workflow{reason: reason}, _last), do: reason
 
-  defp live_view(nil), do: %{}
+  defp live_view(_d, nil), do: %{}
 
-  defp live_view(live),
+  defp live_view(d, live),
     do: %{
+      notifies: notifies_view(d, live),
       description: live.description,
       version: live.number,
       version_id: live.id,
@@ -164,9 +261,22 @@ defmodule Tejente.Knowledge.Workflows.Application.Support do
       phases: Enum.map(live.phases, &phase/1)
     }
 
-  defp pending_view(v),
+  # who approves reads which systems a version tells, by name, and of what (XN3)
+  defp notifies_view(_d, %{notifies: []}), do: nil
+
+  defp notifies_view(d, %{notifies: notifies}) do
+    names = Map.new(d.external_systems.list(d.scope), &{&1.id, &1.name})
+
+    Enum.map(notifies, fn %{system: id, events: events} ->
+      %{system: id, name: names[id], events: Enum.map(events, &Context.compact/1)}
+      |> Context.compact()
+    end)
+  end
+
+  defp pending_view(d, v),
     do:
       Context.compact(%{
+        notifies: notifies_view(d, v),
         version_id: v.id,
         version: v.number,
         name: v.name,

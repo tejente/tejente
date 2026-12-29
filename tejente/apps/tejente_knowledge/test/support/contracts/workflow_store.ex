@@ -115,6 +115,31 @@ defmodule Tejente.Knowledge.Test.Contracts.WorkflowStoreContract do
             assert a.d.workflows.get_version(a.d.scope, "nope") == nil
           end
 
+          test "XN1 keeps the notifies of a version, by every read, and replaces them" do
+            a = adapters()
+            s = a.d.scope
+
+            notifies = [
+              %{system: "extsys_a", events: [%{event: "case.started", phases: nil}]},
+              %{system: "extsys_b", events: [%{event: "work.closed", phases: ["draft"]}]}
+            ]
+
+            write(a, fn tx ->
+              :ok =
+                a.d.workflows.save_version(tx, workflow_version("v1", notifies: notifies))
+
+              :ok =
+                a.d.workflows.save_version(tx, workflow_version("v2", workflow_id: "f2"))
+            end)
+
+            assert a.d.workflows.get_version(s, "v1").notifies == notifies
+            assert [%{notifies: ^notifies}] = a.d.workflows.versions(s, "f1")
+            assert [%{notifies: ^notifies}, %{notifies: []}] = a.d.workflows.list_versions(s, %{})
+
+            write(a, &(:ok = a.d.workflows.save_version(&1, workflow_version("v1"))))
+            assert a.d.workflows.get_version(s, "v1").notifies == []
+          end
+
           test "CT5 gives the versions of a workflow by number and lists them in creation order" do
             a = adapters()
             s = a.d.scope
