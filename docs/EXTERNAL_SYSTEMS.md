@@ -322,3 +322,109 @@ area away or disables your system, only what is waiting stops.
   "truncated": false
 }
 ```
+
+## Phases your system does
+
+A workflow may give a phase to your system (`"responsible": {"system": "<id>"}`), under the same rules as
+`notifies`. When a case reaches it, you get its notice whatever `notifies` says, and only that notice carries
+`actions`: where to answer, and the code to answer with.
+
+```json
+{
+  "actions": {
+    "work_id": "work_18",
+    "code": "YWNtZQ.msg_22.0H9nqk0y9Qv1m7dJ3wGZr1l9m2c4bQm8s6fJkq0uE2A",
+    "expires_at": "2026-12-17T10:00:00Z",
+    "approval_required": false,
+    "note": {"method": "PUT", "url": "https://tejente.example.com/external/phase/note"},
+    "block": {"method": "PUT", "url": "https://tejente.example.com/external/phase/block"},
+    "close": {"method": "PUT", "url": "https://tejente.example.com/external/phase/close"}
+  }
+}
+```
+
+The work counts as started when you accept the notice with a `2xx`.
+
+### The code
+
+- Send it as `Authorization: Bearer <code>`. Never put it in an address, and keep it as you keep a password:
+  whoever has it can answer for your system.
+- It answers one work and that visit of the phase, for 7 days from the first delivery. It ends before when
+  the work is closed or leaves your system, when the system is disabled or loses the area, and when the phase
+  is asked again (then the new notice carries the new one).
+- A notice sent again by the retries carries the same code.
+
+### The three answers
+
+Each is a `PUT` with a JSON object of 64 KB at most.
+
+| Address | Body |
+|---|---|
+| `/external/phase/note` | `text`, up to 2000 characters; `id`, optional, up to 100: what you repeat safely by |
+| `/external/phase/close` | `reason`; `note`, optional; `branch`, `yes` or `no`, when `close.branches` is in the notice |
+| `/external/phase/block` | `reason` |
+
+```bash
+curl -X PUT https://tejente.example.com/external/phase/close \
+  -H "Authorization: Bearer $CODE" -H "Content-Type: application/json" \
+  -d '{"reason": "Built and checked."}'
+```
+
+Do not send personal or secret data the area does not keep: it is refused. A system leaves 20 notes on a work
+at most. With `approval_required`, there is no `close` and `block` may be refused: add a note and a person
+closes or moves the work.
+
+### What you are answered
+
+`200` with the state of the work and of the case, and nothing else. After a note:
+
+```json
+{"work": "in_progress", "case": "open"}
+```
+
+After a close (`case` is `done` when it was the last phase):
+
+```json
+{"work": "done", "case": "open"}
+```
+
+After a block: `blocked`, or `obsolete` when the phase leaves by its blocked exit.
+
+```json
+{"work": "blocked", "case": "open"}
+```
+
+The same close or block sent again is answered the same and does nothing. So is a note with the same `id` and
+text. Anything else is an error with `error` and `message`:
+
+```json
+{"error": "invalid_code", "message": "This code is not valid."}
+```
+
+| Status | `error` | When |
+|---|---|---|
+| 400 | `invalid_json` | The body is not a JSON object |
+| 401 | `invalid_code` | The code is wrong, ended or of something else; which is not said |
+| 409 | `ended` | Somebody else ended the work, or it is no longer yours |
+| 409 | `approval_required` | A person has to close or move it |
+| 409 | `work_waiting` | The work waits for other works and cannot be blocked yet |
+| 409 | `conflict` | The work is not in a state that allows it |
+| 409 | `note_id_used` | That `id` was used for a note with another text |
+| 409 | `notes_limit` | The work takes no more notes |
+| 409 | `unavailable` | Nothing can be written now |
+| 413 | `too_large` | The body is over 64 KB |
+| 422 | `branch_required` | The phase asks a question: send `branch` |
+| 422 | `reason_required` | There is no `reason` |
+| 422 | `forbidden_data` | The text holds data the area does not keep |
+| 422 | `invalid_input` | A field is wrong; `message` says which |
+| 429 | `too_many_requests` | Over 60 requests a minute of one code, or 20 wrong codes of one address |
+
+```json
+{"error": "approval_required", "message": "This phase needs approval: leave a note and a person closes or moves it."}
+```
+
+### When you do not answer
+
+If the notice is not delivered in 48 hours, or the code ends with the work open and you did not say it is
+blocked, whoever decides in the area is told. They can close, block or give the work by hand, or ask you again
+(`workflow case-resend`, or "Send again" in the page of the system), which sends a new code.

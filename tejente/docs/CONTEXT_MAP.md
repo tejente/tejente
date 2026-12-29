@@ -409,3 +409,11 @@ Notices to external systems (XN1–XN13, ADR-142): a version of a workflow names
 that asked for that event of a case; the scheduler process `external_notices` composes the case when it sends
 it, from the areas the system is allowed, reading the stores of `cases`, `work`, `entities`, `claims`,
 `pointers`, `gaps` and `documents`. No context subscribes to anything new and no contract changes.
+
+A phase done by an external system (XP1–XP16, ADR-143): a phase's responsible may be a system
+(`workflow_versions.systems`), and its work is held by it (`work_items.system`). `cases` and `case-upgrade`
+queue the notice of the phase through `NoticeQueue`; `external_systems` composes it with the links and the
+signed code (port `PhaseSigner`), starts the work when it is delivered and takes the answers (`Answer`), running
+`work`, `cases` and `handoffs` with the system as who did it, never as a member or the system actor. The web
+takes them at `PUT /external/phase/{note,close,block}` (`ExternalPhasePlug`). `workflow case-resend` is
+`ExternalSystems.Application.Reissue`. No context subscribes to anything new and no contract changes.

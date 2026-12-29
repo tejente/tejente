@@ -5056,3 +5056,43 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - A delivery being sent cannot be sent again until its 60 s lease ends.
   - A reason a case stalled for names a member; one who is no longer a member stays as an id.
 
+
+## ADR-143: A phase of a system is answered with a code that reaches its work only
+
+- **Date:** 2026-12-29
+- **Status:** Accepted (SPRINT-150)
+- **Context:** A phase may be done by a system outside Tejente, which has no account and no MCP. It must add
+  information, close its work so the case goes on, or say it is blocked, and nothing more.
+- **Decision:**
+  - The notice of the phase carries three addresses and one code, sent in `Authorization`. The code is the
+    HMAC of network, system, work, visit, delivery and generation, with a key derived from the webhook key for
+    this use only. It is not stored: it is computed when the notice is sent and when an answer is checked, so a
+    retry carries the same one. It names its network, which is checked against the signature, and every read
+    runs under row level security for it.
+  - The answer is not an actor: no role, permission or member, and never the system actor. It is named in the
+    history by the system's id, with a kind of its own, and the use case reaches the work of the delivery only.
+    Close and block go through the same checks as a person's; a phase that needs approval is for a person.
+  - Code and work are checked again under the lock of the area. A close and a block are remembered by delivery
+    and generation; a note by the id its sender gives, and the same id with another text is refused.
+  - `notifies` asking for the event that enters the phase gives one notice, the one with the links: two would
+    carry the phase twice or once without them.
+  - Who decides in the area is told when no answer will come. The notice is marked in the transaction of the
+    handoff, so two servers tell once. A phase the system said is blocked is not told again.
+  - For the release before: the version keeps a system's phase as the responsible of a person with the id of
+    the system, and which phases are a system's in `workflow_versions.systems`; a work keeps it in
+    `work_items.system`. The new columns of the deliveries are nullable.
+  - The limits (60 by code, 20 wrong by address, a minute) are kept in the memory of each server.
+- **Alternatives:** an API key or account for the system: it would give it what a key reaches. A token stored
+  by delivery: a secret to keep and to erase. The code in the address: it would be in every log on the way.
+- **Consequences:** The sender of notices also finds the unanswered ones. Changing the webhook key ends the
+  codes that are out, and `case-resend` gives new ones.
+- **Limits:**
+  - Whoever has the code can answer until it ends.
+  - During a rolling deploy, a node of the previous release reads the phase as one of a person who is not a
+    member: a case that reaches it there is left stalled, naming the id. A work of a system shows there as
+    unassigned, and somebody may take it; then it is not the system's any more, but the column stays, so if
+    that node later leaves it unassigned the system holds it again. It sends a phase notice without links and
+    this release sends it again with them. A version it revises loses that its phases are a system's.
+  - The limits count by server, and the address of a request is the one `x-forwarded-for` says, which only a
+    proxy that overwrites it makes true.
+  - The list of deliveries is purged after 30 days; `case-resend` still works.

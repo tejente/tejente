@@ -115,3 +115,4 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | Whom to ask: who_knows | WN1–15 | 139 | knowledge, web |
 | External systems | XS1–13 | 141 | knowledge, shared, web |
 | Notices to external systems | XN1–13 | 142 | knowledge, web |
+| A phase done by an external system | XP1–16 | 143 | knowledge, web |
