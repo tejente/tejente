@@ -1,8 +1,8 @@
 ---
 id: SPRINT-161
-title: "Review, counters and skills without a read per item"
+title: Review, counters and skills without a read per item
 slug: review-reads-at-once
-status: queue
+status: running
 priority: 33
 created_at: 2026-12-29
 depends_on: [SPRINT-154, SPRINT-155, SPRINT-160]
@@ -104,3 +104,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T21:55:49+01:00
+- Branch: perf/sql-reads
