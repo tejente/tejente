@@ -79,9 +79,9 @@ defmodule Tejente.Knowledge.Test.Contracts.ReviewReadsContract do
             assert ids(a.d.skills.installs_for(a.d.scope, ~w(s3 s1 s2))) == ~w(i1 i2)
 
             for read <- [
-                  &a.d.skills.get_many/2,
-                  &a.d.skills.versions_of/2,
-                  &a.d.skills.installs_for/2
+                  &a.d.skills.get_many(&1, &2),
+                  &a.d.skills.versions_of(&1, &2),
+                  &a.d.skills.installs_for(&1, &2)
                 ] do
               assert read.(a.d.scope, []) == []
               assert read.(other_scope(a), ["s1"]) == []
