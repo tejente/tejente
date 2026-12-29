@@ -150,3 +150,71 @@ defmodule Tejente.Knowledge.ClaimListRowsTest do
     assert SpyClaimStore.loaded() -- ["claim_1"] == ["claim_2"]
   end
 end
+
+defmodule Tejente.Knowledge.ClaimListRowsPostgresTest do
+  # PF31, PF32 (SPRINT-162): in Postgres, one read of light rows and one of the whole claims of the page.
+  use ExUnit.Case, async: false
+
+  alias Tejente.Knowledge.Claims.Domain.ClaimRow
+  alias Tejente.Knowledge.Search.Application.ListClaims
+  alias Tejente.Knowledge.Shared.Application.Context
+  alias Tejente.Knowledge.Test.ClaimListWorld, as: World
+  alias Tejente.Knowledge.Test.Contracts.Helpers
+  alias Tejente.Knowledge.Test.{Postgres, QueryCount}
+
+  setup_all do: Postgres.real_connections()
+
+  setup do
+    w = Postgres.world(areas: World.areas(), actors: World.actors(), now: World.now())
+    %{w: World.build(w)}
+  end
+
+  test "PF31 the rows of the claims are those of the claims, and seen by the same members", %{
+    w: w
+  } do
+    claims = w.d.claims.list(w.d.scope, %{})
+    rows = w.d.claims.list_rows(w.d.scope, %{words?: true})
+
+    assert length(claims) == 90
+    assert rows == Enum.map(claims, &ClaimRow.of(&1, true))
+
+    for member <- World.members(),
+        actor = Context.resolve!(w.d, member),
+        {claim, row} <- Enum.zip(claims, rows) do
+      assert Context.can_see?(w.d, actor, row) == Context.can_see?(w.d, actor, claim)
+    end
+  end
+
+  test "PF32 a page of 20 decodes at most 20 whole claims of a hundred more", %{w: w} do
+    Helpers.write(%{d: w.d}, fn tx ->
+      Enum.each(
+        101..200,
+        &(:ok = w.d.claims.save(tx, Helpers.claim("claim_#{&1}", area: "open")))
+      )
+    end)
+
+    rows_read = fn meta ->
+      case meta[:result] do
+        {:ok, %{num_rows: n}} -> %{num_rows: n}
+        _ -> %{}
+      end
+    end
+
+    for cmd <- [%{}, %{sort: :recent}, %{keywords: ["text"]}] do
+      {{:ok, %{claims: page, total: total}}, statements} =
+        QueryCount.count(fn -> ListClaims.run(w.d, "marta", cmd) end, annotate: rows_read)
+
+      assert length(page) == 20 and total >= 100
+
+      of_claims =
+        statements
+        |> QueryCount.reads()
+        |> Enum.filter(&(&1.sql =~ ~r/FROM knowledge\.claims\b|JOIN knowledge\.claims\b|unnest/))
+
+      assert [light, whole] = of_claims
+      assert light.sql =~ "jsonb_to_record" and light.num_rows > 100
+      refute light.sql =~ ~r/SELECT\s+(c\.)?data\b/
+      assert whole.sql =~ "SELECT c.data" and whole.num_rows == 20
+    end
+  end
+end

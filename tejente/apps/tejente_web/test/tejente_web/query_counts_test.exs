@@ -27,7 +27,7 @@ defmodule TejenteWeb.QueryCountsTest do
     {"explore for_me", {15, 16}, {77, 82}, {10, 20}, @by_batches},
     {"review_queue", {19, 19}, {96, 96}, {2, 12}, nil},
     {"get_claim", {12, 12}, {60, 60}, {2, 12}, nil},
-    {"list_claims", {2, 2}, {10, 10}, {2, 12}, nil},
+    {"list_claims", {3, 3}, {15, 15}, {2, 12}, nil},
     {"list_pending", {14, 13}, {71, 66}, {9, 20}, nil},
     {"list_pending count_only", {7, 7}, {35, 35}, {9, 49}, nil},
     {"skill list", {6, 6}, {30, 30}, {2, 12}, nil},

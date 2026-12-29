@@ -393,6 +393,10 @@ defmodule TejenteWeb.Test.Bench do
       {"documents whose custody ended",
        &Documents.list(&1, %{retained_until: ~U[2020-01-01 00:00:00Z]})},
       {"claims by vault_ref", &Claims.list(&1, %{vault_ref: "vault_" <> md5("d7")})},
+      {"claim rows", &Claims.list_rows(&1, %{states: [:active]})},
+      {"claim rows with their words", &Claims.list_rows(&1, %{states: [:active], words?: true})},
+      {"proposals of one import",
+       &Claims.list(&1, %{states: [:proposed], import: "import_bench_7"})},
       {"fragments of 10 vectors",
        fn scope ->
          ids = for f <- Fragments.list_document(scope, "document_bench_7"), do: f.vector_id
