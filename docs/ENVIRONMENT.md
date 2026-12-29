@@ -80,6 +80,15 @@ that you copy by hand, and Claude and ChatGPT cannot connect. More in [Mail](../
 | `TEJENTE_SMTP_TLS` | `tls` on port 465, `starttls` on the others | `tls` or `starttls`. There is no option without encryption |
 | `TEJENTE_MAIL_ALLOW_PRIVATE` | `false` | `true` lets each network use mail servers of your internal network, on any port |
 
+## External systems
+
+The systems an administrator registers in **Settings > External systems** (see
+[External systems](EXTERNAL_SYSTEMS.md)). They need mail, which sends the PIN that confirms each one.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TEJENTE_WEBHOOK_ALLOW_PRIVATE` | `false` | `true` lets networks register addresses of your server or internal network, also over `http`. Any administrator of a network can then make the server call them |
+
 ## Claude and ChatGPT
 
 | Variable | Default | What it does |

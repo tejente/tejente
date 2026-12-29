@@ -269,6 +269,10 @@ if config_env() == :prod do
   config :tejente_web, TejenteWeb.Mail.NetworkMail,
     allow_private: env.("TEJENTE_MAIL_ALLOW_PRIVATE") == "true"
 
+  # XS9: external systems are reached over https at public addresses only, unless this lifts both
+  config :tejente_knowledge, Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender,
+    allow_private: env.("TEJENTE_WEBHOOK_ALLOW_PRIVATE") == "true"
+
   config :tejente_web,
     thresholds: settings.thresholds,
     check_embedding_model: true
