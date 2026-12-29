@@ -5888,6 +5888,7 @@ msgid "Claims expire after"
 msgstr "Las fichas caducan a"
 
 #: lib/tejente_web/live/admin_hub/agents_tab.ex
+#: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connection"
 msgstr "Conexión"
@@ -7140,16 +7141,10 @@ msgstr[0] "%{count} trabajo"
 msgstr[1] "%{count} trabajos"
 
 #: lib/tejente_web/components/onboarding.ex
-#: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
 msgid "Address"
 msgstr "Dirección"
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Address of the system"
-msgstr "Dirección del sistema"
 
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
@@ -7166,11 +7161,6 @@ msgstr "Por"
 #, elixir-autogen, elixir-format
 msgid "By area and type"
 msgstr "Por área y tipo"
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Changing the type or the address turns it off until you declare it again."
-msgstr "Cambiar el tipo o la dirección lo desactiva hasta que lo declares de nuevo."
 
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
@@ -7352,11 +7342,6 @@ msgstr "De ella solo queda este registro: ni su nombre, ni sus alias, ni el text
 
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
-msgid "Only the administrator of the network declares a system trusted."
-msgstr "Solo quien administra la red declara un sistema de confianza."
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
 msgid "Other names (separated by commas)"
 msgstr "Otros nombres (separados por comas)"
 
@@ -7408,11 +7393,6 @@ msgstr "Todavía no hay entidades de este tipo."
 #, elixir-autogen, elixir-format
 msgid "This entity was deleted"
 msgstr "Esta entidad fue borrada"
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Trusted system"
-msgstr "Sistema de confianza"
 
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
@@ -7479,16 +7459,6 @@ msgstr "en custodia de la red"
 #, elixir-autogen, elixir-format
 msgid "member of the network"
 msgstr "miembro de la red"
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "not trusted"
-msgstr "sin confianza"
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "trusted"
-msgstr "de confianza"
 
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
@@ -13487,3 +13457,13 @@ msgstr "con otros eventos: %{system}"
 #, elixir-autogen, elixir-format
 msgid "That notice is being sent right now. Try again in a minute."
 msgstr "Ese aviso se está enviando ahora mismo. Vuelve a intentarlo en un minuto."
+
+#: lib/tejente_web/live/entities_live.ex
+#, elixir-autogen, elixir-format
+msgid "An administrator of the network sets the connection of a system in Settings > External systems."
+msgstr "La conexión de un sistema la configura quien administra la red en Ajustes > Sistemas externos."
+
+#: lib/tejente_web/live/entities_live.ex
+#, elixir-autogen, elixir-format
+msgid "Go to External systems"
+msgstr "Ir a Sistemas externos"

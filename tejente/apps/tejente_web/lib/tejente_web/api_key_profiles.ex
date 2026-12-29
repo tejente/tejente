@@ -13,6 +13,8 @@ defmodule TejenteWeb.ApiKeyProfiles do
   `networks.member.manage`) is only in the custom profile's "Red" group: the domain
   still checks the membership `admin` flag on every call. `knowledge.skill.govern` is in no preset either:
   the custom profile offers it to who holds it by a role and to the admins of the network (SS14).
+  `knowledge.entity.trust` gives nothing any more (ADR-144): declared, so that stored keys go on working,
+  and offered in no group.
   """
   use Gettext, backend: TejenteWeb.Gettext
 
@@ -106,7 +108,7 @@ defmodule TejenteWeb.ApiKeyProfiles do
            ]
 
   # The administrator's: only picked one by one, in the custom profile, like `decide` and `audit`; the key screen
-  # offers it only to who holds it (ADR-060), and the governing of the network skill also to the network's admins.
+  # offers each only to who holds it, and the governing of the network skill also to the network's admins.
   @all Enum.sort(
          @write ++
            [@claim_decide, @claim_audit, @entity_trust, @skill_govern] ++
@@ -177,7 +179,7 @@ defmodule TejenteWeb.ApiKeyProfiles do
       {gettext("Work"), [@work_read, @work_write]},
       {gettext("Workflows"), [@workflow_read, @workflow_write]},
       {gettext("Skills"), [@skill_read, @skill_write, @skill_govern]},
-      {gettext("Entities"), [@entity_read, @entity_write, @entity_trust]},
+      {gettext("Entities"), [@entity_read, @entity_write]},
       {gettext("Pointers"), [@pointer_read, @pointer_write]},
       {gettext("Secrets"), @secrets},
       {gettext("Access requests"), [@access_read, @access_write]},

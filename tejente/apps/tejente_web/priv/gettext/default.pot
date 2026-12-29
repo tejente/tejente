@@ -5888,6 +5888,7 @@ msgid "Claims expire after"
 msgstr ""
 
 #: lib/tejente_web/live/admin_hub/agents_tab.ex
+#: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "Connection"
 msgstr ""
@@ -7140,15 +7141,9 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/tejente_web/components/onboarding.ex
-#: lib/tejente_web/live/entities_live.ex
 #: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
 msgid "Address"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Address of the system"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
@@ -7165,11 +7160,6 @@ msgstr ""
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "By area and type"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Changing the type or the address turns it off until you declare it again."
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
@@ -7352,11 +7342,6 @@ msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
-msgid "Only the administrator of the network declares a system trusted."
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
 msgid "Other names (separated by commas)"
 msgstr ""
 
@@ -7407,11 +7392,6 @@ msgstr ""
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "This entity was deleted"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "Trusted system"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
@@ -7478,16 +7458,6 @@ msgstr ""
 #: lib/tejente_web/live/entities_live.ex
 #, elixir-autogen, elixir-format
 msgid "member of the network"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "not trusted"
-msgstr ""
-
-#: lib/tejente_web/live/entities_live.ex
-#, elixir-autogen, elixir-format
-msgid "trusted"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
@@ -13486,4 +13456,14 @@ msgstr ""
 #: lib/tejente_web/live/external_systems_live.ex
 #, elixir-autogen, elixir-format
 msgid "That notice is being sent right now. Try again in a minute."
+msgstr ""
+
+#: lib/tejente_web/live/entities_live.ex
+#, elixir-autogen, elixir-format
+msgid "An administrator of the network sets the connection of a system in Settings > External systems."
+msgstr ""
+
+#: lib/tejente_web/live/entities_live.ex
+#, elixir-autogen, elixir-format
+msgid "Go to External systems"
 msgstr ""

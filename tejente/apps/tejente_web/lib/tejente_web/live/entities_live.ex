@@ -3,8 +3,8 @@ defmodule TejenteWeb.EntitiesLive do
   Entities (SPRINT-023, EN25–EN30, plan `2026-12-17-entities.md`): the panel of the light things knowledge
   hangs on (clients, projects, systems, people, documents) as a tree area → type → entities, with a search
   box, the card of each entity with what hangs on it, and the forms to create and edit it for whoever writes.
-  The owner of an area declares and retires its types here; only the administrator of the network declares a
-  system trusted; the owner of the area or the administrator deletes an entity, with a reason, and the screen
+  The owner of an area declares and retires its types here; a system has no fields of its own, and says that
+  its connection is set in Settings > External systems, with a link for administrators; the owner of the area or the administrator deletes an entity, with a reason, and the screen
   says what was deleted and what was unlinked.
 
   Routes: `/entities` (the tree, or the results of `?q=`), `/entities/new`, `/entities/:id` and
@@ -38,8 +38,6 @@ defmodule TejenteWeb.EntitiesLive do
     "name" => "",
     "aliases" => "",
     "external_id" => "",
-    "webhook_url" => "",
-    "trusted" => "false",
     "person_kind" => "external",
     "member_id" => "",
     "document_kind" => "external",
@@ -66,9 +64,7 @@ defmodule TejenteWeb.EntitiesLive do
        deleting: false,
        type_form: %{"area" => "", "name" => "", "kind" => "generic", "description" => ""},
        names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
-       can_write: Net.can?(socket, :entity_write),
-       # a session has no key to cap it: whoever administers the network declares a system trusted (EN7)
-       trust?: socket.assigns.admin
+       can_write: Net.can?(socket, :entity_write)
      )}
   end
 
@@ -224,7 +220,7 @@ defmodule TejenteWeb.EntitiesLive do
     cmd =
       form_cmd(socket, socket.assigns.form, :create) |> Map.merge(area_type(socket.assigns.form))
 
-    case write(socket, &Create.run(&1, &2, &3, %{trust: socket.assigns.trust?}), cmd) do
+    case write(socket, &Create.run/3, cmd) do
       {:ok, %{entity_id: id}} ->
         {:noreply,
          socket
@@ -241,7 +237,7 @@ defmodule TejenteWeb.EntitiesLive do
     id = socket.assigns.entity.id
     cmd = form_cmd(socket, socket.assigns.form, :update) |> Map.put(:id, id)
 
-    case write(socket, &Update.run(&1, &2, &3, %{trust: socket.assigns.trust?}), cmd) do
+    case write(socket, &Update.run/3, cmd) do
       {:ok, _} ->
         {:noreply,
          socket
@@ -362,8 +358,6 @@ defmodule TejenteWeb.EntitiesLive do
       "name" => e.name,
       "aliases" => Enum.join(e.aliases, ", "),
       "external_id" => e.external_id || "",
-      "webhook_url" => e[:webhook_url] || "",
-      "trusted" => to_string(e[:trusted] == true),
       "person_kind" => to_string(e[:person_kind] || "external"),
       "member_id" => e[:member_id] || "",
       "document_kind" => to_string(e[:document_kind] || "external"),
@@ -411,13 +405,10 @@ defmodule TejenteWeb.EntitiesLive do
     %{name: String.trim(form["name"] || ""), aliases: aliases(form["aliases"])}
     |> Map.merge(if mode == :update or external != "", do: %{external_id: external}, else: %{})
     |> Map.merge(if reason != "", do: %{reason: reason}, else: %{})
-    |> Map.merge(kind_cmd(kind_of(socket.assigns.catalog, form), form, socket.assigns.trust?))
+    |> Map.merge(kind_cmd(kind_of(socket.assigns.catalog, form), form))
   end
 
-  defp kind_cmd(:system, form, true),
-    do: %{webhook_url: String.trim(form["webhook_url"] || ""), trusted: form["trusted"] == "true"}
-
-  defp kind_cmd(:person, form, _trust) do
+  defp kind_cmd(:person, form) do
     base = %{
       person_kind:
         Enum.find(@person_kinds, :external, &(Atom.to_string(&1) == form["person_kind"]))
@@ -428,7 +419,7 @@ defmodule TejenteWeb.EntitiesLive do
       else: base
   end
 
-  defp kind_cmd(:document, form, _trust) do
+  defp kind_cmd(:document, form) do
     base = %{
       document_kind:
         Enum.find(@document_kinds, :external, &(Atom.to_string(&1) == form["document_kind"]))
@@ -439,7 +430,7 @@ defmodule TejenteWeb.EntitiesLive do
       else: base
   end
 
-  defp kind_cmd(_kind, _form, _trust), do: %{}
+  defp kind_cmd(_kind, _form), do: %{}
 
   defp aliases(text) do
     (text || "")
@@ -455,6 +446,18 @@ defmodule TejenteWeb.EntitiesLive do
 
   defp can_delete?(assigns, area),
     do: assigns.can_write and (assigns.admin or owner?(assigns, area))
+
+  # EN30: a system has no fields of its own; only an administrator can enter the page that sets its connection
+  defp connection(assigns) do
+    ~H"""
+    {gettext(
+      "An administrator of the network sets the connection of a system in Settings > External systems."
+    )}
+    <.link :if={@admin} navigate={~p"/n/#{@network}/settings/systems"}>
+      {gettext("Go to External systems")}
+    </.link>
+    """
+  end
 
   # ── view helpers ────────────────────────────────────────────────────────────────────────────
 
@@ -825,16 +828,10 @@ defmodule TejenteWeb.EntitiesLive do
             <dd :if={@entity.aliases != []}>{Enum.join(@entity.aliases, ", ")}</dd>
             <dt :if={@entity.responsible}>{gettext("Responsible")}</dt>
             <dd :if={@entity.responsible}>{who(@names, @entity.responsible)}</dd>
-            <dt :if={@entity.kind == :system}>{gettext("Trusted system")}</dt>
-            <dd :if={@entity.kind == :system} id="entity-trusted">
-              <%= if @entity.trusted do %>
-                <span class="cj-mark cj-active">✓ {gettext("trusted")}</span>
-              <% else %>
-                <span class="cj-mark cj-expired">– {gettext("not trusted")}</span>
-              <% end %>
+            <dt :if={@entity.kind == :system}>{gettext("Connection")}</dt>
+            <dd :if={@entity.kind == :system} id="entity-connection">
+              <.connection network={@network} admin={@admin} />
             </dd>
-            <dt :if={@entity.kind == :system and @entity.webhook_url}>{gettext("Address")}</dt>
-            <dd :if={@entity.kind == :system and @entity.webhook_url}>{@entity.webhook_url}</dd>
             <dt :if={@entity.kind == :person}>{gettext("Person")}</dt>
             <dd :if={@entity.kind == :person}>
               {if @entity.person_kind == :member,
@@ -996,37 +993,9 @@ defmodule TejenteWeb.EntitiesLive do
           error={@errors["external_id"]}
         />
 
-        <div :if={@kind == :system} id="kind-system" class="cj-w-form">
-          <%= if @trust? do %>
-            <Cajetin.field
-              id="e-webhook"
-              name="e[webhook_url]"
-              label={gettext("Address of the system")}
-              value={@form["webhook_url"]}
-              maxlength="2000"
-            />
-            <div class="cj-field">
-              <label for="e-trusted">
-                <input type="hidden" name="e[trusted]" value="false" />
-                <input
-                  type="checkbox"
-                  id="e-trusted"
-                  name="e[trusted]"
-                  value="true"
-                  checked={@form["trusted"] == "true"}
-                />
-                {gettext("Trusted system")}
-              </label>
-              <span class="cj-small">
-                {gettext("Changing the type or the address turns it off until you declare it again.")}
-              </span>
-            </div>
-          <% else %>
-            <p id="trust-admin-only" class="cj-small">
-              {gettext("Only the administrator of the network declares a system trusted.")}
-            </p>
-          <% end %>
-        </div>
+        <p :if={@kind == :system} id="kind-system" class="cj-small">
+          <.connection network={@network} admin={@admin} />
+        </p>
 
         <div :if={@kind == :person} id="kind-person" class="cj-w-form">
           <div class="cj-field">

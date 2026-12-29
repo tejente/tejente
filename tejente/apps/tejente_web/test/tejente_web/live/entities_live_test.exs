@@ -1,10 +1,10 @@
 defmodule TejenteWeb.EntitiesLiveTest do
   # EN25-EN30 (SPRINT-023): the panel of entities. The tree area → type → entities filtered by who looks, the
   # card with what hangs on it, alta and edición for who writes, the types for the owner of the area, the
-  # trusted system only for the administrator, and deleting with its tombstone.
+  # connection of a system, which is set elsewhere, and deleting with its tombstone.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias Tejente.Knowledge.Entities.Application.{Create, DeclareType, Get, Link, Update}
+  alias Tejente.Knowledge.Entities.Application.{Create, DeclareType, Get, Link}
   alias Tejente.Knowledge.Work.Application.Create, as: CreateWork
   alias TejenteWeb.Test.{AuthHelpers, McpHelpers, WebHelpers}
 
@@ -317,7 +317,9 @@ defmodule TejenteWeb.EntitiesLiveTest do
     end
   end
 
-  describe "the trusted system" do
+  describe "the connection of a system" do
+    @address "https://crm.example.com/secret-path"
+
     setup %{d: d} do
       {:ok, %{entity_id: id}} =
         Create.run(d, "ana", %{
@@ -327,60 +329,60 @@ defmodule TejenteWeb.EntitiesLiveTest do
           name: "CRM"
         })
 
+      # what the release before stored
+      entity = %{d.entities.get(d.scope, id) | webhook_url: @address, trusted: true}
+      d.uow.in_area(d.scope, "projects", fn tx -> :ok = d.entities.save(tx, entity) end)
+
       %{system: id}
     end
 
-    test "EN30 whoever only writes sees that only the administrator declares it, and cannot", %{
-      ana: conn,
-      system: id
-    } do
-      {:ok, view, _} = live(conn, "/n/estudio/entities/#{id}/edit")
-      assert has_element?(view, "#trust-admin-only")
+    defp shows_no_connection(view) do
+      html = render(view)
+      refute html =~ "secret-path"
+      refute html =~ ~r/trust|de confianza/i
+      refute has_element?(view, "#e-webhook")
       refute has_element?(view, "#e-trusted")
     end
 
-    test "EN30 the administrator declares it trusted from the panel, and the card says so", %{
+    test "EN30 the card and the form say where the connection is set, with no link for a member",
+         %{ana: conn, system: id} do
+      {:ok, card, _} = live(conn, "/n/estudio/entities/#{id}")
+      assert has_element?(card, "#entity-connection", "Ajustes > Sistemas externos")
+      refute has_element?(card, "#entity-connection a")
+      shows_no_connection(card)
+
+      {:ok, form, _} = live(conn, "/n/estudio/entities/#{id}/edit")
+      assert has_element?(form, "#kind-system", "Ajustes > Sistemas externos")
+      refute has_element?(form, "#kind-system a")
+      shows_no_connection(form)
+    end
+
+    test "EN30 the administrator gets the link to the external systems", %{boss: conn, system: id} do
+      link = ~s(a[href="/n/estudio/settings/systems"])
+
+      {:ok, card, _} = live(conn, "/n/estudio/entities/#{id}")
+      assert has_element?(card, "#entity-connection #{link}")
+      shows_no_connection(card)
+
+      {:ok, form, _} = live(conn, "/n/estudio/entities/#{id}/edit")
+      assert has_element?(form, "#kind-system #{link}")
+      shows_no_connection(form)
+    end
+
+    test "EN6 saving a system from the panel keeps what is stored", %{
       boss: conn,
       system: id,
       d: d
     } do
       {:ok, view, _} = live(conn, "/n/estudio/entities/#{id}/edit")
-      assert has_element?(view, "#e-trusted")
-      refute has_element?(view, "#trust-admin-only")
-
-      view
-      |> form("#entity-form", e: %{trusted: "true", webhook_url: "https://crm.example.com/hook"})
-      |> render_submit()
-
+      view |> form("#entity-form", e: %{name: "CRM nuevo"}) |> render_submit()
       assert_redirect(view)
-      {:ok, card, _} = live(conn, "/n/estudio/entities/#{id}")
-      assert has_element?(card, "#entity-trusted .cj-active")
-      assert {:ok, %{trusted: true}} = Get.run(d, "boss", %{id: id})
-    end
 
-    test "EN34 the administrator empties the address on the panel, and then whoever writes changes the type",
-         %{ana: ana, boss: boss, system: id, d: d} do
-      address = "https://crm.example.com/hook"
+      assert %{name: "CRM nuevo", webhook_url: @address, trusted: true} =
+               d.entities.get(d.scope, id)
 
-      save = fn conn, fields ->
-        {:ok, view, _} = live(conn, "/n/estudio/entities/#{id}/edit")
-        view |> form("#entity-form", e: fields) |> render_submit()
-        assert_redirect(view)
-      end
-
-      retype = fn ->
-        Update.run(d, "ana", %{request_id: unique(), id: id, type: "cliente"}, %{trust: false})
-      end
-
-      save.(boss, %{webhook_url: address})
-      # whoever only writes saves the form without touching the address
-      save.(ana, %{name: "CRM nuevo"})
-      assert {:error, %{code: :forbidden}} = retype.()
-      assert {:ok, %{name: "CRM nuevo", webhook_url: ^address}} = Get.run(d, "ana", %{id: id})
-
-      save.(boss, %{webhook_url: ""})
-      assert {:ok, _} = retype.()
-      assert {:ok, %{type: "cliente", kind: :generic}} = Get.run(d, "ana", %{id: id})
+      assert {:ok, shown} = Get.run(d, "boss", %{id: id})
+      refute inspect(shown) =~ "secret-path"
     end
   end
 
