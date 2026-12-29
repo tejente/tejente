@@ -53,6 +53,8 @@ defmodule TejenteWeb.Application do
       TejenteWeb.Setup.LastRun,
       # at most two pictures drawn at a time (DG8)
       TejenteWeb.Diagrams.Limiter,
+      # requests of each code and wrong codes of each address, by minute (ADR-143)
+      TejenteWeb.RateWindow,
       # large transfers of files in custody at once (CU22, ADR-092)
       TejenteWeb.TransferGate,
       # what the open streams and webhooks share of the configuration of each network (MC38, ADR-126)

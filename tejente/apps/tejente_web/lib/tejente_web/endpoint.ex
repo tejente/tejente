@@ -51,6 +51,8 @@ defmodule TejenteWeb.Endpoint do
   plug TejenteWeb.DiagramPlug
   # a listener's long poll, with its own token (MC17)
   plug TejenteWeb.ListenPlug
+  # what an external system answers to its phase, with the code of the notice (ADR-143)
+  plug TejenteWeb.ExternalPhasePlug
 
   plug :parse_body
 
