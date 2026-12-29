@@ -1,8 +1,8 @@
 ---
 id: SPRINT-158
-title: "An idle network costs almost nothing"
+title: An idle network costs almost nothing
 slug: idle-networks
-status: queue
+status: running
 priority: 44
 created_at: 2026-12-29
 depends_on: [SPRINT-155]
@@ -104,3 +104,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T18:44:06+01:00
+- Branch: perf/sql-reads
