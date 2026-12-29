@@ -38,6 +38,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.EctoQuestionCache do
             [Sql.network(scope), ids, versions]
           ),
         cached = questions(questions, question),
+        cached not in [nil, []],
         into: %{},
         do: {{claim, version}, cached}
   end

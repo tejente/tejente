@@ -18,4 +18,11 @@ defmodule Tejente.Knowledge.ContractTest do
   defp access_world, do: Tejente.Knowledge.Test.Contracts.AccessWorld.memory()
 
   defp scenario_stores, do: %{}
+
+  test "PF28 gives nothing for a cached entry with no phrasing" do
+    a = adapters()
+    :ok = a.d.questions.save(a.d.scope, "claim_1", 1, [])
+
+    assert a.d.questions.get_many(a.d.scope, [{"claim_1", 1}]) == %{}
+  end
 end

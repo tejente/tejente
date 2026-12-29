@@ -38,8 +38,7 @@ defmodule Tejente.Knowledge.Search.Application.Explore do
   @half_life_days 14
   @round_trip_top 3
   @day_ms 86_400_000
-  # round trips asked at once: searching by words reads every row of a large network, so more in one statement
-  # would hold its connection too long
+  # round trips asked at once: the most that are embedded and ranked together
   @round_trips_at_once 12
 
   def window_days, do: @window_days

@@ -45,10 +45,10 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 |---|---|---|---|---|
 | `search` | 6 / 36 | 16 / 16 | 82 / 82 | no |
 | `search` answered by documents only (evidence) | 2 / 5 | 23 / 23 | 118 / 118 | no |
-| `explore answerable` | 2 / 12 | 8 / 8 | 41 / 41 | no |
+| `explore answerable` | 2 / 12 | 8 / 9 | 41 / 46 | bounded (word searches, 6 to a statement) |
 | `explore popular` | 6 / 20 | 3 / 3 | 15 / 15 | no |
 | `explore likely_gaps` | 3 / 13 | 12 / 12 | 63 / 63 | no |
-| `explore for_me` | 10 / 20 | 15 / 15 | 77 / 77 | no |
+| `explore for_me` | 10 / 20 | 15 / 16 | 77 / 82 | bounded (the same) |
 | `review_queue` (`explore to_review`) | 2 / 12 | 19 / 19 | 96 / 96 | no |
 | `get_claim` | 2 / 12 | 12 / 12 | 60 / 60 | no |
 | `list_claims` | 2 / 12 | 2 / 2 | 10 / 10 | no |
@@ -110,10 +110,10 @@ each kind of thing once for all they show (PF27–PF29). In the network of 12 ar
 
 | Operation | Reads 2 / 12, before | after | Statements before | after |
 |---|---|---|---|---|
-| `explore answerable` | 16 / 74 | 8 / 8 | 82 / 382 | 41 / 41 |
+| `explore answerable` | 16 / 74 | 8 / 9 | 82 / 382 | 41 / 46 |
 | `explore popular` | 4 / 14 | 3 / 3 | 20 / 70 | 15 / 15 |
 | `explore likely_gaps` | 20 / 85 | 12 / 12 | 106 / 451 | 63 / 63 |
-| `explore for_me` | 26 / 114 | 15 / 15 | 133 / 583 | 77 / 77 |
+| `explore for_me` | 26 / 114 | 15 / 16 | 133 / 583 | 77 / 82 |
 | `review_queue` | 28 / 118 | 19 / 19 | 141 / 591 | 96 / 96 |
 | `list_pending` | 27 / 86 | 14 / 13 | 140 / 434 | 71 / 66 |
 | `list_pending` with `count_only` | 12 / 52 | 7 / 7 | 60 / 260 | 35 / 35 |
@@ -143,9 +143,14 @@ vectors are now read once and searched in statements of at most 40 (PF29).
 
 `explore answerable` and `for_me` still spend most of their time searching by words, about 0.5 s for each
 question tried: it reads every row of the index ([Row level security and the indexes](#row-level-security-and-the-indexes)).
-The questions are asked at most 12 in a statement, about 6 s of the 15 s a connection may be held in this
-network; a network with a much larger index would pass that limit. `likely_gaps` is slower than before at
-this size although it reads less; the cause was not isolated.
+At most 6 questions share a statement (PF29), about 3 s of the 15 s a connection may be held in this network;
+so their statements grow by one for every 6 questions tried, up to the limit of the operation.
+
+`likely_gaps` is slower than before at this size although it reads less. The cause: to find the areas with few
+claims it loads every active claim of the areas, now in one statement of 93 000 rows (sorted on disk, about
+95 MB, and decoded as one result), which takes about 1.5 s; the 12 statements of before, one for each area,
+took about 0.7 s together. `answerable` pays the same read. Counting there without loading needs a read that
+gives what decides who sees each claim, which no port has yet.
 
 Left one by one: what each import of the review's page and each of its suggested links needs
 (`imports.get`, the claims of its source, the causes of a doubt), the claims that handoffs are anchored on,

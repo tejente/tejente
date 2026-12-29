@@ -144,6 +144,14 @@ defmodule Tejente.Knowledge.Test.Contracts.ReviewReadsContract do
                        Enum.map(questions, &a.d.lexical.search(a.d.scope, &1, 5, filter))
             end
 
+            # more than one statement takes: each keeps its place
+            many =
+              List.duplicate(["lana mineral", "zona transmitancia", "nothing"], 4)
+              |> Enum.concat()
+
+            assert a.d.lexical.search_each(a.d.scope, many, 5, %{}) ==
+                     Enum.map(many, &a.d.lexical.search(a.d.scope, &1, 5, %{}))
+
             assert a.d.lexical.search_each(a.d.scope, [], 5, %{}) == []
             assert a.d.lexical.search_each(other_scope(a), ["lana"], 5, %{}) == [[]]
           end

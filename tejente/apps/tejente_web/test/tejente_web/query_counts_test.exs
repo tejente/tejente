@@ -15,14 +15,16 @@ defmodule TejenteWeb.QueryCountsTest do
 
   # grows with the data and no sprint of the queue fixes it
   @no_sprint "no sprint yet"
+  # one read more for each batch of searches by words (6 to a statement), up to the limit of the operation
+  @by_batches "bounded by the limit"
 
   @table [
     {"search", {16, 16}, {82, 82}, {6, 36}, nil},
     {"search answered by documents only", {23, 23}, {118, 118}, {2, 5}, nil},
-    {"explore answerable", {8, 8}, {41, 41}, {2, 12}, nil},
+    {"explore answerable", {8, 9}, {41, 46}, {2, 12}, @by_batches},
     {"explore popular", {3, 3}, {15, 15}, {6, 20}, nil},
     {"explore likely_gaps", {12, 12}, {63, 63}, {3, 13}, nil},
-    {"explore for_me", {15, 15}, {77, 77}, {10, 20}, nil},
+    {"explore for_me", {15, 16}, {77, 82}, {10, 20}, @by_batches},
     {"review_queue", {19, 19}, {96, 96}, {2, 12}, nil},
     {"get_claim", {12, 12}, {60, 60}, {2, 12}, nil},
     {"list_claims", {2, 2}, {10, 10}, {2, 12}, nil},
