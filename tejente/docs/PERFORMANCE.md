@@ -2,8 +2,8 @@
 
 What each important operation asks PostgreSQL, and what a network where nothing happens costs. Measured on the
 product code of commit `7dc2882` (SPRINT-155, 2026-12-29); the idle round, the configuration of one request and
-the round of the trays again with SPRINT-158, `search` and `get_claim` with SPRINT-160, and the review,
-`list_pending`, `skill list`, `explore` and `pending` with SPRINT-161. No time is measured here: counts do not depend on
+the round of the trays again with SPRINT-158, `search` and `get_claim` with SPRINT-160, the review,
+`list_pending`, `skill list`, `explore` and `pending` with SPRINT-161, and `list_claims` with SPRINT-162. No time is measured here: counts do not depend on
 the machine. Times and query plans of a large network are at the end, in [Plans at volume](#plans-at-volume).
 
 ## How to read the numbers
@@ -51,7 +51,7 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 | `explore for_me` | 10 / 20 | 15 / 16 | 77 / 82 | bounded (the same) |
 | `review_queue` (`explore to_review`) | 2 / 12 | 19 / 19 | 96 / 96 | no |
 | `get_claim` | 2 / 12 | 12 / 12 | 60 / 60 | no |
-| `list_claims` | 2 / 12 | 2 / 2 | 10 / 10 | no |
+| `list_claims` | 2 / 12 | 3 / 3 | 15 / 15 | no |
 | `list_pending` | 9 / 20 | 14 / 13 | 71 / 66 | no |
 | `list_pending` with `count_only` | 9 / 49 | 7 / 7 | 35 / 35 | no |
 | `skill list` | 2 / 12 | 6 / 6 | 30 / 30 | no |
@@ -66,8 +66,9 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 | `pending` from its tray | 17 / 97 | 20 / 30 | 96 / 146 | no sprint yet |
 | one round of the trays after a change | | 18 / 18 | 47 / 47 | no |
 
-"No" means the number of queries does not grow, not that the operation is cheap: `list_claims`, the document
-list and `entity search` load everything in one query and cut after (SPRINT-162, SPRINT-163).
+"No" means the number of queries does not grow, not that the operation is cheap: the document list and
+`entity search` load everything in one query and cut after (SPRINT-163), and `list_claims` reads a light row
+of every claim that passes its filters ([Since SPRINT-162](#since-sprint-162)).
 
 ### What repeats, and what a mark does not cover
 
@@ -155,6 +156,41 @@ gives what decides who sees each claim, which no port has yet.
 Left one by one: what each import of the review's page and each of its suggested links needs
 (`imports.get`, the claims of its source, the causes of a doubt), the claims that handoffs are anchored on,
 and the writes of `likely_gaps` when a prediction is new.
+
+### Since SPRINT-162
+
+`list_claims` reads a light row of each claim that passes its filters and then loads only the claims of its
+page (PF30–PF32): three reads (the status of the network, the rows, the page) where there were two. The third
+is one query for a page of any size.
+
+The light row holds what decides who sees the claim (its area, visibility and context), what the filters and
+the orders look at, and its text and source only with keywords or in the order by text. The database filters
+by the areas the member reads, state, type, author, tag and dates; visibility and keywords stay in the domain,
+over the rows.
+
+In the large network of [Plans at volume](#plans-at-volume) (100 048 claims, 93 012 active; a page of 100 with
+no filter), one run of each, `ed9c40c` minus its change and with it:
+
+| `list_claims` | Before | After |
+|---|---|---|
+| time of the operation | 2 133 ms | 314 ms |
+| query of the claims | 196 ms, every claim whole | 81 ms of rows, and the page by id |
+| shared buffers of that query | 15 073 | 15 073, and about 400 of the page |
+| temporary blocks read / written (sort on disk) | 25 817 / 25 843 | 0 / 0 |
+| buffers in all | 66 733 | about 15 500 |
+
+The shared buffers do not go down: every claim that passes the filters is still visited in the table, and no
+index holds what the row needs. What goes is the sort of 100 MB on disk (the rows are sorted in Elixir) and the
+decoding of 93 000 claims. An index-only read would need the fields of the row as columns, left for another
+sprint. The claims of the bench are stored inline; a claim too large for that is still read whole from its
+TOAST by the database, to take its fields out, though the row sent and decoded stays small.
+
+With keywords the rows carry the text: the probe `claim rows with their words` takes 85 ms in the database
+and 284 ms in all, against 81 and 241 without it (the texts of the bench are short).
+
+`get_claim` asks for the proposals about its claim (`claims_area_state`, 169 buffers, 167 proposals of the
+area read for 1), and the end of an import for its own (`claims_area_state`, 2 108 buffers, every proposal of
+the network): the claim and the import are in `data`, so neither enters an index.
 
 ## The round after a change
 
