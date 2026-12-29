@@ -947,6 +947,15 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          w.(%{"ids" => [id.("dispute")], "action" => "approve", "dryRun" => true})},
         {"decide dryRun skill #{area}", "decide",
          w.(%{"ids" => [id.("skillv")], "action" => "approve", "dryRun" => true})},
+        {"decide merge into claim #{area}", "decide",
+         w.(%{"ids" => [r["pub_claim"]], "action" => "merge", "mergeInto" => id.("claim")})},
+        {"decide dryRun merge into claim #{area}", "decide",
+         w.(%{
+           "ids" => [r["pub_claim"]],
+           "action" => "merge",
+           "mergeInto" => id.("claim"),
+           "dryRun" => true
+         })},
         {"decide undo claim #{area}", "decide",
          w.(%{"ids" => [id.("claim")], "action" => "undo", "reason" => "Wrong one."})},
         {"decide dryRun undo claim #{area}", "decide",

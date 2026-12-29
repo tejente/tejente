@@ -296,6 +296,62 @@ defmodule TejenteWeb.Mcp.DecideDryRunTest do
     assert state(call, anchors["id"]) == "proposed"
   end
 
+  test "ME3 merging into a claim the decider cannot see answers as into one that does not exist", %{
+    port: port
+  } do
+    # pedro may merge here, and reads nothing of `margins`
+    floor = %{
+      "id" => "floor",
+      "owner" => "role:partner",
+      "policy" => %{
+        "level" => "open",
+        "defaultVisibility" => "internal",
+        "delegations" => [%{"to" => "pedro", "actions" => ["merge"]}]
+      }
+    }
+
+    network = create_network(unique("hidden"), areas() ++ [@margins, floor])
+    marta = member(network, "marta", :person, ["role:partner"], @permissions)
+    pedro = member(network, "pedro", :person, [], @permissions)
+
+    [mine, hidden] =
+      for {area, text} <- [{"floor", @wool}, {"margins", @anchors}] do
+        args = %{
+          "requestId" => unique("req"),
+          "type" => "new",
+          "area" => area,
+          "text" => text,
+          "source" => %{"location" => "drive://x", "excerpt" => text}
+        }
+
+        assert %{body: %{"claimId" => id}} = call(port, marta, network, "propose", args)
+        id
+      end
+
+    absent = "claim_" <> Ecto.UUID.generate()
+
+    for dry_run <- [true, false] do
+      [on_hidden, on_absent] =
+        for into <- [hidden, absent] do
+          args = %{
+            "requestId" => unique("req"),
+            "ids" => [mine],
+            "action" => "merge",
+            "mergeInto" => into,
+            "dryRun" => dry_run
+          }
+
+          call(port, pedro, network, "decide", args)
+        end
+
+      assert %{error?: false, body: %{"results" => [%{"error" => %{"code" => "not_found"}}]}} =
+               on_absent
+
+      as_sent = on_hidden |> inspect() |> String.replace(hidden, absent)
+      assert as_sent == inspect(on_absent), inspect({on_hidden, on_absent})
+    end
+  end
+
   test "DE10 who may not decide gets the same error simulating as deciding", %{
     call: call,
     as_other: as_other,
