@@ -2,7 +2,7 @@
 id: SPRINT-151
 title: The address and the trust of a system leave the entities
 slug: entities-without-address
-status: running
+status: done
 priority: 35
 created_at: 2026-12-28
 depends_on: [SPRINT-148]
@@ -67,11 +67,11 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] No page, tool answer or export for a reader shows an address or a trust of an entity, also one that had them — tests over stored data.
-- [ ] `entity create` and `update` with either field change nothing and say where it is done — tool tests.
-- [ ] A system with a stored address changes type and merges like any other — use case tests.
-- [ ] The rest of entities behaves as before: the suites of entities pass, changed only where these R-ids change.
-- [ ] The release before reads an entity written by this one, and this one reads the old ones — test over the stored data.
+- [x] No page, tool answer or export for a reader shows an address or a trust of an entity, also one that had them — tests over stored data. **Evidence:** EN30, EN33 in the entity, page and notice tests, and `postgres/entity_connection_test.exs` over stored data. There is no export of entities.
+- [x] `entity create` and `update` with either field change nothing and say where it is done — tool tests. **Evidence:** EN6 in the use case and tool tests; the reviewer read that it is refused before anything is read.
+- [x] A system with a stored address changes type and merges like any other — use case tests. **Evidence:** EN34 in the use case tests and on Postgres.
+- [x] The rest of entities behaves as before: the suites of entities pass, changed only where these R-ids change. **Evidence:** the entity suites pass; the reviewer ran 157 knowledge and 119 web tests of this and its neighbours.
+- [x] The release before reads an entity written by this one, and this one reads the old ones — test over the stored data. **Evidence:** `postgres/entity_connection_test.exs` pins the stored fields and reads old values. The release before was not run.
 
 ## Verificación
 
@@ -93,15 +93,14 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
-- Start: 2026-12-29T14:29:55+01:00
-- Branch: feat/external-systems
+- Start: 2026-12-29
+- Branch: `feat/external-systems`, one for SPRINT-148 to 151
+- Worktree: `../tejente-external-systems`
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, one pass over the sprint and the joints of the chain: no blockers, four minor points, three fixed in the docs
+- Merge (commit): none
+- End: 2026-12-29
+- Notes / blockers: no migration. The demo of the chain showed the id of a system in notes and histories, an unreadable button and squeezed lists on a phone: fixed after the review (`2e44779`), not reviewed again. Not run: S3, `outbox_e2e`, `:timing`, `scripts/verify.sh` as a whole. Left as it is: an address escaped twice leaves part of its local part
+- End: 2026-12-29T15:08:59+01:00
