@@ -5087,7 +5087,10 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - The endpoint has its own closed list of refusals: no message of a use case reaches it.
   - The log keeps the notice of a phase by `expires_at`, which asking again renews, and until XP11 looked at
     it. A handoff that cannot be sent is postponed (`tell_after`) so that it holds back no other.
-  - A work of a system that waited for others is started by the network when it stops waiting.
+  - A work of a system that waited for others is started by the network when it stops waiting, only while
+    its code lives: with the system disabled or past the 7 days it stays open, and the owner has been told
+    or will be.
+  - "Send again" locks as who holds a work does: the area of the case, the work, then the notice.
 - **Alternatives:** an API key or account for the system: it would give it what a key reaches. A token stored
   by delivery: a secret to keep and to erase. The code in the address: it would be in every log on the way.
 - **Consequences:** The sender of notices also finds the unanswered ones. Changing the webhook key ends the

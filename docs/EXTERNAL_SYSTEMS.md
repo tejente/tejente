@@ -431,4 +431,4 @@ blocked, whoever decides in the area is told. They can close, block or give the 
 (`workflow case-resend`, or "Send again" in the page of the system), which sends a new code.
 
 A work of a phase that waits for other works is not started by the notice. It starts when it stops waiting,
-with no new notice: the code you have is still the one to use.
+with no new notice: the code you have is still the one to use. If it has ended by then, the work stays open.
