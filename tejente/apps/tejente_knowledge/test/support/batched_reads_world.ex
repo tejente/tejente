@@ -343,8 +343,8 @@ defmodule Tejente.Knowledge.Test.BatchedReadsWorld do
     searched ++ [who] ++ claims ++ cards
   end
 
-  # floats rounded, so that the last bits of a score are not part of the answer
-  defp render(answer),
+  @doc "An answer as text: floats rounded, so that the last bits of a score are not part of it."
+  def render(answer),
     do:
       answer
       |> rounded()
