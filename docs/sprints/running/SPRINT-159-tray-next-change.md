@@ -1,8 +1,8 @@
 ---
 id: SPRINT-159
-title: "A change recomputes only what it touches in the trays"
+title: A change recomputes only what it touches in the trays
 slug: tray-next-change
-status: queue
+status: running
 priority: 34
 created_at: 2026-12-29
 depends_on: [SPRINT-154, SPRINT-155, SPRINT-158]
@@ -104,3 +104,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T21:09:25+01:00
+- Branch: perf/sql-reads
