@@ -417,10 +417,16 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
     # before locking (ADR-009)
     [vector] = Context.embed!(d, [claim.text], :document)
 
-    Cascade.with_lock(
+    # the links it creates may pass doubt on to claims of other areas
+    read = fn ->
+      {linked, areas} = Publish.link_scope(d, claim)
+      {List.wrap(root) ++ linked, extra ++ areas}
+    end
+
+    Cascade.with_lock_reading(
       d,
       area.id,
-      root,
+      read,
       fn tx, locked ->
         fresh = Context.must_claim(d, claim.id, tx)
 
@@ -440,8 +446,7 @@ defmodule Tejente.Knowledge.Claims.Application.Decide do
               })
 
         approved(d, ctx.actor, published, report)
-      end,
-      extra
+      end
     )
   end
 

@@ -31,9 +31,16 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
   `extra_areas` and of every area where the dependents of the cascade roots live.
   """
   def with_lock(d, area, cascade_roots, work, extra_areas \\ []),
-    do: with_lock(d, area, List.wrap(cascade_roots), work, extra_areas, 0)
+    do: with_lock_reading(d, area, fn -> {List.wrap(cascade_roots), extra_areas} end, work)
 
-  defp with_lock(d, area, roots, work, extra_areas, attempt) do
+  @doc """
+  `with_lock/5` for a set that may change while it waits for the locks: `read.()` answers
+  `{cascade_roots, extra_areas}` and is asked again on each try.
+  """
+  def with_lock_reading(d, area, read, work), do: attempt_lock(d, area, read, work, 0)
+
+  defp attempt_lock(d, area, read, work, attempt) do
+    {roots, extra_areas} = read.()
     dependents = Enum.flat_map(roots, &dependent_claims(d, &1, d.scope))
     locked = MapSet.new([area | extra_areas] ++ Enum.map(dependents, & &1.area))
 
@@ -42,7 +49,7 @@ defmodule Tejente.Knowledge.Shared.Application.Cascade do
     rescue
       e in ScopeChangedError ->
         if attempt < d.config.max_lock_retries,
-          do: with_lock(d, area, roots, work, extra_areas, attempt + 1),
+          do: attempt_lock(d, area, read, work, attempt + 1),
           else: reraise(e, __STACKTRACE__)
     end
   end

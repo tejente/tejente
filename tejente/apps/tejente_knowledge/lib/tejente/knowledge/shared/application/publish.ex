@@ -1,11 +1,41 @@
 defmodule Tejente.Knowledge.Shared.Application.Publish do
   @moduledoc """
   Publication shared by `propose` (open areas) and `decide(approve)`. Must run inside `Cascade.with_lock/5`,
-  with the cascade root locked for changes.
+  with the cascade root locked for changes and, for the links it creates, what `link_scope/2` answers.
   """
   alias Tejente.Knowledge.Claims.Domain.Claim
   alias Tejente.Knowledge.Shared.Application.{Cascade, Context, Routing}
   alias Tejente.Knowledge.Shared.Domain.TtlPolicy
+
+  # A pending link is a bare claim id (always `depends_on`, as `link_to` and the map store it) or a
+  # typed `%{to, type}` suggested by an ingest (IN15). Both shapes are stored and read as they are.
+  @pending_types [:depends_on, :uses, :applies]
+  # The links that pass the doubt of one end to the other.
+  @doubt_types [:depends_on, :uses]
+  # The states in which the other end of a link of the same import can be when the second is published.
+  @link_ends [:active, :suspect, :disputed, :expired, :historical]
+
+  @doc """
+  What publishing `candidate` needs locked besides its area, for the links it will create:
+  `{cascade_roots, areas}`, the claims whose dependents may take a doubt and the areas of the other ends
+  of its import, which may have been moved. Read with no lock, so ask it on each try
+  (`Cascade.with_lock_reading/4`): another end may be published meanwhile. With no such link, both are empty.
+  """
+  def link_scope(_d, %{kind: kind}) when kind in [:change, :move], do: {[], []}
+
+  def link_scope(d, candidate) do
+    imported = imported_links(d, d.scope, candidate)
+
+    pending =
+      for link <- candidate.pending_links || [],
+          match?(%{type: type} when type in @doubt_types, pending_edge(candidate, link)),
+          do: candidate.id
+
+    froms = for {%{type: type}, from, _to} <- imported, type in @doubt_types, do: from.id
+    areas = for {_link, from, to} <- imported, claim <- [from, to], do: claim.area
+
+    {Enum.uniq(pending ++ froms), Enum.uniq(areas)}
+  end
 
   @doc """
   Publishes `candidate` and answers `{published, report}`: `report.suspect` holds the ids of the claims
@@ -155,12 +185,6 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
     {published, pending ++ imported}
   end
 
-  # A pending link is a bare claim id (always `depends_on`, as `link_to` and the map store it) or a
-  # typed `%{to, type}` suggested by an ingest (IN15). Both shapes are stored and read as they are.
-  @pending_types [:depends_on, :uses, :applies]
-  # The states in which the other end of a link of the same import can be when the second is published.
-  @link_ends [:active, :suspect, :disputed, :expired, :historical]
-
   defp pending_edge(from, %{to: to, type: type}) when is_binary(to),
     do: %{from: from.id, to: to, type: type}
 
@@ -187,43 +211,47 @@ defmodule Tejente.Knowledge.Shared.Application.Publish do
   # Links an ingest suggested between two claims of the same import wait in its job, by the `ref` of
   # each proposal. The edge is created when the second end is published (L6): if either is rejected
   # it never is. The same checks as any pending link apply (L7).
-  defp import_links(
-         %Context{deps: d} = ctx,
-         tx,
-         area,
-         locked,
-         %{import: %{job: job_id, ref: ref}} = published
-       )
+  defp import_links(%Context{deps: d} = ctx, tx, area, locked, published) do
+    for {link, from, to} <- imported_links(d, tx, published),
+        edge = %{from: from.id, to: to.id, type: link.type},
+        publishable_link?(ctx, tx, from, edge),
+        not d.graph.exists?(tx, edge),
+        id <- add_link(ctx, tx, area, locked, edge),
+        do: id
+  end
+
+  # The links of the import that name `claim`, taken as published, and whose other end already is:
+  # `{link, from, to}`.
+  defp imported_links(d, reader, %{import: %{job: job_id, ref: ref}} = claim)
        when is_binary(job_id) and is_binary(ref) do
-    with %{links: [_ | _] = links} = job <- d.imports.get(tx, job_id),
+    with %{links: [_ | _] = links} = job <- d.imports.get(reader, job_id),
          mine when mine != [] <- Enum.filter(links, &(ref in [&1.from, &1.to])) do
       by_ref =
-        d.claims.list(tx, %{source_location: job.location, states: @link_ends})
+        d.claims.list(reader, %{source_location: job.location, states: @link_ends})
         |> Enum.filter(&(&1.import && &1.import[:job] == job_id && &1.import[:ref]))
         |> Map.new(&{&1.import[:ref], &1})
-        |> Map.put(ref, published)
+        |> Map.put(ref, claim)
 
       for link <- mine,
           from = by_ref[link.from],
           to = by_ref[link.to],
-          edge = %{from: from.id, to: to.id, type: link.type},
-          publishable_link?(ctx, tx, from, edge),
-          not d.graph.exists?(tx, edge),
-          id <- add_link(ctx, tx, area, locked, edge),
-          do: id
+          do: {link, from, to}
     else
       _ -> []
     end
   end
 
-  defp import_links(_ctx, _tx, _area, _locked, _published), do: []
+  defp imported_links(_d, _reader, _claim), do: []
 
   # A link to a claim that is not clean passes its doubt on to the new one, as `Link` does (IN16).
   defp add_link(%Context{deps: d} = ctx, tx, area, locked, edge) do
     :ok = d.graph.add(tx, edge)
     Context.emit(ctx, tx, "LinkCreated", "claim:#{edge.from}", area.id, edge)
 
-    if edge.type in [:depends_on, :uses] do
+    if edge.type in @doubt_types do
+      # `from` is saved if it takes a doubt: an end moved or published after the look is not held yet
+      from = Context.must_claim(d, edge.from, tx)
+      if not MapSet.member?(locked, from.area), do: raise(Cascade.ScopeChangedError)
       to = Context.must_claim(d, edge.to, tx)
       d |> Cascade.inherit_reaching(tx, ctx, edge.from, to, locked) |> elem(1)
     else
