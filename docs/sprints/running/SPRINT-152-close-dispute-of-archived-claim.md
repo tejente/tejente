@@ -1,8 +1,8 @@
 ---
 id: SPRINT-152
-title: "A dispute can be closed when one of its claims is archived"
+title: A dispute can be closed when one of its claims is archived
 slug: close-dispute-of-archived-claim
-status: queue
+status: running
 priority: 60
 created_at: 2026-12-29
 depends_on: [SPRINT-141, SPRINT-146]
@@ -112,3 +112,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-29T02:00:59+01:00
+- Branch: fix/decide-and-pending
