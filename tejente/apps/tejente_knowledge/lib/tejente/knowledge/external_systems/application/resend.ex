@@ -1,7 +1,8 @@
 defmodule Tejente.Knowledge.ExternalSystems.Application.Resend do
   @moduledoc """
   XN12: queues a delivery again, under its id, with the case as it is when it is sent. `cmd`: `id` of the
-  system and `delivery`. Refused when the system may not be told of the area of the case now.
+  system and `delivery`. Refused when the system may not be told of the area of the case now, and while the
+  delivery is being sent.
   """
   alias Tejente.Knowledge.ExternalSystems.Application.Support
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, ExternalSystem}
@@ -25,7 +26,13 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Resend do
     if not ExternalSystem.allows?(system, delivery.area),
       do: Context.fail!(:invalid_transition, "That system is not told of this area now")
 
-    again = Delivery.again(delivery, Context.now(d))
+    now = Context.now(d)
+
+    # the lease of one that is out is not freed: another server would send it too
+    if delivery.lease_until && DateTime.after?(delivery.lease_until, now),
+      do: Context.fail!(:invalid_transition, "That notice is being sent now: try in a minute")
+
+    again = Delivery.again(delivery, now)
     :ok = d.deliveries.save(tx, again)
     %{delivery: again}
   end

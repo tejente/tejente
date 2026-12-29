@@ -4,7 +4,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
   forgets the log older than 30 days and sends each system what waits for it.
 
   Each system is sent on its own, so one that answers slowly or not at all delays no other; after its first
-  failure the rest of its notices wait for the next run. A notice is held while it is out, so two servers
+  failure the rest of its notices wait for the next run. Only the calls run apart, at most ten at once: the
+  run itself does all the reading and writing, so it takes one connection of the pool however many systems
+  there are (TN14). A notice is held while it is out, so two servers
   never send the same one, and whoever dies frees it when the hold ends: it may then arrive twice.
 
   Before each one the system and the area of the case are read again, the case is composed as it is then and
@@ -33,63 +35,79 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
       d.deliveries.purge(tx, DateTime.add(now, -@keep_days, :day))
     end)
 
-    deadline = System.monotonic_time(:second) + @send_seconds
+    run = %{d: d, deadline: System.monotonic_time(:second) + @send_seconds}
+    # {system, how many of it were sent in this run}
+    waiting = d.scope |> d.deliveries.due(now) |> Enum.map(&{&1, 0})
 
-    result =
-      d.scope
-      |> d.deliveries.due(now)
-      |> Task.async_stream(&send_system(d, &1, deadline),
-        max_concurrency: @at_once,
-        timeout: :infinity,
-        ordered: false
-      )
-      |> Enum.reduce(%{sent: 0, failed: 0}, fn {:ok, one}, all ->
-        Map.merge(all, one, fn _, a, b -> a + b end)
-      end)
-
-    {:ok, result}
+    {:ok, pump(run, waiting, %{}, %{sent: 0, failed: 0})}
   end
 
-  defp write(d, fun), do: d.uow.in_areas(d.scope, [], fun)
+  # starts calls while there is room, then settles whichever answers first
+  defp pump(run, [{system_id, sent} | waiting], out, result) when map_size(out) < @at_once do
+    case next(run, system_id, sent) do
+      nil ->
+        pump(run, waiting, out, result)
 
-  defp send_system(d, system_id, deadline, count \\ %{sent: 0, failed: 0}) do
-    if count.sent >= @per_system or System.monotonic_time(:second) > deadline do
-      count
+      {%Task{ref: ref}, delivery} ->
+        pump(run, waiting, Map.put(out, ref, {delivery, sent}), result)
+
+      {:now, delivery, outcome} ->
+        {again, result} = settle(run.d, delivery, outcome, sent, result)
+        pump(run, again ++ waiting, out, result)
+    end
+  end
+
+  defp pump(_run, [], out, result) when map_size(out) == 0, do: result
+
+  defp pump(run, waiting, out, result) do
+    receive do
+      {ref, outcome} when is_map_key(out, ref) ->
+        Process.demonitor(ref, [:flush])
+        {{delivery, sent}, out} = Map.pop(out, ref)
+        {again, result} = settle(run.d, delivery, outcome, sent, result)
+        # a system keeps its turn until it has nothing left or fails
+        pump(run, again ++ waiting, out, result)
+    end
+  end
+
+  defp next(run, system_id, sent) do
+    d = run.d
+
+    if sent >= @per_system or System.monotonic_time(:second) > run.deadline do
+      nil
     else
       now = Context.now(d)
       lease = DateTime.add(now, @lease_seconds, :second)
 
       case write(d, &d.deliveries.claim(&1, system_id, now, lease)) do
-        nil -> count
-        delivery -> settle(d, delivery, attempt(d, delivery), deadline, count)
+        nil -> nil
+        delivery -> call(d, delivery)
       end
     end
   end
 
-  defp attempt(d, delivery) do
+  defp write(d, fun), do: d.uow.in_areas(d.scope, [], fun)
+
+  # reads and composes here; only the call itself goes apart, with no connection held
+  defp call(d, delivery) do
     system = d.external_systems.get(d.scope, delivery.system_id)
     endpoint = system && ExternalSystem.in_use(system)
 
     case endpoint do
-      nil -> {:drop, :disabled}
-      %{url: url, secret: secret} when url == nil or secret == nil -> {:fail, :unreadable, nil}
+      nil -> {:now, delivery, {:drop, :disabled}}
+      %{url: url, secret: secret} when url == nil or secret == nil -> unreadable(delivery)
       endpoint -> compose_and_send(d, delivery, endpoint)
     end
   rescue
-    exception ->
-      # only the kind and the ids: a message may quote the case or the address
-      Logger.warning(
-        "external notice not sent: #{inspect(exception.__struct__)} " <>
-          "(#{delivery.id} to #{delivery.system_id} in #{d.scope.network_id})"
-      )
-
-      {:fail, :error, nil}
+    exception -> {:now, delivery, errored(d, delivery, exception)}
   end
+
+  defp unreadable(delivery), do: {:now, delivery, {:fail, :unreadable, nil}}
 
   defp compose_and_send(d, delivery, endpoint) do
     case Notice.compose(d, delivery, endpoint) do
       :dropped ->
-        {:drop, :area}
+        {:now, delivery, {:drop, :area}}
 
       {:ok, body} ->
         message = %Message{
@@ -100,35 +118,50 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Deliver do
           body: body
         }
 
-        case d.webhooks.deliver(d.scope, message) do
-          {:ok, status} when status in 200..299 -> {:delivered, status}
-          {:ok, status} -> {:fail, :http, status}
-          {:error, _reason} -> {:fail, :unreachable, nil}
-        end
+        {Task.async(fn -> post(d, delivery, message) end), delivery}
     end
   end
 
-  defp settle(d, delivery, {:delivered, status}, deadline, count) do
+  defp post(d, delivery, message) do
+    case d.webhooks.deliver(d.scope, message) do
+      {:ok, status} when status in 200..299 -> {:delivered, status}
+      {:ok, status} -> {:fail, :http, status}
+      {:error, _reason} -> {:fail, :unreachable, nil}
+    end
+  rescue
+    exception -> errored(d, delivery, exception)
+  end
+
+  # only the kind and the ids: a message may quote the case or the address
+  defp errored(d, delivery, exception) do
+    Logger.warning(
+      "external notice not sent: #{inspect(exception.__struct__)} " <>
+        "(#{delivery.id} to #{delivery.system_id} in #{d.scope.network_id})"
+    )
+
+    {:fail, :error, nil}
+  end
+
+  # {what goes back to wait its turn, the counts}
+  defp settle(d, delivery, {:delivered, status}, sent, result) do
     now = Context.now(d)
 
     write(d, fn tx ->
       :ok = d.deliveries.finish(tx, Delivery.delivered(delivery, status, now))
-      # it failed before and answers now: what waits for it need not wait longer
-      if delivery.attempts > 1,
-        do: d.deliveries.hurry(tx, delivery.system_id, now),
-        else: :ok
+      # it answers: what waits for it need not wait longer
+      d.deliveries.hurry(tx, delivery.system_id, now)
     end)
 
-    send_system(d, delivery.system_id, deadline, %{count | sent: count.sent + 1})
+    {[{delivery.system_id, sent + 1}], Map.update!(result, :sent, &(&1 + 1))}
   end
 
-  defp settle(d, delivery, {:drop, result}, deadline, count) do
-    write(d, &d.deliveries.finish(&1, Delivery.dropped(delivery, result, Context.now(d))))
-    send_system(d, delivery.system_id, deadline, count)
+  defp settle(d, delivery, {:drop, why}, sent, result) do
+    write(d, &d.deliveries.finish(&1, Delivery.dropped(delivery, why, Context.now(d))))
+    {[{delivery.system_id, sent}], result}
   end
 
-  defp settle(d, delivery, {:fail, result, status}, _deadline, count) do
-    write(d, &d.deliveries.finish(&1, Delivery.failed(delivery, result, status, Context.now(d))))
-    %{count | failed: count.failed + 1}
+  defp settle(d, delivery, {:fail, why, status}, _sent, result) do
+    write(d, &d.deliveries.finish(&1, Delivery.failed(delivery, why, status, Context.now(d))))
+    {[], Map.update!(result, :failed, &(&1 + 1))}
   end
 end

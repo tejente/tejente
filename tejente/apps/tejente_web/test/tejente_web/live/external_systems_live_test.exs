@@ -138,6 +138,20 @@ defmodule TejenteWeb.ExternalSystemsLiveTest do
     refute has_element?(view, "#failing")
   end
 
+  test "XN12 the page says why one that is being sent is not sent again", %{
+    conn: conn,
+    network: network
+  } do
+    {_view, id} = active(conn, network)
+
+    out =
+      delivery!(network, id, attempts: 1, lease_until: DateTime.add(DateTime.utc_now(), 60))
+
+    {:ok, view, _} = live(conn, systems(network, "/" <> id))
+    view |> element(~s(button[phx-value-delivery="#{out.id}"])) |> render_click()
+    assert has_element?(view, "[role=alert]", "Ese aviso se está enviando ahora mismo")
+  end
+
   test "XN12 a failing system is marked in the list and on the tile of Settings", %{
     conn: conn,
     network: network

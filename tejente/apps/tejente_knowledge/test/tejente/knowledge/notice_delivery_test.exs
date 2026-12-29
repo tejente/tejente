@@ -232,6 +232,81 @@ defmodule Tejente.Knowledge.NoticeDeliveryTest do
     def deliver(_scope, _message), do: {:error, :unreachable}
   end
 
+  test "XN11 a system that hangs holds back no other", w do
+    system!(w, "extsys_b", url: "https://b.example.com/in")
+
+    workflow!(w, %{
+      notifies: [
+        asks("extsys_a", ["case.started"]),
+        asks("extsys_b", ["case.started"])
+      ]
+    })
+
+    start!(w)
+    Process.register(self(), :xn11_hanging)
+    w = put_in(w.d.webhooks, __MODULE__.Hanging)
+    run = Task.async(fn -> Deliver.run(w.d) end)
+
+    assert_receive {:hanging, held}, 1000
+    # the other one is called while the first has not answered
+    assert_receive {:called, "https://b.example.com/in"}, 1000
+    send(held, :answer)
+    assert {:ok, %{sent: 2, failed: 0}} = Task.await(run)
+  end
+
+  defmodule Hanging do
+    @moduledoc false
+    def deliver(_scope, %{url: "https://b.example.com/in" = url}) do
+      send(:xn11_hanging, {:called, url})
+      {:ok, 200}
+    end
+
+    def deliver(_scope, _message) do
+      send(:xn11_hanging, {:hanging, self()})
+
+      receive do
+        :answer -> {:ok, 200}
+      after
+        5000 -> {:error, :unreachable}
+      end
+    end
+  end
+
+  test "XN9 any notice a system takes brings forward those that wait for it", w do
+    %{work_id: analyse} = started(w)
+    Sender.answer(w.env, {:ok, 500})
+    run(w)
+    close!(w, analyse)
+    Sender.answer(w.env, {:ok, 204})
+    later(w, 1)
+
+    # only the new one is due, and it had never failed: the older one goes right after it
+    assert %{sent: 2, failed: 0} = run(w)
+    assert names(notices(w)) == ["case.started", "case.advanced", "case.started"]
+    assert Enum.all?(rows(w), &(&1.state == :delivered))
+  end
+
+  test "XN12 one that is being sent cannot be sent again until its lease ends", w do
+    started(w, ["case.started"])
+    now = w.d.clock.now(w.d.scope)
+
+    claimed =
+      write(w.d, fn tx ->
+        w.d.deliveries.claim(tx, "extsys_a", now, DateTime.add(now, 60, :second))
+      end)
+
+    cmd = %{id: "extsys_a", delivery: claimed.id}
+
+    assert {:error, %{code: :invalid_transition, message: "That notice is being sent" <> _}} =
+             Resend.run(w.d, @admin, cmd)
+
+    # the lease is kept: no other server takes it meanwhile
+    assert %{sent: 0} = run(w)
+    later(w, 61)
+    assert {:ok, _} = Resend.run(w.d, @admin, cmd)
+    assert %{sent: 1} = run(w)
+  end
+
   test "XN11 a notice claimed by another server is not sent until its lease ends", w do
     started(w, ["case.started"])
     now = w.d.clock.now(w.d.scope)

@@ -13482,3 +13482,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "other events: %{system}"
 msgstr ""
+
+#: lib/tejente_web/live/external_systems_live.ex
+#, elixir-autogen, elixir-format
+msgid "That notice is being sent right now. Try again in a minute."
+msgstr ""

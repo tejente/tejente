@@ -414,6 +414,12 @@ defmodule TejenteWeb.ExternalSystemsLive do
   defp describe(%DomainError{code: :invalid_transition, message: "That system is not told" <> _}),
     do: gettext("The system may not be told of the area of that case now.")
 
+  defp describe(%DomainError{
+         code: :invalid_transition,
+         message: "That notice is being sent" <> _
+       }),
+       do: gettext("That notice is being sent right now. Try again in a minute.")
+
   defp describe(%DomainError{code: :unreadable}), do: unreadable_text()
 
   defp describe(%DomainError{code: :insecure_address}),

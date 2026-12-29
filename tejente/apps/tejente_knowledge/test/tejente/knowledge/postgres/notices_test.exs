@@ -178,6 +178,28 @@ defmodule Tejente.Knowledge.Postgres.NoticesTest do
     end
   end
 
+  test "XN10 a run reads and writes from one process, whatever the number of systems", w do
+    for id <- ~w(extsys_b extsys_c), do: system!(w, id)
+    ids = ~w(extsys_a extsys_b extsys_c)
+    workflow!(w, %{notifies: Enum.map(ids, &asks(&1, ["case.started"]))})
+    start!(w)
+
+    test = self()
+    ref = make_ref()
+
+    # called in the process that runs the query
+    :telemetry.attach(
+      inspect(ref),
+      Repo.config()[:telemetry_prefix] ++ [:query],
+      fn _, _, _, _ -> send(test, {ref, self()}) end,
+      nil
+    )
+
+    assert {:ok, %{sent: 3, failed: 0}} = Deliver.run(w.d)
+    :telemetry.detach(inspect(ref))
+    assert ref |> drain() |> Enum.uniq() == [test]
+  end
+
   test "XN1 a version that tells nobody stores no notifies", w do
     created = workflow!(w)
 
