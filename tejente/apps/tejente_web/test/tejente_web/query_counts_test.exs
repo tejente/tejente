@@ -17,16 +17,16 @@ defmodule TejenteWeb.QueryCountsTest do
   @no_sprint "no sprint yet"
 
   @table [
-    {"search", {28, 110}, {142, 552}, {6, 36}, "SPRINT-160"},
-    {"search answered by documents only", {39, 134}, {198, 673}, {2, 5}, "SPRINT-160"},
+    {"search", {16, 16}, {82, 82}, {6, 36}, nil},
+    {"search answered by documents only", {23, 23}, {118, 118}, {2, 5}, nil},
     {"explore answerable", {16, 74}, {82, 382}, {2, 12}, "SPRINT-161"},
     {"explore popular", {4, 14}, {20, 70}, {6, 20}, "SPRINT-161"},
     {"explore likely_gaps", {20, 85}, {106, 451}, {3, 13}, "SPRINT-161"},
     {"explore for_me", {26, 114}, {133, 583}, {10, 20}, "SPRINT-161"},
     {"review_queue", {28, 118}, {141, 591}, {2, 12}, "SPRINT-161"},
-    {"get_claim", {20, 52}, {100, 260}, {2, 12}, "SPRINT-160"},
+    {"get_claim", {12, 12}, {60, 60}, {2, 12}, nil},
     {"list_claims", {2, 2}, {10, 10}, {2, 12}, nil},
-    {"list_pending", {30, 90}, {155, 454}, {9, 20}, "SPRINT-161"},
+    {"list_pending", {27, 86}, {140, 434}, {9, 20}, "SPRINT-161"},
     {"list_pending count_only", {12, 52}, {60, 260}, {9, 49}, "SPRINT-161"},
     {"skill list", {9, 39}, {45, 195}, {2, 12}, "SPRINT-161"},
     {"custody list", {2, 2}, {10, 10}, {8, 48}, nil},

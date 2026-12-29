@@ -95,6 +95,14 @@ defmodule Tejente.Knowledge.Entities.Domain.Entity do
   def merged?(%__MODULE__{merged_into: into}), do: not is_nil(into)
 
   @doc """
+  The ids of the entities merged into this one, directly or through another: its history carries the merges
+  of those it absorbed. They are the redirections that end here.
+  """
+  @spec absorbed(t()) :: [String.t()]
+  def absorbed(%__MODULE__{history: history}),
+    do: for(%{kind: :merged, detail: %{absorbed: id}} <- history, do: id)
+
+  @doc """
   Whether the entity is, deterministically, the same thing as one called by `texts` (names and aliases):
   some name of each side is covered by the other, word by word. A word covers another when they are equal or
   one starts the other (at least 3 letters: «hosp» covers «hospital»); the shorter name must be covered whole

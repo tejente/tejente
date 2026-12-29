@@ -350,7 +350,11 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   """
   def retrieve(%Deps{} = d, actor, cmd) do
     r = assess(d, actor, cmd)
-    results = Enum.map(r.ranked, fn {c, score} -> hit(d, actor, c, score, r.fused) end)
+    notices = notices(d, actor, Enum.map(r.ranked, &elem(&1, 0)))
+
+    results =
+      Enum.map(r.ranked, fn {c, score} -> hit(c, score, r.fused, notices[c.id]) end)
+
     r |> Map.drop([:ranked, :fused]) |> Map.put(:results, results)
   end
 
@@ -508,7 +512,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
     end)
   end
 
-  defp hit(d, actor, c, score, fused) do
+  defp hit(c, score, fused, notice) do
     %{
       id: c.id,
       text: c.text,
@@ -520,7 +524,7 @@ defmodule Tejente.Knowledge.Search.Application.Search do
       valid_until: c.valid_until,
       source: %{location: c.source.location, excerpt: c.source[:excerpt]},
       pointer: c.pointer,
-      notice: notice_for(d, actor, c),
+      notice: notice,
       score: score,
       matched_by: fused[c.id].matched_by
     }
@@ -564,27 +568,37 @@ defmodule Tejente.Knowledge.Search.Application.Search do
   end
 
   @doc "Why a claim is not plainly active (state and suspicion causes), or `nil`; same text as in a search result."
-  def notice_for(d, actor, c) do
-    parts =
-      state_notice(d, c) ++
-        Enum.map(c.suspicion_causes, &cause_notice(d, actor, &1))
+  def notice_for(d, actor, c), do: notices(d, actor, [c])[c.id]
 
-    if parts != [], do: parts |> Enum.uniq() |> Enum.join("; ")
+  # `%{claim_id => notice_for/3}`: the open disputes of those in dispute and the roots of every cause are read
+  # once for all the claims.
+  defp notices(d, actor, claims) do
+    disputed = for %{state: :disputed, id: id} <- claims, do: id
+    open = d.disputes.find_open_involving_any(d.scope, disputed)
+
+    ids = for c <- claims, cause <- c.suspicion_causes, uniq: true, do: cause.root
+    roots = d.claims.get_many(d.scope, ids) |> Map.new(&{&1.id, &1})
+
+    Map.new(claims, fn c ->
+      parts =
+        state_notice(open, c) ++
+          Enum.map(c.suspicion_causes, &cause_notice(d, actor, roots[&1.root], &1))
+
+      {c.id, if(parts != [], do: parts |> Enum.uniq() |> Enum.join("; "))}
+    end)
   end
 
-  defp state_notice(d, %{state: :disputed} = c) do
-    case d.disputes.find_open_involving(d.scope, c.id) do
-      [open | _] -> ["disputed (#{open.type}): #{hd(open.reasons)}"]
-      [] -> ["disputed"]
+  defp state_notice(open, %{state: :disputed} = c) do
+    case Enum.find(open, &(&1.claim == c.id or &1.against == c.id)) do
+      nil -> ["disputed"]
+      dispute -> ["disputed (#{dispute.type}): #{hd(dispute.reasons)}"]
     end
   end
 
-  defp state_notice(_d, c), do: List.wrap(Claim.state_mark(c))
+  defp state_notice(_open, c), do: List.wrap(Claim.state_mark(c))
 
   # Only explain causes whose root the actor can see.
-  defp cause_notice(d, actor, cause) do
-    root = d.claims.get(d.scope, cause.root)
-
+  defp cause_notice(d, actor, root, cause) do
     if root && Context.can_see?(d, actor, root),
       do: Notices.describe_cause(cause),
       else: Claim.hidden_cause_mark()

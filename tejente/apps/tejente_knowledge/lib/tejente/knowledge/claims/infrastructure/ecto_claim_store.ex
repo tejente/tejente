@@ -32,6 +32,8 @@ defmodule Tejente.Knowledge.Claims.Infrastructure.EctoClaimStore do
   end
 
   @impl true
+  def get_many(_reader, []), do: []
+
   def get_many(reader, ids) do
     Sql.objects(
       """

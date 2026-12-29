@@ -36,17 +36,22 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
       hits = d.vectors.nearest(d.scope, vector, limit * 4, filter)
       scores = Map.new(hits, &{&1.id, &1.score})
 
-      hits
-      |> Enum.filter(&(&1.score >= d.config.weak_threshold))
-      |> Enum.map(& &1.id)
-      |> then(&d.fragments.by_vector_ids(d.scope, &1))
-      |> Enum.filter(&current?(d, &1))
+      found =
+        hits
+        |> Enum.filter(&(&1.score >= d.config.weak_threshold))
+        |> Enum.map(& &1.id)
+        |> then(&d.fragments.by_vector_ids(d.scope, &1))
+
+      documents = documents(d, found)
+
+      found
+      |> Enum.filter(&current?(documents, &1))
       |> vigent(d)
       |> Enum.uniq_by(& &1.vector_id)
-      |> visible(d, actor)
+      |> visible(d, actor, documents)
       |> Enum.sort_by(&scores[&1.vector_id], :desc)
       |> Enum.take(limit)
-      |> Enum.map(&Map.put(present(d, &1), :score, Float.round(scores[&1.vector_id], 4)))
+      |> Enum.map(&Map.put(present(&1, documents), :score, Float.round(scores[&1.vector_id], 4)))
     else
       []
     end
@@ -71,9 +76,15 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
     end)
   end
 
+  # The documents of the fragments, by id, read once for all of them.
+  defp documents(d, fragments) do
+    ids = fragments |> Enum.map(& &1.document_id) |> Enum.uniq()
+    d.documents.get_many(d.scope, ids) |> Map.new(&{&1.id, &1})
+  end
+
   # The latest version of a document that is still in custody.
-  defp current?(d, fragment) do
-    case d.documents.get(d.scope, fragment.document_id) do
+  defp current?(documents, fragment) do
+    case documents[fragment.document_id] do
       %{status: :active} = document -> Document.latest(document).number == fragment.version
       _ -> false
     end
@@ -81,27 +92,35 @@ defmodule Tejente.Knowledge.Documents.Application.Evidence do
 
   @doc "Keeps the fragments of documents the actor may read and presents them."
   @spec readable([map()], Deps.t(), map()) :: [map()]
-  def readable(fragments, %Deps{} = d, actor),
-    do: fragments |> visible(d, actor) |> Enum.map(&present(d, &1))
+  def readable(fragments, %Deps{} = d, actor) do
+    documents = documents(d, fragments)
+    fragments |> visible(d, actor, documents) |> Enum.map(&present(&1, documents))
+  end
 
   @doc "Keeps the fragments of documents the actor may read."
   @spec visible([map()], Deps.t(), map()) :: [map()]
-  def visible(fragments, d, actor) do
+  def visible(fragments, %Deps{} = d, actor),
+    do: visible(fragments, d, actor, documents(d, fragments))
+
+  defp visible(fragments, d, actor, documents) do
     # decided once for each document and area, however many fragments of it there are
     read =
       fragments
       |> Enum.uniq_by(&{&1.area, &1.document_id})
       |> Map.new(fn %{area: area, document_id: id} ->
-        {{area, id}, Context.can_see_area?(d, actor, area) and Source.readable?(d, actor, id)}
+        document = documents[id]
+
+        {{area, id},
+         Context.can_see_area?(d, actor, area) and document != nil and
+           Source.readable_document?(d, actor, document)}
       end)
 
     Enum.filter(fragments, &read[{&1.area, &1.document_id}])
   end
 
-  @doc "A fragment as an answer shows it."
-  @spec present(Deps.t(), map()) :: map()
-  def present(%Deps{} = d, fragment) do
-    document = d.documents.get(d.scope, fragment.document_id)
+  # A fragment as an answer shows it.
+  defp present(fragment, documents) do
+    document = documents[fragment.document_id]
 
     page = if fragment.page, do: %{page: fragment.page}, else: %{}
 

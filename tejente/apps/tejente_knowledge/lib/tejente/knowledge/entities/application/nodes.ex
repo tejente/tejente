@@ -48,14 +48,11 @@ defmodule Tejente.Knowledge.Entities.Application.Nodes do
   `linked` counts what hangs on each that the actor sees (claims, works, gaps).
   """
   def named_in(%Deps{} = d, actor, question) do
-    for e <- named(d, actor, question) do
-      %{
-        id: e.id,
-        name: e.name,
-        type: e.type,
-        area: e.area,
-        linked: Targets.counts(d, actor, e.id)
-      }
+    entities = named(d, actor, question)
+    linked = Targets.counts(d, actor, Enum.map(entities, & &1.id))
+
+    for e <- entities do
+      %{id: e.id, name: e.name, type: e.type, area: e.area, linked: linked[e.id]}
     end
   end
 
