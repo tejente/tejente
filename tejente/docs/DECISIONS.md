@@ -1722,7 +1722,7 @@ the command sends still wins, including an empty `scope`.
 - **The owner of the area declares the types** (`generic`, `system`, `person`, `document` are the kinds with a
   meaning); whoever writes in the area creates and edits entities without approval, with a history. Types are per
   area and are not inherited by sub-areas in this version; a type with entities is not retired.
-- **Trust is a separate permission.** `knowledge.entity.trust` is in no preset and no implicit capability: only the
+- **Trust is a separate permission.** *(Superseded by ADR-144: entities have no address and no trust.)* `knowledge.entity.trust` is in no preset and no implicit capability: only the
   network administrator holds it. Changing the type or the webhook address, or moving to a kind that is not `system`,
   switches `trusted` off until the administrator declares it again. No webhook is launched by this decision.
   Today that is done on the web, by the administrator in person: no key of theirs gets the permission, and the
@@ -5106,3 +5106,31 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
     proxy that overwrites it makes true.
   - The list of deliveries is purged after 30 days; `case-resend` still works.
   - Invisible characters other than NUL are kept and checked as in what a person writes.
+
+## ADR-144: The address and the trust of a system leave the entities
+
+- **Date:** 2026-12-29
+- **Status:** Accepted, by the sprint SPRINT-151
+- **Context:** The address of an external system is in Settings > External systems, confirmed by a PIN and a test
+  (ADR-141). An entity of kind `system` also asked for an address and a trust that nothing ever used.
+
+### Decision
+
+- The entity tool, the page and the use cases neither take nor show `webhook_url` and `trusted`. A call that
+  carries either, whatever its value, is refused before anything is read and says where it is done. The history
+  of earlier releases is shown without them.
+- The kind `system` stays, with no fields of its own. Changing its type or merging it asks for nothing more
+  (EN34).
+- The fields stay in the struct, and what is stored stays: no update, merge or type change erases it, so that
+  the release before reads the same rows. Deleting the values and the fields is a contract step of a later
+  release.
+- Nothing is copied to Settings: an address nobody confirmed must not become active.
+- `knowledge.entity.trust` stays declared, so that no stored key fails, gives nothing and is offered in no group
+  of the key screen. A stored key that has it loses it when its permissions are saved on the web.
+
+### Consequences
+
+- A client that still sends `webhookUrl` or `trusted` gets a refusal.
+- **Limit:** a system with a stored address that moves to a type that is not `system` keeps the address. The
+  release before refuses to edit such an entity (`webhook_url does not apply`), except to give it a system type
+  again: it matters only in a rolling deploy or a rollback.
