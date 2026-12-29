@@ -1,0 +1,253 @@
+defmodule Tejente.Knowledge.NoticeContentTest do
+  # XN6-XN8 (SPRINT-149, ADR-142): what a notice carries, what it does not and how big it may be.
+  use ExUnit.Case, async: true
+
+  import Tejente.Knowledge.Test.NoticesWorld
+  import Tejente.Knowledge.Test.NoticeItems
+
+  alias Tejente.Knowledge.ExternalSystems.Application.Notice
+  alias Tejente.Knowledge.ExternalSystems.Domain.Endpoint
+  alias Tejente.Knowledge.Test.Fixture
+
+  @doc_path Path.expand("../../../../../../docs/EXTERNAL_SYSTEMS.md", __DIR__)
+
+  setup do
+    w = Fixture.setup()
+    system!(w, "extsys_a")
+
+    workflow!(w, %{
+      notifies: [asks("extsys_a", ["case.started", "case.advanced", "case.blocked"])]
+    })
+
+    %{work_id: analyse, case_id: case_id} = start!(w, "Acme extension")
+    Map.merge(w, %{case_id: case_id, analyse: analyse})
+  end
+
+  defp deliveries(w), do: w.d.scope |> w.d.deliveries.recent("extsys_a", 100) |> Enum.reverse()
+
+  # the body of the `n`th notice, composed now for a system allowed `areas`
+  defp body(w, n \\ 0, areas \\ ["projects"]) do
+    {:ok, body} = Notice.compose(w.d, Enum.at(deliveries(w), n), %Endpoint{areas: areas})
+    body
+  end
+
+  defp notice(w, n \\ 0), do: w |> body(n) |> JSON.decode!()
+
+  defp case_of(w, n \\ 0), do: notice(w, n)["case"]
+
+  # a plan with a client on its work, notes, a result and one of everything hanging
+  defp filled(w) do
+    entity!(w, "ent_client", "projects", "Acme S.L.",
+      aliases: ["Acme"],
+      external_id: "CLI-0042"
+    )
+
+    link!(w, "ent_client", w.analyse)
+    note!(w, w.analyse, 1, "The client wants it before summer.")
+    plan = close!(w, w.analyse, "Scope agreed.")
+    claim!(w, "claim_fee", "projects", "The fee of an extension is 8 percent.")
+    gap!(w, "gap_permit", "projects", "Which permit does the extension need?")
+    entity!(w, "ent_drive", "projects", "Shared drive")
+    pointer!(w, "pointer_plans", "projects", "Plans of the house", "ent_drive")
+    document!(w, "doc_offer", "projects", "Signed offer")
+    work!(w, "work_survey", "projects", "Survey the house", description: "Measure every room.")
+
+    attach!(w, w.case_id, [
+      {:claim, "claim_fee"},
+      {:gap, "gap_permit"},
+      {:pointer, "pointer_plans"},
+      {:document, "doc_offer"},
+      {:work, "work_survey"}
+    ])
+
+    Map.put(w, :plan, plan)
+  end
+
+  test "XN6 carries the event, the network and the case with each phase and its work", w do
+    w = filled(w)
+    notice = notice(w, 1)
+    [_, advanced] = deliveries(w)
+
+    assert %{
+             "version" => 1,
+             "type" => "notice",
+             "id" => id,
+             "sequence" => 2,
+             "truncated" => false,
+             "network" => %{"id" => "acme", "name" => "Acme Studio"}
+           } = notice
+
+    assert id == advanced.id
+
+    assert %{
+             "name" => "case.advanced",
+             "time" => "2026-12-10T10:00:00" <> _,
+             "by" => "Pedro Gil",
+             "phase" => "planificacion"
+           } = notice["event"]
+
+    c = notice["case"]
+    assert %{"name" => "Acme extension", "state" => "open", "phase" => "planificacion"} = c
+    assert c["workflow"] == %{"name" => "Delivery", "version" => 1}
+    assert c["link"] == "https://tejente.example.com/n/acme/cases/" <> w.case_id
+    assert [%{"kind" => "started", "by" => "Marta Ruiz"} | _] = c["history"]
+
+    assert [first, %{"phase" => "planificacion", "work" => planning}] = c["phases"]
+
+    assert %{
+             "phase" => "analisis",
+             "outcome" => "done",
+             "closed_by" => "Pedro Gil",
+             "work" => %{
+               "title" => "Analyse Acme extension",
+               "description" => "What analisis asks of Acme extension.",
+               "acceptance" => "Done when analisis is.",
+               "state" => "done",
+               "assignees" => ["Pedro Gil"],
+               "result" => %{"outcome" => "done", "reason" => "Scope agreed."},
+               "notes" => [%{"by" => "Pedro Gil", "text" => "The client wants it before summer."}]
+             }
+           } = first
+
+    assert planning["state"] == "open"
+  end
+
+  test "XN6 carries the entities of its works and what hangs from it, with its text", w do
+    c = case_of(filled(w), 1)
+
+    assert [
+             %{
+               "id" => "ent_client",
+               "type" => "client",
+               "name" => "Acme S.L.",
+               "aliases" => ["Acme"],
+               "external_id" => "CLI-0042"
+             }
+           ] = c["entities"]
+
+    assert [%{"text" => "The fee of an extension is 8 percent.", "state" => "active"}] = c["claims"]
+    assert [%{"question" => "Which permit does the extension need?"}] = c["gaps"]
+
+    assert [%{"name" => "Plans of the house", "description" => "Where Plans of the house lives."}] =
+             c["pointers"]
+
+    assert [%{"title" => "Survey the house", "description" => "Measure every room."}] = c["works"]
+    assert c["documents"] == [%{"id" => "doc_offer", "title" => "Signed offer"}]
+  end
+
+  test "XN6 a client that hangs from the case itself goes too", w do
+    entity!(w, "ent_client", "projects", "Acme S.L.")
+    attach!(w, w.case_id, [{:entity, "ent_client"}])
+    assert [%{"name" => "Acme S.L."}] = case_of(w)["entities"]
+  end
+
+  test "XN6 matches the example of the page for whoever receives the notices", w do
+    w = filled(w)
+
+    [_, example] =
+      Regex.run(~r/<!-- notice-example -->\s*```json\n(.*?)\n```/s, File.read!(@doc_path))
+
+    assert JSON.decode!(example) == notice(w, 1)
+  end
+
+  test "XN7 what a system is not allowed changes no byte, and nothing counts it", w do
+    w = filled(w)
+    before = body(w, 1)
+
+    # one of everything of an area the system is not allowed, on the case and on its works
+    entity!(w, "ent_x", "regulations", "HIDDEN entity")
+    link!(w, "ent_x", w.plan)
+    claim!(w, "claim_x", "regulations", "HIDDEN claim")
+    gap!(w, "gap_x", "regulations", "HIDDEN gap")
+    gap!(w, "gap_none", nil, "HIDDEN gap of no area")
+    pointer!(w, "pointer_x", "regulations", "HIDDEN pointer", "ent_drive")
+    pointer!(w, "pointer_far", "projects", "HIDDEN destination", "ent_x")
+    pointer!(w, "pointer_new", "projects", "HIDDEN proposed", "ent_drive", state: :proposed)
+    work!(w, "work_x", "regulations", "HIDDEN work")
+    document!(w, "doc_x", "regulations", "HIDDEN document")
+    document!(w, "doc_shared", "projects", "HIDDEN shared", restricted: true)
+
+    document!(w, "doc_named", "projects", "HIDDEN named",
+      restricted: true,
+      share_with: [%{to: "marta", until: nil, outside?: false}]
+    )
+
+    document!(w, "doc_old", "projects", "HIDDEN retired", status: :retired)
+    claim!(w, "claim_role", "projects", "HIDDEN restricted", visibility: "role:partner")
+    entity!(w, "ent_gone", "regulations", "HIDDEN survivor")
+    entity!(w, "ent_merged", "projects", "HIDDEN merged", merged_into: "ent_gone")
+
+    attach!(w, w.case_id, [
+      {:entity, "ent_x"},
+      {:entity, "ent_merged"},
+      {:claim, "claim_x"},
+      {:claim, "claim_role"},
+      {:claim, "claim_missing"},
+      {:gap, "gap_x"},
+      {:gap, "gap_none"},
+      {:pointer, "pointer_x"},
+      {:pointer, "pointer_far"},
+      {:pointer, "pointer_new"},
+      {:work, "work_x"},
+      {:document, "doc_x"},
+      {:document, "doc_shared"},
+      {:document, "doc_named"},
+      {:document, "doc_old"}
+    ])
+
+    assert body(w, 1) == before
+    refute before =~ "HIDDEN"
+    # with every area allowed the same things are there: the test can tell
+    assert body(w, 1, :all) =~ "HIDDEN claim"
+    refute body(w, 1, :all) =~ "HIDDEN shared"
+  end
+
+  test "XN7 an e-mail address written anywhere is taken out", w do
+    entity!(w, "ent_client", "projects", "Acme (ceo@acme.example)",
+      aliases: ["billing+acme@acme.example"],
+      external_id: "owner@acme.example"
+    )
+
+    link!(w, "ent_client", w.analyse)
+    note!(w, w.analyse, 1, "Write to José.Pérez@correo.acme.es, then call.")
+    close!(w, w.analyse, "Sent to x_y@acme.co.uk.")
+
+    body = body(w, 1)
+    refute body =~ "@"
+    assert body =~ "[e-mail removed]"
+    assert body =~ "then call."
+  end
+
+  test "XN7 a case of an area that is not allowed is not composed at all", w do
+    assert :dropped =
+             Notice.compose(w.d, hd(deliveries(w)), %Endpoint{areas: ["regulations"]})
+  end
+
+  test "XN8 above 1 MB the oldest history and the longest texts are cut, and truncated says so",
+       w do
+    for n <- 1..200, do: note!(w, w.analyse, n, "#{n} " <> String.duplicate("a", 1990))
+    works = for n <- 1..90, do: work!(w, "work_big#{n}", "projects", "Big #{n}",
+                  description: String.duplicate("d", 9000), acceptance: String.duplicate("c", 2000))
+    attach!(w, w.case_id, Enum.map(works, &{:work, &1}))
+
+    body = body(w)
+    assert byte_size(body) <= 1_000_000
+    notice = JSON.decode!(body)
+    assert notice["truncated"] == true
+    assert length(notice["case"]["works"]) == 90
+    assert hd(notice["case"]["works"])["title"] == "Big 1"
+    # the latest of the history stays
+    assert List.last(notice["case"]["history"])["kind"] == "attached"
+  end
+
+  test "XN8 what is hidden does not make a notice truncated", w do
+    before = body(w)
+
+    hidden =
+      for n <- 1..100,
+          do: work!(w, "work_h#{n}", "regulations", "H", description: String.duplicate("z", 20_000))
+
+    attach!(w, w.case_id, Enum.map(hidden, &{:work, &1}))
+    assert body(w) == before
+  end
+end

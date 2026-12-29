@@ -10,7 +10,8 @@ defmodule Tejente.Knowledge.ExternalSystems.Application do
       Tejente.Shared,
       Tejente.Knowledge.Shared.Domain,
       Tejente.Knowledge.Shared.Application,
-      Tejente.Knowledge.ExternalSystems.Domain
+      Tejente.Knowledge.ExternalSystems.Domain,
+      Tejente.Knowledge.Cases.Domain
     ],
     exports: :all
 end

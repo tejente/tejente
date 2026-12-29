@@ -34,6 +34,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       subscriptions: M.SubscriptionStore,
       follows: M.FollowStore,
       deliveries: M.DeliveryStore,
+      notice_edge: Tejente.Knowledge.Test.NoticeEdge,
       follow_mailer: M.FollowMailer,
       llm: M.ScriptedLlm,
       judge: M.ScriptedJudge,

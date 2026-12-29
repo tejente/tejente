@@ -168,6 +168,7 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :secret_cipher,
     :external_systems,
     :deliveries,
+    :notice_edge,
     :webhooks,
     :administrators,
     :network_status,
