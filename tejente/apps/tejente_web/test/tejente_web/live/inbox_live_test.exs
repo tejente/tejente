@@ -197,10 +197,43 @@ defmodule TejenteWeb.InboxLiveTest do
     refute has_element?(view, "[data-dispute]")
   end
 
+  test "WB9 DI7 a duplicate is kept here, and upheld by merging from the agent", %{owner: owner} do
+    {_copy, duplicate} = duplicate()
+
+    for {locale, text} <- [
+          {"en", "If they are right, merge the claims from your agent, with decide."},
+          {"es", "Si tiene razón, fusiona las fichas desde tu agente, con decide."}
+        ] do
+      owner = Plug.Conn.put_req_header(owner, "accept-language", locale)
+      {:ok, view, _} = live(owner, "/n/estudio/decide")
+      open(view, duplicate)
+
+      refute has_element?(view, "#uphold-#{duplicate}")
+      assert has_element?(view, "#merge-#{duplicate}", text)
+    end
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    view |> open(duplicate) |> element("#keep-#{duplicate}") |> render_click()
+    refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
+  end
+
   test "DI9 a duplicate of an archived claim is only dismissed: there is nothing left to merge",
        %{
          owner: owner
        } do
+    {copy, duplicate} = duplicate()
+    as_marta(copy, :archive)
+
+    {:ok, view, _} = live(owner, "/n/estudio/decide")
+    open(view, duplicate)
+    refute has_element?(view, "#uphold-#{duplicate}")
+    refute has_element?(view, "#merge-#{duplicate}")
+
+    view |> element("#keep-#{duplicate}") |> render_click()
+    refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
+  end
+
+  defp duplicate do
     [copy, other] =
       for text <- ["Cranes stop at 70 km/h.", "Cranes stop with wind over 70 km/h."],
           do: WebHelpers.propose("estudio", "marta", "projects", text).claim_id
@@ -214,14 +247,7 @@ defmodule TejenteWeb.InboxLiveTest do
         reason: "They say the same."
       })
 
-    as_marta(copy, :archive)
-
-    {:ok, view, _} = live(owner, "/n/estudio/decide")
-    open(view, duplicate)
-    refute has_element?(view, "#uphold-#{duplicate}")
-
-    view |> element("#keep-#{duplicate}") |> render_click()
-    refute has_element?(view, ~s([data-dispute="#{duplicate}"]))
+    {copy, duplicate}
   end
 
   test "DI9 the history of a claim archived when its dispute was dismissed never says it stands",

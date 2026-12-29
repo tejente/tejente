@@ -779,6 +779,18 @@ defmodule TejenteWeb.InboxLive do
     """
   end
 
+  # Upholding a duplicate is a merge (DI7), which has no screen: only the agent does it.
+  defp actions(%{item: %{type: :dispute, dispute_type: :duplicate}} = assigns) do
+    ~H"""
+    <Cajetin.button id={"keep-#{@item.id}"} phx-click="keep" phx-value-id={@item.id}>
+      {gettext("The claim stands")}
+    </Cajetin.button>
+    <p id={"merge-#{@item.id}"} class="cj-small">
+      {gettext("If they are right, merge the claims from your agent, with decide.")}
+    </p>
+    """
+  end
+
   defp actions(%{item: %{type: :dispute}} = assigns) do
     ~H"""
     <Cajetin.button id={"keep-#{@item.id}"} phx-click="keep" phx-value-id={@item.id}>
