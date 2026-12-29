@@ -4953,7 +4953,12 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - A dependent merged away while the dispute was open keeps the cause on its archived record: it never comes back.
   - A dispute upheld about a merged claim does not touch the survivor.
   - When the disputed claim is archived by upholding, the effects do not name what is freed only of the other side's cause.
-  - With a deleted survivor, closing reads every claim of the network, without locking them.
+  - With a deleted survivor, closing reads every claim of the network, without locking them, once more under the
+    locks of its areas.
+  - A claim that hung from the dispute only through another one deleted with an entity, or merged into one that
+    was, keeps the cause: only the survivors of the two sides are looked at.
+  - Decidir says to merge a duplicate also when the other claim was archived meanwhile, which is refused: then it
+    is dismissed.
   - When an entity deletion emptied the resolution (EN21), it no longer stops the undo.
   - The resolution is looked for from the date of the archive: clocks of two nodes that differ can hide it.
   - An earlier release, during a rolling deploy, still allows the undo of a confirmed archive.
