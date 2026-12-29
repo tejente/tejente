@@ -334,7 +334,9 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
   end
 
   # the battery's `asker` may not merge anywhere, so it is refused before the survivor is looked at
-  test "ME3 NL1 who may merge is answered the same about a hidden survivor and none", %{port: port} do
+  test "ME3 NL1 who may merge is answered the same about a hidden survivor and none", %{
+    port: port
+  } do
     world = fn content ->
       World.build(port,
         areas: @all,
