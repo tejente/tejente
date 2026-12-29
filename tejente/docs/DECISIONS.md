@@ -5281,8 +5281,10 @@ Measure option 2 in a sprint of its own before choosing; not option 4 without a 
   that follow its type. A source that waits for the clock therefore declares in `events/0` every type after
   which its next instant may come earlier, not only those that change its items.
 - **The claims by end** (PF24). The warning is one for the network, but in months it is as long as the months it
-  spans: the first claim to end is not always the first to warn. So the pages go on while a claim could still
-  warn earlier with the longest warning there is. The range is on the columns `valid_until` and `state`, so under
+  spans: the first claim to end is not always the first to warn. Once one claim is found, the calendar says which
+  later ends would warn before it (the warning depends on the date of the end and keeps its time, and none
+  further than the longest warning can), and the read jumps to the next of them. The pages double from 5 up to
+  500 while nothing ends the search, which is what claims the member does not see cost (PF25). The range is on the columns `valid_until` and `state`, so under
   row level security it still enters `claims_expiry`.
 - **A column that cannot go stale** (PF26). The release before this one writes the tray without knowing the
   column, and it may write it with the same `verified_at`, fingerprint and `due_at` while another instant
@@ -5296,5 +5298,11 @@ Measure option 2 in a sprint of its own before choosing; not option 4 without a 
   nothing to do: the one before ignores the column and the trigger empties it when it writes.
 - A change that no event tells and that moves an instant earlier is found by the next rebuild or the hourly
   check, as for the items.
-- A claim the member does not see that ends before the first one seen is still read.
+- A claim the member does not see that ends before the first one seen is still read: a member who sees none
+  reads every claim not yet warned of the areas, in pages that double up to 500. With a warning in months or
+  years, claims on the few later days that may warn earlier are read too, at most a page for each of those days
+  when they are seen.
+- Known and from before: with a warning in months, the instant of a claim not yet in the warning
+  (`end - span`) can already be past, and `came_due?` ignores one that was past when the tray was computed, so
+  that claim is found by the next change or the hourly check.
 

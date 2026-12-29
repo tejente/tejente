@@ -109,11 +109,13 @@ the link entries of its history; a chain of merged entities costs one read for e
 ## The round after a change
 
 The row of the table is a proposal, a change no source that waits for the clock follows. It still grows because
-`decision` lists the proposals area by area (SPRINT-161), so its mark moved there.
+`decision` lists the proposals area by area, so its mark moved to SPRINT-161. The loop is
+`ReviewQueue.open_proposals`: one `claims.list` for each area the member may approve in.
 
 What SPRINT-159 changed is a change one of those sources follows (PF23–PF26, ADR-148). Each tray keeps the next
 instant of each source and asks again only those of the sources the change touched; before, one touched source
-asked every source. The next claim to warn is read by end in pages of 5 through `claims_expiry` (PF24); before,
+asked every source. The next claim to warn is read by end through `claims_expiry`, in pages that start at 5
+(PF24); before,
 every active and suspect claim of every area the tray decides was read, for each tray.
 
 Measured by hand on 2026-12-29, one tray, a `ClaimPublished`:
@@ -126,7 +128,7 @@ Measured by hand on 2026-12-29, one tray, a `ClaimPublished`:
 | statements of the round, 2 / 12 | 74 / 154 | 72 / 142 |
 
 What is left growing in that round is the items of the sources (SPRINT-161). A claim the member does not see
-that ends before the first one seen is still read, page after page.
+that ends before the first one seen is still read, in pages that double up to 500 (PF25).
 
 ## The idle round
 
