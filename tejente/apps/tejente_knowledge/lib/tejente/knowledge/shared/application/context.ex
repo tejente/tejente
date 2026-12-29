@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Shared.Application.Context do
   @moduledoc """
   What a use case runs with: the deps, the actor, `emit/7` (append the event, route it to
-  subscriptions and queue it for the workflow subscriptions) and
+  subscriptions and queue it for the workflow subscriptions and the external systems) and
   `notify/6` (enqueue a notice in the transaction of its effects, at most one per
   recipient and event, ADR-009/012).
 
@@ -9,7 +9,7 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
   of work rolls back; `run/1` turns them into
   `{:error, error}` at the use case boundary.
   """
-  alias Tejente.Knowledge.Shared.Application.{Deps, FollowQueue, Routing}
+  alias Tejente.Knowledge.Shared.Application.{Deps, FollowQueue, NoticeQueue, Routing}
   alias Tejente.Knowledge.Shared.Domain.{AiStopped, DomainError, EffectiveLevel, Scope, Tx}
 
   @enforce_keys [:deps, :actor, :ref]
@@ -130,7 +130,7 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
 
   @doc """
   Emits the event, routes it to matching subscriptions (ADR-012) and queues it for who follows its
-  workflow (ADR-125). `about` (`%{case: c, work: w}`) is what the caller has of them and may not be stored yet.
+  workflow (ADR-125) and for the external systems its case tells (ADR-142). `about` (`%{case: c, work: w}`) is what the caller has of them and may not be stored yet.
   """
   @spec emit(t(), Tx.t(), String.t(), String.t(), String.t() | nil, map(), map()) :: map()
   def emit(%__MODULE__{deps: d, actor: actor} = ctx, tx, type, stream, area, data, about \\ %{}) do
@@ -147,6 +147,7 @@ defmodule Tejente.Knowledge.Shared.Application.Context do
     :ok = d.events.append(tx, [event])
     Routing.route_to_subscribers(ctx, tx, event)
     :ok = FollowQueue.enqueue(d, tx, event, about)
+    :ok = NoticeQueue.enqueue(d, tx, event, about)
     event
   end
 

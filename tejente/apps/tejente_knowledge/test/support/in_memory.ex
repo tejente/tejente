@@ -33,6 +33,7 @@ defmodule Tejente.Knowledge.Test.InMemory do
       outbox: M.Outbox,
       subscriptions: M.SubscriptionStore,
       follows: M.FollowStore,
+      deliveries: M.DeliveryStore,
       follow_mailer: M.FollowMailer,
       llm: M.ScriptedLlm,
       judge: M.ScriptedJudge,

@@ -108,6 +108,8 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       external_systems: OMap.new(),
       external_system_pins: OMap.new(),
       external_system_history: [],
+      external_deliveries: OMap.new(),
+      external_delivery_numbers: %{},
       access_requests: OMap.new(),
       access_grants: OMap.new(),
       vectors: OMap.new(),
