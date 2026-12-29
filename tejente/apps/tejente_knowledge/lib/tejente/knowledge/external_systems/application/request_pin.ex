@@ -14,14 +14,16 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.RequestPin do
       :ok = Support.mail!(cmd[:mail?])
       pin = Support.new_pin(cmd[:ip])
 
-      Support.transaction(d, fn tx ->
-        system = Support.must(d, tx, cmd[:id])
-
-        if system.disabled or not ExternalSystem.needs_pin?(system),
-          do: Context.fail!(:invalid_transition, "That system waits for no PIN")
-
-        %{delivery: Support.issue!(d, tx, system, admin, pin)}
-      end)
+      Support.transaction(d, &issue(d, &1, admin, cmd[:id], pin))
     end)
+  end
+
+  defp issue(d, tx, admin, id, pin) do
+    system = Support.must(d, tx, id)
+
+    if system.disabled or not ExternalSystem.needs_pin?(system),
+      do: Context.fail!(:invalid_transition, "That system waits for no PIN")
+
+    %{delivery: Support.issue!(d, tx, system, admin, pin)}
   end
 end

@@ -87,7 +87,10 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
       assert [%{action: :registered, actor: "marta"}] = history(d, marta, system.id)
     end
 
-    test "XS1 refuses a name already used in the network, whatever its case", %{d: d, marta: marta} do
+    test "XS1 refuses a name already used in the network, whatever its case", %{
+      d: d,
+      marta: marta
+    } do
       registered(d, marta)
       assert code(register(d, marta, %{name: "N8N", url: @other})) == :name_taken
     end
@@ -177,6 +180,7 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
     test "XS5 the right PIN and a 200 make it active, with a signed test with no data of the network",
          %{d: d, marta: marta, env: env} do
       result = registered(d, marta)
+
       assert {:ok, %{system: system, outcome: %{result: :ok, status: 200}}} =
                confirm(d, marta, result)
 
@@ -256,7 +260,11 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
       assert Sender.sent(env) == []
     end
 
-    test "XS4 only the administrator it was sent to can use a PIN", %{d: d, marta: marta, env: env} do
+    test "XS4 only the administrator it was sent to can use a PIN", %{
+      d: d,
+      marta: marta,
+      env: env
+    } do
       result = registered(d, marta)
 
       assert code(confirm(d, Actor.user("u-ana", []), result)) == :invalid_pin
@@ -324,7 +332,11 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
       assert state(d, marta, id) == :pending
     end
 
-    test "XS6 does not activate if it was disabled while the test was out", %{d: d, marta: marta, env: env} do
+    test "XS6 does not activate if it was disabled while the test was out", %{
+      d: d,
+      marta: marta,
+      env: env
+    } do
       result = registered(d, marta)
       id = result.system.id
       Sender.on_send(env, fn -> {:ok, _} = Disable.run(d, marta, %{id: id}) end)
@@ -384,7 +396,11 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
       assert List.last(Sender.sent(env)).url == @other
     end
 
-    test "XS7 a new PIN for another address does not take the old PIN", %{d: d, marta: marta, env: env} do
+    test "XS7 a new PIN for another address does not take the old PIN", %{
+      d: d,
+      marta: marta,
+      env: env
+    } do
       result = registered(d, marta)
       {:ok, %{delivery: delivery}} = change(d, marta, result.system.id, %{url: @other})
 
@@ -460,7 +476,11 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
       assert length(history(d, marta, id)) == 2
     end
 
-    test "XS7 disabling asks for nothing and enabling asks for the test", %{d: d, marta: marta, env: env} do
+    test "XS7 disabling asks for nothing and enabling asks for the test", %{
+      d: d,
+      marta: marta,
+      env: env
+    } do
       id = active(d, marta)
 
       assert {:ok, %{system: system}} = Disable.run(d, marta, %{id: id})
@@ -468,6 +488,7 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
       assert ExternalSystem.in_use(system) == nil
 
       Sender.answer(env, {:ok, 500})
+
       assert {:ok, %{system: system, outcome: %{result: :status}}} =
                Enable.run(d, marta, %{id: id})
 
@@ -528,7 +549,12 @@ defmodule Tejente.Knowledge.ExternalSystemsTest do
           do: assert(code(answer) == :forbidden)
     end
 
-    test "XS2 who stopped being administrator can do nothing", %{d: d, id: id, marta: marta, env: env} do
+    test "XS2 who stopped being administrator can do nothing", %{
+      d: d,
+      id: id,
+      marta: marta,
+      env: env
+    } do
       Administrators.remove(env, "u-marta")
       for answer <- every_use_case(d, marta, id), do: assert(code(answer) == :forbidden)
     end

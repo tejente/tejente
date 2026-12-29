@@ -7,6 +7,7 @@ defmodule TejenteWeb.Composition do
   notifier, reader, fetcher), defaulting to the local ones until C2 provides the real ones.
   """
   alias Tejente.Knowledge.AccessRequests.Application.ActiveGrants
+  alias Tejente.Knowledge.ExternalSystems.Infrastructure.HttpSender
   alias Tejente.Knowledge.Infrastructure.Stores
   alias Tejente.Knowledge.Secrets.Infrastructure.VaultKeyCipher
   alias Tejente.Knowledge.Shared.Application.{Deps, Permissions}
@@ -22,6 +23,8 @@ defmodule TejenteWeb.Composition do
     vault: Infrastructure.NoVault,
     notifier: TejenteWeb.DocumentNotifier,
     follow_mailer: TejenteWeb.WorkflowMailer,
+    webhooks: HttpSender,
+    administrators: TejenteWeb.NetworkAdministrators,
     reader: Infrastructure.NoReader,
     fetcher: Infrastructure.NoFetcher
   ]

@@ -138,7 +138,10 @@ defmodule Tejente.Knowledge.ExternalSenderTest do
           {"IPv4-mapped", {0, 0, 0, 0, 0, 0xFFFF, 0x7F00, 1}}
         ] do
       test "XS9 refuses a name that answers #{name}, also among public ones, and connects to nothing" do
-        for addresses <- [[unquote(Macro.escape(address))], [{93, 184, 216, 34}, unquote(Macro.escape(address))]] do
+        for addresses <- [
+              [unquote(Macro.escape(address))],
+              [{93, 184, 216, 34}, unquote(Macro.escape(address))]
+            ] do
           assert send_to("https://hooks.example.com",
                    lookup: lookup(addresses),
                    connect: no_connect()
@@ -202,7 +205,10 @@ defmodule Tejente.Knowledge.ExternalSenderTest do
       assert body == ~s({"type":"test"})
       assert head =~ "webhook-id: msg_1\r\n"
       assert head =~ "webhook-timestamp: #{DateTime.to_unix(@at)}\r\n"
-      assert head =~ "webhook-signature: " <> Signature.sign(@secret, "msg_1", DateTime.to_unix(@at), body)
+
+      assert head =~
+               "webhook-signature: " <>
+                 Signature.sign(@secret, "msg_1", DateTime.to_unix(@at), body)
     end
 
     test "XS9 answers the status and follows no redirect" do
@@ -226,13 +232,16 @@ defmodule Tejente.Knowledge.ExternalSenderTest do
     end
 
     test "XS9 reads past an interim answer" do
-      reply = fn write -> write.("HTTP/1.1 103 Early\r\nLink: x\r\n\r\nHTTP/1.1 204 No\r\n\r\n") end
+      reply = fn write ->
+        write.("HTTP/1.1 103 Early\r\nLink: x\r\n\r\nHTTP/1.1 204 No\r\n\r\n")
+      end
+
       assert local(reply) == {:ok, 204}
     end
 
     test "XS9 gives up after the time of the whole delivery, also when the answer trickles" do
       reply = fn write ->
-        for byte <- String.graphemes("HTTP/1.1 200 OK"), do: (write.(byte) && Process.sleep(100))
+        for byte <- String.graphemes("HTTP/1.1 200 OK"), do: write.(byte) && Process.sleep(100)
       end
 
       started = System.monotonic_time(:millisecond)

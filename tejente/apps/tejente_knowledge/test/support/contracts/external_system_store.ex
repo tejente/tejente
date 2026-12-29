@@ -96,7 +96,10 @@ defmodule Tejente.Knowledge.Test.Contracts.ExternalSystemStoreContract do
           end
 
           assert claim.("ana", ext_at(1)) == :error
-          assert {:ok, %{id: "p1", salt: "salt-p1", pin_hash: "hash-p1"}} = claim.("marta", ext_at(1))
+
+          assert {:ok, %{id: "p1", salt: "salt-p1", pin_hash: "hash-p1"}} =
+                   claim.("marta", ext_at(1))
+
           assert claim.("marta", ext_at(600)) == :error
           assert {:ok, _} = claim.("marta", ext_at(2))
           assert claim.("marta", ext_at(3)) == :error

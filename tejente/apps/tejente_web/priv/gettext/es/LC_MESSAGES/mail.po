@@ -599,3 +599,18 @@ msgstr "Dejar de recibir estos correos"
 #, elixir-autogen, elixir-format
 msgid "You reached the limit of messages in the last hour, so this one brings together as much of what was waiting as fits. The rest is sent once the hour has passed, and what has not been sent 48 hours after it happened is dropped."
 msgstr "Has llegado al límite de mensajes en la última hora, así que este junta de lo que estaba pendiente lo que ha cabido. El resto se envía cuando pase la hora, y lo que no se haya enviado 48 horas después de ocurrir se descarta."
+
+#: lib/tejente_web/mail/external_system_pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "In the network %{network}, the external system “%{system}” at %{host} is waiting to be confirmed. Your PIN is:"
+msgstr "En la red %{network}, el sistema externo «%{system}» en %{host} está pendiente de confirmar. Tu PIN es:"
+
+#: lib/tejente_web/mail/external_system_pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "The PIN lasts 10 minutes. Type it on the page of the system. If you were not expecting this, do not type it anywhere and check the external systems of the network."
+msgstr "El PIN dura 10 minutos. Escríbelo en la página del sistema. Si no lo esperabas, no lo escribas en ningún sitio y revisa los sistemas externos de la red."
+
+#: lib/tejente_web/mail/external_system_pin_mail.ex
+#, elixir-autogen, elixir-format
+msgid "Your PIN to confirm an external system"
+msgstr "Tu PIN para confirmar un sistema externo"

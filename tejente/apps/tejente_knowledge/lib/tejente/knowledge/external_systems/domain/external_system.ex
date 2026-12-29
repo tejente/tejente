@@ -85,41 +85,48 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.ExternalSystem do
   @spec change(t(), map()) :: {t(), %{secret: String.t() | nil, pin?: boolean()}}
   def change(%__MODULE__{} = system, changes) do
     before = current(system)
+    fresh = fresh_secret(before, changes)
     url = Map.get(changes, :url, before.url)
     areas = Map.get(changes, :areas, before.areas)
+    wanted = %Endpoint{url: url, secret: fresh || before.secret, areas: areas}
 
-    fresh =
-      if Map.get(changes, :new_secret?, false) or before.secret == nil,
-        do: Signature.new_secret()
-
-    secret = fresh || before.secret
     confirmed = narrow(system.confirmed, areas)
+    draft = draft(confirmed, system.draft, wanted)
+    pin? = draft != nil and draft.pin_at == nil and not covered?(before, wanted)
+    name = Map.get(changes, :name, system.name)
+    changed = %{system | name: name, confirmed: confirmed, draft: draft}
 
-    draft =
-      if confirmed != nil and confirmed.url == url and confirmed.secret == secret and
-           confirmed.areas == areas do
-        nil
-      else
-        pin_at = if covered?(system.draft, url, secret, areas), do: system.draft.pin_at
-        %Endpoint{url: url, secret: secret, areas: areas, pin_at: pin_at}
-      end
-
-    system = %{system | name: Map.get(changes, :name, system.name), confirmed: confirmed}
-    pin? = draft != nil and draft.pin_at == nil and not covered?(before, url, secret, areas)
-
-    {%{system | draft: draft, last_test: kept_test(system, draft)},
-     %{secret: fresh, pin?: pin?}}
+    {%{changed | last_test: kept_test(system, draft)}, %{secret: fresh, pin?: pin?}}
   end
+
+  defp fresh_secret(before, changes) do
+    if Map.get(changes, :new_secret?, false) or before.secret == nil,
+      do: Signature.new_secret()
+  end
+
+  # nothing waits when what is wanted is what is already confirmed
+  defp draft(
+         %Endpoint{url: url, secret: secret, areas: areas},
+         _draft,
+         %Endpoint{url: url, secret: secret, areas: areas}
+       ),
+       do: nil
+
+  # the PIN already given stays for the same address and secret, and no more areas
+  defp draft(_confirmed, draft, wanted),
+    do: %{wanted | pin_at: if(covered?(draft, wanted), do: draft.pin_at)}
 
   defp narrow(nil, _areas), do: nil
 
   defp narrow(%Endpoint{} = confirmed, areas),
     do: %{confirmed | areas: Endpoint.intersect(confirmed.areas, areas)}
 
-  defp covered?(nil, _url, _secret, _areas), do: false
+  defp covered?(nil, _wanted), do: false
 
-  defp covered?(%Endpoint{} = e, url, secret, areas),
-    do: e.url == url and e.secret == secret and Endpoint.within?(areas, e.areas)
+  defp covered?(%Endpoint{} = e, wanted),
+    do:
+      e.url == wanted.url and e.secret == wanted.secret and
+        Endpoint.within?(wanted.areas, e.areas)
 
   # what the last test said is of an address that may be gone
   defp kept_test(%{draft: draft} = system, draft), do: system.last_test

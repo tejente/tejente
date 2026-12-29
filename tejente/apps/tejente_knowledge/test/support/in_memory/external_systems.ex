@@ -104,8 +104,7 @@ defmodule Tejente.Knowledge.Test.InMemory.SystemStore do
 
   @impl true
   def log(tx, entry),
-    do:
-      Env.update_db(tx, &%{&1 | external_system_history: &1.external_system_history ++ [entry]})
+    do: Env.update_db(tx, &%{&1 | external_system_history: &1.external_system_history ++ [entry]})
 
   @impl true
   def history(r, system_id) do

@@ -97,6 +97,8 @@ config :phoenix,
     "secret",
     "client_assertion",
     "pin",
+    # XS11: the address of an external system may hold a key
+    "address",
     "token",
     "code",
     "code_verifier",

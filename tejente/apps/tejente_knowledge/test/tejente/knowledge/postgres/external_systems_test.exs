@@ -61,7 +61,9 @@ defmodule Tejente.Knowledge.Postgres.ExternalSystemsTest do
   end
 
   defp everything(table),
-    do: Repo.query!("SELECT * FROM knowledge.#{table}").rows |> inspect(limit: :infinity, binaries: :as_binaries)
+    do:
+      Repo.query!("SELECT * FROM knowledge.#{table}").rows
+      |> inspect(limit: :infinity, binaries: :as_binaries)
 
   test "XS11 the secret and the address are encrypted in their table", %{d: d} do
     keep(d.scope, "x1")
