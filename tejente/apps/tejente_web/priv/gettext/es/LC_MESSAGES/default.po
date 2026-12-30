@@ -14176,8 +14176,8 @@ msgstr "Cambiar el límite"
 
 #: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
-msgid "Listed only to who writes in its area; in an open area, to who decides there and who created it"
-msgstr "Listado solo a quien escribe en su área; en un área abierta, a quien decide en ella y a quien lo creó"
+msgid "Listed only to who writes in its area; where every person writes, to who decides there and who created it"
+msgstr "Se lista solo a quien escribe en su área; si en ella escriben todas las personas, a quien decide allí y a quien lo creó"
 
 #: lib/tejente_web/submitted.ex
 #, elixir-autogen, elixir-format

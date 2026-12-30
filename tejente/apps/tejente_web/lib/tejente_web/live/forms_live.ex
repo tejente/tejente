@@ -506,7 +506,7 @@ defmodule TejenteWeb.FormsLive do
 
   defp visibility(:hidden) do
     gettext(
-      "Listed only to who writes in its area; in an open area, to who decides there and who created it"
+      "Listed only to who writes in its area; where every person writes, to who decides there and who created it"
     )
   end
 

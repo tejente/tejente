@@ -261,7 +261,7 @@ defmodule Tejente.Knowledge.FormsTest do
       assert id in listed(w, "outsider") == unquote(outsider)
       assert id in listed(w, "reader") == unquote(reader)
       assert id in listed(w, "boss")
-      # in an open area all write, so writing there lists no hidden form (FM77)
+      # in an open area every person writes, so writing there lists no hidden form (FM77)
       assert id in listed(w, "writer") == unquote({area, visibility} != {"open", :hidden})
     end
   end
@@ -281,6 +281,19 @@ defmodule Tejente.Knowledge.FormsTest do
     # the address keeps working for everybody
     assert {:ok, _} = submit(w, "outsider", id)
     assert get!(w, "outsider", id).name == "Holidays"
+  end
+
+  test "FM77 where every person writes, as in an internal area, a hidden form is as in an open one" do
+    w = world(areas: [area("house", default_visibility: "internal")])
+    id = draft!(w, %{area: "house"})
+    {:ok, _} = publish(w, "boss", id)
+    assert id in listed(w, "outsider")
+    {:ok, _} = update(w, "boss", id, %{visibility: "hidden"})
+
+    assert id in listed(w, "boss")
+    assert id in listed(w, "writer")
+    refute id in listed(w, "outsider")
+    refute id in listed(w, "reader")
   end
 
   test "FM14 list follows a change of the area at once", %{w: w} do

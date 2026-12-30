@@ -791,7 +791,7 @@ defmodule TejenteWeb.FormsLiveTest do
 
       # who writes there sees it listed, and the page says so in those words
       {:ok, view, _} = forms(marta, "?form=#{hidden}")
-      assert has_element?(view, "#form-desk", "Solo se lista a quien escribe en su área")
+      assert has_element?(view, "#form-desk", "Se lista solo a quien escribe en su área")
       {:ok, view, _} = forms(marta)
       assert has_element?(view, "#fill-#{hidden}")
     end

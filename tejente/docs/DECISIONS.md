@@ -5478,9 +5478,9 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   since a page stays open and the configuration it opened with would let who lost a role or left go on.
 - **What was sent is kept in the forms page as what is typed is**: in a value the state of the page does not
   print.
-- **A form hidden from the list is still listed to who writes in its area** (FM14), and the page says so. In
-  an open area, where all write, it is listed only to who decides there and to who created it (FM77). Open is
-  the visibility of the area: set as `open`, or `public` by default.
+- **A form hidden from the list is still listed to who writes in its area** (FM14), and the page says so. Where
+  every person writes, it is listed only to who decides there and to who created it (FM77): an area set as
+  `open`, or `public` or `internal` by default.
 - **Resume does not publish**: `publish` with `resume: true` is refused while a draft waits.
 - **Coming back after signing in** is kept only for the addresses of forms, and only up to 500 bytes: the
   session is a cookie.

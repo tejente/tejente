@@ -14176,7 +14176,7 @@ msgstr ""
 
 #: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
-msgid "Listed only to who writes in its area; in an open area, to who decides there and who created it"
+msgid "Listed only to who writes in its area; where every person writes, to who decides there and who created it"
 msgstr ""
 
 #: lib/tejente_web/submitted.ex

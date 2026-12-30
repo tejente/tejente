@@ -51,15 +51,15 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
     }
   end
 
-  # open as the product says it (ADR-065): somebody with no role at all writes there
+  # its door is open to every person (ADR-065): set as `open`, `public` or `internal`
   defp open?(d, area_id),
-    do: d.access.level(d.scope, %{id: "nobody", kind: :agent, roles: []}, area_id) != nil
+    do: d.access.level(d.scope, %{id: "nobody", kind: :person, roles: []}, area_id) != nil
 
   @doc """
   Whether `list` gives the form to who has that `standing` in its area (FM14). `takes?` says whether it
   takes submissions.
   """
-  # in an open area all write, so there writing there lists no hidden form (FM77)
+  # where every person writes, writing lists no hidden form (FM77)
   def listed?(%Form{visibility: :hidden} = form, %{open?: true} = standing, _takes?),
     do: standing.decides? or form.author == standing.actor
 

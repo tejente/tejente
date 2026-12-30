@@ -166,8 +166,8 @@ defmodule TejenteWeb.AreaAdminFlowTest do
     assert %{"submissions" => 1, "claims" => 0} = projects["retirementRejection"]
 
     {:ok, _view, html} = live(conn, "/n/estudio/admin/areas/projects")
-    assert html =~ "1 form submission that still holds its data"
-    assert html =~ "Who decides in the area deletes what was sent through its forms"
+    assert html =~ "1 envío de formulario que conserva sus datos"
+    assert html =~ "Quien decide en el área borra lo enviado por sus formularios"
 
     mark = %{request_id: "retire-delete", id: sent, mark: :delete}
     {:ok, _} = Mark.run(WebHelpers.deps("estudio"), "ana", mark)
