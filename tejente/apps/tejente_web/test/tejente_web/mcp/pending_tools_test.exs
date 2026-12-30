@@ -177,7 +177,8 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
              "access" => 0,
              "pointer" => 0,
              "workflow" => 0,
-             "case" => 0
+             "case" => 0,
+             "form" => 0
            }
 
     refute body["nextCursor"]
@@ -314,7 +315,7 @@ defmodule TejenteWeb.Mcp.PendingToolsTest do
              call.("old", "pending", %{})
 
     body = ok(call.("narrow", "pending", %{}))
-    assert body["totals"]["byType"] == %{"work" => 1}
+    assert body["totals"]["byType"] == %{"form" => 0, "work" => 1}
     assert [%{"type" => "work", "closesWith" => %{"tool" => "work"}}] = items(body)
   end
 

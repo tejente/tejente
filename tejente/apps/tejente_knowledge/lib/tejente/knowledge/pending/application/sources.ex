@@ -6,6 +6,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources do
     Decision,
     Document,
     Expiring,
+    Form,
     Gap,
     Handoff,
     Pointer,
@@ -26,6 +27,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources do
       Access,
       Pointer,
       Workflow,
-      Case
+      Case,
+      Form
     ]
 end

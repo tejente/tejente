@@ -20,7 +20,7 @@ defmodule TejenteWeb.Mcp.Work do
   }
 
   alias TejenteWeb.Directory
-  alias TejenteWeb.Mcp.{Handoff, ToolKit}
+  alias TejenteWeb.Mcp.{Handoff, Submitted, ToolKit}
 
   @read Permissions.fetch!("knowledge.work.read")
   @write Permissions.fetch!("knowledge.work.write")
@@ -72,7 +72,7 @@ defmodule TejenteWeb.Mcp.Work do
     fn d, actor, cmd ->
       with {:ok, cmd} <- agent(session, cmd),
            {:ok, result} <- use_case.run(d, actor, cmd, options(session, use_case, cmd)),
-           do: {:ok, readable(result)}
+           do: {:ok, result |> readable() |> Submitted.address(session.assigns.network)}
     end
   end
 

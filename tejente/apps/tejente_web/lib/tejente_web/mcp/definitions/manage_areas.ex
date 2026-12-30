@@ -42,7 +42,7 @@ defmodule TejenteWeb.Mcp.Definitions.ManageAreas do
   def description do
     "Configure the areas of this network, as its admin (create, update, retire). action=list gives the tree, its status, the settings version and the roles (who owns, " <>
       "stewards or is delegated what, and how many members hold each: 0 holders means nobody " <>
-      "decides). update merges the policy you send over the current one. The area goes in areaId or id. retire needs confirm = area id and only works on an empty area. " <>
+      "decides). update merges the policy you send over the current one. The area goes in areaId or id. retire needs confirm = area id and only works on an empty area: claims in any state, open gaps and disputes, running imports, documents in custody and form submissions that still hold their data block it (who decides there removes those with form submission-delete). " <>
       "update also takes `visibility` (invisible, discoverable or open): what the area shows to whoever has no permission on it. Only the owner of the area (a person holding its owner role) or an admin of the network may set it, it travels alone in the call, a sub-area is never more open than its parent, and the change stays in the history (reason says why)."
   end
 

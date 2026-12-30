@@ -541,6 +541,50 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> put(zone, "wfv", workflow["versionId"])
     |> put(zone, "case", a_case["caseId"])
     |> put(zone, "casework", a_case["workId"])
+    |> forms(zone)
+  end
+
+  # A draft form of the area and, in the zones that have an area of their own, its published one with a
+  # submission. The battery asks by id for the draft only: whoever does not see an area may read and send to
+  # its published form, which is meant (FM13).
+  defp forms(w, :res), do: w
+
+  defp forms(w, zone) do
+    %{area: area, word: word} = @zones[zone]
+    boss = &ok(as(w, "boss", "form", Map.put(&1, "requestId", rid())))
+    fields = [%{"key" => "note", "label" => "#{word} note", "type" => "short_text"}]
+
+    create =
+      &boss.(%{"action" => "create", "area" => area, "name" => &1, "fields" => fields})["formId"]
+
+    draft = create.("#{word} draft form")
+    published = create.("#{word} form")
+
+    # its submissions open a case of the workflow of the area, with the data beside its works
+    destination = %{"workflowId" => w.ids["#{zone}_workflow"], "highlights" => ["note"]}
+    boss.(%{"action" => "update", "id" => published, "destination" => destination})
+    boss.(%{"action" => "publish", "id" => published})
+
+    sent =
+      boss.(%{"action" => "submit", "id" => published, "data" => %{"note" => "#{word} sent"}})
+
+    %{"caseId" => case_id} =
+      ok(as(w, "boss", "form", %{"action" => "submission-get", "id" => sent["submissionId"]}))
+
+    %{"steps" => [%{"workId" => work_id} | _]} =
+      ok(as(w, "boss", "workflow", %{"action" => "case-get", "id" => case_id}))
+
+    # an open link of the published one (FM59): its name is of the area, and its address never told again
+    link =
+      boss.(%{"action" => "link-create", "id" => published, "name" => "#{word} link"})
+
+    w
+    |> put(zone, "flink", link["linkId"])
+    |> put(zone, "form", draft)
+    |> put(zone, "formpub", published)
+    |> put(zone, "fsub", sent["submissionId"])
+    |> put(zone, "fcase", case_id)
+    |> put(zone, "fwork", work_id)
   end
 
   # --- what an actor without access calls ---------------------------------------
@@ -564,6 +608,12 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "case" => "case",
     "casework" => "work",
     "follow" => "wfsub",
+    "form" => "form",
+    "formpub" => "form",
+    "flink" => "formlink",
+    "fsub" => "submission",
+    "fcase" => "case",
+    "fwork" => "work",
     "secret" => "secretreq"
   }
 
@@ -617,6 +667,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"catch_up publica", "catch_up", %{"area" => "publica"}},
       {"catch_up page", "catch_up", %{"area" => "publica", "limit" => 1}},
       {"custody list", "custody", %{"action" => "list"}},
+      {"form list", "form", %{"action" => "list"}},
+      {"form list archived", "form", %{"action" => "list", "archived" => true}},
       {"work search", "work", %{"action" => "search"}},
       {"work search waiting", "work", %{"action" => "search", "waiting" => true}},
       {"work search not waiting", "work", %{"action" => "search", "waiting" => false}},
@@ -759,7 +811,19 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"workflow subscriptions #{area}", "workflow", %{"action" => "subscriptions"}},
       {"workflow subscription #{area}", "workflow",
        %{"action" => "subscription", "id" => id.("follow")}},
+      {"form list #{area}", "form", %{"action" => "list", "area" => area}},
+      {"form get #{area}", "form", %{"action" => "get", "id" => id.("form")}},
+      {"form submissions #{area}", "form", %{"action" => "submissions", "id" => id.("formpub")}},
+      {"form submissions draft #{area}", "form",
+       %{"action" => "submissions", "id" => id.("form")}},
+      {"form submissions of a link #{area}", "form",
+       %{"action" => "submissions", "id" => id.("formpub"), "link" => id.("flink")}},
+      {"form submission-get #{area}", "form",
+       %{"action" => "submission-get", "id" => id.("fsub")}},
       {"work get phase #{area}", "work", %{"action" => "get", "id" => id.("casework")}},
+      {"work get of a form #{area}", "work", %{"action" => "get", "id" => id.("fwork")}},
+      {"workflow case-get of a form #{area}", "workflow",
+       %{"action" => "case-get", "id" => id.("fcase")}},
       {"skill list #{area}", "skill", %{"action" => "list", "area" => area}},
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
       {"skill install #{area}", "skill",
@@ -1167,6 +1231,54 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          })},
         {"workflow unsubscribe #{area}", "workflow",
          w.(%{"action" => "unsubscribe", "id" => id.("follow")})},
+        {"form submit #{area}", "form",
+         w.(%{"action" => "submit", "id" => id.("form"), "data" => %{"note" => "n"}})},
+        {"form create in #{area}", "form",
+         w.(%{
+           "action" => "create",
+           "area" => area,
+           "name" => "n",
+           "fields" => [%{"key" => "a", "label" => "a", "type" => "date"}]
+         })},
+        {"form create copy #{area}", "form",
+         w.(%{"action" => "create", "area" => "publica", "copyOf" => id.("formpub")})},
+        {"form update #{area}", "form",
+         w.(%{"action" => "update", "id" => id.("formpub"), "name" => "n"})},
+        {"form publish #{area}", "form", w.(%{"action" => "publish", "id" => id.("form")})},
+        {"form pause #{area}", "form", w.(%{"action" => "pause", "id" => id.("formpub")})},
+        {"form archive #{area}", "form", w.(%{"action" => "archive", "id" => id.("formpub")})},
+        {"form submission-process #{area}", "form",
+         w.(%{"action" => "submission-process", "id" => id.("fsub")})},
+        {"form submission-spam #{area}", "form",
+         w.(%{"action" => "submission-spam", "id" => id.("fsub")})},
+        {"form create with destination #{area}", "form",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "name" => "n",
+           "fields" => [%{"key" => "a", "label" => "a", "type" => "date"}],
+           "destination" => %{"workflowId" => id.("workflow")}
+         })},
+        {"form update destination #{area}", "form",
+         w.(%{
+           "action" => "update",
+           "id" => id.("formpub"),
+           "destination" => %{"workflowId" => id.("workflow")}
+         })},
+        {"form submission-spam ids #{area}", "form",
+         w.(%{"action" => "submission-spam", "ids" => [id.("fsub")]})},
+        {"form submission-spam ids confirm #{area}", "form",
+         w.(%{"action" => "submission-spam", "ids" => [id.("fsub")], "confirm" => true})},
+        {"form submission-spam link #{area}", "form",
+         w.(%{"action" => "submission-spam", "link" => id.("flink")})},
+        {"form link-create #{area}", "form",
+         w.(%{"action" => "link-create", "id" => id.("formpub"), "name" => "n"})},
+        {"form link-update #{area}", "form",
+         w.(%{"action" => "link-update", "id" => id.("flink"), "dailyLimit" => 5})},
+        {"form link-revoke #{area}", "form",
+         w.(%{"action" => "link-revoke", "id" => id.("flink")})},
+        {"form submission-delete #{area}", "form",
+         w.(%{"action" => "submission-delete", "id" => id.("fsub")})},
         {"workflow case-start in #{area}", "workflow",
          w.(%{"action" => "case-start", "area" => area, "name" => "n"})},
         {"workflow case-start of #{area}", "workflow",
@@ -1346,6 +1458,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> JSON.encode!()
     |> replace(names)
     |> String.replace(w.network, "<network>")
+    # the code of a case a form opened is drawn at random
+    |> String.replace(~r/ form [2-9A-HJKMNP-TV-Z]{6}\b/, " form <code>")
     |> String.replace(~r/\/diagrams\/[A-Za-z0-9._-]+/, "/diagrams/<token>")
     |> String.replace(~r/\/s\/paste#[A-Za-z0-9._<>-]+/, "/s/paste#<link>")
     |> String.replace(

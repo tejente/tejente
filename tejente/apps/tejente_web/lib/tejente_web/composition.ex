@@ -14,6 +14,7 @@ defmodule TejenteWeb.Composition do
   alias Tejente.Knowledge.Shared.Domain.{NetworkConfig, Scope}
   alias Tejente.Knowledge.Shared.Infrastructure
   alias Tejente.Networks.Networks.Application.LoadNetworkConfig
+  alias Tejente.Networks.Settings.Application.AreaOpenNow
   alias Tejente.Shared.{Actor, Authorization}
 
   @defaults [
@@ -49,12 +50,28 @@ defmodule TejenteWeb.Composition do
   @doc "The validated configuration of a network (`:error` when it cannot be served)."
   @spec load_config(String.t()) :: {:ok, NetworkConfig.t(), atom()} | {:error, term()}
   def load_config(network_id) do
+    with {:ok, config, status, _name} <- load_named(network_id), do: {:ok, config, status}
+  end
+
+  @doc "`load_config/1` and the name of the network, for a page of it with no member (ADR-153)."
+  @spec load_named(String.t()) ::
+          {:ok, NetworkConfig.t(), atom(), String.t()} | {:error, term()}
+  def load_named(network_id) do
     with {:ok, %{status: status, areas: areas, actors: actors, defaults: defaults} = loaded} <-
            LoadNetworkConfig.run(network_id),
          {:ok, config} <- config(areas, actors, defaults, loaded.matrix) do
-      {:ok, %{config | grants: grants(network_id), role_catalog: loaded.roles}, status}
+      config = %{config | grants: grants(network_id), role_catalog: loaded.roles}
+      {:ok, config, status, loaded.name}
     end
   end
+
+  @doc """
+  The deps to ask whether a network has an open link (`KnownLink`, FM79): nothing of the network is read
+  to build them.
+  """
+  @spec link_deps(String.t()) :: Deps.t()
+  def link_deps(network_id),
+    do: %Deps{scope: Scope.new(network_id), forms: Stores.postgres().forms}
 
   # The access grants not yet closed (ADR-069): their end is checked on every calculation, not here.
   defp grants(network_id) do
@@ -146,6 +163,8 @@ defmodule TejenteWeb.Composition do
         %{
           clock: Infrastructure.SystemClock,
           areas: Infrastructure.ConfigAreaRegistry,
+          # read again under the lock of the area by who writes into it (FM76)
+          area_open_now: &AreaOpenNow.run(network_id, &1),
           access: Infrastructure.ConfigAccessControl,
           forbidden: Infrastructure.PatternDetector,
           ids: Infrastructure.PrefixedIds,

@@ -99,6 +99,8 @@ defmodule Tejente.Knowledge.Cases.Application.Support do
         {:assignee, id} -> {[id], nil, nil, id}
         {:role, role} -> {[], role, nil, role}
         {:system, id} -> {[], nil, id, nil}
+        # the phase a form submission completes is done by nobody (FM43)
+        :nobody -> {[], nil, nil, nil}
       end
 
     work =

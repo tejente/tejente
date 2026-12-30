@@ -80,6 +80,10 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkDataContract do
             :ok = d.workflows.save(tx, workflow("f1"))
             :ok = d.workflows.save_version(tx, workflow_version("v1"))
             :ok = d.cases.save(tx, stored_case("case1"))
+            :ok = d.forms.save(tx, form("form_1"))
+            :ok = d.forms.save_version(tx, form_version("form_1", 1))
+            :ok = d.forms.save_submission(tx, submission("fs1"))
+            :ok = d.forms.save_day(tx, "form_1", ~D[2026-12-10], form_day(1))
             :ok = d.trays.note(tx, "ClaimPublished")
           end)
 
@@ -137,6 +141,10 @@ defmodule Tejente.Knowledge.Test.Contracts.NetworkDataContract do
             workflows: d.workflows.get(s, "f1"),
             workflow_versions: d.workflows.get_version(s, "v1"),
             cases: d.cases.get(s, "case1"),
+            forms: d.forms.get(s, "form_1"),
+            form_versions: d.forms.get_version(s, "form_1", 1),
+            form_submissions: d.forms.get_submission(s, "fs1"),
+            form_days: d.forms.day(s, "form_1", ~D[2026-12-10]),
             usage: d.usage.list(s, %{}),
             ai_usage: d.ai_usage.total(s, all) |> Decimal.to_integer(),
             questions: d.questions.get(s, "c1", 1),

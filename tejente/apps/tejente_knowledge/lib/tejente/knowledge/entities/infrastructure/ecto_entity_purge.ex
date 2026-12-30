@@ -115,6 +115,16 @@ defmodule Tejente.Knowledge.Entities.Infrastructure.EctoEntityPurge do
     "skill_versions" => {:none, "versions of skills: their own text"},
     "workflows" => {:none, "the workflow of an area: ids and state, no entity data"},
     "workflow_versions" => {:none, "phases of a workflow: the owner's own text"},
+    "forms" => {:none, "a form of an area: what its writers typed, state and dates"},
+    "form_versions" => {:none, "the fields and texts of a form: the writer's own text"},
+    "form_submissions" =>
+      {:none,
+       "what somebody sent through a form: their own text, not derived from claims or entities; removed with submission-delete, and after 30 days as spam"},
+    "form_days" => {:none, "how many a form got each day: numbers"},
+    "form_links" =>
+      {:none,
+       "an open link of a form: the name its owner gave it, dates and counts, no entity data"},
+    "form_link_days" => {:none, "how many an open link got each day: numbers"},
     "cases" =>
       {:none,
        "a case of a workflow: its name is what its starter wrote, as the title of a work, and it keeps ids only of what hangs from it"},

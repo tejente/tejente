@@ -39,8 +39,20 @@ defmodule Tejente.Knowledge.DiskVaultPurgeTest do
     File.write!(path, "x")
   end
 
-  defp tree(base),
-    do: base |> Path.join("**") |> Path.wildcard(match_dot: true) |> Enum.sort()
+  # Links are listed with what they point at and not followed: one of them points at its own folder. An entry
+  # that cannot be read raises, where a wildcard would leave it out.
+  defp tree(path) do
+    case File.lstat!(path).type do
+      :directory ->
+        [path | path |> File.ls!() |> Enum.sort() |> Enum.flat_map(&tree(Path.join(path, &1)))]
+
+      :symlink ->
+        [{path, File.read_link!(path)}]
+
+      _file ->
+        [path]
+    end
+  end
 
   # a struct made by hand: `Scope.new/1` refuses some of these, an event does not
   defp scope(id), do: %Scope{network_id: id}

@@ -58,6 +58,7 @@ defmodule Tejente.Knowledge.ContractCoverageTest do
       assert Enum.all?(Exempt.good(), &is_nil(&1.pending))
 
       assert Exempt.good() |> Enum.map(& &1.port) |> Enum.sort() == [
+               :case_opener,
                :closing,
                :destinations
              ]

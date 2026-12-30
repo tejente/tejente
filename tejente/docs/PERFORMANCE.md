@@ -65,7 +65,7 @@ knowledge, networks and accounts, the queries of the calling process and of the 
 | `entity search` | 3 / 13 | 2 / 2 | 6 / 6 | no |
 | `whoami` | 17 / 97 pending | 23 / 33 | 91 / 141 | no sprint yet |
 | configuration of one request | | 7 / 7 | 11 / 11 | no |
-| `pending` without a tray | 17 / 97 | 29 / 49 | 43 / 63 | no sprint yet |
+| `pending` without a tray | 17 / 97 | 30 / 50 | 44 / 64 | no sprint yet |
 | `pending` from its tray | 17 / 97 | 20 / 30 | 24 / 34 | no sprint yet |
 | one round of the trays after a change | | 18 / 18 | 47 / 47 | no |
 
@@ -345,21 +345,23 @@ share the configuration of the network (PF13, ADR-145), so it is counted apart f
 | tick `purge_subscriptions` | 2 / 2 | 13 / 13 | no |
 | tick `expire_secrets` | 4 / 4 | 16 / 16 | no |
 | tick `external_notices` | 4 / 4 | 25 / 25 | no |
+| tick `form_spam` (SPRINT-165) | 2 / 2 | 12 / 12 | no |
 | tick `workflow_mails` | 5 / 5 | 29 / 29 | no |
 | tick `index_claim_aliases` | 6 / 26 | 32 / 132 | no sprint yet |
 | tick `pointer_health` | 13 / 63 | 61 / 281 | no sprint yet |
 
-There are 18 processes. In a minute, one idle network costs a node 12 polls of its trays (one every 5 s), one
+There are 19 processes. In a minute, one idle network costs a node 12 polls of its trays (one every 5 s), one
 load of its configuration and one tick of each process (every 60 s):
 
 | A minute of one idle network | Reads 2 / 12 | Statements 2 / 12 |
 |---|---|---|
 | before (`7dc2882`) | 334 / 404 | 860 / 1180 |
 | after SPRINT-158 | 77 / 147 | 391 / 711 |
+| after SPRINT-165 (`form_spam`) | 79 / 149 | 403 / 723 |
 
 The poll of the listener adds 12 reads and 60 statements a minute to the node, whatever the number of networks.
 Each tick includes what the node pays once whatever the number of networks (its lock and the list of active
-networks: 1 read and 7 statements), 18 reads and 126 statements of the figures of a minute, so do not multiply
+networks: 1 read and 7 statements), 19 reads and 133 statements of the figures of a minute, so do not multiply
 them by the number of networks. What still grows with 12 areas is `index_claim_aliases` and `pointer_health`.
 
 The configuration is loaded once by round because the ticks of the same interval fall on the same instants. A

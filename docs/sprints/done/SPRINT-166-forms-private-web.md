@@ -1,8 +1,8 @@
 ---
 id: SPRINT-166
-title: "Fill in a form on the web, and a page to manage its submissions"
+title: Fill in a form on the web, and a page to manage its submissions
 slug: forms-private-web
-status: queue
+status: done
 priority: 39
 created_at: 2026-12-29
 depends_on: [SPRINT-165]
@@ -72,15 +72,15 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A member who does not see the area sends a submission and reads nothing of the area, by the page, the socket or its errors — LiveView test, `no leak`.
-- [ ] Somebody who is not signed in goes to sign in and comes back to the form; a member of another network gets nothing — tests.
-- [ ] Every type of field is filled in, refused and corrected without losing the rest — tests.
-- [ ] Publishing another version with the page open warns and keeps what fits; pausing it refuses the send and says so — tests.
-- [ ] Sending twice at once leaves one submission — test.
-- [ ] A member sees in the list the forms they may, and no bag, unless they decide in the area — tests.
-- [ ] Each button shows only to who may, and its event is refused to who may not or stopped being able to with the page open — tests.
-- [ ] HTML and addresses in submitted data come out as text — test.
-- [ ] In `en` and `es`, usable at 390 px and by keyboard — tests, with AX2 passing.
+- [x] A member who does not see the area sends a submission and reads nothing of the area, by the page, the socket or its errors — LiveView test, `no leak`. Evidence: `forms_live_test` FM27 no leak and FM27 the same page for a closed and a missing form, `forms_page_test` FM22.
+- [x] Somebody who is not signed in goes to sign in and comes back to the form; a member of another network gets nothing — tests. Evidence: `forms_live_test` FM31, also after a temporary password.
+- [x] Every type of field is filled in, refused and corrected without losing the rest — tests. Evidence: `forms_live_test` FM27 every type.
+- [x] Publishing another version with the page open warns and keeps what fits; pausing it refuses the send and says so — tests. Evidence: `forms_live_test` FM28, `forms_page_test` FM23.
+- [x] Sending twice at once leaves one submission — test. Evidence: `forms_live_test` FM27 sending twice and from two pages; at once with real connections, `postgres/forms_test` FM11.
+- [x] A member sees in the list the forms they may, and no bag, unless they decide in the area — tests. Evidence: `forms_live_test` FM29 (list and visibility), `forms_page_test` FM24.
+- [x] Each button shows only to who may, and its event is refused to who may not or stopped being able to with the page open — tests. Evidence: `forms_live_test` FM29, also filtering, opening a row and sending again after losing the role or the membership.
+- [x] HTML and addresses in submitted data come out as text — test. Evidence: `forms_live_test` FM30.
+- [x] In `en` and `es`, usable at 390 px and by keyboard — tests, with AX2 passing. Evidence: `forms_live_test` FM34, `screens_accessibility_test` AX2 FM34, `contrast_test`; the captures are taken at the end of the chain.
 
 ## Verificación
 
@@ -104,13 +104,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-forms`
+- Executor agent: sprint-executor (sonnet)
+- PR: one for SPRINT-165 to SPRINT-168, from the branch `feat/forms`
+- CI: not run
+- Review: sprint-reviewer: one blocker in the code (the bag was read with the permissions of when the page opened), fixed in one round and checked by the orchestrator: 46 and 84 passed
+- Merge (commit): none
+- Notes / blockers: Run with `mix test --stale` before the fixes: core 3881, networks 324, accounts 250 and web 2698 passed; after them, the affected files. Decisions: a paused form with a draft is not resumed from the page, since that would publish a draft nobody saw there; the privacy text is shown to who fills it in; `1.000` in Spanish and `1,000` in English are refused instead of guessed; the way back after signing in is kept only for the addresses of forms. For the person: in an open area every member may write, so a `hidden` form there is listed to all of them (FM14). An address `?form=%FF` is refused by Plug with 400. Not run: `scripts/verify.sh` whole, S3, `outbox_e2e`, CI
+- Start: 2026-12-30T12:14:28+01:00
+- Branch: feat/forms
+- End: 2026-12-30T13:12:14+01:00

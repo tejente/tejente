@@ -193,7 +193,7 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
     Enum.map(recipients, &{&1, text})
   end
 
-  defp free_notices(_d, %Work{assignees: [], author: author} = work, freed_by) do
+  defp free_notices(d, %Work{assignees: [], author: author} = work, freed_by) do
     # another opening: it is not an assignment, and acknowledging it starts nothing
     text =
       free_text(
@@ -203,7 +203,9 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
           "Confirmar este handoff no lo empieza."
       )
 
-    Enum.map([author] -- freed_by, &{&1, text})
+    # what the network made (FM45) is told to who owns the area
+    told = if Work.member?(author), do: [author], else: owners(d, work)
+    Enum.map(told -- freed_by, &{&1, text})
   end
 
   defp free_notices(_d, %Work{assignees: assignees} = work, freed_by) do
@@ -236,22 +238,25 @@ defmodule Tejente.Knowledge.Work.Application.Unblock do
   end
 
   defp stuck_recipients(d, work) do
+    author = if Work.member?(work.author), do: [work.author], else: []
+    Enum.uniq(Enum.map(work.assignees, & &1.id) ++ author ++ owners(d, work))
+  end
+
+  # who owns the area of the work: the person, or the people holding the role who see it
+  defp owners(d, work) do
     owner = Context.must_area(d, work.area).owner
 
-    owners =
-      case owner do
-        "role:" <> _ ->
-          for actor <- d.access.actors(d.scope),
-              actor.kind == :person,
-              owner in actor.roles,
-              Context.can_see_area?(d, actor, work.area),
-              do: actor.id
+    case owner do
+      "role:" <> _ ->
+        for actor <- d.access.actors(d.scope),
+            actor.kind == :person,
+            owner in actor.roles,
+            Context.can_see_area?(d, actor, work.area),
+            do: actor.id
 
-        person ->
-          [person]
-      end
-
-    Enum.uniq(Enum.map(work.assignees, & &1.id) ++ [work.author] ++ owners)
+      person ->
+        [person]
+    end
   end
 
   # What `to` still has to be told of these dependencies. Of what it cannot see it is told once while that

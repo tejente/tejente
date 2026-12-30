@@ -2746,3 +2746,188 @@ defmodule Tejente.Knowledge.Test.InMemory.BrokenFollowStore do
   def for_area(_reader, _area), do: raise("broken")
   defdelegate isolated(tx, about, fun), to: FollowStore
 end
+
+defmodule Tejente.Knowledge.Test.InMemory.FormStore do
+  @moduledoc false
+  @behaviour Tejente.Knowledge.Forms.Domain.FormStore
+
+  alias Tejente.Knowledge.Forms.Domain.Form
+  alias Tejente.Knowledge.Test.InMemory.{Env, OMap}
+
+  @impl true
+  def get(r, id), do: OMap.get(Env.db(r).forms, id)
+
+  @impl true
+  def list(r, filter) do
+    Env.db(r).forms
+    |> OMap.values()
+    |> Enum.filter(
+      &(within?(filter[:areas], &1.area) and within?(filter[:states], &1.state) and
+          within?(filter[:ids], &1.id))
+    )
+  end
+
+  @impl true
+  def save(tx, form) do
+    # the unique index `forms_one_published_per_area` of the table
+    if Form.holding?(form) and
+         Enum.any?(
+           list(tx, %{areas: [form.area], states: Form.holding_states()}),
+           &(&1.id != form.id)
+         ),
+       do: raise("forms_one_published_per_area: the area has a published or paused form")
+
+    Env.update_db(tx, &%{&1 | forms: OMap.put(&1.forms, form.id, form)})
+  end
+
+  @impl true
+  def get_version(r, form_id, number), do: OMap.get(Env.db(r).form_versions, {form_id, number})
+
+  @impl true
+  def versions(r, form_id) do
+    Env.db(r).form_versions
+    |> OMap.values()
+    |> Enum.filter(&(&1.form_id == form_id))
+    |> Enum.sort_by(& &1.number)
+  end
+
+  @impl true
+  def save_version(tx, v),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | form_versions: OMap.put(&1.form_versions, {v.form_id, v.number}, v)}
+      )
+
+  @impl true
+  def get_submission(r, id), do: OMap.get(Env.db(r).form_submissions, id)
+
+  @impl true
+  def submission_of_case(r, case_id),
+    do:
+      Env.db(r).form_submissions
+      |> OMap.values()
+      |> Enum.find(&(&1.case_id == case_id and case_id != nil))
+
+  @impl true
+  def code_taken?(r, form_id, code),
+    do:
+      Env.db(r).form_submissions
+      |> OMap.values()
+      |> Enum.any?(&(&1.form_id == form_id and &1.case_code == code))
+
+  @impl true
+  def list_submissions(r, page) do
+    Env.db(r).form_submissions
+    |> OMap.values()
+    |> Enum.with_index(1)
+    |> Enum.map(fn {s, seq} -> %{seq: seq, submission: s} end)
+    |> Enum.filter(&paged?(&1, page))
+    |> Enum.reverse()
+    |> Enum.take(page.limit)
+  end
+
+  defp paged?(%{seq: seq, submission: s}, page) do
+    s.form_id == page.form_id and within?(page[:states], s.state) and
+      (is_nil(page[:origin]) or s.origin == page.origin) and
+      (is_nil(page[:link]) or s.link_id == page.link) and
+      dated?(s.submitted_at, page[:since], page[:until]) and
+      (is_nil(page[:before]) or seq < page.before)
+  end
+
+  defp dated?(at, since, until),
+    do:
+      (is_nil(since) or DateTime.compare(at, since) != :lt) and
+        (is_nil(until) or DateTime.compare(at, until) != :gt)
+
+  @impl true
+  def save_submission(tx, s),
+    do: Env.update_db(tx, &%{&1 | form_submissions: OMap.put(&1.form_submissions, s.id, s)})
+
+  @impl true
+  def waiting(r, filter) do
+    Env.db(r).form_submissions
+    |> OMap.values()
+    |> Enum.filter(
+      &(&1.state == :received and within?(filter[:areas], &1.area) and
+          within?(filter[:ids], &1.form_id))
+    )
+    |> Enum.group_by(&{&1.form_id, &1.area})
+    |> Enum.map(fn {{form_id, area}, group} ->
+      since = group |> Enum.map(& &1.submitted_at) |> Enum.min(DateTime)
+      %{form_id: form_id, area: area, count: length(group), since: since}
+    end)
+  end
+
+  @impl true
+  def count_held(r, area),
+    do:
+      Env.db(r).form_submissions
+      |> OMap.values()
+      |> Enum.count(&(&1.area == area and &1.data != nil))
+
+  @impl true
+  def unpurged_spam(r, marked_by) do
+    Env.db(r).form_submissions
+    |> OMap.values()
+    |> Enum.filter(
+      &(&1.state == :spam and &1.data != nil and DateTime.compare(&1.spam_at, marked_by) != :gt)
+    )
+    |> Enum.sort_by(& &1.spam_at, DateTime)
+    |> Enum.take(500)
+  end
+
+  @impl true
+  def day(r, form_id, date),
+    do:
+      Map.get(Env.db(r).form_days, {form_id, date}, %{
+        sent: 0,
+        told_near: false,
+        told_full: false
+      })
+
+  @impl true
+  def save_day(tx, form_id, date, day),
+    do: Env.update_db(tx, &%{&1 | form_days: Map.put(&1.form_days, {form_id, date}, day)})
+
+  @impl true
+  def get_link(r, id), do: OMap.get(Env.db(r).form_links, id)
+
+  @impl true
+  def find_link(r, hash),
+    do: Env.db(r).form_links |> OMap.values() |> Enum.find(&(&1.token_hash == hash))
+
+  @impl true
+  def list_links(r, form_id),
+    do: Env.db(r).form_links |> OMap.values() |> Enum.filter(&(&1.form_id == form_id))
+
+  @impl true
+  def save_link(tx, link),
+    do: Env.update_db(tx, &%{&1 | form_links: OMap.put(&1.form_links, link.id, link)})
+
+  @impl true
+  def link_day(r, link_id, date),
+    do:
+      Map.get(Env.db(r).form_link_days, {link_id, date}, %{
+        sent: 0,
+        told_near: false,
+        told_full: false
+      })
+
+  @impl true
+  def link_days(r, link_ids, date) do
+    days = Env.db(r).form_link_days
+    for id <- link_ids, day = days[{id, date}], into: %{}, do: {id, day}
+  end
+
+  @impl true
+  def save_link_day(tx, link_id, date, day),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | form_link_days: Map.put(&1.form_link_days, {link_id, date}, day)}
+      )
+
+  defp within?(nil, _value), do: true
+  defp within?(values, value), do: value in values
+end

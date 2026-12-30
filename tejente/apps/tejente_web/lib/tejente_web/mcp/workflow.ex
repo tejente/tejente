@@ -45,7 +45,7 @@ defmodule TejenteWeb.Mcp.Workflow do
   }
 
   alias TejenteWeb.Diagrams
-  alias TejenteWeb.Mcp.{Handoff, Picture, ToolKit}
+  alias TejenteWeb.Mcp.{Handoff, Picture, Submitted, ToolKit}
 
   @read Permissions.fetch!("knowledge.workflow.read")
   @write Permissions.fetch!("knowledge.workflow.write")
@@ -185,7 +185,12 @@ defmodule TejenteWeb.Mcp.Workflow do
   # the titles of what hangs are those of the types the key may read (WF72)
   defp run(session, CaseGet) do
     titled = Diagrams.titled(%{actor: session.assigns.actor})
-    fn d, actor, cmd -> CaseGet.run(d, actor, Map.put(cmd, :with_titles, titled)) end
+    network = session.assigns.network
+
+    fn d, actor, cmd ->
+      with {:ok, found} <- CaseGet.run(d, actor, Map.put(cmd, :with_titles, titled)),
+           do: {:ok, Submitted.address(found, network)}
+    end
   end
 
   defp run(_session, use_case), do: &use_case.run/3

@@ -499,7 +499,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     # the world does hold what is hidden: its owner is told of the phase and of the stuck case
     boss = fn tool, args -> World.ok(World.as(w, "boss", tool, args)) end
 
-    assert %{"total" => 1} =
+    # the works of the case started by hand and of the one the form of the area opened
+    assert %{"total" => 2} =
              boss.("work", %{"action" => "search", "phase" => "#{World.word(:fin)} draft"})
 
     assert %{"totals" => %{"total" => 1}} = boss.("pending", %{"types" => ["case"]})
@@ -567,6 +568,28 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
         Map.drop(a, ["doors", "guidance"]) == Map.drop(b, ["doors", "guidance"]) and
         Enum.all?(a["doors"] || [], &(&1["area"] in ~w(comercial direccion)))
 
+  # FM14 (ADR-150): `list` gives every member the published form of a discoverable area, and that only: at most
+  # one more entry per area, the published one of the world by id and name, with nothing else in it. The rest of
+  # the answer, `nextCursor` included, is the same.
+  @listed_forms [
+    %{"area" => "comercial", "id" => "<com_formpub>", "name" => "Zurbaran form"},
+    %{"area" => "direccion", "id" => "<dir_formpub>", "name" => "Narwhal form"}
+  ]
+
+  defp only_a_published_form?(
+         "form list" <> _,
+         %{"body" => %{"forms" => forms} = a} = x,
+         %{"body" => %{"forms" => others} = b} = y
+       ) do
+    added = forms -- others
+
+    added == Enum.uniq(added) and added -- @listed_forms == [] and forms -- added == others and
+      Map.delete(a, "forms") == Map.delete(b, "forms") and
+      Map.delete(x, "body") == Map.delete(y, "body")
+  end
+
+  defp only_a_published_form?(_label, _a, _b), do: false
+
   defp gap_to_door?(%{"gap" => same}, %{"gap" => same}), do: true
 
   defp gap_to_door?(%{"gap" => %{} = a, "doors" => [%{"area" => door} | _]}, %{"gap" => %{} = b}),
@@ -601,7 +624,7 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
 
     unexpected =
       Enum.reject(differences, fn {label, a, b} ->
-        label in @doors or only_a_door?(label, a, b)
+        label in @doors or only_a_door?(label, a, b) or only_a_published_form?(label, a, b)
       end)
 
     assert unexpected == [], report(unexpected)
@@ -642,9 +665,51 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     differences = World.differences(full, empty)
 
     # a door appears only where something would answer (DS4): the rest of the answer is the same
-    unexpected = Enum.reject(differences, fn {label, a, b} -> only_a_door?(label, a, b) end)
+    unexpected =
+      Enum.reject(differences, fn {label, a, b} ->
+        only_a_door?(label, a, b) or only_a_published_form?(label, a, b)
+      end)
 
     assert unexpected == [], report(unexpected)
+  end
+
+  # the battery asks by id for the draft of a hidden area only: the published one answers who does not see it,
+  # which is meant (FM13), so what it answers is pinned here instead of compared
+  test "NL1 FM13 the published form of an invisible area gives who sends its fields and nothing else",
+       %{
+         port: port
+       } do
+    w = World.build(port, areas: @all, visibility: @hidden, content: %{fin: :full, nom: :full})
+
+    for {zone, word} <- [fin: "Quetzal", nom: "Ocelot"] do
+      id = w.ids["#{zone}_formpub"]
+
+      assert World.ok(World.as(w, "asker", "form", %{"action" => "get", "id" => id})) == %{
+               # FM33: the address of its page, made of the network and the id they asked with
+               "address" => TejenteWeb.Endpoint.url() <> "/n/#{w.network}/forms/#{id}",
+               "id" => id,
+               "name" => "#{word} form",
+               "fields" => [
+                 %{
+                   "key" => "note",
+                   "label" => "#{word} note",
+                   "type" => "short_text",
+                   "required" => false
+                 }
+               ]
+             }
+
+      submit = %{
+        "action" => "submit",
+        "requestId" => unique("n"),
+        "id" => id,
+        "data" => %{"note" => "n"}
+      }
+
+      sent = World.ok(World.as(w, "asker", "form", submit))
+      assert Enum.sort(Map.keys(sent)) == ~w(formId submissionId submittedAt)
+      assert sent["formId"] == id
+    end
   end
 
   @grant_pictures ["pending diagram", "pending diagram area comercial"]
@@ -692,7 +757,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     # differs between two worlds: for those, the words drawn are compared instead, ids aside (DG16).
     unexpected =
       Enum.reject(differences, fn {label, a, b} ->
-        only_a_door?(label, a, b) or label in @grant_pictures
+        only_a_door?(label, a, b) or only_a_published_form?(label, a, b) or
+          label in @grant_pictures
       end)
 
     assert unexpected == [], report(unexpected)

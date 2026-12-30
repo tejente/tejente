@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   claims, escalate disputes, purge subscriptions, run imports, index the phrasings
   of the claims that are missing them (ADR-039), mark the late phases of cases
   (ADR-082), check the trays of `pending` (ADR-073), destroy the expired one-time secrets (ADR-103) and send
-  the mails of the workflow subscriptions (ADR-125).
+  the mails of the workflow subscriptions (ADR-125) and remove the data of old form spam (ADR-150).
 
   A tick takes the advisory lock of its process (one node at a time) with
   `pg_try_advisory_xact_lock` inside a transaction, so it needs no session
@@ -41,6 +41,7 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
   alias Tejente.Knowledge.Documents.Application.ExpireDocuments
   alias Tejente.Knowledge.ExternalSystems.Application.Deliver, as: ExternalNotices
   alias Tejente.Knowledge.Follows.Application.SendMails, as: WorkflowMails
+  alias Tejente.Knowledge.Forms.Application.PurgeSpam, as: PurgeFormSpam
   alias Tejente.Knowledge.Handoffs.Application.ExpireHandoffs
   alias Tejente.Knowledge.Infrastructure.Scheduler.Round
   alias Tejente.Knowledge.Ingest.Application.RunImports
@@ -72,7 +73,8 @@ defmodule Tejente.Knowledge.Infrastructure.Scheduler do
     pending_verify: VerifyTrays,
     expire_secrets: ExpireSecrets,
     workflow_mails: WorkflowMails,
-    external_notices: ExternalNotices
+    external_notices: ExternalNotices,
+    form_spam: PurgeFormSpam
   }
   @tasks Tejente.Knowledge.Infrastructure.Scheduler.Tasks
   @timeout 120_000

@@ -2,6 +2,9 @@ defmodule TejenteWeb.AreaAdminFlowTest do
   # AR2..AR6 across contexts, on the real adapters and outboxes: the network admin edits and retires areas.
   use TejenteWeb.Test.ConnCase, async: false
 
+  import Phoenix.LiveViewTest
+
+  alias Tejente.Knowledge.Forms.Application.{Create, Mark, Publish, Submit}
   alias Tejente.Knowledge.History.Application.History
   alias Tejente.Networks.Settings.Application.{CreateArea, RequestAreaRetirement, UpdateArea}
   alias TejenteWeb.Test.{McpHelpers, WebHelpers}
@@ -138,5 +141,39 @@ defmodule TejenteWeb.AreaAdminFlowTest do
     # reads and writes work again
     assert %{status: :published} =
              WebHelpers.propose("estudio", "ana", "projects", "Another note about the site.")
+  end
+
+  test "FM75 submissions that hold their data stop the retirement, and the page says how to remove them",
+       %{conn: conn, admin: admin} do
+    d = WebHelpers.deps("estudio")
+    fields = [%{key: "name", label: "Name", type: :short_text, required: true}]
+    cmd = %{request_id: "retire-form", area: "projects", name: "Visits", fields: fields}
+    {:ok, %{form_id: form}} = Create.run(d, "ana", cmd)
+    {:ok, _} = Publish.run(d, "ana", %{request_id: "retire-publish", id: form})
+
+    {:ok, %{submission_id: sent}} =
+      Submit.run(d, "ana", %{request_id: "retire-send", id: form, data: %{"name" => "Zyx"}})
+
+    ask = %{actor: admin, network: "estudio", area_id: "projects"}
+
+    # who loaded the network before the retirement began is refused during it (FM76)
+    before = WebHelpers.deps("estudio")
+    {:ok, _} = RequestAreaRetirement.run(ask)
+    late = %{request_id: "retire-late", id: form, data: %{"name" => "Late"}}
+    assert {:error, %{code: :area_retiring}} = Submit.run(before, "ana", late)
+
+    drain_all()
+    projects = Enum.find(areas(), &(&1["id"] == "projects"))
+    assert %{"submissions" => 1, "claims" => 0} = projects["retirementRejection"]
+
+    {:ok, _view, html} = live(conn, "/n/estudio/admin/areas/projects")
+    assert html =~ "1 envío de formulario que conserva sus datos"
+    assert html =~ "Quien decide en el área borra lo enviado por sus formularios"
+
+    mark = %{request_id: "retire-delete", id: sent, mark: :delete}
+    {:ok, _} = Mark.run(WebHelpers.deps("estudio"), "ana", mark)
+    {:ok, _} = RequestAreaRetirement.run(ask)
+    drain_all()
+    assert settings().retired_area_ids == ["projects"]
   end
 end

@@ -111,7 +111,8 @@ defmodule Tejente.Knowledge.PendingTest do
              access: 0,
              pointer: 0,
              workflow: 0,
-             case: 0
+             case: 0,
+             form: 0
            }
 
     refute Map.has_key?(result, :next_cursor)
@@ -353,7 +354,7 @@ defmodule Tejente.Knowledge.PendingTest do
     assert {:ok, %{totals: totals}} =
              pending(w, "ana", %{}, %{permissions: ["knowledge.work.read"]})
 
-    assert totals.by_type == %{work: 1}
+    assert totals.by_type == %{form: 0, work: 1}
     assert {:ok, %{totals: %{total: 0}, groups: []}} = pending(w, "ana", %{}, %{permissions: []})
   end
 

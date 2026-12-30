@@ -50,7 +50,8 @@ config :tejente_knowledge, Tejente.Knowledge.Infrastructure.Scheduler,
     pending_verify: [interval: 0],
     expire_secrets: [interval: 0],
     workflow_mails: [interval: 0],
-    external_notices: [interval: 0]
+    external_notices: [interval: 0],
+    form_spam: [interval: 0]
   ]
 
 # The processes that keep the trays of `pending` up to date (ADR-073).
@@ -100,6 +101,8 @@ config :phoenix,
     "pin",
     # XS11: the address of an external system may hold a key
     "address",
+    # FM19 (ADR-150): what a member sends through a form is the `data` argument of the MCP call
+    "data",
     "token",
     "code",
     "code_verifier",
@@ -355,7 +358,7 @@ config :esbuild,
   version: "0.25.4",
   tejente_web: [
     args:
-      ~w(js/app.js js/pickup.js js/paste.js js/unsubscribe.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
+      ~w(js/app.js js/pickup.js js/paste.js js/unsubscribe.js js/open_form.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../apps/tejente_web/assets", __DIR__),
     env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
   ]

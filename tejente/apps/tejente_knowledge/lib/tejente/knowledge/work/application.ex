@@ -15,6 +15,8 @@ defmodule Tejente.Knowledge.Work.Application do
       Tejente.Knowledge.ExternalSystems.Domain,
       Tejente.Knowledge.Handoffs.Application,
       Tejente.Knowledge.Handoffs.Domain,
+      Tejente.Knowledge.Forms.Application,
+      Tejente.Knowledge.Forms.Domain,
       Tejente.Knowledge.Work.Domain,
       Tejente.KnowledgeContracts,
       Logger

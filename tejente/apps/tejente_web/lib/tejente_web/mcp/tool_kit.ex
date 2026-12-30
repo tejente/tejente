@@ -128,12 +128,22 @@ defmodule TejenteWeb.Mcp.ToolKit do
               :mcp,
               :skill,
               :responsible,
-              :blocked_handoff
+              :blocked_handoff,
+              :destination
             ],
        do: convert_in(map, dates)
 
   defp value(key, list, dates)
-       when key in [:claims, :links, :add_links, :remove_links, :phases, :branches, :notifies] and
+       when key in [
+              :claims,
+              :links,
+              :add_links,
+              :remove_links,
+              :phases,
+              :branches,
+              :notifies,
+              :fields
+            ] and
               is_list(list),
        do: Enum.map(list, &convert_in(&1, dates))
 

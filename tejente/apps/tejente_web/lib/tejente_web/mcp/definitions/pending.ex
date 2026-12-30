@@ -10,9 +10,9 @@ defmodule TejenteWeb.Mcp.Definitions.Pending do
       types:
         list(
           enum(
-            ~w(decision handoff expiring gap work document skill_update access pointer workflow case)
+            ~w(decision handoff expiring gap work document skill_update access pointer workflow case form)
           ),
-          11
+          12
         ),
       area: id(),
       phase:
@@ -31,7 +31,7 @@ defmodule TejenteWeb.Mcp.Definitions.Pending do
       "acknowledged, proposals " <>
       "and disputes you decide, gaps of your areas, works assigned to you, documents you have not " <>
       "downloaded, claims about to expire, skills you carry in an old version, access requests of your " <>
-      "areas, pointers to approve or mend, workflow versions to approve and stuck cases of your areas. Call it when you connect, with summary: true (only " <>
+      "areas, pointers to approve or mend, workflow versions to approve, stuck cases of your areas and submissions of their forms. Call it when you connect, with summary: true (only " <>
       "counts, and the oldest and next to expire of each type). Without it, items grouped by type, what " <>
       "blocks others first, then what expires, then by age, 20 a page, up to 100 with limit: pass nextCursor as " <>
       "cursor. Each item says in closesWith the tool and arguments that close it, and needs what you " <>
@@ -77,7 +77,7 @@ defmodule TejenteWeb.Mcp.Definitions.Pending do
         "otherActions are the other ways to close it; reject and archive also need reason.",
         "A work with its assignment handoff is one item: acknowledging the handoff starts the work.",
         "phase (the whole phase name of a workflow, case and accents ignored) lists only the work items of that phase: no other type has one. A phase nobody has, or one you do not see, lists nothing.",
-        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas. workflow: workflow versions of your areas. case: stuck cases of your areas, resumed or cancelled with workflow.",
+        "skill_update: this key carries an older version of a skill; install and report the new one. access: access requests of your areas. pointer: proposals, changes of instructions and broken or stale pointers of your areas. workflow: workflow versions of your areas. case: stuck cases of your areas, resumed or cancelled with workflow. form: one item per form with submissions waiting for who decides in its area, with how many; see them with form submissions.",
         "The notice the network sent about an outdated skill or a broken pointer is the same item, not a second one.",
         "Each type needs the permission of what it lists; one your key lacks is not listed or counted."
       ],

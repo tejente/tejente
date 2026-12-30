@@ -6,6 +6,7 @@ defmodule TejenteWeb.MenuLive do
   """
   use TejenteWeb, :live_view
 
+  alias Tejente.Knowledge.Forms.Application.Overview
   alias Tejente.Knowledge.Pending.Application.Today
   alias Tejente.Knowledge.Search.Application.ListPending
   import TejenteWeb.MenuTiles
@@ -63,7 +64,19 @@ defmodule TejenteWeb.MenuLive do
   end
 
   defp load(socket) do
-    assign(socket, today_count: today_count(socket), urgent?: urgent?(socket))
+    assign(socket,
+      today_count: today_count(socket),
+      urgent?: urgent?(socket),
+      forms?: forms?(socket)
+    )
+  end
+
+  # FM33: the entry is only for who has some form to fill in or manage
+  defp forms?(socket) do
+    case Net.run(socket, :work_read, &Overview.run/3) do
+      {:ok, %{fill: fill, managed: managed}} -> fill != [] or managed != []
+      _ -> false
+    end
   end
 
   # The same read as the «Today» screen.
@@ -203,6 +216,13 @@ defmodule TejenteWeb.MenuLive do
             path={~p"/n/#{@network}/pointers"}
             label={gettext("Pointers")}
             text={gettext("Live data the network points to")}
+          />
+          <.tile
+            :if={@forms?}
+            id="forms"
+            path={~p"/n/#{@network}/forms"}
+            label={gettext("Forms")}
+            text={gettext("Send something to an area")}
           />
           <.tile
             id="secrets"

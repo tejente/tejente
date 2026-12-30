@@ -120,7 +120,7 @@ defmodule TejenteWeb.Layouts do
     required: true,
     values:
       ~w(menu decide connect activity explore today claims documents work cases skills entities pointers
-         secrets contribute admin)a
+         secrets forms contribute admin)a
 
   attr :inbox_count, :integer, default: 0
   attr :read_only, :boolean, default: false
@@ -340,6 +340,7 @@ defmodule TejenteWeb.Layouts do
   defp section_name(:entities), do: gettext("Entities")
   defp section_name(:pointers), do: gettext("Pointers")
   defp section_name(:secrets), do: gettext("Secrets")
+  defp section_name(:forms), do: gettext("Forms")
   defp section_name(:contribute), do: gettext("Contribute")
   defp section_name(:admin), do: gettext("Administration")
 

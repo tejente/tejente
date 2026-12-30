@@ -296,7 +296,7 @@ if config_env() == :prod do
     processes:
       for(
         process <-
-          ~w(deliver_notices expire_claims escalate_disputes purge_subscriptions run_imports index_claim_aliases expire_documents expire_handoffs work_overdue work_dependencies case_overdue skill_follow pointer_health access_expiry pending_verify expire_secrets workflow_mails external_notices)a,
+          ~w(deliver_notices expire_claims escalate_disputes purge_subscriptions run_imports index_claim_aliases expire_documents expire_handoffs work_overdue work_dependencies case_overdue skill_follow pointer_health access_expiry pending_verify expire_secrets workflow_mails external_notices form_spam)a,
         do: {process, [interval: interval]}
       )
 
