@@ -68,6 +68,19 @@ Tests first in each step.
 - Settled while planning, not asked: one fleet key (an `age` identity) opens the recovery keys and the passphrase of the states, instead of a passphrase typed each time: `age` only takes a typed one from a terminal.
 - Settled while planning, not asked: the administrators of a folder share that key in this version.
 - Ricardo, 2026-12-30 (chat): all is designed and tested on Linux, and tried on macOS afterwards, in SPRINT-174; the light tests of the fleet run also in the pull requests to `dev`.
+- Decidido al implementar (2026-12-30), ante dudas, la opción más estrecha:
+  - La carpeta es `TEJENTE_FLEET_DIR` o la actual, y `init [carpeta]`. `init` no hace `git init` ni clona.
+  - Formato 1 en `fleet.json`. El rechazo nombra el número de formato que hace falta: aún no hay versión publicada de `tejente-fleet` (`version` dice `dev`).
+  - La clave de la flota es poscuántica (`age-keygen -pq`, lo que `age` 1.4.0 hace por defecto): el repositorio guarda en su historial lo que se cifra con ella. La parte pública ocupa unos 1960 caracteres.
+  - La clave nunca se imprime: `init` dice dónde está y con qué orden leerla para guardar una copia.
+  - Las órdenes de Git del comando no ejecutan hooks, firma ni filtros del usuario; en su lugar se revisa cada commit antes de subirlo.
+  - Con Git, una operación exige no tener cambios sin confirmar en ficheros versionados y llegar al remoto. Un push rechazado por otros registros se repite tras rebase, hasta 5 veces.
+  - `forget` pregunta antes. `list` no hace pull: enseña lo que tiene el clon.
+  - Los identificadores de clave S3 se guardan como secretos, igual que las claves. Variables de entorno: `TEJENTE_FLEET_KEY`, `TEJENTE_FLEET_<CUENTA>_TOKEN` y `TEJENTE_FLEET_<CUENTA>_DEST<n>_{WRITE_KEY_ID,WRITE_SECRET,READ_KEY_ID,READ_SECRET}`.
+  - La cuenta no guarda un e-mail de administrador; SPRINT-171 menciona "el de la cuenta" y tendrá que añadirlo.
+  - Un estado solo se confirma si es JSON con `encrypted_data` y sin `resources` ni `outputs`; comprobarlo con un estado real de OpenTofu queda para SPRINT-172.
+  - Keychain: `security -i` lee la orden por la entrada y el valor va en base64; si no devuelve lo mismo, fichero de modo 600. Sin probar con el `security` real (SPRINT-174).
+  - La prueba de CI descarga una vez el archivo de `age` de Linux (unos 19 MB) de su release.
 
 ## Preguntas abiertas
 
@@ -75,16 +88,26 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] With no secret typed in `init` in any file of the folder, in its Git history, in an argument or in the output — `deploy/fleet/fleet_test.sh`, which searches for the values.
-- [ ] A folder cloned on another computer opens with the fleet key; without it, it says what is missing and changes nothing — test.
-- [ ] Two clones that take the lock of the same instance: one goes on and the other stops without doing anything; of two different instances, both go on — test.
-- [ ] A run killed while it holds the lock leaves an instance that says who has it, and `unlock` frees it — test.
-- [ ] A file outside the format, such as a `.env` left in the folder, is never committed — test.
-- [ ] A tool whose checksum does not match is not run — test.
-- [ ] It works with `dash` and with `bash --posix`, on Linux — the tests run with both.
-- [ ] With `uname` saying macOS, it chooses the binaries of macOS and Keychain, and no secret is in an argument — test with stand-ins.
+- [x] With no secret typed in `init` in any file of the folder, in its Git history, in an argument or in the output — `deploy/fleet/fleet_test.sh`, which searches for the values.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   no secret in a folder, its history, an argument or the output (9 values)`.
+- [x] A folder cloned on another computer opens with the fleet key; without it, it says what is missing and changes nothing — test.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   without the fleet key it stops`, `ok     and changes nothing`, `ok   typing the key opens it and keeps it`.
+- [x] Two clones that take the lock of the same instance: one goes on and the other stops without doing anything; of two different instances, both go on — test.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   a second clone that takes the same instance stops`, `ok   of another instance, it goes on`; también con un push que llega entre medias y con dos a la vez.
+- [x] A run killed while it holds the lock leaves an instance that says who has it, and `unlock` frees it — test.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   a killed run leaves it`, `ok     and list says who has it`, `ok   yes frees it`.
+- [x] A file outside the format, such as a `.env` left in the folder, is never committed — test.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `ok     only the files of the format are committed and pushed, never the .env`, `ok   a .env committed by hand is not pushed with ours`.
+- [x] A tool whose checksum does not match is not run — test.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   an archive whose checksum does not match is not used`, `ok   a program whose checksum does not match is not run`.
+- [x] It works with `dash` and with `bash --posix`, on Linux — the tests run with both.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `== with dash: 193 ok, 0 FAIL`, `== with bash: 193 ok, 0 FAIL`; `shellcheck` 0.11.0 sin avisos.
+- [x] With `uname` saying macOS, it chooses the binaries of macOS and Keychain, and no secret is in an argument — test with stand-ins.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   Darwin arm64: the programs of darwin arm64`, `ok     the secrets are in Keychain, none in a file`, `ok     and none reached an argument`. Solo con sustitutos: el `security` real no se ha probado (SPRINT-174).
 - [ ] The pull request of this sprint runs `fleet_test.sh` and `shellcheck` of `deploy/fleet/` — its CI.
-- [ ] A folder with a newer format is refused without writing — test.
+  - pending: CI. Los pasos están en `install-smoke` (`.github/workflows/elixir-ci.yml`), sin ejecutar.
+- [x] A folder with a newer format is refused without writing — test.
+  - Evidencia: `deploy/fleet/fleet_test.sh` (193 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   a folder with a newer format is refused`, `ok   a newer format in the remote is refused before anything is written`.
 
 ## Verificación
 
