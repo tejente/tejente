@@ -73,7 +73,7 @@ Tests first in each step.
 ## Criterios de aceptación
 
 - [x] The package of a test release is installed in an empty directory and `version` gives that release; with one changed byte it installs nothing — `deploy/release_assets_test.sh`.
-  - Evidence: `deploy/release_assets_test.sh`, exit 0, 258 ok, 0 FAIL: the package installs in an empty directory with dash and `bash --posix`, `version` gives the release, and with a changed byte nothing is installed (FL2). Red first: 2 FAIL and an abort on the missing `install-fleet.sh`.
+  - Evidence: `deploy/release_assets_test.sh`, exit 0, 262 ok, 0 FAIL: the package installs in an empty directory with dash and `bash --posix`, `version` gives the release, and with a changed byte nothing is installed (FL2). Red first: 2 FAIL and an abort on the missing `install-fleet.sh`.
 - [x] `tejente update` keeps working with the new `SHA256SUMS` — `deploy/recovery_e2e.sh`.
   - Evidence: `E2E_IMAGE=... deploy/recovery_e2e.sh`, exit 0, "All checks passed", on the server without systemd: `tejente update --from /releases/v0.2.0` with a `SHA256SUMS` that lists `tejente-fleet-v0.2.0.tar.gz`. The timer was not tested.
 - [ ] The job runs with base `main` and not with base `dev`, and the automatic merge to `dev` does not wait for it — the workflow read in review, and this same pull request, which goes to `dev`.
@@ -142,7 +142,16 @@ deploy/fleet/fleet_e2e.sh
   question of the host key that `backup` and `destroy` ask again, and the name that `destroy` asks.
 - The time of `fleet_test.sh`: the restores are two parts, and parts run twice the processors at a time
   (`FLEET_TEST_JOBS`), so that none comes close to its `timeout 600`. `tejente-fleet` asks `uname` once and Git
-  once for the records left by a run. 407 s with 1084 ok before, 349 to 367 s with 1146 ok after, on 4 processors.
+  once for the records left by a run. 407 s with 1084 ok before, 349 to 367 s with 1146 ok after, on 4 processors (351 s with
+  1180 ok after the first fix round).
   The 160 s asked were not reached: the run takes about 1280 s of processor, most of it starting programs, so
   4 processors cannot do it in much under 320 s without fewer checks.
-
+- Fix round 1. `droplet_test.sh` writes the addresses down before it removes anything; a delete that fails, of any
+  kind, ends in failure; an address is tried again after its droplet; an address it cannot attribute, on no droplet
+  or still shown on a gone one, is named, never removed, and nothing then says that nothing is left. The end of a run
+  removes only what that run made. `destroy --without-backup` is tried with the confirmation and, when that does
+  nothing, with the name alone; an "archive anyway" of `tejente-fleet` is never answered, and the API removes what
+  stays. Evidence: part `droplet` of `fleet_test.sh`, 20 checks red before the fix.
+- Fix round 1, macOS: the tests no longer use `/proc`, pin the programs of the machine, and accept a computer with no
+  `sha256sum` and the `base64` of a Mac. Tried here only by taking `/proc` and `sha256sum` away in a copy: nothing
+  was run on a Mac.
