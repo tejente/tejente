@@ -56,7 +56,7 @@ defmodule Tejente.Knowledge.FormsPageTest do
     {:ok, _} = Archive.run(w.d, "boss", %{request_id: req(), id: archived})
 
     for actor <- ~w(outsider writer boss),
-        id <- [draft, paused, archived, "form_99", "a\0b", nil] do
+        id <- [draft, paused, archived, "form_99", "a\0b", <<255>>, nil] do
       assert code(open(w, actor, id)) == :not_found
     end
   end

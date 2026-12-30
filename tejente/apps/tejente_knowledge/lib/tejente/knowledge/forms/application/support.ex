@@ -5,10 +5,12 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
   alias Tejente.Knowledge.Forms.Domain.Form
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
-  @doc "The form, or nil. No id holds a NUL, and Postgres raises when asked for one."
-  def form(%Deps{} = d, reader, id) do
-    if is_binary(id) and not String.contains?(id, <<0>>), do: d.forms.get(reader, id)
-  end
+  @doc "The form, or nil."
+  def form(%Deps{} = d, reader, id), do: if(askable?(id), do: d.forms.get(reader, id))
+
+  # no id holds a NUL or bytes that are no text, and Postgres raises when asked for one
+  defp askable?(id),
+    do: is_binary(id) and String.valid?(id) and not String.contains?(id, <<0>>)
 
   def sees?(d, actor, area_id), do: Context.can_see_area?(d, actor, area_id)
 
@@ -83,9 +85,7 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
 
   @doc "A submission and its form, for who decides in the area (FM12)."
   def submission!(d, actor, id, reader) do
-    sent =
-      if is_binary(id) and not String.contains?(id, <<0>>),
-        do: d.forms.get_submission(reader, id)
+    sent = if askable?(id), do: d.forms.get_submission(reader, id)
 
     form = sent && form(d, reader, sent.form_id)
 
