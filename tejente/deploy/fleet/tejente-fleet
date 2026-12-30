@@ -24,6 +24,29 @@ VERSION=dev
 CR="$(printf '\r')"
 NEWLINE='
 '
+
+# The secrets of the environment are kept in variables that are not exported, so that no program that this one
+# runs inherits them. Read line by line in the shell itself: nothing else gets to see them
+unset h_exports h_line h_name
+h_exports="$(export -p)$NEWLINE"
+while [ -n "$h_exports" ]; do
+  h_line="${h_exports%%"$NEWLINE"*}"
+  h_exports="${h_exports#*"$NEWLINE"}"
+  case "$h_line" in "export TEJENTE_FLEET_"*=* | "declare -x TEJENTE_FLEET_"*=*) ;; *) continue ;; esac
+  h_name="${h_line%%=*}"
+  h_name="${h_name##* }"
+  case "$h_name" in
+    *[!A-Z0-9_]*) ;;
+    TEJENTE_FLEET_KEY | TEJENTE_FLEET_*_TOKEN | TEJENTE_FLEET_*_WRITE_KEY_ID | TEJENTE_FLEET_*_WRITE_SECRET | \
+      TEJENTE_FLEET_*_READ_KEY_ID | TEJENTE_FLEET_*_READ_SECRET)
+      unset "HELD_$h_name"
+      eval "HELD_$h_name=\$$h_name"
+      unset "$h_name"
+      ;;
+  esac
+done
+unset h_exports h_line h_name
+
 ECHO_OFF=""
 TEMP_DIR=""
 SCRATCH=""
@@ -300,18 +323,20 @@ get_secret() {
   SECRET=""
   if [ -n "${2:-}" ]; then
     # the name of the variable is made of capitals, digits and underscores
-    eval "SECRET=\${$2-}"
+    eval "SECRET=\${HELD_$2-\${$2-}}"
     if [ -n "$SECRET" ]; then
       case "$SECRET" in *[[:cntrl:]]*) die "$2 has a line break or a control character" ;; esac
       return 0
     fi
   fi
+  # a file is there only when it is newer than what the keyring may keep: store_secret removes it otherwise
+  secrets_directory
+  if [ -f "$SECRETS_DIR/$1" ]; then
+    IFS= read -r SECRET <"$SECRETS_DIR/$1" || [ -n "$SECRET" ] || SECRET=""
+    [ -z "$SECRET" ] || return 0
+  fi
   keyring
   [ -z "$KEYRING" ] || keyring_read "$1"
-  [ -z "$SECRET" ] || return 0
-  secrets_directory
-  [ -f "$SECRETS_DIR/$1" ] || return 0
-  IFS= read -r SECRET <"$SECRETS_DIR/$1" || [ -n "$SECRET" ] || SECRET=""
 }
 
 # ── Answers ─────────────────────────────────────────────────────────────────────────────────────
@@ -970,7 +995,7 @@ env_name() { # <account> <suffix>: sets ENV_NAME
 # and this computer has it
 account_secret() {
   env_name "$account" "$3"
-  eval "given=\${$ENV_NAME-}"
+  eval "given=\${HELD_$ENV_NAME-}"
   if [ -n "$given" ]; then
     given=""
     say "  $1: taken from $ENV_NAME"
@@ -1040,8 +1065,11 @@ ask_backups() { # sets BACKUPS, the destinations as JSON
     ask_valid "Prefix (empty for none)" "" prefix_problem
     d_prefix="${REPLY#/}"
     d_prefix="${d_prefix%/}"
-    BACKUPS="$(printf '%s' "$BACKUPS" | jq -c --arg bucket "$d_bucket" --arg endpoint "$d_endpoint" --arg region "$d_region" \
-      --arg prefix "$d_prefix" '. + [{bucket: $bucket, endpoint: $endpoint, region: $region, prefix: $prefix}]')"
+    # through the input: what was typed here is not yet known to be no secret
+    # shellcheck disable=SC2016  # variables of jq
+    BACKUPS="$(printf '%s\n' "$BACKUPS" "$d_bucket" "$d_endpoint" "$d_region" "$d_prefix" |
+      jq -Rnc '[inputs] as $in | ($in[0] | fromjson) +
+        [{bucket: $in[1], endpoint: $in[2], region: $in[3], prefix: $in[4]}]')"
     destination_secrets "$number" ""
   done
   [ "$number" -gt 0 ] || warn "with no destination, the backups of its instances stay only on their servers"
@@ -1062,7 +1090,7 @@ missing_destination_secrets() { # <number of destinations>
       get_secret "$FLEET_ID.$account.dest$n.${field%:*}"
       [ -z "$SECRET" ] || { SECRET=""; continue; }
       env_name "$account" "DEST${n}_${field#*:}"
-      eval "given=\${$ENV_NAME-}"
+      eval "given=\${HELD_$ENV_NAME-}"
       [ -z "$given" ] || continue
       ask "Destination $n, ${field%:*} (not on this computer; empty to skip)" hidden
       [ -z "$REPLY" ] || pending_secret "$FLEET_ID.$account.dest$n.${field%:*}" "$REPLY"

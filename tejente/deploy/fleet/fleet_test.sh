@@ -841,6 +841,52 @@ run a "$WORK/a/plain" $'y\n' unlock solo
 check "unlock frees a dead one" "$STATUS:$([ -e "$WORK/a/plain/instances/solo/lock.json" ] && echo lock)" 0:
 run a "$WORK/a/plain" $'y\n' forget solo
 check "and forget moves it" "$STATUS:$([ -f "$WORK/a/plain/archived/solo/instance.json" ] && echo there)" 0:there
+echo "== the newest secret wins, and no child inherits one"
+# a keyring that stops answering leaves the newer value in a file; when it answers again, the old one is still there
+for where in st mac; do
+  computer "new-$where"
+  if [ "$where" = st ]; then stand="$ST" state="$WORK/keyring"; else stand="$MAC" state="$WORK/keychain"; fi
+  WITH_PATH="$stand" lib "new-$where" "$EMPTY" 'store_secret t.newest old-value'
+  touch "$state/broken"
+  WITH_PATH="$stand" lib "new-$where" "$EMPTY" 'store_secret t.newest new-value'
+  rm "${state:?}/broken"
+  WITH_PATH="$stand" lib "new-$where" "$EMPTY" 'get_secret t.newest; printf "[%s]\n" "$SECRET"'
+  check "a newer file wins over what the keyring kept ($where)" "$OUT" "[new-value]"
+  WITH_PATH="$stand" lib "new-$where" "$EMPTY" 'store_secret t.newest last-value; get_secret t.newest; printf "[%s]\n" "$SECRET"'
+  contains "  and once the keyring takes a value, that one ($where)" "$OUT" "[last-value]"
+  rm -f "${state:?}/t.newest"
+done
+
+# every program the command runs writes down what it inherits
+SPY="$WORK/envspy"
+mkdir "$SPY"
+for tool in "$BIN"/*; do
+  printf '#!/bin/sh\n/usr/bin/env >>"%s"\nexec "%s" "$@"\n' "$WORK/inherited" "$tool" >"$SPY/${tool##*/}"
+  chmod +x "$SPY/${tool##*/}"
+done
+: >"$WORK/inherited"
+ENV_TOKEN='env-token-0001 "q" $HOME'
+EXTRA=(TEJENTE_FLEET_KEY="$FLEET_KEY" TEJENTE_FLEET_ENVY_TOKEN="$ENV_TOKEN" TEJENTE_FLEET_OTHER_1_READ_SECRET=env-other-0002
+  TEJENTE_FLEET_ENVY_1_WRITE_KEY_ID=env-other-0003)
+pull "$B"
+WITH_PATH="$SPY" run b "$B" "$(printf '%s\n' envy digitalocean fra1 '' "$SSH_KEY" '' ''; echo .)" init
+EXTRA=()
+check "init with its secrets in the environment" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  taking them from there" "$OUT" "taken from TEJENTE_FLEET_ENVY_TOKEN"
+check "  its programs were spied on" "$([ -s "$WORK/inherited" ] && echo yes)" yes
+check "  and none inherited a secret" \
+  "$(grep -c -e 'AGE-SECRET-KEY' -e env-token-0001 -e env-other-000 "$WORK/inherited" || true)" 0
+SECRETS+=(env-token-0001 env-other-0002 env-other-0003)
+
+# a secret typed again as a destination value is refused, and jq never had it as an argument
+pull "$A"
+before="$(snapshot "$A")"
+: >"$ARGV"
+run a "$A" "$(printf '%s\n' typo digitalocean fra1 tok.en.abc.secret '' "$SSH_KEY" '' tok.en.abc.secret '' '' '' w1 w2 r1 r2 ''; echo .)" init
+check "a secret typed as a bucket is refused" "$STATUS:$(snapshot "$A")" "1:$before"
+check "  and never was an argument" "$(grep -cF tok.en.abc.secret "$ARGV" || true)" 0
+
 exec 7>&-
 
 fi
