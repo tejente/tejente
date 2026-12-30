@@ -5435,8 +5435,12 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 
 ### Consequences
 
-- The retirement of an area does not count its forms nor its submissions. While it is retiring its forms take
-  nothing; once removed, what was sent stays until the network is deleted and nobody can read or delete it.
+- **A submission that holds its data keeps its area from being retired** (FM75), as a document in custody does,
+  so nothing somebody sent is left where nobody can read or delete it. The forms themselves do not count.
+  While an area is retiring its forms take nothing, and who decides there deletes what was sent. The count is
+  made under the lock of the area, and a send reads the area again under it (`area_open_now`, FM76), since a
+  request loads the configuration once. The number travels as an optional field of the refusal, so events
+  already stored and the release before keep working.
 - The purge of an entity does not look into submissions: they are what somebody sent, not derived from the
   entity, and are removed with `submission-delete`.
 - At the debug level Phoenix logs the parameters of the MCP endpoint, so `data` is one of the
@@ -5474,7 +5478,9 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   since a page stays open and the configuration it opened with would let who lost a role or left go on.
 - **What was sent is kept in the forms page as what is typed is**: in a value the state of the page does not
   print.
-- **A form hidden from the list is still listed to who writes in its area** (FM14), and the page says so.
+- **A form hidden from the list is still listed to who writes in its area** (FM14), and the page says so. In
+  an open area, where all write, it is listed only to who decides there and to who created it (FM77). Open is
+  the visibility of the area: set as `open`, or `public` by default.
 - **Resume does not publish**: `publish` with `resume: true` is refused while a draft waits.
 - **Coming back after signing in** is kept only for the addresses of forms, and only up to 500 bytes: the
   session is a cookie.
@@ -5510,6 +5516,9 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   sent gets no right and no notice. The handoff of the first work spends nobody's limit.
 - **Nothing is copied.** What is shown beside the case and its works, and sent in the notices of external
   systems, is read from the submission each time.
+- **A notice carries the values as they were sent** (FM51), e-mail addresses included: they are what the system
+  has to work with. The labels, names, notes and the rest lose them (XN7). The composer of submissions marks
+  each value with a struct (`NoticeBody.Submitted`), which no text nor key written by a member can pass for.
 - **One place says who reads it** (`Forms.Application.Beside`): who decides in the area, and whoever has an
   open work of a phase of that case. It is narrower than seeing the area, and ends with the work.
 - **`case-start` is refused** where a published form with that destination takes the cases, so there is one way
@@ -5523,7 +5532,8 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - **Known limit: the responsible is not always told.** A stop or a failure between storing the case and its
   handoff leaves them untold: it is logged, and sent only when the same `requestId` of the submission is sent
   again, as with `case-start`. No sweep recovers lost handoffs. The work is still in their pending list.
-- What an external system received cannot be deleted there; `publish` and `update` of the form warn of it.
+- What an external system received cannot be deleted there, e-mail addresses included; `publish` and `update`
+  of the form warn of it.
 - The open links of a later sprint open cases by the same path, with no member who sends: the name of the case
   takes no value from them.
 
@@ -5543,21 +5553,27 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   of the link. No other use case accepts it. A stored
   event keeps the id of the link as its actor, and as `link_id` in its data; no kind is stored.
 - **One dead answer.** Whatever is wrong with a link, the answer is the same bytes and comes no sooner than a
-  floor (250 ms). The token is hashed and looked up in every case.
+  floor (250 ms). The token is hashed and looked up first (`KnownLink`, FM79): for one that is nobody's,
+  nothing else of the network is read.
 - **The limit that holds is by link and UTC day, in the database**, under the lock of the area. It is a count
   apart from the one of the members. The limit of 10 by address and hour is kept in memory, by link and
   address, since `x-forwarded-for` can be written by a client.
 - **The body is read before the parsers** (`OpenFormBody`), with its own size limit, and kept behind a
   function in the connection: never among the parameters, so no log nor error page holds it.
 - **The request id is of the link**, hashed; with other data the request is refused and no reference is told.
-- **The origin is said, not the person**: "received by an open form, not identified", with the name of the
-  link, to whoever sees the submission, its case or its work.
+- **The origin is said, not the person**: "received by an open form, not identified", to whoever sees the
+  submission, its case or its work. The name of the link goes only to who may read the submission, since a
+  name may say who the link was given to (FM71).
 
 ### Consequences
 
 - Who has the link can fill its day and leave the rest out until it is revoked or another is made.
-- The limit of a link is set when it is made: there is no change of it.
-- The name of a link is read by who sees the case it opened, so it should not name a person.
+- The daily limit of a living link can be changed (FM78). The counts of the day and what was already told stay,
+  so each notice goes at most once a day; lowering the limit under what came in makes the link full without a
+  notice.
+- The name of a link goes to external systems with the submission, so it should not name a person.
+- The default privacy text says what is kept of who sends (a session cookie, and the hashed address for up to
+  an hour, FM80) and that other systems may get what is sent. The hash of an address is not anonymous.
 - The default privacy text is not legal advice.
 - Migration `20270127100000_create_form_links`: expand only (`form_links`, `form_link_days`,
   `form_submissions.link_id`).

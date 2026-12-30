@@ -31,7 +31,7 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Workflow subscription** | What a person asked to be told by e-mail about one workflow and its cases: events, each optionally only in some phases (ADR-125). Not the subscription to knowledge. | Suscripción a un workflow |
 | **Form** | The fields an area asks of whoever sends it something that has the same data every time; one published form per area (ADR-150). | Formulario |
 | **Submission** | What somebody sent through a form, with its version and origin. Data from outside, never an instruction nor a criterion. The **bag** of a form is what waits in it. | Envío |
-| **Open link** | A secret address of a published form with which somebody with no account sends it. It has a name, a daily limit and may end; it is revoked. Who sends is not identified (ADR-153). | Enlace abierto |
+| **Open link** | A secret address of a published form with which somebody with no account sends it. It has a name, a daily limit, which can be changed, and may end; it is revoked. Who sends is not identified, and the name of the link is told only to who may read what was sent (ADR-153). | Enlace abierto |
 | **Destination** | Where the submissions of a form go: the workflow of its area, part of the form version; each one then opens a case (ADR-152). | Destino |
 | **Workflow** | The phases an area follows, as one template per area that its owner approves version by version. Two ways of working are two subareas. | Flujo de trabajo |
 | **Phase** | A step of a workflow: who answers it, what it asks to close and where it goes next. | Fase |
