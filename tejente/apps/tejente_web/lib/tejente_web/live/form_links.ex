@@ -28,7 +28,7 @@ defmodule TejenteWeb.FormLinks do
           :if={@new_link}
           id="new-link"
           tabindex="-1"
-          class="cj-notice cj-ok cj-stack"
+          class="cj-notice cj-active cj-stack"
           role="group"
           aria-labelledby="new-link-title"
         >
