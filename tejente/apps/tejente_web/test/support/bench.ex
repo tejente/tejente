@@ -252,7 +252,7 @@ defmodule TejenteWeb.Test.Bench do
 
   defp counts(network) do
     for table <-
-          ~w(claims claim_states events lexical_index vector_index handoffs work_items documents
+          ~w(claims claim_states events lexical_index lexical_words vector_index handoffs work_items documents
              document_fragments claim_fragments usage_log gaps disputes edges entities entity_links
              pointers pointer_links skills skill_versions cases question_cache),
         into: %{} do

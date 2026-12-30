@@ -1,8 +1,10 @@
 defmodule Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex do
   @moduledoc """
-  Whole-word search over a generated `tsvector` with a GIN index (ADR-022). `knowledge.tejente_words` makes the
-  same split for texts and queries: lowercase, no accents, no punctuation. Any word of the query matches;
-  score = how many of them the text has.
+  Whole-word search (ADR-022). `knowledge.tejente_words` makes the same split for texts and queries:
+  lowercase, no accents, no punctuation. Any word of the query matches; score = how many of them the text has.
+
+  The words of each text are those of its generated `tsvector`, one row each in `knowledge.lexical_words`,
+  kept by a trigger of `lexical_index` (PF42); the search reads only that table (PF43, ADR-147).
 
   A claim can own its own wording and the phrasings generated for it (ADR-039). Each is a
   row; the search groups by `claim_id` and keeps the best row, so a phrasing never makes a
@@ -12,7 +14,9 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex do
 
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Sql}
 
-  # the most questions searched by one statement: in a large network each takes about half a second
+  # The most questions searched by one statement. In the large network of the bench each takes some 60 ms
+  # (PF43), so a statement is far from the time a connection may be held; more in each would save one statement
+  # in every 6 questions and nothing else, and leave less room for a larger network.
   @at_once 6
 
   @impl true
@@ -120,40 +124,18 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex do
   @impl true
   def search(scope, query, k, filter) do
     """
-    SELECT claim_id, max(score) AS score FROM (
-      SELECT COALESCE(l.claim_id, l.id) AS claim_id, l.seq,
-             count(DISTINCT words.word)::int AS score
-      FROM (
-        SELECT DISTINCT word FROM unnest(string_to_array(knowledge.tejente_words($2), ' ')) AS word
-        WHERE word <> ''
-      ) words
-      JOIN knowledge.lexical_index l ON l.tsv @@ plainto_tsquery('simple', words.word)
-      WHERE l.network_id = $1
-        AND ($3::text[] IS NULL OR l.area = ANY($3))
-        AND ($4::text[] IS NULL OR l.kind = ANY($4))
-        AND COALESCE(l.origin, 'text') = ANY($5::text[])
-      GROUP BY l.id, l.seq, COALESCE(l.claim_id, l.id)
-    ) rows
-    GROUP BY claim_id
-    ORDER BY score DESC, min(seq)
-    LIMIT $6
+    SELECT claim_id, score FROM (#{claims("$2")}) hits
+    ORDER BY score DESC, first
     """
-    |> Sql.rows([
-      Sql.network(scope),
-      query,
-      filter[:areas],
-      filter[:kinds] && Enum.map(filter.kinds, &Atom.to_string/1),
-      origins(filter),
-      k
-    ])
+    |> Sql.rows(params(scope, query, k, filter))
     |> Enum.map(fn [id, score] -> %{id: id, score: score} end)
   end
 
   @impl true
   def search_each(_scope, [], _k, _filter), do: []
 
-  # Each question is searched on its own inside the statement, and by words that reads the whole index: in
-  # several statements the answer is the same and none holds its connection past what it may (PF29).
+  # Each question is searched on its own inside the statement: in several statements the answer is the same and
+  # none holds its connection past what it may (PF29).
   def search_each(scope, queries, k, filter),
     do: queries |> Enum.chunk_every(@at_once) |> Enum.flat_map(&searched(scope, &1, k, filter))
 
@@ -162,38 +144,66 @@ defmodule Tejente.Knowledge.Search.Infrastructure.EctoLexicalIndex do
       """
       SELECT q.n, h.claim_id, h.score
       FROM unnest($2::text[]) WITH ORDINALITY AS q(query, n)
-      CROSS JOIN LATERAL (
-        SELECT claim_id, max(score) AS score, min(seq) AS first FROM (
-          SELECT COALESCE(l.claim_id, l.id) AS claim_id, l.seq,
-                 count(DISTINCT words.word)::int AS score
-          FROM (
-            SELECT DISTINCT word FROM unnest(string_to_array(knowledge.tejente_words(q.query), ' ')) AS word
-            WHERE word <> ''
-          ) words
-          JOIN knowledge.lexical_index l ON l.tsv @@ plainto_tsquery('simple', words.word)
-          WHERE l.network_id = $1
-            AND ($3::text[] IS NULL OR l.area = ANY($3))
-            AND ($4::text[] IS NULL OR l.kind = ANY($4))
-            AND COALESCE(l.origin, 'text') = ANY($5::text[])
-          GROUP BY l.id, l.seq, COALESCE(l.claim_id, l.id)
-        ) rows
-        GROUP BY claim_id
-        ORDER BY score DESC, first
-        LIMIT $6
-      ) h
+      CROSS JOIN LATERAL (#{claims("q.query")}) h
       ORDER BY q.n, h.score DESC, h.first
       """
-      |> Sql.rows([
-        Sql.network(scope),
-        queries,
-        filter[:areas],
-        filter[:kinds] && Enum.map(filter.kinds, &Atom.to_string/1),
-        origins(filter),
-        k
-      ])
+      |> Sql.rows(params(scope, queries, k, filter))
       |> Enum.group_by(fn [n | _] -> n end, fn [_, id, score] -> %{id: id, score: score} end)
 
     for n <- 1..length(queries), do: Map.get(rows, n, [])
+  end
+
+  # The claims of one question, whose text is the SQL `question`, best first. It is searched in
+  # `lexical_words` (ADR-147): equality of text enters its index under row level security, `@@` enters none.
+  #
+  # A word of the question counts for a row that has every lexeme `plainto_tsquery` would ask for. The parser
+  # gives one for a word of `tejente_words` (none when it is too long to be kept), so the rows found by each
+  # are counted; should a word ever have more, or two the same, they are checked word by word.
+  defp claims(question) do
+    """
+    SELECT claim_id, max(score) AS score, min(seq) AS first FROM (
+      WITH asked AS (
+        SELECT tsvector_to_array(to_tsvector('simple', word)) AS lexemes
+        FROM (
+          SELECT DISTINCT word FROM unnest(string_to_array(knowledge.tejente_words(#{question}), ' ')) AS word
+          WHERE word <> ''
+        ) words
+      )
+      SELECT w.seq, w.claim_id,
+             CASE WHEN (#{one_each()}) THEN count(*)
+                  ELSE (SELECT count(*) FROM asked
+                        WHERE cardinality(lexemes) > 0
+                          AND lexemes <@ array_agg(w.word) FILTER (WHERE NOT (#{one_each()})))
+             END::int AS score
+      FROM knowledge.lexical_words w
+      WHERE w.network_id = $1 AND w.word = ANY(ARRAY(SELECT unnest(lexemes) FROM asked))
+        AND ($3::text[] IS NULL OR w.area = ANY($3))
+        AND ($4::text[] IS NULL OR w.kind = ANY($4))
+        AND w.origin = ANY($5::text[])
+      GROUP BY w.seq, w.claim_id
+    ) rows
+    WHERE score > 0
+    GROUP BY claim_id
+    ORDER BY score DESC, first
+    LIMIT $6
+    """
+  end
+
+  # whether no word of `asked` has two lexemes and no two have the same: then a row has as many words as rows
+  defp one_each,
+    do: """
+    SELECT max(cardinality(lexemes)) <= 1 AND sum(cardinality(lexemes)) = count(DISTINCT lexemes[1]) FROM asked
+    """
+
+  defp params(scope, question, k, filter) do
+    [
+      Sql.network(scope),
+      question,
+      filter[:areas],
+      filter[:kinds] && Enum.map(filter.kinds, &Atom.to_string/1),
+      origins(filter),
+      k
+    ]
   end
 
   defp origins(filter) do
