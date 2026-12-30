@@ -5283,7 +5283,10 @@ Option 2 (PF42–PF44). No security change: the barriers between networks are th
   in `lexical_words_pending` (network and id, under row level security) and warned of in the log. The search
   reads the listed rows from `lexical_index` by their primary key, with the condition it had, so a text without
   words is still found; with an empty list it reads nothing there. The trigger takes a row out of the list when
-  its words are written or removed. An error that is not of a row still stops the migration.
+  its words are written or removed; saving the same text again changes nothing, and the row stays listed. An
+  error that is not of a row still stops the migration, and so does not getting the lock of `lexical_index`:
+  both migrations ask for it a second at a time and give up after some three minutes, for example because a
+  backup is reading the table. The next start tries again.
 
 ### Consequences
 

@@ -62,8 +62,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
       end
 
     "#{rows} row(s) of knowledge.lexical_index have no words in knowledge.lexical_words; they are listed in " <>
-      "knowledge.lexical_words_pending and the search reads them from lexical_index until they are written " <>
-      "again. " <> Enum.join(named, ". ")
+      "knowledge.lexical_words_pending and the search reads them from lexical_index until a write changes " <>
+      "their words, area or kind. " <> Enum.join(named, ". ")
   end
 
   defp cause(%Postgrex.Error{postgres: %{pg_code: code, message: message}}),
@@ -101,7 +101,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
 
   # Walks the ids once, by the primary key: asking each batch which rows have no words made it several times
   # slower. A row somebody is writing is skipped, so no batch waits while it holds rows, and what is skipped or
-  # fails is left for `fill_one_by_one/1`.
+  # fails is left for `fill_one_by_one/2`.
   defp fill(network, after_id) do
     case ids(network, after_id) do
       [] ->
@@ -165,15 +165,20 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
     network |> as_network(sql, [network, after_id, @batch]) |> List.flatten()
   end
 
-  # the list of the network is left with its rows that have no words, and no other
+  # The list of the network is left with its rows that have no words, and no other. It waits for nobody: a
+  # write under way of a listed row has taken it out of the list and not committed, so the row is still seen
+  # there and is left to that write.
   defp list_pending(network) do
     as_network(
       network,
       """
-      DELETE FROM knowledge.lexical_words_pending p WHERE p.network_id = $1 AND NOT EXISTS (
-        SELECT 1 FROM knowledge.lexical_index l
-         WHERE l.network_id = p.network_id AND l.id = p.id AND length(l.tsv) > 0 AND NOT EXISTS (
-           SELECT 1 FROM knowledge.lexical_words w WHERE w.network_id = l.network_id AND w.seq = l.seq))
+      WITH done AS (
+        SELECT p.id FROM knowledge.lexical_words_pending p WHERE p.network_id = $1 AND NOT EXISTS (
+          SELECT 1 FROM knowledge.lexical_index l
+           WHERE l.network_id = p.network_id AND l.id = p.id AND length(l.tsv) > 0 AND NOT EXISTS (
+             SELECT 1 FROM knowledge.lexical_words w WHERE w.network_id = l.network_id AND w.seq = l.seq))
+           FOR UPDATE OF p SKIP LOCKED)
+      DELETE FROM knowledge.lexical_words_pending p USING done WHERE p.network_id = $1 AND p.id = done.id
       """,
       [network]
     )
@@ -184,7 +189,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFi
       network,
       """
       INSERT INTO knowledge.lexical_words_pending (network_id, id)
-      SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING
+      SELECT $1, left_id FROM unnest($2::text[]) AS left_id
+       WHERE NOT EXISTS (
+         SELECT 1 FROM knowledge.lexical_words_pending p WHERE p.network_id = $1 AND p.id = left_id)
+      ON CONFLICT DO NOTHING
       """,
       [network, ids]
     )

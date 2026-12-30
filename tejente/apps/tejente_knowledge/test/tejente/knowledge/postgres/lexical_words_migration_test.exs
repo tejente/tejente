@@ -251,6 +251,45 @@ defmodule Tejente.Knowledge.Postgres.LexicalWordsMigrationTest do
     assert_filled()
   end
 
+  test "PF44 a listed text held by a write does not stop the fill when it is run again",
+       %{config: config, owner: owner} do
+    fill = Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.LexicalWordsFill
+    Application.put_env(:tejente_knowledge, fill, held_tries: 1)
+    on_exit(fn -> Application.delete_env(:tejente_knowledge, fill) end)
+
+    # a fill that stopped after listing `c98`, which has no words, and `c99`, which has them
+    old_rows("n1", 600)
+    assert migrate(owner, @table) == [@table]
+    Repo.query!("UPDATE knowledge.lexical_index SET text = 'written before' WHERE id = 'c99'")
+    Repo.query!("INSERT INTO knowledge.lexical_words_pending VALUES ('n1', 'c98'), ('n1', 'c99')")
+
+    gate_at("number1")
+    gate = write(start(:gate, config, []), ["SELECT pg_advisory_xact_lock(7)"])
+    writer = start(:writer, config, [])
+
+    capture_log(fn ->
+      migration = Task.async(fn -> migrate(owner, @fill) end)
+      wait_until(fn -> waiting() > 0 end)
+
+      # the trigger takes both out of the list, and the write does not commit
+      holding =
+        write(writer, [
+          "UPDATE knowledge.lexical_index SET text = 'held one' WHERE id = 'c98'",
+          "UPDATE knowledge.lexical_index SET text = 'held two' WHERE id = 'c99'"
+        ])
+
+      commit(gate)
+      assert Task.await(migration, 30_000) == [@fill]
+      assert pending() == [["n1", "c98"], ["n1", "c99"]]
+      assert found("n1", "written") == [%{id: "c99", score: 1}]
+      commit(holding)
+    end)
+
+    assert pending() == []
+    assert found("n1", "held") |> Enum.map(& &1.id) |> Enum.sort() == ["c98", "c99"]
+    assert_filled()
+  end
+
   test "PF44 an error that is not of a row stops the fill",
        %{owner: owner, role: role} do
     old_rows("n1", 3)
