@@ -594,7 +594,220 @@ lib a "$EMPTY" "sha256 '$WORK/abc'; echo \"\$DIGEST\""
 BIN="$BIN_WAS"
 check "gives the same checksum" "$STATUS:$OUT" "0:$(sum "$WORK/abc")"
 
-# STAGE3
+echo "== instances, their lock and list"
+# the records that `create` will write (SPRINT-171)
+new_instances() { # <computer> <folder> <account> <name>...
+  local who="$1" folder="$2" account="$3" name
+  shift 3
+  for name in "$@"; do
+    lib "$who" "$folder" "open_fleet; new_instance $name $account"
+    check "a record for $name" "$STATUS" 0
+    [ "$STATUS" = 0 ] || echo "$OUT"
+  done
+}
+pull() { git -C "$1" pull -q --ff-only; }
+remote_has() { git -C "$BARE" cat-file -e "main:$1" 2>/dev/null && echo yes; }
+clean() { git -C "$1" status --porcelain --untracked-files=no; }
+pull "$A"
+new_instances a "$A" acme shop blog news one two three four
+check "  pushed, with no lock left" "$(remote_has instances/shop/instance.json):$(remote_has instances/shop/lock.json)" yes:
+lib a "$A" 'open_fleet; new_instance -x acme'
+check "a name such as -x is refused" "$STATUS" 1
+lib a "$A" 'open_fleet; new_instance ghost nobody'
+check "and an account that is not there" "$STATUS:$(remote_has instances/ghost/instance.json)" 1:
+pull "$B"
+run b "$B" '' list
+check "list" "$STATUS" 0
+contains "  the instances" "$OUT" "shop"
+contains "  their account" "$OUT" "acme"
+contains "  and the accounts of the folder" "$OUT" "own"
+computer nokey
+git clone -q "$BARE" "$WORK/nokey/fleet"
+before="$(snapshot "$WORK/nokey/fleet")"
+for arguments in list "forget shop" "unlock shop"; do
+  # shellcheck disable=SC2086
+  run nokey "$WORK/nokey/fleet" '' $arguments
+  check "$arguments without the fleet key" "$STATUS:$(snapshot "$WORK/nokey/fleet")" "1:$before"
+  contains "  says what is missing" "$OUT" "TEJENTE_FLEET_KEY"
+done
+
+# hold <computer> <folder> <name>: forget, stopped at its question with the lock taken. Sets HELD, its process
+FIFO="$WORK/answers"
+mkfifo "$FIFO"
+exec 7<>"$FIFO"
+hold() {
+  environment "$1"
+  : >"$WORK/held.log"
+  (cd "$2" && exec env -i "${E[@]}" "${SHELL_WORDS[@]}" "$SCRIPT" forget "$3" <"$FIFO" >"$WORK/held.log" 2>&1 7>&-) &
+  HELD=$!
+  # until it asks: the lock is taken and pushed by then
+  for _ in $(seq 300); do
+    ! grep -q 'y/N' "$WORK/held.log" || return 0
+    sleep 0.1
+  done
+  echo "FAIL forget $3 never asked: $(cat "$WORK/held.log")"
+  failed=1
+}
+ended() { # waits for the held process: sets STATUS
+  STATUS=0
+  wait "$HELD" 2>/dev/null || STATUS=$?
+  cat "$WORK/held.log" >>"$ALL_OUTPUT"
+}
+
+hold a "$A" shop
+check "the lock is in the remote while it runs" "$(remote_has instances/shop/lock.json)" yes
+head="$(git -C "$BARE" rev-parse main)"
+run b "$B" $'y\n' forget shop
+check "a second clone that takes the same instance stops" "$STATUS" 1
+contains "  saying who has it" "$OUT" "Admin a"
+check "  without doing anything" "$(git -C "$BARE" rev-parse main):$(clean "$B"):$(remote_has archived/shop/instance.json)" "$head::"
+run b "$B" $'y\n' forget blog
+check "of another instance, it goes on" "$STATUS:$(remote_has archived/blog/instance.json)" 0:yes
+printf 'n\n' >&7
+ended
+check "and the first ends, after rebasing on what moved" "$STATUS:$(remote_has instances/shop/lock.json)" 0:
+check "  having forgotten nothing" "$(remote_has instances/shop/instance.json):$(remote_has archived/blog/instance.json)" yes:yes
+
+# both at once: another clone pushes between the fetch and the push of this one
+mkdir "$WORK/race"
+printf '#!/bin/sh\nhook="%s"\ncase " $* " in *" push "*) [ ! -f "$hook" ] || { mv "$hook" "$hook.ran"; "%s" "$hook.ran" >"$hook.log" 2>&1; } ;; esac\nexec "%s" "$@"\n' \
+  "$WORK/race/hook" "$(command -v bash)" "$BIN/git" >"$WORK/race/git"
+chmod +x "$WORK/race/git"
+# other_takes <name>: what computer `a` does meanwhile, keeping the lock
+other_takes() {
+  environment a
+  sed '/^main "\$@"$/d' "$SCRIPT" >"$WORK/race/lib.sh"
+  {
+    printf 'cd %q && env -i' "$A"
+    printf ' %q' "${E[@]}" "${SHELL_WORDS[@]}" -c ". '$WORK/race/lib.sh'
+open_fleet; lock_instance $1 test; LOCKED=''"
+    printf '\n'
+  } >"$WORK/race/hook"
+}
+pull "$B"
+other_takes news
+WITH_PATH="$WORK/race" run b "$B" $'y\n' forget news
+check "the same instance, taken in between: it stops" "$STATUS:$([ -f "$WORK/race/hook.ran" ] && echo raced)" 1:raced
+contains "  saying that somebody else got there first" "$OUT" "somebody else got there first"
+check "  its clone is as before the lock, with nothing left" \
+  "$(clean "$B"):$([ -e "$B/instances/news/lock.json" ] && echo lock):$(git -C "$B" log origin/main..HEAD --oneline)" "::"
+check "  and the lock is the other's" "$(git -C "$BARE" cat-file blob main:instances/news/lock.json | jq -r .by)" \
+  "Admin a <a@example.invalid>"
+pull "$B"
+echo mine >"$B/notes.txt"
+other_takes one
+rm "$WORK/race/hook.ran"
+WITH_PATH="$WORK/race" run b "$B" $'y\n' forget two
+check "another instance, taken in between: both go on" \
+  "$STATUS:$([ -f "$WORK/race/hook.ran" ] && echo raced):$(remote_has archived/two/instance.json):$(remote_has instances/one/lock.json)" 0:raced:yes:yes
+check "  and the work of the user stays" "$(cat "$B/notes.txt")" mine
+rm "$B/notes.txt"
+
+# really at once
+pull "$A"
+pull "$B"
+(run a "$A" $'y\n' forget three; echo "$STATUS" >"$WORK/first") &
+first=$!
+(run b "$B" $'y\n' forget three; echo "$STATUS" >"$WORK/second") &
+second=$!
+wait "$first" "$second"
+check "two at the same time: one goes on and the other does not" \
+  "$(sort "$WORK/first" "$WORK/second" | paste -sd' '):$(remote_has archived/three/instance.json):$(remote_has instances/three/lock.json)" "0 1:yes:"
+check "  and both clones stay clean" "$(clean "$A")$(clean "$B")" ""
+
+echo "== a run that dies, and unlock"
+pull "$A"
+hold a "$A" four
+kill -TERM "$HELD"
+ended
+check "a run that is stopped releases its lock" "$STATUS:$(remote_has instances/four/lock.json)" 130:
+hold a "$A" four
+kill -KILL "$HELD"
+ended
+check "a killed run leaves it" "$STATUS:$(remote_has instances/four/lock.json)" 137:yes
+pull "$B"
+run b "$B" '' list
+contains "  and list says who has it" "$OUT" "locked by Admin a"
+run b "$B" $'y\n' forget four
+check "  nobody else goes on" "$STATUS" 1
+run b "$B" $'n\n' unlock four
+check "unlock asks" "$STATUS:$(remote_has instances/four/lock.json)" 0:yes
+contains "  showing who took it" "$OUT" "Admin a"
+contains "  and when" "$OUT" "since $(date -u +%Y-%m-%d)"
+contains "  and for what" "$OUT" "forget"
+run b "$B" '' unlock four
+check "  and with no answer changes nothing" "$STATUS:$(remote_has instances/four/lock.json)" 1:yes
+run b "$B" $'y\n' unlock four
+check "yes frees it" "$STATUS:$(remote_has instances/four/lock.json)" 0:
+run b "$B" '' unlock four
+contains "  and then it is not locked" "$OUT" "is not locked"
+run b "$B" $'y\n' forget four
+check "  so it can be forgotten" "$STATUS:$(remote_has archived/four/instance.json)" 0:yes
+run b "$B" '' unlock ..
+check "unlock takes only a name" "$STATUS" 1
+run b "$B" '' forget $'shop\n'
+check "and forget, without a line break" "$STATUS" 1
+
+echo "== forget, and what is left"
+pull "$A"
+printf 'age-encryption.org/v1\nsealed\n' >"$A/instances/shop/recovery.age"
+printf '{"encrypted_data": "x", "encryption_version": "v0"}\n' >"$A/instances/shop/server.tfstate"
+# what an operation wrote is pushed when it ends, and also when it fails
+lib a "$A" 'open_fleet; lock_instance shop test; false'
+check "an operation that fails releases the lock and pushes its state" \
+  "$STATUS:$(remote_has instances/shop/lock.json):$(remote_has instances/shop/server.tfstate):$(remote_has instances/shop/recovery.age)" 1::yes:yes
+lib a "$A" 'open_fleet; lock_instance shop test; printf "{\"resources\": [\"plain\"]}" >instances/shop/dns.tfstate'
+check "a state that is not encrypted never enters" "$STATUS:$(remote_has instances/shop/dns.tfstate)" 0:
+contains "  and it says so" "$OUT" "is not committed"
+rm "$A/instances/shop/dns.tfstate"
+printf 'SECRET_KEY_BASE=in-the-instance\n' >"$A/instances/shop/.env"
+run a "$A" $'y\n' forget shop
+check "forget" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  moves the record to archived, recovery key included" \
+  "$(remote_has archived/shop/instance.json):$(remote_has archived/shop/recovery.age):$(remote_has archived/shop/server.tfstate):$(remote_has instances/shop/instance.json)" \
+  yes:yes:yes:
+check "  and leaves where it was what is not of the folder, never committed" \
+  "$(cat "$A/instances/shop/.env"):$(git -C "$BARE" log --all --name-only --format= | grep -c '\.env$')" \
+  "SECRET_KEY_BASE=in-the-instance:0"
+lib a "$A" 'open_fleet; new_instance shop acme'
+check "the name of an archived instance is not used again" "$STATUS:$(remote_has instances/shop/instance.json)" 1:
+run a "$A" '' list
+contains "  list says which are archived" "$OUT" "shop"
+run a "$A" $'y\n' forget shop
+check "  and it cannot be forgotten twice" "$STATUS" 1
+new_instances a "$A" acme odd
+jq '.address = "a\u001b[2Jb"' "$A/instances/odd/instance.json" >"$WORK/odd"
+cp "$WORK/odd" "$A/instances/odd/instance.json"
+run a "$A" '' list
+lacks "  no control character of a record reaches the terminal" "$OUT" "$(printf '\033')"
+git -C "$A" checkout -q instances/odd/instance.json
+
+# a run that died before its lock was committed, staged or not
+pull "$A"
+for state in written staged; do
+  printf '{"by": "x", "host": "h", "operation": "forget", "since": "s", "token": "t"}\n' >"$A/instances/odd/lock.json"
+  [ "$state" != staged ] || git -C "$A" add -f instances/odd/lock.json
+  run a "$A" $'y\n' unlock odd
+  check "unlock frees a lock only $state" "$STATUS:$(clean "$A"):$([ -e "$A/instances/odd/lock.json" ] && echo lock)" 0::
+done
+
+echo "== without Git, a local lock"
+jq '.format = 1' "$WORK/a/plain/fleet.json" >"$WORK/a/plain.next"
+cp "$WORK/a/plain.next" "$WORK/a/plain/fleet.json"
+new_instances a "$WORK/a/plain" acme solo
+hold a "$WORK/a/plain" solo
+run a "$WORK/a/plain" $'y\n' forget solo
+check "a second run stops" "$STATUS" 1
+contains "  saying who has it" "$OUT" "locked by"
+kill -KILL "$HELD"
+ended
+run a "$WORK/a/plain" $'y\n' unlock solo
+check "unlock frees a dead one" "$STATUS:$([ -e "$WORK/a/plain/instances/solo/lock.json" ] && echo lock)" 0:
+run a "$WORK/a/plain" $'y\n' forget solo
+check "and forget moves it" "$STATUS:$([ -f "$WORK/a/plain/archived/solo/instance.json" ] && echo there)" 0:there
+exec 7>&-
+
 echo "== no secret anywhere it should not be"
 # every folder of the test with its history, the output of every run, and the arguments of every program
 {

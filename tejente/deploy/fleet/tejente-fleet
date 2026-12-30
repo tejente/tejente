@@ -16,7 +16,8 @@ umask 077
 # nothing of the environment redirects Git or `cd`
 unset CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_NAMESPACE
 # a variable that arrived exported would pass what it is given to every program
-unset SECRET REPLY
+set +a
+unset SECRET REPLY FLEET_KEY TYPED KEYS given answer encoded s_value s_rest
 
 VERSION=dev
 CR="$(printf '\r')"
@@ -28,6 +29,9 @@ SCRATCH=""
 SECRET=""
 KEPT=""
 PUBLIC_KEY=""
+GIT=""
+LOCKED=""
+LOCK_TOKEN=""
 START="$(pwd)"
 
 say() { printf '%s\n' "$*"; }
@@ -42,6 +46,8 @@ cleanup() {
   trap '' INT TERM HUP PIPE
   set +e
   [ -z "$ECHO_OFF" ] || stty echo 2>/dev/null
+  # what the run wrote is pushed also when it fails
+  release_instance
   [ -z "$TEMP_DIR" ] || rm -rf "${TEMP_DIR:?}"
   [ -z "$SCRATCH" ] || rm -rf "${SCRATCH:?}"
   exit "$status"
@@ -994,7 +1000,7 @@ command_init() {
   ask_account
   # checked before anything is written
   scratch
-  printf '%s\n' "$KEYS_JSON" "$BACKUPS" "$domain" "$region" >"$SCRATCH/plain"
+  printf '%s\n' "${KEYS:-}" "$KEYS_JSON" "$BACKUPS" "$domain" "$region" >"$SCRATCH/plain"
   refuse_typed_secret "$SCRATCH/plain"
   changed="accounts/$account.json"
   if [ -n "$new" ]; then
@@ -1027,6 +1033,220 @@ keys of this folder, another computer needs it, and nothing can recover it. To r
   say ""
 }
 
+# ── Instances and their lock ────────────────────────────────────────────────────────────────────
+
+# The files of an instance, in instances/<name>/ and then in archived/<name>/; only the first has a lock
+RECORDS="instance.json known_hosts recovery.age server.tfstate dns.tfstate"
+instance_paths() { # <name>: sets PATHS
+  PATHS="instances/$1/lock.json"
+  for i_file in $RECORDS; do
+    PATHS="$PATHS instances/$1/$i_file archived/$1/$i_file"
+  done
+}
+
+open_fleet() {
+  enter_folder "${TEJENTE_FLEET_DIR:-.}"
+  [ -f fleet.json ] || die "$FOLDER is not a fleet folder: run 'tejente-fleet init', or set TEJENTE_FLEET_DIR"
+  read_fleet
+  need_fleet_key
+  git_open
+}
+
+# locked_by <name>
+locked_by() {
+  jq -r '"\(.by) on \(.host), since \(.since), to \(.operation)" | gsub("[[:cntrl:]]"; "?")' \
+    "instances/$1/lock.json" 2>/dev/null || say "a run whose record cannot be read"
+}
+
+# lock_instance <name> <operation> [new]: the lock is a file of the instance; with Git it is taken when the
+# remote accepts its commit. With `new` the instance must not exist yet, not even as archived. An operation
+# takes it before it acts; it is released, and what the operation wrote is pushed, however the command ends.
+# shellcheck disable=SC2016  # variables of jq
+lock_instance() {
+  sync_folder
+  read_fleet
+  if [ -n "${3:-}" ]; then
+    { [ ! -e "instances/$1/instance.json" ] && [ ! -e "archived/$1" ]; } ||
+      die "the name $1 is already used, and it is not given again"
+  else
+    [ -f "instances/$1/instance.json" ] || die "there is no instance $1"
+  fi
+  [ ! -e "instances/$1/lock.json" ] || die "$1 is locked by $(locked_by "$1").
+If that run died, 'tejente-fleet unlock $1' removes the lock"
+
+  who=""
+  [ -z "$GIT" ] || who="$(git_run config user.name) <$(git_run config user.email)>"
+  [ -n "$who" ] || who="$(id -un)"
+  token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  record="$(jq -n --arg by "$who" --arg host "$(uname -n)" --arg since "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    --arg operation "$2" --arg token "$token" \
+    '{by: $by, host: $host, since: $since, operation: $operation, token: $token}')"
+  before=""
+  [ -z "$GIT" ] || before="$(head_of HEAD)"
+  mkdir -p "instances/$1"
+  # noclobber: of two runs on one clone, one creates it
+  (
+    set -C
+    printf '%s\n' "$record" >"instances/$1/lock.json"
+  ) 2>/dev/null || die "$1 was just locked by another run"
+  LOCKED="$1" LOCK_TOKEN="$token"
+  [ -n "$GIT" ] || return 0
+  code=0
+  commit_files "fleet: lock $1 to $2" "instances/$1/lock.json" || code=5
+  [ "$code" -ne 0 ] || push_folder fleet.json "instances/$1" "archived/$1" || code=$?
+  [ "$code" -eq 0 ] && return 0
+  LOCKED=""
+  undo_commits "$before"
+  rm -f "instances/${1:?}/lock.json"
+  rmdir "instances/$1" 2>/dev/null || true
+  die "$(push_problem "$code")"
+}
+
+# never dies: it also runs while the command is ending
+release_instance() {
+  [ -n "$LOCKED" ] || return 0
+  name="$LOCKED"
+  LOCKED=""
+  if [ "$(jq -r .token "instances/$name/lock.json" 2>/dev/null)" = "$LOCK_TOKEN" ]; then
+    rm -f "instances/${name:?}/lock.json"
+  else
+    warn "the lock of $name was removed while this ran: check what the other run did"
+  fi
+  if [ -n "$GIT" ]; then
+    instance_paths "$name"
+    # shellcheck disable=SC2086  # paths of the format have no spaces
+    if ! commit_files "fleet: release $name" $PATHS; then
+      warn "what changed in $name is not committed: see 'git status' in $FOLDER"
+    elif ! push_folder fleet.json "instances/$name" "archived/$name"; then
+      warn "what changed in $name is committed here and not pushed: the next operation sends it"
+    fi
+  fi
+  rmdir "instances/$name" 2>/dev/null || true
+}
+
+# new_instance <name> <account>: its first record, in a folder that open_fleet opened
+# shellcheck disable=SC2016  # variables of jq
+new_instance() {
+  valid_name "$1" || die "$(name_problem "$1")"
+  { valid_name "$2" && [ -f "accounts/$2.json" ]; } || die "there is no account $2"
+  lock_instance "$1" create new
+  write_record "instances/$1/instance.json" \
+    '{name: $name, account: $account, address: "", size: "", version: "", step: ""}' \
+    --arg name "$1" --arg account "$2"
+  release_instance
+}
+
+# the name given to `forget` or `unlock`
+one_name() { # <command> [argument]...
+  [ $# -eq 2 ] || die "usage: tejente-fleet $1 <name>"
+  valid_name "$2" || die "$(name_problem "$2")"
+}
+
+command_list() {
+  [ $# -eq 0 ] || die "usage: tejente-fleet list"
+  open_fleet
+  accounts=""
+  for entry in accounts/*.json; do
+    [ -f "$entry" ] || continue
+    entry="${entry#accounts/}"
+    ! valid_name "${entry%.json}" || accounts="$accounts ${entry%.json}"
+  done
+  say "Accounts:${accounts:- none}"
+  count=0
+  for entry in instances/*; do
+    name="${entry#instances/}"
+    { [ -d "$entry" ] && valid_name "$name"; } || continue
+    if [ -f "$entry/instance.json" ]; then
+      [ "$count" -gt 0 ] || printf '%-30s %-30s %-28s %-10s %s\n' NAME ACCOUNT ADDRESS VERSION STEP
+      count=$((count + 1))
+      row="$(jq -r 'def shown: . // "" | tostring | gsub("[[:cntrl:]]"; "?") | if . == "" then "-" else . end;
+        [(.account | shown), (.address | shown), (.version | shown), (.step | shown)] | join("\n")' \
+        "$entry/instance.json" 2>/dev/null)" || row="unreadable"
+      {
+        IFS= read -r r_account
+        IFS= read -r r_address || r_address=""
+        IFS= read -r r_version || r_version=""
+        IFS= read -r r_step || r_step=""
+      } <<ROW
+$row
+ROW
+      printf '%-30s %-30s %-28s %-10s %s\n' "$name" "$r_account" "$r_address" "$r_version" "$r_step"
+    fi
+    [ ! -f "$entry/lock.json" ] || say "  $name is locked by $(locked_by "$name")"
+  done
+  [ "$count" -gt 0 ] || say "No instances."
+  archived=""
+  for entry in archived/*; do
+    name="${entry#archived/}"
+    { [ -d "$entry" ] && valid_name "$name"; } || continue
+    archived="$archived $name"
+  done
+  [ -z "$archived" ] || say "Archived:$archived"
+}
+
+command_forget() {
+  one_name forget "$@"
+  open_fleet
+  lock_instance "$1" forget
+  ask "Forget $1? Its server is not touched, and the name is not used again (y/N)"
+  case "$REPLY" in
+    y | Y | yes) ;;
+    *)
+      say "Nothing was forgotten."
+      return 0
+      ;;
+  esac
+  [ ! -e "archived/$1" ] || die "archived/$1 is already there: nothing was forgotten"
+  mkdir -p "archived/$1"
+  for file in $RECORDS; do
+    [ ! -f "instances/$1/$file" ] || mv "instances/$1/$file" "archived/$1/$file"
+  done
+  release_instance
+  say "$1 is forgotten: its record is in archived/$1."
+  [ ! -d "instances/$1" ] || warn "files that are not of a fleet folder stay in instances/$1"
+}
+
+command_unlock() {
+  one_name unlock "$@"
+  open_fleet
+  lock="instances/$1/lock.json"
+  # a run that died between `git add` and `git commit` left it staged
+  if [ -n "$GIT" ] && ! git_run cat-file -e "HEAD:$lock" 2>/dev/null; then
+    git_run rm -q --cached --ignore-unmatch -- "$lock" || die "cannot unstage $lock"
+  fi
+  sync_folder
+  read_fleet
+  if [ ! -f "$lock" ]; then
+    say "$1 is not locked."
+    return 0
+  fi
+  say "$1 is locked by $(locked_by "$1")."
+  ask "Remove the lock? Only if that run is over (y/N)"
+  case "$REPLY" in
+    y | Y | yes) ;;
+    *)
+      say "The lock stays."
+      return 0
+      ;;
+  esac
+  if [ -n "$GIT" ] && git_run ls-files --error-unmatch -- "$lock" >/dev/null 2>&1; then
+    before="$(head_of HEAD)"
+    rm -f "instances/${1:?}/lock.json"
+    code=0
+    commit_files "fleet: unlock $1" "$lock" || code=5
+    [ "$code" -ne 0 ] || push_folder fleet.json "instances/$1" "archived/$1" || code=$?
+    if [ "$code" -ne 0 ]; then
+      undo_commits "$before"
+      git_run checkout -q HEAD -- "$lock" 2>/dev/null || true
+      die "$(push_problem "$code")"
+    fi
+  else
+    rm -f "instances/${1:?}/lock.json"
+  fi
+  rmdir "instances/$1" 2>/dev/null || true
+  say "$1 is unlocked."
+}
+
 # ── Commands ────────────────────────────────────────────────────────────────────────────────────
 
 usage() {
@@ -1057,9 +1277,17 @@ main() {
       need_tools
       command_init "$@"
       ;;
-    list | forget | unlock)
+    list)
       need_tools
-      die "$command: not implemented"
+      command_list "$@"
+      ;;
+    forget)
+      need_tools
+      command_forget "$@"
+      ;;
+    unlock)
+      need_tools
+      command_unlock "$@"
       ;;
     *) die "there is no command '$command': run 'tejente-fleet help'" ;;
   esac
