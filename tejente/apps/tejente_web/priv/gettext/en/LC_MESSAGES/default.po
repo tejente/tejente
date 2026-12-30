@@ -14161,3 +14161,8 @@ msgstr ""
 msgctxt "link state"
 msgid "revoked"
 msgstr ""
+
+#: lib/tejente_web/controllers/open_form_controller.ex
+#, elixir-autogen, elixir-format
+msgid "What this page sent could not be read. Copy what you wrote, reload the page and send again."
+msgstr ""
