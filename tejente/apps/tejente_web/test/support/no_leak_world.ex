@@ -559,15 +559,27 @@ defmodule TejenteWeb.Test.NoLeakWorld do
 
     draft = create.("#{word} draft form")
     published = create.("#{word} form")
+
+    # its submissions open a case of the workflow of the area, with the data beside its works
+    destination = %{"workflowId" => w.ids["#{zone}_workflow"], "highlights" => ["note"]}
+    boss.(%{"action" => "update", "id" => published, "destination" => destination})
     boss.(%{"action" => "publish", "id" => published})
 
     sent =
       boss.(%{"action" => "submit", "id" => published, "data" => %{"note" => "#{word} sent"}})
 
+    %{"caseId" => case_id} =
+      ok(as(w, "boss", "form", %{"action" => "submission-get", "id" => sent["submissionId"]}))
+
+    %{"steps" => [%{"workId" => work_id} | _]} =
+      ok(as(w, "boss", "workflow", %{"action" => "case-get", "id" => case_id}))
+
     w
     |> put(zone, "form", draft)
     |> put(zone, "formpub", published)
     |> put(zone, "fsub", sent["submissionId"])
+    |> put(zone, "fcase", case_id)
+    |> put(zone, "fwork", work_id)
   end
 
   # --- what an actor without access calls ---------------------------------------
@@ -594,6 +606,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     "form" => "form",
     "formpub" => "form",
     "fsub" => "submission",
+    "fcase" => "case",
+    "fwork" => "work",
     "secret" => "secretreq"
   }
 
@@ -799,6 +813,9 @@ defmodule TejenteWeb.Test.NoLeakWorld do
       {"form submission-get #{area}", "form",
        %{"action" => "submission-get", "id" => id.("fsub")}},
       {"work get phase #{area}", "work", %{"action" => "get", "id" => id.("casework")}},
+      {"work get of a form #{area}", "work", %{"action" => "get", "id" => id.("fwork")}},
+      {"workflow case-get of a form #{area}", "workflow",
+       %{"action" => "case-get", "id" => id.("fcase")}},
       {"skill list #{area}", "skill", %{"action" => "list", "area" => area}},
       {"skill get #{area}", "skill", %{"action" => "get", "area" => area, "name" => skill}},
       {"skill install #{area}", "skill",
@@ -1226,6 +1243,24 @@ defmodule TejenteWeb.Test.NoLeakWorld do
          w.(%{"action" => "submission-process", "id" => id.("fsub")})},
         {"form submission-spam #{area}", "form",
          w.(%{"action" => "submission-spam", "id" => id.("fsub")})},
+        {"form create with destination #{area}", "form",
+         w.(%{
+           "action" => "create",
+           "area" => "publica",
+           "name" => "n",
+           "fields" => [%{"key" => "a", "label" => "a", "type" => "date"}],
+           "destination" => %{"workflowId" => id.("workflow")}
+         })},
+        {"form update destination #{area}", "form",
+         w.(%{
+           "action" => "update",
+           "id" => id.("formpub"),
+           "destination" => %{"workflowId" => id.("workflow")}
+         })},
+        {"form submission-spam ids #{area}", "form",
+         w.(%{"action" => "submission-spam", "ids" => [id.("fsub")]})},
+        {"form submission-spam ids confirm #{area}", "form",
+         w.(%{"action" => "submission-spam", "ids" => [id.("fsub")], "confirm" => true})},
         {"form submission-delete #{area}", "form",
          w.(%{"action" => "submission-delete", "id" => id.("fsub")})},
         {"workflow case-start in #{area}", "workflow",
@@ -1407,6 +1442,8 @@ defmodule TejenteWeb.Test.NoLeakWorld do
     |> JSON.encode!()
     |> replace(names)
     |> String.replace(w.network, "<network>")
+    # the code of a case a form opened is drawn at random
+    |> String.replace(~r/ form [2-9A-HJKMNP-TV-Z]{6}\b/, " form <code>")
     |> String.replace(~r/\/diagrams\/[A-Za-z0-9._-]+/, "/diagrams/<token>")
     |> String.replace(~r/\/s\/paste#[A-Za-z0-9._<>-]+/, "/s/paste#<link>")
     |> String.replace(

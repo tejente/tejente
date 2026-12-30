@@ -499,7 +499,8 @@ defmodule TejenteWeb.Mcp.NoLeakTest do
     # the world does hold what is hidden: its owner is told of the phase and of the stuck case
     boss = fn tool, args -> World.ok(World.as(w, "boss", tool, args)) end
 
-    assert %{"total" => 1} =
+    # the works of the case started by hand and of the one the form of the area opened
+    assert %{"total" => 2} =
              boss.("work", %{"action" => "search", "phase" => "#{World.word(:fin)} draft"})
 
     assert %{"totals" => %{"total" => 1}} = boss.("pending", %{"types" => ["case"]})
