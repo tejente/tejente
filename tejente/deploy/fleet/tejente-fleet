@@ -462,11 +462,6 @@ allowed_path() {
     *) return 1 ;;
   esac
 }
-# one JSON value, for which the filter of jq holds
-# shellcheck disable=SC2317,SC2329
-json_is() { # <file> <filter>
-  jq -es "length == 1 and (.[0] | $2)" "$1" >/dev/null 2>&1
-}
 # A later release may add keys within the same format number: they are read, and kept when the file is
 # rewritten. None may name a secret, and no value may look like one.
 # shellcheck disable=SC2016  # variables of jq
