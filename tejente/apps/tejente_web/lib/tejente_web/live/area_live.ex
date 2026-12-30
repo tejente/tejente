@@ -534,7 +534,7 @@ defmodule TejenteWeb.AreaLive do
       <section id="preview" class="cj-card cj-pad" aria-label={gettext("How it looks")}>
         <h2 class="font-bold">{gettext("How it looks")}</h2>
         <p>
-          <strong>{@form["id"]}</strong> · {answers_text(@form)}
+          <strong style="overflow-wrap: anywhere">{@form["id"]}</strong> · {answers_text(@form)}
         </p>
         <p>
           {gettext("%{level} · claims expire at: %{ttl} · seen by: %{visibility}",
