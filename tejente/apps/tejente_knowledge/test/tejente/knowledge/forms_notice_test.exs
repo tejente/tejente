@@ -78,7 +78,11 @@ defmodule Tejente.Knowledge.FormsNoticeTest do
     {:ok, %{form_id: form}} = Create.run(w.d, "boss", cmd)
     {:ok, _} = Publish.run(w.d, "boss", %{request_id: req(), id: form})
 
-    data = %{"mail" => "zyx@example.com", "why" => "me at first@example.com or second@example.com"}
+    data = %{
+      "mail" => "zyx@example.com",
+      "why" => "me at first@example.com or second@example.com"
+    }
+
     {:ok, %{submission_id: sid}} = submit(w, "outsider", form, data)
 
     [%{work_id: work} | _] = w.d.cases.get(w.d.scope, stored(w, sid).case_id).steps

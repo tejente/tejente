@@ -13,8 +13,10 @@ defmodule TejenteWeb.Mcp.Definitions.Form do
     obj(
       %{
         action:
-          enum(~w(list get create update publish pause archive submit link-create link-update link-revoke
-               submissions submission-get submission-process submission-spam submission-delete)),
+          enum(
+            ~w(list get create update publish pause archive submit link-create link-update link-revoke
+               submissions submission-get submission-process submission-spam submission-delete)
+          ),
         requestId: request_id(),
         id:
           Map.put(

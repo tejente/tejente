@@ -30,7 +30,10 @@ defmodule Tejente.Knowledge.Shared.Application.AreaUsage do
     Map.put(
       counts,
       :empty?,
-      Enum.all?([:claims, :gaps, :disputes, :imports, :documents, :submissions], &(counts[&1] == 0))
+      Enum.all?(
+        [:claims, :gaps, :disputes, :imports, :documents, :submissions],
+        &(counts[&1] == 0)
+      )
     )
   end
 end

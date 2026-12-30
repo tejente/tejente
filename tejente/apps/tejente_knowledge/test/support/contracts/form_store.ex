@@ -190,7 +190,9 @@ defmodule Tejente.Knowledge.Test.Contracts.FormStoreContract do
               tx(a, fn tx ->
                 :ok = a.d.forms.save_submission(tx, submission("s1", %{}))
                 :ok = a.d.forms.save_submission(tx, submission("s2", %{state: :spam}))
-                :ok = a.d.forms.save_submission(tx, submission("s3", %{state: :deleted, data: nil}))
+
+                :ok =
+                  a.d.forms.save_submission(tx, submission("s3", %{state: :deleted, data: nil}))
               end)
 
             assert a.d.forms.count_held(s, "hr") == 2

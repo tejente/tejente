@@ -27,7 +27,9 @@ defmodule Tejente.Knowledge.FormsRetireTest do
     }
 
     :ok =
-      AreaRetirementSubscriber.handle(event, d, fn events -> send(test, {:published, events}) && :ok end)
+      AreaRetirementSubscriber.handle(event, d, fn events ->
+        send(test, {:published, events}) && :ok
+      end)
 
     assert_received {:published, [answer]}
     answer

@@ -449,7 +449,10 @@ defmodule Tejente.Knowledge.FormsLinkTest do
     end
 
     # anybody else who sees the case is told that nobody was identified, and no more
-    for seen <- [CaseGet.run(w.d, "reader", %{id: case_id}), WorkGet.run(w.d, "reader", %{id: work_id})] do
+    for seen <- [
+          CaseGet.run(w.d, "reader", %{id: case_id}),
+          WorkGet.run(w.d, "reader", %{id: work_id})
+        ] do
       assert {:ok, %{form: %{came_by_form: true, origin_note: ^unnamed} = form}} = seen
       refute Map.has_key?(form, :link_name)
       refute inspect(seen) =~ "Fair stand"

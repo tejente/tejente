@@ -503,6 +503,7 @@ defmodule TejenteWeb.FormsLive do
 
   defp visibility(:inherit), do: gettext("Listed as its area is")
   defp visibility(:listed), do: gettext("Listed to every member")
+
   defp visibility(:hidden) do
     gettext(
       "Listed only to who writes in its area; in an open area, to who decides there and who created it"
