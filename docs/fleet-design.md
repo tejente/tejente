@@ -121,7 +121,8 @@ neither is kept on the computer. Both are shown until the user answers that they
 - **`verify`** says each destination on its own and exits 1 if any fails: it cannot be listed or downloaded, it has no
   backup, its last one does not pass the check, or it is more than 48 hours old, or dated in the future (more than 5
   minutes), by its manifest or by its name.
-- **`create <name> --from-backup latest|<file>`** needs the record of the instance, in `instances/` or `archived/`: its
+- **`create <name> --from-backup latest|<file>`** needs the record of the instance, in `instances/` or `archived/`
+  (also the one that `destroy` or `forget` left there): its
   recovery key is what opens the backup, also for a file given by hand, and it is never replaced. `latest` is the
   newest name in the destinations that answer, taken from any that has it whole; a destination that cannot be listed
   is said. An older backup is never taken by itself. A backup of a newer release than the one `tejente-fleet`
@@ -137,6 +138,12 @@ neither is kept on the computer. Both are shown until the user answers that they
   `create <name> --from-backup latest` goes on from where it stopped, and once restored `create <name>` is enough. The
   installation before the restore has the domain and administrator e-mail of the record, a random password and
   `provisional-until-restore` as OpenRouter key, none of them shown.
+- **A restore that did not end and was archived** (`destroy --without-backup`, `forget`) keeps where it came from: the
+  next restore and `verify` look in that account, and both the server the backup came from and the one that restore
+  was going to are looked at.
+- **One backup per restore.** The record keeps which backup was sent. Once the server holds one, `--from-backup` with
+  another is not taken and it is said; with the record at `restored`, `--from-backup` is refused: `create <name>` ends
+  it. `destroy` of one in that state points to `create` first.
 - **What it restores over:** only an installation with that fixed key, or a restore that was cut
   (`restore.unfinished`). With the `.env` of the backup it is restored already; with any other it stops. After the
   restore the `.env` of the server has to be, byte for byte, that of the backup.
@@ -147,7 +154,8 @@ neither is kept on the computer. Both are shown until the user answers that they
   and the domain of the mail are not changed, which is said. The nightly backups are set again for the same recovery
   key. An archived record leaves `archived/` at the end.
 - **A lost droplet** is made again from its state: the reserved IP stays and moves to the new one. A restore on another
-  account takes no state with it; what is left in the old account of DigitalOcean is said.
+  account takes no state with it; what is left in the old account of DigitalOcean is said, and its states are kept as
+  `archived/<name>/server.<account>.tfstate` and `dns.<account>.tfstate`, which no command reads or removes.
 - **`destroy`** downloads the last backup from every destination and checks it before anything is removed.
 
 ## The server in DigitalOcean
@@ -276,6 +284,12 @@ made by hand or by `update`.
   access to the folder only to who administers the instances.
 - Whoever has root on a server can read its data, encrypted or not. A provider normally processes personal data for its
   clients, which their contract has to cover.
+- A backup is proved to be encrypted for the key of the instance, not to have been made by its honest server: the
+  public key is on the server, so a compromised one can put a newer backup in the store with any content, including
+  the image that its `.env` names, and `latest` takes it.
+- The check decrypts the whole file about 17 times, so that nothing decrypted touches the disk: 13 s for 500 MB with
+  the files on tmpfs, so about 2 minutes of CPU for 5 GB, for each destination. During `destroy` Tejente is stopped
+  meanwhile.
 - That an old server is gone cannot be proved for a server of one's own: it rests on what the user types. One that
   is off and comes back later works beside the new one.
 - What was written after the last backup is lost with the server.

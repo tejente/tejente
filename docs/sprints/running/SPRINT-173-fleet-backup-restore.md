@@ -73,7 +73,8 @@ Tests first in each step.
 - [x] Instance with a network, a claim, a document and a work; its server is destroyed; `create --from-backup latest` on another one: search answers, the document has its hash and the work its history — `deploy/fleet/fleet_e2e.sh`.
   - `deploy/fleet/fleet_e2e.sh`: `ok   after the loss: search answers, the document has its hash and the work keeps its history`, `== All checks passed`. The instance had been destroyed (so it came from `archived/`), its server removed with its volumes, and another clean one made.
 - [x] The same with the instance in `archived/` and with the first destination down, from the second — test.
-  - `deploy/fleet/fleet_test.sh` (1026 ok, 0 FAIL with dash and with bash): `ok   from the archive and the second destination: run again it restores`.
+  - `deploy/fleet/fleet_test.sh`, a server of one's own: `ok   from the archive and the second destination: run again it restores`.
+  - The same, DigitalOcean: `ok   after destroy, with the first destination down: restored, with exactly one droplet`. Until the first fix round this failed with "shop is being destroyed", and the evidence given before did not cover it.
 - [x] With the old server answering, or with a backup of a newer version, it changes nothing — tests.
   - `fleet_test.sh`: `ok   an old server that answers: nothing is changed`, `ok   a backup of a newer version: nothing is changed`. With the check removed on a copy, 12 and 5 checks of the `restore` part fail.
 - [x] `verify` fails with a file cut short, one of another key, one with a changed member and one of 3 days ago, each with its reason — tests.
@@ -127,6 +128,16 @@ Narrowest and most reversible option in each doubt.
 - The `trap` of signals of `tejente-fleet` has `PIPE` now: with a closed terminal the shell died on its own next
   message and left its temporary files, the fleet key among them, and the lock. It is for every command.
 - The three small things of the review of SPRINT-172 are in a commit of their own (0d80c6b).
+- Fix round 1. An archived record at the step `destroying` is restored from the step before it; in `instances/` it is
+  still a destroy half done.
+- A restore that did not end and was archived is restored again from the account it came from, after looking at both
+  servers. The server of that restore is refused while it answers, also to restore on it again.
+- The record keeps the checksum and date of the backup sent (`restore_sha`, `restore_made`). If the server holds
+  another, the run says so, records `restored` (what the server has) and stops; `create <name>` ends it. Refusing and
+  leaving `pending` would leave no way to end it when the file is not at hand.
+- The states of another account are kept as `archived/<name>/<server|dns>.<account>.tfstate`, a new name of the folder
+  format. No command reads or removes them.
+- `store_run` answers 97, not 4, when this computer lacks the credential: rclone uses 4.
 
 ## Registro de ejecución
 
