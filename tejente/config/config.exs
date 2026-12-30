@@ -50,7 +50,8 @@ config :tejente_knowledge, Tejente.Knowledge.Infrastructure.Scheduler,
     pending_verify: [interval: 0],
     expire_secrets: [interval: 0],
     workflow_mails: [interval: 0],
-    external_notices: [interval: 0]
+    external_notices: [interval: 0],
+    form_spam: [interval: 0]
   ]
 
 # The processes that keep the trays of `pending` up to date (ADR-073).

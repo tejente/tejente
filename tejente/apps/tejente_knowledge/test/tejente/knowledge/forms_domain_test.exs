@@ -135,7 +135,9 @@ defmodule Tejente.Knowledge.FormsDomainTest do
   test "FM5 a form goes from draft to published, paused and archived" do
     form = Form.new(%{id: "form_1", area: "sales", by: "ana", at: @at, name: "N"})
     assert form.state == :draft
-    assert {form.visibility, form.daily_limit, form.draft, form.version} == {:inherit, 100, 1, nil}
+
+    assert {form.visibility, form.daily_limit, form.draft, form.version} ==
+             {:inherit, 100, 1, nil}
 
     assert {:error, %{code: :invalid_transition}} = Form.pause(form, @at)
     assert {:ok, published} = Form.publish(form, "boss", @at)

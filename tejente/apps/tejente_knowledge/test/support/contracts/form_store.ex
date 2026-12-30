@@ -11,7 +11,9 @@ defmodule Tejente.Knowledge.Test.Contracts.FormStoreContract do
             a = adapters()
             s = a.d.scope
             f = form("f1", state: :published, version: 1, draft: nil, visibility: :listed)
-            v = form_version("f1", 1, state: :published, published_by: "boss", published_at: day(2))
+
+            v =
+              form_version("f1", 1, state: :published, published_by: "boss", published_at: day(2))
 
             write(a, fn tx ->
               :ok = a.d.forms.save(tx, f)
