@@ -5434,14 +5434,20 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - **What is typed travels as `form_data`**, filtered from the logs; the state of the page keeps it in a value
   that prints none of it, the send rescues any failure and says only its name, and the button is disabled until
   the page is connected, so a plain submit never puts values in an address.
-- **Each event of the forms page reads the member and the configuration again**, since a page stays open and
-  the configuration it opened with would let who lost a role go on.
+- **Every read after the page is drawn reads the member and the configuration again** (events, filters and
+  other patches of the address, the opening of a submission, "send another", the notices of the network),
+  since a page stays open and the configuration it opened with would let who lost a role or left go on.
+- **What was sent is kept in the forms page as what is typed is**: in a value the state of the page does not
+  print.
+- **A form hidden from the list is still listed to who writes in its area** (FM14), and the page says so.
 - **Resume does not publish**: `publish` with `resume: true` is refused while a draft waits.
-- **Coming back after signing in** is kept only for the addresses of forms.
+- **Coming back after signing in** is kept only for the addresses of forms, and only up to 500 bytes: the
+  session is a cookie.
 
 ### Consequences
 
 - Whoever asks for a form signed out and signs in later in the same browser session lands on it.
-- The new password that replaces a temporary one starts another session and lands where it did before.
+- Who signs in with a temporary password keeps the address through the change of password, and comes back to
+  the form after choosing the new one.
 - A number typed with what could be a thousands separator of the language of the page is refused, not guessed.
 - A failure of the database while the menu or the counters of the page refresh is not rescued by the page.
