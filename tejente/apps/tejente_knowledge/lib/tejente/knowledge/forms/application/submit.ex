@@ -45,6 +45,7 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
 
     Support.once(d, form.area, key, fn tx ->
       form = open!(d, actor, form.id, tx)
+      :ok = still_open!(d, actor, form)
       area = Context.must_area(d, form.area)
       version = d.forms.get_version(tx, form.id, form.version)
       at = Context.now(d)
@@ -101,6 +102,19 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
 
       true ->
         Support.not_found!(id)
+    end
+  end
+
+  defp still_open!(d, actor, form) do
+    cond do
+      Support.open_now?(d, form.area) ->
+        :ok
+
+      Support.sees?(d, actor, form.area) ->
+        Context.fail!(:area_retiring, "Area #{form.area} is being retired: reads only")
+
+      true ->
+        Support.not_found!(form.id)
     end
   end
 

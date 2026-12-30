@@ -140,6 +140,20 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
   end
 
   @impl true
+  def count_held(reader, area) do
+    [[count]] =
+      Sql.rows(
+        """
+        SELECT count(*) FROM knowledge.form_submissions
+        WHERE network_id = $1 AND area = $2 AND content IS NOT NULL
+        """,
+        [Sql.network(reader), area]
+      )
+
+    count
+  end
+
+  @impl true
   def save_submission(tx, s) do
     Sql.run(
       """

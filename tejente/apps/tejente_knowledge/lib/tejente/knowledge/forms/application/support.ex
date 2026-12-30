@@ -27,6 +27,15 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
   def takes?(%Form{state: :published}, %{status: status}), do: status != :retiring
   def takes?(_form, _area), do: false
 
+  @doc """
+  Whether the area still takes writes as the network stands now (FM76). Ask under the lock of the area: a
+  request may have loaded it before its retirement began.
+  """
+  def open_now?(%Deps{area_open_now: nil} = d, area_id),
+    do: match?(%{status: status} when status != :retiring, d.areas.get(d.scope, area_id))
+
+  def open_now?(%Deps{area_open_now: now}, area_id), do: now.(area_id)
+
   @doc "What `actor` may do in `area`, judged once for every form of it."
   def standing(d, actor, area) do
     sees? = sees?(d, actor, area.id)

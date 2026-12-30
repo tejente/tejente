@@ -181,6 +181,22 @@ defmodule Tejente.Knowledge.Test.Contracts.FormStoreContract do
             assert a.d.forms.unpurged_spam(a.d.scope, day(9)) |> ids() == ~w(s1 s2)
           end
 
+          test "FM75 counts the submissions of an area that still hold their data" do
+            a = adapters()
+            s = a.d.scope
+            assert a.d.forms.count_held(s, "hr") == 0
+
+            :ok =
+              tx(a, fn tx ->
+                :ok = a.d.forms.save_submission(tx, submission("s1", %{}))
+                :ok = a.d.forms.save_submission(tx, submission("s2", %{state: :spam}))
+                :ok = a.d.forms.save_submission(tx, submission("s3", %{state: :deleted, data: nil}))
+              end)
+
+            assert a.d.forms.count_held(s, "hr") == 2
+            assert a.d.forms.count_held(s, "open") == 0
+          end
+
           test "CT5 keeps the count of each day of a form apart" do
             a = adapters()
             s = a.d.scope

@@ -75,6 +75,7 @@ defmodule Tejente.Knowledge.Forms.Application.SubmitByLink do
     at = Context.now(d)
     today = DateTime.to_date(at)
     day = d.forms.link_day(tx, link.id, today)
+    if not Support.open_now?(d, form.area), do: raise(ByLink.gone())
     :ok = same_version!(form, input[:version])
     :ok = room!(link, day, today)
     data = Context.ok!(Values.check(version.fields, input[:data]))

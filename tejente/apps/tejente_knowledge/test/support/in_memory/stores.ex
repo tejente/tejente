@@ -2860,6 +2860,13 @@ defmodule Tejente.Knowledge.Test.InMemory.FormStore do
   end
 
   @impl true
+  def count_held(r, area),
+    do:
+      Env.db(r).form_submissions
+      |> OMap.values()
+      |> Enum.count(&(&1.area == area and &1.data != nil))
+
+  @impl true
   def unpurged_spam(r, marked_by) do
     Env.db(r).form_submissions
     |> OMap.values()

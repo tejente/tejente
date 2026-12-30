@@ -60,6 +60,9 @@ defmodule Tejente.Knowledge.Forms.Domain.FormStore do
   @doc "Stores or replaces the submission. Without data, none of it stays."
   @callback save_submission(Tx.t(), Submission.t()) :: :ok
 
+  @doc "How many submissions of the forms of an area still hold their data, in any state (FM75)."
+  @callback count_held(Tx.reader(), area :: String.t()) :: non_neg_integer()
+
   @doc "By form with submissions `received`, of the areas and ids given: how many and since when."
   @callback waiting(Tx.reader(), filter()) :: [
               %{form_id: String.t(), area: String.t(), count: pos_integer(), since: DateTime.t()}

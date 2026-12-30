@@ -154,6 +154,7 @@ defmodule TejenteWeb.Composition do
         %{
           clock: Infrastructure.SystemClock,
           areas: Infrastructure.ConfigAreaRegistry,
+          area_open_now: &open_now?(network_id, &1),
           access: Infrastructure.ConfigAccessControl,
           forbidden: Infrastructure.PatternDetector,
           ids: Infrastructure.PrefixedIds,
@@ -162,6 +163,17 @@ defmodule TejenteWeb.Composition do
       )
       |> Map.merge(Map.new(adapters))
     )
+  end
+
+  # read again under the lock of the area by who writes into it (FM76)
+  defp open_now?(network_id, area_id) do
+    case LoadNetworkConfig.run(network_id) do
+      {:ok, %{areas: areas}} ->
+        Enum.any?(areas, &(&1["id"] == area_id and &1["status"] != "retiring"))
+
+      _ ->
+        false
+    end
   end
 
   # The capabilities that change what an area holds: a key with none of them reads, and no more.
