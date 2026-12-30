@@ -2908,6 +2908,12 @@ defmodule Tejente.Knowledge.Test.InMemory.FormStore do
       })
 
   @impl true
+  def link_days(r, link_ids, date) do
+    days = Env.db(r).form_link_days
+    for id <- link_ids, day = days[{id, date}], into: %{}, do: {id, day}
+  end
+
+  @impl true
   def save_link_day(tx, link_id, date, day),
     do:
       Env.update_db(

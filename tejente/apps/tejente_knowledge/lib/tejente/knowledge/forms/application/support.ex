@@ -226,8 +226,10 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
   def links_view(%Deps{} = d, form_id) do
     now = Context.now(d)
     today = DateTime.to_date(now)
+    links = d.forms.list_links(d.scope, form_id)
+    days = d.forms.link_days(d.scope, Enum.map(links, & &1.id), today)
 
-    for link <- d.forms.list_links(d.scope, form_id) do
+    for link <- links do
       Context.compact(%{
         id: link.id,
         name: link.name,
@@ -236,7 +238,7 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
         ends_at: link.ends_at,
         revoked_at: link.revoked_at,
         daily_limit: link.daily_limit,
-        sent_today: d.forms.link_day(d.scope, link.id, today).sent,
+        sent_today: if(day = days[link.id], do: day.sent, else: 0),
         sent_total: link.uses,
         last_sent_at: link.last_used_at
       })

@@ -276,6 +276,21 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
   end
 
   @impl true
+  def link_days(_reader, [], _date), do: %{}
+
+  def link_days(reader, link_ids, date) do
+    rows =
+      Sql.rows(
+        "SELECT link_id, sent, told_near, told_full FROM knowledge.form_link_days WHERE network_id = $1 AND link_id = ANY($2) AND day = $3",
+        [Sql.network(reader), link_ids, date]
+      )
+
+    Map.new(rows, fn [id, sent, near, full] ->
+      {id, %{sent: sent, told_near: near, told_full: full}}
+    end)
+  end
+
+  @impl true
   def save_link_day(tx, link_id, date, day) do
     Sql.run(
       """

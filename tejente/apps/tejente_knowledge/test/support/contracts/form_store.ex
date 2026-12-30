@@ -227,6 +227,23 @@ defmodule Tejente.Knowledge.Test.Contracts.FormStoreContract do
             assert a.d.forms.day(s, "form_1", ~D[2026-12-10]) == form_day(0)
           end
 
+          test "FM59 CT5 reads what several links got in a day at once" do
+            a = adapters()
+            s = a.d.scope
+            date = ~D[2026-12-10]
+
+            write(a, fn tx ->
+              :ok = a.d.forms.save_link_day(tx, "l1", date, form_day(2))
+              :ok = a.d.forms.save_link_day(tx, "l2", date, form_day(5))
+              :ok = a.d.forms.save_link_day(tx, "l3", ~D[2026-12-11], form_day(7))
+            end)
+
+            assert a.d.forms.link_days(s, ~w(l1 l2 l3 l4), date) ==
+                     %{"l1" => form_day(2), "l2" => form_day(5)}
+
+            assert a.d.forms.link_days(s, [], date) == %{}
+          end
+
           test "FM72 CT5 pages the submissions that came by one link" do
             a = adapters()
 

@@ -36,12 +36,27 @@ defmodule Tejente.Knowledge.Forms.Application.SubmitByLink do
   end
 
   defp submit(d, input, opts) do
-    {_link, form, _area} = ByLink.open!(d, d.scope, input[:token])
+    {_link, form, area} = ByLink.open!(d, d.scope, input[:token])
     request_id = request_id!(input[:request_id])
+    :ok = allowed_early!(d, form, area, input)
     digest = digest(request_id, input[:data])
 
     d.uow.in_area(d.scope, form.area, &once(d, &1, input, opts, {request_id, digest}))
   end
+
+  # forbidden data is refused before anybody waits for the area. A published version never changes, so what
+  # the page filled in can be checked now; `store/6` checks again, since the policy of the area may change.
+  # Data that does not fit is left for it to say, after what goes before (FM68).
+  defp allowed_early!(d, %{version: seen} = form, area, %{version: seen} = input) do
+    version = d.forms.get_version(d.scope, form.id, seen)
+
+    case Values.check(version.fields, input[:data]) do
+      {:ok, data} -> Support.allowed!(d, area, data)
+      {:error, _} -> :ok
+    end
+  end
+
+  defp allowed_early!(_d, _form, _area, _input), do: :ok
 
   # again, under the lock: it may have been revoked, paused or filled meanwhile
   defp once(d, tx, input, opts, {request_id, digest}) do

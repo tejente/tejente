@@ -85,4 +85,7 @@ defmodule Tejente.Knowledge.Forms.Domain.FormStore do
   @doc "What one open link got in a day, counted apart from the day of its form (FM65)."
   @callback link_day(Tx.reader(), link_id :: String.t(), Date.t()) :: day()
   @callback save_link_day(Tx.t(), link_id :: String.t(), Date.t(), day()) :: :ok
+
+  @doc "`link_day/3` of several links at once, by id; a link that got nothing that day is left out."
+  @callback link_days(Tx.reader(), link_ids :: [String.t()], Date.t()) :: %{String.t() => day()}
 end

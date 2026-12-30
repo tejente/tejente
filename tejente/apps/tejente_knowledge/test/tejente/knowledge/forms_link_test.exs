@@ -336,6 +336,19 @@ defmodule Tejente.Knowledge.FormsLinkTest do
     assert {:ok, _} = send_by(w, token, %{version: 2})
   end
 
+  defmodule NoLock do
+    @moduledoc false
+    def in_area(_scope, _area, _work), do: raise("the area lock was taken")
+  end
+
+  test "FM10 forbidden data is refused before the lock of the area", %{w: w, form: form} do
+    {_, token} = link!(w, form)
+    w = %{w | d: %{w.d | uow: NoLock}}
+
+    assert {:error, %{code: :forbidden_data, details: %{field: "name"}}} =
+             send_by(w, token, %{data: %{"name" => "12345678Z"}})
+  end
+
   test "FM71 the origin goes first in the submission, the case and the work", %{w: w} do
     wf = workflow!(w, "hr", FormCasesWorld.phases())
     {:ok, _} = Archive.run(w.d, "boss", %{request_id: req(), id: hd(forms(w))})
