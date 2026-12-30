@@ -2,7 +2,7 @@
 id: SPRINT-174
 title: tejente-fleet is published with each release, with its guide and its real test
 slug: fleet-release
-status: running
+status: done
 priority: 41
 created_at: 2026-12-29
 depends_on: [SPRINT-173]
@@ -120,12 +120,12 @@ deploy/fleet/fleet_e2e.sh
 - Branch:
 - Worktree:
 - Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
+- PR: none, not pushed
+- CI: not run (local chain); the jobs `fleet` and `fleet-macos` are seen for the first time in the pull request of the release
+- Review: of the sprint and of the whole chain; two blockers (droplet_test.sh could say that nothing was left while a reserved IP was billed; the tests could not pass on macOS), fixed in round 1; the diff of the fixes was read by the orchestrator, without a second reviewer
+- Merge (commit): none
 - End:
-- Notes / blockers:
+- Notes / blockers: pending of Ricardo, unticked above: a real droplet, a person who follows the guide, and the CI run. `fleet_test.sh` takes about 350 s, not the 160 s asked
 - Start: 2026-12-30T21:53:13+01:00
 - Branch: feat/tejente-fleet
 
@@ -155,3 +155,4 @@ deploy/fleet/fleet_e2e.sh
 - Fix round 1, macOS: the tests no longer use `/proc`, pin the programs of the machine, and accept a computer with no
   `sha256sum` and the `base64` of a Mac. Tried here only by taking `/proc` and `sha256sum` away in a copy: nothing
   was run on a Mac.
+- End: 2026-12-31T00:25:00+01:00
