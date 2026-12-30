@@ -3,7 +3,9 @@
 Agreed with Ricardo in the chat of 2026-12-29, corrected in that of 2026-12-30 (case `case_b8506647-c7de-431a-b8c2-207286184f04`). Sprints: SPRINT-169 to SPRINT-174. Implemented
 so far: the backups of `tejente` (169), the fleet folder and `init` (170), `create`, `ssh` and `list` on a server
 of your own (171), the server in DigitalOcean with `destroy` (172), tried only against stand-ins: no real droplet
-yet, and `backup`, `verify` and `create --from-backup` (173). The rest is not. Code first read at `dev` fb57627.
+yet, `backup`, `verify` and `create --from-backup` (173), and the package in each release, `install-fleet.sh`, the guide
+(`tejente/docs/FLEET.md`) and the test with a real droplet, never run for real (174). macOS was not tried: it is
+published for Linux and WSL. Code first read at `dev` fb57627.
 
 ## What it is
 
