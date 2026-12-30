@@ -116,4 +116,4 @@ For one requirement: `grep -n '\*\*PR3\*\*' docs/SPEC.md`. For one decision: `gr
 | External systems | XS1–13 | 141 | knowledge, shared, web |
 | Notices to external systems | XN1–13 | 142 | knowledge, web |
 | A phase done by an external system | XP1–16 | 143 | knowledge, web |
-| Forms of an area and their submissions | FM1–21 | 150 | knowledge, web |
+| Forms of an area and their submissions | FM1–34 | 150, 151 | knowledge, web |

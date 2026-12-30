@@ -5415,3 +5415,33 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - An agent with an `approve` delegation in the area decides there as anywhere else: it publishes and reads,
   processes and deletes what was sent.
 
+
+## ADR-151: The web pages of forms
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-166. Builds on ADR-071 and ADR-150
+- **Context:** A member fills in a form without an agent and without seeing its area; who decides there needs a
+  small page for what was sent.
+
+### Decision
+
+- **Two addresses.** `/n/:network/forms/:id` is the page to fill it in, made of the id alone; the management of
+  a form is `/n/:network/forms?form=<id>`.
+- **The page to fill in reads `Open`**, not `get`: it gives the published version and no area to everybody, also
+  to who sees it, so the page cannot show what one reader has and another has not.
+- **The request of the web** is `<member>:web:<form>:<page>`, the last part kept in the form so that a
+  reconnection sends it once.
+- **What is typed travels as `form_data`**, filtered from the logs; the state of the page keeps it in a value
+  that prints none of it, the send rescues any failure and says only its name, and the button is disabled until
+  the page is connected, so a plain submit never puts values in an address.
+- **Each event of the forms page reads the member and the configuration again**, since a page stays open and
+  the configuration it opened with would let who lost a role go on.
+- **Resume does not publish**: `publish` with `resume: true` is refused while a draft waits.
+- **Coming back after signing in** is kept only for the addresses of forms.
+
+### Consequences
+
+- Whoever asks for a form signed out and signs in later in the same browser session lands on it.
+- The new password that replaces a temporary one starts another session and lands where it did before.
+- A number typed with what could be a thousands separator of the language of the page is refused, not guessed.
+- A failure of the database while the menu or the counters of the page refresh is not rescued by the page.
