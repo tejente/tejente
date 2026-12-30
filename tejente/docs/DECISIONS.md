@@ -5290,8 +5290,9 @@ Option 2 (PF42–PF44). No security change: the barriers between networks are th
 - The GIN index and `tsv` stay while a release reads them; a later release removes the index.
 - The entry of the index holds the network, the word, the claim id and the area id, and a btree takes 2 704
   bytes. With a word of 2 047 bytes, the longest kept, and a claim id as they are made, the write fails from an
-  area id of 566 bytes with a short network id, and of 509 with one of 63 (measured). Nothing in the domain
-  limits the length of an area id (the MCP schema says 200); this sprint does not change that rule.
+  area id of 566 bytes with a short network id, and of 509 with one of 63 (measured). A new
+  area id has at most 200 characters (AR1), which leaves the entry under its limit; an area made before
+  that limit could be longer.
 - To go back, run the release before: it reads `lexical_index`; the table and its trigger may stay.
 
 ## ADR-148: A tray keeps the next instant of each of its sources

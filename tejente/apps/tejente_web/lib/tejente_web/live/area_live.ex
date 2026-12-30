@@ -298,6 +298,8 @@ defmodule TejenteWeb.AreaLive do
         "Use only lowercase letters, numbers and hyphens: for example “ventilated-facades”. It cannot be changed afterwards."
       )
 
+  defp describe(:id_too_long), do: gettext("The name admits at most 200 characters.")
+
   defp describe(:reserved_id),
     do: gettext("That identifier belonged to a retired area and cannot be reused.")
 
@@ -374,10 +376,13 @@ defmodule TejenteWeb.AreaLive do
         id="create_id"
         name="create[id]"
         label={gettext("Name (lowercase letters, numbers and hyphens)")}
+        maxlength="200"
         value={@form["id"]}
       />
       <p :if={@mode == :new} class="cj-label">
-        {gettext("It is the identifier: claims, links and agents use it, and it cannot be changed.")}
+        {gettext(
+          "It is the identifier, of up to 200 characters: claims, links and agents use it, and it cannot be changed."
+        )}
       </p>
       <div :if={@mode == :new} class="cj-field">
         <label for="create_parent">{gettext("Parent area")}</label>

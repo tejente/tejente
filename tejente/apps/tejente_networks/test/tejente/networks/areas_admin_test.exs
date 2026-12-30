@@ -96,6 +96,26 @@ defmodule Tejente.Networks.AreasAdminTest do
     assert %{version: 0, areas: @areas} = deps.settings.search("estudio")
   end
 
+  test "AR2 no new area has an id of more than 200 characters, alone or with its network" do
+    deps = world()
+    long = String.duplicate("a", 201)
+
+    assert {:error, :id_too_long} = create(deps, %{"id" => long, "owner" => "role:a"})
+
+    assert {:error, :id_too_long} =
+             CreateNetwork.run(
+               %{
+                 actor: @instance,
+                 id: "otra",
+                 name: "Otra",
+                 settings: %{areas: [%{"id" => long, "owner" => "role:a"}]}
+               },
+               deps
+             )
+
+    assert deps.settings.search("otra") == nil
+  end
+
   test "AR2 a reserved id cannot be created again" do
     deps = world()
     settings = deps.settings.search("estudio")

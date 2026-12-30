@@ -3029,11 +3029,6 @@ msgstr "Tiene sub-áreas: retíralas antes."
 msgid "It is proposed in the area of the work: its policy decides whether it is published or waits for the owner."
 msgstr "Se propone en el área del trabajo: su política decide si se publica o espera al dueño."
 
-#: lib/tejente_web/live/area_live.ex
-#, elixir-autogen, elixir-format
-msgid "It is the identifier: claims, links and agents use it, and it cannot be changed."
-msgstr "Es el identificador: lo usan las fichas, los enlaces y los agentes, y no se podrá cambiar."
-
 #: lib/tejente_web/proposal.ex
 #, elixir-autogen, elixir-format
 msgid "It looks like the network already knows this:"
@@ -13467,3 +13462,13 @@ msgstr "La conexión de un sistema la configura quien administra la red en Confi
 #, elixir-autogen, elixir-format
 msgid "Go to External systems"
 msgstr "Ir a Sistemas externos"
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is the identifier, of up to 200 characters: claims, links and agents use it, and it cannot be changed."
+msgstr "Es el identificador, de hasta 200 caracteres: lo usan las fichas, los enlaces y los agentes, y no se podrá cambiar."
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "The name admits at most 200 characters."
+msgstr "El nombre admite como máximo 200 caracteres."
