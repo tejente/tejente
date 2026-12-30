@@ -43,6 +43,10 @@ Change nothing.
 5. Note the new migrations, new or changed environment variables, and `BREAKING CHANGE` commits.
 6. Expected version below 1.0: `feat` or breaking bumps the minor, only `fix` bumps the patch.
 
+7. When `git diff --stat origin/main..origin/dev -- tejente/deploy/fleet` is not empty, ask the user for the
+   report of `tejente/deploy/fleet/droplet_test.sh` (ADR-151), and put it in the pull request of gate 1. It costs
+   money and only the user runs it: never run it, nor ask for its tokens. Without a report, say it at gate 1.
+
 Report: number of commits, expected version and risks.
 
 ## 1. Gate: merge `dev` into `main`

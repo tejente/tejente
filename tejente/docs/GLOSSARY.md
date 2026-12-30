@@ -52,6 +52,9 @@ Use these terms in code, tools, specs and docs. Do not invent synonyms.
 | **Monthly cap** | What all the AI credits of the instance may spend together in one UTC month. | Límite mensual |
 | **AI payment** | Who pays the AI of the networks born from open registration: whoever registers, with their key, or the instance, with a credit for each (OR16). | Pago de la IA |
 | **AI stopped** | The AI calls of a network are not made: its credit or the monthly cap is reached or cannot be read, or its own key fails or is missing. The network stays; what needs no AI keeps working. | IA parada |
+| **Fleet** | The instances that one person or company runs with `tejente-fleet`, each on a server of its own (`FLEET.md`). | Flota |
+| **Fleet folder** | The directory with the accounts, the records, the encrypted recovery keys and the encrypted states of a fleet; it holds no token, password or S3 credential. | Carpeta de la flota |
+| **Fleet key** | The key, kept outside the fleet folder, that opens its recovery keys and states. | Llave de flota |
 
 ## Claim states
 

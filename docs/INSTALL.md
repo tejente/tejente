@@ -7,7 +7,8 @@ follow only its section.
 > [!NOTE]
 > Use `v0.6.0` or later: it is the first [release](https://github.com/tejente/tejente/releases) with the install files.
 
-Only want to try it on your computer? Go to the [quick start](#quick-start-on-your-computer).
+Only want to try it on your computer? Go to the [quick start](#quick-start-on-your-computer). Do you run several
+instances, one server each? [`tejente-fleet`](../tejente/docs/FLEET.md) creates them from your computer.
 
 ## Which one is for you
 

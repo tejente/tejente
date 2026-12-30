@@ -90,6 +90,9 @@ curl -fsSL https://github.com/tejente/tejente/releases/latest/download/install.s
 It asks before each change, and sets up HTTPS and the database. If the server already runs a proxy, Coolify or
 Easypanel, or you would rather read each file first, the [installation guide](docs/INSTALL.md) has the other ways.
 
+**Several instances,** for your clients or your own company: [`tejente-fleet`](tejente/docs/FLEET.md) creates the
+servers and installs them, from Linux or WSL.
+
 **On your computer,** to try it: you need Docker and the same API key. Copy one Compose file and start it, as the
 [quick start](docs/INSTALL.md#quick-start-on-your-computer) explains.
 
@@ -128,6 +131,7 @@ useful answer; you can also ask it *"Where do I start?"*. More in
 | Document | Contents |
 |---|---|
 | [Installation](docs/INSTALL.md) | The ways to install it on a server, and how to choose one |
+| [tejente-fleet](tejente/docs/FLEET.md) | Running several instances: create, back up, recover and hand them over |
 | [Environment variables](docs/ENVIRONMENT.md) | Every variable, its default and what it does |
 | [Guide](docs/guide/README.md) | What Tejente is and how to get the most out of it, in 20 short chapters |
 | [Specification](tejente/docs/SPEC.md) | What the system must do |

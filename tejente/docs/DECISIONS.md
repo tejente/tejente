@@ -3186,6 +3186,8 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 ### Consequences
 
 - A test must not read files outside `tejente/`: a change there would not run it.
+- **Amended (SPRINT-174, ADR-151):** the jobs `fleet` and `fleet-macos` run only in a pull request to `main`, and
+  `automerge` and `green` do not wait for them.
 - A flaky test that passed is not run again by the last commit.
 - A direct push to `dev` is still not tested; the next pull request that changes `tejente/` tests the result.
 
@@ -5458,3 +5460,27 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - A file of `nightly/` dated in the future (a clock that was wrong) keeps one of the 3 places until that date passes
   or it is removed by hand.
 - An application that was in a crash loop before the backup counts as started when Docker takes the order.
+
+## ADR-151: tejente-fleet is published with each release, and tested for real by hand
+
+- **Date:** 2026-12-30
+- **Status:** Accepted (scope decided by Ricardo, 2026-12-29 and 2026-12-30)
+- **Context:** `tejente-fleet` is for others to create instances. It has to be downloaded without the repository,
+  and it spends money of who runs it. There is no Mac to try it on, and pull requests to `dev` must not get longer.
+
+### Decision
+
+- **One package per release**, `tejente-fleet-<version>.tar.gz`, with the command, the modules and the release files
+  it installs, so that a command creates instances of its own release. `install-fleet.sh`, pinned to the release,
+  installs it for one user. Its line in `SHA256SUMS` shows integrity, not origin.
+- **Linux and WSL.** On macOS it warns that it was not tried there.
+- **Heavy checks only towards `main`:** the jobs `fleet` and `fleet-macos`. `fleet_test.sh` still runs in every
+  pull request that changes the code.
+- **The test with a real droplet is by hand**, before a release that changes `deploy/fleet/`, and its report goes in
+  the pull request of the release. It is never in CI: it would need a token that spends money in a public
+  repository.
+
+### Consequences
+
+- The format of the fleet folder and the commands are public from here: a change has to read what is there.
+- `fleet-macos` is seen for the first time in the pull request of a release.

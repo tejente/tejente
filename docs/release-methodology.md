@@ -65,7 +65,7 @@ branch it publishes `sha-<short>`, and on a tag `vX.Y.Z` and `sha-<short>`, neve
 | `env.example` | the `.env.example` of `tejente/deploy/`, renamed because GitHub renames assets that start with a period |
 | `install.sh` | the installer, pinned to the release: it installs `vX.Y.Z` |
 | `tejente` | the command it installs in the path |
-| `install-fleet.sh` | the installer of `tejente-fleet`, pinned to the release ([FLEET.md](FLEET.md)) |
+| `install-fleet.sh` | the installer of `tejente-fleet`, pinned to the release ([FLEET.md](../tejente/docs/FLEET.md)) |
 | `tejente-fleet-vX.Y.Z.tar.gz` | `tejente-fleet`, its modules and the files that it installs on a server, of this release |
 | `SHA256SUMS` | checksums of the other seven: `sha256sum --check SHA256SUMS` |
 
