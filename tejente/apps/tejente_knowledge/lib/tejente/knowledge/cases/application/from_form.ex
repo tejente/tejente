@@ -167,7 +167,7 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
         at: at
       })
 
-    c = if destination.complete_first, do: complete(d, ctx, tx, c, first, at), else: c
+    c = if destination.completes_first_phase, do: complete(d, ctx, tx, c, first, at), else: c
     {c, work, notify} = reach(d, ctx, tx, c, born, to, at)
     :ok = d.cases.save(tx, c)
 
@@ -203,9 +203,9 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
   end
 
   # the phase the case is born on; nil when the submission completes the only one
-  defp born!(workflow, %{complete_first: false}), do: hd(workflow.phases)
+  defp born!(workflow, %{completes_first_phase: false}), do: hd(workflow.phases)
 
-  defp born!(workflow, %{complete_first: true}) do
+  defp born!(workflow, %{completes_first_phase: true}) do
     [first | _] = workflow.phases
 
     case Destination.blocker(first) do

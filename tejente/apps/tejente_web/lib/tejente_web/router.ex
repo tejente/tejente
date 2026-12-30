@@ -132,6 +132,7 @@ defmodule TejenteWeb.Router do
       live "/n/:network/skills", SkillsLive
       live "/n/:network/forms", FormsLive
       live "/n/:network/forms/:id", FormFillLive
+      live "/n/:network/submissions/:id", SubmissionLive
       live "/n/:network/entities", EntitiesLive, :index
       live "/n/:network/entities/new", EntitiesLive, :new
       live "/n/:network/entities/:id", EntitiesLive, :show

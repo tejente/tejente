@@ -38,6 +38,7 @@ defmodule TejenteWeb.WorkLive do
     {:ok,
      socket
      |> attach_hook(:moved, :handle_event, &forget_moved/3)
+     |> attach_hook(:submitted, :handle_event, &again/3)
      |> assign(
        page_title: gettext("Work"),
        base: "/n/#{network}/work",
@@ -49,6 +50,7 @@ defmodule TejenteWeb.WorkLive do
        error: nil,
        info: nil,
        work: nil,
+       submitted: nil,
        handoffs: %{},
        notes: [],
        notes_total: 0,
@@ -90,6 +92,7 @@ defmodule TejenteWeb.WorkLive do
       assign(socket,
         filters: filters,
         work: nil,
+        submitted: nil,
         open: nil,
         error: nil,
         info: nil,
@@ -189,21 +192,29 @@ defmodule TejenteWeb.WorkLive do
   # ---------------------------------------------------------------- detail
 
   defp load_detail(socket, id) do
-    case Net.run(socket, :work_read, &Get.run/3, %{id: id}) do
-      {:ok, work} ->
+    read = &Net.run(&1, :work_read, fn d, actor, cmd -> Get.run(d, actor, cmd) end, %{id: id})
+
+    case TejenteWeb.Submitted.read(socket, read) do
+      {socket, :gone} ->
+        assign(socket, work: nil, submitted: nil)
+
+      {socket, {:ok, work}} ->
+        {work, submitted} = TejenteWeb.Submitted.split(work)
+
         socket
         |> load_notes(work)
         |> name_systems(work)
         |> assign(
           work: work,
+          submitted: submitted,
           handoffs: handoffs(socket, id),
           now: DateTime.utc_now(),
           page_title: work.title
         )
 
-      {:error, error} ->
+      {socket, {:error, error}} ->
         socket
-        |> assign(work: nil, error: Net.message(error))
+        |> assign(work: nil, submitted: nil, error: Net.message(error))
         |> push_patch(to: socket.assigns.base)
     end
   end
@@ -215,7 +226,8 @@ defmodule TejenteWeb.WorkLive do
         Enum.map(socket.assigns.notes, & &1.author)
 
     {:ok, %{names: names}} = Names.run(socket.assigns.deps, socket.assigns.member.id, %{ids: ids})
-    assign(socket, systems: names)
+    # who opens the cases of a form is the network (FM39)
+    assign(socket, systems: Map.put(names, "system", gettext("The network")))
   end
 
   # The newest notes; on a reload, as many as were shown plus those that arrived, and the draft stays.
@@ -284,6 +296,16 @@ defmodule TejenteWeb.WorkLive do
   # ---------------------------------------------------------------- events
 
   # whatever the person does next, the notice that the work had changed is over
+  # what a form sent is on the page: whatever happens on it, it is read again first
+  defp again(_event, _params, %{assigns: %{submitted: nil}} = socket), do: {:cont, socket}
+
+  defp again(_event, _params, %{assigns: %{work: %{id: id}}} = socket) do
+    socket = load_detail(socket, id)
+    if socket.assigns.work, do: {:cont, socket}, else: {:halt, socket}
+  end
+
+  defp again(_event, _params, socket), do: {:cont, socket}
+
   defp forget_moved(_event, _params, socket), do: {:cont, assign(socket, moved: false)}
 
   @impl true
@@ -1084,6 +1106,7 @@ defmodule TejenteWeb.WorkLive do
         </Cajetin.strip_cell>
       </div>
     </article>
+    <TejenteWeb.Submitted.section submitted={@submitted} network={@network} />
     <div class="cj-row" id="work-actions">
       <Cajetin.button
         :if={@manager and @work.state == :open}

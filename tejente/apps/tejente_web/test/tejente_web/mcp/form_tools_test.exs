@@ -156,4 +156,77 @@ defmodule TejenteWeb.Mcp.FormToolsTest do
     assert code(w, w.boss, %{"action" => "resume", "id" => "form_1"}) == "invalid_input"
     assert code(w, w.boss, %{"action" => "submit", "id" => "form_1"}) == "invalid_input"
   end
+
+  defp tool(w, token, name, args) do
+    assert %{error?: false, body: body} = call(w.port, token, w.network, name, args)
+    body
+  end
+
+  defp workflow(w) do
+    created =
+      tool(w, w.boss, "workflow", %{
+        "action" => "create",
+        "requestId" => unique("w"),
+        "area" => "hr",
+        "name" => "Delivery",
+        "phases" => [
+          %{
+            "name" => "Draft",
+            "responsible" => %{"person" => "boss"},
+            "closes" => "A draft",
+            "workTitle" => "Draft {case}"
+          }
+        ]
+      })
+
+    %{"results" => [_]} =
+      tool(w, w.boss, "decide", %{
+        "requestId" => unique("d"),
+        "ids" => [created["versionId"]],
+        "action" => "approve"
+      })
+
+    created["workflowId"]
+  end
+
+  test "FM53 a destination set over MCP opens a case, read beside its work, and spam lists first",
+       w do
+    id = published(w)
+    wf = workflow(w)
+    destination = %{"workflowId" => wf, "highlights" => ["name"], "prefix" => "Time off"}
+    ok(w, w.boss, %{"action" => "update", "id" => id, "destination" => destination})
+    ok(w, w.boss, %{"action" => "publish", "id" => id})
+
+    assert %{"destination" => %{"workflowId" => ^wf, "highlights" => ["name"]}} =
+             ok(w, w.boss, %{"action" => "get", "id" => id})
+
+    assert %{"submissionId" => sid} =
+             ok(w, w.other, %{"action" => "submit", "id" => id, "data" => %{"name" => "Zyxana"}})
+
+    assert %{"caseId" => case_id} =
+             ok(w, w.boss, %{"action" => "submission-get", "id" => sid})
+
+    address = TejenteWeb.Endpoint.url() <> "/n/#{w.network}/submissions/#{sid}"
+    found = tool(w, w.boss, "workflow", %{"action" => "case-get", "id" => case_id})
+    assert %{"form" => %{"cameByForm" => true, "address" => ^address}} = found
+    [%{"workId" => work}] = found["steps"]
+
+    assert %{"form" => %{"fields" => [%{"value" => "Zyxana"}], "address" => ^address}} =
+             tool(w, w.boss, "work", %{"action" => "get", "id" => work})
+
+    # who sent it got no right over its case
+    assert %{error?: true, body: theirs} =
+             call(w.port, w.other, w.network, "workflow", %{
+               "action" => "case-get",
+               "id" => case_id
+             })
+
+    refute Jason.encode!(theirs) =~ "Zyx"
+
+    assert %{"preview" => true, "submissions" => [%{"case" => "cancel"}]} =
+             ok(w, w.boss, %{"action" => "submission-spam", "ids" => [sid]})
+
+    assert %{"submissions" => [%{"case" => "cancelled", "state" => "spam"}]} =
+             ok(w, w.boss, %{"action" => "submission-spam", "ids" => [sid], "confirm" => true})
+  end
 end

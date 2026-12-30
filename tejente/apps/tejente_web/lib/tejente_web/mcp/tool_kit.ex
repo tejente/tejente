@@ -128,7 +128,8 @@ defmodule TejenteWeb.Mcp.ToolKit do
               :mcp,
               :skill,
               :responsible,
-              :blocked_handoff
+              :blocked_handoff,
+              :destination
             ],
        do: convert_in(map, dates)
 

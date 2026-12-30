@@ -12,7 +12,7 @@ defmodule Tejente.Knowledge.Forms.Application.Destinations do
   def check!(%Deps{} = d, tx, area, destination) do
     version = live!(d, tx, area, destination.workflow_id)
     first = hd(version.phases)
-    blocker = destination.complete_first && Destination.blocker(first)
+    blocker = destination.completes_first_phase && Destination.blocker(first)
 
     if blocker,
       do:

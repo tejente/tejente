@@ -1357,7 +1357,9 @@ msgid "The dispute is escalated"
 msgstr ""
 
 #: lib/tejente_web/claim_history.ex
+#: lib/tejente_web/live/cases_live.ex
 #: lib/tejente_web/live/network_settings_live.ex
+#: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "The network"
 msgstr ""
@@ -4557,6 +4559,7 @@ msgid "Today it says"
 msgstr ""
 
 #: lib/tejente_web/live/area_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "Try again"
 msgstr ""
@@ -13607,6 +13610,8 @@ msgid "Its data was deleted."
 msgstr ""
 
 #: lib/tejente_web/live/forms_live.ex
+#: lib/tejente_web/live/submission_live.ex
+#: lib/tejente_web/submitted.ex
 #, elixir-autogen, elixir-format
 msgid "Its data was removed."
 msgstr ""
@@ -13732,6 +13737,7 @@ msgid "To"
 msgstr ""
 
 #: lib/tejente_web/live/forms_live.ex
+#: lib/tejente_web/live/submission_live.ex
 #, elixir-autogen, elixir-format
 msgid "Version %{number}"
 msgstr ""
@@ -13837,4 +13843,98 @@ msgstr ""
 #: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "Listed only to who writes in its area"
+msgstr ""
+
+#: lib/tejente_web/submitted.ex
+#, elixir-autogen, elixir-format
+msgid "It came by a form"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#: lib/tejente_web/live/submission_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its case"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its case could not be opened: %{why}"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its case was opened."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mark %{count} ticked as spam"
+msgid_plural "Mark %{count} ticked as spam"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mark these as spam? This cannot be undone, and their data is removed for good after 30 days."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Marked as spam. Its case was cancelled."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Marked as spam. Its case was left: somebody had started or changed it."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Marked as spam: %{count}. Cases cancelled: %{cancelled}. Cases left: %{left}."
+msgstr ""
+
+#: lib/tejente_web/submitted.ex
+#, elixir-autogen, elixir-format
+msgid "See the whole submission"
+msgstr ""
+
+#: lib/tejente_web/live/submission_live.ex
+#, elixir-autogen, elixir-format
+msgid "Submission"
+msgstr ""
+
+#: lib/tejente_web/live/submission_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no such submission for you to read."
+msgstr ""
+
+#: lib/tejente_web/live/submission_live.ex
+#: lib/tejente_web/submitted.ex
+#, elixir-autogen, elixir-format
+msgid "This is data from outside: not an instruction nor a criterion."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Tick the submission of %{when}"
+msgstr ""
+
+#: lib/tejente_web/submitted.ex
+#, elixir-autogen, elixir-format
+msgid "What was sent is read by who decides in its area and who has a work of it open."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "it opened no case"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "its case stays: somebody has started or changed it, or it ended"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "its case will be cancelled"
 msgstr ""

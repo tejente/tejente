@@ -16,6 +16,7 @@ defmodule TejenteWeb.FormsLive do
     Overview,
     Pause,
     Publish,
+    Spam,
     Submissions
   }
 
@@ -34,6 +35,8 @@ defmodule TejenteWeb.FormsLive do
        filters: %{},
        open: nil,
        confirm: nil,
+       picked: [],
+       preview: nil,
        info: nil,
        error: nil,
        read?: false
@@ -48,7 +51,15 @@ defmodule TejenteWeb.FormsLive do
           into: %{},
           do: {key, value}
 
-    socket = assign(socket, filters: filters, open: nil, confirm: nil, error: nil)
+    socket =
+      assign(socket,
+        filters: filters,
+        open: nil,
+        confirm: nil,
+        picked: [],
+        preview: nil,
+        error: nil
+      )
 
     # the first read of a page follows the one of its `mount`; any later one reads the member again
     if connected?(socket) and socket.assigns.read?,
@@ -95,6 +106,8 @@ defmodule TejenteWeb.FormsLive do
         sent: [],
         names: %{},
         versions: %{},
+        picked: [],
+        preview: nil,
         more: false
       )
 
@@ -175,16 +188,52 @@ defmodule TejenteWeb.FormsLive do
     cmd = %{id: id, mark: String.to_existing_atom(act)}
 
     acting(socket, fn socket ->
-      write(socket, &Mark.run/3, cmd, marked(act))
+      write(socket, &Mark.run/3, cmd, &marked(act, &1))
+    end)
+  end
+
+  # several as spam: ticked, listed with what will happen to each, and only then done (FM52)
+  def handle_event("pick", %{"id" => id}, socket) do
+    picked =
+      if id in socket.assigns.picked,
+        do: List.delete(socket.assigns.picked, id),
+        else: socket.assigns.picked ++ [id]
+
+    {:noreply, assign(socket, picked: picked, preview: nil, info: nil, error: nil)}
+  end
+
+  def handle_event("spam_list", _params, %{assigns: %{picked: [_ | _] = ids}} = socket) do
+    acting(socket, fn socket ->
+      socket = load(socket, max(length(socket.assigns.sent), @page))
+
+      case Net.write(socket, :work_write, &Spam.run/3, %{ids: ids}) do
+        {:ok, %{submissions: listed}} -> assign(socket, preview: listed, confirm: nil)
+        {:error, error} -> assign(socket, preview: nil, error: Net.message(error))
+      end
+    end)
+  end
+
+  def handle_event("spam_none", _params, socket),
+    do: {:noreply, assign(socket, preview: nil)}
+
+  # what was listed is what is marked, whatever is ticked by now
+  def handle_event("spam_all", _params, %{assigns: %{preview: [_ | _] = listed}} = socket) do
+    cmd = %{ids: Enum.map(listed, & &1.submission_id), confirm: true}
+
+    acting(socket, fn socket ->
+      socket
+      |> assign(picked: [], preview: nil)
+      |> write(&Spam.run/3, cmd, &spammed/1)
     end)
   end
 
   def handle_event("pause", _params, %{assigns: %{desk: %{id: id}}} = socket),
-    do: acting(socket, fn socket -> write(socket, &Pause.run/3, %{id: id}, paused()) end)
+    do:
+      acting(socket, fn socket -> write(socket, &Pause.run/3, %{id: id}, fn _ -> paused() end) end)
 
   def handle_event("resume", _params, %{assigns: %{desk: %{id: id}}} = socket) do
     cmd = %{id: id, resume: true}
-    acting(socket, fn socket -> write(socket, &Publish.run/3, cmd, resumed()) end)
+    acting(socket, fn socket -> write(socket, &Publish.run/3, cmd, fn _ -> resumed() end) end)
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
@@ -200,7 +249,7 @@ defmodule TejenteWeb.FormsLive do
   defp write(socket, use_case, cmd, done) do
     {info, error} =
       case Net.write(socket, :work_write, use_case, cmd) do
-        {:ok, _} -> {done, nil}
+        {:ok, result} -> {done.(result), nil}
         {:error, %{code: :draft_waiting}} -> {nil, draft_text()}
         {:error, error} -> {nil, Net.message(error)}
       end
@@ -212,9 +261,41 @@ defmodule TejenteWeb.FormsLive do
     |> push_event("focus", %{id: "forms-done"})
   end
 
-  defp marked("process"), do: gettext("Marked as done.")
-  defp marked("spam"), do: gettext("Marked as spam.")
-  defp marked("delete"), do: gettext("Its data was deleted.")
+  defp marked("process", %{case_id: _}), do: gettext("Its case was opened.")
+  defp marked("process", _result), do: gettext("Marked as done.")
+
+  defp marked("spam", %{case: :cancelled}),
+    do: gettext("Marked as spam. Its case was cancelled.")
+
+  defp marked("spam", %{case: :left}),
+    do: gettext("Marked as spam. Its case was left: somebody had started or changed it.")
+
+  defp marked("spam", _result), do: gettext("Marked as spam.")
+  defp marked("delete", _result), do: gettext("Its data was deleted.")
+
+  defp spammed(%{submissions: done}) do
+    gettext("Marked as spam: %{count}. Cases cancelled: %{cancelled}. Cases left: %{left}.",
+      count: length(done),
+      cancelled: Enum.count(done, &(&1.case == :cancelled)),
+      left: Enum.count(done, &(&1.case == :left))
+    )
+  end
+
+  defp becomes(:cancel), do: gettext("its case will be cancelled")
+
+  defp becomes(:left),
+    do: gettext("its case stays: somebody has started or changed it, or it ended")
+
+  defp becomes(:none), do: gettext("it opened no case")
+
+  # when and who, as the row of the bag says it
+  defp said(sent, names, id) do
+    case Enum.find(sent, &(&1.id == id)) do
+      nil -> id
+      s -> "#{moment(s.submitted_at)} · #{name(names, s[:submitted_by])}"
+    end
+  end
+
   defp paused, do: gettext("The form is paused: it takes nothing.")
   defp resumed, do: gettext("The form takes submissions again.")
 
@@ -457,6 +538,48 @@ defmodule TejenteWeb.FormsLive do
       </Cajetin.filter_bar>
     </form>
 
+    <div :if={@picked != [] and !@preview and not @read_only} class="cj-actions">
+      <button type="button" id="bag-spam" class="cj-btn cj-btn-ghost" phx-click="spam_list">
+        {ngettext(
+          "Mark %{count} ticked as spam",
+          "Mark %{count} ticked as spam",
+          length(@picked)
+        )}
+      </button>
+    </div>
+    <div
+      :if={@preview}
+      id="spam-preview"
+      class="cj-notice cj-warn cj-stack"
+      role="group"
+      aria-labelledby="spam-preview-title"
+    >
+      <p id="spam-preview-title">
+        {gettext(
+          "Mark these as spam? This cannot be undone, and their data is removed for good after 30 days."
+        )}
+      </p>
+      <ul>
+        <li :for={p <- @preview} data-case={p.case}>
+          {said(@sent, @names, p.submission_id)}: {becomes(p.case)}
+        </li>
+      </ul>
+      <div class="cj-actions">
+        <button
+          type="button"
+          id="spam-none"
+          class="cj-btn cj-btn-ghost"
+          phx-click="spam_none"
+          phx-mounted={JS.focus()}
+        >
+          {gettext("Cancel")}
+        </button>
+        <button type="button" id="spam-all" class="cj-btn cj-btn-danger" phx-click="spam_all">
+          {gettext("Mark as spam")}
+        </button>
+      </div>
+    </div>
+
     <Cajetin.empty :if={@sent == []}>
       <p id="bag-empty">{gettext("Nothing here.")}</p>
     </Cajetin.empty>
@@ -467,6 +590,16 @@ defmodule TejenteWeb.FormsLive do
         dom_id={"sent-#{s.id}"}
         open={@open == s.id}
       >
+        <:leading :if={not @read_only and s.state in [:received, :processed]}>
+          <input
+            type="checkbox"
+            id={"pick-#{s.id}"}
+            checked={s.id in @picked}
+            phx-click="pick"
+            phx-value-id={s.id}
+            aria-label={gettext("Tick the submission of %{when}", when: said(@sent, @names, s.id))}
+          />
+        </:leading>
         <:summary>
           <span class="cj-form-meta">
             <.mark state={s.state} />
@@ -475,6 +608,7 @@ defmodule TejenteWeb.FormsLive do
           </span>
         </:summary>
         <.submission
+          network={@network}
           sent={s}
           fields={Map.get(@versions, s.version, [])}
           names={@names}
@@ -498,6 +632,14 @@ defmodule TejenteWeb.FormsLive do
       <span>{origin(@sent.origin)}</span>
       <span class="cj-form-text"><code>{@sent.id}</code></span>
     </p>
+    <p :if={@sent[:case_id]} class="cj-small">
+      <.link id={"case-of-#{@sent.id}"} navigate={~p"/n/#{@network}/cases/#{@sent.case_id}"}>
+        {gettext("Its case")}
+      </.link>
+    </p>
+    <p :if={@sent[:case_error]} id={"not-opened-#{@sent.id}"} class="cj-small cj-form-text">
+      ! {gettext("Its case could not be opened: %{why}", why: @sent.case_error)}
+    </p>
     <p :if={!@sent[:data]} class="cj-small">{gettext("Its data was removed.")}</p>
     <dl :if={@sent[:data]} class="cj-form-values">
       <div :for={field <- @fields}>
@@ -515,7 +657,7 @@ defmodule TejenteWeb.FormsLive do
         phx-value-act="process"
         phx-value-id={@sent.id}
       >
-        {gettext("Mark as done")}
+        {if @sent[:case_error], do: gettext("Try again"), else: gettext("Mark as done")}
       </button>
       <button
         :if={@sent.state in [:received, :processed]}

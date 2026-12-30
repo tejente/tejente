@@ -13,6 +13,7 @@ defmodule TejenteWeb.Mcp.Form do
     Mark,
     Pause,
     Publish,
+    Spam,
     Submissions,
     Submit,
     Update
@@ -44,6 +45,18 @@ defmodule TejenteWeb.Mcp.Form do
     "submission-spam" => {{Mark, :spam}, ["requestId", "id"]},
     "submission-delete" => {{Mark, :delete}, ["requestId", "id"]}
   }
+
+  # several at once are listed before anything is done (FM52)
+  def call(%{"action" => "submission-spam", "ids" => _} = args, session),
+    do:
+      dispatch(
+        args,
+        session,
+        "submission-spam",
+        {Spam, ["requestId", "ids"]},
+        @write,
+        true
+      )
 
   def call(%{"action" => action} = args, session) when is_map_key(@reads, action),
     do: dispatch(args, session, action, Map.fetch!(@reads, action), @read, false)

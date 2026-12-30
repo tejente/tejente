@@ -3,7 +3,7 @@ defmodule Tejente.Knowledge.Forms.Domain.Destination do
   Where the submissions of a form go (FM35), part of its version: each one opens a case on the workflow of
   the area of the form. `workflow_id` is the workflow named when it was set; `prefix` begins the name of the
   case, `highlights` are the fields shown beside its works, `name_field` one that the name of the case also
-  says (only option, number or date: never free text, e-mail or phone) and `complete_first` says that the
+  says (only option, number or date: never free text, e-mail or phone) and `completes_first_phase` says that the
   submission completes the first phase. Pure.
   """
   alias Tejente.Knowledge.Shared.Domain.DomainError
@@ -17,7 +17,7 @@ defmodule Tejente.Knowledge.Forms.Domain.Destination do
           prefix: String.t() | nil,
           highlights: [String.t()],
           name_field: String.t() | nil,
-          complete_first: boolean()
+          completes_first_phase: boolean()
         }
 
   @doc "The destination over `fields`, or nil: an empty map is none."
@@ -37,8 +37,7 @@ defmodule Tejente.Knowledge.Forms.Domain.Destination do
        prefix: prefix!(raw[:prefix]),
        highlights: highlights!(raw[:highlights], fields),
        name_field: name_field!(raw[:name_field], fields),
-       complete_first:
-         (raw[:completes_first_phase] || Map.get(raw, :complete_first) || false) == true
+       completes_first_phase: raw[:completes_first_phase] == true
      }}
   catch
     {:invalid, message} -> {:error, DomainError.new(:invalid_input, message)}
