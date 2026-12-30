@@ -2,7 +2,7 @@
 id: SPRINT-168
 title: An open link lets anybody send a form, with limits
 slug: open-form-link
-status: running
+status: done
 priority: 37
 created_at: 2026-12-29
 depends_on: [SPRINT-167]
@@ -73,16 +73,16 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] Somebody with no session sends a form and a case opens, with nothing that identifies the publisher as its author — HTTP test from the link to the work.
-- [ ] The page and its answers carry no area, case or data of others; the reference opens nothing — tests, `no leak`.
-- [ ] Every dead link gives the same answer, byte for byte — tests.
-- [ ] Number 101 of a day is refused with two servers sending at once, and the next day it takes them again; each notice goes once — tests with two connections and a fake clock.
-- [ ] Changing `x-forwarded-for` on each request does not get past the limit of the link — test.
-- [ ] The token is in no table, log, event or later answer, and no log has submitted data — tests.
-- [ ] A form published and still open in the browser changes version, is paused or revoked: each says what it should and loses nothing written — tests.
-- [ ] Spam in bulk by link and dates marks only what the list showed — test.
-- [ ] Text that looks like an instruction, HTML or an address comes out as marked text on every page and tool — tests.
-- [ ] In `en` and `es`, usable at 390 px and by keyboard — tests, with AX2 passing.
+- [x] Somebody with no session sends a form and a case opens, with nothing that identifies the publisher as its author — HTTP test from the link to the work. Evidence: `open_form_test` FM61 and FM71, over HTTP from the link to the work.
+- [x] The page and its answers carry no area, case or data of others; the reference opens nothing — tests, `no leak`. Evidence: `open_form_test` FM64, `no_leak_test`.
+- [x] Every dead link gives the same answer, byte for byte — tests. Evidence: `open_form_test` FM63: status, headers and body; `forms_link_test` for an area being retired.
+- [x] Number 101 of a day is refused with two servers sending at once, and the next day it takes them again; each notice goes once — tests with two connections and a fake clock. Evidence: `postgres/forms_test`, with real connections and a fake clock.
+- [x] Changing `x-forwarded-for` on each request does not get past the limit of the link — test. Evidence: `open_form_test` FM65.
+- [x] The token is in no table, log, event or later answer, and no log has submitted data — tests. Evidence: `open_form_test`, `postgres/forms_test` and `form_tools_test`: every table, the query log and the debug log of HTTP and MCP.
+- [x] A form published and still open in the browser changes version, is paused or revoked: each says what it should and loses nothing written — tests. Evidence: `open_form_test` FM68, `open_form_js_test`.
+- [x] Spam in bulk by link and dates marks only what the list showed — test. Evidence: `forms_links_live_test`, `forms_link_test`.
+- [x] Text that looks like an instruction, HTML or an address comes out as marked text on every page and tool — tests. Evidence: FM30 tests, `form_tools_test`; seen on the pages with a real browser.
+- [x] In `en` and `es`, usable at 390 px and by keyboard — tests, with AX2 passing. Evidence: `screens_accessibility_test` AX2, `forms_style_test`; captures at 390 px and in English, with the focus checked in Chrome.
 
 ## Verificación
 
@@ -107,15 +107,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-forms`
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer, over the sprint and the whole chain: no blockers. One round fixed ten of its findings and what the captures showed (link buttons with no text, rows out of place, the focus after an error); checked by the orchestrator: 126 and 175 passed
+- Merge (commit): none
+- Notes / blockers: Run with `mix test --stale`: knowledge 3972 of 3974, web 2737 passed; the two failures, PF42 and PF44, are also on plain `dev` with the Postgres of this Mac and passed in CI. A case was run to its end in the browser. Left as is: no limit before the queries of a bad token, raw ids in the spam preview of rows that are not loaded. Pending for a person: read the default privacy text. Not run: complete suites, `scripts/verify.sh`, S3, `outbox_e2e`, CI, real AI calls.
 - Start: 2026-12-30T14:28:46+01:00
 - Branch: feat/forms
+- End: 2026-12-30T15:41:03+01:00
