@@ -13,10 +13,9 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
   """
   alias Tejente.Knowledge.Cases.Domain.{Case, Flow}
   alias Tejente.Knowledge.Claims.Domain.Claim
-  alias Tejente.Knowledge.Forms.Application.Beside
-  alias Tejente.Knowledge.Forms.Application.Support
   alias Tejente.Knowledge.ExternalSystems.Application.PhaseWork
   alias Tejente.Knowledge.ExternalSystems.Domain.{Delivery, Endpoint, NoticeBody, PhaseCode}
+  alias Tejente.Knowledge.Forms.Application.{Beside, Support}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
   @version 1

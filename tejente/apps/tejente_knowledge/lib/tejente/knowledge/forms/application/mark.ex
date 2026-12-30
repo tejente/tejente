@@ -29,12 +29,14 @@ defmodule Tejente.Knowledge.Forms.Application.Mark do
     Context.run(fn ->
       key = Context.idempotency_key("form_#{mark}", cmd.request_id)
 
-      Support.replay(d, key, fn ->
-        if mark == :process and without_case?(d, actor_id, cmd[:id]),
-          do: open_case(d, cmd, key),
-          else: mark(d, actor_id, cmd, Map.fetch!(@marks, mark), key)
-      end)
+      Support.replay(d, key, fn -> fresh(d, actor_id, cmd, key) end)
     end)
+  end
+
+  defp fresh(d, actor_id, %{mark: mark} = cmd, key) do
+    if mark == :process and without_case?(d, actor_id, cmd[:id]),
+      do: open_case(d, cmd, key),
+      else: mark(d, actor_id, cmd, Map.fetch!(@marks, mark), key)
   end
 
   # asked after checking that the actor decides, so nobody else learns anything of the submission

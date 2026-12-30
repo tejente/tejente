@@ -3,10 +3,9 @@ defmodule TejenteWeb.FormsCaseLiveTest do
   # submission, and the forms page with cases and spam, in a network this test creates.
   use TejenteWeb.Test.ConnCase, async: false
 
-  alias Tejente.Knowledge.Forms.Application.{Create, Publish, Submit}
   alias Tejente.Knowledge.Cases.Application.Get, as: CaseGet
-  alias Tejente.Knowledge.Forms.Application.GetSubmission
   alias Tejente.Knowledge.Claims.Application.Decide
+  alias Tejente.Knowledge.Forms.Application.{Create, GetSubmission, Publish, Submit}
   alias Tejente.Knowledge.Work.Application.Update, as: WorkUpdate
   alias Tejente.Knowledge.Workflows.Application.Propose
   alias Tejente.Networks.Memberships.Application.{RemoveMember, RevokeRole}

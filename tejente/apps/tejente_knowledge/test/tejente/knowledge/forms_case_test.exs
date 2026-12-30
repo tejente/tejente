@@ -6,7 +6,7 @@ defmodule Tejente.Knowledge.FormsCaseTest do
 
   alias Tejente.Knowledge.Cases.Application.{Get, Start}
   alias Tejente.Knowledge.Cases.Domain.Case
-  alias Tejente.Knowledge.Forms.Application.{Mark, Pause, Archive, Submissions}
+  alias Tejente.Knowledge.Forms.Application.{Archive, Mark, Pause, Submissions}
   alias Tejente.Knowledge.Forms.Domain.CaseCode
   alias Tejente.Knowledge.Test.InMemory.Env
   alias Tejente.Knowledge.Work.Application.{Close, Update}

@@ -86,15 +86,7 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
 
   defp note(d, submission_id, why) do
     with %Submission{} = seen <- d.forms.get_submission(d.scope, submission_id) do
-      d.uow.in_area(d.scope, seen.area, fn tx ->
-        case d.forms.get_submission(tx, submission_id) do
-          %{case_id: nil, state: :received} = sent ->
-            d.forms.save_submission(tx, Submission.not_opened(sent, why))
-
-          _ ->
-            :ok
-        end
-      end)
+      d.uow.in_area(d.scope, seen.area, &keep_reason(d, &1, submission_id, why))
     end
 
     {:error, why}
@@ -102,6 +94,16 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
     error ->
       Logger.error("form case reason not saved (#{inspect(error.__struct__)}) #{submission_id}")
       {:error, why}
+  end
+
+  defp keep_reason(d, tx, submission_id, why) do
+    case d.forms.get_submission(tx, submission_id) do
+      %{case_id: nil, state: :received} = sent ->
+        d.forms.save_submission(tx, Submission.not_opened(sent, why))
+
+      _ ->
+        :ok
+    end
   end
 
   defp run(d, submission_id, opts) do
