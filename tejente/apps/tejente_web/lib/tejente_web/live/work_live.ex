@@ -296,10 +296,11 @@ defmodule TejenteWeb.WorkLive do
   # ---------------------------------------------------------------- events
 
   # whatever the person does next, the notice that the work had changed is over
-  # what a form sent is on the page: whatever happens on it, it is read again first
-  defp again(_event, _params, %{assigns: %{submitted: nil}} = socket), do: {:cont, socket}
-
-  defp again(_event, _params, %{assigns: %{work: %{id: id}}} = socket) do
+  # What a form sent is on the page. The events that write read the detail again when done; these only show
+  # something else of it, so they read it, and the right with it, first. Typing shows nothing new.
+  @only_show ~w(dialog dialog_close notes_older)
+  defp again(event, _params, %{assigns: %{submitted: %{}, work: %{id: id}}} = socket)
+       when event in @only_show do
     socket = load_detail(socket, id)
     if socket.assigns.work, do: {:cont, socket}, else: {:halt, socket}
   end

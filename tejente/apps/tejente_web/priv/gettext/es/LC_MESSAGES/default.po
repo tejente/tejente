@@ -13938,3 +13938,8 @@ msgstr "su caso se queda: alguien lo ha empezado o cambiado, o ya terminó"
 #, elixir-autogen, elixir-format
 msgid "its case will be cancelled"
 msgstr "su caso se cancelará"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open its case"
+msgstr "Abrir su caso"

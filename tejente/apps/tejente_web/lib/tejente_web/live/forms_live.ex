@@ -90,6 +90,7 @@ defmodule TejenteWeb.FormsLive do
         sent: Enum.map(bag.submissions, &unprinted/1),
         names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
         versions: bag.versions,
+        opening: bag.opening,
         more: bag.more
       )
     else
@@ -106,6 +107,7 @@ defmodule TejenteWeb.FormsLive do
         sent: [],
         names: %{},
         versions: %{},
+        opening: MapSet.new(),
         picked: [],
         preview: nil,
         more: false
@@ -118,14 +120,22 @@ defmodule TejenteWeb.FormsLive do
   defp unprinted(sent), do: sent
 
   # the pages are read again from the first up to the number shown, so nothing is repeated or lost
-  defp bag(socket, cmd, want, shown \\ [], versions \\ %{}) do
+  defp bag(socket, cmd, want, shown \\ [], versions \\ %{}, opening \\ MapSet.new()) do
     with {:ok, page} <- Net.run(socket, :work_read, &Submissions.run/3, cmd) do
       shown = shown ++ page.submissions
       versions = Enum.into(page.versions, versions, &{&1.number, &1.fields})
+      opening = for v <- page.versions, v[:opens_case], into: opening, do: v.number
 
       if page[:next_cursor] && length(shown) < want,
-        do: bag(socket, Map.put(cmd, :cursor, page.next_cursor), want, shown, versions),
-        else: {:ok, %{submissions: shown, versions: versions, more: page[:next_cursor] != nil}}
+        do: bag(socket, Map.put(cmd, :cursor, page.next_cursor), want, shown, versions, opening),
+        else:
+          {:ok,
+           %{
+             submissions: shown,
+             versions: versions,
+             opening: opening,
+             more: page[:next_cursor] != nil
+           }}
     end
   end
 
@@ -610,6 +620,7 @@ defmodule TejenteWeb.FormsLive do
         <.submission
           network={@network}
           sent={s}
+          opens={s.version in @opening}
           fields={Map.get(@versions, s.version, [])}
           names={@names}
           confirm={@confirm}
@@ -624,6 +635,11 @@ defmodule TejenteWeb.FormsLive do
     </div>
     """
   end
+
+  # what the button does: of a form with destination, it opens the case of one that has none
+  defp process_label(%{case_error: _}, _opens), do: gettext("Try again")
+  defp process_label(_sent, true), do: gettext("Open its case")
+  defp process_label(_sent, false), do: gettext("Mark as done")
 
   defp submission(assigns) do
     ~H"""
@@ -657,7 +673,7 @@ defmodule TejenteWeb.FormsLive do
         phx-value-act="process"
         phx-value-id={@sent.id}
       >
-        {if @sent[:case_error], do: gettext("Try again"), else: gettext("Mark as done")}
+        {process_label(@sent, @opens)}
       </button>
       <button
         :if={@sent.state in [:received, :processed]}

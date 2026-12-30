@@ -13938,3 +13938,8 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "its case will be cancelled"
 msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Open its case"
+msgstr ""

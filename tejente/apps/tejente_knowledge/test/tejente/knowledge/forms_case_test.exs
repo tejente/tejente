@@ -12,6 +12,11 @@ defmodule Tejente.Knowledge.FormsCaseTest do
   alias Tejente.Knowledge.Work.Application.{Close, Update}
   alias Tejente.Knowledge.Work.Domain.Work
 
+  defmodule Crashed do
+    @moduledoc "The server dies between storing the submission and opening its case."
+    def open(_d, _id, _opts), do: {:ok, :nothing}
+  end
+
   setup do
     w = world()
     {:ok, w: w, wf: workflow!(w, "hr", phases())}
@@ -282,5 +287,53 @@ defmodule Tejente.Knowledge.FormsCaseTest do
 
     assert {:ok, %{state: :processed}} =
              Mark.run(w.d, "boss", %{request_id: req(), id: sid, mark: :process})
+  end
+
+  defmodule NoHandoffIds do
+    @moduledoc "The handoff cannot be written: something fails once the case is in."
+    def next(_scope, "handoff"), do: raise("Zyxboom")
+
+    def next(scope, prefix),
+      do: Tejente.Knowledge.Test.InMemory.Ids.next(scope, prefix)
+  end
+
+  test "FM40 a handoff that fails once the case is open is logged, not told as a case that failed",
+       %{w: w, wf: wf} do
+    form = form!(w, wf)
+    broken = %{w | d: %{w.d | ids: NoHandoffIds}}
+    cmd = %{request_id: "lost"}
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        {:ok, %{submission_id: sid}} = submit(broken, "outsider", form, %{"name" => "A"}, cmd)
+        assert %{case_id: id, case_error: nil, state: :processed} = stored(w, sid)
+        assert id
+      end)
+
+    assert log =~ "form case handoff not sent (RuntimeError)"
+    refute log =~ "Zyxboom"
+    assert handoffs(w) == []
+    # the same requestId sends what was lost, as with case-start
+    {:ok, _} = submit(w, "outsider", form, %{"name" => "A"}, cmd)
+    assert length(cases(w)) == 1
+    assert [%{to: "role:writer"}] = handoffs(w)
+  end
+
+  test "FM42 a process replayed after stopping before its answer was kept answers the case", %{
+    w: w,
+    wf: wf
+  } do
+    form = form!(w, wf)
+    crashed = %{w | d: %{w.d | case_opener: Crashed}}
+    {:ok, %{submission_id: sid}} = submit(crashed, "outsider", form)
+    # the case is opened and the server stops before keeping what `process` answers
+    {:ok, %{case_id: case_id}} = w.d.case_opener.open(w.d, sid, %{})
+    cmd = %{request_id: "again", id: sid, mark: :process}
+
+    assert {:ok, %{case_id: ^case_id, state: :processed} = first} = Mark.run(w.d, "boss", cmd)
+    assert {:ok, ^first} = Mark.run(w.d, "boss", cmd)
+    assert {:error, %{code: code}} = Mark.run(w.d, "writer", %{cmd | request_id: "theirs"})
+    assert code in [:forbidden, :not_found]
+    assert length(cases(w)) == 1
   end
 end

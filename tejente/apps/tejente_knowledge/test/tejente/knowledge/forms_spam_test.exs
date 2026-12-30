@@ -68,10 +68,10 @@ defmodule Tejente.Knowledge.FormsSpamTest do
   test "FM52 one marked as spam cancels its case, with its work", %{w: w, form: form} do
     sid = sent!(w, form)
     cmd = %{request_id: req(), id: sid, mark: :spam}
-    assert {:ok, %{state: :spam, case: :cancelled}} = Mark.run(w.d, "boss", cmd)
+    assert {:ok, %{state: :spam, case: :cancelled}} = first = Mark.run(w.d, "boss", cmd)
     assert %{state: :cancelled} = case_of(w, sid)
     assert w.d.work.get(w.d.scope, work_of(w, sid)).state == :obsolete
-    assert {:ok, %{case: :cancelled}} = Mark.run(w.d, "boss", cmd)
+    assert Mark.run(w.d, "boss", cmd) == first
   end
 
   test "FM52 a case somebody touched is left alone and said so", %{w: w, form: form} do
@@ -99,6 +99,17 @@ defmodule Tejente.Knowledge.FormsSpamTest do
     # those already marked are told as they are
     assert {:ok, %{submissions: again}} = spam(w, [fresh], %{confirm: true})
     assert [%{state: :spam}] = again
+  end
+
+  test "FM52 a batch replayed answers what it did", %{w: w, form: form} do
+    touched = sent!(w, form)
+    {:ok, _} = note(w, touched)
+    cmd = Map.put(cmd([sent!(w, form), touched]), :confirm, true)
+
+    assert {:ok, %{submissions: [%{case: :cancelled}, %{case: :left}]}} =
+             first = Spam.run(w.d, "boss", cmd)
+
+    assert Spam.run(w.d, "boss", cmd) == first
   end
 
   test "FM52 only who decides lists or marks, every id of theirs or none", %{w: w, form: form} do

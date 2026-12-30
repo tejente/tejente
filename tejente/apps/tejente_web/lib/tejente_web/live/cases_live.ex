@@ -28,9 +28,7 @@ defmodule TejenteWeb.CasesLive do
   @impl true
   def mount(%{"network" => network}, _session, socket) do
     {:ok,
-     socket
-     |> attach_hook(:submitted, :handle_event, &again/3)
-     |> assign(
+     assign(socket,
        page_title: gettext("Cases"),
        base: "/n/#{network}/cases",
        root: "/n/#{network}",
@@ -51,7 +49,11 @@ defmodule TejenteWeb.CasesLive do
     do: {:noreply, load_case(assign(socket, id: id))}
 
   def handle_params(params, _uri, socket),
-    do: {:noreply, load_list(assign(socket, id: nil, all: params["estado"] == "todos"), nil)}
+    do:
+      {:noreply,
+       socket
+       |> assign(id: nil, all: params["estado"] == "todos", submitted: nil)
+       |> load_list(nil)}
 
   @impl true
   def handle_event("more", _, socket),
@@ -69,14 +71,6 @@ defmodule TejenteWeb.CasesLive do
     socket.assigns.current_actor
     |> Directory.names(socket.assigns.network)
     |> Map.put("system", gettext("The network"))
-  end
-
-  # what a form sent is on the page: whatever happens on it, it is read again first
-  defp again(_event, _params, %{assigns: %{submitted: nil}} = socket), do: {:cont, socket}
-
-  defp again(_event, _params, socket) do
-    socket = load_case(socket)
-    if socket.assigns.found, do: {:cont, socket}, else: {:halt, socket}
   end
 
   # a case shows works: it takes both capabilities

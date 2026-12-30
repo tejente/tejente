@@ -5468,9 +5468,11 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - **The submission is stored first, on its own**; the case opens after, under the lock of the area, reading the
   submission again. A failure leaves a reason with the submission and `submission-process` tries again. The
   port `Forms.Domain.CaseOpener` keeps the forms from depending on the cases.
-- **The network is the author** of the case and of its works, with the system actor already stored by others,
-  so the release before reads them. Whoever sent gets no right and no notice. The handoff of the first work
-  spends nobody's limit.
+- **The network is the author** of the case and of its works, the id `system`. No work was authored by it
+  before, so the release before was run against this data: a member reads, notes, edits, reassigns, starts and
+  closes such a work, and its case is read and cancelled. Its one difference is that closing it queues a notice
+  to `system`, which is delivered and marked as the rest: nobody receives it and nothing is retried. Whoever
+  sent gets no right and no notice. The handoff of the first work spends nobody's limit.
 - **Nothing is copied.** What is shown beside the case and its works, and sent in the notices of external
   systems, is read from the submission each time.
 - **One place says who reads it** (`Forms.Application.Beside`): who decides in the area, and whoever has an
@@ -5483,8 +5485,9 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 
 - A submission whose case cannot be opened cannot be marked as done by hand: it is opened, marked as spam or
   deleted.
-- A stop between the case and its handoff sends it again only when the same `requestId` is sent again, as with
-  `case-start`.
+- **Known limit: the responsible is not always told.** A stop or a failure between storing the case and its
+  handoff leaves them untold: it is logged, and sent only when the same `requestId` of the submission is sent
+  again, as with `case-start`. No sweep recovers lost handoffs. The work is still in their pending list.
 - What an external system received cannot be deleted there; `publish` and `update` of the form warn of it.
 - The open links of a later sprint open cases by the same path, with no member who sends: the name of the case
   takes no value from them.

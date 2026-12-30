@@ -1,25 +1,29 @@
 defmodule TejenteWeb.Submitted do
   @moduledoc """
   The data of a form beside the case and the work pages (FM47-FM50). It is in what the core already answers
-  (`form`), and only for who may read it: when there is one, the member is read again and the answer asked
-  again, so a page that stayed open asks with what they may now do. It is kept out of the case or work of
-  the page, as `TejenteWeb.Typed`, which no crash report prints, and shown as text and only as text.
+  (`form`), and only for who may read it. A page that already shows one reads the member again before asking,
+  and one that just learnt of it reads them and asks again, so a page that stayed open asks with what they
+  may now do. It is kept out of the case or work of the page, as `TejenteWeb.Typed`, which no crash report
+  prints, and shown as text and only as text.
   """
   use TejenteWeb, :html
 
   alias TejenteWeb.{FormInput, NetScope, Typed}
 
   @doc "The answer of `read` with the member as they are now, when it says that a form was involved."
+  def read(%{assigns: %{submitted: %Typed{}}} = socket, read), do: fresh(socket, read)
+
   def read(socket, read) do
     case read.(socket) do
-      {:ok, %{form: _}} ->
-        case NetScope.reload(socket) do
-          {:ok, socket} -> {socket, read.(socket)}
-          {:gone, socket} -> {socket, :gone}
-        end
+      {:ok, %{form: _}} -> fresh(socket, read)
+      other -> {socket, other}
+    end
+  end
 
-      other ->
-        {socket, other}
+  defp fresh(socket, read) do
+    case NetScope.reload(socket) do
+      {:ok, socket} -> {socket, read.(socket)}
+      {:gone, socket} -> {socket, :gone}
     end
   end
 

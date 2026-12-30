@@ -19,6 +19,11 @@ defmodule TejenteWeb.FormsCaseLiveTest do
     }
   ]
 
+  defmodule Crashed do
+    @moduledoc "The server dies between storing the submission and opening its case."
+    def open(_d, _id, _opts), do: {:ok, :nothing}
+  end
+
   setup %{conn: conn} do
     network = "fcase#{System.unique_integer([:positive])}"
     McpHelpers.create_network(network, @areas)
@@ -145,13 +150,15 @@ defmodule TejenteWeb.FormsCaseLiveTest do
     assert has_element?(submission, "#submission-missing")
   end
 
-  test "FM55 an event of the page reads the right again before anything", c do
+  test "FM55 an event of the page reads the right again, a keystroke reads nothing", c do
     sid = send!(c.form)
     {_case_id, work} = opened(sid)
     {:ok, view, html} = live(c.ana, "/n/#{c.network}/work/#{work}")
     assert html =~ "Zyxwhy"
     reassign!(work)
-    refute render_change(view, "note_typed", %{"note" => %{"text" => "a"}}) =~ "Zyxwhy"
+    # nothing new is shown by typing: what is on screen is what was read
+    assert render_change(view, "note_typed", %{"note" => %{"text" => "a"}}) =~ "Zyxwhy"
+    refute render_click(view, "dialog_close") =~ "Zyxwhy"
   end
 
   test "FM55 who stops being a member is taken out of the page", c do
@@ -187,6 +194,27 @@ defmodule TejenteWeb.FormsCaseLiveTest do
     end
   end
 
+  # the words a page shows, without its markup
+  defp words(html),
+    do:
+      html
+      |> String.replace(~r/<(script|style)[\s\S]*?<\/(script|style)>/, " ")
+      |> String.replace(~r/<[^>]*>/, " ")
+
+  test "FM58 no screen shows the id of the network as the name of an author", c do
+    sid = send!(c.form)
+    {case_id, work} = opened(sid)
+    n = "/n/#{c.network}"
+
+    for conn <- [c.marta, c.ana],
+        path <-
+          ~w(/today /activity /work /cases /decide) ++ ["/work/#{work}", "/cases/#{case_id}"] do
+      {:ok, view, _} = live(conn, n <> path)
+      shown = view |> render_async() |> words()
+      assert {path, Regex.run(~r/.{0,60}\bsystem\b.{0,30}/u, shown)} == {path, nil}
+    end
+  end
+
   test "FM56 the forms page: the case of each one, and several as spam after listing them", c do
     first = send!(c.form)
     second = send!(c.form)
@@ -206,6 +234,17 @@ defmodule TejenteWeb.FormsCaseLiveTest do
     assert has_element?(view, "#forms-info")
     assert {:ok, %{state: :spam}} = GetSubmission.run(deps(), "marta", %{id: first})
     assert {:ok, %{state: :spam}} = GetSubmission.run(deps(), "marta", %{id: second})
+  end
+
+  test "FM56 the button of a submission still without its case says it opens one", c do
+    crashed = %{deps() | case_opener: Crashed}
+    cmd = %{request_id: req(), id: c.form, data: @data}
+    {:ok, %{submission_id: sid}} = Submit.run(crashed, "marta", cmd, %{origin: :web})
+    {:ok, view, _} = live(c.marta, "/n/#{c.network}/forms?form=#{c.form}")
+    view |> element("#sent-#{sid} button.cj-list-summary") |> render_click()
+    assert has_element?(view, "#process-#{sid}", "Abrir su caso")
+    view |> element("#process-#{sid}") |> render_click()
+    assert {:ok, %{case_id: _}} = GetSubmission.run(deps(), "marta", %{id: sid})
   end
 
   test "FM56 bulk spam asks who decides again at each step", c do

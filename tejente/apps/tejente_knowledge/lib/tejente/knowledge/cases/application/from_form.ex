@@ -5,6 +5,10 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
   told, spending nobody's handoffs. It opens on the approved version of the workflow of the area of the
   form, with the work of its first phase or, when the destination says so, with that one done.
 
+  Whoever is told after the case is stored: a handoff that fails then is logged, never told as a case that
+  could not be opened, and is sent by the same `requestId` of the submission sent again, as with
+  `case-start`.
+
   It runs on its own, after the submission is stored. One submission opens one case at most: it is read
   again under the lock of the area. A case that cannot be opened leaves the reason with the submission,
   which never holds submitted data.
@@ -135,12 +139,20 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
   defp hand_off(_d, _sent, nil, _opts), do: nil
 
   defp hand_off(d, sent, %{notify: notify} = result, opts) do
-    if notify do
-      work = d.work.get(d.scope, result.work_id)
-      _ = Notify.run(d, :network, work, [notify], "form_case:#{sent.id}", opts)
-    end
-
+    if notify, do: tell(d, sent, result, opts)
     Map.take(result, [:case_id])
+  end
+
+  # the case is stored by now: a failure here leaves it, and is only logged, by its kind
+  defp tell(d, sent, result, opts) do
+    work = d.work.get(d.scope, result.work_id)
+
+    for %{status: {:failed, code}} <-
+          Notify.run(d, :network, work, [result.notify], "form_case:#{sent.id}", opts),
+        do: Logger.error("form case handoff not sent (#{code}) #{sent.id}")
+  rescue
+    error ->
+      Logger.error("form case handoff not sent (#{inspect(error.__struct__)}) #{sent.id}")
   end
 
   defp create(d, ctx, tx, sent, key) do
@@ -153,7 +165,10 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
     workflow = live!(d, tx, area.id)
     [first | _] = workflow.phases
     born = born!(workflow, destination)
+
+    # asked before anything is written: a submission waits rather than leave a case nobody can go on with
     to = born && responsible!(d, area.id, born)
+    completes? = destination.completes_first_phase
     code = code!(d, tx, form.id, @code_tries)
     at = Context.now(d)
 
@@ -169,20 +184,15 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
         at: at
       })
 
-    c = if destination.completes_first_phase, do: complete(d, ctx, tx, c, first, at), else: c
-    {c, work, notify} = reach(d, ctx, tx, c, born, to, at)
-    :ok = d.cases.save(tx, c)
+    {c, work, notify} = start(d, ctx, tx, c, first, if(completes?, do: :nobody, else: to))
 
-    Support.emit(ctx, tx, "CaseStarted", c, %{
-      workflow_id: c.workflow_id,
-      version: c.version,
-      phase: c.phase
-    })
+    {work_id, notify} =
+      if completes?, do: complete(d, ctx, tx, work, at), else: {work.id, notify}
 
     :ok = d.forms.save_submission(tx, Submission.opened(sent, c.id, code, ctx.actor.id, at))
     processed(ctx, tx, form, sent)
 
-    result = %{case_id: c.id, work_id: work && work.id, notify: notify}
+    result = %{case_id: c.id, work_id: work_id, notify: notify}
     :ok = d.idempotency.save(tx, key, result)
     result
   end
@@ -253,31 +263,33 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
     String.slice("#{prefix} #{code}#{said}", 0, @max_name)
   end
 
-  # FM43: the work of the first phase, done by the submission
-  defp complete(d, ctx, tx, c, first, at) do
-    by = ctx.actor.id
-    {c, work, _} = Support.open_phase(d, ctx, tx, c, first, :nobody, by)
+  # the first phase opens and the case is told as started, in the order of `case-start`
+  defp start(d, ctx, tx, c, first, to) do
+    {c, work, notify} = Support.open_phase(d, ctx, tx, c, first, to, ctx.actor.id)
+    :ok = d.cases.save(tx, c)
 
-    closed =
-      Context.ok!(Work.close(work, :done, "Completed by the form submission", by, at))
+    Support.emit(ctx, tx, "CaseStarted", c, %{
+      workflow_id: c.workflow_id,
+      version: c.version,
+      phase: c.phase
+    })
 
+    {c, work, notify}
+  end
+
+  # FM43: the work of the first phase is done by the submission, and the case goes on as after any close
+  defp complete(d, ctx, tx, work, at) do
+    reason = "Completed by the form submission"
+    closed = Context.ok!(Work.close(work, :done, reason, ctx.actor.id, at))
     :ok = d.work.save(tx, closed)
 
     Context.emit(ctx, tx, "WorkClosed", "work:#{work.id}", work.area, %{
       outcome: :done,
-      reason: closed.result.reason,
+      reason: reason,
       claim_id: nil
     })
 
-    Case.close_step(c, work.id, %{outcome: :done, by: by}, at)
+    advance = d.closing.advance(d, ctx, tx, closed, %{outcome: :done})
+    {advance[:next_work_id], advance[:notify]}
   end
-
-  defp reach(_d, ctx, tx, c, nil, _to, at) do
-    c = Case.finish(c, ctx.actor.id, at)
-    Support.emit(ctx, tx, "CaseFinished", c, %{phase: c.phase})
-    {c, nil, nil}
-  end
-
-  defp reach(d, ctx, tx, c, phase, to, _at),
-    do: Support.open_phase(d, ctx, tx, c, phase, to, ctx.actor.id)
 end

@@ -53,9 +53,13 @@ defmodule Tejente.Knowledge.Forms.Application.Spam do
     shown(sent, sent.state, becomes)
   end
 
+  # one this request already marked answers what it did then
   defp mark(d, actor_id, cmd, sent) do
-    if markable?(sent) do
-      one = %{request_id: "#{cmd.request_id}:#{sent.id}", id: sent.id, mark: :spam}
+    request_id = "#{cmd.request_id}:#{sent.id}"
+    done = d.idempotency.get(d.scope, Context.idempotency_key("form_spam", request_id))
+
+    if markable?(sent) or done != nil do
+      one = %{request_id: request_id, id: sent.id, mark: :spam}
       result = Context.ok!(Mark.run(d, actor_id, one))
       shown(sent, result.state, result[:case] || :none)
     else

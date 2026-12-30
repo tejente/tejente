@@ -36,7 +36,7 @@ defmodule Tejente.Knowledge.Forms.Application.Submissions do
     versions =
       for v <- d.forms.versions(d.scope, form.id),
           v.number in numbers,
-          do: %{number: v.number, fields: Support.fields_view(v.fields)}
+          do: version_view(v)
 
     Context.compact(%{
       form_id: form.id,
@@ -45,6 +45,12 @@ defmodule Tejente.Knowledge.Forms.Application.Submissions do
       next_cursor: if(more != [], do: Page.encode(:form_submissions, List.last(shown).seq)),
       notice: Support.outside_notice()
     })
+  end
+
+  # `opens_case` says that processing a submission of it without a case opens one
+  defp version_view(v) do
+    view = %{number: v.number, fields: Support.fields_view(v.fields)}
+    if v.destination, do: Map.put(view, :opens_case, true), else: view
   end
 
   defp states!(states) when states in [nil, []], do: nil
