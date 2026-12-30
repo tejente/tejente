@@ -67,6 +67,9 @@ LOCKED=""
 LOCK_TOKEN=""
 RESCUE=""
 BILLING="" APP_STOPPED_THERE="" STILL_THERE=""
+# of a backup: the identity that opens it; the file that is being written for the user; of a restore: whether the
+# record is one of a restore, what a failing run says of the instance, and the states copied from the archive
+IDENTITY="" PARTIAL="" RESTORING_INSTANCE="" UNUSABLE="" COPIED_STATES="" CLOUD_RECORD=""
 # of a destroy: whether it began to remove, what its plan removes, and what it found that may stay
 REMOVING="" removes_droplet="" droplet_id="" UNKNOWN="" DOUBTS=""
 START="$(pwd)"
@@ -87,6 +90,19 @@ droplet $BILLING, its reserved IP (paid when it is on no droplet) and the firewa
 'tejente-fleet destroy $BILLING' removes them ('tejente-fleet create $BILLING' goes on where it can). Look in the
 panel: Droplets, Networking > Reserved IPs, Networking > Firewalls"
 }
+# What a restore that did not end says
+unusable_advice() {
+  [ -n "$UNUSABLE" ] || return 0
+  case "$(jq -r '.restore // ""' "instances/$UNUSABLE/instance.json" 2>/dev/null)" in
+    pending)
+      warn "$UNUSABLE is not usable yet: it was installed with provisional values, and no backup is restored on it to
+the end. 'tejente-fleet create $UNUSABLE --from-backup latest' goes on"
+      ;;
+    restored)
+      warn "the backup of $UNUSABLE is restored, and what follows is not finished: 'tejente-fleet create $UNUSABLE' ends it"
+      ;;
+  esac
+}
 # kept <text>: the text, unless something may exist by now: then nothing is said to be untouched
 kept() { [ -n "$BILLING" ] || printf '%s' "$1"; }
 cleanup() {
@@ -99,6 +115,10 @@ cleanup() {
   # Tejente was stopped for a last backup and its server was not removed: it is started again
   [ -z "$APP_STOPPED_THERE" ] || start_again
   [ "$status" -eq 0 ] || billing_advice
+  [ "$status" -eq 0 ] || unusable_advice
+  [ -z "$PARTIAL" ] || rm -f "${PARTIAL:?}"
+  # states copied for a restore that stopped before there was a record go with it
+  [ -z "$COPIED_STATES" ] || [ -f "$COPIED_STATES/instance.json" ] || rm -f "${COPIED_STATES:?}"/*.tfstate
   # what the run wrote is pushed also when it fails
   rescue_states
   release_instance
@@ -108,7 +128,9 @@ cleanup() {
   exit "$status"
 }
 trap cleanup EXIT
-trap 'exit 130' INT TERM HUP QUIT
+# PIPE too: with a terminal that closed, the shell's own next message would kill it before the files it made are
+# removed
+trap 'exit 130' INT TERM HUP QUIT PIPE
 
 missing_tools() { # sets MISSING
   MISSING=""
@@ -580,8 +602,8 @@ allowed_content() {
       ;;
     instance.json)
       record_is "$2" '["account", "name"]' \
-        '["address", "admin_email", "backups", "cloud_account", "domain", "region", "size", "ssh_user", "step",
-          "version", "was"]'
+        '["address", "admin_email", "backups", "cloud_account", "domain", "from_account", "old_address",
+          "old_host_key", "region", "restore", "size", "ssh_user", "step", "version", "was"]'
       ;;
     lock.json) record_is "$2" '["by", "host", "operation", "since", "token"]' '[]' ;;
     known_hosts) none_match -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2" ;;
@@ -1452,7 +1474,11 @@ lock_instance() {
 'tejente-fleet unlock $1' commits them and removes the lock"
   sync_folder "instances/$1" "archived/$1"
   read_fleet
-  if [ -n "${3:-}" ]; then
+  if [ "${3:-}" = restore ]; then
+    { [ -f "instances/$1/instance.json" ] || [ -f "archived/$1/instance.json" ]; } ||
+      die "there is no instance $1: a backup is restored on an instance that the folder has, in instances/ or
+archived/, whose recovery key opens it"
+  elif [ -n "${3:-}" ]; then
     { [ ! -e "instances/$1/instance.json" ] && [ ! -e "archived/$1" ]; } ||
       die "the name $1 is already used, and it is not given again"
   else
@@ -1552,7 +1578,8 @@ record_step() {
   r_record="$(jq --arg value "$r_step" '.step = $value' "instances/$r_name/instance.json")" ||
     die "instances/$r_name/instance.json cannot be read"
   while [ $# -ge 2 ]; do
-    case "$1" in address | admin_email | backups | cloud_account | domain | region | ssh_user | size | version | was) ;; *) die "an instance has no field $1" ;; esac
+    case "$1" in account | address | admin_email | backups | cloud_account | domain | from_account | old_address | \
+      old_host_key | region | restore | ssh_user | size | version | was) ;; *) die "an instance has no field $1" ;; esac
     r_record="$(printf '%s\n' "$r_record" | jq --arg field "$1" --arg value "$2" '.[$field] = $value')"
     shift 2
   done
@@ -1628,6 +1655,10 @@ ROW
         "${s_version:-$r_version}" "$r_step" "$s_health" "${s_backup:--}"
     fi
     [ ! -f "$entry/lock.json" ] || say "  $name is locked by $(locked_by "$name")"
+    case "$(jq -r '.restore // ""' "$entry/instance.json" 2>/dev/null)" in
+      pending) say "  $name is not usable yet: installed with provisional values and not restored. 'tejente-fleet create $name --from-backup latest' goes on" ;;
+      restored) say "  $name is restored and not finished: 'tejente-fleet create $name' ends it" ;;
+    esac
   done
   [ "$count" -gt 0 ] || say "No instances."
   archived=""
@@ -1664,7 +1695,9 @@ as long as it is there. 'tejente-fleet destroy $1' removes it"
 # moves the records of the instance, whose lock is held, to archived/, and releases it
 archive_instance() { # <name>
   # a run that was stopped halfway left part of the records there, and is finished here
-  [ ! -e "archived/$1/instance.json" ] || die "archived/$1 is already there: nothing was moved"
+  # one that was being restored from the archive takes its place
+  [ ! -e "archived/$1/instance.json" ] || [ -n "$(jq -r '.restore // ""' "instances/$1/instance.json")" ] ||
+    die "archived/$1 is already there: nothing was moved"
   clone_mutex
   refuse_links
   mkdir -p "archived/$1"
@@ -2300,8 +2333,8 @@ It needs to read the account (scope account:read)$(kept ". Nothing was changed")
   case "$CLOUD_ACCOUNT" in
     '' | *[!A-Za-z0-9-]*) die "DigitalOcean does not say whose account the token is of$(kept ": nothing was changed")" ;;
   esac
-  c_recorded=""
-  [ ! -f "instances/$name/instance.json" ] || c_recorded="$(jq -r '.cloud_account // ""' "instances/$name/instance.json")"
+  c_recorded="" c_record="${CLOUD_RECORD:-instances/$name/instance.json}"
+  [ ! -f "$c_record" ] || c_recorded="$(jq -r '.cloud_account // ""' "$c_record")"
   [ -z "$c_recorded" ] || [ "$c_recorded" = "$CLOUD_ACCOUNT" ] || die "the token of the account $account is of
 another account of DigitalOcean than the one where $name was made: set the right one with 'tejente-fleet init'"
 }
@@ -2803,7 +2836,9 @@ droplet_instance() {
   SSH_USER=root
   DESTINATIONS="$(account_value '.backups | length')"
   SIZE="" REGION="" DOMAIN="" EMAIL=""
-  if [ "$STEP_NAME" = server ]; then
+  if [ -n "$RESTORING_INSTANCE" ] && [ "$STEP_NAME" != server ]; then
+    DOMAIN="$NEW_DOMAIN" EMAIL="$NEW_EMAIL" SIZE="$OLD_SIZE" REGION="$OLD_REGION"
+  elif [ "$STEP_NAME" = server ]; then
     SIZE="$(jq -r '.size // ""' "instances/$name/instance.json")"
     REGION="$(jq -r '.region // ""' "instances/$name/instance.json")"
     DOMAIN="$(jq -r '.domain // ""' "instances/$name/instance.json")"
@@ -2820,7 +2855,7 @@ droplet_instance() {
   { [ -z "$(size_problem "$SIZE")" ] && [ -z "$(region_problem "$REGION")" ]; } ||
     die "the account $account does not hold a region and a size: set them with 'tejente-fleet init'"
   [ "$DOMAIN" != localhost ] || die "a droplet needs a domain: nothing was changed"
-  ask_openrouter
+  [ -n "$RESTORING_INSTANCE" ] || ask_openrouter
   same_provider_warning digitalocean
   missing_destination_credentials
   public_address
@@ -2833,6 +2868,7 @@ server would be made and not its record"
   fi
   cloud_account_of_token
   server_variables
+  [ -z "$RESTORING_INSTANCE" ] || copy_archived_states
   tofu_prepare server "$VARIABLES"
   tofu_plan server server create || die "$name: the server could not be planned$(kept ": nothing was created")"
   tainted="$(printf '%s' "$PLAN" | jq -r '.resource_changes // [] | .[]
@@ -2885,13 +2921,22 @@ $(plan_changes)"
     case "$REPLY" in y | Y | yes) ;; *) return 1 ;; esac
   fi
   # recorded and pushed before anything is made
-  if [ ! -f "instances/$name/instance.json" ]; then
+  if [ -n "$RESTORING_INSTANCE" ]; then
+    restore_records
+  elif [ ! -f "instances/$name/instance.json" ]; then
     # shellcheck disable=SC2016  # variables of jq
     write_record "instances/$name/instance.json" \
       '{name: $name, account: $account, address: "", domain: "", ssh_user: "", size: "", version: "", step: ""}' \
       --arg name "$name" --arg account "$account"
   fi
-  reached server domain "$DOMAIN" admin_email "$EMAIL" size "$SIZE" region "$REGION" cloud_account "$CLOUD_ACCOUNT"
+  if [ -n "$RESTORING_INSTANCE" ]; then
+    UNUSABLE="$name"
+    reached server account "$account" domain "$DOMAIN" admin_email "$EMAIL" size "$SIZE" region "$REGION" \
+      cloud_account "$CLOUD_ACCOUNT" restore pending from_account "$STORE_ACCOUNT" old_address "$OLD_ADDRESS" \
+      old_host_key "$OLD_KEY"
+  else
+    reached server domain "$DOMAIN" admin_email "$EMAIL" size "$SIZE" region "$REGION" cloud_account "$CLOUD_ACCOUNT"
+  fi
   if plan_does create || plan_does update; then
     BILLING="$name"
     register_keys
@@ -3018,34 +3063,17 @@ recovery_opens() {
 # every destination of the account has the file, with the size the server says: asked with the credential that
 # reads, which is in the environment of that one program
 check_store() { # <file> <size>
-  ensure_tool rclone
+  STORE_ACCOUNT="$account"
+  ensure_rclone
   n=0
   while [ "$n" -lt "$DESTINATIONS" ]; do
     n=$((n + 1))
-    bucket="$(account_field "$n" bucket)"
-    get_secret "$FLEET_ID.$account.dest$n.read-id" "$(env_of "DEST${n}_READ_KEY_ID")"
-    K_ID="$SECRET"
-    get_secret "$FLEET_ID.$account.dest$n.read-secret" "$(env_of "DEST${n}_READ_SECRET")"
-    K_SECRET="$SECRET" SECRET=""
-    { [ -n "$K_ID" ] && [ -n "$K_SECRET" ]; } || die "$name: the credential that reads of destination $n is not on
+    bucket="$(store_field "$n" bucket)"
+    s_code=0
+    listed="$(store_run "$n" lsf --files-only --format s "$(store_path "$n" "$name")$1")" || s_code=$?
+    [ "$s_code" -ne 4 ] || die "$name: the credential that reads of destination $n is not on
 this computer, so the last backup cannot be checked: give it with 'tejente-fleet init'. Nothing was removed"
-    prefix="$(account_field "$n" prefix)"
-    listed="$(
-      endpoint="$(account_field "$n" endpoint)"
-      case "$endpoint" in
-        ('') provider=AWS ;;
-        (*storage.googleapis.com*) provider=GCS ;;
-        (*) provider=Other ;;
-      esac
-      RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER="$provider" \
-        RCLONE_CONFIG_DEST_ENDPOINT="$endpoint" RCLONE_CONFIG_DEST_REGION="$(account_field "$n" region)" \
-        RCLONE_CONFIG_DEST_ACCESS_KEY_ID="$K_ID" RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY="$K_SECRET"
-      export RCLONE_CONFIG RCLONE_CONFIG_DEST_TYPE RCLONE_CONFIG_DEST_PROVIDER RCLONE_CONFIG_DEST_ENDPOINT \
-        RCLONE_CONFIG_DEST_REGION RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
-      "$PROGRAM" lsf --s3-no-check-bucket --retries 2 --low-level-retries 3 --contimeout 30s --timeout 5m \
-        --files-only --format s "DEST:$bucket/${prefix:+$prefix/}$name/$1" 2>/dev/null </dev/null
-    )" || listed=""
-    K_ID="" K_SECRET=""
+    [ "$s_code" -eq 0 ] || listed=""
     [ "$listed" = "$2" ] || die "$name: the bucket $bucket (destination $n) does not have the last backup with its size, or cannot be
 read: $(no_backup_advice)"
   done
@@ -3054,6 +3082,8 @@ read: $(no_backup_advice)"
 # What a last backup needs, looked at before anything is stopped: the server, the recovery key, which must be the
 # one the server encrypts for, and the programs
 ready_for_backup() {
+  [ -z "$(jq -r '.restore // ""' "instances/$name/instance.json")" ] ||
+    die "$name was not restored to the end, so there is no backup of its own to make: $(no_backup_advice)"
   [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" != none ] && [ "$DESTINATIONS" -gt 0 ] ||
     die "$name has no backups: $(no_backup_advice)"
   server_of_record "$name" || die "$name: its record has no server to reach: $(no_backup_advice)"
@@ -3066,6 +3096,7 @@ could not be read: $(no_backup_advice)"
   [ "$there" = "$RECIPIENT" ] || die "$name: its server does not encrypt the backups for the recovery key of
 the folder, which would not open them: $(no_backup_advice)"
   ensure_tool rclone
+  ensure_tool age
 }
 
 # `nothing=yes`: Tejente never had data there, with no .env and no volume of its own
@@ -3120,8 +3151,18 @@ last_backup() {
   case "$file$SAID" in
     *[!A-Za-z0-9._-]*) die "$name: the server does not say that the last backup was sent: $(no_backup_advice)" ;;
   esac
-  check_store "$file" "$SAID"
-  say "The last backup, $file, is in the store."
+  made_size="$SAID"
+  check_store "$file" "$made_size"
+  open_recovery
+  n=0
+  while [ "$n" -lt "$DESTINATIONS" ]; do
+    n=$((n + 1))
+    { fetch_backup "$n" "$name" "$file" "$made_size" "$SCRATCH/last.age" && check_backup "$SCRATCH/last.age" "$name"; } ||
+      die "$name: the last backup of destination $n: $BACKUP_PROBLEM: $(no_backup_advice)"
+    rm -f "${SCRATCH:?}/last.age"
+  done
+  IDENTITY=""
+  say "The last backup, $file, is in the store, opens and its checksums match."
 }
 
 confirm_without_backup() {
@@ -3643,14 +3684,15 @@ the fleet folder"
 fleet_identity() { # sets SECRET
   get_secret "$FLEET_ID.fleet-key" TEJENTE_FLEET_KEY
 }
-open_recovery() { # sets IDENTITY
+open_recovery() { # [the file, when not the one of instances/]: sets IDENTITY
+  o_file="${1:-instances/$name/recovery.age}"
   fleet_identity
   ensure_tool age
-  IDENTITY="$(printf '%s\n' "$SECRET" | "$PROGRAM" -d -i - "instances/$name/recovery.age" 2>/dev/null)" || IDENTITY=""
+  IDENTITY="$(printf '%s\n' "$SECRET" | "$PROGRAM" -d -i - "$o_file" 2>/dev/null)" || IDENTITY=""
   SECRET=""
   case "$IDENTITY" in
     AGE-SECRET-KEY-*) ;;
-    *) die "instances/$name/recovery.age does not open with the fleet key" ;;
+    *) die "$o_file does not open with the fleet key" ;;
   esac
 }
 make_recovery() {
@@ -3699,8 +3741,11 @@ The recovery key opens the backups of $name: without it, or the fleet key and th
 }
 
 command_create() {
-  one_name create "$@"
-  name="$1"
+  { [ $# -eq 1 ] || { [ $# -eq 3 ] && [ "$2" = --from-backup ] && [ -n "$3" ]; }; } ||
+    die "usage: tejente-fleet create <name> [--from-backup latest|<file>]"
+  name="$1" FROM="${3:-}"
+  valid_name "$name" || die "$(name_problem "$name")"
+  case "$FROM" in '' | latest | /*) ;; *) FROM="$START/$FROM" ;; esac
   open_fleet
   check_states
   # what another computer did comes first. With records that a run left uncommitted, the lock says what to do
@@ -3708,8 +3753,8 @@ command_create() {
   { [ -n "$GIT" ] && has_pending "$name"; } || sync_folder
   clone_free
   read_fleet
-  if [ -f "instances/$name/instance.json" ] && [ "$(jq -r '.step // ""' "instances/$name/instance.json")" = "done" ] &&
-    ! backups_missing "$name"; then
+  if [ -z "$FROM" ] && [ -f "instances/$name/instance.json" ] &&
+    [ "$(jq -r '.step // ""' "instances/$name/instance.json")" = "done" ] && ! backups_missing "$name"; then
     say "$name is created: there is nothing to do."
     if [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" = none ]; then
       account="$(jq -r .account "instances/$name/instance.json")"
@@ -3722,12 +3767,21 @@ command_create() {
     command -v "$tool" >/dev/null 2>&1 || die "this computer lacks '$tool'"
   done
   [ -t 0 ] || BATCH=yes
-  if [ -f "instances/$name/instance.json" ]; then
+  if [ -n "$FROM" ]; then
+    lock_instance "$name" create restore
+  elif [ -f "instances/$name/instance.json" ]; then
     lock_instance "$name" create
   else
     lock_instance "$name" create new
   fi
   OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS="" LATE="" STEP_NAME="" ACCOUNT_TYPE=""
+  RESTORE=""
+  [ ! -f "instances/$name/instance.json" ] || RESTORE="$(jq -r '.restore // ""' "instances/$name/instance.json")"
+  if [ -n "$FROM" ] || [ "$RESTORE" = restored ]; then
+    restore_instance
+    return 0
+  fi
+  [ "$RESTORE" != pending ] || { UNUSABLE="$name"; die "$name was installed with provisional values and no backup was restored on it"; }
   if [ -f "instances/$name/instance.json" ]; then
     ADDRESS="$(jq -r '.address // ""' "instances/$name/instance.json")"
     STEP_NAME="$(jq -r '.step // ""' "instances/$name/instance.json")"
@@ -3944,6 +3998,845 @@ ask_servers() {
   for pid in $pids; do wait "$pid" || true; done
 }
 
+# ── The backups in the stores ───────────────────────────────────────────────────────────────────
+
+# STORE_ACCOUNT is the account whose destinations are read
+RCLONE_FLAGS="--s3-no-check-bucket --retries 2 --low-level-retries 3 --contimeout 30s --timeout 5m"
+store_field() { # <destination> <field>
+  jq -r ".backups[$(($1 - 1))].$2 // empty" "accounts/$STORE_ACCOUNT.json"
+}
+# the path of the backups of an instance in a destination, as the remote DEST of rclone
+store_path() { # <destination> <instance>
+  s_prefix="$(store_field "$1" prefix)"
+  printf 'DEST:%s/%s%s/' "$(store_field "$1" bucket)" "${s_prefix:+$s_prefix/}" "$2"
+}
+ensure_rclone() {
+  ensure_tool rclone
+  RCLONE="$PROGRAM"
+}
+# store_run <destination> <arguments of rclone>: with the credential that reads, in the environment of that one
+# program. 4: this computer does not have it
+store_run() {
+  s_n="$1"
+  shift
+  env_name "$STORE_ACCOUNT" "DEST${s_n}_READ_KEY_ID"
+  get_secret "$FLEET_ID.$STORE_ACCOUNT.dest$s_n.read-id" "$ENV_NAME"
+  K_ID="$SECRET"
+  env_name "$STORE_ACCOUNT" "DEST${s_n}_READ_SECRET"
+  get_secret "$FLEET_ID.$STORE_ACCOUNT.dest$s_n.read-secret" "$ENV_NAME"
+  K_SECRET="$SECRET" SECRET=""
+  { [ -n "$K_ID" ] && [ -n "$K_SECRET" ]; } || return 4
+  s_code=0
+  (
+    endpoint="$(store_field "$s_n" endpoint)"
+    case "$endpoint" in
+      ('') provider=AWS ;;
+      (*storage.googleapis.com*) provider=GCS ;;
+      (*) provider=Other ;;
+    esac
+    RCLONE_CONFIG=/dev/null RCLONE_CONFIG_DEST_TYPE=s3 RCLONE_CONFIG_DEST_PROVIDER="$provider" \
+      RCLONE_CONFIG_DEST_ENDPOINT="$endpoint" RCLONE_CONFIG_DEST_REGION="$(store_field "$s_n" region)" \
+      RCLONE_CONFIG_DEST_ACCESS_KEY_ID="$K_ID" RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY="$K_SECRET"
+    export RCLONE_CONFIG RCLONE_CONFIG_DEST_TYPE RCLONE_CONFIG_DEST_PROVIDER RCLONE_CONFIG_DEST_ENDPOINT \
+      RCLONE_CONFIG_DEST_REGION RCLONE_CONFIG_DEST_ACCESS_KEY_ID RCLONE_CONFIG_DEST_SECRET_ACCESS_KEY
+    action="$1"
+    shift
+    # shellcheck disable=SC2086  # the flags are words
+    "$RCLONE" "$action" $RCLONE_FLAGS "$@" 2>/dev/null </dev/null
+  ) || s_code=$?
+  K_ID="" K_SECRET=""
+  return "$s_code"
+}
+
+# a name of a backup, which the store gives and is not trusted: sets STAMP and NUMBER
+backup_stamp() { # <name>
+  case "$1" in tejente-backup-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z*.tar.age) ;; *) return 1 ;; esac
+  b_rest="${1#tejente-backup-}"
+  b_rest="${b_rest%.tar.age}"
+  STAMP="${b_rest%%-*}" NUMBER=1
+  case "$b_rest" in *-*) NUMBER="${b_rest#*-}" ;; esac
+  case "$NUMBER" in '' | 0* | *[!0-9]*) return 1 ;; esac
+  [ "${#STAMP}" -eq 16 ]
+}
+# the backups that a destination has of an instance, one a line: `<stamp> <number> <size> <destination> <name>`.
+# 1: it cannot be listed
+list_backups() { # <destination> <instance>
+  l_listed="$(store_run "$1" lsf --files-only --format sp "$(store_path "$1" "$2")")" || return 1
+  printf '%s\n' "$l_listed" | while IFS=';' read -r l_size l_name; do
+    case "$l_size" in '' | *[!0-9]*) continue ;; esac
+    ! backup_stamp "$l_name" || printf '%s %s %s %s %s\n' "$STAMP" "$NUMBER" "$l_size" "$1" "$l_name"
+  done
+}
+newest_first() { sort -k1,1r -k2,2nr -k4,4n; }
+
+# room_for <directory> <bytes>: whether it has them free, and some more
+room_for() {
+  r_free="$(df -Pk "$1" | awk 'NR == 2 { print $4 }')"
+  case "$r_free" in '' | *[!0-9]*) return 1 ;; esac
+  [ "$r_free" -gt "$(($2 / 1024 + 1024))" ]
+}
+# fetch_backup <destination> <instance> <name> <size> <to>: the encrypted file; sets BACKUP_PROBLEM when it fails
+fetch_backup() {
+  scratch
+  ensure_rclone
+  BACKUP_PROBLEM=""
+  case "$4" in '' | *[!0-9]*) BACKUP_PROBLEM="its size is not known" && return 1 ;; esac
+  room_for "${5%/*}" "$4" || { BACKUP_PROBLEM="there is no room in ${5%/*} for its $4 bytes" && return 1; }
+  rm -f "${5:?}"
+  store_run "$1" copyto "$(store_path "$1" "$2")$3" "$5" >/dev/null || {
+    BACKUP_PROBLEM="it cannot be downloaded"
+    return 1
+  }
+  [ -f "$5" ] && [ "$(($(wc -c <"$5")))" -eq "$4" ] || {
+    BACKUP_PROBLEM="what was downloaded does not have its size"
+    return 1
+  }
+}
+
+# ── A backup, opened ────────────────────────────────────────────────────────────────────────────
+
+# What is decrypted goes by pipes, from one program to the next, and never to the disk of this computer. The
+# file is the one of BK_IN and the identity is in IDENTITY, which reaches `age` by its input
+backup_stream() {
+  b_status=0
+  printf '%s\n' "$IDENTITY" | "$AGE" -d -i - "$BK_IN" 2>"$SCRATCH/age.error" || b_status=$?
+  echo "$b_status" >"$SCRATCH/age.status"
+}
+# a member of the archive; what follows it is read too, so that nobody is left writing to a closed pipe
+backup_member() { # <name>
+  backup_stream | {
+    m_status=0
+    tar -xOf - "$1" 2>/dev/null || m_status=$?
+    cat >/dev/null
+    exit "$m_status"
+  }
+}
+digest_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1
+}
+# the value of `<name>=` in .env, without its quotes. Only for what is no secret
+backup_setting() { # <name>
+  backup_member env | sed -n "s/^$1=//p" | head -n 1 | tr -d "\"'\001-\037\177" | cut -c1-200
+}
+
+# check_backup <file> <instance>: the whole of it, as `tejente restore` would and before anything is made. Sets
+# BK_VERSION, BK_CREATED, BK_EMAIL, BK_SHA and BK_KEY_SHA; or BACKUP_PROBLEM
+check_backup() {
+  scratch
+  ensure_tool age
+  AGE="$PROGRAM" BK_IN="$1" BACKUP_PROBLEM=""
+  mkdir -p "$SCRATCH/check"
+  c_code=0
+  backup_stream | {
+    l_status=0
+    tar -tf - >"$SCRATCH/check/names" 2>/dev/null || l_status=$?
+    cat >/dev/null
+    exit "$l_status"
+  } || c_code=$?
+  if [ "$(cat "$SCRATCH/age.status")" != 0 ]; then
+    if grep -q 'no identity matched' "$SCRATCH/age.error"; then
+      BACKUP_PROBLEM="another key than the recovery key of $2 opens it, or none: it is not a backup of $2"
+    else
+      BACKUP_PROBLEM="it is cut short or damaged, and does not open"
+    fi
+    return 1
+  fi
+  [ "$c_code" -eq 0 ] || { BACKUP_PROBLEM="it is not a complete archive" && return 1; }
+  [ "$(sort "$SCRATCH/check/names" | tr '\n' ' ')" = "SHA256SUMS database.dump env manifest vault.tar " ] ||
+    { BACKUP_PROBLEM="it does not hold exactly what a backup holds" && return 1; }
+  backup_stream | tar -tvf - >"$SCRATCH/check/types" 2>/dev/null || { BACKUP_PROBLEM="it is not a complete archive" && return 1; }
+  none_match -v '^-' "$SCRATCH/check/types" ||
+    { BACKUP_PROBLEM="it holds something that is not a regular file" && return 1; }
+
+  backup_member SHA256SUMS | head -c 4096 >"$SCRATCH/check/sums"
+  for c_name in database.dump env manifest vault.tar; do
+    c_expected="$(awk -v file="$c_name" '$2 == file && NF == 2 { lines++; hash = $1 } END { if (lines == 1) print hash }' \
+      "$SCRATCH/check/sums")"
+    c_actual="$(backup_member "$c_name" | digest_stdin)"
+    { [ -n "$c_expected" ] && [ "$c_actual" = "$c_expected" ]; } ||
+      { BACKUP_PROBLEM="the checksum of $c_name fails" && return 1; }
+  done
+
+  c_manifest="$(backup_member manifest | head -c 4096)"
+  said "$c_manifest" format
+  [ "$SAID" = 1 ] || { BACKUP_PROBLEM="it has a format that this command does not know (update it)" && return 1; }
+  said "$c_manifest" version
+  BK_VERSION="$SAID"
+  case "$BK_VERSION" in '' | *[!A-Za-z0-9._-]*) BACKUP_PROBLEM="it names no version" && return 1 ;; esac
+  said "$c_manifest" created
+  BK_CREATED="$SAID"
+  case "$BK_CREATED" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z) ;;
+    *) BACKUP_PROBLEM="it does not say when it was made" && return 1 ;;
+  esac
+  [ "$(backup_member database.dump | { head -c 5; cat >/dev/null; })" = PGDMP ] ||
+    { BACKUP_PROBLEM="its copy of the database is not one" && return 1; }
+
+  c_code=0
+  backup_member vault.tar | {
+    l_status=0
+    tar -tf - >"$SCRATCH/check/names" 2>/dev/null || l_status=$?
+    cat >/dev/null
+    exit "$l_status"
+  } || c_code=$?
+  [ "$c_code" -eq 0 ] || { BACKUP_PROBLEM="it has a damaged copy of the files" && return 1; }
+  while IFS= read -r c_name; do
+    case "$c_name" in . | ./*) ;; *) BACKUP_PROBLEM="it has a file path that is not of the vault" && return 1 ;; esac
+    case "/$c_name/" in */../*) BACKUP_PROBLEM="it has a file path that leaves the vault" && return 1 ;; esac
+  done <"$SCRATCH/check/names"
+  backup_member vault.tar | tar -tvf - >"$SCRATCH/check/types" 2>/dev/null ||
+    { BACKUP_PROBLEM="it has a damaged copy of the files" && return 1; }
+  none_match -v '^[-d]' "$SCRATCH/check/types" ||
+    { BACKUP_PROBLEM="it has a link or a special file among the stored files" && return 1; }
+
+  [ "$(backup_member env | grep -c '^OPENROUTER_API_KEY=.*provisional-until-restore')" = 0 ] ||
+    { BACKUP_PROBLEM="it was made before anything was restored on that instance" && return 1; }
+  [ "$(backup_member env | grep -c '^SECRET_KEY_BASE=')" = 1 ] ||
+    { BACKUP_PROBLEM="its .env lacks SECRET_KEY_BASE" && return 1; }
+  BK_KEY_SHA="$(backup_member env | sed -n 's/^SECRET_KEY_BASE=//p' | digest_stdin)"
+  BK_ENV_SHA="$(backup_member env | digest_stdin)"
+  BK_EMAIL="$(backup_setting TEJENTE_ADMIN_EMAIL)"
+  BK_SHA="$(backup_stream | digest_stdin)"
+  [ "$(cat "$SCRATCH/age.status")" = 0 ] || { BACKUP_PROBLEM="it does not open" && return 1; }
+}
+
+# how old a date is. Sets HOURS; 1: more than 48 hours; 2: in the future (5 minutes are left for clocks); 3: not a date
+age_of() { # <YYYY-MM-DDTHH:MM:SSZ>
+  a_said="$(jq -rn --arg date "$1" --argjson now "$(date -u +%s)" '($date | fromdateiso8601) as $then
+    | ($now - $then) as $old
+    | "\($old / 3600 | floor) \(if $old < -300 then 2 elif $old > 172800 then 1 else 0 end)"' 2>/dev/null)" || return 3
+  HOURS="${a_said% *}"
+  return "${a_said#* }"
+}
+stamp_date() { # <YYYYMMDDTHHMMSSZ>
+  printf '%s\n' "$1" | sed 's/^\(....\)\(..\)\(..\)T\(..\)\(..\)\(..\)Z$/\1-\2-\3T\4:\5:\6Z/'
+}
+# age_problem <date>: what is wrong with a backup of that date, or nothing
+age_problem() {
+  p_code=0
+  age_of "$1" || p_code=$?
+  case "$p_code" in
+    1) say "it was made $HOURS hours ago ($1), more than 48 hours" ;;
+    2) say "it is dated in the future ($1)" ;;
+    3) say "its date cannot be read ($1)" ;;
+  esac
+}
+
+# ── verify and backup ───────────────────────────────────────────────────────────────────────────
+
+# the last backup of a destination: said, with its result
+verify_destination() { # <destination>
+  v_bucket="$(store_field "$1" bucket)" v_endpoint="$(store_field "$1" endpoint)" v_prefix="$(store_field "$1" prefix)"
+  v_where="destination $1 (${v_endpoint:-Amazon S3}, $v_bucket/${v_prefix:+$v_prefix/}$name)"
+  v_list="$(list_backups "$1" "$name")" || {
+    say "$v_where: FAILED: it cannot be listed: see the credential that reads and the store"
+    return 1
+  }
+  v_newest="$(printf '%s\n' "$v_list" | newest_first | head -n 1)"
+  [ -n "$v_newest" ] || { say "$v_where: FAILED: there is no backup there" && return 1; }
+  read -r v_stamp _ v_size _ v_file <<NEWEST
+$v_newest
+NEWEST
+  { fetch_backup "$1" "$name" "$v_file" "$v_size" "$SCRATCH/verify.age" && check_backup "$SCRATCH/verify.age" "$name"; } || {
+    say "$v_where: FAILED: $BACKUP_PROBLEM ($v_file)"
+    rm -f "${SCRATCH:?}/verify.age"
+    return 1
+  }
+  rm -f "${SCRATCH:?}/verify.age"
+  v_problem="$(age_problem "$BK_CREATED")"
+  [ -n "$v_problem" ] || v_problem="$(age_problem "$(stamp_date "$v_stamp")")"
+  [ -z "$v_problem" ] || { say "$v_where: FAILED: $v_problem ($v_file)" && return 1; }
+  age_of "$BK_CREATED" || true
+  say "$v_where: ok: $v_file, made $BK_CREATED, $HOURS hours ago, $v_size bytes, version $BK_VERSION; it opens, has its
+members and every checksum matches"
+}
+
+command_verify() {
+  one_name verify "$@"
+  name="$1"
+  open_fleet
+  v_record="instances/$name"
+  [ -f "$v_record/instance.json" ] || v_record="archived/$name"
+  [ -f "$v_record/instance.json" ] || die "there is no instance $name"
+  account="$(jq -r .account "$v_record/instance.json")"
+  { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
+  STORE_ACCOUNT="$account"
+  DESTINATIONS="$(account_value '.backups | length')"
+  [ "$DESTINATIONS" -gt 0 ] || die "the account $account has no destination: $name has no backups to verify"
+  [ -f "$v_record/recovery.age" ] || die "$name has no recovery key in the folder: its backups cannot be opened"
+  scratch
+  open_recovery "$v_record/recovery.age"
+  ensure_rclone
+  failed=""
+  v_n=0
+  while [ "$v_n" -lt "$DESTINATIONS" ]; do
+    v_n=$((v_n + 1))
+    verify_destination "$v_n" || failed=yes
+  done
+  IDENTITY=""
+  [ -z "$failed" ] || exit 1
+}
+
+# makes a backup on the server, finds it in the stores; sets MADE and MADE_SIZE
+backup_now() {
+  say "Making a backup of $name..."
+  remote_shown root last_backup_script </dev/null || die "$name: the backup could not be made"
+  found="$(remote root backup_status_script </dev/null)" || die "$name: the backup cannot be read"
+  said "$found" result
+  result="$SAID"
+  said "$found" file
+  MADE="$SAID"
+  said "$found" size
+  MADE_SIZE="$SAID"
+  case "$MADE_SIZE" in '' | *[!0-9]*) die "$name: the server does not say that the backup was sent" ;; esac
+  { [ "$result" = ok ] && backup_stamp "$MADE"; } || die "$name: the server does not say that the backup was sent"
+  STORE_ACCOUNT="$account"
+  ensure_rclone
+  b_n=0
+  while [ "$b_n" -lt "$DESTINATIONS" ]; do
+    b_n=$((b_n + 1))
+    listed="$(store_run "$b_n" lsf --files-only --format s "$(store_path "$b_n" "$name")$MADE")" || listed=""
+    [ "$listed" = "$MADE_SIZE" ] ||
+      die "$name: destination $b_n does not have $MADE with its size, or cannot be read with the credential that reads"
+  done
+  say "$MADE is in the store."
+}
+# download_backup <directory> <yes when it is to be decrypted>: of the first destination that gives it whole
+download_backup() {
+  d_target="$1/$MADE"
+  [ -z "$2" ] || d_target="$1/${MADE%.age}"
+  { [ ! -e "$d_target" ] && [ ! -L "$d_target" ]; } || die "$d_target is already there: nothing is overwritten"
+  open_recovery
+  d_n=0 d_got=""
+  while [ "$d_n" -lt "$DESTINATIONS" ] && [ -z "$d_got" ]; do
+    d_n=$((d_n + 1))
+    if fetch_backup "$d_n" "$name" "$MADE" "$MADE_SIZE" "$SCRATCH/download.age" &&
+      check_backup "$SCRATCH/download.age" "$name"; then
+      d_got=yes
+    else
+      warn "destination $d_n: $BACKUP_PROBLEM"
+    fi
+  done
+  [ -n "$d_got" ] || die "$name: $MADE could not be downloaded whole: nothing was written"
+  room_for "$1" "$MADE_SIZE" || die "there is no room in $1: nothing was written"
+  # made only when nothing is there, and never through a link
+  (
+    set -C
+    : >"$d_target"
+  ) 2>/dev/null || die "cannot create $d_target: nothing was written"
+  PARTIAL="$d_target"
+  if [ -n "$2" ]; then
+    printf '%s\n' "$IDENTITY" | "$AGE" -d -i - "$SCRATCH/download.age" >"$d_target" ||
+      die "$MADE could not be decrypted into $1"
+  else
+    cat "$SCRATCH/download.age" >"$d_target" || die "cannot write $d_target"
+  fi
+  PARTIAL="" IDENTITY=""
+  if [ -n "$2" ]; then
+    say "Written to $d_target (mode 600). It is NOT encrypted and holds the keys: whoever has this file can read
+everything that $name stores. Keep it private, and remove it when you are done."
+  else
+    say "Written to $d_target (mode 600), still encrypted: the recovery key of $name opens it."
+  fi
+}
+
+command_backup() {
+  b_usage="usage: tejente-fleet backup <name> [--download <directory> [--decrypt]]"
+  [ $# -ge 1 ] || die "$b_usage"
+  name="$1" b_to="" b_decrypt=""
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --download)
+        { [ $# -ge 2 ] && [ -n "$2" ]; } || die "$b_usage"
+        b_to="$2"
+        shift 2
+        ;;
+      --decrypt)
+        b_decrypt=yes
+        shift
+        ;;
+      *) die "$b_usage" ;;
+    esac
+  done
+  [ -z "$b_decrypt" ] || [ -n "$b_to" ] || die "--decrypt needs --download <directory>"
+  valid_name "$name" || die "$(name_problem "$name")"
+  case "$b_to" in '' | /*) ;; *) b_to="$START/$b_to" ;; esac
+  open_fleet
+  if [ -n "$b_to" ]; then
+    b_real="$(cd -- "$b_to" 2>/dev/null && pwd -P)" || die "there is no directory $b_to"
+    b_to="$b_real"
+    case "$b_to/" in "$FOLDER"/*) die "$b_to is inside the fleet folder, which never holds a backup" ;; esac
+    b_walk="$b_to"
+    while [ -n "$b_decrypt" ] && [ -n "$b_walk" ]; do
+      [ ! -e "$b_walk/.git" ] || die "$b_to is inside the Git work tree of $b_walk: nothing decrypted is written there"
+      b_walk="${b_walk%/*}"
+    done
+  fi
+  check_states
+  clone_mutex
+  { [ -n "$GIT" ] && has_pending "$name"; } || sync_folder
+  clone_free
+  read_fleet
+  [ -f "instances/$name/instance.json" ] || die "there is no instance $name"
+  [ -t 0 ] || BATCH=yes
+  lock_instance "$name" backup
+  [ "$(jq -r '"\(.step):\(.restore // "")"' "instances/$name/instance.json")" = done: ] ||
+    die "$name is not finished: 'tejente-fleet create $name'"
+  account="$(jq -r .account "instances/$name/instance.json")"
+  { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
+  DESTINATIONS="$(account_value '.backups | length')"
+  { [ "$DESTINATIONS" -gt 0 ] && [ "$(jq -r '.backups // ""' "instances/$name/instance.json")" != none ]; } ||
+    die "$name has no backups: add a destination with 'tejente-fleet init', and 'tejente-fleet create $name'"
+  ADDRESS="$(jq -r '.address // ""' "instances/$name/instance.json")"
+  SSH_USER="$(jq -r '.ssh_user // ""' "instances/$name/instance.json")"
+  SSH_USER="${SSH_USER:-root}"
+  server_of_record "$name" || die "$name: its record has no server to reach"
+  recovery_opens || die "$name: there is no recovery key in the folder that opens with the fleet key"
+  confirm_server
+  claim
+  recipient_of
+  there="$(remote root recipient_script </dev/null)" || die "$name: its server cannot be reached"
+  [ "$there" = "$RECIPIENT" ] ||
+    die "$name: its server does not encrypt the backups for the recovery key of the folder, which would not open them:
+no backup was made"
+  backup_now
+  [ -z "$b_to" ] || download_backup "$b_to" "$b_decrypt"
+}
+
+# ── create --from-backup ────────────────────────────────────────────────────────────────────────
+
+# a release as three numbers, compared as numbers. Prints yes when the first is newer, no when it is not, and
+# nothing when one of them is not a release
+newer_release() { # <a> <b>
+  jq -rn --arg a "$1" --arg b "$2" 'def release: test("^v[0-9]+\\.[0-9]+\\.[0-9]+$");
+    def numbers: ltrimstr("v") | split(".") | map(tonumber);
+    if ($a | release) and ($b | release) then (if ($a | numbers) > ($b | numbers) then "yes" else "no" end) else empty end'
+}
+
+record_of_source() { jq -r ".$1 // \"\"" "$SOURCE/instance.json"; }
+
+# the backup to restore, checked: sets BK_FILE and BK_NAME, and what check_backup sets
+prepare_backup() {
+  [ -f "$SOURCE/recovery.age" ] || die "$name has no recovery key in the folder: no backup of it can be opened"
+  scratch
+  open_recovery "$SOURCE/recovery.age"
+  if [ "$FROM" = latest ]; then
+    p_count="$(jq '.backups | length' "accounts/$STORE_ACCOUNT.json")"
+    [ "$p_count" -gt 0 ] || die "the account $STORE_ACCOUNT has no destination: give the file of a backup"
+    ensure_rclone
+    : >"$SCRATCH/candidates"
+    p_n=0
+    while [ "$p_n" -lt "$p_count" ]; do
+      p_n=$((p_n + 1))
+      p_list="$(list_backups "$p_n" "$name")" || {
+        warn "destination $p_n ($(store_field "$p_n" bucket)) cannot be listed: the newest backup may be only there"
+        continue
+      }
+      [ -z "$p_list" ] || printf '%s\n' "$p_list" >>"$SCRATCH/candidates"
+    done
+    newest_first <"$SCRATCH/candidates" >"$SCRATCH/newest"
+    read -r _ _ _ _ BK_NAME <"$SCRATCH/newest" || die "there is no backup of $name in the stores that answer"
+    BK_FILE="" p_why="it cannot be downloaded"
+    while read -r _ _ p_size p_n p_file <&9; do
+      [ "$p_file" = "$BK_NAME" ] || continue
+      if fetch_backup "$p_n" "$name" "$p_file" "$p_size" "$SCRATCH/restore.age" &&
+        check_backup "$SCRATCH/restore.age" "$name"; then
+        BK_FILE="$SCRATCH/restore.age"
+        break
+      fi
+      p_why="$BACKUP_PROBLEM"
+      warn "destination $p_n: $p_file: $p_why"
+    done 9<"$SCRATCH/newest"
+    [ -n "$BK_FILE" ] || die "$name: the newest backup, $BK_NAME: $p_why. An older one is not taken by itself: download
+the one you want and give its file. Nothing was changed"
+  else
+    { [ -f "$FROM" ] && [ -r "$FROM" ]; } || die "cannot read $FROM: nothing was changed"
+    BK_FILE="$FROM" BK_NAME="${FROM##*/}"
+    check_backup "$BK_FILE" "$name" || die "$name: $BK_NAME: $BACKUP_PROBLEM. Nothing was changed"
+  fi
+  p_newer="$(newer_release "$BK_VERSION" "$RELEASE_VERSION")"
+  case "$p_newer" in
+    no) ;;
+    yes) die "$name: the backup was made with $BK_VERSION, newer than the $RELEASE_VERSION that this tejente-fleet
+installs, which cannot read its database: use tejente-fleet $BK_VERSION or later. Nothing was changed" ;;
+    *) die "$name: the backup was made with the version $BK_VERSION, which cannot be compared with $RELEASE_VERSION:
+nothing was changed" ;;
+  esac
+  age_of "$BK_CREATED" || true
+  say "The backup $BK_NAME was made $BK_CREATED, $HOURS hours ago, and checked whole. What is restored is what it
+has: what was written after it is lost."
+}
+
+# whether something at that address shows that host key
+old_answers() { # <address> <type and key>
+  [ -z "$(address_problem "$1")" ] || return 1
+  split_address "$1"
+  ssh-keyscan -T 10 -p "$ADDRESS_PORT" -t ed25519,ecdsa,rsa "$ADDRESS_HOST" 2>/dev/null |
+    awk -v key="$2" '($2 " " $3) == key { found = 1 } END { exit !found }'
+}
+refuse_old_server() { # <address> <type and key>
+  [ -z "$2" ] || ! old_answers "$1" "$2" || die "$name: its old server at $1 still answers, with its own host key. It is
+never restored over, nor beside: two at once send mails and notices twice. 'tejente-fleet ssh $name' and
+'sudo tejente restore' restore on that one; to move, power it off first. Nothing was changed"
+}
+confirm_gone() { # <address>
+  say "
+The old server of $name, at $1, does not answer with the host key that was kept. That does not prove that it is
+gone: it may be the network of this computer, or a server that is off for now.
+If it is still running, or comes back, two instances work with the same data: mails and notices are sent twice,
+and what is written on one is not in the other."
+  ask "Type 'the old server is gone' to go on"
+  [ "$REPLY" = "the old server is gone" ] || die "$name: not confirmed: nothing was changed"
+}
+# the old server does not run: for a droplet DigitalOcean says it, and for any other it cannot be proved
+old_server_gone() {
+  g_proof=""
+  g_type="$(jq -r '.type // ""' "accounts/$STORE_ACCOUNT.json")"
+  if [ "$g_type" = digitalocean ] && [ -n "$STEP_NAME" ]; then
+    account="$STORE_ACCOUNT" CLOUD_RECORD="$SOURCE/instance.json"
+    do_api_address
+    cloud_account_of_token
+    CLOUD_RECORD=""
+    unknown_droplets "$name" ""
+    [ -z "$UNKNOWN" ] || die "$name: its droplet is still there in DigitalOcean (id $UNKNOWN): it is never restored
+beside it, running or off. If it is to be given up, 'tejente-fleet destroy $name' removes it. Nothing was changed"
+    if [ -n "$OLD_ADDRESS" ]; then
+      list_all server /v2/reserved_ips reserved_ips || die "cannot ask DigitalOcean for its reserved IPs: $(api_said).
+Nothing was changed"
+      # shellcheck disable=SC2016  # variables of jq
+      g_on="$(printf '%s' "$LISTED" | jq -r --arg ip "$OLD_ADDRESS" '.[] | select(.ip == $ip and .droplet != null) | .droplet.id')"
+      [ -z "$g_on" ] || die "$name: its address $OLD_ADDRESS is on a droplet (id $(printf '%s' "$g_on" | plain)):
+nothing was changed"
+    fi
+    [ -z "$(record_of_source cloud_account)" ] || g_proof=yes
+  fi
+  [ -n "$OLD_ADDRESS" ] || return 0
+  refuse_old_server "$OLD_ADDRESS" "$OLD_KEY"
+  [ -n "$g_proof" ] || confirm_gone "$OLD_ADDRESS"
+}
+
+# the states of an archived instance go on with it in the same account of DigitalOcean: what they know and is
+# still there, such as a reserved IP, is not made again
+copy_archived_states() {
+  { [ "$SOURCE" = "archived/$name" ] && [ "$account" = "$STORE_ACCOUNT" ]; } || return 0
+  mkdir -p "instances/$name"
+  COPIED_STATES="instances/$name"
+  for c_module in server dns; do
+    [ ! -f "archived/$name/$c_module.tfstate" ] || [ -f "instances/$name/$c_module.tfstate" ] ||
+      cp "archived/$name/$c_module.tfstate" "instances/$name/$c_module.tfstate"
+  done
+}
+# the record that a restore writes on: the one there is, or a new one with the recovery key of the archive, which
+# stays where it is until the restore ends
+restore_records() {
+  [ "$SOURCE" != "instances/$name" ] || return 0
+  mkdir -p "instances/$name"
+  cp "archived/$name/recovery.age" "instances/$name/recovery.age"
+  # shellcheck disable=SC2016  # variables of jq
+  write_record "instances/$name/instance.json" \
+    '{name: $name, account: $account, address: "", domain: "", ssh_user: "", size: "", version: "", step: ""}' \
+    --arg name "$name" --arg account "$account"
+}
+
+# `create --from-backup`, and the rest of one that was stopped
+restore_instance() {
+  RESTORING_INSTANCE=yes
+  SOURCE="instances/$name"
+  [ -f "$SOURCE/instance.json" ] || SOURCE="archived/$name"
+  STEP_NAME="$(record_of_source step)"
+  [ "$STEP_NAME" != destroying ] || die "$name is being destroyed: 'tejente-fleet destroy $name' goes on with it"
+  step_number "$STEP_NAME"
+  r_resume=""
+  [ "$SOURCE" != "instances/$name" ] || [ -z "$RESTORE" ] || r_resume=yes
+  if [ -n "$r_resume" ]; then
+    UNUSABLE="$name"
+    STORE_ACCOUNT="$(record_of_source from_account)"
+    account="$(record_of_source account)"
+    OLD_ADDRESS="$(record_of_source old_address)" OLD_KEY="$(record_of_source old_host_key)"
+  else
+    STORE_ACCOUNT="$(record_of_source account)"
+    account="$STORE_ACCOUNT"
+    OLD_ADDRESS="$(record_of_source address)"
+    OLD_KEY="$(awk 'NR == 1 { print $2 " " $3 }' "$SOURCE/known_hosts" 2>/dev/null)" || OLD_KEY=""
+  fi
+  { valid_name "$STORE_ACCOUNT" && [ -f "accounts/$STORE_ACCOUNT.json" ]; } || die "there is no account $STORE_ACCOUNT"
+  OLD_SIZE="$(record_of_source size)" OLD_REGION="$(record_of_source region)"
+  [ "$RESTORE" = restored ] || prepare_backup
+
+  if [ -z "$r_resume" ]; then
+    old_server_gone
+    # a droplet is replaced in its own account: its state is there
+    [ "$SOURCE" = "instances/$name" ] && [ "$(jq -r .type "accounts/$STORE_ACCOUNT.json")" = digitalocean ] || {
+      say "Where the new server goes:"
+      choose_account
+    }
+    ACCOUNT_TYPE="$(account_value .type)"
+    [ "$account" = "$STORE_ACCOUNT" ] || [ "$(jq -r .type "accounts/$STORE_ACCOUNT.json")" != digitalocean ] ||
+      warn "$name was in the account $STORE_ACCOUNT of DigitalOcean: look in its panel for a reserved IP or a DNS record
+that it left"
+    restore_on_new_server || return 0
+    r_resume_server=""
+  else
+    ACCOUNT_TYPE="$(account_value .type)"
+    ADDRESS="$(record_of_source address)"
+    # the old one, when it has another address: it may be back
+    if [ "$RESTORE" = pending ] && [ -n "$OLD_ADDRESS" ] && [ "$OLD_ADDRESS" != "$ADDRESS" ] &&
+      ! { [ "$account" = "$STORE_ACCOUNT" ] && [ "$ACCOUNT_TYPE" = digitalocean ]; }; then
+      refuse_old_server "$OLD_ADDRESS" "$OLD_KEY"
+      confirm_gone "$OLD_ADDRESS"
+    fi
+    r_resume_server=yes
+    if [ "$STEP_NAME" = server ]; then
+      BILLING="$name" REACHED=0
+      droplet_instance || { say "Nothing more was made." && billing_advice && return 0; }
+      r_resume_server=""
+    fi
+  fi
+  finish_restore
+}
+
+# the new server, up to the step `host`. False when the user says no
+restore_on_new_server() {
+  NEW_DOMAIN="$(record_of_source domain)" NEW_EMAIL="$(record_of_source admin_email)"
+  [ -n "$NEW_EMAIL" ] || NEW_EMAIL="$BK_EMAIL"
+  r_base="$(account_value '.base_domain // ""')"
+  [ -n "$NEW_DOMAIN" ] || NEW_DOMAIN="${r_base:+$name.$r_base}"
+  REACHED=0
+  if [ "$ACCOUNT_TYPE" != digitalocean ]; then
+    DESTINATIONS="$(account_value '.backups | length')"
+    ask_valid "Address of the new server (name or IP, with :port when SSH is not on 22)" "" address_problem
+    ADDRESS="$REPLY"
+    [ -n "$ADDRESS" ] || die "a server is needed: nothing was changed"
+    ask_valid "User of SSH (empty for root)" "" user_problem
+    SSH_USER="${REPLY:-root}"
+  fi
+  ask "Domain of this instance${NEW_DOMAIN:+ [$NEW_DOMAIN]}"
+  NEW_DOMAIN="$(printf '%s' "${REPLY:-$NEW_DOMAIN}" | tr '[:upper:]' '[:lower:]')"
+  why="$(instance_domain_problem "$NEW_DOMAIN")"
+  [ -z "$why" ] || die "$why: nothing was changed"
+  why="$(email_problem "$NEW_EMAIL")"
+  [ -z "$why" ] || die "neither the record nor the backup has the e-mail of the administrator"
+  if [ "$ACCOUNT_TYPE" = digitalocean ]; then
+    # a lost droplet is made again in its place; an archived one, as the account says
+    STEP_NAME=""
+    [ "$account" = "$STORE_ACCOUNT" ] || OLD_SIZE="" OLD_REGION=""
+    droplet_instance || {
+      [ -z "$COPIED_STATES" ] || rm -f "${COPIED_STATES:?}"/*.tfstate
+      say "Nothing was created."
+      return 1
+    }
+    return 0
+  fi
+  DOMAIN="$NEW_DOMAIN" EMAIL="$NEW_EMAIL"
+  same_provider_warning
+  missing_destination_credentials
+  public_address
+  say "
+$name, on the account $account, restored from the backup of $BK_CREATED:
+  server          $SSH_USER@$ADDRESS
+  address         $PUBLIC_URL
+  version         $RELEASE_VERSION
+  backups         $DESTINATIONS destination(s), every night (with none, there are NO backups)
+Its firewall must let in SSH, 80/tcp, 443/tcp and 443/udp. Docker is installed on it if it is missing."
+  ask "Start? (y/N)"
+  case "$REPLY" in y | Y | yes) ;; *) say "Nothing was changed." && return 1 ;; esac
+  scratch
+  split_address "$ADDRESS"
+  SERVER_NAME="$name" SERVER_HOST="$ADDRESS_HOST" SERVER_PORT="$ADDRESS_PORT" SERVER_USER="$SSH_USER"
+  SERVER_KEYS="$SCRATCH/known_hosts.$name"
+  confirm_host_key "$SERVER_KEYS"
+  look_at_server new
+  restore_records
+  new_file "instances/$name/known_hosts" <"$SERVER_KEYS"
+  mv -f "instances/$name/known_hosts.new" "instances/$name/known_hosts"
+  UNUSABLE="$name"
+  reached host account "$account" address "$ADDRESS" ssh_user "$SSH_USER" domain "$DOMAIN" admin_email "$EMAIL" \
+    restore pending from_account "$STORE_ACCOUNT" old_address "$OLD_ADDRESS" old_host_key "$OLD_KEY"
+}
+
+# from a server that is recorded to the end; every step may have been done before
+finish_restore() {
+  if [ -n "$r_resume_server" ]; then
+    DESTINATIONS="$(account_value '.backups | length')"
+    SSH_USER="$(record_of_instance ssh_user)" DOMAIN="$(record_of_instance domain)" EMAIL="$(record_of_instance admin_email)"
+    ADDRESS="$(record_of_instance address)"
+    { [ -z "$(instance_domain_problem "$DOMAIN")" ] && [ -z "$(email_problem "$EMAIL")" ]; } ||
+      die "the record of $name does not hold its domain and administrator"
+    public_address
+    step_number "$(record_of_instance step)"
+    REACHED="$STEP"
+    say "Going on with $name ($SSH_USER@$ADDRESS, $PUBLIC_URL)."
+    server_of "$name" "$ADDRESS" "$SSH_USER" "instances/$name/known_hosts"
+    confirm_server
+    missing_destination_credentials
+    claim
+  fi
+  if [ "$(record_of_instance restore)" != restored ]; then
+    if before_step install; then
+      look_at_server
+    fi
+    if before_step domain; then
+      [ "$DOMAIN" = localhost ] || wait_for_domain
+      reached domain
+    fi
+    if before_step install; then
+      say "Installing Tejente $RELEASE_VERSION on $SERVER_HOST, with provisional values that the backup replaces..."
+      if [ -z "$ENV_THERE" ]; then
+        PASSWORD="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+        [ "${#PASSWORD}" -eq 32 ] || die "could not generate a password"
+        OPENROUTER=provisional-until-restore
+      fi
+      remote_shown root install_script </dev/null || server_failed "the installation"
+      PASSWORD="" OPENROUTER=""
+      reached install version "$RELEASE_VERSION"
+    fi
+    # it may have come back while this installed
+    [ -z "$OLD_ADDRESS" ] || [ "$OLD_ADDRESS" = "$ADDRESS" ] || refuse_old_server "$OLD_ADDRESS" "$OLD_KEY"
+    restore_on_server
+    reached install restore restored
+  fi
+  say "Applying the address and checking the services..."
+  remote_shown root domain_set_script </dev/null || server_failed "applying the address"
+  if [ "$DESTINATIONS" -gt 0 ]; then
+    recipient_of
+    say "Scheduling the nightly backups and making the first one..."
+    remote_shown root backups_script </dev/null || server_failed "setting up the backups"
+    r_backups=""
+  else
+    no_backups_warning
+    r_backups=none
+  fi
+  [ "$account" = "$(record_of_instance from_account)" ] ||
+    say "The nightly backups go to the destinations of the account $account now: the old ones stay where they were."
+  if [ -d "archived/$name" ]; then
+    for r_file in $RECORDS; do rm -f "archived/${name:?}/$r_file"; done
+    rmdir "archived/$name" 2>/dev/null || warn "files that are not of a fleet folder stay in archived/$name"
+  fi
+  reached "done" backups "$r_backups" restore "" from_account "" old_address "" old_host_key ""
+  UNUSABLE="" BILLING=""
+  say "
+$name is restored: $PUBLIC_URL/log-in
+The administrator, the password and the OpenRouter key are those of the backup: this command does not show them.
+The recovery key of its backups is the same as before.
+If the old server comes back, stop it: two instances with the same data work at once, mails and notices are sent
+twice, and what is written on one is not in the other."
+}
+record_of_instance() { jq -r ".$1 // \"\"" "instances/$name/instance.json"; }
+
+# what the installation of a server holds: unfinished, provisional, restored (the .env of the backup) or other;
+# and the checksum of its .env
+# shellcheck disable=SC2016  # the text of a script of the server
+restore_state_script() {
+  owned_script_start restore-state
+  set_line key "$BK_KEY_SHA"
+  printf '%s\n' \
+    'for dir in "$H"/.fleet-restore.*; do' \
+    '  [ ! -f "$dir/pid" ] || ! kill -0 "$(cat "$dir/pid")" 2>/dev/null || { echo state=running; exit 0; }' \
+    'done' \
+    '[ ! -e "$H/restore.unfinished" ] || { echo state=unfinished; exit 0; }' \
+    '[ -f "$H/.env" ] || { echo state=nothing; exit 0; }' \
+    'echo "env=$(sha256sum <"$H/.env" | cut -d" " -f1)"' \
+    'if grep -q "^OPENROUTER_API_KEY=.*provisional-until-restore" "$H/.env"; then echo state=provisional' \
+    'elif [ "$(sed -n "s/^SECRET_KEY_BASE=//p" "$H/.env" | sha256sum | cut -d" " -f1)" = "$key" ]; then echo state=restored' \
+    'else echo state=other; fi'
+  script_end
+}
+# A command and not a script on the input, which carries the backup. It holds no secret. It keeps the file only
+# while the restore runs, in a directory of mode 700, and a lost connection does not stop the restore halfway
+# shellcheck disable=SC2016  # the text of a script of the server
+restore_script() { # <bytes of the encrypted file>
+  printf '%s\n' '# phase: restore' 'set -eu' 'umask 077' 'H="${TEJENTE_HOME:-/opt/tejente}"' \
+    'B="${TEJENTE_BIN_DIR:-/usr/local/bin}"' 'M="${TEJENTE_ETC:-/etc}/tejente-fleet-instance"'
+  set_line claim "$CLAIM"
+  set_line sum "$BK_SHA"
+  set_line need "$(($1 * 3 / 1024 + 1024))"
+  printf '%s\n' \
+    '[ -f "$M" ] && [ "$(head -n 1 "$M")" = "$claim" ] ||' \
+    '  { echo "this server is not the one this create installed" >&2; exit 3; }' \
+    'for left in "$H"/.fleet-restore.*; do' \
+    '  [ ! -d "$left" ] || { [ -f "$left/pid" ] && kill -0 "$(cat "$left/pid")" 2>/dev/null; } || rm -rf "${left:?}"' \
+    'done' \
+    'free="$(df -Pk "$H" | awk '\''NR == 2 { print $4 }'\'')"' \
+    '[ "${free:-0}" -ge "$need" ] || { echo "not enough free space in $H for the restore: $need KB are needed" >&2; exit 4; }' \
+    'dir="$(mktemp -d "$H/.fleet-restore.XXXXXX")"' \
+    'trap '\''rm -rf "${dir:?}"'\'' EXIT' \
+    'trap '\''exit 1'\'' HUP INT TERM QUIT PIPE' \
+    'echo $$ >"$dir/pid"' \
+    'cat >"$dir/backup.tar"' \
+    '[ "$(sha256sum <"$dir/backup.tar" | cut -d" " -f1)" = "$sum" ] || { echo "the backup did not arrive whole" >&2; exit 5; }' \
+    'trap "" HUP INT TERM QUIT PIPE' \
+    '{ s=0; "$B/tejente" restore --yes "$dir/backup.tar" </dev/null 2>&1 || s=$?; echo "$s" >"$dir/status"; } |' \
+    '  { cat 2>/dev/null || :; cat >/dev/null 2>&1; }' \
+    '[ "$(cat "$dir/status")" = 0 ] || exit 1'
+}
+# sends the file, decrypted on its way, to the script above
+send_backup() {
+  s_bytes="$(($(wc -c <"$BK_FILE")))"
+  squote "$(restore_script "$s_bytes")"
+  command_of root
+  s_command="${REMOTE_COMMAND%-s}-c $QUOTED"
+  ensure_tool age
+  AGE="$PROGRAM" BK_IN="$BK_FILE"
+  { r_status="$(
+    {
+      {
+        r_code=0
+        backup_stream | ssh_to "$s_command" 3>&- 5>&- 2>&1 || r_code=$?
+        echo "$r_code" >&3
+      } | plain >&5
+    } 3>&1
+  )"; } 5>&1
+  IDENTITY=""
+  return "${r_status:-1}"
+}
+restore_state() { # sets SERVER_STATE and SERVER_ENV
+  found="$(remote root restore_state_script </dev/null)" || server_failed "looking at what is installed"
+  said "$found" env
+  SERVER_ENV="$SAID"
+  said "$found" state
+  SERVER_STATE="$SAID"
+}
+# restores only over the provisional installation, or over a restore that was cut
+restore_on_server() {
+  restore_state
+  case "$SERVER_STATE" in
+    provisional | unfinished) ;;
+    restored)
+      say "The backup is restored already: it is not restored again."
+      return 0
+      ;;
+    running) die "$name: a restore is still running on its server: run this again when it ends" ;;
+    *) die "$name: its server holds an installation that is neither the provisional one nor that of the backup:
+somebody may be using it, so nothing was restored over it. 'tejente-fleet ssh $name' shows it" ;;
+  esac
+  say "Restoring $BK_NAME on $SERVER_HOST..."
+  send_backup || server_failed "the restore"
+  restore_state
+  # the .env of the server is that of the backup, byte for byte: it holds none of the provisional values
+  { [ "$SERVER_STATE" = restored ] && [ "$SERVER_ENV" = "$BK_ENV_SHA" ]; } ||
+    die "$name: after the restore the server does not hold the .env of the backup"
+}
+# the domain of the record on the server, the services running with it, and no copy of the provisional .env
+# shellcheck disable=SC2016  # the text of a script of the server
+domain_set_script() {
+  owned_script_start domain-set
+  set_line url "$PUBLIC_URL"
+  printf '%s\n' \
+    'for kept in "$H"/.env.before-restore*; do' \
+    '  [ ! -f "$kept" ] || ! grep -q "^OPENROUTER_API_KEY=.*provisional-until-restore" "$kept" || rm -f "$kept"' \
+    'done' \
+    'cur="$(sed -n "s/^TEJENTE_PUBLIC_URL=//p" "$H/.env" | head -n 1 | tr -d "\"'\''")"' \
+    'if [ "$cur" != "$url" ]; then' \
+    '  "$B/tejente" config set TEJENTE_PUBLIC_URL "$url" </dev/null' \
+    '  echo "The address is $url now, and was $cur. Not changed by this: the DNS record of the old domain, the links"' \
+    '  echo "already sent, the redirect address registered for sign-in with Google, the address that members and their"' \
+    '  echo "MCP clients use, and the domain that mail is sent from."' \
+    'fi' \
+    '"$B/tejente" restart </dev/null'
+  script_end
+}
+
 # ── Commands ────────────────────────────────────────────────────────────────────────────────────
 
 usage() {
@@ -3952,7 +4845,10 @@ tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
 
   tejente-fleet init [folder]     create or open a fleet folder, and add or change an account
   tejente-fleet create <name>     make its server in DigitalOcean, or take one of yours, and install Tejente
-                                  with its backups; run again, it goes on
+                                  with its backups; run again, it goes on. With --from-backup latest|<file>, on a
+                                  new server from a backup of an instance that is lost or archived
+  tejente-fleet backup <name>     make a backup now [--download <directory> [--decrypt]]
+  tejente-fleet verify <name>     download the last backup of each destination, open it and check it
   tejente-fleet destroy <name>    last backup, checked; then remove its server in DigitalOcean, or stop Tejente
                                   on yours [--without-backup]
   tejente-fleet list              the instances, with the version, health and last backup of each
@@ -3991,6 +4887,14 @@ main() {
     destroy)
       need_tools
       command_destroy "$@"
+      ;;
+    backup)
+      need_tools
+      command_backup "$@"
+      ;;
+    verify)
+      need_tools
+      command_verify "$@"
       ;;
     ssh)
       need_tools

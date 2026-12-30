@@ -227,6 +227,10 @@ case "$action" in
         actions='["delete"]' after=null
       elif [ "$before" = null ]; then
         actions='["create"]'
+      elif [ "$address" = digitalocean_reserved_ip.server ] &&
+        [ "$(printf '%s' "$kept" | jq -r '.["digitalocean_droplet.server"].id // ""')" != "$(printf '%s' "$before" | jq -r '.droplet_id // ""')" ]; then
+        # the address goes to another droplet
+        actions='["update"]'
       elif [ "$(printf '%s' "$before" | jq --argjson a "$after" '. as $b | [$a | to_entries[] | select($b[.key] != .value)] | length')" != 0 ]; then
         actions='["update"]'
       else
@@ -264,6 +268,18 @@ case "$action" in
           id="$((1000 + $(wc -l <"$cloud/ids")))"
         fi
         object="$(printf '%s' "$after" | jq -c --arg id "$id" '. + {id: $id}')"
+        if [ "$what" = update ]; then
+          case "$address" in
+            *reserved_ip*)
+              object="$(printf '%s' "$state" | jq -c --arg a "$address" --argjson o "$object" \
+                '.[$a] + $o + {id: .[$a].id, droplet_id: (.["digitalocean_droplet.server"].id | tonumber)}')"
+              printf '%s\n' "$object" >"$cloud/ips/$id"
+              state="$(printf '%s' "$state" | jq -c --arg a "$address" --argjson o "$object" '.[$a] = $o')"
+              save "$state"
+              continue
+              ;;
+          esac
+        fi
         case "$address" in
           *reserved_ip*)
             id=192.0.2.50
@@ -297,15 +313,35 @@ case "$action" in
 esac
 STUB
 
-# the store: what `lsf` says of a file is the size of the last backup of the server named in $CLOUD/store_of
+# the store. With $CLOUD/store, a directory of <bucket>/<prefix>/<file>; without it, what `lsf` says of a file is the
+# size of the last backup of the server named in $CLOUD/store_of, which is what `copyto` gives
 stub_head "$CLOUD_BIN/rclone"
 cat >>"$CLOUD_BIN/rclone" <<'STUB'
 cloud="$(cat "$now")"
 printf 'rclone %s\n' "$*" >>"$argv"
 echo "$* key=${RCLONE_CONFIG_DEST_ACCESS_KEY_ID:-} endpoint=${RCLONE_CONFIG_DEST_ENDPOINT:-}" >>"$cloud/store_requests"
-[ "${1:-}" = lsf ] || { echo "the stand-in only lists" >&2; exit 2; }
+action="$1"
+remote="" local_file=""
+for argument in "$@"; do
+  case "$argument" in DEST:*) remote="${argument#DEST:}" ;; *) local_file="$argument" ;; esac
+done
+case "$action" in lsf | copyto) ;; *) echo "the stand-in only lists and copies" >&2; exit 2 ;; esac
 [ ! -f "$cloud/store_down" ] || { echo "AccessDenied" >&2; exit 1; }
-[ ! -f "$cloud/bucket_down" ] || case "$*" in *"DEST:$(cat "$cloud/bucket_down")/"*) exit 1 ;; esac
+[ ! -f "$cloud/bucket_down" ] || [ "${remote%%/*}" != "$(cat "$cloud/bucket_down")" ] || exit 1
+if [ -d "$cloud/store" ]; then
+  there="$cloud/store/$remote"
+  if [ "$action" = copyto ]; then
+    exec cp "$there" "$local_file"
+  elif [ -f "$there" ]; then
+    echo "$(($(wc -c <"$there")))"
+  else
+    for file in "$there"*; do
+      [ ! -f "$file" ] || echo "$(($(wc -c <"$file")));${file##*/}"
+    done
+  fi
+  exit 0
+fi
+[ "$action" = lsf ] || exec cp "$(cat "$cloud/store_of")/state/backup.age" "$local_file"
 [ ! -f "$cloud/store_missing" ] || exit 0
 [ ! -f "$cloud/store_short" ] || { echo 1; exit 0; }
 echo "$(($(wc -c <"$(cat "$cloud/store_of")/state/backup.age")))"

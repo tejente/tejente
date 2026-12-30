@@ -59,10 +59,15 @@ case "$command" in
     as=root
     ;;
   true) exit 0 ;;
+  'sh -c '*) as="$login" run="$command" ;;
+  'sudo -n sh -c '*)
+    [ -f "$server/state/sudo" ] || { echo "sudo: a password is required" >&2; exit 1; }
+    as=root run="${command#sudo -n }"
+    ;;
   *) echo "the stand-in does not take the command: $command" >&2; exit 2 ;;
 esac
-cat >"$server/script"
-phase="$(sed -n 's/^# phase: //p' "$server/script" | head -n 1)"
+if [ -z "${run:-}" ]; then cat >"$server/script"; else printf '%s\n' "$run" >"$server/script"; fi
+phase="$(sed -n "s/^\(sh -c '\)\{0,1\}# phase: //p" "$server/script" | head -n 1)"
 echo "$phase $as" >>"$server/state/phases"
 cut=""
 [ ! -f "$server/state/cut_$phase" ] || cut="$(cat "$server/state/cut_$phase")"
@@ -76,10 +81,22 @@ status=0
 path="$server/bin:/usr/bin:/bin"
 # a server where Docker is not installed: nothing of this machine may answer in its place
 [ ! -f "$server/state/nodocker" ] || path="$server/bin"
-env -i PATH="$path" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" \
-  TEJENTE_HOME="$server/opt" TEJENTE_BIN_DIR="$server/usr" TEJENTE_ETC="$server/etc" \
-  TEJENTE_DOCKER_VOLUMES="$server/docker/volumes" \
-  sh -s <"$server/script" || status=$?
+# the scripts that are a command read their data from the input of ssh
+in_server() {
+  env -i PATH="$path" HOME="$server" TMPDIR="$server/tmp" SERVER="$server" AS="$as" \
+    TEJENTE_HOME="$server/opt" TEJENTE_BIN_DIR="$server/usr" TEJENTE_ETC="$server/etc" \
+    TEJENTE_DOCKER_VOLUMES="$server/docker/volumes" "$@"
+}
+if [ -z "${run:-}" ]; then
+  in_server sh -s <"$server/script" || status=$?
+elif [ "$cut" = half ]; then
+  # the connection goes while the data is being sent
+  cut=""
+  head -c 1000 | in_server sh -c "$run" || status=$?
+  cut=half
+else
+  in_server sh -c "$run" || status=$?
+fi
 if [ -n "$cut" ]; then echo "Connection to $host closed by remote host." >&2; exit 255; fi
 exit "$status"
 STUB
@@ -126,8 +143,9 @@ if [ ! -f "$TEJENTE_HOME/.env" ]; then
     printf "%s='%s'\n" TEJENTE_ADMIN_EMAIL "$TEJENTE_ADMIN_EMAIL"
     printf "%s='%s'\n" TEJENTE_ADMIN_PASSWORD "$TEJENTE_ADMIN_PASSWORD"
     printf "%s='%s'\n" OPENROUTER_API_KEY "$OPENROUTER_API_KEY"
-    printf 'SECRET_KEY_BASE=%s\n' "$$"
+    printf 'SECRET_KEY_BASE=%s\n' "$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
   } >"$TEJENTE_HOME/.env"
+  cp "$TEJENTE_HOME/.env" "$SERVER/state/first_env"
   echo once >>"$SERVER/state/installs"
 fi
 [ ! -f "$SERVER/state/fail_start" ] || { echo "tejente: the services are not healthy" >&2; exit 1; }
@@ -152,11 +170,64 @@ case "$*" in
     [ ! -f "$SERVER/state/stopped" ] || echo "backup with the application stopped" >>"$SERVER/state/calls"
     [ ! -f "$SERVER/state/fail_backup" ] || { echo "tejente: the backup was not sent everywhere" >&2; exit 1; }
     recipient="$(sed -n "s/^BACKUP_AGE_RECIPIENT='\(.*\)'\$/\1/p" "$TEJENTE_HOME/backup.conf")"
-    echo "the data of $SERVER" | "$(cat "$SERVER/state/age")" -r "$recipient" >"$SERVER/state/backup.age"
-    printf 'date=2026-12-30T03:00:00Z\nresult=ok\nfile=tejente-backup-20261230T030000Z.tar.age\nsize=%s\nlast_ok=2026-12-30T03:00:00Z\n' \
-      "$(($(wc -c <"$SERVER/state/backup.age")))" >"$TEJENTE_HOME/backup.status"
+    # a real backup: what `tejente` puts in one, encrypted with the real age
+    work="$(mktemp -d)"
+    cd "$work"
+    printf 'PGDMP %s\n' "$(cat "$SERVER/state/data" 2>/dev/null || echo "PLAINDATA of $SERVER")" >database.dump
+    mkdir vault
+    echo "PLAINDATA document" >vault/document
+    tar -C vault -cf vault.tar .
+    cp "$TEJENTE_HOME/.env" env 2>/dev/null || echo 'SECRET_KEY_BASE=none' >env
+    version="$(cat "$SERVER/state/version" 2>/dev/null || echo v9.9.9)"
+    printf 'format=1\ncreated=%s\nimage=x\nversion=%s\nvault_backend=disk\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$version" >manifest
+    sha256sum database.dump env manifest vault.tar >SHA256SUMS
+    tar -cf backup.tar SHA256SUMS database.dump env manifest vault.tar
+    # with a real store the date is that of now; without, fixed, so that two runs leave the same status
+    made=2026-12-30T03:00:00Z stamp=20261230T030000Z
+    [ ! -f "$SERVER/state/store" ] || made="$(date -u +%Y-%m-%dT%H:%M:%SZ)" stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+    name="tejente-backup-$(cat "$SERVER/state/stamp" 2>/dev/null || echo "$stamp").tar.age"
+    "$(cat "$SERVER/state/age")" -r "$recipient" <backup.tar >"$SERVER/state/backup.age"
+    # one that has the size and does not open
+    [ ! -f "$SERVER/state/corrupt_backup" ] || { tr 'a' 'b' <"$SERVER/state/backup.age" >backup.tar; cp backup.tar "$SERVER/state/backup.age"; }
+    cd /
+    rm -rf "${work:?}"
+    if [ -f "$SERVER/state/store" ]; then
+      for n in 1 2 3; do
+        bucket="$(sed -n "s/^BACKUP_${n}_BUCKET='\(.*\)'\$/\1/p" "$TEJENTE_HOME/backup.conf")"
+        [ -n "$bucket" ] || continue
+        place="$(cat "$SERVER/state/store")/$bucket/$(sed -n "s/^BACKUP_${n}_PREFIX='\(.*\)'\$/\1/p" "$TEJENTE_HOME/backup.conf")"
+        mkdir -p "$place"
+        cp "$SERVER/state/backup.age" "$place/$name"
+      done
+    fi
+    printf 'date=%s\nresult=ok\nfile=%s\nsize=%s\nlast_ok=2026-12-30T03:00:00Z\n' "$made" \
+      "$name" "$(($(wc -c <"$SERVER/state/backup.age")))" >"$TEJENTE_HOME/backup.status"
     echo "Backup sent."
     ;;
+  "restore --yes "*)
+    if [ -f "$SERVER/state/slow_restore" ]; then
+      : >"$SERVER/state/in_restore"
+      sleep 2
+      echo "still restoring"
+    fi
+    work="$(mktemp -d "$TEJENTE_HOME/.restore.XXXXXX")"
+    trap 'rm -rf "${work:?}"' EXIT
+    tar -xf "$3" -C "$work"
+    (cd "$work" && sha256sum -c SHA256SUMS >/dev/null)
+    cmp -s "$TEJENTE_HOME/.env" "$work/env" || cp "$TEJENTE_HOME/.env" "$TEJENTE_HOME/.env.before-restore"
+    echo since=now >"$TEJENTE_HOME/restore.unfinished"
+    cp "$work/env" "$TEJENTE_HOME/.env"
+    [ ! -f "$SERVER/state/fail_restore" ] || { echo "tejente: the database could not be loaded" >&2; exit 1; }
+    cp "$work/database.dump" "$SERVER/state/restored_data"
+    rm "$TEJENTE_HOME/restore.unfinished"
+    echo once >>"$SERVER/state/restores"
+    echo "Restored."
+    ;;
+  "config set TEJENTE_PUBLIC_URL "*)
+    sed "s#^TEJENTE_PUBLIC_URL=.*#TEJENTE_PUBLIC_URL='$4'#" "$TEJENTE_HOME/.env" >"$TEJENTE_HOME/.env.new"
+    mv "$TEJENTE_HOME/.env.new" "$TEJENTE_HOME/.env"
+    ;;
+  restart) rm -f "$SERVER/state/stopped" ;;
   stop)
     [ ! -f "$SERVER/state/fail_stop" ] || { echo "tejente: cannot stop" >&2; exit 1; }
     touch "$SERVER/state/stopped"
