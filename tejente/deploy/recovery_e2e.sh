@@ -271,8 +271,12 @@ nightly_files() { server find /opt/tejente/backups/nightly -maxdepth 1 -type f -
 step "A backup of the night"
 # what the command asks of a server to unpack rclone
 server sh -c 'command -v unzip >/dev/null || apt-get install -y unzip >/dev/null'
+# `set` downloads rclone and age, which may take long: it is given an hour far away, and the hour of the test is
+# fixed after, when nothing is left to download
+schedule "$(server date -u -d '+12 hours' +%H:%M)" "$READ_SECRET" 2>&1 | tee "$WORK/schedule.log"
 SERVER_AT="$(server date -u -d '+2 min' +%H:%M)"
-schedule "$SERVER_AT" "$READ_SECRET" 2>&1 | tee "$WORK/schedule.log"
+docker exec "${SCHEDULE_ENV[@]}" "$RUN-server" tejente backup-schedule set --at "$SERVER_AT" 2>&1 |
+  tee -a "$WORK/schedule.log"
 if [ -n "$SERVER_SYSTEMD" ]; then
 server systemctl is-enabled tejente-backup.timer >/dev/null || fail "the timer is not enabled"
 server systemctl list-timers --no-pager tejente-backup.timer
