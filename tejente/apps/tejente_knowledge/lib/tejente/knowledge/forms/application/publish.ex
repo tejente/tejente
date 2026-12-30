@@ -3,7 +3,7 @@ defmodule Tejente.Knowledge.Forms.Application.Publish do
   form publish (FM5, FM7): who decides in the area puts the draft in force, and it also resumes a paused
   form. An area holds one published or paused form: another is refused naming the one to archive first.
 
-  `cmd`: `request_id`, `id`. Returns `{:ok, %{form_id, state, version}}`.
+  `cmd`: `request_id`, `id` and `resume: true` to only resume (FM26). Returns `{:ok, %{form_id, state, version}}`.
   """
   alias Tejente.Knowledge.Forms.Application.Support
   alias Tejente.Knowledge.Forms.Domain.{Form, FormVersion}
@@ -27,6 +27,7 @@ defmodule Tejente.Knowledge.Forms.Application.Publish do
     Support.once(d, form.area, key, fn tx ->
       form = Support.decider!(d, actor, form.id, tx)
       :ok = Context.writable_area!(d, Context.must_area(d, form.area))
+      :ok = only_resume!(form, cmd[:resume])
       at = Context.now(d)
       published = Context.ok!(Form.publish(form, actor.id, at))
       :ok = place!(d, tx, form)
@@ -36,6 +37,16 @@ defmodule Tejente.Knowledge.Forms.Application.Publish do
       %{form_id: published.id, state: published.state, version: published.version}
     end)
   end
+
+  # `resume: true` (FM26): a paused form comes back as it was, and no draft goes in force unseen
+  defp only_resume!(_form, resume) when resume in [nil, false], do: :ok
+  defp only_resume!(%Form{state: :paused, draft: nil}, _resume), do: :ok
+
+  defp only_resume!(%Form{state: :paused} = form, _resume),
+    do: Context.fail!(:draft_waiting, "Form #{form.id} has a draft: publish it to resume")
+
+  defp only_resume!(form, _resume),
+    do: Context.fail!(:invalid_transition, "Form #{form.id} is #{form.state}")
 
   defp place!(d, tx, form) do
     holding = d.forms.list(tx, %{areas: [form.area], states: Form.holding_states()})

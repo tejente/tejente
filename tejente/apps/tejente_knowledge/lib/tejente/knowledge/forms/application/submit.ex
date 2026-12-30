@@ -5,7 +5,7 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
   the form takes as many a day (UTC) as its limit says; who owns the area is told once when it reaches 80 %
   and once when it is full.
 
-  `cmd`: `request_id`, `id`, `data` (value by field key). `opts`: `origin` (`:agent`, the default, or
+  `cmd`: `request_id`, `id`, `data` (value by field key) and, from a page, the `version` it showed (FM23). `opts`: `origin` (`:agent`, the default, or
   `:web`). Returns `{:ok, %{submission_id, form_id, submitted_at}}`.
 
   What was sent goes to the submission and nowhere else: not to the event, the notice, the stored result nor
@@ -41,6 +41,7 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
       at = Context.now(d)
       today = DateTime.to_date(at)
       day = d.forms.day(tx, form.id, today)
+      :ok = same_version!(form, cmd[:version])
       :ok = room!(form, day, today)
       data = Context.ok!(Values.check(version.fields, cmd[:data]))
       :ok = allowed!(d, area, data)
@@ -93,6 +94,13 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
     end
   end
 
+  # a page says which version it showed (FM23); an agent says none
+  defp same_version!(%{version: version}, seen) when seen in [nil, version], do: :ok
+
+  defp same_version!(form, _seen) do
+    Context.fail!(:form_changed, "Form #{form.id} changed: its fields are those of version #{form.version}")
+  end
+
   defp room!(%{daily_limit: limit}, %{sent: sent}, _today) when sent < limit, do: :ok
 
   defp room!(form, _day, today) do
@@ -113,7 +121,8 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
         [found | _] ->
           Context.fail!(
             :forbidden_data,
-            "The field \"#{key}\" holds forbidden data (#{found.rule}) that this form does not take"
+            "The field \"#{key}\" holds forbidden data (#{found.rule}) that this form does not take",
+            %{field: key}
           )
       end
     end)

@@ -51,21 +51,11 @@ defmodule Tejente.Knowledge.Forms.Application.ListForms do
         nil
 
       area ->
-        sees? = Support.sees?(d, actor, form.area)
-        door? = not sees? and d.access.door?(d.scope, actor, form.area)
+        standing = Support.standing(d, actor, area)
 
-        if listed?(d, actor, form, sees?, door?, Support.takes?(form, area)),
-          do: view(form, sees?, door?)
+        if Support.listed?(form, standing), do: view(form, standing.sees?, standing.door?)
     end
   end
-
-  defp listed?(d, actor, %{visibility: :hidden} = form, _sees?, _door?, _takes?),
-    do: Support.writes?(d, actor, form.area)
-
-  defp listed?(_d, _actor, %{visibility: :inherit}, sees?, door?, takes?),
-    do: sees? or (door? and takes?)
-
-  defp listed?(_d, _actor, %{visibility: :listed}, sees?, _door?, takes?), do: sees? or takes?
 
   defp view(form, sees?, door?) do
     of_the_area =

@@ -25,6 +25,32 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
   def takes?(%Form{state: :published}, %{status: status}), do: status != :retiring
   def takes?(_form, _area), do: false
 
+  @doc "What `actor` may do in `area`, judged once for every form of it."
+  def standing(d, actor, area) do
+    sees? = sees?(d, actor, area.id)
+
+    %{
+      record: area,
+      sees?: sees?,
+      door?: not sees? and d.access.door?(d.scope, actor, area.id),
+      writes?: writes?(d, actor, area.id),
+      decides?: decides?(d, actor, area.id)
+    }
+  end
+
+  @doc """
+  Whether `list` gives the form to who has that `standing` in its area (FM14). `takes?` says whether it
+  takes submissions.
+  """
+  def listed?(%Form{visibility: :hidden}, standing, _takes?), do: standing.writes?
+
+  def listed?(%Form{visibility: :inherit}, standing, takes?),
+    do: standing.sees? or (standing.door? and takes?)
+
+  def listed?(%Form{visibility: :listed}, standing, takes?), do: standing.sees? or takes?
+
+  def listed?(%Form{} = form, standing), do: listed?(form, standing, takes?(form, standing.record))
+
   @doc "The form for who sees its area; anybody else is told it does not exist."
   def seen!(d, actor, id, reader) do
     case form(d, reader, id) do
