@@ -2761,8 +2761,10 @@ defmodule Tejente.Knowledge.Test.InMemory.FormStore do
   def list(r, filter) do
     Env.db(r).forms
     |> OMap.values()
-    |> Enum.filter(&(within?(filter[:areas], &1.area) and within?(filter[:states], &1.state)))
-    |> Enum.filter(&within?(filter[:ids], &1.id))
+    |> Enum.filter(
+      &(within?(filter[:areas], &1.area) and within?(filter[:states], &1.state) and
+          within?(filter[:ids], &1.id))
+    )
   end
 
   @impl true
@@ -2814,10 +2816,14 @@ defmodule Tejente.Knowledge.Test.InMemory.FormStore do
   defp paged?(%{seq: seq, submission: s}, page) do
     s.form_id == page.form_id and within?(page[:states], s.state) and
       (is_nil(page[:origin]) or s.origin == page.origin) and
-      (is_nil(page[:since]) or DateTime.compare(s.submitted_at, page.since) != :lt) and
-      (is_nil(page[:until]) or DateTime.compare(s.submitted_at, page.until) != :gt) and
+      dated?(s.submitted_at, page[:since], page[:until]) and
       (is_nil(page[:before]) or seq < page.before)
   end
+
+  defp dated?(at, since, until),
+    do:
+      (is_nil(since) or DateTime.compare(at, since) != :lt) and
+        (is_nil(until) or DateTime.compare(at, until) != :gt)
 
   @impl true
   def save_submission(tx, s),

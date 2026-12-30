@@ -18,11 +18,13 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}) do
-    Support.quietly("form submit", fn ->
-      Context.run(fn ->
-        key = Context.idempotency_key("form_submit", cmd.request_id)
-        Support.replay(d, key, fn -> submit(d, actor_id, cmd, opts, key) end)
-      end)
+    Support.quietly("form submit", fn -> once(d, actor_id, cmd, opts) end)
+  end
+
+  defp once(d, actor_id, cmd, opts) do
+    Context.run(fn ->
+      key = Context.idempotency_key("form_submit", cmd.request_id)
+      Support.replay(d, key, fn -> submit(d, actor_id, cmd, opts, key) end)
     end)
   end
 
