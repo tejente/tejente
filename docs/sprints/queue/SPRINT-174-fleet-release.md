@@ -28,6 +28,9 @@ Read first `docs/fleet-design.md`: the whole design, the folder and the rules th
 - `deploy/release_assets.sh` and the job `assets` of `image.yml` attach the files of each release (INS6), and `tejente update` takes them by name from `SHA256SUMS`.
 - Ricardo does not want longer pull requests to `dev`: what is heavy of the fleet runs only in those to `main`. `shellcheck` and `fleet_test.sh` run in all since SPRINT-170.
 - Until here nothing was tried on macOS: only with stand-ins, on Linux.
+- From SPRINT-171: the package carries the release files in `release/` and a `tejente-fleet` with a real `VERSION`.
+- `install-fleet.sh` checks the package itself: the `SHA256SUMS` inside it proves integrity and not origin.
+- `fleet_e2e.sh` has a branch for a server with systemd that was never run.
 
 ## Alcance
 
