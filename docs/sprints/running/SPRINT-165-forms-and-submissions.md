@@ -1,8 +1,8 @@
 ---
 id: SPRINT-165
-title: "Forms of an area and their submissions, for agents"
+title: Forms of an area and their submissions, for agents
 slug: forms-and-submissions
-status: queue
+status: running
 priority: 40
 created_at: 2026-12-29
 depends_on: []
@@ -125,3 +125,5 @@ scripts/verify.sh
 - Merge (commit):
 - End:
 - Notes / blockers:
+- Start: 2026-12-30T11:09:53+01:00
+- Branch: feat/forms
