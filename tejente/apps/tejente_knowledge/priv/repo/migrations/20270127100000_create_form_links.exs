@@ -42,7 +42,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Repo.Migrations.CreateFormLink
     end
 
     # excellent_migrations:safety-assured-for-next-line index_not_concurrently
-    create index(:form_submissions, [:network_id, :form_id, :link_id, :seq],
+    create index(:form_submissions, [:network_id, :link_id, :seq],
              prefix: @prefix,
              where: "link_id IS NOT NULL",
              name: :form_submissions_by_link

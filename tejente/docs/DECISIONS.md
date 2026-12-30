@@ -5527,3 +5527,36 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
 - The open links of a later sprint open cases by the same path, with no member who sends: the name of the case
   takes no value from them.
 
+## ADR-153: Open links of a form
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-168. Builds on ADR-104, ADR-150, ADR-151 and ADR-152
+- **Context:** Who is not in the network has to be able to send a form. It is the only part of the forms open
+  to people with no account.
+
+### Decision
+
+- **A link is a random token** of 32 bytes, of one form, of which only the SHA-256 is stored. It travels after
+  `#` as `/f#<network>.<token>` and is posted in the body (the pattern of ADR-104). It is told once: the result
+  kept for a repeated `requestId` holds no token.
+- **It is no actor.** `SubmitByLink` takes no member and grants nothing: it writes one submission in the form
+  of the link. No other use case accepts it. The events name `{id: <link>, kind: open_link}`.
+- **One dead answer.** Whatever is wrong with a link, the answer is the same bytes and comes no sooner than a
+  floor (250 ms). The token is hashed and looked up in every case.
+- **The limit that holds is by link and UTC day, in the database**, under the lock of the area. It is a count
+  apart from the one of the members. The limit of 10 by address and hour is kept in memory, by link and
+  address, since `x-forwarded-for` can be written by a client.
+- **The body is read before the parsers** (`OpenFormBody`), with its own size limit, and kept behind a
+  function in the connection: never among the parameters, so no log nor error page holds it.
+- **The request id is of the link**, hashed; with other data the request is refused and no reference is told.
+- **The origin is said, not the person**: "received by an open form, not identified", with the name of the
+  link, to whoever sees the submission, its case or its work.
+
+### Consequences
+
+- Who has the link can fill its day and leave the rest out until it is revoked or another is made.
+- The limit of a link is set when it is made: there is no change of it.
+- The name of a link is read by who sees the case it opened, so it should not name a person.
+- The default privacy text is not legal advice.
+- Migration `20270127100000_create_form_links`: expand only (`form_links`, `form_link_days`,
+  `form_submissions.link_id`).
