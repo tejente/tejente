@@ -13855,11 +13855,6 @@ msgctxt "submission state"
 msgid "waiting"
 msgstr ""
 
-#: lib/tejente_web/live/forms_live.ex
-#, elixir-autogen, elixir-format
-msgid "Listed only to who writes in its area"
-msgstr ""
-
 #: lib/tejente_web/submitted.ex
 #, elixir-autogen, elixir-format
 msgid "It came by a form"
@@ -14007,11 +14002,6 @@ msgstr ""
 #: lib/tejente_web/controllers/open_form_controller.ex
 #, elixir-autogen, elixir-format
 msgid "What this page sent before was already received. Reload the page to send another."
-msgstr ""
-
-#: lib/tejente_web/controllers/open_form_html.ex
-#, elixir-autogen, elixir-format
-msgid "What you write in this form is sent to the network “%{network}”, which receives it. It is used to handle what you send with this form. To ask for it to be deleted, or for anything else about it, contact the person or organisation that gave you this link, and give them the reference you get when you send it."
 msgstr ""
 
 #: lib/tejente_web/live/form_links.ex
@@ -14165,4 +14155,56 @@ msgstr ""
 #: lib/tejente_web/controllers/open_form_controller.ex
 #, elixir-autogen, elixir-format
 msgid "What this page sent could not be read. Copy what you wrote, reload the page and send again."
+msgstr ""
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} form submission that still holds its data"
+msgid_plural "%{count} form submissions that still hold their data"
+msgstr[0] ""
+msgstr[1] ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "A daily limit goes from 1 to 1,000."
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Change the limit"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listed only to who writes in its area; in an open area, to who decides there and who created it"
+msgstr ""
+
+#: lib/tejente_web/submitted.ex
+#, elixir-autogen, elixir-format
+msgid "Received by an open form, not identified"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Saving…"
+msgstr ""
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Submissions a day"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "The daily limit of the link is changed."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_html.ex
+#, elixir-autogen, elixir-format
+msgid "What you write in this form is sent to the network “%{network}”, which receives it. It is used to handle what you send with this form, and it may be passed on to other systems that the network uses, where this page cannot delete it. This page uses a session cookie, needed to send the form, and keeps a coded form of your network address for up to an hour, to limit how many are sent. To ask for what you sent to be deleted, or for anything else about it, contact the person or organisation that gave you this link, and give them the reference you get when you send it."
+msgstr ""
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "Who decides in the area deletes what was sent through its forms, one by one, in the bag of each form."
 msgstr ""

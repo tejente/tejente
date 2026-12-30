@@ -13855,11 +13855,6 @@ msgctxt "submission state"
 msgid "waiting"
 msgstr "pendiente"
 
-#: lib/tejente_web/live/forms_live.ex
-#, elixir-autogen, elixir-format
-msgid "Listed only to who writes in its area"
-msgstr "Solo se lista a quien escribe en su área"
-
 #: lib/tejente_web/submitted.ex
 #, elixir-autogen, elixir-format
 msgid "It came by a form"
@@ -14008,11 +14003,6 @@ msgstr "Se ha enviado demasiado desde aquí. Espera un rato e inténtalo de nuev
 #, elixir-autogen, elixir-format
 msgid "What this page sent before was already received. Reload the page to send another."
 msgstr "Lo que esta página envió antes ya se recibió. Recárgala para enviar otro."
-
-#: lib/tejente_web/controllers/open_form_html.ex
-#, elixir-autogen, elixir-format
-msgid "What you write in this form is sent to the network “%{network}”, which receives it. It is used to handle what you send with this form. To ask for it to be deleted, or for anything else about it, contact the person or organisation that gave you this link, and give them the reference you get when you send it."
-msgstr "Lo que escribas en este formulario se envía a la red «%{network}», que lo recibe. Se usa para atender lo que envías con este formulario. Para pedir que se borre, o cualquier otra cosa sobre ello, dirígete a la persona u organización que te dio este enlace, y dale la referencia que recibes al enviarlo."
 
 #: lib/tejente_web/live/form_links.ex
 #, elixir-autogen, elixir-format
@@ -14166,3 +14156,55 @@ msgstr "revocado"
 #, elixir-autogen, elixir-format
 msgid "What this page sent could not be read. Copy what you wrote, reload the page and send again."
 msgstr "No se pudo leer lo que envió esta página. Copia lo que has escrito, recárgala y envíalo de nuevo."
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{count} form submission that still holds its data"
+msgid_plural "%{count} form submissions that still hold their data"
+msgstr[0] "%{count} envío de formulario que conserva sus datos"
+msgstr[1] "%{count} envíos de formulario que conservan sus datos"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "A daily limit goes from 1 to 1,000."
+msgstr "El límite diario va de 1 a 1.000."
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Change the limit"
+msgstr "Cambiar el límite"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listed only to who writes in its area; in an open area, to who decides there and who created it"
+msgstr "Listado solo a quien escribe en su área; en un área abierta, a quien decide en ella y a quien lo creó"
+
+#: lib/tejente_web/submitted.ex
+#, elixir-autogen, elixir-format
+msgid "Received by an open form, not identified"
+msgstr "Recibido por un formulario abierto, sin identificar"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Saving…"
+msgstr "Guardando…"
+
+#: lib/tejente_web/live/form_links.ex
+#, elixir-autogen, elixir-format
+msgid "Submissions a day"
+msgstr "Envíos al día"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "The daily limit of the link is changed."
+msgstr "Se ha cambiado el límite diario del enlace."
+
+#: lib/tejente_web/controllers/open_form_html.ex
+#, elixir-autogen, elixir-format
+msgid "What you write in this form is sent to the network “%{network}”, which receives it. It is used to handle what you send with this form, and it may be passed on to other systems that the network uses, where this page cannot delete it. This page uses a session cookie, needed to send the form, and keeps a coded form of your network address for up to an hour, to limit how many are sent. To ask for what you sent to be deleted, or for anything else about it, contact the person or organisation that gave you this link, and give them the reference you get when you send it."
+msgstr "Lo que escribas en este formulario se envía a la red «%{network}», que lo recibe. Se usa para atender lo que envías con este formulario, y puede pasar a otros sistemas que usa la red, donde esta página no puede borrarlo. Esta página usa una cookie de sesión, necesaria para enviar el formulario, y guarda en clave tu dirección de red durante una hora como máximo, para limitar cuántos se envían. Para pedir que se borre lo que enviaste, o cualquier otra cosa sobre ello, dirígete a la persona u organización que te dio este enlace, y dale la referencia que recibes al enviarlo."
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "Who decides in the area deletes what was sent through its forms, one by one, in the bag of each form."
+msgstr "Quien decide en el área borra lo enviado por sus formularios, uno a uno, en la bandeja de cada formulario."
