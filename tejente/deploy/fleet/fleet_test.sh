@@ -167,6 +167,8 @@ USE_SCRIPT="$SCRIPT"
 run() {
   local who="$1" folder="$2" input="$3"
   shift 3
+  # `$(...; echo .)` keeps the empty answers at the end
+  input="${input%.}"
   environment "$who"
   STATUS=0
   OUT="$(cd "$folder" && printf '%s' "$input" |
@@ -350,5 +352,263 @@ contains "  which reads back" "$OUT" "[$AWKWARD]"
 rm "$WORK/keychain/broken"
 check "no awkward value reached an argument" "$(grep -cF 'p4ss' "$ARGV" || true)" 0
 
-# TAIL
+echo "== init"
+TOKEN='dop_v1_t0ken '\''q'\'' "d" \n $HOME end'
+WRITE_ID='WRITEID-0123456789'
+WRITE_SECRET='wr1te/secret+$(id) value'
+READ_ID='READID-9876543210'
+READ_SECRET='r3ad\secret;value=='
+SECRETS=("$TOKEN" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET")
+SSH_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGtlc3RrZXl0ZXN0a2V5dGVzdGtleXRlc3RrZXl0ZXN0 me "laptop" \ one'
+BARE="$WORK/remote.git"
+git init -q --bare "$BARE"
+clone() { # <computer> [folder]
+  computer "$1"
+  git clone -q "$BARE" "$WORK/$1/${2:-fleet}" 2>/dev/null
+}
+new_digitalocean() { # <account> [domain]
+  printf '%s\n' "$1" digitalocean fra1 "$TOKEN" "${2-example.org}" "$SSH_KEY" '' \
+    copies https://s3.example.org eu-central /acme/ "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''
+}
+# what a folder holds, to prove that nothing was written in it
+snapshot() { (cd "$1" && find . -path ./.git -prune -o -type f -exec sha256sum {} + | sort && { git rev-parse HEAD 2>/dev/null || true; }); }
+remote_files() { git -C "$BARE" ls-tree -r --name-only main 2>/dev/null | paste -sd' '; }
+
+clone a
+A="$WORK/a/fleet"
+printf 'OPENROUTER_API_KEY=sk-or-left-behind\n' >"$A/.env"
+echo notes >"$A/notes.txt"
+# hooks, signing and ignores of the user's Git
+mkdir "$WORK/a/hooks"
+for hook in pre-commit prepare-commit-msg commit-msg post-commit pre-push; do
+  printf '#!/bin/sh\necho ran >>"%s"\nexit 1\n' "$WORK/hook_ran" >"$WORK/a/hooks/$hook"
+  chmod +x "$WORK/a/hooks/$hook"
+done
+printf '*.json\n' >"$WORK/a/ignored"
+printf '[core]\n\thooksPath = %s\n\texcludesFile = %s\n[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n[push]\n\tfollowTags = true\n' \
+  "$WORK/a/hooks" "$WORK/a/ignored" >>"$WORK/a/home/.gitconfig"
+run a "$A" "$(new_digitalocean acme; echo .)" init
+check "init of an empty clone" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  records the format and the public half of the fleet key" \
+  "$(jq -r '"\(.format) \(.public_key[0:7])"' "$A/fleet.json" 2>/dev/null)" "1 age1pq1"
+check "  the account" "$(jq -r '[.name, .type, .region, .base_domain, (.ssh_keys|length|tostring), .backups[0].bucket, .backups[0].endpoint, .backups[0].prefix] | join(" ")' "$A/accounts/acme.json" 2>/dev/null)" \
+  "acme digitalocean fra1 example.org 1 copies https://s3.example.org acme"
+check "  the SSH key as it is" "$(jq -r '.ssh_keys[0]' "$A/accounts/acme.json" 2>/dev/null)" "$SSH_KEY"
+check "  only the files of the format are committed and pushed, never the .env" "$(remote_files)" \
+  ".gitignore accounts/acme.json fleet.json"
+check "  no hook of the user ran" "$([ -e "$WORK/hook_ran" ] && echo ran)" ""
+contains "  asks to keep a copy of the fleet key" "$OUT" "Keep a copy of the fleet key"
+FLEET_ID="$(jq -r .public_key "$A/fleet.json" | tr -d '\n' | sha256sum | cut -c1-16)"
+SECRETS_DIR="$WORK/a/home/.config/tejente-fleet/secrets"
+KEY_FILE="$SECRETS_DIR/$FLEET_ID.fleet-key"
+FLEET_KEY="$(cat "$KEY_FILE" 2>/dev/null || echo none)"
+contains "  the fleet key is kept outside the folder" "$FLEET_KEY" "AGE-SECRET-KEY-PQ-1"
+check "  a post-quantum one, whose public half is long" "$([ "$(jq -r '.public_key | length' "$A/fleet.json")" -gt 1900 ] && echo long)" long
+check "  with mode 600" "$(stat -c %a "$KEY_FILE" 2>/dev/null)" 600
+check "  and its public half is the one recorded" \
+  "$(printf '%s\n' "$FLEET_KEY" | "$(find "$WORK/a/cache" -name 'age-keygen-*')" -y)" "$(jq -r .public_key "$A/fleet.json")"
+check "  the token is kept with the secrets" "$(cat "$SECRETS_DIR/$FLEET_ID.acme.token" 2>/dev/null)" "$TOKEN"
+check "  and the two credentials of the destination" \
+  "$(cat "$SECRETS_DIR/$FLEET_ID.acme.dest1."{write-id,write-secret,read-id,read-secret} 2>/dev/null)" \
+  "$(printf '%s\n' "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET")"
+SECRETS+=("$FLEET_KEY")
+
+run a "$A" "$(printf '%s\n' acme '' '' new.example.org n n; echo .)" init
+check "run again, it changes an account" "$STATUS:$(jq -r '"\(.region) \(.base_domain)"' "$A/accounts/acme.json")" "0:fra1 new.example.org"
+check "  keeping the token and the rest" \
+  "$(cat "$SECRETS_DIR/$FLEET_ID.acme.token"):$(jq -r '.backups|length' "$A/accounts/acme.json")" "$TOKEN:1"
+printf '%s\n' "$SSH_KEY" >"$WORK/a/key.pub"
+run a "$WORK/a" "$(printf '%s\n' own server '' key.pub '' ''; echo .)" init fleet
+check "and adds another, of a server, with the key in a file" \
+  "$STATUS:$(jq -r '"\(.type) \(.ssh_keys[0] == $k)"' --arg k "$SSH_KEY" "$A/accounts/own.json" 2>/dev/null)" "0:server true"
+check "  pushed" "$(remote_files)" ".gitignore accounts/acme.json accounts/own.json fleet.json"
+EXTRA=(TEJENTE_FLEET_DIR="$A")
+run a "$EMPTY" "$(printf '%s\n' own '' '' n n; echo .)" init
+check "TEJENTE_FLEET_DIR names the folder" "$STATUS" 0
+EXTRA=(TEJENTE_FLEET_ENVACC_TOKEN=from-the-environment-0001)
+run a "$A" "$(printf '%s\n' envacc digitalocean fra1 '' "$SSH_KEY" '' ''; echo .)" init
+check "a token of the environment is not asked nor kept" \
+  "$STATUS:$([ -e "$SECRETS_DIR/$FLEET_ID.envacc.token" ] && echo kept)" "0:"
+EXTRA=()
+SECRETS+=(from-the-environment-0001)
+
+echo "== refusals of init"
+before="$(snapshot "$A")"
+for name in -x .. A1 a 1ab a_b 'a b' 'a/b' abcdefghijklmnopqrstuvwxyz12345; do
+  run a "$A" "$(printf '%s\n' "$name" server '' "$SSH_KEY" '' ''; echo .)" init
+  check "the name '$name' is refused" "$STATUS:$(snapshot "$A" | sum /dev/stdin)" "1:$(echo "$before" | sum /dev/stdin)"
+done
+refused_init() { # <name> <answers...>
+  local what="$1"
+  shift
+  run a "$A" "$(printf '%s\n' "$@"; echo .)" init
+  check "refused: $what, and nothing is written" "$STATUS:$(snapshot "$A" | sum /dev/stdin)" "1:$(echo "$before" | sum /dev/stdin)"
+}
+refused_init "another type" bad droplet
+refused_init "a private key as SSH public key" bad server '' '-----BEGIN OPENSSH PRIVATE KEY----- pr1vate'
+lacks "  which is not repeated" "$OUT" pr1vate
+printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\npr1vatebytes\n' >"$WORK/a/id_key"
+refused_init "a file with a private key" bad server '' "$WORK/a/id_key"
+lacks "  whose content is not shown" "$OUT" pr1vatebytes
+refused_init "no SSH key" bad server '' ''
+refused_init "an endpoint with a user" bad server '' "$SSH_KEY" '' copies https://u:p4ssw0rd@s3.example.org
+lacks "  which is not repeated" "$OUT" p4ssw0rd
+refused_init "the token typed where it is recorded" bad digitalocean fra1 tok.en.abc.secret tok.en.abc.secret "$SSH_KEY" '' ''
+refused_init "input that ends halfway" bad digitalocean fra1
+mkdir "$WORK/a/halfway"
+run a "$WORK/a/halfway" "$(printf '%s\n' acme digitalocean; echo .)" init
+check "an init that ends halfway leaves a new folder empty" "$STATUS:$(find "$WORK/a/halfway" -mindepth 1 | wc -l)" 1:0
+
+echo "== another computer"
+clone b
+B="$WORK/b/fleet"
+before="$(snapshot "$B")"
+run b "$B" '' init
+check "without the fleet key it stops" "$STATUS" 1
+contains "  saying what is missing" "$OUT" "fleet key"
+check "  and changes nothing" "$(snapshot "$B")" "$before"
+check "  no secret is written" "$([ -e "$WORK/b/home/.config/tejente-fleet" ] && echo written)" ""
+other_key="$("$(find "$WORK/a/cache" -name 'age-keygen-*')" 2>/dev/null | grep '^AGE-SECRET')"
+run b "$B" "$other_key"$'\n' init
+check "with another key too" "$STATUS:$(snapshot "$B")" "1:$before"
+lacks "  without repeating it" "$OUT" "$other_key"
+EXTRA=(TEJENTE_FLEET_KEY="$FLEET_KEY")
+run b "$B" "$(printf '%s\n' own '' '' n n; echo .)" init
+check "with the key in the environment it opens" "$STATUS" 0
+check "  keeping no copy" "$([ -e "$WORK/b/home/.config/tejente-fleet/secrets/$FLEET_ID.fleet-key" ] && echo kept)" ""
+EXTRA=()
+# typed, with no line end after it; then the secrets that this computer lacks
+run b "$B" "$(printf '%s\n' "$FLEET_KEY" acme '' "$TOKEN" '' n n "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET")" init
+check "typing the key opens it and keeps it" \
+  "$STATUS:$(cat "$WORK/b/home/.config/tejente-fleet/secrets/$FLEET_ID.fleet-key" 2>/dev/null)" "0:$FLEET_KEY"
+check "  and asks for the secrets of the account that are not here" \
+  "$(cat "$WORK/b/home/.config/tejente-fleet/secrets/$FLEET_ID.acme.dest1.read-secret" 2>/dev/null)" "$READ_SECRET"
+
+echo "== the version of the format"
+cp -R "$A" "$WORK/a/newer"
+jq '.format = 2' "$A/fleet.json" >"$WORK/a/newer/fleet.json"
+git -C "$WORK/a/newer" remote remove origin
+git -C "$WORK/a/newer" commit -qam 'format 2'
+before="$(snapshot "$WORK/a/newer")"
+run a "$WORK/a/newer" "$(new_digitalocean third; echo .)" init
+check "a folder with a newer format is refused" "$STATUS:$(snapshot "$WORK/a/newer")" "1:$before"
+contains "  naming the version it needs" "$OUT" "format 2"
+# the newer format is only in the remote
+clone ahead
+jq '.format = 2' "$WORK/ahead/fleet/fleet.json" >"$WORK/ahead/next"
+cp "$WORK/ahead/next" "$WORK/ahead/fleet/fleet.json"
+good="$(git -C "$BARE" rev-parse main)"
+git -C "$WORK/ahead/fleet" commit -qam 'format 2'
+git -C "$WORK/ahead/fleet" push -q origin main
+before="$(snapshot "$A")"
+run a "$A" "$(new_digitalocean third; echo .)" init
+check "a newer format in the remote is refused before anything is written" "$STATUS:$(snapshot "$A")" "1:$before"
+contains "  naming it" "$OUT" "format 2"
+git -C "$BARE" update-ref refs/heads/main "$good"
+git -C "$A" update-ref refs/remotes/origin/main "$good"
+
+echo "== what is never written nor pushed"
+ln -s "$WORK/outside" "$A/accounts/linked.json"
+run a "$A" "$(new_digitalocean third; echo .)" init
+check "a link among the records is refused" "$STATUS:$([ -e "$WORK/outside" ] && echo written)" 1:
+rm "$A/accounts/linked.json"
+mkdir -p "$WORK/a/project/sub"
+git -C "$WORK/a/project" init -q
+run a "$WORK/a/project/sub" "$(new_digitalocean third; echo .)" init
+check "a folder inside another repository is refused" "$STATUS:$(find "$WORK/a/project/sub" -mindepth 1 | wc -l)" 1:0
+git clone -q "$BARE" "$WORK/a/manual"
+printf 'SECRET_KEY_BASE=c0mmitted-by-hand\n' >"$WORK/a/manual/.env"
+git -C "$WORK/a/manual" add -f .env
+git -C "$WORK/a/manual" -c core.hooksPath=/dev/null commit -qm 'by hand'
+head="$(git -C "$WORK/a/manual" rev-parse HEAD)"
+run a "$WORK/a/manual" "$(printf '%s\n' own '' new.example.org n n; echo .)" init
+check "a .env committed by hand is not pushed with ours" "$STATUS:$(remote_files | grep -c '\.env')" 1:0
+check "  and the clone stays as it was" "$(git -C "$WORK/a/manual" rev-parse HEAD):$(git -C "$WORK/a/manual" status --porcelain)" "$head:"
+mkdir "$WORK/a/plain"
+run a "$WORK/a/plain" "$(new_digitalocean acme; echo .)" init
+check "a folder without Git works, and gets none" "$STATUS:$([ -e "$WORK/a/plain/.git" ] && echo git)" 0:
+jq '.format = 7' "$WORK/a/plain/fleet.json" >"$WORK/a/plain.next"
+cp "$WORK/a/plain.next" "$WORK/a/plain/fleet.json"
+run a "$WORK/a/plain" "$(new_digitalocean other; echo .)" init
+check "  and a newer one is refused too" "$STATUS:$([ -e "$WORK/a/plain/accounts/other.json" ] && echo written)" 1:
+lib a "$A" 'for f in instances/x1/.env instances/../x notes.txt accounts/-x.json archived/ab/lock.json instances/ab/sub/x; do
+  allowed_path "$f" && echo "$f"; done; true'
+check "no other path is of the format" "$STATUS:$OUT" 0:
+printf '{"resources": []}' >"$WORK/plain.tfstate"
+printf '{"encrypted_data": "x", "encryption_version": "v0"}' >"$WORK/locked.tfstate"
+printf '{"name": "ab", "account": "acme"}{"token": "t"}' >"$WORK/two.json"
+lib a "$A" "allowed_content instances/ab/server.tfstate '$WORK/plain.tfstate' && echo plain
+allowed_content instances/ab/instance.json '$WORK/two.json' && echo two
+allowed_content instances/ab/server.tfstate '$WORK/locked.tfstate' && echo encrypted"
+check "a state is committed only encrypted, and a record is one JSON value" "$OUT" encrypted
+
+echo "== typed on a terminal"
+computer tty
+mkdir "$WORK/tty/fleet"
+environment tty
+answers="$(printf '%s\t%s\n' "Account name" acme "Type" digitalocean "Region" fra1 "Provider token" "$TOKEN" \
+  "Base domain" '' "SSH public key" "$SSH_KEY" "SSH public key" '' "Bucket" copies "Endpoint" '' "Region" '' "Prefix" '' \
+  "Write access key id" "$WRITE_ID" "Write secret access key" "$WRITE_SECRET" \
+  "Read access key id" "$READ_ID" "Read secret access key" "$READ_SECRET" "Bucket" '')"
+STATUS=0
+OUT="$(cd "$WORK/tty/fleet" && on_tty "$answers" env -i "${E[@]}" "${SHELL_WORDS[@]}" "$SCRIPT" init 2>&1)" || STATUS=$?
+printf '%s\n' "$OUT" >>"$ALL_OUTPUT"
+check "init on a terminal" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+for secret in "$TOKEN" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET"; do
+  lacks "  a secret is not echoed" "$OUT" "$secret"
+done
+
+echo "== macOS, with Keychain"
+# the programs of macOS are wrappers of those of this machine
+real_keygen="$(find "$WORK/a/cache" -name 'age-keygen-*')"
+mkdir -p "$FAKE/mac-build/age"
+printf '#!/bin/sh\nexec "%s" "$@"\n' "$real_keygen" >"$FAKE/mac-build/age/age-keygen"
+chmod +x "$FAKE/mac-build/age/age-keygen"
+tar -czf "$FAKE/serve/age-$AGE_VERSION-darwin-arm64.tar.gz" -C "$FAKE/mac-build" age
+repin AGE_DARWIN_ARM64_SHA256 "$FAKE/serve/age-$AGE_VERSION-darwin-arm64.tar.gz"
+repin AGE_KEYGEN_DARWIN_ARM64_BINARY_SHA256 "$FAKE/mac-build/age/age-keygen"
+rm -f "${WORK:?}"/keychain/*
+computer mac2
+mkdir "$WORK/mac2/fleet"
+: >"$WORK/downloads"
+USE_SCRIPT="$FAKE/tejente-fleet" WITH_PATH="$MAC:$FAKE/darwin-arm64" run mac2 "$WORK/mac2/fleet" "$(new_digitalocean acme; echo .)" init
+check "init on macOS" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+contains "  with the programs of macOS" "$(cat "$WORK/downloads")" "age-v1.4.0-darwin-arm64.tar.gz"
+check "  the secrets are in Keychain, none in a file" \
+  "$(find "$WORK/keychain" -type f -name '*.*' | wc -l):$([ -e "$WORK/mac2/home/.config/tejente-fleet" ] && echo file)" 6:
+check "  and none reached an argument" "$([ -e "$WORK/keychain/leaked" ] && cat "$WORK/keychain/leaked")" ""
+contains "  says how to read the key to keep a copy" "$OUT" "security find-generic-password"
+mac_key="$(cat "$WORK"/keychain/*.fleet-key | base64 --decode)"
+SECRETS+=("$mac_key" "$(cat "$WORK"/keychain/*.acme.token)")
+
+echo "== shasum, where there is no sha256sum"
+cp -R "$BIN" "$WORK/bin_shasum"
+rm "$WORK/bin_shasum/sha256sum"
+printf abc >"$WORK/abc"
+BIN_WAS="$BIN"
+BIN="$WORK/bin_shasum"
+lib a "$EMPTY" "sha256 '$WORK/abc'; echo \"\$DIGEST\""
+BIN="$BIN_WAS"
+check "gives the same checksum" "$STATUS:$OUT" "0:$(sum "$WORK/abc")"
+
+# STAGE3
+echo "== no secret anywhere it should not be"
+# every folder of the test with its history, the output of every run, and the arguments of every program
+{
+  find "$WORK"/a "$WORK"/b "$WORK"/ahead "$WORK"/mac2/fleet "$WORK"/tty/fleet -path '*/home' -prune -o -type f -name '*.json' -exec cat {} +
+  for repository in "$WORK/remote.git" "$WORK/a/fleet" "$WORK/b/fleet"; do git -C "$repository" log --all -p; done
+} >"$WORK/written"
+check "there is something to search" "$([ -s "$WORK/written" ] && [ -s "$ALL_OUTPUT" ] && [ -s "$ARGV" ] && echo yes)" yes
+found=""
+for secret in "${SECRETS[@]}"; do
+  for form in "$secret" "$(printf '%s' "$secret" | base64 | tr -d '\n')"; do
+    for where in "$WORK/written" "$ALL_OUTPUT" "$ARGV"; do
+      ! grep -qF -e "$form" "$where" || found="$found ${where##*/}"
+    done
+  done
+done
+check "no secret in a folder, its history, an argument or the output (${#SECRETS[@]} values)" "$found" ""
 exit "$failed"

@@ -19,9 +19,16 @@ unset CDPATH GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMO
 unset SECRET REPLY
 
 VERSION=dev
+CR="$(printf '\r')"
+NEWLINE='
+'
 ECHO_OFF=""
 TEMP_DIR=""
+SCRATCH=""
 SECRET=""
+KEPT=""
+PUBLIC_KEY=""
+START="$(pwd)"
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -36,6 +43,7 @@ cleanup() {
   set +e
   [ -z "$ECHO_OFF" ] || stty echo 2>/dev/null
   [ -z "$TEMP_DIR" ] || rm -rf "${TEMP_DIR:?}"
+  [ -z "$SCRATCH" ] || rm -rf "${SCRATCH:?}"
   exit "$status"
 }
 trap cleanup EXIT
@@ -256,6 +264,7 @@ store_secret() {
   if [ -n "$KEYRING" ] && keyring_write "$1" "$2"; then
     # an older copy in a file would outlive this one
     rm -f "${SECRETS_DIR:?}/${1:?}"
+    KEPT="$KEYRING"
     say "  $1: kept in $KEYRING"
     return 0
   fi
@@ -264,6 +273,7 @@ store_secret() {
   chmod 600 "$SECRETS_DIR/$1.new"
   printf '%s\n' "$2" >"$SECRETS_DIR/$1.new"
   mv -f "$SECRETS_DIR/$1.new" "$SECRETS_DIR/$1"
+  KEPT="$SECRETS_DIR/$1"
   say "  $1: kept in a file of mode 600, $SECRETS_DIR/$1"
 }
 # a directory of mode 700 that no `git add` can reach
@@ -271,6 +281,7 @@ private_directory() {
   mkdir -p "$1" || die "cannot create $1"
   chmod 700 "$1"
   walk="$(cd -- "$1" && pwd -P)"
+  case "$walk/" in "${FOLDER:-/nonexistent}"/*) die "$1 is inside the fleet folder: no secret is written there" ;; esac
   while [ -n "$walk" ]; do
     [ ! -e "$walk/.git" ] || die "$1 is inside the Git work tree of $walk: no secret is written there.
 Set XDG_CONFIG_HOME to a directory outside it, and run this again"
@@ -295,6 +306,725 @@ get_secret() {
   secrets_directory
   [ -f "$SECRETS_DIR/$1" ] || return 0
   IFS= read -r SECRET <"$SECRETS_DIR/$1" || [ -n "$SECRET" ] || SECRET=""
+}
+
+# ── Answers ─────────────────────────────────────────────────────────────────────────────────────
+
+# ask <question> [hidden]: sets REPLY, from standard input
+ask() {
+  if [ -n "${2:-}" ] && [ -t 0 ]; then
+    ECHO_OFF=yes
+    stty -echo
+  fi
+  printf '%s: ' "$1" >&2
+  REPLY=""
+  # a last line with no end is an answer too
+  IFS= read -r REPLY || [ -n "$REPLY" ] || die "no answer to '$1': nothing was changed"
+  if [ -n "$ECHO_OFF" ]; then
+    stty echo
+    ECHO_OFF=""
+    printf '\n' >&2
+  fi
+  REPLY="${REPLY%"$CR"}"
+}
+# ask_valid <question> <hidden> <check> [what an empty answer keeps]: asks until <check> finds nothing wrong;
+# with no terminal it stops instead. The message never repeats the answer.
+ask_valid() {
+  while :; do
+    ask "$1" "$2"
+    [ -n "$REPLY" ] || [ -z "${4:-}" ] || return 0
+    why="$("$3" "$REPLY")"
+    [ -n "$why" ] || return 0
+    [ -t 0 ] || die "$1: $why: nothing was changed"
+    warn "$why"
+  done
+}
+
+# ── Checks of values ────────────────────────────────────────────────────────────────────────────
+
+# names of instances and accounts
+valid_name() {
+  case "$1" in [a-z]*) ;; *) return 1 ;; esac
+  case "$1" in *[!a-z0-9-]*) return 1 ;; esac
+  [ "${#1}" -ge 2 ] && [ "${#1}" -le 30 ]
+}
+name_problem() {
+  valid_name "$1" || say "a name is small letters, digits and hyphens, from 2 to 30, starting with a letter"
+}
+type_problem() {
+  case "$1" in digitalocean | server) ;; *) say "it is digitalocean or server" ;; esac
+}
+region_problem() {
+  case "$1" in '' | *[!a-z0-9-]*) say "it is the name of a region, such as fra1" ;; esac
+}
+domain_problem() {
+  case "$1" in
+    '' | -) ;;
+    *[!A-Za-z0-9.-]* | .* | -* | *. | *- | *..*) say "it is not a domain" ;;
+    *.*) ;;
+    *) say "it is not a domain" ;;
+  esac
+}
+secret_problem() {
+  case "$1" in
+    '') say "it is required" ;;
+    *[[:cntrl:]]*) say "it has a control character" ;;
+    ' '* | *' ') say "it starts or ends with a space" ;;
+  esac
+}
+bucket_problem() {
+  case "$1" in *[!A-Za-z0-9._-]*) say "it is not the name of a bucket" ;; esac
+}
+endpoint_problem() {
+  case "$1" in
+    '') ;;
+    *[\ @?#]* | *[[:cntrl:]]*) say "it must be only the address of the store, with no user nor query" ;;
+    https://?* | http://?*) ;;
+    *) say "it must start with https:// or http:// (empty for Amazon S3)" ;;
+  esac
+}
+store_region_problem() {
+  case "$1" in *[!A-Za-z0-9._-]*) say "it is not the name of a region" ;; esac
+}
+prefix_problem() {
+  case "$1" in *[!A-Za-z0-9._/-]*) say "it takes letters, digits, dots, hyphens and slashes" ;; esac
+}
+ssh_key_problem() {
+  k_type="${1%% *}"
+  k_rest="${1#* }"
+  k_data="${k_rest%% *}"
+  case "$k_type" in
+    ssh-ed25519 | ssh-rsa | ecdsa-sha2-* | sk-ssh-ed25519@openssh.com | sk-ecdsa-sha2-*) ;;
+    *) k_data="" ;;
+  esac
+  case "$1" in *PRIVATE* | *[[:cntrl:]]*) k_data="" ;; *' '*) ;; *) k_data="" ;; esac
+  case "$k_data" in
+    '' | *[!A-Za-z0-9+/=]*) say "it is not an SSH public key (ssh-ed25519 AAAA...), nor a file with one" ;;
+  esac
+}
+
+# ── The fleet folder ────────────────────────────────────────────────────────────────────────────
+
+# The version of the format of the folder. It is a contract between releases: a newer one is refused before
+# anything is written.
+FORMAT=1
+FOLDER=""
+
+# The only files that are committed: their path, and then the shape of what they hold
+allowed_path() {
+  case "$1" in
+    .gitignore | fleet.json) return 0 ;;
+    accounts/*.json)
+      a_name="${1#accounts/}"
+      valid_name "${a_name%.json}"
+      ;;
+    instances/*/* | archived/*/*)
+      a_name="${1#*/}"
+      a_file="${a_name#*/}"
+      valid_name "${a_name%%/*}" || return 1
+      case "$a_file" in
+        instance.json | known_hosts | recovery.age | server.tfstate | dns.tfstate) return 0 ;;
+        lock.json) case "$1" in instances/*) return 0 ;; esac ;;
+      esac
+      return 1
+      ;;
+    *) return 1 ;;
+  esac
+}
+# one JSON value, for which the filter of jq holds
+json_is() { # <file> <filter>
+  jq -es "length == 1 and (.[0] | $2)" "$1" >/dev/null 2>&1
+}
+STRINGS='all(.[]; type == "string")'
+# allowed_content <path> <file that holds it>
+allowed_content() {
+  [ -f "$2" ] && [ ! -L "$2" ] || return 1
+  ! grep -q -e 'AGE-SECRET-KEY-' -e 'PRIVATE KEY-----' "$2" || return 1
+  case "${1##*/}" in
+    .gitignore) ! grep -q -v -e '^#' -e '^[^= ]*$' "$2" ;;
+    fleet.json)
+      json_is "$2" 'keys == ["format", "public_key"] and (.format | type == "number")
+        and (.public_key | test("^age1[0-9a-z]+$"))'
+      ;;
+    instance.json)
+      json_is "$2" "(keys - [\"account\", \"address\", \"name\", \"size\", \"step\", \"version\"]) == [] and $STRINGS"
+      ;;
+    lock.json) json_is "$2" "keys == [\"by\", \"host\", \"operation\", \"since\", \"token\"] and $STRINGS" ;;
+    known_hosts)
+      ! grep -q -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2"
+      ;;
+    recovery.age)
+      case "$(head -n 1 "$2")" in
+        age-encryption.org/v1 | '-----BEGIN AGE ENCRYPTED FILE-----') return 0 ;;
+      esac
+      return 1
+      ;;
+    # OpenTofu writes an encrypted state as `encrypted_data`; a plain one has its resources
+    *.tfstate) json_is "$2" 'has("encrypted_data") and (has("resources") or has("outputs") | not)' ;;
+    *)
+      json_is "$2" '(keys - ["backups", "base_domain", "name", "region", "ssh_keys", "type"]) == []
+        and ([.name, .region, .base_domain] | all(type == "string"))
+        and (.type == "digitalocean" or .type == "server")
+        and (.ssh_keys | type == "array" and all(type == "string"))
+        and (.backups | type == "array"
+          and all((keys - ["bucket", "endpoint", "prefix", "region"]) == [] and all(.[]; type == "string")))'
+      ;;
+  esac
+}
+
+# check_format <what fleet.json holds>
+check_format() {
+  format="$(printf '%s\n' "$1" | jq -rs 'if length == 1 and (.[0].format | type) == "number" then .[0].format
+    else empty end' 2>/dev/null)" || format=""
+  case "$format" in
+    '' | *[!0-9]*) die "fleet.json does not say the format of the folder: nothing was changed" ;;
+  esac
+  [ "$format" -le "$FORMAT" ] || die "this fleet folder has format $format, written by a newer tejente-fleet:
+update to a version that reads format $format. Nothing was changed"
+}
+
+# a shared folder could bring a link that makes a write land somewhere else
+refuse_links() {
+  for l_path in fleet.json .gitignore accounts instances archived; do
+    [ ! -L "$l_path" ] || die "$FOLDER/$l_path is a link: a fleet folder has none"
+  done
+  for l_path in accounts instances archived; do
+    [ ! -d "$l_path" ] || [ -z "$(find "$l_path" -type l)" ] || die "$FOLDER/$l_path holds a link: a fleet folder has none"
+  done
+}
+
+# enter_folder <directory>
+enter_folder() {
+  case "$1" in -*) set -- "./$1" ;; esac
+  cd -- "$1" 2>/dev/null || die "there is no folder $1"
+  FOLDER="$(pwd -P)"
+}
+
+# read_fleet: sets PUBLIC_KEY and FLEET_ID, which tells the secrets of one folder from those of another
+read_fleet() {
+  refuse_links
+  check_format "$(cat fleet.json)"
+  PUBLIC_KEY="$(jq -r '.public_key // empty' fleet.json)"
+  case "$PUBLIC_KEY" in
+    *[!0-9a-z]*) die "fleet.json holds no public key of age" ;;
+    age1?*) ;;
+    *) die "fleet.json holds no public key of age" ;;
+  esac
+  fleet_id
+}
+fleet_id() {
+  scratch
+  printf '%s' "$PUBLIC_KEY" >"$SCRATCH/key"
+  sha256 "$SCRATCH/key"
+  FLEET_ID="$(printf '%s' "$DIGEST" | cut -c1-16)"
+}
+scratch() {
+  [ -n "$SCRATCH" ] || SCRATCH="$(mktemp -d)" || die "cannot create a temporary directory"
+}
+
+# public_of: sets PUBLIC to the public half of the identity in SECRET, empty when it is not one
+public_of() {
+  PUBLIC=""
+  case "$SECRET" in AGE-SECRET-KEY-1* | AGE-SECRET-KEY-PQ-1*) ;; *) return 0 ;; esac
+  ensure_tool age-keygen
+  PUBLIC="$(printf '%s\n' "$SECRET" | "$PROGRAM" -y 2>/dev/null)" || PUBLIC=""
+}
+
+# the fleet key of the folder has to be on this computer; `ask` lets the user type it
+need_fleet_key() { # [ask]
+  get_secret "$FLEET_ID.fleet-key" TEJENTE_FLEET_KEY
+  typed=""
+  if [ -z "$SECRET" ]; then
+    [ "${1:-}" = ask ] || die "the fleet key of this folder is not on this computer: set TEJENTE_FLEET_KEY, or run
+'tejente-fleet init' and type it. Nothing was changed"
+    say "The fleet key of this folder is not on this computer. It was made by the first 'tejente-fleet init'."
+    ask "Fleet key (AGE-SECRET-KEY-...)" hidden
+    SECRET="$REPLY" typed=yes
+  fi
+  public_of
+  [ "$PUBLIC" = "$PUBLIC_KEY" ] || die "that is not the fleet key of this folder: nothing was changed"
+  [ -z "$typed" ] || store_secret "$FLEET_ID.fleet-key" "$SECRET"
+  SECRET=""
+}
+
+# ── Git ─────────────────────────────────────────────────────────────────────────────────────────
+
+# With Git, a change is a commit that the remote accepts. The hooks, the signing and the filters of the user do
+# not run: only the files that allowed_path and allowed_content take are committed, and checked again in every
+# commit before it is pushed.
+git_run() {
+  git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c core.autocrlf=false -c core.attributesFile=/dev/null \
+    -c commit.gpgsign=false -c merge.verifySignatures=false -c rebase.autoStash=false -c rebase.updateRefs=false \
+    -c push.followTags=false -c push.gpgSign=false -c push.recurseSubmodules=no -c core.quotePath=true \
+    -c log.showSignature=false "$@" </dev/null
+}
+
+# sets GIT when the folder is a repository, with BRANCH, REMOTE (empty when it has none) and UPSTREAM
+git_open() {
+  GIT="" REMOTE="" UPSTREAM=""
+  if [ ! -e .git ]; then
+    ! git_run rev-parse --git-dir >/dev/null 2>&1 ||
+      die "$FOLDER is inside another Git repository: a fleet folder is the root of its own, or is in none"
+    return 0
+  fi
+  GIT=yes
+  git_run var GIT_COMMITTER_IDENT >/dev/null 2>&1 || die "Git does not know who you are: set user.name and user.email"
+  BRANCH="$(git_run symbolic-ref --short -q HEAD)" || die "the repository of $FOLDER is not on a branch"
+  REMOTE="$(git_run config "branch.$BRANCH.remote")" || REMOTE=""
+  if [ -z "$REMOTE" ]; then
+    remotes="$(git_run remote)"
+    case "$NEWLINE$remotes$NEWLINE" in
+      *"${NEWLINE}origin$NEWLINE"*) REMOTE=origin ;;
+      *) case "$remotes" in *"$NEWLINE"*) ;; *) REMOTE="$remotes" ;; esac ;;
+    esac
+  fi
+  [ -n "$REMOTE" ] || return 0
+  REMOTE_BRANCH="$(git_run config "branch.$BRANCH.merge")" || REMOTE_BRANCH="refs/heads/$BRANCH"
+  REMOTE_BRANCH="${REMOTE_BRANCH#refs/heads/}"
+  UPSTREAM="refs/remotes/$REMOTE/$REMOTE_BRANCH"
+}
+head_of() { git_run rev-parse -q --verify "$1^{commit}" 2>/dev/null || true; }
+
+# brings the clone up to date before anything is read or written; a newer format of the remote stops before
+sync_folder() {
+  [ -n "$GIT" ] || return 0
+  [ -z "$(git_run status --porcelain --untracked-files=no)" ] ||
+    die "the folder has changes that are not committed: commit them or undo them, and run this again"
+  [ -n "$REMOTE" ] || return 0
+  git_run fetch -q "$REMOTE" >/dev/null 2>&1 || die "cannot reach the remote of the folder: nothing was changed.
+'git fetch' in the folder shows why"
+  theirs="$(head_of "$UPSTREAM")"
+  [ -n "$theirs" ] || return 0
+  if git_run cat-file -e "$theirs:fleet.json" 2>/dev/null; then
+    check_format "$(git_run show "$theirs:fleet.json")"
+  fi
+  ours="$(head_of HEAD)"
+  if [ -n "$ours" ] && git_run merge-base --is-ancestor "$theirs" "$ours"; then
+    :
+  elif [ -z "$ours" ] || git_run merge-base --is-ancestor "$ours" "$theirs"; then
+    git_run merge -q --ff-only "$theirs" >/dev/null 2>&1 ||
+      die "cannot bring the folder up to date: 'git merge --ff-only' in it shows why"
+  elif ! git_run rebase -q "$theirs" >/dev/null 2>&1; then
+    git_run rebase --abort >/dev/null 2>&1 || true
+    die "this clone and the remote changed the same records: solve it with git in the folder"
+  fi
+  refuse_links
+}
+
+# commit_files <message> <path>...: those of them that are of the format; fails when Git does
+commit_files() {
+  message="$1"
+  shift
+  list=""
+  for c_path in "$@"; do
+    if [ -e "$c_path" ]; then
+      if ! allowed_path "$c_path" || ! allowed_content "$c_path" "$c_path"; then
+        warn "$c_path is not committed: it does not hold what that file of a fleet folder holds"
+        continue
+      fi
+    elif ! git_run ls-files --error-unmatch -- "$c_path" >/dev/null 2>&1; then
+      continue
+    fi
+    list="$list $c_path"
+  done
+  [ -n "$list" ] || return 0
+  set -f
+  # shellcheck disable=SC2086  # paths of the format have no spaces
+  set -- $list
+  set +f
+  git_run add -f -A -- "$@" || return 1
+  ! git_run diff --cached --quiet -- "$@" || return 0
+  git_run commit -q -m "$message" -- "$@"
+}
+
+# every commit that a push would send holds only files of the format
+outgoing_clean() {
+  scratch
+  range=HEAD
+  [ -z "$(head_of "$UPSTREAM")" ] || range="$UPSTREAM..HEAD"
+  [ -n "$(head_of HEAD)" ] || return 0
+  for o_commit in $(git_run rev-list "$range"); do
+    git_run diff-tree -r --root -m --no-commit-id --name-only --no-renames "$o_commit" >"$SCRATCH/paths" || return 1
+    while IFS= read -r o_path; do
+      allowed_path "$o_path" || return 1
+      o_entry="$(git_run ls-tree "$o_commit" -- "$o_path")"
+      case "$o_entry" in
+        '') continue ;;
+        100*) ;;
+        *) return 1 ;;
+      esac
+      mkdir -p "$SCRATCH/blob"
+      git_run cat-file blob "$o_commit:$o_path" >"$SCRATCH/blob/file" || return 1
+      allowed_content "$o_path" "$SCRATCH/blob/file" || return 1
+    done <"$SCRATCH/paths"
+  done
+}
+
+# push_folder <path>...: pushes, rebasing when the remote moved for other records than these paths.
+# 1: somebody else changed them; 2: the remote is not reached; 3: it refuses; 4: commits that may not be sent
+push_folder() {
+  [ -n "$REMOTE" ] || return 0
+  tries=0
+  while [ "$tries" -lt 5 ]; do
+    tries=$((tries + 1))
+    outgoing_clean || return 4
+    seen="$(head_of "$UPSTREAM")"
+    ! git_run push -q "$REMOTE" "HEAD:refs/heads/$REMOTE_BRANCH" >/dev/null 2>&1 || return 0
+    git_run fetch -q "$REMOTE" >/dev/null 2>&1 || return 2
+    now="$(head_of "$UPSTREAM")"
+    [ "$now" != "$seen" ] || return 3
+    if [ -n "$seen" ]; then
+      changed="$(git_run diff --name-only --no-renames "$seen" "$now" -- "$@")"
+    else
+      changed="$(git_run ls-tree -r --name-only "$now" -- "$@")"
+    fi
+    [ -z "$changed" ] || return 1
+    if ! git_run rebase -q "$now" >/dev/null 2>&1; then
+      git_run rebase --abort >/dev/null 2>&1 || true
+      return 1
+    fi
+  done
+  return 3
+}
+push_problem() {
+  case "$1" in
+    1) say "somebody else got there first: nothing was done. Run this again" ;;
+    2) say "cannot reach the remote of the folder: nothing was done" ;;
+    4) say "this clone has commits, not pushed yet, with files that are not of a fleet folder: nothing was done.
+Take them out of its history before running this again" ;;
+    *) say "the remote refuses the push: nothing was done. 'git push' in the folder shows why" ;;
+  esac
+}
+
+# back to <commit>, empty for a branch that had none; what is not committed stays
+undo_commits() {
+  if [ -n "$1" ]; then
+    git_run reset -q --keep "$1" || warn "the folder could not go back to $1: see 'git status' in it"
+  else
+    git_run update-ref -d HEAD 2>/dev/null || true
+    git_run rm -r -q --cached --ignore-unmatch . >/dev/null 2>&1 || true
+  fi
+}
+
+# publish <message> <path>...: commits them and pushes; when it cannot, the clone is as it was
+publish() {
+  [ -n "$GIT" ] || return 0
+  p_message="$1"
+  shift
+  before="$(head_of HEAD)"
+  commit_files "$p_message" "$@" || die "cannot commit in $FOLDER"
+  code=0
+  push_folder fleet.json "$@" || code=$?
+  [ "$code" -eq 0 ] && return 0
+  undo_commits "$before"
+  [ -n "$before" ] || for p_path in "$@"; do rm -f "${FOLDER:?}/${p_path:?}"; done
+  die "$(push_problem "$code")"
+}
+
+# ── Records ─────────────────────────────────────────────────────────────────────────────────────
+
+# write_record <path> <jq filter> [jq arguments]: nothing secret goes in the arguments
+write_record() {
+  r_path="$1"
+  r_filter="$2"
+  shift 2
+  mkdir -p "$(dirname "$r_path")" || die "cannot create the folder of $r_path"
+  jq -n "$@" "$r_filter" >"$r_path.new" || die "cannot write $r_path"
+  allowed_content "$r_path" "$r_path.new" || die "$r_path cannot hold that: nothing was written"
+  mv -f "$r_path.new" "$r_path"
+}
+write_gitignore() {
+  [ ! -e .gitignore ] || return 0
+  cat >.gitignore <<IGNORE
+# only the files of a fleet folder are committed
+*
+!*/
+!/.gitignore
+!/fleet.json
+!/accounts/*.json
+!/instances/*/instance.json
+!/instances/*/known_hosts
+!/instances/*/recovery.age
+!/instances/*/server.tfstate
+!/instances/*/dns.tfstate
+!/instances/*/lock.json
+!/archived/*/instance.json
+!/archived/*/known_hosts
+!/archived/*/recovery.age
+!/archived/*/server.tfstate
+!/archived/*/dns.tfstate
+IGNORE
+}
+
+# ── init ────────────────────────────────────────────────────────────────────────────────────────
+
+# The secrets typed are kept one per line, to check that none is typed where it would be recorded, and are
+# stored only after the records are accepted
+TYPED=""
+PENDING=0
+pending_secret() { # <name> <value>
+  PENDING=$((PENDING + 1))
+  eval "PENDING_${PENDING}_NAME=\$1 PENDING_${PENDING}_VALUE=\$2"
+  # a shorter value could be part of anything
+  [ "${#2}" -lt 8 ] || TYPED="$TYPED$2$NEWLINE"
+}
+store_pending() {
+  s_n=0
+  while [ "$s_n" -lt "$PENDING" ]; do
+    s_n=$((s_n + 1))
+    eval "store_secret \"\$PENDING_${s_n}_NAME\" \"\$PENDING_${s_n}_VALUE\""
+  done
+}
+refuse_typed_secret() { # <file>
+  [ -z "$TYPED" ] && return 0
+  s_rest="$TYPED"
+  while [ -n "$s_rest" ]; do
+    s_value="${s_rest%%"$NEWLINE"*}"
+    s_rest="${s_rest#*"$NEWLINE"}"
+    # the pattern goes by the input of grep, never as its argument; in JSON, quotes and backslashes are escaped
+    ! printf '%s\n' "$s_value" | grep -qF -f - "$1" ||
+      die "a secret was typed where it would be recorded: nothing was written"
+  done
+}
+
+env_name() { # <account> <suffix>: sets ENV_NAME
+  ENV_NAME="TEJENTE_FLEET_$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')_$2"
+}
+
+# account_secret <question> <name> <env suffix> [keep]: asks for it unless the environment gives it, or `keep`
+# and this computer has it
+account_secret() {
+  env_name "$account" "$3"
+  eval "given=\${$ENV_NAME-}"
+  if [ -n "$given" ]; then
+    given=""
+    say "  $1: taken from $ENV_NAME"
+    return 0
+  fi
+  if [ -n "${4:-}" ]; then
+    get_secret "$2"
+    if [ -n "$SECRET" ]; then
+      SECRET=""
+      ask "$1 (empty keeps the one of this computer)" hidden
+      [ -n "$REPLY" ] || return 0
+      why="$(secret_problem "$REPLY")"
+      [ -z "$why" ] || die "$1: $why: nothing was changed"
+      pending_secret "$2" "$REPLY"
+      return 0
+    fi
+  fi
+  ask_valid "$1" hidden secret_problem
+  pending_secret "$2" "$REPLY"
+}
+
+ask_ssh_keys() { # sets KEYS, one per line
+  KEYS=""
+  while :; do
+    ask "SSH public key, or a file with one (empty to end)"
+    answer="$REPLY"
+    if [ -z "$answer" ]; then
+      [ -n "$KEYS" ] && return 0
+      [ -t 0 ] || die "an account needs one SSH public key at least: nothing was changed"
+      warn "one SSH public key at least"
+      continue
+    fi
+    if [ -n "$(ssh_key_problem "$answer")" ]; then
+      file="$answer"
+      # shellcheck disable=SC2088  # the two characters as they were typed
+      case "$file" in
+        '~/'*) file="$HOME/${file#??}" ;;
+        /*) ;;
+        *) file="$START/$file" ;;
+      esac
+      # only a public key is taken from a file, and nothing of it is shown
+      answer=""
+      [ ! -f "$file" ] || IFS= read -r answer <"$file" || true
+      why="$(ssh_key_problem "$answer")"
+      if [ -n "$why" ]; then
+        [ -t 0 ] || die "$why: nothing was changed"
+        warn "$why"
+        continue
+      fi
+    fi
+    KEYS="$KEYS$answer$NEWLINE"
+  done
+}
+
+ask_backups() { # sets BACKUPS, the destinations as JSON
+  BACKUPS='[]'
+  number=0
+  while [ "$number" -lt 9 ]; do
+    ask_valid "Bucket of backup destination $((number + 1)) (empty to end)" "" bucket_problem
+    d_bucket="$REPLY"
+    [ -n "$d_bucket" ] || break
+    number=$((number + 1))
+    ask_valid "Endpoint (empty for Amazon S3)" "" endpoint_problem
+    d_endpoint="$REPLY"
+    ask_valid "Region (empty for none)" "" store_region_problem
+    d_region="$REPLY"
+    ask_valid "Prefix (empty for none)" "" prefix_problem
+    d_prefix="${REPLY#/}"
+    d_prefix="${d_prefix%/}"
+    BACKUPS="$(printf '%s' "$BACKUPS" | jq -c --arg bucket "$d_bucket" --arg endpoint "$d_endpoint" --arg region "$d_region" \
+      --arg prefix "$d_prefix" '. + [{bucket: $bucket, endpoint: $endpoint, region: $region, prefix: $prefix}]')"
+    destination_secrets "$number" ""
+  done
+  [ "$number" -gt 0 ] || warn "with no destination, the backups of its instances stay only on their servers"
+}
+destination_secrets() { # <number> <keep>
+  dest="$FLEET_ID.$account.dest$1"
+  account_secret "Write access key id" "$dest.write-id" "DEST${1}_WRITE_KEY_ID" "$2"
+  account_secret "Write secret access key" "$dest.write-secret" "DEST${1}_WRITE_SECRET" "$2"
+  account_secret "Read access key id" "$dest.read-id" "DEST${1}_READ_KEY_ID" "$2"
+  account_secret "Read secret access key" "$dest.read-secret" "DEST${1}_READ_SECRET" "$2"
+}
+# only what this computer lacks of the destinations that stay
+missing_destination_secrets() { # <number of destinations>
+  n=0
+  while [ "$n" -lt "$1" ]; do
+    n=$((n + 1))
+    for field in write-id:WRITE_KEY_ID write-secret:WRITE_SECRET read-id:READ_KEY_ID read-secret:READ_SECRET; do
+      get_secret "$FLEET_ID.$account.dest$n.${field%:*}"
+      [ -z "$SECRET" ] || { SECRET=""; continue; }
+      env_name "$account" "DEST${n}_${field#*:}"
+      eval "given=\${$ENV_NAME-}"
+      [ -z "$given" ] || continue
+      ask "Destination $n, ${field%:*} (not on this computer; empty to skip)" hidden
+      [ -z "$REPLY" ] || pending_secret "$FLEET_ID.$account.dest$n.${field%:*}" "$REPLY"
+    done
+  done
+  given=""
+}
+
+current() { # <filter>: a value of the account that is being changed
+  jq -r "$1" "accounts/$account.json"
+}
+ask_account() { # sets account, and writes nothing
+  ask_valid "Account name" "" name_problem
+  account="$REPLY"
+  type="" region="" domain=""
+  if [ -e "accounts/$account.json" ]; then
+    allowed_content "accounts/$account.json" "accounts/$account.json" || die "accounts/$account.json is not an account"
+    type="$(current .type)" region="$(current .region)" domain="$(current .base_domain)"
+    say "Account $account ($type): an empty answer keeps what there is."
+  else
+    ask_valid "Type (digitalocean or server)" "" type_problem
+    type="$REPLY"
+  fi
+  if [ "$type" = digitalocean ]; then
+    ask_valid "Region${region:+ [$region]}" "" region_problem "$region"
+    region="${REPLY:-$region}"
+    account_secret "Provider token" "$FLEET_ID.$account.token" TOKEN "${domain:+keep}${region:+keep}"
+  fi
+  if [ -e "accounts/$account.json" ]; then
+    ask_valid "Base domain [${domain:-none}] (- for none)" "" domain_problem keep
+  else
+    ask_valid "Base domain (empty for none)" "" domain_problem
+  fi
+  domain="${REPLY:-$domain}"
+  [ "$domain" != - ] || domain=""
+
+  replace=yes
+  if [ -e "accounts/$account.json" ]; then
+    ask "Replace the $(current '.ssh_keys | length') SSH public keys? (y/N)"
+    case "$REPLY" in y | Y | yes) ;; *) replace="" ;; esac
+  fi
+  if [ -n "$replace" ]; then
+    ask_ssh_keys
+    KEYS_JSON="$(printf '%s' "$KEYS" | jq -R . | jq -cs .)"
+  else
+    KEYS_JSON="$(current '.ssh_keys | tojson')"
+  fi
+  replace=yes
+  if [ -e "accounts/$account.json" ]; then
+    ask "Replace the $(current '.backups | length') backup destinations? (y/N)"
+    case "$REPLY" in y | Y | yes) ;; *) replace="" ;; esac
+  fi
+  if [ -n "$replace" ]; then
+    ask_backups
+  else
+    BACKUPS="$(current '.backups | tojson')"
+    missing_destination_secrets "$(current '.backups | length')"
+  fi
+}
+
+# shellcheck disable=SC2016  # variables of jq
+write_account() {
+  mkdir -p accounts
+  write_record "accounts/$account.json" \
+    '{name: $name, type: $type, region: $region, base_domain: $domain, ssh_keys: $keys, backups: $backups}' \
+    --arg name "$account" --arg type "$type" --arg region "$region" --arg domain "$domain" \
+    --argjson keys "$KEYS_JSON" --argjson backups "$BACKUPS"
+}
+
+# shellcheck disable=SC2016  # variables of jq
+command_init() {
+  [ $# -le 1 ] || die "usage: tejente-fleet init [folder]"
+  folder="${1:-${TEJENTE_FLEET_DIR:-.}}"
+  case "$folder" in -*) folder="./$folder" ;; esac
+  # a folder that this run creates is left empty when it stops
+  mkdir -p -- "$folder" || die "cannot create $folder"
+  enter_folder "$folder"
+  refuse_links
+  # before the clone is touched: without the key of the folder nothing changes
+  if [ -f fleet.json ]; then
+    read_fleet
+    need_fleet_key ask
+  fi
+  known="${PUBLIC_KEY:-}"
+  git_open
+  sync_folder
+  if [ -f fleet.json ]; then
+    read_fleet
+    [ "$PUBLIC_KEY" = "$known" ] || need_fleet_key ask
+    new=""
+  else
+    { [ ! -e accounts ] && [ ! -e instances ] && [ ! -e archived ]; } ||
+      die "$FOLDER has records but no fleet.json: nothing was changed"
+    new=yes
+    ensure_tool age-keygen
+    # a post-quantum key, the default of this version of age: the folder keeps in its history what it encrypts
+    FLEET_KEY="$("$PROGRAM" -pq 2>/dev/null | sed -n '/^AGE-SECRET-KEY-/p')"
+    SECRET="$FLEET_KEY"
+    public_of
+    [ -n "$PUBLIC" ] || die "age-keygen made no key"
+    PUBLIC_KEY="$PUBLIC" SECRET=""
+    fleet_id
+  fi
+  ask_account
+  # checked before anything is written
+  scratch
+  printf '%s\n' "$KEYS_JSON" "$BACKUPS" "$domain" "$region" >"$SCRATCH/plain"
+  refuse_typed_secret "$SCRATCH/plain"
+  changed="accounts/$account.json"
+  if [ -n "$new" ]; then
+    store_secret "$FLEET_ID.fleet-key" "$FLEET_KEY"
+    FLEET_KEY=""
+    kept_key
+    write_record fleet.json '{format: $format, public_key: $key}' --argjson format "$FORMAT" --arg key "$PUBLIC_KEY"
+    changed="fleet.json $changed"
+    if [ ! -e .gitignore ]; then
+      write_gitignore
+      changed=".gitignore $changed"
+    fi
+  fi
+  write_account
+  # shellcheck disable=SC2086  # paths of the format have no spaces
+  publish "fleet: set the account $account" $changed
+  store_pending
+  say "The account $account is in $FOLDER."
+}
+# how to copy the fleet key somewhere else, without showing it here
+kept_key() {
+  say "
+Keep a copy of the fleet key somewhere else, such as a password manager: it opens the states and the recovery
+keys of this folder, another computer needs it, and nothing can recover it. To read it:"
+  case "$KEPT" in
+    keychain) say "  security find-generic-password -s tejente-fleet -a $FLEET_ID.fleet-key -w | base64 --decode" ;;
+    secret-tool) say "  secret-tool lookup service tejente-fleet key $FLEET_ID.fleet-key" ;;
+    *) say "  cat $KEPT" ;;
+  esac
+  say ""
 }
 
 # ── Commands ────────────────────────────────────────────────────────────────────────────────────
@@ -323,7 +1053,11 @@ main() {
   case "$command" in
     help | --help | -h) usage ;;
     version | --version) say "tejente-fleet $VERSION" ;;
-    init | list | forget | unlock)
+    init)
+      need_tools
+      command_init "$@"
+      ;;
+    list | forget | unlock)
       need_tools
       die "$command: not implemented"
       ;;
