@@ -357,11 +357,26 @@ defmodule TejenteWeb.FormsLiveTest do
 
       assert has_element?(view, "#form-changed")
       assert has_element?(view, "h1", "Time off 2027")
+
       assert value_of(view, "#field-name") =~ ~s(value="Ana")
       assert bag(id) == []
 
       submit(view, %{name: "Ana"})
       assert [%{version: 2}] = bag(id)
+    end
+
+    test "FM28 a send drawn with the version before is not sent", %{ana: ana} do
+      id = small!()
+      {:ok, view, _} = open(ana, id)
+      update!(id, %{name: "Time off 2027"})
+      publish!(id)
+      send(view.pid, {:network_changed, @network})
+      render(view)
+
+      render_submit(view, "send", %{"form_data" => %{"name" => "Ana"}, "version" => "1"})
+
+      assert has_element?(view, "#form-changed")
+      assert bag(id) == []
     end
 
     test "FM28 pausing it with the page open refuses the send and says so", %{ana: ana} do
@@ -650,6 +665,28 @@ defmodule TejenteWeb.FormsLiveTest do
     assert log =~ "[FILTERED]"
     refute log =~ "Zzsecreta"
     refute log =~ "12345678Z"
+  end
+
+  test "FM32 the state a crash report prints holds nothing of what was typed", %{ana: ana} do
+    id = small!()
+    {:ok, view, _} = open(ana, id)
+    fill(view, %{name: "Zzsecreta-typed"})
+
+    state = inspect(:sys.get_state(view.pid), limit: :infinity, printable_limit: :infinity)
+    assert state =~ "TejenteWeb.Typed"
+    refute state =~ "Zzsecreta"
+  end
+
+  test "FM32 nothing can be sent before the page is connected, so no value ends in an address", %{
+    ana: ana
+  } do
+    id = small!()
+    html = ana |> get("/n/#{@network}/forms/#{id}") |> html_response(200)
+
+    assert html
+           |> LazyHTML.from_document()
+           |> LazyHTML.query("#form-fill button[type=submit][disabled]")
+           |> Enum.count() == 1
   end
 
   test "FM33 the menu has the entry only for who has some form to fill in or manage", %{

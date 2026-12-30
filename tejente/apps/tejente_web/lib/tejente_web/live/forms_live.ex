@@ -41,7 +41,11 @@ defmodule TejenteWeb.FormsLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    filters = params |> Map.take(@filters) |> Map.reject(fn {_, v} -> v in [nil, ""] end)
+    filters =
+      for {key, value} <- Map.take(params, @filters),
+          is_binary(value) and value != "",
+          into: %{},
+          do: {key, value}
 
     {:noreply,
      socket
@@ -184,6 +188,8 @@ defmodule TejenteWeb.FormsLive do
     socket
     |> assign(info: info, error: error, confirm: nil)
     |> load(max(length(socket.assigns.sent), @page))
+    # the button that was used is gone: the focus goes to what was done
+    |> push_event("focus", %{id: "forms-done"})
   end
 
   defp marked("process"), do: gettext("Marked as done.")
@@ -251,8 +257,10 @@ defmodule TejenteWeb.FormsLive do
   def render(assigns) do
     ~H"""
     <Layouts.net flash={@flash} active={:forms} {net_assigns(assigns)}>
-      <Cajetin.notice :if={@info} id="forms-info" kind={:ok}>✓ {@info}</Cajetin.notice>
-      <Cajetin.notice :if={@error} id="forms-error" kind={:error}>! {@error}</Cajetin.notice>
+      <div :if={@info || @error} id="forms-done" tabindex="-1">
+        <Cajetin.notice :if={@info} id="forms-info" kind={:ok}>✓ {@info}</Cajetin.notice>
+        <Cajetin.notice :if={@error} id="forms-error" kind={:error}>! {@error}</Cajetin.notice>
+      </div>
       <.index
         :if={!@filters["form"]}
         fill={@fill}

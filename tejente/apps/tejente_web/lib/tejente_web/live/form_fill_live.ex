@@ -11,7 +11,7 @@ defmodule TejenteWeb.FormFillLive do
   use TejenteWeb, :live_view
 
   alias Tejente.Knowledge.Forms.Application.{Open, Submit}
-  alias TejenteWeb.{Cajetin, Format, FormFields, FormInput, Net, NetScope}
+  alias TejenteWeb.{Cajetin, Format, FormFields, FormInput, Net, NetScope, Typed}
 
   require Logger
 
@@ -19,7 +19,7 @@ defmodule TejenteWeb.FormFillLive do
   def mount(%{"id" => id}, _session, socket) do
     {:ok,
      socket
-     |> assign(form_id: id, form: nil)
+     |> assign(form_id: id, form: nil, connected?: connected?(socket))
      |> blank()
      |> load()}
   end
@@ -27,7 +27,7 @@ defmodule TejenteWeb.FormFillLive do
   defp blank(socket),
     do:
       assign(socket,
-        typed: %{},
+        typed: %Typed{},
         errors: %{},
         notice: nil,
         changed: false,
@@ -49,8 +49,8 @@ defmodule TejenteWeb.FormFillLive do
 
   defp changed(%{assigns: %{form: %{version: old} = before}} = socket, %{version: new} = form)
        when old != new do
-    typed = FormInput.keep(before.fields, form.fields, socket.assigns.typed)
-    assign(socket, typed: typed, errors: %{}, changed: true, open?: true)
+    typed = FormInput.keep(before.fields, form.fields, socket.assigns.typed.values)
+    assign(socket, typed: %Typed{values: typed}, errors: %{}, changed: true, open?: true)
   end
 
   defp changed(socket, _form), do: assign(socket, open?: true)
@@ -61,7 +61,7 @@ defmodule TejenteWeb.FormFillLive do
   def handle_event("change", params, %{assigns: %{open?: true, sent: nil}} = socket) do
     socket = recovered(socket, params)
     typed = typed(socket, params)
-    {_, problems} = FormInput.read(socket.assigns.form.fields, typed)
+    {_, problems} = FormInput.read(socket.assigns.form.fields, typed.values)
     # an error goes away once its field is right; no new one appears while typing
     errors = Map.filter(socket.assigns.errors, fn {key, _} -> Map.has_key?(problems, key) end)
     {:noreply, assign(socket, typed: typed, errors: errors)}
@@ -70,25 +70,54 @@ defmodule TejenteWeb.FormFillLive do
   def handle_event("send", params, %{assigns: %{open?: true, sent: nil}} = socket) do
     socket = assign(socket, typed: typed(socket, params), notice: nil)
 
-    case NetScope.reload(socket) do
-      {:ok, socket} -> {:noreply, send_data(socket)}
-      {:gone, socket} -> {:noreply, socket}
-    end
+    # the browser had not drawn the version the page holds by now: it is said, and nothing is sent
+    if stale?(socket, params),
+      do: {:noreply, assign(socket, changed: true)},
+      else: safely(socket, &send_again/1, &failed/1)
   end
 
   def handle_event("again", _params, socket),
-    do: {:noreply, socket |> blank() |> load()}
+    do: {:noreply, socket |> blank() |> assign(form: nil) |> load()}
 
   # a second send of what was already received, or anything after the form closed
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
+  # with the configuration of the network as it is now
+  defp send_again(socket) do
+    case NetScope.reload(socket) do
+      {:ok, socket} -> send_data(socket)
+      {:gone, socket} -> socket
+    end
+  end
+
+  # the name of a failure and no more: its message and stack could hold what was typed
+  defp safely(socket, act, otherwise) do
+    {:noreply, act.(socket)}
+  rescue
+    error ->
+      Logger.error("web form failed (#{inspect(error.__struct__)})")
+      {:noreply, otherwise.(socket)}
+  catch
+    kind, _ ->
+      Logger.error("web form failed (#{kind})")
+      {:noreply, otherwise.(socket)}
+  end
+
+  defp stale?(socket, %{"version" => seen}) when is_binary(seen),
+    do: seen != to_string(socket.assigns.form.version)
+
+  defp stale?(_socket, _params), do: false
+
   # only text, of the fields the form has
   defp typed(socket, %{"form_data" => %{} = typed}) do
-    for %{key: key} <- socket.assigns.form.fields,
-        value = typed[key],
-        is_binary(value),
-        into: %{},
-        do: {key, value}
+    values =
+      for %{key: key} <- socket.assigns.form.fields,
+          value = typed[key],
+          is_binary(value),
+          into: %{},
+          do: {key, value}
+
+    %Typed{values: values}
   end
 
   defp typed(socket, _params), do: socket.assigns.typed
@@ -102,14 +131,11 @@ defmodule TejenteWeb.FormFillLive do
         _ -> socket
       end
 
-    if is_binary(params["version"]) and
-         params["version"] != to_string(socket.assigns.form.version),
-       do: assign(socket, changed: true),
-       else: socket
+    if stale?(socket, params), do: assign(socket, changed: true), else: socket
   end
 
   defp send_data(socket) do
-    %{form: form, typed: typed} = socket.assigns
+    %{form: form, typed: %{values: typed}} = socket.assigns
 
     case FormInput.read(form.fields, typed) do
       {data, problems} when problems == %{} -> submit(socket, data)
@@ -131,18 +157,9 @@ defmodule TejenteWeb.FormFillLive do
     web = fn deps, actor, cmd -> Submit.run(deps, actor, cmd, %{origin: :web}) end
 
     case Net.write(socket, :work_write, web, cmd) do
-      {:ok, sent} -> assign(socket, sent: sent.submission_id, typed: %{}, errors: %{})
+      {:ok, sent} -> assign(socket, sent: sent.submission_id, typed: %Typed{}, errors: %{})
       {:error, error} -> refused(socket, error)
     end
-  rescue
-    # the name of the failure and no more: its message and stack could hold what was sent
-    error ->
-      Logger.error("web form submit failed (#{inspect(error.__struct__)})")
-      failed(socket)
-  catch
-    kind, _ ->
-      Logger.error("web form submit failed (#{kind})")
-      failed(socket)
   end
 
   defp failed(socket),
@@ -201,21 +218,16 @@ defmodule TejenteWeb.FormFillLive do
   # ---------------------------------------------------------------- what changes elsewhere
 
   @impl true
-  def handle_info({kind, _}, socket) when kind in [:network_changed, :domain_event] do
-    case NetScope.reload(socket) do
-      {:ok, %{assigns: %{sent: nil}} = socket} -> {:noreply, refresh(socket)}
-      {_, socket} -> {:noreply, socket}
-    end
-  end
+  def handle_info({kind, _}, socket) when kind in [:network_changed, :domain_event],
+    do: safely(socket, &refresh/1, & &1)
 
   def handle_info(_message, socket), do: {:noreply, socket}
 
   defp refresh(socket) do
-    load(socket)
-  rescue
-    error ->
-      Logger.error("web form refresh failed (#{inspect(error.__struct__)})")
-      socket
+    case NetScope.reload(socket) do
+      {:ok, %{assigns: %{sent: nil}} = socket} -> load(socket)
+      {_, socket} -> socket
+    end
   end
 
   # ---------------------------------------------------------------- render
@@ -229,7 +241,7 @@ defmodule TejenteWeb.FormFillLive do
           <% @sent -> %>
             <.received reference={@sent} />
           <% @open? -> %>
-            <.fill form={@form} typed={@typed} errors={@errors} {assigns} />
+            <.fill {assigns} />
           <% true -> %>
             <h1 class="cj-page-title">{gettext("Form")}</h1>
             <Cajetin.empty>
@@ -283,7 +295,7 @@ defmodule TejenteWeb.FormFillLive do
       <FormFields.input
         :for={field <- @form.fields}
         field={field}
-        value={@typed[field.key]}
+        value={@typed.values[field.key]}
         error={@errors[field.key]}
       />
       <p :if={@form[:privacy]} id="form-privacy" class="cj-small cj-form-text">{@form.privacy}</p>
@@ -292,7 +304,7 @@ defmodule TejenteWeb.FormFillLive do
           type="submit"
           class="cj-btn"
           phx-disable-with={gettext("Sending…")}
-          disabled={@read_only}
+          disabled={@read_only or not @connected?}
         >
           {gettext("Send")}
         </button>
