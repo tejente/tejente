@@ -98,6 +98,8 @@ defmodule Tejente.Knowledge.Test.InMemory.Env do
       form_versions: OMap.new(),
       form_submissions: OMap.new(),
       form_days: %{},
+      form_links: OMap.new(),
+      form_link_days: %{},
       entities: OMap.new(),
       entity_types: OMap.new(),
       entity_links: [],

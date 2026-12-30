@@ -1,7 +1,7 @@
 defmodule Tejente.Knowledge.Forms.Application.Desk do
   @moduledoc """
-  One form for who decides in its area (FM25): state, visibility, daily limit, how many came today and
-  whether a draft waits to be published. `cmd`: `id`.
+  One form for who decides in its area (FM25): state, visibility, daily limit, how many came today,
+  its open links and whether a draft waits to be published. `cmd`: `id`.
   """
   alias Tejente.Knowledge.Forms.Application.Support
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
@@ -25,7 +25,8 @@ defmodule Tejente.Knowledge.Forms.Application.Desk do
       daily_limit: form.daily_limit,
       sent_today: today.sent,
       version: form.version,
-      draft_version: form.draft
+      draft_version: form.draft,
+      links: Support.links_view(d, form.id)
     }
   end
 end

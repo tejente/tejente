@@ -2830,6 +2830,7 @@ defmodule Tejente.Knowledge.Test.InMemory.FormStore do
   defp paged?(%{seq: seq, submission: s}, page) do
     s.form_id == page.form_id and within?(page[:states], s.state) and
       (is_nil(page[:origin]) or s.origin == page.origin) and
+      (is_nil(page[:link]) or s.link_id == page.link) and
       dated?(s.submitted_at, page[:since], page[:until]) and
       (is_nil(page[:before]) or seq < page.before)
   end
@@ -2881,6 +2882,38 @@ defmodule Tejente.Knowledge.Test.InMemory.FormStore do
   @impl true
   def save_day(tx, form_id, date, day),
     do: Env.update_db(tx, &%{&1 | form_days: Map.put(&1.form_days, {form_id, date}, day)})
+
+  @impl true
+  def get_link(r, id), do: OMap.get(Env.db(r).form_links, id)
+
+  @impl true
+  def find_link(r, hash),
+    do: Env.db(r).form_links |> OMap.values() |> Enum.find(&(&1.token_hash == hash))
+
+  @impl true
+  def list_links(r, form_id),
+    do: Env.db(r).form_links |> OMap.values() |> Enum.filter(&(&1.form_id == form_id))
+
+  @impl true
+  def save_link(tx, link),
+    do: Env.update_db(tx, &%{&1 | form_links: OMap.put(&1.form_links, link.id, link)})
+
+  @impl true
+  def link_day(r, link_id, date),
+    do:
+      Map.get(Env.db(r).form_link_days, {link_id, date}, %{
+        sent: 0,
+        told_near: false,
+        told_full: false
+      })
+
+  @impl true
+  def save_link_day(tx, link_id, date, day),
+    do:
+      Env.update_db(
+        tx,
+        &%{&1 | form_link_days: Map.put(&1.form_link_days, {link_id, date}, day)}
+      )
 
   defp within?(nil, _value), do: true
   defp within?(values, value), do: value in values

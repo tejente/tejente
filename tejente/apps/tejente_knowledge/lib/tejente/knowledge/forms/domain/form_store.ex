@@ -4,7 +4,7 @@ defmodule Tejente.Knowledge.Forms.Domain.FormStore do
   the rows (ADR-017). The data of a submission is kept apart from the rest, so that removing it leaves no
   copy of it.
   """
-  alias Tejente.Knowledge.Forms.Domain.{Form, FormVersion, Submission}
+  alias Tejente.Knowledge.Forms.Domain.{Form, FormLink, FormVersion, Submission}
   alias Tejente.Knowledge.Shared.Domain.Tx
 
   @type filter :: %{
@@ -19,6 +19,7 @@ defmodule Tejente.Knowledge.Forms.Domain.FormStore do
           required(:limit) => pos_integer(),
           optional(:states) => [atom()] | nil,
           optional(:origin) => atom() | nil,
+          optional(:link) => String.t() | nil,
           optional(:since) => DateTime.t() | nil,
           optional(:until) => DateTime.t() | nil,
           optional(:before) => pos_integer() | nil
@@ -69,4 +70,19 @@ defmodule Tejente.Knowledge.Forms.Domain.FormStore do
 
   @callback day(Tx.reader(), form_id :: String.t(), Date.t()) :: day()
   @callback save_day(Tx.t(), form_id :: String.t(), Date.t(), day()) :: :ok
+
+  @callback get_link(Tx.reader(), id :: String.t()) :: FormLink.t() | nil
+
+  @doc "The open link whose token has that hash, or nil."
+  @callback find_link(Tx.reader(), token_hash :: binary()) :: FormLink.t() | nil
+
+  @doc "Every open link of the form, in creation order."
+  @callback list_links(Tx.reader(), form_id :: String.t()) :: [FormLink.t()]
+
+  @doc "Stores or replaces the link. The hash of its token is only written the first time."
+  @callback save_link(Tx.t(), FormLink.t()) :: :ok
+
+  @doc "What one open link got in a day, counted apart from the day of its form (FM65)."
+  @callback link_day(Tx.reader(), link_id :: String.t(), Date.t()) :: day()
+  @callback save_link_day(Tx.t(), link_id :: String.t(), Date.t(), day()) :: :ok
 end

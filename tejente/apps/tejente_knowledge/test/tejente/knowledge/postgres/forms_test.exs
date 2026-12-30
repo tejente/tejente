@@ -3,9 +3,18 @@ defmodule Tejente.Knowledge.Postgres.FormsTest do
   # the tables once a submission is removed.
   use ExUnit.Case, async: false
 
+  import ExUnit.CaptureLog, only: [with_log: 1]
   import Tejente.Knowledge.Test.FormsWorld
 
-  alias Tejente.Knowledge.Forms.Application.{Mark, Pause, PurgeSpam, Submissions, Update}
+  alias Tejente.Knowledge.Forms.Application.{
+    LinkCreate,
+    Mark,
+    Pause,
+    PurgeSpam,
+    Submissions,
+    SubmitByLink,
+    Update
+  }
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Test.InMemory.Clock
   alias Tejente.Knowledge.Test.Postgres
@@ -104,6 +113,83 @@ defmodule Tejente.Knowledge.Postgres.FormsTest do
     assert [{:ok, _}] = Enum.uniq(results)
 
     assert {:ok, %{submissions: [_]}} = Submissions.run(w.d, "boss", %{id: id})
+  end
+
+  defp link!(w, form) do
+    cmd = %{request_id: req(), id: form, name: "Website"}
+    {:ok, %{link_id: id, token: token}} = LinkCreate.run(w.d, "boss", cmd)
+    {id, token.()}
+  end
+
+  defp nonce, do: 16 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+
+  defp send_by(w, token, extra \\ %{}) do
+    input = %{token: token, request_id: nonce(), version: 1, data: %{"name" => "Ana"}}
+    SubmitByLink.run(w.d, Map.merge(input, extra))
+  end
+
+  test "FM65 submission 101 of a link is refused with two sending at once, and each notice goes once",
+       %{w: w} do
+    id = published!(w)
+    {_, token} = link!(w, id)
+    for _ <- 1..99, do: {:ok, _} = send_by(w, token)
+    assert notices() == 1
+
+    results = at_once(for _ <- 1..2, do: fn -> send_by(w, token) end)
+    assert results |> Enum.map(&outcome/1) |> Enum.sort() == [:daily_limit_reached, :ok]
+    assert notices() == 2
+    assert outcome(send_by(w, token)) == :daily_limit_reached
+
+    %{rows: [[100]]} = Repo.query!("SELECT count(*) FROM knowledge.form_submissions")
+    # the members' day of the form was not spent
+    %{rows: [[0]]} = Repo.query!("SELECT count(*) FROM knowledge.form_days")
+
+    Clock.advance_days(w.env, 1)
+    assert outcome(send_by(w, token)) == :ok
+    assert notices() == 2
+  end
+
+  test "FM67 equal sends by a link at once leave one submission", %{w: w} do
+    id = published!(w)
+    {_, token} = link!(w, id)
+    cmd = %{request_id: nonce()}
+
+    results = at_once(for _ <- 1..4, do: fn -> send_by(w, token, cmd) end)
+    assert [{:ok, _}] = Enum.uniq(results)
+    %{rows: [[1]]} = Repo.query!("SELECT count(*) FROM knowledge.form_submissions")
+  end
+
+  test "FM59 of two links made at once past nine only one is the tenth", %{w: w} do
+    id = published!(w)
+    for _ <- 1..9, do: link!(w, id)
+    cmd = fn -> %{request_id: req(), id: id, name: "x"} end
+
+    results = at_once(for _ <- 1..2, do: fn -> LinkCreate.run(w.d, "boss", cmd.()) end)
+    assert results |> Enum.map(&outcome/1) |> Enum.sort() == [:limit_reached, :ok]
+  end
+
+  test "FM60 FM70 no table holds a token and no query log carries it or what was sent", %{w: w} do
+    id = published!(w)
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
+
+    {token, log} =
+      with_log(fn ->
+        cmd = %{request_id: "req-link", id: id, name: "Website"}
+        {:ok, %{token: token}} = LinkCreate.run(w.d, "boss", cmd)
+        {:ok, _} = LinkCreate.run(w.d, "boss", cmd)
+        token = token.()
+        {:ok, _} = send_by(w, token, %{data: %{"name" => "Zyxanon"}})
+        token
+      end)
+
+    Logger.configure(level: level)
+    assert log =~ "form_submissions"
+    refute log =~ token
+    refute log =~ "Zyxanon"
+    assert holding(token) == []
+    assert holding("Zyxanon") == ["form_submissions"]
   end
 
   test "FM19 no query log carries what was sent", %{w: w} do

@@ -23,6 +23,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   @spec rows(String.t(), list()) :: [list()]
   def rows(sql, params), do: run_as(sql, params, & &1.rows)
 
+  @doc "`rows/2` with options of the query, such as `log: false`."
+  @spec rows(String.t(), list(), keyword()) :: [list()]
+  def rows(sql, params, opts), do: run_as(sql, params, & &1.rows, opts)
+
   # Keep reading the HNSW index until enough rows pass the network, area and kind filters (pgvector >= 0.8).
   @full_scan "SET LOCAL hnsw.iterative_scan = strict_order"
 

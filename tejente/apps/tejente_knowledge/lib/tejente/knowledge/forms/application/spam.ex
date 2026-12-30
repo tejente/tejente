@@ -3,6 +3,10 @@ defmodule Tejente.Knowledge.Forms.Application.Spam do
   form submission-spam with several (FM52): who decides in the area lists first what would happen to each one
   and, with `confirm`, marks them as spam, cancelling the cases nobody has started or changed.
 
+  Instead of `ids`, the list can be asked by `link`, one open link, with `since` and `until` (FM72): up to
+  100 of those still received or processed, `more: true` when there are others. Only a list by `ids` can be
+  confirmed, so that what arrives after the list is never marked.
+
   `cmd`: `request_id`, `ids` (1 to 100) and `confirm`. Without `confirm` it changes nothing and returns
   `{:ok, %{preview: true, submissions: [%{submission_id, state, case, case_id}]}}`, `case` being `:cancel`,
   `:left` or `:none`; with it, `case` is `:cancelled`, `:left` or `:none`. Every id is checked before any is
@@ -21,12 +25,40 @@ defmodule Tejente.Knowledge.Forms.Application.Spam do
   defp spam(d, actor_id, cmd) do
     actor = Context.resolve!(d, actor_id)
     :ok = Context.writable!(d)
+    if cmd[:link], do: of_link(d, actor, cmd), else: of_ids(d, actor_id, actor, cmd)
+  end
+
+  defp of_ids(d, actor_id, actor, cmd) do
     ids = ids!(cmd[:ids])
     sent = Enum.map(ids, &elem(Support.submission!(d, actor, &1, d.scope), 0))
 
     if cmd[:confirm] == true,
       do: %{submissions: Enum.map(sent, &mark(d, actor_id, cmd, &1))},
       else: %{preview: true, submissions: Enum.map(sent, &listed(d, &1))}
+  end
+
+  defp of_link(d, actor, cmd) do
+    if cmd[:confirm] == true or cmd[:ids],
+      do:
+        Context.fail!(
+          :invalid_input,
+          "link only lists: confirm with the ids that the list gave"
+        )
+
+    {link, _form} = Support.link!(d, actor, cmd[:link], d.scope)
+
+    page = %{
+      form_id: link.form_id,
+      link: link.id,
+      states: [:received, :processed],
+      since: cmd[:since],
+      until: cmd[:until],
+      limit: @max + 1
+    }
+
+    {shown, more} = d.scope |> d.forms.list_submissions(page) |> Enum.split(@max)
+    listed = %{preview: true, submissions: Enum.map(shown, &listed(d, &1.submission))}
+    if more == [], do: listed, else: Map.put(listed, :more, true)
   end
 
   defp ids!(ids) when is_list(ids) do

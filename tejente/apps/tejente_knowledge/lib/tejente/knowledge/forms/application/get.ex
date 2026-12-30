@@ -4,6 +4,8 @@ defmodule Tejente.Knowledge.Forms.Application.Get do
   that takes submissions, its name, description, privacy text and fields, and the area only when it is
   discoverable. A form that takes nothing answers them as one that does not exist.
 
+  Who decides there also reads its open links as `links` (FM59).
+
   `cmd`: `id`.
   """
   alias Tejente.Knowledge.Forms.Application.Support
@@ -20,17 +22,24 @@ defmodule Tejente.Knowledge.Forms.Application.Get do
     form = Support.form(d, d.scope, id) || Support.not_found!(id)
 
     cond do
-      Support.sees?(d, actor, form.area) -> full(d, form)
+      Support.sees?(d, actor, form.area) -> full(d, actor, form)
       Support.takes?(form, d.areas.get(d.scope, form.area)) -> outside(d, actor, form)
       true -> Support.not_found!(id)
     end
   end
 
-  defp full(d, form) do
+  # who decides also reads its open links, never the link itself (FM59)
+  defp links(d, actor, form, view) do
+    if Support.decides?(d, actor, form.area),
+      do: Map.put(view, :links, Support.links_view(d, form.id)),
+      else: view
+  end
+
+  defp full(d, actor, form) do
     versions = d.forms.versions(d.scope, form.id)
     shown = Enum.find(versions, &(&1.number == (form.version || form.draft)))
 
-    Context.compact(%{
+    view = %{
       id: form.id,
       area: form.area,
       state: form.state,
@@ -49,7 +58,9 @@ defmodule Tejente.Knowledge.Forms.Application.Get do
       published_by: form.published_by,
       published_at: form.published_at,
       versions: Enum.map(versions, &Support.version_view/1)
-    })
+    }
+
+    links(d, actor, form, Context.compact(view))
   end
 
   defp outside(d, actor, form) do

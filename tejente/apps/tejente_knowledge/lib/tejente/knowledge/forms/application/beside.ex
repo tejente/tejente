@@ -37,9 +37,15 @@ defmodule Tejente.Knowledge.Forms.Application.Beside do
   def of_case(%Deps{} = d, actor, case_id) do
     case d.forms.submission_of_case(d.scope, case_id) do
       nil -> nil
-      sent -> if may?(d, actor, sent, d.scope), do: shown(d, sent), else: %{came_by_form: true}
+      sent -> if may?(d, actor, sent, d.scope), do: shown(d, sent), else: came(sent)
     end
   end
+
+  # who sees the case is told that nobody was identified, and by which link: nothing of what was sent
+  defp came(%{origin: :link} = sent),
+    do: %{came_by_form: true, origin_note: Support.origin_note(sent), link_name: sent.link_name}
+
+  defp came(_sent), do: %{came_by_form: true}
 
   @doc "A submission and its form for who may read it; who sees the area without the right is refused."
   def readable!(%Deps{} = d, actor, id, reader) do
@@ -93,6 +99,8 @@ defmodule Tejente.Knowledge.Forms.Application.Beside do
       state: sent.state,
       notice: Support.outside_notice()
     }
+
+    base = Map.merge(came(sent), base)
 
     case values(version, sent, highlights) do
       [] -> base

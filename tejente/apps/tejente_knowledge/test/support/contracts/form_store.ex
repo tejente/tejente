@@ -194,6 +194,46 @@ defmodule Tejente.Knowledge.Test.Contracts.FormStoreContract do
             assert a.d.forms.day(s, "form_1", ~D[2026-12-11]) == form_day(0)
             assert a.d.forms.day(s, "form_2", ~D[2026-12-10]) == form_day(0)
           end
+
+          test "FM60 CT5 keeps an open link, finds it by the hash of its token and counts its days" do
+            a = adapters()
+            s = a.d.scope
+            one = form_link("l1", token_hash: :crypto.hash(:sha256, "one"))
+            two = form_link("l2", token_hash: :crypto.hash(:sha256, "two"))
+
+            write(a, fn tx ->
+              :ok = a.d.forms.save_link(tx, one)
+              :ok = a.d.forms.save_link(tx, two)
+              :ok = a.d.forms.save_link(tx, %{one | uses: 3, last_used_at: day(2)})
+            end)
+
+            found = a.d.forms.find_link(s, one.token_hash)
+            assert {found.id, found.uses} == {"l1", 3}
+            assert a.d.forms.find_link(s, :crypto.hash(:sha256, "three")) == nil
+            assert same_instants(a.d.forms.get_link(s, "l2")) == same_instants(two)
+            assert a.d.forms.get_link(s, "nope") == nil
+            assert Enum.map(a.d.forms.list_links(s, "form_1"), & &1.id) == ~w(l1 l2)
+            assert a.d.forms.list_links(s, "form_2") == []
+
+            write(a, &(:ok = a.d.forms.save_link_day(&1, "l1", ~D[2026-12-10], form_day(2))))
+            assert a.d.forms.link_day(s, "l1", ~D[2026-12-10]) == form_day(2)
+            assert a.d.forms.link_day(s, "l1", ~D[2026-12-11]) == form_day(0)
+            assert a.d.forms.link_day(s, "l2", ~D[2026-12-10]) == form_day(0)
+            assert a.d.forms.day(s, "form_1", ~D[2026-12-10]) == form_day(0)
+          end
+
+          test "FM72 CT5 pages the submissions that came by one link" do
+            a = adapters()
+
+            write(a, fn tx ->
+              :ok = a.d.forms.save_submission(tx, submission("s1", origin: :link, link_id: "l1"))
+              :ok = a.d.forms.save_submission(tx, submission("s2", origin: :link, link_id: "l2"))
+              :ok = a.d.forms.save_submission(tx, submission("s3"))
+            end)
+
+            page = %{form_id: "form_1", limit: 10, link: "l1"}
+            assert [%{submission: %{id: "s1"}}] = a.d.forms.list_submissions(a.d.scope, page)
+          end
         end
       end
     ]

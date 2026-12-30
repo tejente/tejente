@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
   @moduledoc false
   # What the use cases of forms share (ADR-150): who may do what with a form, and how it is shown. Each
   # check takes the reader, so it is made again with the rows locked.
-  alias Tejente.Knowledge.Forms.Domain.Form
+  alias Tejente.Knowledge.Forms.Domain.{Form, FormLink}
   alias Tejente.Knowledge.Shared.Application.{Context, Deps}
 
   @doc "The form, or nil."
@@ -82,6 +82,17 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
 
   @spec not_found!(String.t() | nil) :: no_return()
   def not_found!(id), do: Context.fail!(:not_found, "Form #{id} not found")
+
+  @doc "An open link and its form, for who decides in the area."
+  def link!(d, actor, id, reader) do
+    link = if askable?(id), do: d.forms.get_link(reader, id)
+    form = link && form(d, reader, link.form_id)
+
+    if is_nil(form) or not sees?(d, actor, form.area),
+      do: Context.fail!(:not_found, "Link not found")
+
+    {link, decider!(d, actor, form.id, reader)}
+  end
 
   @doc "A submission and its form, for who decides in the area (FM12)."
   def submission!(d, actor, id, reader) do
@@ -199,6 +210,79 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
         deleted_by: s.deleted_by,
         deleted_at: s.deleted_at,
         case_id: s.case_id,
-        case_error: s.case_error
+        case_error: s.case_error,
+        link_id: s.link_id,
+        link_name: s.link_name,
+        origin_note: origin_note(s)
       })
+
+  @doc "What is said first of what came by an open link (FM71): nobody was identified."
+  def origin_note(%{origin: :link, link_name: name}),
+    do: "Received by an open form, not identified: #{name}"
+
+  def origin_note(_sent), do: nil
+
+  @doc "The open links of a form, newest last, as who decides reads them: never the link itself (FM59)."
+  def links_view(%Deps{} = d, form_id) do
+    now = Context.now(d)
+    today = DateTime.to_date(now)
+
+    for link <- d.forms.list_links(d.scope, form_id) do
+      Context.compact(%{
+        id: link.id,
+        name: link.name,
+        state: FormLink.state(link, now),
+        created_at: link.created_at,
+        ends_at: link.ends_at,
+        revoked_at: link.revoked_at,
+        daily_limit: link.daily_limit,
+        sent_today: d.forms.link_day(d.scope, link.id, today).sent,
+        sent_total: link.uses,
+        last_sent_at: link.last_used_at
+      })
+    end
+  end
+
+  @doc "Refuses a value of a field that holds what the area forbids, naming the field (FM10)."
+  def allowed!(%Deps{} = d, area, data) do
+    Enum.each(data, fn {key, value} ->
+      case d.forbidden.detect(to_string(value), area.policy.forbidden_data) do
+        [] ->
+          :ok
+
+        [found | _] ->
+          Context.fail!(
+            :forbidden_data,
+            "The field \"#{key}\" holds forbidden data (#{found.rule}) that this form does not take",
+            %{field: key}
+          )
+      end
+    end)
+  end
+
+  @doc """
+  Counts one more in `day` and tells who owns the area once when it reaches 80 % of `limit` and once when
+  it is full. `what` names what is filling.
+  """
+  def count(ctx, tx, area, event, day, limit, what, about) do
+    day = %{day | sent: day.sent + 1}
+    tell = &Context.notify(ctx, tx, area.owner, event, "#{what} #{&1}", about)
+
+    cond do
+      day.sent >= limit and not day.told_full ->
+        tell.("is full: it reached its daily limit of #{limit}")
+        %{day | told_near: true, told_full: true}
+
+      # 80 % of the limit, rounded up
+      day.sent >= div(limit * 4 + 4, 5) and not day.told_near ->
+        tell.("reached 80 % of its daily limit of #{limit}")
+        %{day | told_near: true}
+
+      true ->
+        day
+    end
+  end
+
+  @doc "The first moment of the day after `today`, in UTC."
+  def next_day(today), do: DateTime.new!(Date.add(today, 1), ~T[00:00:00], "Etc/UTC")
 end

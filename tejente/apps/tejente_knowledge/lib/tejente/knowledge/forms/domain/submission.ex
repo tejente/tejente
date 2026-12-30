@@ -4,6 +4,8 @@ defmodule Tejente.Knowledge.Forms.Domain.Submission do
   apart from any work. `received` → `processed`, `spam` or `deleted`. A deleted one keeps who and when and
   no data; spam loses its data by itself after 30 days (`purge/1`).
 
+  One that came by an open link (FM61) has no sender: it keeps the link and the name it had.
+
   Of a form with a destination (FM39), `case_id` is the case it opened and `case_code` the code of its name;
   while there is none, `case_error` says why it could not be opened, with no submitted data. Pure.
   """
@@ -28,6 +30,8 @@ defmodule Tejente.Knowledge.Forms.Domain.Submission do
     :case_id,
     :case_code,
     :case_error,
+    :link_id,
+    :link_name,
     state: :received
   ]
 
@@ -40,7 +44,7 @@ defmodule Tejente.Knowledge.Forms.Domain.Submission do
   def origins, do: @origins
   def states, do: @states
 
-  @doc "`attrs`: `id`, `form_id`, `version`, `area`, `origin`, `by`, `at`, `data`."
+  @doc "`attrs`: `id`, `form_id`, `version`, `area`, `origin`, `by`, `at`, `data`; of an open link, `link_id` and `link_name`."
   def new(%{origin: origin} = attrs) when origin in @origins,
     do: %__MODULE__{
       id: attrs.id,
@@ -50,7 +54,9 @@ defmodule Tejente.Knowledge.Forms.Domain.Submission do
       origin: origin,
       submitted_by: attrs.by,
       submitted_at: attrs.at,
-      data: attrs.data
+      data: attrs.data,
+      link_id: attrs[:link_id],
+      link_name: attrs[:link_name]
     }
 
   def process(%__MODULE__{state: :received} = s, by, at),

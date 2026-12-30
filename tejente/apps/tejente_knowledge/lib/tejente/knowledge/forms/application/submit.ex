@@ -53,7 +53,7 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
       :ok = same_version!(form, cmd[:version])
       :ok = room!(form, day, today)
       data = Context.ok!(Values.check(version.fields, cmd[:data]))
-      :ok = allowed!(d, area, data)
+      :ok = Support.allowed!(d, area, data)
 
       sent =
         Submission.new(%{
@@ -75,7 +75,8 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
           version: form.version
         })
 
-      day = tell(ctx, tx, area, form, event, %{day | sent: day.sent + 1})
+      what = "Form #{form.id} (#{form.name})"
+      day = Support.count(ctx, tx, area, event, day, form.daily_limit, what, form.id)
       :ok = d.forms.save_day(tx, form.id, today, day)
       %{submission_id: sent.id, form_id: form.id, submitted_at: at}
     end)
@@ -116,56 +117,9 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
   defp room!(%{daily_limit: limit}, %{sent: sent}, _today) when sent < limit, do: :ok
 
   defp room!(form, _day, today) do
-    tomorrow = DateTime.new!(Date.add(today, 1), ~T[00:00:00], "Etc/UTC")
-
     Context.fail!(
       :daily_limit_reached,
-      "Form #{form.id} takes no more submissions until #{DateTime.to_iso8601(tomorrow)}"
+      "Form #{form.id} takes no more submissions until #{DateTime.to_iso8601(Support.next_day(today))}"
     )
   end
-
-  defp allowed!(d, area, data) do
-    Enum.each(data, fn {key, value} ->
-      case d.forbidden.detect(to_string(value), area.policy.forbidden_data) do
-        [] ->
-          :ok
-
-        [found | _] ->
-          Context.fail!(
-            :forbidden_data,
-            "The field \"#{key}\" holds forbidden data (#{found.rule}) that this form does not take",
-            %{field: key}
-          )
-      end
-    end)
-  end
-
-  defp tell(ctx, tx, area, form, event, day) do
-    limit = form.daily_limit
-
-    cond do
-      day.sent >= limit and not day.told_full ->
-        notify(ctx, tx, area, form, event, "is full: it reached its daily limit of #{limit}")
-        %{day | told_near: true, told_full: true}
-
-      # 80 % of the limit, rounded up
-      day.sent >= div(limit * 4 + 4, 5) and not day.told_near ->
-        notify(ctx, tx, area, form, event, "reached 80 % of its daily limit of #{limit}")
-        %{day | told_near: true}
-
-      true ->
-        day
-    end
-  end
-
-  defp notify(ctx, tx, area, form, event, what),
-    do:
-      Context.notify(
-        ctx,
-        tx,
-        area.owner,
-        event,
-        "Form #{form.id} (#{form.name}) #{what}",
-        form.id
-      )
 end

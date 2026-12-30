@@ -783,6 +783,21 @@ defmodule Tejente.Knowledge.Test.Contracts.Helpers do
     )
   end
 
+  def form_link(id, fields \\ []) do
+    struct!(
+      %Tejente.Knowledge.Forms.Domain.FormLink{
+        id: id,
+        form_id: "form_1",
+        area: "regulations",
+        name: "Website",
+        token_hash: :crypto.hash(:sha256, id),
+        created_by: "boss",
+        created_at: at()
+      },
+      fields
+    )
+  end
+
   def form_day(sent), do: %{sent: sent, told_near: false, told_full: false}
 
   def assert_refused(a, reason, work) do

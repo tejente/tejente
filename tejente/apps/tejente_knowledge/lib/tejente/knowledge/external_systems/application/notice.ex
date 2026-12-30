@@ -200,6 +200,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Application.Notice do
       version = d.forms.get_version(d.scope, sent.form_id, sent.version)
 
       %{
+        origin_note: Support.origin_note(sent),
         id: sent.id,
         form_id: sent.form_id,
         submitted_at: time(sent.submitted_at),

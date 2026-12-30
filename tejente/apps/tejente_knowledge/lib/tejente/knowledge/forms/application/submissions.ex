@@ -2,7 +2,7 @@ defmodule Tejente.Knowledge.Forms.Application.Submissions do
   @moduledoc """
   form submissions (FM17): the bag of a form, newest first, for who decides in the area.
 
-  `cmd`: `id`; `states`, `origin`, `since` and `until` (both included) filter; `limit` (1–100, default 20),
+  `cmd`: `id`; `states`, `origin`, `link`, `since` and `until` (both included) filter; `limit` (1–100, default 20),
   `cursor`. Returns `{:ok, %{form_id, submissions, versions, next_cursor, notice}}`, `versions` with the
   fields of each version the page holds.
   """
@@ -25,6 +25,7 @@ defmodule Tejente.Knowledge.Forms.Application.Submissions do
       limit: limit + 1,
       states: states!(cmd[:states]),
       origin: origin!(cmd[:origin]),
+      link: link!(cmd[:link]),
       since: cmd[:since],
       until: cmd[:until],
       before: Page.cursor!(:form_submissions, cmd[:cursor], &is_integer/1)
@@ -59,6 +60,12 @@ defmodule Tejente.Knowledge.Forms.Application.Submissions do
     if Enum.all?(states, &(&1 in Submission.states())),
       do: states,
       else: Context.fail!(:invalid_input, "states takes #{Enum.join(Submission.states(), ", ")}")
+  end
+
+  defp link!(nil), do: nil
+
+  defp link!(id) do
+    if Support.askable?(id), do: id, else: Context.fail!(:invalid_input, "link is a link id")
   end
 
   defp origin!(nil), do: nil

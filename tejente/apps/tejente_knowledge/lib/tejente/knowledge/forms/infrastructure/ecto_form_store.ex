@@ -119,6 +119,7 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
       AND ($5::timestamptz IS NULL OR submitted_at >= $5)
       AND ($6::timestamptz IS NULL OR submitted_at <= $6)
       AND ($7::bigint IS NULL OR seq < $7)
+      AND ($9::text IS NULL OR link_id = $9)
     ORDER BY seq DESC
     LIMIT $8
     """
@@ -130,7 +131,8 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
       page[:since],
       page[:until],
       page[:before],
-      page.limit
+      page.limit,
+      page[:link]
     ])
     |> Enum.map(fn [seq, data, content] ->
       %{seq: seq, submission: submission(data, content)}
@@ -143,8 +145,8 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
       """
       INSERT INTO knowledge.form_submissions
         (network_id, id, form_id, area, state, origin, submitted_at, marked_at, data, content,
-         case_id, case_code)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         case_id, case_code, link_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       ON CONFLICT (network_id, id) DO UPDATE
         SET state = $5, marked_at = $8, data = $9, content = $10, case_id = $11, case_code = $12
       """,
@@ -160,7 +162,8 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
         Codec.encode_without(s, [:data]),
         s.data,
         s.case_id,
-        s.case_code
+        s.case_code,
+        s.link_id
       ],
       log: false
     )
@@ -220,6 +223,84 @@ defmodule Tejente.Knowledge.Forms.Infrastructure.EctoFormStore do
 
     :ok
   end
+
+  @impl true
+  def get_link(reader, id), do: link(reader, "id = $2", id, Sql.for_update(reader))
+
+  # the token is looked for by its hash, and no query log carries even that
+  @impl true
+  def find_link(reader, hash), do: link(reader, "token_hash = $2", hash, Sql.for_update(reader))
+
+  @impl true
+  def list_links(reader, form_id) do
+    """
+    SELECT data, token_hash FROM knowledge.form_links
+    WHERE network_id = $1 AND form_id = $2 ORDER BY seq
+    """
+    |> Kernel.<>(Sql.for_update(reader))
+    |> Sql.rows([Sql.network(reader), form_id])
+    |> Enum.map(&link_of/1)
+  end
+
+  @impl true
+  def save_link(tx, link) do
+    Sql.run(
+      """
+      INSERT INTO knowledge.form_links (network_id, id, form_id, token_hash, data)
+      VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (network_id, id) DO UPDATE SET data = $5
+      """,
+      [
+        Sql.network(tx),
+        link.id,
+        link.form_id,
+        link.token_hash,
+        Codec.encode_without(link, [:token_hash])
+      ],
+      log: false
+    )
+
+    :ok
+  end
+
+  @impl true
+  def link_day(reader, link_id, date) do
+    case Sql.rows(
+           "SELECT sent, told_near, told_full FROM knowledge.form_link_days WHERE network_id = $1 AND link_id = $2 AND day = $3" <>
+             Sql.for_update(reader),
+           [Sql.network(reader), link_id, date]
+         ) do
+      [[sent, near, full]] -> %{sent: sent, told_near: near, told_full: full}
+      [] -> @no_day
+    end
+  end
+
+  @impl true
+  def save_link_day(tx, link_id, date, day) do
+    Sql.run(
+      """
+      INSERT INTO knowledge.form_link_days (network_id, link_id, day, sent, told_near, told_full)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (network_id, link_id, day) DO UPDATE SET sent = $4, told_near = $5, told_full = $6
+      """,
+      [Sql.network(tx), link_id, date, day.sent, day.told_near, day.told_full]
+    )
+
+    :ok
+  end
+
+  defp link(reader, where, value, for_update) do
+    sql =
+      "SELECT data, token_hash FROM knowledge.form_links WHERE network_id = $1 AND " <>
+        where <> for_update
+
+    case Sql.rows(sql, [Sql.network(reader), value], log: false) do
+      [row] -> link_of(row)
+      [] -> nil
+    end
+  end
+
+  defp link_of([data, hash]), do: struct!(Codec.decode(data), token_hash: hash)
 
   # `struct!` puts back `data` as nil, and the column gives it
   defp submission(data, content), do: struct!(Codec.decode(data), data: content)
