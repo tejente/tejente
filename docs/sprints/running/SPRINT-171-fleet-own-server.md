@@ -65,19 +65,45 @@ Tests first in each step.
 - Settled while planning, not asked: it always installs the version of the fleet itself, which was tested with it.
 - Settled while planning, not asked: the password is generated and not asked: a common one would open every instance.
 
+- Decidido al implementar (2026-12-30), ante dudas, la opción más estrecha:
+  - Ficheros de la release: `release/` junto a `tejente-fleet`, o `TEJENTE_FLEET_RELEASE`. Los seis de `release_assets.sh`, comprobados contra `SHA256SUMS` antes de tocar un servidor; un `tejente-fleet` con versión solo instala la suya (SPRINT-174 los empaqueta).
+  - La ficha se escribe después de mirar el servidor: una dirección mal escrita, un host key no confirmado o un usuario sin permisos no gastan el nombre. Orden de pasos: `host`, `domain`, `install`, `recovery`, `shown`, `done`. La ficha gana `admin_email`.
+  - Contraseña y clave de recuperación: nada se guarda en el equipo. La contraseña se lee del `.env` del servidor y la clave se abre de `recovery.age`; se muestran hasta que el usuario contesta `yes` a que están guardadas, así que un corte antes de contestar las repite. La clave de OpenRouter no se guarda: se vuelve a pedir si el corte fue antes de instalar.
+  - Propiedad del servidor: `/etc/tejente-fleet-instance` (identificador de la flota y nombre), escrito antes de instalar. Un nombre nuevo nunca acepta un servidor con Tejente; con la marca propia pero `.env` de otra dirección o administrador, tampoco.
+  - SSH: `-F /dev/null`, `StrictHostKeyChecking=yes`, `HostKeyAlias` por instancia, sin contraseña. Valen las claves y el agente del usuario, no su configuración (un `ProxyJump` o un `IdentityFile` de `~/.ssh/config` no se usan). `TEJENTE_FLEET_SSH_IDENTITY` nombra otra clave.
+  - Sin systemd, `create` se detiene en las copias con el mensaje de `tejente` y se reanuda. Sin destinos en la cuenta, avisa y termina sin programar copias.
+  - El servidor necesita `unzip` o `python3` cuando hay destinos (lo pide `tejente`): se comprueba antes de cambiar nada.
+  - Dominio: lo resuelve el servidor (`getent`); todas las direcciones deben ser suyas; `localhost` no se busca. Con proxy delante se sigue con `c`.
+  - Proveedor del servidor y de cada almacén: se preguntan al crear y no se guardan.
+  - `list` lee la clave de la flota como antes (SPRINT-170); de los servidores no lee ningún secreto.
+  - Sin ids `FL`, ADR ni guía aquí: son de SPRINT-174. El contrato queda en `docs/fleet-design.md`. `fleet_e2e.sh` no se añade a CI (SPRINT-174); `fleet_test.sh`, que ya está en `install-smoke`, incluye las pruebas nuevas (85 s en este equipo, antes unos 70).
+
 ## Preguntas abiertas
 
 - (ninguna)
 
 ## Criterios de aceptación
 
-- [ ] From a clean server to a sign-in as the administrator, with a first backup in the store, in one command — `deploy/fleet/fleet_e2e.sh`.
-- [ ] Stopped after each step and run again, it ends well and installs once: same `.env`, byte for byte — tests, and one of the cuts in the e2e.
-- [ ] No secret in arguments of the computer or of the server, in the folder, in its history or in the output, apart from the final showing — tests.
-- [ ] A changed host key stops `create`, `ssh` and `list` for that instance — test.
-- [ ] On a server with Tejente already installed and not in the folder, it stops and touches nothing — test.
-- [ ] `list` with one server down shows the others and ends in a limited time — test.
-- [ ] The backup of an instance opens with its recovery key and not with that of another — test.
+- [x] From a clean server to a sign-in as the administrator, with a first backup in the store, in one command — `deploy/fleet/fleet_e2e.sh`.
+  - `deploy/fleet/fleet_e2e.sh` (local, sin systemd): `ok   signed in with the password shown`, `ok   a backup of the database, the files and .env, under <prefix>/acme/, that another key does not open`. En este servidor sin systemd `create` se detiene dos veces a propósito (secretos sin confirmar, y sin systemd) y se vuelve a ejecutar; el temporizador real no se ha probado (systemctl sustituto dentro del servidor de la prueba): pending: CI (SPRINT-174).
+- [x] Stopped after each step and run again, it ends well and installs once: same `.env`, byte for byte — tests, and one of the cuts in the e2e.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 455 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   cut while the files travel: nothing of them ran`, `ok     installed once, with the same .env byte for byte`.
+  - `deploy/fleet/fleet_e2e.sh` (local, sin systemd): `ok   created, installed once: the same .env byte for byte`.
+- [x] No secret in arguments of the computer or of the server, in the folder, in its history or in the output, apart from the final showing — tests.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 455 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   none` (argumentos del equipo y de los servidores sustitutos, carpeta e historia), `ok   nor the key of OpenRouter or of the stores in any output`.
+  - `deploy/fleet/fleet_e2e.sh` (local, sin systemd): `ok   neither` (carpeta, historia y salida; los argumentos solo se miran con sustitutos).
+- [x] A changed host key stops `create`, `ssh` and `list` for that instance — test.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 455 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   create stops`, `ok   ssh stops`, `ok   list shows it`.
+  - `deploy/fleet/fleet_e2e.sh` (local, sin systemd): `ok   list and ssh stop` (`create` de una instancia terminada no conecta).
+- [x] On a server with Tejente already installed and not in the folder, it stops and touches nothing — test.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 455 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   Tejente installed and not in the folder: it stops`, `ok     touching nothing`.
+  - `deploy/fleet/fleet_e2e.sh` (local, sin systemd): `ok   it stops and touches nothing`.
+- [x] `list` with one server down shows the others and ends in a limited time — test.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 455 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   with one server that never answers, it ends in a limited time`, `ok     it is shown as such`.
+  - `deploy/fleet/fleet_e2e.sh` (local, sin systemd): `ok   with one server down, list shows the others`.
+- [x] The backup of an instance opens with its recovery key and not with that of another — test.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 455 ok, 0 FAIL con `dash` y con `bash --posix`): `ok     which its recovery key opens`, `ok   the backup of one instance does not open with the key of another` (`age` real, `tejente` sustituto).
+  - `deploy/fleet/fleet_e2e.sh` (local, sin systemd): la copia real de SeaweedFS abre con la clave mostrada y no con otra.
 
 ## Verificación
 
@@ -115,3 +141,4 @@ deploy/fleet/fleet_e2e.sh
 - Notes / blockers:
 - Start: 2026-12-30T14:33:51+01:00
 - Branch: feat/tejente-fleet
+- Executor: verificaciones locales en verde: `fleet_test.sh`, `fleet_e2e.sh`, `tejente_test.sh` (1005 ok, 0 FAIL), `install_test.sh` (107 ok, 0 FAIL), `release_assets_test.sh` (exit 0), `shellcheck` (exit 0). `install_e2e.sh` y `recovery_e2e.sh` no se ejecutan: `deploy/tejente`, `install.sh` y `e2e_server.sh` no cambian. `loginctl`, `kernel.sysrq` (438) y `core_pattern` (`core`) iguales antes y después de la e2e.
