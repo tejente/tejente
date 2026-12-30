@@ -35,7 +35,7 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
   fi
   status=0 pids=()
   for shell in dash bash; do
-    for part in base safety recovery; do
+    for part in base safety recovery create; do
       under="$shell"
       [ "$shell" != bash ] || under="bash --posix"
       SHELL_UNDER_TEST="$under" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
@@ -288,7 +288,7 @@ check "version" "$STATUS" 0
 contains "  says what it is" "$OUT" "tejente-fleet"
 run a "$EMPTY" '' help
 check "help" "$STATUS" 0
-for word in init list forget unlock version; do contains "  names $word" "$OUT" "$word"; done
+for word in init create list ssh forget unlock version; do contains "  names $word" "$OUT" "$word"; done
 run a "$EMPTY" '' nonsense
 check "an unknown command fails" "$STATUS" 1
 mkdir "$WORK/bare_path"
@@ -1358,6 +1358,300 @@ check "unlock in that clone pushes what is pending" "$STATUS:$(whole "$KG" fp "$
 [ "$STATUS" = 0 ] || echo "$OUT"
 exec 7>&-
 
+fi
+
+# ── create, ssh and list (SPRINT-171) ───────────────────────────────────────────────────────────
+
+if [ "$PART" = create ]; then
+# shellcheck source-path=SCRIPTDIR source=server_stubs.sh
+. "$FLEET_DIR/server_stubs.sh"
+mkdir "$WORK/age"
+tar -xzf "$FLEET_TEST_ARCHIVES/$HOST_ARCHIVE" -C "$WORK"
+RELEASE="$WORK/release"
+make_release "$RELEASE"
+WITH_PATH="$SSH_BIN"
+# awkward on purpose: it travels by the input of ssh and by a shell of the server
+OR_KEY='sk-or-a'\''b $(id) "c" `x` \z;|&end'
+SECRETS+=("$OR_KEY")
+EMAIL=instance-admin@example.org
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_LIST_SECONDS=8)
+server_account() { # <account> <base domain>
+  printf '%s\n' "$1" server "$2" "$SSH_KEY" '' backups https://s3.example.org eu-central /copies/ \
+    "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''
+}
+new_fleet_of_servers() { # <computer>: F its folder and FB its remote
+  computer "$1"
+  F="$WORK/$1/fleet" FB="$WORK/$1.git"
+  git init -q --bare "$FB"
+  git clone -q "$FB" "$F" 2>/dev/null
+  run "$1" "$F" "$(server_account own example.org; echo .)" init
+  [ "$STATUS" = 0 ] || { echo "FAIL the fleet of $1: $OUT"; failed=1; }
+}
+# the answers of a first `create`: address, user, domain, e-mail, key, who hosts, who stores, start, host key,
+# then whatever follows
+answers() { # <address> <user> <domain> [more]...
+  local address="$1" user="$2" domain="$3"
+  shift 3
+  printf '%s\n' "$address" "$user" "$domain" "$EMAIL" "$OR_KEY" hetzner backblaze y y "$@"
+}
+resume() { printf '%s\n' "$OR_KEY" "$@"; }
+do_create() { # <name> <input>
+  run c "$F" "$2
+." create "$1"
+}
+field_of() { jq -r ".$2" "$F/instances/$1/instance.json" 2>/dev/null; }
+remote_field() { git -C "$FB" cat-file blob "main:instances/$1/instance.json" 2>/dev/null | jq -r ".$2"; }
+password_of() { sed -n "s/^TEJENTE_ADMIN_PASSWORD='\(.*\)'\$/\1/p" "$1/opt/.env"; }
+# the recovery key of an instance, opened with the fleet key
+recovery_of() { # <name>
+  local fleet_key
+  fleet_key="$(cat "$WORK"/c/home/.config/tejente-fleet/secrets/*.fleet-key)"
+  printf '%s\n' "$fleet_key" | "$WORK/age/age" -d -i - "$F/instances/$1/recovery.age"
+}
+opens() { # <identity> <file>
+  printf '%s\n' "$1" | "$WORK/age/age" -d -i - "$2" >/dev/null 2>&1 && echo yes || echo no
+}
+server_snapshot() { (cd "$1" && find opt usr etc -type f -exec sha256sum {} + | sort); }
+left_on_server() { ls -A "$1/tmp"; }
+times_in() { grep -cF -- "$2" <<<"$1" || true; }
+
+new_fleet_of_servers c
+
+echo "== create, from a clean server"
+new_server one 192.0.2.10
+ONE="$S"
+touch "$S/state/sudo" "$S/state/systemd"
+do_create shop "$(answers 192.0.2.10 admin '' yes)"
+# the empty domain takes the default: it does not resolve yet
+check "a domain that does not resolve stops it, with no answer left" "$STATUS:$(field_of shop step)" 1:host
+contains "  naming the record to create" "$OUT" "shop.example.org  A     192.0.2.10"
+contains "  and the ports to open" "$OUT" "80"
+check "  and nothing was installed" "$([ -e "$ONE/opt/.env" ] || echo none)" none
+echo 192.0.2.10 >"$ONE/state/dns4_shop.example.org"
+echo 2001:db8::99 >"$ONE/state/dns6_shop.example.org"
+do_create shop "$(resume q)"
+check "an AAAA record that points elsewhere stops it too" "$STATUS" 1
+contains "  saying which" "$OUT" "2001:db8::99"
+rm "$ONE/state/dns6_shop.example.org"
+do_create shop "$(resume yes)"
+check "create ends" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+FIRST="$OUT"
+check "  recorded and pushed" "$(remote_field shop step):$(remote_field shop version):$(remote_field shop address):$(remote_field shop ssh_user):$(remote_field shop domain)" \
+  "done:v9.9.9:192.0.2.10:admin:shop.example.org"
+check "  with its host key and its recovery key, and no lock" \
+  "$(remote_has_in() { git -C "$FB" cat-file -e "main:$1" 2>/dev/null && printf yes; }; remote_has_in instances/shop/known_hosts; remote_has_in instances/shop/recovery.age; remote_has_in instances/shop/lock.json)" yesyes
+contains "  the key reached the installation as typed" "$(cat "$ONE/opt/.env")" "OPENROUTER_API_KEY='$OR_KEY'"
+check "  with the address, the administrator and a generated password" \
+  "$(grep -c -e "TEJENTE_PUBLIC_URL='https://shop.example.org'" -e "TEJENTE_ADMIN_EMAIL='$EMAIL'" "$ONE/opt/.env"):$(password_of "$ONE" | grep -cE '^[0-9a-f]{32}$')" 2:1
+check "  the settings of the backups, with the prefix of the instance" \
+  "$(grep -c -e "^BACKUP_1_PREFIX='copies/shop'\$" -e "^BACKUP_1_BUCKET='backups'\$" -e "^BACKUP_1_ENDPOINT='https://s3.example.org'\$" "$ONE/opt/backup.conf")" 3
+contains "  the credential that writes" "$(cat "$ONE/opt/backup.conf")" "BACKUP_1_SECRET_ACCESS_KEY='$WRITE_SECRET'"
+lacks "  and not the one that reads" "$(cat "$ONE/opt/backup.conf")" "r3ad"
+check "  a first backup was made" "$([ -s "$ONE/state/backup.age" ] && echo yes)" yes
+KEY_ONE="$(recovery_of shop)"
+check "  which its recovery key opens" "$(opens "$KEY_ONE" "$ONE/state/backup.age")" yes
+check "  the password is shown once" "$(times_in "$FIRST" "$(password_of "$ONE")")" 1
+check "  and the recovery key too" "$(times_in "$FIRST" "$KEY_ONE")" 1
+contains "  asking to store them outside" "$FIRST" "outside"
+contains "  with the address to sign in" "$FIRST" "https://shop.example.org/log-in"
+check "  nothing left in the temporary directory of the server" "$(left_on_server "$ONE")" ""
+
+before="$(snapshot "$F")$(server_snapshot "$ONE")"
+asked="$(grep -c '^ssh' "$ARGV")"
+do_create shop ''
+check "a finished instance: nothing changes and no server is asked" \
+  "$STATUS:$(grep -c '^ssh' "$ARGV"):$([ "$(snapshot "$F")$(server_snapshot "$ONE")" = "$before" ] && echo same)" "0:$asked:same"
+
+echo "== stopped at each step, and run again"
+new_server two 192.0.2.11:2222
+TWO="$S"
+touch "$S/state/systemd"
+# as root, with a domain of the client
+echo 192.0.2.11 >"$S/state/dns4_acme.example.net"
+echo before >"$S/state/cut_preflight"
+do_create blog "$(answers 192.0.2.11:2222 '' acme.example.net)"
+check "cut while the server is looked at: nothing is recorded" "$STATUS:$([ -e "$F/instances/blog" ] || echo none)" 1:none
+rm "$S/state/cut_preflight"
+echo before >"$S/state/cut_domain"
+do_create blog "$(answers 192.0.2.11:2222 '' acme.example.net)"
+check "cut at the domain: the host is recorded" "$STATUS:$(field_of blog step):$(field_of blog ssh_user)" 1:host:root
+rm "$S/state/cut_domain"
+echo half >"$S/state/cut_install"
+do_create blog "$(resume)"
+check "cut while the files travel: nothing of them ran" \
+  "$STATUS:$(field_of blog step):$([ -e "$S/opt/.env" ] || echo none):$(left_on_server "$S")" 1:domain:none:
+rm "$S/state/cut_install"
+touch "$S/state/fail_start"
+do_create blog "$(resume)"
+check "the services do not get healthy: it stops at the installation" "$STATUS:$(field_of blog step)" 1:domain
+env_two="$(sha256sum "$S/opt/.env" | cut -c1-64)"
+rm "$S/state/fail_start"
+echo after >"$S/state/cut_install"
+do_create blog ''
+check "cut after installing: run again, it asks for no key" "$STATUS:$(field_of blog step)" 1:domain
+rm "$S/state/cut_install"
+echo after >"$S/state/cut_password"
+do_create blog ''
+check "cut before showing: nothing was shown" "$STATUS:$(field_of blog step):$(times_in "$OUT" AGE-SECRET-KEY-)" 1:recovery:0
+rm "$S/state/cut_password"
+do_create blog $'no'
+check "shown and not stored: it stops, and the step is not recorded" "$STATUS:$(field_of blog step)" 1:recovery
+shown="$(password_of "$S")"
+check "  having shown it" "$(times_in "$OUT" "$shown")" 1
+echo before >"$S/state/cut_backups"
+do_create blog $'yes'
+check "cut at the backups, after it was stored" "$STATUS:$(field_of blog step)" 1:shown
+contains "  it was shown again, having not been confirmed" "$OUT" "$shown"
+echo after >"$S/state/cut_backups"
+do_create blog ''
+check "cut after the backups" "$STATUS:$(field_of blog step)" 1:shown
+lacks "  and what was stored is not shown again" "$OUT" "$shown"
+rm "$S/state/cut_backups"
+do_create blog ''
+check "run again, it ends" "$STATUS:$(field_of blog step)" 0:done
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  installed once, with the same .env byte for byte" \
+  "$(wc -l <"$S/state/installs" | tr -d ' '):$(sha256sum "$S/opt/.env" | cut -c1-64)" "1:$env_two"
+check "  nothing left in the temporary directory of the server" "$(left_on_server "$S")" ""
+check "the backup of one instance does not open with the key of another" \
+  "$(opens "$(recovery_of blog)" "$S/state/backup.age"):$(opens "$KEY_ONE" "$S/state/backup.age")" yes:no
+
+echo "== a server without systemd"
+new_server nosd 192.0.2.12
+echo 192.0.2.12 >"$S/state/dns4_nosd.example.org"
+do_create nosd "$(answers 192.0.2.12 root '' yes)"
+check "it stops at the backups" "$STATUS:$(field_of nosd step)" 1:shown
+contains "  saying why" "$OUT" "does not run systemd"
+contains "  and how to go on" "$OUT" "create nosd"
+touch "$S/state/systemd"
+do_create nosd ''
+check "  and goes on when it does" "$STATUS:$(field_of nosd step)" 0:done
+
+echo "== what stops it before anything changes"
+new_server poor 192.0.2.13
+do_create poor "$(answers 192.0.2.13 admin '')"
+check "a user that is not root and whose sudo asks a password" "$STATUS" 1
+contains "  says what is missing" "$OUT" "sudo"
+check "  and nothing is changed nor recorded" \
+  "$(server_snapshot "$S"):$([ -e "$F/instances/poor" ] || echo none):$(grep -c -v -e '^preflight' "$S/state/phases")" ":none:0"
+new_server full 192.0.2.14
+mkdir -p "$S/opt" "$S/usr"
+echo 'TEJENTE_VAULT_KEY=x' >"$S/opt/.env"
+before="$(server_snapshot "$S")"
+do_create full "$(answers 192.0.2.14 root '')"
+check "Tejente installed and not in the folder: it stops" "$STATUS" 1
+contains "  saying so" "$OUT" "already"
+check "  touching nothing" "$(server_snapshot "$S"):$([ -e "$F/instances/full" ] || echo none)" "$before:none"
+do_create other "$(answers 192.0.2.10 root '')"
+check "and a server that another instance of the folder installed" "$STATUS:$([ -e "$F/instances/other" ] || echo none)" 1:none
+new_server claimed 192.0.2.15
+echo "fleet=0000000000000000 instance=x" >"$S/etc/tejente-fleet-instance"
+do_create claimed "$(answers 192.0.2.15 root '')"
+check "a server another create claimed" "$STATUS:$([ -e "$F/instances/claimed" ] || echo none)" 1:none
+new_server byhand 192.0.2.16
+echo 192.0.2.16 >"$S/state/dns4_byhand.example.org"
+touch "$S/state/fail_install"
+do_create byhand "$(answers 192.0.2.16 root '')"
+rm "$S/state/fail_install"
+printf "TEJENTE_PUBLIC_URL='https://byhand.example.org'\nTEJENTE_ADMIN_EMAIL='someone@example.org'\n" >"$S/opt/.env"
+before="$(server_snapshot "$S")"
+do_create byhand "$(resume yes)"
+check "installed by hand after a create that failed: it is not taken as ours" \
+  "$STATUS:$([ "$(server_snapshot "$S")" = "$before" ] && echo same)" 1:same
+new_server refused 192.0.2.17
+do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" hetzner backblaze y n)"
+check "a host key that is not confirmed" "$STATUS:$([ -e "$F/instances/refused" ] || echo none):$([ -e "$S/state/phases" ] || echo none)" 1:none:none
+do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" hetzner backblaze n)"
+check "a no before starting" "$STATUS:$([ -e "$F/instances/refused" ] || echo none)" 0:none
+do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" hetzner '' n)"
+contains "not saying who stores the copies is warned" "$OUT" "warning"
+do_create refused "$(printf '%s\n' 192.0.2.17 root '' "$EMAIL" "$OR_KEY" Hetzner hetzner n)"
+contains "and so is the same provider for both" "$OUT" "same provider"
+for bad in '-oProxyCommand=x' 'a b' 'h:notaport' 'h;x'; do
+  do_create refused "$bad"
+  check "the address '$bad' is refused" "$STATUS" 1
+done
+do_create refused "$(printf '%s\n' 192.0.2.17 '-oProxyCommand=x')"
+check "and such a user" "$STATUS" 1
+cp -R "$RELEASE" "$WORK/bad_release"
+echo tampered >>"$WORK/bad_release/tejente"
+EXTRA=(TEJENTE_FLEET_RELEASE="$WORK/bad_release")
+do_create refused "$(answers 192.0.2.17 root '')"
+check "files that do not match SHA256SUMS" "$STATUS:$([ -e "$S/state/phases" ] || echo none)" 1:none
+EXTRA=()
+do_create refused ''
+check "and with no files of a release" "$STATUS" 1
+contains "  saying where they go" "$OUT" "TEJENTE_FLEET_RELEASE"
+EXTRA=(TEJENTE_FLEET_RELEASE="$RELEASE" TEJENTE_FLEET_LIST_SECONDS=8)
+
+echo "== a proxy in front"
+new_server proxy 192.0.2.18
+touch "$S/state/systemd"
+echo 198.51.100.7 >"$S/state/dns4_front.example.org"
+do_create front "$(answers 192.0.2.18 root '' c yes)"
+check "the user goes on" "$STATUS:$(field_of front step)" 0:done
+
+echo "== ssh and list"
+run c "$F" '' ssh shop
+check "ssh opens a session on its server" "$STATUS:$OUT" "0:SESSION admin@192.0.2.10"
+run c "$F" '' ssh ghost
+check "  not of an instance that is not there" "$STATUS" 1
+run c "$F" '' list
+check "list" "$STATUS" 0
+contains "  version, health and last backup" "$(grep '^shop ' <<<"$OUT")" "v9.9.9"
+contains "  " "$(grep '^shop ' <<<"$OUT")" "healthy"
+contains "  " "$(grep '^shop ' <<<"$OUT")" "ok 2026-12-30"
+touch "$TWO/state/hang" "$ONE/state/sick"
+started=$SECONDS
+run c "$F" '' list
+check "with one server that never answers, it ends in a limited time" "$STATUS:$([ $((SECONDS - started)) -lt 30 ] && echo soon)" 0:soon
+contains "  it is shown as such" "$(grep '^blog ' <<<"$OUT")" "unreachable"
+contains "  and the others as they are" "$(grep '^shop ' <<<"$OUT")" "unhealthy"
+contains "  " "$(grep '^front ' <<<"$OUT")" "healthy"
+rm "$TWO/state/hang" "$ONE/state/sick"
+mv "$HOSTS" "$HOSTS.away"
+mkdir "$HOSTS"
+run c "$F" '' list
+check "without network, it still lists" "$STATUS:$(grep -c unreachable <<<"$OUT")" 0:5
+rmdir "$HOSTS"
+mv "$HOSTS.away" "$HOSTS"
+
+echo "== a host key that changed"
+new_server moved 192.0.2.19
+echo 192.0.2.19 >"$S/state/dns4_moved.example.org"
+touch "$S/state/fail_install"
+do_create moved "$(answers 192.0.2.19 root '')"
+rm "$S/state/fail_install" "$S/state/hostkey" "$S/state/hostkey.pub"
+ssh-keygen -q -t ed25519 -N '' -C '' -f "$S/state/hostkey"
+phases="$(cat "$S/state/phases")"
+kept="$(cat "$F/instances/moved/known_hosts")"
+do_create moved "$(resume yes)"
+check "create stops" "$STATUS:$(cat "$S/state/phases" | wc -l | tr -d ' ')" "1:$(wc -l <<<"$phases" | tr -d ' ')"
+contains "  saying so" "$OUT" "host key"
+run c "$F" '' ssh moved
+check "ssh stops" "$STATUS" 1
+contains "  saying so" "$OUT" "host key of its server is not the one"
+lacks "  with no session" "$OUT" "SESSION"
+run c "$F" '' list
+contains "list shows it" "$(grep '^moved ' <<<"$OUT")" "host key changed"
+check "  and the key kept is the same" "$(cat "$F/instances/moved/known_hosts")" "$kept"
+
+echo "== the options of ssh"
+ssh_lines="$(grep '^ssh ' "$ARGV")"
+check "never StrictHostKeyChecking off" "$(grep -c -e 'StrictHostKeyChecking=no' -e 'accept-new' <<<"$ssh_lines" || true)" 0
+check "every one ignores the configuration of the user and has a time limit" \
+  "$(grep -v -e '-F /dev/null .*ConnectTimeout=' <<<"$ssh_lines" | grep -c . || true)" 0
+
+echo "== no secret in the arguments of the servers, nor in the folder"
+found=""
+for secret in "$OR_KEY" "$WRITE_SECRET" "$WRITE_ID" "$(password_of "$ONE")" "$KEY_ONE"; do
+  ! cat "$WORK"/servers/*/argv "$ARGV" | grep -qF -- "$secret" || found="$found argv"
+  ! { git -C "$FB" log --all -p; find "$F" -type f -exec cat {} +; } | grep -qF -- "$secret" || found="$found folder"
+done
+check "none" "$found" ""
+lacks "nor the key of OpenRouter or of the stores in any output" "$(cat "$ALL_OUTPUT")" "sk-or-a"
+check "nothing left in the temporary directory of any server" "$(find "$WORK"/servers/*/tmp -mindepth 1)" ""
 fi
 
 echo "== no secret anywhere it should not be"

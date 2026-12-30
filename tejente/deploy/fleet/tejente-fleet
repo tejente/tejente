@@ -57,6 +57,8 @@ GIT=""
 LOCKED=""
 LOCK_TOKEN=""
 START="$(pwd)"
+# where this command is, for the files of the release that travel with it
+case "$0" in */*) SELF_DIRECTORY="$(cd -- "${0%/*}" && pwd)" ;; *) SELF_DIRECTORY="$START" ;; esac
 
 say() { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
@@ -515,7 +517,7 @@ allowed_content() {
         and (.public_key | type == "string" and test("^age1[0-9a-z]+$")) and nothing_secret(["format", "public_key"])'
       ;;
     instance.json)
-      record_is "$2" '["account", "name"]' '["address", "domain", "size", "ssh_user", "step", "version"]'
+      record_is "$2" '["account", "name"]' '["address", "admin_email", "domain", "size", "ssh_user", "step", "version"]'
       ;;
     lock.json) record_is "$2" '["by", "host", "operation", "since", "token"]' '[]' ;;
     known_hosts) none_match -v -E -e '^$' -e '^[^ ]+ (ssh-|ecdsa-|sk-)[^ ]+ [A-Za-z0-9+/=]+( .*)?$' "$2" ;;
@@ -1422,7 +1424,7 @@ record_step() {
   r_record="$(jq --arg value "$r_step" '.step = $value' "instances/$r_name/instance.json")" ||
     die "instances/$r_name/instance.json cannot be read"
   while [ $# -ge 2 ]; do
-    case "$1" in address | domain | ssh_user | size | version) ;; *) die "an instance has no field $1" ;; esac
+    case "$1" in address | admin_email | domain | ssh_user | size | version) ;; *) die "an instance has no field $1" ;; esac
     r_record="$(printf '%s\n' "$r_record" | jq --arg field "$1" --arg value "$2" '.[$field] = $value')"
     shift 2
   done
@@ -1470,12 +1472,14 @@ command_list() {
     ! valid_name "${entry%.json}" || accounts="$accounts ${entry%.json}"
   done
   say "Accounts:${accounts:- none}"
+  ask_servers
   count=0
   for entry in instances/*; do
     name="${entry#instances/}"
     { [ -d "$entry" ] && valid_name "$name"; } || continue
     if [ -f "$entry/instance.json" ]; then
-      [ "$count" -gt 0 ] || printf '%-30s %-30s %-28s %-10s %s\n' NAME ACCOUNT ADDRESS VERSION STEP
+      [ "$count" -gt 0 ] ||
+        printf '%-30s %-30s %-28s %-10s %-9s %-16s %s\n' NAME ACCOUNT ADDRESS VERSION STEP HEALTH "LAST BACKUP"
       count=$((count + 1))
       row="$(jq -r 'def shown: . // "" | tostring | gsub("[[:cntrl:]]"; "?") | if . == "" then "-" else . end;
         [(.account | shown), (.address | shown), (.version | shown), (.step | shown)] | join("\n")' \
@@ -1488,7 +1492,12 @@ command_list() {
       } <<ROW
 $row
 ROW
-      printf '%-30s %-30s %-28s %-10s %s\n' "$name" "$r_account" "$r_address" "$r_version" "$r_step"
+      s_version="" s_health=- s_backup=-
+      if [ -f "$SCRATCH/list/$name" ]; then
+        { IFS= read -r s_version; IFS= read -r s_health; IFS= read -r s_backup; } <"$SCRATCH/list/$name" || true
+      fi
+      printf '%-30s %-30s %-28s %-10s %-9s %-16s %s\n' "$name" "$r_account" "$r_address" \
+        "${s_version:-$r_version}" "$r_step" "$s_health" "${s_backup:--}"
     fi
     [ ! -f "$entry/lock.json" ] || say "  $name is locked by $(locked_by "$name")"
   done
@@ -1644,6 +1653,785 @@ command_unlock() {
   say "$1 is unlocked."
 }
 
+# ── The server, over SSH ────────────────────────────────────────────────────────────────────────
+
+# Every connection ignores the ssh configuration of the user and of the system, which could send it elsewhere,
+# share a connection already made or skip the check of the host key; the keys of the user and their agent work.
+# TEJENTE_FLEET_SSH_IDENTITY names another key file, and then only that one is tried.
+# The host key of an instance is kept under its name, whatever its address, and no other is ever accepted.
+#
+# What runs on a server is a script that goes by the input of ssh to `sh -s`: nothing of it, secrets included,
+# is an argument here or there, and whatever the shell of the user on the server is, it only reads `sh -s`.
+# The script is one function and its call, so that one cut half way runs nothing.
+
+SERVER_NAME="" SERVER_HOST="" SERVER_PORT="" SERVER_USER="" SERVER_KEYS="" BATCH="" SSH_EXEC=""
+
+# the address as it is recorded: host or host:port, an IPv6 one in brackets when it has a port
+split_address() { # sets ADDRESS_HOST and ADDRESS_PORT
+  ADDRESS_HOST="$1" ADDRESS_PORT=22
+  case "$1" in
+    \[*\]) ADDRESS_HOST="${1#\[}" ADDRESS_HOST="${ADDRESS_HOST%\]}" ;;
+    \[*\]:*) ADDRESS_HOST="${1#\[}" ADDRESS_HOST="${ADDRESS_HOST%%\]*}" ADDRESS_PORT="${1##*\]:}" ;;
+    *:*:*) ;;
+    *:*) ADDRESS_HOST="${1%:*}" ADDRESS_PORT="${1##*:}" ;;
+  esac
+}
+address_problem() {
+  split_address "$1"
+  case "$ADDRESS_HOST" in
+    '' | -* | *[!A-Za-z0-9.:_-]*) say "it is the name or address of a server, with :port when SSH is not on 22" ;;
+    *)
+      case "$ADDRESS_PORT" in
+        '' | *[!0-9]* | ??????*) say "the port is not a number" ;;
+      esac
+      ;;
+  esac
+}
+user_problem() {
+  case "$1" in -* | *[!A-Za-z0-9._-]*) say "it is not the name of a user" ;; esac
+}
+email_problem() {
+  case "$1" in
+    *[!A-Za-z0-9.@_%+-]* | *@*@* | @* | *@) say "it is not an e-mail address" ;;
+    *@*) ;;
+    *) say "it is not an e-mail address" ;;
+  esac
+}
+
+# server_of <name> <address> <user> <known_hosts file>: the server that the next connections go to
+server_of() {
+  [ -z "$(address_problem "$2")" ] && [ -n "$3" ] && [ -z "$(user_problem "$3")" ] ||
+    die "the record of $1 does not hold an address and a user of SSH"
+  split_address "$2"
+  SERVER_NAME="$1" SERVER_HOST="$ADDRESS_HOST" SERVER_PORT="$ADDRESS_PORT" SERVER_USER="$3"
+  scratch
+  SERVER_KEYS="$SCRATCH/known_hosts.$1"
+  cat "$4" >"$SERVER_KEYS" 2>/dev/null || die "the host key of $1 is not kept: $4"
+}
+
+# ssh_to [<command>]: with no command, a session
+ssh_to() {
+  # quoted for ssh, which splits the value and expands %
+  s_known="" s_left="$SERVER_KEYS"
+  while :; do
+    case "$s_left" in *%*) s_known="$s_known${s_left%%\%*}%%" s_left="${s_left#*%}" ;; *) break ;; esac
+  done
+  s_known="$s_known$s_left"
+  if [ -n "${TEJENTE_FLEET_SSH_IDENTITY:-}" ]; then
+    set -- -i "$TEJENTE_FLEET_SSH_IDENTITY" -o IdentitiesOnly=yes -p "$SERVER_PORT" -l "$SERVER_USER" \
+      -- "$SERVER_HOST" "$@"
+  else
+    set -- -p "$SERVER_PORT" -l "$SERVER_USER" -- "$SERVER_HOST" "$@"
+  fi
+  # under `limited`, ssh takes the place of its shell, so that ending it ends the connection
+  ${SSH_EXEC:-} ssh -F /dev/null -o "UserKnownHostsFile=\"$s_known\"" -o GlobalKnownHostsFile=/dev/null \
+    -o StrictHostKeyChecking=yes -o "HostKeyAlias=tejente-fleet-$SERVER_NAME" -o CheckHostIP=no \
+    -o UpdateHostKeys=no -o ForwardAgent=no -o PreferredAuthentications=publickey \
+    -o "BatchMode=${BATCH:-no}" -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$@"
+}
+
+# limited <seconds> <command...>: ends it when it takes longer. Nor GNU `timeout` nor anything macOS lacks
+limited() {
+  l_left="$1"
+  shift
+  exec 6<&0
+  { SSH_EXEC="exec"; "$@"; } <&6 6<&- &
+  l_pid=$!
+  (
+    while [ "$l_left" -gt 0 ] && kill -0 "$l_pid" 2>/dev/null; do
+      sleep 1
+      l_left=$((l_left - 1))
+    done
+    kill "$l_pid" 2>/dev/null || true
+  ) </dev/null >/dev/null 2>&1 6<&- &
+  l_watch=$!
+  exec 6<&-
+  l_status=0
+  wait "$l_pid" || l_status=$?
+  wait "$l_watch" || true
+  return "$l_status"
+}
+
+# whether the server shows another key than the one kept; with no answer, it cannot be told
+host_key_changed() {
+  h_said="$(limited 40 ssh_to true </dev/null 2>&1)" && return 1
+  refused_key "$h_said"
+}
+refused_key() { # <what ssh said>
+  case "$1" in *"Host key verification failed"* | *"HOST IDENTIFICATION HAS CHANGED"*) return 0 ;; esac
+  return 1
+}
+changed_key_advice() {
+  say "the host key of its server is not the one that was kept. Somebody may be in between, or the server
+was made again: nothing was done. If you made it again, 'tejente-fleet forget' it and create it under another name"
+}
+# server_failed <what was being done>
+server_failed() {
+  if host_key_changed; then die "$SERVER_NAME: $(changed_key_advice)"; fi
+  die "$SERVER_NAME: $1 did not end. What it says is above; when it is put right,
+'tejente-fleet create $SERVER_NAME' goes on from here"
+}
+
+# squote <value>: sets QUOTED, the value as one word of sh
+squote() {
+  QUOTED="'" q_rest="$1"
+  while :; do
+    case "$q_rest" in *\'*) ;; *) break ;; esac
+    QUOTED="$QUOTED${q_rest%%\'*}'\\''"
+    q_rest="${q_rest#*\'}"
+  done
+  QUOTED="$QUOTED$q_rest'"
+}
+# set_line <name> <value>: a line of a script that sets a variable
+set_line() {
+  squote "$2"
+  printf '%s=%s\n' "$1" "$QUOTED"
+}
+# shellcheck disable=SC2016  # the text of a script of the server
+script_start() { # <phase>
+  printf '%s\n' "# phase: $1" 'set -eu' 'main() {' 'H="${TEJENTE_HOME:-/opt/tejente}"' \
+    'B="${TEJENTE_BIN_DIR:-/usr/local/bin}"' 'M="${TEJENTE_ETC:-/etc}/tejente-fleet-instance"'
+}
+script_end() { printf '%s\n' '}' '{ main </dev/null; exit $?; }'; }
+
+# remote <root|user> <function that writes the script>: its output, and the status of the server
+remote() {
+  r_command="sh -s"
+  { [ "$1" = user ] || [ "$SERVER_USER" = root ]; } || r_command="sudo -n sh -s"
+  # a script may hold secrets: it goes only through the pipe, never to a file
+  "$2" | ssh_to "$r_command"
+}
+# the value of the first `<name>=` of an answer of a server, without control characters
+said() { # <answer> <name>: sets SAID
+  SAID="$(printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1 | tr -d '\001-\037\177')"
+}
+
+# Which create a server belongs to: written on it before anything is installed
+claim() { CLAIM="fleet=$FLEET_ID instance=$SERVER_NAME"; }
+
+# shellcheck disable=SC2016  # the text of a script of the server
+# Looks at the server and changes nothing
+preflight_script() {
+  script_start preflight
+  printf '%s\n' \
+    'uid="$(id -u)"; echo "uid=$uid"' \
+    '[ "$uid" = 0 ] || ! sudo -n true 2>/dev/null || echo sudo=yes' \
+    '[ ! -f "$M" ] || { echo "claimed=yes"; echo "owner=$(head -n 1 "$M")"; }' \
+    '[ ! -e "$H/.env" ] || echo env=yes' \
+    '{ [ ! -e "$H/.env" ] && [ ! -e "$H/docker-compose.yml" ] && [ ! -e "$B/tejente" ]; } || echo installed=yes' \
+    'for tool in base64 mktemp; do command -v "$tool" >/dev/null 2>&1 || echo "missing=$tool"; done'
+  [ "$DESTINATIONS" -eq 0 ] ||
+    printf '%s\n' 'command -v unzip >/dev/null 2>&1 || command -v python3 >/dev/null 2>&1 || echo missing=unzip'
+  printf '%s\n' 'echo end=yes'
+  script_end
+}
+# look_at_server: stops before anything changes; sets ENV_THERE. `new` is an instance the folder does not have yet
+look_at_server() { # [new]
+  claim
+  found="$(remote user preflight_script </dev/null)" || server_failed "looking at the server"
+  said "$found" end
+  [ "$SAID" = yes ] || server_failed "looking at the server"
+  said "$found" uid
+  if [ "$SAID" != 0 ]; then
+    said "$found" sudo
+    [ "$SAID" = yes ] || die "$SERVER_NAME: the user $SERVER_USER is not root and has no sudo without a password.
+Give root, or allow it: '$SERVER_USER ALL=(ALL) NOPASSWD:ALL' with visudo. Nothing was changed"
+  fi
+  missing="$(printf '%s\n' "$found" | sed -n 's/^missing=//p' | tr '\n' ' ' | tr -d '\001-\037\177')"
+  [ -z "$missing" ] ||
+    die "$SERVER_NAME: the server lacks $missing: install it and run this again. Nothing was changed"
+  said "$found" env
+  ENV_THERE="$SAID"
+  said "$found" installed
+  installed="$SAID"
+  said "$found" claimed
+  claimed="$SAID"
+  said "$found" owner
+  owner="$SAID"
+  # an instance the folder does not have takes no server with Tejente, whoever claimed it
+  if [ -n "${1:-}" ] && [ "$installed" = yes ]; then
+    die "$SERVER_NAME: Tejente is already installed on that server, and is not in this folder: nothing was changed"
+  fi
+  if [ "$claimed" = yes ]; then
+    [ "$owner" = "$CLAIM" ] || die "$SERVER_NAME: another create claimed that server (${owner:-unknown}): nothing
+was changed. If that instance is not wanted and nothing of it runs there, remove /etc/tejente-fleet-instance on it"
+  else
+    [ "$installed" != yes ] ||
+      die "$SERVER_NAME: Tejente is already installed on that server, and is not in this folder: nothing was changed"
+  fi
+}
+
+# shellcheck disable=SC2016  # the text of a script of the server
+# The domain, looked up by the server itself
+domain_script() {
+  script_start domain
+  set_line domain "$DOMAIN"
+  set_line host "$SERVER_HOST"
+  printf '%s\n' \
+    'limit=""; ! command -v timeout >/dev/null 2>&1 || limit="timeout 20"' \
+    'look() { $limit getent "$1" "$2" 2>/dev/null | awk -v as="$3" '\''$1 !~ /^::ffff:/ { print as "=" $1 }'\'' | sort -u; }' \
+    'look ahostsv4 "$domain" domain; look ahostsv6 "$domain" domain' \
+    'look ahostsv4 "$host" server; look ahostsv6 "$host" server' \
+    'for address in $(hostname -I 2>/dev/null); do echo "server=$address"; done' \
+    'echo end=yes'
+  script_end
+}
+# whether every address of the domain is one of the server; sets MISSING_RECORDS (the addresses that are not)
+# and SERVER_ADDRESSES
+domain_points_here() {
+  found="$(remote user domain_script </dev/null)" || server_failed "looking up $DOMAIN"
+  said "$found" end
+  [ "$SAID" = yes ] || server_failed "looking up $DOMAIN"
+  # neither a loopback nor a link-local address is where people come from
+  SERVER_ADDRESSES="$(printf '%s\n' "$found" | sed -n 's/^server=\([0-9a-fA-F.:]*\)$/\1/p' |
+    grep -v -e '^127\.' -e '^::1$' -e '^fe80:' | sort -u)"
+  l_domain="$(printf '%s\n' "$found" | sed -n 's/^domain=\([0-9a-fA-F.:]*\)$/\1/p' | sort -u)"
+  MISSING_RECORDS=""
+  for address in $l_domain; do
+    case "$NEWLINE$SERVER_ADDRESSES$NEWLINE" in
+      *"$NEWLINE$address$NEWLINE"*) ;;
+      *) MISSING_RECORDS="$MISSING_RECORDS $address" ;;
+    esac
+  done
+  [ -n "$l_domain" ] && [ -z "$MISSING_RECORDS" ]
+}
+wait_for_domain() {
+  while ! domain_points_here; do
+    say "$DOMAIN does not resolve to this server yet. Create this record where its DNS is:"
+    # the public ones, when it has any: not those of its own networks
+    public="$(printf '%s\n' "$SERVER_ADDRESSES" |
+      grep -v -e '^10\.' -e '^192\.168\.' -e '^172\.1[6-9]\.' -e '^172\.2[0-9]\.' -e '^172\.3[01]\.' -e '^f[cd]')" ||
+      public="$SERVER_ADDRESSES"
+    for address in $public; do
+      case "$address" in
+        *:*) say "  $DOMAIN  AAAA  $address" ;;
+        *) say "  $DOMAIN  A     $address" ;;
+      esac
+    done
+    [ -z "$MISSING_RECORDS" ] ||
+      say "It resolves to$MISSING_RECORDS, which is not the server: remove those records, unless it is a proxy in front."
+    ask "Enter to look again, c to go on anyway (a proxy in front), q to stop"
+    case "$REPLY" in
+      c | C) return 0 ;;
+      q | Q) die "$SERVER_NAME: stopped at the domain. 'tejente-fleet create $SERVER_NAME' goes on from here" ;;
+    esac
+  done
+}
+
+# The files of the release travel inside the script, to a temporary directory that goes with it
+RELEASE_FILES="Caddyfile docker-compose.yml env.example install.sh tejente"
+# shellcheck disable=SC2016  # the text of a script of the server
+install_script() {
+  script_start install
+  set_line claim "$CLAIM"
+  set_line url "$PUBLIC_URL"
+  set_line email "$EMAIL"
+  printf '%s\n' \
+    'if [ -f "$M" ]; then' \
+    '  [ "$(head -n 1 "$M")" = "$claim" ] || { echo "another create claimed this server" >&2; exit 3; }' \
+    'elif [ -e "$H/.env" ] || [ -e "$H/docker-compose.yml" ] || [ -e "$B/tejente" ]; then' \
+    '  echo "Tejente is already installed here" >&2; exit 3' \
+    'else' \
+    '  (set -C; echo "$claim" >"$M"); chmod 644 "$M"' \
+    'fi' \
+    'if [ -f "$H/.env" ]; then' \
+    '  [ "$(sed -n "s/^TEJENTE_PUBLIC_URL='\''\(.*\)'\''\$/\1/p" "$H/.env")" = "$url" ] &&' \
+    '    [ "$(sed -n "s/^TEJENTE_ADMIN_EMAIL='\''\(.*\)'\''\$/\1/p" "$H/.env")" = "$email" ] ||' \
+    '    { echo "Tejente is installed here with another address or administrator: not by this create" >&2; exit 3; }' \
+    'fi' \
+    'dir="$(mktemp -d "${TMPDIR:-/tmp}/tejente-fleet.XXXXXX")"' \
+    'trap '\''rm -rf "${dir:?}"'\'' EXIT' \
+    'trap '\''exit 1'\'' HUP INT TERM PIPE'
+  for file in $RELEASE_FILES SHA256SUMS; do
+    printf 'base64 -d >"$dir/%s" <<\047FILE\047\n' "$file"
+    base64 <"$RELEASE/$file"
+    printf '%s\n' FILE
+  done
+  # the secrets are variables of this script and of nothing else: an installation that is there needs none
+  if [ -z "$ENV_THERE" ]; then
+    set_line TEJENTE_PUBLIC_URL "$PUBLIC_URL"
+    set_line TEJENTE_ADMIN_EMAIL "$EMAIL"
+    set_line TEJENTE_ADMIN_PASSWORD "$PASSWORD"
+    set_line OPENROUTER_API_KEY "$OPENROUTER"
+    printf '%s\n' 'export TEJENTE_PUBLIC_URL TEJENTE_ADMIN_EMAIL TEJENTE_ADMIN_PASSWORD OPENROUTER_API_KEY'
+  fi
+  printf '%s\n' 'sh "$dir/install.sh" --unattended --from "$dir" </dev/null'
+  script_end
+}
+
+# shellcheck disable=SC2016  # the text of a script of the server
+owned_script_start() { # <phase>: a script that goes on only on the server this create claimed
+  script_start "$1"
+  set_line claim "$CLAIM"
+  printf '%s\n' '[ -f "$M" ] && [ "$(head -n 1 "$M")" = "$claim" ] ||' \
+    '  { echo "this server is not the one this create installed" >&2; exit 3; }'
+}
+# shellcheck disable=SC2016  # the text of a script of the server
+password_script() {
+  owned_script_start password
+  printf '%s\n' \
+    "sed -n \"s/^TEJENTE_ADMIN_PASSWORD='\\(.*\\)'\\\$/password=\\1/p\" \"\$H/.env\""
+  script_end
+}
+
+# conf_value <name> <value>: a line of backup.conf, written as `tejente` writes them, as one word of sh
+conf_value() {
+  c_done="" c_rest="$2"
+  while :; do
+    case "$c_rest" in *\'*) ;; *) break ;; esac
+    c_done="$c_done${c_rest%%\'*}\\'"
+    c_rest="${c_rest#*\'}"
+  done
+  squote "$1='$c_done$c_rest'"
+  printf ' %s \\\n' "$QUOTED"
+}
+# shellcheck disable=SC2016  # the text of a script of the server
+backups_script() {
+  owned_script_start backups
+  # printf is of the shell: no value is an argument of a program
+  printf '%s \\\n' "printf '%s\\n'"
+  conf_value BACKUP_AGE_RECIPIENT "$RECIPIENT"
+  n=0
+  while [ "$n" -lt "$DESTINATIONS" ]; do
+    n=$((n + 1))
+    conf_value "BACKUP_${n}_ENDPOINT" "$(account_field "$n" endpoint)"
+    conf_value "BACKUP_${n}_REGION" "$(account_field "$n" region)"
+    conf_value "BACKUP_${n}_BUCKET" "$(account_field "$n" bucket)"
+    prefix="$(account_field "$n" prefix)"
+    conf_value "BACKUP_${n}_PREFIX" "${prefix:+$prefix/}$SERVER_NAME"
+    get_secret "$FLEET_ID.$account.dest$n.write-id" "$(env_of "DEST${n}_WRITE_KEY_ID")"
+    conf_value "BACKUP_${n}_ACCESS_KEY_ID" "$SECRET"
+    get_secret "$FLEET_ID.$account.dest$n.write-secret" "$(env_of "DEST${n}_WRITE_SECRET")"
+    conf_value "BACKUP_${n}_SECRET_ACCESS_KEY" "$SECRET"
+    SECRET=""
+  done
+  printf '%s\n' '| "$B/tejente" backup-schedule set --stdin' '"$B/tejente" backup-run </dev/null'
+  script_end
+}
+env_of() {
+  env_name "$account" "$1"
+  printf '%s' "$ENV_NAME"
+}
+account_field() { # <destination> <field>
+  jq -r --argjson n "$1" --arg field "$2" '.backups[$n - 1][$field] // ""' "accounts/$account.json"
+}
+
+# ── create ──────────────────────────────────────────────────────────────────────────────────────
+
+# The files of the release that travel to the servers: TEJENTE_FLEET_RELEASE, or `release/` beside this
+# command, as a release of tejente-fleet carries them. They are those of one release of Tejente
+# (deploy/release_assets.sh), and in a release of this command, of its own version.
+find_release() { # sets RELEASE and RELEASE_VERSION
+  RELEASE="${TEJENTE_FLEET_RELEASE:-$SELF_DIRECTORY/release}"
+  case "$RELEASE" in /*) ;; *) RELEASE="$START/$RELEASE" ;; esac
+  for file in $RELEASE_FILES SHA256SUMS; do
+    [ -f "$RELEASE/$file" ] || die "there is no $RELEASE/$file: the files of a release of Tejente go in
+$SELF_DIRECTORY/release, or in the folder that TEJENTE_FLEET_RELEASE names"
+  done
+  for file in $RELEASE_FILES; do
+    expected="$(awk -v file="$file" '$2 == file && NF == 2 { lines++; hash = $1 } END { if (lines == 1) print hash }' \
+      "$RELEASE/SHA256SUMS")"
+    { [ -n "$expected" ] && matches "$RELEASE/$file" "$expected"; } ||
+      die "$RELEASE/$file does not match its checksum in SHA256SUMS: nothing was done"
+  done
+  RELEASE_VERSION="$(sed -n 's/^TEJENTE_RELEASE="\(v[0-9][0-9.]*\)"$/\1/p' "$RELEASE/install.sh")"
+  [ -n "$RELEASE_VERSION" ] || die "$RELEASE/install.sh is not the installer of a release"
+  [ "$VERSION" = dev ] || [ "$RELEASE_VERSION" = "$VERSION" ] ||
+    die "the files of $RELEASE are of $RELEASE_VERSION, and this tejente-fleet installs $VERSION"
+}
+
+# the steps of create, in order
+step_number() {
+  case "$1" in
+    '') STEP=0 ;; host) STEP=1 ;; domain) STEP=2 ;; install) STEP=3 ;;
+    recovery) STEP=4 ;; shown) STEP=5 ;; done) STEP=6 ;;
+    *) die "this instance is at the step '$1', which this tejente-fleet does not know: update it" ;;
+  esac
+}
+before_step() { # <step>: whether it is still to do
+  step_number "$1"
+  [ "$REACHED" -lt "$STEP" ]
+}
+# reached <step> [<field> <value>]...
+reached() {
+  record_step "$name" "$@"
+  step_number "$1"
+  REACHED="$STEP"
+}
+
+choose_account() { # sets account
+  servers=""
+  count=0
+  for entry in accounts/*.json; do
+    [ -f "$entry" ] || continue
+    entry="${entry#accounts/}"
+    valid_name "${entry%.json}" || continue
+    [ "$(jq -r .type "accounts/$entry")" = server ] || continue
+    servers="$servers ${entry%.json}"
+    account="${entry%.json}"
+    count=$((count + 1))
+  done
+  [ "$count" -gt 0 ] || die "there is no account of type server: add one with 'tejente-fleet init'
+(servers of DigitalOcean cannot be created yet)"
+  [ "$count" -eq 1 ] && return 0
+  ask "Account (one of$servers)"
+  account="$REPLY"
+  case " $servers " in *" $account "*) ;; *) die "there is no server account '$account': nothing was changed" ;; esac
+}
+
+public_address() { # sets PUBLIC_URL from DOMAIN
+  if [ "$DOMAIN" = localhost ]; then PUBLIC_URL=http://localhost; else PUBLIC_URL="https://$DOMAIN"; fi
+}
+instance_domain_problem() {
+  case "$1" in
+    localhost) ;;
+    '' | *[!a-z0-9.-]* | .* | -* | *. | *- | *..*) say "it is not a domain (small letters), nor localhost" ;;
+    *[!0-9.]*) case "$1" in *.*) ;; *) say "it is not a domain" ;; esac ;;
+    *) say "it is an address: give a domain" ;;
+  esac
+}
+
+ask_openrouter() {
+  ask_valid "OpenRouter API key of this instance (https://openrouter.ai/keys)" hidden secret_problem
+  OPENROUTER="$REPLY"
+  # what the server cannot write in its .env is refused here
+  case "$OPENROUTER" in *\\ | *\\\'*) die "that key has a backslash that .env cannot hold" ;; esac
+}
+
+same_provider_warning() {
+  [ "$DESTINATIONS" -gt 0 ] || return 0
+  ask "Who hosts this server (such as hetzner; empty if you do not know)"
+  h_server="$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')"
+  n=0
+  while [ "$n" -lt "$DESTINATIONS" ]; do
+    n=$((n + 1))
+    ask "Who runs the store of the bucket $(account_field "$n" bucket) (empty if you do not know)"
+    h_store="$(printf '%s' "$REPLY" | tr '[:upper:]' '[:lower:]')"
+    if [ -z "$h_server" ] || [ -z "$h_store" ]; then
+      warn "if the store $n is of the same provider as the server, losing that account loses both"
+    elif [ "$h_server" = "$h_store" ]; then
+      warn "destination $n is of the same provider as the server: losing that account loses both"
+    fi
+  done
+}
+
+# What `create` needs before there is a record: nothing is written until the server was looked at
+ask_new_instance() {
+  choose_account
+  DESTINATIONS="$(jq '.backups | length' "accounts/$account.json")"
+  ask_valid "Address of the server (name or IP, with :port when SSH is not on 22)" "" address_problem
+  ADDRESS="$REPLY"
+  [ -n "$ADDRESS" ] || die "a server is needed: nothing was changed"
+  ask_valid "User of SSH (empty for root)" "" user_problem
+  SSH_USER="${REPLY:-root}"
+  base="$(jq -r '.base_domain // ""' "accounts/$account.json")"
+  default=""
+  [ -z "$base" ] || default="$name.$base"
+  ask "Domain of this instance${default:+ [$default]}"
+  DOMAIN="$(printf '%s' "${REPLY:-$default}" | tr '[:upper:]' '[:lower:]')"
+  why="$(instance_domain_problem "$DOMAIN")"
+  [ -z "$why" ] || die "$why: nothing was changed"
+  default="$(jq -r '.admin_email // ""' "accounts/$account.json")"
+  say "The administrator creates and manages networks and never enters them: not your everyday e-mail." >&2
+  ask "E-mail of the administrator${default:+ [$default]}"
+  EMAIL="${REPLY:-$default}"
+  why="$(email_problem "$EMAIL")"
+  [ -z "$why" ] || die "$why: nothing was changed"
+  ask_openrouter
+  same_provider_warning
+  missing_destination_credentials
+  public_address
+  say "
+$name, on the account $account:
+  server          $SSH_USER@$ADDRESS
+  address         $PUBLIC_URL
+  administrator   $EMAIL
+  version         $RELEASE_VERSION
+  backups         $DESTINATIONS destination(s), every night
+Its firewall must let in SSH, 80/tcp, 443/tcp and 443/udp. Docker is installed on it if it is missing."
+  ask "Start? (y/N)"
+  case "$REPLY" in y | Y | yes) return 0 ;; esac
+  return 1
+}
+missing_destination_credentials() {
+  n=0
+  while [ "$n" -lt "$DESTINATIONS" ]; do
+    n=$((n + 1))
+    for field in write-id:WRITE_KEY_ID write-secret:WRITE_SECRET; do
+      get_secret "$FLEET_ID.$account.dest$n.${field%:*}" "$(env_of "DEST${n}_${field#*:}")"
+      [ -n "$SECRET" ] || die "the credential that writes of destination $n is not on this computer: run
+'tejente-fleet init' and give it, or set $(env_of "DEST${n}_${field#*:}"). Nothing was changed"
+      SECRET=""
+    done
+  done
+}
+
+# The host key that the server shows, confirmed by the user, into a file
+confirm_host_key() { # <file>
+  scratch
+  ssh-keyscan -T 10 -p "$SERVER_PORT" -t ed25519,ecdsa,rsa "$SERVER_HOST" 2>/dev/null >"$SCRATCH/scanned" || true
+  key=""
+  for type in ssh-ed25519 ecdsa-sha2- ssh-rsa; do
+    key="$(awk -v type="$type" 'index($2, type) == 1 { print $2 " " $3; exit }' "$SCRATCH/scanned")"
+    [ -z "$key" ] || break
+  done
+  [ -n "$key" ] || die "$SERVER_NAME: no SSH server answers at $SERVER_HOST, port $SERVER_PORT: nothing was changed"
+  printf 'tejente-fleet-%s %s\n' "$SERVER_NAME" "$key" >"$1"
+  say "The host key of the server:"
+  ssh-keygen -l -f "$1" | awk '{ print "  " $2 "  " $NF }' || die "that is not a host key"
+  say "Compare it with the one its provider shows, or 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub' on it."
+  ask "Is it the key of your server? (y/N)"
+  case "$REPLY" in y | Y | yes) return 0 ;; esac
+  die "the host key was not confirmed: nothing was changed"
+}
+
+# The key pair of the backups of the instance: the private one only in the folder, encrypted for the fleet key
+fleet_identity() { # sets SECRET
+  get_secret "$FLEET_ID.fleet-key" TEJENTE_FLEET_KEY
+}
+open_recovery() { # sets IDENTITY
+  fleet_identity
+  ensure_tool age
+  IDENTITY="$(printf '%s\n' "$SECRET" | "$PROGRAM" -d -i - "instances/$name/recovery.age" 2>/dev/null)" || IDENTITY=""
+  SECRET=""
+  case "$IDENTITY" in
+    AGE-SECRET-KEY-*) ;;
+    *) die "instances/$name/recovery.age does not open with the fleet key" ;;
+  esac
+}
+make_recovery() {
+  [ ! -f "instances/$name/recovery.age" ] || { open_recovery; IDENTITY=""; return 0; }
+  ensure_tool age-keygen
+  IDENTITY="$("$PROGRAM" -pq 2>/dev/null | sed -n '/^AGE-SECRET-KEY-/p')"
+  [ -n "$IDENTITY" ] || die "age-keygen made no key"
+  ensure_tool age
+  printf '%s\n' "$IDENTITY" | "$PROGRAM" -a -r "$PUBLIC_KEY" | new_file "instances/$name/recovery.age"
+  age_file "instances/$name/recovery.age.new" || die "the recovery key could not be encrypted"
+  mv -f "instances/$name/recovery.age.new" "instances/$name/recovery.age"
+  made="$IDENTITY"
+  open_recovery
+  [ "$IDENTITY" = "$made" ] || die "the recovery key does not come back from instances/$name/recovery.age"
+  IDENTITY="" made=""
+}
+recipient_of() { # sets RECIPIENT, the public half of the recovery key
+  open_recovery
+  ensure_tool age-keygen
+  RECIPIENT="$(printf '%s\n' "$IDENTITY" | "$PROGRAM" -y 2>/dev/null)" || RECIPIENT=""
+  IDENTITY=""
+  case "$RECIPIENT" in age1?*) ;; *) die "instances/$name/recovery.age holds no key of age" ;; esac
+}
+
+# The only time the password and the recovery key are shown. They are shown again only while the user has not
+# said they are stored: nothing of the password is kept here, it is read from the server
+show_once() {
+  found="$(remote root password_script </dev/null)" || server_failed "reading the password of the administrator"
+  said "$found" password
+  password="$SAID"
+  [ -n "$password" ] || die "$name: there is no TEJENTE_ADMIN_PASSWORD in the .env of its server"
+  open_recovery
+  say "
+Store these outside this computer and that server, such as in a password manager. They are not shown again.
+
+  Address        $PUBLIC_URL/log-in
+  Administrator  $EMAIL
+  Password       $password
+  Recovery key   $IDENTITY
+
+The recovery key opens the backups of $name: without it, or the fleet key and this folder, they are lost."
+  password="" IDENTITY="" found=""
+  ask "Are they stored? (yes)"
+  [ "$REPLY" = yes ] ||
+    die "$name: not recorded as stored. 'tejente-fleet create $name' shows them again and goes on"
+}
+
+command_create() {
+  one_name create "$@"
+  name="$1"
+  open_fleet
+  if [ -f "instances/$name/instance.json" ] && [ "$(jq -r '.step // ""' "instances/$name/instance.json")" = "done" ]; then
+    say "$name is created: there is nothing to do."
+    return 0
+  fi
+  find_release
+  for tool in ssh-keyscan ssh-keygen base64 awk; do
+    command -v "$tool" >/dev/null 2>&1 || die "this computer lacks '$tool'"
+  done
+  [ -t 0 ] || BATCH=yes
+  if [ -f "instances/$name/instance.json" ]; then
+    lock_instance "$name" create
+  else
+    lock_instance "$name" create new
+  fi
+  OPENROUTER="" PASSWORD="" ENV_THERE="" ADDRESS=""
+  [ ! -f "instances/$name/instance.json" ] ||
+    ADDRESS="$(jq -r '.address // ""' "instances/$name/instance.json")"
+
+  if [ -z "$ADDRESS" ]; then
+    existing=""
+    [ ! -f "instances/$name/instance.json" ] || existing=yes
+    if ! ask_new_instance; then
+      say "Nothing was created."
+      return 0
+    fi
+    scratch
+    split_address "$ADDRESS"
+    SERVER_NAME="$name" SERVER_HOST="$ADDRESS_HOST" SERVER_PORT="$ADDRESS_PORT" SERVER_USER="$SSH_USER"
+    SERVER_KEYS="$SCRATCH/known_hosts.$name"
+    confirm_host_key "$SERVER_KEYS"
+    look_at_server new
+    # shellcheck disable=SC2016  # variables of jq
+    [ -n "$existing" ] || write_record "instances/$name/instance.json" \
+      '{name: $name, account: $account, address: "", domain: "", ssh_user: "", size: "", version: "", step: ""}' \
+      --arg name "$name" --arg account "$account"
+    new_file "instances/$name/known_hosts" <"$SERVER_KEYS"
+    mv -f "instances/$name/known_hosts.new" "instances/$name/known_hosts"
+    REACHED=0
+    reached host address "$ADDRESS" ssh_user "$SSH_USER" domain "$DOMAIN" admin_email "$EMAIL"
+  else
+    account="$(jq -r .account "instances/$name/instance.json")"
+    { valid_name "$account" && [ -f "accounts/$account.json" ]; } || die "there is no account $account"
+    DESTINATIONS="$(jq '.backups | length' "accounts/$account.json")"
+    SSH_USER="$(jq -r '.ssh_user // ""' "instances/$name/instance.json")"
+    DOMAIN="$(jq -r '.domain // ""' "instances/$name/instance.json")"
+    EMAIL="$(jq -r '.admin_email // ""' "instances/$name/instance.json")"
+    { [ -z "$(instance_domain_problem "$DOMAIN")" ] && [ -z "$(email_problem "$EMAIL")" ]; } ||
+      die "the record of $name does not hold its domain and administrator"
+    public_address
+    step_number "$(jq -r '.step // ""' "instances/$name/instance.json")"
+    REACHED="$STEP"
+    say "Going on with $name ($SSH_USER@$ADDRESS, $PUBLIC_URL)."
+    server_of "$name" "$ADDRESS" "$SSH_USER" "instances/$name/known_hosts"
+    missing_destination_credentials
+    claim
+  fi
+
+  if before_step install; then
+    look_at_server
+    [ -n "$ENV_THERE" ] || [ -n "$OPENROUTER" ] || ask_openrouter
+  fi
+  if before_step domain; then
+    [ "$DOMAIN" = localhost ] || wait_for_domain
+    reached domain
+  fi
+  if before_step install; then
+    say "Installing Tejente $RELEASE_VERSION on $SERVER_HOST..."
+    [ -n "$ENV_THERE" ] || PASSWORD="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+    [ -n "$ENV_THERE" ] || [ "${#PASSWORD}" -eq 32 ] || die "could not generate a password"
+    remote root install_script </dev/null || server_failed "the installation"
+    PASSWORD="" OPENROUTER=""
+    reached install version "$RELEASE_VERSION"
+  fi
+  if before_step recovery; then
+    # pushed before the server gets the public half: a lost push must not leave a key that nobody has
+    make_recovery
+    reached recovery
+  fi
+  if before_step shown; then
+    show_once
+    reached shown
+  fi
+  if before_step "done"; then
+    if [ "$DESTINATIONS" -gt 0 ]; then
+      recipient_of
+      say "Scheduling the nightly backups and making the first one..."
+      remote root backups_script </dev/null || server_failed "setting up the backups"
+    else
+      warn "the account $account has no backup destination: the backups of $name are not scheduled"
+    fi
+    reached "done"
+  fi
+  say "$name is created: $PUBLIC_URL/log-in"
+}
+
+# ── ssh and list ────────────────────────────────────────────────────────────────────────────────
+
+# server_of_record <name>: false when there is nothing to connect to
+server_of_record() {
+  [ -f "instances/$1/instance.json" ] && [ -f "instances/$1/known_hosts" ] || return 1
+  r_address="$(jq -r '.address // ""' "instances/$1/instance.json")"
+  r_user="$(jq -r '.ssh_user // ""' "instances/$1/instance.json")"
+  [ -n "$r_address" ] || return 1
+  server_of "$1" "$r_address" "${r_user:-root}" "instances/$1/known_hosts"
+}
+
+command_ssh() {
+  one_name ssh "$@"
+  open_fleet
+  [ -f "instances/$1/instance.json" ] || die "there is no instance $1"
+  server_of_record "$1" || die "$1 has no server yet: 'tejente-fleet create $1'"
+  [ -t 0 ] || BATCH=yes
+  status=0
+  ssh_to || status=$?
+  if [ "$status" -eq 255 ]; then
+    BATCH=yes
+    ! host_key_changed || die "$1: $(changed_key_advice)"
+  fi
+  return "$status"
+}
+
+# shellcheck disable=SC2016  # the text of a script of the server
+# reads only: the version that runs, the state of its containers and how the last nightly backup ended
+status_script() {
+  script_start status
+  printf '%s\n' \
+    'ids="$(docker ps -q --filter label=com.docker.compose.project=tejente-prod)"' \
+    'if [ -n "$ids" ]; then' \
+    '  format="{{index .Config.Labels \"com.docker.compose.service\"}} {{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}} {{.Config.Image}}"' \
+    '  docker inspect --format "$format" $ids | awk '\''' \
+    '    $2 == "healthy" { good++ } $1 == "app" { version = $3; sub(/^.*:/, "", version) }' \
+    '    END { print "health=" (good == 3 && NR == 3 ? "healthy" : "unhealthy"); print "version=" version }'\''' \
+    'else echo health=stopped; fi' \
+    '[ ! -f "$H/backup.status" ] || sed -n -e "s/^date=/date=/p" -e "s/^result=/result=/p" "$H/backup.status"' \
+    'echo end=yes'
+  script_end
+}
+# status_of_server <name>: one line in $SCRATCH/list/<name>: version|health|last backup
+status_of_server() {
+  BATCH=yes
+  if ! server_of_record "$1"; then return 0; fi
+  r_command="sh -s"
+  [ "$SERVER_USER" = root ] || r_command="sudo -n sh -s"
+  status_script >"$SCRATCH/status.$1"
+  if found="$(limited "${TEJENTE_FLEET_LIST_SECONDS:-30}" ssh_to "$r_command" <"$SCRATCH/status.$1" \
+    2>"$SCRATCH/error.$1")" &&
+    said "$found" end && [ "$SAID" = yes ]; then
+    said "$found" version
+    s_version="$SAID"
+    said "$found" health
+    s_health="$SAID"
+    said "$found" result
+    s_backup="$SAID"
+    said "$found" date
+    case "$s_backup" in
+      ok) s_backup="ok $SAID" ;;
+      '') s_backup=none ;;
+      *) s_backup="FAILED $SAID" ;;
+    esac
+  else
+    s_version="" s_health=unreachable s_backup=""
+    ! refused_key "$(cat "$SCRATCH/error.$1")" || s_health="host key changed"
+  fi
+  printf '%s\n' "$s_version" "$s_health" "$s_backup" >"$SCRATCH/list/$1"
+}
+# every server at once, ten at a time, each with its limit of time
+ask_servers() {
+  scratch
+  mkdir -p "$SCRATCH/list"
+  running=0 pids=""
+  for entry in instances/*; do
+    a_name="${entry#instances/}"
+    valid_name "$a_name" || continue
+    (status_of_server "$a_name") </dev/null &
+    pids="$pids $!"
+    running=$((running + 1))
+    if [ "$running" -ge 10 ]; then
+      for pid in $pids; do wait "$pid" || true; done
+      running=0 pids=""
+    fi
+  done
+  for pid in $pids; do wait "$pid" || true; done
+}
+
 # ── Commands ────────────────────────────────────────────────────────────────────────────────────
 
 usage() {
@@ -1651,13 +2439,16 @@ usage() {
 tejente-fleet $VERSION: the instances of Tejente that one computer looks after.
 
   tejente-fleet init [folder]     create or open a fleet folder, and add or change an account
-  tejente-fleet list              the instances of the folder
+  tejente-fleet create <name>     install Tejente on a server of yours, with its backups; run again, it goes on
+  tejente-fleet list              the instances, with the version, health and last backup of each
+  tejente-fleet ssh <name>        a session on its server
   tejente-fleet forget <name>     stop managing an instance; its server is not touched
   tejente-fleet unlock <name>     remove the lock that a run that died left on an instance
   tejente-fleet version
   tejente-fleet help
 
-The folder is TEJENTE_FLEET_DIR, or the current directory.
+The folder is TEJENTE_FLEET_DIR, or the current directory. The files of the release that create installs are
+in release/ beside this command, or in TEJENTE_FLEET_RELEASE. TEJENTE_FLEET_SSH_IDENTITY names a key of SSH.
 HELP
   missing_tools
   [ -z "$MISSING" ] || say "
@@ -1677,6 +2468,14 @@ main() {
     list)
       need_tools
       command_list "$@"
+      ;;
+    create)
+      need_tools
+      command_create "$@"
+      ;;
+    ssh)
+      need_tools
+      command_ssh "$@"
       ;;
     forget)
       need_tools
