@@ -15,6 +15,7 @@ defmodule Tejente.Knowledge.Test.Contracts do
   defmacro __using__(_opts) do
     quote do
       use Tejente.Knowledge.Test.Contracts.PersistenceContract
+      use Tejente.Knowledge.Test.Contracts.ReadGroupContract
       use Tejente.Knowledge.Test.Contracts.UploadClaimsContract
       use Tejente.Knowledge.Test.Contracts.StorageLedgerContract
       use Tejente.Knowledge.Test.Contracts.ClaimGapDisputeContract

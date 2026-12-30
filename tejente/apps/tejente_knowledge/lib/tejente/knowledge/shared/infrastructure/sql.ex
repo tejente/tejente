@@ -6,8 +6,11 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   """
   alias Tejente.Knowledge.Shared.Domain.{DomainError, Tx}
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Repo, SystemClock, TenantGuard}
+  alias Tejente.Shared.ReadGroup
 
   @flag {__MODULE__, :network}
+  # the network of the group of reads of this process (`read_only/2`)
+  @reading {__MODULE__, :reading}
   @network_lock "pg_advisory_xact_lock%(hashtextextended('network:' || $1, 0))::text"
   @lock_shared String.replace(@network_lock, "%", "_shared")
   @lock_exclusive String.replace(@network_lock, "%", "")
@@ -45,6 +48,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   @doc "A query of the instance itself, across networks (the startup check of the embedding model)."
   @spec instance_rows(String.t(), list()) :: [list()]
   def instance_rows(sql, params) do
+    outside_group!("a query across networks")
+
     {:ok, rows} =
       Repo.transaction(fn ->
         Repo.query!(
@@ -66,6 +71,8 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   """
   @spec instance_run(String.t(), list(), String.t() | nil) :: non_neg_integer()
   def instance_run(sql, params, network \\ nil) do
+    outside_group!("a statement of the instance")
+
     {:ok, result} =
       Repo.transaction(fn ->
         if network, do: Repo.query!("SELECT #{@lock_shared}", [network])
@@ -90,19 +97,82 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   end
 
   # As the app role with `app.network_id` set, in a transaction of its own unless the unit of
-  # work of that network is already running in this process (which looked at the status when it began).
+  # work of that network is already running in this process (which looked at the status when it began),
+  # or a group of its reads is.
   defp in_network(network, mode, fun) do
-    case Process.get(@flag) do
-      ^network ->
+    case {Process.get(@flag), Process.get(@reading)} do
+      {^network, _} ->
         fun.()
 
-      nil ->
+      {nil, ^network} ->
+        fun.()
+
+      {nil, nil} ->
         transaction_of(network, mode, fun)
 
-      other ->
-        raise ArgumentError,
-              "a statement for network #{inspect(network)} inside the unit of work of #{inspect(other)}"
+      {unit, group} ->
+        other_network!("a statement", network, unit, group)
     end
+  end
+
+  defp other_network!(what, network, unit, group) do
+    holder =
+      if unit, do: "the unit of work of #{inspect(unit)}", else: "the reads of #{inspect(group)}"
+
+    raise ArgumentError, "#{what} for network #{inspect(network)} inside #{holder}"
+  end
+
+  defp outside_group!(what) do
+    if Process.get(@reading),
+      do: raise(ArgumentError, "#{what} inside a group of reads")
+  end
+
+  @enter_read "SELECT set_config('app.network_id', $1, true), set_config('role', 'tejente_app', true), set_config('transaction_read_only', 'on', true)"
+
+  @doc """
+  Runs `fun`, which only reads, with all its queries in one read only transaction of `network`: its role and
+  setting are made once, and PostgreSQL refuses any write (PF38, PF39, ADR-149).
+
+  It joins the unit of work or the group of `network` already running in this process. Inside those of another
+  network it raises. Inside any other transaction of the repo it opens nothing, as making that one read only
+  would stop its writes, and each read goes as on its own. A process started by `fun` does not share it: it
+  takes a connection of its own.
+  """
+  @spec read_only(String.t(), (-> result)) :: result when result: term()
+  def read_only(network, fun) when is_binary(network) do
+    case {Process.get(@flag), Process.get(@reading)} do
+      {^network, _} ->
+        fun.()
+
+      {nil, ^network} ->
+        fun.()
+
+      {nil, nil} ->
+        if Repo.in_transaction?(), do: fun.(), else: group_of(network, fun)
+
+      {unit, group} ->
+        other_network!("a group of reads", network, unit, group)
+    end
+  end
+
+  # Nothing outlives the transaction: the three settings are local to it, and the role and the network are
+  # reset as after a read on its own. `transaction_read_only` cannot be undone inside it, and needs no reset.
+  defp group_of(network, fun) do
+    {:ok, result} =
+      Repo.transaction(fn ->
+        Repo.query!(@enter_read, [network])
+        Process.put(@reading, network)
+
+        try do
+          result = ReadGroup.mark(fun)
+          leave!()
+          result
+        after
+          Process.delete(@reading)
+        end
+      end)
+
+    result
   end
 
   defp transaction_of(network, mode, fun) do
@@ -129,6 +199,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   @spec unit_of_work(String.t(), :live | :locked | :any, (-> result)) :: result
         when result: term()
   def unit_of_work(network, mode \\ :live, fun) do
+    outside_group!("a unit of work")
     enter!(network, mode)
     Process.put(@flag, network)
 

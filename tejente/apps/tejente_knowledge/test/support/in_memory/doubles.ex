@@ -198,7 +198,10 @@ defmodule Tejente.Knowledge.Test.InMemory.HashingEmbedder do
   def model(scope), do: Env.get(scope.handle, & &1.embedder_model)
 
   @impl true
-  def embed(_scope, texts, _input), do: {:ok, Enum.map(texts, &vector/1)}
+  def embed(_scope, texts, _input) do
+    Tejente.Shared.ReadGroup.external!("the embedder")
+    {:ok, Enum.map(texts, &vector/1)}
+  end
 
   def vector(text) do
     counts =
@@ -227,6 +230,7 @@ defmodule Tejente.Knowledge.Test.InMemory.Vault do
 
   @impl true
   def put(scope, content, meta) do
+    Tejente.Shared.ReadGroup.external!("the vault")
     fp = TargetKind.fingerprint(content)
     ref = "vault_" <> String.slice(fp, 7, 64)
 
@@ -248,7 +252,10 @@ defmodule Tejente.Knowledge.Test.InMemory.Vault do
   end
 
   @impl true
-  def get(scope, ref), do: Map.get(Env.net(scope).vault, ref)
+  def get(scope, ref) do
+    Tejente.Shared.ReadGroup.external!("the vault")
+    Map.get(Env.net(scope).vault, ref)
+  end
 
   @impl true
   def open(scope, ref) do
@@ -642,6 +649,8 @@ defmodule Tejente.Knowledge.Test.InMemory.ScriptedLlm do
 
   @impl true
   def generate(scope, req) do
+    Tejente.Shared.ReadGroup.external!("the model")
+
     handler =
       Env.get_and_update(
         scope.handle,
@@ -673,6 +682,8 @@ defmodule Tejente.Knowledge.Test.InMemory.ScriptedJudge do
 
   @impl true
   def judge(scope, question, claim) do
+    Tejente.Shared.ReadGroup.external!("the judge")
+
     handler =
       Env.get_and_update(
         scope.handle,
@@ -793,6 +804,8 @@ defmodule Tejente.Knowledge.Test.InMemory.Fetcher do
 
   @impl true
   def fetch(scope, location) do
+    Tejente.Shared.ReadGroup.external!("the fetcher")
+
     case Env.get(scope.handle, &Map.get(&1.fetcher, location)) do
       nil -> {:unreachable, "not found"}
       doc -> {:ok, doc}
@@ -1053,4 +1066,12 @@ defmodule Tejente.Knowledge.Test.InMemory.FollowMailer do
         Env.update(env, &update_in(&1.follow_mail.sent, fn all -> all ++ [sent] end))
     end
   end
+end
+
+defmodule Tejente.Knowledge.Test.InMemory.ReadGroup do
+  @moduledoc "The read group in memory: it shares nothing, and marks the group for the guard of PF40."
+  @behaviour Tejente.Knowledge.Shared.Domain.Ports.ReadGroup
+
+  @impl true
+  def run(_scope, fun), do: Tejente.Shared.ReadGroup.mark(fun)
 end

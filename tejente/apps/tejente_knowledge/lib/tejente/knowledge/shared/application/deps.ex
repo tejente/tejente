@@ -115,6 +115,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
   defstruct [
     :scope,
     :uow,
+    # groups the reads of one operation in one transaction (PF38)
+    :reads,
     :events,
     :claims,
     :gaps,
@@ -181,6 +183,14 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
   ]
 
   @type t :: %__MODULE__{scope: Scope.t()}
+
+  @doc """
+  Runs `fun`, which only reads, with its reads sharing one transaction (PF38, ADR-149): no write, no unit of
+  work and no call outside the server inside it. Deps with no read group run it as it is.
+  """
+  @spec reading(t(), (-> result)) :: result when result: term()
+  def reading(%__MODULE__{reads: nil}, fun), do: fun.()
+  def reading(%__MODULE__{reads: reads, scope: scope}, fun), do: reads.run(scope, fun)
 
   @doc """
   PF13, the one rule of a process of the scheduler: what a round shared may say whether there is something to do,
