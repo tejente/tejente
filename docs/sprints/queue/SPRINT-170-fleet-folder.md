@@ -35,7 +35,9 @@ Read first `docs/fleet-design.md`: the whole design, the folder and the rules th
 - `deploy/fleet/tejente-fleet`, POSIX sh, with `help` and `version`. It says what is missing of `git`, `ssh`, `curl` and `jq`.
 - The tools it downloads (OpenTofu, `age`, `rclone`): fixed version, macOS and Linux, amd64 and arm64, checksum written in the code, in the cache of the user. A mismatch runs nothing.
 - `init`: a new folder, or one that exists, also cloned; the fleet key; an account of type `digitalocean` or `server`; its base domain, SSH public keys and backup destinations, each with a credential that writes and one that reads. Run again, it adds or changes an account.
-- Secrets of the computer: Keychain, `secret-tool` or a file of mode 600, and an environment variable over all of them.
+- Secrets of the computer: Keychain, `secret-tool` or a file of mode 600, and an environment variable over all of them. Here Keychain is only tried with a stand-in.
+- What depends on the system (secrets, checksums, which binary to download) in a few functions, together; the rest uses only what GNU and macOS share, as `docs/fleet-design.md` says.
+- CI: `shellcheck` of `deploy/fleet/` and `deploy/fleet/fleet_test.sh` in the job `install-smoke` of `elixir-ci.yml`, next to the tests of the installer. The next sprints add their tests to that file.
 - Reading and writing the records of the folder, with the version of the format: a newer one is refused, naming the version it needs.
 - Names of instances and accounts: small letters, digits and hyphens, from 2 to 30, starting with a letter. The name of an instance never changes and is not used again while it is in `archived/`.
 - The lock and the push of each operation, and `unlock`, which shows who took it and when and asks first. Without Git, a local lock.
@@ -46,6 +48,7 @@ Read first `docs/fleet-design.md`: the whole design, the folder and the rules th
 
 - Creating servers, installing, backups. Asking the servers in `list` (SPRINT-171).
 - Creating the repository on GitHub: the user gives one.
+- Trying it on a real macOS (SPRINT-174).
 
 ## Plan de implementación
 
@@ -57,12 +60,14 @@ Tests first in each step.
 4. `init`.
 5. Lock, commit and push, with two clones of a bare repository.
 6. `list`, `forget`, `unlock`.
+7. The two lines of CI.
 
 ## Decisiones ya tomadas
 
 - Ricardo, 2026-12-29 (chat): the state may live in a private GitHub repository, encrypted; optional, a local folder by default; several accounts, of the user or of its clients; the name `tejente-fleet`; the code in this repository.
 - Settled while planning, not asked: one fleet key (an `age` identity) opens the recovery keys and the passphrase of the states, instead of a passphrase typed each time: `age` only takes a typed one from a terminal.
 - Settled while planning, not asked: the administrators of a folder share that key in this version.
+- Ricardo, 2026-12-30 (chat): all is designed and tested on Linux, and tried on macOS afterwards, in SPRINT-174; the light tests of the fleet run also in the pull requests to `dev`.
 
 ## Preguntas abiertas
 
@@ -76,7 +81,9 @@ Tests first in each step.
 - [ ] A run killed while it holds the lock leaves an instance that says who has it, and `unlock` frees it — test.
 - [ ] A file outside the format, such as a `.env` left in the folder, is never committed — test.
 - [ ] A tool whose checksum does not match is not run — test.
-- [ ] It works with the `sh` of macOS and with `dash` — the tests run with both.
+- [ ] It works with `dash` and with `bash --posix`, on Linux — the tests run with both.
+- [ ] With `uname` saying macOS, it chooses the binaries of macOS and Keychain, and no secret is in an argument — test with stand-ins.
+- [ ] The pull request of this sprint runs `fleet_test.sh` and `shellcheck` of `deploy/fleet/` — its CI.
 - [ ] A folder with a newer format is refused without writing — test.
 
 ## Verificación
@@ -88,11 +95,12 @@ shellcheck -x deploy/*.sh deploy/tejente deploy/fleet/tejente-fleet deploy/fleet
 deploy/fleet/fleet_test.sh
 ```
 
-- By hand, on macOS: `init` on a new folder; the secrets are in the Keychain and not in the folder.
+- Nothing by hand on macOS here: it is in SPRINT-174.
 
 ## Riesgos y límites
 
 - What must not be touched: `deploy/tejente` and `install.sh`.
+- A stand-in does not prove that Keychain takes a secret without an argument: until SPRINT-174 it is not known, and the file of mode 600 is the way out.
 - A lost fleet key cannot be recovered: `init` says so and asks to store a copy outside.
 - The format of the folder is a contract from the first release.
 - Migrations, schema or public API changes: no.
