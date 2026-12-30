@@ -621,6 +621,7 @@ git_open() {
   fi
   GIT=yes
   check_repository
+  network_limits
   git_run var GIT_COMMITTER_IDENT >/dev/null 2>&1 || die "Git does not know who you are: set user.name and user.email"
   BRANCH="$(git_run symbolic-ref --short -q HEAD)" || die "the repository of $FOLDER is not on a branch"
   REMOTE="$(git_run config "branch.$BRANCH.remote")" || REMOTE=""
@@ -715,21 +716,43 @@ outgoing_clean() {
   done
 }
 
-# push_folder <path>...: pushes, rebasing when the remote moved for other records than these paths.
-# 1: somebody else changed them; 2: the remote is not reached; 3: it refuses; 4: commits that may not be sent
+# a moment, not the same for every run, before trying again what another run got in the way of
+pause() {
+  sleep "$(($(od -An -N1 -tu1 /dev/urandom | tr -d ' ') % 3))"
+}
+
+# push_folder <path>...: pushes, rebasing when the remote moved for other records than these paths, as many
+# times as other runs get in the way.
+# 1: somebody else changed them; 2: the remote is not reached; 3: it refuses; 4: commits that may not be sent;
+# 5: it kept moving
 push_folder() {
   [ -n "$REMOTE" ] || return 0
-  tries=0
-  while [ "$tries" -lt 5 ]; do
+  tries=0 still=0 unreached=0
+  while [ "$tries" -lt 40 ]; do
     tries=$((tries + 1))
     outgoing_clean || return 4
     seen="$(head_of "$UPSTREAM")"
     ! git_run push -q "$REMOTE" "HEAD:refs/heads/$REMOTE_BRANCH" >/dev/null 2>&1 || return 0
-    git_run fetch -q "$REMOTE" >/dev/null 2>&1 || return 2
+    if ! git_run fetch -q "$REMOTE" >/dev/null 2>&1; then
+      unreached=$((unreached + 1))
+      [ "$unreached" -lt 3 ] || return 2
+      pause
+      continue
+    fi
     now="$(head_of "$UPSTREAM")"
-    [ "$now" != "$seen" ] || return 3
-    if [ -n "$seen" ]; then
-      changed="$(git_run diff --name-only --no-renames "$seen" "$now" -- "$@")"
+    # accepted, and yet reported as failed: the connection went before the answer came
+    ! { [ -n "$now" ] && git_run merge-base --is-ancestor HEAD "$now"; } || return 0
+    if [ "$now" = "$seen" ]; then
+      # another push may hold the reference for a moment: a remote that never moves does refuse
+      still=$((still + 1))
+      [ "$still" -lt 5 ] || return 3
+      pause
+      continue
+    fi
+    still=0
+    base="$(git_run merge-base HEAD "$now" 2>/dev/null)" || base=""
+    if [ -n "$base" ]; then
+      changed="$(git_run diff --name-only --no-renames "$base" "$now" -- "$@")"
     else
       changed="$(git_run ls-tree -r --name-only "$now" -- "$@")"
     fi
@@ -739,8 +762,9 @@ push_folder() {
       git_run rebase --abort >/dev/null 2>&1 || true
       return 1
     fi
+    pause
   done
-  return 3
+  return 5
 }
 push_problem() {
   case "$1" in
@@ -748,8 +772,23 @@ push_problem() {
     2) say "cannot reach the remote of the folder: nothing was done" ;;
     4) say "this clone has commits, not pushed yet, with files that are not of a fleet folder: nothing was done.
 Take them out of its history before running this again" ;;
+    5) say "the remote kept moving: nothing was done. Run this again" ;;
     *) say "the remote refuses the push: nothing was done. 'git push' in the folder shows why" ;;
   esac
+}
+
+# A remote that goes quiet ends in an error and not in a wait for ever: ssh by its own options, HTTP by those of
+# Git, and nothing of what the user has set for either. Not covered: an ssh command of the user's own, a
+# connection over HTTP that sends a little all the time, and a folder or remote on a disk that hangs.
+network_limits() {
+  if [ -z "${GIT_SSH_COMMAND:-}" ] && [ -z "${GIT_SSH:-}" ] && ! git_run config core.sshCommand >/dev/null 2>&1; then
+    GIT_SSH_COMMAND='ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4'
+    export GIT_SSH_COMMAND
+  fi
+  if [ -z "${GIT_HTTP_LOW_SPEED_TIME:-}" ] && ! git_run config http.lowSpeedTime >/dev/null 2>&1; then
+    GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=60
+    export GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME
+  fi
 }
 
 # back to <commit>, empty for a branch that had none; what is not committed stays

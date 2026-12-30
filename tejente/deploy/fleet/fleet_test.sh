@@ -920,6 +920,94 @@ cp "$WORK/gx/config" "$F/.git/config"
 run gx "$F" '' list
 check "and the repository works as before" "$STATUS" 0
 
+echo "== pushes that race, fail or lie"
+new_fleet rc git
+RC="$F" RCB="$FB"
+remote_of() { git -C "$1" cat-file -e "main:$2" 2>/dev/null && echo yes; }
+names="ra rb rc rd re rf"
+for round in 1 2 3; do
+  for name in $names; do
+    lib rc "$RC" "open_fleet; new_instance $name$round acme"
+    [ "$STATUS" = 0 ] || { echo "FAIL a record for $name$round: $OUT"; failed=1; }
+  done
+  for name in $names; do
+    rm -rf "${WORK:?}/c-$name"
+    git clone -q "$RCB" "$WORK/c-$name"
+  done
+  for name in $names; do
+    (
+      EXTRA=(TEJENTE_FLEET_KEY="$(cat "$WORK"/rc/home/.config/tejente-fleet/secrets/*.fleet-key)")
+      run rc "$WORK/c-$name" $'y\n' forget "$name$round"
+      echo "$STATUS" >"$WORK/status-$name"
+      printf '%s\n' "$OUT" >"$WORK/out-$name"
+    ) &
+  done
+  wait
+  result="" stuck=""
+  for name in $names; do
+    result="$result$(cat "$WORK/status-$name")"
+    [ "$(cat "$WORK/status-$name")" = 0 ] || cat "$WORK/out-$name"
+    [ "$(remote_of "$RCB" "archived/$name$round/instance.json")" = yes ] || stuck="$stuck $name:not-archived"
+    [ -z "$(remote_of "$RCB" "instances/$name$round/lock.json")" ] || stuck="$stuck $name:locked"
+  done
+  check "round $round: six clones at once, on six instances, all go on" "$result:$stuck" 000000:
+  git -C "$RC" pull -q --ff-only
+done
+
+lib rc "$RC" 'open_fleet; new_instance liar acme'
+git_stand_in "$WORK/liar" 'case " $* " in *" push "*) "$real" "$@"; exit 1 ;; esac'
+WITH_PATH="$WORK/liar" run rc "$RC" $'y\n' forget liar
+check "a push that was accepted and reported as failed is a success" \
+  "$STATUS:$(remote_of "$RCB" archived/liar/instance.json):$(git -C "$RC" status --porcelain --untracked-files=no)" 0:yes:
+lacks "  with no warning" "$OUT" "warning"
+
+lib rc "$RC" 'open_fleet; new_instance far acme'
+printf '#!/bin/sh\nexit 1\n' >"$RCB/hooks/pre-receive"
+chmod +x "$RCB/hooks/pre-receive"
+head="$(git -C "$RC" rev-parse HEAD)"
+run rc "$RC" $'y\n' forget far
+check "a remote that refuses the push: nothing is done" \
+  "$STATUS:$(git -C "$RC" rev-parse HEAD):$(git -C "$RC" status --porcelain)" "1:$head:"
+contains "  saying so" "$OUT" "refuses the push"
+add_account rc "$RC" more
+check "  for an account too" "$STATUS:$(git -C "$RC" rev-parse HEAD):$([ -e "$RC/accounts/more.json" ] && echo there)" "1:$head:"
+rm "$RCB/hooks/pre-receive"
+url="$(git -C "$RC" config remote.origin.url)"
+git -C "$RC" config remote.origin.url "$WORK/nowhere.git"
+before="$(snapshot "$RC")"
+run rc "$RC" $'y\n' forget far
+check "a remote that cannot be reached: nothing is done" "$STATUS:$(snapshot "$RC")" "1:$before"
+contains "  saying so" "$OUT" "cannot reach"
+add_account rc "$RC" more
+check "  for an account too" "$STATUS:$(snapshot "$RC")" "1:$before"
+
+# a time limit on a remote that goes quiet
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s"\nexit 255\n' "$WORK/ssh_args" >"$WORK/ssh_stand_in"
+chmod +x "$WORK/ssh_stand_in"
+mkdir -p "$WORK/sshbin"
+cp "$WORK/ssh_stand_in" "$WORK/sshbin/ssh"
+git -C "$RC" config remote.origin.url "ssh://example.invalid/fleet.git"
+: >"$WORK/ssh_args"
+WITH_PATH="$WORK/sshbin" run rc "$RC" $'y\n' forget far
+contains "ssh gets a limit to connect" "$(cat "$WORK/ssh_args")" "ConnectTimeout="
+contains "  and to stay silent" "$(cat "$WORK/ssh_args")" "ServerAliveInterval="
+: >"$WORK/ssh_args"
+EXTRA=(GIT_SSH_COMMAND="ssh -o Mine=yes")
+WITH_PATH="$WORK/sshbin" run rc "$RC" $'y\n' forget far
+EXTRA=()
+check "the ssh command of the user is not touched" \
+  "$(grep -c 'Mine=yes' "$WORK/ssh_args"):$(grep -c 'ConnectTimeout' "$WORK/ssh_args" || true)" 1:0
+git -C "$RC" config remote.origin.url "$url"
+git_stand_in "$WORK/spy" 'printf "%s\n" "${GIT_HTTP_LOW_SPEED_TIME:-none}" >>"'"$WORK/git_env"'"'
+: >"$WORK/git_env"
+WITH_PATH="$WORK/spy" run rc "$RC" $'n\n' forget far
+check "http has a limit to go quiet" "$(tail -n 1 "$WORK/git_env")" 60
+git config -f "$WORK/rc/home/.gitconfig" http.lowSpeedTime 500
+: >"$WORK/git_env"
+WITH_PATH="$WORK/spy" run rc "$RC" $'n\n' forget far
+check "  and that of the user stays" "$(tail -n 1 "$WORK/git_env")" none
+git config -f "$WORK/rc/home/.gitconfig" --unset http.lowSpeedTime
+
 echo "== no secret anywhere it should not be"
 # every folder of the test with its history, the output of every run, and the arguments of every program
 {
