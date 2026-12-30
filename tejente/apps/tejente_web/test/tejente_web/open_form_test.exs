@@ -5,10 +5,12 @@ defmodule TejenteWeb.OpenFormTest do
 
   import ExUnit.CaptureLog
 
+  alias Tejente.Knowledge.Claims.Application.Decide
+
   alias Tejente.Knowledge.Forms.Application.{
+    Create,
     LinkCreate,
     LinkRevoke,
-    Create,
     Pause,
     Publish,
     Submissions,
@@ -18,7 +20,6 @@ defmodule TejenteWeb.OpenFormTest do
   alias Tejente.Knowledge.Shared.Infrastructure.Repo
   alias Tejente.Knowledge.Work.Application.Get, as: WorkGet
   alias Tejente.Knowledge.Workflows.Application.Propose
-  alias Tejente.Knowledge.Claims.Application.Decide
   alias Tejente.Networks.Networks.Application.{ResumeNetwork, SuspendNetwork}
   alias Tejente.Shared.Actor
   alias TejenteWeb.Test.{AuthHelpers, McpHelpers, WebHelpers}

@@ -15,7 +15,7 @@ defmodule TejenteWeb.OpenFormController do
 
   alias Tejente.Knowledge.Forms.Application.{OpenByLink, SubmitByLink}
   alias Tejente.Knowledge.Shared.Domain.DomainError
-  alias TejenteWeb.{ClientIp, Composition, FormFields, FormInput, Format, RateWindow, Typed}
+  alias TejenteWeb.{ClientIp, Composition, Format, FormFields, FormInput, RateWindow, Typed}
 
   require Logger
 

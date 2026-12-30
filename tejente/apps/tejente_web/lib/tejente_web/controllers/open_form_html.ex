@@ -5,7 +5,7 @@ defmodule TejenteWeb.OpenFormHTML do
   """
   use TejenteWeb, :html
 
-  alias TejenteWeb.{FormFields, Format, Layouts}
+  alias TejenteWeb.{Format, FormFields, Layouts}
 
   embed_templates "open_form_html/*"
 

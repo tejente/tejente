@@ -194,7 +194,12 @@ defmodule Tejente.Knowledge.Test.Contracts.FormStoreContract do
             assert a.d.forms.day(s, "form_1", ~D[2026-12-11]) == form_day(0)
             assert a.d.forms.day(s, "form_2", ~D[2026-12-10]) == form_day(0)
           end
+        end
+      end,
+      quote location: :keep do
+        import Tejente.Knowledge.Test.Contracts.Helpers
 
+        describe "FormStore open links" do
           test "FM60 CT5 keeps an open link, finds it by the hash of its token and counts its days" do
             a = adapters()
             s = a.d.scope

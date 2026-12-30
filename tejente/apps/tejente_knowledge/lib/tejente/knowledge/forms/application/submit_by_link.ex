@@ -24,13 +24,15 @@ defmodule Tejente.Knowledge.Forms.Application.SubmitByLink do
     # nobody is attributed: what is done here is done by the link
     d = %{d | scope: %{d.scope | caller: %{actor: "system"}}}
 
-    Support.quietly("open form submit", fn ->
-      with {:ok, result} <- Context.run(fn -> submit(d, input, opts) end) do
-        # whatever it does, the submission is in: its result is never that of the case
-        _ = d.case_opener.open(d, result.submission_id, %{})
-        {:ok, result}
-      end
-    end)
+    Support.quietly("open form submit", fn -> send_in(d, input, opts) end)
+  end
+
+  defp send_in(d, input, opts) do
+    with {:ok, result} <- Context.run(fn -> submit(d, input, opts) end) do
+      # whatever it does, the submission is in: its result is never that of the case
+      _ = d.case_opener.open(d, result.submission_id, %{})
+      {:ok, result}
+    end
   end
 
   defp submit(d, input, opts) do
@@ -38,17 +40,19 @@ defmodule Tejente.Knowledge.Forms.Application.SubmitByLink do
     request_id = request_id!(input[:request_id])
     digest = digest(request_id, input[:data])
 
-    d.uow.in_area(d.scope, form.area, fn tx ->
-      # again, under the lock: it may have been revoked, paused or filled meanwhile
-      {link, form, area} = ByLink.open!(d, tx, input[:token])
-      key = key(link, request_id)
+    d.uow.in_area(d.scope, form.area, &once(d, &1, input, opts, {request_id, digest}))
+  end
 
-      case d.idempotency.get(d.scope, key) do
-        nil -> store(d, tx, {link, form, area}, input, opts, {key, digest})
-        %{digest: ^digest} = done -> %{submission_id: done.submission_id}
-        _other -> reused!()
-      end
-    end)
+  # again, under the lock: it may have been revoked, paused or filled meanwhile
+  defp once(d, tx, input, opts, {request_id, digest}) do
+    {link, form, area} = ByLink.open!(d, tx, input[:token])
+    key = key(link, request_id)
+
+    case d.idempotency.get(d.scope, key) do
+      nil -> store(d, tx, {link, form, area}, input, opts, {key, digest})
+      %{digest: ^digest} = done -> %{submission_id: done.submission_id}
+      _other -> reused!()
+    end
   end
 
   defp store(d, tx, {link, form, area}, input, opts, {key, digest}) do
