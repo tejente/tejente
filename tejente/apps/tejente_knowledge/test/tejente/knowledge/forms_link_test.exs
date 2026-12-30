@@ -365,11 +365,21 @@ defmodule Tejente.Knowledge.FormsLinkTest do
     case_id = w.d.forms.get_submission(w.d.scope, sid).case_id
     work_id = hd(w.d.cases.get(w.d.scope, case_id).steps).work_id
 
-    for actor <- ["boss", "writer", "reader"] do
-      assert {:ok, %{form: %{origin_note: ^note}}} =
+    unnamed = "Received by an open form, not identified"
+
+    # who reads the submission (who decides, who has its open work) is told by which link (FM71)
+    for actor <- ["boss", "writer"] do
+      assert {:ok, %{form: %{origin_note: ^note, link_name: "Fair stand"}}} =
                CaseGet.run(w.d, actor, %{id: case_id})
 
       assert {:ok, %{form: %{origin_note: ^note}}} = WorkGet.run(w.d, actor, %{id: work_id})
+    end
+
+    # anybody else who sees the case is told that nobody was identified, and no more
+    for seen <- [CaseGet.run(w.d, "reader", %{id: case_id}), WorkGet.run(w.d, "reader", %{id: work_id})] do
+      assert {:ok, %{form: %{came_by_form: true, origin_note: ^unnamed} = form}} = seen
+      refute Map.has_key?(form, :link_name)
+      refute inspect(seen) =~ "Fair stand"
     end
   end
 

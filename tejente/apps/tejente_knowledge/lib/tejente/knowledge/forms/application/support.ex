@@ -235,9 +235,13 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
         origin_note: origin_note(s)
       })
 
-  @doc "What is said first of what came by an open link (FM71): nobody was identified."
-  def origin_note(%{origin: :link, link_name: name}),
-    do: "Received by an open form, not identified: #{name}"
+  @unnamed "Received by an open form, not identified"
+
+  @doc "What is said of an open link to who may not read what it sent (FM71): nobody was identified."
+  def unnamed_origin_note, do: @unnamed
+
+  @doc "What is said first of what came by an open link to who reads it (FM71): with the name of the link."
+  def origin_note(%{origin: :link, link_name: name}), do: "#{@unnamed}: #{name}"
 
   def origin_note(_sent), do: nil
 

@@ -25,6 +25,12 @@ defmodule TejenteWeb.FormsLinksLiveTest do
       "id" => "payroll",
       "owner" => "role:partner",
       "policy" => %{"level" => "open", "defaultVisibility" => "role:partner"}
+    },
+    # everybody sees it, who does not decide there too
+    %{
+      "id" => "lobby",
+      "owner" => "role:partner",
+      "policy" => %{"level" => "open", "defaultVisibility" => "internal"}
     }
   ]
   @fields [%{key: "name", label: "Full name", type: :short_text, required: true}]
@@ -334,6 +340,33 @@ defmodule TejenteWeb.FormsLinksLiveTest do
       html = render(view)
       assert html =~ said
       assert :binary.match(html, "came-origin") < :binary.match(html, "came-by-form")
+    end
+  end
+
+  test "FM71 who sees a case but may not read what was sent is not told which link it came by", %{
+    marta: marta
+  } do
+    phase = %{name: "Ask", responsible: %{person: "marta"}, closes: "Asked", work_title: "Look"}
+    cmd = %{request_id: req(), area: "lobby", name: "Visits", phases: [phase]}
+    {:ok, created} = Propose.run(deps(), "marta", cmd)
+    ok = %{request_id: req(), ids: [created.version_id], action: :approve}
+    {:ok, _} = Decide.run(deps(), "marta", ok)
+
+    form = form!(%{area: "lobby", destination: %{workflow_id: created.workflow_id}})
+    {_, token} = link!(form, "Back door")
+    id = send!(token)
+    sent = deps().forms.get_submission(deps().scope, id)
+    work_id = hd(deps().cases.get(deps().scope, sent.case_id).steps).work_id
+    ana = sign_in("ana", ["role:employee"])
+    said = "Received by an open form, not identified"
+
+    for path <- ["/n/#{@network}/cases/#{sent.case_id}", "/n/#{@network}/work/#{work_id}"] do
+      {:ok, view, _} = live(ana, path)
+      html = render(view)
+      assert view |> element("#came-origin") |> render() =~ said
+      refute html =~ "Back door"
+      {:ok, view, _} = live(marta, path)
+      assert view |> element("#came-origin") |> render() =~ "#{said}: Back door"
     end
   end
 end

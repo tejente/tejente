@@ -6,7 +6,8 @@ defmodule Tejente.Knowledge.Forms.Application.Beside do
   the case. It is asked at each read, so a work closed or given to another takes the right with it.
 
   Nothing is copied: what is shown is read from the submission, marked as data from outside. Who sees the
-  case without the right is told that it came by a form, and nothing more.
+  case without the right is told that it came by a form, and of an open link that nobody was identified:
+  the name of the link is only for who has the right (FM71).
 
   `run/3`: `cmd` `case_id`, for a screen; `{:ok, nil}` for a case no form opened.
   """
@@ -41,9 +42,9 @@ defmodule Tejente.Knowledge.Forms.Application.Beside do
     end
   end
 
-  # who sees the case is told that nobody was identified, and by which link: nothing of what was sent
-  defp came(%{origin: :link} = sent),
-    do: %{came_by_form: true, origin_note: Support.origin_note(sent), link_name: sent.link_name}
+  # who sees the case is told that nobody was identified: nothing of what was sent, nor by which link
+  defp came(%{origin: :link}),
+    do: %{came_by_form: true, origin_note: Support.unnamed_origin_note()}
 
   defp came(_sent), do: %{came_by_form: true}
 
@@ -100,13 +101,19 @@ defmodule Tejente.Knowledge.Forms.Application.Beside do
       notice: Support.outside_notice()
     }
 
-    base = Map.merge(came(sent), base)
+    base = Map.merge(named(sent), base)
 
     case values(version, sent, highlights) do
       [] -> base
       fields -> Map.put(base, :fields, typed(version, fields))
     end
   end
+
+  # and who may read it, by which link
+  defp named(%{origin: :link} = sent),
+    do: %{origin_note: Support.origin_note(sent), link_name: sent.link_name}
+
+  defp named(_sent), do: %{}
 
   # the screens write a date as the language does, so a date says that it is one; the value stays as kept
   defp typed(version, fields) do
