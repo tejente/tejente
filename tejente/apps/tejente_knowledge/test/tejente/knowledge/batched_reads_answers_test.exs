@@ -15,6 +15,7 @@ defmodule Tejente.Knowledge.BatchedReadsAnswers do
     if System.get_env("SAVE_ANSWERS"), do: File.write!(path, answers)
 
     assert answers == File.read!(path)
+    refute answers =~ "NotLoaded"
   end
 end
 

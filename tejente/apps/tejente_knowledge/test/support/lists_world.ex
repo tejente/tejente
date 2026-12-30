@@ -13,6 +13,7 @@ defmodule Tejente.Knowledge.Test.ListsWorld do
   alias Tejente.Knowledge.Pointers.Domain.Pointer
   alias Tejente.Knowledge.Search.Application.Search
   alias Tejente.Knowledge.Shared.Application.{AreaUsage, Context}
+  alias Tejente.Knowledge.Shared.Domain.NotLoaded
   alias Tejente.Knowledge.Test.ClaimListWorld
   alias Tejente.Knowledge.Test.Contracts.Helpers
   alias Tejente.Knowledge.Test.InMemory.Env
@@ -29,7 +30,9 @@ defmodule Tejente.Knowledge.Test.ListsWorld do
     "Revisar acta de la fachada",
     "Petición de obra del año",
     "Price list of the supplier contract",
-    "Nothing matches xylophone"
+    "Nothing matches xylophone",
+    # no word long enough to be compared: only what is linked to the claims found
+    "del año"
   ]
 
   def members, do: @members
@@ -220,7 +223,7 @@ defmodule Tejente.Knowledge.Test.ListsWorld do
         decided_by: "marta",
         state: pick(n, :state, [:active, :active, :active, :proposed, :rejected, :retired]),
         health: pick(n, :health, [nil, :ok, :broken, :stale]),
-        last_verified_at: pick(n, :verified, [nil, ago(1), ago(200)]),
+        last_verified_at: pick(n, :verified, [nil, ago(1), ago(400)]),
         broken_reason: "moved",
         history: []
       }
@@ -396,7 +399,7 @@ defmodule Tejente.Knowledge.Test.ListsWorld do
       %{keywords: ["ano"]},
       %{keywords: ["año"]},
       %{keywords: ["roca"]},
-      %{keywords: ["roca"], without_description: true},
+      %{keywords: ["roca", "obra"], match: :any, without_description: true},
       %{keywords: ["facade", "plan"], match: :any},
       %{keywords: ["..."]},
       %{unread: true},
@@ -432,11 +435,11 @@ defmodule Tejente.Knowledge.Test.ListsWorld do
       %{text: "peticion"},
       %{text: "año"},
       %{text: "la FACHADA"},
-      %{due_before: "2026-12-10"},
+      %{due_before: "2026-12-10T10:00:00Z"},
       %{waiting: true},
       %{waiting: false},
       %{link: "claim_03"},
-      %{link: "doc_07"},
+      %{link: "doc_53"},
       %{phase: "revision"},
       %{unassigned: true},
       %{with_overdue: true},
@@ -582,6 +585,8 @@ defmodule Tejente.Knowledge.Test.ListsWorld do
   # a map prints in no promised order
   defp say(value), do: inspect(canonical(value), limit: :infinity, printable_limit: :infinity)
 
+  # a field a light row was not asked for must reach no answer
+  defp canonical(%NotLoaded{}), do: raise("an answer holds what was not loaded")
   defp canonical(%DateTime{} = at), do: DateTime.to_unix(at, :microsecond)
   defp canonical({:ok, value}), do: canonical(value)
   defp canonical(%_{} = struct), do: canonical(Map.from_struct(struct))

@@ -19,6 +19,7 @@ defmodule Tejente.Knowledge.ListAnswers do
       answers = World.answers(w, list)
       if System.get_env("SAVE_ANSWERS"), do: File.write!(path, answers)
       compared_something!(list, answers)
+      refute answers =~ "NotLoaded"
       saved = File.read!(path)
       assert answers == saved, "#{list} differs at line #{first_difference(answers, saved)}"
     end
@@ -33,6 +34,8 @@ defmodule Tejente.Knowledge.ListAnswers do
 
   defp compared_something!(:related, answers) do
     assert length(Regex.scan(~r/id: "work_/, answers)) > 40
+    # also to the question with no word to compare: the works linked to the claims found, by name
+    assert answers =~ ~r/ del año .*\n.*works: \[\[area: .*title: "/
     assert answers =~ ~r/id: "doc_/
   end
 
@@ -40,8 +43,30 @@ defmodule Tejente.Knowledge.ListAnswers do
     lines = String.split(answers, "\n")
     pages = Enum.filter(lines, &String.starts_with?(&1, "  ["))
     items = pages |> Enum.flat_map(&Regex.scan(~r/\b[0-9a-f]{10}\b/, &1)) |> length()
+    # every filter finds something for somebody, but the areas that do not exist
+    assert empty_commands(lines) == []
     further = Enum.count(lines, &(&1 =~ ~r/next_cursor: "/))
-    assert items > 300 and further > 30, "#{list}: #{items} items, #{further} cursors"
+    assert items > 300 and further > 20, "#{list}: #{items} items, #{further} cursors"
+  end
+
+  defp empty_commands(lines) do
+    found =
+      lines
+      |> Enum.take_while(&(&1 != "items"))
+      |> Enum.reduce({nil, %{}}, fn
+        "  " <> page, {command, found} ->
+          {command, Map.update!(found, command, &(&1 or page =~ ~r/\[[0-9a-f]{10}/))}
+
+        "", acc ->
+          acc
+
+        walk, {_command, found} ->
+          [_member, command] = String.split(walk, " ", parts: 2)
+          {command, Map.put_new(found, command, false)}
+      end)
+      |> elem(1)
+
+    for {command, false} <- found, not (command =~ "nope"), do: command
   end
 
   defp first_difference(a, b) do

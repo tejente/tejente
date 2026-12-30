@@ -14,6 +14,7 @@ defmodule Tejente.Knowledge.ClaimListAnswers do
     w = World.build(w)
     compared_something!(w)
     answers = World.answers(w)
+    refute answers =~ "NotLoaded"
     if System.get_env("SAVE_ANSWERS"), do: File.write!(@path, answers)
     assert answers == File.read!(@path)
 

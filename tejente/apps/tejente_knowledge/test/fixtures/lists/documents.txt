@@ -46,8 +46,11 @@ marta {%{keywords: ["año"]}, %{key: "web"}}
 marta {%{keywords: ["roca"]}, %{key: "web"}}
   [next_cursor: "doc_58"] [e5e48ef74a 4dbccee034 5452a71807 0ebfe8a1cf d26024ffd0 331036fe5b d1e330850a 45a1af136b 1f285d26a1]
   [] [067f31d4b1]
-marta {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
-  [] []
+marta {%{match: :any, keywords: ["roca", "obra"], without_description: true}, %{key: "web"}}
+  [next_cursor: "doc_22"] [f36143825a e5e48ef74a 4dbccee034 29b69aeb01 7a965fae98 5452a71807 19b45ac8b3 b54aec346e 6c550edd61]
+  [next_cursor: "doc_23"] [6e7c01f5e9 0ebfe8a1cf df7c2e9631 cb9f91ef7c e1a88acbda a57eae9ba4 f0af1b5671 4e8bbad605 62d0c1fb44]
+  [next_cursor: "doc_55"] [b7adc2fd19 4be4f2a068 148506a20a 1266e4df1d d26024ffd0 dce527d823 d1e330850a 110eb65e0c ba6283fd6c]
+  [] [d62afc5b02 033c103e5e 3062cec304 45a1af136b 1f285d26a1 067f31d4b1]
 marta {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
   [next_cursor: "doc_47"] [f36143825a 8c6bcfe458 7a965fae98 5452a71807 ed0052d84d 19b45ac8b3 b54aec346e ea17b8a42a 0ebfe8a1cf]
   [next_cursor: "doc_55"] [df7c2e9631 e1a88acbda 4e8bbad605 62d0c1fb44 1266e4df1d d26024ffd0 d1e330850a 110eb65e0c ba6283fd6c]
@@ -154,8 +157,10 @@ pedro {%{keywords: ["año"]}, %{key: "web"}}
   [] [dce527d823 9ec27032b8 033c103e5e]
 pedro {%{keywords: ["roca"]}, %{key: "web"}}
   [] [e5e48ef74a 4dbccee034 ab246c70ef 0ebfe8a1cf 331036fe5b d8c13ba51f]
-pedro {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
-  [] []
+pedro {%{match: :any, keywords: ["roca", "obra"], without_description: true}, %{key: "web"}}
+  [next_cursor: "doc_47"] [f36143825a e5e48ef74a 4dbccee034 7a965fae98 ab246c70ef 19b45ac8b3 fd0ff38bae 6e7c01f5e9 0ebfe8a1cf]
+  [next_cursor: "doc_55"] [cb9f91ef7c ec3b7ccef3 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 dce527d823 9ec27032b8]
+  [] [033c103e5e d8c13ba51f]
 pedro {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
   [next_cursor: "doc_23"] [f36143825a 7a965fae98 ab246c70ef 19b45ac8b3 fd0ff38bae 0ebfe8a1cf ec3b7ccef3 bcbb3a85cf 62d0c1fb44]
   [] [9ec27032b8 033c103e5e d8c13ba51f]
@@ -258,8 +263,10 @@ ana {%{keywords: ["año"]}, %{key: "web"}}
   [] [3c59016e95 c29ff350f2 235fd4d49d 5e8bdab4b3 180beb2e7c]
 ana {%{keywords: ["roca"]}, %{key: "web"}}
   [] [e5e48ef74a fee144d949 5452a71807 f0f9abb450 cb81c83f8e 235fd4d49d 067f31d4b1]
-ana {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
-  [] []
+ana {%{match: :any, keywords: ["roca", "obra"], without_description: true}, %{key: "web"}}
+  [next_cursor: "doc_48"] [95fe53e6d9 e5e48ef74a fee144d949 7a965fae98 5452a71807 b54aec346e 86d19bcbe7 f0f9abb450 df7c2e9631]
+  [next_cursor: "doc_49"] [cb9f91ef7c e1a88acbda f0af1b5671 bcbb3a85cf 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 c29ff350f2]
+  [] [235fd4d49d 5e8bdab4b3 180beb2e7c 067f31d4b1]
 ana {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
   [next_cursor: "doc_47"] [95fe53e6d9 8c6bcfe458 7a965fae98 5452a71807 ed0052d84d b54aec346e 86d19bcbe7 7cd64dc6b1 f0f9abb450]
   [] [df7c2e9631 e1a88acbda bcbb3a85cf 62d0c1fb44 235fd4d49d 5e8bdab4b3 180beb2e7c 067f31d4b1]
@@ -360,8 +367,10 @@ luis {%{keywords: ["año"]}, %{key: "web"}}
   [] [f9b73b2bfd 4dbccee034 e27f7b9c08 e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068 3c59016e95 c29ff350f2]
 luis {%{keywords: ["roca"]}, %{key: "web"}}
   [] [e5e48ef74a 4dbccee034 5452a71807 0ebfe8a1cf 10963ede63 331036fe5b e7ca75d021 067f31d4b1]
-luis {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
-  [] []
+luis {%{match: :any, keywords: ["roca", "obra"], without_description: true}, %{key: "web"}}
+  [next_cursor: "doc_47"] [f36143825a e5e48ef74a 4dbccee034 7a965fae98 34510f22a4 5452a71807 b54aec346e 35593b9ccd 0ebfe8a1cf]
+  [next_cursor: "doc_58"] [cb9f91ef7c e1a88acbda 62d0c1fb44 b7adc2fd19 4be4f2a068 02d6a6b615 10963ede63 c29ff350f2 e7ca75d021]
+  [] [067f31d4b1]
 luis {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
   [next_cursor: "doc_23"] [f36143825a 7a965fae98 34510f22a4 5452a71807 b54aec346e 35593b9ccd 0ebfe8a1cf e1a88acbda 62d0c1fb44]
   [] [10963ede63 067f31d4b1]
@@ -445,8 +454,8 @@ agent:prices {%{keywords: ["año"]}, %{key: "web"}}
   [] [267d6badbe]
 agent:prices {%{keywords: ["roca"]}, %{key: "web"}}
   [] [e5e48ef74a 5452a71807 0ebfe8a1cf 085abc1880 067f31d4b1]
-agent:prices {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
-  [] []
+agent:prices {%{match: :any, keywords: ["roca", "obra"], without_description: true}, %{key: "web"}}
+  [] [e5e48ef74a 7a965fae98 5452a71807 b54aec346e 0ebfe8a1cf cb9f91ef7c 267d6badbe 085abc1880 067f31d4b1]
 agent:prices {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
   [] [7a965fae98 5452a71807 b54aec346e 0ebfe8a1cf 085abc1880 067f31d4b1]
 agent:prices {%{keywords: ["..."]}, %{key: "web"}}
@@ -522,8 +531,9 @@ eva {%{keywords: ["año"]}, %{key: "web"}}
   [] [f9b73b2bfd fee144d949 e5251fcae3 ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 3c59016e95 d1e330850a]
 eva {%{keywords: ["roca"]}, %{key: "web"}}
   [] [e5e48ef74a fee144d949 5452a71807 0ebfe8a1cf 331036fe5b d1e330850a 067f31d4b1]
-eva {%{keywords: ["roca"], without_description: true}, %{key: "web"}}
-  [] []
+eva {%{match: :any, keywords: ["roca", "obra"], without_description: true}, %{key: "web"}}
+  [next_cursor: "doc_04"] [f36143825a e5e48ef74a fee144d949 7a965fae98 5452a71807 e5251fcae3 b54aec346e 0ebfe8a1cf cb9f91ef7c]
+  [] [ec3b7ccef3 62d0c1fb44 b7adc2fd19 fbb674fe80 148506a20a d1e330850a 067f31d4b1]
 eva {%{match: :any, keywords: ["facade", "plan"]}, %{key: "web"}}
   [next_cursor: "doc_51"] [f36143825a 7a965fae98 5452a71807 e5251fcae3 b54aec346e 0ebfe8a1cf ec3b7ccef3 62d0c1fb44 d1e330850a]
   [] [067f31d4b1]
