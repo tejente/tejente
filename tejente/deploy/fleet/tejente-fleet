@@ -49,6 +49,7 @@ cleanup() {
   [ -z "$ECHO_OFF" ] || stty echo 2>/dev/null
   # what the run wrote is pushed also when it fails
   release_instance
+  clone_free
   [ -z "$TEMP_DIR" ] || rm -rf "${TEMP_DIR:?}"
   [ -z "$SCRATCH" ] || rm -rf "${SCRATCH:?}"
   exit "$status"
@@ -452,7 +453,7 @@ allowed_content() {
         and (.public_key | test("^age1[0-9a-z]+$"))'
       ;;
     instance.json)
-      json_is "$2" "(keys - [\"account\", \"address\", \"name\", \"size\", \"step\", \"version\"]) == [] and $STRINGS"
+      json_is "$2" "(keys - [\"account\", \"address\", \"domain\", \"name\", \"size\", \"ssh_user\", \"step\", \"version\"]) == [] and $STRINGS"
       ;;
     lock.json) json_is "$2" "keys == [\"by\", \"host\", \"operation\", \"since\", \"token\"] and $STRINGS" ;;
     known_hosts)
@@ -639,11 +640,82 @@ git_open() {
 }
 head_of() { git_run rev-parse -q --verify "$1^{commit}" 2>/dev/null || true; }
 
-# brings the clone up to date before anything is read or written; a newer format of the remote stops before
+# Two runs on one clone take turns at Git. As in deploy/tejente, a directory with one file, named after its
+# holder, so that what a dead one left is told apart
+MUTEX=""
+clone_mutex() {
+  { [ -n "$GIT" ] && [ -z "$MUTEX" ]; } || return 0
+  m_dir="$(git_run rev-parse --git-dir)/tejente-fleet.busy"
+  m_waited=0
+  while :; do
+    for m_other in "$m_dir"/*; do
+      [ ! -e "$m_other" ] || kill -0 "${m_other##*/}" 2>/dev/null || rm -f "${m_other:?}"
+    done
+    rmdir "$m_dir" 2>/dev/null || true
+    if mkdir "$m_dir" 2>/dev/null && : >"$m_dir/$$" 2>/dev/null; then
+      m_others=""
+      for m_other in "$m_dir"/*; do
+        [ "$m_other" = "$m_dir/$$" ] || m_others=yes
+      done
+      [ -n "$m_others" ] || break
+      rm -f "${m_dir:?}/$$"
+    fi
+    m_waited=$((m_waited + 1))
+    [ "$m_waited" -lt 120 ] || die "another tejente-fleet is using this clone: run this again when it ends"
+    pause
+  done
+  MUTEX="$m_dir"
+}
+clone_free() {
+  [ -n "$MUTEX" ] || return 0
+  rm -f "${MUTEX:?}/$$"
+  rmdir "$MUTEX" 2>/dev/null || true
+  MUTEX=""
+}
+
+# rebase_on <commit>: the commits of this clone on top of it, made in a work tree apart, and then the branch and
+# the folder moved without touching what is not committed, which may be the records of another run.
+# 1: the commits conflict; 2: what is not committed is in the way
+rebase_on() {
+  scratch
+  w_tree="$SCRATCH/rebase"
+  rm -rf "${w_tree:?}"
+  git_run worktree prune
+  git_run worktree add -q --detach "$w_tree" HEAD >/dev/null 2>&1 || return 1
+  w_code=0
+  git_run -C "$w_tree" rebase -q "$1" >/dev/null 2>&1 || w_code=1
+  w_new=""
+  [ "$w_code" -ne 0 ] || w_new="$(git_run -C "$w_tree" rev-parse HEAD)" || w_code=1
+  git_run -C "$w_tree" rebase --abort >/dev/null 2>&1 || true
+  git_run worktree remove --force "$w_tree" >/dev/null 2>&1 || true
+  [ "$w_code" -eq 0 ] || return 1
+  git_run reset -q --keep "$w_new" >/dev/null 2>&1 || return 2
+}
+
+# set_aside <commit>: the commits of this clone that cannot go on top of what the remote has are kept in a
+# branch of their own, which is never pushed, and the folder takes what the remote has: nothing is lost and the
+# clone is not stuck. Sets ASIDE; fails when what is not committed is in the way
+set_aside() {
+  ASIDE="saved/$(date -u +%Y%m%d-%H%M%S)-$$"
+  s_more=0
+  while [ -n "$(head_of "refs/heads/$ASIDE")" ]; do
+    s_more=$((s_more + 1))
+    ASIDE="${ASIDE%.*}.$s_more"
+  done
+  git_run branch -q "$ASIDE" HEAD && git_run reset -q --keep "$1" >/dev/null 2>&1
+}
+aside_advice() {
+  say "kept in the branch $ASIDE of this clone, which is never pushed:
+'git show $ASIDE:<file>' reads a file of it, such as a state. The folder now holds what the remote has"
+}
+
+# brings the clone up to date before anything is read or written; a newer format of the remote stops before.
+# The paths are those that the command is about to change: they must have nothing left uncommitted
 sync_folder() {
   [ -n "$GIT" ] || return 0
-  [ -z "$(git_run status --porcelain --untracked-files=no)" ] ||
-    die "the folder has changes that are not committed: commit them or undo them, and run this again"
+  [ $# -eq 0 ] || [ -z "$(git_run status --porcelain --untracked-files=no -- "$@")" ] ||
+    die "$(git_run status --porcelain --untracked-files=no -- "$@")
+These records were left by a run that did not end. 'tejente-fleet unlock <name>' commits those of an instance"
   [ -n "$REMOTE" ] || return 0
   git_run fetch -q "$REMOTE" >/dev/null 2>&1 || die "cannot reach the remote of the folder: nothing was changed.
 'git fetch' in the folder shows why"
@@ -659,10 +731,18 @@ nothing was changed. Remove it there"
     :
   elif [ -z "$ours" ] || git_run merge-base --is-ancestor "$ours" "$theirs"; then
     git_run merge -q --ff-only "$theirs" >/dev/null 2>&1 ||
-      die "cannot bring the folder up to date: 'git merge --ff-only' in it shows why"
-  elif ! git_run rebase -q "$theirs" >/dev/null 2>&1; then
-    git_run rebase --abort >/dev/null 2>&1 || true
-    die "this clone and the remote changed the same records: solve it with git in the folder"
+      die "cannot bring the folder up to date: something here that is not committed changed in the remote too.
+'git status' in the folder shows what; keep a copy of it before doing anything with it"
+  else
+    code=0
+    rebase_on "$theirs" || code=$?
+    if [ "$code" -eq 1 ]; then
+      set_aside "$theirs" || die "this clone and the remote changed the same records, and there are changes not
+committed: 'git status' in the folder shows them; keep a copy of them"
+      die "this clone and the remote changed the same records. What this clone had not pushed is
+$(aside_advice). Run this again"
+    fi
+    [ "$code" -eq 0 ] || die "cannot bring the folder up to date: see 'git status' in it"
   fi
   refuse_links
 }
@@ -731,7 +811,6 @@ push_folder() {
   while [ "$tries" -lt 40 ]; do
     tries=$((tries + 1))
     outgoing_clean || return 4
-    seen="$(head_of "$UPSTREAM")"
     ! git_run push -q "$REMOTE" "HEAD:refs/heads/$REMOTE_BRANCH" >/dev/null 2>&1 || return 0
     if ! git_run fetch -q "$REMOTE" >/dev/null 2>&1; then
       unreached=$((unreached + 1))
@@ -742,8 +821,9 @@ push_folder() {
     now="$(head_of "$UPSTREAM")"
     # accepted, and yet reported as failed: the connection went before the answer came
     ! { [ -n "$now" ] && git_run merge-base --is-ancestor HEAD "$now"; } || return 0
-    if [ "$now" = "$seen" ]; then
-      # another push may hold the reference for a moment: a remote that never moves does refuse
+    if [ -z "$now" ] || git_run merge-base --is-ancestor "$now" HEAD; then
+      # nothing to rebase on. Another push may hold the reference for a moment; a remote that goes on saying
+      # no does refuse
       still=$((still + 1))
       [ "$still" -lt 5 ] || return 3
       pause
@@ -758,10 +838,7 @@ push_folder() {
     fi
     [ -z "$changed" ] || return 1
     theirs_is_safe "$now" || return 1
-    if ! git_run rebase -q "$now" >/dev/null 2>&1; then
-      git_run rebase --abort >/dev/null 2>&1 || true
-      return 1
-    fi
+    rebase_on "$now" || return 1
     pause
   done
   return 5
@@ -806,11 +883,12 @@ publish() {
   [ -n "$GIT" ] || return 0
   p_message="$1"
   shift
+  clone_mutex
   before="$(head_of HEAD)"
   commit_files "$p_message" "$@" || die "cannot commit in $FOLDER"
   code=0
   push_folder fleet.json "$@" || code=$?
-  [ "$code" -eq 0 ] && return 0
+  [ "$code" -ne 0 ] || { clone_free; return 0; }
   undo_commits "$before"
   [ -n "$before" ] || for p_path in "$@"; do rm -f "${FOLDER:?}/${p_path:?}"; done
   die "$(push_problem "$code")"
@@ -1070,7 +1148,17 @@ command_init() {
   fi
   known="${PUBLIC_KEY:-}"
   git_open
+  if [ -n "$GIT" ] && [ -f fleet.json ]; then
+    # accounts that an init which did not end wrote and never committed
+    clone_mutex
+    for entry in accounts/*.json fleet.json; do
+      [ ! -f "$entry" ] || git_run diff --quiet HEAD -- "$entry" 2>/dev/null ||
+        commit_files "fleet: records left by a run that did not end" "$entry" || die "cannot commit $entry"
+    done
+  fi
+  clone_mutex
   sync_folder
+  clone_free
   if [ -f fleet.json ]; then
     read_fleet
     [ "$PUBLIC_KEY" = "$known" ] || need_fleet_key ask
@@ -1093,7 +1181,9 @@ command_init() {
   scratch
   printf '%s\n' "${KEYS:-}" "$KEYS_JSON" "$BACKUPS" "$domain" "$region" >"$SCRATCH/plain"
   refuse_typed_secret "$SCRATCH/plain"
+  # fleet.json too: an init that was stopped may have left it uncommitted
   changed="accounts/$account.json"
+  [ -n "$new" ] || changed="fleet.json $changed"
   if [ -n "$new" ]; then
     store_secret "$FLEET_ID.fleet-key" "$FLEET_KEY"
     FLEET_KEY=""
@@ -1105,6 +1195,7 @@ command_init() {
       changed=".gitignore $changed"
     fi
   fi
+  clone_mutex
   write_account
   # shellcheck disable=SC2086  # paths of the format have no spaces
   publish "fleet: set the account $account" $changed
@@ -1126,10 +1217,11 @@ keys of this folder, another computer needs it, and nothing can recover it. To r
 
 # ── Instances and their lock ────────────────────────────────────────────────────────────────────
 
-# The files of an instance, in instances/<name>/ and then in archived/<name>/; only the first has a lock
-RECORDS="instance.json known_hosts recovery.age server.tfstate dns.tfstate"
-instance_paths() { # <name>: sets PATHS
-  PATHS="instances/$1/lock.json"
+# The files of an instance, in instances/<name>/ and then in archived/<name>/; only the first has a lock.
+# instance.json is the last to move: while it is in instances/, the instance is still there
+RECORDS="known_hosts recovery.age server.tfstate dns.tfstate instance.json"
+record_paths() { # <name>: sets PATHS
+  PATHS=""
   for i_file in $RECORDS; do
     PATHS="$PATHS instances/$1/$i_file archived/$1/$i_file"
   done
@@ -1151,10 +1243,15 @@ locked_by() {
 
 # lock_instance <name> <operation> [new]: the lock is a file of the instance; with Git it is taken when the
 # remote accepts its commit. With `new` the instance must not exist yet, not even as archived. An operation
-# takes it before it acts; it is released, and what the operation wrote is pushed, however the command ends.
+# takes it before it acts, and records each step with record_step; it is released, and what the operation wrote
+# is pushed, however the command ends.
 # shellcheck disable=SC2016  # variables of jq
 lock_instance() {
-  sync_folder
+  clone_mutex
+  [ -z "$GIT" ] || [ ! -f "instances/$1/lock.json" ] || ! has_pending "$1" ||
+    die "$1 is locked by $(locked_by "$1"), and has records that are not committed. If that run died,
+'tejente-fleet unlock $1' commits them and removes the lock"
+  sync_folder "instances/$1" "archived/$1"
   read_fleet
   if [ -n "${3:-}" ]; then
     { [ ! -e "instances/$1/instance.json" ] && [ ! -e "archived/$1" ]; } ||
@@ -1185,7 +1282,7 @@ If that run died, 'tejente-fleet unlock $1' removes the lock"
   code=0
   commit_files "fleet: lock $1 to $2" "instances/$1/lock.json" || code=5
   [ "$code" -ne 0 ] || push_folder fleet.json "instances/$1" "archived/$1" || code=$?
-  [ "$code" -eq 0 ] && return 0
+  [ "$code" -ne 0 ] || { clone_free; return 0; }
   LOCKED=""
   undo_commits "$before"
   rm -f "instances/${1:?}/lock.json"
@@ -1193,26 +1290,87 @@ If that run died, 'tejente-fleet unlock $1' removes the lock"
   die "$(push_problem "$code")"
 }
 
+# whose the lock is at a commit, or in the folder when none is given
+lock_token() { # <name> [commit]
+  if [ -n "${2:-}" ]; then
+    git_run cat-file blob "$2:instances/$1/lock.json" 2>/dev/null | jq -r .token 2>/dev/null || true
+  else
+    jq -r .token "instances/$1/lock.json" 2>/dev/null || true
+  fi
+}
+
 # never dies: it also runs while the command is ending
 release_instance() {
   [ -n "$LOCKED" ] || return 0
   name="$LOCKED"
   LOCKED=""
-  if [ "$(jq -r .token "instances/$name/lock.json" 2>/dev/null)" = "$LOCK_TOKEN" ]; then
+  clone_mutex
+  lost=""
+  # what the remote says, which is where another computer removes or takes a lock
+  if [ -n "$GIT" ] && [ -n "$REMOTE" ] && git_run fetch -q "$REMOTE" >/dev/null 2>&1; then
+    [ "$(lock_token "$name" "$UPSTREAM")" = "$LOCK_TOKEN" ] || lost=yes
+  fi
+  if [ "$(lock_token "$name")" = "$LOCK_TOKEN" ]; then
     rm -f "instances/${name:?}/lock.json"
   else
-    warn "the lock of $name was removed while this ran: check what the other run did"
+    lost=yes
   fi
   if [ -n "$GIT" ]; then
-    instance_paths "$name"
+    record_paths "$name"
     # shellcheck disable=SC2086  # paths of the format have no spaces
-    if ! commit_files "fleet: release $name" $PATHS; then
-      warn "what changed in $name is not committed: see 'git status' in $FOLDER"
-    elif ! push_folder fleet.json "instances/$name" "archived/$name"; then
-      warn "what changed in $name is committed here and not pushed: the next operation sends it"
+    if ! commit_files "fleet: release $name" "instances/$name/lock.json" $PATHS; then
+      warn "what changed in $name is not committed: 'tejente-fleet unlock $name' commits it"
+    else
+      code=0
+      # the lock is not among them: a lock that was only removed is no reason to leave the records out
+      # shellcheck disable=SC2086
+      push_folder fleet.json $PATHS || code=$?
+      if [ "$code" -eq 1 ] && set_aside "$UPSTREAM"; then
+        warn "the lock of $name was removed while this ran, and another run changed it or holds it. What this
+run wrote in its records is not in the remote; it is $(aside_advice)"
+        lost=""
+      elif [ "$code" -ne 0 ]; then
+        warn "what changed in $name is committed here and not pushed: 'tejente-fleet unlock $name' sends it"
+      fi
     fi
   fi
+  [ -z "$lost" ] || warn "the lock of $name was removed while this ran: what this run wrote is in the folder all
+the same. Check what the other run did"
   rmdir "instances/$name" 2>/dev/null || true
+  clone_free
+}
+
+# record_step <name> <step> [<field> <value>]...: the step an operation reached on the instance it holds, with
+# the fields of instance.json that it learnt and whatever it wrote in the other records, committed and pushed
+# before it goes on
+record_step() {
+  { [ $# -ge 2 ] && [ "$LOCKED" = "$1" ]; } || die "record_step needs the lock of the instance"
+  r_name="$1"
+  r_step="$2"
+  shift 2
+  clone_mutex
+  refuse_links
+  r_record="$(jq --arg value "$r_step" '.step = $value' "instances/$r_name/instance.json")" ||
+    die "instances/$r_name/instance.json cannot be read"
+  while [ $# -ge 2 ]; do
+    case "$1" in address | domain | ssh_user | size | version) ;; *) die "an instance has no field $1" ;; esac
+    r_record="$(printf '%s\n' "$r_record" | jq --arg field "$1" --arg value "$2" '.[$field] = $value')"
+    shift 2
+  done
+  printf '%s\n' "$r_record" | new_file "instances/$r_name/instance.json"
+  allowed_content "instances/$r_name/instance.json" "instances/$r_name/instance.json.new" ||
+    die "instances/$r_name/instance.json cannot hold that: nothing was written"
+  mv -f "instances/$r_name/instance.json.new" "instances/$r_name/instance.json"
+  if [ -n "$GIT" ]; then
+    record_paths "$r_name"
+    # shellcheck disable=SC2086  # paths of the format have no spaces
+    commit_files "fleet: $r_name reached $r_step" $PATHS || die "cannot commit in $FOLDER"
+    code=0
+    # shellcheck disable=SC2086
+    push_folder fleet.json $PATHS || code=$?
+    [ "$code" -eq 0 ] || die "the step $r_step of $r_name is committed here and not pushed: $(push_problem "$code")"
+  fi
+  clone_free
 }
 
 # new_instance <name> <account>: its first record, in a folder that open_fleet opened
@@ -1222,7 +1380,7 @@ new_instance() {
   { valid_name "$2" && [ -f "accounts/$2.json" ]; } || die "there is no account $2"
   lock_instance "$1" create new
   write_record "instances/$1/instance.json" \
-    '{name: $name, account: $account, address: "", size: "", version: "", step: ""}' \
+    '{name: $name, account: $account, address: "", domain: "", ssh_user: "", size: "", version: "", step: ""}' \
     --arg name "$1" --arg account "$2"
   release_instance
 }
@@ -1287,7 +1445,10 @@ command_forget() {
       return 0
       ;;
   esac
-  [ ! -e "archived/$1" ] || die "archived/$1 is already there: nothing was forgotten"
+  # a forget that was stopped halfway left part of the records there, and is finished here
+  [ ! -e "archived/$1/instance.json" ] || die "archived/$1 is already there: nothing was forgotten"
+  clone_mutex
+  refuse_links
   mkdir -p "archived/$1"
   for file in $RECORDS; do
     [ ! -f "instances/$1/$file" ] || mv "instances/$1/$file" "archived/$1/$file"
@@ -1297,35 +1458,104 @@ command_forget() {
   [ ! -d "instances/$1" ] || warn "files that are not of a fleet folder stay in instances/$1"
 }
 
+# uncommitted <path>: whether what is there, or what was removed, is in no commit
+uncommitted() {
+  if git_run ls-files --error-unmatch -- "$1" >/dev/null 2>&1; then
+    if git_run diff --quiet HEAD -- "$1" 2>/dev/null; then return 1; fi
+    return 0
+  fi
+  [ -e "$1" ]
+}
+has_pending() { # <name>: records of the instance that a run left uncommitted
+  record_paths "$1"
+  for h_path in $PATHS; do
+    ! uncommitted "$h_path" || return 0
+  done
+  return 1
+}
+# commits them. One that does not hold what its file may hold is put aside, under a name that is never
+# committed, and the last committed one takes its place: it is not lost, and the instance is not stuck
+commit_pending() { # <name>
+  record_paths "$1"
+  for h_path in $PATHS; do
+    if [ ! -e "$h_path" ] || ! uncommitted "$h_path" || allowed_content "$h_path" "$h_path"; then continue; fi
+    h_kept="$h_path.kept-$(date -u +%Y%m%d-%H%M%S)-$$"
+    mv "$h_path" "$h_kept" || die "cannot put $h_path aside"
+    git_run checkout -q HEAD -- "$h_path" 2>/dev/null || true
+    warn "$h_path does not hold what that file of a fleet folder holds: it is kept as $h_kept, which is
+not committed"
+  done
+  # shellcheck disable=SC2086  # paths of the format have no spaces
+  commit_files "fleet: records of $1 left by a run that did not end" $PATHS || die "cannot commit in $FOLDER. If
+no other git is running in it, a run that died may have left .git/index.lock"
+}
+
+# unlock sends what a dead run, or a push that failed, left in this clone, and then removes the lock
 command_unlock() {
   one_name unlock "$@"
   open_fleet
   lock="instances/$1/lock.json"
-  # a run that died between `git add` and `git commit` left it staged
-  if [ -n "$GIT" ] && ! git_run cat-file -e "HEAD:$lock" 2>/dev/null; then
-    git_run rm -q --cached --ignore-unmatch -- "$lock" || die "cannot unstage $lock"
+  clone_mutex
+  if [ -n "$GIT" ]; then
+    # a run that died between `git add` and `git commit` left it staged
+    git_run cat-file -e "HEAD:$lock" 2>/dev/null || git_run rm -q --cached --ignore-unmatch -- "$lock" ||
+      die "cannot unstage $lock"
+    if [ -n "$REMOTE" ]; then
+      git_run fetch -q "$REMOTE" >/dev/null 2>&1 || die "cannot reach the remote of the folder: nothing was changed"
+      if [ -n "$(head_of HEAD)" ] && ! git_run merge-base --is-ancestor HEAD "$UPSTREAM" 2>/dev/null; then
+        sync_folder
+        record_paths "$1"
+        code=0
+        # shellcheck disable=SC2086  # paths of the format have no spaces
+        push_folder fleet.json $PATHS || code=$?
+        [ "$code" -eq 0 ] || die "$(push_problem "$code")"
+        say "What this clone had not pushed is in the remote now."
+      fi
+    fi
   fi
-  sync_folder
-  read_fleet
-  if [ ! -f "$lock" ]; then
+  pending=""
+  [ -z "$GIT" ] || ! has_pending "$1" || pending=yes
+  # with nothing left here, the folder can take what the remote has before the lock is shown
+  [ -n "$pending" ] || sync_folder
+  shown=""
+  if [ -n "$GIT" ] && [ -n "$REMOTE" ]; then shown="$(lock_token "$1" "$UPSTREAM")"; fi
+  if [ -z "$shown" ]; then shown="$(lock_token "$1")"; fi
+  if [ -z "$shown" ] && [ ! -f "$lock" ] && [ -z "$pending" ]; then
     say "$1 is not locked."
     return 0
   fi
-  say "$1 is locked by $(locked_by "$1")."
-  ask "Remove the lock? Only if that run is over (y/N)"
+  clone_free
+  if [ -f "$lock" ]; then
+    say "$1 is locked by $(locked_by "$1")."
+    ask "Remove the lock? Only if that run is over (y/N)"
+  else
+    say "$1 is not locked, and has records that were not committed."
+    ask "Commit and push them? (y/N)"
+  fi
   case "$REPLY" in
     y | Y | yes) ;;
     *)
-      say "The lock stays."
+      say "Nothing was changed."
+      [ ! -f "$lock" ] || say "The lock stays."
       return 0
       ;;
   esac
+  clone_mutex
+  refuse_links
+  if [ -n "$GIT" ]; then
+    [ -z "$pending" ] || commit_pending "$1"
+    sync_folder
+    now="$(lock_token "$1")"
+    [ -z "$now" ] || [ "$now" = "$shown" ] || die "the lock of $1 is another one now: run this again"
+  fi
   if [ -n "$GIT" ] && git_run ls-files --error-unmatch -- "$lock" >/dev/null 2>&1; then
     before="$(head_of HEAD)"
     rm -f "instances/${1:?}/lock.json"
     code=0
     commit_files "fleet: unlock $1" "$lock" || code=5
-    [ "$code" -ne 0 ] || push_folder fleet.json "instances/$1" "archived/$1" || code=$?
+    record_paths "$1"
+    # shellcheck disable=SC2086
+    [ "$code" -ne 0 ] || push_folder fleet.json "$lock" $PATHS || code=$?
     if [ "$code" -ne 0 ]; then
       undo_commits "$before"
       git_run checkout -q HEAD -- "$lock" 2>/dev/null || true
@@ -1333,6 +1563,13 @@ command_unlock() {
     fi
   else
     rm -f "instances/${1:?}/lock.json"
+    if [ -n "$GIT" ]; then
+      record_paths "$1"
+      code=0
+      # shellcheck disable=SC2086
+      push_folder fleet.json $PATHS || code=$?
+      [ "$code" -eq 0 ] || die "$(push_problem "$code")"
+    fi
   fi
   rmdir "instances/$1" 2>/dev/null || true
   say "$1 is unlocked."

@@ -33,22 +33,28 @@ if [ -z "${SHELL_UNDER_TEST:-}" ]; then
     curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --max-time 300 -o "$OWN/archives/$HOST_ARCHIVE" \
       "https://github.com/FiloSottile/age/releases/download/$AGE_VERSION/$HOST_ARCHIVE"
   fi
-  status=0
-  SHELL_UNDER_TEST=dash FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" >"$OWN/dash.log" 2>&1 &
-  first=$!
-  SHELL_UNDER_TEST="bash --posix" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" >"$OWN/bash.log" 2>&1 &
-  second=$!
-  wait "$first" || status=1
-  wait "$second" || status=1
-  for log in dash bash; do
-    grep -v '^ok ' "$OWN/$log.log" || true
-    echo "== with $log: $(grep -c '^ok ' "$OWN/$log.log" || true) ok, $(grep -c '^FAIL ' "$OWN/$log.log" || true) FAIL"
+  status=0 pids=()
+  for shell in dash bash; do
+    for part in base safety recovery; do
+      under="$shell"
+      [ "$shell" != bash ] || under="bash --posix"
+      SHELL_UNDER_TEST="$under" PART="$part" FLEET_TEST_ARCHIVES="$OWN/archives" timeout 600 bash "$0" \
+        >"$OWN/$shell-$part.log" 2>&1 &
+      pids+=($!)
+    done
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+  for shell in dash bash; do
+    cat "$OWN/$shell"-*.log >"$OWN/$shell.log"
+    grep -v '^ok ' "$OWN/$shell.log" || true
+    echo "== with $shell: $(grep -c '^ok ' "$OWN/$shell.log" || true) ok, $(grep -c '^FAIL ' "$OWN/$shell.log" || true) FAIL"
   done
   exit "$status"
 fi
 
 # shellcheck source-path=SCRIPTDIR source=../test_helpers.sh
 . "$FLEET_DIR/../test_helpers.sh"
+PART="${PART:-base}"
 read -r -a SHELL_WORDS <<<"$SHELL_UNDER_TEST"
 SHELL_WORDS[0]="$(command -v "${SHELL_WORDS[0]}")"
 WORK="$OWN"
@@ -190,6 +196,92 @@ EMPTY="$WORK/empty"
 mkdir "$EMPTY"
 computer a
 
+# ── What the parts share ─────────────────────────────────────────────────────────────────────
+
+TOKEN='dop_v1_t0ken '\''q'\'' "d" \n $HOME end'
+WRITE_ID='WRITEID-0123456789'
+WRITE_SECRET='wr1te/secret+$(id) value'
+READ_ID='READID-9876543210'
+READ_SECRET='r3ad\secret;value=='
+SECRETS=("$TOKEN" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET")
+SSH_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGtlc3RrZXl0ZXN0a2V5dGVzdGtleXRlc3RrZXl0ZXN0 me "laptop" \ one'
+BARE="$WORK/remote.git"
+git init -q --bare "$BARE"
+clone() { # <computer> [folder]
+  computer "$1"
+  git clone -q "$BARE" "$WORK/$1/${2:-fleet}" 2>/dev/null
+}
+new_digitalocean() { # <account> [domain]
+  printf '%s\n' "$1" digitalocean fra1 "$TOKEN" "${2-example.org}" "$SSH_KEY" '' \
+    copies https://s3.example.org eu-central /acme/ "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''
+}
+# what a folder holds, to prove that nothing was written in it
+snapshot() { (cd "$1" && find . -path ./.git -prune -o -type f -exec sha256sum {} + | sort && { git rev-parse HEAD 2>/dev/null || true; }); }
+remote_files() { git -C "$BARE" ls-tree -r --name-only main 2>/dev/null | paste -sd' '; }
+
+# the records that `create` will write (SPRINT-171)
+new_instances() { # <computer> <folder> <account> <name>...
+  local who="$1" folder="$2" account="$3" name
+  shift 3
+  for name in "$@"; do
+    lib "$who" "$folder" "open_fleet; new_instance $name $account"
+    check "a record for $name" "$STATUS" 0
+    [ "$STATUS" = 0 ] || echo "$OUT"
+  done
+}
+pull() { git -C "$1" pull -q --ff-only; }
+remote_has() { git -C "$BARE" cat-file -e "main:$1" 2>/dev/null && echo yes; }
+clean() { git -C "$1" status --porcelain --untracked-files=no; }
+# hold <computer> <folder> <name>: forget, stopped at its question with the lock taken. Sets HELD, its process
+FIFO="$WORK/answers"
+mkfifo "$FIFO"
+exec 7<>"$FIFO"
+hold() {
+  environment "$1"
+  : >"$WORK/held.log"
+  (cd "$2" && exec env -i "${E[@]}" "${SHELL_WORDS[@]}" "$SCRIPT" forget "$3" <"$FIFO" >"$WORK/held.log" 2>&1 7>&-) &
+  HELD=$!
+  # until it asks: the lock is taken and pushed by then
+  for _ in $(seq 300); do
+    ! grep -q 'y/N' "$WORK/held.log" || return 0
+    sleep 0.1
+  done
+  echo "FAIL forget $3 never asked: $(cat "$WORK/held.log")"
+  failed=1
+}
+ended() { # waits for the held process: sets STATUS
+  STATUS=0
+  wait "$HELD" 2>/dev/null || STATUS=$?
+  cat "$WORK/held.log" >>"$ALL_OUTPUT"
+}
+
+# ── Fleets of their own for what follows ────────────────────────────────────────────────────────
+
+# new_fleet <computer> [git]: a folder with the account acme; F is the folder and FB its remote
+new_fleet() {
+  computer "$1"
+  F="$WORK/$1/fleet" FB="$WORK/$1.git"
+  if [ "${2:-}" = git ]; then
+    git init -q --bare "$FB"
+    git clone -q "$FB" "$F" 2>/dev/null
+  else
+    mkdir -p "$F"
+  fi
+  run "$1" "$F" "$(new_digitalocean acme; echo .)" init
+  [ "$STATUS" = 0 ] || { echo "FAIL the fleet of $1: $OUT"; failed=1; }
+}
+add_account() { run "$1" "$2" "$(printf '%s\n' "$3" server '' "$SSH_KEY" '' ''; echo .)" init; }
+# a git that runs the lines of a hook before the one of the system
+git_stand_in() { # <directory> <lines of sh>
+  mkdir -p "$1"
+  printf '#!/bin/sh\nreal="%s"\n%s\nexec "$real" "$@"\n' "$BIN/git" "$2" >"$1/git"
+  chmod +x "$1/git"
+}
+victim_is_whole() { [ "$(cat "$WORK/victim/file" 2>/dev/null)" = precious ] && [ "$(ls -A "$WORK/victim")" = file ] && echo whole; }
+mkdir "$WORK/victim"
+echo precious >"$WORK/victim/file"
+
+if [ "$PART" = base ]; then
 echo "== the command"
 run a "$EMPTY" '' version
 check "version" "$STATUS" 0
@@ -353,27 +445,6 @@ rm "$WORK/keychain/broken"
 check "no awkward value reached an argument" "$(grep -cF 'p4ss' "$ARGV" || true)" 0
 
 echo "== init"
-TOKEN='dop_v1_t0ken '\''q'\'' "d" \n $HOME end'
-WRITE_ID='WRITEID-0123456789'
-WRITE_SECRET='wr1te/secret+$(id) value'
-READ_ID='READID-9876543210'
-READ_SECRET='r3ad\secret;value=='
-SECRETS=("$TOKEN" "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET")
-SSH_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGtlc3RrZXl0ZXN0a2V5dGVzdGtleXRlc3RrZXl0ZXN0 me "laptop" \ one'
-BARE="$WORK/remote.git"
-git init -q --bare "$BARE"
-clone() { # <computer> [folder]
-  computer "$1"
-  git clone -q "$BARE" "$WORK/$1/${2:-fleet}" 2>/dev/null
-}
-new_digitalocean() { # <account> [domain]
-  printf '%s\n' "$1" digitalocean fra1 "$TOKEN" "${2-example.org}" "$SSH_KEY" '' \
-    copies https://s3.example.org eu-central /acme/ "$WRITE_ID" "$WRITE_SECRET" "$READ_ID" "$READ_SECRET" ''
-}
-# what a folder holds, to prove that nothing was written in it
-snapshot() { (cd "$1" && find . -path ./.git -prune -o -type f -exec sha256sum {} + | sort && { git rev-parse HEAD 2>/dev/null || true; }); }
-remote_files() { git -C "$BARE" ls-tree -r --name-only main 2>/dev/null | paste -sd' '; }
-
 clone a
 A="$WORK/a/fleet"
 printf 'OPENROUTER_API_KEY=sk-or-left-behind\n' >"$A/.env"
@@ -595,19 +666,6 @@ BIN="$BIN_WAS"
 check "gives the same checksum" "$STATUS:$OUT" "0:$(sum "$WORK/abc")"
 
 echo "== instances, their lock and list"
-# the records that `create` will write (SPRINT-171)
-new_instances() { # <computer> <folder> <account> <name>...
-  local who="$1" folder="$2" account="$3" name
-  shift 3
-  for name in "$@"; do
-    lib "$who" "$folder" "open_fleet; new_instance $name $account"
-    check "a record for $name" "$STATUS" 0
-    [ "$STATUS" = 0 ] || echo "$OUT"
-  done
-}
-pull() { git -C "$1" pull -q --ff-only; }
-remote_has() { git -C "$BARE" cat-file -e "main:$1" 2>/dev/null && echo yes; }
-clean() { git -C "$1" status --porcelain --untracked-files=no; }
 pull "$A"
 new_instances a "$A" acme shop blog news one two three four
 check "  pushed, with no lock left" "$(remote_has instances/shop/instance.json):$(remote_has instances/shop/lock.json)" yes:
@@ -630,29 +688,6 @@ for arguments in list "forget shop" "unlock shop"; do
   check "$arguments without the fleet key" "$STATUS:$(snapshot "$WORK/nokey/fleet")" "1:$before"
   contains "  says what is missing" "$OUT" "TEJENTE_FLEET_KEY"
 done
-
-# hold <computer> <folder> <name>: forget, stopped at its question with the lock taken. Sets HELD, its process
-FIFO="$WORK/answers"
-mkfifo "$FIFO"
-exec 7<>"$FIFO"
-hold() {
-  environment "$1"
-  : >"$WORK/held.log"
-  (cd "$2" && exec env -i "${E[@]}" "${SHELL_WORDS[@]}" "$SCRIPT" forget "$3" <"$FIFO" >"$WORK/held.log" 2>&1 7>&-) &
-  HELD=$!
-  # until it asks: the lock is taken and pushed by then
-  for _ in $(seq 300); do
-    ! grep -q 'y/N' "$WORK/held.log" || return 0
-    sleep 0.1
-  done
-  echo "FAIL forget $3 never asked: $(cat "$WORK/held.log")"
-  failed=1
-}
-ended() { # waits for the held process: sets STATUS
-  STATUS=0
-  wait "$HELD" 2>/dev/null || STATUS=$?
-  cat "$WORK/held.log" >>"$ALL_OUTPUT"
-}
 
 hold a "$A" shop
 check "the lock is in the remote while it runs" "$(remote_has instances/shop/lock.json)" yes
@@ -808,32 +843,8 @@ run a "$WORK/a/plain" $'y\n' forget solo
 check "and forget moves it" "$STATUS:$([ -f "$WORK/a/plain/archived/solo/instance.json" ] && echo there)" 0:there
 exec 7>&-
 
-# ── Fleets of their own for what follows ────────────────────────────────────────────────────────
-
-# new_fleet <computer> [git]: a folder with the account acme; F is the folder and FB its remote
-new_fleet() {
-  computer "$1"
-  F="$WORK/$1/fleet" FB="$WORK/$1.git"
-  if [ "${2:-}" = git ]; then
-    git init -q --bare "$FB"
-    git clone -q "$FB" "$F" 2>/dev/null
-  else
-    mkdir -p "$F"
-  fi
-  run "$1" "$F" "$(new_digitalocean acme; echo .)" init
-  [ "$STATUS" = 0 ] || { echo "FAIL the fleet of $1: $OUT"; failed=1; }
-}
-add_account() { run "$1" "$2" "$(printf '%s\n' "$3" server '' "$SSH_KEY" '' ''; echo .)" init; }
-# a git that runs the lines of a hook before the one of the system
-git_stand_in() { # <directory> <lines of sh>
-  mkdir -p "$1"
-  printf '#!/bin/sh\nreal="%s"\n%s\nexec "$real" "$@"\n' "$BIN/git" "$2" >"$1/git"
-  chmod +x "$1/git"
-}
-victim_is_whole() { [ "$(cat "$WORK/victim/file" 2>/dev/null)" = precious ] && [ "$(ls -A "$WORK/victim")" = file ] && echo whole; }
-mkdir "$WORK/victim"
-echo precious >"$WORK/victim/file"
-
+fi
+if [ "$PART" = safety ]; then
 echo "== links never lead a write outside the folder"
 for link in fleet.json.new .gitignore.new .gitignore fleet.json; do
   rm -rf "${WORK:?}/ln"
@@ -1008,11 +1019,227 @@ WITH_PATH="$WORK/spy" run rc "$RC" $'n\n' forget far
 check "  and that of the user stays" "$(tail -n 1 "$WORK/git_env")" none
 git config -f "$WORK/rc/home/.gitconfig" --unset http.lowSpeedTime
 
+fi
+if [ "$PART" = recovery ]; then
+exec 7>&- 7<>"$FIFO"
+echo "== a run that dies in the middle of its records"
+# a real age file, encrypted for the folder: <computer> <folder> <file> [-a]
+sealed() {
+  lib "$1" "$2" "open_fleet; ensure_tool age; echo recovery | \"\$PROGRAM\" ${4:-} -r \"\$PUBLIC_KEY\" >'$3'"
+}
+state_of() { printf '{"encrypted_data": "%s", "encryption_version": "v0"}\n' "$1"; }
+HOST_KEY='host.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGhvc3RrZXk='
+# full_instance <computer> <folder> <name>: every record an instance can have
+full_instance() {
+  lib "$1" "$2" "open_fleet; new_instance $3 acme"
+  [ "$STATUS" = 0 ] || { echo "FAIL a record for $3: $OUT"; failed=1; }
+  sealed "$1" "$2" "$WORK/recovery.age"
+  state_of "server-$3" >"$WORK/server.tfstate"
+  state_of "dns-$3" >"$WORK/dns.tfstate"
+  lib "$1" "$2" "open_fleet; lock_instance $3 test; printf '%s\\n' '$HOST_KEY' >instances/$3/known_hosts
+cp '$WORK/recovery.age' '$WORK/server.tfstate' '$WORK/dns.tfstate' instances/$3/"
+  [ "$STATUS" = 0 ] || { echo "FAIL the records of $3: $OUT"; failed=1; }
+  rm -rf "${WORK:?}/kept-$3"
+  cp -R "$2/instances/$3" "$WORK/kept-$3"
+}
+RECORDS="instance.json known_hosts recovery.age server.tfstate dns.tfstate"
+# whole <folder> <name> [remote]: every record is in archived/, as it was, and nowhere else
+whole() {
+  local file wrong=""
+  for file in $RECORDS; do
+    cmp -s "$WORK/kept-$2/$file" "$1/archived/$2/$file" || wrong="$wrong $file"
+    [ ! -e "$1/instances/$2/$file" ] || wrong="$wrong left:$file"
+    if [ -n "${3:-}" ]; then
+      git -C "$3" cat-file blob "main:archived/$2/$file" 2>/dev/null | cmp -s "$WORK/kept-$2/$file" - || wrong="$wrong remote:$file"
+    fi
+  done
+  [ ! -e "$1/instances/$2/lock.json" ] || wrong="$wrong lock"
+  [ -z "${3:-}" ] || ! git -C "$3" cat-file -e "main:instances/$2/lock.json" 2>/dev/null || wrong="$wrong remote-lock"
+  echo "${wrong:-whole}"
+}
+# what kills the run: <directory>/at says after what
+KILL="$WORK/kill"
+mkdir "$KILL"
+cat >"$KILL/mv" <<STUB
+#!/bin/sh
+"$BIN/mv" "\$@" || exit 1
+case "\$*" in *archived/*)
+  echo x >>"$KILL/moves"
+  [ "\$(cat "$KILL/at")" != "move-\$(wc -l <"$KILL/moves" | tr -d ' ')" ] || kill -9 \$PPID ;;
+esac
+STUB
+cat >"$KILL/rm" <<STUB
+#!/bin/sh
+case "\$*" in *lock.json*) [ "\$(cat "$KILL/at")" != unlock ] || { kill -9 \$PPID; exit 1; } ;; esac
+exec "$BIN/rm" "\$@"
+STUB
+git_stand_in "$KILL" 'at="$(cat "'"$KILL/at"'")"
+case " $* " in
+  *" commit "*"release "*) [ "$at" != commit ] || { "$real" "$@"; kill -9 $PPID; exit 1; } ;;
+esac'
+chmod +x "$KILL/mv" "$KILL/rm"
+# killed_forget <computer> <folder> <name> <where> [remote]
+killed_forget() {
+  full_instance "$1" "$2" "$3"
+  echo "$4" >"$KILL/at"
+  rm -rf "${KILL:?}/moves"
+  [ "$4" != push ] || git_stand_in "$KILL" 'case " $* " in *" push "*) [ ! -f "archived/'"$3"'/instance.json" ] || { kill -9 $PPID; exit 1; } ;; esac'
+  WITH_PATH="$KILL" run "$1" "$2" $'y\n' forget "$3"
+  check "forget of $3 is killed at $4" "$STATUS" 137
+  run "$1" "$2" $'y\n' unlock "$3"
+  check "  unlock frees it" "$STATUS" 0
+  [ "$STATUS" = 0 ] || echo "$OUT"
+  if [ -f "$2/instances/$3/instance.json" ]; then
+    run "$1" "$2" $'y\n' forget "$3"
+    check "  and forget can be run again" "$STATUS" 0
+    [ "$STATUS" = 0 ] || echo "$OUT"
+  fi
+  check "  with nothing lost" "$(whole "$2" "$3" "${5:-}")" whole
+}
+new_fleet kg git
+KG="$F" KGB="$FB"
+for at in move-1 move-2 move-3 move-4 move-5 unlock commit push; do
+  killed_forget kg "$KG" "g-$at" "$at" "$KGB"
+done
+check "  and the clone is clean" "$(git -C "$KG" status --porcelain --untracked-files=no)" ""
+new_fleet kp
+for at in move-1 move-2 move-3 move-4 move-5 unlock; do
+  killed_forget kp "$F" "p-$at" "$at"
+done
+
+full_instance kg "$KG" wr
+full_instance kg "$KG" other
+lib kg "$KG" "open_fleet; lock_instance wr test; printf '%s\\n' '$(state_of rewritten)' >instances/wr/server.tfstate; kill -9 \$\$"
+check "a run killed after it changed a record" "$STATUS" 137
+run kg "$KG" $'y\n' forget other
+check "  does not stop the work on another instance" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+run kg "$KG" $'y\n' forget wr
+contains "  is locked, and nobody is told to undo a state" "$OUT" "unlock wr"
+lacks "    " "$OUT" "undo"
+run kg "$KG" $'y\n' unlock wr
+check "  unlock frees it" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+check "  and the state it wrote is in the remote" \
+  "$(git -C "$KGB" cat-file blob main:instances/wr/server.tfstate)" "$(state_of rewritten)"
+
+full_instance kg "$KG" bad
+lib kg "$KG" "open_fleet; lock_instance bad test; printf '{\"resources\": [\"half\"]}' >instances/bad/server.tfstate; kill -9 \$\$"
+run kg "$KG" $'y\n' unlock bad
+kept="$(find "$KG/instances/bad" -name 'server.tfstate.kept-*')"
+check "a record that cannot be committed is kept aside, never lost" \
+  "$STATUS:$(cat "$kept" 2>/dev/null | jq -r '.resources[0]'):$(jq -r .encrypted_data "$KG/instances/bad/server.tfstate")" 0:half:server-bad
+contains "  saying where" "$OUT" "server.tfstate.kept-"
+run kg "$KG" $'y\n' forget bad
+check "  and the instance is not stuck" "$STATUS" 0
+
+echo "== a step of an operation"
+full_instance kg "$KG" st
+lib kg "$KG" "open_fleet; lock_instance st test; printf '%s\\n' '$(state_of stepped)' >instances/st/server.tfstate
+record_step st server address 192.0.2.7 ssh_user root; kill -9 \$\$"
+check "record_step writes, commits and pushes under the lock" \
+  "$STATUS:$(git -C "$KGB" cat-file blob main:instances/st/instance.json | jq -r '"\(.step) \(.address) \(.ssh_user)"'):$(git -C "$KGB" cat-file blob main:instances/st/server.tfstate | jq -r .encrypted_data)" \
+  "137:server 192.0.2.7 root:stepped"
+run kg "$KG" $'y\n' unlock st
+lib kg "$KG" 'open_fleet; record_step st server'
+check "  and not without it" "$STATUS" 1
+
+# hold_lib <computer> <folder> <code>: runs the code, which holds a lock, and waits for an answer
+hold_lib() {
+  environment "$1"
+  : >"$WORK/held.log"
+  rm -f "${WORK:?}/ready"
+  sed '/^main "\$@"$/d' "$SCRIPT" >"$WORK/held.sh"
+  (cd "$2" && exec env -i "${E[@]}" "${SHELL_WORDS[@]}" -c ". '$WORK/held.sh'
+$3
+: >'$WORK/ready'
+read -r answer" <"$FIFO" >"$WORK/held.log" 2>&1 7>&-) &
+  HELD=$!
+  for _ in $(seq 300); do
+    [ ! -e "$WORK/ready" ] || return 0
+    sleep 0.1
+  done
+  echo "FAIL the held run never got there: $(cat "$WORK/held.log")"
+  failed=1
+}
+finish_held() {
+  echo >&7
+  ended
+  OUT="$(cat "$WORK/held.log")"
+}
+exec 7<>"$FIFO"
+
+echo "== two runs on one clone, on two instances"
+full_instance kg "$KG" one
+full_instance kg "$KG" two
+hold_lib kg "$KG" "open_fleet; lock_instance one test; printf '%s\\n' '$(state_of half)' >instances/one/server.tfstate"
+new_fleet_clone="$WORK/kg/second"
+git clone -q "$KGB" "$new_fleet_clone"
+add_account kg "$new_fleet_clone" elsewhere
+run kg "$KG" $'y\n' forget two
+check "the other goes on, though the first has a record half written and the remote moved" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+finish_held
+check "  and the first ends well" "$STATUS:$(git -C "$KGB" cat-file blob main:instances/one/server.tfstate | jq -r .encrypted_data)" 0:half
+
+echo "== a lock removed while its run is alive"
+full_instance kg "$KG" al
+git -C "$new_fleet_clone" pull -q --ff-only
+hold_lib kg "$KG" "open_fleet; lock_instance al test; printf '%s\\n' '$(state_of mine)' >instances/al/server.tfstate"
+run kg "$new_fleet_clone" $'y\n' unlock al
+finish_held
+check "only removed: what the run wrote is pushed" \
+  "$(git -C "$KGB" cat-file blob main:instances/al/server.tfstate | jq -r .encrypted_data):$(git -C "$KGB" cat-file -e main:instances/al/lock.json 2>/dev/null && echo lock)" mine:
+contains "  and it says that the lock was removed" "$OUT" "was removed while this ran"
+full_instance kg "$KG" be
+git -C "$new_fleet_clone" pull -q --ff-only
+hold_lib kg "$KG" "open_fleet; lock_instance be test; printf '%s\\n' '$(state_of mine)' >instances/be/server.tfstate"
+run kg "$new_fleet_clone" $'y\n' unlock be
+lib kg "$new_fleet_clone" "open_fleet; lock_instance be test; printf '%s\\n' '$(state_of theirs)' >instances/be/server.tfstate"
+finish_held
+check "removed and the record changed by another: theirs stays in the remote" \
+  "$(git -C "$KGB" cat-file blob main:instances/be/server.tfstate | jq -r .encrypted_data)" theirs
+contains "  it says that this run's is not there" "$OUT" "not in the remote"
+branch="$(git -C "$KG" for-each-ref --format='%(refname:short)' 'refs/heads/saved/*' | tail -n 1)"
+check "  and keeps it in a branch that it names" \
+  "$(git -C "$KG" cat-file blob "$branch:instances/be/server.tfstate" 2>/dev/null | jq -r .encrypted_data):$(! echo "$OUT" | grep -qF "$branch" || echo named)" mine:named
+run kg "$KG" $'y\n' forget be
+check "  and the clone is not stuck" "$STATUS" 0
+[ "$STATUS" = 0 ] || echo "$OUT"
+full_instance kg "$KG" ga
+git -C "$new_fleet_clone" pull -q --ff-only
+hold_lib kg "$KG" "open_fleet; lock_instance ga test; printf '%s\\n' '$(state_of mine)' >instances/ga/server.tfstate"
+run kg "$new_fleet_clone" $'y\n' unlock ga
+lib kg "$new_fleet_clone" "open_fleet; lock_instance ga test; LOCKED=''"
+finish_held
+check "removed and taken by another: their lock stays" \
+  "$(git -C "$KGB" cat-file -e main:instances/ga/lock.json && echo lock):$(git -C "$KGB" cat-file blob main:instances/ga/server.tfstate | jq -r .encrypted_data)" lock:server-ga
+contains "  and it says that this run's records are not in the remote" "$OUT" "not in the remote"
+
+echo "== the last push of a run fails"
+full_instance kg "$KG" fp
+git -C "$KG" pull -q --ff-only
+hold kg "$KG" fp
+printf '#!/bin/sh\nexit 1\n' >"$KGB/hooks/pre-receive"
+chmod +x "$KGB/hooks/pre-receive"
+printf 'y\n' >&7
+ended
+rm "$KGB/hooks/pre-receive"
+contains "it says that it is not pushed" "$(cat "$WORK/held.log")" "not pushed"
+run kg "$KG" '' unlock fp
+check "unlock in that clone pushes what is pending" "$STATUS:$(whole "$KG" fp "$KGB")" 0:whole
+[ "$STATUS" = 0 ] || echo "$OUT"
+exec 7>&-
+
+fi
+
 echo "== no secret anywhere it should not be"
-# every folder of the test with its history, the output of every run, and the arguments of every program
+# every record of the part and every history, the output of every run, and the arguments of every program
 {
-  find "$WORK"/a "$WORK"/b "$WORK"/ahead "$WORK"/mac2/fleet "$WORK"/tty/fleet -path '*/home' -prune -o -type f -name '*.json' -exec cat {} +
-  for repository in "$WORK/remote.git" "$WORK/a/fleet" "$WORK/b/fleet"; do git -C "$repository" log --all -p; done
+  find "$WORK" \( -name home -o -name cache -o -name 'cache-*' \) -prune -o -type f -name '*.json' -exec cat {} +
+  find "$WORK" \( -name .git -o -name '*.git' \) -type d -prune -print | while IFS= read -r repository; do
+    git -C "$repository" log --all -p 2>/dev/null || true
+  done
 } >"$WORK/written"
 check "there is something to search" "$([ -s "$WORK/written" ] && [ -s "$ALL_OUTPUT" ] && [ -s "$ARGV" ] && echo yes)" yes
 found=""
