@@ -2,7 +2,7 @@
 id: SPRINT-165
 title: Forms of an area and their submissions, for agents
 slug: forms-and-submissions
-status: running
+status: done
 priority: 40
 created_at: 2026-12-29
 depends_on: []
@@ -80,18 +80,18 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A form goes from draft to published, takes a submission, and shows it in the bag with version and origin — use case and tool tests.
-- [ ] Changing a published form changes nothing for who submits until `publish`, and old submissions show the fields of their version — tests.
-- [ ] A second published form in the area is refused, also with two publishing at once and with the first paused — test with two connections.
-- [ ] Each type of field refuses what is not valid, missing or too long, naming the field and storing nothing — tests.
-- [ ] Two equal `submit` leave one submission — test.
-- [ ] Who only writes cannot publish, pause, change the visibility, nor read, process or clean the bag — tests.
-- [ ] A member who does not see the area reads the fields and submits with the id, and gets nothing else of the form or the area — tests, `no leak`.
-- [ ] `list` gives the form to whom it should in the nine combinations of area (`open`, `discoverable`, `invisible`) and form (`inherit`, `listed`, `hidden`), and follows a change of the area at once — test by table.
-- [ ] Submission 101 of a day is refused with two sending at once, the next day it goes in, and each notice is sent once — tests with two connections and a fake clock.
-- [ ] After `submission-delete`, and 30 days after spam, the content is in no table of the network — test that looks for the text in all of them.
-- [ ] `pending` gives one line with the total for 1 and for 50 submissions, and none when they are processed — tests.
-- [ ] No event, log or error carries submitted data — tests.
+- [x] A form goes from draft to published, takes a submission, and shows it in the bag with version and origin — use case and tool tests. Evidence: `forms_test` FM9, `form_tools_test` FM9.
+- [x] Changing a published form changes nothing for who submits until `publish`, and old submissions show the fields of their version — tests. Evidence: `forms_test` FM6.
+- [x] A second published form in the area is refused, also with two publishing at once and with the first paused — test with two connections. Evidence: `postgres/forms_test` FM7 (two connections), `forms_test` FM7, contract FM7.
+- [x] Each type of field refuses what is not valid, missing or too long, naming the field and storing nothing — tests. Evidence: `forms_domain_test` FM2 to FM4, `forms_test` FM2.
+- [x] Two equal `submit` leave one submission — test. Evidence: `forms_test` FM11, `postgres/forms_test` FM11.
+- [x] Who only writes cannot publish, pause, change the visibility, nor read, process or clean the bag — tests. Evidence: `forms_test` FM12.
+- [x] A member who does not see the area reads the fields and submits with the id, and gets nothing else of the form or the area — tests, `no leak`. Evidence: `forms_test` FM13, `form_tools_test` FM13, `no_leak_test` NL1 FM13.
+- [x] `list` gives the form to whom it should in the nine combinations of area (`open`, `discoverable`, `invisible`) and form (`inherit`, `listed`, `hidden`), and follows a change of the area at once — test by table. Evidence: `forms_test` FM14, table of nine.
+- [x] Submission 101 of a day is refused with two sending at once, the next day it goes in, and each notice is sent once — tests with two connections and a fake clock. Evidence: `postgres/forms_test` FM16, `forms_test` FM16.
+- [x] After `submission-delete`, and 30 days after spam, the content is in no table of the network — test that looks for the text in all of them. Evidence: `postgres/forms_test` FM18, which searches every table.
+- [x] `pending` gives one line with the total for 1 and for 50 submissions, and none when they are processed — tests. Evidence: `forms_test` FM21, live and from the trays.
+- [x] No event, log or error carries submitted data — tests. Evidence: `forms_test`, `postgres/forms_test` and `form_tools_test` FM19, the last one at debug level.
 
 ## Verificación
 
@@ -115,15 +115,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-forms`
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer: one blocker (submitted data in the debug log of `/mcp`), fixed in one round and checked by the orchestrator: 67 and 25 passed
+- Merge (commit): none
+- Notes / blockers: Run with `mix test --stale`: knowledge 3873 and web 2671, whose four failures (query counts, totals of `pending`) were fixed and run again by file. Decisions: `data` is in `filter_parameters` instead of `log: false` on the route, because OA9 reads that line; `number` and `yes_no` take only JSON values, so the page converts them; `create` takes no visibility nor limit, `update` does. Baselines that grew: `pending` one read, the idle minute two reads. For the person: retiring an area does not count its forms nor submissions, so what was sent stays and nobody can read or delete it (ADR-150). Not run: `scripts/verify.sh` whole, S3, `outbox_e2e`, CI
 - Start: 2026-12-30T11:09:53+01:00
 - Branch: feat/forms
+- End: 2026-12-30T12:14:27+01:00
