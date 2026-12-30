@@ -5,7 +5,8 @@ defmodule Tejente.Networks.Settings.Domain.AreaTree do
   what may change; the shape of a policy (levels, durations, forbidden data) is checked by the
   `AreaConfigValidator` port, whose adapter is the core's own parser, so the two can never disagree.
 
-  Rules: ids are slugs, unique, never one that was retired (reserved); a parent must exist, must not be
+  Rules: ids are slugs, unique, never one that was retired (reserved), and a new one has at most `@max_id`
+  characters (one made before may be longer and works as any other); a parent must exist, must not be
   retiring and the tree is at most `@max_depth` deep; the id and the parent of an area never change; an
   area being retired cannot be edited; an area with sub-areas cannot be retired; an area leaves the tree
   only after it was marked as retiring.
@@ -13,12 +14,14 @@ defmodule Tejente.Networks.Settings.Domain.AreaTree do
   @slug ~r/^[a-z0-9][a-z0-9-]*$/
   @role ~r/^role:[a-z0-9][a-z0-9-]*$/
   @max_depth 5
+  @max_id 200
   @editable ~w(owner steward policy description)
   @max_description 1000
 
   @type areas :: [map()]
   @type error ::
           :invalid_id
+          | :id_too_long
           | :reserved_id
           | :duplicate_id
           | :parent_not_found
@@ -41,6 +44,7 @@ defmodule Tejente.Networks.Settings.Domain.AreaTree do
     id = area["id"]
 
     with :ok <- check(is_binary(id) and Regex.match?(@slug, id), :invalid_id),
+         :ok <- check(short?(id), :id_too_long),
          :ok <- check(id not in reserved, :reserved_id),
          :ok <- check(find(areas, id) == nil, :duplicate_id),
          :ok <- check(role?(area["owner"]), :invalid_owner),
@@ -50,6 +54,10 @@ defmodule Tejente.Networks.Settings.Domain.AreaTree do
       {:ok, areas ++ [Map.delete(area, "status")]}
     end
   end
+
+  @doc "Whether the areas a network is born with may be made: none with an id over the length of a new one."
+  @spec new_ids(areas()) :: :ok | {:error, :id_too_long}
+  def new_ids(areas), do: check(Enum.all?(areas, &short?(&1["id"])), :id_too_long)
 
   @doc "Changes owner, steward, policy or description of an area; never its id, parent or status."
   @spec update(areas(), String.t(), map()) :: {:ok, areas()} | {:error, error()}
@@ -151,6 +159,9 @@ defmodule Tejente.Networks.Settings.Domain.AreaTree do
     do: is_binary(value) and String.length(value) <= @max_description
 
   defp role?(value), do: is_binary(value) and Regex.match?(@role, value)
+  # a slug is ASCII: its bytes are its characters
+  defp short?(id), do: not is_binary(id) or byte_size(id) <= @max_id
+
   defp check(true, _error), do: :ok
   defp check(false, error), do: {:error, error}
 end

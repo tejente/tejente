@@ -61,10 +61,15 @@ defmodule TejenteWeb.BenchQueriesTest do
     assert [] == for(q <- report.queries, q.error, do: {q.sql, q.error})
     assert Enum.any?(report.queries, &(&1.rows_read > 0 and &1.buffers > 0))
 
-    assert [lexical, rare, works] = report.indexes_under_rls
+    assert [rare, works] = report.indexes_under_rls
     assert rare.owner_contrast.forced.indexes == ["lexical_index_tsv"]
     assert rare.product.forced.indexes == []
-    assert lexical.product.forced.role == "tejente_app"
+    assert rare.product.forced.role == "tejente_app"
+
+    # PF43: the search by words enters the index of the table of words as the app role
+    searches = Enum.filter(report.queries, &(&1.sql =~ "FROM knowledge.lexical_words"))
+    assert searches != []
+    for query <- searches, do: assert(query.role == "tejente_app")
 
     # the works not linked yet are what `data @>` still asks (PF19); the others come from `work_claims`
     assert "bench_work_items_data" in works.owner_contrast.forced.indexes

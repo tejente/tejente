@@ -463,14 +463,16 @@ defmodule TejenteWeb.Test.BenchReport do
     end
   end
 
-  # The GIN of the words and a GIN that `jsonb @>` could use, asked as the product asks and as the owner, who
-  # has no policy: as planned, and with the GIN as the only index and the sequential scan off, so that it shows
-  # whether it can be used at all. The owner's plan is only the contrast. What is made or dropped for it is
-  # rolled back.
+  # The GIN of the words, which no query of the product enters since SPRINT-175, and a GIN that `jsonb @>`
+  # could use, asked as the product asks and as the owner, who has no policy: as planned, and with the GIN as
+  # the only index and the sequential scan off, so that it shows whether it can be used at all. The owner's plan
+  # is only the contrast. What is made or dropped for it is rolled back.
   defp experiments(repo, network, queries, sizes) do
-    # the search of one question: `search_each` takes a list of them where this one takes a text
-    lexical =
-      Enum.find(queries, &(&1.sql =~ "l.tsv @@" and is_binary(Enum.at(&1.raw_params, 1))))
+    # one word that few texts have, where the planner of the owner takes the GIN by itself
+    sql =
+      "SELECT id FROM knowledge.lexical_index WHERE network_id = $1 AND tsv @@ plainto_tsquery('simple', $2)"
+
+    rare = %{sql: sql, text: sql, raw_params: [network, "term1717"]}
 
     # the one asked for some claims: with no claims there is no `@>` to see
     works =
@@ -478,12 +480,8 @@ defmodule TejenteWeb.Test.BenchReport do
         q.sql =~ "work_items" and q.sql =~ "data @> ANY" and is_list(Enum.at(q.raw_params, 3))
       end)
 
-    # the same query for one word that few texts have, where the planner of the owner takes the GIN by itself
-    rare = lexical && %{lexical | raw_params: List.replace_at(lexical.raw_params, 1, "term1717")}
-
     [
-      {"lexical_index words", lexical, [], "lexical_index"},
-      {"lexical_index, one rare word", rare, [], "lexical_index"},
+      {"lexical_index @@, one rare word", rare, [], "lexical_index"},
       {"work_items data @> with a GIN index made for this", works,
        [
          "CREATE INDEX bench_work_items_data ON knowledge.work_items USING gin (data jsonb_path_ops)",

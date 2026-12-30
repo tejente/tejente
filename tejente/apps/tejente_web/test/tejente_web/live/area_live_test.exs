@@ -196,6 +196,39 @@ defmodule TejenteWeb.AreaLiveTest do
     assert %{"parent" => "building", "description" => "Fachadas ventiladas."} = area("facades")
   end
 
+  test "AR1 the name of a new area has at most 200 characters, and the screen says so", %{
+    conn: conn
+  } do
+    long = String.duplicate("a", 201)
+    {:ok, view, html} = live(conn, "/n/estudio/admin/areas/new")
+
+    assert has_element?(view, ~s(#create_id[maxlength="200"]))
+    assert html =~ "hasta 200"
+
+    answer =
+      view
+      |> form("#create-form", create: %{id: long, owner: "role:partner"})
+      |> render_submit()
+
+    assert answer =~ "El nombre admite como máximo 200 caracteres."
+    refute area(long)
+  end
+
+  test "AR1 an area with a longer name from before loads and is edited", %{conn: conn} do
+    long = String.duplicate("a", 201)
+    settings = EctoSettingsRepository.search("estudio")
+    old = %{"id" => long, "owner" => "role:partner", "policy" => %{}}
+    :ok = EctoSettingsRepository.save(%{settings | areas: settings.areas ++ [old]})
+
+    {:ok, view, _} = live(conn, "/n/estudio/admin/areas/#{long}")
+
+    view
+    |> form("#edit-form", edit: %{description: "Old and long."})
+    |> render_submit()
+
+    assert %{"description" => "Old and long."} = area(long)
+  end
+
   describe "network defaults" do
     alias Tejente.Networks.Settings.Application.UpdateNetworkSettings
 

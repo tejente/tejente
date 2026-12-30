@@ -16,7 +16,8 @@ for {app, repo} <- [
     username: "postgres",
     password: "postgres",
     hostname: "localhost",
-    port: 5436,
+    # another port when two worktrees run their tests at once, each on a server of its own
+    port: String.to_integer(System.get_env("TEJENTE_TEST_DB_PORT", "5436")),
     # TEST_DB_SUFFIX separates the partition databases of scripts/verify.sh from the one of `mix test`
     database:
       "tejente_test#{System.get_env("TEST_DB_SUFFIX")}#{System.get_env("MIX_TEST_PARTITION")}",

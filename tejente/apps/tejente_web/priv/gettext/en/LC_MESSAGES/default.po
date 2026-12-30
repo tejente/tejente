@@ -3029,11 +3029,6 @@ msgstr ""
 msgid "It is proposed in the area of the work: its policy decides whether it is published or waits for the owner."
 msgstr ""
 
-#: lib/tejente_web/live/area_live.ex
-#, elixir-autogen, elixir-format
-msgid "It is the identifier: claims, links and agents use it, and it cannot be changed."
-msgstr ""
-
 #: lib/tejente_web/proposal.ex
 #, elixir-autogen, elixir-format
 msgid "It looks like the network already knows this:"
@@ -13467,3 +13462,13 @@ msgstr "An administrator of the network sets the connection of a system in Setti
 #, elixir-autogen, elixir-format
 msgid "Go to External systems"
 msgstr "Go to External systems"
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "It is the identifier, of up to 200 characters: claims, links and agents use it, and it cannot be changed."
+msgstr ""
+
+#: lib/tejente_web/live/area_live.ex
+#, elixir-autogen, elixir-format
+msgid "The name admits at most 200 characters."
+msgstr ""
