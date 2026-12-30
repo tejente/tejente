@@ -1,11 +1,10 @@
 defmodule Tejente.Knowledge.Postgres.QueryColumnsTest do
-  # PF19-PF21 (SPRINT-157, ADR-146): the columns and the side table the handoff and work lists read, kept by
+  # PF19, PF20 (SPRINT-157, ADR-146): the columns and the side table the handoff and work lists read, kept by
   # triggers, and the rows written before them.
   use ExUnit.Case, async: false
 
   import Tejente.Knowledge.Test.Contracts.Helpers
 
-  alias Tejente.Knowledge.Infrastructure.QueryColumnsFill
   alias Tejente.Knowledge.Shared.Infrastructure.{Codec, Repo}
   alias Tejente.Knowledge.Test.Postgres
   alias Tejente.Knowledge.Work.Domain.Work
@@ -159,32 +158,5 @@ defmodule Tejente.Knowledge.Postgres.QueryColumnsTest do
 
     Repo.query!("DELETE FROM knowledge.work_items WHERE id = 'w1'")
     refute Enum.any?(links(), &(elem(&1, 0) == "w1"))
-  end
-
-  test "PF21 the fill works in batches, can be run again and leaves nothing unfilled", %{a: a} do
-    seed(a)
-    unfill(~w(h1 h2 h3 h4), ~w(w1 w2 w3 w4 w5))
-    network = a.d.scope.network_id
-
-    assert QueryColumnsFill.run([network, "nobody"], batch: 2) ==
-             %{handoffs: 4, work_items: 5, left: 0}
-
-    assert unfilled() == {0, 0}
-    assert {"w1", "claim_2"} in links()
-    assert_lists(a)
-
-    assert QueryColumnsFill.run([network], batch: 2) == %{handoffs: 0, work_items: 0, left: 0}
-  end
-
-  test "PF21 the fill ends when a row cannot be filled, and counts it", %{a: a} do
-    network = a.d.scope.network_id
-
-    Repo.query!(
-      "INSERT INTO knowledge.handoffs (network_id, id, data) VALUES ($1, 'h1', '{}')",
-      [network]
-    )
-
-    assert QueryColumnsFill.run([network], batch: 1) ==
-             %{handoffs: 1, work_items: 0, left: 1}
   end
 end

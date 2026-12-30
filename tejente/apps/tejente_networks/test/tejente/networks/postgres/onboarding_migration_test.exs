@@ -16,7 +16,13 @@ defmodule Tejente.Networks.Postgres.OnboardingMigrationTest do
     Code.put_compiler_option(:ignore_module_conflict, true)
     on_exit(fn -> Code.put_compiler_option(:ignore_module_conflict, conflicts) end)
 
-    config = Keyword.merge(Repo.config(), database: Repo.config()[:database] <> "_migration")
+    # dropping a database waits for a checkpoint, slow when other suites write
+    config =
+      Keyword.merge(Repo.config(),
+        database: Repo.config()[:database] <> "_migration",
+        timeout: 60_000
+      )
+
     _ = Ecto.Adapters.Postgres.storage_down(config)
     :ok = Ecto.Adapters.Postgres.storage_up(config)
     on_exit(fn -> :ok = Ecto.Adapters.Postgres.storage_down(config) end)

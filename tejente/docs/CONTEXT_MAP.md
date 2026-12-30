@@ -423,5 +423,5 @@ Reads at once (PF15–PF18). Port additions: `DisputeStore.find_open_involving_a
 anything new and no contract changes.
 
 Indexed lists (PF19–PF22, ADR-146). No port changes: the Ecto adapters of `handoffs` and `work` read columns and
-`work_claims` that triggers keep, and `Infrastructure.QueryColumnsFill` fills the old rows. No context subscribes
+`work_claims` that triggers keep, and a migration fills the old rows. No context subscribes
 to anything new and no contract changes.

@@ -5216,15 +5216,19 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   fill is complete on several nodes.
 - **An unfilled row says so** (`expires_at` NULL, `claims_linked` NULL) and the query also reads it from `data`,
   through an index of its own. Right with none, part or all of the rows filled; fast once filled.
-- **The fill is a command** (`TejenteWeb.Release.fill_query_columns/0`), not a step of the migration: it works
-  network by network as the app role, in batches, and depends on no privilege of the role that migrates (the
-  tables force row level security on their owner).
+- **The fill is a migration** (`20270124100000_query_columns_fill`), so a deploy needs no command after it. Row
+  level security holds back the owner of the tables too and nothing in this schema lists the networks: they are
+  read in one short transaction that lifts it for the owner (`NO FORCE`, then `FORCE` again), which nobody else
+  sees; it takes an exclusive lock on the table while it reads. The rows are written as each network, in batches
+  of 500. A row that cannot be filled is logged and does not stop the deploy.
 
 ### Rejected
 
 - **Generated columns** (`GENERATED ALWAYS AS … STORED`): no trigger and no fill, but adding one rewrites the
   table under an `ACCESS EXCLUSIVE` lock, against zero-downtime migrations; the end of a handoff cannot be one
   anyway (reading a timestamp from text is not immutable).
+- **A command of the operator** for the fill: it was built first, and a step after the deploy is one somebody
+  forgets.
 - **Written by the application**, read only when full: rows of the release before would be left behind.
 - **Marking the operators leakproof** or loosening row level security: a decision of security.
 

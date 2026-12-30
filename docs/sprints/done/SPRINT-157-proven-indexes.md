@@ -106,7 +106,7 @@ scripts/verify.sh
 - CI: not run
 - Review: sprint-reviewer, one pass, with its own databases (previous release writing, rollback, backup and restore, concurrent writes): no blockers; five minor points, one figure corrected
 - Merge (commit): none
-- Notes / blockers: For the person who reviews it: five migrations, only expand; two triggers and a side table (ADR-146). After the deploy, once: `bin/tejente rpc 'TejenteWeb.Release.fill_query_columns()'`; without it the answers are right but old rows are not faster. `ADD COLUMN` takes a short exclusive lock with no `lock_timeout`, as the other migrations. The gain of the handoffs is small (3 ms to 0.2 ms) for three columns and three indexes. ADR-147, proposed, waits for a decision on the search by words. Handoffs by writer are left for another sprint. An impossible date in `data` would now make a write fail; the application does not produce one. Not run: S3, CI
+- Notes / blockers: For the person who reviews it: five migrations, only expand; two triggers and a side table (ADR-146). The old rows are filled by a sixth migration, `20270124100000_query_columns_fill` (asked for by the person after the chain; it replaced a command to run after the deploy). `ADD COLUMN` takes a short exclusive lock with no `lock_timeout`, as the other migrations. The gain of the handoffs is small (3 ms to 0.2 ms) for three columns and three indexes. ADR-147, proposed, waits for a decision on the search by words. Handoffs by writer are left for another sprint. An impossible date in `data` would now make a write fail; the application does not produce one. Not run: S3, CI
 - Start: 2026-12-29T20:10:46+01:00
 - Branch: perf/sql-reads
 - End: 2026-12-29T21:09:24+01:00

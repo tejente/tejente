@@ -498,7 +498,7 @@ One result for each candidate (PF22, ADR-146). The same run, size full, before (
 
 The sides of a handoff and the claims of a work are read from their new place only when the row has been filled;
 the others still from `data` (the partial index of the works, the NULLs of `handoffs_expiry`), so the plans
-above, on rows all filled, are those after `TejenteWeb.Release.fill_query_columns/0`.
+above, on rows all filled, are those after the migrations, which fill the old rows.
 
 **What writes pay.** Indexes of each table, before and after: `events` 4 to 5, `handoffs` 1 to 4, `work_items` 3
 to 4 (the new one is empty once filled), `work_claims` new with 2 (`work_claims_work` serves the delete the
