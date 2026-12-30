@@ -71,13 +71,25 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] The plan has exactly the resources of the scope, with their ports, tags and size, for the default account and for one with a list of addresses — `tofu test`, with no token.
-- [ ] A change of `user_data`, SSH keys or image in the account plans nothing on an existing droplet — `tofu test`.
-- [ ] A plan that deletes or replaces the droplet is refused in every command but `destroy` — test with the JSON of such a plan.
-- [ ] Neither state nor plan can be read without the passphrase, and neither they nor `user_data` have the token, the OpenRouter key or the password — test.
-- [ ] With the token of the DNS wrong, the server stays recorded and the next run goes on without making another — test.
-- [ ] `destroy` with a failed backup, or with another name typed, removes nothing — tests.
-- [ ] After `destroy`, the recovery key is still in `archived/` — test.
+- [x] The plan has exactly the resources of the scope, with their ports, tags and size, for the default account and for one with a list of addresses — `tofu test`, with no token.
+  - `deploy/fleet/tofu_test.sh` (exit 0): `tofu test` con `mock_provider`, sin token: `run "default_account"... pass`, `run "account_with_addresses"... pass`, `run "record"... pass`; `Success! 6 passed, 0 failed.` y `Success! 1 passed, 0 failed.`
+  - Con el proveedor real contra la API sustituta: `ok     the plan has exactly these`, `ok     the droplet: name, size, image, tags, monitoring and backups`, `ok     the firewall`.
+- [x] A change of `user_data`, SSH keys or image in the account plans nothing on an existing droplet — `tofu test`.
+  - `deploy/fleet/tofu_test.sh` (exit 0): `run "the_account_changes"... pass`. Sin `ignore_changes` (copia mutada en el scratchpad) falla: `the image, the user data or the SSH keys of the droplet would change`.
+  - Con el proveedor real: `ok   other SSH keys plan nothing on the droplet`, `ok     nor another image or user data`.
+- [x] A plan that deletes or replaces the droplet is refused in every command but `destroy` — test with the JSON of such a plan.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 629 ok, 0 FAIL con `dash` y con `bash --posix`): sección `== a plan that replaces or deletes`, con el JSON de esos planes.
+  - `deploy/fleet/tofu_test.sh` (exit 0), plan real con otra región: `ok   another region would replace it, and is refused`, `ok     by the guard`.
+- [x] Neither state nor plan can be read without the passphrase, and neither they nor `user_data` have the token, the OpenRouter key or the password — test.
+  - `deploy/fleet/tofu_test.sh` (exit 0): `ok   the state cannot be read`, `ok     nor the plan` (`decryption failed`); `ok     none has a token, the OpenRouter key or the password` (estados y plan descifrados); `ok     no token, key nor password in the states or the user data`; `ok     no plain state or plan is left on the computer`.
+- [x] With the token of the DNS wrong, the server stays recorded and the next run goes on without making another — test.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 629 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   it stops after the server`, `ok     the server is recorded and its state pushed`, `ok   run again, it goes on without making another` (API y `tofu` sustitutos).
+- [x] `destroy` with a failed backup, or with another name typed, removes nothing — tests.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 629 ok, 0 FAIL con `dash` y con `bash --posix`): `ok   a backup that fails: nothing is removed`, `ok   store_short: nothing is removed`, `ok   store_missing: nothing is removed`, `ok   store_down: nothing is removed`, `ok   another name typed: nothing is removed`.
+  - `deploy/fleet/fleet_e2e.sh` (servidor propio, `rclone` real): `ok   a store that cannot be asked stops destroy`.
+- [x] After `destroy`, the recovery key is still in `archived/` — test.
+  - `deploy/fleet/fleet_test.sh` (exit 0; 629 ok, 0 FAIL con `dash` y con `bash --posix`): `ok     the record is in archived, with the recovery key`.
+  - `deploy/fleet/tofu_test.sh` (exit 0): `ok     and the record is archived with its recovery key`. e2e: `ok   checked with rclone, stopped, its data kept, archived with the recovery key`.
 
 ## Verificación
 
@@ -91,6 +103,7 @@ deploy/fleet/fleet_e2e.sh
 ```
 
 - By hand, before the merge and with Ricardo's yes to the spending: `create` and `destroy` of a droplet in an account only for tests, and in the panel nothing is left.
+  - pending: by hand, with the user. Nada se ha ejecutado contra la API real de DigitalOcean.
 
 ## Riesgos y límites
 
@@ -116,3 +129,24 @@ deploy/fleet/fleet_e2e.sh
 - Notes / blockers:
 - Start: 2026-12-30T16:11:39+01:00
 - Branch: feat/tejente-fleet
+
+### Decisiones tomadas en la ejecución (la opción más estrecha)
+
+- Contraseña de estados y planes: SHA-256 de `tejente-fleet state 1\n<clave de la flota>\n`. Un clon con la clave los abre; no se guarda nada más. Una clave de flota nueva no abriría los estados antiguos.
+- Las claves SSH se registran por la API y no con OpenTofu, para que `destroy` no quite ninguna.
+- El 20 % de las copias semanales no sale de la API: es la tarifa publicada, y así se dice al mostrar el precio.
+- La dirección de la API solo se puede cambiar a `http://127.0.0.1:<puerto>`, para las pruebas.
+- Un registro DNS que ya existe y no está en el estado no se duplica ni se toca.
+- Si el DNS no responde en `destroy`, se pregunta antes de quitar el servidor y dejar el registro.
+- En un servidor propio `destroy` no desactiva las copias nocturnas: dice cómo hacerlo.
+- La imagen es `ubuntu-24-04-x64`.
+- `fleet_e2e.sh` gana un paso de `destroy` sobre su servidor, con `rclone` real; `server_stubs.sh` gana `tejente stop` y el nombre y tamaño de la copia en `backup.status`.
+
+### Notas de ejecución
+
+- `fleet_test.sh` y la parte real de `tofu_test.sh` solo imprimen los fallos y el recuento (`== with dash: 629 ok, 0 FAIL`, `== 33 ok, 0 FAIL`): las líneas `ok ...` citadas arriba son los nombres de esas comprobaciones, incluidas en el recuento.
+- Rojo antes del código: `== with dash: 534 ok, 77 FAIL` e igual con `bash`.
+- `fleet_test.sh` tarda ahora 151 s en este equipo (antes unos 106 s); no se ha quitado ninguna prueba.
+- `fleet_e2e.sh` se ejecutó DOS veces, sin systemd y con `--cpus 2 --memory 5g`: la primera falló en el paso nuevo, porque la prueba escribía mal `known_hosts` y `destroy` lo rechazó; la segunda terminó en `== All checks passed`. Después se añadió `grep -v '^#'` a ese paso (quita el comentario de `ssh-keyscan`), comprobado aparte y no con otra ejecución completa.
+- En las dos, antes y después: mismas sesiones de `loginctl`, `sysrq` 438, `core_pattern` `core`. El temporizador de systemd NO se ha probado.
+- No probado: la API real, un droplet, `cloud-init`, un certificado, macOS; `tofu_test.sh` no está en CI (SPRINT-174).

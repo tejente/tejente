@@ -1,8 +1,9 @@
 # tejente-fleet: create and run instances of Tejente from one computer
 
 Agreed with Ricardo in the chat of 2026-12-29, corrected in that of 2026-12-30 (case `case_b8506647-c7de-431a-b8c2-207286184f04`). Sprints: SPRINT-169 to SPRINT-174. Implemented
-so far: the backups of `tejente` (169), the fleet folder and `init` (170), and `create`, `ssh` and `list` on a server
-of your own (171). The rest is not. Code first read at `dev` fb57627.
+so far: the backups of `tejente` (169), the fleet folder and `init` (170), `create`, `ssh` and `list` on a server
+of your own (171), and the server in DigitalOcean with `destroy` (172), tried only against stand-ins: no real droplet
+yet. The rest is not. Code first read at `dev` fb57627.
 
 ## What it is
 
@@ -29,7 +30,7 @@ nothing from this command.
 | `ssh <name>` | Opens a session on its server |
 | `backup <name>` | Makes a backup now, and may download it |
 | `verify <name>` | Downloads the last backup, opens it and checks it |
-| `destroy <name>` | Last backup, checked; then removes the server |
+| `destroy <name> [--without-backup]` | Last backup, checked; then removes the server, or stops Tejente on one of your own |
 | `forget <name>` | Stops managing it and touches nothing on the server |
 | `unlock <name>` | Removes the lock of a run that died |
 
@@ -41,7 +42,9 @@ documents in S3. Until then an update is `tejente-fleet ssh acme` and `sudo teje
 ```text
 my-instances/                 a plain folder, or a private Git repository
 ├── fleet.json                version of the format, public half of the fleet key
-├── accounts/<account>.json   provider, region, base domain, SSH public keys, backup destinations
+├── accounts/<account>.json   provider, region, base domain, SSH public keys, backup destinations; for
+│                             DigitalOcean the size, addresses of SSH, weekly backups and whether the DNS
+│                             token is another
 ├── instances/<name>/
 │   ├── instance.json         account, address, size, version, step reached, whether it lacks backups
 │   ├── known_hosts           host key of its server
@@ -105,6 +108,38 @@ then are left as they are.
 **Shown once.** The password is read back from the `.env` of the server and the recovery key from `recovery.age`:
 neither is kept on the computer. Both are shown until the user answers that they are stored.
 
+## The server in DigitalOcean
+
+Two OpenTofu modules in `deploy/fleet/digitalocean/`, which travel with `tejente-fleet`, each with its own state:
+`server` (droplet, reserved IP, firewall) with the token of the servers, and `dns` (the record) with the token of the
+DNS. Neither token reaches the process of the other. The modules are copied to a temporary directory and run there.
+
+- **The droplet:** Ubuntu 24.04, `s-2vcpu-4gb` unless the account says another, never under 2 GB, monitoring, weekly
+  backups unless the account turns them off, tags `tejente-fleet` and the name. `user_data`, SSH keys and image are
+  ignored once it exists. `user_data` only refuses passwords over SSH.
+- **The SSH keys** are registered through the API, not by OpenTofu, so that `destroy` never removes one that other
+  servers may use.
+- **Price:** read from the API for the size and region, shown per month with the backups (20 % of the droplet, the
+  published rate) and confirmed before anything is made. If it cannot be read, nothing is made.
+- **The guard:** the plan is saved, read as JSON in memory (in that form it is not encrypted, so it is never written)
+  and exactly the saved plan is applied. Outside `destroy` a plan that deletes or replaces anything is refused; in
+  `destroy` only the resources of that instance may go. A plan it cannot understand is refused.
+- **Never a second droplet:** before creating one, the API is asked by name and by tag for a droplet that the state
+  does not know. If there is one, `create` stops, names it and says how to remove it.
+- **The passphrase of the states and plans** is the SHA-256, in hex, of `tejente-fleet state 1`, a new line, the fleet
+  key and a new line. Any computer with the fleet key opens the state; nothing else is kept. It is given to OpenTofu
+  only in `TF_ENCRYPTION` (PBKDF2 and AES-GCM), and the modules set `enforced`, so without it nothing runs.
+- **`destroy`** makes a backup, asks every store (with the credential that reads) for that file and its size, shows
+  what goes and what stays, asks for the name, removes the DNS record and then the server, and moves the record to
+  `archived/`. It stays at the step `destroying` if cut, and running it again goes on. `--without-backup` skips the
+  backup after a second confirmation, for a server that is lost. On a server of one's own it stops Tejente and removes
+  no data.
+- The address of the API can only be changed, for the tests, to a port of `127.0.0.1`
+  (`TEJENTE_FLEET_DIGITALOCEAN_API`).
+
+Tests: `deploy/fleet/fleet_test.sh` with stand-ins of the API, of OpenTofu and of the store; `deploy/fleet/tofu_test.sh`
+with `tofu test` and with the real OpenTofu and provider against `fake_digitalocean.py` on `127.0.0.1`.
+
 ## Backups
 
 They belong to the `tejente` command, so that every installation has them, with or without a fleet (SPRINT-169). They
@@ -141,11 +176,22 @@ made by hand or by `update`.
   587 are blocked by default ([docs](https://docs.digitalocean.com/support/why-is-smtp-blocked/)): mail goes by Resend
   or by port 2525.
 - `age` encrypts with the public key alone ([README](https://github.com/FiloSottile/age)).
-- **Not checked:** any S3 store other than SeaweedFS; what each one allows to a credential that only writes.
+- With OpenTofu 1.13.14 an encrypted state is `serial`, `lineage`, `meta`, `encrypted_data` and `encryption_version`,
+  with no resource in the clear, and a plan file is encrypted too.
+- DigitalOcean keeps the backups of a droplet after it is destroyed, until their retention ends
+  ([docs](https://docs.digitalocean.com/products/droplets/how-to/destroy/)); weekly backups are 20 % of its price
+  ([docs](https://docs.digitalocean.com/products/backups/details/pricing/)).
+- **Not checked:** the real API of DigitalOcean, a real droplet, `cloud-init` on it and a real certificate (by hand,
+  with a yes); any S3 store other than SeaweedFS; what each one allows to a credential that only writes.
 
 ## Known limits
 
 - The first SSH connection to a new droplet trusts the host key it is shown.
+- A new fleet key would not open the states made with the old one: changing it needs the states encrypted again, which
+  no command does yet.
+- A droplet made by hand with another name and no tag of the instance is not seen. A reserved IP or firewall made by
+  a run that was cut before OpenTofu wrote them in the state is not looked for: it is in the panel.
+- OpenTofu also looks for providers in `~/.terraform.d/plugins`; what it finds must match the lock file, or it stops.
 - Whoever can write the fleet folder can redirect an instance that is not finished, or `list` and `ssh` of any, by
   changing its address, its `known_hosts` or its `recovery.age`, or the destinations of its account. A later `create`
   shows the address and the host key and asks before it sends a secret; `list` and `ssh` do not ask. Give write
