@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang={@lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="csrf-token" content={get_csrf_token()} />
+    <title>{gettext("Form")} · Tejente</title>
+    <link rel="icon" type="image/svg+xml" href={~p"/favicon.svg"} />
+    <link rel="stylesheet" href={~p"/assets/css/app.css"} />
+    <script defer type="text/javascript" src={~p"/assets/js/open_form.js"}>
+    </script>
+  </head>
+  <body>
+    <div class="cj cj-access-page">
+      <main class="cj-main">
+        <div class="cj-form-page">
+          <Layouts.brand class="tj-brand-row" />
+          <p
+            id="open-form-message"
+            class="cj-notice cj-error"
+            role="alert"
+            tabindex="-1"
+            hidden
+          >
+          </p>
+          <div
+            id="open-form"
+            class="cj-form-page"
+            data-incomplete={
+              gettext("This address is incomplete. Copy the whole link you were given.")
+            }
+            data-failed={
+              gettext("The server could not be reached. What you wrote is still here: try again.")
+            }
+            data-stale={
+              gettext(
+                "This page has been open too long. Copy what you wrote, reload it and send again."
+              )
+            }
+          >
+            <p class="cj-muted">{gettext("Loading…")}</p>
+          </div>
+          <noscript>
+            <p class="cj-notice cj-warn">{gettext("This page needs JavaScript.")}</p>
+          </noscript>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

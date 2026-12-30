@@ -49,10 +49,18 @@ defmodule TejenteWeb.Composition do
   @doc "The validated configuration of a network (`:error` when it cannot be served)."
   @spec load_config(String.t()) :: {:ok, NetworkConfig.t(), atom()} | {:error, term()}
   def load_config(network_id) do
+    with {:ok, config, status, _name} <- load_named(network_id), do: {:ok, config, status}
+  end
+
+  @doc "`load_config/1` and the name of the network, for a page of it with no member (ADR-153)."
+  @spec load_named(String.t()) ::
+          {:ok, NetworkConfig.t(), atom(), String.t()} | {:error, term()}
+  def load_named(network_id) do
     with {:ok, %{status: status, areas: areas, actors: actors, defaults: defaults} = loaded} <-
            LoadNetworkConfig.run(network_id),
          {:ok, config} <- config(areas, actors, defaults, loaded.matrix) do
-      {:ok, %{config | grants: grants(network_id), role_catalog: loaded.roles}, status}
+      config = %{config | grants: grants(network_id), role_catalog: loaded.roles}
+      {:ok, config, status, loaded.name}
     end
   end
 

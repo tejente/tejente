@@ -53,6 +53,8 @@ defmodule TejenteWeb.Endpoint do
   plug TejenteWeb.ListenPlug
   # what an external system answers to its phase, with the code of the notice (ADR-143)
   plug TejenteWeb.ExternalPhasePlug
+  # what somebody with no account sends through an open link, read with its own limit (ADR-153)
+  plug TejenteWeb.OpenFormBody
 
   plug :parse_body
 

@@ -4003,6 +4003,7 @@ msgstr ""
 msgid "Select to approve in bulk"
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_html/form.html.heex
 #: lib/tejente_web/live/contribute_live.ex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
@@ -7284,6 +7285,7 @@ msgstr ""
 msgid "Kind"
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_html/show.html.heex
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
 #: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
@@ -9127,6 +9129,7 @@ msgstr ""
 msgid "The system"
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_html/show.html.heex
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/secret_pickup_html/show.html.heex
 #: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
@@ -9448,6 +9451,7 @@ msgstr ""
 msgid "There is nothing to read: it was read, cancelled or has expired."
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_html/show.html.heex
 #: lib/tejente_web/controllers/secret_paste_html/show.html.heex
 #: lib/tejente_web/controllers/unsubscribe_html/show.html.heex
 #, elixir-autogen, elixir-format
@@ -13559,6 +13563,7 @@ msgstr ""
 msgid "Fill it in"
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_html/show.html.heex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "Form"
@@ -13589,11 +13594,13 @@ msgstr ""
 msgid "It has a draft that is not published: your agent publishes it, which resumes it."
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_controller.ex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "It holds data that this form does not take. Remove it and send again."
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_html/received.html.heex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "It was received"
@@ -13611,6 +13618,7 @@ msgstr ""
 msgid "Its data was removed."
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_html/received.html.heex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "Keep this reference if you need to ask about it:"
@@ -13666,6 +13674,7 @@ msgstr ""
 msgid "Pause"
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_html/received.html.heex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "Send another"
@@ -13686,6 +13695,7 @@ msgstr ""
 msgid "Spam"
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_controller.ex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "The form changed while you were filling it in. Check your answers before sending."
@@ -13716,6 +13726,8 @@ msgstr ""
 msgid "This field is required."
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_controller.ex
+#: lib/tejente_web/controllers/open_form_html/form.html.heex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "This form takes no more submissions until %{when} UTC."
@@ -13747,6 +13759,7 @@ msgstr ""
 msgid "What was sent"
 msgstr ""
 
+#: lib/tejente_web/controllers/open_form_controller.ex
 #: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "What you wrote is too large. Shorten the longest texts and send again."
@@ -13947,4 +13960,49 @@ msgstr ""
 #: lib/tejente_web/live/area_live.ex
 #, elixir-autogen, elixir-format
 msgid "The name admits at most 200 characters."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_html/form.html.heex
+#, elixir-autogen, elixir-format
+msgid "About your data"
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Check the fields marked."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_controller.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be done now. Try again."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "The server could not be reached. What you wrote is still here: try again."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_controller.ex
+#, elixir-autogen, elixir-format
+msgid "This link does not work. It may have been closed or have expired, or be incomplete. Nothing was sent."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_html/show.html.heex
+#, elixir-autogen, elixir-format
+msgid "This page has been open too long. Copy what you wrote, reload it and send again."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_controller.ex
+#, elixir-autogen, elixir-format
+msgid "Too many have been sent from here. Wait a while and try again."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_controller.ex
+#, elixir-autogen, elixir-format
+msgid "What this page sent before was already received. Reload the page to send another."
+msgstr ""
+
+#: lib/tejente_web/controllers/open_form_html.ex
+#, elixir-autogen, elixir-format
+msgid "What you write in this form is sent to the network “%{network}”, which receives it. It is used to handle what you send with this form. To ask for it to be deleted, or for anything else about it, contact the person or organisation that gave you this link, and give them the reference you get when you send it."
 msgstr ""

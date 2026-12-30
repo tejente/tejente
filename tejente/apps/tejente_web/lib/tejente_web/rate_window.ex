@@ -1,6 +1,6 @@
 defmodule TejenteWeb.RateWindow do
   @moduledoc """
-  Counts by key in windows of a minute, in the memory of this server: two servers count apart, and a restart
+  Counts by key in windows of a minute, unless another length is given, in the memory of this server: two servers count apart, and a restart
   starts from zero. For limits that spare the server work, not for what must hold (ADR-143).
   """
   use GenServer
@@ -10,8 +10,9 @@ defmodule TejenteWeb.RateWindow do
   def start_link(_opts), do: GenServer.start_link(__MODULE__, :ok, name: __MODULE__)
 
   @doc "Counts one more of `key` and says how many this window has."
-  @spec count(term()) :: pos_integer()
-  def count(key), do: GenServer.call(__MODULE__, {:count, key})
+  @spec count(term(), pos_integer()) :: pos_integer()
+  def count(key, window_ms \\ @window_ms),
+    do: GenServer.call(__MODULE__, {:count, key, window_ms})
 
   @doc "How many of `key` this window has, counting none."
   @spec read(term()) :: non_neg_integer()
@@ -24,10 +25,10 @@ defmodule TejenteWeb.RateWindow do
   end
 
   @impl true
-  def handle_call({:count, key}, _from, seen) do
+  def handle_call({:count, key, window}, _from, seen) do
     now = System.monotonic_time(:millisecond)
     {from, n} = current(seen, key, now)
-    {:reply, n + 1, Map.put(seen, key, {from, n + 1})}
+    {:reply, n + 1, Map.put(seen, key, {from, n + 1, window})}
   end
 
   def handle_call({:read, key}, _from, seen),
@@ -37,12 +38,12 @@ defmodule TejenteWeb.RateWindow do
   def handle_info(:forget, seen) do
     Process.send_after(self(), :forget, @window_ms)
     now = System.monotonic_time(:millisecond)
-    {:noreply, Map.filter(seen, fn {_, {from, _}} -> now - from < @window_ms end)}
+    {:noreply, Map.filter(seen, fn {_, {from, _, window}} -> now - from < window end)}
   end
 
   defp current(seen, key, now) do
     case seen do
-      %{^key => {from, n}} when now - from < @window_ms -> {from, n}
+      %{^key => {from, n, window}} when now - from < window -> {from, n}
       _ -> {now, 0}
     end
   end

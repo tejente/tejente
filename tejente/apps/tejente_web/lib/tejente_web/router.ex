@@ -331,6 +331,16 @@ defmodule TejenteWeb.Router do
     post "/paste/submit", SecretPasteController, :submit
   end
 
+  # Open links of forms (ADR-153): for who has no account. The link is the way in, and it reads nothing but
+  # the form it sends.
+  scope "/f", TejenteWeb do
+    pipe_through :secret_pickup
+
+    get "/", OpenFormController, :show
+    post "/open", OpenFormController, :open
+    post "/send", OpenFormController, :submit
+  end
+
   # The link of a workflow mail (ADR-125): public, and protected as the pages above. The GET ends nothing.
   scope "/unsubscribe", TejenteWeb do
     pipe_through :secret_pickup

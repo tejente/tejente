@@ -9,6 +9,8 @@ defmodule TejenteWeb.Mcp.Form do
     Create,
     Get,
     GetSubmission,
+    LinkCreate,
+    LinkRevoke,
     ListForms,
     Mark,
     Pause,
@@ -21,6 +23,7 @@ defmodule TejenteWeb.Mcp.Form do
 
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias TejenteWeb.Mcp.ToolKit
+  alias TejenteWeb.OpenLink
 
   use TejenteWeb, :verified_routes
 
@@ -41,6 +44,8 @@ defmodule TejenteWeb.Mcp.Form do
     "pause" => {Pause, ["requestId", "id"]},
     "archive" => {Archive, ["requestId", "id"]},
     "submit" => {Submit, ["requestId", "id", "data"]},
+    "link-create" => {LinkCreate, ["requestId", "id", "name"]},
+    "link-revoke" => {LinkRevoke, ["requestId", "id"]},
     "submission-process" => {{Mark, :process}, ["requestId", "id"]},
     "submission-spam" => {{Mark, :spam}, ["requestId", "id"]},
     "submission-delete" => {{Mark, :delete}, ["requestId", "id"]}
@@ -58,6 +63,11 @@ defmodule TejenteWeb.Mcp.Form do
         true
       )
 
+  # by one open link and dates it only lists (FM72)
+  def call(%{"action" => "submission-spam", "link" => _} = args, session),
+    do:
+      dispatch(args, session, "submission-spam", {Spam, ["requestId", "link"]}, @write, true)
+
   def call(%{"action" => action} = args, session) when is_map_key(@reads, action),
     do: dispatch(args, session, action, Map.fetch!(@reads, action), @read, false)
 
@@ -70,8 +80,8 @@ defmodule TejenteWeb.Mcp.Form do
         session,
         "invalid_input",
         ~s(form has no action "#{action}": action is list, get, create, update, publish, pause, ) <>
-          "archive, submit, submissions, submission-get, submission-process, submission-spam " <>
-          "or submission-delete."
+          "archive, submit, link-create, link-revoke, submissions, submission-get, " <>
+          "submission-process, submission-spam or submission-delete."
       )
 
   def call(_args, session), do: ToolKit.missing(session, :form, "form", ["action"])
@@ -84,7 +94,7 @@ defmodule TejenteWeb.Mcp.Form do
           write: write?,
           tool: :form,
           input: args,
-          dates: ~w(since until)a
+          dates: ~w(since until ends_at)a
         )
 
       missing ->
@@ -102,8 +112,28 @@ defmodule TejenteWeb.Mcp.Form do
     end
   end
 
+  # FM60: the link is in the answer that makes it and in no other
+  defp run(LinkCreate, session) do
+    network = session.assigns.network
+
+    fn d, actor, cmd ->
+      with {:ok, made} <- LinkCreate.run(d, actor, cmd), do: {:ok, link_view(made, network)}
+    end
+  end
+
   defp run({Mark, mark}, _session),
     do: fn d, actor, cmd -> Mark.run(d, actor, Map.put(cmd, :mark, mark)) end
 
   defp run(use_case, _session), do: &use_case.run/3
+
+  defp link_view(%{token: token} = made, network),
+    do: made |> Map.delete(:token) |> Map.put(:link, OpenLink.address(network, token.()))
+
+  defp link_view(made, _network),
+    do:
+      Map.put(
+        made,
+        :note,
+        "This request already made the link, and it is shown only once: revoke it and make another."
+      )
 end
