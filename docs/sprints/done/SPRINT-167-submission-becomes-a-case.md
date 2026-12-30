@@ -2,7 +2,7 @@
 id: SPRINT-167
 title: A submission becomes a case of the workflow of its area
 slug: submission-becomes-a-case
-status: running
+status: done
 priority: 38
 created_at: 2026-12-29
 depends_on: [SPRINT-166]
@@ -76,17 +76,17 @@ Tests first in each step.
 
 ## Criterios de aceptación
 
-- [ ] A submission by agent and one by the web open a case with its first work, and the responsible gets the handoff also when they sent it — tests.
-- [ ] 40 submissions in an hour send their 40 handoffs — test.
-- [ ] If the workflow is archived, or nobody can do its first phase, the submission stays with the reason and a later try opens the case; two tries at once open one — tests with two connections.
-- [ ] No text of the submission is in the case, its works, events, handoffs or mails, and after deleting it no answer or page shows it — test that looks for the text in all the tables.
-- [ ] `publish` refuses to complete a phase with approval, a question or an external system, and a workflow of another area — tests.
-- [ ] With the option, the case is born on the second phase, or ended when there is one — tests.
-- [ ] `case-start` is refused with the published form and works with it paused, archived or without destination — tests.
-- [ ] A system that is told of the case gets the submission marked; after deleting it, a notice sent later has no content of it — test over the bytes.
-- [ ] Marking spam leaves alone the cases somebody touched — test.
-- [ ] Who sees the case without having a work of it nor deciding gets no field of the submission, by tool, page or search; who has the work gets it until it is closed — tests, `no leak`.
-- [ ] The release before reads the cases and works opened by the network without failing — test over the stored data.
+- [x] A submission by agent and one by the web open a case with its first work, and the responsible gets the handoff also when they sent it — tests. Evidence: `forms_case_test` FM39 and FM40.
+- [x] 40 submissions in an hour send their 40 handoffs — test. Evidence: `forms_case_test` FM40, 40 submissions.
+- [x] If the workflow is archived, or nobody can do its first phase, the submission stays with the reason and a later try opens the case; two tries at once open one — tests with two connections. Evidence: `forms_case_test` FM42; `postgres/forms_case_test` FM39, with real connections.
+- [x] No text of the submission is in the case, its works, events, handoffs or mails, and after deleting it no answer or page shows it — test that looks for the text in all the tables. Evidence: `postgres/forms_case_test` FM46, every table and the debug log; `forms_beside_test` FM50.
+- [x] `publish` refuses to complete a phase with approval, a question or an external system, and a workflow of another area — tests. Evidence: `forms_destination_test` FM36.
+- [x] With the option, the case is born on the second phase, or ended when there is one — tests. Evidence: `forms_case_test` FM43; `postgres/forms_case_test` FM43, that notices and follows go in the order of a case closed by hand.
+- [x] `case-start` is refused with the published form and works with it paused, archived or without destination — tests. Evidence: `forms_case_test` FM44.
+- [x] A system that is told of the case gets the submission marked; after deleting it, a notice sent later has no content of it — test over the bytes. Evidence: `forms_notice_test` FM51, over the bytes sent.
+- [x] Marking spam leaves alone the cases somebody touched — test. Evidence: `forms_spam_test` FM52.
+- [x] Who sees the case without having a work of it nor deciding gets no field of the submission, by tool, page or search; who has the work gets it until it is closed — tests, `no leak`. Evidence: `forms_beside_test` FM47 to FM49, `forms_case_live_test` FM55, `no_leak_test`.
+- [x] The release before reads the cases and works opened by the network without failing — test over the stored data. Evidence: `postgres/forms_case_test` FM45; the code of `origin/dev` (5a3e8ee5) was also run against data written by this branch: reads, closes and delivers with no failure.
 
 ## Verificación
 
@@ -110,15 +110,13 @@ scripts/verify.sh
 
 > This section is filled by the orchestrator, not by the sprint author.
 
-- Start:
-- Branch:
-- Worktree:
-- Executor agent:
-- PR:
-- CI:
-- Review:
-- Merge (commit):
-- End:
-- Notes / blockers:
+- Worktree: `../tejente-forms`
+- Executor agent: sprint-executor (sonnet)
+- PR: none, not pushed
+- CI: not run
+- Review: sprint-reviewer: two blockers, both when the submission completes the first phase (`work.closed` was told to nobody, and `case.finished` went before `case.started`), fixed in one round and checked by the orchestrator: 166 and 154 passed
+- Merge (commit): none
+- Notes / blockers: Run with `mix test --stale`: knowledge 3933, web 2702, accounts 250, networks 324 passed. Decisions: the case opens on the approved workflow the area has at that moment, not on the id kept in the version; opening the case marks the submission processed; one id of spam acts at once and several are listed first. For the person: the notices of external systems keep the rule XN7, so e-mail addresses are taken out of the submission although the sprint says it goes whole. Known limit (ADR-152): a handoff that fails after the case is stored is sent again only by the same `requestId`, as in `case-start`. By hand, before the merge: the captures and a case run to its end. Not run: `scripts/verify.sh` whole, S3, `outbox_e2e`, CI
 - Start: 2026-12-30T13:12:15+01:00
 - Branch: feat/forms
+- End: 2026-12-30T14:28:45+01:00
