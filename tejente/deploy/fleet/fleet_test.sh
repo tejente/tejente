@@ -23,6 +23,8 @@ SCRIPT="$FLEET_DIR/tejente-fleet"
 
 OWN="$(mktemp -d)"
 trap 'rm -rf "${OWN:?}"' EXIT
+# as `pwd -P` gives it: on macOS the temporary directory is reached by a link into /private
+OWN="$(cd "${OWN:?}" && pwd -P)"
 
 pin_of() { sed -n "s/^$1=//p" "$SCRIPT"; }
 AGE_VERSION="$(pin_of AGE_VERSION)"
@@ -857,7 +859,7 @@ SECRETS+=("$mac_key" "$(cat "$WORK"/keychain/*.acme.token)")
 
 echo "== shasum, where there is no sha256sum"
 cp -R "$BIN" "$WORK/bin_shasum"
-rm "$WORK/bin_shasum/sha256sum"
+rm -f "$WORK/bin_shasum/sha256sum" # a Mac has none there
 printf abc >"$WORK/abc"
 BIN_WAS="$BIN"
 BIN="$WORK/bin_shasum"
@@ -1916,7 +1918,7 @@ SPY="$WORK/spy"
 mkdir "$SPY"
 for tool in ssh ssh-keyscan ssh-keygen git jq sed awk od tr base64 head cat grep mktemp mv rm sleep uname sha256sum \
   find mkdir cut sort wc date chmod; do
-  real="$(PATH="$SSH_BIN:$BIN:/usr/bin:/bin" command -v "$tool")"
+  real="$(PATH="$SSH_BIN:$BIN:/usr/bin:/bin" command -v "$tool")" || continue # a Mac lacks some
   printf '#!/bin/sh\n/usr/bin/env >>"%s"\nexec "%s" "$@"\n' "$WORK/environment" "$real" >"$SPY/$tool"
   chmod +x "$SPY/$tool"
 done
@@ -3046,17 +3048,20 @@ cached="$(ls "$CLOUD_CACHE"/tejente-fleet/bin/age-v*)"
 cp "$cached" "$WORK/age.was"
 cat >"$cached" <<STUB
 #!/bin/sh
-out="\$(readlink "/proc/\$\$/fd/1")"
-case "\$out" in
-  "$(cd "$WORK" && pwd -P)"/partial/*)
-    printf 'half of what is secret'
-    [ ! -f "$WORK/age.slow" ] || { : >"$WORK/age.half"; sleep 3; }
-    exit 1
+# the call that writes the download, told by its input and by its output being a file: the check before it reads
+# the same input into a pipe. Its name cannot be asked without /proc
+case "\$*" in
+  */download.age)
+    if [ -f /dev/fd/1 ]; then
+      printf 'half of what is secret'
+      [ ! -f "$WORK/age.slow" ] || { : >"$WORK/age.half"; sleep 3; }
+      exit 1
+    fi
     ;;
 esac
 exec "$WORK/age/age" "\$@"
 STUB
-pin "AGE_LINUX_${UPPER_ARCH}_BINARY_SHA256" "$cached"
+pin "AGE_${UPPER_OS}_${UPPER_ARCH}_BINARY_SHA256" "$cached"
 mkdir "$WORK/partial"
 run c "$F" 'y
 .' backup shop --download "$WORK/partial" --decrypt
@@ -3549,7 +3554,7 @@ shim "$WORK/real_path" curl
 shim "$WORK/real_path" setsid
 [ -e "$WORK/real_path/setsid" ] || shim "$WORK/real_path" perl
 cp "${FLEET_TEST_TOFU:?}" "$CLOUD_CACHE/tejente-fleet/bin/tofu-$(pin_of TOFU_VERSION)-$HOST_OS-$HOST_ARCH"
-pin "TOFU_LINUX_${UPPER_ARCH}_BINARY_SHA256" "$FLEET_TEST_TOFU"
+pin "TOFU_${UPPER_OS}_${UPPER_ARCH}_BINARY_SHA256" "$FLEET_TEST_TOFU"
 new_cloud real
 python3 -I "$FLEET_DIR/fake_digitalocean.py" "$CLOUD" "$SERVER_TOKEN" "$DNS_TOKEN" >"$WORK/api.log" 2>&1 &
 API_PID=$!

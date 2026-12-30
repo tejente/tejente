@@ -187,7 +187,8 @@ module=server
 case "$TF_ENCRYPTION" in *enforced*) ;; *) fail "not enforced" ;; esac
 pass="$(printf '%s' "$TF_ENCRYPTION" | sed -n 's/.*passphrase *= *"\([0-9a-f]*\)".*/\1/p' | head -n 1)"
 [ "${#pass}" -eq 64 ] || fail "no passphrase"
-lock="$(printf '%s' "$pass" | sha256sum | cut -c1-16)"
+# as tejente-fleet does: a Mac has shasum where it runs
+lock="$(printf '%s' "$pass" | { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; } | cut -c1-16)"
 printf '%s\n' "$pass" >"$cloud/passphrase"
 action="$1"
 shift
@@ -278,12 +279,12 @@ case "$action" in
     [ ! -f "$cloud/force_plan_$module" ] || plan="$(cat "$cloud/force_plan_$module")"
     printf '%s' "$plan" | jq -c --argjson state "$kept" '{plan: ., state: $state}' | base64 >"$out"
     ;;
-  show) base64 -d "$file" | jq -c .plan ;;
+  show) base64 -d <"$file" | jq -c .plan ;;
   apply)
     echo "$module" >>"$cloud/applies"
     [ ! -f "$cloud/outage_after_apply" ] || : >"$cloud/outage"
     [ ! -f "$cloud/fail_apply_$module" ] || fail "the API said no"
-    plan="$(base64 -d "$file")"
+    plan="$(base64 -d <"$file")"
     state="$(printf '%s' "$plan" | jq -c .state)"
     for address in $(printf '%s' "$plan" | jq -r '.plan.resource_changes[] | select(.change.actions != ["no-op"]) | .address'); do
       change="$(printf '%s' "$plan" | jq -c --arg a "$address" '.plan.resource_changes[] | select(.address == $a) | .change')"
