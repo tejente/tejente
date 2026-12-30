@@ -106,15 +106,15 @@ defmodule TejenteWeb.FormsLive do
     %{
       id: id,
       limit: @page,
-      states:
-        with(state when state in @states <- filters["state"], do: [atom(state)], else: (_ -> nil)),
+      states: states(filters["state"]),
       origin: if(filters["origin"] in @origins, do: filters["origin"]),
       since: moment_of(filters["from"], ~T[00:00:00]),
       until: moment_of(filters["to"], ~T[23:59:59.999999])
     }
   end
 
-  defp atom(state), do: String.to_existing_atom(state)
+  defp states(state) when state in @states, do: [String.to_existing_atom(state)]
+  defp states(_state), do: nil
 
   defp moment_of(day, time) do
     case Date.from_iso8601(day || "") do
