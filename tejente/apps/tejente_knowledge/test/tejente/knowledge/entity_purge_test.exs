@@ -89,6 +89,12 @@ defmodule Tejente.Knowledge.EntityPurgeTest do
     exclusive = claim!(w, @claim_text)
     shared = claim!(w, @shared_text)
     unrelated = claim!(w, @other_text)
+    # as the fill of the words would leave the text of a claim it could not write (PF44)
+    Repo.query!(
+      "INSERT INTO knowledge.lexical_words_pending (network_id, id) VALUES ($1, $2)",
+      [w.d.scope.network_id, exclusive]
+    )
+
     for target <- [exclusive, shared], do: hang!(w, entity, target)
     hang!(w, other, shared)
 

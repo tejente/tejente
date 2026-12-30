@@ -5277,8 +5277,13 @@ Option 2 (PF42–PF44). No security change: the barriers between networks are th
 - A trigger of `lexical_index` keeps it, so the release before writes it too. The words are the lexemes of `tsv`.
 - The search asks for the lexemes of the words of the question with `= ANY`, groups by text and keeps the score:
   how many words of the question the text has.
-- A migration writes the words of the rows from before, locking them by batches, and fails while one is missing:
-  a text without its words is not found, so the new release does not start.
+- A migration writes the words of the rows from before, locking them by batches. A row whose words it cannot
+  write (held by a write through every try, or too large for the index) does not stop it: with `tejente update`
+  the release before is already stopped, so a failed migration leaves the instance without service. It is listed
+  in `lexical_words_pending` (network and id, under row level security) and warned of in the log. The search
+  reads the listed rows from `lexical_index` by their primary key, with the condition it had, so a text without
+  words is still found; with an empty list it reads nothing there. The trigger takes a row out of the list when
+  its words are written or removed. An error that is not of a row still stops the migration.
 
 ### Consequences
 
@@ -5292,8 +5297,10 @@ Option 2 (PF42–PF44). No security change: the barriers between networks are th
   bytes. With a word of 2 047 bytes, the longest kept, and a claim id as they are made, the write fails from an
   area id of 566 bytes with a short network id, and of 509 with one of 63 (measured). A new
   area id has at most 200 characters (AR1), which leaves the entry under its limit; an area made before
-  that limit could be longer.
-- To go back, run the release before: it reads `lexical_index`; the table and its trigger may stay.
+  that limit could be longer: its text is listed in `lexical_words_pending` if the fill cannot write it, and a
+  later write of it that changes its words or area fails while the entry does not fit.
+- A listed row costs the search a read by primary key and the match of `tsv`: cheap for a few rows.
+- To go back, run the release before: it reads `lexical_index`; the tables and the trigger may stay.
 
 ## ADR-148: A tray keeps the next instant of each of its sources
 
