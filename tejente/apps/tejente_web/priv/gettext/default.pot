@@ -150,6 +150,7 @@ msgstr ""
 #: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
 #: lib/tejente_web/live/pointers_live.ex
@@ -1829,6 +1830,7 @@ msgstr ""
 
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/work_live.ex
@@ -1971,6 +1973,7 @@ msgstr ""
 #: lib/tejente_web/live/contribute_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/role_live.ex
@@ -3801,6 +3804,7 @@ msgid "Result"
 msgstr ""
 
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Resume"
@@ -4003,6 +4007,7 @@ msgid "Select to approve in bulk"
 msgstr ""
 
 #: lib/tejente_web/live/contribute_live.ex
+#: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "Send"
 msgstr ""
@@ -4060,6 +4065,7 @@ msgstr ""
 
 #: lib/tejente_web/cajetin.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #, elixir-autogen, elixir-format
 msgid "Show 20 more"
@@ -4136,6 +4142,7 @@ msgstr ""
 
 #: lib/tejente_web/cajetin.ex
 #: lib/tejente_web/live/claims_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/networks_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
@@ -7183,11 +7190,13 @@ msgid "Declare a type"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "Delete"
 msgstr ""
 
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "Delete for good"
 msgstr ""
@@ -8233,11 +8242,15 @@ msgstr ""
 msgid "Answer of the phase (only if it is done)"
 msgstr ""
 
+#: lib/tejente_web/form_fields.ex
+#: lib/tejente_web/form_input.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "No"
 msgstr ""
 
+#: lib/tejente_web/form_fields.ex
+#: lib/tejente_web/form_input.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Yes"
@@ -10155,6 +10168,7 @@ msgstr ""
 msgid "Sending the invitations"
 msgstr ""
 
+#: lib/tejente_web/live/form_fill_live.ex
 #: lib/tejente_web/live/instance_mail_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/sign_up_mail_live.ex
@@ -13469,6 +13483,7 @@ msgid "Go to External systems"
 msgstr ""
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{count} submission waiting"
@@ -13476,8 +13491,349 @@ msgid_plural "%{count} submissions waiting"
 msgstr[0] ""
 msgstr[1] ""
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/forms_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Forms"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{sent} of %{limit} today (UTC)"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Address to share"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "By an agent"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "By an open link"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "By the web"
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Choose one of the options."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Choose yes or no."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Choose…"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the address"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Daily limit"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delete its data? It is removed now, for good: nobody can get it back."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Fill it in"
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "Form"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Forms to fill in"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Forms you manage"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "From"
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be sent. What you wrote is still here: try again."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "It has a draft that is not published: your agent publishes it, which resumes it."
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "It holds data that this form does not take. Remove it and send again."
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "It was received"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its data was deleted."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its data was removed."
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "Keep this reference if you need to ask about it:"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listed as its area is"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listed to every member"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mark as done"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mark as spam"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mark it as spam? This cannot be undone, and its data is removed for good after 30 days."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Marked as done."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Marked as spam."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not listed: reached by its address"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing here."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Origin"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pause"
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send another"
+msgstr ""
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send something to an area"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send something to an area, and see what was sent to yours."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Spam"
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "The form changed while you were filling it in. Check your answers before sending."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "The form is paused: it takes nothing."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "The form takes submissions again."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no form for you now."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no such form for you to manage."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "This field is required."
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "This form takes no more submissions until %{when} UTC."
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "This form takes nothing now."
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "To"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Version %{number}"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Visibility"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "What was sent"
+msgstr ""
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "What you wrote is too large. Shorten the longest texts and send again."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write a date."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write a number, with no thousands separator."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write a phone number."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write an e-mail address, up to 254 characters."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write at most 200 characters."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write at most 5,000 characters."
+msgstr ""
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "required"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "form state"
+msgid "archived"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "form state"
+msgid "draft"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "form state"
+msgid "paused"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "form state"
+msgid "published"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "submission state"
+msgid "deleted"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "submission state"
+msgid "done"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "submission state"
+msgid "spam"
+msgstr ""
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "submission state"
+msgid "waiting"
 msgstr ""

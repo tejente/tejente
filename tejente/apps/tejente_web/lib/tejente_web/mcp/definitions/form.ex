@@ -115,7 +115,7 @@ defmodule TejenteWeb.Mcp.Definitions.Form do
     "The form of an area: the way anyone in the network sends it something that has the same data every " <>
       "time, without being of the area. An area takes submissions through one published form at a time. " <>
       "Actions: list (area, archived: the forms given to you), get (id: the fields to fill; who sees the " <>
-      "area also reads its versions), submit (requestId, id, data by field key: the whole data is checked " <>
+      "area also reads its versions; address is its web page, to share), submit (requestId, id, data by field key: the whole data is checked " <>
       "and nothing is cut; a repeated requestId makes no second submission; a form takes a limit of " <>
       "submissions a day), create (requestId, area, name, fields, description, privacy, or copyOf) and " <>
       "update (requestId, id and what changes) prepare a draft, by who writes in the area; publish " <>
@@ -152,7 +152,7 @@ defmodule TejenteWeb.Mcp.Definitions.Form do
         ),
         act(
           "get",
-          "One form by id. If you do not see its area: the name, texts and fields of a published one. A form that takes nothing answers you as one that does not exist.",
+          "One form by id, with the address of the web page where a member fills it in. If you do not see its area: the name, texts and fields of a published one. A form that takes nothing answers you as one that does not exist.",
           ~w(action id),
           [],
           %{"action" => "get", "id" => "form_<id>"}

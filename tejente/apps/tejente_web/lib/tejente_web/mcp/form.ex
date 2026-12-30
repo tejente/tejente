@@ -21,6 +21,8 @@ defmodule TejenteWeb.Mcp.Form do
   alias Tejente.Knowledge.Shared.Application.Permissions
   alias TejenteWeb.Mcp.ToolKit
 
+  use TejenteWeb, :verified_routes
+
   @read Permissions.fetch!("knowledge.work.read")
   @write Permissions.fetch!("knowledge.work.write")
 
@@ -64,7 +66,7 @@ defmodule TejenteWeb.Mcp.Form do
   defp dispatch(args, session, name, {use_case, required}, permission, write?) do
     case Enum.reject(required, &Map.has_key?(args, &1)) do
       [] ->
-        ToolKit.call(session, Map.delete(args, "action"), run(use_case),
+        ToolKit.call(session, Map.delete(args, "action"), run(use_case, session),
           permission: permission,
           write: write?,
           tool: :form,
@@ -77,8 +79,18 @@ defmodule TejenteWeb.Mcp.Form do
     end
   end
 
-  defp run({Mark, mark}),
+  # FM33: `get` also gives the address of the page to fill it in
+  defp run(Get, session) do
+    network = session.assigns.network
+
+    fn d, actor, cmd ->
+      with {:ok, form} <- Get.run(d, actor, cmd),
+           do: {:ok, Map.put(form, :address, url(~p"/n/#{network}/forms/#{form.id}"))}
+    end
+  end
+
+  defp run({Mark, mark}, _session),
     do: fn d, actor, cmd -> Mark.run(d, actor, Map.put(cmd, :mark, mark)) end
 
-  defp run(use_case), do: &use_case.run/3
+  defp run(use_case, _session), do: &use_case.run/3
 end

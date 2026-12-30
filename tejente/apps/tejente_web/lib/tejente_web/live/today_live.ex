@@ -124,6 +124,7 @@ defmodule TejenteWeb.TodayLive do
   defp where(network, {:document, id}), do: "/n/#{network}/documents/#{id}"
   defp where(network, {:pointer, id}), do: "/n/#{network}/pointers/#{id}"
   defp where(network, {:gap, _id}), do: "/n/#{network}/decide?tipo=sin-respuesta"
+  defp where(network, {:form, id}), do: "/n/#{network}/forms?form=#{id}"
   defp where(network, {:skill, _id}), do: "/n/#{network}/skills"
   defp where(network, {:access_request, _id}), do: "/n/#{network}/decide"
   defp where(network, {:case, id}), do: "/n/#{network}/cases/#{id}"

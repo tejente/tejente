@@ -98,7 +98,10 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
   defp same_version!(%{version: version}, seen) when seen in [nil, version], do: :ok
 
   defp same_version!(form, _seen) do
-    Context.fail!(:form_changed, "Form #{form.id} changed: its fields are those of version #{form.version}")
+    Context.fail!(
+      :form_changed,
+      "Form #{form.id} changed: its fields are those of version #{form.version}"
+    )
   end
 
   defp room!(%{daily_limit: limit}, %{sent: sent}, _today) when sent < limit, do: :ok

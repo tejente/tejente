@@ -869,3 +869,17 @@ a.cj-tab, .cj a.cj-tab { display: inline-flex; align-items: center; text-decorat
 /* One-time secrets (ADR-103): the text as it was written, wrapping at any width. */
 .cj-secret { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .cj-wrap { overflow-wrap: anywhere; }
+
+/* Forms (FM34): long words and addresses wrap, so nothing overflows at 390 px; what people wrote keeps its lines. */
+.cj-form-page { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 720px; margin: 0 auto; }
+.cj-form-head { display: flex; flex-direction: column; gap: 6px; }
+.cj-form-title { margin: 0; font-size: 18px; font-weight: 700; }
+.cj-form-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.cj-form-text code { white-space: normal; }
+.cj-form-field input, .cj-form-field textarea, .cj-form-field select { width: 100%; box-sizing: border-box; }
+.cj-required { font-weight: 400; font-size: 13px; }
+.cj-form-row { grid-template-columns: minmax(0, 1fr); }
+.cj-form-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.cj-form-values { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.cj-form-values dd { margin: 0; }
+.cj-form-value { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -57,7 +57,7 @@ defmodule Tejente.Knowledge.Pending.Application.Sources.Form do
       %{
         item
         | summary: PendingSource.line("#{sent} waiting in the form #{name}"),
-          view: %{label: :form, text: name, count: count, open: {:area, item.area}},
+          view: %{label: :form, text: name, count: count, open: {:form, id}},
           closes_with:
             PendingSource.closes("form", "submissions", %{"id" => id}, [], %{
               other_actions: ["submission-process", "submission-spam", "submission-delete"]

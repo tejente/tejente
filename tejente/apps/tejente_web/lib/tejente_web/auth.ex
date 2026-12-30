@@ -14,15 +14,28 @@ defmodule TejenteWeb.Auth do
 
   alias Tejente.Accounts.Users.Application.{FindActorBySessionToken, LogOut}
   alias Tejente.Shared.{Actor, Authorization}
-  alias TejenteWeb.{Locale, Setup}
+  alias TejenteWeb.{Locale, LocalPath, Setup}
 
   @session_key "user_token"
   @change_key "change_token"
+  @return_key "return_to"
 
   # ------------------------------------------------------------------ plugs
   @doc "Plug: assigns `:current_actor` from the session."
   def fetch_current_actor(conn, _opts),
     do: assign(conn, :current_actor, actor_for(get_session(conn, @session_key)))
+
+  @doc """
+  Plug (FM31): keeps the address of the forms of a network that somebody signed out asked for, so that
+  `log_in/3` comes back to it.
+  """
+  def keep_return(%{method: "GET", path_info: ["n", _, "forms" | _]} = conn, _opts) do
+    if conn.assigns.current_actor.kind == :anonymous,
+      do: put_session(conn, @return_key, conn.request_path),
+      else: conn
+  end
+
+  def keep_return(conn, _opts), do: conn
 
   @doc """
   Plug: only logged-in users (redirects to the log-in page). Somebody who holds only the restricted session
@@ -68,8 +81,11 @@ defmodule TejenteWeb.Auth do
   the page that replaces it and nothing else.
   """
   def log_in_to_change(conn, token, email) do
+    back = get_session(conn, @return_key)
+
     conn
     |> Locale.renew_session()
+    |> then(&if back, do: put_session(&1, @return_key, back), else: &1)
     |> put_session(@change_key, token)
     |> put_session("change_email", email)
     |> redirect(to: ~p"/change-password")
@@ -96,7 +112,7 @@ defmodule TejenteWeb.Auth do
     to =
       if invitation,
         do: "/invitations/" <> invitation,
-        else: opts[:to] || Setup.landing(actor)
+        else: opts[:to] || come_back(conn) || Setup.landing(actor)
 
     conn
     |> Locale.save_choice(actor)
@@ -109,6 +125,9 @@ defmodule TejenteWeb.Auth do
     )
     |> redirect(to: to)
   end
+
+  defp come_back(conn),
+    do: LocalPath.or_default(get_session(conn, @return_key), nil)
 
   def log_out(conn) do
     for key <- [@session_key, @change_key],

@@ -150,6 +150,7 @@ msgstr "Entre 12 y 72 caracteres. Mejor una frase que una palabra."
 #: lib/tejente_web/live/connect_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/member_live.ex
 #: lib/tejente_web/live/password_reset_live.ex
 #: lib/tejente_web/live/pointers_live.ex
@@ -1829,6 +1830,7 @@ msgstr "Agentes"
 
 #: lib/tejente_web/live/claims_live.ex
 #: lib/tejente_web/live/documents_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/work_live.ex
@@ -1971,6 +1973,7 @@ msgstr "Archivadas"
 #: lib/tejente_web/live/contribute_live.ex
 #: lib/tejente_web/live/documents_live.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/inbox_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #: lib/tejente_web/live/role_live.ex
@@ -3801,6 +3804,7 @@ msgid "Result"
 msgstr "Resultado"
 
 #: lib/tejente_web/live/admin_networks_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Resume"
@@ -4003,6 +4007,7 @@ msgid "Select to approve in bulk"
 msgstr "Seleccionar para aprobar en bloque"
 
 #: lib/tejente_web/live/contribute_live.ex
+#: lib/tejente_web/live/form_fill_live.ex
 #, elixir-autogen, elixir-format
 msgid "Send"
 msgstr "Enviar"
@@ -4060,6 +4065,7 @@ msgstr "Mostrar"
 
 #: lib/tejente_web/cajetin.ex
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/pointers_live.ex
 #, elixir-autogen, elixir-format
 msgid "Show 20 more"
@@ -4136,6 +4142,7 @@ msgstr "Empezar"
 
 #: lib/tejente_web/cajetin.ex
 #: lib/tejente_web/live/claims_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/networks_live.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
@@ -7183,11 +7190,13 @@ msgid "Declare a type"
 msgstr "Declarar un tipo"
 
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "Delete"
 msgstr "Borrar"
 
 #: lib/tejente_web/live/entities_live.ex
+#: lib/tejente_web/live/forms_live.ex
 #, elixir-autogen, elixir-format
 msgid "Delete for good"
 msgstr "Borrar para siempre"
@@ -8233,11 +8242,15 @@ msgstr "Flujos de trabajo"
 msgid "Answer of the phase (only if it is done)"
 msgstr "Respuesta de la fase (solo si se da por hecho)"
 
+#: lib/tejente_web/form_fields.ex
+#: lib/tejente_web/form_input.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "No"
 msgstr "No"
 
+#: lib/tejente_web/form_fields.ex
+#: lib/tejente_web/form_input.ex
 #: lib/tejente_web/live/work_live.ex
 #, elixir-autogen, elixir-format
 msgid "Yes"
@@ -10155,6 +10168,7 @@ msgstr "Envía estos enlaces"
 msgid "Sending the invitations"
 msgstr "Enviando las invitaciones"
 
+#: lib/tejente_web/live/form_fill_live.ex
 #: lib/tejente_web/live/instance_mail_live.ex
 #: lib/tejente_web/live/network_mail_live.ex
 #: lib/tejente_web/live/sign_up_mail_live.ex
@@ -13469,6 +13483,7 @@ msgid "Go to External systems"
 msgstr "Ir a Sistemas externos"
 
 #: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/forms_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "%{count} submission waiting"
@@ -13476,8 +13491,349 @@ msgid_plural "%{count} submissions waiting"
 msgstr[0] "%{count} envío pendiente"
 msgstr[1] "%{count} envíos pendientes"
 
+#: lib/tejente_web/components/layouts.ex
 #: lib/tejente_web/diagrams/pending_sheet.ex
+#: lib/tejente_web/live/forms_live.ex
+#: lib/tejente_web/live/menu_live.ex
 #: lib/tejente_web/live/today_live.ex
 #, elixir-autogen, elixir-format
 msgid "Forms"
 msgstr "Formularios"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "%{sent} of %{limit} today (UTC)"
+msgstr "%{sent} de %{limit} hoy (UTC)"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Address to share"
+msgstr "Dirección para compartir"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "By an agent"
+msgstr "Por un agente"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "By an open link"
+msgstr "Por un enlace abierto"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "By the web"
+msgstr "Por la web"
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Choose one of the options."
+msgstr "Elige una de las opciones."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Choose yes or no."
+msgstr "Elige sí o no."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Choose…"
+msgstr "Elige…"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Copy the address"
+msgstr "Copiar la dirección"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Daily limit"
+msgstr "Límite diario"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Delete its data? It is removed now, for good: nobody can get it back."
+msgstr "¿Borrar sus datos? Se eliminan ahora, para siempre: nadie puede recuperarlos."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Fill it in"
+msgstr "Rellenarlo"
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "Form"
+msgstr "Formulario"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Forms to fill in"
+msgstr "Formularios para rellenar"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Forms you manage"
+msgstr "Formularios que gestionas"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "From"
+msgstr "Desde"
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "It could not be sent. What you wrote is still here: try again."
+msgstr "No se ha podido enviar. Lo que escribiste sigue aquí: inténtalo otra vez."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "It has a draft that is not published: your agent publishes it, which resumes it."
+msgstr "Tiene un borrador sin publicar: tu agente lo publica, y con eso se reanuda."
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "It holds data that this form does not take. Remove it and send again."
+msgstr "Contiene datos que este formulario no admite. Quítalos y vuelve a enviar."
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "It was received"
+msgstr "Se ha recibido"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its data was deleted."
+msgstr "Sus datos se han borrado."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Its data was removed."
+msgstr "Sus datos se eliminaron."
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "Keep this reference if you need to ask about it:"
+msgstr "Guarda esta referencia si tienes que preguntar por ello:"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listed as its area is"
+msgstr "Se lista según su área"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Listed to every member"
+msgstr "Se lista a todos los miembros"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mark as done"
+msgstr "Marcar como hecho"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mark as spam"
+msgstr "Marcar como spam"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Mark it as spam? This cannot be undone, and its data is removed for good after 30 days."
+msgstr "¿Marcarlo como spam? Esto no se puede deshacer, y sus datos se eliminan para siempre a los 30 días."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Marked as done."
+msgstr "Marcado como hecho."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Marked as spam."
+msgstr "Marcado como spam."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Not listed: reached by its address"
+msgstr "No se lista: se llega por su dirección"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Nothing here."
+msgstr "No hay nada."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Origin"
+msgstr "Origen"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Pause"
+msgstr "Pausar"
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send another"
+msgstr "Enviar otro"
+
+#: lib/tejente_web/live/menu_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send something to an area"
+msgstr "Envía algo a un área"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Send something to an area, and see what was sent to yours."
+msgstr "Envía algo a un área y mira lo que han enviado a las tuyas."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Spam"
+msgstr "Spam"
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "The form changed while you were filling it in. Check your answers before sending."
+msgstr "El formulario ha cambiado mientras lo rellenabas. Revisa tus respuestas antes de enviar."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "The form is paused: it takes nothing."
+msgstr "El formulario está en pausa: no admite nada."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "The form takes submissions again."
+msgstr "El formulario vuelve a admitir envíos."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no form for you now."
+msgstr "Ahora no hay ningún formulario para ti."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "There is no such form for you to manage."
+msgstr "No hay ningún formulario así que puedas gestionar."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "This field is required."
+msgstr "Este campo es obligatorio."
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "This form takes no more submissions until %{when} UTC."
+msgstr "Este formulario no admite más envíos hasta el %{when} UTC."
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "This form takes nothing now."
+msgstr "Este formulario no admite nada ahora."
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "To"
+msgstr "Hasta"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Version %{number}"
+msgstr "Versión %{number}"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "Visibility"
+msgstr "Visibilidad"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgid "What was sent"
+msgstr "Lo que han enviado"
+
+#: lib/tejente_web/live/form_fill_live.ex
+#, elixir-autogen, elixir-format
+msgid "What you wrote is too large. Shorten the longest texts and send again."
+msgstr "Lo que has escrito es demasiado largo. Acorta los textos más largos y vuelve a enviar."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write a date."
+msgstr "Escribe una fecha."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write a number, with no thousands separator."
+msgstr "Escribe un número, sin separador de millares."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write a phone number."
+msgstr "Escribe un número de teléfono."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write an e-mail address, up to 254 characters."
+msgstr "Escribe un correo electrónico, de hasta 254 caracteres."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write at most 200 characters."
+msgstr "Escribe como mucho 200 caracteres."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "Write at most 5,000 characters."
+msgstr "Escribe como mucho 5.000 caracteres."
+
+#: lib/tejente_web/form_fields.ex
+#, elixir-autogen, elixir-format
+msgid "required"
+msgstr "obligatorio"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "form state"
+msgid "archived"
+msgstr "archivado"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "form state"
+msgid "draft"
+msgstr "borrador"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "form state"
+msgid "paused"
+msgstr "en pausa"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "form state"
+msgid "published"
+msgstr "publicado"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "submission state"
+msgid "deleted"
+msgstr "borrado"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "submission state"
+msgid "done"
+msgstr "hecho"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "submission state"
+msgid "spam"
+msgstr "spam"
+
+#: lib/tejente_web/live/forms_live.ex
+#, elixir-autogen, elixir-format
+msgctxt "submission state"
+msgid "waiting"
+msgstr "pendiente"

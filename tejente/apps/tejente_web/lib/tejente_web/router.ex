@@ -1,7 +1,7 @@
 defmodule TejenteWeb.Router do
   use TejenteWeb, :router
   # hex:router_imports
-  import TejenteWeb.Auth, only: [fetch_current_actor: 2]
+  import TejenteWeb.Auth, only: [fetch_current_actor: 2, keep_return: 2]
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -12,6 +12,8 @@ defmodule TejenteWeb.Router do
     plug :put_secure_browser_headers
     # hex:browser_plugs
     plug :fetch_current_actor
+    # FM31: who opens a form signed out comes back to it after signing in
+    plug :keep_return
     # I18N2: after the actor (the user's own language comes first) and the session
     plug TejenteWeb.Locale
   end
@@ -128,6 +130,8 @@ defmodule TejenteWeb.Router do
       live "/n/:network/cases", CasesLive
       live "/n/:network/cases/:id", CasesLive
       live "/n/:network/skills", SkillsLive
+      live "/n/:network/forms", FormsLive
+      live "/n/:network/forms/:id", FormFillLive
       live "/n/:network/entities", EntitiesLive, :index
       live "/n/:network/entities/new", EntitiesLive, :new
       live "/n/:network/entities/:id", EntitiesLive, :show

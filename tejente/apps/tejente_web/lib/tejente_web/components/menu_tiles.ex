@@ -69,6 +69,7 @@ defmodule TejenteWeb.MenuTiles do
     "entities" => "M9 5a3 3 0 1 0 0 6a3 3 0 0 0 0-6z M3 20v-2a5 5 0 0 1 12 0v2 M16 8h5 M16 12h5",
     "pointers" => "M7 17L17 7 M9 7h8v8 M5 5v14h14",
     "secrets" => "M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4",
+    "forms" => "M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h4",
     "contribute" => "M4 4h16v16H4z M12 8v8 M8 12h8",
     "networks" => "M4 4h4v4H4z M16 4h4v4h-4z M10 16h4v4h-4z M8 6h8 M7 8l4 8 M17 8l-4 8",
     "ai-costs" => "M4 20V10 M10 20V4 M16 20v-7 M2 20h20",

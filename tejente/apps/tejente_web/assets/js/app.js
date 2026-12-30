@@ -46,6 +46,9 @@ window.addEventListener("tejente:copy", event => {
   if (navigator.clipboard) navigator.clipboard.writeText(text)
 })
 
+// the server moves the focus to what needs it, such as the first field of a form that is wrong (FM34)
+window.addEventListener("phx:focus", event => document.getElementById(event.detail.id)?.focus())
+
 // the forms of the onboarding that create an account or an invitation
 submitOnce(document, window)
 

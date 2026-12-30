@@ -49,7 +49,8 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
 
   def listed?(%Form{visibility: :listed}, standing, takes?), do: standing.sees? or takes?
 
-  def listed?(%Form{} = form, standing), do: listed?(form, standing, takes?(form, standing.record))
+  def listed?(%Form{} = form, standing),
+    do: listed?(form, standing, takes?(form, standing.record))
 
   @doc "The form for who sees its area; anybody else is told it does not exist."
   def seen!(d, actor, id, reader) do

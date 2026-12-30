@@ -55,7 +55,8 @@ defmodule Tejente.Knowledge.FormsPageTest do
     archived = published!(w, %{area: "doors"})
     {:ok, _} = Archive.run(w.d, "boss", %{request_id: req(), id: archived})
 
-    for actor <- ~w(outsider writer boss), id <- [draft, paused, archived, "form_99", "a\0b", nil] do
+    for actor <- ~w(outsider writer boss),
+        id <- [draft, paused, archived, "form_99", "a\0b", nil] do
       assert code(open(w, actor, id)) == :not_found
     end
   end
@@ -96,7 +97,13 @@ defmodule Tejente.Knowledge.FormsPageTest do
     assert %{managed: managed} = overview(w, "boss")
 
     assert [
-             %{id: ^hidden_in_list, state: :published, area: "hr", waiting: 2, since: %DateTime{}},
+             %{
+               id: ^hidden_in_list,
+               state: :published,
+               area: "hr",
+               waiting: 2,
+               since: %DateTime{}
+             },
              %{id: ^listed, state: :published, waiting: 0},
              %{id: ^draft, state: :draft, waiting: 0}
            ] = managed
