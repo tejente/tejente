@@ -5360,4 +5360,8 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   `pending` without a tray 243 to 63 and from its tray 146 to 34, the lists 10–71 to 6–19. Reads do not change.
 - An operation that was slow in many short queries could now end at the limit of its group. The review queue
   and `pending`, the largest, were measured far under it in the large network of the bench.
+- `list_pending` is grouped whole, with its search by vectors of possible answers for at most 20 items: 1.8 s in
+  that network. If it grows, that search goes out of the group, as in the review queue.
+- `pending` with no usable tray (one behind for too long, or sources chosen by the caller) has 15 s for all its
+  reads together, where each one had them: 0.4 s in that network.
 - No migration and no change of the API. To go back, revert: nothing is stored.
