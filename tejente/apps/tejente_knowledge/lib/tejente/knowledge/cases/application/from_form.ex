@@ -149,6 +149,8 @@ defmodule Tejente.Knowledge.Cases.Application.FromForm do
 
     for %{status: {:failed, code}} <-
           Notify.run(d, :network, work, [result.notify], "form_case:#{sent.id}", opts),
+        # another try at the same time sent it
+        code != :duplicate_request,
         do: Logger.error("form case handoff not sent (#{code}) #{sent.id}")
   rescue
     error ->
