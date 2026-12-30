@@ -104,8 +104,14 @@ defmodule Tejente.Knowledge.Forms.Application.Beside do
 
     case values(version, sent, highlights) do
       [] -> base
-      fields -> Map.put(base, :fields, fields)
+      fields -> Map.put(base, :fields, typed(version, fields))
     end
+  end
+
+  # the screens write a value as its type asks; what is sent to a system keeps its shape
+  defp typed(version, fields) do
+    types = Map.new(version.fields, &{&1.key, &1.type})
+    Enum.map(fields, &Map.put(&1, :type, types[&1.key]))
   end
 
   @doc "The fields `keys` of the submission with a value, as `%{key, label, value}`."

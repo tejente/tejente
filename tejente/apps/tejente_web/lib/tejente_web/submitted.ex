@@ -76,7 +76,7 @@ defmodule TejenteWeb.Submitted do
         <dl :if={@form[:fields]} class="cj-form-values">
           <div :for={field <- @form.fields}>
             <dt class="cj-label">{field.label}</dt>
-            <dd class="cj-form-value">{FormInput.show(field.value)}</dd>
+            <dd class="cj-form-value">{FormInput.show(field.value, field[:type])}</dd>
           </div>
         </dl>
         <p :if={@form[:submission_id]}>

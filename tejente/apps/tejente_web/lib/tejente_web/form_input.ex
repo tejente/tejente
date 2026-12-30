@@ -10,6 +10,7 @@ defmodule TejenteWeb.FormInput do
   use Gettext, backend: TejenteWeb.Gettext
 
   alias Tejente.Knowledge.Forms.Application.Check
+  alias TejenteWeb.Format
 
   @digits 30
 
@@ -75,6 +76,17 @@ defmodule TejenteWeb.FormInput do
       _ -> :error
     end
   end
+
+  @doc "`show/1` knowing the type of its field: a date is written as the language writes it."
+  @spec show(term(), atom()) :: String.t()
+  def show(value, :date) when is_binary(value) do
+    case Date.from_iso8601(value) do
+      {:ok, date} -> Format.date(date)
+      {:error, _} -> value
+    end
+  end
+
+  def show(value, _type), do: show(value)
 
   @doc "A stored value as the text a person reads. It never changes what is stored."
   @spec show(term()) :: String.t()

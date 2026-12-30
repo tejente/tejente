@@ -193,6 +193,72 @@ defmodule TejenteWeb.FormsLinksLiveTest do
     assert html =~ ~s(data-state="active")
   end
 
+  test "FM30 a date that was sent is shown as the language writes it, and kept as it was", %{
+    marta: marta
+  } do
+    {:ok, created} =
+      Propose.run(deps(), "marta", %{
+        request_id: req(),
+        area: "payroll",
+        name: "Time off requests",
+        phases: [
+          %{name: "Ask", responsible: %{person: "marta"}, closes: "Asked", work_title: "Look"}
+        ]
+      })
+
+    {:ok, _} =
+      Decide.run(deps(), "marta", %{
+        request_id: req(),
+        ids: [created.version_id],
+        action: :approve
+      })
+
+    fields = [
+      %{key: "day", label: "First day", type: :date},
+      %{key: "note", label: "Note", type: :short_text}
+    ]
+
+    form =
+      form!(%{
+        fields: fields,
+        destination: %{workflow_id: created.workflow_id, highlights: ["day", "note"]}
+      })
+
+    {_, token} = link!(form)
+
+    {:ok, %{submission_id: id}} =
+      SubmitByLink.run(deps(), %{
+        token: token,
+        request_id: "request-0123456789",
+        version: 1,
+        data: %{"day" => "2027-03-01", "note" => "2027-03-02"}
+      })
+
+    sent = deps().forms.get_submission(deps().scope, id)
+    assert sent.data["day"] == "2027-03-01"
+    work_id = hd(deps().cases.get(deps().scope, sent.case_id).steps).work_id
+
+    {:ok, bag, _} = open(marta, form)
+    opened = bag |> element("#sent-#{id} button.cj-list-summary") |> render_click()
+
+    pages =
+      for path <- [
+            "/n/#{@network}/submissions/#{id}",
+            "/n/#{@network}/cases/#{sent.case_id}",
+            "/n/#{@network}/work/#{work_id}"
+          ] do
+        {:ok, view, _} = live(marta, path)
+        render(view)
+      end
+
+    for html <- [opened | pages] do
+      assert html =~ "Mar 1, 2027"
+      refute html =~ "2027-03-01"
+      # a text that looks like a date is left as written
+      assert html =~ "2027-03-02"
+    end
+  end
+
   test "FM72 spam by link and dates marks what the list showed, not what came after", %{
     marta: marta
   } do
