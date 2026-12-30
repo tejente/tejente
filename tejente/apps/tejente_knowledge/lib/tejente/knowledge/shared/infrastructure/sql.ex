@@ -23,6 +23,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
   @spec rows(String.t(), list()) :: [list()]
   def rows(sql, params), do: run_as(sql, params, & &1.rows)
 
+  @doc "`rows/2` with options of the query, such as `log: false`."
+  @spec rows(String.t(), list(), keyword()) :: [list()]
+  def rows(sql, params, opts), do: run_as(sql, params, & &1.rows, opts)
+
   # Keep reading the HNSW index until enough rows pass the network, area and kind filters (pgvector >= 0.8).
   @full_scan "SET LOCAL hnsw.iterative_scan = strict_order"
 
@@ -41,9 +45,9 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
     end)
   end
 
-  @doc "Number of rows a statement touched."
-  @spec run(String.t(), list()) :: non_neg_integer()
-  def run(sql, params), do: run_as(sql, params, & &1.num_rows)
+  @doc "Number of rows a statement touched. `opts` go to the query: `log: false` for what carries data."
+  @spec run(String.t(), list(), keyword()) :: non_neg_integer()
+  def run(sql, params, opts \\ []), do: run_as(sql, params, & &1.num_rows, opts)
 
   @doc "A query of the instance itself, across networks (the startup check of the embedding model)."
   @spec instance_rows(String.t(), list()) :: [list()]
@@ -90,10 +94,10 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.Sql do
     result.num_rows
   end
 
-  defp run_as(sql, [network | _] = params, extract) when is_binary(network) do
+  defp run_as(sql, [network | _] = params, extract, opts \\ []) when is_binary(network) do
     TenantGuard.check_sql!(sql)
     mode = if TenantGuard.adds_rows?(sql), do: :live, else: :any
-    in_network(network, mode, fn -> extract.(Repo.query!(sql, params)) end)
+    in_network(network, mode, fn -> extract.(Repo.query!(sql, params, opts)) end)
   end
 
   # As the app role with `app.network_id` set, in a transaction of its own unless the unit of

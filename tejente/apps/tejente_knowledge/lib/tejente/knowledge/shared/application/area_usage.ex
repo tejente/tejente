@@ -23,13 +23,17 @@ defmodule Tejente.Knowledge.Shared.Application.AreaUsage do
       gaps: Enum.sum_by(gaps, & &1.count),
       disputes: d.disputes.count_open_in(d.scope, area),
       imports: Enum.count(d.imports.runnable(d.scope), &(&1.area == area)),
-      documents: d.documents.count_active(d.scope, area)
+      documents: d.documents.count_active(d.scope, area),
+      submissions: d.forms.count_held(d.scope, area)
     }
 
     Map.put(
       counts,
       :empty?,
-      Enum.all?([:claims, :gaps, :disputes, :imports, :documents], &(counts[&1] == 0))
+      Enum.all?(
+        [:claims, :gaps, :disputes, :imports, :documents, :submissions],
+        &(counts[&1] == 0)
+      )
     )
   end
 end

@@ -274,7 +274,7 @@ jobs:
       - name: Back up, update, roll back and restore an installation with data
         run: E2E_IMAGE=tejente:ci deploy/recovery_e2e.sh
 
-  # What is heavy of tejente-fleet, only in a pull request to `main` (ADR-100, ADR-151): in one to `dev` both jobs
+  # What is heavy of tejente-fleet, only in a pull request to `main` (ADR-100, ADR-155): in one to `dev` both jobs
   # are skipped and `automerge` does not list them, so nothing waits for them there. `shellcheck` and
   # `fleet_test.sh` on Linux run in every pull request, in `install-smoke`.
   # FL5: the modules with the real OpenTofu, and `tejente-fleet` on a server in a container, here with systemd

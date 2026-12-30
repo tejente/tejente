@@ -122,6 +122,9 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :gaps,
     :disputes,
     :areas,
+    # `fn area_id -> boolean`: whether the area takes writes as the network stands now, not as this request
+    # loaded it (FM76). Without it, `areas` says.
+    :area_open_now,
     :graph,
     :embedder,
     :vectors,
@@ -159,6 +162,8 @@ defmodule Tejente.Knowledge.Shared.Application.Deps do
     :pointers,
     :workflows,
     :cases,
+    :forms,
+    :case_opener,
     :closing,
     :entities,
     :purge,

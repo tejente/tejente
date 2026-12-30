@@ -2,7 +2,8 @@ defmodule Tejente.Knowledge.Cases.Application.Start do
   @moduledoc """
   workflow case-start (WF12): a new case on the workflow of an area, born with its approved version, and the
   work of its first phase. `cmd`: `request_id`, `area` or `id` (of the workflow), and `name`. Whoever writes in
-  the area starts one. Returns `{:ok, %{case_id, work_id, phase, version, handoffs}}`.
+  the area starts one. While a published form of the area has that destination, `case-start` is refused:
+  the cases of the workflow come from it (FM44). Returns `{:ok, %{case_id, work_id, phase, version, handoffs}}`.
   """
   alias Tejente.Knowledge.Cases.Application.Support
   alias Tejente.Knowledge.Cases.Domain.Case
@@ -42,8 +43,10 @@ defmodule Tejente.Knowledge.Cases.Application.Start do
     name = name!(d, area, cmd[:name])
     ctx = Context.new(d, actor)
     [first | _] = version.phases
+    :ok = no_form!(d, d.scope, area.id)
 
     d.uow.in_area(d.scope, area.id, fn tx ->
+      :ok = no_form!(d, tx, area.id)
       # read again under the lock: it may have been archived meanwhile
       {workflow, version} = workflow!(d, actor, cmd, tx, workflow.id, version.id)
 
@@ -91,6 +94,25 @@ defmodule Tejente.Knowledge.Cases.Application.Start do
       :ok = d.idempotency.save(tx, key, result)
       result
     end)
+  end
+
+  defp no_form!(d, reader, area) do
+    taking =
+      Enum.find(d.forms.list(reader, %{areas: [area], states: [:published]}), fn form ->
+        match?(%{destination: %{}}, d.forms.get_version(reader, form.id, form.version))
+      end)
+
+    case taking do
+      nil ->
+        :ok
+
+      form ->
+        Context.fail!(
+          :form_takes_cases,
+          "The cases of area #{area} come from the form #{form.name} (#{form.id}): " <>
+            "send it with form submit"
+        )
+    end
   end
 
   # The approved version of an active workflow of an area the actor sees; the same answer for none.

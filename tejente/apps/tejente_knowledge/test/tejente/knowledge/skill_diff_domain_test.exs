@@ -1,6 +1,7 @@
 defmodule Tejente.Knowledge.SkillDiffDomainTest do
   @moduledoc "SK36, SK37, SK41: the comparison of two sets of files. Pure."
-  use ExUnit.Case, async: true
+  # not async: SK41 measures time, which the tests running beside it would add to
+  use ExUnit.Case, async: false
 
   alias Tejente.Knowledge.Skills.Domain.{LineDiff, PackageDiff}
 

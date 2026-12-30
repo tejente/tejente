@@ -38,7 +38,7 @@ defmodule TejenteWeb.QueryCountsTest do
     {"entity search", {2, 2}, {6, 6}, {3, 13}, nil},
     {"whoami", {23, 33}, {91, 141}, {17, 97}, @no_sprint},
     {"configuration of one request", {7, 7}, {11, 11}, nil, nil},
-    {"pending without a tray", {29, 49}, {43, 63}, {17, 97}, @no_sprint},
+    {"pending without a tray", {30, 50}, {44, 64}, {17, 97}, @no_sprint},
     {"pending from its tray", {20, 30}, {24, 34}, {17, 97}, @no_sprint},
     {"tray round after a change", {18, 18}, {47, 47}, nil, nil},
     {"idle poll of the listener", {1, 1}, {5, 5}, nil, nil},
@@ -53,6 +53,7 @@ defmodule TejenteWeb.QueryCountsTest do
     {"idle tick expire_handoffs", {2, 2}, {12, 12}, nil, nil},
     {"idle tick expire_secrets", {4, 4}, {16, 16}, nil, nil},
     {"idle tick external_notices", {4, 4}, {25, 25}, nil, nil},
+    {"idle tick form_spam", {2, 2}, {12, 12}, nil, nil},
     {"idle tick index_claim_aliases", {6, 26}, {32, 132}, nil, @no_sprint},
     {"idle tick pending_verify", {2, 2}, {12, 12}, nil, nil},
     {"idle tick pointer_health", {13, 63}, {61, 281}, nil, @no_sprint},
@@ -67,7 +68,7 @@ defmodule TejenteWeb.QueryCountsTest do
   # What one network where nothing happens costs a node in a minute: 12 polls of its trays (one every 5 s)
   # and one round of the processes (a tick of each every 60 s, with one configuration for all). The poll of
   # the listener is one for all the networks.
-  @idle_minute %{reads: {77, 147}, statements: {391, 711}}
+  @idle_minute %{reads: {79, 149}, statements: {403, 723}}
 
   @moduletag capture_log: true
 

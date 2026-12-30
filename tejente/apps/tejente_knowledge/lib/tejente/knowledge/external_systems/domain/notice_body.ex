@@ -1,11 +1,20 @@
 defmodule Tejente.Knowledge.ExternalSystems.Domain.NoticeBody do
   @moduledoc """
   The last pass over a composed notice (XN7, XN8, ADR-142). Pure: every text loses the e-mail addresses
-  written in it, and a notice above 1 MB is cut until it fits, the oldest history and the longest texts
+  written in it, but the values of a submission (`Submitted`, FM51), and a notice above 1 MB is cut until it fits, the oldest history and the longest texts
   first, and says so in `truncated`. It only sees what was composed, so neither tells of what was left out.
   """
 
   alias Tejente.Knowledge.ExternalSystems.Domain.Addresses
+
+  defmodule Submitted do
+    @moduledoc """
+    A value somebody sent through a form (FM51): it goes as it was sent, e-mail addresses included. A struct,
+    so that no text nor key that a member wrote can pass for it: only who composes a submission makes one.
+    """
+    @enforce_keys [:value]
+    defstruct [:value]
+  end
 
   @max_bytes 1_000_000
 
@@ -43,6 +52,7 @@ defmodule Tejente.Knowledge.ExternalSystems.Domain.NoticeBody do
   defp encoded(notice, whole, cut?),
     do: notice |> Map.merge(whole) |> Map.put(:truncated, cut?) |> JSON.encode!()
 
+  defp clean(%Submitted{value: value}), do: value
   defp clean(%{} = map), do: Map.new(map, fn {k, v} -> {k, clean(v)} end)
   defp clean(list) when is_list(list), do: Enum.map(list, &clean/1)
   defp clean(text) when is_binary(text), do: Addresses.remove(text)

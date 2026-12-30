@@ -29,7 +29,7 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.AreaRetirementSubscriber do
 
   @doc "Handles `event` with explicit deps and the function that publishes the answer (tests)."
   def handle(%AreaRetirementRequested{network_id: network, area_id: area}, deps, publish) do
-    usage = AreaUsage.run(deps, area)
+    usage = usage(deps, area)
 
     answer =
       if usage.empty?,
@@ -41,5 +41,13 @@ defmodule Tejente.Knowledge.Shared.Infrastructure.AreaRetirementSubscriber do
         }
 
     publish.([answer])
+  end
+
+  # Counted under the lock of the area (FM76): what was coming in is stored by then, and what comes after
+  # reads that the area is being retired. A deleted network takes no lock of live writes.
+  defp usage(d, area) do
+    if d.network_status.status(d.scope) == :deleted,
+      do: AreaUsage.run(d, area),
+      else: d.uow.in_area(d.scope, area, fn _tx -> AreaUsage.run(d, area) end)
   end
 end

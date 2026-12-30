@@ -3186,7 +3186,7 @@ marks a core `important` marks it in `Skills.Domain.NetworkSkill`.
 ### Consequences
 
 - A test must not read files outside `tejente/`: a change there would not run it.
-- **Amended (SPRINT-174, ADR-151):** the jobs `fleet` and `fleet-macos` run only in a pull request to `main`, and
+- **Amended (SPRINT-174, ADR-155):** the jobs `fleet` and `fleet-macos` run only in a pull request to `main`, and
   `automerge` and `green` do not wait for them.
 - A flaky test that passed is not run again by the last commit.
 - A direct push to `dev` is still not tested; the next pull request that changes `tejente/` tests the result.
@@ -5018,7 +5018,8 @@ the application `stop_grace_period: 45s`; Docker would kill it after 10.
   - The case is composed when sent, from the areas the system is allowed. No actor is asked: each thing is
     taken only when its own area is one of them; a claim also when its visibility is `public`, `internal` or
     the default of its area, and a document when it was never restricted. What is left out leaves no trace,
-    so the bytes are the same as without it. E-mail addresses are removed from every text at the end.
+    so the bytes are the same as without it. E-mail addresses are removed from every text at the end, but from
+    the values somebody sent through a form (FM51, ADR-152).
   - A claim goes only in the states `search` answers with by default (`Claim.answer_states/0`, shared with
     it), with the same marks but no text of a dispute or of a cause, which may be of another area. A gap goes
     while open, proposed or resolved; a pointer and a document while active; a work with its state.
@@ -5408,7 +5409,179 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   reads together, where each one had them: 0.4 s in that network.
 - No migration and no change of the API. To go back, revert: nothing is stored.
 
-## ADR-150: Nightly backups are encrypted to a public key and sent by the server
+## ADR-150: Forms of an area and their submissions
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-165; it decides who reads and sends, so a person reviews it. Builds on
+  ADR-031, ADR-047, ADR-071 and ADR-103
+- **Context:** Whoever is not of an area has no way to send it something with the same data every time.
+
+### Decision
+
+- **A module of `knowledge`**, `forms`, with its own tables: forms, versions, submissions and the count of each
+  day. A submission is not a work.
+- **No new permission.** Reading takes `knowledge.work.read`, writing `knowledge.work.write`; who prepares a
+  draft writes in the area and who publishes, pauses, archives, changes visibility and limit, and handles the bag
+  decides there. Both are read again with the rows locked.
+- **One published form per area** is a rule of its own, checked in the use case and by a partial unique index
+  over `published` and `paused`. Lifting it later moves no data.
+- **Sending is open to the network.** `get` and `submit` of a published form ask for no access to the area, and
+  answer only name, description, privacy text and fields (and the area when it is discoverable). `visibility`
+  says who `list` gives it to and closes nothing. A form that takes nothing answers as one that does not exist.
+- **What was sent is in one place**, the column `content` of its submission, written with no query log.
+  Events, notices, stored results and `pending` hold ids and counts. An unexpected failure of `submit` or of a
+  mark is raised again with no argument nor message of the original. Deleting and the purge of spam (30 days,
+  process `form_spam`) set the column to NULL.
+- **Values are JSON values**: a number is a number and yes or no a boolean, not texts; a page that reads them
+  from a form converts them before.
+- **No `resume` action**: it is `publish`: it puts the draft in force, when there is one, and resumes.
+
+### Consequences
+
+- **A submission that holds its data keeps its area from being retired** (FM75), as a document in custody does,
+  so nothing somebody sent is left where nobody can read or delete it. The forms themselves do not count.
+  While an area is retiring its forms take nothing, and who decides there deletes what was sent. The count is
+  made under the lock of the area, and a send reads the area again under it (`area_open_now`, FM76), since a
+  request loads the configuration once. The number travels as an optional field of the refusal, so events
+  already stored and the release before keep working.
+- The purge of an entity does not look into submissions: they are what somebody sent, not derived from the
+  entity, and are removed with `submission-delete`.
+- At the debug level Phoenix logs the parameters of the MCP endpoint, so `data` is one of the
+  `filter_parameters`: the key, wherever it is and in any key that contains it, is written as `[FILTERED]`. A
+  page that takes a submission has to send its values under such a key, or add its own.
+
+### Known limits
+
+- Spam in a suspended network is not purged while it is suspended, since the processes run for active networks
+  only: its data is removed when the network is active again, however long after the 30 days.
+- An agent with an `approve` delegation in the area decides there as anywhere else: it publishes and reads,
+  processes and deletes what was sent.
+
+
+## ADR-151: The web pages of forms
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-166. Builds on ADR-071 and ADR-150
+- **Context:** A member fills in a form without an agent and without seeing its area; who decides there needs a
+  small page for what was sent.
+
+### Decision
+
+- **Two addresses.** `/n/:network/forms/:id` is the page to fill it in, made of the id alone; the management of
+  a form is `/n/:network/forms?form=<id>`.
+- **The page to fill in reads `Open`**, not `get`: it gives the published version and no area to everybody, also
+  to who sees it, so the page cannot show what one reader has and another has not.
+- **The request of the web** is `<member>:web:<form>:<page>`, the last part kept in the form so that a
+  reconnection sends it once.
+- **What is typed travels as `form_data`**, filtered from the logs; the state of the page keeps it in a value
+  that prints none of it, the send rescues any failure and says only its name, and the button is disabled until
+  the page is connected, so a plain submit never puts values in an address.
+- **Every read after the page is drawn reads the member and the configuration again** (events, filters and
+  other patches of the address, the opening of a submission, "send another", the notices of the network),
+  since a page stays open and the configuration it opened with would let who lost a role or left go on.
+- **What was sent is kept in the forms page as what is typed is**: in a value the state of the page does not
+  print.
+- **A form hidden from the list is still listed to who writes in its area** (FM14), and the page says so. Where
+  every person writes, it is listed only to who decides there and to who created it (FM77): an area set as
+  `open`, or `public` or `internal` by default.
+- **Resume does not publish**: `publish` with `resume: true` is refused while a draft waits.
+- **Coming back after signing in** is kept only for the addresses of forms, and only up to 500 bytes: the
+  session is a cookie.
+
+### Consequences
+
+- Whoever asks for a form signed out and signs in later in the same browser session lands on it.
+- Who signs in with a temporary password keeps the address through the change of password, and comes back to
+  the form after choosing the new one.
+- A number typed with what could be a thousands separator of the language of the page is refused, not guessed.
+- A failure of the database while the menu or the counters of the page refresh is not rescued by the page.
+
+## ADR-152: A submission becomes a case of the workflow of its area
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-167. Builds on ADR-071, ADR-084, ADR-142, ADR-143 and ADR-150
+- **Context:** What an area collects through a form is often the start of work with phases. Somebody had to
+  read the bag and type a case, copying into it data that everybody who sees the area would then read and that
+  `submission-delete` could not remove.
+
+### Decision
+
+- **The destination is part of the form version**: the workflow of the area, never of another. The case opens on
+  the workflow active in the area when it opens, so an archived one replaced by another lets a submission that
+  waited be opened.
+- **The submission is stored first, on its own**; the case opens after, under the lock of the area, reading the
+  submission again. A failure leaves a reason with the submission and `submission-process` tries again. The
+  port `Forms.Domain.CaseOpener` keeps the forms from depending on the cases.
+- **The network is the author** of the case and of its works, the id `system`. No work was authored by it
+  before, so the release before was run against this data: a member reads, notes, edits, reassigns, starts and
+  closes such a work, and its case is read and cancelled. Its one difference is that closing it queues a notice
+  to `system`, which is delivered and marked as the rest: nobody receives it and nothing is retried. Whoever
+  sent gets no right and no notice. The handoff of the first work spends nobody's limit.
+- **Nothing is copied.** What is shown beside the case and its works, and sent in the notices of external
+  systems, is read from the submission each time.
+- **A notice carries the values as they were sent** (FM51), e-mail addresses included: they are what the system
+  has to work with. The labels, names, notes and the rest lose them (XN7). The composer of submissions marks
+  each value with a struct (`NoticeBody.Submitted`), which no text nor key written by a member can pass for.
+- **One place says who reads it** (`Forms.Application.Beside`): who decides in the area, and whoever has an
+  open work of a phase of that case. It is narrower than seeing the area, and ends with the work.
+- **`case-start` is refused** where a published form with that destination takes the cases, so there is one way
+  in and every case of the workflow has its data in a submission.
+- **Spam cancels only untouched cases**: no note, claim, attachment nor change by a member.
+
+### Consequences
+
+- A submission whose case cannot be opened cannot be marked as done by hand: it is opened, marked as spam or
+  deleted.
+- **Known limit: the responsible is not always told.** A stop or a failure between storing the case and its
+  handoff leaves them untold: it is logged, and sent only when the same `requestId` of the submission is sent
+  again, as with `case-start`. No sweep recovers lost handoffs. The work is still in their pending list.
+- What an external system received cannot be deleted there, e-mail addresses included; `publish` and `update`
+  of the form warn of it.
+- The open links of a later sprint open cases by the same path, with no member who sends: the name of the case
+  takes no value from them.
+
+## ADR-153: Open links of a form
+
+- **Date:** 2026-12-30
+- **Status:** Accepted by the sprint SPRINT-168. Builds on ADR-104, ADR-150, ADR-151 and ADR-152
+- **Context:** Who is not in the network has to be able to send a form. It is the only part of the forms open
+  to people with no account.
+
+### Decision
+
+- **A link is a random token** of 32 bytes, of one form, of which only the SHA-256 is stored. It travels after
+  `#` as `/f#<network>.<token>` and is posted in the body (the pattern of ADR-104). It is told once: the result
+  kept for a repeated `requestId` holds no token.
+- **It is no actor.** `SubmitByLink` takes no member and grants nothing: it writes one submission in the form
+  of the link. No other use case accepts it. A stored
+  event keeps the id of the link as its actor, and as `link_id` in its data; no kind is stored.
+- **One dead answer.** Whatever is wrong with a link, the answer is the same bytes and comes no sooner than a
+  floor (250 ms). The token is hashed and looked up first (`KnownLink`, FM79): for one that is nobody's,
+  nothing else of the network is read.
+- **The limit that holds is by link and UTC day, in the database**, under the lock of the area. It is a count
+  apart from the one of the members. The limit of 10 by address and hour is kept in memory, by link and
+  address, since `x-forwarded-for` can be written by a client.
+- **The body is read before the parsers** (`OpenFormBody`), with its own size limit, and kept behind a
+  function in the connection: never among the parameters, so no log nor error page holds it.
+- **The request id is of the link**, hashed; with other data the request is refused and no reference is told.
+- **The origin is said, not the person**: "received by an open form, not identified", to whoever sees the
+  submission, its case or its work. The name of the link goes only to who may read the submission, since a
+  name may say who the link was given to (FM71).
+
+### Consequences
+
+- Who has the link can fill its day and leave the rest out until it is revoked or another is made.
+- The daily limit of a living link can be changed (FM78). The counts of the day and what was already told stay,
+  so each notice goes at most once a day; lowering the limit under what came in makes the link full without a
+  notice.
+- The name of a link goes to external systems with the submission, so it should not name a person.
+- The default privacy text says what is kept of who sends (a session cookie, and the hashed address for up to
+  an hour, FM80) and that other systems may get what is sent. The hash of an address is not anonymous.
+- The default privacy text is not legal advice.
+- Migration `20270127100000_create_form_links`: expand only (`form_links`, `form_link_days`,
+  `form_submissions.link_id`).
+
+## ADR-154: Nightly backups are encrypted to a public key and sent by the server
 
 - **Date:** 2026-12-30
 - **Status:** Accepted (by the sprint SPRINT-169). Extends ADR-110, which left scheduling, rotation and external
@@ -5461,7 +5634,7 @@ A group is not a picture of one instant: the isolation level stays `READ COMMITT
   or it is removed by hand.
 - An application that was in a crash loop before the backup counts as started when Docker takes the order.
 
-## ADR-151: tejente-fleet is published with each release, and tested for real by hand
+## ADR-155: tejente-fleet is published with each release, and tested for real by hand
 
 - **Date:** 2026-12-30
 - **Status:** Accepted (scope decided by Ricardo, 2026-12-29 and 2026-12-30)

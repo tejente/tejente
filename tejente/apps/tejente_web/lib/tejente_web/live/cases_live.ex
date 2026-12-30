@@ -32,7 +32,8 @@ defmodule TejenteWeb.CasesLive do
        page_title: gettext("Cases"),
        base: "/n/#{network}/cases",
        root: "/n/#{network}",
-       names: Directory.names(socket.assigns.current_actor, socket.assigns.network),
+       names: names(socket),
+       submitted: nil,
        cases: [],
        total: 0,
        cursor: nil,
@@ -48,7 +49,11 @@ defmodule TejenteWeb.CasesLive do
     do: {:noreply, load_case(assign(socket, id: id))}
 
   def handle_params(params, _uri, socket),
-    do: {:noreply, load_list(assign(socket, id: nil, all: params["estado"] == "todos"), nil)}
+    do:
+      {:noreply,
+       socket
+       |> assign(id: nil, all: params["estado"] == "todos", submitted: nil)
+       |> load_list(nil)}
 
   @impl true
   def handle_event("more", _, socket),
@@ -60,6 +65,13 @@ defmodule TejenteWeb.CasesLive do
 
   def handle_info({:network_changed, _}, socket), do: {:noreply, load_case(socket)}
   def handle_info(_message, socket), do: {:noreply, socket}
+
+  # who opens the cases of a form is the network (FM39)
+  defp names(socket) do
+    socket.assigns.current_actor
+    |> Directory.names(socket.assigns.network)
+    |> Map.put("system", gettext("The network"))
+  end
 
   # a case shows works: it takes both capabilities
   defp read(socket, use_case, cmd) do
@@ -89,20 +101,29 @@ defmodule TejenteWeb.CasesLive do
       with_history_titles: true
     }
 
-    case read(socket, &Get.run/3, cmd) do
-      {:ok, found} ->
+    case TejenteWeb.Submitted.read(
+           socket,
+           &read(&1, fn d, actor, cmd -> Get.run(d, actor, cmd) end, cmd)
+         ) do
+      {socket, :gone} ->
+        assign(socket, found: nil, submitted: nil)
+
+      {socket, {:ok, found}} ->
+        {found, submitted} = TejenteWeb.Submitted.split(found)
+
         {:ok, %{names: systems}} =
           read(socket, &Names.run/3, %{ids: Enum.map(found.history, & &1.by)})
 
         assign(socket,
           found: found,
+          submitted: submitted,
           names: Map.merge(socket.assigns.names, systems),
           page_title: found.name,
           error: nil
         )
 
-      {:error, error} ->
-        assign(socket, found: nil, error: Net.message(error))
+      {socket, {:error, error}} ->
+        assign(socket, found: nil, submitted: nil, error: Net.message(error))
     end
   end
 
@@ -184,6 +205,7 @@ defmodule TejenteWeb.CasesLive do
         )
       }
     />
+    <TejenteWeb.Submitted.origin submitted={@submitted} />
     <section id="case-now" class="cj-card" aria-labelledby="case-now-title">
       <h2 id="case-now-title" class="cj-key-header">{gettext("Where it stands")}</h2>
       <div class="cj-pad">
@@ -195,6 +217,8 @@ defmodule TejenteWeb.CasesLive do
         <p :if={@found[:reason]}>{gettext("Reason: %{reason}", reason: @found.reason)}</p>
       </div>
     </section>
+
+    <TejenteWeb.Submitted.section submitted={@submitted} network={@network} />
 
     <section id="case-attachments" class="cj-card" aria-labelledby="case-attachments-title">
       <h2 id="case-attachments-title" class="cj-key-header">{gettext("Attachments")}</h2>

@@ -267,12 +267,24 @@ defmodule Tejente.Knowledge.NetworkSkillTest do
     ensure(w)
 
     package = offered(w).package
-    assert package.core == 5
+    assert package.core >= 5
     assert package.text =~ "`catch_up`"
     assert package.text =~ "nextSince"
     assert package.text =~ "Not in every session"
     assert package.text =~ "Answer in Spanish."
     refute NetworkSkill.important?(5)
+  end
+
+  test "FM57 the new core says that data collected again and again is a form, and is not important" do
+    w = world()
+    seed(w, 5, "Answer in Spanish.")
+    ensure(w)
+
+    package = offered(w).package
+    assert package.core == 6
+    assert package.text =~ "again and again is a `form`"
+    assert package.text =~ "Answer in Spanish."
+    refute NetworkSkill.important?(6)
   end
 
   test "CU10 the skill says to use the upload link for anything that is not small text" do

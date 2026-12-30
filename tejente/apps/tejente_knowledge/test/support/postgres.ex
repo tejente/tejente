@@ -13,7 +13,7 @@ defmodule Tejente.Knowledge.Test.Postgres do
              network_status event_subscriptions ai_usage_log ai_budgets document_fragments claim_fragments work_items work_claims work_notes work_dependencies skills skill_versions skill_installs skill_refusals onboarding_choices pointers pointer_revisions pointer_links answer_verdicts entities entity_types entity_links entity_names entity_tombstones documents handoffs access_requests access_grants pending_trays pending_items pending_changes workflows workflow_versions cases vault_files vault_deletions vault_uploads vault_parts vault_shredded upload_claims storage_ledger secrets secret_pins secret_audit secret_requests
              workflow_follows workflow_mail workflow_mail_log ai_credit_months
              external_systems external_system_pins external_system_history external_deliveries
-             external_delivery_numbers)
+             external_delivery_numbers forms form_versions form_submissions form_days form_links form_link_days)
 
   @doc "Use in `setup_all`: real connections for this (non-async) module, sandbox again afterwards."
   def real_connections do

@@ -73,6 +73,28 @@ defmodule TejenteWeb.NetScope do
     end
   end
 
+  @doc """
+  The member, what the network lets them do and the `Deps` of the core, read again: a screen that stayed
+  open asks with the configuration of now (FM29). `{:gone, socket}` when they are no longer a member.
+  """
+  def reload(socket) do
+    %{current_actor: actor, network: network} = socket.assigns
+
+    with {:ok, member} <-
+           ResolveMember.run(%{user_id: Actor.principal_id(actor), network: network}),
+         {:ok, config, _status} <- Composition.load_config(member.network) do
+      {:ok,
+       assign(socket,
+         member: member.actor,
+         admin: member.admin,
+         read_only: member.network_status != :active,
+         deps: Composition.deps(member.network, config, caller: Composition.caller(member, actor))
+       )}
+    else
+      _ -> {:gone, lost(socket)}
+    end
+  end
+
   defp enter(socket, network) do
     user_id = Actor.principal_id(socket.assigns.current_actor)
 
