@@ -101,6 +101,24 @@ defmodule Tejente.Knowledge.Forms.Application.Support do
         Map.put(data, :form_id, form.id)
       )
 
+  @doc """
+  Runs `work`, which handles what people sent: an unexpected failure is raised again as `what` and the
+  name of its kind, with no argument in the stack, since either could hold part of it (FM19).
+  """
+  def quietly(what, work) do
+    work.()
+  rescue
+    error ->
+      reraise RuntimeError,
+              [message: "#{what} failed (#{inspect(error.__struct__)})"],
+              Enum.map(__STACKTRACE__, &without_arguments/1)
+  end
+
+  defp without_arguments({module, function, arguments, location}) when is_list(arguments),
+    do: {module, function, length(arguments), location}
+
+  defp without_arguments(entry), do: entry
+
   # ── how it is shown ─────────────────────────────────────────────────────────
 
   def fields_view(fields),

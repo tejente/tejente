@@ -428,6 +428,30 @@ defmodule Tejente.Knowledge.FormsTest do
     assert "FormSubmitted" in Fixture.event_types(w)
   end
 
+  defmodule BrokenStore do
+    # fails as a store would, holding what it was given
+    defdelegate get(reader, id), to: Tejente.Knowledge.Test.InMemory.FormStore
+    defdelegate get_version(reader, id, n), to: Tejente.Knowledge.Test.InMemory.FormStore
+    defdelegate day(reader, id, date), to: Tejente.Knowledge.Test.InMemory.FormStore
+    def save_submission(_tx, sent), do: raise("cannot save #{inspect(sent)}")
+  end
+
+  test "FM19 an unexpected failure of submit says nothing of what was sent", %{w: w} do
+    id = published!(w)
+    broken = %{w | d: %{w.d | forms: BrokenStore}}
+
+    {error, stacktrace} =
+      try do
+        submit(broken, "outsider", id, %{"name" => "Secretvalue"})
+      rescue
+        e -> {e, __STACKTRACE__}
+      end
+
+    text = Exception.format(:error, error, stacktrace)
+    assert text =~ "form submit failed (RuntimeError)"
+    refute text =~ "Secretvalue"
+  end
+
   test "FM9 a suspended network takes nothing and a deleted area leaves no form to send to", %{
     w: w
   } do

@@ -18,21 +18,13 @@ defmodule Tejente.Knowledge.Forms.Application.Submit do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, cmd, opts \\ %{}) do
-    Context.run(fn ->
-      key = Context.idempotency_key("form_submit", cmd.request_id)
-      Support.replay(d, key, fn -> submit(d, actor_id, cmd, opts, key) end)
+    Support.quietly("form submit", fn ->
+      Context.run(fn ->
+        key = Context.idempotency_key("form_submit", cmd.request_id)
+        Support.replay(d, key, fn -> submit(d, actor_id, cmd, opts, key) end)
+      end)
     end)
-  rescue
-    error ->
-      reraise RuntimeError,
-              [message: "form submit failed (#{inspect(error.__struct__)})"],
-              Enum.map(__STACKTRACE__, &without_arguments/1)
   end
-
-  defp without_arguments({module, function, arguments, location}) when is_list(arguments),
-    do: {module, function, length(arguments), location}
-
-  defp without_arguments(entry), do: entry
 
   defp submit(d, actor_id, cmd, opts, key) do
     actor = Context.resolve!(d, actor_id)

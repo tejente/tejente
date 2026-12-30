@@ -19,9 +19,11 @@ defmodule Tejente.Knowledge.Forms.Application.Mark do
 
   @spec run(Deps.t(), String.t(), map(), map()) :: {:ok, map()} | {:error, DomainError.t()}
   def run(%Deps{} = d, actor_id, %{mark: mark} = cmd, _opts \\ %{}) do
-    Context.run(fn ->
-      key = Context.idempotency_key("form_#{mark}", cmd.request_id)
-      Support.replay(d, key, fn -> mark(d, actor_id, cmd, Map.fetch!(@marks, mark), key) end)
+    Support.quietly("form submission-#{mark}", fn ->
+      Context.run(fn ->
+        key = Context.idempotency_key("form_#{mark}", cmd.request_id)
+        Support.replay(d, key, fn -> mark(d, actor_id, cmd, Map.fetch!(@marks, mark), key) end)
+      end)
     end)
   end
 
