@@ -68,6 +68,7 @@ Tests first in each step.
 - Settled while planning, not asked: it goes in `tejente` and not in the fleet, so that whoever installs one server has it too.
 - Settled while planning, not asked: 3 copies on the server, 03:00 UTC, and the notice as two addresses, which is what the usual services of this kind take.
 - Ricardo, 2026-12-30 (chat): the nightly backups have their own directory, and the timer is tested with a real systemd.
+- Ricardo, 2026-12-30 (chat, during the run): no container with systemd ever starts on a person's computer. A privileged one took the consoles of the machine, closed the desktop session twice and changed `kernel.sysrq` and `kernel.core_pattern`. The real timer is tested only in the disposable runner of CI, and its criterion stays open until there is a pull request; here the timer is tested with stand-ins and `backup-run` on the server without systemd.
 
 ## Preguntas abiertas
 
@@ -102,7 +103,8 @@ deploy/recovery_e2e.sh
 ## Riesgos y límites
 
 - What could break: `backup`, `update` and `restore`, which share the lock and the stopping of the application.
-- If systemd does not start in the container, here or in the runner of CI, the sprint is blocked and asks: the criterion of the timer is not replaced by a stand-in.
+- `deploy/e2e_server.sh` refuses to start systemd outside GitHub Actions, before creating anything. In CI its image has no getty, `systemd-sysctl`, `systemd-udevd`, `systemd-modules-load` nor `systemd-logind`.
+- The criterion of the timer is not ticked with a stand-in: it waits for CI.
 - The application stops for a moment each night: the guide says so, and how to change the hour.
 - A credential that can also delete lets whoever enters the server delete the copies: the guide asks for one that only writes, or for versions in the bucket.
 - Only SeaweedFS is tested. The guide does not say that another store works until somebody tries it.
